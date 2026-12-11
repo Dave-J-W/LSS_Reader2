@@ -55,6 +55,28 @@ def _window(qapp, spec, out_dir, hierarchy='experiment'):
     return w
 
 
+QZS = (0.02, 0.05, 0.08)                  # the three sh scans' incidences, as Qz in their #Q lines
+SH_OFFSET, SH_LENGTH = -1.0, 180.0         # their peaks sit at offset - length sin(alpha); the headers' g_l2 is 200
+
+
+def _three_angle_spec(folder):
+    """A SPEC file with three sample-height scans (ascan sh) at three incidences: Q and Wavelength in each header
+    (synth's #Q and #W), a Gaussian beam profile (FWHM 0.1 mm) at offset - length sin(alpha), Pilatus / Monc."""
+    import synth
+    from lss_core import alignment
+    os.makedirs(folder)
+    texts = []
+    for k, qz in enumerate(QZS, start=1):
+        alpha = alignment.incidence_deg({'Q': [0, 0, qz], 'Wavelength': synth.WAVELENGTH})
+        c = SH_OFFSET - SH_LENGTH * np.sin(np.radians(alpha))
+        x = c + np.linspace(-0.3, 0.3, 31)
+        y = np.round(10 + 2000 * np.exp(-0.5 * ((x - c) / (0.1 / 2.3548)) ** 2))
+        rows = np.column_stack([x, x * 0 + qz, x * 0 + 1.0, x * 0 + 1e5, y])
+        texts.append(synth.spec_scan(k, 'angles', ['sh', 'L', 'Seconds', 'Monc', 'Pilatus'], rows,
+                                     command='ascan sh %.5f %.5f 30 1' % (x[0], x[-1]), image=False))
+    return synth.write_spec(os.path.join(folder, 'angles'), texts)
+
+
 def _absorber_spec(folder):
     """A SPEC file with one absorber scan: Pilatus falls by 2.5 per foil, Monc and Seconds constant."""
     import synth
@@ -199,6 +221,107 @@ def test_g_l2_and_g_l3_equal_the_core_on_synthetic_centres_and_angles(qapp, reco
     assert recorder.exceptions == []
 
 
+def test_g_l2_end_to_end_on_three_sh_scans_at_three_incidences(qapp, recorder, tmp_path):
+    """M3 of the review: the angles from the headers (Q, Wavelength) and the centres from the curves' fits, nothing
+    substituted, against alignment.fit_g_l2 on the same inputs."""
+    from lss_core import alignment
+    from lss_core.experiment import Experiment
+    spec = _three_angle_spec(str(tmp_path / 'data'))
+    m = A.AlignModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    assert [s['label'] for s in m.series] == ['S# 1 · sh', 'S# 2 · sh', 'S# 3 · sh']
+    m.select([1, 2, 3])
+    m.reduce()
+    _settle(qapp, m)
+    exp = Experiment(spec)
+    alpha = [alignment.incidence_deg(exp.scans[n].parameters) for n in (1, 2, 3)]
+    assert len(set(alpha)) == 3
+    centres = []
+    for n in (1, 2, 3):
+        f = exp.curve(n, 'sh', 'Pilatus', monitor='Monc', monitor_gain=True, per_photon=False, fit=True).fit
+        assert f.peaks
+        centres.append(float(format(f.peaks[0].centre, '.3f')))
+    g_l2 = [exp.scans[n].parameters['g_l2'] for n in (1, 2, 3)]
+    used, a, c, g, _g3, left = m.geometry_inputs()
+    assert (used, a, c, g, left) == ([1, 2, 3], alpha, centres, g_l2, {})
+    want = alignment.fit_g_l2(alpha, centres, g_l2)
+    page = A.ReducePage(m)
+    page.g_l2Button.click()
+    got = m.last_tool[1]
+    assert (got.offset, got.length) == (want.offset, want.length)
+    assert got.length == pytest.approx(SH_LENGTH, rel=1e-2) and got.offset == pytest.approx(SH_OFFSET, abs=1e-2)
+    assert g_l2[0] == 200.0 and 'old g_l2\t= 200.000' in page.toolText.toPlainText().splitlines()
+    assert 'new g_l2\t= %.3f' % want.length in page.toolText.toPlainText().splitlines()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_save_is_off_while_a_change_waits_and_a_save_meanwhile_keeps_its_recipe(qapp, recorder, tmp_path):
+    """I1 of the review, measured there on NX S# 5: "/ photon" ticked, then Save before the re-reduce lands."""
+    from lss_core import live, workbook
+    from lss_core.experiment import Experiment
+    m = _model(qapp, NX, str(tmp_path / 'out'), [5])
+    page = A.ReducePage(m)
+    assert page.saveButton.isEnabled()
+    page.columns.photonCheck.setChecked(True)
+    page.columns.timer.stop()
+    assert not m.current() and not page.saveButton.isEnabled()
+    assert page.saveButton.toolTip() == base.SAVE_STALE_TIP
+    assert m.reduce()
+    rid = m.save(auto=False)                                          # before the reduction lands
+    wb = workbook.Workbook(m.workbook_path())
+    row = next(r for r in wb.results(kind='scan') if r['id'] == rid)
+    assert 'per_photon=False' in row['recipe']
+    _c, again, _u, _p = live.remake(row['recipe'], [5], Experiment(NX))
+    assert np.allclose(np.asarray(wb.data(rid), float)[:, 1], again.y, rtol=1e-9)    # its recipe remakes its data
+    _settle(qapp, m)
+    assert m.current() and page.saveButton.isEnabled()
+    rows = workbook.Workbook(m.workbook_path()).results(kind='scan')
+    assert len(rows) == 3                                             # made, saved by hand, the per-photon one
+    assert 'per_photon=True' in next(r for r in rows if r['id'] == m.last_saved)['recipe']
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_scan_that_raises_is_said_in_its_row_and_the_others_stand(qapp, recorder, tmp_path, monkeypatch):
+    m = A.AlignModel()
+    m.open(NX, str(tmp_path / 'out'), [])
+    real = m.exp.curve
+
+    def curve(n, *a, **k):
+        if int(n) == 4:
+            raise RuntimeError('a reader fault')
+        return real(n, *a, **k)
+    monkeypatch.setattr(m.exp, 'curve', curve)
+    m.select([4, 5])
+    m.reduce()
+    _settle(qapp, m)
+    assert m.error is None and isinstance(m.result.failed[4], RuntimeError) and 5 in m.result.curves
+    page = A.ReducePage(m)
+    assert [page.fitTable.item(0, c).text() for c in range(2)] == ['S# 4', 'not made']
+    assert page.fitTable.item(0, 1).toolTip() == 'a reader fault'
+    assert page.fitTable.item(1, 1).text() == getattr(m.result.fits[5], 'kind', '')
+    assert recorder.exceptions == []
+
+
+def test_compare_ticks_belong_to_their_file(qapp, recorder, dataset, tmp_path):
+    """M6 of the review: workbook ids start again in every workbook, so ticks and the ids seen are reset when
+    another file opens."""
+    other = str(tmp_path / 'b' / 'other_run')
+    os.makedirs(os.path.dirname(other))
+    shutil.copy(dataset, other)
+    m = _model(qapp, dataset, str(tmp_path / 'out'), [4])
+    page = A.ComparePage(m)
+    assert [e.rid for e in page.entries] == ['R0001'] and page.ticked_ids() == ['R0001']
+    page.list.item(0).setCheckState(0)                                # Qt.Unchecked
+    m.open(other, str(tmp_path / 'out_b'), [])
+    m.select([4])
+    m.reduce()
+    _settle(qapp, m)
+    assert [e.rid for e in page.entries] == ['R0001'] and page.ticked_ids() == ['R0001']    # new to this file
+    assert recorder.exceptions == []
+
+
 def test_the_absorber_ratio_is_the_core_fit_of_the_column_on_show(qapp, recorder, tmp_path):
     from lss_core import alignment
     from lss_core.experiment import Experiment
@@ -230,6 +353,11 @@ def test_every_page_builds_and_draws_in_both_hierarchies(qapp, recorder, tmp_pat
         assert W.functional_names(w.modules) == 'Reflectivity and Alignment & beam are'
         m = w.models['alignment']
         assert isinstance(m, A.AlignModel)
+        # the file's own alignment scans listed after the routed series (none on NX): its sh scans, one each; the
+        # GID detector scans and the burns not; the window put the fullest (the first) on show
+        assert [s['label'] for s in m.series] == ['S# %d · sh' % n for n in SH_SCANS]
+        assert m.scans == [SH_SCANS[0]]
+        assert w.pages[('alignment', 'raw')].series.combo.count() == len(SH_SCANS)
         for st, cls in A.PAGES.items():
             assert isinstance(w.pages[('alignment', st)], cls)
             assert w.pages[('alignment', st)].objectName() == 'align%sPage' % st.capitalize()
@@ -262,7 +390,17 @@ def test_every_page_builds_and_draws_in_both_hierarchies(qapp, recorder, tmp_pat
         qapp.processEvents()
         assert red.fitTable.rowCount() == len(SH_SCANS)
         kinds = [red.fitTable.item(k, 1).text() for k in range(len(SH_SCANS))]
-        assert kinds == [getattr(m.result.fits[n], 'kind', '') for n in SH_SCANS]
+        from lss_core.experiment import Experiment
+        core = Experiment(spec)
+        for k, n in enumerate(SH_SCANS):                              # the numbers on the page are the core's
+            cols = list(core.scans[n].columns)
+            f = core.curve(n, cols[0], cols[-1], monitor='Monc', monitor_gain=True, per_photon=False, fit=True).fit
+            assert kinds[k] == getattr(f, 'kind', '')
+            if f.peaks:
+                p = f.peaks[0]
+                cells = [red.fitTable.item(k, c).text() for c in range(2, 6)]
+                assert cells == [A._pm(p.centre, p.centre_err), A._pm(p.fwhm, p.fwhm_err),
+                                 A._pm(p.height, p.height_err), '%.3g' % f.chi2_dof]
         assert 'half-cut' in red.heightLabel.text() and 'µm' in red.heightLabel.text()
         assert red.beamLabel.text().startswith('beam height %.4g mm (height scans)' % m.result.beam_height.height_mm)
         assert red.figF.axes[0].lines and red.figR.axes[0].lines
@@ -361,3 +499,32 @@ def test_monc_per_second_is_monc_over_seconds_point_by_point():
         cols = exp.scans[n].columns
         assert np.allclose(rate.y[rate.scans == n], np.asarray(cols['Monc'], float) / np.asarray(cols['Seconds'], float))
     assert rate.unit == 'counts/s' and rate.name == 'Monc/Seconds'
+
+
+def test_the_linear_ratio_errors_add_in_quadrature():
+    from lss_core import compare
+    x = np.linspace(0, 1, 5)
+    a = np.column_stack([x, 0 * x + 2.0, 0 * x + 0.1])
+    b = np.column_stack([x, 0 * x + 4.0, 0 * x + 0.2])
+    _q, r, s = compare.linear_ratio(a, b)
+    # r = 4/2; σ = √((0.2/2)² + (4 × 0.1/2²)²) = √0.02
+    assert np.allclose(r, 2.0) and np.allclose(s, np.sqrt(0.02))
+    a[2, 1] = 0.0                                                    # where the reference is 0: no ratio
+    _q, r, s = compare.linear_ratio(a, b)
+    assert np.isnan(r[2]) and np.isnan(s[2]) and np.isfinite(r[[0, 1, 3, 4]]).all()
+
+
+def test_a_rate_is_nan_where_its_divisor_is_missing_or_not_positive(tmp_path):
+    import synth
+    from lss_core import timeline
+    from lss_core.experiment import Experiment
+    x = np.arange(4.0)
+    rows = np.column_stack([x, [1.0, 0.0, 2.0, -1.0], x * 0 + 100, x])
+    os.makedirs(str(tmp_path / 'd'))
+    spec = synth.write_spec(str(tmp_path / 'd' / 'rates'), [synth.spec_scan(
+        1, 'rates', ['sh', 'Seconds', 'Monc', 'Pilatus'], rows, command='ascan sh 0 3 3 1', image=False)])
+    exp = Experiment(spec)
+    rate = timeline.column_rate(exp, 'Monc')
+    assert np.array_equal(rate.y, [100.0, np.nan, 50.0, np.nan], equal_nan=True)     # 0 s and -1 s: no rate
+    none = timeline.column_rate(exp, 'Monc', per='NoSuchColumn')
+    assert np.all(np.isnan(none.y)) and none.notes == ['S# 1: no NoSuchColumn'] and none.unit == ''

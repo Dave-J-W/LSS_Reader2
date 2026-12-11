@@ -15,6 +15,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QFrame, 
                              QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 MUTED = '#6b7280'
+SAVE_STALE_TIP = 'The result on show was made with other settings; it saves once it is reduced again'
 COMMAND_SHOWN = 40                  # characters of a scan's command on a selector row (the whole in its tooltip)
 
 
@@ -140,6 +141,7 @@ class ExperimentModel(QObject):
         self.result = None
         self.error = None
         self.made_with = None            # (scans, settings key) of the result
+        self.made_settings = None        # the settings the result was made with (a copy): what a save writes
         self.running = False
         self.pending = False             # settings changed while reducing: once more afterwards
         self.saved_keys = {}             # (scans, settings key) -> id: never saved twice
@@ -169,7 +171,7 @@ class ExperimentModel(QObject):
 
     def reset(self):
         """Clear the result of the series on show (``open`` and ``select`` call it); a subclass clears its own."""
-        self.result, self.error, self.made_with = None, None, None
+        self.result, self.error, self.made_with, self.made_settings = None, None, None, None
 
     def select(self, scans, label=None):
         """Put a series on show (its frames are read on demand)."""
@@ -203,6 +205,18 @@ class ExperimentModel(QObject):
     def current(self):
         """Whether the result on show was made from the series and settings on show."""
         return self.made_with == (tuple(self.scans), self.settings_key())
+
+    def save_settings(self, settings=None):
+        """The settings a save writes the result on show with: those it was made with (``made_settings``), never
+        the settings on show, which may have changed since (a change waiting to be reduced: its recipe would not
+        remake the data saved). ``settings`` or the settings on show only for a result set by hand."""
+        if self.made_settings is not None:
+            return self.made_settings
+        return settings or self.settings
+
+    def save_key(self, settings=None):
+        """(scans, settings key) a save of the result on show is recorded under: its own settings' key."""
+        return (tuple(self.scans), self.settings_key(self.save_settings(settings)))
 
     def check(self, settings, scans=None):
         """Raise ValueError, with a sentence, for ``settings`` that can't be read for ``scans`` (the series on
@@ -281,6 +295,7 @@ class ExperimentModel(QObject):
             self.error = None
             self.accept(out, list(scans), st)
             self.made_with = (tuple(scans), key)
+            self.made_settings = dict(st)
         self.reduced.emit()
         done = (tuple(scans), key)
         if self.result is not None and self.auto_save and not self.pending and done not in self.saved_keys:
@@ -300,7 +315,8 @@ class ExperimentModel(QObject):
         return workbook.path_for(self.spec, self.out_dir)
 
     def save(self, auto=False, note='', settings=None):
-        """The result into the workbook in the output folder; returns its id, or None (here: nothing saved)."""
+        """The result into the workbook in the output folder; returns its id, or None (here: nothing saved). A
+        subclass writes with ``save_settings(settings)`` and records the id under ``save_key(settings)``."""
         return None
 
 

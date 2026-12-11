@@ -312,3 +312,45 @@ def test_reflectivity_clears_its_burn_before_it_says_a_new_file_is_open(qapp, re
     m.open(dataset, str(tmp_path / 'out'))
     assert seen == [(None, None)]
     assert recorder.exceptions == []
+
+
+class Saver(Echo):
+    """Its result is made from the width (the "data"); a save keeps the data and the width it records (the
+    "recipe"), as a real save does, through the base's save_settings and save_key."""
+
+    def job(self, exp, scans, settings):
+        GATE.wait(30)
+        return (list(scans), settings['width'])
+
+    def save(self, auto=False, note='', settings=None):
+        st, key = self.save_settings(settings), self.save_key(settings)
+        if auto and key in self.saved_keys:
+            return self.saved_keys[key]
+        self.saves.append(dict(data=self.result, recipe=dict(width=st['width']), auto=auto))
+        self.saved_keys[key] = rid = 'r%d' % len(self.saves)
+        return rid
+
+
+def test_a_save_while_a_change_waits_writes_the_result_with_its_own_settings(qapp, recorder, dataset, tmp_path):
+    """I1 of the Alignment review: a Save made after a change and before its reduction lands wrote the new settings'
+    recipe beside the old data, and kept the new result from being saved by itself."""
+    GATE.set()
+    m = Saver()
+    m.open(dataset, str(tmp_path / 'out'), [])
+    m.select([1])
+    m.reduce()
+    _settle(qapp, m)
+    assert m.saves == [dict(data=([1], 1.0), recipe=dict(width=1.0), auto=True)] and m.made_settings['width'] == 1.0
+    GATE.clear()
+    m.settings['width'] = 2.0
+    assert not m.current() and m.reduce() and m.running
+    m.save(auto=False)                                              # before the reduction lands
+    user = m.saves[-1]
+    assert user['recipe'] == dict(width=1.0) and not user['auto']   # the settings the result on show was made with
+    GATE.set()
+    assert m.job(None, [1], dict(m.DEFAULTS, **user['recipe'])) == user['data']    # its recipe remakes its data
+    _settle(qapp, m)
+    assert m.current() and m.made_settings['width'] == 2.0
+    assert m.saves[-1] == dict(data=([1], 2.0), recipe=dict(width=2.0), auto=True)  # the new settings saved by itself
+    assert len(m.saves) == 3
+    assert recorder.exceptions == []

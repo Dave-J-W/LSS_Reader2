@@ -272,3 +272,39 @@ def test_the_default_output_folder_is_never_beside_the_data(tmp_path, monkeypatc
 @pytest.mark.parametrize('text, want', [('1-3, 5', [1, 2, 3, 5]), ('6–9', [6, 7, 8, 9]), ('4', [4])])
 def test_scans_are_typed_as_ranges(text, want):
     assert R.parse_scans(text) == want
+
+
+def test_a_save_while_a_change_waits_writes_the_result_on_show_with_its_own_settings(qapp, recorder, dataset,
+                                                                                      tmp_path):
+    """The base's made_settings (I1 of the Alignment review): Save is off while a change waits, and a save made
+    meanwhile writes the recipe the data on show were made with; the new settings are saved once they land."""
+    from expgui import base
+    from lss_core import live, workbook
+    from lss_core.experiment import Experiment
+    m = R.ReflModel()
+    m.open(dataset, str(tmp_path / 'out'), [('S# 1–2', [1, 2], 'reflectivity')])
+    m.reduce_series([1, 2])
+    _settle(qapp, m)
+    page = R.ReducePage(m)
+    assert page.saveButton.isEnabled()
+    page.bgSpin.setValue(0.3)                                         # a change: reduced after the debounce
+    page.timer.stop()
+    assert not m.current() and not page.saveButton.isEnabled()
+    assert page.saveButton.toolTip() == base.SAVE_STALE_TIP
+    assert m.reduce()
+    rid = m.save(auto=False)                                          # before the reduction lands
+    wb = workbook.Workbook(m.workbook_path())
+    row = next(r for r in wb.results(kind='reflectivity') if r['id'] == rid)
+    assert 'bg_offset=0.5' in row['recipe']
+    # the recipe is the made settings' call, and that call gives the data saved (live.remake is not used here: it
+    # reads a recipe without step_error= as written before #374, 'sandwich', which moves R by about 3e-6)
+    assert row['recipe'] == R.script_line([1, 2], R.DEFAULTS)
+    call = live.parse(row['recipe'])
+    again = Experiment(dataset).reflectivity(*call.args, **call.kwargs)
+    saved = np.asarray(wb.data(rid), float)
+    assert np.allclose(saved[:, :2], np.asarray(again.ref, float)[:, :2], rtol=1e-12, equal_nan=True)
+    _settle(qapp, m)
+    assert m.current() and m.last_saved != rid and page.saveButton.isEnabled()
+    rows = workbook.Workbook(m.workbook_path()).results(kind='reflectivity')
+    assert 'bg_offset=0.3' in next(r for r in rows if r['id'] == m.last_saved)['recipe']
+    assert recorder.exceptions == []

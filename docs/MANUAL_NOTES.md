@@ -1307,8 +1307,12 @@ stable (burn tests), the confident 5 % time.
       (`lss_core.alignment`, the Calculations menu's dialogs, their lines in the text box). Dynamics makes the
       session's timeline on request: the sample height with every "set sh 0", and Monc per second. Compare overlays
       the workbook's saved scan curves, with their ratio to the first ticked and their fitted centres.
+    - The Series list holds the routed series, then each of the file's own alignment scans (every sample-height
+      scan, and every ascan or a2scan of 3 or more points that is not a burn or a data scan of another series).
     - Each set of curves is saved by itself as the SpecPlot's "scan" items, with their recipes; Export writes each
       curve as text.
+    - Save (here and in Reflectivity) is off while a change waits to be reduced: a save writes the result on show
+      with the settings it was made with, and the new result is saved by itself when it lands.
     - Numbers only: no pass, fail or threshold (the owner, 2026-12-10).
     - Caveats: g_l2 and g_l3 need scans at two or more incidences, each with a fitted centre (the NX school file's
       sh scans are all at one). The dialogs' "use typed centres" box is not here. The scan column of the g_l lines

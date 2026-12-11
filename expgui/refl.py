@@ -106,6 +106,7 @@ class ReflModel(ExperimentModel):
     def reset(self):
         self.settings['drops'] = self.settings['factors'] = None     # a join's choices belong to its series
         self.result, self.checks, self.error, self.made_with, self.atlas = None, [], None, None, None
+        self.made_settings = None
 
     def reflectivity_series(self):
         return [s for s in self.series if s['kind'] == 'reflectivity']
@@ -148,8 +149,8 @@ class ReflModel(ExperimentModel):
         r = self.result
         if r is None:
             return None
-        st = settings or self.settings
-        key = (tuple(self.scans), self.settings_key(st))
+        st = self.save_settings(settings)          # the settings the result was made with, never newer ones
+        key = self.save_key(settings)
         if auto and key in self.saved_keys:
             return self.saved_keys[key]
         if not np.any(np.isfinite(np.asarray(r.ref, float)[:, 1])):
@@ -439,9 +440,9 @@ class ReducePage(QWidget):
         self.reduceButton.clicked.connect(self.model.reduce)
         self.saveButton = QPushButton('Save')
         self.saveButton.setObjectName('reflSavePushButton')
-        self.saveButton.setToolTip('Save the result in this SPEC file\'s workbook in the output folder, as a new '
-                                   'version (each result is also saved by itself when made; a Save adds a version '
-                                   'you chose)')
+        self.saveTip = ('Save the result in this SPEC file\'s workbook in the output folder, as a new version (each '
+                        'result is also saved by itself when made; a Save adds a version you chose)')
+        self.saveButton.setToolTip(self.saveTip)
         self.saveButton.clicked.connect(lambda: self.model.save(auto=False))
         self.exportButton = QPushButton('Export…')
         self.exportButton.setObjectName('reflExportPushButton')
@@ -512,8 +513,10 @@ class ReducePage(QWidget):
                 ', saved %s' % m.last_saved if m.last_saved and m.current() else ''))
         elif not m.scans:
             self.status.setText('Choose a series (Input, or double-click one in the Data dock).')
-        for b in (self.saveButton, self.exportButton):
-            b.setEnabled(r is not None)
+        self.exportButton.setEnabled(r is not None)
+        stale = r is not None and not m.current()   # a change waits to be reduced: Save would write the old one
+        self.saveButton.setEnabled(r is not None and not stale)
+        self.saveButton.setToolTip(base.SAVE_STALE_TIP if stale else self.saveTip)
         self.reduceButton.setEnabled(bool(m.scans))
         self.draw_curves()
         self.fill_joins()

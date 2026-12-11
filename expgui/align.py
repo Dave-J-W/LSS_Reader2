@@ -164,29 +164,58 @@ def align_job(exp, scans, st):
     from lss_core.fitcore import peaks
     curves, fits, height, failed, cols = {}, {}, {}, {}, {}
     for n in scans:
-        try:
+        try:                                       # each scan on its own: one that fails never loses the others
             s = exp.scans[int(n)]
             x, y, mon = columns_for(s, st)
             if x is None or y is None:
                 raise ValueError('S# %d has no columns' % n)
             c = exp.curve(int(n), x, y, **curve_kwargs(st))
-        except (KeyError, ValueError) as e:
+            sg = None
+            first = next(iter(s.columns), None)
+            if peaks.is_height_scan(s.command) and x == first:     # drawHeightScanFit: the curve as drawn, its errors
+                err = np.asarray(c.err, float)
+                sg = peaks.fit_super_gaussian(c.x, c.y, sigma=err if np.all(err > 0) else None)
+        except Exception as e:                     # noqa: BLE001 (kept per scan, said in its row)
             failed[n] = e
             continue
-        curves[n], fits[n], cols[n], height[n] = c, c.fit, (x, y, mon), None
-        first = next(iter(s.columns), None)
-        if peaks.is_height_scan(s.command) and x == first:     # drawHeightScanFit: the curve as drawn, its errors
-            err = np.asarray(c.err, float)
-            height[n] = peaks.fit_super_gaussian(c.x, c.y, sigma=err if np.all(err > 0) else None)
+        curves[n], fits[n], cols[n], height[n] = c, c.fit, (x, y, mon), sg
     try:
         bh = exp.beam_height(list(scans))          # the sample-height scans among them
-    except (ValueError, KeyError, TypeError) as e:
+    except Exception as e:                         # noqa: BLE001 (said on the page)
         bh = e
     try:                                           # the S1 horizontal slit scans among them (dose.is_slit_scan)
         bw = exp.beam_width([n for n in scans if n in exp.scans and dose.is_slit_scan(exp.scans[n].command)])
-    except (ValueError, KeyError, TypeError) as e:
+    except Exception as e:                         # noqa: BLE001 (said on the page)
         bw = e
     return AlignResult(curves, fits, height, bh, bw, failed, cols)
+
+
+def scan_series(exp, routed=()):
+    """One series per alignment scan of ``exp``, in scan order, for the Series combo: each sample-height scan
+    (``peaks.is_height_scan``, labelled "S# n · sh") and each ``ascan`` or ``a2scan`` of 3 or more points that is not
+    a burn (``series.is_burn``; labelled by its motor). Left out: a scan already a series of ``routed`` ((label,
+    scans, kind) as the window routes them) on its own, and a data scan of a routed series of another kind (a GID
+    detector scan, say), as the SpecPlot fits no data scan (#410)."""
+    from lss_core import series as sermod
+    from lss_core.fitcore import peaks
+    alone = {tuple(s) for _l, s, k in routed if k in KINDS}
+    data = {int(n) for _l, s, k in routed if k not in KINDS for n in s}
+    out = []
+    for n in sorted(exp.scans):
+        s = exp.scans[n]
+        command = str(s.command or '')
+        w = command.split()
+        points = max((np.shape(v)[0] for v in (s.columns or {}).values() if np.ndim(v)), default=0)
+        if peaks.is_height_scan(command):
+            tag = 'sh'
+        elif w and w[0] in ('ascan', 'a2scan') and len(w) > 1 and points >= 3 and not sermod.is_burn(command):
+            tag = w[1]
+        else:
+            continue
+        if (int(n),) in alone or int(n) in data:
+            continue
+        out.append(dict(label='S# %d · %s' % (n, tag), scans=[int(n)], kind='alignment'))
+    return out
 
 
 class AlignModel(ExperimentModel):
@@ -201,6 +230,13 @@ class AlignModel(ExperimentModel):
         super().__init__(parent)
         self.last_tool = None             # (kind, fit or exception, lines) of the last g_l2 / g_l3 / absorber ratio
         self.last_tool_scan = None        # the absorber scan of the last absorber ratio
+
+    def open(self, spec, out_dir=None, series=None):
+        """Open the SPEC file as every experiment does, then list the file's own alignment scans after the routed
+        series (``scan_series``): most belong to no series, so the Series combo would otherwise say none."""
+        super().open(spec, out_dir, series)
+        self.series += scan_series(self.exp, series or [])
+        self.seriesChanged.emit()
 
     def reset_file(self):
         self.settings['x'] = self.settings['y'] = None      # another file: each scan's default columns
@@ -324,10 +360,11 @@ class AlignModel(ExperimentModel):
     # ---- saving and exporting
     def items(self, st=None):
         """The 'scan' items of the result on show, as the SpecPlot's Save shapes them (``live.item_for``), each with
-        its recipe and the fit's numbers in its settings."""
+        its recipe and the fit's numbers in its settings; with the settings the result was made with
+        (``save_settings``)."""
         from lss_core import live
         r = self.result
-        st = st or self.settings
+        st = self.save_settings(st)
         out = []
         if r is None:
             return out
@@ -353,8 +390,8 @@ class AlignModel(ExperimentModel):
         from lss_core import workbook
         if self.result is None:
             return None
-        st = settings or self.settings
-        key = (tuple(self.scans), self.settings_key(st))
+        st = self.save_settings(settings)          # the settings the result was made with, never newer ones
+        key = self.save_key(settings)
         if auto and key in self.saved_keys:
             return self.saved_keys[key]
         items = self.items(st)
@@ -600,7 +637,7 @@ class RawPage(QWidget):
         model.reduced.connect(self.draw)
         model.seriesChanged.connect(self.series_changed)
         model.settingsChanged.connect(self.draw)
-        model.busy.connect(lambda *_: self.draw())
+        model.busy.connect(self.draw)
         self.draw()
 
     def showEvent(self, ev):
@@ -753,10 +790,20 @@ class ReducePage(QWidget):
         g.setContentsMargins(0, 0, 0, 0)
         c1, self.figF, self.canF = figure_card('The data and each fit (the super-Gaussian dashed)', height=170)
         c1.setObjectName('alignFitCard')
+        c1.setToolTip('Each curve on show (Experiment.curve) ± its error, with its shape fit\'s model '
+                      '(peaks.fit_scan\'s FitResult.model on 400 points, χ²/dof in the legend), and a sample-height '
+                      'scan\'s super-Gaussian (peaks.fit_super_gaussian) dashed')
         c2, self.figR, self.canR = figure_card('Residuals (y − fit)/σ', height=170)
         c2.setObjectName('alignResidualCard')
+        c2.setToolTip('Each curve\'s residuals from its shape fit at the measured points, (y − fit)/σ '
+                      '(lss_core.residuals.draw; y − fit where an error is not positive). For a good fit with right '
+                      'errors they scatter about 0 with a spread of about 1')
         c3, self.figT, self.canT = figure_card('g_l2, g_l3 or the absorber ratio', height=170)
         c3.setObjectName('alignToolCard')
+        c3.setToolTip('The last calibration, drawn as the Calculations menu\'s dialog draws it: g_l2 or g_l3, the '
+                      'fitted centres against the incidence and the line offset − length·sin α '
+                      '(lss_core.alignment.fit_g_l2 / fit_g_l3); the absorber ratio, the intensity per absorber and '
+                      'the fitted model (fit_absorber_ratio)')
         self.toolText = QPlainTextEdit()
         self.toolText.setObjectName('alignToolText')
         self.toolText.setReadOnly(True)
@@ -772,8 +819,8 @@ class ReducePage(QWidget):
         model.reduced.connect(self.show_result)
         model.seriesChanged.connect(self.series_changed)
         model.settingsChanged.connect(self.show_result)
-        model.saved.connect(lambda *_: self.show_result())
-        model.busy.connect(lambda *_: self.show_result())
+        model.saved.connect(self.show_result)
+        model.busy.connect(self.show_result)
         self.show_result()
 
     def _tools_box(self):
@@ -809,9 +856,10 @@ class ReducePage(QWidget):
         row = QHBoxLayout()
         self.saveButton = QPushButton('Save')
         self.saveButton.setObjectName('alignSaveButton')
-        self.saveButton.setToolTip('Save each curve on show in this SPEC file\'s workbook in the output folder, as '
-                                   'the SpecPlot\'s Save does (a "scan" item with its fit and recipe), as a new '
-                                   'version; each result is also saved by itself when made')
+        self.saveTip = ('Save each curve on show in this SPEC file\'s workbook in the output folder, as the '
+                        'SpecPlot\'s Save does (a "scan" item with its fit and recipe), as a new version; each result '
+                        'is also saved by itself when made')
+        self.saveButton.setToolTip(self.saveTip)
         self.saveButton.clicked.connect(self.save)
         self.exportButton = QPushButton('Export…')
         self.exportButton.setObjectName('alignExportButton')
@@ -870,8 +918,11 @@ class ReducePage(QWidget):
         self.status.setText(_status_text(m))
         self.provenanceLabel.setText('<span style="color:%s">provenance: %s%s</span>' % (
             MUTED, provenance(m), '' if r is None or m.current() else ' · <b>settings changed since</b>'))
-        for b in (self.saveButton, self.exportButton, self.g_l2Button, self.g_l3Button, self.absButton):
+        for b in (self.exportButton, self.g_l2Button, self.g_l3Button, self.absButton):
             b.setEnabled(r is not None)
+        stale = r is not None and not m.current()  # a change waits to be reduced: Save would write the old result
+        self.saveButton.setEnabled(r is not None and not stale)
+        self.saveButton.setToolTip(base.SAVE_STALE_TIP if stale else self.saveTip)
         self.fill_table()
         if r is None:
             self.heightLabel.setText('')
@@ -1167,6 +1218,7 @@ class ComparePage(QWidget):
         self.entries = []                 # lss_core.compare.Entry of the workbook's 'scan' items
         self.centres = {}                 # rid -> (centre, its error) of the item's first fitted peak
         self.seen = set()                 # rids listed before: a new one comes ticked
+        self.listed_for = None            # the workbook listed: ticks and seen ids belong to it
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Alignment & beam · Compare', 'Every scan curve saved in this SPEC file\'s workbook '
@@ -1197,6 +1249,9 @@ class ComparePage(QWidget):
         rv.setContentsMargins(0, 0, 0, 0)
         c1, self.figO, self.canO = figure_card('The ticked curves overlaid, and their ratio to the first', height=260)
         c1.setObjectName('alignCompareCard')
+        c1.setToolTip('Each ticked saved curve (the workbook\'s data, compare.entries) ± its error; below, each one '
+                      'after the first over the first, on the first\'s x points (compare.linear_ratio: interpolated '
+                      'linearly, none outside the x range both cover), ± the two errors in quadrature')
         c2, self.figC, self.canC = figure_card('Each ticked curve\'s fitted centre against its scan', height=160)
         c2.setObjectName('alignCompareCentreCard')
         c2.setToolTip('The first fitted peak, edge or box of each ticked curve, ± 1σ, as saved with it (the '
@@ -1204,16 +1259,19 @@ class ComparePage(QWidget):
         rv.addWidget(c1, 2)
         rv.addWidget(c2, 1)
         h.addWidget(right, 1)
-        self.list.itemChanged.connect(lambda *_: self.draw())
-        self.ratioCheck.toggled.connect(lambda *_: self.draw())
-        model.saved.connect(lambda *_: self.refresh())
+        self.list.itemChanged.connect(self.draw)
+        self.ratioCheck.toggled.connect(self.draw)
+        model.saved.connect(self.refresh)
         model.seriesChanged.connect(self.refresh)
         self.refresh()
 
-    def refresh(self):
+    def refresh(self, *_a):
         from lss_core import compare, workbook
         m = self.model
         ticked = set(self.ticked_ids())
+        wb_path = m.workbook_path() if m.spec is not None else None
+        if wb_path != self.listed_for:               # another file (or output folder): its ids are its own
+            ticked, self.seen, self.listed_for = set(), set(), wb_path
         self.entries, self.centres = [], {}
         msg = ''
         if m.spec is None:
@@ -1264,7 +1322,7 @@ class ComparePage(QWidget):
         ref = np.asarray(shown[0].data, float)
         return [(e,) + tuple(compare.linear_ratio(ref, np.asarray(e.data, float))) for e in shown[1:]]
 
-    def draw(self):
+    def draw(self, *_a):
         shown = self.shown()
         self.figO.clf()
         self.figC.clf()
