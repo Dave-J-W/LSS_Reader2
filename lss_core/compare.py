@@ -118,3 +118,31 @@ def ratio(ref, other):
     r = y2 / a[:, 1]
     s = np.abs(r) * np.sqrt((a[:, 2] / a[:, 1]) ** 2 + rel2 ** 2)
     return q, r, s
+
+
+def linear_ratio(ref, other):
+    """(x, ratio, σ) of ``other`` over ``ref`` (arrays with columns x, y and, optionally, dy) on every one of
+    ``ref``'s x points: ``other`` interpolated linearly in y against x (``np.interp``, its points sorted by x), NaN
+    outside the x range ``other`` covers, where ``ref``'s y is 0, and where either is not finite. For scan curves and
+    cuts (#399), whose y may be 0 or negative; ``ratio`` is the log-log one of reflectivities. σ adds the two errors
+    in quadrature, the other's interpolated likewise: σ_r = √((σ₂/y₁)² + (y₂σ₁/y₁²)²); NaN when either curve has no
+    dy column."""
+    a, b = np.asarray(ref, float), np.asarray(other, float)
+    if a.ndim != 2 or a.shape[1] < 2:
+        return (np.zeros(0),) * 3
+    x = a[:, 0]
+    out, sig = np.full(len(x), np.nan), np.full(len(x), np.nan)
+    if b.ndim != 2 or b.shape[1] < 2 or not len(b):
+        return x, out, sig
+    good = np.isfinite(b[:, 0]) & np.isfinite(b[:, 1])
+    b = b[good]
+    b = b[np.argsort(b[:, 0], kind='stable')]
+    if not len(b):
+        return x, out, sig
+    inside = np.isfinite(x) & np.isfinite(a[:, 1]) & (a[:, 1] != 0) & (x >= b[0, 0]) & (x <= b[-1, 0])
+    y1, y2 = a[inside, 1], np.interp(x[inside], b[:, 0], b[:, 1])
+    out[inside] = y2 / y1
+    if a.shape[1] > 2 and b.shape[1] > 2:
+        s1, s2 = a[inside, 2], np.interp(x[inside], b[:, 0], b[:, 2])
+        sig[inside] = np.sqrt((s2 / y1) ** 2 + (y2 * s1 / y1 ** 2) ** 2)
+    return x, out, sig

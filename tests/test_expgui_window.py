@@ -30,6 +30,13 @@ Model = FakeModel
 PAGES = {'reduce': FakePage}
 
 
+@pytest.fixture(autouse=True)
+def only_reflectivity(monkeypatch):
+    """The registry these tests start from: Reflectivity alone, so that each test registers what it checks (the
+    experiments made functional since, Alignment & beam first, have their own tests: test_expgui_align.py)."""
+    monkeypatch.setattr(W, 'EXPERIMENT_MODULES', {'reflectivity': 'expgui.refl'})
+
+
 def _settle(qapp, model, t=60):
     end = time.time() + t
     while time.time() < end:

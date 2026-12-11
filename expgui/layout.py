@@ -12,7 +12,8 @@ on the sub-tabs; hierarchy B the other way round. The same pages fill both, so t
 scan identification steers a scan to its pipeline (the window's "Data" dock). ``FROM_TABS`` lists, for every main
 tab of today's window, where its functions go: nothing of today's window is left without a home (a test checks it).
 
-Docs: ``docs/gui/experiment_layout.md``. Prototype: ``expgui/window.py`` (non-functional figures, mock curves).
+Docs: ``docs/gui/experiment_layout.md``. Prototype: ``expgui/window.py``; Reflectivity (``expgui/refl.py``) and
+Alignment & beam (``expgui/align.py``) are functional, the other experiments mock figures and curves.
 """
 
 # ---- the experiments (columns) and the stages (rows) -----------------------------------------------------------
