@@ -2294,3 +2294,36 @@ One line per changed interaction; the sections above give the details, `docs/not
   - The foils were measured at 10 keV and are assumed to be aluminium up to 15 keV (owner, 2026-12-11).
   - Above 15 keV the number is marked "aluminium assumed": the foils there are not known (copper at 30 keV).
   - A transmission like 2 × 10⁻⁹ (abs 52) assumes the foils simply add; nobody measured one that large.
+
+## The tabs' divisions can be dragged, and the tab bars read clearly (2026-12-11, #585)
+
+Owner, 2026-12-11: "make sure that all the panes are resizable (within reason). I find many large screen divisors
+unmovable ... Also make the look of the tabs per se more easy to see, like the experimental view". Every large
+division of a tab is a bar (a splitter) that can be dragged. Each bar's tooltip says what it shares. No pane can be
+dragged to nothing, and each bar's place is kept between sessions (preference `splitter_sizes`, by the bar's name; the
+MCA spectra's bar keeps `mca_split`). A kept place with a size missing or 0 is ignored: the bar starts where it did
+before. A row of small controls above or below a plot stays where it is.
+
+- **The bars are drawn** grey, light blue under the mouse, so a division that can be dragged is seen (under the
+  Windows style a bar had the window's own colour and looked like a fixed gap).
+- **The sidebar:** the lists | the tabs, and the scan, frame and background lists one above the other (the window's
+  own bars, now made the same way: no list or tab area can be dragged away, kept between sessions). Until the lists'
+  bars are first dragged, the lists open as before (the scan and frame lists equal, the background list four rows).
+- **Pilatus:** the frames | the close-up of the signal box (as before), and now the close-up above its profiles.
+- **GID:** the first and last frames above their line cuts (as before; now kept between sessions).
+- **Reflectivity:** the Qz list with its settings | the frame's close-up | the bad pixels; the close-up | its profiles;
+  the whole top (with the point's Q, R and errors) above the data lists, curve and reference files, which are still
+  side by side (the .ui's splitter, now named `refDataSplitter`, kept between sessions too).
+- **MCA:** the plots | the controls with the two lists; the integrals' list above the files' list; the spectra above
+  their integrals (as before).
+- **Plot, 2D_Plot:** the plot | the file list with its controls.
+- **Dynamics:** the line cuts with the frame list | the panels over time (as before); now the cuts above the frame list.
+- **Compare:** the saved curves | the plot (as before; now kept between sessions).
+- **Burn test > Compare models:** the models' plots above their table (now kept between sessions).
+- **Unchanged:** SpecPlot, Line/Area Cuts, the burn test's Trends, Dose or time and Frame fits, the MCA Fit check
+  pages (one plot between rows of controls each); the Timeline's lane labels (placed beside their lanes); the GID
+  result on the Pilatus tab (its profiles share the map's axes, so they keep its column and row).
+- **The tab bars** (the window's, and the sub-tabs of Reflectivity, MCA and the burn test) look like the Experiment
+  layout's: grey tabs with a border, the tab on show white and bold under a blue top edge, a tab under the mouse
+  lighter, a disabled one greyed. The rules are on the bars only (`ngui.theme.tab_sheet`): on the tab widgets they
+  changed the sizes of the controls on the pages. A bar wider than the window still scrolls with its arrows.

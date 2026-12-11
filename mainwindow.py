@@ -309,6 +309,20 @@ MCA_WIDTH_TEXT=(('auto','auto (detector for one spectrum, the sum for a series)'
                 ('sum','from the sum'))
 
 
+class _SplitterHandleSheet(QObject):
+    """Draws a splitter's handles made after keepSplitter (#585): a handle is a child widget of its splitter."""
+
+    def __init__(self,sheet,parent=None):
+        super().__init__(parent)
+        self.sheet=sheet
+
+    def eventFilter(self,obj,event):
+        if event.type()==QEvent.ChildPolished and isinstance(event.child(),QSplitterHandle):
+            if event.child().styleSheet()!=self.sheet:
+                event.child().setStyleSheet(self.sheet)
+        return False
+
+
 class MainWindow (QMainWindow):
     """MainWindow inherits QMainWindow"""
 
@@ -428,6 +442,8 @@ class MainWindow (QMainWindow):
         self.initCompareTab()
         self.initDynamicsTab()
         self.initGidBurnTabs()          # #302: the GID tab and the Burn test tab, after Pilatus
+        self.initSplitters()            # #585: after every tab's widgets are in place
+        self.initTabLook()              # #585: the tab bars look like the Experiment layout's
         self.initPlotOptions()          # F112: after the last tab is added
         self.initSpecPointLabels()
         self.initSpecPerSecond()
@@ -6520,8 +6536,14 @@ class MainWindow (QMainWindow):
         log,numbers,cues,cursor,pers,fit=parts('pil',panel)
         v=QVBoxLayout(panel)
         v.setContentsMargins(0,0,0,0)
-        v.addWidget(image,2)
-        v.addWidget(canvas,3)
+        views_split=QSplitter(Qt.Vertical)                 # #585: the close-up above its profiles, either taller
+        views_split.setObjectName('pilRoiViewSplitter')
+        views_split.addWidget(image)
+        views_split.addWidget(canvas)
+        canvas.plot_key='pilRoiPanel'                      # its plots' keys as in its panel before
+        self.keepSplitter(views_split,[200,300],'Drag to share the height between the close-up (above) and its '
+                                                'profiles (below); kept between sessions',least=100)
+        v.addWidget(views_split,1)
         row=QHBoxLayout()
         row.addWidget(log)
         row.addWidget(pers)
@@ -6533,13 +6555,13 @@ class MainWindow (QMainWindow):
         v.addWidget(cues)
         split=QSplitter(Qt.Horizontal)
         split.setObjectName('pilRoiSplitter')
-        split.setChildrenCollapsible(False)
         self._replaceInLayout(host,split)
         split.addWidget(host)
         split.addWidget(panel)
         split.setStretchFactor(0,3)
         split.setStretchFactor(1,1)
-        split.setSizes([3000,1000])
+        self.keepSplitter(split,[3000,1000],'Drag to share the width between the frames (left) and the close-up of the '
+                                            'signal box with its profiles (right); kept between sessions',least=120)
         self.pilRoi=RoiPanel(image,canvas,numbers,cues,cursor,log,wide=False)
         fit.clicked.connect(self.pilRoi.fit)
         # the Reflectivity tab: the same panel in a host that takes the place of the .ui's empty placeholder (no
@@ -6554,10 +6576,14 @@ class MainWindow (QMainWindow):
         rlog,rnumbers,rcues,rcursor,rpers,rfit=parts('ref',rhost)
         rv=QVBoxLayout(rhost)
         rv.setContentsMargins(0,0,0,0)
-        body=QHBoxLayout()
-        body.addWidget(rimage,3)
-        body.addWidget(rcanvas,2)
-        rv.addLayout(body,1)
+        body=QSplitter(Qt.Horizontal)                      # #585: the close-up beside its profiles, either wider
+        body.setObjectName('refRoiSplitter')
+        body.addWidget(rimage)
+        body.addWidget(rcanvas)
+        rcanvas.plot_key='refADDataPlotWidget'             # its plots' keys as in its host before (Plot options)
+        self.keepSplitter(body,[967,644],'Drag to share the width between the close-up of the frame (left) and its '
+                                         'profiles (right); kept between sessions',least=120)
+        rv.addWidget(body,1)
         row=QHBoxLayout()
         for w,stretch in ((rlog,0),(rpers,0),(rfit,0),(rnumbers,2),(rcues,3),(rcursor,1)):
             row.addWidget(w,stretch)
@@ -6612,6 +6638,264 @@ class MainWindow (QMainWindow):
             layout.removeWidget(old)
             layout.insertWidget(k,new,1)
         return True
+
+    # ---- #585 (owner, 2026-12-11): every large division of a tab a splitter, its sizes kept between sessions ----
+
+    SPLITTER_PREF='splitter_sizes'      # {splitter's objectName: [sizes]}; the MCA spectra's split keeps 'mca_split'
+    SPLITTER_HANDLE=7
+    SPLITTER_LEAST=60                   # px along the splitter for a child that has no least size of its own
+    SPLITTER_MAX=100000                 # px: a kept size above it is not a size (a corrupt file), the default is used
+    SPLITTER_SAVE_MS=300                # a drag's sizes written once it has paused this long (and at the close)
+
+    def keepSplitter(self,split,default,tips,key=None,least=None):
+        """``split`` (a QSplitter whose objectName ends in Splitter) the same way as every splitter of the window: no
+        child can be dragged away, a 7 px handle drawn grey (blue under the mouse), each handle's tooltip (``tips``:
+        one text, or one per handle), and its sizes kept between sessions under the preference SPLITTER_PREF by its
+        name (``key``: its own preference, a list, instead). A kept value is used only when it has a size for every
+        child, each a whole number of px above 0 and at most SPLITTER_MAX; else ``default`` (None: the sizes Qt
+        gives). Each child is at least ``least`` px (SPLITTER_LEAST) along it, or what its controls need."""
+        split.setChildrenCollapsible(False)
+        split.setHandleWidth(self.SPLITTER_HANDLE)
+        split.setToolTip('')
+        for k in range(split.count()):
+            self._splitterFloor(split.widget(k),split.orientation(),least or self.SPLITTER_LEAST)
+        self._drawSplitterHandles(split)
+        if isinstance(tips,str):
+            tips=[tips]*(split.count()-1)
+        for k,tip in enumerate(tips,1):
+            if k<split.count():
+                split.handle(k).setToolTip(tip)
+        kept=self.keptSplitterSizes(split,key)
+        if kept or default is not None:
+            split.setSizes(kept or [int(v) for v in default])
+        split.splitterMoved.connect(lambda *_a,s=split,k=key:self.splitterSizesChanged(s,k))
+        return split
+
+    def _drawSplitterHandles(self,split):
+        """#585 review I1: the native Windows style paints a splitter's handle as the window's background, so a
+        division that can be dragged looked like one that can't. Each handle takes a sheet of its own
+        (ngui.theme.handle_sheet): on the splitter, a sheet would reach every control of its panes and change their
+        sizes (a spin box 56 -> 46 px, measured). Handles made later (a child added) are drawn too."""
+        from ngui import theme
+        sheet=theme.handle_sheet()
+        for k in range(split.count()):
+            split.handle(k).setStyleSheet(sheet)
+        if getattr(self,'_handleFilter',None) is None:
+            self._handleFilter=_SplitterHandleSheet(sheet,self)
+        split.installEventFilter(self._handleFilter)
+
+    def keptSplitterSizes(self,split,key=None):
+        """The sizes kept for ``split``, or None when none are kept or they don't fit it (keepSplitter)."""
+        if key:
+            got=self.prefs.get(key)
+        else:
+            kept=self.prefs.get(self.SPLITTER_PREF)
+            got=kept.get(split.objectName()) if isinstance(kept,dict) else None
+        if not isinstance(got,(list,tuple)) or len(got)!=split.count():
+            return None
+        import math
+        def size(v):            # an int of 2**64 or more made np.isfinite raise: floats only are checked for it
+            if isinstance(v,bool) or not isinstance(v,(int,float)):
+                return False
+            if isinstance(v,float) and not math.isfinite(v):
+                return False
+            return 1<=v<=self.SPLITTER_MAX and v==int(v)
+        if not all(size(v) for v in got):
+            return None
+        return [int(v) for v in got]
+
+    def splitterSizesChanged(self,split,key=None):
+        """A drag moved ``split``: its sizes written once the drag has paused (SPLITTER_SAVE_MS), not at every step
+        of it (each step rewrote the preferences file, #585 review M1); flushSplitterSizes writes them at once."""
+        pending=self.__dict__.setdefault('splitterPending',{})
+        pending[(key,split.objectName() if not key else key)]=[int(v) for v in split.sizes()]
+        timer=getattr(self,'splitterSaveTimer',None)
+        if timer is None:
+            timer=self.splitterSaveTimer=QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(self.SPLITTER_SAVE_MS)
+            timer.timeout.connect(self.flushSplitterSizes)
+        timer.start()
+
+    def flushSplitterSizes(self):
+        """Write the sizes of the splitters dragged since the last write (the preferences file once)."""
+        timer=getattr(self,'splitterSaveTimer',None)
+        if timer is not None:
+            timer.stop()
+        pending=getattr(self,'splitterPending',None)
+        if not pending:
+            return
+        self.splitterPending={}
+        named={name:sizes for (key,name),sizes in pending.items() if not key}
+        for (key,_name),sizes in pending.items():
+            if key:
+                self.setPreference(key,sizes)
+        if named:
+            kept=self.prefs.get(self.SPLITTER_PREF)
+            kept=dict(kept) if isinstance(kept,dict) else {}   # a new dict: setPreference skips an unchanged value
+            kept.update(named)
+            self.setPreference(self.SPLITTER_PREF,kept)
+
+    @staticmethod
+    def _splitterFloor(w,orientation,least):
+        """At least ``least`` px along the splitter for ``w``, unless it needs more already (its controls' own least
+        size, or a least size set before): an explicit least size would let a splitter squeeze its controls."""
+        horizontal=orientation==Qt.Horizontal
+        hint=w.minimumSizeHint()
+        has=max(hint.width() if horizontal else hint.height(),w.minimumWidth() if horizontal else w.minimumHeight())
+        if has<least:
+            if horizontal:
+                w.setMinimumWidth(int(least))
+            else:
+                w.setMinimumHeight(int(least))
+
+    @staticmethod
+    def _layoutItemIndex(layout,part):
+        """The index in ``layout`` of the item holding ``part`` (a widget or a layout), or -1."""
+        for k in range(layout.count()):
+            it=layout.itemAt(k)
+            if it.widget() is part or it.layout() is part:
+                return k
+        return -1
+
+    def _splitLayout(self,layout,panes,orientation,name,minimum=100):
+        """A QSplitter named ``name`` takes the place of ``panes`` in ``layout`` (a box: at the first pane's place,
+        stretch 1; a grid: over the cells they spanned). A pane is a widget, a layout, or a tuple of them laid
+        side by side along the splitter in a widget of its own (margins 0). Each pane's least size along the
+        splitter is ``minimum`` (one number or one per pane; None: its own), never below what its controls need.
+        Object names are kept; keepSplitter is still to be called."""
+        from PyQt5.QtWidgets import QSplitter, QWidget, QHBoxLayout, QVBoxLayout
+        parts=[p for pane in panes for p in (pane if isinstance(pane,tuple) else (pane,))]
+        grid=hasattr(layout,'getItemPosition')
+        at=None
+        cells=[]
+        for p in parts:
+            k=self._layoutItemIndex(layout,p)
+            if k<0:
+                raise ValueError('%s: not in %s' % (p.objectName(),layout.objectName()))
+            if grid:
+                cells.append(layout.getItemPosition(k))
+            elif at is None or k<at:
+                at=k
+        for p in parts:
+            if isinstance(p,QWidget):
+                layout.removeWidget(p)
+            else:
+                layout.removeItem(p)
+                p.setParent(None)
+        split=QSplitter(orientation)
+        split.setObjectName(name)
+        mins=minimum if isinstance(minimum,(list,tuple)) else [minimum]*len(panes)
+        for pane,least in zip(panes,mins):
+            if isinstance(pane,(tuple,)) or not isinstance(pane,QWidget):
+                w=QWidget()
+                box=QHBoxLayout(w) if orientation==Qt.Horizontal else QVBoxLayout(w)
+                box.setContentsMargins(0,0,0,0)
+                for p in (pane if isinstance(pane,tuple) else (pane,)):
+                    if isinstance(p,QWidget):
+                        box.addWidget(p)
+                    else:
+                        box.addLayout(p)
+            else:
+                w=pane
+            split.addWidget(w)
+            if least is not None:
+                self._splitterFloor(w,orientation,least)
+        if grid:
+            r0=min(c[0] for c in cells)
+            c0=min(c[1] for c in cells)
+            r1=max(c[0]+c[2] for c in cells)
+            c1=max(c[1]+c[3] for c in cells)
+            layout.addWidget(split,r0,c0,r1-r0,c1-c0)
+        else:
+            layout.insertWidget(at,split,1)
+        return split
+
+    TAB_WIDGETS=('PlotWidget','refDataTabWidget','mcaSubTabWidget','burnTabWidget')
+
+    def initTabLook(self):
+        """#585 (owner, 2026-12-11: "make the look of the tabs per se more easy to see, like the experimental view"):
+        the Experiment layout's tab rules (ngui.theme.tab_sheet) on the window's tab bar and its tabs' sub-tab bars
+        (TAB_WIDGETS; the burn test's, built later, in setupBurnTrends). Each bar takes the sheet itself: on the tab
+        widget, a sheet reaches every control of its pages and changed their sizes (theme.tab_sheet)."""
+        for name in self.TAB_WIDGETS:
+            tabs=self.findChild(QTabWidget,name)
+            if tabs is not None:
+                self.styleTabBar(tabs)
+
+    def styleTabBar(self,tabs):
+        from ngui import theme
+        pt=QApplication.font('QTabBar').pointSizeF()       # the tabs' size as before (F111: the menu bar's)
+        tabs.tabBar().setStyleSheet(theme.tab_sheet(tabs.objectName(),font_pt=pt if pt>0 else None,pane=False))
+
+    def initSplitters(self):
+        """#585: the large divisions of the Reflectivity, MCA, Plot and 2D_Plot tabs, fixed in mainwindow.ui's layouts
+        until then, made splitters after setupUi (the Pilatus, GID, Compare, Dynamics and burn splitters are made with
+        their tabs). The default sizes are what the window showed before, in proportion."""
+        u=self.ui
+        V,H=Qt.Vertical,Qt.Horizontal
+        # the sidebar beside the tabs, and its scan, frame and background lists (the .ui's splitter_3 and splitter,
+        # named as the others, still ui.splitter_3 and ui.splitter): no default, so they open as before (the lists'
+        # #434 sizing, sizeLeftPanel, until a kept value or a drag)
+        u.splitter_3.setObjectName('sidebarSplitter')
+        self.keepSplitter(u.splitter_3,None,'Drag to share the width between the lists (left) and the tabs (right); '
+                                            'kept between sessions')
+        u.splitter.setObjectName('sidebarListsSplitter')
+        self.keepSplitter(u.splitter,None,
+                          ['Drag to share the height between the scan list (above) and the frame list (below); kept '
+                           'between sessions',
+                           'Drag to share the height between the frame list (above) and the background list (below); '
+                           'kept between sessions'])
+        # Reflectivity: the Qz list with its settings | the frame's close-up | the bad pixels, side by side; that row
+        # (with the point's values below it) above the data, curve and files (splitter_2) and the patch's line
+        u.refQzListWidget.setSizePolicy(QSizePolicy.Preferred,QSizePolicy.Expanding)   # widened by the handle
+        split=self._splitLayout(u.horizontalLayout_21,[(u.refQzListWidget,u.verticalLayout_3),
+                                                        u.refADDataPlotWidget,u.verticalLayout_10],H,
+                                'refTopSplitter',minimum=[None,240,80])
+        self.keepSplitter(split,[760,1620,260],
+                          ['Drag to share the width between the Qz list with its settings (left) and the close-up of '
+                           'the frame (right); kept between sessions',
+                           'Drag to share the width between the close-up of the frame (left) and the bad pixels '
+                           '(right); kept between sessions'])
+        u.refTopSplitter=split
+        u.line_2.hide()                 # the splitter's handle is the divide now
+        split=self._splitLayout(u.verticalLayout_13,[(u.horizontalLayout_21,u.line,u.horizontalLayout_7),
+                                                      (u.splitter_2,self.refProvenanceLabel)],V,'refSplitter',
+                                minimum=[200,120])
+        self.keepSplitter(split,[2830,600],
+                          'Drag to share the height between the frame\'s close-up with its settings (above) and the '
+                          'reflectivity data, curve and files (below); kept between sessions')
+        u.refSplitter=split
+        u.splitter_2.setObjectName('refDataSplitter')      # the .ui's splitter named as the others; still ui.splitter_2
+        u.refDataSplitter=u.splitter_2
+        self.keepSplitter(u.splitter_2,[651,1403,569],
+                          ['Drag to share the width between the reflectivity data lists (left) and the curve '
+                           '(right); kept between sessions',
+                           'Drag to share the width between the curve (left) and the reference files (right); kept '
+                           'between sessions'])
+        # MCA: the plots (the sub-tabs) | the controls with the integrals' and the files' lists, those two lists one
+        # above the other
+        split=self._splitLayout(u.verticalLayout_7,[u.mcaDataListWidget,(u.horizontalLayout_36,u.mcaFileListWidget)],
+                                V,'mcaListSplitter',minimum=80)
+        self.keepSplitter(split,[1540,1580],
+                          'Drag to share the height between the integrals\' list (above) and the files\' list '
+                          '(below); kept between sessions')
+        u.mcaListSplitter=split
+        split=self._splitLayout(u.gridLayout_4,[self.mcaSubTabs,u.verticalLayout_7],H,'mcaSplitter',
+                                minimum=[300,None])
+        self.keepSplitter(split,[1882,747],
+                          'Drag to share the width between the plots (left) and the controls with the integrals\' '
+                          'and files\' lists (right); kept between sessions')
+        u.mcaSplitter=split
+        # Plot and 2D_Plot: the plot with its row of controls | the file list with its controls
+        for lay,panes,name,default,what in (
+                (u.horizontalLayout_50,[u.verticalLayout_16,u.verticalLayout_17],'plotSplitter',[2277,352],'plot'),
+                (u.horizontalLayout_44,[u.verticalLayout_15,u.verticalLayout_18],'twodSplitter',[2323,306],
+                 '2D plot')):
+            split=self._splitLayout(lay,panes,H,name,minimum=[300,None])
+            self.keepSplitter(split,default,'Drag to share the width between the %s (left) and the file list with its '
+                                            'controls (right); kept between sessions' % what)
+            setattr(u,name,split)
 
     def pilBuildViewHost(self):
         """#465: the Pilatus tab's view. A stack holds the frames' panel (views.image, pyqtgraph), the empty
@@ -7077,6 +7361,8 @@ class MainWindow (QMainWindow):
         tabs=self.ui.PlotWidget
         k=tabs.indexOf(self.ui.pilatusTab)
         self.gidTab=GidTab(tabs)
+        self.keepSplitter(self.gidTab.splitter,[500,400],'Drag to share the height between the first and last frames '
+                          '(above) and their line cuts (below); kept between sessions',least=120)
         tabs.insertTab(k+1,self.gidTab,'GID')
         tabs.setTabToolTip(k+1,'A static-angle GID scan (a GID burn test): its first and last frames, the band of Qz '
                                'summed into each line cut, and the fits the burn test makes of those cuts; the band is '
@@ -7253,6 +7539,7 @@ class MainWindow (QMainWindow):
         o=self.burnOptions()
         tabs=QTabWidget(u)
         tabs.setObjectName('burnTabWidget')
+        self.styleTabBar(tabs)                  # #585: the window's tab look (initTabLook)
         u.layout().replaceWidget(u.plotWidget,tabs)
         page=QWidget()
         lay=QVBoxLayout(page)
@@ -7403,6 +7690,8 @@ class MainWindow (QMainWindow):
                              'lss_core.reciprocity')
         from burncompare import ModelComparePage      # #219 (owner, 2026-11-29: compare the models, no stress)
         cmp=ModelComparePage(tabs)
+        self.keepSplitter(cmp.splitter,[600,400],'Drag to share the height between the models\' plots (above) and '
+                                                 'their table (below); kept between sessions',least=80)
         cmp.chooseRequested=self.burnChooseModel
         k=tabs.addTab(cmp,'Compare models')
         tabs.setTabToolTip(k,'Every model fitted to each quantity side by side: the curves, their residuals, support, '
@@ -12555,6 +12844,8 @@ class MainWindow (QMainWindow):
         their ratios; it follows the workbook as reductions are saved."""
         from comparetab import CompareTab
         tab=CompareTab(self.ui.PlotWidget)
+        self.keepSplitter(tab.splitter,[300,1000],'Drag to share the width between the saved curves (left) and the '
+                                                  'plot (right); kept between sessions',least=120)
         self.compareTab=tab
         self.compareKey=None
         k=self.ui.PlotWidget.indexOf(getattr(self,'timelineTab',None)) if getattr(self,'timelineTab',None) else -1
@@ -12643,6 +12934,10 @@ class MainWindow (QMainWindow):
         time axis (lss_core.dynamics)."""
         from dynamicstab import DynamicsTab
         tab=DynamicsTab(self.ui.PlotWidget)
+        self.keepSplitter(tab.splitter,[1052,1579],'Drag to share the width between the line cuts with the frame list '
+                          '(left) and the panels over time (right); kept between sessions',least=120)
+        self.keepSplitter(tab.cutsSplitter,[2579,859],'Drag to share the height between the line cuts (above) and '
+                                                      'the frame list (below); kept between sessions',least=80)
         self.dynamicsTab=tab
         self.dynamicsResult=None
         k=self.ui.PlotWidget.indexOf(getattr(self,'compareTab',None)) if getattr(self,'compareTab',None) else -1
@@ -14304,7 +14599,19 @@ class MainWindow (QMainWindow):
         if not getattr(self,'leftPanelSized',False):
             self.leftPanelSized=True
             self.ui.splitter.splitterMoved.connect(self.leftPanelDragged)
-            self.sizeLeftPanel()
+            kept=self.keptSplitterSizes(self.ui.splitter)
+            if kept:                    # #585: the lists' heights kept from a drag before; then as dragged (#434)
+                self.leftPanelDraggedByUser=True
+                self.ui.splitter.setSizes(kept)
+                for k,f in enumerate((1,1,0)):
+                    self.ui.splitter.setStretchFactor(k,f)
+            else:
+                self.sizeLeftPanel()
+            sp=self.ui.splitter_3
+            kept=self.keptSplitterSizes(sp)
+            total=sum(sp.sizes())
+            if kept and total>kept[0]:  # the sidebar as wide as kept (not in proportion), the tabs the rest
+                sp.setSizes([kept[0],total-kept[0]])
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
@@ -14352,6 +14659,7 @@ class MainWindow (QMainWindow):
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
             self.flushAutoSave()
+        self.flushSplitterSizes()       # #585: a drag's sizes not yet written
         self.releaseReaderLock()        # D1: the next reader to open the workbook writes it
         super().closeEvent(event)
 
@@ -14877,7 +15185,7 @@ class MainWindow (QMainWindow):
         lab.setObjectName('refProvenanceLabel')
         lab.setStyleSheet('color: #555; font-size: 9pt;')
         lab.setToolTip('How the reflectivity on show was made. Nothing to show yet.')
-        lay=self.ui.refTab.layout()
+        lay=self._layoutHolding(self.ui.splitter_2)      # under the result plot (#585: in the lower pane later)
         lay.insertWidget(lay.indexOf(self.ui.splitter_2)+1,lab)
         self.refProvenanceLabel=lab
         self.ui.refBadPixListWidget.setToolTip(
@@ -15595,17 +15903,11 @@ class MainWindow (QMainWindow):
             'the plot as before, so an isolated channel between zeros shows as a spike.')
         split=QSplitter(Qt.Vertical,u.mcaTab)
         split.setObjectName('mcaPlotSplitter')
-        split.setChildrenCollapsible(False)
         split.addWidget(top)
         split.addWidget(bottom)
-        split.setHandleWidth(7)
-        split.setToolTip('')
-        split.handle(1).setToolTip('Drag to share the height between the spectra (above) and their integrals (below); '
-                                   'kept between sessions')
         self.setupMcaSubTabs(lay,split)          # #354: the spectra are the first sub-tab
-        sizes=[int(v) for v in (self.prefs.get('mca_split') or []) if isinstance(v,(int,float))]
-        split.setSizes(sizes if len(sizes)==2 and min(sizes)>0 else [1000,1000])
-        split.splitterMoved.connect(lambda *_a:self.setPreference('mca_split',[int(v) for v in split.sizes()]))
+        self.keepSplitter(split,[1000,1000],'Drag to share the height between the spectra (above) and their integrals '
+                          '(below); kept between sessions',key='mca_split',least=120)   # its own key, as before
         self.mcaPlotSplitter=split
         r=u.mcaRanLineEdit
         r.setText(self.mcaRangeKept())

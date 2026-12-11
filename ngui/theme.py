@@ -3,7 +3,8 @@
 Nothing here touches the application: no QApplication.setStyle, setPalette or
 setStyleSheet. ``apply(widget)`` gives one top-level ngui widget (the window
 or one of its sketch dialogs) Qt's Fusion style, one light palette and the
-style sheet below; the real window looks exactly as before.
+style sheet below. The real window takes only the tab rules, scoped to its own
+tab widgets by name (``tab_sheet``, #585).
 """
 from PyQt5.QtGui import QColor, QPalette
 
@@ -61,6 +62,55 @@ QHeaderView::section { background: #eceef2; border: none; border-right: 1px soli
     padding: 2px 4px; color: %(MUTED)s; }
 """ % dict(ACCENT=ACCENT, ACCENT_DARK=ACCENT_DARK, WINDOW=WINDOW, CARD=CARD, BORDER=BORDER, TEXT=TEXT,
            MUTED=MUTED, FIELD=FIELD)
+
+
+TAB = '#e2e5ea'             # a tab not on show (SHEET's QTabBar::tab)
+TAB_HOVER = '#f4f5f7'       # a tab under the mouse, not on show
+HANDLE_HOVER = '#9db9ef'    # a splitter's handle under the mouse: a light ACCENT
+
+
+def handle_sheet():
+    """A splitter handle's own sheet (#585): drawn BORDER grey, a light accent under the mouse, so that a division
+    that can be dragged is seen. For the QSplitterHandle itself: on a QSplitter a sheet reaches every control of its
+    panes (a spin box 56 -> 46 px, measured). Only the background is drawn on a handle (a border was not)."""
+    return ('QSplitterHandle { background: %s; }\nQSplitterHandle:hover { background: %s; }\n'
+            % (BORDER, HANDLE_HOVER))
+
+
+def tab_sheet(*names, font_pt=None, pane=True):
+    """SHEET's tab rules (the pane's border; tabs on a light grey with a border; the tab on show white and bold under a
+    3 px ACCENT top edge), scoped to the QTabWidgets named ``names`` and to their own tab bars only, for a window
+    outside ngui (the main window, #585): no Fusion, no palette, nothing else of the sheet. A tab under the mouse
+    turns lighter; a disabled tab is written in MUTED; the scroll arrows of a bar wider than its window stay opaque.
+
+    ``font_pt``: the tabs' text size in points (a style sheet otherwise takes the parent's font, not one set for the
+    QTabBar class). The bar's own font is the bold one: Qt sizes every tab by the bar's font, so the tab on show has
+    room for its bold title (with a normal bar font it was cut at both ends), the others a little more room.
+
+    ``pane=False``: the tab rules only, for a sheet set on the tab bar itself. A sheet on a QTabWidget (which the
+    pane's rule needs) reaches every widget of its pages: in the main window it changed their controls' sizes (combo
+    boxes up to 87 px wider, spin boxes 10 px narrower, measured), so there the bars take the sheet."""
+    rules = []
+    font = 'font-size: %rpt; ' % float(font_pt) if font_pt else ''      # the size exactly, as set
+    for name in names:
+        w = 'QTabWidget#%s' % name
+        if pane:
+            rules.append("""
+%(w)s::pane { border: 1px solid %(BORDER)s; border-radius: 4px; background: %(WINDOW)s; top: -1px; }""" % dict(
+                w=w, BORDER=BORDER, WINDOW=WINDOW))
+        rules.append("""
+%(w)s > QTabBar { %(font)sfont-weight: 600; }
+%(w)s > QTabBar::tab { background: %(TAB)s; border: 1px solid %(BORDER)s; border-bottom: none; padding: 5px 12px;
+    margin-right: 2px; border-top-left-radius: 5px; border-top-right-radius: 5px; color: %(TEXT)s;
+    font-weight: normal; }
+%(w)s > QTabBar::tab:selected { background: %(CARD)s; border-top: 3px solid %(ACCENT)s; font-weight: 600; }
+%(w)s > QTabBar::tab:hover:!selected { background: %(TAB_HOVER)s; }
+%(w)s > QTabBar::tab:disabled { color: %(MUTED)s; }
+%(w)s > QTabBar QToolButton { background: %(CARD)s; border: 1px solid %(BORDER)s; border-radius: 3px; }
+%(w)s > QTabBar QToolButton:disabled { background: %(WINDOW)s; }
+""" % dict(w=w, ACCENT=ACCENT, WINDOW=WINDOW, CARD=CARD, BORDER=BORDER, TEXT=TEXT, MUTED=MUTED, TAB=TAB,
+           TAB_HOVER=TAB_HOVER, font=font))
+    return ''.join(rules).lstrip('\n')
 
 
 def palette():
