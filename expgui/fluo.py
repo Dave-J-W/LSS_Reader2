@@ -1021,5 +1021,187 @@ class ReducePage(QWidget):
         self.canIF.draw_idle()
 
 
-PAGES = {'raw': RawPage, 'reduce': ReducePage}
+# ---------------------------------------------------------------- Dynamics
+def dynamics_job(exp, scans, kw):
+    """``Experiment.burn_fluorescence(scans, **kw)``, in the page's worker thread (only the arguments are read)."""
+    return exp.burn_fluorescence(scans, **kw)
+
+
+class DynamicsPage(QWidget):
+    """Fluorescence › Dynamics: a fluorescence burn test, the line of a series' spectra against time and the burn
+    test's verdict (``Experiment.burn_fluorescence``: lss_core.dynamics.run, then burn.analyse with the burn test's
+    own defaults), saved once per series and settings as a 'burn test' item with its recipe."""
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+        self.setObjectName('fluoDynamicsPage')
+        self.history = None
+        self.result = None
+        self.error = None
+        self.running = False
+        self.saved_keys = {}
+        self.last_saved = None
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        scroll, lv = left_column('Fluorescence · Dynamics', 'A fluorescence line against time, and the burn test\'s '
+                                 'verdict (Experiment.burn_fluorescence)')
+        box = QGroupBox('Burn test')
+        f = QFormLayout(box)
+        self.combo = QComboBox()
+        self.combo.setObjectName('fluoDynamicsComboBox')
+        self.combo.setToolTip('The fluorescence burn scans the open file has (an ascan ih of the Vortex alone, routed '
+                              '"burn-fluo"), then the series on show on the other Fluorescence pages')
+        f.addRow('Series', self.combo)
+        self.windowEdit = QLineEdit()
+        self.windowEdit.setObjectName('fluoDynamicsWindowLineEdit')
+        self.windowEdit.setPlaceholderText('lo:hi keV')
+        self.windowEdit.setToolTip('The line\'s range in keV for Fit lines on each spectrum. Empty: Reduce & fit\'s '
+                                   'Range when one is typed, else the strongest line (lss_core.dynamics, said in the '
+                                   'notes)')
+        f.addRow('Line (keV)', self.windowEdit)
+        self.runButton = QPushButton('Run')
+        self.runButton.setObjectName('fluoDynamicsRunPushButton')
+        self.runButton.setToolTip('Fit the line of every spectrum of the series and test it for a change in time, as '
+                                  'every burn test is tested (lss_core.burn.analyse: the threshold 5 %, 95 % '
+                                  'confidence)')
+        f.addRow(self.runButton)
+        lv.addWidget(box)
+        self.summary = QLabel('')
+        self.summary.setObjectName('fluoDynamicsSummaryLabel')
+        self.summary.setWordWrap(True)
+        self.summary.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.summary.setToolTip('The burn test\'s summary (BurnResult.summary, the main window\'s words)')
+        lv.addWidget(self.summary)
+        self.status = QLabel('')
+        self.status.setObjectName('fluoDynamicsStatusLabel')
+        self.status.setWordWrap(True)
+        lv.addWidget(self.status)
+        lv.addStretch(1)
+        h.addWidget(scroll)
+        c, self.fig, self.can = figure_card('The line against time, with its trends', height=360)
+        c.setObjectName('fluoDynamicsCard')
+        c.setToolTip('The reader\'s fit of the line in each spectrum ± its error against the middle of its exposure, '
+                     'with the trend models fitted (lss_core.burn.plot)')
+        h.addWidget(c, 1)
+        self.runButton.clicked.connect(self.run)
+        model.seriesChanged.connect(self.refill)
+        self.refill()
+
+    def refill(self):
+        self.combo.blockSignals(True)
+        self.combo.clear()
+        for s in self.model.series:
+            if s['kind'] == 'burn-fluo':
+                self.combo.addItem(s['label'], list(s['scans']))
+        self.combo.addItem('The series on show', None)
+        self.combo.blockSignals(False)
+        self.result, self.error = None, None
+        self.draw()
+
+    def choose_series(self, scans):
+        """Put ``scans`` on show here and run (the window's tree: a burn chosen in the Data dock)."""
+        k = self.combo.findData(list(scans))
+        if k < 0:
+            self.combo.addItem(series_label(scans), list(scans))
+            k = self.combo.count() - 1
+        self.combo.setCurrentIndex(k)
+        self.run()
+
+    def scans(self):
+        d = self.combo.currentData()
+        return list(d) if d else list(self.model.scans)
+
+    def kwargs(self):
+        """Experiment.burn_fluorescence's keywords: the line's range and Fit lines' options as Reduce & fit has
+        them."""
+        st = self.model.settings
+        text = self.windowEdit.text().strip()
+        if text:
+            window = parse_range(text)
+        elif str(st.get('range_ev') or '').strip():
+            lo, hi = parse_range(st['range_ev'])
+            window = (lo / 1000.0, hi / 1000.0)
+        else:
+            window = None
+        lo_ = st.get('line_options') or {}
+        return dict(window=window, options=st.get('fit_options') if window is not None else None,
+                    channels=st.get('channels'), monitor=st.get('monitor'), errors=st.get('errors'),
+                    poisson=bool(st.get('poisson', True)), detector_width=lo_.get('detector_width'),
+                    noise_kev=float(lo_.get('noise_kev', 0.12)), strip_escapes=lo_.get('strip_escape', True))
+
+    def run(self):
+        m = self.model
+        scans = self.scans()
+        if m.exp is None or not scans:
+            self.status.setText('Choose a series: a burn scan, or a series on show')
+            return
+        if self.running:
+            return
+        try:
+            kw = self.kwargs()
+        except ValueError as e:
+            self.status.setText('Line (keV): %s' % e)
+            return
+        self.running = True
+        self.status.setText('Fitting the line of %s…' % series_label(scans))
+        exp = m.exp
+        w = Worker(lambda: dynamics_job(exp, scans, kw))
+        w.exp, w.scans, w.kw = exp, scans, kw
+        w.done.connect(self._done)          # a slot, not a lambda: the page may go first
+        w.start()
+
+    @pyqtSlot(object)
+    def _done(self, out):
+        w = self.sender()
+        self.running = False
+        if w is None or w.exp is not self.model.exp:           # another file meanwhile: dropped
+            self.draw()
+            return
+        if isinstance(out, Exception):
+            self.result, self.error = None, out
+        else:
+            self.result, self.error = out, None
+            try:
+                self.save(w.scans, w.kw)
+            except Exception as e:                 # noqa: BLE001 (said on the page)
+                self.error = e
+        self.draw()
+
+    def save(self, scans, kw):
+        """The burn test into the workbook in the output folder, once per series and settings, with its recipe."""
+        from lss_core import burn, live, workbook
+        recipe = burn.fluorescence_script(scans, **kw)
+        key = (tuple(scans), recipe)
+        if key in self.saved_keys:
+            return self.saved_keys[key]
+        kind, its = live.item_for(live.parse(recipe), self.result, scans)
+        wb = workbook.Workbook(self.model.workbook_path())
+        same = wb.find_content(workbook.content_key(kind, **its[0]))
+        rid = same if same is not None else wb.add_result(kind, recipe=recipe, origin='auto', **its[0])
+        if same is None:
+            wb.save()
+        self.saved_keys[key] = rid
+        self.last_saved = rid
+        self.model.saved.emit(str(rid))
+        return rid
+
+    def draw(self):
+        from lss_core import burn
+        self.fig.clf()
+        r = self.result
+        if r is None:
+            self.summary.setText('')
+            text = str(self.error) if self.error is not None else ('Running…' if self.running else
+                                                                   'Choose a series and Run')
+            self.status.setText(text)
+            message_on(self.fig.add_subplot(111), text)
+        else:
+            burn.plot(r, self.fig, title='S# %d · fluorescence burn' % r.scan)
+            self.summary.setText(r.summary())
+            self.status.setText('saved %s' % self.last_saved if self.last_saved else '')
+        self.can.draw_idle()
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage}
 Model = FluoModel                     # the registry of expgui/window.py asks every experiment module for Model and PAGES

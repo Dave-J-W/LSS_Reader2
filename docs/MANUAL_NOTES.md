@@ -1350,6 +1350,8 @@ stable (burn tests), the confident 5 % time.
       once per series and settings); Export writes `_flu.txt` and its companions as the MCA tab's Export.
     - EXAFS: **Box (keV)** empty sums the edge's line ± 0.275 keV (a scan with no edge near its start needs one
       typed); **Fit each point** fits instead. Export writes `_exafs.txt` for Athena and Larch, the scans merged.
+    - Dynamics: **Run** fits the line in every spectrum of a burn scan (or the series on show) and tests it as every
+      burn test (5 %, 95 %); **Line (keV)** empty takes Reduce's range, else the strongest line. Saved as a burn test.
   - **Calculations › g_l2 and g_l3 dialogs** (main window, 2026-12-10, #399): their text lines and the absorber
     ratio's fields come from `lss_core.alignment` (`geometry_lines`, `absorber_fields`), one copy with the
     Alignment page; the numbers are as before. The g_l3 dialog's last-but-one line now reads "new (g_l2-g_l3)"

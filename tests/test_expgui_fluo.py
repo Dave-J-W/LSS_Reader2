@@ -546,3 +546,76 @@ def test_exafs_box_typed_error_stays_and_fit_each_point_is_kept(qapp, recorder, 
         w.close()
     assert recorder.exceptions == []
 
+
+
+# ---------------------------------------------------------------- Dynamics (Task 8)
+def _burn(tmp_path, **kw):
+    from synthetic import mca_burn
+    spec, _truth = mca_burn.write(tmp_path / 'b', **kw)
+    return spec
+
+
+def test_dynamics_runs_the_burn_test_equal_to_the_core_and_saves_it_once(qapp, recorder, tmp_path):
+    spec = _burn(tmp_path, npts=10, decay=0.01)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        assert [s['kind'] for s in m.series] == ['burn-fluo']
+        page = w.pages[('fluorescence', 'dynamics')]
+        assert page.combo.itemData(0) == [1]
+        w.goto('fluorescence', 'dynamics')
+        page.windowEdit.setText('6.0:6.8')
+        page.run()
+        _settle(qapp)
+        assert page.result is not None and page.result.kind == 'fluorescence'
+        want = Experiment(spec).burn_fluorescence([1], window=(6.0, 6.8))
+        np.testing.assert_allclose(page.result.values['intensity'][0], want.values['intensity'][0], rtol=1e-12)
+        assert page.summary.text().startswith('Burn test, scan 1 (fluorescence)') and page.fig.axes
+        wb = workbook.Workbook(m.workbook_path())
+        assert len(wb.results('burn test')) == 1 and page.last_saved
+        page.run()
+        _settle(qapp)
+        assert len(workbook.Workbook(m.workbook_path()).results('burn test')) == 1
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_the_tree_puts_a_fluorescence_burn_on_dynamics(qapp, recorder, tmp_path):
+    from PyQt5.QtWidgets import QTreeWidgetItem
+    from expgui import window as W
+    spec = _burn(tmp_path, npts=6)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        it = QTreeWidgetItem(['S# 1 · burn-fluo'])
+        it.setData(0, W.CELL_ROLE, ('fluorescence', 'dynamics'))
+        it.setData(0, W.CELL_ROLE + 1, [1])
+        w.real = True
+        w.tree_clicked(it)
+        _settle(qapp)
+        page = w.pages[('fluorescence', 'dynamics')]
+        assert page.combo.currentData() == [1] and (page.result is not None or page.status.text())
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_a_burn_of_a_file_closed_meanwhile_is_dropped(qapp, recorder, tmp_path, monkeypatch):
+    gate = threading.Event()
+    real = F.dynamics_job
+
+    def slow(exp, scans, kw):
+        gate.wait(30)
+        return real(exp, scans, kw)
+    monkeypatch.setattr(F, 'dynamics_job', slow)
+    spec = _burn(tmp_path, npts=6)
+    m = F.FluoModel()
+    m.open(spec, str(tmp_path / 'out'), [('S# 1', [1], 'burn-fluo')])
+    page = F.DynamicsPage(m)
+    page.windowEdit.setText('6.0:6.8')
+    page.run()
+    assert page.running
+    m.open(_xf(tmp_path), str(tmp_path / 'out2'), [])                 # another file while it runs
+    gate.set()
+    _settle(qapp)
+    assert page.result is None and not page.running and recorder.exceptions == []

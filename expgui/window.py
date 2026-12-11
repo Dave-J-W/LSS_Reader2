@@ -633,6 +633,8 @@ class ExperimentWindow(QMainWindow):
                 k = page.combo.findData(scans[0])
                 if k >= 0:
                     page.combo.setCurrentIndex(k)
+            elif hasattr(self.pages.get(cell), 'choose_series'):    # a burn of another experiment: on its page
+                self.pages[cell].choose_series(scans)
             else:
                 model.select(scans, item.text(0).split(' · ')[0])
                 if model.REDUCE_ON_CHOOSE:
