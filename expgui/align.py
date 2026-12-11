@@ -430,8 +430,10 @@ class AlignModel(ExperimentModel):
 
 
 def provenance(model):
-    """The one line under the result: scans, columns, monitor and options, saved."""
-    st = model.settings
+    """The one line under the result: scans, columns, monitor and options, saved. With a result, the settings it was
+    made with (``made_settings``, as a save writes them), never newer ones on show (M2 of the final review: after
+    "/ photon" was ticked, the line said "per photon" above a curve normalised by the gain)."""
+    st = model.made_settings if model.result is not None and model.made_settings is not None else model.settings
     bits = [model.label or series_label(model.scans)]
     bits.append('x %s, y %s' % (st.get('x') or 'default', st.get('y') or 'default'))
     if st.get('monitor'):

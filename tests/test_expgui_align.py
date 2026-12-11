@@ -310,6 +310,23 @@ def test_a_scan_that_raises_is_said_in_its_row_and_the_others_stand(qapp, record
     assert recorder.exceptions == []
 
 
+def test_the_provenance_line_names_the_settings_the_result_was_made_with(qapp, recorder, dataset, tmp_path):
+    """M2 of the final review: after "/ photon" was ticked, the line read "/ Monc per photon … settings changed
+    since" above the curve normalised by the gain."""
+    m = _model(qapp, dataset, str(tmp_path / 'out'), [4])
+    page = A.ReducePage(m)
+    assert '/ Monc × gain' in page.provenanceLabel.text()
+    page.columns.photonCheck.setChecked(True)
+    page.columns.timer.stop()
+    text = page.provenanceLabel.text()
+    assert '/ Monc × gain' in text and 'per photon' not in text and 'settings changed since' in text
+    m.reduce()
+    _settle(qapp, m)
+    text = page.provenanceLabel.text()
+    assert '/ Monc per photon' in text and 'settings changed since' not in text
+    assert recorder.exceptions == []
+
+
 def test_compare_ticks_belong_to_their_file(qapp, recorder, dataset, tmp_path):
     """M6 of the review: workbook ids start again in every workbook, so ticks and the ids seen are reset when
     another file opens."""
