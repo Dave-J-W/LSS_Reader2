@@ -36,6 +36,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QAction, QButtonGroup, QCheckBox
 
 from . import layout as L
 from . import refl as R
+from .base import series_label
 from ngui import theme
 
 CELL_ROLE = Qt.UserRole + 40
@@ -101,8 +102,7 @@ def session_from_spec(path, exp=None):
             except (KeyError, TypeError, ValueError, IndexError):
                 dth = None
             kind = display.kind_of('burn', dth)
-        label = 'S# %d' % scans[0] if len(scans) == 1 else 'S# %d–%d' % (scans[0], scans[-1])
-        out.append((label, scans, kind))
+        out.append((series_label(scans), scans, kind))     # as every model names a series ('S# 2, 7', M6)
     return out
 
 

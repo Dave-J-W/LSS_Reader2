@@ -232,6 +232,20 @@ def test_the_window_reads_a_spec_file_once_for_every_model(qapp, recorder, datas
     assert recorder.exceptions == []
 
 
+def test_the_data_dock_names_a_series_as_the_models_do(qapp, dataset, monkeypatch):
+    """M6 of the final review: the Data dock labelled scans that are not consecutive "S# 2–7", a range over scans
+    not in the series, where the model's busy text, provenance and saved command said "S# 2, 7"."""
+    import types
+    from lss_core import series as sermod
+    assert all(label == base.series_label(scans) for label, scans, _k in W.session_from_spec(dataset))
+    fake = [types.SimpleNamespace(data_scans=[7, 2], scans={}, kind='reflectivity'),
+            types.SimpleNamespace(data_scans=[], scans={'a': 4, 'b': 5, 'c': 6}, kind='gid'),
+            types.SimpleNamespace(data_scans=[3], scans={}, kind='alignment')]
+    monkeypatch.setattr(sermod, 'all_series', lambda info: fake)
+    assert W.session_from_spec(dataset) == [('S# 2, 7', [2, 7], 'reflectivity'), ('S# 4–6', [4, 5, 6], 'gid'),
+                                            ('S# 3', [3], 'alignment')]
+
+
 def test_a_dotted_name_is_imported_when_needed(monkeypatch):
     monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', __name__)
     assert W.experiment_module('gid') is sys.modules[__name__]
