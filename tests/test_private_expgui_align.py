@@ -180,12 +180,25 @@ def _check_g_l2(qapp, m, exp, fails, fi):
     return True
 
 
+def _exceptions(recorder, fails, fi, where):
+    """Count the exceptions the recorder caught since it was last emptied as one failure (their type names only,
+    never a message: it could name a file), then empty it. ``sweep.dispose`` empties it too, so this is called
+    before every dispose (I2 of the final review: counted after it, a page that raised was reported as 0
+    failures)."""
+    if recorder.exceptions:
+        names = sorted({t.__name__ for t, _v, _tb in recorder.exceptions})     # (type, value, traceback)
+        fails.append((fi, -1, '%d exception%s %s (%s)' % (len(recorder.exceptions),
+                                                         '' if len(recorder.exceptions) == 1 else 's', where,
+                                                         ', '.join(names))))
+        recorder.exceptions.clear()
+
+
 def _draw_pages(qapp, recorder, spec, out, series_scans, fails, fi):
     """Every Alignment page, once, in a window of its own."""
     from expgui import align as A
     from expgui import base
     from expgui.window import ExperimentWindow
-    before = len(recorder.exceptions)
+    _exceptions(recorder, fails, fi, 'in the model')
     w = ExperimentWindow(None, spec, 'experiment', out)
     try:
         w.timer.stop()
@@ -206,9 +219,10 @@ def _draw_pages(qapp, recorder, spec, out, series_scans, fails, fi):
         _settle(qapp, m)
     finally:
         base.wait_workers()
+        qapp.processEvents()
+        _exceptions(recorder, fails, fi, 'while drawing the pages')     # before dispose, which empties the list
         sweep.dispose(w, qapp, recorder)
-    if len(recorder.exceptions) > before:
-        fails.append((fi, -1, 'exception while drawing the pages'))
+        _exceptions(recorder, fails, fi, 'while closing the window')
 
 
 def test_alignment_on_the_private_spec_files(qapp, recorder, tmp_path):
@@ -255,6 +269,7 @@ def test_alignment_on_the_private_spec_files(qapp, recorder, tmp_path):
             _draw_pages(qapp, recorder, spec, out + '_w', picked, fails, fi)
         except Exception as e:                     # noqa: BLE001
             fails.append((fi, -1, 'file raised %s' % type(e).__name__))
+        _exceptions(recorder, fails, fi, 'in the model')
     print('private Alignment: %d files tested, %d scans, %d with g_l2, %d failures'
           % (tested, scans_done, g_l2_files, len(fails)))
     for fi, n, why in fails:
