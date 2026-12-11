@@ -2322,8 +2322,8 @@ class MainWindow (QMainWindow):
         box=QCheckBox('from E')
         box.setObjectName('absFacEnergyCheckBox')
         box.setToolTip('Set the absorber factor from the energy of the selected scans (SPEC #W): the calibrated '
-                       'foils at every Al energy, <= 10.52 keV (field shows "cal"; File > Preferences), or with them off 50 um Al per '
-                       'unit at <= 10.52 keV, exp(mu/rho rho t) with mu/rho from NIST SRD 126. Untick to type a '
+                       'foils at every Al energy, <= 15 keV (field shows "cal"; File > Preferences), or with them off 50 um Al per '
+                       'unit at <= 15 keV, exp(mu/rho rho t) with mu/rho from NIST SRD 126. Untick to type a '
                        'value. Energy scans use the energy in their header.')
         box.setChecked(True)
         layout=self.ui.horizontalLayout_26

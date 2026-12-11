@@ -403,7 +403,7 @@
              ],
              "stretch": 0,
              "text": "Calibrated foils",
-             "tooltip": "Use the measured foil thicknesses below instead of 50 um Al per unit, at 2.00-10.52 keV, when \"from E\" is ticked. Measured: Measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28). Elsewhere, or unticked: 50 um Al per unit (NIST SRD 126)."
+             "tooltip": "Use the measured foil thicknesses below instead of 50 um Al per unit, at 2.00-15.00 keV, when \"from E\" is ticked. Measured: Measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28). Elsewhere, or unticked: 50 um Al per unit (NIST SRD 126)."
             },
             {
              "cells": [
@@ -614,7 +614,7 @@
               5
              ],
              "stretch": 0,
-             "text": "2.00-10.52 keV",
+             "text": "2.00-15.00 keV",
              "tooltip": "Energies where the calibration is used, with the mu/rho of Al at the energy: every energy of the Al foils (owner, 2026-12-02; was 9.70-10.30 keV). Measured at 10 keV; checked on the scatter of energy scans at 7.1-7.8 keV.",
              "wrap": false
             }

@@ -867,6 +867,16 @@ TOOLS = (
          docs=('docs/COMPARISONS.md#| C8 |', 'docs/PHYSICS_ISSUES.md'), data='any',
          free=NX + ' 6,7,8,9', free_help='SPEC file, then the scans as 6,7,8,9', spec_option='free',
          seconds=1.3),
+    Tool('absorber_transmission', 'Absorber transmission at a setting and an energy', 'refl', 'text',
+         'tests/tools/absorber_transmission.py',
+         "What SPEC's abs n lets through at an energy: the calibrated foils in, their Al thickness, the "
+         'transmission with its error, and the nominal 50 µm per unit beside it. Aluminium up to 15 keV.',
+         docs=('docs/notes/2026-12-11-aluminium-to-15-kev.md', 'docs/SCRIPTING.md#Absorbers and the known ratio'),
+         data='synthetic', defaults={'--energy': '10', '--abs': '2,52'},
+         variations=(V('Every setting at 7.5 keV', 'All 64 settings at one energy.',
+                       'docs/notes/2026-12-11-aluminium-to-15-kev.md#Every setting at one energy',
+                       energy='7.5', abs='all'),),
+         seconds=0.3),
     Tool('reductus_compare', 'reductus against the reader on NX scans 6-9 (#278)', 'refl', 'text',
          'tests/tools/reductus_compare.py',
          "NIST's reductus (reflred 1.0.1) given the reader's counts, monitors and scales by hand (it has no SPEC "
