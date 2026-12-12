@@ -16777,10 +16777,19 @@ class MainWindow (QMainWindow):
         else:                                             # a cut of the GID or GISAXS map: Qxy or Qz, as before
             self.ui.cutPlotMplWidget.canvas.ax.set_xlabel(r'$Q_{xy}$'+' '+r'$[\AA^{-1}]$' if currentcutindex==0 else
                                                           r'$Q_z$'+' '+r'$[\AA^{-1}]$', fontsize=16)
-        if self.cutLogX!=0:
-            self.ui.cutPlotMplWidget.canvas.ax.set_xscale('log')
-        if self.cutLogY!=0:
-            self.ui.cutPlotMplWidget.canvas.ax.set_yscale('log')
+        ax=self.ui.cutPlotMplWidget.canvas.ax
+
+        def positive(get):          # a log axis needs a value above 0 to draw: matplotlib raised on all-zero cuts
+            return any(np.any(np.asarray(get(l),dtype=float)>0) for l in ax.lines)
+        for on,name,get,scale in ((self.cutLogX,'x',lambda l:l.get_xdata(),ax.set_xscale),
+                                  (self.cutLogY,'y',lambda l:l.get_ydata(),ax.set_yscale)):
+            if on==0:
+                continue
+            if positive(get):
+                scale('log')
+            else:
+                self.notify('The cut has no %s value above 0: its %s axis stays linear.'%(name,name),
+                            title='Line/Area Cuts',level='info')
         if self.cutGrid!=0:
             self.ui.cutPlotMplWidget.canvas.ax.grid(visible=True,color='r',linestyle='--')
         if self.ui.cutLegendCheckBox.checkState()!=0:
