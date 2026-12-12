@@ -753,9 +753,10 @@ def test_the_map_keep(recorder, tmp_path):
     a, b, c = object(), object(), object()
     keep.put(k1, a)
     keep.put(('k2',), b)
-    assert keep.get(k1) is a
-    keep.put(('k3',), c)                                         # at most two: the oldest goes
-    assert keep.get(k1) is None and keep.get(('k3',)) is c
+    assert keep.get(k1) is a                                     # a get makes k1 the newest (LRU)
+    keep.put(('k3',), c)                                         # at most two: the least recently used goes
+    assert keep.get(('k2',)) is None
+    assert keep.get(k1) is a and keep.get(('k3',)) is c
     keep.clear()
     assert keep.get(('k3',)) is None
     assert recorder.exceptions == []
@@ -811,4 +812,63 @@ def test_a_double_click_under_the_zoom_and_one_selector_per_map(qapp, recorder, 
     m.change(log=False)
     assert listening() == n
     page.close()
+    assert recorder.exceptions == []
+
+
+def test_two_clicks_in_a_row_inside_a_band_keep_it_shown(qapp, recorder, tmp_path):
+    """matplotlib's SpanSelector hides itself on a click after calling onselect, and calls onselect on the next click
+    only if a selection is completed: the band on show is shown again after that reset, so a second click in a row
+    neither hides it nor goes unanswered."""
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans, qz_range='0:0.3')
+    page = G.ReducePage(m)
+    page.resize(900, 900)
+    page.show()
+    _settle(qapp, m)
+    ax = page.figMap.axes[0]
+    xm = float(np.nanmean(np.asarray(m.result.products['x'], float)))
+    for _k in range(2):
+        _drag(page.canMap, ax, (xm, 0.15), None)
+        _settle(qapp, m)
+    assert page.selector.get_visible()
+    assert tuple(round(v, 4) for v in page.selector.extents) == (0.0, 0.3)
+    assert page.qzEdit.text() == '0:0.3' and m.result.band == (0.0, 0.3)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_right_double_click_leaves_the_band(qapp, recorder, tmp_path):
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans, qz_range='0:0.3')
+    page = G.ReducePage(m)
+    page.resize(900, 900)
+    page.show()
+    _settle(qapp, m)
+    ax = page.figMap.axes[0]
+    xm = float(np.nanmean(np.asarray(m.result.products['x'], float)))
+    _drag(page.canMap, ax, (xm, 0.15), None, button=3, dbl=True)
+    _settle(qapp, m)
+    assert page.qzEdit.text() == '0:0.3' and m.result.band == (0.0, 0.3)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_late_put_for_the_file_before_is_dropped(recorder, tmp_path):
+    spec_a, scans = _set(tmp_path, 'a')
+    spec_b, _s = _set(tmp_path, 'b')
+    ea, eb = Experiment(spec_a), Experiment(spec_b)
+    st = dict(G.DEFAULTS)
+    keep = G.MapKeep()
+    keep.clear(G.file_part(eb))                                  # file b opened
+    keep.put(G.map_key(ea, scans, st), object())                 # a job of file a lands late
+    assert len(keep) == 0 and keep.get(G.map_key(ea, scans, st)) is None
+    kept = object()
+    keep.put(G.map_key(eb, scans, st), kept)                     # file b's own maps are kept
+    assert len(keep) == 1 and keep.get(G.map_key(eb, scans, st)) is kept
+    m = G.GIDModel()
+    m.open(spec_a, str(tmp_path / 'out'), [])
+    m.maps.put(G.map_key(ea, scans, st), object())               # an earlier opening's Experiment, not m.exp
+    assert len(m.maps) == 0
+    m.maps.put(G.map_key(m.exp, scans, st), kept)
+    assert m.maps.get(G.map_key(m.exp, scans, st)) is kept
     assert recorder.exceptions == []

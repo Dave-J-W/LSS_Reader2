@@ -41,41 +41,61 @@ PLAY_MS = 250                     # Raw data's movie: one frame per PLAY_MS
 MAP_KEYS = ('response', 'distance', 'relax')     # the settings a map is made with; the bands and fits are not
 
 
+def file_part(exp):
+    """The open file's part of a map_key: its SPEC path and the Experiment's id (another opening of the same file is
+    another Experiment)."""
+    return (str(getattr(exp, 'specfile', '')), id(exp))
+
+
 def map_key(exp, scans, st):
-    """The key of the map that ``scans`` of the open file ``exp`` with the settings ``st`` make: the file (its SPEC
-    path and the Experiment's id, so a map of one file, or of an earlier opening of it, is never found for another),
-    the scans (sorted) and MAP_KEYS."""
-    return ((str(getattr(exp, 'specfile', '')), id(exp)), tuple(sorted(int(n) for n in scans))) + tuple(
-        str(st.get(k)) for k in MAP_KEYS)
+    """The key of the map that ``scans`` of the open file ``exp`` with the settings ``st`` make: the file
+    (file_part, so a map of one file, or of an earlier opening of it, is never found for another), the scans (sorted)
+    and MAP_KEYS."""
+    return (file_part(exp), tuple(sorted(int(n) for n in scans))) + tuple(str(st.get(k)) for k in MAP_KEYS)
 
 
 class MapKeep:
-    """The last maps made (GIDResult), by map_key, at most ``size`` (the oldest put goes): a band changed or dragged on the map reuses its
-    map instead of making it again (2 to 30 s). Filled and read by gid_job in the worker thread, under one lock;
-    the model only makes it and empties it (another file). GIDResult's products are kept read-only (ruling 14), so
-    a kept map is shared safely. The key holds the file, so a late put by a job of the file before is never found
-    for the new file."""
+    """The last maps made (GIDResult), by map_key, at most ``size``, the least recently used going first: a band
+    changed or dragged on the map reuses its map instead of making it again (2 to 30 s). Filled and read by gid_job
+    in the worker thread, under one lock; the model only makes it and empties it (another file). GIDResult's products
+    are kept read-only (ruling 14), so a kept map is shared safely. Once ``clear`` has named the open file's part
+    (file_part), a put of another file's map (a job of the file before, landing late) is dropped: it would never be
+    found, and would only hold a slot and its memory."""
 
     def __init__(self, size=2):
         self.size = size
         self._lock = threading.Lock()
         self._maps = collections.OrderedDict()
+        self._file = None                 # the file part accepted (clear's); None: any
+
+    def __len__(self):
+        with self._lock:
+            return len(self._maps)
 
     def get(self, key):
-        """The map kept under ``key``, or None. A get does not make it newer: the oldest put goes first."""
+        """The map kept under ``key``, or None; a map found becomes the most recently used."""
         with self._lock:
-            return self._maps.get(key)
+            res = self._maps.get(key)
+            if res is not None:
+                self._maps.move_to_end(key)
+            return res
 
     def put(self, key, res):
+        """Keep ``res`` under ``key``; dropped when ``key`` is of another file than the one ``clear`` named."""
         with self._lock:
+            if self._file is not None and key[0] != self._file:
+                return
             self._maps[key] = res
             self._maps.move_to_end(key)
             while len(self._maps) > self.size:
                 self._maps.popitem(last=False)
 
-    def clear(self):
+    def clear(self, file_part=None):
+        """Empty the keep; ``file_part``: the open file's (file_part), the only one whose maps are kept from now on
+        (None: any)."""
         with self._lock:
             self._maps.clear()
+            self._file = file_part
 
 
 @dataclasses.dataclass
@@ -171,11 +191,11 @@ class GIDModel(ExperimentModel):
 
     def open(self, spec, out_dir=None, series=None, exp=None):
         """Open the SPEC file as every experiment does; its routed GID burns go to ``burns`` (Dynamics), not to the
-        series a map is made of (ruling 9). The maps of the file before are dropped (and, by their key, never found
-        for this file even if a job still running puts one after this)."""
-        self.maps.clear()
+        series a map is made of (ruling 9). The maps of the file before are dropped, and so is any a job still
+        running for it puts after this (MapKeep keeps only this file's, by its file_part)."""
         self.burns = [dict(label=l, scans=list(s), kind=k) for l, s, k in (series or []) if k == BURN]
         super().open(spec, out_dir, series, exp=exp)
+        self.maps.clear(file_part(self.exp))
 
     def reset_file(self):
         """Another file: the window's Fit options as the preferences hold them now (its "Fit peaks"), no band
@@ -995,29 +1015,32 @@ class ReducePage(QWidget):
         """A drag ended: the band (clamped to the map) into its field, and reduced as if typed. Narrower than one
         row or column of the map: a click (the selector also calls this with a zero span on a click, and has hidden
         itself), so nothing changes and the band on show is shown again. So is a press on a shown band's edge let go
-        without a move (the band as shown): the edge of a double-click's press, say, which has cleared the field."""
+        without a move (the band as shown): the edge of a double-click's press, say, which has cleared the field.
+        The band is shown again after the selector's own release is done (QTimer, 0 ms): on a zero span matplotlib
+        hides the selector, calls this, then marks its selection not completed, which would undo show_band and leave
+        the next click unanswered."""
         from lss_core import gidpeaks
         r = self.model.result
         if r is None:
             return
         lo, hi = sorted((float(lo), float(hi)))
         if hi - lo < self._grid_step(which) or (lo, hi) == self._shown:
-            self.show_band()
+            QTimer.singleShot(0, self.show_band)
             return
         p = r.products
         v = np.asarray(p['y'], float)[:, 0] if which == 'qz' else np.asarray(p['x'], float)[0, :]
         mlo, mhi = gidpeaks.band_of(v)
         lo, hi = max(lo, mlo), min(hi, mhi)
         if not hi > lo:
-            self.show_band()
+            QTimer.singleShot(0, self.show_band)
             return
         (self.qzEdit if which == 'qz' else self.qxyEdit).setText(gidpeaks.band_text((lo, hi)))
         self.bands_typed()
 
     def map_double_clicked(self, event):
         """A double-click on the map: the band being set goes back to its default (its field cleared). Not while the
-        toolbar's zoom or pan holds the canvas's widget lock (the mouse is theirs then)."""
-        if (not event.dblclick or event.inaxes is None or self.model.result is None
+        toolbar's zoom or pan holds the canvas's widget lock (the mouse is theirs then); only the left button's."""
+        if (not event.dblclick or event.button != 1 or event.inaxes is None or self.model.result is None
                 or self.canMap.widgetlock.locked()):
             return
         (self.qzEdit if self.dragCombo.currentData() == 'qz' else self.qxyEdit).setText('')
