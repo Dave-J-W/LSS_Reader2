@@ -2272,14 +2272,20 @@ One line per changed interaction; the sections above give the details, `docs/not
 ## Compressing frames to a copy (2026-12-11, #581)
 
 - **What:** `python -m lss_core.tiffpack SRC DST` writes a copy of a folder with every TIFF frame compressed
-  losslessly: Deflate inside the TIFF, under the same name. Every other file is copied as it is. A Tools menu
-  action follows (gui man).
+  losslessly: Deflate inside the TIFF, under the same name. Every other file is copied as it is. In the window:
+  **Tools > Compress frames to a copy…**, in the main window and in the Experiment layout window (`framecopy`). It
+  asks for the folder, then where the copy goes, and refuses a copy inside the folder (or the reverse). The status
+  bar shows the files done, with Cancel; the summary goes to Messages.
 - **When:** to keep a beamtime's frames in about 3 % (100K) to 8.5 % (1M) of the space. The reader, ImageJ,
   fabio and pyFAI open the copies.
 - **Caveats:**
   - The originals stay: delete them yourself once you trust the copy.
   - A frame the check refuses is copied uncompressed and listed in `tiffpack_manifest.csv`.
   - MCA spectra and SPEC files are not compressed (owner, 2026-12-11).
+  - Cancel (or closing the Experiment layout window) stops the copy after the files under way. What was copied stays;
+    run it again on the same two folders to carry on (the manifest).
+  - A file already in the destination that is not a copy of the source is never overwritten: the copy is refused
+    and Messages names the file.
 
 ## Tools > Reflectivity patching: absorber transmission at a setting and an energy (2026-12-11)
 

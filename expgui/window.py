@@ -377,6 +377,92 @@ class ExperimentWindow(QMainWindow):
         q.setShortcut('Ctrl+W')
         q.triggered.connect(self.close)
         m.addAction(q)
+        import framecopy                           # #581: the same action as the main window's Tools menu
+        t = self.menuBar().addMenu('&Tools')
+        t.setObjectName('expToolsMenu')
+        t.setToolTipsVisible(True)
+        self.compressAction = framecopy.make_action(self, self.compress_frames)
+        t.addAction(self.compressAction)
+
+    # ---- Tools > Compress frames to a copy… (#581; framecopy) ----
+
+    def compress_frames(self, src=None, dst=None, workers=None):
+        """The two folders asked for when not given, refused with the reason when tiffpack.check_folders says no,
+        then the copy on a worker thread; the status bar shows its progress with Cancel. When it ends, the summary
+        goes to the main window's Messages (this window's parent) and its first line to this status bar. Returns
+        the running ``BackgroundTask``, or None."""
+        import framecopy
+        from lss_core import tiffpack
+        from lss_core.progress import BackgroundTask
+        if getattr(self, 'compressTask', None) is not None:
+            self.say_compress('%s is already running; wait for it or press Cancel in the status bar.'
+                              % framecopy.LABEL, 'info')
+            return None
+        if src is None or dst is None:
+            start = os.path.dirname(self.spec_path) if self.spec_path else ''
+            got = framecopy.ask_folders(self, start)
+            if got is None:
+                return None
+            src, dst = got
+        why = tiffpack.check_folders(src, dst)
+        if why:
+            self.say_compress('Not compressed: %s.' % why)
+            return None
+        self.ensure_status_progress()
+        self.compressTask = BackgroundTask(framecopy.work, (src, dst), {'workers': workers}, label=framecopy.LABEL)
+        self.compressFolders = (src, dst)
+        self.compressTimer = QTimer(self)
+        self.compressTimer.setInterval(200)
+        self.compressTimer.timeout.connect(self.compress_poll)
+        self.compressTimer.start()
+        return self.compressTask
+
+    def ensure_status_progress(self):
+        """The status bar's progress widget (statusprogress: label, percent bar, Cancel), made when first needed."""
+        if getattr(self, 'statusProgress', None) is None:
+            import statusprogress
+            self.statusProgress = statusprogress.StatusProgress(self.statusBar())
+            self.statusBar().addPermanentWidget(self.statusProgress)
+            self.statusProgressTimer = QTimer(self)
+            self.statusProgressTimer.setInterval(100)
+            self.statusProgressTimer.timeout.connect(self.statusProgress.refresh)
+            self.statusProgressTimer.start()
+
+    def compress_poll(self):
+        """The copy's end: its summary said (compress_frames), the task forgotten."""
+        task = self.compressTask
+        if task is None or not task.done:
+            return
+        import framecopy
+        self.compressTimer.stop()
+        self.compressTask = None
+        src, dst = self.compressFolders
+        self.statusProgress.refresh()
+        if task.error is not None:
+            if isinstance(task.error, ValueError):
+                self.say_compress('Not compressed: %s' % task.error)
+            else:
+                self.say_compress('Compressing %s stopped by an error: %s. What was copied stays; run it again to '
+                                  'carry on.' % (src, task.error), 'error')
+            return
+        s = task.result
+        self.compressSummary = s
+        self.say_compress(framecopy.summary_text(src, dst, s), 'warning' if s.kept or s.stopped else 'info')
+
+    def say_compress(self, text, level='warning'):
+        """``text`` to the main window's Messages when this window has one for a parent, and its first line to
+        this status bar (the whole in its tooltip)."""
+        import framecopy
+        self.compressMessage = text
+        notify = getattr(self.parent(), 'notify', None)
+        if callable(notify):
+            try:
+                notify(text, title=framecopy.LABEL, level=level)
+            except RuntimeError:                   # the main window already deleted: this status bar only
+                pass
+        lines = text.split('\n')
+        self.statusBar().showMessage(lines[1] if len(lines) > 1 and lines[0].startswith('Compressed ') else lines[0])
+        self.statusBar().setToolTip(text)
 
     def choose_spec(self):
         start = os.path.dirname(self.spec_path) if self.spec_path else ''
@@ -448,6 +534,13 @@ class ExperimentWindow(QMainWindow):
         would be dropped with its model anyway (M1 of part 2's Task 5 review)."""
         for model in self.models.values():
             model.stop()
+        task = getattr(self, 'compressTask', None)
+        if task is not None:                       # #581: the copy stops after the files under way; run it again to
+            task.cancel()                          # carry on (its manifest)
+            self.compressTimer.stop()
+            self.compressTask = None
+            self.say_compress('Compressing %s to %s was stopped by closing the Experiment layout window, after the '
+                              'files under way; run it again on the same folders to carry on.' % self.compressFolders)
         super().closeEvent(ev)
 
     def result_made(self):
