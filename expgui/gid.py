@@ -36,6 +36,7 @@ RESPONSES = ('beam', 'fit', 'physical', 'physical+fit', 'none')     # GIDParams.
 STOPPED = 'Stopped: the map and plots are as they were'
 STOPPING = base.STOPPING          # Stop pressed, the run not landed yet
 PLAY_MS = 250                     # Raw data's movie: one frame per PLAY_MS
+MAP_KEYS = ('response', 'distance', 'relax')     # the settings a map is made with; the bands and fits are not
 
 
 @dataclasses.dataclass
@@ -145,11 +146,34 @@ class GIDModel(ExperimentModel):
             raise ValueError('Response is one of %s' % ', '.join(RESPONSES))
         if settings.get('distance') not in gidmod.DISTANCES:
             raise ValueError('Distance is one of %s' % ', '.join(gidmod.DISTANCES))
+        bands = {}
         for key, what in (('qz_range', 'Qz band'), ('qxy_range', 'Qxy band')):
             try:
-                gidpeaks.parse_band(settings.get(key))
+                bands[key] = gidpeaks.parse_band(settings.get(key))
             except ValueError as e:
                 raise ValueError('%s: %s' % (what, e)) from None
+        self.check_bands_on_map(settings, scans, bands)
+
+    def check_bands_on_map(self, settings, scans, bands):
+        """A typed band wholly outside the map on show is refused before any thread starts, so that the map stays on
+        show and the status says why (GIDResult.cut's own test: no row at or above lo, or none at or below hi). Only
+        where the result on show is of the same map (scans and MAP_KEYS); otherwise the job decides. The map's
+        extents are read from the products kept in the result (picked, not computed)."""
+        r, made = self.result, self.made_settings
+        if r is None or made is None or list(r.scans) != sorted(int(n) for n in (scans or [])):
+            return
+        if any(str(made.get(k)) != str(settings.get(k)) for k in MAP_KEYS):
+            return
+        axes = (('qz_range', 'Qz', np.asarray(r.products['y'], float)[:, 0]),
+                ('qxy_range', 'Qxy', np.asarray(r.products['x'], float)[0, :]))
+        for key, what, axis in axes:
+            band = bands.get(key)
+            if band is None:
+                continue
+            lo, hi = float(band[0]), float(band[1])
+            if not np.any(axis >= lo) or not np.any(axis <= hi):
+                raise ValueError('the %s band %g:%g is outside the map (%s %.4g to %.4g 1/Å); the map on show stays'
+                                 % (what, lo, hi, what, np.nanmin(axis), np.nanmax(axis)))
 
     def busy_text(self, scans, settings):
         return 'Making the GID map of %s (%d scan%s)…' % (series_label(scans), len(scans),
@@ -212,7 +236,9 @@ class GIDModel(ExperimentModel):
     def export(self, stem):
         """The result on show as files: the window's three "Save GID" files (GIDResult.save), the Qxy cut
         ``<stem>_qxy_cut.txt`` and the rod ``<stem>_qz_cut.txt`` (lss_core.cuts.save, the window's cut files) and the
-        peak table ``<stem>_peaks.txt`` (lss_core.gidpeaks.write). Returns the paths written."""
+        peak table ``<stem>_peaks.txt`` (lss_core.gidpeaks.write). A cut (rod) whose band holds no row (column) of
+        the map (gidpeaks.EMPTY_BAND) is not written, and neither is the peak table of such a cut, which was not
+        fitted. Returns the paths written."""
         from lss_core import cuts, gidpeaks
         r = self.result
         if r is None:
@@ -220,11 +246,12 @@ class GIDModel(ExperimentModel):
         before = set(glob.glob(glob.escape(stem) + '*'))
         r.gid.save(stem)
         paths = sorted(set(glob.glob(glob.escape(stem) + '*')) - before)
-        if r.cut_rows:                    # an EMPTY_BAND cut is not written as zeros
+        if r.cut_rows:                    # an EMPTY_BAND cut is not written as zeros, nor its (unfitted) peak table
             paths += cuts.save(stem, [r.cut], ['_qxy'])
         if r.rod_rows:
             paths += cuts.save(stem, [r.rod], ['_qz'])
-        paths.append(gidpeaks.write(stem + '_peaks.txt', r.peaks))
+        if r.cut_rows:
+            paths.append(gidpeaks.write(stem + '_peaks.txt', r.peaks))
         return paths
 
 
@@ -707,8 +734,8 @@ class ReducePage(QWidget):
         self.table.setHorizontalHeaderLabels(list(gidpeaks_columns()))
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.setToolTip('Each fitted peak (lss_core.gidpeaks): its centre ± the fit\'s and the S4–detector '
-                              'distance\'s σ in quadrature, FWHM, area, d = 2π / centre (its σ from the centre\'s), and '
-                              'the coherence length L = 0.9 × 2π / FWHM (apparent: the resolution is not taken out)')
+                              'distance\'s σ in quadrature, FWHM, area, d = 2π / centre (its σ from the centre\'s), '
+                              'and the coherence length L = 0.9 × 2π / FWHM (apparent: the resolution is not taken out)')
         self.table.setMaximumHeight(140)
         rv.addWidget(self.table, 1)
         h.addWidget(right, 1)
@@ -723,8 +750,8 @@ class ReducePage(QWidget):
         self.saveButton.clicked.connect(self.save)
         self.exportButton.clicked.connect(self.export)
         model.reduced.connect(self.show_result)
-        model.busy.connect(self.show_result)
-        model.saved.connect(self.show_result)
+        model.busy.connect(self.show_state)
+        model.saved.connect(self.show_provenance)
         model.seriesChanged.connect(self.series_changed)
         model.settingsChanged.connect(self.sync)
         self.sync()
@@ -745,6 +772,7 @@ class ReducePage(QWidget):
             wdg.blockSignals(True)
             wdg.setCurrentIndex(max(0, wdg.findData(val)))
             wdg.blockSignals(False)
+        relog = self.log.isChecked() != bool(st.get('log', True))     # Log scale changed on another page: redraw
         for wdg, val in ((self.relax, bool(st.get('relax'))), (self.log, bool(st.get('log', True)))):
             wdg.blockSignals(True)
             wdg.setChecked(val)
@@ -752,6 +780,8 @@ class ReducePage(QWidget):
         for wdg, key in ((self.qzEdit, 'qz_range'), (self.qxyEdit, 'qxy_range')):
             if not wdg.hasFocus():
                 wdg.setText(str(st.get(key) or ''))
+        if relog:
+            self.draw_map()
 
     def map_changed(self, *_a):
         self.model.change(response=self.responseCombo.currentData(), distance=self.distanceCombo.currentData(),
@@ -779,13 +809,19 @@ class ReducePage(QWidget):
     def export_to(self, stem):
         try:
             paths = self.model.export(stem)
-        except (ValueError, OSError) as e:
+        except Exception as e:                     # noqa: BLE001 (said)
             self.status.setText('Not exported: %s' % e)
             return []
         self.status.setText('Exported %d files: %s' % (len(paths), ', '.join(os.path.basename(p) for p in paths)))
         return paths
 
-    def show_result(self, *_a):
+    def show_provenance(self, *_a):
+        """A save: the provenance line names its id."""
+        self.provenance.setText(provenance(self.model) if self.model.scans else '')
+
+    def show_state(self, *_a):
+        """A run started, queued or stopping (``busy``): the status, buttons and provenance only; the map, cuts and
+        table are drawn when a result lands (``reduced``). With no result on show the cards' message follows."""
         m = self.model
         r = m.result
         self.status.setText(status_text(m))
@@ -793,11 +829,20 @@ class ReducePage(QWidget):
         self.reduceButton.setEnabled(m.exp is not None and bool(m.scans))
         self.saveButton.setEnabled(r is not None)
         self.exportButton.setEnabled(r is not None)
+        self.show_provenance()
+        if r is None:
+            self.draw_map()
+            self.draw_cuts()
+
+    def show_result(self, *_a):
+        """A result landed (or an error, ``reduced``), or another series: everything drawn once."""
+        r = self.model.result
+        self.show_state()
         self.facts.setText(facts_text(r) if r is not None else '')
-        self.provenance.setText(provenance(m) if m.scans else '')
         self.fill_table()
-        self.draw_map()
-        self.draw_cuts()
+        if r is not None:                          # show_state drew the cards' message already
+            self.draw_map()
+            self.draw_cuts()
 
     def fill_table(self):
         from lss_core import gidpeaks
@@ -862,8 +907,8 @@ class ReducePage(QWidget):
             ac.set_xlabel('Qxy (1/Å)')
             ac.set_ylabel('I, Qz %s' % ('%.4g–%.4g' % r.band))
             if not r.peaks:
-                ac.set_title('No peak fitted: %s' % '; '.join(g.message for g in r.fits if not g.ok)[:120],
-                             fontsize=7)
+                why = '; '.join(g.message for g in r.fits if not g.ok and g.message)[:120]
+                ac.set_title('No peak fitted: %s' % why if why else 'No peak fitted', fontsize=7)
 
     @staticmethod
     def draw_rod(ar, r):

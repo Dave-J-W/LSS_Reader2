@@ -509,3 +509,91 @@ def test_nx_s_map_on_the_page_equals_the_core(qapp, recorder, tmp_path):
     assert r.band[0] <= -0.04 and r.band[1] >= 1.2                 # the whole map (ruling 2), past the window's 0:1
     assert all(np.isfinite(p.d) for p in r.peaks)
     assert recorder.exceptions == []
+
+
+def _between(axis, k):
+    """A band 'lo:hi' strictly between the map's rows (columns) ``k`` and ``k + 1``: it holds none of them."""
+    a, b = sorted((float(axis[k]), float(axis[k + 1])))
+    step = (b - a) / 3
+    return '%r:%r' % (a + step, a + 2 * step)
+
+
+def test_the_reduce_page_cards_draw_the_result_and_its_bands(qapp, recorder, tmp_path):
+    """The cut and rod cards draw r.cut and r.rod; Log scale changed on another page redraws the map; a band wholly
+    outside the map on show is said and the map stays; an empty band says EMPTY_BAND on its card and exports neither
+    the cut nor the peak table."""
+    from matplotlib.colors import LogNorm
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    page = G.ReducePage(m)
+    page.show()
+    _settle(qapp, m)
+    r = m.result
+    for fig, data in ((page.figCut, r.cut), (page.figRod, r.rod)):
+        line = fig.axes[0].lines[0]
+        assert np.array_equal(line.get_xdata(), data[:, 0], equal_nan=True)
+        assert np.array_equal(line.get_ydata(), data[:, 1], equal_nan=True)
+    assert isinstance(page.figMap.axes[0].collections[0].norm, LogNorm)
+    m.change(log=False)                                        # as Raw data's Log scale does
+    assert not page.log.isChecked() and not isinstance(page.figMap.axes[0].collections[0].norm, LogNorm)
+    m.change(log=True)
+    assert page.log.isChecked() and isinstance(page.figMap.axes[0].collections[0].norm, LogNorm)
+    assert not m.running
+    y = np.asarray(r.products['y'], float)[:, 0]
+    x = np.asarray(r.products['x'], float)[0, :]
+    for edit, other, top in ((page.qzEdit, page.qxyEdit, float(np.nanmax(y))),
+                             (page.qxyEdit, page.qzEdit, float(np.nanmax(x)))):
+        edit.setText('%r:%r' % (top + 1.0, top + 2.0))           # wholly outside the map on show
+        other.setText('')
+        edit.editingFinished.emit()
+        assert not m.running                                   # refused before any thread
+        _settle(qapp, m)
+        assert m.result is r and 'outside the map' in page.status.text()
+        assert page.table.rowCount() == len(r.peaks) and page.figMap.axes[0].collections
+    page.qxyEdit.setText('')
+    page.qzEdit.setText(_between(y, len(y) // 2))              # between two rows: an empty cut
+    page.qzEdit.editingFinished.emit()
+    _settle(qapp, m)
+    assert m.error is None and m.result.cut_rows == 0 and m.result.rod_rows > 0
+    assert any(gidpeaks.EMPTY_BAND in t.get_text() for t in page.figCut.axes[0].texts)
+    stem = str(tmp_path / 'exp' / 'empty')
+    os.makedirs(os.path.dirname(stem))
+    paths = page.export_to(stem)
+    assert paths and stem + '_qz_cut.txt' in paths
+    assert not os.path.exists(stem + '_peaks.txt') and not os.path.exists(stem + '_qxy_cut.txt')
+    page.qxyEdit.setText(_between(x, len(x) // 2))             # between two columns: an empty rod
+    page.qxyEdit.editingFinished.emit()
+    _settle(qapp, m)
+    assert m.result.rod_rows == 0
+    assert any(gidpeaks.EMPTY_BAND in t.get_text() for t in page.figRod.axes[0].texts)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_band_outside_the_map_with_other_map_settings_goes_to_the_job(qapp, recorder, tmp_path):
+    """The map on show is kept only for a band typed for that very map: with another map setting the job makes the
+    new map and its cut says the band is outside it (the result goes, as for any failed reduction)."""
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    r = m.result
+    top = float(np.nanmax(np.asarray(r.products['y'], float)[:, 0]))
+    band = '%r:%r' % (top + 1.0, top + 2.0)
+    m.change(qz_range=band)
+    assert not m.running and m.result is r and 'the map on show stays' in str(m.error)
+    m.change(qz_range=band, relax=True)
+    assert m.running                                           # another map: the job decides
+    _settle(qapp, m)
+    assert m.result is None and isinstance(m.error, ValueError) and 'outside the map' in str(m.error)
+    assert 'the map on show stays' not in str(m.error)
+    assert recorder.exceptions == []
+
+
+def test_a_cut_without_peaks_is_titled_plainly(qapp, recorder):
+    from types import SimpleNamespace
+    from matplotlib.figure import Figure
+    ax = Figure().add_subplot(111)
+    r = SimpleNamespace(cut_rows=3, cut=np.array([[0.0, 1.0, 0.1], [1.0, 2.0, 0.1]]), peaks=[], fits=[],
+                        band=(0.0, 1.0))
+    G.ReducePage.draw_cut(ax, r)
+    assert ax.get_title() == 'No peak fitted'
+    assert recorder.exceptions == []
