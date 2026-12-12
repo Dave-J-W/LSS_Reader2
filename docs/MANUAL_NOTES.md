@@ -2377,3 +2377,28 @@ before. A row of small controls above or below a plot stays where it is.
   are always there.
 - **When:** to put on show scans the identification missed or split. Typing them in Scans does the same.
 - **Caveat:** the switch covers every open Experiment layout window.
+
+## The monitor rule for every technique: File > Preferences, Monitor doubt (2026-12-12, #601)
+
+- **What it does:** leaves out the points where the monitor or the detector misbehaved, in every reduction that
+  applies it (`lss_core.monitordoubt`). Two witnesses, each flagging its own known faults:
+  - **Monc/Monp:** Monc moving against Monp at a point or drifting, the beam itself changing mid-count, glitches
+    across a set, and the beam off.
+  - **The detector:** the elastic in the MCA spectra, or a reflectivity scan's background boxes. It flags #559's
+    step and drift, a spike, and an empty spectrum.
+  - **Where both can judge:** the detector confirms or vetoes a Monc/Monp flag.
+  - **Hardware:** a slit, gain or absorber change between scans flags nothing.
+- **Where:** File > Preferences, group **Monitor doubt**: **Level** (0 none, 1 steps, 2 drifts the default, 3 strict)
+  and **Tests and thresholds...** (which tests are used, and their cuts in per cent). The tooltips say what each
+  level and test leaves out.
+- **Default:** level 2, every test (the owner, 2026-12-12: "level 2 as default, with global preference settable
+  (thresholds, thresholds used)").
+- **Script:** `monitor_doubt=` on `exafs`, `fluorescence`, `reflectivity`, `gid` and `burn`
+  (`docs/SCRIPTING.md`, "The monitor rule for every technique"). `exp.monitor_doubt(scans)` reports without
+  leaving anything out.
+- **Caveats:**
+  - Monc/Monp alone cannot tell Monc misreading from the beam moving on S1. Where the detector cannot decide (a
+    noisy background near the critical edge), level 2 leaves the point out. On one real point the beam had truly
+    dipped (`docs/notes/2026-12-12-monitor-doubt-every-technique.md`); level 1 keeps such points.
+  - Until the window passes the preference to its own Ref Patch, XFNTR, GID and burn actions (gui man, #601),
+    they reach only scripts and EXAFS.

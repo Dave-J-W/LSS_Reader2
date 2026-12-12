@@ -19,6 +19,9 @@
   "prefMcaFitRecommendedCheckBox",
   "prefMcaPymcaCheckBox",
   "prefMcaPymcaEachCheckBox",
+  "prefMonitorDoubtGroup",
+  "prefMonitorDoubtLevelComboBox",
+  "prefMonitorDoubtTestsPushButton",
   "prefNguiCheckBox",
   "prefOrsoAffiliationLineEdit",
   "prefOrsoNameLineEdit",
@@ -63,6 +66,97 @@
        {
         "class": "QVBoxLayout",
         "items": [
+         {
+          "class": "QGroupBox",
+          "enabled": true,
+          "layout": {
+           "class": "QGridLayout",
+           "items": [
+            {
+             "cell": [
+              0,
+              0,
+              1,
+              1
+             ],
+             "class": "QLabel",
+             "enabled": true,
+             "name": "",
+             "policy": [
+              5,
+              5
+             ],
+             "text": "Level",
+             "tooltip": "0 none: nothing left out. 1 steps: the empty and beam-off points, a Monc drop the detector did not follow, and Monc against Monp where the detector confirms it. 2 drifts (the default, the owner's): also drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam change over 10 % during a point, glitches, detector spikes. 3 strict: also every Monc drop and every Monc/Monp flag, drifts over 5 %, beam changes over 2 %.",
+             "wrap": false
+            },
+            {
+             "adjust": 3,
+             "cell": [
+              0,
+              1,
+              1,
+              1
+             ],
+             "chars": 18,
+             "class": "QComboBox",
+             "current": 2,
+             "enabled": true,
+             "items": [
+              [
+               "0 none",
+               0
+              ],
+              [
+               "1 steps",
+               1
+              ],
+              [
+               "2 drifts",
+               2
+              ],
+              [
+               "3 strict",
+               3
+              ]
+             ],
+             "name": "prefMonitorDoubtLevelComboBox",
+             "policy": [
+              5,
+              0
+             ],
+             "tooltip": "0 none: nothing left out. 1 steps: the empty and beam-off points, a Monc drop the detector did not follow, and Monc against Monp where the detector confirms it. 2 drifts (the default, the owner's): also drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam change over 10 % during a point, glitches, detector spikes. 3 strict: also every Monc drop and every Monc/Monp flag, drifts over 5 %, beam changes over 2 %."
+            },
+            {
+             "cell": [
+              1,
+              0,
+              1,
+              2
+             ],
+             "checkable": false,
+             "checked": false,
+             "class": "QPushButton",
+             "enabled": true,
+             "name": "prefMonitorDoubtTestsPushButton",
+             "policy": [
+              1,
+              0
+             ],
+             "text": "Tests and thresholds...",
+             "tooltip": "Which tests are used, and their thresholds (per cent of the rate or ratio, ln units x 100)"
+            }
+           ]
+          },
+          "name": "prefMonitorDoubtGroup",
+          "policy": [
+           5,
+           5
+          ],
+          "stretch": 0,
+          "title": "Monitor doubt",
+          "tooltip": "Points where the monitor or the detector misbehaved, left out of every reduction that applies the rule (lss_core.monitordoubt): Monc against Monp (Monp is upstream of S1), and the detector's own witness (the elastic in the MCA spectra; a reflectivity scan's background boxes). A slit, gain or absorber change between scans flags nothing. The level picks which tests leave a point out; the button sets the tests used and their thresholds."
+         },
          {
           "class": "QGroupBox",
           "enabled": true,
@@ -1394,6 +1488,8 @@
   "qt_spinbox_lineedit",
   "prefPatchFoilPriorCheckBox",
   "prefPatchBetweenScansCheckBox",
+  "prefMonitorDoubtLevelComboBox",
+  "prefMonitorDoubtTestsPushButton",
   "prefPatchMethodComboBox",
   "prefPatchOutputComboBox",
   "prefLowBackgroundSpinBox",
@@ -1826,6 +1922,193 @@
     ]
    ],
    "disabled_when_changed": []
+  },
+  "prefMonitorDoubtLevelComboBox": {
+   "calls": [
+    [
+     "setPreference",
+     "monitor_doubt",
+     {
+      "beam": 0.1,
+      "beam_strict": 0.02,
+      "drift": 0.1,
+      "drift_min_points": 8,
+      "drift_strict": 0.05,
+      "glitch_scans": 2,
+      "glitch_share": 0.5,
+      "level": 0,
+      "monc_drop": 0.05,
+      "neighbours": 5,
+      "ratio_drift": 0.1,
+      "ratio_drift_strict": 0.05,
+      "ratio_floor": 0.002,
+      "ratio_sigma": 4.0,
+      "ratio_step": 0.03,
+      "spike": 0.1,
+      "tests": [
+       "off",
+       "empty",
+       "step",
+       "ratio",
+       "beam",
+       "glitch",
+       "spike",
+       "drop",
+       "drift",
+       "ratio drift"
+      ],
+      "witness_floor": 0.005,
+      "witness_sigma": 4.0
+     }
+    ],
+    [
+     "setPreference",
+     "monitor_doubt",
+     {
+      "beam": 0.1,
+      "beam_strict": 0.02,
+      "drift": 0.1,
+      "drift_min_points": 8,
+      "drift_strict": 0.05,
+      "glitch_scans": 2,
+      "glitch_share": 0.5,
+      "level": 1,
+      "monc_drop": 0.05,
+      "neighbours": 5,
+      "ratio_drift": 0.1,
+      "ratio_drift_strict": 0.05,
+      "ratio_floor": 0.002,
+      "ratio_sigma": 4.0,
+      "ratio_step": 0.03,
+      "spike": 0.1,
+      "tests": [
+       "off",
+       "empty",
+       "step",
+       "ratio",
+       "beam",
+       "glitch",
+       "spike",
+       "drop",
+       "drift",
+       "ratio drift"
+      ],
+      "witness_floor": 0.005,
+      "witness_sigma": 4.0
+     }
+    ],
+    [
+     "setPreference",
+     "monitor_doubt",
+     {
+      "beam": 0.1,
+      "beam_strict": 0.02,
+      "drift": 0.1,
+      "drift_min_points": 8,
+      "drift_strict": 0.05,
+      "glitch_scans": 2,
+      "glitch_share": 0.5,
+      "level": 2,
+      "monc_drop": 0.05,
+      "neighbours": 5,
+      "ratio_drift": 0.1,
+      "ratio_drift_strict": 0.05,
+      "ratio_floor": 0.002,
+      "ratio_sigma": 4.0,
+      "ratio_step": 0.03,
+      "spike": 0.1,
+      "tests": [
+       "off",
+       "empty",
+       "step",
+       "ratio",
+       "beam",
+       "glitch",
+       "spike",
+       "drop",
+       "drift",
+       "ratio drift"
+      ],
+      "witness_floor": 0.005,
+      "witness_sigma": 4.0
+     }
+    ],
+    [
+     "setPreference",
+     "monitor_doubt",
+     {
+      "beam": 0.1,
+      "beam_strict": 0.02,
+      "drift": 0.1,
+      "drift_min_points": 8,
+      "drift_strict": 0.05,
+      "glitch_scans": 2,
+      "glitch_share": 0.5,
+      "level": 3,
+      "monc_drop": 0.05,
+      "neighbours": 5,
+      "ratio_drift": 0.1,
+      "ratio_drift_strict": 0.05,
+      "ratio_floor": 0.002,
+      "ratio_sigma": 4.0,
+      "ratio_step": 0.03,
+      "spike": 0.1,
+      "tests": [
+       "off",
+       "empty",
+       "step",
+       "ratio",
+       "beam",
+       "glitch",
+       "spike",
+       "drop",
+       "drift",
+       "ratio drift"
+      ],
+      "witness_floor": 0.005,
+      "witness_sigma": 4.0
+     }
+    ],
+    [
+     "setPreference",
+     "monitor_doubt",
+     {
+      "beam": 0.1,
+      "beam_strict": 0.02,
+      "drift": 0.1,
+      "drift_min_points": 8,
+      "drift_strict": 0.05,
+      "glitch_scans": 2,
+      "glitch_share": 0.5,
+      "level": 2,
+      "monc_drop": 0.05,
+      "neighbours": 5,
+      "ratio_drift": 0.1,
+      "ratio_drift_strict": 0.05,
+      "ratio_floor": 0.002,
+      "ratio_sigma": 4.0,
+      "ratio_step": 0.03,
+      "spike": 0.1,
+      "tests": [
+       "off",
+       "empty",
+       "step",
+       "ratio",
+       "beam",
+       "glitch",
+       "spike",
+       "drop",
+       "drift",
+       "ratio drift"
+      ],
+      "witness_floor": 0.005,
+      "witness_sigma": 4.0
+     }
+    ]
+   ]
+  },
+  "prefMonitorDoubtTestsPushButton": {
+   "calls": []
   },
   "prefNguiCheckBox": {
    "calls": [
