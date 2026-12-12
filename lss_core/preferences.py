@@ -153,6 +153,9 @@ DEFAULTS = {
     # Reflectivity Export, "+ legacy": also the _ref_legacy.txt and _rrf_legacy.txt files (#372; owner, 2026-12-07:
     # a tick box, off by default)
     'export_legacy': False,
+    # Experiment layout: the list of every scan of the file (and Use selected) in each experiment's Input box (owner,
+    # 2026-12-12, #595: "cool but needs to be an option not default"); the window's View > Every scan in Input
+    'expgui_scan_selector': False,
 }
 
 # Preferences with no default: absent until the user chooses, because a choice of '' differs from no choice.

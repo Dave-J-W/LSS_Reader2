@@ -429,6 +429,7 @@ NOT_IN_DIALOG = {
     'burn_estimator_2026_11_28': 'the burn dialog\'s options, with "burn" (burnOptionsChanged)',
     'gid_background_patch': 'nowhere: the preferences file only (gidBackgroundStart reads it)',
     'export_legacy': 'Reflectivity Export, "+ legacy" (setupRefCovarianceBox)',
+    'expgui_scan_selector': 'the Experiment layout\'s View > Every scan in Input (expgui.base.set_scan_selector)',
 }
 
 GROUP = {g.title: g for g in GROUPS}

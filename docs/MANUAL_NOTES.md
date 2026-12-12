@@ -2368,3 +2368,12 @@ before. A row of small controls above or below a plot stays where it is.
 - **When:** on its own, as the window is made narrower or wider; on a wide window each row is one line as before.
 - **Caveat:** a narrow window gives the rows' extra lines to the tab, so the image or plot above them is a line or two
   shorter.
+
+## Experiment layout: the list of every scan is an option (2026-12-12, #595)
+
+- **What:** the list of every scan of the file and its Use selected button in each experiment's Input box (Alignment &
+  beam, Fluorescence, and the experiments still to come) are hidden by default. **View > Every scan in Input** shows
+  them in every experiment at once, and the choice is kept between sessions. The Series box and the typed Scans field
+  are always there.
+- **When:** to put on show scans the identification missed or split. Typing them in Scans does the same.
+- **Caveat:** the switch covers every open Experiment layout window.

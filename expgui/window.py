@@ -28,7 +28,7 @@ import logging
 import os
 import re
 
-from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtCore import Qt, QTimer, pyqtSlot
 from PyQt5.QtGui import QBrush, QColor
 from PyQt5.QtWidgets import (QAbstractItemView, QAction, QButtonGroup, QCheckBox, QDockWidget, QFileDialog, QFrame,
                              QGridLayout,
@@ -377,12 +377,45 @@ class ExperimentWindow(QMainWindow):
         q.setShortcut('Ctrl+W')
         q.triggered.connect(self.close)
         m.addAction(q)
+        from expgui import base
+        v = self.menuBar().addMenu('&View')
+        v.setObjectName('expViewMenu')
+        v.setToolTipsVisible(True)
+        self.scanSelectorAction = QAction('Every scan in &Input', self)
+        self.scanSelectorAction.setObjectName('expScanSelectorAction')
+        self.scanSelectorAction.setCheckable(True)
+        self.scanSelectorAction.setChecked(base.scan_selector_shown())
+        self.scanSelectorAction.setToolTip('Show the list of every scan of the file, with Use selected, in each '
+                                           'experiment\'s Input box, to put on show scans the identification '
+                                           'missed or split. Off by default; kept between sessions')
+        self.scanSelectorAction.toggled.connect(self.scan_selector_toggled)
+        base.selector_switch().changed.connect(self.scan_selector_followed)
+        v.addAction(self.scanSelectorAction)
         import framecopy                           # #581: the same action as the main window's Tools menu
         t = self.menuBar().addMenu('&Tools')
         t.setObjectName('expToolsMenu')
         t.setToolTipsVisible(True)
         self.compressAction = framecopy.make_action(self, self.compress_frames)
         t.addAction(self.compressAction)
+
+    # ---- View > Every scan in Input (#595) ----
+
+    @pyqtSlot(bool)
+    def scan_selector_toggled(self, on):
+        """View > Every scan in Input: every Input box shows or hides its every-scan list at once; the choice is
+        kept in the preferences."""
+        from expgui import base
+        err = base.set_scan_selector(on)
+        if err:
+            self.statusBar().showMessage('The choice is not kept: %s' % err, 8000)
+
+    @pyqtSlot(bool)
+    def scan_selector_followed(self, on):
+        """Another layout window switched the list: this one's menu item follows, without switching again."""
+        if self.scanSelectorAction.isChecked() != bool(on):
+            self.scanSelectorAction.blockSignals(True)
+            self.scanSelectorAction.setChecked(bool(on))
+            self.scanSelectorAction.blockSignals(False)
 
     # ---- Tools > Compress frames to a copy… (#581; framecopy) ----
 
