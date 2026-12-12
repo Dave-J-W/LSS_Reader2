@@ -235,3 +235,69 @@ def test_the_dynamics_items_are_as_before(window, qapp, recorder, tmp_path, monk
     assert got and got[0][0] == 'other'
     _golden('dynamics_items', got, fitted=DYN_FITTED)
     assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- the final fix round of #399 part 3
+def test_the_window_takes_the_pinhole_distance_by_the_cores_rule(window, qapp, recorder, tmp_path, monkeypatch):
+    """One distance rule: the window's frame list takes each frame's S4 (pinhole) distance from
+    lss_core.experiment.pinhole_distance, the core's rule, not from a copy of it."""
+    import mainwindow
+    from lss_core import experiment
+    gidkeep.keep(monkeypatch)
+    calls = []
+
+    def spy(params):
+        calls.append(params)
+        return experiment.pinhole_distance(params)
+    monkeypatch.setattr(mainwindow, 'pinhole_distance', spy)
+    spec, truth = gp.make_set(str(tmp_path / 'set'), levels=2, points=11)
+    window.prefs['auto_save'] = False
+    window.openSpecFile(fname=spec)
+    window.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(window, qapp, _rows(window, truth.scan_numbers()))
+    job = getattr(window, 'gidJob', None)
+    if job is not None:
+        job.wait(120)
+    qapp.processEvents()
+    assert window.pil_PDist and len(calls) >= len(window.pil_PDist)
+    assert recorder.exceptions == []
+
+
+def test_the_windows_line_cut_items_are_cut_items(loaded, qapp, dataset, recorder, monkeypatch, tmp_path):
+    """saveCutsToWorkbook's line cuts go through lss_core.gid.cut_item as its GID cut does, and their items are what
+    the window wrote before: label '<label>, <direction> <range>', columns, settings, fits, no fit_distance."""
+    import mainwindow
+    w = loaded
+    w.directory = str(tmp_path)
+    w.prefs['auto_save'] = False
+    sweep.state_pilatus_one_frame(w, qapp, dataset)
+    w.ui.pilCutDirComboBox.setCurrentIndex(2)
+    w.ui.pilIntRangeLineEdit.setText('90:110')
+    w.ui.pilLineAreaPushButton.click()
+    qapp.processEvents()
+    w.cutFitPushButton.click()
+    labels = []
+    real = mainwindow.gidmod.cut_item
+
+    def spy(*a, **k):
+        labels.append(k.get('label'))
+        return real(*a, **k)
+    monkeypatch.setattr(mainwindow.gidmod, 'cut_item', spy)
+    got = []
+    monkeypatch.setattr(w, 'saveToWorkbook', lambda kind, items, auto=False: got.append((kind, items)))
+    w.saveCutsToWorkbook()
+    (kind, items), = got
+    curves = w.cutCurves()
+    assert kind == 'line cut' and curves and labels == [c[0] for c in curves]
+    direction, rng = str(w.ui.pilCutDirComboBox.currentText()), str(w.ui.pilIntRangeLineEdit.text())
+    fits = dict(w.cutFitResults)
+    assert fits
+    for it, (label, x, y, sg, _scale) in zip(items, curves):
+        assert it['label'] == '%s, %s %s' % (label, direction, rng)
+        assert it['columns'] == [direction.split()[0] + ' x', 'I', 'dI'] and it['scans'] == [1]
+        assert it['settings'] == dict(direction=direction, range=rng, axes=str(w.ui.pilAxesComboBox.currentText()))
+        assert it['fits'] == ([(label, fits[label])] if label in fits else [])
+        assert np.array_equal(it['data'], np.column_stack([x, y, sg]), equal_nan=True)
+        assert 'fit_distance' not in it and 'recipe' in it
+    assert recorder.exceptions == []

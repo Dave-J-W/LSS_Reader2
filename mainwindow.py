@@ -63,7 +63,7 @@ from lss_core import live as livemod
 from lss_core import display
 from lss_core.absorbers import ABSFAC_10KEV
 from lss_core.monitor import gain_factor, scan_rate
-from lss_core.experiment import monitor_factor, absorber_setting
+from lss_core.experiment import monitor_factor, absorber_setting, pinhole_distance
 from lss_core.errors import ErrorModel, MonitorModel, MonitorTerms, script_kw, ELECTRONICS
 from lss_core import errors as errmod
 #from TwoD_Integrate import integrate_2d
@@ -5120,8 +5120,9 @@ class MainWindow (QMainWindow):
                     self.pilY.append(self.specPar[i]['DBPos'][0])
                     self.pil_Dist.append(self.specPar[i]['S2D_Dist'])
                     # the S4 (pinhole) distance; a Pilatus 1M scan's #B5 has none (its 4th field is 0): no pinhole,
-                    # so the sample-detector distance (F17, #237; an assumption in OUTPUT_DECISIONS)
-                    self.pil_PDist.append(self.specPar[i].get('S7D_Dist',self.specPar[i]['S2D_Dist']))
+                    # so the sample-detector distance (F17, #237; an assumption in OUTPUT_DECISIONS): the core's rule,
+                    # lss_core.experiment.pinhole_distance, one for the window and the scripting API
+                    self.pil_PDist.append(pinhole_distance(self.specPar[i]))
                     self.pil_Sh.append(self.specPar[i]['Sample_H'])
                     self.pil_S1v.append(self.specPar[i]['S1T']+self.specPar[i]['S1B'])   # top + bottom (was S1T + S1T, defect 10)
                     self.pil_S1h.append(self.specPar[i]['S1L']+self.specPar[i]['S1R'])
@@ -15433,20 +15434,15 @@ class MainWindow (QMainWindow):
         for k,(label,x,y,sg,scale) in enumerate(curves):
             if label=='GID cut':
                 scans=sorted({int(n) for lv in getattr(self,'gidLevels',[]) for n in lv[1]})
-                items.append(dict(gidmod.cut_item(scans,direction,settings['range'],np.column_stack([x,y,sg]),
-                                                  axes=settings['axes'],fits=fits.get(label),
-                                                  distance=dists.get(label),label=label),recipe=recipe))
-                continue
-            key=keys[k] if k<len(keys) else None
-            frames=getattr(self,'selectedPilFramesNums',[]) if key==-1 else ([key] if key is not None else [])
-            scans=sorted({int(self.pilScanNum[i]) for i in frames})
-            items.append(dict(scans=scans,data=np.column_stack([x,y,sg]),columns=[direction.split()[0]+' x','I','dI'],
-                              label='%s, %s %s' % (label,direction,settings['range']),settings=settings,
-                              fits=[(label,fits[label])] if label in fits else [],
-                              recipe=recipe))
-            d=dists.get(label)
-            if label in fits and d and any(v is not None for row in d for v in row):
-                items[-1]['fit_distance']={label:d}
+            else:
+                key=keys[k] if k<len(keys) else None
+                frames=getattr(self,'selectedPilFramesNums',[]) if key==-1 else ([key] if key is not None else [])
+                scans=sorted({int(self.pilScanNum[i]) for i in frames})
+            # one item builder for GID and line cuts (lss_core.gid.cut_item): label, columns, settings, fits and
+            # the fits' S4 distance σ where some peak has one
+            items.append(dict(gidmod.cut_item(scans,direction,settings['range'],np.column_stack([x,y,sg]),
+                                              axes=settings['axes'],fits=fits.get(label),
+                                              distance=dists.get(label),label=label),recipe=recipe))
         self.saveToWorkbook('gid cut' if curves[0][0]=='GID cut' else 'line cut',items,auto=getattr(self,'autoSaving',False))
 
     def saveMcaSpectraToWorkbook(self):
