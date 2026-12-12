@@ -51,8 +51,8 @@ page's own saves; the private test judges an error by where it was raised).
 - The owner's rule: where one choice is obviously better but more work, choose it.
 - No verdict, threshold or default the owner has not given (the spec's Out of scope). The burn test's verdict is the
   existing `burn.analyse` with `Experiment.burn`'s defaults (threshold 0.05, confidence 0.95, the estimator
-  `burn.DEFAULT_ESTIMATOR`), nothing new. The two band defaults of Reduce & fit (rulings 2 and 3) are said on the page
-  and in the note as choices the owner may change.
+  `burn.DEFAULT_ESTIMATOR`), nothing new. The two band defaults of Reduce & fit (rulings 2 and 3) were confirmed by the
+  owner on 2026-12-12 ("Those defaults are good"); the page and the note say what they are.
 - Rule 16: a fit default ships only after a test on real data of that type. The private test of Task 9 is the
   controller's merge gate ("private: N passed on <sha>"); implementers never run it.
 - `expgui/refl.py`, `expgui/align.py` and `expgui/fluo.py`'s behaviour and pinned objectNames are unchanged:
@@ -103,16 +103,16 @@ The owner's rule decides where it applies ("where one choice is obviously better
    calls `gidpeaks.d_spacing` and `gidpeaks.coherence_length`, and `DynamicsTab`'s right axes use
    `gidpeaks.axis_d` and `gidpeaks.axis_coherence` (its local `inv` goes). Why: the spec asks for one formula; a
    bit-for-bit test against the old expressions proves the move changes no number.
-2. **The Qxy cut's Qz band, when none is typed: the whole map** (`gidpeaks.band_of` of the map's Qz rows, rounded
+2. **The Qxy cut's Qz band, when none is typed: the whole map** (confirmed by the owner, 2026-12-12: "Those defaults are good") (`gidpeaks.band_of` of the map's Qz rows, rounded
    outward to 1e-4), written into the recipe as numbers. Why: the layout's own reduction for a GID series is "the
    pinhole map and the Qxy cut of the whole map, peaks found and fitted" (`expgui/layout.py`, `AUTO_REDUCTION`); the
    window's default `0:1` leaves out the top of a map that reaches Qz 1.2 Å⁻¹ (NX does). The cut keeps the core's
    arithmetic (the last row inside the band is not summed, as in the window). A typed band wins.
-3. **The Qz rod's Qxy band, when none is typed: the strongest fitted peak's centre ± FWHM/2**
+3. **The Qz rod's Qxy band, when none is typed: the strongest fitted peak's centre ± FWHM/2** (confirmed by the owner, 2026-12-12)
    (`gidpeaks.rod_band`: the peak of largest area), else, with no peak fitted, the whole map's Qxy. Why: the layout's
    figure is "Qz cut along a Bragg rod"; the window's default `1:2` covers the whole Qxy range of most maps and so is
-   no rod. More work than the window's default, and better. The half-width is a choice the owner has not given: the
-   page and the note say it, and the report asks.
+   no rod. More work than the window's default, and better. The half-width was the plan's choice; the owner
+   confirmed it on 2026-12-12.
 4. **Peak fits on the Qxy cut only**, with the window's Fit options as the preferences hold them
    (`peaks.options_from_dict(prefs['peak_fit'])`, the main window's "Fit peaks"), through `GIDResult.fit_cut` and
    `cut_distance_errors`. The rod is drawn, not fitted. Why: a Bragg rod's Qz profile is a form factor, not a peak;
@@ -161,6 +161,12 @@ The owner's rule decides where it applies ("where one choice is obviously better
 19. **Not moved:** `MainWindow.updatePilGIDCutData`'s copy of the cut arithmetic, `MainWindow.saveCutFits` and the
     background-frame recipe (`gidBackgroundScript`). The window keeps them; a follow-up issue is opened for the cut
     arithmetic when Task 2 lands.
+20. **The cut zone with the mouse** (the owner, 2026-12-12: "Add a feature to allow selecting with mouse on image the
+    cut zone"; Task 6b): one band at a time is set by a drag, chosen by "Drag sets" (the Qz band of the cut, the
+    default, or the Qxy band of the rod), as a matplotlib `SpanSelector` on the map card. Why one at a time: two
+    selectors on one axes both take every press. Why `SpanSelector`: the page's figures are matplotlib cards
+    (`base.figure_card`), and it gives resizing and moving for free. The map is kept by its settings (`MapKeep`)
+    so that a dragged band does not make it again: more work than redrawing, and obviously better (the owner's rule).
 
 ## Coordination (for the controller, not a task)
 
@@ -2870,7 +2876,7 @@ class ReducePage(QWidget):
         self.qxyEdit.setObjectName('gidReduceQxyLineEdit')
         self.qxyEdit.setPlaceholderText('at the strongest peak')
         self.qxyEdit.setToolTip('The Qxy band (lo:hi, 1/Å) summed into the Qz rod. Empty: the strongest fitted peak\'s '
-                                'centre ± FWHM/2 (a choice of this page, not the owner\'s yet), the whole map when no '
+                                'centre ± FWHM/2 (the owner\'s choice, 2026-12-12), the whole map when no '
                                 'peak was fitted. The rod is drawn, not fitted')
         f.addRow('Qxy band', self.qxyEdit)
         row = QHBoxLayout()
@@ -3115,8 +3121,8 @@ peak table gives each peak's centre ± total σ, FWHM, area, d and the coherence
 three rows after the last: "GID Qxy cut's Qz band in the Experiment layout: before — none (the window's cut field
 defaults to 0:1); after — the whole map, rounded outward to 1e-4 (the layout's AUTO_REDUCTION text), typed band
 wins"; "GID Qz rod's Qxy band in the Experiment layout: before — none (the window's default 1:2); after — the
-strongest fitted peak's centre ± FWHM/2, else the whole map's Qxy (a page choice, said in its tooltip, for the
-owner to confirm)"; "GID peak table export `<stem>_peaks.txt`: new file — the window's peak-fit columns (with the
+strongest fitted peak's centre ± FWHM/2, else the whole map's Qxy (the owner confirmed it, 2026-12-12; said in its
+tooltip)"; "GID peak table export `<stem>_peaks.txt`: new file — the window's peak-fit columns (with the
 group) and d, d_err, coherence, coherence_err (lss_core.gidpeaks.write)".
 
 ```bash
@@ -3124,6 +3130,362 @@ git add expgui/gid.py expgui/layout.py tests/test_expgui_gid.py docs/MANUAL_NOTE
 git commit -m "Experiment layout, GID: Reduce & fit (#399 part 3)
 
 The map, the Qxy cut with its fits, the Qz rod, d and the coherence length, Save, Export.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 6b: The cut zone chosen with the mouse on the map; the map kept while only the bands change
+
+The owner, 2026-12-12 (on this plan): "Add a feature to allow selecting with mouse on image the cut zone." Two pieces,
+both in `expgui/gid.py`:
+- **A drag on the map sets a band.** A "Drag sets" choice beside the map card says which: the **Qz band** of the
+  Qxy cut (a drag up or down, the default) or the **Qxy band** of the rod (a drag left or right). The band being set
+  is a matplotlib `SpanSelector` (interactive: its edges are dragged to resize it, its inside to move it). The other
+  band stays drawn as a shade. When the drag ends, the field (`qzEdit` or `qxyEdit`) gets `gidpeaks.band_text` of the
+  band, clamped to the map, and the page reduces as if it had been typed. A drag narrower than one map row
+  (or column) is a click, and changes nothing. A double-click on the map clears that field, which brings back the
+  default band. While the toolbar's zoom or pan is on, a drag zooms or pans as before: the toolbar holds the canvas's
+  widget lock, and the selector gives way to it.
+- **The map is kept** (better and more work, the owner's rule): a band dragged must not make the map again (2 to
+  30 s). `GIDModel.maps`, a `MapKeep` (one lock, at most two maps, emptied when a file is opened), holds the
+  `GIDResult` made for each `map_key` (the scans, Response, Distance and Relax). `gid_job` takes the kept map when
+  its key matches and makes it otherwise. So a band change refits the cut and redraws the rod in well under a second
+  (`GIDResult.products` is memoised, ruling 14). The keep is filled and read by the job alone, under its lock, so no
+  other thread reads the model (base's rule: the job reads only its arguments).
+
+**Files:**
+- Modify: `expgui/gid.py` (`MAP_KEYS`, `map_key`, `MapKeep`, `gid_job`'s `keep`, `GIDOut.map_key`,
+  `GIDModel.maps`/`job`/`open`, `ReducePage`'s drag), `tests/test_expgui_gid.py` (append), `docs/MANUAL_NOTES.md`
+
+**Interfaces:**
+- Consumes: Task 6's `ReducePage` (`figMap`, `canMap`, `qzEdit`, `qxyEdit`, `bands_typed`, `draw_map`), `GIDOut`,
+  `gid_job`, `GIDModel`; `gidpeaks.band_text`.
+- Produces: `map_key(scans, st)`, `MapKeep` (`get(key)`, `put(key, res)`, `clear()`), `gid_job(exp, scans, st,
+  progress=None, keep=None)`, `GIDOut.map_key`, `GIDModel.maps`; on `ReducePage`: `dragCombo` (objectName
+  `gidReduceDragComboBox`, data `'qz'`/`'qxy'`), `span_selected(which, lo, hi)`, `map_double_clicked(event)`,
+  `selector` (the active `SpanSelector`, None with no map).
+
+- [ ] **Step 1: Append the failing tests**
+
+Append to `tests/test_expgui_gid.py`:
+
+```python
+def _drag(canvas, ax, xy0, xy1, button=1, dbl=False):
+    """A press at data point xy0, a move and a release at xy1 on ``ax``, through matplotlib's own event path."""
+    from matplotlib.backend_bases import MouseEvent
+    canvas.draw()
+    x0, y0 = ax.transData.transform(xy0)
+    MouseEvent('button_press_event', canvas, x0, y0, button=button, dblclick=dbl)._process()
+    if not dbl:
+        x1, y1 = ax.transData.transform(xy1)
+        MouseEvent('motion_notify_event', canvas, (x0 + x1) / 2, (y0 + y1) / 2, button=button)._process()
+        MouseEvent('motion_notify_event', canvas, x1, y1, button=button)._process()
+        MouseEvent('button_release_event', canvas, x1, y1, button=button)._process()
+
+
+def test_a_drag_on_the_map_sets_the_cut_zone_and_keeps_the_map(qapp, recorder, tmp_path, monkeypatch):
+    from lss_core import gidpeaks
+    spec, scans = _set(tmp_path)
+    m = G.GIDModel()
+    m.open(spec, str(tmp_path / 'out'), [(base.series_label(scans), scans, 'gid')])
+    page = G.ReducePage(m)
+    page.resize(900, 900)
+    page.show()
+    calls = []
+    real = m.exp.gid
+
+    def counted(*a, **k):
+        calls.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(m.exp, 'gid', counted)
+    m.select(scans)
+    m.reduce()
+    _settle(qapp, m)
+    r0 = m.result
+    assert r0 is not None and m.error is None and len(calls) == 1
+    assert page.dragCombo.currentData() == 'qz' and page.selector is not None
+    ax = page.figMap.axes[0]
+    y = np.asarray(r0.products['y'], float)[:, 0]
+    x = np.asarray(r0.products['x'], float)[0, :]
+    xm = float(np.nanmean(x))
+    lo, hi = float(np.nanmin(y)), float(np.nanmax(y))
+    a, b = lo + 0.2 * (hi - lo), lo + 0.6 * (hi - lo)
+    _drag(page.canMap, ax, (xm, a), (xm, b))                    # a drag up the map: the cut's Qz band
+    _settle(qapp, m)
+    band = gidpeaks.parse_band(page.qzEdit.text())
+    assert band is not None and abs(band[0] - a) < 0.02 * (hi - lo) and abs(band[1] - b) < 0.02 * (hi - lo)
+    assert m.result.band == band and not m.result.band_default
+    assert len(calls) == 1                                       # the map was kept: only the cut was made again
+    assert m.result.gid is r0.gid
+    page.dragCombo.setCurrentIndex(page.dragCombo.findData('qxy'))
+    xl, xh = float(np.nanmin(x)), float(np.nanmax(x))
+    _drag(page.canMap, page.figMap.axes[0], (xl + 0.3 * (xh - xl), float(np.nanmean(y))),
+          (xl + 0.5 * (xh - xl), float(np.nanmean(y))))         # a drag across: the rod's Qxy band
+    _settle(qapp, m)
+    rband = gidpeaks.parse_band(page.qxyEdit.text())
+    assert rband is not None and m.result.rod_band == rband and m.result.rod_default == ''
+    assert gidpeaks.parse_band(page.qzEdit.text()) == band      # the other band stays
+    assert len(calls) == 1
+    page.relax.setChecked(True)                                  # a map setting: the map is made again
+    _settle(qapp, m)
+    assert len(calls) == 2 and m.result.gid is not r0.gid
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_click_a_band_off_the_map_and_a_double_click(qapp, recorder, tmp_path):
+    from lss_core import gidpeaks
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    page = G.ReducePage(m)
+    page.show()
+    _settle(qapp, m)
+    y = np.asarray(m.result.products['y'], float)[:, 0]
+    lo, hi = float(np.nanmin(y)), float(np.nanmax(y))
+    page.span_selected('qz', lo + 0.1 * (hi - lo), lo + 0.1 * (hi - lo) + 1e-9)    # narrower than a row: a click
+    assert page.qzEdit.text() == ''
+    page.span_selected('qz', lo - 1.0, lo + 0.5 * (hi - lo))                       # clamped to the map
+    _settle(qapp, m)
+    band = gidpeaks.parse_band(page.qzEdit.text())
+    assert band[0] >= math.floor(lo * 1e4) / 1e4 - 1e-9 and m.result.band == band
+    ax = page.figMap.axes[0]
+    xm = float(np.nanmean(np.asarray(m.result.products['x'], float)))
+    _drag(page.canMap, ax, (xm, lo + 0.5 * (hi - lo)), None, dbl=True)            # a double-click: the default
+    _settle(qapp, m)
+    assert page.qzEdit.text() == '' and m.result.band_default
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_toolbar_zoom_takes_the_drag(qapp, recorder, tmp_path):
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    page = G.ReducePage(m)
+    page.show()
+    _settle(qapp, m)
+    bar = page.canMap.toolbar
+    bar.zoom()                                                   # the toolbar's zoom on: it holds the widget lock
+    y = np.asarray(m.result.products['y'], float)[:, 0]
+    lo, hi = float(np.nanmin(y)), float(np.nanmax(y))
+    xm = float(np.nanmean(np.asarray(m.result.products['x'], float)))
+    _drag(page.canMap, page.figMap.axes[0], (xm, lo + 0.2 * (hi - lo)), (xm, lo + 0.6 * (hi - lo)))
+    _settle(qapp, m)
+    assert page.qzEdit.text() == ''                              # a zoom, not a band
+    bar.zoom()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_map_keep(recorder):
+    keep = G.MapKeep()
+    k1 = G.map_key([2, 1], dict(response='beam', distance='calibrate', relax=False, qz_range='0:1'))
+    assert k1 == G.map_key([1, 2], dict(response='beam', distance='calibrate', relax=False, qz_range='0:2'))
+    assert k1 != G.map_key([1, 2], dict(response='fit', distance='calibrate', relax=False))
+    a, b, c = object(), object(), object()
+    keep.put(k1, a)
+    keep.put(('k2',), b)
+    assert keep.get(k1) is a
+    keep.put(('k3',), c)                                         # at most two: the oldest goes
+    assert keep.get(k1) is None and keep.get(('k3',)) is c
+    keep.clear()
+    assert keep.get(('k3',)) is None
+    assert recorder.exceptions == []
+```
+
+(`math` and `numpy as np` are imported at the top of the file by Task 5; add `import math` there if it is missing.
+`_drag` with `dbl=True` sends the press only, as Qt does for a double-click's second press. `page.canMap.toolbar` is
+the `NavigationToolbar2QT` that `base.figure_card` made: matplotlib sets `canvas.toolbar` when a toolbar is made
+for a canvas.)
+
+- [ ] **Step 2: Run them to see them fail**
+
+Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_gid.py -q -n 4 -p no:cacheprovider -k "drag or click or toolbar or keep"`
+Expected: FAIL (`AttributeError: ... 'dragCombo'`, `... has no attribute 'MapKeep'`).
+
+- [ ] **Step 3: The map kept**
+
+In `expgui/gid.py`, above `GIDOut`:
+
+```python
+MAP_KEYS = ('response', 'distance', 'relax')     # the settings a map is made with; the bands and fits are not
+
+
+def map_key(scans, st):
+    """The key of the map that ``scans`` with the settings ``st`` make: the scans (sorted) and MAP_KEYS."""
+    return (tuple(sorted(int(n) for n in scans)),) + tuple(str(st.get(k)) for k in MAP_KEYS)
+
+
+class MapKeep:
+    """The last maps made (GIDResult), by map_key, at most ``size``: a band changed or dragged on the map reuses its
+    map instead of making it again (2 to 30 s). Filled and read by gid_job in the worker thread, under one lock;
+    the model only makes it and empties it (another file). GIDResult's products are kept read-only (ruling 14), so
+    a kept map is shared safely."""
+
+    def __init__(self, size=2):
+        self.size = size
+        self._lock = threading.Lock()
+        self._maps = collections.OrderedDict()
+
+    def get(self, key):
+        with self._lock:
+            res = self._maps.get(key)
+            if res is not None:
+                self._maps.move_to_end(key)
+            return res
+
+    def put(self, key, res):
+        with self._lock:
+            self._maps[key] = res
+            self._maps.move_to_end(key)
+            while len(self._maps) > self.size:
+                self._maps.popitem(last=False)
+
+    def clear(self):
+        with self._lock:
+            self._maps.clear()
+```
+
+(`import collections` and `import threading` at the top of the module.) `GIDOut` gains a last field
+`map_key: tuple = ()`. In `gid_job`, the signature becomes `def gid_job(exp, scans, st, progress=None, keep=None):`
+and its first call becomes:
+
+```python
+    key = map_key(scans, st)
+    res = keep.get(key) if keep is not None else None
+    if res is None:
+        res = exp.gid(list(scans), params=dict(response=st['response'], distance=st['distance']), axes='Q',
+                      relax=relax, progress=progress)
+        if keep is not None:
+            keep.put(key, res)
+```
+
+and its `return GIDOut(...)` passes `map_key=key` last. In `GIDModel`:
+
+```python
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.burns = []                   # the routed GID burns ('burn-gid'): Dynamics' list
+        self.maps = MapKeep()             # the maps made, by map_key (Task 6b): a band change keeps its map
+
+    def open(self, spec, out_dir=None, series=None, exp=None):
+        """Open the SPEC file as every experiment does; its routed GID burns go to ``burns`` (Dynamics), not to the
+        series a map is made of (ruling 9). The maps of the file before are dropped."""
+        self.maps.clear()
+        self.burns = [dict(label=l, scans=list(s), kind=k) for l, s, k in (series or []) if k == BURN]
+        super().open(spec, out_dir, series, exp=exp)
+
+    def job(self, exp, scans, settings, progress=None):
+        return gid_job(exp, scans, settings, progress, keep=self.maps)
+```
+
+(`self.maps` is made once and never replaced, so the job's read of the attribute is of an object that does not
+change; what is in it is read under its lock.)
+
+- [ ] **Step 4: The drag on the map**
+
+In `ReducePage.__init__`, after the map card is added (`rv.addWidget(c1, 3)`), put the choice under it:
+
+```python
+        row = QHBoxLayout()
+        row.addWidget(QLabel('Drag sets'))
+        self.dragCombo = QComboBox()
+        self.dragCombo.setObjectName('gidReduceDragComboBox')
+        self.dragCombo.addItem('Qz band (the Qxy cut)', 'qz')
+        self.dragCombo.addItem('Qxy band (the rod)', 'qxy')
+        self.dragCombo.setToolTip('What a drag on the map sets: the Qz band summed into the Qxy cut (drag up or down) '
+                                  'or the Qxy band summed into the rod (drag left or right). Drag a band\'s edge to '
+                                  'resize it, its inside to move it; a double-click on the map clears the band (its '
+                                  'default again). With the toolbar\'s zoom or pan on, a drag zooms or pans instead')
+        row.addWidget(self.dragCombo)
+        row.addStretch(1)
+        rv.addLayout(row)
+        self.selector = None
+        self._dbl = None
+```
+
+with, among the connections, `self.dragCombo.currentIndexChanged.connect(self.draw_map)` and, once,
+`self._dbl = self.canMap.mpl_connect('button_press_event', self.map_double_clicked)`. In `draw_map`, replace the
+four band lines (`for v in r.band: ...`, `for v in r.rod_band: ...`) with:
+
+```python
+        which = self.dragCombo.currentData()
+        if which == 'qz':
+            ax.axvspan(r.rod_band[0], r.rod_band[1], color='C1', alpha=0.15, lw=0)
+        else:
+            ax.axhspan(r.band[0], r.band[1], color='w', alpha=0.2, lw=0)
+        self.make_selector(ax, which, r.band if which == 'qz' else r.rod_band)
+```
+
+and `self.selector = None` before the early `return` of the no-result branch. Add the methods:
+
+```python
+    def make_selector(self, ax, which, band):
+        """The band being set as a SpanSelector on the map's axes (made again with the axes: draw_map clears the
+        figure), its extents the band on show."""
+        from matplotlib.widgets import SpanSelector
+        props = dict(facecolor='w', alpha=0.25) if which == 'qz' else dict(facecolor='C1', alpha=0.25)
+        self.selector = SpanSelector(ax, lambda lo, hi, w=which: self.span_selected(w, lo, hi),
+                                     'vertical' if which == 'qz' else 'horizontal', useblit=False, props=props,
+                                     interactive=True, drag_from_anywhere=True, button=1)
+        self.selector.extents = (float(band[0]), float(band[1]))
+
+    def _grid_step(self, which):
+        """The map's row (Qz) or column (Qxy) spacing, the narrowest band a drag can set."""
+        p = self.model.result.products
+        v = np.asarray(p['y'], float)[:, 0] if which == 'qz' else np.asarray(p['x'], float)[0, :]
+        d = np.abs(np.diff(v[np.isfinite(v)]))
+        return float(np.nanmin(d[d > 0])) if np.any(d > 0) else 0.0
+
+    def span_selected(self, which, lo, hi):
+        """A drag ended: the band (clamped to the map) into its field, and reduced as if typed. Narrower than one
+        row or column of the map: a click, nothing changes."""
+        from lss_core import gidpeaks
+        r = self.model.result
+        if r is None:
+            return
+        lo, hi = sorted((float(lo), float(hi)))
+        if hi - lo < self._grid_step(which):
+            return
+        p = r.products
+        v = np.asarray(p['y'], float)[:, 0] if which == 'qz' else np.asarray(p['x'], float)[0, :]
+        mlo, mhi = gidpeaks.band_of(v)
+        lo, hi = max(lo, mlo), min(hi, mhi)
+        if not hi > lo:
+            return
+        (self.qzEdit if which == 'qz' else self.qxyEdit).setText(gidpeaks.band_text((lo, hi)))
+        self.bands_typed()
+
+    def map_double_clicked(self, event):
+        """A double-click on the map: the band being set goes back to its default (its field cleared)."""
+        if not event.dblclick or event.inaxes is None or self.model.result is None:
+            return
+        (self.qzEdit if self.dragCombo.currentData() == 'qz' else self.qxyEdit).setText('')
+        self.bands_typed()
+```
+
+(The `lambda` here is a matplotlib callback, not a slot connected to a worker's signal, so the `@pyqtSlot` rule does
+not apply. `SpanSelector` ignores an event while another widget, the toolbar's zoom or pan, holds
+`canvas.widgetlock`.)
+
+- [ ] **Step 5: Run the tests**
+
+Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_gid.py tests/test_expgui_window.py -q -n 4 -p no:cacheprovider`
+Expected: PASS (Task 6's tests unchanged and passing).
+
+- [ ] **Step 6: Trail and commit**
+
+`docs/MANUAL_NOTES.md`, under "Experiment layout, GID", after Task 6's line: "The cut zone with the mouse (#399
+part 3; the owner, 2026-12-12): under the map, Drag sets chooses the Qz band of the Qxy cut (drag up or down) or the
+Qxy band of the rod (drag left or right). Drag a band's edge to resize it and its inside to move it. A double-click
+on the map clears the band, so its default comes back. The band goes into its field and the cut is made again; the
+map is not made again (it is kept while only the bands change). Caveat: a drag narrower than one row of the map is
+taken as a click, and with the toolbar's zoom or pan on, a drag zooms or pans."
+
+```bash
+git add expgui/gid.py tests/test_expgui_gid.py docs/MANUAL_NOTES.md
+git commit -m "Experiment layout, GID: the cut zone dragged on the map; the map kept while only the bands change (#399 part 3)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -4145,9 +4507,8 @@ Expected: the judging test PASSES; the private test is collected (one test, mark
 Create `docs/notes/2026-12-12-expgui-gid.md` with: what the GID pages do and where each number comes from (the chain:
 frames → `Experiment.gid` → `GIDResult.products` → `cut('Q H', band)` → `fit_cut` with the window's Fit options →
 `cut_distance_errors` → `gidpeaks.peak_rows` (d from the total σ) → the table; the rod at the strongest peak; Raw
-data's `gid_views`; Dynamics' `Experiment.dynamics` and `Experiment.burn`); the two band defaults as choices for the
-owner (ruling 2: the whole map; ruling 3: centre ± FWHM/2, with what changes if the owner picks another half-width:
-the rod's intensities, not the map or the peaks); what stays in the main window (background frames, a typed direct
+data's `gid_views`; Dynamics' `Experiment.dynamics` and `Experiment.burn`); the two band defaults the owner confirmed
+on 2026-12-12 (ruling 2: the whole map; ruling 3: centre ± FWHM/2), and the cut zone dragged on the map (Task 6b); what stays in the main window (background frames, a typed direct
 beam, bad pixels, frame subsets; `updatePilGIDCutData`'s copy of the cut arithmetic, the follow-up issue); the moves
 into `lss_core` and the before/after goldens that prove them; the private test's last count line once the controller
 has run it ("private: N passed on <sha>", counts only). No path, file name of the private sets, scan number of them or
