@@ -98,6 +98,18 @@ liquid level, the footprint and the meniscus is set aside for X.
 setup (p 0.300). This fits extraneous background that depends on the configuration, but it is a lead,
 not a finding.
 
+**U3 is the Anorad setup (2026-12-09, #457).** Read from the position grid of the motor the height scans
+drive, the Anorad stage was in use in 2 of the 18 beamtimes, exactly U3's two (B095e, Bbe45;
+`docs/notes/2026-12-09-anorad-flag.md`, `docs/notes/2026-12-09-anorad-by-position-grid.md`). The user tells us
+that with the Anorad on, the beam is steered by one of the two mirrors of the harmonic-rejection pair. Which
+mirror is not recorded. So U3 differs from U1 in two ways at once:
+- **the stage:** its mechanics and vibration;
+- **the optics:** a beam with extra harmonic rejection, and perhaps less stray light.
+
+Two beamtimes can't separate these. The direction fits a cleaner beam: C131 reads U1 as carrying extra
+faint scatter, rather than U3 carrying less. But U2 is as low as U3 without the Anorad or the mirror, so
+the mirror can't account for the whole lead.
+
 ## 5. Where it lives: scans and beamtimes, not recorded conditions
 
 High counts reveal the excess; they do not predict which points carry it. Within a scan, the suspects
@@ -146,7 +158,7 @@ deterministic function of where in the scan a point sits.
 **So the unit these data support is the beamtime, not the cycle.** Something set per beamtime (or per
 scan, §5) carries X. It is not the run cycle as such, not the upgrade (no data before it), not the height
 or the footprint (§4), and not any recorded condition within a scan (§5). The setup is a lead for the
-faint scale only (§4).
+faint scale only (§4). Its U3 is the Anorad setup, which also brings in the harmonic-rejection mirror.
 
 ## 8. The error model, and the new default
 
@@ -187,9 +199,23 @@ new data; the other two need about 250–320 frames and one or two repeated scan
 
 C130 tested the run cycle and C131 the sample height, the footprint, the slits and the setup by stage;
 neither carries X (§4, §7). What is left to look at without beamtime:
-- **The setup lead for the faint scale.** More beamtimes on an_Sam_H beside Sample_H in the same cycles,
-  or another with the lens motors listed, would decide it. The trough or cell type, if the owner or the
-  users' logs can give it per beamtime, would sharpen it.
+- **The setup lead for the faint scale.** More Anorad beamtimes beside non-Anorad ones in the same cycles,
+  or another with the lens motors listed, would decide it. To tell the stage from the optics, some should
+  have the mirror in with the Anorad off, or the reverse, with the mirror recorded. The trough or cell
+  type, if the owner or the users' logs can give it per beamtime, would sharpen it. (#457 is parked.)
+- **Harmonic content in the beam (#536, parked 2026-12-09).** A fixed harmonic share only bends the curve
+  smoothly, and the six-point estimator cancels that. A share that fluctuates could add to X:
+  - the foils pass the harmonic far more easily, so its share grows at the heavily attenuated, bright
+    points;
+  - the detector and the monitor weigh it differently, so the monitor doesn't cancel it;
+  - pitch jitter moves the higher order's narrow rocking curve.
+
+  The tests on data held are X against absorber units at matched counts, the scatter of the overlap steps
+  at joins against the absorber difference, X by energy and by `anorad`, and bending of foil attenuation.
+  For it: the join step rises +0.24 % ± 0.09 % per absorber unit (`docs/handoff_out/02-answer-report.md`).
+  Against it: C113's fixed-position excess is from B079d at 30 keV, whose third order (90 keV) carries
+  little flux. At a beamtime, counting with the PILATUS threshold set above the fundamental would read the
+  harmonic share directly.
 - **Per scan, the heavier tails.** In about half the runs X varies from scan to scan (§5). Whether the
   high-X scans share anything (the sample, the time in the beamtime, the absorber sequence) is not yet
   asked.
