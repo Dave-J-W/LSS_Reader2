@@ -2347,3 +2347,11 @@ before. A row of small controls above or below a plot stays where it is.
 - **Caveat:** the selection never touches the data list or a Ref Patch result.
 - **Experiment layout:** its Reflectivity has no frame selection. Choosing a series (the Input group, or a
   double-click in the Data dock) reduces all of its frames at once.
+
+## Pilatus: a frame read stopped by Cancel (2026-12-11, #592)
+
+- **What:** when you press Cancel (the loading window's Abort, or Cancel in the status bar) while selected frames are
+  read, only the frames already read stay selected. "Select all" is unticked, and Messages says how many of the
+  selected frames were read. Every tab then draws and uses only those frames; before, the Pilatus tab tried to draw
+  the frames never read and stopped with an error.
+- **To read the rest,** select them again.
