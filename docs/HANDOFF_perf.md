@@ -75,42 +75,18 @@ s42a, s42a1 since 2026-12-10) are the newest.
      can be published if the owner wishes.
    - The public note is `docs/notes/2026-12-12-monitor-rule-every-technique.md` (in #547).
 
-## Next: the monitor rule for every technique (this session's task, from 2026-12-12)
+## The monitor rule for every technique (#601): built 2026-12-12
 
-The owner's answers to the explainer's questions, 12-12:
-1. "doesn't matter the order, as long as complete": every technique.
-2. "monc/monp should always be used too".
-3. Glitch energies flagged across scans: "if possible yes, but not if too complicated to set up".
-4. "level 2 as default, with global preference settable (thresholds, thresholds used)".
-5. "yes, file the task. You can handle this one": the perf session does it. File the issue (lane: main man, core
-   reduction), claim it, then work.
+Done on #547's branch: `lss_core/monitordoubt.py`, EXAFS ported, `monitor_doubt=` on the other reductions, the
+Preferences group, the records (`OUTPUT_DECISIONS` 2026-12-12, C138, the note
+`docs/notes/2026-12-12-monitor-doubt-every-technique.md`) and the private trail `studies/monitor_rule/trail/`. What is
+left, and for whom, is on #601: the window and the Experiment layout to pass the preference (gui man); a detector
+witness for GID; a better one for reflectivity near the critical edge. #602 (gidder): #559's drift on the wider set.
 
-Starting points:
-- **The rule now.** `lss_core/exafs.py`: `local_deviation`, `witness_drift`, `MonitorDoubt`, `MONC_LEVELS`,
-  `monitor_doubt` and `_witness` (#559). Its tests are in `tests/test_exafs.py`. Nothing in the window uses the
-  levels yet.
-- **Checks to fold in:**
-  - `lss_core/monitor.py` (the gain);
-  - `lss_core/joinchecks.py` (P29: monc at slit changes);
-  - `lss_core/reflectivity.py` (`MONITOR_TOLERANCE`, `monitor_change`);
-  - P30 (burns per monc).
-- **Preferences:** add the monitor-doubt keys to `lss_core/preferences.py` `DEFAULTS`: the level, the thresholds,
-  and which tests are used.
-- **Witnesses per technique** (the note's table): the scatter peak in the MCA for EXAFS, XFNTR, single spectra and
-  time series; a background box on the area detector for reflectivity, GID and GISAXS; monc/monp wherever monp is
-  recorded.
-- **Constraints:**
-  - The legacy export fixtures never change (rule 3), so the legacy reduction stays out of it.
-  - A number that changes elsewhere needs an `OUTPUT_DECISIONS` row with before and after (rule 1).
-  - One real-data test per technique (rule 16; private tests, on the PC runner).
-  - Say so on the task's issue before changing `mainwindow.py`. The window is gui man's lane; agree the control
-    there.
-- **To settle in the issue:**
-  - **Which witness decides.** monc/monp cannot tell a beam moving on the slits (dividing by monc is right) from
-    monc misreading (wrong); the detector witness can. Proposed: the detector witness decides where it exists,
-    monc/monp decides where it does not, and both are reported. That keeps the EXAFS behaviour the owner chose on
-    12-09.
-  - **A witness-alone test,** for a detector that falls while monc stays level: the sample or the beam moved.
+How it was measured, for the next such task: the private files in the cloud container (`sample_data/bu`, `private`)
+hold no beam-on energy scans; the EXAFS numbers came from the PC runner, a private test that reports its counts in a
+warning (`tools/real_data.py --ref <branch> -k ...`, then `real_data.job_log(job)` to read them). The log can name
+private paths: read it, never copy it out.
 
 ## Fitbench, for the next questions
 
