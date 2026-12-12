@@ -24,7 +24,12 @@ Per file (``expgui.gid.GIDModel`` in a temporary output folder, the series as ``
   recorder.
 
 Fitted numbers (the map's patch, the peaks, the window's map, the run's centres) are compared to ``RTOL_FIT`` = 1e-6
-relative (the page, the core and the window on one machine); the cut and rod of one map to the same.
+relative (the page, the core and the window on one machine); the Qxy cut and the rod of one map, which are
+arithmetic on it, to ``RTOL`` = 1e-10.
+
+The window comparison cannot pass without a real comparison: a window patch that gives no map in time, or raises, is a
+failure, and when maps were compared the test fails unless at least one window comparison (a map equal to the page's,
+with the page's settings) was made; a run where every window had other settings fails too.
 
 Where the page fails, the error it kept is judged by where it was raised (``origin``, as part 2's private test):
 the innermost frame of this repository's code in its traceback. Under ``lss_core/`` the case is counted as "the core
@@ -56,7 +61,9 @@ pytestmark = [pytest.mark.private, pytest.mark.gui]
 
 PRUNE = {'pilatus', 'vortex', 'do_files', 'images', 'mca', '__pycache__'}
 MAX_BYTES = 200 * 1024 * 1024
-RTOL_FIT = 1e-6
+RTOL = 1e-10                  # arithmetic on one map: the cut and the rod
+RTOL_FIT = 1e-6               # fitted numbers, on one machine
+NO_MAP = object()             # _window_map's "the window's GID Patch gave no map" (a failure, not a settings mismatch)
 MAX_SERIES = 1                # a map takes 2 to 30 s, three times per series (the page, the core, a remake)
 MAX_BURNS = 2
 MAX_REMAKES = 3
@@ -175,13 +182,13 @@ def _check_map(r, st, exp, k, fails, fi, remake):
                   relax=bool(st.get('relax')))
     if not _same(r.gid.data, res.data):
         fails.append((fi, k, 'the map differs from Experiment.gid'))
-    if not _same(r.cut, res.cut('Q H', r.band)):
+    if not _same(r.cut, res.cut('Q H', r.band), RTOL):
         fails.append((fi, k, 'the Qxy cut differs from GIDResult.cut'))
     fits = res.fit_cut('Q H', r.band, r.fit_options)
     want = gidpeaks.peak_rows(fits, res.cut_distance_errors('Q H', r.band, fits))
     if len(want) != len(r.peaks) or not _same(_peak_numbers(r.peaks), _peak_numbers(want)):
         fails.append((fi, k, 'the peak table differs from fit_cut'))
-    if not _same(r.rod, res.cut('Q V', r.rod_band)):
+    if not _same(r.rod, res.cut('Q V', r.rod_band), RTOL):
         fails.append((fi, k, 'the rod differs from GIDResult.cut'))
     if not np.all(np.isfinite(r.cut[:, 0])) or not np.any(np.isfinite(r.cut[:, 1])):
         fails.append((fi, k, 'the Qxy cut is not finite'))
@@ -189,7 +196,7 @@ def _check_map(r, st, exp, k, fails, fi, remake):
         fails.append((fi, k, 'a peak\'s d or coherence length is not finite'))
     if remake:
         _call, again, _used, _pts = live.remake(r.cut_recipe, r.scans, exp)
-        if not _same(again.cut_data, r.cut):
+        if not _same(again.cut_data, r.cut, RTOL):
             fails.append((fi, k, 'the recipe does not remake the cut'))
     return remake
 
@@ -205,8 +212,9 @@ def _rows_of(window, scans):
 
 
 def _window_map(window, qapp, spec, out, r, st):
-    """The main window's GID Patch of ``r.scans`` with the page's Response and Distance: its map, or None when its
-    effective settings are not the page's (``settings differ``)."""
+    """The main window's GID Patch of ``r.scans`` with the page's Response and Distance: its map; None when its
+    effective settings are not the page's (``settings differ``, the only case that is not a failure); ``NO_MAP`` when
+    the patch gave no map in time (a failure)."""
     window.prefs['auto_save'] = False
     window.openSpecFile(fname=spec)
     window.directory = str(out)
@@ -223,7 +231,8 @@ def _window_map(window, qapp, spec, out, r, st):
     while getattr(window, 'pilGIDData', None) is None and time.time() < end:
         qapp.processEvents()
         time.sleep(0.05)
-    return getattr(window, 'pilGIDData', None)
+    got = getattr(window, 'pilGIDData', None)
+    return NO_MAP if got is None else got
 
 
 def _draw_pages(qapp, recorder, spec, out, scans, fails, fi, judge):
@@ -281,7 +290,7 @@ def test_gid_on_the_private_spec_files(qapp, recorder, window, tmp_path, quiet_l
     if cap:
         indexed = indexed[:int(cap)]
     fails = []
-    n = dict(candidates=0, files=0, compared=0, maps=0, peaks=0, remakes=0, window=0, settings_differ=0, burns=0)
+    n = dict(candidates=0, files=0, compared=0, maps=0, maps_compared=0, map_files=0, peaks=0, window_failed=0, remakes=0, window=0, settings_differ=0, burns=0)
     by_origin = dict(core=collections.Counter(), page=collections.Counter())
 
     def page_failed(e, k, fi, what):
@@ -316,6 +325,7 @@ def test_gid_on_the_private_spec_files(qapp, recorder, window, tmp_path, quiet_l
             if not (maps or burns):
                 continue
             n['candidates'] += 1
+            n['map_files'] += bool(maps)
             for k, scans in enumerate(maps):
                 try:
                     r = _reduce(qapp, m, scans)
@@ -328,14 +338,25 @@ def test_gid_on_the_private_spec_files(qapp, recorder, window, tmp_path, quiet_l
                 if _check_map(r, st, exp, k, fails, fi, n['remakes'] < MAX_REMAKES):
                     n['remakes'] += 1
                 n['compared'] += 1
-                if n['window'] + n['settings_differ'] < MAX_WINDOW_SERIES:
-                    got = _window_map(window, qapp, spec, out + '_mw', r, st)
-                    if got is None:
-                        n['settings_differ'] += 1
+                n['maps_compared'] += 1
+                if n['window'] + n['settings_differ'] + n['window_failed'] < MAX_WINDOW_SERIES:
+                    _exceptions(recorder, fails, fi, 'in the model')       # before the window's, so each is named right
+                    try:
+                        got = _window_map(window, qapp, spec, out + '_mw', r, st)
+                    except Exception as e:         # noqa: BLE001 (counted, never named)
+                        n['window_failed'] += 1
+                        fails.append((fi, k, 'the window raised %s' % type(e).__name__))
                     else:
-                        n['window'] += 1
-                        if not _same(got, r.gid.data):
-                            fails.append((fi, k, 'the main window\'s map differs from the page\'s'))
+                        if got is None:
+                            n['settings_differ'] += 1
+                        elif got is NO_MAP:
+                            n['window_failed'] += 1
+                            fails.append((fi, k, 'the window\'s GID Patch gave no map'))
+                        else:
+                            n['window'] += 1
+                            if not _same(got, r.gid.data):
+                                fails.append((fi, k, 'the main window\'s map differs from the page\'s'))
+                    _exceptions(recorder, fails, fi, 'in the main window')
             for k, scans in enumerate(burns):
                 page = G.DynamicsPage(m)
                 try:
@@ -373,14 +394,22 @@ def test_gid_on_the_private_spec_files(qapp, recorder, window, tmp_path, quiet_l
     def counts(c):
         return ', '.join('%s %d' % (t, c[t]) for t in sorted(c)) or 'none'
     print('private GID: %d files with a GID series or burn, %d tested, %d series compared with the core; %d maps '
-          '(%d peaks, %d recipes remade, %d against the window, %d with other window settings), %d burns; errors by '
-          'origin: the core %d (%s), the page %d (%s); %d failures'
-          % (n['candidates'], n['files'], n['compared'], n['maps'], n['peaks'], n['remakes'], n['window'],
-             n['settings_differ'], n['burns'], sum(by_origin['core'].values()), counts(by_origin['core']),
-             sum(by_origin['page'].values()), counts(by_origin['page']), len(fails)))
+          '(%d compared with the core, %d peaks, %d recipes remade, %d against the window, %d with other window '
+          'settings, %d window runs failed), %d burns; errors by origin: the core %d (%s), the page %d (%s); '
+          '%d failures'
+          % (n['candidates'], n['files'], n['compared'], n['maps'], n['maps_compared'], n['peaks'], n['remakes'],
+             n['window'], n['settings_differ'], n['window_failed'], n['burns'], sum(by_origin['core'].values()),
+             counts(by_origin['core']), sum(by_origin['page'].values()), counts(by_origin['page']), len(fails)))
     for fi, k, why in fails:
         print('  file index %d, series index %d: %s' % (fi, k, why))
     if not n['candidates']:
         pytest.skip('none of the %d candidate files has a GID series or burn' % len(indexed))
     assert fails == []
     assert n['compared'] >= 1, 'files with a GID series or burn, but none was compared with the core'
+    if n['map_files']:                                 # a burn alone cannot stand for the maps
+        assert n['maps_compared'] >= 1, 'files with a GID series, but no map was compared with the core'
+        # The simplest rule that cannot pass with no real window comparison: once a map was compared, at least one
+        # window map equal to the page's (with the page's settings) must have been made. A timeout or a raise is
+        # already a failure above; this also fails a run where every window had other settings (none compared).
+        assert n['window'] >= 1, ('maps were compared, but no main-window GID Patch was compared with the page\'s '
+                                  '(%d had other settings)' % n['settings_differ'])
