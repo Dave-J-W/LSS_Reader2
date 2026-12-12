@@ -922,6 +922,11 @@ def test_dynamics_equals_the_core_and_saves_once(qapp, recorder, tmp_path):
     _settle(qapp, page)
     wb = workbook.Workbook(m.workbook_path())
     assert len(wb.results('other')) == len(others) and len(wb.results('burn test')) == 1
+    centre = [a for a in page.tab.plotWidget.canvas.figure.axes if a.get_ylabel() == 'centre (Å⁻¹)']
+    assert len(centre) == 1 and centre[0].child_axes                       # peaks followed: the d axis beside
+    path = page.export_to(str(tmp_path / 'run'))               # Export: the window's Dynamics file
+    assert path == str(tmp_path / 'run_dynamics.txt') and os.path.exists(path)
+    assert page.status.text() == 'Exported run_dynamics.txt'
     page.close()
     assert recorder.exceptions == []
 
@@ -990,6 +995,8 @@ def test_a_burn_of_a_file_closed_meanwhile_is_dropped(qapp, recorder, tmp_path, 
     _settle(qapp, page)
     assert page.result is None and not page.running
     assert not os.path.exists(workbook.path_for(spec, str(tmp_path / 'out')))
+    assert page.notice == '' and page.saved_keys == {} and page.last_saved is None    # dropped: neither saved nor said
+    assert not os.path.exists(m.workbook_path())               # nor saved into the file open now
     page.close()
     assert recorder.exceptions == []
 
@@ -1046,10 +1053,10 @@ def test_burn_beam_is_the_windows_with_no_size_typed(qapp, recorder, tmp_path, w
     assert recorder.exceptions == []
 
 
-def test_a_run_with_no_peak_followed_is_said_not_drawn(qapp, recorder, tmp_path):
+def test_a_run_with_no_peak_shows_its_notes(qapp, recorder, tmp_path):
     """NX's GID burn S# 14 with its SPEC file alone (no frame on disk): Experiment.dynamics gives a run with no frame
-    and no peak, which DynamicsTab cannot draw (its d and coherence axes need a positive centre); the page says it
-    with the run's notes, and the burn test's failure beside it, and raises nothing."""
+    and no peak. The page shows it in the Dynamics tab all the same ('0 peaks', the run's notes in the tooltip, no d
+    or coherence axis), the burn test's failure beside it; Export refuses it and says why; nothing raises."""
     if not os.path.exists(NX):
         pytest.skip('NX_school data not present')
     spec = str(tmp_path / 'nx' / os.path.basename(NX))
@@ -1062,8 +1069,42 @@ def test_a_run_with_no_peak_followed_is_said_not_drawn(qapp, recorder, tmp_path)
     _settle(qapp, page)
     r = page.result
     assert r is not None and r.run is not None and not r.run.tracks and r.burn_error is not None
-    info = page.tab.infoLabel.text()
-    assert info.startswith('No peak followed: ') and 'no frames on disk' in info
+    assert page.tab.res is r.run and '0 peaks' in page.tab.infoLabel.text()
+    assert 'no frames on disk' in page.tab.infoLabel.toolTip()
+    centre = [a for a in page.tab.plotWidget.canvas.figure.axes if a.get_ylabel() == 'centre (Å⁻¹)']
+    assert len(centre) == 1 and not centre[0].child_axes
     assert page.summary.text() == ''
+    assert page.export_to(str(tmp_path / 'empty')) is None                  # Export: nothing to write
+    assert not os.path.exists(str(tmp_path / 'empty_dynamics.txt'))
+    assert page.status.text().startswith('Not exported: the run has no frame')
     page.close()
     assert recorder.exceptions == []
+
+
+def test_a_run_on_another_file_with_the_same_scans_is_saved_there(qapp, recorder, tmp_path):
+    """The window builds its pages once: a run of S# 1 on file A, then the same scans and settings on file B, is
+    saved into B's workbook with B's id (the save-once key names the workbook), and the Data dock is told B's id."""
+    spec_a = _gburn(tmp_path)
+    shutil.copytree(os.path.dirname(spec_a), str(tmp_path / 'gb_b'))
+    spec_b = str(tmp_path / 'gb_b' / os.path.basename(spec_a))
+    m = _burn_model(spec_a, str(tmp_path / 'outA'))
+    marks = []
+    m.savedOf.connect(lambda rid, scans: marks.append((rid, list(scans))))
+    page = G.DynamicsPage(m)
+    page.run()
+    _settle(qapp, page)
+    first = page.last_saved
+    assert first is not None and len(workbook.Workbook(m.workbook_path()).results('burn test')) == 1
+    m.open(spec_b, str(tmp_path / 'outB'), [('S# 1', [1], 'burn-gid')])
+    assert m.workbook_path() != workbook.path_for(spec_a, str(tmp_path / 'outA'))
+    page.run()
+    _settle(qapp, page)
+    wb = workbook.Workbook(m.workbook_path())
+    burns, others = wb.results('burn test'), wb.results('other')
+    assert len(burns) == 1 and others
+    ids = {str(row['id']) for row in burns + others}
+    assert str(page.last_saved) in ids and page.status.text() == 'saved %s' % page.last_saved
+    assert marks[-1] == (str(page.last_saved), [1]) and len(marks) == 2
+    page.close()
+    assert recorder.exceptions == []
+

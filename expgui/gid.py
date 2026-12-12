@@ -1296,12 +1296,22 @@ class DynamicsPage(base.DynamicsBase):
                 kind, its = live.item_for(live.parse(brec), out.burn, [out.scans[0]])
                 todo += [(kind, it, brec) for it in its]
             return todo
-        return self.save_once((tuple(out.scans), rrec), out.scans, items)
+        # the burn's keywords too (the estimator, the beam size): a burn made otherwise is another item
+        return self.save_once((tuple(out.scans), rrec, repr(out.burn_kw)), out.scans, items)
 
-    def export(self):
+    def _exportable(self):
+        """Whether the run on show can be exported; if not, the status says why."""
         r = self.result
         if r is None or r.run is None:
             self.status.setText('Run first: there is nothing to export')
+            return False
+        if not r.run.frames:
+            self.status.setText('Not exported: the run has no frame (%s)' % ('; '.join(r.run.notes) or 'none read'))
+            return False
+        return True
+
+    def export(self):
+        if not self._exportable():
             return
         stem = QFileDialog.getSaveFileName(self, 'Export the run (the name gets _dynamics.txt)',
                                            self.model.out_dir or '')[0]
@@ -1309,7 +1319,10 @@ class DynamicsPage(base.DynamicsBase):
             self.export_to(stem)
 
     def export_to(self, stem):
-        """The run as the window's Dynamics Export writes it (DynamicsResult.save: ``<stem>_dynamics.txt``)."""
+        """The run as the window's Dynamics Export writes it (DynamicsResult.save: ``<stem>_dynamics.txt``); a run
+        with no frame is not written (None, and the status says why)."""
+        if not self._exportable():
+            return None
         try:
             path = self.result.run.save(stem)
         except (AttributeError, OSError) as e:
@@ -1324,11 +1337,8 @@ class DynamicsPage(base.DynamicsBase):
 
     def draw_result(self, r):
         from lss_core import burn
-        if r.run is not None and r.run.tracks:
+        if r.run is not None:             # a run with no peak too: its map and cuts, its notes in the tooltip
             self.tab.show_result(r.run)
-        elif r.run is not None:           # nothing followed (no frame on disk, no peak): said with the run's notes;
-            #                               DynamicsTab cannot draw a run without a peak (its d and coherence axes)
-            self.tab.clear('No peak followed: %s' % ('; '.join(r.run.notes) or 'no peak in the mean profile'))
         else:
             self.tab.clear('The peaks could not be followed: %s' % r.run_error)
         if r.burn is not None:

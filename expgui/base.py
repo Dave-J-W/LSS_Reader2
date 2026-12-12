@@ -682,7 +682,8 @@ class DynamicsBase(QWidget):
     - ``kwargs()``: the run's keywords from what is on show (a ValueError is said with ``KW_ERROR``);
     - ``job()``: the module-level function the worker calls as ``job(exp, scans, kw)``, looked up when Run is
       pressed (only the arguments are read in the thread);
-    - ``save(out, scans, kw)`` (or ``save_landed``): the landed run into the workbook, through ``save_once``;
+    - ``save(out, scans, kw)``: the landed run into the workbook, through ``save_once``; a page whose result
+      carries its scans and keywords may have ``save(out)`` instead and override ``save_landed`` to call it (GID);
     - ``draw_result(r)``: the result on show; ``draw_message(text)`` where the page shows more than its figure."""
 
     WHAT = 'The run'                  # the notice's subject: '<WHAT> of S# 1 landed after …'
@@ -778,10 +779,13 @@ class DynamicsBase(QWidget):
         return self.save(out, scans, kw)
 
     def save_once(self, key, scans, items):
-        """Save once per ``key`` (the series and its recipe): ``items()`` gives [(workbook kind, item, recipe)],
-        each stored in the workbook in the output folder unless one with the same content is there already; the
-        window marks the Data dock's rows of ``scans`` (``savedOf``). Returns the first id (None: nothing to save)."""
+        """Save once per ``key`` (the series and its recipe) and workbook: ``items()`` gives [(workbook kind, item,
+        recipe)], each stored in the workbook in the output folder unless one with the same content is there
+        already; the window marks the Data dock's rows of ``scans`` (``savedOf``). Returns the first id (None:
+        nothing to save). The workbook is in the key since the window builds its pages once: the same scans and
+        settings on another file are saved there (they were not, the first file's id said instead)."""
         from lss_core import workbook
+        key = (self.model.workbook_path(),) + tuple(key)
         if key in self.saved_keys:
             return self.saved_keys[key]
         todo = items()

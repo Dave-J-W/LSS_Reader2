@@ -2417,5 +2417,7 @@ before. A row of small controls above or below a plot stays where it is.
   the beam size the burn dialog finds when none is typed (the S1 slit scans, else 1 mm; the height scans near the
   burn), and the dose in photons where the height is not known. A Run (or a burn clicked in the Data dock) while one
   runs runs next; a run that lands after another series was put on show is saved but not drawn, and the page says
-  so. Caveat: a run with no peak followed (no frame on disk, or no peak in the mean profile) is said with the run's
-  notes, not drawn.
+  so. Caveat: a run with no peak followed (no frame on disk, or no peak in the mean profile) is shown with "0 peaks",
+  its map and cuts where it has frames, and the run's notes in the tooltip of the line above the plots; it has no d
+  or coherence axis (the main window's Dynamics tab likewise, where such a run raised before). Export refuses a run
+  with no frame and says why.
