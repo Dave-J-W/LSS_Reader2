@@ -33,13 +33,15 @@
 - **How it is known:** test: `tests/test_expgui_gid.py` (synthetic pinhole set and NX school: the page equals the
   core, saved once, exported, both hierarchies, a closed window, an empty file, an output folder), the golden tests
   above. The private test `tests/test_private_expgui_gid.py` is the merge gate on real data (rule 16): per file it
-  compares the page's map, cut, peak table and rod with the core to rtol 1e-6, remakes the cut from its recipe,
-  compares the main window's GID Patch map where its settings are the page's, compares Dynamics' run and burn test
-  with `Experiment.dynamics` and `Experiment.burn`, reads Raw data's frames and draws every page. An error the page
+  compares the page's map and peak table with the core to rtol 1e-6 and its cut and rod to 1e-10, remakes the cut
+  from its recipe, compares the main window's GID Patch map where its settings are the page's, compares Dynamics'
+  run and burn test with `Experiment.dynamics` and `Experiment.burn`, reads Raw data's frames and draws every page. An error the page
   kept is judged by where it was raised (under `lss_core/` the core fails too; elsewhere in this repository, or a
   TypeError, AttributeError or NameError anywhere, is a failure), a public test pins that judging. Counts only are
   printed.
-  Private run: (the controller's count line, filled in before the pull request)
+  Private run (one group's beamtimes on the owner's share, 2026-12-12): 5 files with a GID series or burn, 3
+  tested; 7 series compared with the core: 2 maps (5 peaks, 2 recipes remade, both maps equal to the main window's
+  GID Patch), 5 burns; errors by origin: the core 10 refusals (GIDError 2, ValueError 8), the page 0; 0 failures.
 - **Found:** the private run showed that the core's GID frames failed on a header with no pinhole distance (a
   Pilatus 1M scan). It now takes the sample distance, as the main window does (OUTPUT_DECISIONS, F17).
   - It also showed that a centre or FWHM panel of Dynamics reaching 0 or below made its d or coherence axis raise on
