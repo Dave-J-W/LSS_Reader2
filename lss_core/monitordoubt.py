@@ -17,14 +17,15 @@ changed. Its tests:
   beam moved on S1. On one real case it was the beam: a reflectivity point near the critical edge where Monc dipped
   8.3 % with Monp level fits the edge at -4.7 sigma divided by Monc and at -44.5 sigma divided by Monp (#601). So the
   detector decides where it can (``verdict``): it **confirms** the fault where it stood off the other way (Monc read
-  low, the detector over Monc reads high), and **vetoes** it where it followed Monc. It decides only where its own
-  scatter is a quarter of the step or less.
+  low, the detector over Monc reads high), and **vetoes** it where it followed Monc. It decides where it lies nearer
+  one reading than the other and 2 sigma or more from the other.
 - ``ratio drift``: the ratio more than ``ratio_drift`` (10 %; 5 % strict) off a Theil-Sen line through its segment
   (Monc/Monp follows the deflector smoothly along a reflectivity scan: a line leaves 0.5 to 2 % on the owner's scans,
   3-4 % on the most curved); the detector's drift confirms or vetoes it as for a step. Where the witness changes for
   real (the EXAFS edge) its drift is not judged, so neither is the ratio's below level 3.
 - ``beam``: the beam itself (Monp) changed during the point by ``beam`` (10 %; 2 % strict) or more against its
-  neighbours' line: a dump, a refill, the beam coming on, a glitch. Monc's amplifier lags and the detector's gate is
+  neighbours' line, the points beside it not: a dump, a refill, the beam coming on, a glitch. A level that steps
+  between points (the undulator's gap moving) divides out and is not flagged. Monc's amplifier lags and the detector's gate is
   not the scaler's, so such a point does not divide out: on one real point where 81 % of the beam went mid-count,
   Monc/Monp read 10 % high (#601).
 - ``glitch``: a beam event (``beam_strict``) at the same position in at least ``glitch_scans`` (2) scans and
@@ -84,7 +85,7 @@ DETECTOR_TESTS = ('empty', 'step', 'spike', 'drop', 'drift')
 MONITOR_TESTS = ('off', 'ratio', 'ratio drift', 'beam', 'glitch')
 MIN_MONITOR_CPS = 2000.0        # the owner, 2026-12-08: "if monc is below 2000 cps then don't bother with that data"
 NEIGHBOURS = 5                  # each side, for the line through a point's neighbours (#559)
-DECISIVE = 0.25                 # the detector decides a ratio step or drift where its scatter is this share of it or less
+DECISIVE_SIGMA = 2.0            # the detector decides a Monc/Monp flag where it stands this many sigma from one reading
 
 
 @dataclass(frozen=True)
@@ -267,20 +268,22 @@ class Doubt:
 
     def verdict(self, d, w, sigma):
         """+1 where the detector confirms a Monc fault of size ``d`` (ln, Monc/Monp's), -1 where it vetoes it (it
-        followed Monc), 0 where it cannot decide: no witness, or its scatter ``sigma`` more than ``DECISIVE`` of
-        |d|. ``w``: the witness's own deviation (ln) there. Monc reading (1 + e) times the beam moves the ratio by
-        +e and the witness (over Monc) by -e; the beam moving on S1 moves the ratio by +e and the witness not at
-        all."""
+        followed Monc), 0 where it cannot decide. ``w``: the witness's own deviation (ln) there, ``sigma`` its
+        scatter. Monc reading (1 + e) times the beam moves the ratio by +e and the witness (over Monc) by -e; the
+        beam moving on S1 moves the ratio by +e and the witness not at all. The witness decides where it is nearer
+        one of the two (within |d|/2) and ``DECISIVE_SIGMA`` (2) times its scatter or more from the other: one real
+        EXAFS point whose ratio stepped 4.1 % while the witness moved 0.2 % (scatter 1.2 %) is a veto."""
         d = np.asarray(d, float)
         w = np.asarray(w, float)
         out = np.zeros(len(d), int)
-        ok = np.isfinite(d) & np.isfinite(w) & (d != 0)
         if not np.isfinite(sigma):
             return out
-        ok &= sigma <= DECISIVE * np.abs(np.where(np.isfinite(d), d, 0.0))
-        half = 0.5 * np.abs(np.where(np.isfinite(d), d, 0.0))
-        out[ok & (np.abs(np.where(ok, w + d, 0.0)) < half)] = 1
-        out[ok & (np.abs(np.where(ok, w, 0.0)) < half)] = -1
+        ok = np.isfinite(d) & np.isfinite(w) & (d != 0)
+        dd = np.where(ok, d, 0.0)
+        ww = np.where(ok, w, 0.0)
+        half, far = 0.5 * np.abs(dd), DECISIVE_SIGMA * float(sigma)
+        out[ok & (np.abs(ww + dd) < half) & (np.abs(ww) >= far)] = 1
+        out[ok & (np.abs(ww) < half) & (np.abs(ww + dd) >= far)] = -1
         return out
 
     def ratio_steps(self, settings=None):
@@ -290,6 +293,28 @@ class Doubt:
         cut = max(float(s.ratio_step), float(s.ratio_sigma) * self.ratio_sigma) if np.isfinite(self.ratio_sigma) \
             else float(s.ratio_step)
         return np.isfinite(d) & (np.abs(np.where(np.isfinite(d), d, 0.0)) >= cut)
+
+    @staticmethod
+    def isolated(v, big):
+        """Where ``big`` holds and the nearest judged points on each side (finite ``v``) stand less than half as far:
+        a single point's excursion, not a level that stepped between points."""
+        v = np.asarray(v, float)
+        fin = np.flatnonzero(np.isfinite(v))
+        out = np.zeros(len(v), bool)
+        for k in np.flatnonzero(big):
+            i = int(np.searchsorted(fin, k))
+            nb = [fin[i - 1]] if i > 0 else []
+            nb += [fin[i + 1]] if i + 1 < len(fin) and fin[i + 1] != k else ([fin[i + 2]] if i + 2 < len(fin) else [])
+            out[k] = all(abs(v[j]) < 0.5 * abs(v[k]) for j in nb)
+        return out
+
+    def beams(self, cut):
+        """Where the beam itself (Monp) changed during the point by ``cut`` or more: one point off its neighbours'
+        line while the points beside it are not (a level that stepped between points, an undulator gap moving
+        between them, divides out and is not flagged)."""
+        b = self.d_beam
+        big = np.isfinite(b) & (np.abs(np.where(np.isfinite(b), b, 0.0)) >= cut)
+        return self.isolated(b, big)
 
     def spikes(self, settings=None):
         """Where the witness alone stood off its neighbours at one point (the ``spike`` test)."""
@@ -301,15 +326,7 @@ class Doubt:
         big &= ~self.real & ~(np.isfinite(self.d_monc) & (self.d_monc <= -s.monc_drop))
         big &= ~(np.isfinite(self.d_ratio) & (np.abs(np.where(np.isfinite(self.d_ratio), self.d_ratio, 0.0))
                                               >= s.ratio_step))
-        fin = np.flatnonzero(np.isfinite(w))
-        out = np.zeros(n, bool)
-        for k in np.flatnonzero(big):
-            i = int(np.searchsorted(fin, k))
-            nb = [fin[i - 1]] if i > 0 else []
-            nb += [fin[i + 1]] if i + 1 < len(fin) else []
-            if all(abs(w[j]) < 0.5 * abs(w[k]) for j in nb):
-                out[k] = True
-        return out
+        return self.isolated(w, big)
 
     def out(self, level=None, drift_cut=None, sigma=None, settings=None):
         """(left out, reason) per point at ``level`` (``LEVELS``; None: the settings' level) under ``settings``
@@ -342,8 +359,7 @@ class Doubt:
             v = self.verdict(self.d_ratio, w, self.sigma)
             put(rs & (v > 0) if level == 1 else rs & (v >= 0) if level == 2 else rs, 'ratio')
         if level >= 2:
-            cut = s.beam if level == 2 else s.beam_strict
-            put(np.isfinite(self.d_beam) & (np.abs(fin(self.d_beam)) >= cut), 'beam')
+            put(self.beams(s.beam if level == 2 else s.beam_strict), 'beam')
             put(self.glitch, 'glitch')
             put(self.spikes(s), 'spike')
         if level >= 3:
@@ -420,8 +436,7 @@ def mark_glitches(doubts, tol, settings=None):
     s = settings or SETTINGS
     events = []
     for name, d in doubts.items():
-        b = np.isfinite(d.d_beam) & (np.abs(np.where(np.isfinite(d.d_beam), d.d_beam, 0.0)) >= s.beam_strict)
-        events += [(float(d.x[k]), name) for k in np.flatnonzero(b)]
+        events += [(float(d.x[k]), name) for k in np.flatnonzero(d.beams(s.beam_strict))]
     events.sort()
     found = []
     i = 0

@@ -91,7 +91,7 @@ def test_a_noisy_witness_does_not_decide():
 
 def test_the_beam_changing_during_a_point():
     """The beam itself (Monp) fell 30 % mid-count, Monc and the detector with it: left out at level 2 (``beam``, 10 %
-    or more); a 5 % change only at level 3 (2 %)."""
+    or more); a 5 % change only at level 3 (2 %). A level that steps between points is not a change mid-count."""
     monc, monp, wit = _series()
     for k, f in ((15, 0.70), (25, 0.95)):
         monc[k] *= f
@@ -100,6 +100,11 @@ def test_the_beam_changing_during_a_point():
     assert _reasons(d, 2) == {15: 'beam'}
     assert _reasons(d, 3) == {15: 'beam', 25: 'beam'}
     assert _reasons(d, 1) == {}
+    monc, monp, wit = _series()
+    monc[20:] *= 0.8                     # the beam's level steps between two points (the undulator's gap moved):
+    monp[20:] *= 0.8                     # every point counted a steady beam, and divides out
+    d = md.judge(X, monc, monp, wit)
+    assert _reasons(d, 2) == {} and 'beam' not in _reasons(d, 3).values()   # level 3's 'drop' is #559's strict
 
 
 def test_glitches_across_a_set():
