@@ -1,0 +1,564 @@
+"""Points where the monitor or the detector misbehaved, for every technique (#601; first built for EXAFS, #559, #531).
+
+The owner, 2026-12-12: "The monitor rule is actually broadly applicable to all techniques, not just exafs, if properly
+generalized"; "monc/monp should always be used too"; "level 2 as default, with global preference settable
+(thresholds, thresholds used)"; and on starting it, "preferably both monc/monp and detector witness each have their
+known bad behavior that flags points. hardware changes have to be accounted for (mostly slits) for monc/monp."
+
+Two witnesses look at every point, and each flags the faults it can see.
+
+**Monc/Monp, the monitor's witness.** Monp is upstream of S1 and Monc downstream (``docs/physics_notes.md``,
+2026-11-16), so their ratio holds still while nothing between them changes. It moves where Monc misread, where the
+beam moved on S1 (which the sample sees too, so dividing by Monc is right), and where the hardware between them
+changed. Its tests:
+
+- ``ratio``: Monc moved against Monp at a point, by ``ratio_step`` (3 %) or more and ``ratio_sigma`` (4) times the
+  ratio's own scatter, off a line through its neighbours. Monc/Monp alone cannot say whether Monc misread or the
+  beam moved on S1. On one real case it was the beam: a reflectivity point near the critical edge where Monc dipped
+  8.3 % with Monp level fits the edge at -4.7 sigma divided by Monc and at -44.5 sigma divided by Monp (#601). So the
+  detector decides where it can (``verdict``): it **confirms** the fault where it stood off the other way (Monc read
+  low, the detector over Monc reads high), and **vetoes** it where it followed Monc. It decides only where its own
+  scatter is a quarter of the step or less.
+- ``ratio drift``: the ratio more than ``ratio_drift`` (10 %; 5 % strict) off a robust quadratic through its segment
+  (Monc/Monp follows the deflector smoothly along a reflectivity scan: 0.5 to 2 % off a quadratic on the owner's
+  scans, against up to 14 % off a line); the detector's drift confirms or vetoes it as for a step.
+- ``beam``: the beam itself (Monp) changed during the point by ``beam`` (10 %; 2 % strict) or more against its
+  neighbours' line: a dump, a refill, the beam coming on, a glitch. Monc's amplifier lags and the detector's gate is
+  not the scaler's, so such a point does not divide out: on one real point where 81 % of the beam went mid-count,
+  Monc/Monp read 10 % high (#601).
+- ``glitch``: a beam event (``beam_strict``) at the same position in at least ``glitch_scans`` (2) scans and
+  ``glitch_share`` (half) of the scans of a set that cover it: a monochromator glitch. Every scan's points there are
+  flagged (the owner, 2026-12-12: "glitch energies flagged across scans ... if possible").
+
+**Hardware.** The lines are drawn within segments (``segments``) that break where the hardware changed: a slit
+blade of S0 to S4, the Monc gain or the absorbers, between scans. A point is never judged by neighbours across such
+a change, and the change itself flags nothing. What Monc did at a slit change (P29: in some configurations it missed
+about a third of the added beam, ``lss_core/joinchecks.py``) is reported by the joins' own checks, which compare
+against a known truth; no point is left out for it. A scan whose own motor moves the beam path upstream of Monc (a
+slit, the deflector, a mirror, the energy by motor, ``beam_path_motor``) is an alignment scan and is not judged.
+
+**The detector, its own witness.** A signal proportional to the flux on the sample, normalised as the data (over
+Monc): in EXAFS, the elastic and Compton scatter over the beam energy +- 0.15 keV (#559). It stays level where the
+sample saw what Monc saw. Its tests:
+
+- ``step`` (#559): at a Monc drop (``monc_drop``, 5 %, below its neighbours' line), the witness more than
+  ``witness_sigma`` (4) times its own scatter off its neighbours' line, up (Monc read low) or down (the detector
+  lower still).
+- ``drift`` (#559): the witness more than ``drift`` (10 %; 5 % strict) off a Theil-Sen line through its segment
+  (EXAFS: its side of the edge): Monc and the sample parting slowly.
+- ``spike``: the witness alone, one point, ``spike`` (10 %) or more and ``witness_sigma`` times its scatter off its
+  neighbours, while Monc did not drop and Monc/Monp stayed level: the sample or the detector hiccupped.
+- ``empty``: the detector recorded nothing (its witness window holds no count) where the monitor counted.
+- ``drop``: any Monc drop, strict only.
+
+Where the witness changes for real (``real``: the EXAFS edge, the critical angle in XFNTR) only the step test
+judges it.
+
+**Levels** (``LEVELS``; the default ``LEVEL`` 2, the owner's):
+
+| Level | Name | Left out |
+|---|---|---|
+| 0 | none | nothing |
+| 1 | steps | ``empty``; ``step``; a ``ratio`` step the detector confirms |
+| 2 | drifts | also ``drift`` and ``ratio drift`` over 10 % unless the detector vetoes, a ``ratio`` step unless it vetoes, ``beam`` over 10 %, ``glitch``, ``spike`` |
+| 3 | strict | also every ``drop``, every ``ratio`` step and drift, drifts over 5 %, ``beam`` over 2 % |
+
+Level 2 is more exclusive than the steps alone, as the owner expected ("in all likelihood we should be more
+exclusive", 2026-12-09): a point the detector cannot judge is left out when Monc/Monp doubts it.
+
+**Settings** (``Settings``): the level, the tests used and every threshold, from the preference ``monitor_doubt``
+(``Settings.from_prefs``; ``lss_core.preferences``). Scripts pass them explicitly.
+"""
+import dataclasses
+from dataclasses import dataclass
+
+import numpy as np
+
+LEVELS = {0: 'none', 1: 'steps', 2: 'drifts', 3: 'strict'}
+LEVEL = 2
+# the tests, in the order a point's reason is given when several would leave it out
+TESTS = ('empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift')
+NOTE_ORDER = ('empty', 'step', 'drift', 'drop', 'ratio', 'ratio drift', 'beam', 'glitch', 'spike')   # #559's first
+DETECTOR_TESTS = ('empty', 'step', 'spike', 'drop', 'drift')
+MONITOR_TESTS = ('ratio', 'ratio drift', 'beam', 'glitch')
+NEIGHBOURS = 5                  # each side, for the line through a point's neighbours (#559)
+DECISIVE = 0.25                 # the detector decides a ratio step or drift where its scatter is this share of it or less
+
+
+@dataclass(frozen=True)
+class Settings:
+    """The level, the tests used and their thresholds (ln units: 0.05 is about 5 %). Every field is a key of the
+    preference ``monitor_doubt``."""
+    level: int = LEVEL
+    tests: tuple = TESTS
+    monc_drop: float = 0.05         # a Monc drop: its rate this far or more below its neighbours' line (#559)
+    witness_sigma: float = 4.0      # the step: the witness this many times its scatter off its neighbours' line
+    witness_floor: float = 0.005    # the least scatter a witness is taken to have
+    spike: float = 0.10             # the spike: the witness alone at least this far off its neighbours' line
+    drift: float = 0.10             # the witness's drift, level 2
+    drift_strict: float = 0.05      # and level 3
+    ratio_step: float = 0.03        # a ratio step: Monc/Monp at least this far off its neighbours' line ...
+    ratio_sigma: float = 4.0        # ... and this many times the ratio's scatter
+    ratio_floor: float = 0.002      # the least scatter the ratio is taken to have
+    ratio_drift: float = 0.10       # the ratio's drift off its segment's quadratic, level 2
+    ratio_drift_strict: float = 0.05    # and level 3
+    beam: float = 0.10              # the beam (Monp) changed this much during the point, level 2
+    beam_strict: float = 0.02       # and level 3; the glitch test's beam events
+    neighbours: int = NEIGHBOURS
+    drift_min_points: int = 8       # a segment with fewer usable points is not judged for drift (#559)
+    glitch_scans: int = 2           # a glitch: beam events at one position in at least this many scans ...
+    glitch_share: float = 0.5       # ... and this share of the scans that cover it
+
+    @classmethod
+    def from_prefs(cls, prefs=None):
+        """Settings from the preference ``monitor_doubt`` (a dict; ``prefs`` may also be the whole preferences dict).
+        A key that is unknown, or whose value has the wrong type or is out of range, keeps the default."""
+        d = prefs or {}
+        if 'monitor_doubt' in d and isinstance(d.get('monitor_doubt'), dict):
+            d = d['monitor_doubt']
+        kw = {}
+        for f in dataclasses.fields(cls):
+            if f.name not in d:
+                continue
+            v = d[f.name]
+            if f.name == 'level':
+                if isinstance(v, int) and not isinstance(v, bool) and v in LEVELS:
+                    kw['level'] = v
+            elif f.name == 'tests':
+                if isinstance(v, (list, tuple)) and all(isinstance(t, str) for t in v):
+                    kw['tests'] = tuple(t for t in TESTS if t in v)
+            elif f.name in ('neighbours', 'drift_min_points', 'glitch_scans'):
+                if isinstance(v, int) and not isinstance(v, bool) and v >= 1:
+                    kw[f.name] = v
+            elif isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+                kw[f.name] = float(v)
+        return cls(**kw)
+
+    def as_dict(self):
+        """The settings as the preference stores them."""
+        d = dataclasses.asdict(self)
+        d['tests'] = list(self.tests)
+        return d
+
+
+SETTINGS = Settings()
+
+
+def theil_sen(x, y):
+    """(slope, intercept) of the Theil-Sen line through (x, y): the median pairwise slope, the median intercept."""
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
+    dx = x[:, None] - x[None, :]
+    dy = y[:, None] - y[None, :]
+    m = dx > 0
+    slope = float(np.median(dy[m] / dx[m])) if m.any() else 0.0
+    return slope, float(np.median(y - slope * x))
+
+
+def _log(v):
+    v = np.asarray(v, float)
+    out = np.full(v.shape, np.nan)
+    pos = np.isfinite(v) & (v > 0)
+    out[pos] = np.log(v[pos])
+    return out
+
+
+def local_deviation(v, x, half=NEIGHBOURS, segment=None):
+    """ln v_k less a Theil-Sen line through ln v of the ``half`` points each side of k (in the series' order, k left
+    out, only those of k's ``segment``), in ``x``, at x_k: the line of #559's study (s16, s27), which takes a few
+    dropped neighbours among its ten in its stride. nan where v_k is not positive, where fewer than 3 neighbours are
+    usable, and where the nearest neighbour is more than 3 neighbour spacings away (a point across a gap, a
+    restarted scan's first point, is not judged by a line taken over the gap)."""
+    x = np.asarray(x, float)
+    lv = _log(v)
+    n = len(lv)
+    seg = np.zeros(n, int) if segment is None else np.asarray(segment)
+    d = np.full(n, np.nan)
+    for k in range(n):
+        if not np.isfinite(lv[k]):
+            continue
+        j = np.r_[np.arange(max(0, k - half), k), np.arange(k + 1, min(n, k + 1 + half))]
+        j = j[np.isfinite(lv[j]) & (seg[j] == seg[k])]
+        if len(j) < 3:
+            continue
+        xx, yy = x[j], lv[j]
+        sp = float(np.median(np.abs(np.diff(np.sort(xx)))))
+        if sp > 0 and np.min(np.abs(xx - x[k])) > 3 * sp:
+            continue
+        slope, icpt = theil_sen(xx, yy)
+        d[k] = lv[k] - (icpt + slope * x[k])
+    return d
+
+
+def segment_drift(x, v, segment, min_points=8):
+    """ln v less a Theil-Sen line through every usable point of its segment (``segment`` < 0: not judged): the
+    witness's drift test (#559, where the segments are the two sides of the edge). nan where not judged, and on a
+    segment with fewer than ``min_points`` usable points."""
+    x = np.asarray(x, float)
+    lv = _log(v)
+    seg = np.asarray(segment)
+    d = np.full(len(lv), np.nan)
+    for s in np.unique(seg[seg >= 0]):
+        ok = (seg == s) & np.isfinite(lv)
+        if ok.sum() >= min_points:
+            slope, icpt = theil_sen(x[ok], lv[ok])
+            d[ok] = lv[ok] - (icpt + slope * x[ok])
+    return d
+
+
+def robust_quadratic(x, y, iterations=10, c=4.685):
+    """The residuals of y about a quadratic in x fitted by iteratively reweighted least squares with Tukey's biweight
+    (scale 1.4826 MAD, ``c`` in its units): the ratio's smooth trend along a scan, a few stray points left aside."""
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
+    t = x - x.mean()
+    span = np.ptp(t) or 1.0
+    A = np.column_stack([np.ones_like(t), t / span, (t / span) ** 2])
+    w = np.ones(len(y))
+    r = y - A @ np.linalg.lstsq(A, y, rcond=None)[0]
+    for _ in range(iterations):
+        s = 1.4826 * float(np.median(np.abs(r - np.median(r))))
+        if not s > 0:
+            break
+        u = r / (c * s)
+        w = np.where(np.abs(u) < 1, (1 - u ** 2) ** 2, 0.0)
+        if w.sum() < 3:
+            break
+        sw = np.sqrt(w)
+        p = np.linalg.lstsq(A * sw[:, None], y * sw, rcond=None)[0]
+        r = y - A @ p
+    return r
+
+
+def ratio_drift(x, ratio, segment, min_points=8):
+    """ln ``ratio`` (Monc/Monp) less a robust quadratic through its segment (``robust_quadratic``); nan where not
+    judged and on segments with fewer than ``min_points`` usable points."""
+    x = np.asarray(x, float)
+    lr = _log(ratio)
+    seg = np.asarray(segment)
+    d = np.full(len(lr), np.nan)
+    for s in np.unique(seg[seg >= 0]):
+        ok = (seg == s) & np.isfinite(lr)
+        if ok.sum() >= min_points:
+            d[ok] = robust_quadratic(x[ok], lr[ok])
+    return d
+
+
+def _scatter(d, floor):
+    v = d[np.isfinite(d)]
+    if len(v) < 5:
+        return float('nan')
+    return max(1.4826 * float(np.median(np.abs(v - np.median(v)))), floor)
+
+
+def _nan(n):
+    return np.full(n, np.nan)
+
+
+@dataclass
+class Doubt:
+    """One series' tests per point (in the order measured), and what each point gives, so that ``out`` can cut again
+    at another level or settings without reading the data again (the owner's bar, #558). nan: not judged."""
+    x: np.ndarray                 # the axis the lines are drawn along (energy keV, Qz, time, index)
+    d_monc: np.ndarray            # ln Monc's rate off its neighbours' line
+    step: np.ndarray              # the witness off its neighbours' line, over ``sigma``
+    drift: np.ndarray             # the witness off its segment's line (ln)
+    sigma: float                  # the witness's scatter (1.4826 MAD, at least ``witness_floor``)
+    witness: np.ndarray = None    # the witness itself (normalised as the data)
+    rows: np.ndarray = None       # the row each point gives (EXAFS: as exafs.COLUMNS)
+    absorber: np.ndarray = None   # EXAFS: the absorber factor of each row
+    d_ratio: np.ndarray = None    # ln Monc/Monp off its neighbours' line
+    ratio_sigma: float = float('nan')
+    d_ratio_drift: np.ndarray = None    # ln Monc/Monp off its segment's robust quadratic
+    d_beam: np.ndarray = None     # ln Monp's rate off its neighbours' line
+    empty: np.ndarray = None      # the detector recorded nothing where the monitor counted
+    real: np.ndarray = None       # the witness changes for real here (judged by the step only)
+    glitch: np.ndarray = None     # a glitch position of its set (``mark_glitches``)
+    segment: np.ndarray = None    # the hardware segment of each point
+
+    def __post_init__(self):
+        n = len(np.asarray(self.x))
+        self.x = np.asarray(self.x, float)
+        for name in ('d_monc', 'step', 'drift'):
+            v = getattr(self, name)
+            setattr(self, name, _nan(n) if v is None else np.asarray(v, float))
+        for name in ('d_ratio', 'd_ratio_drift', 'd_beam'):
+            v = getattr(self, name)
+            setattr(self, name, _nan(n) if v is None else np.asarray(v, float))
+        for name in ('empty', 'real', 'glitch'):
+            v = getattr(self, name)
+            setattr(self, name, np.zeros(n, bool) if v is None else np.asarray(v, bool))
+        if self.segment is None:
+            self.segment = np.zeros(n, int)
+
+    def verdict(self, d, w, sigma):
+        """+1 where the detector confirms a Monc fault of size ``d`` (ln, Monc/Monp's), -1 where it vetoes it (it
+        followed Monc), 0 where it cannot decide: no witness, or its scatter ``sigma`` more than ``DECISIVE`` of
+        |d|. ``w``: the witness's own deviation (ln) there. Monc reading (1 + e) times the beam moves the ratio by
+        +e and the witness (over Monc) by -e; the beam moving on S1 moves the ratio by +e and the witness not at
+        all."""
+        d = np.asarray(d, float)
+        w = np.asarray(w, float)
+        out = np.zeros(len(d), int)
+        ok = np.isfinite(d) & np.isfinite(w) & (d != 0)
+        if not np.isfinite(sigma):
+            return out
+        ok &= sigma <= DECISIVE * np.abs(np.where(np.isfinite(d), d, 0.0))
+        half = 0.5 * np.abs(np.where(np.isfinite(d), d, 0.0))
+        out[ok & (np.abs(np.where(ok, w + d, 0.0)) < half)] = 1
+        out[ok & (np.abs(np.where(ok, w, 0.0)) < half)] = -1
+        return out
+
+    def ratio_steps(self, settings=None):
+        """Where Monc moved against Monp at a point (the ``ratio`` test before the detector's verdict)."""
+        s = settings or SETTINGS
+        d = self.d_ratio
+        cut = max(float(s.ratio_step), float(s.ratio_sigma) * self.ratio_sigma) if np.isfinite(self.ratio_sigma) \
+            else float(s.ratio_step)
+        return np.isfinite(d) & (np.abs(np.where(np.isfinite(d), d, 0.0)) >= cut)
+
+    def spikes(self, settings=None):
+        """Where the witness alone stood off its neighbours at one point (the ``spike`` test)."""
+        s = settings or SETTINGS
+        n = len(self.x)
+        w = self.step * self.sigma if np.isfinite(self.sigma) else _nan(n)
+        cut = max(float(s.spike), float(s.witness_sigma) * self.sigma) if np.isfinite(self.sigma) else np.inf
+        big = np.isfinite(w) & (np.abs(np.where(np.isfinite(w), w, 0.0)) >= cut)
+        big &= ~self.real & ~(np.isfinite(self.d_monc) & (self.d_monc <= -s.monc_drop))
+        big &= ~(np.isfinite(self.d_ratio) & (np.abs(np.where(np.isfinite(self.d_ratio), self.d_ratio, 0.0))
+                                              >= s.ratio_step))
+        fin = np.flatnonzero(np.isfinite(w))
+        out = np.zeros(n, bool)
+        for k in np.flatnonzero(big):
+            i = int(np.searchsorted(fin, k))
+            nb = [fin[i - 1]] if i > 0 else []
+            nb += [fin[i + 1]] if i + 1 < len(fin) else []
+            if all(abs(w[j]) < 0.5 * abs(w[k]) for j in nb):
+                out[k] = True
+        return out
+
+    def out(self, level=None, drift_cut=None, sigma=None, settings=None):
+        """(left out, reason) per point at ``level`` (``LEVELS``; None: the settings' level) under ``settings``
+        (None: the defaults). The reason is the first test of ``TESTS`` that leaves the point out, or ''.
+        ``drift_cut`` (ln units, 0.10 for 10 %) replaces the witness drift's cut and turns that test on at levels 0
+        and 1: the bar (#558). ``sigma`` replaces the step test's cut (0 turns it off)."""
+        s = settings or SETTINGS
+        level = s.level if level is None else level
+        if level not in LEVELS:
+            raise ValueError('monitor doubt level: one of %s' % sorted(LEVELS))
+        used = set(s.tests)
+        sig = float(s.witness_sigma if sigma is None else sigma)
+        n = len(self.x)
+        why = np.full(n, '', dtype=object)
+
+        def put(mask, reason):
+            if reason in used:
+                why[(why == '') & np.asarray(mask, bool)] = reason
+
+        def fin(a):
+            return np.where(np.isfinite(a), a, 0.0)
+        drop = np.isfinite(self.d_monc) & (self.d_monc <= -s.monc_drop)
+        w = self.step * self.sigma if np.isfinite(self.sigma) else _nan(n)
+        if level >= 1:
+            put(self.empty, 'empty')
+            if sig:
+                put(drop & np.isfinite(self.step) & (np.abs(fin(self.step)) > sig), 'step')
+            rs = self.ratio_steps(s)
+            v = self.verdict(self.d_ratio, w, self.sigma)
+            put(rs & (v > 0) if level == 1 else rs & (v >= 0) if level == 2 else rs, 'ratio')
+        if level >= 2:
+            cut = s.beam if level == 2 else s.beam_strict
+            put(np.isfinite(self.d_beam) & (np.abs(fin(self.d_beam)) >= cut), 'beam')
+            put(self.glitch, 'glitch')
+            put(self.spikes(s), 'spike')
+        if level >= 3:
+            put(drop, 'drop')
+        cut = drift_cut if drift_cut is not None else (s.drift if level == 2 else s.drift_strict if level >= 3
+                                                       else None)
+        if cut:
+            put(np.isfinite(self.drift) & (np.abs(fin(self.drift)) > float(cut)), 'drift')
+        if level >= 2:
+            cut = s.ratio_drift if level == 2 else s.ratio_drift_strict
+            rd = np.isfinite(self.d_ratio_drift) & (np.abs(fin(self.d_ratio_drift)) > cut)
+            if level == 2:
+                rd &= self.verdict(self.d_ratio_drift, self.drift, self.sigma) >= 0
+            put(rd, 'ratio drift')
+        return why != '', why
+
+    def kept_by_detector(self, settings=None):
+        """The ratio steps and drifts the detector vetoed (it followed Monc: the beam moved on S1): kept at levels 1
+        and 2, and said so in the notes."""
+        s = settings or SETTINGS
+        n = len(self.x)
+        w = self.step * self.sigma if np.isfinite(self.sigma) else _nan(n)
+        a = self.ratio_steps(s) & (self.verdict(self.d_ratio, w, self.sigma) < 0)
+        rd = np.isfinite(self.d_ratio_drift) & (np.abs(np.where(np.isfinite(self.d_ratio_drift),
+                                                               self.d_ratio_drift, 0.0)) > s.ratio_drift)
+        b = rd & (self.verdict(self.d_ratio_drift, self.drift, self.sigma) < 0)
+        return a | b
+
+
+def judge(x, monc_rate, monp_rate=None, witness=None, ratio=None, segment=None, wsegment=None, real=None,
+          empty=None, settings=None):
+    """The ``Doubt`` of one series, its points in the order measured: ``x`` the axis its lines are drawn along;
+    ``monc_rate``, ``monp_rate`` the monitors' counts per second (``monp_rate`` None: no Monc/Monp tests);
+    ``witness`` the detector's witness normalised as the data, over Monc (None: no detector tests); ``ratio`` Monc/
+    Monp itself where it is better taken from other columns than the two rates (None: their quotient); ``segment``
+    the hardware segment of each point (``segments``; None: one); ``wsegment`` the witness's drift segments (< 0:
+    not judged; None: no witness drift test); ``real`` where the witness changes for real; ``empty`` where the
+    detector recorded nothing."""
+    s = settings or SETTINGS
+    x = np.asarray(x, float)
+    n = len(x)
+    seg = np.zeros(n, int) if segment is None else np.asarray(segment, int)
+    half = s.neighbours
+    d_monc = local_deviation(monc_rate, x, half, seg)
+    if witness is not None:
+        wv = np.asarray(witness, float)
+        dw = local_deviation(wv, x, half, seg)
+        sigma = _scatter(dw, s.witness_floor)
+        step = dw / sigma if np.isfinite(sigma) else _nan(n)
+        drift = _nan(n) if wsegment is None else segment_drift(x, wv, wsegment, s.drift_min_points)
+    else:
+        wv, sigma, step, drift = None, float('nan'), _nan(n), _nan(n)
+    d_ratio = dr_drift = d_beam = None
+    rsig = float('nan')
+    if monp_rate is not None:
+        mp = np.asarray(monp_rate, float)
+        r = np.asarray(ratio, float) if ratio is not None else np.asarray(monc_rate, float) / np.where(mp > 0, mp,
+                                                                                                         np.nan)
+        d_ratio = local_deviation(r, x, half, seg)
+        rsig = _scatter(d_ratio, s.ratio_floor)
+        dr_drift = ratio_drift(x, r, seg, s.drift_min_points)
+        d_beam = local_deviation(mp, x, half, seg)
+    return Doubt(x, d_monc, step, drift, sigma, witness=wv, d_ratio=d_ratio, ratio_sigma=rsig,
+                 d_ratio_drift=dr_drift, d_beam=d_beam, empty=empty, real=real, segment=seg)
+
+
+def mark_glitches(doubts, tol, settings=None):
+    """Glitch positions of a set of series (``doubts``: {name: Doubt}): an x where at least ``glitch_scans`` series,
+    and ``glitch_share`` of those whose x range covers it, had a beam event (Monp off its neighbours by
+    ``beam_strict`` or more) within ``tol``. Sets each Doubt's ``glitch`` at its points within ``tol`` of one, and
+    returns the positions (sorted)."""
+    s = settings or SETTINGS
+    events = []
+    for name, d in doubts.items():
+        b = np.isfinite(d.d_beam) & (np.abs(np.where(np.isfinite(d.d_beam), d.d_beam, 0.0)) >= s.beam_strict)
+        events += [(float(d.x[k]), name) for k in np.flatnonzero(b)]
+    events.sort()
+    found = []
+    i = 0
+    while i < len(events):
+        j = i
+        while j + 1 < len(events) and events[j + 1][0] - events[i][0] <= tol:
+            j += 1
+        group = events[i:j + 1]
+        names = {g[1] for g in group}
+        at = float(np.median([g[0] for g in group]))
+        cover = [nm for nm, d in doubts.items() if len(d.x) and np.nanmin(d.x) - tol <= at <= np.nanmax(d.x) + tol]
+        if len(names) >= s.glitch_scans and len(names) >= s.glitch_share * max(len(cover), 1):
+            found.append(at)
+            i = j + 1
+        else:
+            i += 1
+    for d in doubts.values():
+        g = np.zeros(len(d.x), bool)
+        for at in found:
+            g |= np.abs(d.x - at) <= tol
+        d.glitch = g
+    return found
+
+
+# ---- hardware: segments, and scans whose own motor moves the beam path ----------------------------------------
+SLIT_BLADES = tuple(s + b for s in ('S0', 'S1', 'S2', 'S3', 'S4') for b in ('T', 'B', 'L', 'R'))
+SLIT_TOL = 1e-4                 # mm: a blade that moved less than this did not move
+# a scan of one of these motors moves the beam upstream of Monc, or the slits: an alignment scan, not judged.
+# Lower case; the scan command's motor names (ascan ih, a2scan s1t ..., ascan en, ...)
+BEAM_PATH_MOTORS = ('ih', 'in_ht', 'in_rot', 'chi', 'phi', 'tth', 'two_thet', 'two_theta', 'theta', 'monot',
+                    'mono_y', 'en', 'energy', 'mir1y', 'mir2y', 'mir1_pi', 'mir2_pi', 'mir_st', 'mir_sb', 'mir_sl',
+                    'mir_sr')
+
+
+def scan_motors(command):
+    """The motors a SPEC scan command moves (lower case): ``ascan m ...``, ``a2scan m1 ... m2 ...``, ``dscan``,
+    ``d2scan``, ``a3scan``; () for anything else (hklscan, escan, timescan, loopscan, getandsave_mca)."""
+    w = (command or '').split()
+    if not w:
+        return ()
+    n = {'ascan': 1, 'dscan': 1, 'lup': 1, 'a2scan': 2, 'd2scan': 2, 'a3scan': 3, 'd3scan': 3}.get(w[0], 0)
+    return tuple(w[1 + 3 * i].lower() for i in range(n) if 1 + 3 * i < len(w))
+
+
+def beam_path_motor(command):
+    """The first motor of the scan ``command`` that moves the beam path upstream of Monc or a slit, or None: such a
+    scan aligns the beamline, and its monitors and detector change by design."""
+    for m in scan_motors(command):
+        if m in BEAM_PATH_MOTORS or (len(m) == 3 and m[0] == 's' and m[1] in '01234' and m[2] in 'tblr'):
+            return m
+    return None
+
+
+def hardware_key(params, gain=True, absorber=True):
+    """The hardware a scan's header records that changes Monc/Monp or the witness between scans: every slit blade
+    (to ``SLIT_TOL``), the Monc gain and the absorbers. Scans with equal keys can share a segment."""
+    p = params or {}
+    key = []
+    for b in SLIT_BLADES:
+        try:
+            key.append(round(float(p[b]) / SLIT_TOL))
+        except (KeyError, TypeError, ValueError):
+            key.append(None)
+    if gain:
+        key.append(p.get('MoncGain'))
+    if absorber:
+        key.append(p.get('Absorber'))
+    return tuple(key)
+
+
+def segments(keys):
+    """Segment ids along a series from each point's ``hardware_key``: a new segment wherever the key changes (a
+    return to an earlier setting is a new segment too: the beam on the slits need not return with it)."""
+    out = np.zeros(len(keys), int)
+    s = 0
+    for i in range(1, len(keys)):
+        if keys[i] != keys[i - 1]:
+            s += 1
+        out[i] = s
+    return out
+
+
+# ---- notes ----------------------------------------------------------------------------------------------------
+WHY = {     # each reason's words; %(w)s the witness ('the elastic'), %(m)s the monitor
+    'empty': 'where the detector recorded nothing',
+    'step': 'where %(m)s dropped and %(w)s over it stood more than %(sigma)g sigma off its neighbours',
+    'ratio': 'where %(m)s moved against Monp by %(ratio_step)g %% or more',
+    'beam': 'where the beam itself (Monp) changed by %(beam)g %% or more during the point',
+    'glitch': 'at a glitch of the set (the beam changed there in several scans)',
+    'spike': 'where the detector alone jumped by %(spike)g %% or more at one point',
+    'drop': 'more %(m)s drops',
+    'drift': 'where %(w)s over %(m)s drifted more than %(drift)g %% off its line%(where)s',
+    'ratio drift': 'where %(m)s drifted against Monp more than %(ratio_drift)g %%',
+}
+
+
+def note(name, why, monitor='Monc', level=LEVEL, drift_cut=None, sigma=None, settings=None, kept=0,
+         witness='the witness', drift_where=''):
+    """The note of one series' points left out, by reason (#559's words for its own tests), and of the ratio flags
+    the detector vetoed (``kept``)."""
+    s = settings or SETTINGS
+    n = int(np.sum(why != ''))
+    cut = (s.drift if level == 2 else s.drift_strict) if drift_cut is None else drift_cut
+    vals = dict(m=monitor, w=witness, where=drift_where, sigma=float(s.witness_sigma if sigma is None else sigma),
+                ratio_step=100 * s.ratio_step, drift=100 * float(cut), spike=100 * s.spike,
+                beam=100 * (s.beam if level <= 2 else s.beam_strict),
+                ratio_drift=100 * (s.ratio_drift if level <= 2 else s.ratio_drift_strict))
+    parts = ['%d %s' % (int(np.sum(why == t)), WHY[t] % vals) for t in NOTE_ORDER if np.any(why == t)]
+    head = '%s: ' % name
+    if n:
+        head += ('%d point%s left out where %s and the detector disagreed (level %d, %s%s): %s'
+                 % (n, '' if n == 1 else 's', monitor, level, LEVELS[level],
+                    '' if drift_cut is None else ', drift cut %g %%' % (100 * float(drift_cut)), '; '.join(parts)))
+    if kept:
+        head += ('%s%d point%s where %s moved against Monp kept, %s following %s (the beam moved on S1)'
+                 % ('; ' if n else '', kept, '' if kept == 1 else 's', monitor, witness, monitor))
+    return head
