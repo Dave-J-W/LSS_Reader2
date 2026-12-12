@@ -150,3 +150,80 @@ def test_closing_the_experiment_layout_stops_the_copy_and_says_so(window, record
     assert recorder.exceptions == []
     assert task.result.stopped and task.result.deflated == 0
     assert any('stopped by closing the Experiment layout window' in m for m in recorder.messages)
+
+
+def _more_frames(src, n):
+    rng = np.random.default_rng(5)
+    for k in range(2, n + 1):
+        arr = rng.poisson(2.0, size=(60, 40)).astype(np.int32)
+        (src / 'pilatus' / ('f_%05d.tif' % k)).write_bytes(tiff_bytes(arr))
+
+
+def test_cancel_in_the_middle_keeps_what_was_copied_in_the_main_window(window, recorder, qapp, tmp_path,
+                                                                       monkeypatch):
+    src, dst = _folder(tmp_path), tmp_path / 'copy'
+    _more_frames(src, 4)
+    real = tiffpack.pack_file
+    calls = []
+
+    def pack(s, d, level=tiffpack.LEVEL):
+        out = real(s, d, level)
+        calls.append(s)
+        if len(calls) == 1:                    # Cancel pressed in the status bar after the first file
+            window.backgroundTasks[framecopy.LABEL].cancel()
+        return out
+    monkeypatch.setattr(tiffpack, 'pack_file', pack)
+    s = window.compressFramesToCopy(str(src), str(dst), workers=1)
+    assert recorder.exceptions == []
+    assert s.stopped and len(calls) == 1 and s.deflated + s.copied == 1
+    assert any(m.startswith('Compressed ') and 'run it again' in m for m in recorder.messages)
+    monkeypatch.setattr(tiffpack, 'pack_file', real)
+    s = window.compressFramesToCopy(str(src), str(dst))                 # again: the rest, the first not redone
+    assert (s.skipped, s.deflated + s.copied, s.stopped) == (1, 4, False)
+
+
+def _disk_full(*a, **k):
+    raise OSError(28, 'No space left on device')
+
+
+def test_a_disk_error_is_said_in_the_main_window(window, recorder, qapp, tmp_path, monkeypatch):
+    monkeypatch.setattr(tiffpack, 'pack_file', _disk_full)
+    src = _folder(tmp_path)
+    assert window.compressFramesToCopy(str(src), str(tmp_path / 'copy')) is None
+    assert recorder.exceptions == []
+    assert any(m.startswith('Compressing ') and 'No space left on device' in m for m in recorder.messages)
+
+
+def test_a_disk_error_is_said_in_the_experiment_layout(window, recorder, qapp, tmp_path, monkeypatch):
+    monkeypatch.setattr(tiffpack, 'pack_file', _disk_full)
+    w = _experiment_window(qapp, window)
+    src = _folder(tmp_path)
+    assert w.compress_frames(str(src), str(tmp_path / 'copy')) is not None
+    _wait(qapp, w)
+    assert recorder.exceptions == []
+    assert 'stopped by an error' in w.compressMessage and 'No space left on device' in w.compressMessage
+    assert any(m == w.compressMessage for m in recorder.messages)
+    w.close()
+
+
+def test_a_second_copy_into_a_folder_still_being_written_is_refused(window, recorder, qapp, tmp_path,
+                                                                    monkeypatch):
+    import threading
+    held, inside = threading.Event(), threading.Event()
+    real = tiffpack.copy_tree
+
+    def slow(*a, **k):
+        inside.set()
+        held.wait(10)
+        return real(*a, **k)
+    monkeypatch.setattr(tiffpack, 'copy_tree', slow)
+    w = _experiment_window(qapp, window)
+    src, dst = _folder(tmp_path), tmp_path / 'copy'
+    task = w.compress_frames(str(src), str(dst))
+    assert inside.wait(10)
+    w.close()                                  # the copy goes on with its files under way
+    assert window.compressFramesToCopy(str(src), str(dst)) is None
+    assert any('a copy into' in m and 'is still running' in m for m in recorder.messages)
+    held.set()
+    task.wait(30)
+    assert recorder.exceptions == []

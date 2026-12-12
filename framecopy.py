@@ -6,6 +6,9 @@ for the two folders, runs the copy on a worker thread (``work``, a ``lss_core.pr
 and words the result. The windows show the progress in their status bars, where Cancel stops the copy after the
 files under way; what was copied stays, and running it again on the same two folders carries on.
 """
+import os
+import threading
+
 from PyQt5.QtWidgets import QAction, QFileDialog
 
 from lss_core import progress as progressmod
@@ -44,6 +47,10 @@ def ask_folders(parent, start=''):
     return src, dst
 
 
+_RUNNING = set()                    # the destinations being written now (a copy outlives a closed Experiment layout)
+_LOCK = threading.Lock()
+
+
 class _Stop:
     """``copy_tree``'s stop: set once the task's Cancel was pressed."""
 
@@ -57,7 +64,21 @@ class _Stop:
 def work(progress, src, dst, workers=None):
     """``copy_tree(src, dst)`` on a worker thread (no Qt): ``progress`` counts the files, and its Cancel stops the
     copy after the files under way (the Summary then says ``stopped``; nothing is raised, so what was copied is
-    reported). Raises ValueError when the folders are refused or a file in ``dst`` is not a copy."""
+    reported). Raises ValueError when the folders are refused, a file in ``dst`` is not a copy, or another copy
+    into ``dst`` is still running (its files under way, after a Cancel or a closed window)."""
+    key = os.path.normcase(os.path.realpath(dst))
+    with _LOCK:
+        if key in _RUNNING:
+            raise ValueError('a copy into %s is still running; wait for it to end' % dst)
+        _RUNNING.add(key)
+    try:
+        return _work(progress, src, dst, workers)
+    finally:
+        with _LOCK:
+            _RUNNING.discard(key)
+
+
+def _work(progress, src, dst, workers):
     try:
         progress.start(None, 'listing the files')
     except progressmod.Cancelled:           # cancelled before it began: copy_tree stops at once (Summary.stopped)

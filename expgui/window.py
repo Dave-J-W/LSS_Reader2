@@ -442,7 +442,8 @@ class ExperimentWindow(QMainWindow):
             if isinstance(task.error, ValueError):
                 self.say_compress('Not compressed: %s' % task.error)
             else:
-                self.say_compress('Compressing %s stopped by an error: %s' % (src, task.error), 'error')
+                self.say_compress('Compressing %s stopped by an error: %s. What was copied stays; run it again to '
+                                  'carry on.' % (src, task.error), 'error')
             return
         s = task.result
         self.compressSummary = s
@@ -455,7 +456,10 @@ class ExperimentWindow(QMainWindow):
         self.compressMessage = text
         notify = getattr(self.parent(), 'notify', None)
         if callable(notify):
-            notify(text, title=framecopy.LABEL, level=level)
+            try:
+                notify(text, title=framecopy.LABEL, level=level)
+            except RuntimeError:                   # the main window already deleted: this status bar only
+                pass
         lines = text.split('\n')
         self.statusBar().showMessage(lines[1] if len(lines) > 1 and lines[0].startswith('Compressed ') else lines[0])
         self.statusBar().setToolTip(text)

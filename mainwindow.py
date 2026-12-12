@@ -2442,6 +2442,10 @@ class MainWindow (QMainWindow):
         except ValueError as e:
             self.notify('Not compressed: %s'%e,title=framecopy.LABEL,level='warning')
             return None
+        except Exception as e:          # noqa: BLE001 (#581 review: a full disk, a folder refused by Windows)
+            self.notify('Compressing %s stopped by an error: %s. What was copied stays; run it again to carry on.'
+                        %(src,e),title=framecopy.LABEL,level='error')
+            return None
         if summary is statusprogress.BUSY:
             return None
         self.notify(framecopy.summary_text(src,dst,summary),title=framecopy.LABEL,
