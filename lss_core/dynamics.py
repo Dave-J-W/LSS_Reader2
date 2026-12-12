@@ -39,8 +39,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-SCHERRER_K = 0.9           # Scherrer constant for the coherence length 0.9 × 2π / FWHM(Qxy)
-TWO_PI = 2.0 * math.pi
+from .gidpeaks import SCHERRER_K, TWO_PI     # noqa: E402 (one formula, lss_core.gidpeaks; the names stay here)
 QUANTITIES = ('area', 'height', 'centre', 'd', 'fwhm', 'coherence')
 UNITS = {'area': 'Å⁻¹ / Monc', 'height': '/ Monc', 'centre': 'Å⁻¹', 'd': 'Å', 'fwhm': 'Å⁻¹', 'coherence': 'Å'}
 
@@ -63,14 +62,11 @@ class PeakTrack:
     def value(self, name):
         """(values, errors) of one of ``QUANTITIES``: the d-spacing and the
         coherence length are derived, with their errors propagated to first order."""
+        from . import gidpeaks
         if name == 'd':
-            c, e = self.centre, self.centre_err
-            with np.errstate(all='ignore'):
-                return TWO_PI / c, TWO_PI * e / c ** 2
+            return gidpeaks.d_spacing(self.centre, self.centre_err)
         if name == 'coherence':
-            w, e = self.fwhm, self.fwhm_err
-            with np.errstate(all='ignore'):
-                return SCHERRER_K * TWO_PI / w, SCHERRER_K * TWO_PI * e / w ** 2
+            return gidpeaks.coherence_length(self.fwhm, self.fwhm_err)
         return getattr(self, name), getattr(self, name + '_err')
 
 
