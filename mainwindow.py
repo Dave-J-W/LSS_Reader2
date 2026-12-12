@@ -6641,7 +6641,7 @@ class MainWindow (QMainWindow):
 
     # ---- #585 (owner, 2026-12-11): every large division of a tab a splitter, its sizes kept between sessions ----
 
-    SPLITTER_PREF='splitter_sizes'      # {splitter's objectName: [sizes]}; the MCA spectra's split keeps 'mca_split'
+    # preference 'splitter_sizes': {splitter's objectName: [sizes]}; the MCA spectra's split keeps 'mca_split'
     SPLITTER_HANDLE=7
     SPLITTER_LEAST=60                   # px along the splitter for a child that has no least size of its own
     SPLITTER_MAX=100000                 # px: a kept size above it is not a size (a corrupt file), the default is used
@@ -6650,7 +6650,7 @@ class MainWindow (QMainWindow):
     def keepSplitter(self,split,default,tips,key=None,least=None):
         """``split`` (a QSplitter whose objectName ends in Splitter) the same way as every splitter of the window: no
         child can be dragged away, a 7 px handle drawn grey (blue under the mouse), each handle's tooltip (``tips``:
-        one text, or one per handle), and its sizes kept between sessions under the preference SPLITTER_PREF by its
+        one text, or one per handle), and its sizes kept between sessions under the preference 'splitter_sizes' by its
         name (``key``: its own preference, a list, instead). A kept value is used only when it has a size for every
         child, each a whole number of px above 0 and at most SPLITTER_MAX; else ``default`` (None: the sizes Qt
         gives). Each child is at least ``least`` px (SPLITTER_LEAST) along it, or what its controls need."""
@@ -6689,7 +6689,7 @@ class MainWindow (QMainWindow):
         if key:
             got=self.prefs.get(key)
         else:
-            kept=self.prefs.get(self.SPLITTER_PREF)
+            kept=self.prefs.get('splitter_sizes')
             got=kept.get(split.objectName()) if isinstance(kept,dict) else None
         if not isinstance(got,(list,tuple)) or len(got)!=split.count():
             return None
@@ -6731,10 +6731,10 @@ class MainWindow (QMainWindow):
             if key:
                 self.setPreference(key,sizes)
         if named:
-            kept=self.prefs.get(self.SPLITTER_PREF)
+            kept=self.prefs.get('splitter_sizes')
             kept=dict(kept) if isinstance(kept,dict) else {}   # a new dict: setPreference skips an unchanged value
             kept.update(named)
-            self.setPreference(self.SPLITTER_PREF,kept)
+            self.setPreference('splitter_sizes',kept)   # literal: tests/test_preferences_kept.py reads the key
 
     @staticmethod
     def _splitterFloor(w,orientation,least):
