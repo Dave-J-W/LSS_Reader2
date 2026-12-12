@@ -278,8 +278,10 @@ def test_a_series_label_is_a_range_only_over_consecutive_scans(scans, want):
 
 
 def test_the_selector_puts_two_selected_scans_on_show_and_follows_the_series_on_show(qapp, recorder, echo):
+    B.set_scan_selector(True)                                        # the list on (View > Every scan in Input, #595)
     box = B.SeriesBox(echo, ('alignment',), 'align', title='Input', selector=True)
     try:
+        assert box.scanList.isVisibleTo(box) and box.useButton.isVisibleTo(box)
         assert box.combo.objectName() == 'alignSeriesComboBox_alignment'
         assert box.scansEdit.objectName() == 'alignScansLineEdit_alignment'
         assert box.scanList.objectName() == 'alignScanSelector'

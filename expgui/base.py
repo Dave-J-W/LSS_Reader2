@@ -428,6 +428,43 @@ def left_column(title, tip=''):
     return scroll, lv
 
 
+SCAN_SELECTOR_PREF = 'expgui_scan_selector'
+
+
+class _SelectorSwitch(QObject):
+    """The one switch of the every-scan list (#595): ``changed(on)`` when View > Every scan in Input is toggled, so
+    every Input box with a selector shows or hides it at once."""
+    changed = pyqtSignal(bool)
+
+
+_SWITCH = []
+
+
+def selector_switch():
+    """The process's one _SelectorSwitch (made at its first use)."""
+    if not _SWITCH:
+        _SWITCH.append(_SelectorSwitch())
+    return _SWITCH[0]
+
+
+def scan_selector_shown():
+    """Whether the Input boxes show the list of every scan: the preference ``expgui_scan_selector``, off by default
+    (owner, 2026-12-12, #595: "cool but needs to be an option not default")."""
+    from lss_core import preferences
+    return bool(preferences.load().get(SCAN_SELECTOR_PREF, False))
+
+
+def set_scan_selector(on):
+    """Show (``on``) or hide the every-scan list in every Input box, at once, and keep the choice in the preferences.
+    Returns the preferences' save error, or None."""
+    from lss_core import preferences
+    prefs = preferences.load()
+    prefs[SCAN_SELECTOR_PREF] = bool(on)
+    err = preferences.save(prefs)
+    selector_switch().changed.emit(bool(on))
+    return err
+
+
 def selector_row(number, command, points):
     """A scan selector row's text: "S# n  command  (k pts)", the command cut to ``COMMAND_SHOWN`` characters."""
     return 'S# %d  %s  (%d pts)' % (number, command[:COMMAND_SHOWN], points)
@@ -475,10 +512,19 @@ class SeriesBox(QGroupBox):
                 ', and reduce them' if reduce_on_choose else ''))
             self.useButton.clicked.connect(self.use_selected)
             f.addRow(self.useButton)
+            self.show_selector(scan_selector_shown())
+            selector_switch().changed.connect(self.show_selector)
         self.combo.activated.connect(self.chosen)
         self.scansEdit.returnPressed.connect(self.typed)
         model.seriesChanged.connect(self.refill)
         self.refill()
+
+    @pyqtSlot(bool)
+    def show_selector(self, on):
+        """The every-scan list and Use selected shown or hidden (View > Every scan in Input, #595); hidden, they
+        keep their rows and still follow the series on show."""
+        for wdg in (self.scanList, self.useButton):
+            wdg.setVisible(bool(on))
 
     def series(self):
         return [s for s in self.model.series if s['kind'] in self.kinds]
