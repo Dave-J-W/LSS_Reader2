@@ -200,8 +200,8 @@ def test_a_bad_kept_value_falls_back_to_the_default(qapp, recorder):
                   w.findChild(QSplitter, 'pilRoiViewSplitter')):
         assert w.keptSplitterSizes(split) is None, split.objectName()
     assert w.keptSplitterSizes(w.mcaPlotSplitter, 'mca_split') is None
-    w.resize(1600, 1000)
-    w.show()
+    w.resize(2900, 1000)            # the width this test always ran at: until #587 the tool rows held the window at
+    w.show()                        # 2872 px offscreen whatever it asked for (1600); the defaults need the room
     for page, split, big in ((w.ui.tab_3, w.ui.plotSplitter, 0), (w.ui.tab_4, w.ui.twodSplitter, 0),
                              (w.compareTab, w.compareTab.splitter, 1), (w.ui.mcaTab, w.ui.mcaSplitter, 0)):
         w.ui.PlotWidget.setCurrentWidget(page)

@@ -442,6 +442,8 @@ class MainWindow (QMainWindow):
         self.initCompareTab()
         self.initDynamicsTab()
         self.initGidBurnTabs()          # #302: the GID tab and the Burn test tab, after Pilatus
+        self.initWrapRows()             # #587: after every row's controls are in place, before the splitters
+                                        # take their kept sizes (against the wrapped rows' least widths)
         self.initSplitters()            # #585: after every tab's widgets are in place
         self.initTabLook()              # #585: the tab bars look like the Experiment layout's
         self.initPlotOptions()          # F112: after the last tab is added
@@ -6906,6 +6908,25 @@ class MainWindow (QMainWindow):
         from ngui import theme
         pt=QApplication.font('QTabBar').pointSizeF()       # the tabs' size as before (F111: the menu bar's)
         tabs.tabBar().setStyleSheet(theme.tab_sheet(tabs.objectName(),font_pt=pt if pt>0 else None,pane=False))
+
+    WRAP_ROWS=(('horizontalLayout_29','pilToolsRow'),('horizontalLayout_16','refToolsRow'),
+               ('horizontalLayout_30','plotToolsRow'))
+
+    def initWrapRows(self):
+        """#587: the window was at least 3180 px wide at 175 % scaling, wider than the owner's portrait monitor
+        (2160 px): the Pilatus tab's tool row (2640 px), the Reflectivity tab's export and display row (2020 px) and
+        the Plot tab's buttons set it. Those rows wrap now (flowrow.wrap_row: one line on a wide window, more on a
+        narrow one, a label kept with its field), and the Dynamics and GID tabs' one-line notes wrap their words."""
+        import flowrow
+        self.wrapRows={}
+        for lay,name in self.WRAP_ROWS:
+            row=getattr(self.ui,lay,None)
+            if row is not None:
+                self.wrapRows[name]=flowrow.wrap_row(row,name)
+        for tab in (getattr(self,'dynamicsTab',None),getattr(self,'gidTab',None)):
+            for label in (tab.findChildren(QLabel) if tab is not None else []):
+                if label.objectName() in ('dynamicsInfoLabel','gidInfoLabel'):
+                    label.setWordWrap(True)
 
     def initSplitters(self):
         """#585: the large divisions of the Reflectivity, MCA, Plot and 2D_Plot tabs, fixed in mainwindow.ui's layouts
