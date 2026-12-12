@@ -16787,7 +16787,8 @@ class MainWindow (QMainWindow):
                 continue
             if positive(get):
                 scale('log')
-            else:
+            elif getattr(self,'cutLogNoticed',None)!=(name,tuple(id(l) for l in ax.lines)):
+                self.cutLogNoticed=(name,tuple(id(l) for l in ax.lines))     # once per cut drawn, not per redraw
                 self.notify('The cut has no %s value above 0: its %s axis stays linear.'%(name,name),
                             title='Line/Area Cuts',level='info')
         if self.cutGrid!=0:
