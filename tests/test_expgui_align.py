@@ -388,7 +388,9 @@ def test_every_page_builds_and_draws_in_both_hierarchies(qapp, recorder, tmp_pat
         w.goto('alignment', 'raw')
         qapp.processEvents()
         raw = w.pages[('alignment', 'raw')]
+        w.scanSelectorAction.setChecked(True)                         # the list on (View > Every scan in Input, #595)
         sel = raw.series.scanList
+        assert sel.isVisibleTo(raw.series)
         for k in range(sel.count()):
             sel.item(k).setSelected(int(sel.item(k).data(256)) in SH_SCANS)    # Qt.UserRole
         raw.series.useButton.click()
