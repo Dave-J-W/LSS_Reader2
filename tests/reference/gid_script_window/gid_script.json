@@ -1,0 +1,70 @@
+{
+ "bad_pixels": {
+  "angles": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Angles', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), bad_pixel_iterations=2, bad_pixel_factor=3)\ngid.save('result')",
+  "changed": [
+   "response",
+   "distance",
+   "beam_levels"
+  ],
+  "params": "GIDParams(columns=3, row_min=15, row_max=486, qz_decimals=3, dth_decimals=3, area_correction=True, hard_slit_offset_mm=32.0, polarisation=True, vjoin_kind='cubic', pinhole=True, pinhole_distance_mm=0.0, response='beam', distance='calibrate', arm_correction=True, min_frames=2, transverse='intersection', footprint='exact', beam_centre_mm=None, beam_fwhm_um=0.0, beam_h_fwhm_mm=1.0, apply_joins=True, angles='exact', join_estimator='ml', join_method='chain', unmatched_levels='refuse', beam_levels='shared', normalise='monitor', absfac=None)",
+  "script": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), bad_pixel_iterations=2, bad_pixel_factor=3)\ngid.save('result')"
+ },
+ "db_pos": {
+  "angles": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Angles', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), db_pos=(47.0, 53.0))\ngid.save('result')",
+  "changed": [
+   "response",
+   "distance",
+   "beam_levels"
+  ],
+  "params": "GIDParams(columns=3, row_min=15, row_max=486, qz_decimals=3, dth_decimals=3, area_correction=True, hard_slit_offset_mm=32.0, polarisation=True, vjoin_kind='cubic', pinhole=True, pinhole_distance_mm=0.0, response='beam', distance='calibrate', arm_correction=True, min_frames=2, transverse='intersection', footprint='exact', beam_centre_mm=None, beam_fwhm_um=0.0, beam_h_fwhm_mm=1.0, apply_joins=True, angles='exact', join_estimator='ml', join_method='chain', unmatched_levels='refuse', beam_levels='shared', normalise='monitor', absfac=None)",
+  "script": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), db_pos=(47.0, 53.0))\ngid.save('result')"
+ },
+ "default": {
+  "angles": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Angles', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'))\ngid.save('result')",
+  "changed": [
+   "response",
+   "distance",
+   "beam_levels"
+  ],
+  "params": "GIDParams(columns=3, row_min=15, row_max=486, qz_decimals=3, dth_decimals=3, area_correction=True, hard_slit_offset_mm=32.0, polarisation=True, vjoin_kind='cubic', pinhole=True, pinhole_distance_mm=0.0, response='beam', distance='calibrate', arm_correction=True, min_frames=2, transverse='intersection', footprint='exact', beam_centre_mm=None, beam_fwhm_um=0.0, beam_h_fwhm_mm=1.0, apply_joins=True, angles='exact', join_estimator='ml', join_method='chain', unmatched_levels='refuse', beam_levels='shared', normalise='monitor', absfac=None)",
+  "script": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'))\ngid.save('result')"
+ },
+ "legacy": {
+  "angles": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Angles', params=GIDParams(pinhole=False), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\ngid.save('result')",
+  "changed": [
+   "pinhole"
+  ],
+  "params": "GIDParams(columns=3, row_min=15, row_max=486, qz_decimals=3, dth_decimals=3, area_correction=True, hard_slit_offset_mm=32.0, polarisation=True, vjoin_kind='cubic', pinhole=False, pinhole_distance_mm=0.0, response='beam', distance='calibrate', arm_correction=True, min_frames=2, transverse='intersection', footprint='exact', beam_centre_mm=None, beam_fwhm_um=0.0, beam_h_fwhm_mm=1.0, apply_joins=True, angles='exact', join_estimator='ml', join_method='chain', unmatched_levels='refuse', beam_levels='shared', normalise='monitor', absfac=None)",
+  "script": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(pinhole=False), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\ngid.save('result')"
+ },
+ "relax": {
+  "angles": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Angles', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), relax=True)\ngid.save('result')",
+  "changed": [
+   "response",
+   "distance",
+   "beam_levels"
+  ],
+  "params": "GIDParams(columns=3, row_min=15, row_max=486, qz_decimals=3, dth_decimals=3, area_correction=True, hard_slit_offset_mm=32.0, polarisation=True, vjoin_kind='cubic', pinhole=True, pinhole_distance_mm=0.0, response='beam', distance='calibrate', arm_correction=True, min_frames=2, transverse='intersection', footprint='exact', beam_centre_mm=None, beam_fwhm_um=0.0, beam_h_fwhm_mm=1.0, apply_joins=True, angles='exact', join_estimator='ml', join_method='chain', unmatched_levels='refuse', beam_levels='shared', normalise='monitor', absfac=None)",
+  "script": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), relax=True)\ngid.save('result')"
+ },
+ "response_distance": {
+  "angles": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Angles', params=GIDParams(response='physical', distance='header', beam_levels='shared'))\ngid.save('result')",
+  "changed": [
+   "response",
+   "distance",
+   "beam_levels"
+  ],
+  "params": "GIDParams(columns=3, row_min=15, row_max=486, qz_decimals=3, dth_decimals=3, area_correction=True, hard_slit_offset_mm=32.0, polarisation=True, vjoin_kind='cubic', pinhole=True, pinhole_distance_mm=0.0, response='physical', distance='header', arm_correction=True, min_frames=2, transverse='intersection', footprint='exact', beam_centre_mm=None, beam_fwhm_um=0.0, beam_h_fwhm_mm=1.0, apply_joins=True, angles='exact', join_estimator='ml', join_method='chain', unmatched_levels='refuse', beam_levels='shared', normalise='monitor', absfac=None)",
+  "script": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='physical', distance='header', beam_levels='shared'))\ngid.save('result')"
+ },
+ "subset": {
+  "angles": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Angles', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), points={1: [0, 2, 4, 6, 8, 10], 2: [1, 3, 5, 7, 9]})\ngid.save('result')",
+  "changed": [
+   "response",
+   "distance",
+   "beam_levels"
+  ],
+  "params": "GIDParams(columns=3, row_min=15, row_max=486, qz_decimals=3, dth_decimals=3, area_correction=True, hard_slit_offset_mm=32.0, polarisation=True, vjoin_kind='cubic', pinhole=True, pinhole_distance_mm=0.0, response='beam', distance='calibrate', arm_correction=True, min_frames=2, transverse='intersection', footprint='exact', beam_centre_mm=None, beam_fwhm_um=0.0, beam_h_fwhm_mm=1.0, apply_joins=True, angles='exact', join_estimator='ml', join_method='chain', unmatched_levels='refuse', beam_levels='shared', normalise='monitor', absfac=None)",
+  "script": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), points={1: [0, 2, 4, 6, 8, 10], 2: [1, 3, 5, 7, 9]})\ngid.save('result')"
+ }
+}

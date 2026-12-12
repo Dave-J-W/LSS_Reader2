@@ -1,0 +1,104 @@
+{
+ "h_fitted": [
+  [
+   "gid cut",
+   [
+    {
+     "columns": [
+      "Q x",
+      "I",
+      "dI"
+     ],
+     "data": {
+      "shape": [
+       145,
+       3
+      ],
+      "sums": [
+       208.7149328106255,
+       372034.87527667347,
+       9956.88261536233
+      ]
+     },
+     "fits": [
+      [
+       "GID cut",
+       [
+        {
+         "chi2_dof": 0.017530538543767495,
+         "message": "",
+         "peaks": [
+          [
+           1.3597337752100438,
+           3.834390315038927e-05,
+           0.02111649129540149,
+           6.941163474181348e-05,
+           647.999835859405,
+           3.9578542208664618
+          ],
+          [
+           1.4824122265077342,
+           6.924889877309918e-05,
+           0.029204068943389866,
+           0.00013247410690295572,
+           409.6467384196143,
+           3.307114943446046
+          ]
+         ]
+        }
+       ]
+      ]
+     ],
+     "label": "GID cut, Q H Cut [Qz_min : Qz_max] 0.2154754327969717:0.733491136788028",
+     "recipe": "from lss_core.fitcore import peaks\nfrom lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'))\ngid.save('result')\ncut = gid.cut('Q H', (0.2154754327969717, 0.733491136788028))\nfits = gid.fit_cut('Q H', (0.2154754327969717, 0.733491136788028), peaks.FitOptions(shape='gaussian', background='linear', n_peaks=0, max_peaks=3, min_prominence=5.0, window=0.0, x_range=None, centres=(), fix_centres=False, fwhm=0.0, scale_errors=False))",
+     "scans": [
+      1,
+      2
+     ],
+     "settings": {
+      "axes": "Q",
+      "direction": "Q H Cut [Qz_min : Qz_max]",
+      "range": "0.2154754327969717:0.733491136788028"
+     }
+    }
+   ]
+  ]
+ ],
+ "v": [
+  [
+   "gid cut",
+   [
+    {
+     "columns": [
+      "Q x",
+      "I",
+      "dI"
+     ],
+     "data": {
+      "shape": [
+       658,
+       3
+      ],
+      "sums": [
+       312.07512697697234,
+       690900.6734223099,
+       42724.414632104614
+      ]
+     },
+     "fits": [],
+     "label": "GID cut, Q V Cut [Qxy_min : Qxy_max] 1.3238920272707126:1.5531187160116775",
+     "recipe": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'))\ngid.save('result')\ncut = gid.cut('Q V', (1.3238920272707126, 1.5531187160116775))",
+     "scans": [
+      1,
+      2
+     ],
+     "settings": {
+      "axes": "Q",
+      "direction": "Q V Cut [Qxy_min : Qxy_max]",
+      "range": "1.3238920272707126:1.5531187160116775"
+     }
+    }
+   ]
+  ]
+ ]
+}
