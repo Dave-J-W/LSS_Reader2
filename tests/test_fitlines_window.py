@@ -1,0 +1,323 @@
+"""Before/after test of moving Fit lines' orchestration out of the main window into lss_core.fitlines (#399, the
+experiment layout's part 2): the window's rows, command, recipe settings, limits, notices, list tooltip, per-element
+rows and Fit check numbers on synthetic series are those it gave before the move, written once by the unmodified
+window into tests/reference/fitlines_window/ (LSS_UPDATE_FITLINES_GOLDEN=1, by hand, as LSS_UPDATE_CRASHES=1
+writes the crash baselines). Strings exact. Numbers out of a fit (the rows' I and dI, XeRay's, the per-element
+I/dI/centre/FWHM/chi2_dof, the Elements page's numbers, the limits and the width's error, the Fit check's fitted
+rows, markers, view and partner ratios: ``FITTED``) at rtol 1e-5, since a least-squares fit's last digits follow
+the float kernel (BLAS, SIMD, libm): measured under other OpenBLAS kernels, a per-element chi2_dof moved by 1.3e-7
+relative, and on CI's runners a per-element summing_cost by 1.8e-6 (PR 584), the same before and after the move
+(#482: CI's runners differ); a per-element centre offset, a difference
+of two such centres, within ``ABS_OFFSET_KEV``. Pure arithmetic (energies, sums,
+normalisations, recipes' numbers) at rtol 1e-8. The per-element spectra of the Elements page's point are compared as
+a digest (``_digest``), not channel by channel."""
+import json
+import math
+import os
+import re
+
+import numpy as np
+import pytest
+
+import sweep
+import synth
+from synthetic import mca_elements as me
+
+GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', 'fitlines_window')
+UPDATE = os.environ.get('LSS_UPDATE_FITLINES_GOLDEN') == '1'
+XF_RANGE = '5600:7200'                    # eV, the synthetic XFNTR line's (test_gui_mca_fit_check's WINDOW)
+EL_RANGE = '4600:5400'                    # eV, the seven-element file's (test_gui_mca_elements)
+RTOL_FIT, RTOL_ARITH = 1e-5, 1e-8
+# a per-element centre_offset is the difference of two fitted centres of about 5 keV, so its kernel noise is
+# absolute, not relative to the small offset: 6e-10 keV measured (1-5e-6 relative); compared within 1e-7 keV
+ABS_OFFSET_KEV = 1e-7
+# the paths (as _same names them) of numbers out of a fit; every other number is arithmetic
+FITTED = re.compile(r'''(
+    ^[^.\[]+\.rows\[\d+\]\[[3-6]\]$             # the rows' I, dI, I_xeray, dI_xeray
+  | \.elements\.rows\[\d+\]\[(4|5|7|8|9)\]$     # per element: I, dI, centre, fwhm, chi2_dof
+  | \.point\.combined\.(I|dI)$                  # the Elements page's numbers: the sum's I, dI and each element's
+  | \.point\.each\.\d+\.(I|dI|centre_offset|summing_cost)$                 # (exact keys: a new one is arithmetic)
+  | \.(limits|width_err)\[0\]                   # #366's limits, #420's error from the sum's width (not the step)
+  | \.lines_fit\.(noise_used|error_scale)$      # the noise measured, the recommender's error scale
+  | _check\.(markers|view)\[                    # the Fit check: the fitted line's markers and its view
+  | _check\.partner\.(ratio|ratio_err)\[        # the Kbeta/Kalpha ratios
+  | _check\.rows\.(y|dy|xeray|net)(\[|$)        # the Fit check's fitted rows
+)''', re.X)
+
+
+def _plain(v):
+    """JSON-ready: arrays and tuples to lists, numpy scalars to Python ones, other objects to their repr."""
+    if isinstance(v, dict):
+        return {str(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    if isinstance(v, np.ndarray):
+        return _plain(v.tolist())
+    if isinstance(v, (bool, np.bool_)):
+        return bool(v)
+    if isinstance(v, (int, np.integer)):
+        return int(v)
+    if isinstance(v, (float, np.floating)):
+        return float(v)
+    if v is None or isinstance(v, str):
+        return v
+    return repr(v)
+
+
+def _same(got, want, where):
+    if isinstance(want, dict):
+        assert isinstance(got, dict) and sorted(got) == sorted(want), where
+        for k in want:
+            _same(got[k], want[k], '%s.%s' % (where, k))
+    elif isinstance(want, list):
+        assert isinstance(got, list) and len(got) == len(want), where
+        for i, (g, w) in enumerate(zip(got, want)):
+            _same(g, w, '%s[%d]' % (where, i))
+    elif isinstance(want, float) and not isinstance(want, bool):
+        assert isinstance(got, (int, float)), where
+        rtol = RTOL_FIT if FITTED.search(where) else RTOL_ARITH
+        atol = ABS_OFFSET_KEV if where.endswith('.centre_offset') else 1e-300
+        assert (math.isnan(got) and math.isnan(want)) or math.isclose(got, want, rel_tol=rtol, abs_tol=atol), \
+            '%s: %r != %r (rtol %g, atol %g)' % (where, got, want, rtol, atol)
+    else:
+        assert got == want, '%s: %r != %r' % (where, got, want)
+
+
+def _check(name, got):
+    got = json.loads(json.dumps(_plain(got)))
+    path = os.path.join(GOLDEN, name + '.json')
+    if UPDATE:
+        os.makedirs(GOLDEN, exist_ok=True)
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(got, f, indent=1, sort_keys=True)
+        return
+    with open(path, encoding='utf-8') as f:
+        want = json.load(f)
+    _same(got, want, name)
+
+
+def _state(w, recorder):
+    lf = dict(getattr(w, 'mcaLinesFit', None) or {})
+    if 'options' in lf:
+        lf['options'] = repr(lf['options'])
+    return dict(rows=w.mcaIntData, command=w.command, lines_fit=lf, limits=w.mcaLineLimits,
+                width_err=w.mcaLineWidthErr, fallback=w.mcaLineFallback,
+                tooltip=w.ui.mcaDataListWidget.toolTip(), script=w.fluorescenceScript('golden'),
+                messages=[str(m) for m in recorder.messages if 'Fit lines' in str(m)])
+
+
+def _check_state(w):
+    st = w.mcaCheckState()
+    out = {k: st.get(k) for k in ('k', 'xlabel', 'labels', 'qz', 'markers', 'windows', 'qc', 'partner_why', 'view',
+                                  'sum', 'e')}
+    rows = st.get('rows')
+    out['rows'] = {k: rows[k] for k in ('x', 'y', 'dy', 'xeray', 'net', 'xname', 'xlabel')} if rows else None
+    p = st.get('partner')
+    out['partner'] = {k: p[k] for k in ('ratio', 'ratio_err', 'table', 'partner', 'partner_kev', 'element')} \
+        if p else None
+    if p:
+        # the tabulated Kbeta/Kalpha is PyMca5's (fluorescence.table_ratio), None where PyMca5 is not installed, as
+        # where the golden files were written; CI installs it. It is checked against this environment's table here
+        # and compared with the golden as None.
+        from lss_core.fitcore import fluorescence
+        want = fluorescence.table_ratio(p['element'])
+        assert (p['table'] is None and want is None) or math.isclose(p['table'], want, rel_tol=1e-12), \
+            'partner.table: %r != %r' % (p['table'], want)
+        out['partner']['table'] = None
+    return out
+
+
+def _open_xf(w, qapp, tmp_path):
+    spec, _truth = synth.make_xfntr_dataset(tmp_path / 'xf')
+    w.prefs['auto_save'] = False
+    w.setPreference('mca_elements', False)
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    sweep._select_scans(w, qapp, None)
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText(XF_RANGE)
+    return w
+
+
+def _elements_spec(root, npts=3, name='m'):
+    root = os.fspath(root)
+    os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
+    rows = np.column_stack([np.zeros(npts), np.zeros(npts), 0.01 + 0.005 * np.arange(npts), np.ones(npts),
+                            np.full(npts, 1e5), np.zeros(npts)])
+    text = synth.spec_scan(1, name, ['H', 'K', 'L', 'Seconds', 'Monc', 'Vortex'], rows,
+                           command='hklscan 0 0 0 0 0.01 0.02 2 1', image=False)
+    head, body = text.split('\n', 1)
+    spec = synth.write_spec(os.path.join(root, name), [head + '\n#V vortex data:./vortex/%s_1_mca\n' % name + body])
+    me.write_mca_elements(os.path.join(root, 'vortex', '%s_1_mca' % name), npts=npts,
+                          share=[1.0, 0.9, 1.1, 1.3, 0.8, 1.0, 0.7], name=name)
+    return spec
+
+
+def test_default_fit_lines_unchanged(window, qapp, tmp_path, recorder):
+    w = _open_xf(window, qapp, tmp_path)
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check('default', _state(w, recorder))
+    _check('default_check', _check_state(w))
+
+
+def test_recommended_fit_lines_unchanged(window, qapp, tmp_path, recorder):
+    w = _open_xf(window, qapp, tmp_path)
+    w.setPreference('mca_fit_recommended', True)
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check('recommended', _state(w, recorder))
+
+
+DIGEST_AT = (0, 250, 500, 750, 999)          # the channels sampled
+
+
+def _digest(series):
+    """A per-element series (energy keV, y, sigma) as a few numbers, in place of its 1000 channels (0.9 MB of golden
+    files): its length, first and last energy and NaN count (a calibration), Σy (a factor), Σ(y·E) (an axis), Σy²,
+    Σσ² (an error model) and y, σ at DIGEST_AT (the element and point). elements_series is element-wise arithmetic,
+    so a change anywhere moves one of them."""
+    if series is None:
+        return None
+    a = np.asarray(series, float)
+    e, y, s = a[:, 0], a[:, 1], a[:, 2]
+    return dict(n=len(a), e_first=e[0], e_last=e[-1], nan=int(np.isnan(a).sum()), sum_y=np.nansum(y),
+                sum_ye=np.nansum(y * e), sum_yy=np.nansum(y * y), sum_ss=np.nansum(s * s),
+                at={str(i): [y[i], s[i]] for i in DIGEST_AT if i < len(a)})
+
+
+def test_spectra_on_different_axes_refused_unchanged(window, qapp, tmp_path, recorder):
+    """The refusal (fitlines.Refused, DIFFERENT_AXES): scan 2's spectrum has a calibration of its own, so the
+    selected spectra do not share an energy axis; the window says so and fits nothing. Every message is kept (the
+    refusal's text does not name Fit lines)."""
+    spec, _truth = synth.make_xfntr_dataset(tmp_path / 'xf')
+    mca = tmp_path / 'xf' / 'vortex' / 'xf_2_mca'
+    text = mca.read_text()
+    old = '#@CALIB %g %g %g' % synth.XF_CALIB
+    assert old in text
+    mca.write_text(text.replace(old, '#@CALIB %g %g %g' % (synth.XF_CALIB[0], synth.XF_CALIB[1] * 1.01,
+                                                          synth.XF_CALIB[2])))
+    w = window
+    w.prefs['auto_save'] = False
+    w.setPreference('mca_elements', False)
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    sweep._select_scans(w, qapp, None)
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText(XF_RANGE)
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check('refused', dict(rows=getattr(w, 'mcaIntData', None), command=getattr(w, 'command', None),
+                           lines_fit=repr(getattr(w, 'mcaLinesFit', None)),
+                           tooltip=w.ui.mcaDataListWidget.toolTip(), messages=[str(m) for m in recorder.messages]))
+
+
+def test_centre_outside_the_range_with_no_monitor_unchanged(window, qapp, tmp_path, recorder):
+    """A notice before the fit: the Fit options name a line at 9 keV, outside the Range, so this fit leaves it out
+    and says so; and the monitor None, so the script writes monitor=None and no monitor_gain."""
+    import dataclasses
+    w = _open_xf(window, qapp, tmp_path)
+    box = w.ui.mcaNormComboBox
+    i = box.findText('None')
+    assert i >= 0
+    box.setCurrentIndex(i)
+    qapp.processEvents()
+    w.mcaFitOptions = dataclasses.replace(w.mcaFitOptions, centres=(9.0,))
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check('centre_outside', _state(w, recorder))
+
+
+@pytest.mark.parametrize('case', ['fallback', 'no_number'])
+def test_limits_and_fallback_unchanged(window, qapp, tmp_path, recorder, monkeypatch, case):
+    """The branches after a fit that gives limits (#366): 'fallback', the sum's line absent, each spectrum fitted at
+    the detector's width and flagged (#407: the command's fallback words, the fallback notice); 'no_number', no
+    fit of the reader's at all, the 95 % intervals in its place (the "gave no number" notice). The fit's result is
+    made so by wrapping fluorescence.fit_line_series, as test_gui_workbook's limits test does (the suite runs the
+    fit in a thread): the real fit, then its fallback and limits set, so that the numbers stay the real fit's."""
+    from lss_core.fitcore import fluorescence
+    real = fluorescence.fit_line_series
+
+    def limited(data, options, **kw):
+        out = real(data, options, **kw)
+        n = len(data)
+        lims = [dict(upper=2e-3, area=5e-4, error=7e-4, lower=0.0, limit=True)] * (n - 1) \
+            + [dict(upper=3e-3, area=2e-3, error=5e-4, lower=1e-3, limit=False)]
+        if case == 'fallback':
+            return dict(out, fallback='no line in the sum (a test)', limits=lims)
+        return dict(out, each=[], j=None, refused='a test: no credible line', limits=lims)
+    monkeypatch.setattr(fluorescence, 'fit_line_series', limited)
+    w = _open_xf(window, qapp, tmp_path)
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check(case, _state(w, recorder))
+
+
+def _point(p):
+    """The Elements page's numbers of one point (MainWindow.mcaElementsPoint), the fit objects left out, each
+    element's series as its digest."""
+    if p is None:
+        return None
+    return dict(series={e: _digest(s) for e, s in p['series'].items()}, combined=p['combined'],
+                each={e: {k: v for k, v in g.items() if k != 'result'} for e, g in p['each'].items()})
+
+
+def _open_elements(w, qapp, tmp_path):
+    spec = _elements_spec(tmp_path)
+    w.prefs['auto_save'] = False
+    w.prefs['save_asks_note'] = False
+    w.setPreference('mca_elements', True)
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, None)
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText(EL_RANGE)
+    return w
+
+
+def _elements_state(w, recorder):
+    from lss_core import mcaelements_store
+    d = w.mcaElementsData
+    assert d is not None
+    arr, cols = mcaelements_store.long_rows(d)
+    return dict(_state(w, recorder), elements=dict(rows=arr, cols=cols, command=w.mcaElementsCommand()),
+                point=_point(w.mcaElementsPoint(w.selectedMcaScanNums[0])))
+
+
+def test_elements_fit_lines_unchanged(window, qapp, tmp_path, recorder):
+    w = _open_elements(window, qapp, tmp_path)
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check('elements', _elements_state(w, recorder))
+    _check('elements_check', _check_state(w))
+
+
+def test_elements_with_a_typed_calibration_unchanged(window, qapp, tmp_path, recorder):
+    """The Calib box unticked: every element's spectra on the typed calibration (mcaElementsSeries' other branch,
+    moved into fitlines.elements_series), here the file's own scaled by 1.001 so that the branch shows."""
+    w = _open_elements(window, qapp, tmp_path)
+    cal = (list(w.mcaPar[w.selectedMcaScanNums[0]]['Calib']) + [0.0, 0.0, 0.0])[:3]
+    for edit, c in zip((w.ui.mcaCalibConLineEdit, w.ui.mcaCalibLinLineEdit, w.ui.mcaCalibQuaLineEdit), cal):
+        edit.setText(repr(float(c) * 1.001))
+    w.ui.mcaCalibCheckBox.setChecked(False)
+    qapp.processEvents()
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check('elements_typed', _elements_state(w, recorder))

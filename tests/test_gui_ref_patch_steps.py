@@ -247,8 +247,9 @@ def test_the_line_under_the_plot_says_how_the_result_was_made(patch, qapp, recor
     qapp.processEvents()
     assert lab.text().endswith('saved v1')
     assert 'Saved: R v1' in lab.toolTip()
-    # sits under the result plot, above the Export row
-    lay = patch.ui.refTab.layout()
+    # sits under the result plot, above the Export row (#585: in the lower pane of the tab's splitter)
+    lay = patch._layoutHolding(lab)
+    assert patch.ui.refSplitter.widget(1).isAncestorOf(lab)
     assert lay.indexOf(lab) == lay.indexOf(patch.ui.splitter_2) + 1
     assert recorder.exceptions == []
 

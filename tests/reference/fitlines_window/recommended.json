@@ -1,0 +1,121 @@
+{
+ "command": "Flu Fit lines, scans=[1, 2, 3, 4, 5, 6, 7, 8, 9], The reader's Poisson fit, Si escape peaks stripped, with the reader's Fit lines' check of the sum's line and line test, and its fallback, the line at the detector's width, where either refuses or the sum shows no line, with the detector's noise as the noise setting (p1p3+fallback) of the line at 6.4 (FWHM 0.283), gaussian on quadratic background, Poisson weights, width from the sum, detector noise 0.12 keV assumed (not measured from the run), Si escapes stripped, errors times 1.084, and XeRay beside it, the method chosen from the conditions: The reader's Poisson fit, Si escape peaks stripped, with the reader's Fit lines' check of the sum's line and line test, and its fallback, the line at the detector's width, where either refuses or the sum shows no line, with the detector's noise as the noise setting (p1p3+fallback)",
+ "fallback": "",
+ "limits": null,
+ "lines_fit": {
+  "beam_kev": 10.0,
+  "credible": true,
+  "detector_width": false,
+  "error_scale": 1.084,
+  "escape_used": false,
+  "noise_kev": 0.12,
+  "noise_set": false,
+  "noise_used": 0.12,
+  "options": "FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(5.6, 7.2), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False)",
+  "poisson": true,
+  "strip_escapes": true
+ },
+ "messages": [
+  "Fit lines: the detector's width was not measured from the run (the spectra do not reach the elastic peak (9.4 to 10.4 keV about the 10 keV beam)); the fit used 0.12 keV.",
+  "Fit lines, 9 spectra: The reader's Poisson fit, Si escape peaks stripped, with the reader's Fit lines' check of the sum's line and line test, and its fallback, the line at the detector's width, where either refuses or the sum shows no line, with the detector's noise as the noise setting (p1p3+fallback) (chosen from the conditions; plotted, merged and exported) (sum: peak 1: centre 6.4 \u00b1 0.00028, FWHM 0.28264 \u00b1 0.00052, area 0.020218 \u00b1 6.9e-05; chi2/dof 0.01); XeRay beside it. XeRay's error is sqrt(counts in the window), too small where the background is large."
+ ],
+ "rows": [
+  [
+   1,
+   0.012,
+   10.0,
+   0.06794557589807147,
+   0.0006820535651879386,
+   0.06794445646135823,
+   0.0006184442115901666
+  ],
+  [
+   2,
+   0.015,
+   10.0,
+   0.10619805104645227,
+   0.0008475598649234019,
+   0.10618630479546652,
+   0.0007713576274256022
+  ],
+  [
+   3,
+   0.018,
+   10.0,
+   0.1529130684985565,
+   0.0010131157657913416,
+   0.1529051606639777,
+   0.0009243902850374428
+  ],
+  [
+   4,
+   0.021,
+   10.0,
+   0.20812584298600262,
+   0.001179075664812676,
+   0.20810784935175194,
+   0.0010777144752841716
+  ],
+  [
+   5,
+   0.024,
+   10.0,
+   0.16427429136501615,
+   0.0010493640111935265,
+   0.1642372074666772,
+   0.0009579201150641135
+  ],
+  [
+   6,
+   0.027,
+   10.0,
+   0.1153908306700508,
+   0.0008824998864028409,
+   0.11536923782710881,
+   0.0008037001102370596
+  ],
+  [
+   7,
+   0.03,
+   10.0,
+   0.08412154139059037,
+   0.0007564301179266273,
+   0.08411240477686754,
+   0.0006872007530392977
+  ],
+  [
+   8,
+   0.033,
+   10.0,
+   0.06321708756374247,
+   0.0006584401907759989,
+   0.06320416808889895,
+   0.0005967240929865471
+  ],
+  [
+   9,
+   0.036,
+   10.0,
+   0.04868718199892284,
+   0.0005804316895744289,
+   0.04866234236582755,
+   0.0005247157543039992
+  ]
+ ],
+ "script": "from lss_core import absorbers\nfrom lss_core.fitcore import peaks\nflu = exp.fluorescence([1, 2, 3, 4, 5, 6, 7, 8, 9], window=(5.6, 7.2), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135}, monitor_gain=True)\nflu.fit_lines(peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(5.6, 7.2), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False), poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True, error_scale=1.084, beam_kev=10.0)\nflu.save('golden', x='energy')",
+ "tooltip": "Experiment type: xfntr (9 spectra at 9 Qz levels, 0.012 to 0.036 1/A: an XFNTR curve).\nFit method chosen from the conditions: The reader's Poisson fit, Si escape peaks stripped, with the reader's Fit lines' check of the sum's line and line test, and its fallback, the line at the detector's width, where either refuses or the sum shows no line, with the detector's noise as the noise setting (p1p3+fallback).\nThe line: 6.4 keV, found by the reader's fit as set (no energy was given). Recognised: high counts, far from the excitation scatter, an exact energy scale, a series whose scatter stays the same; unknown: family lines, neighbours, detector. Table (xfntr, the type's overall best): any conditions: Template fit, box of \u00b1 2 FWHM, the series' sum then each spectrum, the blank smoothed over 5 channels (template:win=2/series=1/smooth=5), tied with 2 other methods on every score; chosen by the smaller worst |worst point| over the conditions (0.0147; median 0.0121), then the smaller medians, then the reader's fit with the app's fallback (a +fallback id), then the id, on 4 matching tuning conditions; 1 of the 51 methods left out by the failure gate (median failure rate above 10 %); the most honest error bar: Bayesian fit, box of \u00b1 2 FWHM, the series' sum then each spectrum, Si escape in the model (bayes:win=2/series=1), tied with 6 other methods on every score of the error bar; chosen by the smaller worst |pull SD \u2212 1| over the conditions (0.0226; median 0.0195), then the reader's fit with the app's fallback (a +fallback id), then the id; the area method's pull SD is 1.05, not honest: report its error \u00d7 1.052, so that its scaled per-point pulls have SD 1 on the tuning conditions; the fallbacks' errors are scaled by the same rule (template:win=2/series=1/terr=1 \u00d7 1, template:win=2/series=1 \u00d7 1.053). Tried first: template:win=2/series=1/smooth=5 (not run: template:win=2/series=1/smooth=5 is the template fit, which lives in the fit bench (tests/tools/xrf_template.py) and is not ported to the reader); template:win=2/series=1/terr=1 (not run: template:win=2/series=1/terr=1 is the template fit, which lives in the fit bench (tests/tools/xrf_template.py) and is not ported to the reader); template:win=2/series=1 (not run: template:win=2/series=1 is the template fit, which lives in the fit bench (tests/tools/xrf_template.py) and is not ported to the reader). Ran The reader's Poisson fit, Si escape peaks stripped, with the reader's Fit lines' check of the sum's line and line test, and its fallback, the line at the detector's width, where either refuses or the sum shows no line, with the detector's noise as the noise setting (p1p3+fallback) (the reader's last fallback), the reader's fit with Poisson weights, the width from the sum, Si escapes stripped, the check of the sum's line, the line at the detector's width where the sum does not show its own, its errors times 1.084 (the table's error scale).",
+ "width_err": [
+  [
+   3.2123099046130893e-07,
+   4.071057462941112e-07,
+   4.788783873955257e-07,
+   5.670147621129017e-07,
+   4.983368537300574e-07,
+   4.1911798351616965e-07,
+   3.5892813193946684e-07,
+   3.1263430540922916e-07,
+   2.709072827032535e-07
+  ],
+  0.020000000000000018
+ ]
+}

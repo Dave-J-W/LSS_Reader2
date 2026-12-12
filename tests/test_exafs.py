@@ -190,15 +190,15 @@ def test_the_defaults_gain_and_budget_errors(tmp_path):
 
 def test_a_fixed_factor_and_an_unknown_foil(tmp_path):
     """#397: ``absfac=`` puts one factor per unit on every point (2 here: mu × 2 / the foil's factor at E);
-    a point at an energy whose foils are not known (12 keV) raises, naming the scan and asking for absfac=."""
+    a point at an energy whose foils are not known (20 keV; aluminium is assumed up to 15 keV) raises, naming the scan and asking for absfac=."""
     path = _write(str(tmp_path), scans=(1,))
     exp = Experiment(path)
     r = exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False, absfac=2.0)
     a = np.array([absmod.attenuation(absmod.for_energy(e)[0], ABSORBER) for e in E])
     assert np.all(r.absorber == 2.0) and 'absorbers=fixed' in r.command
     assert np.allclose(r.rows[:, 3], mu_true(E) * 2.0 / a, rtol=1e-4)
-    _edit_mca(path, 1, '#Energy %g\n' % E[0], '#Energy 12\n')
-    with pytest.raises(ValueError, match=r'scan 1 has absorber 1 in, and its factor at 12\.000 keV is not known.*absfac='):
+    _edit_mca(path, 1, '#Energy %g\n' % E[0], '#Energy 20\n')
+    with pytest.raises(ValueError, match=r'scan 1 has absorber 1 in, and its factor at 20\.000 keV is not known.*absfac='):
         exafs.exafs(Experiment(path), [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False)
 
 
@@ -416,3 +416,228 @@ def test_the_batch_tool_fits_every_energy_scan(tmp_path):
     for f in ('%s_1_sum.dat' % NAME, '%s_1_fit_quadratic.dat' % NAME, '%s_1_fit_linear.dat' % NAME,
               'exafs_pages.pdf', 'exafs_page_01.png'):
         assert (out / f).exists(), f
+
+
+# ---- #531: monitor and detector that disagree at a monc drop, the elastic the witness (the owner, 2026-12-09:
+# "Leave them out", for "Monc drops only"; the private trail's s16 and s27) ----------------------------------
+MONC_LOW = (10, 20)          # the monitor reads 12 % low, the beam on the sample does not drop: left out
+FLUX_DIP = (15,)             # the beam drops 15 %, monitor and elastic together: a real drop, kept
+EL_FWHM_KEV = 0.15
+
+
+def _write_witness(root, noise=False, seed=0, drift=0):
+    """An energy scan as ``_write_line``'s, with the elastic scatter (a Gaussian at each point's beam energy, about
+    19 000 counts a point, as at a real scan's edge) beside the line, and the Si escape of both, drawn as the fit
+    strips it (Reed's fraction at E + 1.740 keV): the elastic's escape walks into the box above 6.47 keV. The beam
+    on the sample, F, wanders 2 %; the line and the elastic follow F / a(E) x live/real. The monitor reads F,
+    except at MONC_LOW (0.88 F); at FLUX_DIP F itself is 0.85 of its wander. The elastic steps down 4 % across
+    the edge (6.30 keV), about as much as on real scans (the private study, s27). ``drift``: the monitor reads
+    0.95 down to 0.60 of F over the scan's last ``drift`` points, the beam on the sample steady (s33's slow drift
+    at a scan's end, in small)."""
+    from lss_core.fitcore import fluorescence as fluo
+    os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
+    rng = np.random.default_rng(seed)
+    motors = {m: 0.0 for m in il.MOTORS}
+    motors['Absorber'] = ABSORBER
+    text = il.file_header(NAME, il.T0_EPOCH)
+    ctime, n = 2.0, 1
+    k = np.arange(len(E))
+    flux = 2e5 * (1 + 0.02 * np.sin(k))
+    flux[list(FLUX_DIP)] *= 0.85
+    mon = flux.copy()
+    mon[list(MONC_LOW)] *= 0.88
+    if drift:
+        mon[-drift:] *= np.linspace(0.95, 0.60, drift)
+    a = np.array([absmod.attenuation(absmod.for_energy(e)[0], ABSORBER) for e in E])
+    area = mu_true(E) * flux / a * 0.95
+    el_area = 0.5 * flux / a * 0.95 * (1 - 0.04 / (1 + np.exp(-(E - 6.30) / 0.005)))
+    x = np.arange(1500) * il.CALIB[1]
+    up = x + fluo.SI_KA_KEV
+    f_esc = np.array([fluo.si_escape_fraction(v) for v in up])
+    sig, sig_el = FWHM_KEV / 2.3548, EL_FWHM_KEV / 2.3548
+
+    def g(xx, c, s):
+        return il.CALIB[1] * np.exp(-0.5 * ((xx - c) / s) ** 2) / (s * np.sqrt(2 * np.pi))
+
+    def peaks(xx, j):
+        return area[j] * g(xx, LINE_KEV, sig) + el_area[j] * g(xx, E[j], sig_el)
+    scale = 1 if noise else 1000
+    spectra = []
+    for j in range(len(E)):
+        y = peaks(x, j) + f_esc * peaks(up, j) + BG
+        spectra.append(rng.poisson(y) if noise else np.rint(y * scale))
+    epochs = [il.T0_EPOCH + 100 * n + 3.0 * j for j in range(len(E))]
+    mca = '%s_%d_mca' % (NAME, n)
+    il.mca_file(os.path.join(root, 'vortex', mca), NAME, n, epochs, spectra, ctime, np.rint(mon * scale),
+                energies=E)
+    rows = [[E[j], 0, 0, 0.016, epochs[j] - il.T0_EPOCH, ctime, mon[j], mon[j], 0] for j in range(len(E))]
+    t = il.scan_text(n, 'escan 6.21 6.06 6.68 2 0.000000', il.T0_EPOCH + 100 * n, ctime, motors, COLUMNS, rows,
+                     mca=mca)
+    text += t.replace('#A Absorber 0', '#A Absorber %d' % ABSORBER).replace(
+        '#W Wavelength %g' % il.WAVELENGTH, '#W Wavelength %g' % (12.398419843320026 / 6.21))
+    path = os.path.join(root, NAME)
+    with open(path, 'w', newline='\n') as f:
+        f.write(text)
+    return path
+
+
+def test_witness_outliers_leaves_out_a_monc_drop_the_elastic_does_not_follow():
+    """``exafs.witness_outliers`` on plain arrays: a monc drop the witness does not share is left out, the witness
+    up (the monitor read low) or down (the detector lower still); one it shares is kept; a witness jump without a
+    monc drop is kept; a point across a gap is not judged; a real dip next to the elastic's step at the edge is
+    kept; sigma 0 keeps all."""
+    e = np.linspace(6.0, 6.6, 31)
+    rate, wit = np.full(31, 1e5), np.ones(31)
+    rate[12] *= 0.9                                   # the monitor reads 10 % low ...
+    wit[12] /= 0.9                                    # ... and the elastic over it rises: the monitor read off
+    assert exafs.witness_outliers(e, rate, wit) == [12]
+    assert exafs.witness_outliers(e, rate, wit, sigma=0) == [] and exafs.witness_outliers(e, rate, wit, None) == []
+    wit[12] = 0.9                                     # the elastic fell further than the monitor: left out too
+    assert exafs.witness_outliers(e, rate, wit) == [12]
+    wit[12] = 1.0                                     # the elastic fell with it: a real drop, divided out
+    assert exafs.witness_outliers(e, rate, wit) == []
+    wit[20] = 1.2                                     # a jump in the elastic without a monc drop: not judged
+    assert exafs.witness_outliers(e, rate, wit) == []
+    rate[12] /= 0.9
+    wit[:] = 1.0
+    e2 = np.r_[5.0, e[1:]]                            # a restarted scan's first point, far from the rest
+    rate[0], wit[0] = 0.5e5, 2.0
+    assert exafs.witness_outliers(e2, rate, wit) == []
+    wit = np.where(e > 6.3, 0.9, 1.0)                 # the elastic steps 10 % at the edge ...
+    rate = np.full(31, 1e5)
+    rate[18] *= 0.85                                  # ... and the beam dips three points past it: kept
+    assert exafs.witness_outliers(e, rate, wit) == []
+    assert exafs.MONC_DROP == 0.05 and exafs.WITNESS_SIGMA == 4.0 and exafs.WITNESS_HALF_KEV == 0.15
+
+
+def test_the_witness_rule_on_replicates():
+    """60 seeded scans of 60 points, the witness scattering 1 % about a slope with a 4 % step at the edge: three
+    monitors read 12 % low in each (180), six real dips of 15 % (360, monitor and witness together). Nearly every
+    misreading is left out and nearly no real dip; with no drop at all, nothing. Over 200 such scans (the commit's
+    run) the rule caught 586 of 600 misreadings (those it missed sat next to another drop, whose neighbours' line
+    it shares) and lost 2 of 1200 real dips; with a 10 % step it lost 31, next to the step."""
+    rng = np.random.default_rng(7)
+    e = np.linspace(6.0, 6.6, 60)
+    caught = lost = 0
+    for t in range(60):
+        wit = np.exp(0.01 * rng.standard_normal(60) + 0.2 * (e - 6.3) - 0.04 * (e > 6.3))
+        rate = 1e5 * np.exp(0.02 * rng.standard_normal(60))
+        assert exafs.witness_outliers(e, rate, wit) == []
+        k = rng.choice(60, 9, replace=False)
+        bad, dip = k[:3], k[3:]
+        rate[bad] *= 0.88
+        wit[bad] /= 0.88                              # the witness is over the monitor: it rises where monc misreads
+        rate[dip] *= 0.85                             # a real dip: the elastic fell with the monitor
+        out = set(exafs.witness_outliers(e, rate, wit))
+        caught += len(out & set(bad.tolist()))
+        lost += len(out & set(dip.tolist()))
+    assert caught >= 170 and lost <= 2, (caught, lost)
+
+
+@pytest.mark.parametrize('noise', [False, True])
+def test_a_monc_drop_the_elastic_does_not_follow_is_left_out(tmp_path, noise):
+    """At MONC_LOW the monitor reads 12 % low while the beam on the sample does not drop: mu would read 14 % high.
+    The window sum and the fit both leave those points out (the step test, at the default level 2) and say so;
+    the real flux dip (FLUX_DIP), and the elastic's step at the edge, stay; at ``monc_level=0`` every point
+    stays."""
+    exp = Experiment(_write_witness(str(tmp_path), noise=noise))
+    kept = np.array([j for j in range(len(E)) if j not in MONC_LOW])
+    note = ('scan 1: 2 points left out where Monc and the detector disagreed (level 2, drifts): 2 where Monc '
+            'dropped and the elastic over it stood more than 4 sigma off its neighbours')
+    s = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False)
+    allp = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False, monc_level=0)
+    assert np.allclose(s.rows[:, 0], E[kept] * 1000) and len(allp.rows) == len(E)
+    assert s.notes == [note], s.notes
+    assert allp.notes == [] and s.level == 2 and allp.level == 0
+    assert np.allclose(s.rows, allp.rows[kept])       # nothing else changes
+    r = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
+    assert np.allclose(r.rows[:, 0], E[kept] * 1000) and note in r.notes, r.notes
+    if not noise:
+        assert np.allclose(r.rows[:, 3], mu_true(E[kept]), rtol=2e-3)     # the real dip divided out
+        r0 = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False, monc_level=0)
+        assert np.allclose(r0.rows[list(MONC_LOW), 3] / mu_true(E[list(MONC_LOW)]), 1 / 0.88, rtol=2e-3)
+        # the doubtful points are fitted with the rest: the kept points' numbers are the same either way
+        assert np.allclose(r0.rows[kept], r.rows)
+
+
+def test_the_witness_drift_on_arrays():
+    """``exafs.witness_drift``: the witness against a Theil-Sen line through every point on its side of the edge;
+    nan in the edge region (-20 to +50 eV), on a side with fewer than 8 points, and with no edge."""
+    e = np.round(np.arange(6.0, 6.8, 0.01), 4)       # 80 points, the edge at 6.2
+    wit = np.exp(0.3 * (e - 6.0))                     # a slope on both sides, and a step at the edge
+    wit[e > 6.2] *= 0.92
+    d = exafs.witness_drift(e, wit, 6.2)
+    fe = 1000.0 * (e - 6.2)
+    region = (fe >= -20) & (fe <= 50)
+    assert np.isnan(d[region]).all() and np.allclose(d[~region], 0.0, atol=1e-12)
+    wit[-12:] *= np.linspace(1.04, 1.5, 12)           # the monitor reads low over the last 12 points
+    d = exafs.witness_drift(e, wit, 6.2)
+    assert np.all(np.abs(d[-9:]) > 0.10) and np.all(np.abs(d[e > 6.25][:-12]) < 0.02)
+    assert np.isnan(exafs.witness_drift(e, wit, None)).all()
+    assert np.isnan(exafs.witness_drift(e, wit, 6.06)[e < 6.06]).all()    # 6 points before the edge: not judged
+    assert exafs.DRIFT_EDGE_EV == (-20.0, 50.0) and exafs.DRIFT_MIN_POINTS == 8
+
+
+def test_the_levels_and_the_bar():
+    """``MonitorDoubt.out`` per level: 0 nothing; 1 the step at a monc drop; 2 also a drift over 10 %; 3 also every
+    monc drop and a drift over 5 %. ``drift_cut`` (the bar) replaces the level's cut and turns the drift test on
+    at levels 0 and 1; each point's reason says which test left it out."""
+    d = exafs.MonitorDoubt(np.arange(9) * 0.01 + 6.3, d_monc=np.array([0, -0.1, -0.1, 0, 0, 0, -0.06, 0, np.nan]),
+                           step=np.array([0, 6.0, 1.0, 6.0, 0, 0, 0, 0, 0]),
+                           drift=np.array([0, 0.0, 0.0, 0, 0.12, 0.07, 0.0, 0.03, np.nan]), sigma=0.01)
+    want = {0: [], 1: [1], 2: [1, 4], 3: [1, 2, 4, 5, 6]}
+    for level, idx in want.items():
+        out, why = d.out(level)
+        assert list(np.flatnonzero(out)) == idx, (level, why)
+    assert list(d.out(3)[1]) == ['', 'step', 'drop', '', 'drift', 'drift', 'drop', '', '']
+    assert list(np.flatnonzero(d.out(0, drift_cut=0.06)[0])) == [4, 5]          # the bar alone
+    assert list(np.flatnonzero(d.out(2, drift_cut=0.02)[0])) == [1, 4, 5, 7]
+    assert list(np.flatnonzero(d.out(1, sigma=0)[0])) == []                    # the step test off
+    with pytest.raises(ValueError):
+        d.out(4)
+    assert exafs.MONC_LEVEL == 2 and sorted(exafs.MONC_LEVELS) == [0, 1, 2, 3]
+
+
+def test_the_drift_test_on_replicates():
+    """200 seeded post-edge stretches of 60 points, the witness scattering 1 % about a slope. With no drift the
+    10 % cut leaves out no point; where the monitor reads low over the last 12 points (falling to 0.6 of the
+    flux), the points it reads more than 12 % low are nearly all left out."""
+    rng = np.random.default_rng(11)
+    e = np.linspace(6.3, 6.9, 60)
+    false = caught = want = 0
+    for t in range(200):
+        wit = np.exp(0.01 * rng.standard_normal(60) + 0.2 * (e - 6.6))
+        false += int(np.sum(np.abs(exafs.witness_drift(e, wit, 6.2)) > 0.10))
+        ramp = np.ones(60)
+        ramp[-12:] = np.linspace(0.97, 0.60, 12)      # the monitor's reading over the beam's
+        bad = ramp < 0.88
+        d = exafs.witness_drift(e, wit / ramp, 6.2)   # the witness is over the monitor: it rises
+        caught += int(np.sum(bad & (np.abs(d) > 0.10)))
+        want += int(bad.sum())
+    assert false == 0 and caught >= 0.95 * want, (false, caught, want)
+
+
+def test_a_slow_monitor_drift_at_the_end_is_left_out_and_recut(tmp_path):
+    """The monitor reads 0.95 down to 0.60 of the beam over the scan's last 6 points (``_write_witness``'s
+    ``drift``): mu would rise up to 67 %. Level 2 leaves out the drifting points the step test cannot see, and
+    says why; ``recut`` cuts the same result again at other levels and at the bar's cut without reading the scan,
+    and gives what a fresh call gives."""
+    exp = Experiment(_write_witness(str(tmp_path), drift=6))
+    r2 = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False)
+    r1 = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False, monc_level=1)
+    gone2 = set(np.round(E * 1000, 1)) - set(np.round(r2.rows[:, 0], 1))
+    gone1 = set(np.round(E * 1000, 1)) - set(np.round(r1.rows[:, 0], 1))
+    last = set(np.round(E[-5:] * 1000, 1))           # read 12 % low or more
+    assert last <= gone2 and not last <= gone1, (sorted(gone1), sorted(gone2))
+    assert any('drifted more than 10 % off its line' in n for n in r2.notes), r2.notes
+    for level, cut in ((0, None), (1, None), (3, None), (2, 0.03), (0, 0.2)):
+        again = r2.recut(level, cut)
+        fresh = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False, monc_level=level,
+                            drift_cut=cut)
+        assert np.array_equal(again.rows, fresh.rows) and again.notes == fresh.notes, (level, cut)
+    assert len(r2.recut(0).rows) == len(E) and r2.recut(2, 0.03).drift_cut == 0.03
+    with pytest.raises(ValueError):
+        r2.merge().recut(1)
+    f2 = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
+    assert np.allclose(f2.rows[:, 0], r2.rows[:, 0]) and f2.recut(0).fits is f2.fits
+    assert len(f2.recut(0).rows) == len(E)

@@ -65,6 +65,6 @@ def test_above_detail_max_the_file_mirrors_the_screen(panel, recorder):
     panel.show_plot(dict(spectra=sp, legend=True))
     ax = _main(spectra_save.figure_for(panel.state()))
     assert {l.get_marker() for l, _n in mplwidget.data_curves(ax)} == {'None'}
-    assert {l.get_linewidth() for l, _n in mplwidget.data_curves(ax)} == {0.72}
+    assert {l.get_linewidth() for l, _n in mplwidget.data_curves(ax)} == {1.44}   # 2 px up to WIDE_MAX (#552)
     assert [t.get_text() for t in ax.get_legend().get_texts()] == [sp[0]['label'], '… 58 more', sp[-1]['label']]
     assert recorder.exceptions == []

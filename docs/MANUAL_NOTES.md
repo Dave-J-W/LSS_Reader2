@@ -699,6 +699,10 @@ Each line: feature — where — default — script — notes entry (date).
 - Remakes run in the background; the window stays usable. Frames left out
   of a result (its point selection) stay out of its remakes; frames and
   scans written since are added.
+- A saved result whose recipe is a '#' note, not a script (the per-element
+  fits, #570; the older 'fluorescence' results made from peak fits), is
+  not remade: Live lists it as not remade, with the note's first line as
+  the reason (2026-12-10).
 - Live mode stops by itself when the followed series writes that it is
   complete (needs the macro's series lines); otherwise untick it.
 - Recipes are read, not run: only the reader's own reduction calls with
@@ -1279,8 +1283,9 @@ stable (burn tests), the confident 5 % time.
     double-click one for its page.
   - **Reduce on arrival** and **Simulate a new scan** show how new data would be reduced and fill the Compare
     histories (simulated).
-  - Caveat: only Reflectivity reduces data (below). The other experiments' figures are mock curves, and their
-    controls are labels that say where each function lives today. Plan: `docs/gui/experiment_layout.md`.
+  - Caveat: only Reflectivity and Alignment & beam reduce data (below). The other experiments' figures are mock
+    curves, and their controls are labels that say where each function lives today. Plan:
+    `docs/gui/experiment_layout.md`.
   - **Reflectivity, functional** (2026-12-03, #399): `python -m expgui [SPEC file] [--out folder]`, or File ›
     Open. The file's fullest reflectivity series is reduced when it opens, and again after every change of a
     setting: slit, background offset, direction, patch method, Qc, Qoff, normalisation, error model, low-Qz
@@ -1293,6 +1298,85 @@ stable (burn tests), the confident 5 % time.
     - Use it to try the layout on real data.
     - Caveat: a reduction runs on the whole series each time, and Reduce on arrival for real files is not built
       yet. The default output folder is `~/.lss_reader/experiment_layout/<SPEC file>/`.
+  - **Alignment & beam, functional** (2026-12-10, #399): pick any scans in the Input list (Use selected), a routed
+    series, or typed scans. Each is the SpecPlot's curve (`Experiment.curve`: X, Y, Monitor, / gain, / photon; log y
+    only redraws) with its shape fit (`peaks.fit_scan`), remade 0.45 s after a column changes.
+    - Raw data overlays the scans. Reduce & fit has the fits table (kind, centre, FWHM, height or step, χ²/dof), a
+      sample-height scan's super-Gaussian half-cut size, the beam's height and width (`Experiment.beam_height` /
+      `beam_width` of the scans on show), the fits with their residuals, and g_l2…, g_l3… and Absorber ratio…
+      (`lss_core.alignment`, the Calculations menu's dialogs, their lines in the text box). Dynamics makes the
+      session's timeline on request: the sample height with every "set sh 0", and Monc per second. Compare overlays
+      the workbook's saved scan curves, with their ratio to the first ticked and their fitted centres.
+    - The Series list holds the routed series, then each of the file's own alignment scans (every sample-height
+      scan, and every ascan or a2scan of 3 or more points that is not a burn or a data scan of another series).
+    - Each set of curves is saved by itself as the SpecPlot's "scan" items, with their recipes; Export writes each
+      curve as text.
+    - Save (here and in Reflectivity) is off while a change waits to be reduced: a save writes the result on show
+      with the settings it was made with, and the new result is saved by itself when it lands.
+    - A Reflectivity recipe saved since 2026-12-10 names every keyword that changes the result (the error model,
+      between_scans, foil_prior, output, step_error, saturated) at the value used, so a live remake gives the same
+      numbers. Older recipes keep their text, and live reads them as before; one saved with the default errors was
+      remade with the legacy errors.
+    - Reflectivity's between-scan box starts ticked: the joint patch's default since #520, read from lss_core. It
+      always passes its value, so unticked is between_scans=False. The Errors combo's default names the current
+      model (counting × 1.08 + X 0.135 % today), built from lss_core.errors.DEFAULT.
+    - Compare (the base's page, `expgui.base.ComparePage`, which the other experiments will share): a newly saved
+      curve comes ticked only when its x and y columns are those of the first ticked curve (with none ticked, those
+      most saved items share), and "Ratio to the first ticked" divides only curves of the first's columns. One of other
+      columns ticked by hand is drawn and named under the list ("Not in the ratio"), never divided. Use it to
+      compare repeats of one kind of scan. Caveat: a curve made with another monitor has another y column, so it
+      does not come ticked by itself.
+    - Numbers only: no pass, fail or threshold (the owner, 2026-12-10).
+    - Caveats: g_l2 and g_l3 need scans at two or more incidences, each with a fitted centre (the NX school file's
+      sh scans are all at one). The dialogs' "use typed centres" box is not here. The scan column of the g_l lines
+      is the scan number (the dialogs print it plus one).
+  - **Fluorescence, functional** (2026-12-10, #399): XFNTR and EXAFS, each number an `lss_core` call.
+    - Input lists the routed XFNTR, energy-scan and fluorescence burn series, then the file's runs of MCA scans no
+      series took (most XFNTR runs); a series of energy scans only is reduced as EXAFS.
+    - Raw data draws the first 20 spectra per monitor count on the eV axis; **Lines of** marks an element's lines and
+      the elastic and Compton peaks (display only); **Log y** draws the spectra on a log scale (display only, no
+      reduction); each spectrum's header values are listed, its Monc its MCA block's own.
+    - Reduce & fit: type **Range (eV)** and Fit lines runs as the MCA tab's does (`lss_core.fitlines`: the same rows,
+      command and messages), in a process of its own; **Stop fitting** ends it at once, and the button reads
+      "Stopping…" until the run has ended. **Fit lines** fits the series on show again with the settings on show
+      (use it after a Stop, or to fit again); the result on show stays until the new one lands.
+    - **From the conditions** fits with the method the rule table picks from the run's conditions instead of the
+      reader's fit (off by default, #485); **Per element**, on a file of several detector elements, fits each
+      element's line after the sum (#570), shown on Elements and Element checks. Both are read from the
+      preferences when a file opens; a change fits again. Caveat: the rule table is not yet tuned at 10 keV (#488).
+    - Tabs: I(Qz) (the reader's fit and XeRay's), Fit check, Elements, Element checks; Alternative fits waits for
+      fitbench's function. On Element checks the picker above the figure chooses which check is drawn (display
+      only). Only the tab on show is drawn; another is drawn when it is put on show. With no range, only the sums
+      are shown: no range is guessed. A range that cannot be read is said until one is, or until the field is
+      written again from the settings. Caveat: the per-element spectra are the core's, normalised per element as
+      the sum.
+    - After **Stop fitting** what was on show stays on show, with the settings it was made with, and nothing is
+      saved; a Stop during the per-element fits keeps the sum, which only Save saves (the next full fit saves both).
+      **x** picks the column I is drawn against and Export writes; **Spectrum** the one the Fit check's (b) and
+      Elements show (display only).
+    - Save writes the result with its recipe into the workbook in the output folder (a fitted result saves by itself,
+      once per series and settings); Export writes `_flu.txt` and its companions as the MCA tab's Export.
+    - EXAFS: **Box (keV)** empty sums the edge's line ± 0.275 keV (a scan with no edge near its start needs one
+      typed); **Fit each point** fits instead. Export writes `_exafs.txt` for Athena and Larch, the scans merged.
+    - Dynamics: **Run** fits the line in every spectrum of a burn scan (or the series on show) and tests it as every
+      burn test (5 %, 95 %); **Line (keV)** empty takes Reduce's range, else the strongest line. Saved as a burn test,
+      and the Data dock marks the burn's own row. A Run (or a burn clicked in the Data dock) while one runs runs
+      next; a result that lands after another series or settings were put on show is saved but not drawn, and the
+      page says so. Caveat: a burn whose MCA file was not copied beside the SPEC file is refused with a sentence.
+    - Compare overlays saved XFNTR or EXAFS curves with a linear ratio. **Kind** lists XFNTR ('fluorescence') or
+      EXAFS ('exafs') items; **x** (frame, Qz or energy) and **y** (the reader's fit or XeRay's) choose the XFNTR
+      columns drawn and divided (display only; EXAFS curves are mu against energy). **Normalise at Qc** divides
+      each by its value at the Qc typed beside it (1/Å; x Qz only).
+      The y axis then reads I / I(Qc). The error of the value at Qc is included and counted at Qc itself too, so
+      the errors err toward too large near Qc (the curves are compared for shape). A curve missing the chosen
+      column, a Qc that is not a number, a Qc outside a curve, or a curve left without an error at Qc (no point
+      with an error on both sides of it: drawn without error bars) is said under the list.
+  - **Calculations › g_l2 and g_l3 dialogs** (main window, 2026-12-10, #399): their text lines and the absorber
+    ratio's fields come from `lss_core.alignment` (`geometry_lines`, `absorber_fields`), one copy with the
+    Alignment page; the numbers are as before. The g_l3 dialog's last-but-one line now reads "new (g_l2-g_l3)"
+    (it read "g_l2_g_l3"). With "use typed centres", a count that is not one per selected scan says so ("Please
+    type one centre per selected scan: 1 typed for 2 scans"), and text that is not numbers says it could not be
+    read; before, the first said "select at least two scans at different incident angles" and the second raised.
 
 ## Tools menu and Tools window (2026-11-23, F84)
 
@@ -2084,3 +2168,212 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **When:** always.
 - **Caveats:** with all spectra at one beam energy (an XFNTR Qz series), Energy as x puts every point on one
   vertical line: choose Qz. A merged row shows no fit when clicked.
+
+## Ref Patch in two stages (#374, 2026-12-08)
+
+- **What:** Finish! puts the stitched curve on the Reflectivity tab at once, with each fit's own step errors
+  (sandwich). The bootstrap of the whole guard then runs on a thread (the status bar's "Ref Patch: error bars",
+  1-6 s), and its error bars replace the first ones when it is done; a message gives the ratio (min to max, median).
+  The owner's words: "Show the join from initial fits then keep chomping on it and update the error bar on the plot
+  later".
+- **When:** every stitched or every-point Ref Patch, unless `LSS_READER_STEP_ERROR=sandwich` (the test suite).
+- **Caveats:** Export, Save and the automatic save wait for the bootstrap, so the workbook gets one version, the
+  bootstrap's. Cancel in the status bar, or a new Ref Patch, keeps the fits' own errors; the result is then saved
+  with them and its recipe says `step_error='sandwich'`. Cancel cannot stop the bootstrap's thread; it ends by
+  itself within seconds, and its result is dropped. Closing the window waits for it and then saves. On NX school
+  6-9 the bootstrap takes 0.7 s on the worker processes; Finish! took about 2.0 s before and puts the curve up in
+  about 1.3 s now (the rest of it is the Qoff proposal and the join checks).
+
+## Fit lines draws each fit as it comes (2026-12-09)
+
+- **What:** while Fit lines runs, the Fit check's panel (b) shows each spectrum's fit as soon as it is made:
+  XeRay's (grey, "the reader's to come"), then the reader's in its place, its spectrum picked in
+  the spectrum box. The owner's words (2026-12-08): "Original LSS-reader showed the data and then the fit as it
+  was being done". Panels (c) and (d) show nothing new until the result; then the Fit check plays the fits as
+  before.
+- **When:** the default Fit lines, with the Fit check on show. It is drawn at most every 0.15 s
+  (`MainWindow.PARTIAL_EVERY_S`).
+- **Caveats:** the method chosen from the conditions (Preferences, off by default, #485) is drawn only at the end:
+  its core function has no hooks for it yet. Stop, or a failed fit, puts the last run's fits back. The drawing
+  shows progress only: the rows, the export and the recipe are the result's, as before (`lss_core.procjob`,
+  `live=True`).
+
+## The MCA spectra plot looks like matplotlib (2026-12-09)
+
+- **What:** the MCA tab's spectra plot (pyqtgraph since #475) is drawn to look like the matplotlib plots: lines and
+  markers antialiased, matplotlib's own font (DejaVu Sans), its automatic ticks (on a 300 px axis, every 50 where
+  pyqtgraph put every 100), 10ⁿ labels on a log axis, the axes boxed, the end ticks labelled, and a tight margin round
+  the text. The spectra's lines and error bars are 2 px up to 100 spectra and 1 px above. The owner's
+  words, after a race on synthetic spectra (#552, `docs/notes/2026-12-09-mca-plot-style.md`): "E plus styling",
+  and "please increase them by ~2x" on seeing 1 px lines, then "Go to 100" for the 2 px lines. At 100 spectra
+  a step (drawing, selection, Log y, zoom) takes about 0.1 s longer than at 1 px, at most 0.25 s; above 100 it draws
+  as fast as before, but Log y on takes 1.25 s against 0.96 s at 1000 spectra.
+- **When:** always; Plot options still set the fonts, ticks, Mirror ticks (ticks on the box's top and right), line
+  widths and the rest.
+- **Caveats:** a line wider than 1 px is antialiased only up to 100 spectra, and not where it runs down to a log
+  axis's floor (a zero channel): Qt took 9 s to draw one such antialiased 2 px spectrum, so those segments are drawn
+  unsmoothed. Above 100 spectra a line set wider in Plot options is drawn unsmoothed: antialiased 2 px lines took
+  1.3 s to repaint 1000 spectra. Save image… draws the file with matplotlib as before, from what is shown.
+
+## The Scans, Ref Patch and Reflectivity plots in the atlas's style (2026-12-09)
+
+- **What:** the Scans tab, the Ref Patch windows and the Reflectivity tab are drawn like the reflectivity atlas: thin
+  error bars without caps, small filled points, a thin line joining a scan's points, the legend without a frame, and
+  the lines 60 % heavier than the prototype (the owner's "increase the line weight 60%"). Points are coloured by the
+  scan they came from: a scan has the same colour in the Ref Patch window and on the Reflectivity tab (its position
+  in the patch order). The legend names the groups ("#0 S# 6").
+- **When:** always. Plot options still override colours, lines and markers per curve.
+- **Line weight:** File > Preferences > Plotting > Line weight (thin 1.6, medium 2.0 by default, 2.5, 3.0) sets how heavy the lines of these 1D plots and their saved figures are; plots drawn are redrawn at once. Legends use matplotlib's own text size again.
+- **Caveats:** a point two scans share (an overlap the patch averaged) is drawn half in each colour and has no legend
+  entry of its own. A result with no scans to tell apart (single detector, Analyze, one loaded from a workbook) is
+  one curve '#0' in the first colour. A Pilatus patch result is now one curve per scan ('#0 S# n'), so a Plot
+  options rule saved for the curve '#0' no longer reaches it. A loaded `_ref.txt` file takes the colour after the
+  result's curves. On a log axis a bar that would reach zero stops at a thousandth of its point. The other 1D plots follow in the next bullets.
+  What is drawn is all that changed; no number or exported file is different.
+- **Every 1D plot (batch 2):** after the owner's "Do them all", all the other 1D matplotlib plots are drawn the same
+  way: Cuts, Plot tab, MCA integrated and Fit check, GIOXS, Compare, Dynamics, Error window, GID profiles, the burn
+  plots and Trends, ROI profiles, the absorber-ratio, g_l2 and g_l3 dialogs and the atlas's Join dialog. Curves that
+  had no markers still have none; the line weight preference scales all of them.
+- **Caveats (batch 2):** colours that mean something (a quantity, a model, a contribution, a time, a peak, a method)
+  are kept; curves told apart only by order take the scan colours. The MCA spectra panel and the images keep their
+  own look, and so do some static Error-window report figures (bar charts, the matrix). The committed burn figures
+  from `tests/tools/burn_figures.py` differ now and are remade by the release's figures-on-runner workflow.
+
+## Help > About shows the commit and its time (2026-12-09)
+
+- **What:** About shows `Commit: <short hash> (<date> <time>)`, the commit this copy runs and the commit's time
+  in the PC's time zone (owner, 2026-12-09: "make About show the commit and time instead"). It replaces "Last
+  Update", the newest date of the window's files. That date misled: an update rewrites only the files that
+  changed, so it could be hours older than the version running.
+- **Where it comes from:** a clone asks git (`lss_core/buildinfo.py`); a packaged build reads the line its build
+  wrote (`lss_core/_commit.txt`).
+- **Caveat:** without either, for example in a build made by hand, About shows "Last Update" as before.
+
+- **Per-element MCA fits (#570, Preferences > Fluorescence detector > Per-element fits, on by default since 2026-12-10):** the MCA tab gets a row of seven element tick boxes with All and Centre, saved per SPEC file in its workbook, and four view switches (Elements, Sum, Combined, Ratio). Fit lines then fits the sum first, as always, and draws it; then, as a second job, each chosen element (fitbench's fit starts from the sum's result, so the sum is not fitted again). The button reads "Stop fitting" again during the elements; stopping them keeps the sum. Results of elements that come after the rows on show were replaced (a Sum All, a merge, another selection) are dropped, and a message says so. The automatic save comes after the elements, so both are saved together; the sum's numbers, `_flu.txt` and the 'fluorescence' workbook rows are the same as with it off. It adds the workbook kind 'fluorescence elements' (long form; element 0 is the combined result) and `_flu_combined.txt` and `_flu_elements.txt`. The method is fitbench's (`lss_core.fitcore.elements`, xrf-fitbench#50), named in every view and file: at each point the sum's line is fitted with nothing held, then each element's line is started from it and fitted free too, weighted by the files' dead-time factors. An element's intensity is its line's area over its own channel width; the combined result is the elements' intensities added. On by default since the test on real seven-element runs passed (private: 7 passed on e18546a4, tests/test_private_mca_elements.py, the owner's real seven-element scans; owner, 2026-12-10: "Turn it on, but do the individual fits after the sum and sum fit results plotting"). Caveat: with seven elements, Fit lines takes longer than the sum alone; turn the preference off for the sum only. The switches draw four views, from what Fit lines kept (no fit is run again): Elements shows the picked spectrum's seven elements on the spectra panel (its sum black) and the elements as thin lines in the result pane; Combined is the combined result as hollow points; Sum is the sum as before; Ratio puts each element's intensity over the sum fitted the same way (fitbench's free fit of the sum, not Fit lines' sum), errors in quadrature, in a panel under the result. A Fit check sub-tab 'Elements' shows the seven and the sum for the picked spectrum, each with its fit and pulls (kept in memory, none after a reopen), its titles fitbench's words (absent, at its bound, pulled, not converged) and the summing cost (the reduced chi2 excess of the sum minus that of the elements); a click on a panel opens it in (b). The result list's tooltips give each point's words per element. The element choice and the switches are written to the workbook with the next Save or automatic save, not at each click; a save merges them into the file's Settings and keeps what it does not set. Turning the preference on with a file open applies the file's saved choice and switches, as opening it with the preference on does. The per-element results are drawn, exported and saved only with the spectra they were made of (the same SPEC file, scans, elements and spectrum values): after Centre, All, other scans or another monitor the views say 'fit lines again for these spectra', and their tooltip says why. A result restored at a reopen pairs only with a sum of the same file, scans and points in memory; opening another file clears it. If fitbench's stage fails, the sum is kept as fitted and a message names the per-element failure.
+- **MCA sub-tab 'Element checks' (#570 meta tabs, 2026-12-10; owner: "Most of s41 and s42 should be available in the meta tabs of MCA"):** shown exactly when the 'Elements' sub-tab is, after it; a page box picks one of two pages, both along the scan on the MCA tab's x axis and drawn from what Fit lines kept (no fit is run; the method named in the title). "Elements against the sum": each element's centre less the sum's free centre (eV), its FWHM (eV) and its reduced chi2 (log y), the sum's black; an open marker where fitbench's words say a parameter sat at its bound or was pulled; hovering over a point shows its words. Read it so: a centre that wanders is that element's gain or offset; widths rising with rate are pile-up. "Does the sum lose anything?": (the 7 added − fitbench's free fit of the sum) in its error, and (that free fit − Fit lines' sum) in Fit lines' error, with ±1 and ±2 bands, and the summing cost on a right axis; points beyond ±2 say the sum loses or gains area. Caveat: drawn only while the result pairs with the rows on show (else 'fit lines again for these spectra', the why in the tooltip); a result saved before the centres and widths were kept says it has none and asks for Fit lines again; where the MCA tab's x (energy or Qz) does not vary, as in a series at one energy, the pages are drawn against the frame and the axis label says so.
+- **MCA sub-tab 'Alternative fits' (#570 meta tabs, 2026-12-10; owner: "Having alternative fits, as s42 compares, are useful in reader"):** shown exactly when 'Element checks' is, after it. Its button "Fit alternatives" fits fitbench's candidate line shapes (`lss_core.fitcore.shapes.fit_candidates_series`: the Gaussian, Gaussian + low tail + step and three richer shapes) on each spectrum Fit lines fitted, on the raw summed counts of the elements in use, over Fit lines' window, with the summed rates, in a worker process; while it runs the button reads "Stop", which keeps the points fitted so far (the titles then say "stopped after k of P points"; without a result within 10 s of Stop nothing is kept; where fitbench gives no fit without a Stop, "no fit at k of P points"; the spectra must share one energy axis). A shape whose fit did not converge at a point is fitbench's best try (gidder, 2026-12-10: a fit never refuses), not a gap: it is drawn as a pale cross on pages 2 to 4 and pale and dashed on One point, whose residual title gives fitbench's reason, and the titles say "no converged fit at k of P points". A page box picks one of five pages, one colour per shape: "One point" (the spin box's spectrum with every shape's model, log y, and per shape its residuals with a ±1 band, titled with χ²/dof, r1, the runs test's z, the even and odd excess χ² (fitbench's, from the residuals within 300 eV of the line mirrored about its centre: a high even is a symmetric misfit, the width or the core's shape; a high odd a lopsided one, a tail or the centre; each band ±√(pairs/2) is approximate, as the pairs are interpolated) and the area against Fit lines' with its stated error, each with its noise band); "Along the scan" (each shape's area against Fit lines' %, over its own median %, and its χ²/dof); "Shape against rate" (tail share, tail length, step over peak and the broad Gaussian's share against the summed rate, open where the parameter sits at its bound, with fitbench's curve against rate as a line where its series fit made one, points only where fewer than 5 points are free); "Misfit against counts" (χ²/dof and r1 against the line's top, log x, with the bands 1 ± √(2/dof) and 0 ± 1/√n); "Fit health" (per shape the median stated error, the points without one and the share at a bound; the per-element gain test waits for fitbench's `fit_element_gains`, a separate call made on demand, and the page says so). Hovering over a point on pages 2 to 4 shows fitbench's words and the parameters at their bounds. Use it to see whether a richer shape than Fit lines' changes the areas, and where. Caveats: diagnostics only, kept in memory, never saved or exported; Fit lines' numbers are unchanged. Drawn only for the spectra fitted (else 'fit lines again for these spectra', the why in the tooltip); a new file, a new Fit lines or sum, or the preference off clears it. Until fitbench's `fit_candidates_series` is synced (gidder), the button is off and the pages say they wait for it, with no numbers.
+
+## Tools > Fluorescence: the MCA elements fitted one by one (2026-12-10, #570)
+
+- **What:** the item "MCA elements fitted one by one, beside Fit lines on the sum" (`tests/tools/fit_elements_scan.py`)
+  fits a scan of the 7-element detector the owner's way (2026-12-10: "fit the sum as best as we can (don't hold
+  parameters fixed, such as location), then use that as a seed to fit the elements, but also don't hold the elements
+  fixed"). At every point the sum's line is fitted with nothing held, then each element's from it, and the areas are
+  added. It writes a table and a figure beside the window's Fit lines on the sum. The figure shows both areas, their
+  difference, and each element's centre and width.
+- **When:** to see what the per-element fit gives on a real scan before the MCA tab shows it (gui man's views, #570).
+  Give the scan number, or none for every escan of the open file.
+- **Caveats:**
+  - Below an edge, where there is no line, the centre and width are held by a soft pull (15 eV) and are flagged.
+  - The window's own Fit lines still holds the series' width. Where the width grows with the count rate, the two
+    differ by several per cent (C135).
+  - Run it on private data into a folder outside the repository.
+
+## Compressing frames to a copy (2026-12-11, #581)
+
+- **What:** `python -m lss_core.tiffpack SRC DST` writes a copy of a folder with every TIFF frame compressed
+  losslessly: Deflate inside the TIFF, under the same name. Every other file is copied as it is. In the window:
+  **Tools > Compress frames to a copy…**, in the main window and in the Experiment layout window (`framecopy`). It
+  asks for the folder, then where the copy goes, and refuses a copy inside the folder (or the reverse). The status
+  bar shows the files done, with Cancel; the summary goes to Messages.
+- **When:** to keep a beamtime's frames in about 3 % (100K) to 8.5 % (1M) of the space. The reader, ImageJ,
+  fabio and pyFAI open the copies.
+- **Caveats:**
+  - The originals stay: delete them yourself once you trust the copy.
+  - A frame the check refuses is copied uncompressed and listed in `tiffpack_manifest.csv`.
+  - MCA spectra and SPEC files are not compressed (owner, 2026-12-11).
+  - Cancel (or closing the Experiment layout window) stops the copy after the files under way. What was copied stays;
+    run it again on the same two folders to carry on (the manifest).
+  - A file already in the destination that is not a copy of the source is never overwritten: the copy is refused
+    and Messages names the file.
+
+## Tools > Reflectivity patching: absorber transmission at a setting and an energy (2026-12-11)
+
+- **What:** for SPEC's `abs n` (one or more settings, or all) at an energy, this prints:
+  - the calibrated foils in and their aluminium thickness;
+  - the transmission with its error, and the factor 1/T;
+  - the nominal 50 µm-per-unit transmission beside it.
+
+  `python -m lss_core.absorbers 10 52 2` does the same from the command line.
+- **When:** to know what a configuration lets through, for example before choosing absorbers for a direct beam.
+- **Caveats:**
+  - The foils were measured at 10 keV and are assumed to be aluminium up to 15 keV (owner, 2026-12-11).
+  - Above 15 keV the number is marked "aluminium assumed": the foils there are not known (copper at 30 keV).
+  - A transmission like 2 × 10⁻⁹ (abs 52) assumes the foils simply add; nobody measured one that large.
+
+## The tabs' divisions can be dragged, and the tab bars read clearly (2026-12-11, #585)
+
+Owner, 2026-12-11: "make sure that all the panes are resizable (within reason). I find many large screen divisors
+unmovable ... Also make the look of the tabs per se more easy to see, like the experimental view". Every large
+division of a tab is a bar (a splitter) that can be dragged. Each bar's tooltip says what it shares. No pane can be
+dragged to nothing, and each bar's place is kept between sessions (preference `splitter_sizes`, by the bar's name; the
+MCA spectra's bar keeps `mca_split`). A kept place with a size missing or 0 is ignored: the bar starts where it did
+before. A row of small controls above or below a plot stays where it is.
+
+- **The bars are drawn** grey, light blue under the mouse, so a division that can be dragged is seen (under the
+  Windows style a bar had the window's own colour and looked like a fixed gap).
+- **The sidebar:** the lists | the tabs, and the scan, frame and background lists one above the other (the window's
+  own bars, now made the same way: no list or tab area can be dragged away, kept between sessions). Until the lists'
+  bars are first dragged, the lists open as before (the scan and frame lists equal, the background list four rows).
+- **Pilatus:** the frames | the close-up of the signal box (as before), and now the close-up above its profiles.
+- **GID:** the first and last frames above their line cuts (as before; now kept between sessions).
+- **Reflectivity:** the Qz list with its settings | the frame's close-up | the bad pixels; the close-up | its profiles;
+  the whole top (with the point's Q, R and errors) above the data lists, curve and reference files, which are still
+  side by side (the .ui's splitter, now named `refDataSplitter`, kept between sessions too).
+- **MCA:** the plots | the controls with the two lists; the integrals' list above the files' list; the spectra above
+  their integrals (as before).
+- **Plot, 2D_Plot:** the plot | the file list with its controls.
+- **Dynamics:** the line cuts with the frame list | the panels over time (as before); now the cuts above the frame list.
+- **Compare:** the saved curves | the plot (as before; now kept between sessions).
+- **Burn test > Compare models:** the models' plots above their table (now kept between sessions).
+- **Unchanged:** SpecPlot, Line/Area Cuts, the burn test's Trends, Dose or time and Frame fits, the MCA Fit check
+  pages (one plot between rows of controls each); the Timeline's lane labels (placed beside their lanes); the GID
+  result on the Pilatus tab (its profiles share the map's axes, so they keep its column and row).
+- **The tab bars** (the window's, and the sub-tabs of Reflectivity, MCA and the burn test) look like the Experiment
+  layout's: grey tabs with a border, the tab on show white and bold under a blue top edge, a tab under the mouse
+  lighter, a disabled one greyed. The rules are on the bars only (`ngui.theme.tab_sheet`): on the tab widgets they
+  changed the sizes of the controls on the pages. A bar wider than the window still scrolls with its arrows.
+
+## Reflectivity: the Qz list follows the selected frames (2026-12-11, #588)
+
+- **What:** the Reflectivity tab's Qz list fills itself from the frames selected on the Pilatus tab (one row per
+  frame, or per Qz with merge-same-Qz ticked), as soon as the selection settles. No button press is needed, and the
+  tab on show stays.
+- **When the frames are unchanged,** nothing is redone: the Qz chosen and the data list stay. When they change, the
+  Qz chosen before is chosen again if it is still in the list; otherwise none is, and the close-up waits for a click.
+  With no Pilatus frames selected (no scan, or an MCA scan) the list is empty.
+- **The Reflectivity button** still goes to the tab and starts a new list: the first Qz chosen, a Ref Patch result
+  on show cleared.
+- **Caveat:** the selection never touches the data list or a Ref Patch result.
+- **Experiment layout:** its Reflectivity has no frame selection. Choosing a series (the Input group, or a
+  double-click in the Data dock) reduces all of its frames at once.
+
+## Pilatus: a frame read stopped by Cancel (2026-12-11, #592)
+
+- **What:** when you press Cancel (the loading window's Abort, or Cancel in the status bar) while selected frames are
+  read, only the frames already read stay selected. "Select all" is unticked, and Messages says how many of the
+  selected frames were read. Every tab then draws and uses only those frames; before, the Pilatus tab tried to draw
+  the frames never read and stopped with an error.
+- **To read the rest,** select them again.
+
+## The window fits a portrait monitor: the widest rows wrap (2026-12-11, #587)
+
+- **What:** the Pilatus tab's tool row (Merge Same Qzs … Line/Area Cuts), the Reflectivity tab's export and display
+  row (Export … Legend) and the Plot tab's buttons continue on a second or third line when the window is narrow,
+  instead of holding it wide. A label stays with its field (HSlits(Pixels) with its box, Legend with its drop-down),
+  and what sits side by side stays so: GID Patch with the GID drop-down and Worksheet…, Propose and its mode with
+  Qoff, the cut's x axis with its direction. On one line the controls now sit close together from the left, with a
+  wider gap between groups, instead of spread across the row.
+  The window's least width went from 3178 px to 1850 px at 175 % scaling: it fits a 2160 px portrait monitor.
+- **When:** on its own, as the window is made narrower or wider; on a wide window each row is one line as before.
+- **Caveat:** a narrow window gives the rows' extra lines to the tab, so the image or plot above them is a line or two
+  shorter.
+
+## Experiment layout: the list of every scan is an option (2026-12-12, #595)
+
+- **What:** the list of every scan of the file and its Use selected button in each experiment's Input box (Alignment &
+  beam, Fluorescence, and the experiments still to come) are hidden by default. **View > Every scan in Input** shows
+  them in every experiment at once, and the choice is kept between sessions. The Series box and the typed Scans field
+  are always there.
+- **When:** to put on show scans the identification missed or split. Typing them in Scans does the same.
+- **Caveat:** the switch covers every open Experiment layout window.

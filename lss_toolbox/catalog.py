@@ -867,6 +867,16 @@ TOOLS = (
          docs=('docs/COMPARISONS.md#| C8 |', 'docs/PHYSICS_ISSUES.md'), data='any',
          free=NX + ' 6,7,8,9', free_help='SPEC file, then the scans as 6,7,8,9', spec_option='free',
          seconds=1.3),
+    Tool('absorber_transmission', 'Absorber transmission at a setting and an energy', 'refl', 'text',
+         'tests/tools/absorber_transmission.py',
+         "What SPEC's abs n lets through at an energy: the calibrated foils in, their Al thickness, the "
+         'transmission with its error, and the nominal 50 µm per unit beside it. Aluminium up to 15 keV.',
+         docs=('docs/notes/2026-12-11-aluminium-to-15-kev.md', 'docs/SCRIPTING.md#Absorbers and the known ratio'),
+         data='synthetic', defaults={'--energy': '10', '--abs': '2,52'},
+         variations=(V('Every setting at 7.5 keV', 'All 64 settings at one energy.',
+                       'docs/notes/2026-12-11-aluminium-to-15-kev.md#Every setting at one energy',
+                       energy='7.5', abs='all'),),
+         seconds=0.3),
     Tool('reductus_compare', 'reductus against the reader on NX scans 6-9 (#278)', 'refl', 'text',
          'tests/tools/reductus_compare.py',
          "NIST's reductus (reflred 1.0.1) given the reader's counts, monitors and scales by hand (it has no SPEC "
@@ -1545,6 +1555,26 @@ TOOLS = (
          "curves: run it on private data only into a folder outside the repository.",
          docs=('docs/SCRIPTING.md### EXAFS output', 'docs/notes/2026-12-08-exafs-fit-lines.md'),
          data='any', defaults={'--out': OUT}, spec_option='--spec', repo_ok=False, seconds=None),
+    Tool('fit_elements_scan', 'MCA elements fitted one by one, beside Fit lines on the sum (#570)', 'fluo',
+         'figures', 'tests/tools/fit_elements_scan.py',
+         "The owner's way of 2026-12-10 (\"fit the sum as best as we can (don't hold parameters fixed, such as "
+         "location), then use that as a seed to fit the elements, but also don't hold the elements fixed\"): at "
+         "every point of a scan of the 7-element detector, the sum's line fitted with nothing held, then each "
+         "element's from it, nothing held, the areas added (FluorescenceResult.fit_elements, "
+         "lss_core.fitcore.elements), beside the window's Fit lines on the sum. Writes elements.csv and "
+         "elements.png (both areas, their difference in errors, each element's centre and FWHM); without a scan, "
+         "every escan of the file and summary.csv. With no SPEC file, a synthetic 7-element scan with a known "
+         "truth. Run it on private data only into a folder outside the repository.",
+         docs=('docs/SCRIPTING.md### The MCA elements one by one',),
+         data='any', defaults={'--out': OUT}, spec_option='--spec',
+         variations=(
+             V('The sum\'s background, held', 'Each element\'s background the sum\'s times its share of the side '
+               'bands, the sum\'s background error carried into the areas.',
+               'docs/SCRIPTING.md### The MCA elements one by one', background='held'),
+             V('No pull', 'Nothing held at all: where the line is weak (below an edge) the centre and the width '
+               'run to the window\'s ends.', 'docs/SCRIPTING.md### The MCA elements one by one', no_pull=True),
+         ),
+         repo_ok=False, seconds=6.0),
     Tool('xrf_surface_excess', 'XFNTR: the bulk calibration, the surface excess and its detection limit', 'fluo',
          'data', 'tests/tools/xrf_surface_excess.py',
          "Fitbench design studies (task 3, #276): synthetic XFNTR curves of the surface + bulk model "

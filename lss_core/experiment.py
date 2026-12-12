@@ -383,12 +383,18 @@ class FluorescenceResult:
     width: dict = None    # the channel-width test's whole result (mca_checks.channel_width_pattern; None: not made)
 
     pymca: dict = None    # after fit_lines(pymca=True): PyMca beside the reader's fit (lss_core.fitcore.xrf_pymca)
+    elements: dict = None  # fluorescence(elements=True) on a multi-element file: numbers, spectra [element][point],
+                           # calib_mismatch (#570); None otherwise
+    window: tuple = None   # the window (keV) the rows were summed over
+    elements_fit: object = None   # after fit_elements: lss_core.fitcore.elements.ElementsFit
 
     def header(self):
         """The files' header line: ``command``, and after a ``fit_lines`` whose numbers are its fallback (#407),
-        ', fallback: <why and how>' (``lines['fallback']``), as the window's _flu.txt."""
+        ', fallback: <why and how>' (``lines['fallback']``), as the window's _flu.txt; after ``fit_elements``,
+        ', elements: <the method>'."""
         fb = (getattr(self, 'lines', None) or {}).get('fallback')
-        return '%s, fallback: %s' % (self.command, fb) if fb else self.command
+        head = '%s, fallback: %s' % (self.command, fb) if fb else self.command
+        return '%s, elements: %s' % (head, self.elements_fit.method) if self.elements_fit is not None else head
 
     def save(self, name, x='qz'):
         head = self.header()
@@ -440,6 +446,20 @@ class FluorescenceResult:
                                     detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
                                     credible=credible, progress=progress, noise_set=noise_set, family=family,
                                     beam_kev=beam_kev)
+        self.take_lines(both, error_scale)
+        if pymca:                                 # as before, but the energies now read self.rows: the local
+            from .fitcore import xrf_pymca        # ``rows`` went into take_lines
+            centre = o.centres[0] if o.centres else (ref_centre(both))
+            self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra],
+                                               [r[2] for r in self.rows],
+                                               centre_kev=centre, group=pymca_group, mode=pymca_mode)
+        return both
+
+    def take_lines(self, both, error_scale=1.0):
+        """``fit_lines``' second half, for a fit made elsewhere (the experiment layout fits in a process of its own,
+        lss_core.fitlines.run, #399): ``both``, fit_line_series' dict for these spectra, becomes the rows [frame, qz,
+        energy, I, dI, I_xeray, dI_xeray] (the reader's fit first, NaN where a fit failed) and ``lines``;
+        ``error_scale`` as ``fit_lines``'. ``pymca`` and ``elements_fit`` are cleared. Returns ``both``."""
         if error_scale != 1.0 and both['each']:
             both['each'] = fluo._scale_errors(both['each'], both['j'], float(error_scale))
         each, j, step, xr = both['each'], both['j'], both['step'], both['xeray']
@@ -454,12 +474,70 @@ class FluorescenceResult:
         self.rows = rows
         self.lines = both
         self.pymca = None
-        if pymca:
-            from .fitcore import xrf_pymca
-            centre = o.centres[0] if o.centres else (ref_centre(both))
-            self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra], [r[2] for r in rows],
-                                               centre_kev=centre, group=pymca_group, mode=pymca_mode)
+        self.elements_fit = None
         return both
+
+    def fit_elements(self, options=None, background='own', prior_kev=(0.015, 0.015), fwhm_bounds=(0.03, 0.5),
+                     strip_escapes=True, dt_factors='file', pull_share=0.5):
+        """Each element's line fitted alone at every point, after the sum's (#570; the owner, 2026-12-10: "fit the
+        sum as best as we can (don't hold parameters fixed, such as location), then use that as a seed to fit the
+        elements, but also don't hold the elements fixed"): lss_core.fitcore.elements.fit_elements. Needs a result
+        made by ``fluorescence(..., elements=True)`` from a multi-element file.
+
+        At every point the sum's line is fitted with its height, centre, FWHM and straight background all free
+        (Poisson maximum likelihood, started from the series fit), then each element's from the sum's, all free
+        too. ``background``: 'own' (each element its own straight background, the default), 'scale' (the sum's
+        background times a free scale) or 'held' (the sum's times the element's share of the side bands, its
+        error carried into the areas'). ``prior_kev``: the soft pull on the centre and the FWHM, (15 eV, 15 eV) by
+        default, which keeps a weak or absent line (below an edge) from running off and leaves a strong one alone;
+        None: no pull. A point where the pull carries more than ``pull_share`` of the centre's or the width's
+        information is flagged, as is a parameter at its bound (``fwhm_bounds``, keV; the centre within the
+        window). ``options``: lss_core.fitcore.peaks.FitOptions for the series fit that starts it (its ``x_range``
+        the window; None: the window the rows were summed over); ``dt_factors``: the Xspress3's dead-time factor
+        f per element and point, which weights each element by its counted events (the counts are already x f):
+        'file' (the default) the files' ``#@DCT`` factors (``elements['dt_factors']``, none where they could not
+        be matched, ``elements['dt_source']`` says which), None every f taken as 1, or an array elements x points
+        (as ``lss_core.mcaelements.ElementSpectra(...).dt_factor.T``).
+
+        The rows become [frame, qz, energy, I, dI]: I the elements' areas added, over the channel step (counts, as
+        ``fit_lines``' rows), dI their errors in quadrature with the held background's correlated part. It never
+        refuses: every point gets a number, and ``elements_fit.flags`` (per element and point) and
+        ``elements_fit.point_flags`` (the sum's) say where a number leans on the pull or a bound. Returns the
+        ``ElementsFit``, also kept as ``elements_fit``."""
+        import dataclasses
+        from .fitcore import peaks
+        from .fitcore import elements as fe
+        if not self.elements:
+            raise ValueError('no elements to fit: make the result with fluorescence(..., elements=True) from a '
+                             'multi-element file')
+        o = options if options is not None else peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1)
+        if o.x_range is None:
+            if self.window is None:
+                raise ValueError("options.x_range: give the line's window (keV)")
+            o = dataclasses.replace(o, x_range=tuple(self.window))
+        n_el, n_pt = len(self.elements['spectra']), len(self.spectra)
+        if isinstance(dt_factors, str):
+            if dt_factors != 'file':
+                raise ValueError("dt_factors: 'file', None or an array elements x points")
+            dt_factors = self.elements.get('dt_factors')
+        if dt_factors is not None and np.shape(dt_factors) != (n_el, n_pt):
+            raise ValueError('dt_factors: elements x points, (%d, %d), not %s (ElementSpectra(...).dt_factor is '
+                             'points x elements: pass its .T)' % (n_el, n_pt, np.shape(dt_factors)))
+        opt = fe.ElementsOptions(line_options=o, background=background, prior_kev=prior_kev, fwhm_bounds=fwhm_bounds,
+                                 strip_escapes=strip_escapes, dt_factors=dt_factors, pull_share=pull_share)
+        fit = fe.fit_elements(self.elements['spectra'], self.spectra, opt)
+        if self.elements.get('calib_mismatch'):
+            fit.notes = '; '.join(m for m in (fit.notes, "the elements' energy calibrations differ: each is fitted on "
+                                              "its own energies, and the areas added are divided by the first "
+                                              "element's channel step") if m)
+        x = np.asarray(self.spectra[0], float)[:, 0]
+        step = float(np.median(np.abs(np.diff(x))))
+        self.rows = [[r0[0], r0[1], r0[2], c['area'] / step, c['area_err'] / step]
+                     for r0, c in zip(self.rows, fit.combined)]
+        self.elements_fit = fit
+        self.lines = None
+        self.pymca = None
+        return fit
 
     def merge(self, window=None, x='qz', jitter=fluo.QZ_JITTER):
         """The window's "Merge" (lss_core.fitcore.fluorescence.merge_rows): rows
@@ -468,6 +546,18 @@ class FluorescenceResult:
         Changes ``rows`` in place and returns them."""
         self.rows = [list(r) for r in fluo.merge_rows(self.rows, x, window, jitter)]
         return self.rows
+
+    def select(self, points):
+        """Keep only the spectra ``points`` (indices, in that order), with their rows and, after
+        ``fluorescence(elements=True)``, their elements' spectra and dead-time factors. Returns self."""
+        idx = [int(k) for k in points]
+        self.spectra = [self.spectra[k] for k in idx]
+        self.rows = [self.rows[k] for k in idx]
+        if self.elements:
+            self.elements['spectra'] = [[sp[k] for k in idx] for sp in self.elements['spectra']]
+            if self.elements.get('dt_factors') is not None:
+                self.elements['dt_factors'] = np.asarray(self.elements['dt_factors'], float)[:, idx]
+        return self
 
 
 @dataclass
@@ -697,7 +787,7 @@ class Experiment:
     def absorber_model(self, scan, calibrated_foils=True):
         """The absorber factor model of scan ``scan``, from its energy (SPEC ``#W``), as the window's "from E"
         (``absorbers.for_energy``; the owner, 2026-11-29: scripts follow the energy as the window does): the
-        calibrated foils at every Al energy (<= 10.52 keV), else 50 µm Al per unit at the energy. A scan with no absorber in
+        calibrated foils at every Al energy (<= 15 keV), else 50 µm Al per unit at the energy. A scan with no absorber in
         needs none (1.0); one with absorbers in at an energy whose foils are not known raises ValueError (give
         ``absfac=``)."""
         from . import absorbers as absmod
@@ -1702,9 +1792,65 @@ class Experiment:
                 out.append((n, j + 1, d, p))
         return out
 
+    def burn_fluorescence(self, scans, window=None, options=None, channels=None, monitor='Monc', errors=None,
+                          threshold=0.05, confidence=0.95, poisson=True, detector_width=None, noise_kev=0.12,
+                          strip_escapes=True):
+        """A fluorescence burn test (#399; a recipe method): the line of the MCA spectra of ``scans`` against time
+        (lss_core.dynamics.run, Fit lines on each spectrum) analysed as every burn test is (burn.from_line,
+        burn.analyse with this method's ``threshold`` and ``confidence``, those of ``burn``). ``window``: the line's
+        range (keV), with ``options`` (peaks.FitOptions; default: a quadratic background, one peak) or alone; neither:
+        the strongest line (dynamics' own choice, said in the notes). ``poisson`` ... ``strip_escapes``: Fit lines'
+        keywords. Returns the BurnResult, its DynamicsResult as ``dynamics``. Raises ValueError, before any fit,
+        for a scan of the file whose MCA file is not in the MCA folder beside the SPEC file (a burn of the Vortex
+        alone is routed 'burn-fluo' by its header; its spectra may not have been copied)."""
+        import dataclasses
+        from . import burn as burnmod
+        from . import dynamics as dynmod
+        from .fitcore import peaks
+        scans = sorted(int(s) for s in ([scans] if np.ndim(scans) == 0 else scans))
+        name = os.path.basename(self.specfile)
+        missing = [n for n in scans if n in self.scans and
+                   not os.path.exists(os.path.join(self.mca_folder, '%s_%d_mca' % (name, n)))]
+        if missing:
+            raise ValueError('no MCA file of scan%s %s in the folder %r beside the SPEC file: a fluorescence burn '
+                             'test fits the line of its spectra' % ('' if len(missing) == 1 else 's',
+                                                                    ', '.join(map(str, missing)),
+                                                                    os.path.basename(self.mca_folder)))
+        opts = options
+        if window is not None:
+            opts = dataclasses.replace(opts or peaks.FitOptions(background='quadratic', n_peaks=1),
+                                       x_range=(float(window[0]), float(window[1])))
+        dyn = dynmod.run(self, scans, mca_options=opts, channels=channels, monitor=monitor, errors=errors,
+                         line_kw=dict(poisson=poisson, detector_width=detector_width, noise_kev=noise_kev,
+                                      strip_escapes=strip_escapes))
+        # each spectrum's count time from its own header (#@CTIME, Par 'Time'[1], as dynamics' dose reads it): keyed
+        # by (scan, spectrum number), the 1-based numbers dyn.spectra holds; a getandsave_mca scan has no columns
+        times = {(int(s), int(n)): (par.get('Time') or [None, None])[1]
+                 for s, n, _d, par in self.spectra(scans, channels)}
+        try:
+            seconds = [float(times[(int(s), int(n))]) for s, n in dyn.spectra]
+        except (KeyError, TypeError, ValueError):
+            seconds = None
+        res = burnmod.from_line(dyn, threshold=threshold, confidence=confidence, seconds=seconds)
+        res.dynamics = dyn
+        return res
+
+    def exafs(self, scans, window=None, fitted=False, line_kev=None, **kw):
+        """The EXAFS curve of energy scans ``scans`` (lss_core.exafs; a recipe method, #399): the line's counts
+        summed over ``window`` (keV; None: ``exafs.default_box``, the edge's line ± 0.275 keV) per point, or, with
+        ``fitted``, each point's line fitted (``exafs.fitted``, ``line_kev`` its energy). ``kw``: those functions'
+        keywords (channels, monitor, monitor_gain, absorbers, absfac, errors, ...). Returns the ExafsResult."""
+        from . import exafs as exafsmod
+        scans = sorted(int(s) for s in scans)
+        if window is None:
+            window = exafsmod.default_box(self, scans)
+        if fitted:
+            return exafsmod.fitted(self, scans, tuple(window), line_kev=line_kev, **kw)
+        return exafsmod.exafs(self, scans, tuple(window), **kw)
+
     def fluorescence(self, scans, window=(1, 1000), monitor='Monc',
                      calibration=None, errors=None, absfac=None, monitor_gain=True,
-                     per_photon=False, channels=None):
+                     per_photon=False, channels=None, elements=False):
         """Fluorescence intensity per spectrum, as the window's "Sum All".
 
         ``window``: energy range (keV with the file's calibration);
@@ -1729,10 +1875,64 @@ class Experiment:
         (lss_core.fitcore.mca_checks.chann_series, as the window's Fit lines reports
         it; #408), then what the channel-width test says of the spectra's raw
         counts' sum when it finds a period or refuses (``width_check``; #458),
-        its whole result in ``result.width``.
+        its whole result in ``result.width``. ``elements``: also each element of a multi-element file (those in
+        ``channels``) normalised alone, the same way, in ``result.elements`` (#570): ``numbers`` (the elements),
+        ``spectra`` (per element, the series of (N, 3) spectra on its own energies, the points as the sum's),
+        ``calib_mismatch``, ``dt_factors`` (elements x points, the Xspress3's dead-time factors from the files'
+        ``#@DCT`` lines, lss_core.mcaelements; None where they cannot be matched to the points) and ``dt_source``
+        (where they came from, or why there are none); None on a single-element file. For
+        ``FluorescenceResult.fit_elements``; the sum's numbers are the same either way.
         """
         model = as_model(errors)
+        spectra, rows, unknown, pars, raws, ini, fin = self._normalised(
+            scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon, channels)
+        command = ('Flu Sum, scans=[' + ', '.join(str(n) for n in sorted(scans))
+                   + '], energy range=[' + str(ini) + ':' + str(fin) + ']')
+        from .fitcore import mca_checks
+        checks = mca_checks.chann_series(pars, [len(s) for s in spectra])
+        said, width = width_check(raws, pars[0]) if pars else ('', None)       # #458
+        checks = ' '.join(m for m in (checks, said) if m)
+        result = FluorescenceResult(spectra, rows, command, unknown, checks=checks, width=width,
+                                    window=(float(window[0]), float(window[1])))
+        nums = list(pars[0].get('Channels') or []) if (elements and pars) else []
+        if len(nums) > 1:
+            per = [self._normalised(scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon,
+                                    [e])[0] for e in nums]
+            if any(len(p) != len(spectra) for p in per):
+                raise ValueError('elements: not every element has a spectrum at every point (%s against the sum\'s %d)'
+                                 % ([len(p) for p in per], len(spectra)))
+            dt, why = self._dt_factors(scans, nums, len(spectra))
+            result.elements = dict(numbers=nums, spectra=per, calib_mismatch=any(p.get('CalibMismatch') for p in pars),
+                                   dt_factors=dt, dt_source=why)
+        return result
+
+    def _dt_factors(self, scans, numbers, n_points):
+        """(elements x points, words): the Xspress3's dead-time factors f from the MCA files' ``#@DCT`` lines
+        (lss_core.mcaelements, the one parse of them), where the flag says the counts were multiplied by f
+        ('Enable'), else 1; (None, why) where a file cannot be read that way or its points are not the spectra's."""
+        from . import mcaelements
+        name = os.path.basename(self.specfile)
+        parts = []
+        for n in scans:
+            try:
+                es = mcaelements.read(os.path.join(self.mca_folder, '%s_%d_mca' % (name, n)))
+            except (OSError, ValueError) as e:
+                return None, 'scan %d: %s' % (n, e)
+            if any(e not in es.elements for e in numbers):
+                return None, 'scan %d: not every element is in the file' % n
+            idx = [es.elements.index(e) for e in numbers]
+            f = np.asarray(es.dt_factor, float)[:, idx]
+            parts.append(np.where(np.asarray(es.dtc)[:, idx] == 'Enable', f, 1.0))
+        f = np.concatenate(parts, axis=0) if parts else np.zeros((0, len(numbers)))
+        if f.shape[0] != n_points or not np.all(np.isfinite(f)) or np.any(f <= 0):
+            return None, "the #@DCT factors do not match the spectra's points (an element absent at a point?)"
+        return f.T, ('#@DCT, f %.5g to %.5g' % (f.min(), f.max())) if np.any(f != 1.0) else 'none in the files (f = 1)'
+
+    def _normalised(self, scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon, channels):
+        """``fluorescence``'s spectra and rows, the elements in ``channels`` summed: (spectra, rows, scans of
+        unknown gain, Par, raw counts, the window's first and last channel energies)."""
         spectra, rows, unknown, pars, raws = [], [], [], [], []
+        ini = fin = None
         for k, (scan, num, data, par) in enumerate(self.spectra(scans, channels)):
             raws.append(data['Vortex'])
             cal = calibration if calibration is not None else par['Calib']
@@ -1757,10 +1957,4 @@ class Experiment:
             spectra.append(s)
             pars.append(par)
             rows.append([k + 1, par['Q'][2], energy, inten, err])
-        command = ('Flu Sum, scans=[' + ', '.join(str(n) for n in sorted(scans))
-                   + '], energy range=[' + str(ini) + ':' + str(fin) + ']')
-        from .fitcore import mca_checks
-        checks = mca_checks.chann_series(pars, [len(s) for s in spectra])
-        said, width = width_check(raws, pars[0]) if pars else ('', None)       # #458
-        checks = ' '.join(m for m in (checks, said) if m)
-        return FluorescenceResult(spectra, rows, command, unknown, checks=checks, width=width)
+        return spectra, rows, unknown, pars, raws, ini, fin

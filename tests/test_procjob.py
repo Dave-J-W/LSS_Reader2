@@ -27,6 +27,24 @@ def _job_raises(progress):
     raise ValueError('no line in the range')
 
 
+def _job_soft(progress, n, pause):
+    """A job that keeps what it finished: at a cancel, ('stopped', steps done); else ('done', n)."""
+    progress.start(total=n, text='steps')
+    for k in range(n):
+        time.sleep(pause)
+        try:
+            progress.step()
+        except pg.Cancelled:
+            return ('stopped', k + 1)
+    return ('done', n)
+
+
+def _job_deaf(progress, seconds):
+    """A job that never looks at its progress (a hung fit)."""
+    time.sleep(seconds)
+    return 'late'
+
+
 @pytest.fixture
 def no_spare():
     procjob.stop()
@@ -60,6 +78,86 @@ def test_cancel_ends_the_process_at_once(no_spare):
         t.get()
 
 
+def test_the_immediate_stop_is_the_default(no_spare):
+    t = procjob.ProcessTask(_job_steps, (2, 0.0), label='quick', track=False)
+    assert t.soft_stop_s is None and t.get(60) == 1 and t.stopped is False
+    assert procjob.SOFT_STOP_S == 10.0
+
+
+def _cancel_after(t, seconds):
+    time.sleep(seconds)
+    t0 = time.perf_counter()
+    t.progress.cancel()
+    return t0
+
+
+def _cancel_once_started(t, within=60):
+    """Stop once the job has made its first step (its fraction above 0), not after a fixed pause: a cold start
+    under load (CI) can take longer than any pause, and a Stop before the job runs tests something else."""
+    end = time.monotonic() + within
+    while not (t.progress.fraction or 0) > 0:
+        assert time.monotonic() < end and not t.done, 'the job never made its first step'
+        time.sleep(0.02)
+    t0 = time.perf_counter()
+    t.progress.cancel()
+    return t0
+
+
+def test_a_soft_stop_returns_the_jobs_partial_result(no_spare):
+    t = procjob.ProcessTask(_job_soft, (400, 0.05), label='soft', track=False, soft_stop_s=5)
+    assert t.progress.keeps_partial is True                           # the status bar's Cancel says so
+    t0 = _cancel_once_started(t)
+    out = t.get(20)
+    assert time.perf_counter() - t0 < 10
+    assert out[0] == 'stopped' and 0 < out[1] < 400
+    assert t.error is None and t.stopped and not t.cancelled and t.progress.cancelled
+    t.process.join(3)
+    assert not t.process.is_alive()
+
+
+def test_a_soft_stop_ends_the_process_after_its_bound(no_spare):
+    t = procjob.ProcessTask(_job_deaf, (30,), label='deaf', track=False, soft_stop_s=0.5)
+    t0 = _cancel_after(t, 0.3)
+    assert t.wait(10) and time.perf_counter() - t0 < 0.5 + 3
+    assert t.cancelled and not t.stopped and not t.process.is_alive()
+    with pytest.raises(procjob.StopTimedOut, match='no result within'):     # a Cancelled the window tells apart
+        t.get()
+    assert isinstance(t.error, pg.Cancelled)
+
+
+def test_a_soft_stop_of_a_job_that_does_not_keep_a_result(no_spare):
+    t = procjob.ProcessTask(_job_steps, (400, 0.05), label='steps', track=False, soft_stop_s=5)
+    t0 = _cancel_once_started(t)
+    assert t.wait(20) and time.perf_counter() - t0 < 10
+    assert t.cancelled and not t.stopped
+    with pytest.raises(pg.Cancelled, match='^cancelled$'):           # the child's own, sent back
+        t.get()
+
+
+def test_a_soft_stop_on_a_warm_spare(no_spare):
+    procjob.warm()
+    for _ in range(100):
+        if procjob._spare is not None:
+            break
+        time.sleep(0.05)
+    spare = procjob._spare
+    assert spare is not None and spare[2] is not None                 # the event, made with the spare
+    t = procjob.ProcessTask(_job_soft, (400, 0.05), label='soft', track=False, soft_stop_s=5)
+    assert t.process is spare[0]
+    _cancel_once_started(t)
+    out = t.get(20)
+    assert out[0] == 'stopped' and 0 < out[1] < 400 and t.stopped
+
+
+def test_kill_ends_a_soft_stop_job_at_once(no_spare):
+    t = procjob.ProcessTask(_job_deaf, (30,), label='deaf', track=False, soft_stop_s=20)
+    time.sleep(0.3)
+    t0 = time.perf_counter()
+    t.kill()
+    assert t.wait(10) and time.perf_counter() - t0 < 5
+    assert t.cancelled and not t.process.is_alive()
+
+
 def test_a_warm_spare_is_taken_by_the_next_job(no_spare):
     procjob.warm()
     for _ in range(100):
@@ -72,11 +170,41 @@ def test_a_warm_spare_is_taken_by_the_next_job(no_spare):
     assert t.process is spare[0] and t.get(60) == 1
 
 
+def _last_look_of(messages):
+    """``ProcessTask._last_look`` on a pipe holding ``messages``, as at a soft stop's bound (no process needed)."""
+    import multiprocessing
+    import types
+    parent, child = multiprocessing.Pipe(duplex=True)
+    for m in messages:
+        child.send(m)
+    t = types.SimpleNamespace(_conn=parent, progress=pg.Progress('look', total=procjob._SCALE), partials=[],
+                              result=None, error=None, stopped=False)
+    t._take = lambda msg, soft: procjob.ProcessTask._take(t, msg, soft)
+    ended = procjob.ProcessTask._last_look(t)
+    parent.close()
+    child.close()
+    return ended, t
+
+
+def test_at_the_soft_stops_bound_a_result_already_waiting_is_kept():
+    """B2 (#570 review): the result sent just before the bound was in the pipe but the process was ended; now what
+    is waiting is read first (poll(0)), behind progress messages too."""
+    ended, t = _last_look_of([('p', 0.5, 'half'), ('f', 'one'), ('r', ('stopped', 3))])
+    assert ended and t.result == ('stopped', 3) and t.stopped and t.error is None and t.partials == ['one']
+    ended, t = _last_look_of([('p', 0.5, 'half')])                     # nothing but progress: ended as before
+    assert not ended and t.result is None and t.progress.fraction == 0.5
+    ended, t = _last_look_of([])
+    assert not ended and t.result is None
+
+
 def test_with_worker_processes_off_start_gives_a_thread():
     from lss_core import procpool
     assert procpool.state() == 'off'                      # the suite: LSS_READER_PROCESSES=0
     t = procjob.start(_job_steps, (2, 0.0), label='thread')
     assert isinstance(t, pg.BackgroundTask) and t.get(30) == 1
+    assert t.progress.keeps_partial is False                          # Cancel's words unchanged
+    soft = procjob.start(_job_steps, (2, 0.0), label='thread soft', soft_stop_s=5)
+    assert isinstance(soft, pg.BackgroundTask) and soft.progress.keeps_partial is True and soft.get(30) == 1
 
 
 def test_fit_lines_in_a_process_gives_the_threads_numbers(tmp_path, no_spare):

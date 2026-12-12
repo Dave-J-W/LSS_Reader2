@@ -228,6 +228,19 @@ ROWS = (
              'legacy model ignores it. Tools, Reflectivity patching, "ref_low_counts" makes the '
              'figures (docs/studies/ref_low_counts).')),
     Row('mca_channels', 'custom', 'Fluorescence detector', build='mca_channels'),
+    Row('mca_elements', 'check', 'Fluorescence detector', 'Per-element fits', name='prefMcaElementsCheckBox',
+        cell=(2, 0, 1, 7),
+        tip=('On (default): the MCA tab gets a row to choose the detector elements for this SPEC file (saved in its '
+             'workbook, with the Preferences elements above as the default) and four view switches, and Fit lines '
+             'fits the sum first and draws it, then each chosen element. Single-element files are not affected. The numbers of the sum, the "fluorescence" workbook rows and '
+             '_flu.txt are the same as with this off; the elements add the workbook kind "fluorescence elements" and '
+             'the export files _flu_combined.txt and _flu_elements.txt. The method is fitbench\'s '
+             '(lss_core.fitcore.elements, xrf-fitbench#50): at every point the sum\'s line is fitted with nothing '
+             'held, then each element\'s line is started from it and fitted free too, weighted by the files\' '
+             'dead-time factors. An element\'s intensity is its line\'s area over its own channel width; the combined '
+             'result is the elements\' intensities added, errors in quadrature. The method is named in every view and '
+             'file. Stop fitting while the elements are fitted stops only them: the sum stays. On by default since it '
+             'passed the test on real seven-element runs (owner, 2026-12-10).')),
     Row('save_asks_note', 'check', 'Saving', 'Ask for a note on every Save', name='prefSaveNoteCheckBox',
         tip=('On (default): every Save asks for a short note, kept with that version in the workbook (Saved '
              'sheet); Shift-click a Save button to save without asking. Off: never asks; Shift-click asks.')),
@@ -278,6 +291,15 @@ ROWS = (
              'bicubic, the look before #415), pixels as they are, or as on screen. The saved file takes '
              'its time once; the screen keeps the fast draw. Exported data (text, workbook) never pass '
              'through this: they are the map\'s numbers.')),
+    Row('plot_line_weight', 'combo', 'Plotting', 'Line weight', name='prefPlotLineWeightComboBox',
+        items=(('Thin (1.6)', '1.6'), ('Medium (2.0, default)', '2.0'), ('Heavy (2.5)', '2.5'),
+               ('Heavier (3.0)', '3.0')),
+        tip=('How heavy the lines of the 1D plots are (owner, 2026-12-09): the data lines, error bars, fit and '
+             'reference lines, on screen and in the figures saved from them. The weight scales them all together; '
+             'the default is 2.0 (the atlas style with lines 60 % heavier than its prototype), 1.6 the thinner look '
+             'before. The MCA spectra panel and the images keep their own widths, and the widths set per curve in '
+             'Plot options still win. Plots in the tabs are redrawn; the ROI close-up and the plots in other windows take it at '
+             'their next draw. Only the drawing changes, no number.')),
     Row('sum_all_legacy_average', 'check', 'Reduction options', 'Sum All: average of normalised frames (legacy)',
         name='prefSumAllLegacyCheckBox',
         tip=('Off (default): Sum All adds the counts and the monitors, then normalises once, Sigma N / Sigma M '
@@ -402,10 +424,12 @@ NOT_IN_DIALOG = {
     'export_all_formats': 'File > Export all (exportAllRun)',
     'mca_range': 'the MCA tab\'s Range field (keepMcaRange)',
     'mca_split': 'the MCA tab\'s splitter (setupMcaLayout)',
+    'splitter_sizes': 'the tabs\' other splitters, dragged (keepSplitter, #585)',
     'timeline_dose': 'the Timeline tab\'s Dose box (timelineDoseToggled)',
     'burn_estimator_2026_11_28': 'the burn dialog\'s options, with "burn" (burnOptionsChanged)',
     'gid_background_patch': 'nowhere: the preferences file only (gidBackgroundStart reads it)',
     'export_legacy': 'Reflectivity Export, "+ legacy" (setupRefCovarianceBox)',
+    'expgui_scan_selector': 'the Experiment layout\'s View > Every scan in Input (expgui.base.set_scan_selector)',
 }
 
 GROUP = {g.title: g for g in GROUPS}
@@ -445,7 +469,7 @@ def _foil_table(window, d, g, gl):
 def _mca_channels(window, d, g, gl):
     """The seven elements in a row, All and Centre under them (gl is the group's grid)."""
     boxes=[]
-    sel=window.mcaChannels()
+    sel=window.mcaChannelsPreference()     # the global default, not this file's own selection (#570)
     for k in range(1,8):
         b=WrappingCheckBox(str(k),g)
         b.setObjectName('prefMcaChannel%dCheckBox' % k)
@@ -687,8 +711,10 @@ def _calibrated_foils(window, value):
 
 
 def _mca_channels_changed(window, value):
+    own = bool(window.prefs.get('mca_elements', False)) and getattr(window, 'mcaElementsChosen', None) is not None
     window.notify('Fluorescence detector: ' + ('all elements summed' if not value else
-                                                'element(s) %s' % ', '.join(map(str, value))),
+                                                'element(s) %s' % ', '.join(map(str, value))) +
+                  (' (the default; this file keeps its own selection)' if own else ''),
                   title='Fluorescence detector', level='info')
     scans = getattr(window, 'selectedScanNums', None) or []
     if scans and window.specPar.get(scans[0], {}).get('Detector') == 'Vortex' and getattr(window, 'mcafhead', None):
@@ -699,11 +725,23 @@ def _mca_channels_changed(window, value):
         window.updateMcaImageList()
 
 
+def _mca_elements_changed(window, value):
+    window.notify('Fluorescence detector: per-element fits ' + ("on (fitbench's method)" if value else 'off'),
+                  title='Fluorescence detector', level='info')
+    window.mcaElementsPreferenceChanged()
+
+
+def _plot_line_weight(window, value):
+    window.applyPlotWeight()
+    window.redrawDataPlots()
+
+
 # what the window does at once when a preference changes, for the dialog and every other caller alike
 BEFORE_SAVE = {'ref_patch_method': _badges, 'state_badges': _badges, 'ref_low_background': _low_background,
                'mca_fit_legacy': _mca_fit_mode, 'pilatus_ff_legacy': _pilatus_reading,
                'worker_processes': _worker_processes, 'burn_legacy_tab': _burn_legacy_tab}
-AFTER_SAVE = {'calibrated_foils': _calibrated_foils, 'mca_channels': _mca_channels_changed}
+AFTER_SAVE = {'calibrated_foils': _calibrated_foils, 'mca_channels': _mca_channels_changed,
+              'mca_elements': _mca_elements_changed, 'plot_line_weight': _plot_line_weight}
 
 
 def set_preference(window, key, value):

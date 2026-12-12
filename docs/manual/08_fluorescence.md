@@ -189,7 +189,9 @@ does the same). The fit runs in a process of its own, so the window stays as qui
 - **(a) The sum** of the selected spectra as fitted, on a log scale, with the fit window, the line, its
   partner (Kβ for Kα, Lβ1 for Lα), the elastic line and their escapes marked.
 - **(b) One fit:** a spectrum with its error bars, the fit, its background, χ²/dof, and the residuals below.
-  After Fit lines it steps through every fit; **Play** does it again. The **spectrum** box, or a click on a
+  While Fit lines runs, each spectrum's fit is drawn here as it is made, its title ending "fitting...": XeRay's
+  first (grey), then the reader's in its place. Panels (c) and (d) wait for the result. After Fit lines it steps
+  through every fit; **Play** does it again. The **spectrum** box, or a click on a
   point of (c), picks one.
 - **(c) The result:** the reader's fit, with XeRay and a window sum less side bands beside it. Passes over the
   Qz range are drawn in their own colours, and Qc is dotted on the Qz axis.

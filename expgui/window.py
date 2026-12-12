@@ -15,14 +15,20 @@ What can be tried:
   - **Reduce on arrival**: with it on, every new series is queued and "reduced" (simulated: no reduction runs here),
     and its result appears in the Compare history of its experiment. "Simulate a new scan" adds one.
 **Reflectivity is functional** (#399, the owner, 2026-12-02: "one experiment, polished"): its four pages are
-``expgui/refl.py``, over one model that reduces a real SPEC file with ``lss_core.Experiment`` (File › Open). The
-other experiments are still mock pages: their controls are labels that say where each function lives today, their
-figures mock curves (``expgui/figures.py``). The main window is unchanged.
+``expgui/refl.py``, over one model that reduces a real SPEC file with ``lss_core.Experiment`` (File › Open).
+**Alignment & beam** is too (2026-12-10): ``expgui/align.py``, each scan's curve and fit, the beam's size, g_l2,
+g_l3 and the absorber ratio, the session's heights, saved scan curves compared. **Fluorescence** is too (2026-12-10):
+``expgui/fluo.py``, XFNTR by the main window's Fit lines (lss_core.fitlines) with its Fit check and per-element
+pages, EXAFS's first screen, a fluorescence burn on Dynamics, saved curves compared. The other experiments are still
+mock pages: their controls are labels that say where each function lives today, their figures mock curves
+(``expgui/figures.py``). The main window is unchanged.
 """
+import importlib
+import logging
 import os
 import re
 
-from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtCore import Qt, QTimer, pyqtSlot
 from PyQt5.QtGui import QBrush, QColor
 from PyQt5.QtWidgets import (QAbstractItemView, QAction, QButtonGroup, QCheckBox, QDockWidget, QFileDialog, QFrame,
                              QGridLayout,
@@ -32,9 +38,37 @@ from PyQt5.QtWidgets import (QAbstractItemView, QAction, QButtonGroup, QCheckBox
 
 from . import layout as L
 from . import refl as R
+from .base import series_label
 from ngui import theme
 
 CELL_ROLE = Qt.UserRole + 40
+log = logging.getLogger(__name__)
+
+# The functional experiments: id -> a module (or its dotted name, imported when first needed) that has ``Model`` (an
+# ``ExperimentModel`` class) and ``PAGES`` (stage -> page class, built as ``PAGES[stage](model)``). An experiment
+# without an entry, or a stage the module lacks, is a mock page.
+EXPERIMENT_MODULES = {'reflectivity': 'expgui.refl', 'alignment': 'expgui.align',
+                      'fluorescence': 'expgui.fluo'}
+
+
+def experiment_module(exp):
+    """The module registered for experiment ``exp``, or None."""
+    mod = EXPERIMENT_MODULES.get(exp)
+    if isinstance(mod, str):
+        mod = importlib.import_module(mod)
+    return mod
+
+
+def functional_names(loaded=None):
+    """The names of the experiments that have a module (``loaded``: the ids that loaded; default the registry), in
+    the layout's order, as a sentence: 'Reflectivity is', 'Reflectivity and Alignment & beam are'."""
+    loaded = EXPERIMENT_MODULES if loaded is None else loaded
+    names = [L.EXP_NAME[e] for e in L.EXP_IDS if e in loaded]
+    if len(names) > 2:
+        text = ', '.join(names[:-1]) + ' and ' + names[-1]
+    else:
+        text = ' and '.join(names)
+    return '%s %s' % (text, 'is' if len(names) == 1 else 'are')
 
 MOCK_SESSION = [   # (series label, scans, routed kind): a session with every experiment in it
     ('S# 2', [2], 'alignment'), ('S# 3', [3], 'direct_beam'), ('S# 4', [4], 'burn-ref'),
@@ -53,13 +87,14 @@ PROVENANCE = {     # the one line under each result (ngui principle 5), as it wo
 RESULT_LETTER = {'reflectivity': 'R', 'gid': 'G', 'fluorescence': 'F', 'gixos': 'D', 'gisaxs': 'S', 'alignment': 'A'}
 
 
-def session_from_spec(path):
+def session_from_spec(path, exp=None):
     """The series of the SPEC file ``path`` as (label, scans, routed kind): ``lss_core.series`` identifies them; a
-    burn is routed by its detector angle (``lss_core.display.kind_of``: GID above 2° Det_Th)."""
-    from lss_core import display
+    burn is routed by its detectors and detector angle (``lss_core.series.burn_kind``: the Vortex alone to
+    Fluorescence › Dynamics, else GID above 2° Det_Th). ``exp``: the file's
+    ``lss_core.Experiment`` already read (``open_spec`` reads it once for every model), else read here."""
     from lss_core import series as sermod
     from lss_core.experiment import Experiment
-    exp = Experiment(path)
+    exp = exp if exp is not None else Experiment(path)
     out = []
     for s in sermod.all_series(sermod.scan_info(exp._data, exp._par)):
         scans = sorted(set(int(n) for n in s.data_scans)) or sorted(set(int(n) for n in s.scans.values()))
@@ -69,9 +104,8 @@ def session_from_spec(path):
                 dth = float(exp.scans[scans[0]].parameters.get('Det_Th'))
             except (KeyError, TypeError, ValueError, IndexError):
                 dth = None
-            kind = display.kind_of('burn', dth)
-        label = 'S# %d' % scans[0] if len(scans) == 1 else 'S# %d–%d' % (scans[0], scans[-1])
-        out.append((label, scans, kind))
+            kind = sermod.burn_kind(exp.scans[scans[0]].detectors, dth)
+        out.append((series_label(scans), scans, kind))     # as every model names a series ('S# 2, 7', M6)
     return out
 
 
@@ -96,10 +130,13 @@ class Page(QWidget):
             (s[0], s[2]) for s in L.STAGES).get(stage, '') if stage else ''))
         lv.addWidget(title)
         if exp != 'session':
-            mock = QLabel('<span style="color:#a05a00">Mock page: not functional yet (Reflectivity is)</span>')
+            mock = QLabel('<span style="color:#a05a00">Mock page: not functional yet (%s)</span>' % functional_names(
+                getattr(window, 'modules', None)))
+            if exp in getattr(window, 'load_errors', {}):
+                mock.setText(mock.text() + '<br>Could not load: %s' % window.load_errors[exp])
             mock.setWordWrap(True)
             mock.setToolTip('The layout of this page as planned (docs/gui/experiment_layout.md): its controls are '
-                            'labels, its figures illustrative curves. Only the Reflectivity experiment reduces real '
+                            'labels, its figures illustrative curves. Only the experiments named reduce real '
                             'data in this build (#399)')
             lv.addWidget(mock)
         self.history = None
@@ -206,15 +243,40 @@ class ExperimentWindow(QMainWindow):
         self.setWindowTitle('LSS Reader — experiment layouts (prototype)')
         self.resize(1440, 900)
         theme.apply(self)
-        self.refl = R.ReflModel(self)
+        self.models, self.modules, self.load_errors = {}, {}, {}
+        for exp in L.EXP_IDS:                      # one that fails to load stays a mock page; the others go on
+            if exp not in EXPERIMENT_MODULES:
+                continue
+            try:
+                mod = experiment_module(exp)
+                if not hasattr(mod, 'Model') or not hasattr(mod, 'PAGES'):
+                    raise AttributeError('the module has no Model or PAGES')
+                self.models[exp] = mod.Model(self)
+                self.modules[exp] = mod
+            except Exception as e:                 # noqa: BLE001 (said in the log and the status bar)
+                if exp == 'reflectivity':          # the window's own experiment: no window without it
+                    raise
+                self.load_errors[exp] = e
+                log.exception('Experiment %s could not be loaded', exp)
+        self.refl = self.models['reflectivity']
         self.out_dir = None
         self.spec_path = None
-        self.pages = {k: (R.PAGES[k[1]](self.refl) if k[0] == 'reflectivity' else Page(k, cell, self))
-                      for k, cell in L.CELLS.items()}
+        self.pages = {}
+        for k, cell in L.CELLS.items():
+            mod = self.modules.get(k[0])
+            if mod is not None and k[1] in mod.PAGES:
+                self.pages[k] = mod.PAGES[k[1]](self.models[k[0]])
+            else:
+                self.pages[k] = Page(k, cell, self)
+        if self.load_errors:
+            self.statusBar().showMessage('Not loaded, shown as mock pages: %s' % '; '.join(
+                '%s (%s)' % (L.EXP_NAME[e], err) for e, err in self.load_errors.items()))
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
-        self.refl.saved.connect(self.result_saved)
-        self.refl.busy.connect(lambda text: self.statusBar().showMessage(text))
-        self.refl.reduced.connect(self.result_made)
+        for exp, model in self.models.items():
+            model.saved.connect(lambda rid, e=exp: self.result_saved(rid, e))
+            model.savedOf.connect(lambda rid, scans, e=exp: self.result_saved(rid, e, scans))
+            model.busy.connect(lambda text: self.statusBar().showMessage(text))
+            model.reduced.connect(self.result_made)
         self.build_menus()
         self.hierarchy = None
         self.main = None
@@ -315,6 +377,125 @@ class ExperimentWindow(QMainWindow):
         q.setShortcut('Ctrl+W')
         q.triggered.connect(self.close)
         m.addAction(q)
+        from expgui import base
+        v = self.menuBar().addMenu('&View')
+        v.setObjectName('expViewMenu')
+        v.setToolTipsVisible(True)
+        self.scanSelectorAction = QAction('Every scan in &Input', self)
+        self.scanSelectorAction.setObjectName('expScanSelectorAction')
+        self.scanSelectorAction.setCheckable(True)
+        self.scanSelectorAction.setChecked(base.scan_selector_shown())
+        self.scanSelectorAction.setToolTip('Show the list of every scan of the file, with Use selected, in each '
+                                           'experiment\'s Input box, to put on show scans the identification '
+                                           'missed or split. Off by default; kept between sessions')
+        self.scanSelectorAction.toggled.connect(self.scan_selector_toggled)
+        base.selector_switch().changed.connect(self.scan_selector_followed)
+        v.addAction(self.scanSelectorAction)
+        import framecopy                           # #581: the same action as the main window's Tools menu
+        t = self.menuBar().addMenu('&Tools')
+        t.setObjectName('expToolsMenu')
+        t.setToolTipsVisible(True)
+        self.compressAction = framecopy.make_action(self, self.compress_frames)
+        t.addAction(self.compressAction)
+
+    # ---- View > Every scan in Input (#595) ----
+
+    @pyqtSlot(bool)
+    def scan_selector_toggled(self, on):
+        """View > Every scan in Input: every Input box shows or hides its every-scan list at once; the choice is
+        kept in the preferences."""
+        from expgui import base
+        err = base.set_scan_selector(on)
+        if err:
+            self.statusBar().showMessage('The choice is not kept: %s' % err, 8000)
+
+    @pyqtSlot(bool)
+    def scan_selector_followed(self, on):
+        """Another layout window switched the list: this one's menu item follows, without switching again."""
+        if self.scanSelectorAction.isChecked() != bool(on):
+            self.scanSelectorAction.blockSignals(True)
+            self.scanSelectorAction.setChecked(bool(on))
+            self.scanSelectorAction.blockSignals(False)
+
+    # ---- Tools > Compress frames to a copy… (#581; framecopy) ----
+
+    def compress_frames(self, src=None, dst=None, workers=None):
+        """The two folders asked for when not given, refused with the reason when tiffpack.check_folders says no,
+        then the copy on a worker thread; the status bar shows its progress with Cancel. When it ends, the summary
+        goes to the main window's Messages (this window's parent) and its first line to this status bar. Returns
+        the running ``BackgroundTask``, or None."""
+        import framecopy
+        from lss_core import tiffpack
+        from lss_core.progress import BackgroundTask
+        if getattr(self, 'compressTask', None) is not None:
+            self.say_compress('%s is already running; wait for it or press Cancel in the status bar.'
+                              % framecopy.LABEL, 'info')
+            return None
+        if src is None or dst is None:
+            start = os.path.dirname(self.spec_path) if self.spec_path else ''
+            got = framecopy.ask_folders(self, start)
+            if got is None:
+                return None
+            src, dst = got
+        why = tiffpack.check_folders(src, dst)
+        if why:
+            self.say_compress('Not compressed: %s.' % why)
+            return None
+        self.ensure_status_progress()
+        self.compressTask = BackgroundTask(framecopy.work, (src, dst), {'workers': workers}, label=framecopy.LABEL)
+        self.compressFolders = (src, dst)
+        self.compressTimer = QTimer(self)
+        self.compressTimer.setInterval(200)
+        self.compressTimer.timeout.connect(self.compress_poll)
+        self.compressTimer.start()
+        return self.compressTask
+
+    def ensure_status_progress(self):
+        """The status bar's progress widget (statusprogress: label, percent bar, Cancel), made when first needed."""
+        if getattr(self, 'statusProgress', None) is None:
+            import statusprogress
+            self.statusProgress = statusprogress.StatusProgress(self.statusBar())
+            self.statusBar().addPermanentWidget(self.statusProgress)
+            self.statusProgressTimer = QTimer(self)
+            self.statusProgressTimer.setInterval(100)
+            self.statusProgressTimer.timeout.connect(self.statusProgress.refresh)
+            self.statusProgressTimer.start()
+
+    def compress_poll(self):
+        """The copy's end: its summary said (compress_frames), the task forgotten."""
+        task = self.compressTask
+        if task is None or not task.done:
+            return
+        import framecopy
+        self.compressTimer.stop()
+        self.compressTask = None
+        src, dst = self.compressFolders
+        self.statusProgress.refresh()
+        if task.error is not None:
+            if isinstance(task.error, ValueError):
+                self.say_compress('Not compressed: %s' % task.error)
+            else:
+                self.say_compress('Compressing %s stopped by an error: %s. What was copied stays; run it again to '
+                                  'carry on.' % (src, task.error), 'error')
+            return
+        s = task.result
+        self.compressSummary = s
+        self.say_compress(framecopy.summary_text(src, dst, s), 'warning' if s.kept or s.stopped else 'info')
+
+    def say_compress(self, text, level='warning'):
+        """``text`` to the main window's Messages when this window has one for a parent, and its first line to
+        this status bar (the whole in its tooltip)."""
+        import framecopy
+        self.compressMessage = text
+        notify = getattr(self.parent(), 'notify', None)
+        if callable(notify):
+            try:
+                notify(text, title=framecopy.LABEL, level=level)
+            except RuntimeError:                   # the main window already deleted: this status bar only
+                pass
+        lines = text.split('\n')
+        self.statusBar().showMessage(lines[1] if len(lines) > 1 and lines[0].startswith('Compressed ') else lines[0])
+        self.statusBar().setToolTip(text)
 
     def choose_spec(self):
         start = os.path.dirname(self.spec_path) if self.spec_path else ''
@@ -331,14 +512,25 @@ class ExperimentWindow(QMainWindow):
 
     def open_spec(self, path, out_dir=None):
         """Open a real SPEC file: its series routed into the Data dock, Reflectivity's model on it, the first
-        reflectivity series put on show and reduced."""
+        reflectivity series put on show and reduced. The file is read once (one ``lss_core.Experiment``), and every
+        model opens that one."""
+        from lss_core.experiment import Experiment
         try:
-            series = session_from_spec(path)
-            self.refl.open(path, out_dir, series)
+            reading = Experiment(path)
+            series = session_from_spec(path, exp=reading)
+            self.refl.open(path, out_dir, series, exp=reading)
         except Exception as e:                     # said, and the mock session instead
             self.load_session(MOCK_SESSION, 'mock session (the SPEC file could not be read: %s)' % e)
             self.statusBar().showMessage('Not opened: %s' % e)
             return False
+        failed = {}
+        for exp, model in self.models.items():     # another experiment's failure is its own
+            if model is not self.refl:
+                try:
+                    model.open(path, self.refl.out_dir, series, exp=reading)
+                except Exception as e:             # noqa: BLE001 (said in the status bar and the log)
+                    failed[exp] = e
+                    log.exception('Experiment %s could not open the file', exp)
         self.spec_path, self.out_dir = path, self.refl.out_dir
         self.real = True
         self.load_session(series, path)
@@ -351,17 +543,50 @@ class ExperimentWindow(QMainWindow):
         if first:
             self.refl.select(first[0]['scans'], first[0]['label'])
             self.refl.reduce()
+        for exp, model in self.models.items():       # the others: the fullest series on show; a model may reduce on show
+            if model is not self.refl and exp not in failed and model.series:
+                fullest = max(model.series, key=lambda s: len(s['scans']))    # max keeps the first of a tie
+                model.select(fullest['scans'], fullest['label'])
         self.goto('reflectivity', 'reduce')
-        self.statusBar().showMessage('%s: %d series; output in %s' % (os.path.basename(path), len(series),
-                                                                      self.out_dir))
+        for s in self.session:
+            if s['exp'] in failed:
+                s['status'] = 'mock'
+        self.refresh_tree()
+        msg = '%s: %d series; output in %s' % (os.path.basename(path), len(series), self.out_dir)
+        if self.load_errors:
+            msg += '. Not loaded, shown as mock pages: %s' % '; '.join('%s (%s)' % (L.EXP_NAME[e], err)
+                                                                       for e, err in self.load_errors.items())
+        if failed:
+            msg +='. Could not open the file: %s' % '; '.join('%s (%s)' % (L.EXP_NAME[e], err)
+                                                              for e, err in failed.items())
+        self.statusBar().showMessage(msg)
         return True
+
+    def closeEvent(self, ev):
+        """Closing stops every experiment's run in flight first (a Fit lines process is ended at once): its result
+        would be dropped with its model anyway (M1 of part 2's Task 5 review)."""
+        for model in self.models.values():
+            model.stop()
+        task = getattr(self, 'compressTask', None)
+        if task is not None:                       # #581: the copy stops after the files under way; run it again to
+            task.cancel()                          # carry on (its manifest)
+            self.compressTimer.stop()
+            self.compressTask = None
+            self.say_compress('Compressing %s to %s was stopped by closing the Experiment layout window, after the '
+                              'files under way; run it again on the same folders to carry on.' % self.compressFolders)
+        super().closeEvent(ev)
 
     def result_made(self):
         self.refresh_tree()
 
-    def result_saved(self, rid):
-        for s in self.session:
-            if s['exp'] == 'reflectivity' and s['kind'] == 'reflectivity' and sorted(s['scans']) == self.refl.scans:
+    def result_saved(self, rid, exp='reflectivity', scans=None):
+        """A result ``rid`` of experiment ``exp`` saved: the Data dock's rows of its scans read "reduced". ``scans``:
+        the scans the result is of (a page's own result, as Fluorescence's Dynamics' burn: the model's ``savedOf``);
+        None: the model's series on show (its ``saved``)."""
+        model = self.models[exp]
+        of = set(model.scans if scans is None else (int(n) for n in scans))
+        for s in self.session:     # every row of the experiment inside the saved scans (one result may span several)
+            if s['exp'] == model.NAME and s['scans'] and set(s['scans']) <= of:
                 s['status'], s['result'] = 'reduced', '%s' % rid
         self.refresh_tree()
 
@@ -438,12 +663,13 @@ class ExperimentWindow(QMainWindow):
                 p.history.clear()
         for label, scans, kind in series:
             self.add_series(label, scans, kind, quiet=True)
-        self.setWindowTitle('LSS Reader — experiment layouts (Reflectivity functional) — %s' % source)
+        self.setWindowTitle('LSS Reader — experiment layouts (%s functional) — %s' % (
+            functional_names(self.modules).rsplit(' ', 1)[0], source))
         real = source == self.spec_path
         self.real = real
         if real:                                   # nothing simulated: Reflectivity's series are reduced for real
             for s in self.session:
-                s['status'] = 'mock' if s['exp'] != 'reflectivity' else 'new'
+                s['status'] = 'new' if s['exp'] in self.models else 'mock'
         else:
             self.simulateButton.setEnabled(True)
         self.refresh_tree()
@@ -531,15 +757,19 @@ class ExperimentWindow(QMainWindow):
     def tree_clicked(self, item, _col=0):
         cell = item.data(0, CELL_ROLE)
         scans = item.data(0, CELL_ROLE + 1)
-        if getattr(self, 'real', False) and scans and cell and cell[0] == 'reflectivity':
-            if cell[1] == 'dynamics':                       # a burn: chosen on the Dynamics page
+        if getattr(self, 'real', False) and scans and cell and cell[0] in self.models:
+            model = self.models[cell[0]]
+            if cell[0] == 'reflectivity' and cell[1] == 'dynamics':     # a burn: chosen on the Dynamics page
                 page = self.pages[('reflectivity', 'dynamics')]
                 k = page.combo.findData(scans[0])
                 if k >= 0:
                     page.combo.setCurrentIndex(k)
+            elif hasattr(self.pages.get(cell), 'choose_series'):    # a burn of another experiment: on its page
+                self.pages[cell].choose_series(scans)
             else:
-                self.refl.select(scans, item.text(0).split(' · ')[0])
-                self.refl.reduce()
+                model.select(scans, item.text(0).split(' · ')[0])
+                if model.REDUCE_ON_CHOOSE:
+                    model.reduce()
         if cell:
             self.goto(*cell)
 
@@ -556,8 +786,9 @@ def main(argv=None):
     from PyQt5.QtWidgets import QApplication
     argv = sys.argv if argv is None else argv
     import argparse
-    p = argparse.ArgumentParser(prog='python -m expgui', description='The experiment layout: Reflectivity functional, '
-                                'the other experiments mock (docs/gui/experiment_layout.md)')
+    p = argparse.ArgumentParser(prog='python -m expgui', description='The experiment layout: %s functional, '
+                                'the other experiments mock (docs/gui/experiment_layout.md)' %
+                                functional_names().rsplit(' ', 1)[0])
     p.add_argument('spec', nargs='?', help='a SPEC file to open (File › Open otherwise)')
     p.add_argument('--out', help='output folder for the workbook and exports (default ~/.lss_reader/'
                                  'experiment_layout/<SPEC file>)')

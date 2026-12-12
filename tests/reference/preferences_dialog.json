@@ -13,6 +13,7 @@
   "prefMapDisplayComboBox",
   "prefMapExportComboBox",
   "prefMcaChannelBoxes",
+  "prefMcaElementsCheckBox",
   "prefMcaFitDataWeightsCheckBox",
   "prefMcaFitLegacyCheckBox",
   "prefMcaFitRecommendedCheckBox",
@@ -28,6 +29,7 @@
   "prefPatchOutputComboBox",
   "prefPatchThresholdSpinBox",
   "prefPilatusFfLegacyCheckBox",
+  "prefPlotLineWeightComboBox",
   "prefPlottingGroup",
   "prefReductionGroup",
   "prefRefKeepSaturatedCheckBox",
@@ -401,7 +403,7 @@
              ],
              "stretch": 0,
              "text": "Calibrated foils",
-             "tooltip": "Use the measured foil thicknesses below instead of 50 um Al per unit, at 2.00-10.52 keV, when \"from E\" is ticked. Measured: Measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28). Elsewhere, or unticked: 50 um Al per unit (NIST SRD 126)."
+             "tooltip": "Use the measured foil thicknesses below instead of 50 um Al per unit, at 2.00-15.00 keV, when \"from E\" is ticked. Measured: Measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28). Elsewhere, or unticked: 50 um Al per unit (NIST SRD 126)."
             },
             {
              "cells": [
@@ -612,7 +614,7 @@
               5
              ],
              "stretch": 0,
-             "text": "2.00-10.52 keV",
+             "text": "2.00-15.00 keV",
              "tooltip": "Energies where the calibration is used, with the mu/rho of Al at the energy: every energy of the Al foils (owner, 2026-12-02; was 9.70-10.30 keV). Measured at 10 keV; checked on the scatter of energy scans at 7.1-7.8 keV.",
              "wrap": false
             }
@@ -950,6 +952,25 @@
              ],
              "text": "Centre",
              "tooltip": "The central element only, element 1 (XFNTR; owner, 2026-11-19)"
+            },
+            {
+             "cell": [
+              2,
+              0,
+              1,
+              7
+             ],
+             "checkable": true,
+             "checked": true,
+             "class": "WrappingCheckBox",
+             "enabled": true,
+             "name": "prefMcaElementsCheckBox",
+             "policy": [
+              1,
+              0
+             ],
+             "text": "Per-element fits",
+             "tooltip": "On (default): the MCA tab gets a row to choose the detector elements for this SPEC file (saved in its workbook, with the Preferences elements above as the default) and four view switches, and Fit lines fits the sum first and draws it, then each chosen element. Single-element files are not affected. The numbers of the sum, the \"fluorescence\" workbook rows and _flu.txt are the same as with this off; the elements add the workbook kind \"fluorescence elements\" and the export files _flu_combined.txt and _flu_elements.txt. The method is fitbench's (lss_core.fitcore.elements, xrf-fitbench#50): at every point the sum's line is fitted with nothing held, then each element's line is started from it and fitted free too, weighted by the files' dead-time factors. An element's intensity is its line's area over its own channel width; the combined result is the elements' intensities added, errors in quadrature. The method is named in every view and file. Stop fitting while the elements are fitted stops only them: the sum stays. On by default since it passed the test on real seven-element runs (owner, 2026-12-10)."
             }
            ]
           },
@@ -1265,6 +1286,57 @@
               0
              ],
              "tooltip": "How the GID map and the GISAXS view are resampled in a figure saved with Save image… below the Pilatus view: Smooth (default, bicubic, the look before #415), pixels as they are, or as on screen. The saved file takes its time once; the screen keeps the fast draw. Exported data (text, workbook) never pass through this: they are the map's numbers."
+            },
+            {
+             "class": "QLabel",
+             "enabled": true,
+             "form": [
+              2,
+              0
+             ],
+             "name": "",
+             "policy": [
+              5,
+              5
+             ],
+             "text": "Line weight",
+             "tooltip": "",
+             "wrap": false
+            },
+            {
+             "adjust": 3,
+             "chars": 18,
+             "class": "QComboBox",
+             "current": 1,
+             "enabled": true,
+             "form": [
+              2,
+              1
+             ],
+             "items": [
+              [
+               "Thin (1.6)",
+               "1.6"
+              ],
+              [
+               "Medium (2.0, default)",
+               "2.0"
+              ],
+              [
+               "Heavy (2.5)",
+               "2.5"
+              ],
+              [
+               "Heavier (3.0)",
+               "3.0"
+              ]
+             ],
+             "name": "prefPlotLineWeightComboBox",
+             "policy": [
+              5,
+              0
+             ],
+             "tooltip": "How heavy the lines of the 1D plots are (owner, 2026-12-09): the data lines, error bars, fit and reference lines, on screen and in the figures saved from them. The weight scales them all together; the default is 2.0 (the atlas style with lines 60 % heavier than its prototype), 1.6 the thinner look before. The MCA spectra panel and the images keep their own widths, and the widths set per curve in Plot options still win. Plots in the tabs are redrawn; the ROI close-up and the plots in other windows take it at their next draw. Only the drawing changes, no number."
             }
            ],
            "wrap": 2
@@ -1335,6 +1407,7 @@
   "prefMcaChannel7CheckBox",
   "prefMcaAllPushButton",
   "prefMcaCentrePushButton",
+  "prefMcaElementsCheckBox",
   "prefSaveNoteCheckBox",
   "prefAutoSaveCheckBox",
   "prefRestoreSettingsCheckBox",
@@ -1344,6 +1417,7 @@
   "prefBadgesComboBox",
   "prefMapDisplayComboBox",
   "prefMapExportComboBox",
+  "prefPlotLineWeightComboBox",
   "prefSumAllLegacyCheckBox",
   "prefRepeatsLegacyCheckBox",
   "prefGisaxsRawCheckBox",
@@ -1663,6 +1737,21 @@
    ],
    "disabled_when_changed": []
   },
+  "prefMcaElementsCheckBox": {
+   "calls": [
+    [
+     "setPreference",
+     "mca_elements",
+     false
+    ],
+    [
+     "setPreference",
+     "mca_elements",
+     true
+    ]
+   ],
+   "disabled_when_changed": []
+  },
   "prefMcaFitDataWeightsCheckBox": {
    "calls": [
     [
@@ -1887,6 +1976,35 @@
     ]
    ],
    "disabled_when_changed": []
+  },
+  "prefPlotLineWeightComboBox": {
+   "calls": [
+    [
+     "setPreference",
+     "plot_line_weight",
+     "1.6"
+    ],
+    [
+     "setPreference",
+     "plot_line_weight",
+     "2.0"
+    ],
+    [
+     "setPreference",
+     "plot_line_weight",
+     "2.5"
+    ],
+    [
+     "setPreference",
+     "plot_line_weight",
+     "3.0"
+    ],
+    [
+     "setPreference",
+     "plot_line_weight",
+     "2.0"
+    ]
+   ]
   },
   "prefRefKeepSaturatedCheckBox": {
    "calls": [

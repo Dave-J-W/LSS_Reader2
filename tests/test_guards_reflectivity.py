@@ -202,14 +202,26 @@ def test_stale_qz_list_after_the_image_selection_changed(loaded, qapp, recorder,
     """The Qz list is built when Ref is pressed; selecting other scans afterwards
     leaves it pointing at frames no longer loaded. Found by the sweep's random
     walk (pilatus_one_frame, seed 4; 2026-11-22): KeyError in
-    refQzListSelectionChanged. Now one message per action and nothing analysed."""
+    refQzListSelectionChanged. Now one message per action and nothing analysed.
+
+    Since #588 (2026-12-11) the Qz list follows the frame selection, so selecting other scans no longer leaves it
+    stale: it is emptied. The guard stays for a list whose rows point at frames not loaded by any other way; such a
+    list is made here by pointing its row at a frame index that was never read."""
     sweep.state_pilatus_one_frame(loaded, qapp, dataset)
     loaded.ui.pilRefPushButton.click()
     qapp.processEvents()
     assert loaded.ui.refQzListWidget.count() == 1
     assert recorder.exceptions == []
     sweep._select_scans(loaded, qapp, [1, 3])     # as in the walk: no frames loaded
+    loaded.flushPendingSelection()
+    qapp.processEvents()
+    assert loaded.ui.refQzListWidget.count() == 0     # #588: emptied with the selection, not left stale
+    assert recorder.exceptions == []
+    sweep.state_pilatus_one_frame(loaded, qapp, dataset)
+    loaded.ui.pilRefPushButton.click()
+    qapp.processEvents()
     assert loaded.ui.refQzListWidget.selectedItems()
+    loaded.refSortedFrameNums = {0: [10 ** 6]}         # the row's frame: never read
     for act in (lambda: loaded.ui.refBGOffLineEdit.returnPressed.emit(),
                 loaded.ui.refAnalyzePushButton.click,
                 loaded.ui.refAnalyzeAllPushButton.click):

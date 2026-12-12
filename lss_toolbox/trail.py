@@ -12,7 +12,7 @@ below it:
     baby step: Fit all of them three ways and look at every page.
     data: real                 # real | synthetic | none (reading, a decision)
     why synthetic:             # with data: synthetic, why real data cannot answer it
-    figures: figs/s04-pages.png
+    figures: figs/s04a-pages.png  # each figure labelled sNNa, sNNb, ...; its panels sNNa1, sNNa2, ...
     found: With the line named, every scan fits; six raise on empty points.
     decision: adopt ce931288   # next | adopt <commit> | drop | ask owner | open
     fork: no                   # yes: it starts machinery (a grid, a benchmark, a synthetic study, a framework)

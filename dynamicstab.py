@@ -25,6 +25,7 @@ from lss_core import dynamics
 
 from lss_core.fitcore import peaks
 from mplwidget import MplWidget, errorbars
+from views import plot as V
 
 INDEX_ROLE = Qt.UserRole + 30
 SPREAD = 5                         # the line cuts shown by default (owner, 2026-11-28)
@@ -32,14 +33,25 @@ PANELS = ('map', 'area', 'centre', 'fwhm', 'line')
 SHAPE_NAMES = {'gaussian': 'Gaussian', 'lorentzian': 'Lorentzian', 'pseudo-voigt': 'pseudo-Voigt'}
 
 
-def _eb(ax, x, v, e, fmt, label, colour, hollow=False):
-    """``mplwidget.errorbars`` in one colour (the data line and its bars)."""
-    line, bars = errorbars(ax, x, v, e, fmt=fmt, label=label)
+def _eb(ax, x, v, e, fmt, label, colour, hollow=False, ms=None):
+    """``mplwidget.errorbars`` in one colour (the data line and its bars), in the toolkit's widths: the data line
+    ``LINE_LW``, the bars ``ERROR_LW`` and a little transparent. ``ms``: a marker size of its own (a hollow square or
+    an x keeps the size it had; a filled marker takes the toolkit's)."""
+    line, bars = errorbars(ax, x, v, e, fmt=fmt, label=label, lw=V.LINE_LW, elw=V.ERROR_LW, ealpha=V.ERROR_ALPHA,
+                           ms=V.MARKER_MS if ms is None else ms, mew=None if ms is not None else V.MARKER_MEW)
     line.set_color(colour)
     bars.set_color(colour)
     if hollow:
         line.set_markerfacecolor('none')
     return line
+
+
+def _legend(ax):
+    """The toolkit's legend (no frame) in the panels' small type."""
+    leg = V.legend(ax)
+    for t in leg.get_texts():
+        t.set_fontsize('small')
+    return leg
 
 
 def gapped_edges(x):
@@ -123,23 +135,24 @@ class DynamicsTab(QWidget):
         top.addWidget(self.infoLabel, 1)
         v.addLayout(top)
         split = QSplitter(Qt.Horizontal, self)
-        split.setObjectName('dynamicsSplitter')
-        left = QWidget(split)
-        lv = QVBoxLayout(left)
-        lv.setContentsMargins(0, 0, 0, 0)
+        split.setObjectName('dynamicsSplitter')         # handles and kept sizes: the window's keepSplitter (#585)
+        self.splitter = split
+        left = QSplitter(Qt.Vertical, split)             # the cuts above the frame list, either taller (#585)
+        left.setObjectName('dynamicsCutsSplitter')
+        self.cutsSplitter = left
         self.cutsWidget = MplWidget(left)
         self.cutsWidget.setObjectName('dynamicsCutsPlotWidget')
         self.cutsWidget.canvas.setToolTip(
             'GID line cuts: each frame\'s horizontal profile against Qxy, summed over the run\'s signal rows, per '
             'Monc. The colour follows time (dark: early, light: late).')
-        lv.addWidget(self.cutsWidget, 3)
+        left.addWidget(self.cutsWidget)
         self.frameListWidget = QListWidget(left)
         self.frameListWidget.setObjectName('dynamicsFrameListWidget')
         self.frameListWidget.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.frameListWidget.setToolTip(
             'The GID frames in time order. The cuts above show the frames selected here (Ctrl- and Shift-click to pick '
             'several), unless All cuts is ticked. It starts with 5 spread across the run.')
-        lv.addWidget(self.frameListWidget, 1)
+        left.addWidget(self.frameListWidget)
         self.plotWidget = MplWidget(split)
         self.plotWidget.setObjectName('dynamicsPlotWidget')
         self.plotWidget.canvas.setToolTip(
@@ -249,14 +262,14 @@ class DynamicsTab(QWidget):
         span = (t.max() - t.min()) if t.size and t.max() > t.min() else 1.0
         for k in ks:
             p = r.profiles[k]
-            ax.plot(p[:, 0], p[:, 1], '-', color=cmap(0.9 * (t[k] - t.min()) / span),
-                    label='%.2f min (S# %d)' % (t[k], r.frames[k][0]))
+            V.points(ax, p[:, 0], p[:, 1], None, colour_=cmap(0.9 * (t[k] - t.min()) / span), joined=True,
+                     markers=False, label='%.2f min (S# %d)' % (t[k], r.frames[k][0]))      # time is the colour
         ax.set_xlabel('Qxy (Å⁻¹)')
         ax.set_ylabel('I / Monc')
         ax.set_title('Line cuts: %s' % ('all %d frames' % len(ks) if self.allCheckBox.isChecked() else
                                         '%d frame%s' % (len(ks), '' if len(ks) == 1 else 's')))
         if 0 < len(ks) <= 8:
-            ax.legend(fontsize='small', frameon=False)
+            _legend(ax)
         canvas.draw()
 
     def draw_panels(self):
@@ -290,7 +303,7 @@ class DynamicsTab(QWidget):
             v, e = tr.value('area')
             _eb(ax[1], xg, v, e, 'o-', 'peak %d area' % (k + 1), c)
             v, e = tr.value('height')
-            _eb(twin, xg, v, e, 's--', 'peak %d height' % (k + 1), c, hollow=True)
+            _eb(twin, xg, v, e, 's--', 'peak %d height' % (k + 1), c, hollow=True, ms=6)
             for name, a in (('centre', ax[2]), ('fwhm', ax[3])):
                 v, e = tr.value(name)
                 _eb(a, xg, v, e, 'o-', 'peak %d (%.4g Å⁻¹)' % (k + 1, tr.ref), c)
@@ -299,7 +312,7 @@ class DynamicsTab(QWidget):
         ax[2].set_ylabel('centre (Å⁻¹)')
         ax[3].set_ylabel('FWHM (Å⁻¹)')
         if r.tracks:
-            ax[2].legend(fontsize='small', frameon=False)
+            _legend(ax[2])
 
         def inv(f):
             def g(x):
@@ -314,8 +327,8 @@ class DynamicsTab(QWidget):
         if r.line is not None and xm is not None and len(xm):
             _eb(ax[4], xm, r.line[0], r.line[1], 's-', 'line (reader)', 'C3')
             if r.line_xeray is not None and np.any(np.isfinite(r.line_xeray[0])):
-                _eb(ax[4], xm, r.line_xeray[0], r.line_xeray[1], 'x--', 'line (XeRay)', 'C7')
-            ax[4].legend(fontsize='small', frameon=False)
+                _eb(ax[4], xm, r.line_xeray[0], r.line_xeray[1], 'x--', 'line (XeRay)', 'C7', ms=6)
+            _legend(ax[4])
         ax[4].set_ylabel('line area')
         ax[4].set_xlabel(xlabel)
         fig.align_ylabels(ax)

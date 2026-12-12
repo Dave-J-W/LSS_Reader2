@@ -1,5 +1,7 @@
 """The MCA spectra panel (views.spectra, #475) for tests: synthetic spectra, its pixels from a grab, and the mouse
 over it as real Qt events. Public or synthetic data only."""
+import os
+
 import numpy as np
 from PyQt5 import QtCore, QtGui, QtTest, QtWidgets
 
@@ -19,12 +21,28 @@ def spectra(n, channels=2048, seed=0, step=10.0):
     return out
 
 
+def place(window):
+    """Opt-in, for runs on a real display (QT_QPA_PLATFORM=windows): LSS_TEST_SCREEN=portrait puts ``window`` on the
+    first monitor taller than wide, or LSS_TEST_SCREEN=<name> on the monitor whose name ends so (QScreen.name), so that
+    test windows stay off the screen being worked on. Unset, or no such monitor: where Qt puts it."""
+    want = os.environ.get('LSS_TEST_SCREEN', '').strip()
+    if not want:
+        return
+    for s in QtGui.QGuiApplication.screens():
+        g = s.geometry()
+        if (want == 'portrait' and g.height() > g.width()) or s.name().endswith(want):
+            a = s.availableGeometry()
+            window.move(a.x() + 20, a.y() + 20)
+            return
+
+
 def host(qapp, panel, size=(1200, 700)):
-    """``panel`` in a shown window of ``size``, laid out."""
+    """``panel`` in a shown window of ``size``, laid out (on LSS_TEST_SCREEN's monitor: place)."""
     w = QtWidgets.QWidget()
     lay = QtWidgets.QVBoxLayout(w)
     lay.addWidget(panel)
     w.resize(*size)
+    place(w)
     w.show()
     for _ in range(5):
         qapp.processEvents()

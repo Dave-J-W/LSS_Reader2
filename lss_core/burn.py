@@ -51,11 +51,14 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from lss_core import plotstyle as S        # the drawing's widths, read at call time (the line weight is a preference)
+
 from .fitcore import peaks as peakmod
 from . import procpool
 from . import trends
 
-QUANTITIES = {'reflectivity': ('intensity',), 'gid': ('intensity', 'centre', 'fwhm')}
+QUANTITIES = {'reflectivity': ('intensity',), 'gid': ('intensity', 'centre', 'fwhm'),
+              'fluorescence': ('intensity',)}
 LABELS = {'intensity': 'Intensity', 'centre': 'Position', 'fwhm': 'FWHM', 'shoulder': 'Shoulder'}
 DEFAULT_FIT = peakmod.FitOptions(shape='gaussian', background='linear', n_peaks=1)
 
@@ -90,6 +93,7 @@ class BurnResult:
     dose_notes: list = field(default_factory=list)
     companion: dict = None        # the other GID reading (COMPANION): estimator, values, trends, reference (#143)
     first_frame: dict = field(default_factory=dict)   # #188: {quantity: first_frame_check's dict} when flagged
+    dynamics: object = None       # a fluorescence burn: its lss_core.dynamics.DynamicsResult (burn_fluorescence)
 
     @property
     def x(self):
@@ -836,6 +840,55 @@ def analyse(t, values, models=trends.MODELS, threshold=0.05, confidence=0.95, ov
     return out
 
 
+def from_line(dyn, threshold=0.05, confidence=0.95, models=None, seconds=None):
+    """A fluorescence burn test (#399, the experiment layout's Fluorescence › Dynamics): the fitted line of a run's
+    MCA spectra against time (``dyn``, lss_core.dynamics.run's DynamicsResult), analysed as every burn test is
+    (``analyse``, errors 'given': the line's own errors). t: each spectrum's middle in seconds from the first one's
+    start (``dyn.t_mca`` × 60). A spectrum whose line has no finite value or error is left out, and a note says
+    how many. ``seconds``: each spectrum's count time (``duration``), or None. Raises ValueError without a line or
+    with fewer than 3 spectra that have one."""
+    if dyn.line is None or dyn.t_mca is None or not len(dyn.t_mca):
+        raise ValueError("no line was fitted in the spectra: give the line's window")
+    t = np.asarray(dyn.t_mca, float) * 60.0
+    y, s = (np.asarray(v, float) for v in dyn.line)
+    ok = np.isfinite(t) & np.isfinite(y) & np.isfinite(s) & (s > 0)
+    notes = list(dyn.notes)
+    if not ok.all():
+        notes.append('%d of %d spectra left out: their line has no finite value or error' % (int((~ok).sum()), len(ok)))
+    if ok.sum() < 3:
+        raise ValueError('a burn test needs 3 spectra with a line; %d have one' % int(ok.sum()))
+    values = {'intensity': (y[ok], s[ok])}
+    tr = analyse(t[ok], values, models=trends.MODELS if models is None else models, threshold=threshold,
+                 confidence=confidence, errors='given')
+    points = [int(p) for (_scan, p), keep in zip(dyn.spectra, ok) if keep]
+    return BurnResult(scan=int(dyn.mca_scans[0]), kind='fluorescence', t=t[ok], time='clock', points=points,
+                      values=values, trends=tr, notes=notes, threshold=threshold,
+                      seconds=None if seconds is None else np.asarray(seconds, float)[ok],
+                      limit_quantities=('intensity',))
+
+
+def fluorescence_script(scans, **kw):
+    """The recipe (lss_core.live) of ``Experiment.burn_fluorescence(scans, **kw)``: errors= always written; an
+    ``options`` FitOptions written as peaks.FitOptions(...)."""
+    from .errors import as_model, script_kw
+    kw = dict(kw)
+    errors = script_kw(as_model(kw.pop('errors', None)))
+    head = 'from lss_core.fitcore import peaks\n' if kw.get('options') is not None else ''
+    words = []
+    for k in sorted(kw):
+        v = kw[k]
+        if v is None:
+            continue
+        if k == 'window':
+            words.insert(0, 'window=(%r, %r)' % (float(v[0]), float(v[1])))
+        elif k == 'options':
+            words.append('options=peaks.%r' % (v,))
+        else:
+            words.append('%s=%r' % (k, v))
+    words.append(errors)
+    return '%sres = exp.burn_fluorescence(%r, %s)\n' % (head, sorted(int(s) for s in scans), ', '.join(words))
+
+
 def verdicts(trends_):
     """{quantity: 'stable' | 'changing' | 'best <model>'} of a trends dict."""
     out = {}
@@ -932,7 +985,8 @@ STYLES = {'constant': ':', 'linear': '--', 'exponential': '-.', 'double exponent
 COLOURS = {'intensity': '#3f6fa3', 'centre': '#4f8f5c', 'fwhm': '#b5524a'}
 UNITS = {'reflectivity': {'intensity': 'Reflected intensity / Monc'},
          'gid': {'intensity': 'Intensity / Monc', 'centre': r'Position $Q_{xy}$ [$\AA^{-1}$]',
-                 'fwhm': r'FWHM [$\AA^{-1}$]'}}
+                 'fwhm': r'FWHM [$\AA^{-1}$]'},
+         'fluorescence': {'intensity': 'Line intensity / Monc'}}
 SHORT = {'constant': 'const', 'linear': 'lin', 'exponential': 'exp', 'double exponential': 'dbl'}
 NO_FIT = 'no model fitted'       # a trend with too few usable frames (#400): said, never a KeyError
 
@@ -1097,6 +1151,7 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
     (y − fit)/σ, with χ²/dof (F74, lss_core.residuals; off by default).
     ``fontsize``: the base text size (pt; ``_sizes``); None keeps the compact
     sizes of the committed figures. Returns the data axes."""
+    from matplotlib.colors import to_rgba
     fs = _sizes(fontsize)
     fig.clf()
     qs = [q for q in ('intensity', 'centre', 'fwhm') if q in res.values]
@@ -1108,9 +1163,10 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
         axes.append(ax)
         col = COLOURS[q]
         y, s = res.values[q]
-        ax.errorbar(res.x, y, s, fmt='o', color=col, ms=3, lw=0.8)
+        ax.errorbar(res.x, y, s, fmt='o', color=col, mfc=col, mec=col, ms=S.MARKER_MS, mew=S.MARKER_MEW,
+                    elinewidth=S.ERROR_LW, ecolor=to_rgba(col, S.ERROR_ALPHA), capsize=0)
         if q in (res.first_frame or {}):          # #188: a first frame far from the next ones, kept
-            ax.plot(res.x[:1], y[:1], 'o', mfc='none', mec='k', ms=9, mew=1.2)
+            ax.plot(res.x[:1], y[:1], 'o', mfc='none', mec='k', ms=9, mew=2 * S.MARKER_MEW)
         ax.set_ylabel(UNITS[res.kind].get(q, q), color=col, fontsize=fs['axis'])
         ax.tick_params(axis='y', colors=col, labelsize=fs['tick'])
         ax.tick_params(axis='x', labelsize=fs['tick'])
@@ -1120,12 +1176,13 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
         for m, f in c.fits.items():
             if f.ok:
                 best = m == (getattr(c, 'chosen', '') or c.best)    # the user's model when chosen (#219)
-                ax.plot(tt, f(tt), STYLES[m], color=col, lw=2 if best else 1, alpha=1.0 if best else 0.45)
+                ax.plot(tt, f(tt), STYLES[m], color=col, lw=S.FIT_LW if best else 0.6 * S.FIT_LW,
+                        alpha=1.0 if best else 0.45)       # the best model thicker than the others
         if residuals and c.best in c.fits and c.fits[c.best].ok:
             _residual_panel(ax, c, col, fs)
         ch = c.change
         if ch is not None and np.isfinite(ch.confident) and ch.confident <= tt[-1]:
-            ax.axvline(ch.confident, color=col, ls=(0, (1, 3)), lw=1)
+            ax.axvline(ch.confident, color=col, ls=(0, (1, 3)), lw=S.REF_LW)
         ref, scale, lab = normaliser(c, q)
         if np.isfinite(ref) and np.isfinite(scale) and scale != 0:
             if q == 'centre':
@@ -1138,7 +1195,7 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
             sec.set_ylabel(lab, fontsize=fs['second'], color='0.35')
             sec.tick_params(labelsize=fs['second'], colors='0.35')
             for mk in marks:
-                ax.axhline(inv(mk), color='0.6', lw=0.6, ls=(0, (4, 4)))
+                ax.axhline(inv(mk), color='0.6', lw=S.REF_LW, ls=(0, (4, 4)))
         if k < len(qs) - 1:
             ax.tick_params(axis='x', labelbottom=False)
     if res.axis == 'dose':
@@ -1147,7 +1204,7 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
         axes[-1].set_xlabel('Time %s (s)' % ('under the beam' if res.time == 'exposure' else 'by the clock'),
                             fontsize=fs['axis'])
     from matplotlib.lines import Line2D
-    axes[0].legend(handles=[Line2D([], [], color='k', ls=ls, lw=1, label=m) for m, ls in STYLES.items()
+    axes[0].legend(handles=[Line2D([], [], color='k', ls=ls, lw=S.FIT_LW, label=m) for m, ls in STYLES.items()
                             if any(m in c.fits and c.fits[m].ok for c in res.trends.values())],
                    fontsize=fs['legend'], frameon=False, ncol=4, loc='lower left', bbox_to_anchor=(0.0, 1.0))
     text = fig.add_subplot(gs[:, 1])

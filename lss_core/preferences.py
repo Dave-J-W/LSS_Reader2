@@ -47,9 +47,15 @@ DEFAULTS = {
     # processing): 'fast' (nearest) or 'smooth' (bicubic); saved figures also 'as_shown'
     'map_display': 'fast',
     'map_export': 'smooth',
+    # the line weight of the 1D plots (lss_core.plotstyle; owner, 2026-12-09): '1.6', '2.0', '2.5' or '3.0'
+    'plot_line_weight': '2.0',
     # multi-element fluorescence detector: elements to sum (empty: all). EXAFS sums
     # all seven; XFNTR uses the central one (owner, 2026-11-19)
     'mca_channels': [],
+    # per-element MCA fits (#570): the selector, the view switches and Fit lines per element, fitbench's method
+    # (lss_core.fitcore.elements); on by default since it passed the test on the owner's real seven-element runs
+    # (owner, 2026-12-10: "Turn it on, but do the individual fits after the sum and sum fit results plotting")
+    'mca_elements': True,
     # fitting (lss_core.fitcore.peaks.FitOptions as a dict; owner, 2026-11-21: "save all the fitting
     # preferences in the config"): line cuts, and MCA lines (Rayleigh spill-over: quadratic)
     'peak_fit': {},
@@ -130,6 +136,9 @@ DEFAULTS = {
     # spectra and their integrals (the splitter's two sizes; [] until it is dragged)
     'mca_range': '0:100000',          # eV: the whole spectrum (1:1000 was the whole of a keV axis)
     'mca_split': [],
+    # the sizes of the tabs' other splitters (#585, owner 2026-12-11): {splitter's name: [sizes]}; a splitter not here,
+    # or kept with a size missing or 0, starts at its default
+    'splitter_sizes': {},
     # many small fits on worker processes started with the program (#424, lss_core.procpool): the burn test's
     # frames, the σ_Q bootstrap (#411); their number: $LSS_READER_PROCESSES, else the CPUs less one, at most 4
     'worker_processes': True,
@@ -144,6 +153,9 @@ DEFAULTS = {
     # Reflectivity Export, "+ legacy": also the _ref_legacy.txt and _rrf_legacy.txt files (#372; owner, 2026-12-07:
     # a tick box, off by default)
     'export_legacy': False,
+    # Experiment layout: the list of every scan of the file (and Use selected) in each experiment's Input box (owner,
+    # 2026-12-12, #595: "cool but needs to be an option not default"); the window's View > Every scan in Input
+    'expgui_scan_selector': False,
 }
 
 # Preferences with no default: absent until the user chooses, because a choice of '' differs from no choice.

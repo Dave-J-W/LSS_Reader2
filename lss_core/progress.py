@@ -57,6 +57,10 @@ class Progress:
     finishes, then all of them. One lock and one cancel flag per tree, so any part may be read, stepped or
     cancelled from any thread."""
 
+    #: True for a task whose Cancel keeps what it finished (a soft stop, ``procjob.start(..., soft_stop_s=...)``):
+    #: the status bar's Cancel tooltip then says so. Only what the status bar says; the task's stop is its own.
+    keeps_partial = False
+
     def __init__(self, label='', total=None, text='', track=False, _parent=None, _weight=0.0):
         self.label = label
         self._parent = _parent

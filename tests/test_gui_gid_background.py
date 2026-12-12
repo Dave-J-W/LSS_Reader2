@@ -683,8 +683,8 @@ def test_a_change_of_the_map_alone_leaves_the_profiles_drawn(window, qapp, recor
     qapp.processEvents()
     assert len(made) == 6
     V.qz.draw()
-    import matplotlib
-    assert V.qz.ax.lines[0].get_linewidth() == pytest.approx(matplotlib.rcParams['lines.linewidth'])
+    from views import plot as toolkit              # as drawn: the toolkit's data-line width (it was matplotlib's 1.5)
+    assert V.qz.ax.lines[0].get_linewidth() == pytest.approx(toolkit.LINE_LW)
     assert recorder.exceptions == []
 
 

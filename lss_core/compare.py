@@ -118,3 +118,70 @@ def ratio(ref, other):
     r = y2 / a[:, 1]
     s = np.abs(r) * np.sqrt((a[:, 2] / a[:, 1]) ** 2 + rel2 ** 2)
     return q, r, s
+
+
+def linear_ratio(ref, other):
+    """(x, ratio, σ) of ``other`` over ``ref`` (arrays with columns x, y and, optionally, dy) on every one of
+    ``ref``'s x points: ``other`` interpolated linearly in y against x (``np.interp``, its points sorted by x), NaN
+    outside the x range ``other`` covers, where ``ref``'s y is 0, and where either is not finite. For scan curves and
+    cuts (#399), whose y may be 0 or negative; ``ratio`` is the log-log one of reflectivities. σ adds the two errors
+    in quadrature, the other's interpolated likewise: σ_r = √((σ₂/y₁)² + (y₂σ₁/y₁²)²); NaN when either curve has no
+    dy column."""
+    a, b = np.asarray(ref, float), np.asarray(other, float)
+    if a.ndim != 2 or a.shape[1] < 2:
+        return (np.zeros(0),) * 3
+    x = a[:, 0]
+    out, sig = np.full(len(x), np.nan), np.full(len(x), np.nan)
+    if b.ndim != 2 or b.shape[1] < 2 or not len(b):
+        return x, out, sig
+    good = np.isfinite(b[:, 0]) & np.isfinite(b[:, 1])
+    b = b[good]
+    b = b[np.argsort(b[:, 0], kind='stable')]
+    if not len(b):
+        return x, out, sig
+    inside = np.isfinite(x) & np.isfinite(a[:, 1]) & (a[:, 1] != 0) & (x >= b[0, 0]) & (x <= b[-1, 0])
+    y1, y2 = a[inside, 1], np.interp(x[inside], b[:, 0], b[:, 1])
+    out[inside] = y2 / y1
+    if a.shape[1] > 2 and b.shape[1] > 2:
+        s1, s2 = a[inside, 2], np.interp(x[inside], b[:, 0], b[:, 2])
+        sig[inside] = np.sqrt((s2 / y1) ** 2 + (y2 * s1 / y1 ** 2) ** 2)
+    return x, out, sig
+
+
+def normalise_at(curve, x0):
+    """``curve`` (columns x, y and, optionally, dy) divided by its y at ``x0``: y0, interpolated linearly between the
+    two points around ``x0`` (the points sorted by x). y becomes y/y0 (exactly 1 where a point lies at ``x0``).
+    The uncertainty of y0 is propagated: dy becomes |y/y0| sqrt((dy/y)^2 + (dy0/y0)^2), dy0 interpolated like y0.
+    The same dy0 counts at every point, including the one at ``x0`` itself, where y and y0 are the same number and
+    their errors are fully correlated (the true error there is 0): that overstates the error at ``x0`` (up to a
+    factor sqrt(2)), and elsewhere ignores the correlation, which also errs toward too large (owner's preference:
+    errors err toward overestimating). A point with a non-finite x is dropped (y and dy NaN); points with a
+    non-finite y or dy are not used for y0 or dy0. All y and dy NaN where ``x0`` is not finite or outside the x range
+    the usable points cover, or y0 is 0 or not finite. For XFNTR curves compared at Qc (#399), where only the shape
+    is compared."""
+    c = np.array(curve, float)
+    if c.ndim != 2 or not len(c):
+        return c
+    x, y = c[:, 0], c[:, 1]
+    bad_x = ~np.isfinite(x)
+    use = ~bad_x & np.isfinite(y)
+    ok = bool(np.isfinite(x0)) and use.any() and x[use].min() <= x0 <= x[use].max()
+    if ok:
+        o = np.argsort(x[use], kind='stable')
+        y0 = float(np.interp(x0, x[use][o], y[use][o]))
+        ok = np.isfinite(y0) and y0 != 0
+    if not ok:
+        c[:, 1:] = np.nan
+        return c
+    if c.shape[1] > 2:
+        sig = c[:, 2]
+        use2 = use & np.isfinite(sig)
+        if use2.any() and x[use2].min() <= x0 <= x[use2].max():
+            o = np.argsort(x[use2], kind='stable')
+            s0 = float(np.interp(x0, x[use2][o], sig[use2][o]))
+        else:
+            s0 = np.nan
+        c[:, 2] = np.sqrt(sig ** 2 / y0 ** 2 + y ** 2 * s0 ** 2 / y0 ** 4)
+    c[:, 1] = y / y0
+    c[bad_x, 1:] = np.nan
+    return c

@@ -25,6 +25,14 @@ LABEL_CHARS = 40    # the label's fixed width, in the font's average characters 
                     # clipped for the progress?")
 
 
+#: Cancel's words for a task that keeps what it finished (``Progress.keeps_partial``: a soft stop, the MCA tab's
+#: Alternative fits): the points finished stay and are drawn
+KEEPS_TIP = ('Cancel stops the task after the point under way and keeps the points it finished (they are shown; '
+             'the rest are left out).')
+KEEPS_BUTTON_TIP = ('Stop this task after the point under way; the points it finished are kept and shown '
+                    '(it cannot be resumed)')
+
+
 def _clock(seconds):
     s = int(round(seconds))
     return '%d:%02d' % divmod(s, 60) if s >= 60 else '%d s' % s
@@ -110,16 +118,19 @@ class StatusProgress(QWidget):
                 self.bar.setRange(0, 100)
             self.bar.setValue(int(round(100 * s.fraction)))
         self.cancelButton.setEnabled(not s.cancelled)
+        keeps = bool(getattr(p, 'keeps_partial', False))      # a soft stop (procjob): Stop keeps what is done
         tip = ['%s%s' % (s.label or 'Working', ': ' + s.text if s.text else ''),
                'Elapsed %s%s.' % (_clock(s.elapsed), '' if s.remaining is None else ', about %s left'
                                   % _clock(s.remaining)),
-               'Cancel stops the task after the step under way; nothing it had not finished is kept.']
+               KEEPS_TIP if keeps else 'Cancel stops the task after the step under way; nothing it had not finished '
+                                       'is kept.']
         if self.more:
             tip.append('%d more task%s running; the oldest is shown.' % (self.more, 's' if self.more > 1 else ''))
         tip = '\n'.join(tip)
         for w in (self, self.label, self.bar):
             w.setToolTip(tip)
-        self.cancelButton.setToolTip('Stop this task after the step under way (it cannot be resumed)')
+        self.cancelButton.setToolTip(KEEPS_BUTTON_TIP if keeps else
+                                     'Stop this task after the step under way (it cannot be resumed)')
         if not self.isShowing():
             self._showParts(True)
 

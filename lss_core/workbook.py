@@ -84,7 +84,7 @@ HEADERS = {
               'settings', 'program', 'series', 'series_kind', 'series_scans', 'series_status', 'recipe', 'stale',
               'origin', 'content', 'series_points', 'scan_points'],
     'Data': ['id', 'kind', 'first_scan', 'scans', 'label', 'version', 'point', 'v1', 'v2', 'v3', 'v4', 'v5', 'v6',
-             'v7', 'v8'],
+             'v7', 'v8', 'v9', 'v10'],
     'Fits': ['id', 'kind', 'first_scan', 'scans', 'label', 'version', 'curve', 'peak', 'centre', 'centre_err',
              'fwhm', 'fwhm_err', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'shape', 'background',
              'fit', 'saved', 'centre_err_distance', 'centre_err_total'],
@@ -94,10 +94,12 @@ HEADERS = {
     'Maps': ['id', 'kind', 'first_scan', 'scans', 'label', 'version', 'part', 'y', 'values (x across)'],
     'Settings': ['section', 'key', 'value', 'updated'],
 }
-KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'scan', 'peak fit', 'burn test',
+KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'fluorescence elements', 'exafs', 'scan', 'peak fit', 'burn test',
          'note', 'export', 'other')     # 'note': a timeline note or a "new sample?" answer (lss_core.timeline, F83);
-#                                         'export': the record of an export of a result (lss_core.export, #286)
-MAX_VALUES = 8
+#                                         'export': the record of an export of a result (lss_core.export, #286);
+#                                         'fluorescence elements': the seven MCA elements' results in long form (#570)
+#                                         'exafs': an EXAFS curve, energy_eV, I0, IF, mu, mu_err (lss_core.exafs, #399)
+MAX_VALUES = 10     # 8 until 2026-12-10 (#570): the 'fluorescence elements' long form keeps centre, fwhm, chi2_dof
 COV_PARTS = ('cov_labels', 'cov_sigma_meas', 'cov_W', 'cov_Sigma', 'cov_provenance', 'cov_parameters',
              'cov_optional')
 PROVENANCE_CHUNK = 30000              # an Excel cell holds at most 32767 characters

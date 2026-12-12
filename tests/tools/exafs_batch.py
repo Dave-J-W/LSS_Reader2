@@ -14,7 +14,10 @@ plots) ... don't lose the capability"). For every ``escan`` of the file (or ``--
   recorded as failed, with the error; ``fitted`` itself gives points that hold no count in the box 0 with one
   count's error and fits the rest, and says so.
 - Both leave out points whose monitor counted below 2000 counts/s (``lss_core.exafs.MIN_MONITOR_CPS``; the owner,
-  2026-12-08), and say how many.
+  2026-12-08), and points where the monitor and the detector disagree, at the default level
+  (``lss_core.exafs.MONC_LEVEL``: a monc drop whose elastic over the monitor stands more than 4 sigma off its
+  neighbours, or the elastic over the monitor drifting more than 10 % off its line on its side of the edge; the
+  owner, 2026-12-09), and say how many and why.
 - **Cautions** (another line in the box): the sum's line more than 30 eV from the line asked for or wider than
   0.22 keV; the fit below the edge above 10 % of its level above; or the fit above the window sum (a fitted shape
   wider than the box). Computed on the last background asked for.

@@ -649,6 +649,27 @@ class MplCanvas(FigureCanvas):
 		self._lss_shown_tip = ''
 		self.mpl_connect('motion_notify_event', self.show_marker_tip)
 
+	def lower_axes(self, on, heights=(3, 1)):
+		"""A second axes under ``ax``, sharing its x axis (#570: the MCA integrals' ratio to the sum), made when ``on``
+		and removed when not: ``ax`` then goes back to the place a single axes has, exactly. Returns the lower axes
+		(cleared; its x tick labels are the figure's, ``ax``'s are hidden) or None."""
+		low = getattr(self, 'ax_lower', None)
+		if not on:
+			if low is not None:
+				low.remove()
+				self.ax_lower = None
+				self.ax.set_subplotspec(self.fig.add_gridspec(1, 1)[0])
+				self.ax.tick_params(labelbottom=True)
+			return None
+		if low is None:
+			gs = self.fig.add_gridspec(2, 1, height_ratios=list(heights), hspace=0.08)
+			self.ax.set_subplotspec(gs[0])
+			low = self.ax_lower = self.fig.add_subplot(gs[1], sharex=self.ax)
+		else:
+			low.clear()
+		self.ax.tick_params(labelbottom=False)
+		return low
+
 	def show_marker_tip(self, event):
 		"""#170: the tooltip of a line marker under the mouse (``line_markers``)."""
 		tip = marker_tip_at(self.figure, event)
@@ -662,8 +683,12 @@ class MplCanvas(FigureCanvas):
 		else:
 			QToolTip.hideText()
 
+	plot_key = None		# a name for the plots' keys that stays when the canvas moves (#585: into a splitter)
+
 	def plot_name(self):
-		"""This canvas's name in the plots' keys (its widget's object name)."""
+		"""This canvas's name in the plots' keys (``plot_key``, else its widget's object name)."""
+		if self.plot_key:
+			return self.plot_key
 		p = self.parent()
 		return (p.objectName() if p is not None else '') or self.objectName() or 'plot'
 
@@ -717,7 +742,7 @@ class MplWidget(QtWidgets.QWidget):
 
 
 
-def errorbars(ax, x, y, yerr, fmt='o-', label=None):
+def errorbars(ax, x, y, yerr, fmt='o-', label=None, lw=None, elw=None, ealpha=None, ms=None, mew=None, color=None):
 	"""``ax.errorbar``'s picture, drawn fast: the data as one line, and all
 	its error bars as one second line with a break (NaN) between bars,
 	where errorbar makes one path per bar. The bars are the same (same
@@ -726,17 +751,20 @@ def errorbars(ax, x, y, yerr, fmt='o-', label=None):
 	is built without a path object per point. Measured 2026-11-23, 100
 	spectra of 2048 channels, log y: built 2.0 -> 0.07 s, redrawn (pan,
 	zoom, resize) 2.4 -> 1.0 s. The legend shows the data line, without
-	errorbar's bar glyph. Returns (data line, bar line)."""
+	errorbar's bar glyph. ``lw`` (the data line's width), ``elw`` (the bars'; by default the data line's), ``ealpha`` (the
+	bars' opacity), ``ms``, ``mew`` and ``color``: given, they replace matplotlib's defaults (the toolkit's widths,
+	#465); left out, the picture is as it was. Returns (data line, bar line)."""
 	x = np.asarray(x, dtype=float)
 	y = np.asarray(y, dtype=float)
 	e = np.asarray(yerr, dtype=float) * np.ones_like(y)
-	line, = ax.plot(x, y, fmt, label=label)
+	given = dict(linewidth=lw, markersize=ms, markeredgewidth=mew, color=color)
+	line, = ax.plot(x, y, fmt, label=label, **{k: v for k, v in given.items() if v is not None})
 	bx = np.empty(3 * len(x))
 	by = np.empty(3 * len(x))
 	bx[0::3], bx[1::3], bx[2::3] = x, x, np.nan
 	by[0::3], by[1::3], by[2::3] = y - e, y + e, np.nan
-	bars, = ax.plot(bx, by, '-', color=line.get_color(), linewidth=line.get_linewidth(),
-	                zorder=line.get_zorder() - 0.1, label='_nolegend_')
+	bars, = ax.plot(bx, by, '-', color=line.get_color(), linewidth=line.get_linewidth() if elw is None else elw,
+	                alpha=ealpha, zorder=line.get_zorder() - 0.1, label='_nolegend_')
 	bars._lss_bar_of = line          # F114: a curve's style recolours its bars too
 	return line, bars
 

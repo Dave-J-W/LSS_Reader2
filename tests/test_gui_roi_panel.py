@@ -227,7 +227,8 @@ def test_the_reflectivity_tab_shows_the_same_panel_and_analyzes_r(loaded, qapp, 
     images = [f['data'] for f in state['frames'] if f['data'] is not None]
     assert state['tiles'] == 1 and len(images) == 1             # one close-up, no burned strip
     assert np.max(images[0]) == np.max(w.pilatus.imageData)     # no border written as 100 x max
-    assert w.refRoi.panel.parentWidget() is w.ui.refADDataPlotWidget      # the close-up's host keeps the name
+    assert w.ui.refADDataPlotWidget.isAncestorOf(w.refRoi.panel)          # the close-up's host keeps the name
+    assert w.refRoi.panel.parentWidget().objectName() == 'refRoiSplitter'  # #585: beside its profiles in a splitter
     assert recorder.exceptions == []
 
 

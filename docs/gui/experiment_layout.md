@@ -12,6 +12,16 @@ reduction as soon as the data is available."
 **Try it:** View › **Experiment layouts (prototype)…** in the reader. It opens on the SPEC file that is open; with
 none, it shows a mock session with every experiment. Or run `python -m expgui [SPEC file] [--out folder]
 [--hierarchy stage]`, and File › Open (Ctrl+O) another file.
+- **Alignment & beam is functional too** (#399, the owner, 2026-12-10: every experiment functional, Alignment
+  first; "numbers only, no pass or fail"). Its four pages (`expgui/align.py`, over `lss_core`) take any scan of the
+  file from the Input list: the SpecPlot's curve and scan-shape fit, the half-cut and beam size, g_l2, g_l3 and the
+  absorber ratio, the session's sample height, and the saved curves compared (the base's Compare page,
+  `expgui.base.ComparePage`). See `docs/notes/2026-12-10-expgui-alignment.md`.
+- **Fluorescence is functional too** (#399, 2026-12-10): `expgui/fluo.py`. XFNTR by the MCA tab's own Fit lines
+  (`lss_core.fitlines`, moved out of the main window; Stop ends it at once), with its Fit check, Elements and Element
+  checks; EXAFS's first screen (mu(E), I0, IF, the Athena/Larch file); a fluorescence burn on Dynamics; saved XFNTR
+  and EXAFS curves compared, optionally normalised at Qc. See `docs/notes/2026-12-10-expgui-fluorescence.md`. GID,
+  GIXOS & diffuse and GISAXS are still mock.
 - **Reflectivity is functional** (#399, owner 2026-12-02: "one experiment, polished"). Opening a file reduces its
   fullest reflectivity series at once with `lss_core.Experiment`, the code of scripts and of Ref Patch. Choose
   another series in the Data dock or the Input box. Every change of a setting reduces again after a short pause.
@@ -27,8 +37,9 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
 - **Go to a series' page:** double-click it in the Data dock.
 - **See reduce on arrival:** press "Simulate a new scan", then watch the series go from queued to reducing to
   reduced, and its result appear in the Compare history.
-- **What is mock:** the other five experiments. Their figures are illustrative curves, their controls labels that
-  say where each function lives today, and each page says "Mock page". The reader's own window is unchanged.
+- **What is mock:** the other three experiments (GID, GIXOS & diffuse, GISAXS). Their figures are illustrative
+  curves, their controls labels that say where each function lives today, and each page says "Mock page". The
+  reader's own window is unchanged.
 
 Screenshots: `docs/gui/experiment_layout/screens/` (index in its `README.md`; made by
 `python tests/tools/expgui_screens.py`).

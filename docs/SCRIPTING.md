@@ -334,11 +334,21 @@ None, so library code never tests for None. No Qt object may be touched inside t
 
 ## Absorbers and the known ratio (2026-11-18)
 
-- `absorbers.calibrated(E_keV)`: the calibrated foils (every Al energy, ≤ 10.52 keV),
+- `absorbers.calibrated(E_keV)`: the calibrated foils (every Al energy, ≤ 15 keV),
   or None. Pass it as `absfac=` wherever a number was accepted
   (`exp.fluorescence(..., absfac=absorbers.calibrated(10.0))`); the
   factor at setting n is then `foils.factor(n)`.
 - `foils.step(n_a, n_b)`: (ratio, relative error) between two settings.
+- `absorbers.transmission(E_keV, n)` (2026-12-11): what SPEC's `abs n` lets through, as a dict: `foils` (the
+  foils in, by weight: 52 = 4 + 16 + 32), `thickness_um`, `transmission`, `rel_error` (1 sigma), `factor` = 1/T,
+  `nominal_transmission` (50 µm Al per unit), `aluminium_assumed` and `note`. Always a number from 2 to 100 keV;
+  above 15 keV it is marked `aluminium_assumed`, since the foils there are not known (copper at 30 keV). From
+  the command line (Tools > Reflectivity patching > "Absorber transmission" is the same):
+
+      python -m lss_core.absorbers 10 abs 52 abs 2       # one line per setting, then a note
+      python -m lss_core.absorbers 1.23984 --angstrom 3  # the energy from SPEC's #W wavelength
+      python -m lss_core.absorbers 7.5                   # every setting, 0-63
+      python -m lss_core.absorbers 10 52 --json          # one JSON object per setting, for other programs
 - `exp.reflectivity(..., factors={join: (factor, error)})`: use these
   instead of the fitted patch factor at those joins (join 0 is the first
   pair). The window writes this when it used the known ratio.
@@ -470,7 +480,7 @@ water's) are the subphase's. `orso.edge_sqz(ref.ref, qc=0.0217, energy_kev=10.0)
     orso.write_ort('run.ort', ref.ref, spec_path, [6, 7, 8, 9], 1.23984, sqz='edge', qc=0.0217)
 
 The absorber factor (2026-11-29): `exp.cut` and `exp.fluorescence` take each scan's from its energy, as the window's
-"from E" does: the calibrated foils at every Al energy (≤ 10.52 keV), else 50 µm Al per unit at the energy
+"from E" does: the calibrated foils at every Al energy (≤ 15 keV), else 50 µm Al per unit at the energy
 (`exp.absorber_model(scan)`; `absfac=` overrides it, a number per unit or `absorbers.calibrated(10.0)`). Before
 2026-11-29 the default was 1.4247 per unit at any energy; a recipe without `absfac=` written then remakes that way.
 
@@ -812,6 +822,27 @@ Since 2026-12-08 a point whose monitor counted below 2000 counts per second of i
 and `r.notes` says how many (`exafs.MIN_MONITOR_CPS`; the owner: "if monc is below 2000 cps then don't
 bother with that data"); `min_monitor_cps=0` keeps them.
 
+Since 2026-12-09 points where the monitor and the detector disagree are left out too (#531). The witness is
+the elastic scatter over the monitor, which stays level where the sample saw what the monitor saw.
+`monc_level` picks the tests (`exafs.MONC_LEVELS`):
+
+| level | leaves out |
+|---|---|
+| 0 | nothing |
+| 1 | a monc drop (5 % below its neighbours' line) whose witness stands more than 4 sigma off its neighbours |
+| 2, the default | 1, and a witness more than 10 % off a line through its side of the edge (a slow drift, often at a scan's end) |
+| 3 | every monc drop, and a witness more than 5 % off that line |
+
+    r = exafs.exafs(exp, [12], window=(6.2, 6.6))        # level 2
+    d = r.doubt[12]                                      # per point: energy_kev, d_monc, step (sigma), drift (ln)
+    r1 = r.recut(1)                                      # another level, without reading the scan again
+    r7 = r.recut(2, drift_cut=0.07)                      # the drift's cut at 7 % instead: the bar
+    out, why = d.out(2, drift_cut=0.07)                  # which points that leaves out, and why ('step', 'drift', 'drop')
+
+`r.notes` says how many points each scan lost, and why. `fitted` fits the doubtful points with the rest (their
+spectra are sound; only the monitor they are divided by is off) and leaves them out after, so its `recut` does
+not fit again.
+
 The line fitted instead of summed (2026-12-08):
 
     fam, edge, line = exafs.edge_line(8.98)             # ('Cu K', 8.9789, 8.0478): the main line (Ka1 or La1) of the nearest K or L3 edge
@@ -824,6 +855,36 @@ energy. The fit takes the background under the line out, which the window sum ke
 fallback (#407), points left out, and an aborted point with no count in the window, without which the scan is
 fitted again (with it, Fit lines raises). Every energy scan of a file at once, with pages of their curves:
 `python tests/tools/exafs_batch.py --spec FILE --out FOLDER --workers 4` (`docs/notes/2026-12-08-exafs-fit-lines.md`).
+
+## The MCA elements one by one (2026-12-10, #570)
+
+The owner, 2026-12-10: "fit the sum as best as we can (don't hold parameters fixed, such as location), then use
+that as a seed to fit the elements, but also don't hold the elements fixed. Perhaps share the sum's background
+fit with the per element and consider holding that."
+
+    flu = exp.fluorescence([12], window=(4.5, 5.5), elements=True)   # the sum as always, and each element alone
+    flu.elements['numbers']                     # [1, ..., 7]; flu.elements['spectra'][e][k]: element e at point k
+    fit = flu.fit_elements()                    # rows: [frame, qz, energy, I, dI], I the elements' areas added
+    fit.total[k], fit.each[e][k]                # the sum's fit and each element's at point k (peaks.FitResult)
+    fit.flags[e][k], fit.point_flags[k]         # where a number leans on the pull or ends at a bound
+    flu.fit_elements(background='held')         # 'own' (default), 'scale', 'held'; prior_kev=None: no pull
+
+At every point: the sum's line, one Gaussian on a straight background, with its height, centre, FWHM and
+background all fitted (Poisson maximum likelihood, started from the series fit that Fit lines makes); then each
+element's line, started from the sum's, all free too. The background is each element's own straight one
+(`'own'`), the sum's times a free scale (`'scale'`), or the sum's times the element's share of the side bands,
+held, its error carried into the areas (`'held'`). A soft pull of 15 eV on the centre and on the FWHM
+(`prior_kev`) keeps a weak or absent line (below an edge) from running to the window's ends; where the line
+stands it moves nothing. `dt_factors`, elements x points (`lss_core.mcaelements.ElementSpectra(...).dt_factor.T`),
+weights each element by its counted events. `elements=True` leaves the sum's numbers as they were;
+`fit_lines` afterwards gives its own rows back. The method is lss_core.fitcore.elements, mastered in
+xrf-fitbench (#50).
+
+The rows' areas are on Fit lines' scale. On the owner's two real energy scans of the 7-element detector, the 7
+areas added equal the sum's line fitted free at the same point (median within 0.05 of an error), and they lie
+above Fit lines where the free width grows with the rate (Fit lines holds the series' width) (C135). One scan, or
+every escan of a file, beside Fit lines, with a figure: `python tests/tools/fit_elements_scan.py --spec FILE
+[--scan N] --out FOLDER` (Tools > Fluorescence).
 
 ## Per-point times (2026-11-19)
 
@@ -927,3 +988,25 @@ a signal grows, and cover at their stated level. It follows Feldman and Cousins,
 
 Quote the measured value and its error beside the interval (the paper's §VII), and the sensitivity when fewer
 counts are seen than the background predicts.
+
+## Compressing the frames of a folder, losslessly (2026-12-11, #581)
+
+`lss_core.tiffpack` writes a copy of a folder in which every TIFF frame is compressed with Deflate inside the
+TIFF, under the same file name. Every other file (SPEC, MCA, logs) is copied as it is, so the reader opens the
+copy like the original. The source is never changed. A 100K frame shrinks to about 3 % of its size and a 1M frame
+to about 8.5 % (`docs/notes/2026-12-11-frame-compression.md`).
+
+    python -m lss_core.tiffpack SOURCE_FOLDER DESTINATION_FOLDER
+
+    from lss_core import tiffpack
+    s = tiffpack.copy_tree(src, dst, workers=4, progress=lambda done, total, s: ..., stop=event)
+    print(s.text())            # files compressed, copied and copied as they are; GB before and after
+    tiffpack.verify(original, compressed)       # '' when exact: every tag byte for byte, Pillow's pixels and
+                                                # images.read_pilatus's values
+
+- Each frame is checked before its copy takes the real name.
+- A frame that fails the check is copied as it is and listed in the summary and in `dst/tiffpack_manifest.csv`.
+  So are frames already compressed, and TIFFs the writer does not handle (several images, tiles, BigTIFF).
+- Run it again after a stop: files already in the manifest, with the source unchanged, are not done again.
+- A destination inside the source (or the reverse) is refused, and so is a file in the destination that is not a
+  copy of its source. Nothing is overwritten.

@@ -404,6 +404,17 @@
   shown: always
   tooltip: true
   notes: "Exported data never pass through this (#415)."
+- id: prefPlotLineWeightComboBox
+  kind: combo
+  label: ""
+  where: "Preferences > Plotting"
+  handler: setPreference('plot_line_weight')
+  does: "How heavy the lines of the 1D plots are: Thin (1.6), Medium (2.0, default), Heavy (2.5) or Heavier (3.0)"
+  workflows: []
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Only the drawing changes, no number (#465 plan 4)."
 - id: prefPilatusFfLegacyCheckBox
   kind: checkbox
   label: "PILATUS3: as camserver stored, sqrt errors (legacy)"
@@ -2878,3 +2889,14 @@
   shown: always
   tooltip: true
   notes: ""
+- id: prefMcaElementsCheckBox
+  kind: checkbox
+  label: "Per-element fits"
+  where: "Preferences > Fluorescence detector"
+  handler: setPreference('mca_elements')
+  does: "Turns on the element selector, the view switches and Fit lines per element on the MCA tab (fitbench's method, lss_core.fitcore.elements); off by default"
+  workflows: [xfntr, exafs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#570. Off: nothing changes, the sum's numbers are the same with it on."
