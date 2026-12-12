@@ -2391,3 +2391,5 @@ before. A row of small controls above or below a plot stays where it is.
   are always there.
 - **When:** to put on show scans the identification missed or split. Typing them in Scans does the same.
 - **Caveat:** the switch covers every open Experiment layout window.
+
+- `Experiment.gid_views(scans)` and `gid_view_image(view)` (#399 part 3): each GID frame's Det_Th, Qz, Monc, absorber, usable pinhole columns and the 2θ and β it covers (the header's S4–detector distance), and its image per Monc on 2θ/β corner edges, for the Experiment layout's GID › Raw data. `compare.peak_positions`: the fitted peaks of saved GID cuts with the sample position of each item's first scan.

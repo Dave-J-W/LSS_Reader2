@@ -223,6 +223,29 @@ class GIDFrame:
     background_scale: float = 0.0
 
 
+@dataclass
+class FrameView:
+    """One GID frame as the experiment layout's Raw data shows it (Experiment.gid_views, #399 part 3): where it is
+    (``scan``, ``point``, ``path``), its Det_Th (degrees), Qz, monitor and absorber, ``shape`` (rows, columns), its
+    pinhole geometry (``geom``, lss_core.pinhole.FrameGeometry) at ``distance_mm`` (the header's S4–detector distance
+    unless the settings give one), its usable columns ``columns`` (lowest, highest; None: none) and their 2θ range
+    ``usable_two_theta`` (degrees), and the 2θ and β (degrees) the whole frame covers, at its pixels' corners."""
+    scan: int
+    point: int
+    path: str
+    dth_deg: float
+    qz: float
+    monitor: float
+    absorber: float
+    shape: tuple
+    geom: object
+    distance_mm: float
+    columns: tuple
+    usable_two_theta: tuple
+    two_theta: tuple
+    beta: tuple
+
+
 def net_frame(f):
     """(data, error) of GIDFrame ``f`` with its background subtracted (#466): N − kB and √(σ_N² + k²σ_B²) on
     the pixels counted; masked pixels (< 0) as they are. ``f.data``/``f.error`` when it has none."""

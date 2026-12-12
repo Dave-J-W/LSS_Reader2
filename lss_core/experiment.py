@@ -1433,6 +1433,53 @@ class Experiment:
             raise ValueError('no frames with images in scans %s' % list(scans))
         return out, det
 
+    def gid_views(self, scans, params=None):
+        """The frames of ``scans`` as the experiment layout's Raw data shows them (lss_core.gid.FrameView, in the
+        window's list order): each frame's place, Det_Th, Qz, monitor and absorber, its pinhole geometry (``params``:
+        GIDParams or a dict of settings, as Experiment.gid; by default the header's S4–detector distance), its usable
+        columns (lss_core.pinhole.frame_columns) and their 2θ range (pinhole.frame_range), and the 2θ and β the frame
+        covers (pinhole.pixel_angles, exact, at the pixels' corners). It reads every frame's image (gid_frames does:
+        the geometry needs each frame's header and image), so a page calls it in a worker (expgui.gid.views_job),
+        never in the GUI thread; no image is kept (gid_view_image reads one again)."""
+        from . import gid as gidmod
+        from . import pinhole
+        frames, _det = self.gid_frames(scans)
+        listed = list(self.frames(sorted(scans)))
+        if params is None or isinstance(params, dict):
+            gp = gidmod.GIDParams.for_detector(np.shape(frames[0].data), **(params or {}))
+        else:
+            gp = params
+        out = []
+        for lf, f in zip(listed, frames):
+            pf = gidmod.pinhole_frames([f], gp)[0][0]
+            nrows, ncols = np.shape(f.data)
+            cols = np.asarray(pinhole.frame_columns(pf, ncols))
+            tth, beta = pinhole.pixel_angles(pf.geom, np.arange(-0.5, nrows), np.arange(-0.5, ncols))
+            usable = pinhole.frame_range(pf, ncols) if len(cols) else None
+            out.append(gidmod.FrameView(
+                int(f.scan), int(lf.index), lf.path, float(np.degrees(f.dth)), float(f.qz), float(f.monitor),
+                float(f.absorber), (int(nrows), int(ncols)), pf.geom, float(pf.geom.d_pinhole),
+                (int(cols.min()), int(cols.max())) if len(cols) else None,
+                (float(usable[0]), float(usable[1])) if usable is not None else None,
+                (float(np.degrees(np.nanmin(tth))), float(np.degrees(np.nanmax(tth)))),
+                (float(np.degrees(np.nanmin(beta))), float(np.degrees(np.nanmax(beta))))))
+        return out
+
+    def gid_view_image(self, view):
+        """(counts per monitor count, 2θ edges, β edges) of the frame ``view`` (gid_views): its Pilatus image as
+        TwoDDetector reads it, divided by the frame's monitor, and the 2θ and β (degrees) of its pixels' corners
+        ((rows + 1) × (columns + 1), lss_core.pinhole.pixel_angles, exact), for a map fixed in 2θ."""
+        from TwoDDetector import TwoDDetector
+        from . import pinhole
+        det = TwoDDetector('Pilatus')
+        det.openFile(view.path)
+        img = np.array(det.imageData, float)
+        with np.errstate(all='ignore'):
+            img = img / view.monitor
+        nrows, ncols = img.shape
+        tth, beta = pinhole.pixel_angles(view.geom, np.arange(-0.5, nrows), np.arange(-0.5, ncols))
+        return img, np.degrees(tth), np.degrees(beta)
+
     def gid_background(self, background, errors=None, absfac=None, monitor_gain=True, per_photon=False,
                        bad_pixel_iterations=0, bad_pixel_factor=1):
         """(B, σ_B): the window's background image from the frames ``background`` ({scan: [points]}), as its

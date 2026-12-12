@@ -191,3 +191,81 @@ def test_a_run_is_saved_with_a_recipe_live_remakes(tmp_path):
         assert a['columns'] == b['columns'] and a['settings'] == b['settings']
         assert np.allclose(a['data'], b['data'], rtol=1e-10, equal_nan=True)
     assert dynamics.recipe([1]) == 'run = exp.dynamics([1])'
+
+
+def test_the_frames_as_raw_data_shows_them(gidmap):
+    from lss_core import pinhole
+    spec, scans, _res = gidmap
+    exp = Experiment(spec)
+    views = exp.gid_views(scans)
+    frames, _det = exp.gid_frames(scans)
+    assert len(views) == len(frames) == 22
+    assert [(v.scan, v.point) for v in views] == [(f.scan, f.index) for f in exp.frames(sorted(scans))]
+    for v, f in zip(views, frames):
+        assert v.shape == SHAPE and v.monitor == f.monitor and v.dth_deg == float(np.degrees(f.dth))
+        assert v.distance_mm == float(f.pdist)                         # the header's S4-detector distance
+        lo, hi = v.columns
+        assert 0 <= lo <= hi < SHAPE[1]
+        assert v.two_theta[0] <= v.usable_two_theta[0] <= v.usable_two_theta[1] <= v.two_theta[1]
+        assert v.beta[0] < v.beta[1]
+    img, tth, beta = exp.gid_view_image(views[3])
+    assert img.shape == SHAPE and tth.shape == beta.shape == (SHAPE[0] + 1, SHAPE[1] + 1)
+    assert np.array_equal(img, np.asarray(frames[3].data, float) / frames[3].monitor)
+    assert np.nanmin(tth) == pytest.approx(views[3].two_theta[0]) and np.nanmax(beta) == pytest.approx(views[3].beta[1])
+    g = views[3].geom
+    t, b = pinhole.pixel_angles(g, np.array([10.0]), np.array([20.0]))
+    assert tth[10, 20] < np.degrees(t[0, 0]) < tth[11, 21]             # a pixel's centre inside its corners
+
+
+def _nx_copy(tmp_path, scans):
+    """NX school's SPEC file and the Pilatus frames of ``scans`` copied into tmp_path: Experiment.gid_frames reads
+    the frames from the pilatus folder beside the SPEC file, and a test never writes beside sample_data (rule 7)."""
+    name = os.path.basename(NX)
+    keep = tuple('%s_SCAN-%d_' % (name, n) for n in scans)
+    shutil.copytree(os.path.join(os.path.dirname(NX), 'pilatus'), str(tmp_path / 'nx' / 'pilatus'),
+                    ignore=lambda _d, names: [n for n in names if not n.startswith(keep)])
+    spec = str(tmp_path / 'nx' / name)
+    shutil.copy(NX, spec)
+    return spec
+
+
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school sample data not present')
+def test_nx_frames_cover_what_the_pinhole_sees(tmp_path):
+    views = Experiment(_nx_copy(tmp_path, (11, 12))).gid_views([11, 12])
+    assert len(views) == 45
+    cols = [v.columns for v in views if v.columns is not None]
+    assert cols and min(c[0] for c in cols) >= 0 and max(c[1] for c in cols) < 195
+    # probed on NX by the pre-flight scan (2026-12-12): the frames' corners and the usable columns' 2θ
+    assert min(v.two_theta[0] for v in views) == pytest.approx(12.238, abs=0.05)
+    assert max(v.two_theta[1] for v in views) == pytest.approx(23.35, abs=0.05)
+    usable = [v.usable_two_theta for v in views if v.usable_two_theta is not None]
+    assert min(u[0] for u in usable) == pytest.approx(13.294, abs=0.05)
+    assert max(u[1] for u in usable) == pytest.approx(20.181, abs=0.05)
+
+
+def test_peak_positions_read_the_fits_sheet(gidmap, tmp_path):
+    from lss_core import compare, workbook
+    spec, scans, res = gidmap
+    fits = res.fit_cut('Q H', (0.0, 0.5))
+    assert sum(len(g.peaks) for g in fits) >= 1
+    dist = [[2e-4 for _p in g.peaks] for g in fits]
+    path = str(tmp_path / 'wb.xlsx')
+    wb = workbook.Workbook(path)
+    a = wb.add_result(**gidmod.cut_item([1], 'Q H', '0.0000:0.5000', res.cut('Q H', (0.0, 0.5)), fits=fits,
+                                        distance=dist), kind='gid cut')
+    b = wb.add_result(**gidmod.cut_item([2], 'Q H', '0.0000:0.5000', res.cut('Q H', (0.0, 0.5)), fits=fits),
+                      kind='gid cut')
+    wb.add_result('scan', [3], data=np.ones((3, 3)), columns=['x', 'y', 'dy'], label='other')
+    wb.save()
+    wb = workbook.Workbook(path)
+    got = compare.peak_positions(wb, positions={1: 14.0, 2: 15.5})
+    flat = [p for g in fits for p in g.peaks]
+    assert [g['rid'] for g in got] == [str(a)] * len(flat) + [str(b)] * len(flat)
+    for g, p in zip(got, flat + flat):
+        assert g['centre'] == pytest.approx(p.centre, rel=1e-9)
+    for g, p in zip(got[:len(flat)], flat):
+        assert g['sigma'] == pytest.approx(np.hypot(p.centre_err, 2e-4), rel=1e-6) and g['sx'] == 14.0
+    for g, p in zip(got[len(flat):], flat):
+        assert g['sigma'] == pytest.approx(p.centre_err, rel=1e-6) and g['sx'] == 15.5
+    assert [g['rid'] for g in compare.peak_positions(wb, rids=[b])] == [str(b)] * len(flat)
+    assert all(g['sx'] is None for g in compare.peak_positions(wb))
