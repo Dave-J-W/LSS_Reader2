@@ -21,7 +21,8 @@ changed. Its tests:
   scatter is a quarter of the step or less.
 - ``ratio drift``: the ratio more than ``ratio_drift`` (10 %; 5 % strict) off a Theil-Sen line through its segment
   (Monc/Monp follows the deflector smoothly along a reflectivity scan: a line leaves 0.5 to 2 % on the owner's scans,
-  3-4 % on the most curved); the detector's drift confirms or vetoes it as for a step.
+  3-4 % on the most curved); the detector's drift confirms or vetoes it as for a step. Where the witness changes for
+  real (the EXAFS edge) its drift is not judged, so neither is the ratio's below level 3.
 - ``beam``: the beam itself (Monp) changed during the point by ``beam`` (10 %; 2 % strict) or more against its
   neighbours' line: a dump, a refill, the beam coming on, a glitch. Monc's amplifier lags and the detector's gate is
   not the scaler's, so such a point does not divide out: on one real point where 81 % of the beam went mid-count,
@@ -354,8 +355,8 @@ class Doubt:
         if level >= 2:
             cut = s.ratio_drift if level == 2 else s.ratio_drift_strict
             rd = np.isfinite(self.d_ratio_drift) & (np.abs(fin(self.d_ratio_drift)) > cut)
-            if level == 2:
-                rd &= self.verdict(self.d_ratio_drift, self.drift, self.sigma) >= 0
+            if level == 2:      # where the witness changes for real it cannot judge a drift (#559's edge rule)
+                rd &= (self.verdict(self.d_ratio_drift, self.drift, self.sigma) >= 0) & ~self.real
             put(rd, 'ratio drift')
         return why != '', why
 
