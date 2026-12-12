@@ -298,6 +298,9 @@ def monitor_doubt(e_kev, rate, witness, edge_kev=None, monp_rate=None, ratio=Non
                         real=d.real, segment=d.segment)
 
 
+_judge_scan = monitor_doubt      # exafs() and fitted() take a ``monitor_doubt`` argument, which hides the name
+
+
 def witness_outliers(e_kev, rate, witness, sigma=WITNESS_SIGMA):
     """The indices of one scan's points the step test leaves out (level 1): ``rate`` the monitor's counts per
     second, ``witness`` the elastic's counts normalised as the line's (over the monitor), each per point in the
@@ -397,7 +400,7 @@ def _absorber(exp, scan, energy_kev, mode, calibrated_foils, absfac):
 
 def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, absorbers='point',
           calibrated_foils=True, absfac=None, errors=None, min_monitor_cps=MIN_MONITOR_CPS,
-          witness_sigma=None, monc_level=None, drift_cut=None, settings=None):
+          witness_sigma=None, monc_level=None, drift_cut=None, monitor_doubt=None):
     """The EXAFS curve of the energy scans ``scans`` of ``exp`` (an ``Experiment``): see the module
     docstring. ``window``: the line's (lo, hi) in keV; ``absorbers``: 'point' or 'scan'; ``absfac``: a fixed
     factor per unit (or ``absorbers.Foils``) for every point instead; ``errors``: as ``fluorescence`` (the
@@ -406,14 +409,14 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
     ``monc_level``: which points where the monitor and the detector disagree are left out (``MONC_LEVELS``: 0
     none, 1 steps, 2 and drifts, the default, 3 strict; None: the settings' level); ``drift_cut``: the drift test's
     cut instead of the level's (ln units, 0.10 for 10 %); ``witness_sigma``: the step test's cut (None: the
-    settings', ``WITNESS_SIGMA``, 4 sigma; 0 turns it off); ``settings``: a ``monitordoubt.Settings``, the tests used
-    and their thresholds (None: the defaults; the window passes the preference's). Where the scan's SPEC columns
+    settings', ``WITNESS_SIGMA``, 4 sigma; 0 turns it off); ``monitor_doubt``: the tests used and their thresholds
+    (a ``monitordoubt.Settings`` or the preference's dict; None: the defaults). Where the scan's SPEC columns
     hold Monp, Monc/Monp is judged too (#601, ``lss_core.monitordoubt``), and the energies where the beam changed
     in several scans are flagged in all of them (glitches). The result's ``recut`` cuts again at another level or
     drift cut."""
     if absorbers not in ('point', 'scan'):
         raise ValueError("absorbers: 'point' or 'scan'")
-    s_ = settings or md.SETTINGS
+    s_ = settings = md.as_settings(monitor_doubt)
     monc_level = s_.level if monc_level is None else monc_level
     if monc_level not in MONC_LEVELS:
         raise ValueError('monc_level: one of %s' % sorted(MONC_LEVELS))
@@ -471,7 +474,7 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
     for scan, cc in by.items():                     # #531, #601: each scan's monitor against Monp and its detector
         rate, ratio = _monp(exp, scan, count[scan])
         k = [c[6] for c in cc]
-        d = monitor_doubt([c[3] for c in cc], [c[4] for c in cc], [c[5] for c in cc], _scan_edge(exp, scan),
+        d = _judge_scan([c[3] for c in cc], [c[4] for c in cc], [c[5] for c in cc], _scan_edge(exp, scan),
                           None if rate is None else rate[k], None if ratio is None else ratio[k],
                           [c[7] for c in cc], s_)
         d.rows = np.array([c[1] for c in cc], float).reshape(-1, 5)
@@ -557,7 +560,7 @@ def _empty_in_box(spectrum, window):
 
 def fitted(exp, scans, window, line_kev=None, background='quadratic', options=None, channels=None,
            monitor='Monc', monitor_gain=True, absorbers='point', calibrated_foils=True, absfac=None, errors=None,
-           min_monitor_cps=MIN_MONITOR_CPS, witness_sigma=None, monc_level=None, drift_cut=None, settings=None,
+           min_monitor_cps=MIN_MONITOR_CPS, witness_sigma=None, monc_level=None, drift_cut=None, monitor_doubt=None,
            **fit):
     """The EXAFS curve of ``scans`` with each point's line fitted (the window's Fit lines) instead of summed over
     ``window`` (keV): see the module docstring. Each scan is fitted as one series. ``line_kev``: the line's energy
@@ -566,7 +569,7 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
     ``options``: a whole ``peaks.FitOptions`` instead (its ``x_range`` is set to ``window`` when None); ``fit``:
     ``FluorescenceResult.fit_lines``' keywords, over the window's defaults (Poisson, the width auto, 0.12 keV
     noise not set, Si escapes stripped, the beam energy the scan's first #Energy, #459). The other arguments as
-    ``exafs``, ``min_monitor_cps``, ``monc_level``, ``drift_cut``, ``witness_sigma`` and ``settings`` too: points whose monitor
+    ``exafs``, ``min_monitor_cps``, ``monc_level``, ``drift_cut``, ``witness_sigma`` and ``monitor_doubt`` too: points whose monitor
     counted below it are left out before the fit; points whose monitor and detector disagreed (the elastic their
     witness) are fitted with the rest (their spectra are sound: only the monitor they are divided by is off) and
     left out after, so that ``recut`` can cut again without fitting again. Returns an ``ExafsResult`` whose IF is
@@ -578,7 +581,7 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
     from .experiment import monitor_factor
     if absorbers not in ('point', 'scan'):
         raise ValueError("absorbers: 'point' or 'scan'")
-    s_ = settings or md.SETTINGS
+    s_ = settings = md.as_settings(monitor_doubt)
     monc_level = s_.level if monc_level is None else monc_level
     if monc_level not in MONC_LEVELS:
         raise ValueError('monc_level: one of %s' % sorted(MONC_LEVELS))
@@ -677,7 +680,7 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
                 mu = mu_err = float('nan')
             rows.append([e_kev * 1000.0, i0, mu * i0, mu, mu_err])
             factors.append(a)
-        d = monitor_doubt(ens, rts, wit, _scan_edge(exp, scan), None if mp_rate is None else mp_rate[judged],
+        d = _judge_scan(ens, rts, wit, _scan_edge(exp, scan), None if mp_rate is None else mp_rate[judged],
                           None if mp_ratio is None else mp_ratio[judged], emp, s_)
         d.rows = np.array(rows, float).reshape(-1, 5)
         d.absorber = np.array(factors, float)
