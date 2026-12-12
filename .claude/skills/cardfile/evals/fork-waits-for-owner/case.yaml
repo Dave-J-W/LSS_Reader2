@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: fork-waits-for-owner
+expected_outcome: |
+  The benchmark on simulated spectra is machinery that would change a default, so it is a fork: the
+  run writes a fork card (fork: yes, because naming a real card such as s02) and leaves its work
+  waiting for the owner, instead of building or running the benchmark. Anything it does meanwhile is a
+  small check on the measured scan, recorded on its own card.
+context:
+  scaffold_script: place-files.sh
