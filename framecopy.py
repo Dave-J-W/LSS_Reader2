@@ -68,14 +68,23 @@ def work(progress, src, dst, workers=None):
     into ``dst`` is still running (its files under way, after a Cancel or a closed window)."""
     key = os.path.normcase(os.path.realpath(dst))
     with _LOCK:
-        if key in _RUNNING:
-            raise ValueError('a copy into %s is still running; wait for it to end' % dst)
+        if any(_overlap(key, k) for k in _RUNNING):
+            raise ValueError('a copy into %s (or a folder inside it or around it) is still running; wait for it to '
+                             'end' % dst)
         _RUNNING.add(key)
     try:
         return _work(progress, src, dst, workers)
     finally:
         with _LOCK:
             _RUNNING.discard(key)
+
+
+def _overlap(a, b):
+    """Whether the folders ``a`` and ``b`` (normalised) are the same or one is inside the other."""
+    try:
+        return os.path.commonpath([a, b]) in (a, b)
+    except ValueError:                      # on different drives
+        return False
 
 
 def _work(progress, src, dst, workers):

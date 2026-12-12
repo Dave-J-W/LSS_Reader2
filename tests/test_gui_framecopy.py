@@ -222,8 +222,12 @@ def test_a_second_copy_into_a_folder_still_being_written_is_refused(window, reco
     task = w.compress_frames(str(src), str(dst))
     assert inside.wait(10)
     w.close()                                  # the copy goes on with its files under way
-    assert window.compressFramesToCopy(str(src), str(dst)) is None
-    assert any('a copy into' in m and 'is still running' in m for m in recorder.messages)
-    held.set()
-    task.wait(30)
+    try:
+        assert window.compressFramesToCopy(str(src), str(dst)) is None
+        assert window.compressFramesToCopy(str(src), str(dst / 'inner')) is None      # a folder inside it too
+        assert sum('a copy into' in m and 'is still running' in m for m in recorder.messages) == 2
+    finally:
+        held.set()
+    assert task.wait(30)
     assert recorder.exceptions == []
+    assert task.result.stopped                 # stopped by the close, after the files under way
