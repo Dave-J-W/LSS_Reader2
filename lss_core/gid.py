@@ -590,6 +590,65 @@ _DISTANCE_CACHE, _DISTANCE_CACHE_SIZE = {}, 16
 _DISTANCE_LOCK = None
 
 
+def script_settings(gp, shape):
+    """The names a GID recipe must give for the settings ``gp`` on frames of ``shape``: those that differ from
+    GIDParams()'s, or the last row alone when only it differs from what exp.gid takes without params (the frames'
+    last row: the 100K's 486 typed on a larger detector); for a pinhole map also the settings whose defaults #483
+    and #500 changed, always named so that a recipe of today remakes as it was made (moved from the main window's
+    gidScriptSettings)."""
+    changed = gp.changed()
+    if not changed and gp != GIDParams.for_detector(shape):
+        changed = ['row_max']
+    if gp.pinhole:
+        changed += [k for k in list(BEFORE_483) + list(BEFORE_500) if k not in changed]
+    return changed
+
+
+def script(scans, axes, gp, shape, relax=False, points=None, more=(), more_head='', name='result'):
+    """The lss_core call that remakes a GID map (moved from the main window's gidScript, #145): ``exp.gid(scans,
+    axes=..., params=GIDParams(...), relax=True, points={...}, <more>)`` and ``gid.save(name)``. ``gp`` the settings
+    on frames of ``shape`` (``script_settings`` names them); ``points`` {scan: frames} where not every frame was
+    used; ``more`` further keywords as text (the window's background frames, error model, typed direct beam, bad
+    pixels), ``more_head`` the import lines they need."""
+    kw = ['axes=%r' % axes]
+    changed = script_settings(gp, shape)
+    head = ''
+    if changed:
+        head = 'from lss_core.gid import GIDParams\n'
+        kw.append('params=GIDParams(%s)' % ', '.join('%s=%r' % (k, getattr(gp, k)) for k in changed))
+    if relax:
+        kw.append('relax=True')
+    if points:
+        kw.append('points=%r' % points)
+    kw += list(more)
+    return more_head + head + 'gid = exp.gid(%r, %s)\ngid.save(%r)' % (list(scans), ', '.join(kw), name)
+
+
+def cut_script(map_recipe, direction, lo, hi, fit=None):
+    """A GID cut's recipe: the map's (``script``) and ``cut = gid.cut(direction, (lo, hi))`` (#145); with ``fit`` (a
+    FitOptions) the cut's peak fits after it, ``fits = gid.fit_cut(...)`` (#503), which lss_core.live remakes with
+    their centres' S4–detector distance σ (moved from the main window's saveCutsToWorkbook)."""
+    gidcut = '%r, (%r, %r)' % (direction, lo, hi)
+    recipe = map_recipe + '\ncut = gid.cut(%s)' % gidcut
+    if fit is not None:
+        recipe = 'from lss_core.fitcore import peaks\n' + recipe + '\nfits = gid.fit_cut(%s, peaks.%r)' % (gidcut, fit)
+    return recipe
+
+
+def cut_item(scans, direction, range_text, data, axes='Q', fits=None, distance=None, label='GID cut'):
+    """The workbook item of a GID cut (kind 'gid cut'), as the main window's Save writes it (moved from its
+    saveCutsToWorkbook): label '<label>, <direction> <range>', columns '<Q> x', I, dI, the settings it was made
+    with, its peak fits (``fits``, GIDResult.fit_cut's) and their centres' S4–detector distance σ (``distance``,
+    GIDResult.cut_distance_errors'; kept only where some peak has one, #503). The recipe is the caller's."""
+    it = dict(scans=list(scans), data=np.asarray(data, float), columns=[direction.split()[0] + ' x', 'I', 'dI'],
+              label='%s, %s %s' % (label, direction, range_text),
+              settings=dict(direction=direction, range=range_text, axes=axes),
+              fits=[(label, fits)] if fits is not None else [])
+    if fits is not None and distance and any(v is not None for row in distance if row is not None for v in row):
+        it['fit_distance'] = {label: distance}
+    return it
+
+
 def _plain(v):
     """``v`` with NumPy scalars as Python numbers, in tuples and lists too: their repr is the value's, whichever made
     it (the window's frames carry ``np.float64(…)``, the scripting API's plain floats, #439)."""

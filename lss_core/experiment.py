@@ -578,13 +578,34 @@ class GIDResult:
     wavelength: float
     relax: bool = False
     info: dict = None
+    frame_shape: tuple = None     # (rows, columns) of the frames the map was made from (the recipe's row_max check)
 
     def products(self, axes='Q'):
-        """The window's plotted and saved arrays in 'Angles' or 'Q'."""
+        """The window's plotted and saved arrays in 'Angles' or 'Q', made once for these axes and kept (#399 part 3:
+        a cut, its fit and a rod each made them again, 2 to 4 s a call); made again when the map's arrays, its join
+        details or its geometry are other objects than those they were made from. The arrays returned are read-only
+        views, those of ``err_parts`` too (copy one to change it); the dict, and its ``err_parts`` dict, are the
+        caller's own."""
         from . import gid as gidmod
-        parts = gidmod.error_parts(((self.info or {}).get('join')), np.shape(self.data))
-        return gidmod.products(self.x, self.y, self.data, self.err, axes, self.alpha, self.wavelength, self.relax,
-                               parts=parts)
+        src = (self.x, self.y, self.data, self.err, self.info, self.alpha, self.wavelength, self.relax)
+        kept = self.__dict__.setdefault('_products', {})
+        hit = kept.get(axes)
+        if hit is None or not all(a is b or (np.isscalar(a) and np.isscalar(b) and a == b)
+                                  for a, b in zip(hit[0], src)):
+            parts = gidmod.error_parts(((self.info or {}).get('join')), np.shape(self.data))
+            made = gidmod.products(self.x, self.y, self.data, self.err, axes, self.alpha, self.wavelength,
+                                   self.relax, parts=parts)
+
+            def frozen(v):
+                if isinstance(v, np.ndarray):
+                    v = v.view()
+                    v.flags.writeable = False
+                elif isinstance(v, dict):
+                    v = {k: frozen(a) for k, a in v.items()}
+                return v
+            kept[axes] = (src, frozen(made))
+            hit = kept[axes]
+        return {k: dict(v) if isinstance(v, dict) else v for k, v in hit[1].items()}
 
     def cut(self, direction, range):
         """A cut of the map in Q, as the window's GID cut (#145): ``direction`` 'Q H' (or 'H') sums the Qz
@@ -592,17 +613,25 @@ class GIDResult:
         window's arithmetic exactly: from the first row (column) at or above range[0] up to, but not
         including, the last one at or below range[1]. Returns (N, 3): x, the sum, its error: √Σσ², or for a
         pinhole map with level joins √(Σ counting² + (Σ join)²), the join part common to a level (#245), with
-        one count added once where the cut's counting variance is below 3.5 counts² (#448)."""
+        one count added once where the cut's counting variance is below 3.5 counts² (#448). Raises ValueError,
+        with a sentence, when the band holds no row (column) of the map."""
         from . import gid as gidmod
         p = self.products('Q')
         x, y, d, e = (np.asarray(p[k], float) for k in ('x', 'y', 'data', 'err'))
         ep = p.get('err_parts')
         lo, hi = float(range[0]), float(range[1])
+
+        def ends(axis, what):
+            at_lo, at_hi = np.where(axis >= lo)[0], np.where(axis <= hi)[0]
+            if not len(at_lo) or not len(at_hi):
+                raise ValueError('the %s band %g:%g is outside the map (%s %.4g to %.4g 1/Å)'
+                                 % (what, lo, hi, what, np.nanmin(axis), np.nanmax(axis)))
+            return at_lo[0], at_hi[-1]
         if str(direction).split()[-1].upper().startswith('H'):
-            ini, fin = np.where(y[:, 0] >= lo)[0][0], np.where(y[:, 0] <= hi)[0][-1]
+            ini, fin = ends(y[:, 0], 'Qz')
             blk = gidmod.cut_parts(ep, np.s_[ini:fin, :])
             return np.vstack((x[0, :], np.sum(d[ini:fin, :], axis=0), gidmod.summed_error(e[ini:fin, :], blk, 0))).T
-        ini, fin = np.where(x[0, :] >= lo)[0][0], np.where(x[0, :] <= hi)[0][-1]
+        ini, fin = ends(x[0, :], 'Qxy')
         blk = gidmod.cut_parts(ep, np.s_[:, ini:fin])
         return np.vstack((y[:, 0], np.sum(d[:, ini:fin], axis=1), gidmod.summed_error(e[:, ini:fin], blk, 1))).T
 
@@ -1436,7 +1465,7 @@ class Experiment:
 
     def gid(self, scans, params=None, axes='Q', relax=False, points=None, db_pos=None, errors=None,
             bad_pixel_iterations=0, bad_pixel_factor=1, background=None, background_factor=1.0, absfac=None,
-            monitor_gain=True, per_photon=False):
+            monitor_gain=True, per_photon=False, progress=None):
         """GID map of the frames of ``scans``, as the window's "GID Patch"
         (``relax``: "GID Patch Relax") with the GID worksheet's settings
         ``params`` (lss_core.gid.GIDParams; default: pinhole geometry, as
@@ -1449,9 +1478,13 @@ class Experiment:
         from the frame's counts, k²σ_B² added to their variance. ``absfac``, ``monitor_gain``, ``per_photon``
         and ``errors`` (σ_B's model) then say how the frames are normalised, as the window did; without a
         background they change nothing. Raises lss_core.gid.GIDError where the window shows a message and
-        stops."""
+        stops. ``progress``: an lss_core.progress.Progress checked before the patch, as each Qz level is mapped,
+        after the join and before returning; once cancelled the call raises Cancelled (#399 part 3, the page's
+        Stop); without it nothing changes."""
         import dataclasses
         from . import gid as gidmod
+        if progress is not None:
+            progress.check()
         frames, det = self.gid_frames(scans, points, db_pos, bad_pixel_iterations, bad_pixel_factor, errors)
         if background:
             B, eB = self.gid_background(background, errors, absfac, monitor_gain, per_photon, bad_pixel_iterations,
@@ -1471,12 +1504,20 @@ class Experiment:
         if note:
             warnings.append(note)
         if gp.pinhole:
-            patch, levels, level_info, jinfo = gidmod.pinhole_patch(frames, gp, log=log)
+            tell = None
+            if progress is not None:
+                def tell(stage, k, n):
+                    progress.update(k, n, 'GID map: %s' % ('Qz level %d of %d' % (k + 1, n) if stage == 'level'
+                                                           else 'levels joined'))
+            patch, levels, level_info, jinfo = gidmod.pinhole_patch(frames, gp, log=log, progress=tell)
             info = dict(levels=level_info, join=jinfo)
         else:
             patch, levels = gidmod.legacy_patch(frames, gp, det, log=log, warn=warnings.append)
+        if progress is not None:
+            progress.check()
         X, Y, D, E = gidmod.map_arrays(patch)
-        res = GIDResult(X, Y, D, E, log, levels, gp, frames[0].true_alpha, frames[0].wavelength, bool(relax), info)
+        res = GIDResult(X, Y, D, E, log, levels, gp, frames[0].true_alpha, frames[0].wavelength, bool(relax), info,
+                        frame_shape=tuple(int(n) for n in np.shape(frames[0].data)))
         res.axes = axes
         res.warnings = warnings
         return res

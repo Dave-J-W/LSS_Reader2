@@ -9753,12 +9753,7 @@ class MainWindow (QMainWindow):
         from what exp.gid takes without params (the frames' last row: the
         100K's 486 typed on a larger detector)."""
         gp=self.gidEffectiveParams()
-        changed=gp.changed()
-        if not changed and gp!=gidmod.GIDParams.for_detector(self.pilShape()):
-            changed=['row_max']
-        if gp.pinhole:                 # #483, #500: always named, so that a recipe of today remakes as it was made
-            changed+=[k for k in list(gidmod.BEFORE_483)+list(gidmod.BEFORE_500) if k not in changed]
-        return gp,changed
+        return gp,gidmod.script_settings(gp,self.pilShape())
 
     def gidBackgroundScript(self):
         """#469: (keywords, import line) that give exp.gid the background frames taken out of the GID map's frames
@@ -9804,26 +9799,20 @@ class MainWindow (QMainWindow):
             listed=[int(self.pilFrameNum[i]) for i in range(len(self.pilScanNum)) if self.pilScanNum[i]==n]
             if chosen!=listed:
                 points[n]=chosen
-        kw=['axes=%r' % axes]
-        gp,changed=self.gidScriptSettings()
-        head=''
-        if changed:
-            head='from lss_core.gid import GIDParams\n'
-            kw.append('params=GIDParams(%s)' % ', '.join('%s=%r' % (k,getattr(gp,k)) for k in changed))
-        if getattr(self,'pilGIDRelax',0):
-            kw.append('relax=True')
-        if points:
-            kw.append('points=%r' % points)
+        gp=self.gidEffectiveParams()
+        more,more_head=[],''
         if bg is not None:
-            kw+=bg[0]                       # the error model included: σ_B depends on it
-            head=bg[1]+head
+            more+=bg[0]                     # the error model included: σ_B depends on it
+            more_head=bg[1]
         elif script_kw(self.errorModel) and not gp.pinhole:
-            kw.append(script_kw(self.errorModel))
+            more.append(script_kw(self.errorModel))
         if self.ui.pilSpecCheckBox.checkState()==0:
-            kw.append('db_pos=(%r, %r)' % (float(self.xcenter[0]),float(self.ycenter[0])))
+            more.append('db_pos=(%r, %r)' % (float(self.xcenter[0]),float(self.ycenter[0])))
         if int(self.ui.pilBPCiteSpinBox.value())!=0:
-            kw.append('bad_pixel_iterations=%d, bad_pixel_factor=%d' % (int(self.ui.pilBPCiteSpinBox.value()),int(self.ui.pilBPCfacSpinBox.value())))
-        return head+'gid = exp.gid(%r, %s)\ngid.save(%r)' % (scans,', '.join(kw),name)
+            more.append('bad_pixel_iterations=%d, bad_pixel_factor=%d' % (int(self.ui.pilBPCiteSpinBox.value()),
+                                                                         int(self.ui.pilBPCfacSpinBox.value())))
+        return gidmod.script(scans,axes,gp,self.pilShape(),relax=bool(getattr(self,'pilGIDRelax',0)),
+                             points=points,more=more,more_head=more_head,name=name)
 
     def sortedScans(self,data, mtype='dth'):  #reture the order of scans from low dth to higt dth, also works for sorting qz in the ref
         if len(data)<2:
@@ -15467,27 +15456,27 @@ class MainWindow (QMainWindow):
         recipe='' if curves[0][0]=='GID cut' else self.recipe(self.cutScript)
         gidcut=None
         if curves[0][0]=='GID cut' and self.pilGISAXSshow==0 and self.ui.pilCutDirComboBox.currentIndex() in (0,1):
-            try:                    # the GID map's recipe and the cut of it (#145)
+            try:                    # the GID map's recipe and the cut of it (#145; lss_core.gid.cut_script)
                 lo,hi=(float(t) for t in str(self.ui.pilIntRangeLineEdit.text()).split(':'))
                 base=self.recipe(lambda name:self.gidScript(name,'Q'))
                 if base:
-                    gidcut='%r, (%r, %r)' % (cuts.DIRECTIONS[self.ui.pilCutDirComboBox.currentIndex()],lo,hi)
-                    recipe=base+'\ncut = gid.cut(%s)' % gidcut
+                    gidcut=(base,cuts.DIRECTIONS[self.ui.pilCutDirComboBox.currentIndex()],lo,hi)
+                    recipe=gidmod.cut_script(*gidcut)
             except ValueError:
                 recipe=''
         if recipe and fits and getattr(self,'cutFitOptionsUsed',None) is not None:   # remade live with its fit (#145)
-            recipe='from lss_core.fitcore import peaks\n'+recipe+(
-                '\nfits = gid.fit_cut(%s, peaks.%r)' % (gidcut,self.cutFitOptionsUsed) if gidcut else   # #503
-                '\nfits = cut.fit(peaks.%r)' % (self.cutFitOptionsUsed,))
+            recipe=(gidmod.cut_script(*gidcut,fit=self.cutFitOptionsUsed) if gidcut else          # #503
+                    'from lss_core.fitcore import peaks\n'+recipe+'\nfits = cut.fit(peaks.%r)' % (self.cutFitOptionsUsed,))
         for k,(label,x,y,sg,scale) in enumerate(curves):
             if label=='GID cut':
                 scans=sorted({int(n) for lv in getattr(self,'gidLevels',[]) for n in lv[1]})
-                kind='gid cut'
-            else:
-                key=keys[k] if k<len(keys) else None
-                frames=getattr(self,'selectedPilFramesNums',[]) if key==-1 else ([key] if key is not None else [])
-                scans=sorted({int(self.pilScanNum[i]) for i in frames})
-                kind='line cut'
+                items.append(dict(gidmod.cut_item(scans,direction,settings['range'],np.column_stack([x,y,sg]),
+                                                  axes=settings['axes'],fits=fits.get(label),
+                                                  distance=dists.get(label),label=label),recipe=recipe))
+                continue
+            key=keys[k] if k<len(keys) else None
+            frames=getattr(self,'selectedPilFramesNums',[]) if key==-1 else ([key] if key is not None else [])
+            scans=sorted({int(self.pilScanNum[i]) for i in frames})
             items.append(dict(scans=scans,data=np.column_stack([x,y,sg]),columns=[direction.split()[0]+' x','I','dI'],
                               label='%s, %s %s' % (label,direction,settings['range']),settings=settings,
                               fits=[(label,fits[label])] if label in fits else [],

@@ -642,6 +642,11 @@ Each line: feature — where — default — script — notes entry (date).
   reflectivity scan) stops with a message naming the Qz level that has
   nothing to patch (2026-11-24); it raised a numpy error before.
 
+- `Experiment.gid(..., progress=)` (#399 part 3): a Progress the call checks before the patch, as each Qz level is
+  mapped, after the join and before returning; the Experiment layout's GID Stop. `GIDResult.cut` outside the map now
+  says so (ValueError: 'the Qz band lo:hi is outside the map …'), where it raised IndexError. The GID recipe is
+  written once, `lss_core.gid.script` / `cut_script` / `cut_item`, for the window and the layout.
+
 ### Figures of the pinhole geometry
 - Eight figures of the exact pinhole trigonometry (lab frame, the
   direct-beam row and column, the pinhole from above, β depending on the
