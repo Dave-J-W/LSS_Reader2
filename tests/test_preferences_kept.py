@@ -23,6 +23,7 @@ WRITERS = ('setPreference', 'setMapPreference')
 VARIABLE = {                              # (file, enclosing function, the key's expression) -> the keys it can be
     ('mainwindow.py', 'apply', 'pref'): ('peak_fit', 'mca_fit'),          # buildCutFitDialog's Apply
     ('mainwindow.py', 'setMapPreference', 'key'): ('map_display', 'map_export'),
+    ('mainwindow.py', 'flushSplitterSizes', 'key'): ('mca_split',),       # keepSplitter's key= (setupMcaLayout)
 }
 
 
