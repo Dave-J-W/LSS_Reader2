@@ -434,3 +434,78 @@ def test_a_log_scale_changed_elsewhere_redraws_the_frame(qapp, recorder, tmp_pat
     assert not m.running
     page.close()
     assert recorder.exceptions == []
+
+
+def test_the_reduce_page_draws_the_map_cut_rod_and_peaks(qapp, recorder, tmp_path):
+    spec, scans = _set(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['gid']
+        m.select(scans)
+        w.goto('gid', 'reduce')                               # shown: reduced (ensure)
+        page = w.pages[('gid', 'reduce')]
+        _settle(qapp, m)
+        r = m.result
+        assert r is not None and m.error is None
+        assert page.table.rowCount() == len(r.peaks) >= 1
+        assert [page.table.item(0, c).text() for c in range(page.table.columnCount())] == gidpeaks.cells(r.peaks[0])
+        assert 'S4–detector' in page.facts.text() and 'Qz band: the whole map' in page.facts.text()
+        assert 'Experiment.gid' in page.provenance.text()
+        assert page.qzEdit.placeholderText() and page.qzEdit.text() == ''
+        page.qzEdit.setText('0:0.3')
+        page.qzEdit.editingFinished.emit()
+        _settle(qapp, m)
+        assert m.result.band == (0.0, 0.3) and page.table.rowCount() == len(m.result.peaks)
+        page.responseCombo.setCurrentIndex(page.responseCombo.findData('fit'))
+        _settle(qapp, m)
+        assert m.made_settings['response'] == 'fit' and 'response fit' in page.provenance.text()
+        stem = str(tmp_path / 'exp' / 'mine')
+        os.makedirs(os.path.dirname(stem))
+        paths = page.export_to(stem)
+        assert os.path.exists(stem + '_peaks.txt') and stem + '_qxy_cut.txt' in paths
+        n = len(workbook.Workbook(m.workbook_path()).results('gid cut'))
+        page.saveButton.click()                               # Save: the user's own copy, saved again
+        assert len(workbook.Workbook(m.workbook_path()).results('gid cut')) == n + 2
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_the_stop_button_stops_the_map(qapp, recorder, tmp_path, monkeypatch):
+    from lss_core import progress as progressmod
+    gate = threading.Event()
+    real = G.gid_job
+
+    def held(exp, scans, st, progress=None, **kw):       # **kw: Task 6b's keep= passes through
+        gate.wait(30)
+        return real(exp, scans, st, progress, **kw)
+    monkeypatch.setattr(G, 'gid_job', held)
+    spec, scans = _set(tmp_path)
+    m = G.GIDModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    page = G.ReducePage(m)
+    m.select(scans)
+    page.reduceButton.click()
+    assert m.running and page.stopButton.isEnabled()
+    page.stopButton.click()
+    assert page.status.text() == G.STOPPING
+    gate.set()
+    _settle(qapp, m)
+    assert isinstance(m.error, progressmod.Cancelled) and page.status.text() == G.STOPPED
+    assert not page.stopButton.isEnabled()
+    page.close()
+    assert recorder.exceptions == []
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school sample data not present')
+def test_nx_s_map_on_the_page_equals_the_core(qapp, recorder, tmp_path):
+    spec = _nx_copy(tmp_path, (11, 12))                            # the SPEC file and its frames (rule 7)
+    m = _model(qapp, spec, str(tmp_path / 'out'), [11, 12])
+    r = m.result
+    res = Experiment(spec).gid([11, 12], params=dict(response='beam', distance='calibrate'), axes='Q')
+    assert np.array_equal(r.gid.data, res.data, equal_nan=True)
+    assert np.array_equal(r.cut, res.cut('Q H', r.band), equal_nan=True)
+    assert r.band[0] <= -0.04 and r.band[1] >= 1.2                 # the whole map (ruling 2), past the window's 0:1
+    assert all(np.isfinite(p.d) for p in r.peaks)
+    assert recorder.exceptions == []

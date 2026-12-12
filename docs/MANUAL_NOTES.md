@@ -2399,3 +2399,8 @@ before. A row of small controls above or below a plot stays where it is.
 - Raw data (#399 part 3): the series' frames as a movie fixed in 2θ and β (Frame slider, Play, Log scale), each
   frame's usable pinhole columns and the direct beam's column, Monc and the absorber per frame; the S4–detector
   distance is the header's (the calibrated one is the map's, on Reduce & fit).
+- Reduce & fit (#399 part 3): Response, Distance, Relax and Log scale (Map); Qz band (empty: the whole map) and Qxy
+  band (empty: the strongest peak's centre ± FWHM/2, else the whole map) (Cuts); Reduce, Stop; Save, Export… (the
+  three GID files, _qxy_cut.txt, _qz_cut.txt, _peaks.txt). The peak table gives each peak's centre ± total σ, FWHM,
+  area, d and the coherence length. Caveat: a band that holds no row (column) of the map, one between two rows, says
+  "no rows in this band" and is neither fitted, saved nor exported (the core's cut of it is zeros).

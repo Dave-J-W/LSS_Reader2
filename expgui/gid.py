@@ -557,5 +557,330 @@ class RawPage(QWidget):
         self.canM.draw_idle()
 
 
-PAGES = {'raw': RawPage}
+# ---------------------------------------------------------------- Reduce & fit
+def facts_text(r):
+    """The map's facts under the result (read, not computed): its Qz levels (name, scans, frames, 2θ range), the
+    S4–detector distance it was made at and how (the patch's join details), and how the bands were chosen."""
+    lines = ['%s: S# %s, %d frames, 2θ %.3f–%.3f°' % (n, base.scans_text([int(s) for s in k]), f, lo, hi)
+             for n, k, f, lo, hi in r.gid.levels]
+    dist = ((r.gid.info or {}).get('join') or {}).get('distance')
+    if dist:
+        if dist.get('source') == 'calibrated':
+            lines.append('S4–detector %.1f ± %.1f mm, calibrated (header %.1f mm)'
+                         % (dist['distance_mm'], dist['error_mm'], dist['header_mm']))
+        elif dist.get('source') == 'set':
+            lines.append('S4–detector %.1f mm, as typed (header %.1f mm)' % (dist['distance_mm'], dist['header_mm']))
+        else:
+            lines.append('S4–detector %.1f mm, the header value' % dist['header_mm'])
+    return '\n'.join(lines + list(r.notes))
+
+
+class ReducePage(QWidget):
+    """GID › Reduce & fit: Experiment.gid's map in Qxy × Qz (the pinhole patch with the Response and Distance
+    chosen), the Qxy cut over a Qz band with its peaks fitted as the window's "Fit peaks" (GIDResult.fit_cut, the
+    centres' S4–detector distance σ beside), the Qz rod at the strongest peak, and each peak's d-spacing and
+    coherence length (lss_core.gidpeaks). Saved by itself once per series and settings; Save and Export."""
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+        self.setObjectName('gidReducePage')
+        self.history = None
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        scroll, lv = left_column('GID · Reduce & fit', 'The pinhole map, its Qxy cut with the peaks fitted, a Qz rod, '
+                                 'and each peak\'s d-spacing and coherence length (Experiment.gid)')
+        self.series = SeriesBox(model)
+        lv.addWidget(self.series)
+        box = QGroupBox('Map')
+        box.setToolTip('Experiment.gid with these settings and every other GID worksheet setting at its default '
+                       '(GIDParams.for_detector). Background frames, a typed direct beam, bad pixels and a subset of '
+                       'frames stay in the main window\'s GID tab')
+        f = QFormLayout(box)
+        self.responseCombo = QComboBox()
+        self.responseCombo.setObjectName('gidReduceResponseComboBox')
+        for r in RESPONSES:
+            self.responseCombo.addItem(r, r)
+        self.responseCombo.setToolTip('The column response the patch divides out (the GID worksheet\'s Response): '
+                                      '"beam" (the default since #483, one light for the set), "fit", "physical", '
+                                      '"physical+fit" or "none"')
+        f.addRow('Response', self.responseCombo)
+        from lss_core import gid as gidmod
+        self.distanceCombo = QComboBox()
+        self.distanceCombo.setObjectName('gidReduceDistanceComboBox')
+        for d in gidmod.DISTANCES:
+            self.distanceCombo.addItem(d, d)
+        self.distanceCombo.setToolTip('The S4–detector distance the map is made at (the worksheet\'s Distance): '
+                                      '"calibrate" from single frames (the default since #483, with its error, which '
+                                      'the peak centres carry) or the "header" value')
+        f.addRow('Distance', self.distanceCombo)
+        self.relax = QCheckBox('Relax')
+        self.relax.setObjectName('gidReduceRelaxCheckBox')
+        self.relax.setToolTip('The relaxed Q grid (the window\'s "GID Patch Relax")')
+        f.addRow(self.relax)
+        self.log = QCheckBox('Log scale')
+        self.log.setObjectName('gidReduceLogCheckBox')
+        self.log.setToolTip('The map on a log colour scale (display only)')
+        f.addRow(self.log)
+        lv.addWidget(box)
+        box = QGroupBox('Cuts')
+        f = QFormLayout(box)
+        self.qzEdit = QLineEdit()
+        self.qzEdit.setObjectName('gidReduceQzLineEdit')
+        self.qzEdit.setPlaceholderText('the whole map')
+        self.qzEdit.setToolTip('The Qz band (lo:hi, 1/Å) summed into the Qxy cut. Empty: the whole map (the layout\'s '
+                               'own reduction; the window\'s cut takes 0:1). As the window\'s cut, the last row inside '
+                               'the band is not summed')
+        f.addRow('Qz band', self.qzEdit)
+        self.qxyEdit = QLineEdit()
+        self.qxyEdit.setObjectName('gidReduceQxyLineEdit')
+        self.qxyEdit.setPlaceholderText('at the strongest peak')
+        self.qxyEdit.setToolTip('The Qxy band (lo:hi, 1/Å) summed into the Qz rod. Empty: the strongest fitted peak\'s '
+                                'centre ± FWHM/2 (the owner\'s choice, 2026-12-12), the whole map when no '
+                                'peak was fitted. The rod is drawn, not fitted')
+        f.addRow('Qxy band', self.qxyEdit)
+        row = QHBoxLayout()
+        self.reduceButton = QPushButton('Reduce')
+        self.reduceButton.setObjectName('gidReduceReducePushButton')
+        self.reduceButton.setToolTip('Make the map, its cuts and fits again with the settings on show (a page put on '
+                                     'show does it by itself)')
+        self.stopButton = QPushButton('Stop')
+        self.stopButton.setObjectName('gidReduceStopPushButton')
+        self.stopButton.setToolTip('End the map being made: it stops as the next Qz level is done; the map on show '
+                                   'stays')
+        row.addWidget(self.reduceButton)
+        row.addWidget(self.stopButton)
+        f.addRow(row)
+        lv.addWidget(box)
+        box = QGroupBox('Save')
+        f = QFormLayout(box)
+        self.saveButton = QPushButton('Save')
+        self.saveButton.setObjectName('gidReduceSavePushButton')
+        self.saveButton.setToolTip('Save the map, the Qxy cut with its fits and the rod into the workbook in the '
+                                   'output folder again, as your own copy (each result is saved by itself once '
+                                   'per series and settings already), each with its recipe')
+        self.exportButton = QPushButton('Export…')
+        self.exportButton.setObjectName('gidReduceExportPushButton')
+        self.exportButton.setToolTip('Write the window\'s three GID files (GIDResult.save), the Qxy cut and the rod '
+                                     '(_qxy_cut.txt, _qz_cut.txt, as the window\'s cuts) and the peak table '
+                                     '(_peaks.txt: the fits, d and the coherence length)')
+        f.addRow(self.saveButton)
+        f.addRow(self.exportButton)
+        lv.addWidget(box)
+        self.facts = QLabel('')
+        self.facts.setObjectName('gidReduceFactsLabel')
+        self.facts.setWordWrap(True)
+        self.facts.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.facts.setToolTip('The map\'s Qz levels, the S4–detector distance it was made at and how, and how the '
+                              'bands were chosen')
+        lv.addWidget(self.facts)
+        self.provenance = QLabel('')
+        self.provenance.setObjectName('gidReduceProvenanceLabel')
+        self.provenance.setWordWrap(True)
+        self.provenance.setToolTip('The series, the call and settings the result on show was made with, and its '
+                                   'workbook id once saved')
+        lv.addWidget(self.provenance)
+        self.status = QLabel('')
+        self.status.setObjectName('gidReduceStatusLabel')
+        self.status.setWordWrap(True)
+        lv.addWidget(self.status)
+        lv.addStretch(1)
+        h.addWidget(scroll)
+        right = QWidget()
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        c1, self.figMap, self.canMap = figure_card('The map in Qxy × Qz', height=260)
+        c1.setObjectName('gidReduceMapCard')
+        c1.setToolTip('Experiment.gid\'s map on its Q grid (GIDResult.products), the Qz band of the cut and the Qxy '
+                      'band of the rod marked')
+        rv.addWidget(c1, 3)
+        c2, self.figCut, self.canCut = figure_card('The Qxy cut and its peaks', height=180)
+        c2.setObjectName('gidReduceCutCard')
+        c2.setToolTip('The cut ± its error (GIDResult.cut), each fitted peak\'s centre (line) and FWHM (band)')
+        rv.addWidget(c2, 2)
+        c3, self.figRod, self.canRod = figure_card('The Qz rod', height=160)
+        c3.setObjectName('gidReduceRodCard')
+        c3.setToolTip('The rod ± its error: the map summed over the Qxy band, against Qz')
+        rv.addWidget(c3, 2)
+        self.table = QTableWidget(0, len(gidpeaks_columns()))
+        self.table.setObjectName('gidReducePeakTable')
+        self.table.setHorizontalHeaderLabels(list(gidpeaks_columns()))
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.table.setToolTip('Each fitted peak (lss_core.gidpeaks): its centre ± the fit\'s and the S4–detector '
+                              'distance\'s σ in quadrature, FWHM, area, d = 2π / centre (its σ from the centre\'s), and '
+                              'the coherence length L = 0.9 × 2π / FWHM (apparent: the resolution is not taken out)')
+        self.table.setMaximumHeight(140)
+        rv.addWidget(self.table, 1)
+        h.addWidget(right, 1)
+        self.responseCombo.currentIndexChanged.connect(self.map_changed)
+        self.distanceCombo.currentIndexChanged.connect(self.map_changed)
+        self.relax.toggled.connect(self.map_changed)
+        self.log.toggled.connect(self.log_changed)
+        self.qzEdit.editingFinished.connect(self.bands_typed)
+        self.qxyEdit.editingFinished.connect(self.bands_typed)
+        self.reduceButton.clicked.connect(model.reduce)
+        self.stopButton.clicked.connect(model.stop_clicked)
+        self.saveButton.clicked.connect(self.save)
+        self.exportButton.clicked.connect(self.export)
+        model.reduced.connect(self.show_result)
+        model.busy.connect(self.show_result)
+        model.saved.connect(self.show_result)
+        model.seriesChanged.connect(self.series_changed)
+        model.settingsChanged.connect(self.sync)
+        self.sync()
+        self.show_result()
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.model.ensure()
+
+    def series_changed(self):
+        self.show_result()
+        if self.isVisible():
+            QTimer.singleShot(0, self.model.ensure)     # after a chooser's own reduce: once, not twice
+
+    def sync(self):
+        st = self.model.settings
+        for wdg, val in ((self.responseCombo, st.get('response')), (self.distanceCombo, st.get('distance'))):
+            wdg.blockSignals(True)
+            wdg.setCurrentIndex(max(0, wdg.findData(val)))
+            wdg.blockSignals(False)
+        for wdg, val in ((self.relax, bool(st.get('relax'))), (self.log, bool(st.get('log', True)))):
+            wdg.blockSignals(True)
+            wdg.setChecked(val)
+            wdg.blockSignals(False)
+        for wdg, key in ((self.qzEdit, 'qz_range'), (self.qxyEdit, 'qxy_range')):
+            if not wdg.hasFocus():
+                wdg.setText(str(st.get(key) or ''))
+
+    def map_changed(self, *_a):
+        self.model.change(response=self.responseCombo.currentData(), distance=self.distanceCombo.currentData(),
+                          relax=self.relax.isChecked())
+
+    def log_changed(self, on):
+        self.model.change(log=bool(on))
+        self.draw_map()
+
+    def bands_typed(self):
+        self.model.change(qz_range=self.qzEdit.text().strip(), qxy_range=self.qxyEdit.text().strip())
+
+    def save(self):
+        try:
+            self.model.save(auto=False)
+        except Exception as e:                     # noqa: BLE001 (said)
+            self.status.setText('Not saved: %s' % e)
+
+    def export(self):
+        stem = QFileDialog.getSaveFileName(self, 'Export the GID map, its cuts and peaks (a stem)',
+                                           self.model.out_dir or '')[0]
+        if stem:
+            self.export_to(stem)
+
+    def export_to(self, stem):
+        try:
+            paths = self.model.export(stem)
+        except (ValueError, OSError) as e:
+            self.status.setText('Not exported: %s' % e)
+            return []
+        self.status.setText('Exported %d files: %s' % (len(paths), ', '.join(os.path.basename(p) for p in paths)))
+        return paths
+
+    def show_result(self, *_a):
+        m = self.model
+        r = m.result
+        self.status.setText(status_text(m))
+        self.stopButton.setEnabled(bool(m.running) and not m.stopping())
+        self.reduceButton.setEnabled(m.exp is not None and bool(m.scans))
+        self.saveButton.setEnabled(r is not None)
+        self.exportButton.setEnabled(r is not None)
+        self.facts.setText(facts_text(r) if r is not None else '')
+        self.provenance.setText(provenance(m) if m.scans else '')
+        self.fill_table()
+        self.draw_map()
+        self.draw_cuts()
+
+    def fill_table(self):
+        from lss_core import gidpeaks
+        r = self.model.result
+        rows = r.peaks if r is not None else []
+        self.table.setRowCount(len(rows))
+        for i, row in enumerate(rows):
+            for c, text in enumerate(gidpeaks.cells(row)):
+                it = QTableWidgetItem(text)
+                it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+                self.table.setItem(i, c, it)
+
+    def draw_map(self):
+        from matplotlib.colors import LogNorm
+        self.figMap.clf()
+        ax = self.figMap.add_subplot(111)
+        r = self.model.result
+        if r is None:
+            message_on(ax, self.status.text() or 'Choose scans')
+            self.canMap.draw_idle()
+            return
+        p = r.products
+        d = np.asarray(p['data'], float)
+        pos = d[np.isfinite(d) & (d > 0)]
+        norm = LogNorm(vmin=float(pos.min()), vmax=float(pos.max())) if (
+            self.model.settings.get('log', True) and pos.size and pos.max() > pos.min()) else None
+        ax.pcolormesh(p['x'], p['y'], d, shading='nearest', norm=norm, cmap='viridis')
+        for v in r.band:
+            ax.axhline(v, color='w', ls=':', lw=0.8)
+        for v in r.rod_band:
+            ax.axvline(v, color='C1', ls=':', lw=0.8)
+        ax.set_xlabel('Qxy (1/Å)')
+        ax.set_ylabel('Qz (1/Å)')
+        self.canMap.draw_idle()
+
+    def draw_cuts(self):
+        self.figCut.clf()
+        self.figRod.clf()
+        ac = self.figCut.add_subplot(111)
+        ar = self.figRod.add_subplot(111)
+        r = self.model.result
+        if r is None:
+            message_on(ac, self.status.text() or 'Choose scans')
+            message_on(ar, self.status.text() or 'Choose scans')
+        else:
+            self.draw_cut(ac, r)
+            self.draw_rod(ar, r)
+        self.canCut.draw_idle()
+        self.canRod.draw_idle()
+
+    @staticmethod
+    def draw_cut(ac, r):
+        """The Qxy cut with its peaks; a band that sums no row: gidpeaks.EMPTY_BAND, not a line of zeros."""
+        from lss_core import gidpeaks
+        if not r.cut_rows:
+            message_on(ac, '%s (Qz %s)' % (gidpeaks.EMPTY_BAND, gidpeaks.band_text(r.band)))
+        else:
+            ac.errorbar(r.cut[:, 0], r.cut[:, 1], r.cut[:, 2], fmt='o-', ms=2, lw=0.8, elinewidth=0.5)
+            for row in r.peaks:
+                ac.axvline(row.centre, color='C3', lw=0.8)
+                ac.axvspan(row.centre - row.fwhm / 2, row.centre + row.fwhm / 2, color='C3', alpha=0.12)
+            ac.set_xlabel('Qxy (1/Å)')
+            ac.set_ylabel('I, Qz %s' % ('%.4g–%.4g' % r.band))
+            if not r.peaks:
+                ac.set_title('No peak fitted: %s' % '; '.join(g.message for g in r.fits if not g.ok)[:120],
+                             fontsize=7)
+
+    @staticmethod
+    def draw_rod(ar, r):
+        """The Qz rod; a band that sums no column: gidpeaks.EMPTY_BAND."""
+        from lss_core import gidpeaks
+        if not r.rod_rows:
+            message_on(ar, '%s (Qxy %s)' % (gidpeaks.EMPTY_BAND, gidpeaks.band_text(r.rod_band)))
+        else:
+            ar.errorbar(r.rod[:, 0], r.rod[:, 1], r.rod[:, 2], fmt='o-', ms=2, lw=0.8, elinewidth=0.5, color='C1')
+            ar.set_xlabel('Qz (1/Å)')
+            ar.set_ylabel('I, Qxy %s' % ('%.4g–%.4g' % r.rod_band))
+
+
+def gidpeaks_columns():
+    from lss_core import gidpeaks
+    return gidpeaks.COLUMNS
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage}
 Model = GIDModel                      # the registry of expgui/window.py asks every experiment module for Model and PAGES

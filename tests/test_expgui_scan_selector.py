@@ -10,7 +10,7 @@ pytestmark = pytest.mark.usefixtures('qapp')
 
 # the experiments whose Input box has the selector, and their pages that hold one
 WITH_SELECTOR = (('alignment', 'raw'), ('alignment', 'reduce'), ('fluorescence', 'raw'), ('fluorescence', 'reduce'),
-                 ('gid', 'raw'))
+                 ('gid', 'raw'), ('gid', 'reduce'))
 
 
 def _window(qapp, tmp_path):
