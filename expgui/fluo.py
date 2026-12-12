@@ -16,13 +16,13 @@ import glob
 import os
 
 import numpy as np
-from PyQt5.QtCore import Qt, QTimer, pyqtSlot
+from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
                              QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QStackedWidget,
                              QTabWidget, QVBoxLayout, QWidget)
 
 from expgui import base
-from expgui.base import ExperimentModel, Worker, figure_card, left_column, message_on, series_label
+from expgui.base import ExperimentModel, figure_card, left_column, message_on, series_label
 
 KINDS = ('xfntr', 'energy', 'burn-fluo')
 MCA = 'mca'                       # a run of MCA scans no series took (mca_series): most XFNTR runs
@@ -1031,23 +1031,21 @@ def dynamics_job(exp, scans, kw):
     return exp.burn_fluorescence(scans, **kw)
 
 
-class DynamicsPage(QWidget):
+class DynamicsPage(base.DynamicsBase):
     """Fluorescence › Dynamics: a fluorescence burn test, the line of a series' spectra against time and the burn
     test's verdict (``Experiment.burn_fluorescence``: lss_core.dynamics.run, then burn.analyse with the burn test's
-    own defaults), saved once per series and settings as a 'burn test' item with its recipe."""
+    own defaults), saved once per series and settings as a 'burn test' item with its recipe. The run, its queue and
+    the save once are base.DynamicsBase's."""
+
+    WHAT = 'The burn test'
+    CHOOSE = 'Choose a series: a burn scan, or a series on show'
+    BUSY = 'Fitting the line of %s…'
+    KW_ERROR = 'Line (keV): %s'
 
     def __init__(self, model):
         super().__init__()
-        self.model = model
+        self.init_runs(model)
         self.setObjectName('fluoDynamicsPage')
-        self.history = None               # no session history list here (the window's load_session reads it)
-        self.result = None
-        self.error = None
-        self.running = False
-        self.pending = False              # Run asked for while one runs: run again, with what is on show, after it
-        self.notice = ''                  # a result landed that is not of what is on show: saved, not drawn
-        self.saved_keys = {}
-        self.last_saved = None
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Fluorescence · Dynamics', 'A fluorescence line against time, and the burn test\'s '
@@ -1105,12 +1103,6 @@ class DynamicsPage(QWidget):
         self.combo.blockSignals(False)
         self.series_picked()
 
-    def series_picked(self, *_a):
-        """Another series here (or another on show): the result drawn goes; a run in flight lands saved, not drawn
-        (``_done``)."""
-        self.result, self.error, self.notice = None, None, ''
-        self.draw()
-
     def choose_series(self, scans):
         """Put ``scans`` on show here and run (the window's tree: a burn chosen in the Data dock)."""
         k = self.combo.findData(list(scans))
@@ -1119,10 +1111,6 @@ class DynamicsPage(QWidget):
             k = self.combo.count() - 1
         self.combo.setCurrentIndex(k)
         self.run()
-
-    def scans(self):
-        d = self.combo.currentData()
-        return list(d) if d else list(self.model.scans)
 
     def kwargs(self):
         """Experiment.burn_fluorescence's keywords: the line's range and Fit lines' options as Reduce & fit has
@@ -1142,104 +1130,25 @@ class DynamicsPage(QWidget):
                     poisson=bool(st.get('poisson', True)), detector_width=lo_.get('detector_width'),
                     noise_kev=float(lo_.get('noise_kev', 0.12)), strip_escapes=lo_.get('strip_escape', True))
 
-    def run(self):
-        """Run the burn test of the series here with the settings on show; while one runs, run again once it lands
-        (``pending``: the tree clicked twice runs both, the second drawn; I2 of part 2's final review)."""
-        m = self.model
-        scans = self.scans()
-        if m.exp is None or not scans:
-            self.status.setText('Choose a series: a burn scan, or a series on show')
-            return
-        try:
-            kw = self.kwargs()
-        except ValueError as e:
-            self.status.setText('Line (keV): %s' % e)
-            return
-        if self.running:
-            self.pending = True
-            self.status.setText('%s waits for the run in flight' % series_label(scans))
-            return
-        self.running, self.pending, self.notice = True, False, ''
-        self.status.setText('Fitting the line of %s…' % series_label(scans))
-        exp = m.exp
-        w = Worker(lambda: dynamics_job(exp, scans, kw))
-        w.exp, w.scans, w.kw = exp, scans, kw
-        w.done.connect(self._done)          # a slot, not a lambda: the page may go first
-        w.start()
-
-    def on_show(self, scans, kw):
-        """Whether a run of ``scans`` with keywords ``kw`` is of the series and settings on show here."""
-        try:
-            return list(scans) == self.scans() and kw == self.kwargs()
-        except ValueError:                  # a Line typed that cannot be read: nothing is of it
-            return False
-
-    @pyqtSlot(object)
-    def _done(self, out):
-        """A run landed. Of another file: dropped. Of another series or settings than those on show (another picked,
-        the series on show changed, the tree clicked meanwhile): saved, since the item is right with its own recipe,
-        but not drawn, and the page says so. Then a Run asked for meanwhile runs."""
-        w = self.sender()
-        self.running = False
-        if w is None or w.exp is not self.model.exp:           # another file meanwhile: dropped
-            self.pending = False
-            self.draw()
-            return
-        shown = self.on_show(w.scans, w.kw)
-        failed = isinstance(out, Exception)
-        err, rid = (out if failed else None), None
-        if not failed:
-            try:
-                rid = self.save(out, w.scans, w.kw)
-            except Exception as e:                 # noqa: BLE001 (said on the page)
-                err = e
-        if shown:
-            self.result, self.error, self.last_saved = (None if failed else out), err, rid
-        elif not failed and err is None:
-            self.notice = ('The burn test of %s landed after another series or settings were put on show: saved %s, '
-                           'not drawn' % (series_label(w.scans), rid))
-        else:                                       # not on show and failed: said, not dropped silently
-            self.notice = 'The burn test of %s failed: %s' % (series_label(w.scans), err)
-        if self.pending:
-            self.pending = False
-            self.run()
-        self.draw()
+    def job(self):
+        return dynamics_job
 
     def save(self, result, scans, kw):
         """The burn test ``result`` of ``scans`` with keywords ``kw`` into the workbook in the output folder, once
         per series and settings, with its recipe; the window marks the Data dock's rows of ``scans`` (the model's
         ``savedOf``; its ``saved`` names the series on show: I3 of part 2's final review). Returns its id."""
-        from lss_core import burn, live, workbook
+        from lss_core import burn, live
         recipe = burn.fluorescence_script(scans, **kw)
-        key = (tuple(scans), recipe)
-        if key in self.saved_keys:
-            return self.saved_keys[key]
-        kind, its = live.item_for(live.parse(recipe), result, scans)
-        wb = workbook.Workbook(self.model.workbook_path())
-        same = wb.find_content(workbook.content_key(kind, **its[0]))
-        rid = same if same is not None else wb.add_result(kind, recipe=recipe, origin='auto', **its[0])
-        if same is None:
-            wb.save()
-        self.saved_keys[key] = rid
-        self.model.savedOf.emit(str(rid), list(scans))
-        return rid
 
-    def draw(self):
+        def items():
+            kind, its = live.item_for(live.parse(recipe), result, scans)
+            return [(kind, its[0], recipe)]
+        return self.save_once((tuple(scans), recipe), scans, items)
+
+    def draw_result(self, r):
         from lss_core import burn
-        self.fig.clf()
-        r = self.result
-        if r is None:
-            self.summary.setText('')
-            text = (str(self.error) if self.error is not None else 'Running…' if self.running else
-                    self.notice or 'Choose a series and Run')
-            self.status.setText(text)
-            message_on(self.fig.add_subplot(111), text)
-        else:
-            burn.plot(r, self.fig, title='S# %d · fluorescence burn' % r.scan)
-            self.summary.setText(r.summary())
-            self.status.setText('Running…' if self.running else 'Not saved: %s' % self.error if self.error is not None
-                                else 'saved %s' % self.last_saved if self.last_saved else '')
-        self.can.draw_idle()
+        burn.plot(r, self.fig, title='S# %d · fluorescence burn' % r.scan)
+        self.summary.setText(r.summary())
 
 
 # ---------------------------------------------------------------- Compare

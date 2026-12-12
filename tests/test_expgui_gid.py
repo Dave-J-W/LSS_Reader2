@@ -872,3 +872,198 @@ def test_a_late_put_for_the_file_before_is_dropped(recorder, tmp_path):
     m.maps.put(G.map_key(m.exp, scans, st), kept)
     assert m.maps.get(G.map_key(m.exp, scans, st)) is kept
     assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- Dynamics (Task 7)
+def _gburn(tmp_path):
+    return synth.make_gid_burn_dataset(tmp_path / 'gb')
+
+
+def _burn_model(spec, out):
+    m = G.GIDModel()
+    m.open(spec, out, [('S# 1', [1], 'burn-gid')])
+    return m
+
+
+def test_dynamics_equals_the_core_and_saves_once(qapp, recorder, tmp_path):
+    from lss_core import burn
+    from lss_core import errors as errmod
+    from lss_core.fitcore import peaks
+    spec = _gburn(tmp_path)
+    m = _burn_model(spec, str(tmp_path / 'out'))
+    page = G.DynamicsPage(m)
+    assert page.combo.currentData() == [1] and page.tab.usePushButton.text() == 'Run'
+    page.run()
+    _settle(qapp, page)
+    out = page.result
+    assert out is not None and out.run_error is None and out.burn_error is None
+    exp = Experiment(spec)
+    want = exp.dynamics([1], fit=peaks.FitOptions(shape=page.tab.shape()), dose='photons')
+    assert len(out.run.tracks) == len(want.tracks) >= 1
+    for a, b in zip(out.run.tracks, want.tracks):
+        assert np.allclose(a.centre, b.centre, rtol=1e-6, equal_nan=True)
+        assert np.allclose(a.value('d')[0], b.value('d')[0], rtol=1e-6, equal_nan=True)
+    beam = G.burn_beam(exp, 1)                                 # the window's automatic beam size (or None)
+    assert out.burn_kw == dict(estimator=burn.DEFAULT_ESTIMATOR, **({} if beam is None else dict(beam_mm=beam)))
+    assert out.burn.summary() == exp.burn(1, **out.burn_kw).summary()
+    assert page.summary.text() == out.burn.summary()
+    wb = workbook.Workbook(m.workbook_path())
+    others, burns = wb.results('other'), wb.results('burn test')
+    assert len(others) == 2 * len(want.tracks) and len(burns) == 1
+    assert all('run = exp.dynamics([1]' in r['recipe'] for r in others)
+    rec = burns[0]['recipe']
+    assert rec.startswith("burn = exp.burn(1, estimator='separated'")
+    assert errmod.script_kw(errmod.DEFAULT) in rec             # the errors the page's burn ran with, said
+    call, again, used, _pts = live.remake(rec, [1], Experiment(spec))     # remade from the saved recipe:
+    kind, its = live.item_for(call, again, used)
+    assert again.summary() == out.burn.summary()
+    assert str(wb.find_content(workbook.content_key(kind, **its[0]))) == str(burns[0]['id'])   # not stale
+    page.run()                                                 # the same again: not saved twice
+    _settle(qapp, page)
+    wb = workbook.Workbook(m.workbook_path())
+    assert len(wb.results('other')) == len(others) and len(wb.results('burn test')) == 1
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_tree_puts_a_gid_burn_on_dynamics(qapp, recorder, tmp_path):
+    from PyQt5.QtWidgets import QTreeWidgetItem
+    from expgui import window as W
+    spec = _gburn(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        assert [b['scans'] for b in w.models['gid'].burns] == [[1]]       # routed 'burn-gid' (Task 3)
+        it = QTreeWidgetItem(['S# 1 · burn-gid'])
+        it.setData(0, W.CELL_ROLE, ('gid', 'dynamics'))
+        it.setData(0, W.CELL_ROLE + 1, [1])
+        w.real = True
+        w.tree_clicked(it)
+        page = w.pages[('gid', 'dynamics')]
+        _settle(qapp, page)
+        assert page.combo.currentData() == [1] and page.result is not None and page.result.run is not None
+        res = page.result
+        w.models['gid'].seriesChanged.emit()                   # the model's series again: the burn stays
+        assert page.combo.currentData() == [1] and page.result is res
+    finally:
+        base.wait_workers()
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_refill_keeps_the_burn_and_the_series_added(qapp, recorder, tmp_path):
+    spec = _gburn(tmp_path)
+    m = _burn_model(spec, str(tmp_path / 'out'))
+    page = G.DynamicsPage(m)
+    page.run()
+    _settle(qapp, page)
+    res = page.result
+    assert res is not None
+    page.extra.append(('S# 9', [9]))                           # as choose_series adds a series (without its run)
+    m.seriesChanged.emit()                                     # e.g. another series put on show elsewhere
+    labels = [page.combo.itemText(k) for k in range(page.combo.count())]
+    assert labels == ['S# 1', 'S# 9', 'The series on show']
+    assert page.combo.currentData() == [1] and page.result is res          # what is picked did not change
+    other, _scans = _set(tmp_path)
+    m.open(other, str(tmp_path / 'out2'), [])                  # another file: its burns only, the result goes
+    assert [page.combo.itemText(k) for k in range(page.combo.count())] == ['The series on show']
+    assert page.result is None
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_burn_of_a_file_closed_meanwhile_is_dropped(qapp, recorder, tmp_path, monkeypatch):
+    gate = threading.Event()
+    real = G.dynamics_job
+
+    def slow(exp, scans, kw):
+        gate.wait(30)
+        return real(exp, scans, kw)
+    monkeypatch.setattr(G, 'dynamics_job', slow)
+    spec = _gburn(tmp_path)
+    m = _burn_model(spec, str(tmp_path / 'out'))
+    page = G.DynamicsPage(m)
+    page.run()
+    assert page.running
+    other, _scans = _set(tmp_path)
+    m.open(other, str(tmp_path / 'out2'), [])                 # another file while it runs
+    gate.set()
+    _settle(qapp, page)
+    assert page.result is None and not page.running
+    assert not os.path.exists(workbook.path_for(spec, str(tmp_path / 'out')))
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_run_landing_after_another_series_was_picked_is_saved_not_drawn(qapp, recorder, tmp_path, monkeypatch):
+    gate = threading.Event()
+    real = G.dynamics_job
+
+    def slow(exp, scans, kw):
+        gate.wait(30)
+        return real(exp, scans, kw)
+    monkeypatch.setattr(G, 'dynamics_job', slow)
+    spec = _gburn(tmp_path)
+    m = _burn_model(spec, str(tmp_path / 'out'))
+    page = G.DynamicsPage(m)
+    page.run()
+    page.combo.setCurrentIndex(page.combo.count() - 1)        # 'The series on show' (none): picked meanwhile
+    gate.set()
+    _settle(qapp, page)
+    assert page.result is None and 'saved' in page.notice and 'not drawn' in page.notice
+    assert workbook.Workbook(m.workbook_path()).results('burn test')
+    page.close()
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('which', ['synthetic', 'nx'])
+def test_burn_beam_is_the_windows_with_no_size_typed(qapp, recorder, tmp_path, which):
+    """G.burn_beam is the beam size MainWindow.burnBeam passes to the burn test when no size is typed in the burn
+    dialog, on the same file (None on both sides where the height is not known): the synthetic GID burn (no slit
+    or height scan: the defaults) and NX school's GID burn S# 14 (its SPEC file only: the beam fits read columns)."""
+    from mainwindow import MainWindow
+    if which == 'nx':
+        if not os.path.exists(NX):
+            pytest.skip('NX_school data not present')
+        spec, scan = str(tmp_path / 'nx' / os.path.basename(NX)), 14
+        os.makedirs(os.path.dirname(spec))
+        shutil.copy(NX, spec)
+    else:
+        spec, scan = _gburn(tmp_path), 1
+    want = G.burn_beam(Experiment(spec), scan)
+    w = MainWindow()
+    try:
+        w.openSpecFile(fname=spec)
+        w.directory = str(tmp_path)
+        qapp.processEvents()
+        w.buildBurnDialog()                                    # the burn dialog as it opens: no beam size typed
+        u = w.uipdburn
+        assert u.burnBeamWidthLineEdit.text() == '' and u.burnBeamHeightLineEdit.text() == ''
+        got = w.burnBeam(scan)
+    finally:
+        w.close()
+    assert got == want
+    assert want is None or (len(want) == 2 and all(isinstance(v, float) and v > 0 for v in want))
+    assert recorder.exceptions == []
+
+
+def test_a_run_with_no_peak_followed_is_said_not_drawn(qapp, recorder, tmp_path):
+    """NX's GID burn S# 14 with its SPEC file alone (no frame on disk): Experiment.dynamics gives a run with no frame
+    and no peak, which DynamicsTab cannot draw (its d and coherence axes need a positive centre); the page says it
+    with the run's notes, and the burn test's failure beside it, and raises nothing."""
+    if not os.path.exists(NX):
+        pytest.skip('NX_school data not present')
+    spec = str(tmp_path / 'nx' / os.path.basename(NX))
+    os.makedirs(os.path.dirname(spec))
+    shutil.copy(NX, spec)
+    m = G.GIDModel()
+    m.open(spec, str(tmp_path / 'out'), [('S# 14', [14], 'burn-gid')])
+    page = G.DynamicsPage(m)
+    page.run()
+    _settle(qapp, page)
+    r = page.result
+    assert r is not None and r.run is not None and not r.run.tracks and r.burn_error is not None
+    info = page.tab.infoLabel.text()
+    assert info.startswith('No peak followed: ') and 'no frames on disk' in info
+    assert page.summary.text() == ''
+    page.close()
+    assert recorder.exceptions == []

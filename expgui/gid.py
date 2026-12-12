@@ -1095,5 +1095,249 @@ def gidpeaks_columns():
     return gidpeaks.COLUMNS
 
 
-PAGES = {'raw': RawPage, 'reduce': ReducePage}
+# ---------------------------------------------------------------- Dynamics
+@dataclasses.dataclass
+class DynOut:
+    """A Dynamics run: the series' peaks against time and the burn test of its first scan, each with its own error
+    (one failing does not hide the other)."""
+    scans: list
+    kw: dict
+    run: object = None            # lss_core.dynamics.DynamicsResult (Experiment.dynamics)
+    run_error: object = None
+    burn: object = None           # lss_core.burn.BurnResult (Experiment.burn) of scans[0]
+    burn_error: object = None
+    burn_kw: dict = None          # the keywords the burn test ran with: kw['burn'] and the beam size found
+
+
+def burn_beam(exp, scan):
+    """(width, height) in mm of the beam for a burn's dose per mm², as the main window's burnBeam finds it when no
+    size is typed: exp.beam_width() (the S1 horizontal slit scans, else the owner's 1 mm) and
+    exp.beam_height(near=scan); None when the height is not known (the burn is analysed all the same, the dose in
+    photons, as in the window). lss_core calls only; run in the page's worker."""
+    try:
+        width = exp.beam_width().width_mm
+        height = exp.beam_height(near=int(scan)).height_mm
+    except (ValueError, KeyError, OSError):
+        return None
+    if width is None or height is None or not width > 0 or not height > 0:
+        return None
+    return (float(width), float(height))
+
+
+def dynamics_job(exp, scans, kw):
+    """``Experiment.dynamics(scans, fit=..., dose=...)`` and ``Experiment.burn(scans[0], **kw['burn'])`` with the
+    beam size the window would pass (``burn_beam``, ``beam_mm`` where known), in the page's worker thread (only the
+    arguments are read); each one's exception kept in its place."""
+    out = DynOut(list(scans), kw)
+    try:
+        out.run = exp.dynamics(list(scans), fit=kw['fit'], dose=kw['dose'])
+    except Exception as e:                 # noqa: BLE001 (kept and said; the burn test still runs)
+        out.run_error = e
+    try:
+        bkw = dict(kw['burn'])
+        beam = burn_beam(exp, scans[0])
+        if beam is not None:
+            bkw['beam_mm'] = beam
+        out.burn_kw = bkw
+        out.burn = exp.burn(int(scans[0]), **bkw)
+    except Exception as e:                 # noqa: BLE001 (kept and said)
+        out.burn_error = e
+    return out
+
+
+class DynamicsPage(base.DynamicsBase):
+    """GID › Dynamics: a GID burn's peaks against time (Experiment.dynamics: lss_core.dynamics.run, as the main
+    window's Dynamics tab runs it for GID frames, drawn by that same tab) and the burn test of its first scan
+    (Experiment.burn with its defaults: the existing verdict), saved once per series and settings with their recipes
+    (kind 'other' and 'burn test'). The run, its queue and the save once are base.DynamicsBase's."""
+
+    WHAT = 'The run'
+    CHOOSE = 'Choose a series: a GID burn, or a series on show'
+    BUSY = 'Following the peaks of %s…'
+
+    def __init__(self, model):
+        super().__init__()
+        from dynamicstab import DynamicsTab
+        self.init_runs(model)
+        self.setObjectName('gidDynamicsPage')
+        self.extra = []                   # (label, scans) choose_series added, kept while the file is the same
+        self._file = None                 # the Experiment the combo was filled for
+        self._picked = None               # (Experiment, scans) of the series the result drawn is of
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        scroll, lv = left_column('GID · Dynamics', 'A GID burn\'s peaks against time (Experiment.dynamics) and the '
+                                 'burn test\'s verdict (Experiment.burn)')
+        box = QGroupBox('Input')
+        f = QFormLayout(box)
+        self.combo = QComboBox()
+        self.combo.setObjectName('gidDynamicsComboBox')
+        self.combo.setToolTip('The GID burn scans of the open file (an ascan ih with the Pilatus above 2° Det_Th, '
+                              'routed "burn-gid"), then the series on show on the other GID pages')
+        f.addRow('Series', self.combo)
+        lv.addWidget(box)
+        self.summary = QLabel('')
+        self.summary.setObjectName('gidDynamicsSummaryLabel')
+        self.summary.setWordWrap(True)
+        self.summary.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.summary.setToolTip('The burn test\'s summary of the first scan of the series (BurnResult.summary, the '
+                                'main window\'s words; threshold 5 %, 95 % confidence)')
+        lv.addWidget(self.summary)
+        self.status = QLabel('')
+        self.status.setObjectName('gidDynamicsStatusLabel')
+        self.status.setWordWrap(True)
+        lv.addWidget(self.status)
+        lv.addStretch(1)
+        h.addWidget(scroll)
+        right = QWidget()
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        self.tab = DynamicsTab(self)
+        self.tab.usePushButton.setText('Run')
+        self.tab.usePushButton.setToolTip('Follow the peaks of the series frame by frame (lss_core.dynamics.run on '
+                                          'its GID frames: each frame\'s line cut per Monc, the peaks of the mean '
+                                          'profile followed, the dose in photons) and test the first scan for a '
+                                          'change in time (Experiment.burn)')
+        self.tab.runRequested = self.run
+        self.tab.exportRequested = self.export
+        rv.addWidget(self.tab, 3)
+        c, self.fig, self.can = figure_card('Burn: the peak against time, the models\' fits', height=240)
+        c.setObjectName('gidDynamicsBurnCard')
+        c.setToolTip('The burn test of the first scan: the peak\'s intensity, centre and width against time with the '
+                     'trend models fitted (lss_core.burn.plot)')
+        rv.addWidget(c, 2)
+        h.addWidget(right, 1)
+        self.combo.currentIndexChanged.connect(self.series_picked)
+        model.seriesChanged.connect(self.refill)
+        self.refill()
+
+    def _index_of(self, scans):
+        """The combo's row whose scans are ``scans`` (None: 'The series on show'), -1 when none is."""
+        for k in range(self.combo.count()):
+            d = self.combo.itemData(k)
+            if (d is None and scans is None) or (d is not None and scans is not None and list(d) == list(scans)):
+                return k
+        return -1
+
+    def refill(self):
+        """The combo again after the model's series changed (seriesChanged fires on every select and open): the
+        file's GID burns, the series choose_series added (dropped with another file), then 'The series on show'.
+        What is picked stays picked, and the result drawn stays, unless the series it is of really changed:
+        another file, or 'The series on show' picked and now another series (the pre-flight scan, P13). With nothing
+        picked yet, or the series picked gone with its file, the first row is picked: the file's first burn, as
+        Fluorescence's Dynamics picks it."""
+        m = self.model
+        if self._file is not m.exp:
+            self._file, self.extra = m.exp, []
+        had, cur = self.combo.currentIndex() >= 0, self.combo.currentData()
+        self.combo.blockSignals(True)
+        self.combo.clear()
+        for label, scans in [(s['label'], list(s['scans'])) for s in m.burns] + list(self.extra):
+            if self._index_of(scans) < 0:
+                self.combo.addItem(label, list(scans))
+        self.combo.addItem('The series on show', None)
+        k = self._index_of(cur) if had else 0
+        self.combo.setCurrentIndex(k if k >= 0 else 0)
+        self.combo.blockSignals(False)
+        if self._picked != (m.exp, self.scans()):
+            self.series_picked()
+
+    def series_picked(self, *_a):
+        """Another series here (or another file): the result drawn goes; a run in flight lands saved, not drawn."""
+        self._picked = (self.model.exp, self.scans())
+        super().series_picked()
+
+    def choose_series(self, scans):
+        """Put ``scans`` on show here and run (the window's tree: a burn chosen in the Data dock); a series not in
+        the list is added to it, and kept there by ``refill`` while the file is the same."""
+        k = self._index_of(list(scans))
+        if k < 0:
+            self.extra.append((series_label(scans), list(scans)))
+            self.combo.blockSignals(True)
+            self.combo.insertItem(self.combo.count() - 1, series_label(scans), list(scans))
+            self.combo.blockSignals(False)
+            k = self._index_of(list(scans))
+        if k != self.combo.currentIndex():
+            self.combo.setCurrentIndex(k)
+        else:
+            self.series_picked()
+        self.run()
+
+    def kwargs(self):
+        """The run's keywords: the tab's peak shape, the dose in photons (as the window), the burn test's estimator."""
+        from lss_core import burn
+        from lss_core.fitcore import peaks
+        return dict(fit=peaks.FitOptions(shape=self.tab.shape()), dose='photons',
+                    burn=dict(estimator=burn.DEFAULT_ESTIMATOR))
+
+    def job(self):
+        return dynamics_job
+
+    def save_landed(self, out, scans, kw):
+        return self.save(out)              # a DynOut carries its scans and keywords
+
+    def save(self, out):
+        """The run ``out`` into the workbook in the output folder, once per series and settings: its peaks' items
+        (kind 'other', lss_core.dynamics.workbook_items via live.item_for) and the burn test ('burn test'), each with
+        its recipe; the window marks the Data dock's rows of the scans (``savedOf``). Returns the first id."""
+        from lss_core import burn, dynamics, live
+        from lss_core import errors as errmod
+        rrec = dynamics.recipe(out.scans, fit=out.kw['fit'], dose=out.kw['dose'])
+
+        def items():
+            todo = []
+            if out.run is not None:
+                kind, its = live.item_for(live.parse(rrec), out.run, out.scans)
+                todo += [(kind, it, rrec) for it in its]
+            if out.burn is not None:
+                # the errors keyword always written: live.remake reads a burn recipe without one as errors='legacy'
+                # (live.ERRORS_METHODS), and the page's burn ran with errors.DEFAULT (the pre-flight scan, P10)
+                brec = burn.script(out.scans[0], out.burn_kw or out.kw['burn'], choices=out.burn.choices(),
+                                   extra=errmod.script_kw(errmod.DEFAULT))
+                kind, its = live.item_for(live.parse(brec), out.burn, [out.scans[0]])
+                todo += [(kind, it, brec) for it in its]
+            return todo
+        return self.save_once((tuple(out.scans), rrec), out.scans, items)
+
+    def export(self):
+        r = self.result
+        if r is None or r.run is None:
+            self.status.setText('Run first: there is nothing to export')
+            return
+        stem = QFileDialog.getSaveFileName(self, 'Export the run (the name gets _dynamics.txt)',
+                                           self.model.out_dir or '')[0]
+        if stem:
+            self.export_to(stem)
+
+    def export_to(self, stem):
+        """The run as the window's Dynamics Export writes it (DynamicsResult.save: ``<stem>_dynamics.txt``)."""
+        try:
+            path = self.result.run.save(stem)
+        except (AttributeError, OSError) as e:
+            self.status.setText('Not exported: %s' % e)
+            return None
+        self.status.setText('Exported %s' % os.path.basename(path))
+        return path
+
+    def draw_message(self, text):
+        self.tab.clear(text)
+        super().draw_message(text)
+
+    def draw_result(self, r):
+        from lss_core import burn
+        if r.run is not None and r.run.tracks:
+            self.tab.show_result(r.run)
+        elif r.run is not None:           # nothing followed (no frame on disk, no peak): said with the run's notes;
+            #                               DynamicsTab cannot draw a run without a peak (its d and coherence axes)
+            self.tab.clear('No peak followed: %s' % ('; '.join(r.run.notes) or 'no peak in the mean profile'))
+        else:
+            self.tab.clear('The peaks could not be followed: %s' % r.run_error)
+        if r.burn is not None:
+            burn.plot(r.burn, self.fig, title='S# %d · GID burn' % r.burn.scan)
+            self.summary.setText(r.burn.summary())
+        else:
+            self.summary.setText('')
+            message_on(self.fig.add_subplot(111), 'The burn test failed: %s' % r.burn_error)
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage}
 Model = GIDModel                      # the registry of expgui/window.py asks every experiment module for Model and PAGES

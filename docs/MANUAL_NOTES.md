@@ -2411,3 +2411,11 @@ before. A row of small controls above or below a plot stays where it is.
   goes into its field and the cut is made again; the map is not made again (it is kept while only the bands change,
   for the file on show only). Caveat: a drag narrower than one row of the map is taken as a click and changes
   nothing, and with the toolbar's zoom or pan on, a drag zooms or pans (and a double-click does nothing).
+- Dynamics (#399 part 3): Series (the file's GID burns, then the series on show), Run (the peaks followed frame by
+  frame with the Dynamics tab's views; the burn test of the first scan beside, its verdict as the burn dialog's).
+  Each run is saved once with its recipes (`run = exp.dynamics(...)`, `burn = exp.burn(...)`). The burn test takes
+  the beam size the burn dialog finds when none is typed (the S1 slit scans, else 1 mm; the height scans near the
+  burn), and the dose in photons where the height is not known. A Run (or a burn clicked in the Data dock) while one
+  runs runs next; a run that lands after another series was put on show is saved but not drawn, and the page says
+  so. Caveat: a run with no peak followed (no frame on disk, or no peak in the mean profile) is said with the run's
+  notes, not drawn.

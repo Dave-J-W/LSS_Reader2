@@ -156,9 +156,9 @@ CELLS = {
                  ('gid_rod', 'Qz cut along a Bragg rod'),
                  ('gid_params', 'd-spacing and coherence length of each peak')]),
     ('gid', 'dynamics'): dict(
-        groups=[_g('Input', ('Burn scans; interleaved GID and MCA runs', 'Burn test window, Dynamics tab (F115)')),
-                _g('Cuts', ('5 cuts spread over the run, All cuts, a selection', 'Dynamics tab')),
-                _g('Model', ('Time axis: clock or dose; models; threshold', 'Burn test, Dynamics tab'))],
+        groups=[_g('Input', ('Burn scans; interleaved GID and MCA runs', 'Burn test window, Dynamics tab (F115); Experiment layout, GID › Dynamics (Series)')),
+                _g('Cuts', ('5 cuts spread over the run, All cuts, a selection', 'Dynamics tab; Experiment layout, GID › Dynamics')),
+                _g('Model', ('Time axis: clock or dose; models; threshold', 'Burn test, Dynamics tab; Experiment layout, GID › Dynamics (the burn test\'s defaults)'))],
         figures=[('cut_time_map', 'The line cuts as a Qxy × time map'),
                  ('peak_vs_time', 'Each peak\'s area, centre (d) and FWHM (coherence) against time'),
                  ('burn_trend', 'Burn: the peak area against time, the models\' fits')]),

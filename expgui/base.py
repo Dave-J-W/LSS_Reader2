@@ -663,6 +663,169 @@ class SeriesBox(QGroupBox):
             self.model.reduce()
 
 
+# ---------------------------------------------------------------- a Dynamics page's runs
+
+class DynamicsBase(QWidget):
+    """The run, queue and save-once machine of a Dynamics page that runs one series at a time in its own Worker
+    (Fluorescence's and GID's; moved here from expgui/fluo.py's DynamicsPage, #399 part 3):
+
+    - Run while one runs runs again, with what is on show, once it lands (``pending``: the tree clicked twice runs
+      both, the second drawn; I2 of part 2's final review);
+    - a run of another file is dropped; a run of another series or settings than those on show is saved (its items
+      are right with their own recipes) but not drawn, and the page says so (``notice``);
+    - a run is saved once per series and settings (``saved_keys``, ``save_once``), and the window marks the Data
+      dock's rows of its scans (the model's ``savedOf``: I3 of part 2's final review).
+
+    A page calls ``init_runs(model)`` first, builds ``combo`` (its rows' data the scans, None for the series on
+    show), ``summary``, ``status``, ``fig`` and ``can``, and gives:
+
+    - ``kwargs()``: the run's keywords from what is on show (a ValueError is said with ``KW_ERROR``);
+    - ``job()``: the module-level function the worker calls as ``job(exp, scans, kw)``, looked up when Run is
+      pressed (only the arguments are read in the thread);
+    - ``save(out, scans, kw)`` (or ``save_landed``): the landed run into the workbook, through ``save_once``;
+    - ``draw_result(r)``: the result on show; ``draw_message(text)`` where the page shows more than its figure."""
+
+    WHAT = 'The run'                  # the notice's subject: '<WHAT> of S# 1 landed after …'
+    CHOOSE = 'Choose a series: a burn scan, or a series on show'
+    BUSY = 'Running %s…'              # the status while the series %s runs
+    KW_ERROR = '%s'                   # a ValueError of kwargs() on the status
+
+    def init_runs(self, model):
+        self.model = model
+        self.history = None               # no session history list here (the window's load_session reads it)
+        self.result = None
+        self.error = None
+        self.running = False
+        self.pending = False              # Run asked for while one runs: run again, with what is on show, after it
+        self.notice = ''                  # a result landed that is not of what is on show: saved, not drawn
+        self.saved_keys = {}
+        self.last_saved = None
+
+    def scans(self):
+        d = self.combo.currentData()
+        return list(d) if d else list(self.model.scans)
+
+    def series_picked(self, *_a):
+        """Another series here (or another on show): the result drawn goes; a run in flight lands saved, not drawn
+        (``_done``)."""
+        self.result, self.error, self.notice = None, None, ''
+        self.draw()
+
+    def run(self):
+        """Run the series here with the settings on show; while one runs, run again once it lands (``pending``)."""
+        m = self.model
+        scans = self.scans()
+        if m.exp is None or not scans:
+            self.status.setText(self.CHOOSE)
+            return
+        try:
+            kw = self.kwargs()
+        except ValueError as e:
+            self.status.setText(self.KW_ERROR % e)
+            return
+        if self.running:
+            self.pending = True
+            self.status.setText('%s waits for the run in flight' % series_label(scans))
+            return
+        self.running, self.pending, self.notice = True, False, ''
+        self.status.setText(self.BUSY % series_label(scans))
+        exp, job = m.exp, self.job()
+        w = Worker(lambda: job(exp, scans, kw))
+        w.exp, w.scans, w.kw = exp, scans, kw
+        w.done.connect(self._done)          # a slot, not a lambda: the page may go first
+        w.start()
+
+    def on_show(self, scans, kw):
+        """Whether a run of ``scans`` with keywords ``kw`` is of the series and settings on show here."""
+        try:
+            return list(scans) == self.scans() and kw == self.kwargs()
+        except ValueError:                  # a setting typed that cannot be read: nothing is of it
+            return False
+
+    @pyqtSlot(object)
+    def _done(self, out):
+        """A run landed. Of another file: dropped. Of another series or settings than those on show (another picked,
+        the series on show changed, the tree clicked meanwhile): saved, since its items are right with their own
+        recipes, but not drawn, and the page says so. Then a Run asked for meanwhile runs."""
+        w = self.sender()
+        self.running = False
+        if w is None or w.exp is not self.model.exp:           # another file meanwhile: dropped
+            self.pending = False
+            self.draw()
+            return
+        shown = self.on_show(w.scans, w.kw)
+        failed = isinstance(out, Exception)
+        err, rid = (out if failed else None), None
+        if not failed:
+            try:
+                rid = self.save_landed(out, w.scans, w.kw)
+            except Exception as e:                 # noqa: BLE001 (said on the page)
+                err = e
+        if shown:
+            self.result, self.error, self.last_saved = (None if failed else out), err, rid
+        elif not failed and err is None:
+            self.notice = ('%s of %s landed after another series or settings were put on show: saved %s, not drawn'
+                           % (self.WHAT, series_label(w.scans), rid))
+        else:                                       # not on show and failed: said, not dropped silently
+            self.notice = '%s of %s failed: %s' % (self.WHAT, series_label(w.scans), err)
+        if self.pending:
+            self.pending = False
+            self.run()
+        self.draw()
+
+    def save_landed(self, out, scans, kw):
+        """A landed run ``out`` of ``scans`` with ``kw`` saved; returns its (first) id."""
+        return self.save(out, scans, kw)
+
+    def save_once(self, key, scans, items):
+        """Save once per ``key`` (the series and its recipe): ``items()`` gives [(workbook kind, item, recipe)],
+        each stored in the workbook in the output folder unless one with the same content is there already; the
+        window marks the Data dock's rows of ``scans`` (``savedOf``). Returns the first id (None: nothing to save)."""
+        from lss_core import workbook
+        if key in self.saved_keys:
+            return self.saved_keys[key]
+        todo = items()
+        if not todo:
+            return None
+        wb = workbook.Workbook(self.model.workbook_path())
+        first, added = None, False
+        for kind, it, recipe in todo:
+            same = wb.find_content(workbook.content_key(kind, **it))
+            rid = same if same is not None else wb.add_result(kind, recipe=recipe, origin='auto', **it)
+            added = added or same is None
+            first = rid if first is None else first
+        if added:
+            wb.save()
+        self.saved_keys[key] = first
+        self.model.savedOf.emit(str(first), list(scans))
+        return first
+
+    def saved_text(self):
+        """The status under a result on show: running, not saved (why), or its id."""
+        return ('Running…' if self.running else 'Not saved: %s' % self.error if self.error is not None
+                else 'saved %s' % self.last_saved if self.last_saved else '')
+
+    def draw(self):
+        self.fig.clf()
+        r = self.result
+        if r is None:
+            text = (str(self.error) if self.error is not None else 'Running…' if self.running else
+                    self.notice or 'Choose a series and Run')
+            self.summary.setText('')
+            self.status.setText(text)
+            self.draw_message(text)
+        else:
+            self.draw_result(r)
+            self.status.setText(self.saved_text())
+        self.can.draw_idle()
+
+    def draw_message(self, text):
+        message_on(self.fig.add_subplot(111), text)
+
+    def draw_result(self, r):
+        raise NotImplementedError
+
+
 # ---------------------------------------------------------------- the Compare page
 
 RATIOS = ('linear', 'loglog')

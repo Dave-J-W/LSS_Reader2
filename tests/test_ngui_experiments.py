@@ -7,6 +7,7 @@ import shutil
 
 import pytest
 
+from expgui import base
 from expgui import figures as expfigures
 from expgui import layout as L
 
@@ -112,6 +113,7 @@ def test_the_nx_file_is_routed_by_the_scan_identification(qapp, recorder, tmp_pa
         w.tree_clicked(top[L.EXP_IDS.index('gid')].child(2))                         # a burn: its Dynamics page
         assert w.cell_shown() == ('gid', 'dynamics')
     finally:
+        base.wait_workers()
         w.close()
         w.deleteLater()
     assert recorder.exceptions == []
