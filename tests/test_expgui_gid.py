@@ -1204,3 +1204,19 @@ def test_compare_peak_card_falls_back_to_the_first_scan(qapp, recorder, tmp_path
     assert [c.get_ylabel() for c in page.figK.axes[0].child_axes] == ['d (Å)']   # the secondary d axis
     page.close()
     assert recorder.exceptions == []
+
+
+def test_the_private_test_judges_an_error_by_where_it_was_raised(qapp, recorder, tmp_path):
+    import test_private_expgui_gid as P
+    spec, scans = _set(tmp_path)
+    m = G.GIDModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    m.select(scans)
+    m.settings['qz_range'] = '5:6'                             # outside the map: raised in lss_core (GIDResult.cut)
+    assert m.reduce()
+    _settle(qapp, m)
+    assert P.origin(m.error) == ('core', 'lss_core/experiment.py')
+    with pytest.raises(AttributeError) as ei:
+        G.facts_text(None)                                     # the page's own code
+    assert P.origin(ei.value) == ('page', 'expgui/gid.py')
+    assert recorder.exceptions == []
