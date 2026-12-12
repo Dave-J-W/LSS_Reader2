@@ -2360,7 +2360,10 @@ before. A row of small controls above or below a plot stays where it is.
 
 - **What:** the Pilatus tab's tool row (Merge Same Qzs … Line/Area Cuts), the Reflectivity tab's export and display
   row (Export … Legend) and the Plot tab's buttons continue on a second or third line when the window is narrow,
-  instead of holding it wide. A label stays with its field (HSlits(Pixels) with its box, Legend with its drop-down).
+  instead of holding it wide. A label stays with its field (HSlits(Pixels) with its box, Legend with its drop-down),
+  and what sits side by side stays so: GID Patch with the GID drop-down and Worksheet…, Propose and its mode with
+  Qoff, the cut's x axis with its direction. On one line the controls now sit close together from the left, with a
+  wider gap between groups, instead of spread across the row.
   The window's least width went from 3178 px to 1850 px at 175 % scaling: it fits a 2160 px portrait monitor.
 - **When:** on its own, as the window is made narrower or wider; on a wide window each row is one line as before.
 - **Caveat:** a narrow window gives the rows' extra lines to the tab, so the image or plot above them is a line or two

@@ -6909,8 +6909,12 @@ class MainWindow (QMainWindow):
         pt=QApplication.font('QTabBar').pointSizeF()       # the tabs' size as before (F111: the menu bar's)
         tabs.tabBar().setStyleSheet(theme.tab_sheet(tabs.objectName(),font_pt=pt if pt>0 else None,pane=False))
 
-    WRAP_ROWS=(('horizontalLayout_29','pilToolsRow'),('horizontalLayout_16','refToolsRow'),
-               ('horizontalLayout_30','plotToolsRow'))
+    WRAP_ROWS=(('horizontalLayout_29','pilToolsRow',(('gidComboBox','gidPatchPushButton','gidWorksheetPushButton'),
+                                                     ('pilCutDirComboBox','cutAxisComboBox'))),
+               ('horizontalLayout_16','refToolsRow',(('label_14','refQoffLineEdit','refQoffProposePushButton',
+                                                      'refQoffModeComboBox'),)),
+               ('horizontalLayout_30','plotToolsRow',()))   # each row's controls kept on one line: what the owner
+                                                            # placed side by side (Q-GID-1/5, F79, F97)
 
     def initWrapRows(self):
         """#587: the window was at least 3180 px wide at 175 % scaling, wider than the owner's portrait monitor
@@ -6919,10 +6923,10 @@ class MainWindow (QMainWindow):
         narrow one, a label kept with its field), and the Dynamics and GID tabs' one-line notes wrap their words."""
         import flowrow
         self.wrapRows={}
-        for lay,name in self.WRAP_ROWS:
+        for lay,name,together in self.WRAP_ROWS:
             row=getattr(self.ui,lay,None)
             if row is not None:
-                self.wrapRows[name]=flowrow.wrap_row(row,name)
+                self.wrapRows[name]=flowrow.wrap_row(row,name,together)
         for tab in (getattr(self,'dynamicsTab',None),getattr(self,'gidTab',None)):
             for label in (tab.findChildren(QLabel) if tab is not None else []):
                 if label.objectName() in ('dynamicsInfoLabel','gidInfoLabel'):

@@ -4,7 +4,8 @@ The main window's widest rows of controls (the Pilatus tab's tool row, the Refle
 row, the Plot tab's buttons) made the window at least 3180 px wide at 175 % scaling: wider than the owner's
 portrait monitor (2160 px), so part of the window was always off screen. ``wrap_row`` moves a row's controls into a
 ``FlowLayout``: on a wide window the row is one line as before; on a narrow one it continues on the next line. A
-label stays with the field it names (a label or a check box and the inputs after it move as one group).
+label stays with the field it names (a label or a check box and the inputs after it move as one group), and
+controls named together stay on one line.
 """
 from PyQt5.QtCore import QPoint, QRect, QSize, Qt
 from PyQt5.QtWidgets import (QAbstractSlider, QAbstractSpinBox, QBoxLayout, QCheckBox, QComboBox, QGridLayout,
@@ -16,9 +17,12 @@ INPUTS = (QLineEdit, QComboBox, QAbstractSpinBox, QAbstractSlider, QToolButton)
 class FlowLayout(QLayout):
     """Items left to right, a new line when the next one does not fit (Qt's flow layout example)."""
 
+    SPACER_GAP = 18             # px more where the row had a spacer (it set the row's groups apart)
+
     def __init__(self, parent=None, hspacing=6, vspacing=4):
         super().__init__(parent)
         self._items = []
+        self.spaced = set()     # indices of the items after one of the row's spacers: a wider gap, none at a line's start
         self.hspacing, self.vspacing = hspacing, vspacing
         self.setContentsMargins(0, 0, 0, 0)
 
@@ -47,31 +51,36 @@ class FlowLayout(QLayout):
         super().setGeometry(rect)
         self._place(rect, move=True)
 
+    def _gap(self, k):
+        return self.hspacing + (self.SPACER_GAP if k in self.spaced else 0)
+
     def sizeHint(self):
         """One line: the width of every item side by side (what the row asked for before)."""
         m = self.contentsMargins()
-        shown = [it for it in self._items if not it.isEmpty()]
-        w = sum(it.sizeHint().width() for it in shown) + self.hspacing * max(len(shown) - 1, 0)
-        h = max((it.sizeHint().height() for it in shown), default=0)
+        shown = [(k, it) for k, it in enumerate(self._items) if not it.isEmpty()]
+        w = sum(it.sizeHint().width() for _, it in shown) + sum(self._gap(k) for k, _ in shown[1:])
+        h = max((it.sizeHint().height() for _, it in shown), default=0)
         return QSize(w + m.left() + m.right(), h + m.top() + m.bottom())
 
     def minimumSize(self):
-        """The widest single item: the row can wrap down to it."""
+        """The widest single item at its size hint (items are placed at it): the row can wrap down to it."""
         m = self.contentsMargins()
         size = QSize()
         for it in self._items:
             if not it.isEmpty():
-                size = size.expandedTo(it.minimumSize())
+                size = size.expandedTo(it.sizeHint())
         return size + QSize(m.left() + m.right(), m.top() + m.bottom())
 
     def _place(self, rect, move):
         m = self.contentsMargins()
         r = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
         x, y, line = r.x(), r.y(), 0
-        for it in self._items:
+        for k, it in enumerate(self._items):
             if it.isEmpty():
                 continue
             hint = it.sizeHint()
+            if x > r.x():
+                x += self._gap(k) - self.hspacing
             if x > r.x() and x + hint.width() > r.right() + 1:
                 x, y, line = r.x(), y + line + self.vspacing, 0
             if move:
@@ -84,8 +93,9 @@ class FlowLayout(QLayout):
 class FlowRow(QWidget):
     """The host of a wrapping row. Its height is fixed at what its lines need at its present width: a grid layout
     does not give a cell its height-for-width (it gave the Pilatus row 650 px of spare height, or clipped it to one
-    line under a fixed policy), so the row says its height in its size hint and asks again when its width
-    changes."""
+    line under a fixed policy), so the row says its height in its size hint and asks again when its width changes.
+    A row not on show (its tab hidden) says one line: its width is stale until its tab is shown (640 px at first),
+    and a tab widget's least height is its tallest page's, hidden ones included."""
 
     def __init__(self, name):
         super().__init__()
@@ -99,7 +109,9 @@ class FlowRow(QWidget):
         lay = self.layout()
         if lay is None:
             return 0
-        return lay.heightForWidth(width) if width > 0 else lay.sizeHint().height()
+        if width <= 0 or not self.isVisible():
+            return lay.sizeHint().height()
+        return lay.heightForWidth(width)
 
     def sizeHint(self):
         lay = self.layout()
@@ -114,19 +126,29 @@ class FlowRow(QWidget):
             return super().minimumSizeHint()
         return QSize(lay.minimumSize().width(), self._lines_height(self.width()))
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
+    def _ask_again(self):
         if self._lines_height(self.width()) != self._height:
             self.updateGeometry()            # one more line, or one fewer: the parent lays out again
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._ask_again()
 
-def _groups(widgets):
-    """The row's widgets in groups that move together: a label or a check box with the inputs right after it. A
-    drop-down after another input is an action of its own (the GID drop-down after HSlits' field), not the label's."""
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._ask_again()                    # its tab shown at an unchanged size: it said one line while hidden
+
+
+def _groups(widgets, together=()):
+    """The row's widgets in groups that move together: a label or a check box with the inputs right after it (a
+    drop-down after another input is an action of its own: the GID drop-down after HSlits' field, not the label's),
+    and neighbours named together in one of ``together`` (tuples of object names: GID Patch beside its worksheet)."""
     out = []
     for w in widgets:
-        if (out and isinstance(w, INPUTS) and isinstance(out[-1][0], (QLabel, QCheckBox))
-                and not (isinstance(w, QComboBox) and len(out[-1]) > 1)):
+        tied = bool(out) and any(w.objectName() in t and out[-1][-1].objectName() in t for t in together)
+        labelled = (bool(out) and isinstance(w, INPUTS) and isinstance(out[-1][0], (QLabel, QCheckBox))
+                    and not (isinstance(w, QComboBox) and len(out[-1]) > 1))
+        if tied or labelled:
             out[-1].append(w)
         else:
             out.append([w])
@@ -140,17 +162,17 @@ def _find(parent, row):
     return -1
 
 
-def wrap_row(row, name):
-    """Move the controls of the QHBoxLayout ``row`` into a wrapping row (a QWidget named ``name`` with a FlowLayout),
-    put where ``row`` was in its parent layout. Spacers are dropped (the flow keeps its own spacing). Returns the
-    new widget."""
+def wrap_row(row, name, together=()):
+    """Move the controls of the QHBoxLayout ``row`` into a wrapping row (a FlowRow named ``name``), put where ``row``
+    was in its parent layout. A spacer becomes a wider gap (FlowLayout.SPACER_GAP) before the next group, none at a
+    line's start. ``together``: tuples of object names kept on one line (_groups). Returns the new widget."""
     parent = row.parent()
     if not isinstance(parent, (QGridLayout, QBoxLayout)):
         raise TypeError('%s: its parent is not a grid or box layout' % name)
     at = _find(parent, row)
     if at < 0:
         raise ValueError('%s: not found in its parent layout' % name)
-    widgets = []
+    widgets, gap_after = [], set()
     while row.count():
         it = row.takeAt(0)
         if it.widget() is not None:
@@ -161,14 +183,20 @@ def wrap_row(row, name):
                 sub = inner.takeAt(0)
                 if sub.widget() is not None:
                     widgets.append(sub.widget())
+        elif it.spacerItem() is not None and widgets:
+            gap_after.add(id(widgets[-1]))
     host = FlowRow(name)
     flow = FlowLayout(host)
-    for group in _groups(widgets):
+    previous = None
+    for group in _groups(widgets, together):
+        if previous is not None and id(previous) in gap_after:
+            flow.spaced.add(flow.count())
+        previous = group[-1]
         if len(group) == 1:
             flow.addWidget(group[0])
             continue
         box = QWidget(host)
-        box.setObjectName(name + '_' + (group[0].objectName() or 'group'))
+        box.setObjectName(name + '_' + (group[0].objectName() or 'row') + 'Group')
         lay = QHBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
