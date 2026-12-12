@@ -314,11 +314,13 @@ class DynamicsTab(QWidget):
         if r.tracks:
             _legend(ax[2])
 
-        if r.tracks:                     # no peak: the panels keep 0–1, where d and coherence are NaN (would raise)
+        if r.tracks:                     # no peak: no d or coherence to read off the panels
             from lss_core import gidpeaks
-            ax[2].secondary_yaxis('right', functions=(gidpeaks.axis_d, gidpeaks.axis_d)).set_ylabel('d (Å)')
-            ax[3].secondary_yaxis('right', functions=(gidpeaks.axis_coherence, gidpeaks.axis_coherence)).set_ylabel(
-                'coherence (Å)')
+            # finite transforms where a panel reaches 0 or below (autoscaled or panned: #599)
+            ax[2].secondary_yaxis('right', functions=(gidpeaks.secondary_d,
+                                                      gidpeaks.secondary_d)).set_ylabel('d (Å)')
+            ax[3].secondary_yaxis('right', functions=(gidpeaks.secondary_coherence,
+                                                      gidpeaks.secondary_coherence)).set_ylabel('coherence (Å)')
         if r.line is not None and xm is not None and len(xm):
             _eb(ax[4], xm, r.line[0], r.line[1], 's-', 'line (reader)', 'C3')
             if r.line_xeray is not None and np.any(np.isfinite(r.line_xeray[0])):

@@ -42,6 +42,9 @@
   Private run: (the controller's count line, filled in before the pull request)
 - **Found:** the private run showed that the core's GID frames failed on a header with no pinhole distance (a
   Pilatus 1M scan). It now takes the sample distance, as the main window does (OUTPUT_DECISIONS, F17).
+  - It also showed that a centre or FWHM panel of Dynamics reaching 0 or below made its d or coherence axis raise on
+    drawing (#599, also by panning); the axes now take finite transforms (`gidpeaks.secondary_d`,
+    `secondary_coherence`; test: `tests/test_gui_dynamics.py`).
 - **Open** (known by reading only, rule 6): a dose axis for Dynamics other than photons; the window's copy of the
   cut arithmetic (`updatePilGIDCutData`) to be replaced by the core's (#598); GIXOS & diffuse and GISAXS are still
   mock.

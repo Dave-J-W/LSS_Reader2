@@ -1416,7 +1416,7 @@ class ComparePage(base.ComparePage):
                             color=SCAN_COLOURS[(p['peak'] - 1) % len(SCAN_COLOURS)])
             ax.set_xlabel('Sample_X (header)' if by_sx else 'first scan')
             ax.set_ylabel('centre Qxy (1/Å)')
-            ax.secondary_yaxis('right', functions=(gidpeaks.axis_d, gidpeaks.axis_d)).set_ylabel('d (Å)')
+            ax.secondary_yaxis('right', functions=(gidpeaks.secondary_d, gidpeaks.secondary_d)).set_ylabel('d (Å)')
             note = ('%d peaks of %d ticked cuts; colour: the peak\'s number within its fit'
                     % (len(pts), len({p['rid'] for p in pts})) +
                     ('' if by_sx else '; against the first scan: a cut\'s scan has no Sample_X in the header'))

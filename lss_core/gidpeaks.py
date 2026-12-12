@@ -48,6 +48,26 @@ def _inverse(f):
 axis_d = _inverse(TWO_PI)                          # a centre axis (Å⁻¹) read as d (Å), and back: f(f(x)) = x
 axis_coherence = _inverse(SCHERRER_K * TWO_PI)     # a FWHM axis (Å⁻¹) read as L (Å), and back
 
+AXIS_FLOOR = 1e-12                                 # Å⁻¹: where a secondary axis stops following 1/x (#599)
+
+
+def _secondary(f):
+    """``f / x`` for a matplotlib secondary axis (``secondary_yaxis(functions=(g, g))``), finite everywhere: x below
+    AXIS_FLOOR (0, negative, -inf) and NaN are taken as AXIS_FLOOR, +inf gives 0. matplotlib maps the panel's limits
+    through it on every draw and raises "Axis limits cannot be NaN or Inf" on a non-finite one, which axis_d's NaN
+    for x <= 0 gave once an autoscaled or panned centre or FWHM panel reached 0 or below (#599, found by the private
+    GID run). Where x > AXIS_FLOOR it is axis_d's (axis_coherence's) number, decreasing and its own inverse; it is an
+    axis's transform only: d and the coherence length themselves are d_spacing's and coherence_length's."""
+    def g(x):
+        x = np.asarray(x, float)
+        x = np.maximum(np.where(np.isnan(x), AXIS_FLOOR, x), AXIS_FLOOR)
+        return f / x
+    return g
+
+
+secondary_d = _secondary(TWO_PI)                         # the d axis beside a centre panel (Å⁻¹ → Å)
+secondary_coherence = _secondary(SCHERRER_K * TWO_PI)    # the coherence axis beside a FWHM panel
+
 
 @dataclass(eq=False)
 class PeakRow:

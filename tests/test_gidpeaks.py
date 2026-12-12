@@ -157,6 +157,22 @@ def test_the_rows_a_cut_sums():
     assert gidpeaks.rows_summed(y, (0.5, 0.9)) == 0 and gidpeaks.EMPTY_BAND == 'no rows in this band'
 
 
+def test_the_secondary_axes_transforms_are_finite_everywhere():
+    """#599: a secondary d or coherence axis whose centre or FWHM panel reaches 0 or below made the drawing raise
+    "Axis limits cannot be NaN or Inf". The secondary axes' transforms are finite everywhere and, where x > 0, give
+    the numbers of axis_d and axis_coherence (which stay as pinned above); they stay decreasing."""
+    x = np.array([-1.0, 0.0, np.nan, 2.0, -np.inf, np.inf, 1.4637, 1e-13])
+    for new, old in ((gidpeaks.secondary_d, gidpeaks.axis_d),
+                     (gidpeaks.secondary_coherence, gidpeaks.axis_coherence)):
+        y = new(x)
+        assert np.all(np.isfinite(y))
+        assert np.array_equal(y[[3, 6]], old(x)[[3, 6]])
+        grid = np.array([-2.0, 0.0, 1e-12, 0.5, 1.0, 2.0])
+        assert np.all(np.diff(new(grid)) <= 0)
+        assert new(np.array([2.0]))[0] == pytest.approx(old(np.array([2.0]))[0], rel=0)
+        assert new(new(np.array([1.4637])))[0] == pytest.approx(1.4637, rel=1e-15)
+
+
 def test_a_band_clamped_to_the_map():
     """The rod's default band (the strongest peak's) kept inside the map's extent; None when nothing is left."""
     assert gidpeaks.clamp_band((1.2, 1.6), (1.3, 1.5)) == (1.3, 1.5)
