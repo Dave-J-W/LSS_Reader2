@@ -122,17 +122,18 @@ def test_the_nx_file_is_routed_by_the_scan_identification(qapp, recorder, tmp_pa
 def test_reduce_on_arrival_fills_the_history(qapp, recorder):
     w = _window(qapp)
     try:
-        hist = w.pages[('gid', 'compare')].history          # a mock page (Reflectivity's is functional, #399)
+        assert w.pages[('gid', 'compare')].history is None   # GID's Compare is functional (#399 part 3)
+        hist = w.pages[('gisaxs', 'compare')].history       # a mock page keeps the simulated history
         assert all(s['status'] == 'queued' for s in w.session)
         for _ in range(3 * len(w.session)):
             w.advance()
         assert all(s['status'] == 'reduced' and s['result'] for s in w.session)
         n = hist.count()
-        assert n == sum(1 for s in w.session if s['exp'] == 'gid')
+        assert n == sum(1 for s in w.session if s['exp'] == 'gisaxs')
         s = None
-        while s is None or s['exp'] != 'gid':
+        while s is None or s['exp'] != 'gisaxs':
             s = w.simulate_new()                                                       # a new scan arrives
-        assert w.banner.isVisible() and 'GID' in w.banner.text()
+        assert w.banner.isVisible() and 'GISAXS' in w.banner.text()
         for _ in range(3 * len(w.session)):
             w.advance()
         assert hist.count() == n + 1 and s['result'] in hist.item(0).text()           # newest first

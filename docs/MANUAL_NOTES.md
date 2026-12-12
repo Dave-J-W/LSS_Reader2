@@ -2421,3 +2421,7 @@ before. A row of small controls above or below a plot stays where it is.
   its map and cuts where it has frames, and the run's notes in the tooltip of the line above the plots; it has no d
   or coherence axis (the main window's Dynamics tab likewise, where such a run raised before). Export refuses a run
   with no frame and says why.
+
+- Compare (#399 part 3): every saved GID cut of the file's workbook, ticked to overlay, with a linear ratio to the
+  first ticked (Qxy cuts and Qz rods never divided by each other); each fitted peak of the ticked cuts against
+  Sample_X (the first scan otherwise), d on the right axis.

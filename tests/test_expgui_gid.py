@@ -1108,3 +1108,48 @@ def test_a_run_on_another_file_with_the_same_scans_is_saved_there(qapp, recorder
     page.close()
     assert recorder.exceptions == []
 
+
+def test_compare_overlays_cuts_and_rods_apart_and_draws_peak_positions(qapp, recorder, tmp_path):
+    from PyQt5.QtCore import Qt
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    m.change(qz_range='0:0.3', qxy_range='1.3:1.4')           # another cut and another rod (the map is the same)
+    _settle(qapp, m)
+    page = G.ComparePage(m)
+    page.refresh()
+    assert len(page.entries) == 4                              # two Qxy cuts, two rods
+    axes = sorted(page.columns.values())
+    assert axes == [('Qxy', 'I'), ('Qxy', 'I'), ('Qz', 'I'), ('Qz', 'I')]
+    for k in range(page.list.count()):
+        page.list.item(k).setCheckState(Qt.Checked)
+    page.ratioCheck.setChecked(True)
+    ratios = page.ratios()
+    assert len(ratios) == 1 and len(page.not_ratioed) == 2     # a rod is never divided by a cut
+    pts = [p for p in page.peaks if p['rid'] in {e.rid for e in page.shown()}]
+    fitted = [f for f in workbook.Workbook(m.workbook_path()).fits() if int(f.get('peak') or 0) >= 1]
+    assert len(pts) == len(fitted) >= 1                        # every fitted peak is a Qxy cut's; failed rows are none
+    assert 'first scan' in page.peakNote.text() or 'peaks of' in page.peakNote.text()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_draws_no_peak_with_a_nan_centre_and_does_not_raise(qapp, recorder, tmp_path):
+    from PyQt5.QtCore import Qt
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    page = G.ComparePage(m)
+    page.refresh()
+    for k in range(page.list.count()):
+        page.list.item(k).setCheckState(Qt.Checked)
+    assert page.peaks
+    nan = float('nan')
+    page.peaks = [dict(p, centre=nan) for p in page.peaks]              # a row with no centre: drawn nowhere
+    page.draw()
+    assert 'No ticked cut was saved with a peak fit' in ''.join(
+        t.get_text() for t in page.figK.axes[0].texts)
+    page.peaks = [dict(p, sigma=nan) for p in page.peaks]
+    page.peaks[0]['centre'] = 1.0
+    page.draw()                                                          # a NaN sigma: drawn without a bar
+    assert 'peaks of' in page.peakNote.text() or 'first scan' in page.peakNote.text()
+    page.close()
+    assert recorder.exceptions == []

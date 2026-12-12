@@ -164,9 +164,9 @@ CELLS = {
                  ('burn_trend', 'Burn: the peak area against time, the models\' fits')]),
     ('gid', 'compare'): dict(
         history=True,
-        groups=[_g('Sources', ('Every saved GID map and cut', 'Workbook (Timeline results)')),
-                _g('Display', ('Offset, normalise to a peak', 'new'))],
-        figures=[('overlay_cuts', 'Saved Qxy cuts overlaid'),
+        groups=[_g('Sources', ('Every saved GID cut and rod', 'Workbook (Timeline results)')),
+                _g('Display', ('Linear ratio to the first ticked; Qxy cuts and Qz rods apart', 'new'))],
+        figures=[('overlay_cuts', 'Saved cuts and rods overlaid, with their ratio'),
                  ('peak_positions', 'Peak positions of the saved cuts, by sample position')]),
     # ---------------- Fluorescence
     ('fluorescence', 'raw'): dict(

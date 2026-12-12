@@ -1349,5 +1349,90 @@ class DynamicsPage(base.DynamicsBase):
             message_on(self.fig.add_subplot(111), 'The burn test failed: %s' % r.burn_error)
 
 
-PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage}
+# ---------------------------------------------------------------- Compare
+class ComparePage(base.ComparePage):
+    """GID › Compare: the workbook's saved GID cuts ('gid cut', made here or by the main window's cuts), ticked to
+    overlay, with a linear ratio to the first ticked (base.ComparePage); Qxy cuts and Qz rods are told apart by the
+    direction each was saved with, so a rod is never divided by a cut. Below, each fitted peak of the ticked cuts
+    (the Fits sheet, compare.peak_positions) against the sample position of its first scan, d on the right."""
+
+    def __init__(self, model):
+        self.peaks = []                   # compare.peak_positions of the workbook, at each refresh
+        super().__init__(model, 'gid cut', label=None, x_label='Qxy (1/Å)', ratio='linear', prefix='gid',
+                         title='GID · Compare')
+
+    @staticmethod
+    def direction(row):
+        """The direction a saved cut was made in ('Q H', 'Q V', …), from its saved settings; '' when none."""
+        import json
+        try:
+            st = json.loads(row.get('settings') or '{}')
+        except (TypeError, ValueError):
+            st = {}
+        return str(st.get('direction') or '') if isinstance(st, dict) else ''
+
+    def item_axes(self, row):
+        d = self.direction(row).split()
+        if d and d[-1].upper().startswith('V'):
+            return ('Qz', 'I')
+        if d and d[-1].upper().startswith('H'):
+            return ('Qxy', 'I')
+        return base.item_columns(row)
+
+    def build_more(self):
+        c2, self.figK, self.canK = figure_card('Each fitted peak against the sample position', height=200)
+        c2.setObjectName('gidComparePeaksCard')
+        c2.setToolTip('The fitted peaks of the ticked cuts (the workbook\'s Fits sheet) ± their total σ (the fit\'s '
+                      'and the S4–detector distance\'s in quadrature where saved), against Sample_X of each cut\'s '
+                      'first scan (the SPEC header); d = 2π / centre on the right axis (lss_core.gidpeaks)')
+        self.cards.addWidget(c2, 1)
+        self.peakNote = QLabel('')
+        self.peakNote.setObjectName('gidComparePeakNoteLabel')
+        self.peakNote.setWordWrap(True)
+        self.cards.addWidget(self.peakNote)
+
+    def positions(self):
+        """{scan: Sample_X} of the open file (the header parameter), where it is a number."""
+        m = self.model
+        out = {}
+        if m.exp is None:
+            return out
+        for n, s in m.exp.scans.items():
+            v = s.parameters.get('Sample_X')
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[int(n)] = float(v)
+        return out
+
+    def read_more(self, wb):
+        from lss_core import compare
+        self.peaks = compare.peak_positions(wb, positions=self.positions())
+
+    def draw_more(self, shown):
+        from lss_core import gidpeaks
+        from views.plot import SCAN_COLOURS
+        self.figK.clf()
+        ax = self.figK.add_subplot(111)
+        ids = {e.rid for e in shown}
+        pts = [p for p in self.peaks if p['rid'] in ids and np.isfinite(p['centre'])]
+        note = ''
+        if not shown:
+            message_on(ax, 'No curve ticked')
+        elif not pts:
+            message_on(ax, 'No ticked cut was saved with a peak fit')
+        else:
+            by_sx = all(p['sx'] is not None for p in pts)
+            for p in pts:
+                x = p['sx'] if by_sx else (p['scans'][0] if p['scans'] else np.nan)
+                ax.errorbar([x], [p['centre']], [p['sigma']] if np.isfinite(p['sigma']) else None, fmt='o', ms=4,
+                            color=SCAN_COLOURS[(p['peak'] - 1) % len(SCAN_COLOURS)])
+            ax.set_xlabel('Sample_X (header)' if by_sx else 'first scan')
+            ax.set_ylabel('centre Qxy (1/Å)')
+            ax.secondary_yaxis('right', functions=(gidpeaks.axis_d, gidpeaks.axis_d)).set_ylabel('d (Å)')
+            note = ('%d peaks of %d ticked cuts; colour: the peak\'s number within its fit' % (len(pts), len(ids)) +
+                    ('' if by_sx else '; against the first scan: a cut\'s scan has no Sample_X in the header'))
+        self.peakNote.setText(note)
+        self.canK.draw_idle()
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
 Model = GIDModel                      # the registry of expgui/window.py asks every experiment module for Model and PAGES
