@@ -30,6 +30,14 @@
   - **Where a detector witness exists** (the elastic in XFNTR spectra, the background boxes of reflectivity frames), it
     rarely decides: near the critical angle the signal changes for real (those points are judged by the step test
     only, `monitordoubt.real_change`), and below it the counts are few.
+- **EXAFS, every energy scan on the owner's PC** (438 scans, 58 135 points, 385 with Monp; the PC runner, the
+  private test `test_the_monitor_rule_over_every_real_energy_scan`): the new tests add 20 points at level 1 (14 empty
+  spectra with the beam on, 6 Monc misreadings both witnesses agree on), 177 at level 2 (0.3 % of the points) and 1438
+  at level 3. Two first versions were wrong and were fixed by these runs: the detector's veto asked too much (a 4.1 %
+  Monc/Monp step the elastic did not follow, 0.2 % against its 1.2 % scatter, was left out undecided), and the beam
+  test took a level that steps between points (the undulator's gap) for a change within one.
+- **A finding about #559's drift test** on the same scans: it leaves out 11 748 of the 58 135 points at level 2 (20 %),
+  against 271 of 23 738 (1.1 %) on the 180 scans of its study. Which scans, and why, is its own task.
 - **Hardware.** Slit blades S0-S4, the Monc gain and the absorbers break the lines into segments between scans;
   alignment scans of beam-path motors (In_Ht, Chi, Phi, Two_Theta, the mirrors, the energy, the slits) are not judged:
   their Monc/Monp moves by up to a factor of 250 by design.
