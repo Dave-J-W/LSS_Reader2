@@ -1373,10 +1373,11 @@ class ComparePage(base.ComparePage):
 
     def item_axes(self, row):
         d = self.direction(row).split()
-        if d and d[-1].upper().startswith('V'):
-            return ('Qz', 'I')
-        if d and d[-1].upper().startswith('H'):
-            return ('Qxy', 'I')
+        if len(d) == 2 and d[0].upper() == 'Q':           # 'Pix H' / 'Pix V' cuts stay apart, on their own columns
+            if d[1].upper().startswith('V'):
+                return ('Qz', 'I')
+            if d[1].upper().startswith('H'):
+                return ('Qxy', 'I')
         return base.item_columns(row)
 
     def build_more(self):
@@ -1413,7 +1414,8 @@ class ComparePage(base.ComparePage):
         self.figK.clf()
         ax = self.figK.add_subplot(111)
         ids = {e.rid for e in shown}
-        pts = [p for p in self.peaks if p['rid'] in ids and np.isfinite(p['centre'])]
+        pts = [p for p in self.peaks if p['rid'] in ids and np.isfinite(p['centre']) and
+               self.columns.get(p['rid'], ('', ''))[0] == 'Qxy']       # a rod's centres are Qz, not Qxy
         note = ''
         if not shown:
             message_on(ax, 'No curve ticked')
@@ -1428,7 +1430,7 @@ class ComparePage(base.ComparePage):
             ax.set_xlabel('Sample_X (header)' if by_sx else 'first scan')
             ax.set_ylabel('centre Qxy (1/Å)')
             ax.secondary_yaxis('right', functions=(gidpeaks.axis_d, gidpeaks.axis_d)).set_ylabel('d (Å)')
-            note = ('%d peaks of %d ticked cuts; colour: the peak\'s number within its fit' % (len(pts), len(ids)) +
+            note = ('%d peaks of %d ticked cuts; colour: the peak\'s number within its fit' % (len(pts), len({p['rid'] for p in pts})) +
                     ('' if by_sx else '; against the first scan: a cut\'s scan has no Sample_X in the header'))
         self.peakNote.setText(note)
         self.canK.draw_idle()

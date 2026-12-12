@@ -1128,7 +1128,7 @@ def test_compare_overlays_cuts_and_rods_apart_and_draws_peak_positions(qapp, rec
     pts = [p for p in page.peaks if p['rid'] in {e.rid for e in page.shown()}]
     fitted = [f for f in workbook.Workbook(m.workbook_path()).fits() if int(f.get('peak') or 0) >= 1]
     assert len(pts) == len(fitted) >= 1                        # every fitted peak is a Qxy cut's; failed rows are none
-    assert 'first scan' in page.peakNote.text() or 'peaks of' in page.peakNote.text()
+    assert 'peaks of' in page.peakNote.text()
     page.close()
     assert recorder.exceptions == []
 
@@ -1150,6 +1150,57 @@ def test_compare_draws_no_peak_with_a_nan_centre_and_does_not_raise(qapp, record
     page.peaks = [dict(p, sigma=nan) for p in page.peaks]
     page.peaks[0]['centre'] = 1.0
     page.draw()                                                          # a NaN sigma: drawn without a bar
-    assert 'peaks of' in page.peakNote.text() or 'first scan' in page.peakNote.text()
+    assert 'peaks of' in page.peakNote.text()
+    ax = page.figK.axes[0]
+    assert len(ax.lines) == 1                                            # drawn as a marker ...
+    assert sum(len(c.get_segments()) for c in ax.collections) == 0       # ... with no error bar
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_keeps_pixel_cuts_apart_from_q_cuts(qapp, recorder, tmp_path):
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    page = G.ComparePage(m)
+    pix = {'settings': '{"direction": "Pix H"}', 'columns': 'Pix x, I, dI'}
+    assert page.item_axes(pix) == ('Pix x', 'I') and page.item_axes(dict(pix, settings='{"direction": "Pix V"}')) \
+        == ('Pix x', 'I')
+    assert page.item_axes({'settings': '{"direction": "Q H"}', 'columns': 'Q x, I, dI'}) == ('Qxy', 'I')
+    assert page.item_axes({'settings': '{"direction": "Q V"}', 'columns': 'Q x, I, dI'}) == ('Qz', 'I')
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_peak_card_takes_only_qxy_cuts(qapp, recorder, tmp_path):
+    from PyQt5.QtCore import Qt
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    page = G.ComparePage(m)
+    for k in range(page.list.count()):
+        page.list.item(k).setCheckState(Qt.Checked)
+    rod = next(rid for rid, ax in page.columns.items() if ax[0] == 'Qz')
+    cuts = [p for p in page.peaks if page.columns[p['rid']][0] == 'Qxy']
+    page.peaks = cuts + [dict(cuts[0], rid=rod, centre=0.3, sigma=0.01)]   # a rod saved with a fit row
+    page.draw()
+    drawn = page.figK.axes[0].lines + page.figK.axes[0].collections
+    assert len(page.figK.axes[0].lines) == len(cuts)                      # one marker line per Qxy peak
+    assert ('%d peaks of %d ticked cuts' % (len(cuts), len({p['rid'] for p in cuts}))) in page.peakNote.text()
+    assert drawn
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_peak_card_falls_back_to_the_first_scan(qapp, recorder, tmp_path):
+    from PyQt5.QtCore import Qt
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    page = G.ComparePage(m)
+    page.positions = lambda: {}
+    page.refresh()
+    for k in range(page.list.count()):
+        page.list.item(k).setCheckState(Qt.Checked)
+    assert any(p['sx'] is None for p in page.peaks)
+    assert 'first scan' in page.peakNote.text() and page.figK.axes[0].get_xlabel() == 'first scan'
+    assert [c.get_ylabel() for c in page.figK.axes[0].child_axes] == ['d (Å)']   # the secondary d axis
     page.close()
     assert recorder.exceptions == []
