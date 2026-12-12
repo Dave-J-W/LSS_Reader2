@@ -148,6 +148,44 @@ def linear_ratio(ref, other):
     return x, out, sig
 
 
+def _float(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return float('nan')
+
+
+def peak_positions(wb, rids=None, positions=None, kind='gid cut'):
+    """Every fitted peak of the saved items of ``kind`` in workbook ``wb`` (``rids``: of those ids only), from its
+    Fits sheet, in the order saved: dicts with ``rid``, ``scans``, ``curve`` (the fitted curve's label), ``peak``
+    (from 1, within its fit), ``centre``, ``sigma`` (``centre_err_total`` where written, the fit's and the
+    S4–detector distance's σ in quadrature, #503; else ``centre_err``), ``fwhm`` and ``sx`` (``positions`` {scan:
+    position} of the item's first scan, else None). A failed fit's row (peak 0, no centre, workbook._add_fit) is no
+    peak and is left out."""
+    want = None if rids is None else {str(r) for r in rids}
+    out = []
+    for r in wb.fits():
+        rid = str(r['id'])
+        if r.get('kind') != kind or (want is not None and rid not in want):
+            continue
+        try:
+            if int(r.get('peak') or 0) < 1:
+                continue
+        except (TypeError, ValueError):
+            continue
+        scans = [int(s) for s in str(r.get('scans') or '').split(',') if s.strip()]
+        sigma = r.get('centre_err_total')
+        if sigma is None or sigma == '':
+            sigma = r.get('centre_err')
+        sx = None
+        if positions and scans:
+            v = positions.get(scans[0])
+            sx = float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+        out.append(dict(rid=rid, scans=scans, curve=str(r.get('curve') or ''), peak=int(r.get('peak') or 0),
+                        centre=_float(r.get('centre')), sigma=_float(sigma), fwhm=_float(r.get('fwhm')), sx=sx))
+    return out
+
+
 def normalise_at(curve, x0):
     """``curve`` (columns x, y and, optionally, dy) divided by its y at ``x0``: y0, interpolated linearly between the
     two points around ``x0`` (the points sorted by x). y becomes y/y0 (exactly 1 where a point lies at ``x0``).

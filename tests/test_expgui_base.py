@@ -609,3 +609,45 @@ def test_compare_page_hooks_choose_the_columns(qapp, recorder, tmp_path):
     assert [round(float(r[2][0]), 9) for r in hooked.ratios()] == [2.0]
     assert hooked.columns[hooked.entries[0].rid] == ('x', 'dy')
     assert recorder.exceptions == []
+
+
+def test_the_base_save_writes_the_items_once_with_their_recipes(qapp, recorder, tmp_path):
+    """base.ExperimentModel.save, the loop GID, Fluorescence and Alignment & beam share (the final fix round of #399
+    part 3): each of ``save_items``' (kind, item with its 'recipe') stored with its recipe and note; ``auto`` once per
+    scans and settings, and an item already stored with the same content is not stored again; the hooks say what an
+    experiment saves differently (``saves_nothing``, ``auto_waits``, ``records_key``)."""
+    from lss_core import workbook
+
+    class Items(B.ExperimentModel):
+        NAME = 'toy'
+        DEFAULTS = dict(width=1.0)
+        hold = False
+
+        def items(self, st=None):
+            d = np.column_stack([np.arange(3.0), np.arange(3.0) * st['width'], np.ones(3)])
+            return [('scan', dict(scans=[1], data=d, columns=['x', 'y', 'dy'], label='toy',
+                                  recipe='curve = exp.curve(1, %r)' % st['width']))]
+
+        def auto_waits(self):
+            return self.hold
+    m = Items()
+    m.open(_toy_spec(tmp_path), str(tmp_path / 'out'), [])
+    m.select([1])
+    said = []
+    m.saved.connect(said.append)
+    assert m.save() is None                                     # nothing on show
+    m.result = 'set by hand'
+    rid = m.save(note='first')
+    rows = workbook.Workbook(m.workbook_path()).results('scan')
+    assert [(r['recipe'], r['note'], r['origin']) for r in rows] == [('curve = exp.curve(1, 1.0)', 'first', 'user')]
+    assert said == [str(rid)] and m.last_saved == rid and m.saved_keys[m.save_key()] == rid
+    assert m.save(auto=True) == rid                             # once per scans and settings
+    m.saved_keys.clear()
+    assert m.save(auto=True) == rid                             # the same content: not stored again
+    assert len(workbook.Workbook(m.workbook_path()).results('scan')) == 1
+    m.saved_keys.clear()
+    m.hold = True                                               # an experiment whose auto-save waits (Fluorescence)
+    assert m.save(auto=True) is None and m.saved_keys == {}
+    assert m.save() != rid                                      # Save stores a new version all the same
+    assert len(workbook.Workbook(m.workbook_path()).results('scan')) == 2
+    assert recorder.exceptions == []

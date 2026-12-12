@@ -38,6 +38,13 @@ def absorber_setting(params):
     return 0 if n is None else n
 
 
+def pinhole_distance(params):
+    """The S4 (pinhole)-detector distance of a scan's header (S7D_Dist). A Pilatus 1M scan's ``#B5`` carries none (its
+    fourth field is always 0): no pinhole, so the sample-detector distance S2D_Dist, as the window takes it
+    (MainWindow.updatePilImageList, pil_PDist; F17, #237, an assumption in OUTPUT_DECISIONS)."""
+    return params.get('S7D_Dist', params['S2D_Dist'])
+
+
 def monitor_factor(params, monitor_gain=False, per_photon=False, rate_hz=None):
     """(factor, known) on a value divided by Monc counts: 1 (counts), the
     gain factor S_ref/S (``monitor_gain``) or M/N per incident photon
@@ -578,13 +585,34 @@ class GIDResult:
     wavelength: float
     relax: bool = False
     info: dict = None
+    frame_shape: tuple = None     # (rows, columns) of the frames the map was made from (the recipe's row_max check)
 
     def products(self, axes='Q'):
-        """The window's plotted and saved arrays in 'Angles' or 'Q'."""
+        """The window's plotted and saved arrays in 'Angles' or 'Q', made once for these axes and kept (#399 part 3:
+        a cut, its fit and a rod each made them again, 2 to 4 s a call); made again when the map's arrays, its join
+        details or its geometry are other objects than those they were made from. The arrays returned are read-only
+        views, those of ``err_parts`` too (copy one to change it); the dict, and its ``err_parts`` dict, are the
+        caller's own."""
         from . import gid as gidmod
-        parts = gidmod.error_parts(((self.info or {}).get('join')), np.shape(self.data))
-        return gidmod.products(self.x, self.y, self.data, self.err, axes, self.alpha, self.wavelength, self.relax,
-                               parts=parts)
+        src = (self.x, self.y, self.data, self.err, self.info, self.alpha, self.wavelength, self.relax)
+        kept = self.__dict__.setdefault('_products', {})
+        hit = kept.get(axes)
+        if hit is None or not all(a is b or (np.isscalar(a) and np.isscalar(b) and a == b)
+                                  for a, b in zip(hit[0], src)):
+            parts = gidmod.error_parts(((self.info or {}).get('join')), np.shape(self.data))
+            made = gidmod.products(self.x, self.y, self.data, self.err, axes, self.alpha, self.wavelength,
+                                   self.relax, parts=parts)
+
+            def frozen(v):
+                if isinstance(v, np.ndarray):
+                    v = v.view()
+                    v.flags.writeable = False
+                elif isinstance(v, dict):
+                    v = {k: frozen(a) for k, a in v.items()}
+                return v
+            kept[axes] = (src, frozen(made))
+            hit = kept[axes]
+        return {k: dict(v) if isinstance(v, dict) else v for k, v in hit[1].items()}
 
     def cut(self, direction, range):
         """A cut of the map in Q, as the window's GID cut (#145): ``direction`` 'Q H' (or 'H') sums the Qz
@@ -592,17 +620,25 @@ class GIDResult:
         window's arithmetic exactly: from the first row (column) at or above range[0] up to, but not
         including, the last one at or below range[1]. Returns (N, 3): x, the sum, its error: √Σσ², or for a
         pinhole map with level joins √(Σ counting² + (Σ join)²), the join part common to a level (#245), with
-        one count added once where the cut's counting variance is below 3.5 counts² (#448)."""
+        one count added once where the cut's counting variance is below 3.5 counts² (#448). Raises ValueError,
+        with a sentence, when the band holds no row (column) of the map."""
         from . import gid as gidmod
         p = self.products('Q')
         x, y, d, e = (np.asarray(p[k], float) for k in ('x', 'y', 'data', 'err'))
         ep = p.get('err_parts')
         lo, hi = float(range[0]), float(range[1])
+
+        def ends(axis, what):
+            at_lo, at_hi = np.where(axis >= lo)[0], np.where(axis <= hi)[0]
+            if not len(at_lo) or not len(at_hi):
+                raise ValueError('the %s band %g:%g is outside the map (%s %.4g to %.4g 1/Å)'
+                                 % (what, lo, hi, what, np.nanmin(axis), np.nanmax(axis)))
+            return at_lo[0], at_hi[-1]
         if str(direction).split()[-1].upper().startswith('H'):
-            ini, fin = np.where(y[:, 0] >= lo)[0][0], np.where(y[:, 0] <= hi)[0][-1]
+            ini, fin = ends(y[:, 0], 'Qz')
             blk = gidmod.cut_parts(ep, np.s_[ini:fin, :])
             return np.vstack((x[0, :], np.sum(d[ini:fin, :], axis=0), gidmod.summed_error(e[ini:fin, :], blk, 0))).T
-        ini, fin = np.where(x[0, :] >= lo)[0][0], np.where(x[0, :] <= hi)[0][-1]
+        ini, fin = ends(x[0, :], 'Qxy')
         blk = gidmod.cut_parts(ep, np.s_[:, ini:fin])
         return np.vstack((y[:, 0], np.sum(d[:, ini:fin], axis=1), gidmod.summed_error(e[:, ini:fin], blk, 1))).T
 
@@ -1334,7 +1370,7 @@ class Experiment:
                 dth = 2.0 * np.arcsin(np.sqrt(cols['H'][f.index] ** 2 + cols['K'][f.index] ** 2) * wl / 4.0 / np.pi)
             dist = p['S2D_Dist'] if distance is None else float(distance)
             if pinhole and axes in ('Angles', 'Q') + cutmod.DIFFUSE_AXES and np.degrees(dth) > 1.0:
-                dist = p['S7D_Dist']
+                dist = pinhole_distance(p)
             if db_pos is None:
                 xc, yc = float(det.NCOLS) - 1 - p['DBPos'][1], p['DBPos'][0]
             else:
@@ -1397,12 +1433,59 @@ class Experiment:
             out.append(gidmod.GIDFrame(np.array(det.imageData), np.array(det.errorData), f.monitor, f.absorber,
                                        f.scan, f.qz, np.arcsin(f.qz * wl / 4.0 / np.pi),
                                        cutmod.true_incidence(cols, f.index, wl, p['In_Rot']),
-                                       dth, wl, centre, p['S2D_Dist'], p['S7D_Dist'], p['Sample_H'],
+                                       dth, wl, centre, p['S2D_Dist'], pinhole_distance(p), p['Sample_H'],
                                        (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], p['S5L'] + p['S5R']),
                                        p))
         if not out:
             raise ValueError('no frames with images in scans %s' % list(scans))
         return out, det
+
+    def gid_views(self, scans, params=None):
+        """The frames of ``scans`` as the experiment layout's Raw data shows them (lss_core.gid.FrameView, in the
+        window's list order): each frame's place, Det_Th, Qz, monitor and absorber, its pinhole geometry (``params``:
+        GIDParams or a dict of settings, as Experiment.gid; by default the header's S4–detector distance), its usable
+        columns (lss_core.pinhole.frame_columns) and their 2θ range (pinhole.frame_range), and the 2θ and β the frame
+        covers (pinhole.pixel_angles, exact, at the pixels' corners). It reads every frame's image (gid_frames does:
+        the geometry needs each frame's header and image), so a page calls it in a worker (expgui.gid.views_job),
+        never in the GUI thread; no image is kept (gid_view_image reads one again)."""
+        from . import gid as gidmod
+        from . import pinhole
+        frames, _det = self.gid_frames(scans)
+        listed = list(self.frames(sorted(scans)))
+        if params is None or isinstance(params, dict):
+            gp = gidmod.GIDParams.for_detector(np.shape(frames[0].data), **(params or {}))
+        else:
+            gp = params
+        out = []
+        for lf, f in zip(listed, frames):
+            pf = gidmod.pinhole_frames([f], gp)[0][0]
+            nrows, ncols = np.shape(f.data)
+            cols = np.asarray(pinhole.frame_columns(pf, ncols))
+            tth, beta = pinhole.pixel_angles(pf.geom, np.arange(-0.5, nrows), np.arange(-0.5, ncols))
+            usable = pinhole.frame_range(pf, ncols) if len(cols) else None
+            out.append(gidmod.FrameView(
+                int(f.scan), int(lf.index), lf.path, float(np.degrees(f.dth)), float(f.qz), float(f.monitor),
+                float(f.absorber), (int(nrows), int(ncols)), pf.geom, float(pf.geom.d_pinhole),
+                (int(cols.min()), int(cols.max())) if len(cols) else None,
+                (float(usable[0]), float(usable[1])) if usable is not None else None,
+                (float(np.degrees(np.nanmin(tth))), float(np.degrees(np.nanmax(tth)))),
+                (float(np.degrees(np.nanmin(beta))), float(np.degrees(np.nanmax(beta))))))
+        return out
+
+    def gid_view_image(self, view):
+        """(counts per monitor count, 2θ edges, β edges) of the frame ``view`` (gid_views): its Pilatus image as
+        TwoDDetector reads it, divided by the frame's monitor, and the 2θ and β (degrees) of its pixels' corners
+        ((rows + 1) × (columns + 1), lss_core.pinhole.pixel_angles, exact), for a map fixed in 2θ."""
+        from TwoDDetector import TwoDDetector
+        from . import pinhole
+        det = TwoDDetector('Pilatus')
+        det.openFile(view.path)
+        img = np.array(det.imageData, float)
+        with np.errstate(all='ignore'):
+            img = img / view.monitor
+        nrows, ncols = img.shape
+        tth, beta = pinhole.pixel_angles(view.geom, np.arange(-0.5, nrows), np.arange(-0.5, ncols))
+        return img, np.degrees(tth), np.degrees(beta)
 
     def gid_background(self, background, errors=None, absfac=None, monitor_gain=True, per_photon=False,
                        bad_pixel_iterations=0, bad_pixel_factor=1):
@@ -1436,7 +1519,7 @@ class Experiment:
 
     def gid(self, scans, params=None, axes='Q', relax=False, points=None, db_pos=None, errors=None,
             bad_pixel_iterations=0, bad_pixel_factor=1, background=None, background_factor=1.0, absfac=None,
-            monitor_gain=True, per_photon=False):
+            monitor_gain=True, per_photon=False, progress=None):
         """GID map of the frames of ``scans``, as the window's "GID Patch"
         (``relax``: "GID Patch Relax") with the GID worksheet's settings
         ``params`` (lss_core.gid.GIDParams; default: pinhole geometry, as
@@ -1449,9 +1532,14 @@ class Experiment:
         from the frame's counts, k²σ_B² added to their variance. ``absfac``, ``monitor_gain``, ``per_photon``
         and ``errors`` (σ_B's model) then say how the frames are normalised, as the window did; without a
         background they change nothing. Raises lss_core.gid.GIDError where the window shows a message and
-        stops."""
+        stops. ``progress``: an lss_core.progress.Progress checked before the patch, as each Qz level is mapped,
+        after the join and before returning; once cancelled the call raises Cancelled (#399 part 3, the page's
+        Stop); without it nothing changes. The per-level check is the pinhole patch's; the legacy patch is checked
+        only before and after."""
         import dataclasses
         from . import gid as gidmod
+        if progress is not None:
+            progress.check()
         frames, det = self.gid_frames(scans, points, db_pos, bad_pixel_iterations, bad_pixel_factor, errors)
         if background:
             B, eB = self.gid_background(background, errors, absfac, monitor_gain, per_photon, bad_pixel_iterations,
@@ -1471,12 +1559,20 @@ class Experiment:
         if note:
             warnings.append(note)
         if gp.pinhole:
-            patch, levels, level_info, jinfo = gidmod.pinhole_patch(frames, gp, log=log)
+            tell = None
+            if progress is not None:
+                def tell(stage, k, n):
+                    progress.update(k, n, 'GID map: %s' % ('Qz level %d of %d' % (k + 1, n) if stage == 'level'
+                                                           else 'levels joined'))
+            patch, levels, level_info, jinfo = gidmod.pinhole_patch(frames, gp, log=log, progress=tell)
             info = dict(levels=level_info, join=jinfo)
         else:
             patch, levels = gidmod.legacy_patch(frames, gp, det, log=log, warn=warnings.append)
+        if progress is not None:
+            progress.check()
         X, Y, D, E = gidmod.map_arrays(patch)
-        res = GIDResult(X, Y, D, E, log, levels, gp, frames[0].true_alpha, frames[0].wavelength, bool(relax), info)
+        res = GIDResult(X, Y, D, E, log, levels, gp, frames[0].true_alpha, frames[0].wavelength, bool(relax), info,
+                        frame_shape=tuple(int(n) for n in np.shape(frames[0].data)))
         res.axes = axes
         res.warnings = warnings
         return res
@@ -1562,11 +1658,7 @@ class Experiment:
             raise ValueError('scan %d: a burn test needs at least 3 frames with images (%d)' % (scan, len(frames)))
         idx = [f.index for f in frames]
         cols = sc.columns
-        if 'Det_Th' in cols:
-            dth = float(cols['Det_Th'][idx[0]])
-        else:
-            dth = float(np.degrees(2.0 * np.arcsin(np.sqrt(cols['H'][idx[0]] ** 2 + cols['K'][idx[0]] ** 2)
-                                                   * sc.parameters['Wavelength'] / 4.0 / np.pi)))
+        dth = burnmod.scan_dth_deg(sc, idx[0])
         kind = 'gid' if burnmod.is_gid(dth) else 'reflectivity'
         try:
             pt = self.point_times(scan)
@@ -1645,6 +1737,13 @@ class Experiment:
                                  trends=burnmod.analyse(res.x, vals, models or trends.MODELS, threshold, confidence,
                                                         overdispersion, errors=te))
         return res
+
+    def dynamics(self, scans, **kw):
+        """A run's GID frames and MCA spectra on one time axis (lss_core.dynamics.run on this file, F115), so that a
+        saved run has a recipe lss_core.live remakes (``run = exp.dynamics([...], fit=FitOptions(...), dose=...)``;
+        lss_core.dynamics.recipe writes it). Keywords as dynamics.run's."""
+        from . import dynamics as dynmod
+        return dynmod.run(self, scans, **kw)
 
     def beam_height(self, scans=None, near=None, counter='Pilatus', monitor='Monc'):
         """The beam's height at the sample for the dose (lss_core.dose,
