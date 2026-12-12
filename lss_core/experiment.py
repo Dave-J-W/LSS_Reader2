@@ -1604,12 +1604,8 @@ class Experiment:
             raise ValueError('scan %d: a burn test needs at least 3 frames with images (%d)' % (scan, len(frames)))
         idx = [f.index for f in frames]
         cols = sc.columns
-        if 'Det_Th' in cols:
-            dth = float(cols['Det_Th'][idx[0]])
-        else:
-            dth = float(np.degrees(2.0 * np.arcsin(np.sqrt(cols['H'][idx[0]] ** 2 + cols['K'][idx[0]] ** 2)
-                                                   * sc.parameters['Wavelength'] / 4.0 / np.pi)))
-        kind = 'gid' if burnmod.is_gid(dth) else 'reflectivity'
+        dth = burnmod.scan_dth_deg(sc, idx[0])
+        kind ='gid' if burnmod.is_gid(dth) else 'reflectivity'
         try:
             pt = self.point_times(scan)
         except Exception:                     # times are a nicety: exposure time still works
@@ -1687,6 +1683,13 @@ class Experiment:
                                  trends=burnmod.analyse(res.x, vals, models or trends.MODELS, threshold, confidence,
                                                         overdispersion, errors=te))
         return res
+
+    def dynamics(self, scans, **kw):
+        """A run's GID frames and MCA spectra on one time axis (lss_core.dynamics.run on this file, F115), so that a
+        saved run has a recipe lss_core.live remakes (``run = exp.dynamics([...], fit=FitOptions(...), dose=...)``;
+        lss_core.dynamics.recipe writes it). Keywords as dynamics.run's."""
+        from . import dynamics as dynmod
+        return dynmod.run(self, scans, **kw)
 
     def beam_height(self, scans=None, near=None, counter='Pilatus', monitor='Monc'):
         """The beam's height at the sample for the dose (lss_core.dose,

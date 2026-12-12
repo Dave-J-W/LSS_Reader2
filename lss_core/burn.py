@@ -253,6 +253,43 @@ def is_gid(dth_deg):
     return abs(float(dth_deg)) > GID_BURN_MIN_DTH_DEG
 
 
+def scan_dth_deg(scan, point=0):
+    """Det_Th (degrees) of ``scan`` (a scan of lss_core.experiment: ``columns``, ``parameters``) at ``point``, as
+    Experiment.burn reads it: the Det_Th column, else 2θ from the H and K columns and the wavelength. KeyError where
+    neither is there (the window's routing then reads the header's Det_Th)."""
+    cols = scan.columns
+    if 'Det_Th' in cols:
+        return float(cols['Det_Th'][point])
+    return float(np.degrees(2.0 * np.arcsin(np.sqrt(cols['H'][point] ** 2 + cols['K'][point] ** 2)
+                                            * scan.parameters['Wavelength'] / 4.0 / np.pi)))
+
+
+# Experiment.burn's defaults a recipe leaves out (the estimator is always written, #143)
+SCRIPT_DEFAULTS = (('time', 'clock'), ('threshold', 0.05), ('slit', (21, 11)), ('bg_offset', 0.5), ('direction', 'H'))
+
+
+def script(scan, kw, every_point=None, extra='', choices=None):
+    """A burn test's recipe, the Script pane's and the saved item's (#145; moved from the main window's
+    burnShowScan): ``burn = exp.burn(scan, ...)`` with the keywords ``kw`` that are not Experiment.burn's defaults
+    (``SCRIPT_DEFAULTS``, every trend model), ``points`` only where they are not ``every_point`` (the scan's frames),
+    ``choose`` the user's models (``choices``, #219), then ``extra`` (the error model's keyword,
+    lss_core.errors.script_kw), and ``print(burn.summary())``."""
+    from . import trends
+    args = dict(kw)
+    if tuple(args.get('models', ())) == trends.MODELS:
+        args.pop('models')
+    for k, v in SCRIPT_DEFAULTS:
+        if args.get(k) == v:
+            args.pop(k)
+    if every_point is not None and args.get('points') == list(every_point):
+        args.pop('points')
+    if choices:
+        args['choose'] = choices
+    head = 'from lss_core.fitcore.peaks import FitOptions\n' if 'fit' in args else ''
+    return head + 'burn = exp.burn(%d%s%s)\nprint(burn.summary())' % (
+        scan, ''.join(', %s=%r' % (k, v) for k, v in args.items()), ', ' + extra if extra else '')
+
+
 # The burn dialog's choices. The owner, 2026-11-28 (#143): "Report both, with the best one as default", that is
 # 'separated' as the default reading (it falls back to 'stretched' where no shoulder is kept, #191), with the
 # other reading reported beside it (COMPANION; Experiment.burn). measure_gid's own default stays 'stretched'.

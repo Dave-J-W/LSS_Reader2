@@ -975,6 +975,10 @@ are followed frame by frame (`fit=` a `peaks.FitOptions`). Every spectrum's
 line is fitted as "Fit lines" does (`mca_options=`). `run.spread(5)` gives
 the five frames the tab's line-cut panel shows by default.
 
+`exp.dynamics(scans, ...)` is the same call on the file (#399 part 3), the form a run saved from the Experiment layout
+keeps as its recipe (`dynamics.recipe(scans, fit=..., dose=...)` writes it, `lss_core.live` remakes it);
+`dynamics.workbook_items(run, shape)` are the workbook items the window's Save of Dynamics writes.
+
 ## Confidence intervals near a boundary (Feldman and Cousins, 2026-12-01)
 
 `lss_core.fitcore.confidence` gives intervals that turn by themselves from an upper limit into a two-sided interval as

@@ -647,6 +647,15 @@ Each line: feature — where — default — script — notes entry (date).
   says so (ValueError: 'the Qz band lo:hi is outside the map …'), where it raised IndexError. The GID recipe is
   written once, `lss_core.gid.script` / `cut_script` / `cut_item`, for the window and the layout.
 
+- Experiment layout routing (#399 part 3): a burn's detector angle is read as the burn test reads it (the Det_Th
+  column at the first point, else 2θ from H and K; `lss_core.burn.scan_dth_deg`), the header's Det_Th only where the
+  columns have neither; a burn whose Det_Th is a column only now goes to GID › Dynamics. The burn test's recipe is
+  written once, `lss_core.burn.script`, for the window's Script pane and saved item.
+
+- `Experiment.dynamics(scans, ...)` (#399 part 3): `lss_core.dynamics.run` on the file, so a run saved from the
+  layout has a recipe (`run = exp.dynamics(...)`, written by `lss_core.dynamics.recipe`, kind 'other'); the window's
+  Save of Dynamics writes the same items as before (`lss_core.dynamics.workbook_items`).
+
 ### Figures of the pinhole geometry
 - Eight figures of the exact pinhole trigonometry (lab frame, the
   direct-beam row and column, the pinhole from above, β depending on the

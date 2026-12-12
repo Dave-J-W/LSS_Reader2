@@ -8034,20 +8034,8 @@ class MainWindow (QMainWindow):
                                      'beam height to get it per mm².' % note if note else ''))
         self.burnShowHeight(scan)
         self.burnShowDose(scan,kw)
-        args=dict(kw)
-        args.pop('models') if tuple(args.get('models',()))==trendmod.MODELS else None
-        for k,v in (('time','clock'),('threshold',0.05),('slit',(21,11)),     # the estimator always (#143)
-                    ('bg_offset',0.5),('direction','H')):
-            if args.get(k)==v:
-                args.pop(k)
-        if args.get('points')==[f.index for f in self.burnExperiment().frames([scan])]:
-            args.pop('points')
-        if res.choices():                                 # the user's models (#219), remade with the recipe
-            args['choose']=res.choices()
-        extra=script_kw(self.errorModel)
-        head='from lss_core.fitcore.peaks import FitOptions\n' if 'fit' in args else ''
-        self.burnScript=head+'burn = exp.burn(%d%s%s)\nprint(burn.summary())' % (
-            scan,''.join(', %s=%r' % (k,v) for k,v in args.items()),', '+extra if extra else '')
+        self.burnScript=burnmod.script(scan,kw,[f.index for f in self.burnExperiment().frames([scan])],
+                                       script_kw(self.errorModel),res.choices())
 
     def burnChooseModel(self,quantity,model):
         """#219: use ``model`` for ``quantity``'s change time and limit ('' : back to the best supported), then
@@ -13170,33 +13158,8 @@ class MainWindow (QMainWindow):
         if res is None:
             self.saveNotice('Reduce a run first (Use selected scans).')
             return
-        nan=np.nan
-        dg=res.dose_gid if res.dose_gid is not None else np.full(len(res.frames),nan)
-        dm=res.dose_mca if res.dose_mca is not None else np.full(len(res.spectra),nan)
-        head=['t_min','dose','scan','point']
-        settings=dict(shape=self.dynamicsTab.shape(),rows=list(res.rows) if res.rows else [],
-                      line=(list(res.line_options.centres) if res.line_options is not None and res.line_options.centres
-                            else []),notes='; '.join(res.notes)[:900])
-        items=[]
-        sc=np.array([f[0] for f in res.frames],float)
-        pt=np.array([f[1] for f in res.frames],float)
-        gscans=sorted(res.gid_scans)
-        for k,tr in enumerate(res.tracks):
-            for a,b in (('area','height'),('centre','fwhm')):
-                va,ea=tr.value(a)
-                vb,eb=tr.value(b)
-                items.append(dict(scans=gscans,data=np.column_stack([res.t_gid,dg,sc,pt,va,ea,vb,eb]),
-                                  columns=head+[a,a+'_err',b,b+'_err'],settings=settings,
-                                  label='Dynamics (F115), peak %d at %.4g 1/A: %s and %s over time'
-                                        % (k+1,tr.ref,a,b)))
-        if res.line is not None and len(res.spectra):
-            ms=np.array([s_[0] for s_ in res.spectra],float)
-            mp=np.array([s_[1] for s_ in res.spectra],float)
-            items.append(dict(scans=sorted(res.mca_scans),data=np.column_stack([res.t_mca,dm,ms,mp,res.line[0],res.line[1],
-                                                                              res.line_xeray[0],res.line_xeray[1]]),
-                              columns=head+['line','line_err','line_xeray','line_xeray_err'],settings=settings,
-                              label='Dynamics (F115): the fluorescence line over time'))
-        self.saveToWorkbook('other',items,auto=False)
+        from lss_core import dynamics as dynmod
+        self.saveToWorkbook('other',dynmod.workbook_items(res,self.dynamicsTab.shape()),auto=False)
 
     def compareTabShown(self,*args):
         if self.ui.PlotWidget.currentWidget() is getattr(self,'compareTab',None):

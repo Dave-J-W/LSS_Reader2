@@ -130,3 +130,64 @@ def test_a_progress_changes_no_number(gidmap):
     again = Experiment(spec).gid(scans, progress=p)
     for k in ('x', 'y', 'data', 'err'):
         assert np.array_equal(getattr(again, k), getattr(res, k), equal_nan=True)
+
+
+def test_det_th_is_read_as_the_burn_test_reads_it(tmp_path):
+    from lss_core import burn
+    spec = synth.make_gid_burn_dataset(tmp_path / 'gb')
+    exp = Experiment(spec)
+    dth = burn.scan_dth_deg(exp.scans[1], 0)
+    assert burn.is_gid(dth) and exp.burn(1).kind == 'gid'
+    ref = Experiment(synth.make_burn_dataset(tmp_path / 'rb'))
+    assert not burn.is_gid(burn.scan_dth_deg(ref.scans[1], 0))
+
+
+def test_the_synthetic_gid_burn_routes_to_gid_dynamics(tmp_path):
+    from expgui.window import session_from_spec
+    spec = synth.make_gid_burn_dataset(tmp_path / 'gb')
+    assert [k for _l, _s, k in session_from_spec(spec)] == ['burn-gid']        # it routed 'burn-ref' before
+
+
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school sample data not present')
+def test_nx_routes_as_before(tmp_path):
+    from expgui.window import session_from_spec
+    spec = str(tmp_path / '20260923')
+    shutil.copy(NX, spec)
+    kinds = {tuple(s): k for _l, s, k in session_from_spec(spec)}
+    assert kinds[(11, 12)] == 'gid' and kinds[(14,)] == 'burn-gid' and kinds[(15,)] == 'burn-gid'
+    assert kinds[(6, 7, 8, 9)] == 'reflectivity'
+
+
+def test_the_burn_recipe_leaves_out_the_defaults():
+    from lss_core import burn, trends
+    kw = dict(estimator='separated', time='clock', threshold=0.05, models=list(trends.MODELS), points=[0, 1, 2],
+              slit=(21, 11), bg_offset=0.5, direction='H')
+    assert burn.script(1, kw, every_point=[0, 1, 2]) == (
+        "burn = exp.burn(1, estimator='separated')\nprint(burn.summary())")
+    assert burn.script(2, dict(kw, points=[0, 2], threshold=0.1), every_point=[0, 1, 2], extra="errors='poisson'",
+                       choices={'intensity': 'linear'}) == (
+        "burn = exp.burn(2, estimator='separated', threshold=0.1, points=[0, 2], choose={'intensity': 'linear'}, "
+        "errors='poisson')\nprint(burn.summary())")
+    assert burn.script(3, dict(fit=peaks.FitOptions())).startswith('from lss_core.fitcore.peaks import FitOptions\n')
+
+
+def test_a_run_is_saved_with_a_recipe_live_remakes(tmp_path):
+    from lss_core import dynamics
+    spec = synth.make_gid_burn_dataset(tmp_path / 'gb')
+    exp = Experiment(spec)
+    fit = peaks.FitOptions(shape='gaussian')
+    run = exp.dynamics([1], fit=fit, dose='photons')
+    want = dynamics.run(exp, [1], fit=fit, dose='photons')
+    assert len(run.tracks) == len(want.tracks) >= 1
+    rec = dynamics.recipe([1], fit=fit, dose='photons')
+    assert rec == 'from lss_core.fitcore.peaks import FitOptions\nrun = exp.dynamics([1], fit=%r, dose=%r)' % (
+        fit, 'photons')
+    call, res, used, _pts = live.remake(rec, [1], Experiment(spec))
+    kind, items = live.item_for(call, res, used)
+    assert kind == 'other' and call.method == 'dynamics'
+    mine = dynamics.workbook_items(want, 'gaussian')
+    assert [it['label'] for it in items] == [it['label'] for it in mine]
+    for a, b in zip(items, mine):
+        assert a['columns'] == b['columns'] and a['settings'] == b['settings']
+        assert np.allclose(a['data'], b['data'], rtol=1e-10, equal_nan=True)
+    assert dynamics.recipe([1]) == 'run = exp.dynamics([1])'

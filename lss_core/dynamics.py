@@ -609,3 +609,46 @@ def _cumulative_dose(res, gid, mca, frames, spectra, og, om, gid_dose, mca_dose,
         (dg if kind == 'g' else dm)[k] = total + h
         total += d
     res.dose_gid, res.dose_mca, res.dose_unit = dg, dm, units.pop()
+
+
+def workbook_items(res, shape):
+    """The workbook items of a run ``res`` (F115), as the main window's Save of Dynamics writes them (the workbook
+    keeps at most 8 columns a result): per peak, its area and height, and its centre and FWHM (d and the coherence
+    length follow from them, lss_core.gidpeaks); and the line's areas; each with the time, the dose, the scan and the
+    point. ``shape``: the peak shape fitted, kept in the settings."""
+    nan = np.nan
+    dg = res.dose_gid if res.dose_gid is not None else np.full(len(res.frames), nan)
+    dm = res.dose_mca if res.dose_mca is not None else np.full(len(res.spectra), nan)
+    head = ['t_min', 'dose', 'scan', 'point']
+    settings = dict(shape=shape, rows=list(res.rows) if res.rows else [],
+                    line=(list(res.line_options.centres) if res.line_options is not None and res.line_options.centres
+                          else []), notes='; '.join(res.notes)[:900])
+    items = []
+    sc = np.array([f[0] for f in res.frames], float)
+    pt = np.array([f[1] for f in res.frames], float)
+    gscans = sorted(res.gid_scans)
+    for k, tr in enumerate(res.tracks):
+        for a, b in (('area', 'height'), ('centre', 'fwhm')):
+            va, ea = tr.value(a)
+            vb, eb = tr.value(b)
+            items.append(dict(scans=gscans, data=np.column_stack([res.t_gid, dg, sc, pt, va, ea, vb, eb]),
+                              columns=head + [a, a + '_err', b, b + '_err'], settings=settings,
+                              label='Dynamics (F115), peak %d at %.4g 1/A: %s and %s over time'
+                                    % (k + 1, tr.ref, a, b)))
+    if res.line is not None and len(res.spectra):
+        ms = np.array([s_[0] for s_ in res.spectra], float)
+        mp = np.array([s_[1] for s_ in res.spectra], float)
+        items.append(dict(scans=sorted(res.mca_scans),
+                          data=np.column_stack([res.t_mca, dm, ms, mp, res.line[0], res.line[1], res.line_xeray[0],
+                                                res.line_xeray[1]]),
+                          columns=head + ['line', 'line_err', 'line_xeray', 'line_xeray_err'], settings=settings,
+                          label='Dynamics (F115): the fluorescence line over time'))
+    return items
+
+
+def recipe(scans, fit=None, mca_options=None, dose=None):
+    """A run's recipe, ``run = exp.dynamics(scans, ...)`` (Experiment.dynamics, which lss_core.live remakes), with the
+    keywords given. The main window's Script pane keeps its own ``dynamics.run(exp, ...)`` line."""
+    kw = [(k, v) for k, v in (('fit', fit), ('mca_options', mca_options), ('dose', dose)) if v is not None]
+    head = 'from lss_core.fitcore.peaks import FitOptions\n' if fit is not None or mca_options is not None else ''
+    return head + 'run = exp.dynamics(%r%s)' % (sorted(int(s) for s in scans), ''.join(', %s=%r' % kv for kv in kw))

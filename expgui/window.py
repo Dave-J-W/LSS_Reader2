@@ -89,8 +89,9 @@ RESULT_LETTER = {'reflectivity': 'R', 'gid': 'G', 'fluorescence': 'F', 'gixos': 
 
 def session_from_spec(path, exp=None):
     """The series of the SPEC file ``path`` as (label, scans, routed kind): ``lss_core.series`` identifies them; a
-    burn is routed by its detectors and detector angle (``lss_core.series.burn_kind``: the Vortex alone to
-    Fluorescence › Dynamics, else GID above 2° Det_Th). ``exp``: the file's
+    burn is routed by its detectors and detector angle (Det_Th as Experiment.burn reads it,
+    lss_core.burn.scan_dth_deg; ``lss_core.series.burn_kind``: the Vortex alone to Fluorescence › Dynamics, else
+    GID above 2° Det_Th). ``exp``: the file's
     ``lss_core.Experiment`` already read (``open_spec`` reads it once for every model), else read here."""
     from lss_core import series as sermod
     from lss_core.experiment import Experiment
@@ -100,11 +101,16 @@ def session_from_spec(path, exp=None):
         scans = sorted(set(int(n) for n in s.data_scans)) or sorted(set(int(n) for n in s.scans.values()))
         kind = s.kind
         if kind == 'burn':
-            try:
-                dth = float(exp.scans[scans[0]].parameters.get('Det_Th'))
+            from lss_core import burn as burnmod
+            sc = exp.scans[scans[0]]
+            try:                       # as Experiment.burn reads it (#399 part 3); else the header's
+                dth = burnmod.scan_dth_deg(sc, 0)
             except (KeyError, TypeError, ValueError, IndexError):
-                dth = None
-            kind = sermod.burn_kind(exp.scans[scans[0]].detectors, dth)
+                try:
+                    dth = float(sc.parameters.get('Det_Th'))
+                except (KeyError, TypeError, ValueError, IndexError):
+                    dth = None
+            kind = sermod.burn_kind(sc.detectors, dth)
         out.append((series_label(scans), scans, kind))     # as every model names a series ('S# 2, 7', M6)
     return out
 
