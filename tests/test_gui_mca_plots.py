@@ -263,6 +263,7 @@ def test_the_split_and_the_range_are_kept(xf, qapp, recorder):
     assert not w.ui.line_3.isVisible() and split.handle(1).toolTip()
     split.setSizes([700, 300])
     split.splitterMoved.emit(700, 1)
+    w.flushSplitterSizes()                   # #585: written once a drag pauses; at once here
     stored = preferences.load()['mca_split']
     assert len(stored) == 2 and stored == [int(v) for v in split.sizes()]
     w.ui.mcaRanLineEdit.setText('5500:7500')

@@ -424,6 +424,7 @@ NOT_IN_DIALOG = {
     'export_all_formats': 'File > Export all (exportAllRun)',
     'mca_range': 'the MCA tab\'s Range field (keepMcaRange)',
     'mca_split': 'the MCA tab\'s splitter (setupMcaLayout)',
+    'splitter_sizes': 'the tabs\' other splitters, dragged (keepSplitter, #585)',
     'timeline_dose': 'the Timeline tab\'s Dose box (timelineDoseToggled)',
     'burn_estimator_2026_11_28': 'the burn dialog\'s options, with "burn" (burnOptionsChanged)',
     'gid_background_patch': 'nowhere: the preferences file only (gidBackgroundStart reads it)',

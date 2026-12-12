@@ -65,6 +65,8 @@ class CompareTab(QWidget):
         top.addWidget(self.infoLabel, 1)
         v.addLayout(top)
         split = QSplitter(Qt.Horizontal, self)
+        split.setObjectName('compareSplitter')           # handle, minimum sizes and kept sizes: the window's (#585)
+        self.splitter = split
         self.listWidget = QListWidget(split)
         self.listWidget.setObjectName('compareListWidget')
         self.listWidget.setToolTip('The reflectivities saved in this SPEC file\'s workbook. Tick the ones to '

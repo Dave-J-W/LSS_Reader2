@@ -135,23 +135,24 @@ class DynamicsTab(QWidget):
         top.addWidget(self.infoLabel, 1)
         v.addLayout(top)
         split = QSplitter(Qt.Horizontal, self)
-        split.setObjectName('dynamicsSplitter')
-        left = QWidget(split)
-        lv = QVBoxLayout(left)
-        lv.setContentsMargins(0, 0, 0, 0)
+        split.setObjectName('dynamicsSplitter')         # handles and kept sizes: the window's keepSplitter (#585)
+        self.splitter = split
+        left = QSplitter(Qt.Vertical, split)             # the cuts above the frame list, either taller (#585)
+        left.setObjectName('dynamicsCutsSplitter')
+        self.cutsSplitter = left
         self.cutsWidget = MplWidget(left)
         self.cutsWidget.setObjectName('dynamicsCutsPlotWidget')
         self.cutsWidget.canvas.setToolTip(
             'GID line cuts: each frame\'s horizontal profile against Qxy, summed over the run\'s signal rows, per '
             'Monc. The colour follows time (dark: early, light: late).')
-        lv.addWidget(self.cutsWidget, 3)
+        left.addWidget(self.cutsWidget)
         self.frameListWidget = QListWidget(left)
         self.frameListWidget.setObjectName('dynamicsFrameListWidget')
         self.frameListWidget.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.frameListWidget.setToolTip(
             'The GID frames in time order. The cuts above show the frames selected here (Ctrl- and Shift-click to pick '
             'several), unless All cuts is ticked. It starts with 5 spread across the run.')
-        lv.addWidget(self.frameListWidget, 1)
+        left.addWidget(self.frameListWidget)
         self.plotWidget = MplWidget(split)
         self.plotWidget.setObjectName('dynamicsPlotWidget')
         self.plotWidget.canvas.setToolTip(
