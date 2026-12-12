@@ -197,3 +197,22 @@ def test_an_mca_scan_empties_the_list(loaded, qapp, recorder, dataset):
     qapp.processEvents()
     assert _rows(w) == []
     assert recorder.exceptions == []
+
+
+def test_the_button_does_not_draw_the_old_list_s_pending_qz_first(loaded, qapp, recorder, monkeypatch):
+    w = loaded
+    _select(w, qapp, [0])
+    w.ui.refQzListWidget.item(2).setSelected(True)
+    qapp.processEvents()
+    _select(w, qapp, None, list(range(4)))
+    assert w.refQzPending and w.ui.PlotWidget.currentWidget() is not w.ui.refTab
+    real, drawn = w.refFramesGone, []
+
+    def gone(*a, **k):                              # the first thing a close-up does (refQzListSelectionChanged)
+        drawn.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(w, 'refFramesGone', gone)
+    w.refPlotWin()                                  # the button: one close-up, the new list's first Qz
+    assert drawn == [1] and not w.refQzPending
+    assert _picked(w) == [_rows(w)[0]]
+    assert recorder.exceptions == []

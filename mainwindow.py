@@ -9819,6 +9819,7 @@ class MainWindow (QMainWindow):
         if self.det!='Pilatus' or len(getattr(self,'selectedPilFramesNums',[]))==0:
             self.messageBox('Please load a scan and select its images before opening the reflectivity analysis')
             return
+        self.refQzPending=False         # #588: the list is made again below; no close-up of the old one first
         self.ui.PlotWidget.setCurrentWidget(self.ui.refTab)
         self.ui.refCenCheckBox.setCheckState(0)
         self.ui.refComLineEdit.clear()
@@ -9906,6 +9907,7 @@ class MainWindow (QMainWindow):
                 self.refSortedFrameNums={}
                 self.refRoi.clear('Select frames on the Pilatus tab')
             self.refFollowed=None
+            self.refQzPending=False
             return
         if key==getattr(self,'refFollowed',None) and self.ui.refQzListWidget.count():
             return
