@@ -140,6 +140,10 @@ GROUPS = (
     # #415 (owner, 2026-12-03: "We can display data faster and less accurate and save data and figures using
     # the accurate processing"): the maps' resampling on screen and in saved figures
     Group('Plotting', 2, 'form', name='prefPlottingGroup'),
+    Group('Reduction options', 0, 'form', name='prefReductionGroup',
+          tip=('Which path an action takes where the program has a legacy one and a new one (owner, 2026-11-23, '
+               'Q13: nothing is removed). Ctrl+click on Ref Patch or on Fit lines runs the other path once and '
+               'says so in the Messages pane (F86).')),
     # #601 (owner, 2026-12-12: "level 2 as default, with global preference settable (thresholds, thresholds used)")
     Group('Monitor doubt', 0, 'grid', name='prefMonitorDoubtGroup',
           tip=('Points where the monitor or the detector misbehaved, left out of every reduction that applies the '
@@ -147,10 +151,6 @@ GROUPS = (
                'witness (the elastic in the MCA spectra; a reflectivity scan\'s background boxes). A slit, gain or '
                'absorber change between scans flags nothing. The level picks which tests leave a point out; the '
                'button sets the tests used and their thresholds.')),
-    Group('Reduction options', 0, 'form', name='prefReductionGroup',
-          tip=('Which path an action takes where the program has a legacy one and a new one (owner, 2026-11-23, '
-               'Q13: nothing is removed). Ctrl+click on Ref Patch or on Fit lines runs the other path once and '
-               'says so in the Messages pane (F86).')),
 )
 
 ROWS = (
@@ -197,8 +197,6 @@ ROWS = (
              'as its optional term "between_scan" (in the patch when this is on, offered when off) so a '
              'fit can switch it on or off (#375); its tails are heavier than a Gaussian\'s.')),
     # the Reduction options' two combos are made here, as before #479 moved them (Q-UI-B4): the tab order
-    Row('monitor_doubt', 'custom', 'Monitor doubt', build='monitor_doubt',
-        tip='The monitor rule (#601): its level, tests and thresholds, kept as the preference monitor_doubt'),
     Row('ref_patch_method', 'combo', 'Reduction options', 'Reflectivity patch', name='prefPatchMethodComboBox',
         items=(('Joint fit', 'joint'), ('Legacy fit', 'legacy')), read='refPatchMethod',
         tip=('How the scale factor at a join is fitted. Joint fit (default since 2026-11-22): one smooth '
@@ -412,6 +410,8 @@ ROWS = (
              'its own numpy and scipy, about 60-100 MB. How many: the CPUs less one, at most 4; the variable '
              'LSS_READER_PROCESSES sets another number (0: none). Off: these fits run one by one in the '
              'window\'s own process and the worker processes are stopped.')),
+    Row('monitor_doubt', 'custom', 'Monitor doubt', build='monitor_doubt',
+        tip='The monitor rule (#601): its level, tests and thresholds, kept as the preference monitor_doubt'),
 )
 
 # the preferences the window sets elsewhere: key -> where (tests/test_prefsdialog.py)
