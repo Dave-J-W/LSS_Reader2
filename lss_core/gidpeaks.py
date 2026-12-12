@@ -96,6 +96,7 @@ def peak_rows(groups, distance=None):
             de = None
             if distance is not None and g < len(distance) and distance[g] is not None and k < len(distance[g]):
                 de = distance[g][k]
+            # d's σ comes from the total centre σ (fit and distance in quadrature, ruling 5), unlike PeakTrack's fit-only σ
             tot = float(p.centre_err) if de is None else float(np.hypot(p.centre_err, de))
             d, d_err = d_spacing(np.float64(p.centre), np.float64(tot))
             L, L_err = coherence_length(np.float64(p.fwhm), np.float64(p.fwhm_err))
@@ -133,6 +134,8 @@ def band_of(values):
     """(lo, hi) over every finite value of ``values`` (a map's Qz rows or Qxy columns), rounded outward to 1e-4."""
     v = np.asarray(values, float)
     v = v[np.isfinite(v)]
+    if not v.size:
+        raise ValueError('the map has no finite values on this axis')
     return (math.floor(float(v.min()) * 1e4) / 1e4, math.ceil(float(v.max()) * 1e4) / 1e4)
 
 
@@ -144,7 +147,7 @@ def rows_summed(axis, band):
     first at or above band[0] up to, but not including, the last at or below band[1]. 0 when the band falls between
     two rows or holds one row only (the core then gives a cut of zeros, as tests/test_gid_error_parts.py pins): the
     page says EMPTY_BAND instead of fitting or saving zeros."""
-    a = np.asarray(axis, float)
+    a = np.sort(np.asarray(axis, float))       # an axis may run downwards; the count is the same
     at_lo, at_hi = np.where(a >= float(band[0]))[0], np.where(a <= float(band[1]))[0]
     if not len(at_lo) or not len(at_hi):
         return 0

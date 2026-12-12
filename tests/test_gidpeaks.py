@@ -88,8 +88,8 @@ def test_peak_rows_take_the_total_centre_sigma_for_d():
     for r, p in zip(rows, flat):
         tot = float(np.hypot(p.centre_err, 1e-3))
         assert r.centre == p.centre and r.centre_err == p.centre_err
-        assert r.centre_err_distance == 1e-3 and r.centre_err_total == tot
-        assert r.d == _TWO_PI / p.centre and r.d_err == _TWO_PI * tot / p.centre ** 2
+        assert r.centre_err_distance == 1e-3 and r.centre_err_total == pytest.approx(tot, rel=1e-12)
+        assert r.d == _TWO_PI / p.centre and r.d_err == pytest.approx(_TWO_PI * tot / p.centre ** 2, rel=1e-12)
         assert r.coherence == _K * _TWO_PI / p.fwhm and r.coherence_err == _K * _TWO_PI * p.fwhm_err / p.fwhm ** 2
     plain = gidpeaks.peak_rows(fits)
     for r, p in zip(plain, flat):
@@ -130,6 +130,9 @@ def test_the_cells_and_the_file(tmp_path):
 def test_the_band_defaults():
     assert gidpeaks.band_of(np.array([-0.04423, 0.5, 1.21998])) == (-0.0443, 1.2200)
     assert gidpeaks.band_of(np.array([np.nan, 0.2, 0.3])) == (0.2, 0.3)
+    for empty in ([], [np.nan, np.nan]):
+        with pytest.raises(ValueError, match='no finite values'):
+            gidpeaks.band_of(np.array(empty))
     fits = _fits()
     big = max((p for g in fits for p in g.peaks), key=lambda p: p.area)
     lo, hi = gidpeaks.rod_band(fits)
@@ -150,6 +153,7 @@ def test_the_rows_a_cut_sums():
     assert gidpeaks.rows_summed(y, (0.1, 0.3)) == 2              # rows 1 and 2: the last inside is not summed
     assert gidpeaks.rows_summed(y, (0.12, 0.18)) == 0            # between two rows
     assert gidpeaks.rows_summed(y, (0.2, 0.2)) == 0              # one row: the core's cut is zeros
+    assert gidpeaks.rows_summed(y[::-1], (0.1, 0.3)) == 2 and gidpeaks.rows_summed(y[::-1], (0.12, 0.18)) == 0
     assert gidpeaks.rows_summed(y, (0.5, 0.9)) == 0 and gidpeaks.EMPTY_BAND == 'no rows in this band'
 
 
