@@ -2347,3 +2347,24 @@ before. A row of small controls above or below a plot stays where it is.
 - **Caveat:** the selection never touches the data list or a Ref Patch result.
 - **Experiment layout:** its Reflectivity has no frame selection. Choosing a series (the Input group, or a
   double-click in the Data dock) reduces all of its frames at once.
+
+## Pilatus: a frame read stopped by Cancel (2026-12-11, #592)
+
+- **What:** when you press Cancel (the loading window's Abort, or Cancel in the status bar) while selected frames are
+  read, only the frames already read stay selected. "Select all" is unticked, and Messages says how many of the
+  selected frames were read. Every tab then draws and uses only those frames; before, the Pilatus tab tried to draw
+  the frames never read and stopped with an error.
+- **To read the rest,** select them again.
+
+## The window fits a portrait monitor: the widest rows wrap (2026-12-11, #587)
+
+- **What:** the Pilatus tab's tool row (Merge Same Qzs … Line/Area Cuts), the Reflectivity tab's export and display
+  row (Export … Legend) and the Plot tab's buttons continue on a second or third line when the window is narrow,
+  instead of holding it wide. A label stays with its field (HSlits(Pixels) with its box, Legend with its drop-down),
+  and what sits side by side stays so: GID Patch with the GID drop-down and Worksheet…, Propose and its mode with
+  Qoff, the cut's x axis with its direction. On one line the controls now sit close together from the left, with a
+  wider gap between groups, instead of spread across the row.
+  The window's least width went from 3178 px to 1850 px at 175 % scaling: it fits a 2160 px portrait monitor.
+- **When:** on its own, as the window is made narrower or wider; on a wide window each row is one line as before.
+- **Caveat:** a narrow window gives the rows' extra lines to the tab, so the image or plot above them is a line or two
+  shorter.

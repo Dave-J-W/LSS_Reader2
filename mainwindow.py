@@ -442,6 +442,8 @@ class MainWindow (QMainWindow):
         self.initCompareTab()
         self.initDynamicsTab()
         self.initGidBurnTabs()          # #302: the GID tab and the Burn test tab, after Pilatus
+        self.initWrapRows()             # #587: after every row's controls are in place, before the splitters
+                                        # take their kept sizes (against the wrapped rows' least widths)
         self.initSplitters()            # #585: after every tab's widgets are in place
         self.initTabLook()              # #585: the tab bars look like the Experiment layout's
         self.initPlotOptions()          # F112: after the last tab is added
@@ -5161,20 +5163,12 @@ class MainWindow (QMainWindow):
         self.pilGIOXSErrorData={}
         self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
 
-    def pilSelectedScanChanged(self):
-        self.pilmovieindex=0
-        self.pilMovieIndex=0             # a new selection: its movie starts at its first frame (F69)
-        self.pilMovieForce=False
-        if hasattr(self,'pilMovieTimer'):
-            self.pilMovieTimer.stop()
-        #        self.disconnect=(self.ui.gidComboBox, SIGNAL('currentIndexChanged(int)'), self.pilGID)
-#        self.ui.gidComboBox.setCurrentIndex(0)
-#        self.connect=(self.ui.gidComboBox, SIGNAL('currentIndexChanged(int)'), self.pilGID)
-        bad_pix = int(self.ui.pilBPCiteSpinBox.value())
-        bad_fac = int(self.ui.pilBPCfacSpinBox.value())
-        self.ui.statusBar.clearMessage()
-        self.selectedPilFrames=self.ui.imageListWidget.selectedItems()
-        self.selectedPilFramesNums=np.sort([self.ui.imageListWidget.row(items) for items in self.selectedPilFrames])
+    def pilSelectFrames(self,rows):
+        """The selected frames' rows (sorted) and every per-frame list of them (pilSelected*), as read from the frame
+        lists; #592: called again with the frames read when a read is stopped, so that nothing refers to a frame
+        never read."""
+        self.selectedPilFramesNums=np.sort(np.asarray(rows,dtype=int))
+        self.selectedPilFrames=[self.ui.imageListWidget.item(int(i)) for i in self.selectedPilFramesNums]
         self.pilSelectedScanNum=[self.pilScanNum[i] for i in self.selectedPilFramesNums]
         self.pilSelectedQzs=[self.pilFileQzs[i] for i in self.selectedPilFramesNums]
         self.pilSelectedMonc=[self.pilMonc[i] for i in self.selectedPilFramesNums]
@@ -5192,6 +5186,42 @@ class MainWindow (QMainWindow):
         self.pilSelected_Gl2=[self.pil_Gl2[i] for i in self.selectedPilFramesNums]
         self.pilSelected_AbsNum=[self.pil_AbsNum[i] for i in self.selectedPilFramesNums]
         self.pilSelected_Phi=[self.pil_Phi[i] for i in self.selectedPilFramesNums]
+
+    def pilKeepFramesRead(self,read):
+        """#592: a read stopped (Cancel) before the last selected frame: only the frames read stay selected (the
+        image list changed without its handler) and their lists kept, so that the tabs draw only frames read."""
+        total=len(self.selectedPilFramesNums)
+        lst=self.ui.imageListWidget
+        lst.blockSignals(True)
+        try:
+            for i in self.selectedPilFramesNums:
+                if i not in read:
+                    item=lst.item(int(i))
+                    if item is not None:
+                        item.setSelected(False)
+        finally:
+            lst.blockSignals(False)
+        box=self.ui.imageSelectAllCheckBox          # not all frames are selected any more
+        box.blockSignals(True)
+        box.setCheckState(0)
+        box.blockSignals(False)
+        self.pilSelectFrames(read)
+        self.notify('Reading the frames was stopped: %d of the %d selected were read, and only those stay selected.'
+                    %(len(read),total),title='Pilatus',level='info')
+
+    def pilSelectedScanChanged(self):
+        self.pilmovieindex=0
+        self.pilMovieIndex=0             # a new selection: its movie starts at its first frame (F69)
+        self.pilMovieForce=False
+        if hasattr(self,'pilMovieTimer'):
+            self.pilMovieTimer.stop()
+        #        self.disconnect=(self.ui.gidComboBox, SIGNAL('currentIndexChanged(int)'), self.pilGID)
+#        self.ui.gidComboBox.setCurrentIndex(0)
+#        self.connect=(self.ui.gidComboBox, SIGNAL('currentIndexChanged(int)'), self.pilGID)
+        bad_pix = int(self.ui.pilBPCiteSpinBox.value())
+        bad_fac = int(self.ui.pilBPCfacSpinBox.value())
+        self.ui.statusBar.clearMessage()
+        self.pilSelectFrames([self.ui.imageListWidget.row(it) for it in self.ui.imageListWidget.selectedItems()])
         fac=float(self.ui.bgFacLineEdit.text())
         j=0
         self.progressDialog=QProgressDialog('Reading Pilatus Images','Abort',0,100)
@@ -5211,6 +5241,7 @@ class MainWindow (QMainWindow):
         self.pilSigmaRate = {}      # frame -> its rate-correction error per pixel (pilatus3, #388), likewise
         self.pilMonitorTerms = {}   # budget error model: monitor parts of background-subtracted frames
         self.pilBgScale = {}        # frame -> how its background-subtracted copy was normalised (#466, gidFrames)
+        read=[]                     # #592: the frames this read reached
         for i in self.selectedPilFramesNums:
             if len(self.ui.backgroundListWidget.selectedItems())==0:
                 self.pilatus.openFile(self.pilFileNames[i],bad_pix=bad_pix,bad_fac=bad_fac)
@@ -5252,12 +5283,15 @@ class MainWindow (QMainWindow):
                 self.pilErrorData[i]=np.sqrt(self.pilatus.errorData**2+fac**2*self.bgError**2)
                 j=j+1
                 self.xyzformat='x=%.3f,y=%.3f,z=%.2e'
+            read.append(i)
             self.progressDialog.setLabelText('Reading Pilatus Frame #'+str(i))     
             self.updateProgress()
             if self.stepProgress(pilProg,text='frame #'+str(i)) or self.progressDialog.wasCanceled()==True:
                 break
         self.progressDialog.close()
         self.finishProgress(pilProg)
+        if len(read)<len(self.selectedPilFramesNums):
+            self.pilKeepFramesRead(read)
         self.pilFrameNumsWithSameQz={}
         self.pilFrameAbsWithSameQz={} 
         for i in self.selectedPilFramesNums:
@@ -6874,6 +6908,29 @@ class MainWindow (QMainWindow):
         from ngui import theme
         pt=QApplication.font('QTabBar').pointSizeF()       # the tabs' size as before (F111: the menu bar's)
         tabs.tabBar().setStyleSheet(theme.tab_sheet(tabs.objectName(),font_pt=pt if pt>0 else None,pane=False))
+
+    WRAP_ROWS=(('horizontalLayout_29','pilToolsRow',(('gidComboBox','gidPatchPushButton','gidWorksheetPushButton'),
+                                                     ('pilCutDirComboBox','cutAxisComboBox'))),
+               ('horizontalLayout_16','refToolsRow',(('label_14','refQoffLineEdit','refQoffProposePushButton',
+                                                      'refQoffModeComboBox'),)),
+               ('horizontalLayout_30','plotToolsRow',()))   # each row's controls kept on one line: what the owner
+                                                            # placed side by side (Q-GID-1/5, F79, F97)
+
+    def initWrapRows(self):
+        """#587: the window was at least 3180 px wide at 175 % scaling, wider than the owner's portrait monitor
+        (2160 px): the Pilatus tab's tool row (2640 px), the Reflectivity tab's export and display row (2020 px) and
+        the Plot tab's buttons set it. Those rows wrap now (flowrow.wrap_row: one line on a wide window, more on a
+        narrow one, a label kept with its field), and the Dynamics and GID tabs' one-line notes wrap their words."""
+        import flowrow
+        self.wrapRows={}
+        for lay,name,together in self.WRAP_ROWS:
+            row=getattr(self.ui,lay,None)
+            if row is not None:
+                self.wrapRows[name]=flowrow.wrap_row(row,name,together)
+        for tab in (getattr(self,'dynamicsTab',None),getattr(self,'gidTab',None)):
+            for label in (tab.findChildren(QLabel) if tab is not None else []):
+                if label.objectName() in ('dynamicsInfoLabel','gidInfoLabel'):
+                    label.setWordWrap(True)
 
     def initSplitters(self):
         """#585: the large divisions of the Reflectivity, MCA, Plot and 2D_Plot tabs, fixed in mainwindow.ui's layouts
