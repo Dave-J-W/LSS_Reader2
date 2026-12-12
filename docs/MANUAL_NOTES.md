@@ -2400,7 +2400,8 @@ before. A row of small controls above or below a plot stays where it is.
 - Reduce & fit (#399 part 3): Response, Distance, Relax and Log scale (Map); Qz band (empty: the whole map) and Qxy
   band (empty: the strongest peak's centre ± FWHM/2 kept inside the map, else the whole map) (Cuts); Reduce, Stop;
   Save, Export… (the three GID files, _qxy_cut.txt, _qz_cut.txt, _peaks.txt). The peak table gives each peak's centre
-  ± total σ, FWHM, area, d and the coherence length. Caveat: a band that holds no row (column) of the map, one between two rows, says
+  ± total σ, FWHM, area, d and the coherence length. Caveat: a band that holds no row (column) of the map, one
+  between two rows, says
   "no rows in this band" and is neither fitted, saved nor exported (the core's cut of it is zeros).
 - The cut zone with the mouse (#399 part 3; the owner, 2026-12-12): under the map, Drag sets chooses the Qz band of
   the Qxy cut (drag up or down) or the Qxy band of the rod (drag left or right). A drag anywhere on the map, inside
@@ -2416,7 +2417,8 @@ before. A row of small controls above or below a plot stays where it is.
   S1 slit scans, else 1 mm; the height scans near the burn), and the dose in photons where the height is not known;
   a beam size that cannot be found, or is not positive, is said as the burn test's error, as the burn dialog says
   it, and the run is shown all the same. A Run (or a burn clicked in the Data dock) while one runs runs next; a run
-  that lands after another series was put on show is saved but not drawn, and the page says so. Caveat: a run with no peak followed (no frame on disk, or no peak in the mean profile) is shown with "0 peaks",
+  that lands after another series was put on show is saved but not drawn, and the page says so. Caveat: a run
+  with no peak followed (no frame on disk, or no peak in the mean profile) is shown with "0 peaks",
   its map and cuts where it has frames, and the run's notes in the tooltip of the line above the plots; it has no d
   or coherence axis (the main window's Dynamics tab likewise, where such a run raised before). Export refuses a run
   with no frame and says why.

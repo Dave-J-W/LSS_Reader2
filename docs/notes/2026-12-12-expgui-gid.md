@@ -46,5 +46,5 @@
     drawing (#599, also by panning); the axes now take finite transforms (`gidpeaks.secondary_d`,
     `secondary_coherence`; test: `tests/test_gui_dynamics.py`).
 - **Open** (known by reading only, rule 6): a dose axis for Dynamics other than photons; the window's copy of the
-  cut arithmetic (`updatePilGIDCutData`) to be replaced by the core's (#598); GIXOS & diffuse and GISAXS are still
-  mock.
+  cut arithmetic (`updatePilGIDCutData`) to be replaced by the core's (#598); the main window's Dynamics save writes
+  no recipe, while the page's does (#600); GIXOS & diffuse and GISAXS are still mock.

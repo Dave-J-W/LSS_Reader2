@@ -45,8 +45,10 @@ def _inverse(f):
     return g
 
 
-axis_d = _inverse(TWO_PI)                          # a centre axis (Å⁻¹) read as d (Å), and back: f(f(x)) = x
-axis_coherence = _inverse(SCHERRER_K * TWO_PI)     # a FWHM axis (Å⁻¹) read as L (Å), and back
+# 2π/x and 2πK/x, NaN for x <= 0: no axis uses them since #599 (secondary_d and secondary_coherence below are finite
+# everywhere); kept for the converters test_gidpeaks pins
+axis_d = _inverse(TWO_PI)                          # a centre (Å⁻¹) read as d (Å), and back: f(f(x)) = x
+axis_coherence = _inverse(SCHERRER_K * TWO_PI)     # a FWHM (Å⁻¹) read as L (Å), and back
 
 AXIS_FLOOR = 1e-12                                 # Å⁻¹: where a secondary axis stops following 1/x (#599)
 
@@ -56,7 +58,8 @@ def _secondary(f):
     AXIS_FLOOR (0, negative, -inf) and NaN are taken as AXIS_FLOOR, +inf gives 0. matplotlib maps the panel's limits
     through it on every draw and raises "Axis limits cannot be NaN or Inf" on a non-finite one, which axis_d's NaN
     for x <= 0 gave once an autoscaled or panned centre or FWHM panel reached 0 or below (#599, found by the private
-    GID run). Where x > AXIS_FLOOR it is axis_d's (axis_coherence's) number, decreasing and its own inverse; it is an
+    GID run). Where x > AXIS_FLOOR it is axis_d's (axis_coherence's) number, decreasing and its own inverse there
+    (not below the floor); it is an
     axis's transform only: d and the coherence length themselves are d_spacing's and coherence_length's."""
     def g(x):
         x = np.asarray(x, float)
