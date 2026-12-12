@@ -269,3 +269,16 @@ def test_peak_positions_read_the_fits_sheet(gidmap, tmp_path):
         assert g['sigma'] == pytest.approx(p.centre_err, rel=1e-6) and g['sx'] == 15.5
     assert [g['rid'] for g in compare.peak_positions(wb, rids=[b])] == [str(b)] * len(flat)
     assert all(g['sx'] is None for g in compare.peak_positions(wb))
+
+
+def test_a_header_with_no_pinhole_distance_takes_the_sample_distance(tmp_path):
+    """A Pilatus 1M scan's #B5 carries no S4 (pinhole) distance, so its header has no S7D_Dist. The window falls back
+    to the sample-detector distance (MainWindow.updatePilImageList, pil_PDist; F17, #237). The core's GID frames and
+    image cuts take the same distance; before, gid_frames raised KeyError('S7D_Dist') on such a file."""
+    spec, truth = gp.make_set(str(tmp_path / 'set'), levels=2, points=11)
+    scans = truth.scan_numbers()
+    exp = Experiment(spec)
+    for n in scans:
+        exp.scans[n].parameters.pop('S7D_Dist', None)
+    frames, _det = exp.gid_frames(scans)
+    assert frames and all(f.pdist == f.s2d == exp.scans[f.scan].parameters['S2D_Dist'] for f in frames)

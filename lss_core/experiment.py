@@ -38,6 +38,13 @@ def absorber_setting(params):
     return 0 if n is None else n
 
 
+def pinhole_distance(params):
+    """The S4 (pinhole)-detector distance of a scan's header (S7D_Dist). A Pilatus 1M scan's ``#B5`` carries none (its
+    fourth field is always 0): no pinhole, so the sample-detector distance S2D_Dist, as the window takes it
+    (MainWindow.updatePilImageList, pil_PDist; F17, #237, an assumption in OUTPUT_DECISIONS)."""
+    return params.get('S7D_Dist', params['S2D_Dist'])
+
+
 def monitor_factor(params, monitor_gain=False, per_photon=False, rate_hz=None):
     """(factor, known) on a value divided by Monc counts: 1 (counts), the
     gain factor S_ref/S (``monitor_gain``) or M/N per incident photon
@@ -1363,7 +1370,7 @@ class Experiment:
                 dth = 2.0 * np.arcsin(np.sqrt(cols['H'][f.index] ** 2 + cols['K'][f.index] ** 2) * wl / 4.0 / np.pi)
             dist = p['S2D_Dist'] if distance is None else float(distance)
             if pinhole and axes in ('Angles', 'Q') + cutmod.DIFFUSE_AXES and np.degrees(dth) > 1.0:
-                dist = p['S7D_Dist']
+                dist = pinhole_distance(p)
             if db_pos is None:
                 xc, yc = float(det.NCOLS) - 1 - p['DBPos'][1], p['DBPos'][0]
             else:
@@ -1426,7 +1433,7 @@ class Experiment:
             out.append(gidmod.GIDFrame(np.array(det.imageData), np.array(det.errorData), f.monitor, f.absorber,
                                        f.scan, f.qz, np.arcsin(f.qz * wl / 4.0 / np.pi),
                                        cutmod.true_incidence(cols, f.index, wl, p['In_Rot']),
-                                       dth, wl, centre, p['S2D_Dist'], p['S7D_Dist'], p['Sample_H'],
+                                       dth, wl, centre, p['S2D_Dist'], pinhole_distance(p), p['Sample_H'],
                                        (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], p['S5L'] + p['S5R']),
                                        p))
         if not out:
