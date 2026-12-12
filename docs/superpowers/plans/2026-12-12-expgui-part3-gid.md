@@ -58,10 +58,16 @@ page's own saves; the private test judges an error by where it was raised).
 - `expgui/refl.py`, `expgui/align.py` and `expgui/fluo.py`'s behaviour and pinned objectNames are unchanged:
   `tests/test_expgui_refl.py`, `tests/test_expgui_atlas.py`, `tests/test_ngui_experiments.py`,
   `tests/test_expgui_align.py`, `tests/test_expgui_base.py`, `tests/test_expgui_window.py`,
-  `tests/test_expgui_fluo.py` pass unchanged except for appended tests, with one exception: Task 5 changes the
-  `functional_names` sentence of `tests/test_expgui_align.py` (line 376) to
-  `'Reflectivity, GID, Fluorescence and Alignment & beam are'`, a deliberate "as coded" change of the registry's
-  characterisation (rule 1), said in its commit.
+  `tests/test_expgui_fluo.py` pass unchanged except for appended tests, with three exceptions, each said in its
+  commit:
+  - Task 5 changes the `functional_names` sentence of `tests/test_expgui_align.py` (line 376) to
+    `'Reflectivity, GID, Fluorescence and Alignment & beam are'`, a deliberate "as coded" change of the registry's
+    characterisation (rule 1);
+  - Task 7 adds `base.wait_workers()` before `w.close()` in `tests/test_ngui_experiments.py`'s NX routing test
+    (its tree click now starts a Dynamics run in a worker); no assertion changes;
+  - Task 8 points `tests/test_ngui_experiments.py::test_reduce_on_arrival_fills_the_history` (line 123) at GISAXS's
+    Compare history instead of GID's, which is None once GID's Compare is a `base.ComparePage`, and pins that None:
+    a deliberate "as coded" change (rule 1).
 - Every main-window GID, burn and dynamics test passes unchanged: `tests/test_gid_script.py` (slow),
   `tests/test_live_gid_cuts.py` (slow), `tests/test_workbook_gid_fit_distance.py` (slow),
   `tests/test_gui_gid_cut_distance.py`, `tests/test_gui_peak_fit.py`, `tests/test_detector_sizes.py`,
@@ -140,8 +146,11 @@ The owner's rule decides where it applies ("where one choice is obviously better
     `dynamics.run` as the window calls it for GID frames: `fit=FitOptions(shape=tab.shape())`, `dose='photons'`, no
     MCA line, `errors` at the core's default.
 12. **The burn test:** `Experiment.burn(scan, estimator=burn.DEFAULT_ESTIMATOR)` on the first scan of the burn
-    series (a routed burn is one scan), nothing prefilled: no beam size, so the dose stays in photons. The verdict is
-    the existing one.
+    series (a routed burn is one scan), with the beam size the main window passes when none is typed
+    (`expgui.gid.burn_beam`: `exp.beam_width()` and `exp.beam_height(near=scan)`, `beam_mm` only where the height
+    is known; the pre-flight scan P12), the dose unit at its default (photons). The verdict is the existing one. Its
+    recipe always carries the errors keyword (`errors.script_kw(errors.DEFAULT)`): `live.remake` reads a burn recipe
+    without one as `errors='legacy'` (P10), so the saved burn is remade as it was made.
 13. **Dynamics saved with a recipe:** a new recipe method, `Experiment.dynamics` (`dynamics.run` on the file), and
     `live` method 'dynamics' (kind 'other'), so the page's Dynamics items are remade as every other result. The
     window's Save of Dynamics writes the same items as before, through `dynamics.workbook_items` (moved), without a
@@ -165,8 +174,12 @@ The owner's rule decides where it applies ("where one choice is obviously better
     cut zone"; Task 6b): one band at a time is set by a drag, chosen by "Drag sets" (the Qz band of the cut, the
     default, or the Qxy band of the rod), as a matplotlib `SpanSelector` on the map card. Why one at a time: two
     selectors on one axes both take every press. Why `SpanSelector`: the page's figures are matplotlib cards
-    (`base.figure_card`), and it gives resizing and moving for free. The map is kept by its settings (`MapKeep`)
-    so that a dragged band does not make it again: more work than redrawing, and obviously better (the owner's rule).
+    (`base.figure_card`), and it gives resizing by the edges for free. It is made with `drag_from_anywhere=False`
+    (a drag inside the band makes a new band; moving it by dragging inside would take every press inside the
+    default whole-map band, the pre-flight scan P2) and hidden while its band is the default; a span narrower than
+    one row (column) is a click and is ignored; a double-click resets. The map is kept by the file and its settings
+    (`MapKeep`, `map_key`) so that a dragged band does not make it again: more work than redrawing, and obviously
+    better (the owner's rule); the file is in the key so that a late map of the file before is never reused.
 
 ## Coordination (for the controller, not a task)
 
@@ -216,8 +229,8 @@ the follow-up issue of ruling 19 when Task 2 lands.
   `area`, `area_err`, `shape`); `GIDResult.cut_distance_errors`' shape (per group, per peak, a σ or None).
 - Produces: `gidpeaks.SCHERRER_K`, `TWO_PI`, `d_spacing(centre, err)`, `coherence_length(fwhm, err)`, `axis_d(x)`,
   `axis_coherence(x)`, `PeakRow`, `peak_rows(groups, distance=None)`, `COLUMNS`, `cells(row)`, `HEADER`,
-  `write(path, rows, label='GID cut')`, `band_of(values)`, `rod_band(groups)`, `band_text(band)`,
-  `parse_band(text)`.
+  `write(path, rows, label='GID cut')`, `band_of(values)`, `EMPTY_BAND`, `rows_summed(axis, band)`,
+  `rod_band(groups)`, `band_text(band)`, `parse_band(text)`; `PeakRow` equality takes a NaN as equal to a NaN.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -369,6 +382,24 @@ def test_the_band_defaults():
     for bad in ('1', 'a:b', '0.3:0.1', '0.2:0.2'):
         with pytest.raises(ValueError):
             gidpeaks.parse_band(bad)
+
+
+def test_the_rows_a_cut_sums():
+    y = np.array([0.0, 0.1, 0.2, 0.3, 0.4])
+    assert gidpeaks.rows_summed(y, (0.1, 0.3)) == 2              # rows 1 and 2: the last inside is not summed
+    assert gidpeaks.rows_summed(y, (0.12, 0.18)) == 0            # between two rows
+    assert gidpeaks.rows_summed(y, (0.2, 0.2)) == 0              # one row: the core's cut is zeros
+    assert gidpeaks.rows_summed(y, (0.5, 0.9)) == 0 and gidpeaks.EMPTY_BAND == 'no rows in this band'
+
+
+def test_a_row_with_nan_errors_equals_its_copy():
+    import dataclasses
+    fits = _fits(1)
+    r, = gidpeaks.peak_rows(fits)
+    bad = dataclasses.replace(r, centre_err=float('nan'), centre_err_total=float('nan'), d_err=float('nan'))
+    assert bad == dataclasses.replace(bad) and [bad] == [dataclasses.replace(bad)]
+    assert bad != r and r == dataclasses.replace(r)
+    assert dataclasses.replace(r, centre=r.centre + 1e-6) != r
 ```
 
 - [ ] **Step 2: Run it to see it fail**
@@ -390,7 +421,7 @@ The arithmetic is written exactly as PeakTrack wrote it before (same constants, 
 numbers are the same bit for bit. Also the peak table of Reduce & fit (``peak_rows``, ``cells``, ``write``) and its
 two band defaults (``band_of``: the whole map; ``rod_band``: the strongest peak's centre ± FWHM/2). No Qt."""
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 import numpy as np
 
@@ -430,11 +461,13 @@ axis_d = _inverse(TWO_PI)                          # a centre axis (Å⁻¹) rea
 axis_coherence = _inverse(SCHERRER_K * TWO_PI)     # a FWHM axis (Å⁻¹) read as L (Å), and back
 
 
-@dataclass
+@dataclass(eq=False)
 class PeakRow:
     """One fitted peak of a cut: ``group`` and ``peak`` count from 1 (FitResult and its peaks); ``centre_err`` the
     fit's σ, ``centre_err_distance`` the S4–detector distance's (None: not known), ``centre_err_total`` the two in
-    quadrature (the fit's alone without the distance's), which ``d_err`` is made from."""
+    quadrature (the fit's alone without the distance's), which ``d_err`` is made from. Two rows are equal when every
+    field is, a NaN equal to a NaN (a fit that gave no error): whether a row is already saved must not depend on
+    NaN != NaN (the pre-flight scan, P17)."""
     group: int
     peak: int
     centre: float
@@ -452,6 +485,18 @@ class PeakRow:
     d_err: float
     coherence: float
     coherence_err: float
+
+    def __eq__(self, other):
+        if not isinstance(other, PeakRow):
+            return NotImplemented
+        for f in fields(self):
+            a, b = getattr(self, f.name), getattr(other, f.name)
+            if a == b or (isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b)):
+                continue
+            return False
+        return True
+
+    __hash__ = None
 
 
 def peak_rows(groups, distance=None):
@@ -501,6 +546,21 @@ def band_of(values):
     v = np.asarray(values, float)
     v = v[np.isfinite(v)]
     return (math.floor(float(v.min()) * 1e4) / 1e4, math.ceil(float(v.max()) * 1e4) / 1e4)
+
+
+EMPTY_BAND = 'no rows in this band'     # what the page says of a cut that sums no row (column) of the map
+
+
+def rows_summed(axis, band):
+    """How many rows (columns) of the map's ``axis`` GIDResult.cut sums over ``band``, by its arithmetic: from the
+    first at or above band[0] up to, but not including, the last at or below band[1]. 0 when the band falls between
+    two rows or holds one row only (the core then gives a cut of zeros, as tests/test_gid_error_parts.py pins): the
+    page says EMPTY_BAND instead of fitting or saving zeros."""
+    a = np.asarray(axis, float)
+    at_lo, at_hi = np.where(a >= float(band[0]))[0], np.where(a <= float(band[1]))[0]
+    if not len(at_lo) or not len(at_hi):
+        return 0
+    return max(0, int(at_hi[-1] - at_lo[0]))
 
 
 def rod_band(groups):
@@ -631,11 +691,14 @@ gidScriptSettings), its GID cut items and recipes (saveCutsToWorkbook), its burn
 Dynamics items (saveDynamicsToWorkbook) are what they were before the move. The goldens under
 tests/reference/gid_script_window/ were written once by hand, before the move, with LSS_UPDATE_GID_GOLDEN=1; a test
 never writes them otherwise. Synthetic data only: a noiseless pinhole set of two levels of 11 frames
-(tests/synthetic/gid_pinhole.py) and the burn sets of tests/synth.py. Fitted and summed numbers are kept to 6
-significant digits (the fit's float kernels may differ by about 1e-7 between machines); recipes and labels exactly."""
+(tests/synthetic/gid_pinhole.py) and the burn sets of tests/synth.py. Numbers are stored at full precision (repr)
+and compared to rel 1e-9 (REL), the numbers inside a recipe's text too, so that a last-digit flip between CI's CPUs
+(AGENTS.md: OpenBLAS unpinned, AMD and Intel runners) does not fail a golden; keys, lengths, integers and every word
+of text exactly."""
 import dataclasses
 import json
 import os
+import re
 
 import numpy as np
 import pytest
@@ -651,8 +714,34 @@ REF = os.path.join(HERE, 'reference', 'gid_script_window')
 UPDATE = os.environ.get('LSS_UPDATE_GID_GOLDEN') == '1'
 
 
+REL = 1e-9                         # the relative tolerance of every number (the ruling of the pre-flight scan)
+NUM = re.compile(r'[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?')
+
+
+def _same(got, want, where='$'):
+    """``got`` is ``want``: dict keys, list lengths, integers, None, booleans and the words of a text exactly;
+    floats, and the numbers inside a text, to rel REL (abs 1e-12 about zero)."""
+    if isinstance(want, dict):
+        assert isinstance(got, dict) and sorted(got) == sorted(want), where
+        for k in want:
+            _same(got[k], want[k], '%s.%s' % (where, k))
+    elif isinstance(want, list):
+        assert isinstance(got, list) and len(got) == len(want), where
+        for k, (g, w) in enumerate(zip(got, want)):
+            _same(g, w, '%s[%d]' % (where, k))
+    elif isinstance(want, str):
+        assert isinstance(got, str) and NUM.split(got) == NUM.split(want), (where, got, want)
+        for g, w in zip(NUM.findall(got), NUM.findall(want)):
+            assert g == w or float(g) == pytest.approx(float(w), rel=REL, abs=1e-12), (where, g, w)
+    elif want is None or isinstance(want, bool) or (isinstance(want, int) and isinstance(got, int)):
+        assert got == want, (where, got, want)
+    else:
+        assert isinstance(got, (int, float)) and not isinstance(got, bool), (where, got)
+        assert float(got) == pytest.approx(float(want), rel=REL, abs=1e-12), (where, got, want)
+
+
 def _golden(name, got):
-    got = json.loads(json.dumps(got, sort_keys=True))
+    got = json.loads(json.dumps(got, sort_keys=True))     # full precision: json writes a float's repr
     path = os.path.join(REF, name + '.json')
     if UPDATE:
         os.makedirs(REF, exist_ok=True)
@@ -661,11 +750,19 @@ def _golden(name, got):
         return
     with open(path) as f:
         want = json.load(f)
-    assert got == want
+    _same(got, want)
 
 
 def _num(v):
-    return None if v is None or not np.isfinite(v) else float('%.6g' % v)
+    return None if v is None or not np.isfinite(v) else float(v)
+
+
+def _fit(g):
+    """A fitted group as numbers (its summary text rounds the errors to 2 digits): per peak the centre, FWHM and area
+    with their errors, then χ²/dof and the message."""
+    return dict(peaks=[[_num(getattr(p, k)) for k in ('centre', 'centre_err', 'fwhm', 'fwhm_err', 'area', 'area_err')]
+                       for p in (g.peaks or [])],
+                chi2_dof=_num(getattr(g, 'chi2_dof', None)), message=str(getattr(g, 'message', '') or ''))
 
 
 def _items(items):
@@ -678,7 +775,7 @@ def _items(items):
                 a = np.asarray(v, float)
                 d[k] = dict(shape=list(a.shape), sums=[_num(s) for s in np.nansum(a, axis=0)])
             elif k == 'fits':
-                d[k] = [[lab, [g.summary('%.6g') for g in groups]] for lab, groups in v]
+                d[k] = [[lab, [_fit(g) for g in groups]] for lab, groups in v]
             elif k == 'fit_distance':
                 d[k] = {lab: [None if row is None else [_num(x) for x in row] for row in rows]
                         for lab, rows in v.items()}
@@ -1078,7 +1175,13 @@ In its body:
         X, Y, D, E = gidmod.map_arrays(patch)
         res = GIDResult(X, Y, D, E, log, levels, gp, frames[0].true_alpha, frames[0].wavelength, bool(relax), info,
                         frame_shape=tuple(int(n) for n in np.shape(frames[0].data)))
+        res.axes = axes                                   # these two lines stay: GIDResult.save reads self.axes
+        res.warnings = warnings
+        return res
 ```
+
+The two lines after the construction (`res.axes = axes`, `res.warnings = warnings`) are in the code today
+(set after construction); keep them exactly, or `GIDResult.save` raises on the missing `axes`.
 
 - [ ] **Step 7: The window's three methods as delegates**
 
@@ -1551,15 +1654,30 @@ def test_the_frames_as_raw_data_shows_them(gidmap):
     assert tth[10, 20] < np.degrees(t[0, 0]) < tth[11, 21]             # a pixel's centre inside its corners
 
 
+def _nx_copy(tmp_path, scans):
+    """NX school's SPEC file and the Pilatus frames of ``scans`` copied into tmp_path: Experiment.gid_frames reads
+    the frames from the pilatus folder beside the SPEC file, and a test never writes beside sample_data (rule 7)."""
+    name = os.path.basename(NX)
+    keep = tuple('%s_SCAN-%d_' % (name, n) for n in scans)
+    shutil.copytree(os.path.join(os.path.dirname(NX), 'pilatus'), str(tmp_path / 'nx' / 'pilatus'),
+                    ignore=lambda _d, names: [n for n in names if not n.startswith(keep)])
+    spec = str(tmp_path / 'nx' / name)
+    shutil.copy(NX, spec)
+    return spec
+
+
 @pytest.mark.skipif(not os.path.exists(NX), reason='NX_school sample data not present')
 def test_nx_frames_cover_what_the_pinhole_sees(tmp_path):
-    spec = str(tmp_path / '20260923')
-    shutil.copy(NX, spec)
-    views = Experiment(spec).gid_views([11, 12])
+    views = Experiment(_nx_copy(tmp_path, (11, 12))).gid_views([11, 12])
     assert len(views) == 45
-    assert min(v.columns[0] for v in views) >= 0 and max(v.columns[1] for v in views) < 195
-    assert min(v.two_theta[0] for v in views) == pytest.approx(14.27, abs=0.05)
-    assert max(v.two_theta[1] for v in views) == pytest.approx(21.35, abs=0.05)
+    cols = [v.columns for v in views if v.columns is not None]
+    assert cols and min(c[0] for c in cols) >= 0 and max(c[1] for c in cols) < 195
+    # probed on NX by the pre-flight scan (2026-12-12): the frames' corners and the usable columns' 2θ
+    assert min(v.two_theta[0] for v in views) == pytest.approx(12.238, abs=0.05)
+    assert max(v.two_theta[1] for v in views) == pytest.approx(23.35, abs=0.05)
+    usable = [v.usable_two_theta for v in views if v.usable_two_theta is not None]
+    assert min(u[0] for u in usable) == pytest.approx(13.294, abs=0.05)
+    assert max(u[1] for u in usable) == pytest.approx(20.181, abs=0.05)
 
 
 def test_peak_positions_read_the_fits_sheet(gidmap, tmp_path):
@@ -1634,7 +1752,9 @@ After `Experiment.gid_frames`:
         window's list order): each frame's place, Det_Th, Qz, monitor and absorber, its pinhole geometry (``params``:
         GIDParams or a dict of settings, as Experiment.gid; by default the header's S4–detector distance), its usable
         columns (lss_core.pinhole.frame_columns) and their 2θ range (pinhole.frame_range), and the 2θ and β the frame
-        covers (pinhole.pixel_angles, exact, at the pixels' corners). No image is kept: gid_view_image reads one."""
+        covers (pinhole.pixel_angles, exact, at the pixels' corners). It reads every frame's image (gid_frames does:
+        the geometry needs each frame's header and image), so a page calls it in a worker (expgui.gid.views_job),
+        never in the GUI thread; no image is kept (gid_view_image reads one again)."""
         from . import gid as gidmod
         from . import pinhole
         frames, _det = self.gid_frames(scans)
@@ -1695,12 +1815,18 @@ def peak_positions(wb, rids=None, positions=None, kind='gid cut'):
     Fits sheet, in the order saved: dicts with ``rid``, ``scans``, ``curve`` (the fitted curve's label), ``peak``
     (from 1, within its fit), ``centre``, ``sigma`` (``centre_err_total`` where written, the fit's and the
     S4–detector distance's σ in quadrature, #503; else ``centre_err``), ``fwhm`` and ``sx`` (``positions`` {scan:
-    position} of the item's first scan, else None)."""
+    position} of the item's first scan, else None). A failed fit's row (peak 0, no centre, workbook._add_fit) is no
+    peak and is left out."""
     want = None if rids is None else {str(r) for r in rids}
     out = []
     for r in wb.fits():
         rid = str(r['id'])
         if r.get('kind') != kind or (want is not None and rid not in want):
+            continue
+        try:
+            if int(r.get('peak') or 0) < 1:
+                continue
+        except (TypeError, ValueError):
             continue
         scans = [int(s) for s in str(r.get('scans') or '').split(',') if s.strip()]
         sigma = r.get('centre_err_total')
@@ -1769,6 +1895,7 @@ Experiment.burn), saved once into the workbook in the output folder (never besid
 Data: the synthetic pinhole sets (tests/synthetic/gid_pinhole.py), the synthetic GID burn (tests/synth.py) and NX
 school (public), copied into tmp_path before a window opens it. The patch is made once per process where a test
 looks at the pages and not the patch (tests/gidkeep.py)."""
+import math
 import os
 import shutil
 import threading
@@ -1808,6 +1935,18 @@ def _settle(qapp, busy=None, t=180):
 def _set(tmp_path, name='set'):
     spec, truth = gp.make_set(str(tmp_path / name), levels=2, points=11)
     return spec, truth.scan_numbers()
+
+
+def _nx_copy(tmp_path, scans):
+    """NX school's SPEC file and the Pilatus frames of ``scans`` copied into tmp_path: Experiment.gid_frames reads
+    the frames from the pilatus folder beside the SPEC file, and a test never writes beside sample_data (rule 7)."""
+    name = os.path.basename(NX)
+    keep = tuple('%s_SCAN-%d_' % (name, n) for n in scans)
+    shutil.copytree(os.path.join(os.path.dirname(NX), 'pilatus'), str(tmp_path / 'nx' / 'pilatus'),
+                    ignore=lambda _d, names: [n for n in names if not n.startswith(keep)])
+    spec = str(tmp_path / 'nx' / name)
+    shutil.copy(NX, spec)
+    return spec
 
 
 def _model(qapp, spec, out, scans, **settings):
@@ -1880,6 +2019,23 @@ def test_typed_bands_are_used_and_written_back(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
+def test_a_band_between_two_rows_says_so_and_saves_no_zeros(qapp, recorder, tmp_path):
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    y = np.asarray(m.result.products['y'], float)[:, 0]
+    k = len(y) // 2
+    a, b = sorted((float(y[k]), float(y[k + 1])))
+    step = (b - a) / 3
+    m.change(qz_range='%r:%r' % (a + step, a + 2 * step))     # inside the map, between two rows
+    _settle(qapp, m)
+    r = m.result
+    assert m.error is None and r.cut_rows == 0 and r.fits == [] and r.peaks == [] and r.rod_rows > 0
+    assert any(gidpeaks.EMPTY_BAND in n for n in r.notes)
+    assert [kind for kind, _it in m.items()] == ['gid map', 'gid cut']            # the map and the rod, no zeros
+    assert 'Q V' in m.items()[1][1]['label']
+    assert recorder.exceptions == []
+
+
 def test_saved_once_per_settings_and_exported(qapp, recorder, tmp_path):
     spec, scans = _set(tmp_path)
     out = str(tmp_path / 'out')
@@ -1890,7 +2046,7 @@ def test_saved_once_per_settings_and_exported(qapp, recorder, tmp_path):
     assert {c['label'] for c in cuts_} == {'GID cut, Q H %s' % gidpeaks.band_text(m.result.band),
                                            'GID cut, Q V %s' % gidpeaks.band_text(m.result.rod_band)}
     assert all('cut = gid.cut(' in c['recipe'] for c in cuts_) and 'gid = exp.gid(' in maps[0]['recipe']
-    assert len(wb.fits()) == len(m.result.peaks)
+    assert len([f for f in wb.fits() if int(f.get('peak') or 0) >= 1]) == len(m.result.peaks)     # failed: peak 0
     m.change(log=False)                                        # display only: neither reduced nor saved again
     _settle(qapp, m)
     m.reduce()
@@ -1913,9 +2069,9 @@ def test_stop_ends_the_map_and_saves_nothing(qapp, recorder, tmp_path, monkeypat
     gate = threading.Event()
     real = G.gid_job
 
-    def held(exp, scans, st, progress=None):
+    def held(exp, scans, st, progress=None, **kw):       # **kw: Task 6b's keep= passes through
         gate.wait(30)
-        return real(exp, scans, st, progress)
+        return real(exp, scans, st, progress, **kw)
     monkeypatch.setattr(G, 'gid_job', held)
     spec, scans = _set(tmp_path)
     m = G.GIDModel()
@@ -1936,9 +2092,9 @@ def test_a_result_after_its_window_closed_is_dropped_quietly(qapp, recorder, tmp
     gate = threading.Event()
     real = G.gid_job
 
-    def held(exp, scans, st, progress=None):
+    def held(exp, scans, st, progress=None, **kw):       # **kw: Task 6b's keep= passes through
         gate.wait(30)
-        return real(exp, scans, st, progress)
+        return real(exp, scans, st, progress, **kw)
     monkeypatch.setattr(G, 'gid_job', held)
     spec, scans = _set(tmp_path)
     w = _window(qapp, spec, str(tmp_path / 'out'))
@@ -2110,6 +2266,8 @@ class GIDOut:
     cut_recipe: str
     rod_recipe: str
     notes: list                   # the map's warnings and how the bands were chosen
+    cut_rows: int = 1             # the Qz rows the cut sums (gidpeaks.rows_summed); 0: EMPTY_BAND, nothing fitted
+    rod_rows: int = 1             # the Qxy columns the rod sums; 0: EMPTY_BAND
 
 
 def gid_job(exp, scans, st, progress=None):
@@ -2127,16 +2285,25 @@ def gid_job(exp, scans, st, progress=None):
     typed = gidpeaks.parse_band(st.get('qz_range'))
     band = typed or gidpeaks.band_of(np.asarray(prod['y'], float)[:, 0])
     opts = st.get('fit_options') or peaks.FitOptions()
-    cut = res.cut('Q H', band)
-    fits = res.fit_cut('Q H', band, opts)
-    dist = res.cut_distance_errors('Q H', band, fits)
+    cut = res.cut('Q H', band)                             # outside the map: ValueError with a sentence (ruling 15)
+    cut_rows = gidpeaks.rows_summed(np.asarray(prod['y'], float)[:, 0], band)
+    if cut_rows:
+        fits = res.fit_cut('Q H', band, opts)
+        dist = res.cut_distance_errors('Q H', band, fits)
+    else:                                                  # a band between two rows: the core's cut is zeros
+        fits, dist = [], None
     rows = gidpeaks.peak_rows(fits, dist)
     rtyped = gidpeaks.parse_band(st.get('qxy_range'))
     at_peak = None if rtyped else gidpeaks.rod_band(fits)
     rband = rtyped or at_peak or gidpeaks.band_of(np.asarray(prod['x'], float)[0, :])
     rod = res.cut('Q V', rband)
+    rod_rows = gidpeaks.rows_summed(np.asarray(prod['x'], float)[0, :], rband)
     map_recipe = gidmod.script(sorted(int(n) for n in scans), 'Q', res.params, res.frame_shape, relax=relax)
     notes = list(getattr(res, 'warnings', None) or [])
+    if not cut_rows:
+        notes.append('Qz band %s: %s' % (gidpeaks.band_text(band), gidpeaks.EMPTY_BAND))
+    if not rod_rows:
+        notes.append('Qxy band %s: %s' % (gidpeaks.band_text(rband), gidpeaks.EMPTY_BAND))
     if not typed:
         notes.append('Qz band: the whole map, %s 1/Å' % gidpeaks.band_text(band))
     if not rtyped:
@@ -2145,7 +2312,7 @@ def gid_job(exp, scans, st, progress=None):
     return GIDOut(list(scans), res, prod, band, not typed, cut, opts, fits, dist, rows, rband,
                   '' if rtyped else ('peak' if at_peak else 'map'), rod, map_recipe,
                   gidmod.cut_script(map_recipe, 'Q H', band[0], band[1], opts),
-                  gidmod.cut_script(map_recipe, 'Q V', rband[0], rband[1]), notes)
+                  gidmod.cut_script(map_recipe, 'Q V', rband[0], rband[1]), notes, cut_rows, rod_rows)
 
 
 class GIDModel(ExperimentModel):
@@ -2265,10 +2432,12 @@ class GIDModel(ExperimentModel):
             return []
         kind, its = live.item_for(live.parse(r.map_recipe), r.gid, r.scans)
         out = [(kind, dict(its[0], settings=asdict(r.gid.params), recipe=r.map_recipe))]
-        out.append(('gid cut', dict(gidmod.cut_item(r.scans, 'Q H', gidpeaks.band_text(r.band), r.cut, fits=r.fits,
-                                                    distance=r.distance), recipe=r.cut_recipe)))
-        out.append(('gid cut', dict(gidmod.cut_item(r.scans, 'Q V', gidpeaks.band_text(r.rod_band), r.rod),
-                                    recipe=r.rod_recipe)))
+        if r.cut_rows:                    # a cut that sums no row (EMPTY_BAND) is not saved as zeros
+            out.append(('gid cut', dict(gidmod.cut_item(r.scans, 'Q H', gidpeaks.band_text(r.band), r.cut,
+                                                        fits=r.fits, distance=r.distance), recipe=r.cut_recipe)))
+        if r.rod_rows:
+            out.append(('gid cut', dict(gidmod.cut_item(r.scans, 'Q V', gidpeaks.band_text(r.rod_band), r.rod),
+                                        recipe=r.rod_recipe)))
         return out
 
     def save(self, auto=False, note='', settings=None):
@@ -2313,8 +2482,10 @@ class GIDModel(ExperimentModel):
         before = set(glob.glob(glob.escape(stem) + '*'))
         r.gid.save(stem)
         paths = sorted(set(glob.glob(glob.escape(stem) + '*')) - before)
-        paths += cuts.save(stem, [r.cut], ['_qxy'])
-        paths += cuts.save(stem, [r.rod], ['_qz'])
+        if r.cut_rows:                    # an EMPTY_BAND cut is not written as zeros
+            paths += cuts.save(stem, [r.cut], ['_qxy'])
+        if r.rod_rows:
+            paths += cuts.save(stem, [r.rod], ['_qz'])
         paths.append(gidpeaks.write(stem + '_peaks.txt', r.peaks))
         return paths
 
@@ -2750,9 +2921,9 @@ def test_the_stop_button_stops_the_map(qapp, recorder, tmp_path, monkeypatch):
     gate = threading.Event()
     real = G.gid_job
 
-    def held(exp, scans, st, progress=None):
+    def held(exp, scans, st, progress=None, **kw):       # **kw: Task 6b's keep= passes through
         gate.wait(30)
-        return real(exp, scans, st, progress)
+        return real(exp, scans, st, progress, **kw)
     monkeypatch.setattr(G, 'gid_job', held)
     spec, scans = _set(tmp_path)
     m = G.GIDModel()
@@ -2774,8 +2945,7 @@ def test_the_stop_button_stops_the_map(qapp, recorder, tmp_path, monkeypatch):
 @pytest.mark.slow
 @pytest.mark.skipif(not os.path.exists(NX), reason='NX_school sample data not present')
 def test_nx_s_map_on_the_page_equals_the_core(qapp, recorder, tmp_path):
-    spec = str(tmp_path / '20260923')
-    shutil.copy(NX, spec)
+    spec = _nx_copy(tmp_path, (11, 12))                            # the SPEC file and its frames (rule 7)
     m = _model(qapp, spec, str(tmp_path / 'out'), [11, 12])
     r = m.result
     res = Experiment(spec).gid([11, 12], params=dict(response='beam', distance='calibrate'), axes='Q')
@@ -3083,6 +3253,18 @@ class ReducePage(QWidget):
             message_on(ac, self.status.text() or 'Choose scans')
             message_on(ar, self.status.text() or 'Choose scans')
         else:
+            self.draw_cut(ac, r)
+            self.draw_rod(ar, r)
+        self.canCut.draw_idle()
+        self.canRod.draw_idle()
+
+    @staticmethod
+    def draw_cut(ac, r):
+        """The Qxy cut with its peaks; a band that sums no row: gidpeaks.EMPTY_BAND, not a line of zeros."""
+        from lss_core import gidpeaks
+        if not r.cut_rows:
+            message_on(ac, '%s (Qz %s)' % (gidpeaks.EMPTY_BAND, gidpeaks.band_text(r.band)))
+        else:
             ac.errorbar(r.cut[:, 0], r.cut[:, 1], r.cut[:, 2], fmt='o-', ms=2, lw=0.8, elinewidth=0.5)
             for row in r.peaks:
                 ac.axvline(row.centre, color='C3', lw=0.8)
@@ -3092,11 +3274,17 @@ class ReducePage(QWidget):
             if not r.peaks:
                 ac.set_title('No peak fitted: %s' % '; '.join(g.message for g in r.fits if not g.ok)[:120],
                              fontsize=7)
+
+    @staticmethod
+    def draw_rod(ar, r):
+        """The Qz rod; a band that sums no column: gidpeaks.EMPTY_BAND."""
+        from lss_core import gidpeaks
+        if not r.rod_rows:
+            message_on(ar, '%s (Qxy %s)' % (gidpeaks.EMPTY_BAND, gidpeaks.band_text(r.rod_band)))
+        else:
             ar.errorbar(r.rod[:, 0], r.rod[:, 1], r.rod[:, 2], fmt='o-', ms=2, lw=0.8, elinewidth=0.5, color='C1')
             ar.set_xlabel('Qz (1/Å)')
             ar.set_ylabel('I, Qxy %s' % ('%.4g–%.4g' % r.rod_band))
-        self.canCut.draw_idle()
-        self.canRod.draw_idle()
 
 
 def gidpeaks_columns():
@@ -3117,7 +3305,9 @@ Expected: PASS.
 `docs/MANUAL_NOTES.md`, under "Experiment layout, GID": "Reduce & fit (#399 part 3): Response, Distance, Relax and
 Log scale (Map); Qz band (empty: the whole map) and Qxy band (empty: the strongest peak's centre ± FWHM/2, else the
 whole map) (Cuts); Reduce, Stop; Save, Export… (the three GID files, _qxy_cut.txt, _qz_cut.txt, _peaks.txt). The
-peak table gives each peak's centre ± total σ, FWHM, area, d and the coherence length." `docs/OUTPUT_DECISIONS.md`,
+peak table gives each peak's centre ± total σ, FWHM, area, d and the coherence length. Caveat: a band that holds no
+row (column) of the map, one between two rows, says "no rows in this band" and is neither fitted, saved nor
+exported (the core's cut of it is zeros)." `docs/OUTPUT_DECISIONS.md`,
 three rows after the last: "GID Qxy cut's Qz band in the Experiment layout: before — none (the window's cut field
 defaults to 0:1); after — the whole map, rounded outward to 1e-4 (the layout's AUTO_REDUCTION text), typed band
 wins"; "GID Qz rod's Qxy band in the Experiment layout: before — none (the window's default 1:2); after — the
@@ -3142,30 +3332,44 @@ The owner, 2026-12-12 (on this plan): "Add a feature to allow selecting with mou
 both in `expgui/gid.py`:
 - **A drag on the map sets a band.** A "Drag sets" choice beside the map card says which: the **Qz band** of the
   Qxy cut (a drag up or down, the default) or the **Qxy band** of the rod (a drag left or right). The band being set
-  is a matplotlib `SpanSelector` (interactive: its edges are dragged to resize it, its inside to move it). The other
-  band stays drawn as a shade. When the drag ends, the field (`qzEdit` or `qxyEdit`) gets `gidpeaks.band_text` of the
-  band, clamped to the map, and the page reduces as if it had been typed. A drag narrower than one map row
-  (or column) is a click, and changes nothing. A double-click on the map clears that field, which brings back the
-  default band. While the toolbar's zoom or pan is on, a drag zooms or pans as before: the toolbar holds the canvas's
-  widget lock, and the selector gives way to it.
+  is a matplotlib `SpanSelector` with `interactive=True` and `drag_from_anywhere=False` (probed with matplotlib
+  3.11.2, the pre-flight scan and this revision):
+  - a drag anywhere on the map, inside the band too, starts a new band (there is no move by dragging inside);
+  - a press within 10 px of a shown band's edge drags that edge (resize);
+  - while the band is its default (the field empty), the selector is hidden (`set_visible(False)`), so no hidden
+    edge is grabbed and every press starts a new band; dotted lines mark the band being set either way, and the
+    other band stays drawn as a shade;
+  - when the drag ends, the field (`qzEdit` or `qxyEdit`) gets `gidpeaks.band_text` of the band, clamped to the map,
+    and the page reduces as if it had been typed;
+  - a drag narrower than one map row (or column) is a click: it changes nothing, and the band on show is shown
+    again (the selector hides itself on a click, and calls `onselect` with a zero span even when hidden);
+  - a double-click on the map clears that field, which brings back the default band;
+  - while the toolbar's zoom or pan is on, a drag zooms or pans as before: the toolbar holds the canvas's widget
+    lock, and the selector ignores the events.
 - **The map is kept** (better and more work, the owner's rule): a band dragged must not make the map again (2 to
   30 s). `GIDModel.maps`, a `MapKeep` (one lock, at most two maps, emptied when a file is opened), holds the
-  `GIDResult` made for each `map_key` (the scans, Response, Distance and Relax). `gid_job` takes the kept map when
-  its key matches and makes it otherwise. So a band change refits the cut and redraws the rod in well under a second
-  (`GIDResult.products` is memoised, ruling 14). The keep is filled and read by the job alone, under its lock, so no
-  other thread reads the model (base's rule: the job reads only its arguments).
+  `GIDResult` made for each `map_key`: the open file (its SPEC path and the Experiment's `id`), the scans, Response,
+  Distance and Relax. `gid_job` takes the kept map when its key matches and makes it otherwise. So a band change
+  refits the cut and redraws the rod in well under a second (`GIDResult.products` is memoised, ruling 14). The keep
+  is filled and read by the job alone, under its lock, so no other thread reads the model (base's rule: the job
+  reads only its arguments). The file is in the key because a worker still running for the file before can `put`
+  its map after `open` has emptied the keep (the pre-flight scan, P5): with the file in the key, that late map is
+  never found for the new file's scans.
 
 **Files:**
 - Modify: `expgui/gid.py` (`MAP_KEYS`, `map_key`, `MapKeep`, `gid_job`'s `keep`, `GIDOut.map_key`,
   `GIDModel.maps`/`job`/`open`, `ReducePage`'s drag), `tests/test_expgui_gid.py` (append), `docs/MANUAL_NOTES.md`
 
 **Interfaces:**
-- Consumes: Task 6's `ReducePage` (`figMap`, `canMap`, `qzEdit`, `qxyEdit`, `bands_typed`, `draw_map`), `GIDOut`,
-  `gid_job`, `GIDModel`; `gidpeaks.band_text`.
-- Produces: `map_key(scans, st)`, `MapKeep` (`get(key)`, `put(key, res)`, `clear()`), `gid_job(exp, scans, st,
+- Consumes: Task 6's `ReducePage` (`figMap`, `canMap`, `qzEdit`, `qxyEdit`, `bands_typed`, `draw_map`), `GIDOut`
+  (`band`, `band_default`, `rod_band`, `rod_default`, `products`), `gid_job`, `GIDModel`; `gidpeaks.band_text`,
+  `gidpeaks.band_of`; `canMap.toolbar` (the `NavigationToolbar2QT` that `base.figure_card` makes for the canvas:
+  matplotlib sets `canvas.toolbar` when a toolbar is made for it).
+- Produces: `map_key(exp, scans, st)`, `MapKeep` (`get(key)`, `put(key, res)`, `clear()`), `gid_job(exp, scans, st,
   progress=None, keep=None)`, `GIDOut.map_key`, `GIDModel.maps`; on `ReducePage`: `dragCombo` (objectName
-  `gidReduceDragComboBox`, data `'qz'`/`'qxy'`), `span_selected(which, lo, hi)`, `map_double_clicked(event)`,
-  `selector` (the active `SpanSelector`, None with no map).
+  `gidReduceDragComboBox`, data `'qz'`/`'qxy'`), `make_selector(ax, which)`, `show_band()`,
+  `span_selected(which, lo, hi)`, `map_double_clicked(event)`, `selector` (the active `SpanSelector`, None with no
+  map).
 
 - [ ] **Step 1: Append the failing tests**
 
@@ -3173,16 +3377,22 @@ Append to `tests/test_expgui_gid.py`:
 
 ```python
 def _drag(canvas, ax, xy0, xy1, button=1, dbl=False):
-    """A press at data point xy0, a move and a release at xy1 on ``ax``, through matplotlib's own event path."""
+    """Through matplotlib's own event path on ``ax``: a press at data point xy0, two moves and a release at xy1 (a
+    drag); with xy1 None a press and a release at xy0 (a click; ``dbl``: the press of a double-click's second
+    click, as the Qt backend sends it). Motion events carry ``buttons``, as Qt's do: the toolbar's zoom cancels a
+    drag whose motion events hold no button."""
     from matplotlib.backend_bases import MouseEvent
     canvas.draw()
     x0, y0 = ax.transData.transform(xy0)
     MouseEvent('button_press_event', canvas, x0, y0, button=button, dblclick=dbl)._process()
-    if not dbl:
-        x1, y1 = ax.transData.transform(xy1)
-        MouseEvent('motion_notify_event', canvas, (x0 + x1) / 2, (y0 + y1) / 2, button=button)._process()
-        MouseEvent('motion_notify_event', canvas, x1, y1, button=button)._process()
-        MouseEvent('button_release_event', canvas, x1, y1, button=button)._process()
+    if xy1 is None:
+        MouseEvent('button_release_event', canvas, x0, y0, button=button)._process()
+        return
+    x1, y1 = ax.transData.transform(xy1)
+    MouseEvent('motion_notify_event', canvas, (x0 + x1) / 2, (y0 + y1) / 2, button=button,
+               buttons={button})._process()
+    MouseEvent('motion_notify_event', canvas, x1, y1, button=button, buttons={button})._process()
+    MouseEvent('button_release_event', canvas, x1, y1, button=button)._process()
 
 
 def test_a_drag_on_the_map_sets_the_cut_zone_and_keeps_the_map(qapp, recorder, tmp_path, monkeypatch):
@@ -3206,19 +3416,31 @@ def test_a_drag_on_the_map_sets_the_cut_zone_and_keeps_the_map(qapp, recorder, t
     r0 = m.result
     assert r0 is not None and m.error is None and len(calls) == 1
     assert page.dragCombo.currentData() == 'qz' and page.selector is not None
-    ax = page.figMap.axes[0]
+    assert not page.selector.get_visible()                      # the default band: hidden, no edge to grab
     y = np.asarray(r0.products['y'], float)[:, 0]
     x = np.asarray(r0.products['x'], float)[0, :]
     xm = float(np.nanmean(x))
     lo, hi = float(np.nanmin(y)), float(np.nanmax(y))
+    tol = 0.02 * (hi - lo)
     a, b = lo + 0.2 * (hi - lo), lo + 0.6 * (hi - lo)
-    _drag(page.canMap, ax, (xm, a), (xm, b))                    # a drag up the map: the cut's Qz band
+    _drag(page.canMap, page.figMap.axes[0], (xm, a), (xm, b))  # a drag up the map: the cut's Qz band
     _settle(qapp, m)
     band = gidpeaks.parse_band(page.qzEdit.text())
-    assert band is not None and abs(band[0] - a) < 0.02 * (hi - lo) and abs(band[1] - b) < 0.02 * (hi - lo)
+    assert band is not None and abs(band[0] - a) < tol and abs(band[1] - b) < tol
     assert m.result.band == band and not m.result.band_default
     assert len(calls) == 1                                       # the map was kept: only the cut was made again
     assert m.result.gid is r0.gid
+    assert page.selector.get_visible()                           # a typed band: shown, its edges resize it
+    c, d = band[0] + 0.25 * (band[1] - band[0]), band[0] + 0.75 * (band[1] - band[0])
+    _drag(page.canMap, page.figMap.axes[0], (xm, c), (xm, d))  # a drag inside the band: a new band, not a move
+    _settle(qapp, m)
+    inner = gidpeaks.parse_band(page.qzEdit.text())
+    assert abs(inner[0] - c) < tol and abs(inner[1] - d) < tol
+    e = inner[1] + 0.2 * (hi - lo)
+    _drag(page.canMap, page.figMap.axes[0], (xm, inner[1]), (xm, e))    # its top edge dragged up: a resize
+    _settle(qapp, m)
+    grown = gidpeaks.parse_band(page.qzEdit.text())
+    assert abs(grown[0] - inner[0]) < 2e-4 and abs(grown[1] - e) < tol
     page.dragCombo.setCurrentIndex(page.dragCombo.findData('qxy'))
     xl, xh = float(np.nanmin(x)), float(np.nanmax(x))
     _drag(page.canMap, page.figMap.axes[0], (xl + 0.3 * (xh - xl), float(np.nanmean(y))),
@@ -3226,7 +3448,7 @@ def test_a_drag_on_the_map_sets_the_cut_zone_and_keeps_the_map(qapp, recorder, t
     _settle(qapp, m)
     rband = gidpeaks.parse_band(page.qxyEdit.text())
     assert rband is not None and m.result.rod_band == rband and m.result.rod_default == ''
-    assert gidpeaks.parse_band(page.qzEdit.text()) == band      # the other band stays
+    assert gidpeaks.parse_band(page.qzEdit.text()) == grown     # the other band stays
     assert len(calls) == 1
     page.relax.setChecked(True)                                  # a map setting: the map is made again
     _settle(qapp, m)
@@ -3244,17 +3466,26 @@ def test_a_click_a_band_off_the_map_and_a_double_click(qapp, recorder, tmp_path)
     _settle(qapp, m)
     y = np.asarray(m.result.products['y'], float)[:, 0]
     lo, hi = float(np.nanmin(y)), float(np.nanmax(y))
+    xm = float(np.nanmean(np.asarray(m.result.products['x'], float)))
+    ax = page.figMap.axes[0]
     page.span_selected('qz', lo + 0.1 * (hi - lo), lo + 0.1 * (hi - lo) + 1e-9)    # narrower than a row: a click
-    assert page.qzEdit.text() == ''
+    assert page.qzEdit.text() == '' and not page.selector.get_visible()
+    _drag(page.canMap, ax, (xm, lo + 0.4 * (hi - lo)), None)                       # a real click: nothing changes
+    _settle(qapp, m)
+    assert page.qzEdit.text() == '' and m.result.band_default and not page.selector.get_visible()
     page.span_selected('qz', lo - 1.0, lo + 0.5 * (hi - lo))                       # clamped to the map
     _settle(qapp, m)
     band = gidpeaks.parse_band(page.qzEdit.text())
     assert band[0] >= math.floor(lo * 1e4) / 1e4 - 1e-9 and m.result.band == band
-    ax = page.figMap.axes[0]
-    xm = float(np.nanmean(np.asarray(m.result.products['x'], float)))
-    _drag(page.canMap, ax, (xm, lo + 0.5 * (hi - lo)), None, dbl=True)            # a double-click: the default
+    assert page.selector.get_visible()
+    _drag(page.canMap, page.figMap.axes[0], (xm, band[0] + 0.5 * (band[1] - band[0])), None)   # a click inside
     _settle(qapp, m)
-    assert page.qzEdit.text() == '' and m.result.band_default
+    assert gidpeaks.parse_band(page.qzEdit.text()) == band and page.selector.get_visible()    # shown again
+    assert tuple(round(v, 4) for v in page.selector.extents) == tuple(round(v, 4) for v in band)
+    ax = page.figMap.axes[0]
+    _drag(page.canMap, ax, (xm, lo + 0.5 * (hi - lo)), None, dbl=True)             # a double-click: the default
+    _settle(qapp, m)
+    assert page.qzEdit.text() == '' and m.result.band_default and not page.selector.get_visible()
     page.close()
     assert recorder.exceptions == []
 
@@ -3263,26 +3494,39 @@ def test_the_toolbar_zoom_takes_the_drag(qapp, recorder, tmp_path):
     spec, scans = _set(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'), scans)
     page = G.ReducePage(m)
+    page.resize(900, 900)
     page.show()
     _settle(qapp, m)
+    ax = page.figMap.axes[0]
     bar = page.canMap.toolbar
     bar.zoom()                                                   # the toolbar's zoom on: it holds the widget lock
     y = np.asarray(m.result.products['y'], float)[:, 0]
-    lo, hi = float(np.nanmin(y)), float(np.nanmax(y))
-    xm = float(np.nanmean(np.asarray(m.result.products['x'], float)))
-    _drag(page.canMap, page.figMap.axes[0], (xm, lo + 0.2 * (hi - lo)), (xm, lo + 0.6 * (hi - lo)))
+    x = np.asarray(m.result.products['x'], float)[0, :]
+    ylo, yhi = float(np.nanmin(y)), float(np.nanmax(y))
+    xlo, xhi = float(np.nanmin(x)), float(np.nanmax(x))
+    p0 = (xlo + 0.3 * (xhi - xlo), ylo + 0.2 * (yhi - ylo))
+    p1 = (xlo + 0.7 * (xhi - xlo), ylo + 0.6 * (yhi - ylo))
+    page.canMap.draw()
+    dx, dy = np.abs(ax.transData.transform(p1) - ax.transData.transform(p0))
+    assert dx > 20 and dy > 20                                   # diagonal: the zoom's 5 px rule does not drop it
+    ylim0 = ax.get_ylim()
+    _drag(page.canMap, ax, p0, p1)
     _settle(qapp, m)
-    assert page.qzEdit.text() == ''                              # a zoom, not a band
+    assert ax.get_ylim() != ylim0                                # the drag zoomed
+    assert ax.get_ylim()[0] == pytest.approx(p0[1], abs=0.02 * (yhi - ylo))
+    assert page.qzEdit.text() == '' and m.result.band_default    # and set no band
     bar.zoom()
     page.close()
     assert recorder.exceptions == []
 
 
-def test_the_map_keep(recorder):
+def test_the_map_keep(recorder, tmp_path):
+    spec_a, _s = _set(tmp_path, 'a')
+    exp = Experiment(spec_a)
     keep = G.MapKeep()
-    k1 = G.map_key([2, 1], dict(response='beam', distance='calibrate', relax=False, qz_range='0:1'))
-    assert k1 == G.map_key([1, 2], dict(response='beam', distance='calibrate', relax=False, qz_range='0:2'))
-    assert k1 != G.map_key([1, 2], dict(response='fit', distance='calibrate', relax=False))
+    k1 = G.map_key(exp, [2, 1], dict(response='beam', distance='calibrate', relax=False, qz_range='0:1'))
+    assert k1 == G.map_key(exp, [1, 2], dict(response='beam', distance='calibrate', relax=False, qz_range='0:2'))
+    assert k1 != G.map_key(exp, [1, 2], dict(response='fit', distance='calibrate', relax=False))
     a, b, c = object(), object(), object()
     keep.put(k1, a)
     keep.put(('k2',), b)
@@ -3292,17 +3536,38 @@ def test_the_map_keep(recorder):
     keep.clear()
     assert keep.get(('k3',)) is None
     assert recorder.exceptions == []
+
+
+def test_a_kept_map_is_never_handed_to_another_file(recorder, tmp_path, monkeypatch):
+    spec_a, scans = _set(tmp_path, 'a')
+    spec_b, scans_b = _set(tmp_path, 'b')
+    assert scans_b == scans                                      # the same scan numbers in both files
+    ea, eb = Experiment(spec_a), Experiment(spec_b)
+    st = dict(G.DEFAULTS)
+    assert G.map_key(ea, scans, st) != G.map_key(eb, scans, st)
+    assert G.map_key(ea, scans, st) != G.map_key(Experiment(spec_a), scans, st)    # another opening of it too
+    keep = G.MapKeep()
+    late = ea.gid(list(scans), params=dict(response=st['response'], distance=st['distance']), axes='Q')
+    keep.put(G.map_key(ea, scans, st), late)                     # a late put by a job of the file before
+    calls = []
+    real = eb.gid
+
+    def counted(*a, **k):
+        calls.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(eb, 'gid', counted)
+    out = G.gid_job(eb, scans, st, keep=keep)
+    assert calls == [1] and out.gid is not late and out.map_key == G.map_key(eb, scans, st)
+    assert keep.get(G.map_key(eb, scans, st)) is out.gid
+    assert recorder.exceptions == []
 ```
 
-(`math` and `numpy as np` are imported at the top of the file by Task 5; add `import math` there if it is missing.
-`_drag` with `dbl=True` sends the press only, as Qt does for a double-click's second press. `page.canMap.toolbar` is
-the `NavigationToolbar2QT` that `base.figure_card` made: matplotlib sets `canvas.toolbar` when a toolbar is made
-for a canvas.)
+(`math`, `numpy as np` and `Experiment` are imported at the top of the file by Task 5.)
 
 - [ ] **Step 2: Run them to see them fail**
 
-Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_gid.py -q -n 4 -p no:cacheprovider -k "drag or click or toolbar or keep"`
-Expected: FAIL (`AttributeError: ... 'dragCombo'`, `... has no attribute 'MapKeep'`).
+Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_gid.py -q -n 4 -p no:cacheprovider -k "drag or click or toolbar or keep or another_file"`
+Expected: FAIL (`AttributeError: ... 'dragCombo'`, `... has no attribute 'MapKeep'`, `... 'map_key'`).
 
 - [ ] **Step 3: The map kept**
 
@@ -3312,16 +3577,20 @@ In `expgui/gid.py`, above `GIDOut`:
 MAP_KEYS = ('response', 'distance', 'relax')     # the settings a map is made with; the bands and fits are not
 
 
-def map_key(scans, st):
-    """The key of the map that ``scans`` with the settings ``st`` make: the scans (sorted) and MAP_KEYS."""
-    return (tuple(sorted(int(n) for n in scans)),) + tuple(str(st.get(k)) for k in MAP_KEYS)
+def map_key(exp, scans, st):
+    """The key of the map that ``scans`` of the open file ``exp`` with the settings ``st`` make: the file (its SPEC
+    path and the Experiment's id, so a map of one file, or of an earlier opening of it, is never found for another),
+    the scans (sorted) and MAP_KEYS."""
+    return ((str(getattr(exp, 'specfile', '')), id(exp)), tuple(sorted(int(n) for n in scans))) + tuple(
+        str(st.get(k)) for k in MAP_KEYS)
 
 
 class MapKeep:
     """The last maps made (GIDResult), by map_key, at most ``size``: a band changed or dragged on the map reuses its
     map instead of making it again (2 to 30 s). Filled and read by gid_job in the worker thread, under one lock;
     the model only makes it and empties it (another file). GIDResult's products are kept read-only (ruling 14), so
-    a kept map is shared safely."""
+    a kept map is shared safely. The key holds the file, so a late put by a job of the file before is never found
+    for the new file."""
 
     def __init__(self, size=2):
         self.size = size
@@ -3348,11 +3617,11 @@ class MapKeep:
 ```
 
 (`import collections` and `import threading` at the top of the module.) `GIDOut` gains a last field
-`map_key: tuple = ()`. In `gid_job`, the signature becomes `def gid_job(exp, scans, st, progress=None, keep=None):`
-and its first call becomes:
+`map_key: tuple = ()` (after Task 5's `cut_rows` and `rod_rows`). In `gid_job`, the signature becomes
+`def gid_job(exp, scans, st, progress=None, keep=None):` and its first call becomes:
 
 ```python
-    key = map_key(scans, st)
+    key = map_key(exp, scans, st)
     res = keep.get(key) if keep is not None else None
     if res is None:
         res = exp.gid(list(scans), params=dict(response=st['response'], distance=st['distance']), axes='Q',
@@ -3371,7 +3640,8 @@ and its `return GIDOut(...)` passes `map_key=key` last. In `GIDModel`:
 
     def open(self, spec, out_dir=None, series=None, exp=None):
         """Open the SPEC file as every experiment does; its routed GID burns go to ``burns`` (Dynamics), not to the
-        series a map is made of (ruling 9). The maps of the file before are dropped."""
+        series a map is made of (ruling 9). The maps of the file before are dropped (and, by their key, never found
+        for this file even if a job still running puts one after this)."""
         self.maps.clear()
         self.burns = [dict(label=l, scans=list(s), kind=k) for l, s, k in (series or []) if k == BURN]
         super().open(spec, out_dir, series, exp=exp)
@@ -3381,7 +3651,8 @@ and its `return GIDOut(...)` passes `map_key=key` last. In `GIDModel`:
 ```
 
 (`self.maps` is made once and never replaced, so the job's read of the attribute is of an object that does not
-change; what is in it is read under its lock.)
+change; what is in it is read under its lock. The test doubles of Tasks 5 and 6 (`held(exp, scans, st,
+progress=None, **kw)`) pass `keep=` through, so they need no change here.)
 
 - [ ] **Step 4: The drag on the map**
 
@@ -3395,9 +3666,11 @@ In `ReducePage.__init__`, after the map card is added (`rv.addWidget(c1, 3)`), p
         self.dragCombo.addItem('Qz band (the Qxy cut)', 'qz')
         self.dragCombo.addItem('Qxy band (the rod)', 'qxy')
         self.dragCombo.setToolTip('What a drag on the map sets: the Qz band summed into the Qxy cut (drag up or down) '
-                                  'or the Qxy band summed into the rod (drag left or right). Drag a band\'s edge to '
-                                  'resize it, its inside to move it; a double-click on the map clears the band (its '
-                                  'default again). With the toolbar\'s zoom or pan on, a drag zooms or pans instead')
+                                  'or the Qxy band summed into the rod (drag left or right). A drag anywhere, inside '
+                                  'the band too, makes a new band; drag a shown band\'s edge to resize it. A drag '
+                                  'narrower than one row of the map is a click and changes nothing; a double-click '
+                                  'on the map clears the band (its default again). With the toolbar\'s zoom or pan '
+                                  'on, a drag zooms or pans instead')
         row.addWidget(self.dragCombo)
         row.addStretch(1)
         rv.addLayout(row)
@@ -3412,24 +3685,41 @@ four band lines (`for v in r.band: ...`, `for v in r.rod_band: ...`) with:
 ```python
         which = self.dragCombo.currentData()
         if which == 'qz':
-            ax.axvspan(r.rod_band[0], r.rod_band[1], color='C1', alpha=0.15, lw=0)
+            ax.axvspan(r.rod_band[0], r.rod_band[1], color='C1', alpha=0.15, lw=0)     # the other band: a shade
+            for v in r.band:
+                ax.axhline(v, color='w', ls=':', lw=0.8)                                 # the band being set
         else:
             ax.axhspan(r.band[0], r.band[1], color='w', alpha=0.2, lw=0)
-        self.make_selector(ax, which, r.band if which == 'qz' else r.rod_band)
+            for v in r.rod_band:
+                ax.axvline(v, color='C1', ls=':', lw=0.8)
+        self.make_selector(ax, which)
 ```
 
 and `self.selector = None` before the early `return` of the no-result branch. Add the methods:
 
 ```python
-    def make_selector(self, ax, which, band):
+    def make_selector(self, ax, which):
         """The band being set as a SpanSelector on the map's axes (made again with the axes: draw_map clears the
-        figure), its extents the band on show."""
+        figure). drag_from_anywhere=False: a drag inside the band makes a new band, only its edges resize it."""
         from matplotlib.widgets import SpanSelector
         props = dict(facecolor='w', alpha=0.25) if which == 'qz' else dict(facecolor='C1', alpha=0.25)
         self.selector = SpanSelector(ax, lambda lo, hi, w=which: self.span_selected(w, lo, hi),
                                      'vertical' if which == 'qz' else 'horizontal', useblit=False, props=props,
-                                     interactive=True, drag_from_anywhere=True, button=1)
-        self.selector.extents = (float(band[0]), float(band[1]))
+                                     interactive=True, drag_from_anywhere=False, button=1)
+        self.show_band()
+
+    def show_band(self):
+        """The selector shows the band being set; hidden while that band is its default (the field empty), so that
+        no hidden edge is grabbed and a press anywhere starts a new band (draw_map's dotted lines still mark it)."""
+        r, s = self.model.result, self.selector
+        if r is None or s is None:
+            return
+        qz = self.dragCombo.currentData() == 'qz'
+        band = r.band if qz else r.rod_band
+        default = r.band_default if qz else r.rod_default != ''
+        s.extents = (float(band[0]), float(band[1]))
+        s.set_visible(not default)
+        self.canMap.draw_idle()
 
     def _grid_step(self, which):
         """The map's row (Qz) or column (Qxy) spacing, the narrowest band a drag can set."""
@@ -3440,19 +3730,22 @@ and `self.selector = None` before the early `return` of the no-result branch. Ad
 
     def span_selected(self, which, lo, hi):
         """A drag ended: the band (clamped to the map) into its field, and reduced as if typed. Narrower than one
-        row or column of the map: a click, nothing changes."""
+        row or column of the map: a click (the selector also calls this with a zero span on a click, and has hidden
+        itself), so nothing changes and the band on show is shown again."""
         from lss_core import gidpeaks
         r = self.model.result
         if r is None:
             return
         lo, hi = sorted((float(lo), float(hi)))
         if hi - lo < self._grid_step(which):
+            self.show_band()
             return
         p = r.products
         v = np.asarray(p['y'], float)[:, 0] if which == 'qz' else np.asarray(p['x'], float)[0, :]
         mlo, mhi = gidpeaks.band_of(v)
         lo, hi = max(lo, mlo), min(hi, mhi)
         if not hi > lo:
+            self.show_band()
             return
         (self.qzEdit if which == 'qz' else self.qxyEdit).setText(gidpeaks.band_text((lo, hi)))
         self.bands_typed()
@@ -3467,21 +3760,30 @@ and `self.selector = None` before the early `return` of the no-result branch. Ad
 
 (The `lambda` here is a matplotlib callback, not a slot connected to a worker's signal, so the `@pyqtSlot` rule does
 not apply. `SpanSelector` ignores an event while another widget, the toolbar's zoom or pan, holds
-`canvas.widgetlock`.)
+`canvas.widgetlock`. Behaviour probed with matplotlib 3.11.2 for this plan, a hidden selector at the default band
+and a shown one at (0.2, 0.6): a drag from 0.2 to 0.7 on the hidden one gives (0.2, 0.7); a drag from 0.3 to 0.5
+inside the shown one gives (0.3, 0.5), a new band; a press on its edge 0.6 dragged to 0.8 gives (0.2, 0.8); a click,
+on either, calls `onselect` with a zero span and hides the selector; a double-click's press and release does the
+same; with the toolbar's zoom on, a diagonal drag of 186 px each way zooms to the dragged box and `onselect` is not
+called. The zoom drops a drag whose motion events carry no `buttons` (`drag_zoom` cancels it), hence `_drag`'s
+`buttons`.)
 
 - [ ] **Step 5: Run the tests**
 
 Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_gid.py tests/test_expgui_window.py -q -n 4 -p no:cacheprovider`
-Expected: PASS (Task 6's tests unchanged and passing).
+Expected: PASS, Tasks 5 and 6's tests included (their `held` doubles take `**kw`, so `keep=` reaches the real
+`gid_job`).
 
 - [ ] **Step 6: Trail and commit**
 
 `docs/MANUAL_NOTES.md`, under "Experiment layout, GID", after Task 6's line: "The cut zone with the mouse (#399
 part 3; the owner, 2026-12-12): under the map, Drag sets chooses the Qz band of the Qxy cut (drag up or down) or the
-Qxy band of the rod (drag left or right). Drag a band's edge to resize it and its inside to move it. A double-click
-on the map clears the band, so its default comes back. The band goes into its field and the cut is made again; the
-map is not made again (it is kept while only the bands change). Caveat: a drag narrower than one row of the map is
-taken as a click, and with the toolbar's zoom or pan on, a drag zooms or pans."
+Qxy band of the rod (drag left or right). A drag anywhere on the map, inside the band too, makes a new band; drag a
+shown band's edge to resize it (a band at its default is not shown as a selection, only as dotted lines). A
+double-click on the map clears the band, so its default comes back. The band goes into its field and the cut is made
+again; the map is not made again (it is kept while only the bands change, for the file on show only). Caveat: a drag
+narrower than one row of the map is taken as a click and changes nothing, and with the toolbar's zoom or pan on, a
+drag zooms or pans."
 
 ```bash
 git add expgui/gid.py tests/test_expgui_gid.py docs/MANUAL_NOTES.md
@@ -3496,15 +3798,18 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Files:**
 - Modify: `expgui/gid.py` (the page, `PAGES`), `tests/test_expgui_gid.py` (append), `expgui/layout.py` (the GID
-  dynamics cell's texts: add "Experiment layout, GID › Dynamics"), `docs/MANUAL_NOTES.md`
+  dynamics cell's texts: add "Experiment layout, GID › Dynamics"), `tests/test_ngui_experiments.py` (one wait,
+  Step 3b), `docs/MANUAL_NOTES.md`
 
 **Interfaces:**
 - Consumes: `GIDModel.burns`, `savedOf`; `dynamicstab.DynamicsTab` (`usePushButton`, `runRequested`,
   `exportRequested`, `shape()`, `show_result`, `clear`); `Experiment.dynamics`, `Experiment.burn`,
   `burn.DEFAULT_ESTIMATOR`, `burn.script`, `burn.plot`, `dynamics.recipe`, `live.item_for`, `live.parse`.
-- Produces: `DynOut`, `dynamics_job(exp, scans, kw)`, `DynamicsPage` (objectName `gidDynamicsPage`; `combo`, `tab`,
-  `summary`, `status`, `result`, `running`, `pending`, `notice`, `kwargs()`, `scans()`, `run()`, `on_show`,
-  `choose_series(scans)`, `save(out)`, `export_to(stem)`), `PAGES['dynamics']`.
+- Produces: `DynOut` (with `burn_kw`), `burn_beam(exp, scan)`, `dynamics_job(exp, scans, kw)`, `DynamicsPage`
+  (objectName `gidDynamicsPage`; `combo`, `tab`, `summary`, `status`, `result`, `running`, `pending`, `notice`,
+  `extra`, `kwargs()`, `scans()`, `run()`, `on_show`, `refill()`, `choose_series(scans)`, `save(out)`,
+  `export_to(stem)`), `PAGES['dynamics']`. Also consumes `Experiment.beam_width`, `Experiment.beam_height`,
+  `lss_core.errors.script_kw`, `errors.DEFAULT`, `live.remake`.
 
 - [ ] **Step 1: Append the failing tests**
 
@@ -3523,6 +3828,7 @@ def _burn_model(spec, out):
 
 def test_dynamics_equals_the_core_and_saves_once(qapp, recorder, tmp_path):
     from lss_core import burn
+    from lss_core import errors as errmod
     from lss_core.fitcore import peaks
     spec = _gburn(tmp_path)
     m = _burn_model(spec, str(tmp_path / 'out'))
@@ -3538,13 +3844,21 @@ def test_dynamics_equals_the_core_and_saves_once(qapp, recorder, tmp_path):
     for a, b in zip(out.run.tracks, want.tracks):
         assert np.allclose(a.centre, b.centre, rtol=1e-6, equal_nan=True)
         assert np.allclose(a.value('d')[0], b.value('d')[0], rtol=1e-6, equal_nan=True)
-    assert out.burn.summary() == exp.burn(1, estimator=burn.DEFAULT_ESTIMATOR).summary()
+    beam = G.burn_beam(exp, 1)                                 # the window's automatic beam size (or None)
+    assert out.burn_kw == dict(estimator=burn.DEFAULT_ESTIMATOR, **({} if beam is None else dict(beam_mm=beam)))
+    assert out.burn.summary() == exp.burn(1, **out.burn_kw).summary()
     assert page.summary.text() == out.burn.summary()
     wb = workbook.Workbook(m.workbook_path())
     others, burns = wb.results('other'), wb.results('burn test')
     assert len(others) == 2 * len(want.tracks) and len(burns) == 1
     assert all('run = exp.dynamics([1]' in r['recipe'] for r in others)
-    assert "burn = exp.burn(1, estimator='separated')" in burns[0]['recipe']
+    rec = burns[0]['recipe']
+    assert rec.startswith("burn = exp.burn(1, estimator='separated'")
+    assert errmod.script_kw(errmod.DEFAULT) in rec             # the errors the page's burn ran with, said
+    call, again, used, _pts = live.remake(rec, [1], Experiment(spec))     # remade from the saved recipe:
+    kind, its = live.item_for(call, again, used)
+    assert again.summary() == out.burn.summary()
+    assert str(wb.find_content(workbook.content_key(kind, **its[0]))) == str(burns[0]['id'])   # not stale
     page.run()                                                 # the same again: not saved twice
     _settle(qapp, page)
     wb = workbook.Workbook(m.workbook_path())
@@ -3568,8 +3882,33 @@ def test_the_tree_puts_a_gid_burn_on_dynamics(qapp, recorder, tmp_path):
         page = w.pages[('gid', 'dynamics')]
         _settle(qapp, page)
         assert page.combo.currentData() == [1] and page.result is not None and page.result.run is not None
+        res = page.result
+        w.models['gid'].seriesChanged.emit()                   # the model's series again: the burn stays
+        assert page.combo.currentData() == [1] and page.result is res
     finally:
+        base.wait_workers()
         w.close()
+    assert recorder.exceptions == []
+
+
+def test_refill_keeps_the_burn_and_the_series_added(qapp, recorder, tmp_path):
+    spec = _gburn(tmp_path)
+    m = _burn_model(spec, str(tmp_path / 'out'))
+    page = G.DynamicsPage(m)
+    page.run()
+    _settle(qapp, page)
+    res = page.result
+    assert res is not None
+    page.extra.append(('S# 9', [9]))                           # as choose_series adds a series (without its run)
+    m.seriesChanged.emit()                                     # e.g. another series put on show elsewhere
+    labels = [page.combo.itemText(k) for k in range(page.combo.count())]
+    assert labels == ['S# 1', 'S# 9', 'The series on show']
+    assert page.combo.currentData() == [1] and page.result is res          # what is picked did not change
+    other, _scans = _set(tmp_path)
+    m.open(other, str(tmp_path / 'out2'), [])                  # another file: its burns only, the result goes
+    assert [page.combo.itemText(k) for k in range(page.combo.count())] == ['The series on show']
+    assert page.result is None
+    page.close()
     assert recorder.exceptions == []
 
 
@@ -3638,18 +3977,40 @@ class DynOut:
     run_error: object = None
     burn: object = None           # lss_core.burn.BurnResult (Experiment.burn) of scans[0]
     burn_error: object = None
+    burn_kw: dict = None          # the keywords the burn test ran with: kw['burn'] and the beam size found
+
+
+def burn_beam(exp, scan):
+    """(width, height) in mm of the beam for a burn's dose per mm², as the main window's burnBeam finds it when no
+    size is typed: exp.beam_width() (the S1 horizontal slit scans, else the owner's 1 mm) and
+    exp.beam_height(near=scan); None when the height is not known (the burn is analysed all the same, the dose in
+    photons, as in the window). lss_core calls only; run in the page's worker."""
+    try:
+        width = exp.beam_width().width_mm
+        height = exp.beam_height(near=int(scan)).height_mm
+    except (ValueError, KeyError, OSError):
+        return None
+    if width is None or height is None or not width > 0 or not height > 0:
+        return None
+    return (float(width), float(height))
 
 
 def dynamics_job(exp, scans, kw):
-    """``Experiment.dynamics(scans, fit=..., dose=...)`` and ``Experiment.burn(scans[0], **kw['burn'])``, in the
-    page's worker thread (only the arguments are read); each one's exception kept in its place."""
+    """``Experiment.dynamics(scans, fit=..., dose=...)`` and ``Experiment.burn(scans[0], **kw['burn'])`` with the
+    beam size the window would pass (``burn_beam``, ``beam_mm`` where known), in the page's worker thread (only the
+    arguments are read); each one's exception kept in its place."""
     out = DynOut(list(scans), kw)
     try:
         out.run = exp.dynamics(list(scans), fit=kw['fit'], dose=kw['dose'])
     except Exception as e:                 # noqa: BLE001 (kept and said; the burn test still runs)
         out.run_error = e
     try:
-        out.burn = exp.burn(int(scans[0]), **kw['burn'])
+        bkw = dict(kw['burn'])
+        beam = burn_beam(exp, scans[0])
+        if beam is not None:
+            bkw['beam_mm'] = beam
+        out.burn_kw = bkw
+        out.burn = exp.burn(int(scans[0]), **bkw)
     except Exception as e:                 # noqa: BLE001 (kept and said)
         out.burn_error = e
     return out
@@ -3674,6 +4035,9 @@ class DynamicsPage(QWidget):
         self.notice = ''                  # a run landed that is not of what is on show: saved, not drawn
         self.saved_keys = {}
         self.last_saved = None
+        self.extra = []                   # (label, scans) choose_series added, kept while the file is the same
+        self._file = None                 # the Experiment the combo was filled for
+        self._picked = None               # (Experiment, scans) of the series the result drawn is of
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GID · Dynamics', 'A GID burn\'s peaks against time (Experiment.dynamics) and the '
@@ -3721,27 +4085,55 @@ class DynamicsPage(QWidget):
         model.seriesChanged.connect(self.refill)
         self.refill()
 
+    def _index_of(self, scans):
+        """The combo's row whose scans are ``scans`` (None: 'The series on show'), -1 when none is."""
+        for k in range(self.combo.count()):
+            d = self.combo.itemData(k)
+            if (d is None and scans is None) or (d is not None and scans is not None and list(d) == list(scans)):
+                return k
+        return -1
+
     def refill(self):
+        """The combo again after the model's series changed (seriesChanged fires on every select and open): the
+        file's GID burns, the series choose_series added (dropped with another file), then 'The series on show'.
+        What is picked stays picked, and the result drawn stays, unless the series it is of really changed:
+        another file, or 'The series on show' picked and now another series (the pre-flight scan, P13)."""
+        m = self.model
+        if self._file is not m.exp:
+            self._file, self.extra = m.exp, []
+        cur = self.combo.currentData()
         self.combo.blockSignals(True)
         self.combo.clear()
-        for s in self.model.burns:
-            self.combo.addItem(s['label'], list(s['scans']))
+        for label, scans in [(s['label'], list(s['scans'])) for s in m.burns] + list(self.extra):
+            if self._index_of(scans) < 0:
+                self.combo.addItem(label, list(scans))
         self.combo.addItem('The series on show', None)
+        k = self._index_of(cur) if cur is not None else -1
+        self.combo.setCurrentIndex(k if k >= 0 else self.combo.count() - 1)
         self.combo.blockSignals(False)
-        self.series_picked()
+        if self._picked != (m.exp, self.scans()):
+            self.series_picked()
 
     def series_picked(self, *_a):
         """Another series here (or another file): the result drawn goes; a run in flight lands saved, not drawn."""
+        self._picked = (self.model.exp, self.scans())
         self.result, self.error, self.notice = None, None, ''
         self.draw()
 
     def choose_series(self, scans):
-        """Put ``scans`` on show here and run (the window's tree: a burn chosen in the Data dock)."""
-        k = self.combo.findData(list(scans))
+        """Put ``scans`` on show here and run (the window's tree: a burn chosen in the Data dock); a series not in
+        the list is added to it, and kept there by ``refill`` while the file is the same."""
+        k = self._index_of(list(scans))
         if k < 0:
-            self.combo.addItem(series_label(scans), list(scans))
-            k = self.combo.count() - 1
-        self.combo.setCurrentIndex(k)
+            self.extra.append((series_label(scans), list(scans)))
+            self.combo.blockSignals(True)
+            self.combo.insertItem(self.combo.count() - 1, series_label(scans), list(scans))
+            self.combo.blockSignals(False)
+            k = self._index_of(list(scans))
+        if k != self.combo.currentIndex():
+            self.combo.setCurrentIndex(k)
+        else:
+            self.series_picked()
         self.run()
 
     def scans(self):
@@ -3813,6 +4205,7 @@ class DynamicsPage(QWidget):
         (kind 'other', lss_core.dynamics.workbook_items via live.item_for) and the burn test ('burn test'), each with
         its recipe; the window marks the Data dock's rows of the scans (``savedOf``). Returns the first id."""
         from lss_core import burn, dynamics, live, workbook
+        from lss_core import errors as errmod
         rrec = dynamics.recipe(out.scans, fit=out.kw['fit'], dose=out.kw['dose'])
         key = (tuple(out.scans), rrec)
         if key in self.saved_keys:
@@ -3822,7 +4215,10 @@ class DynamicsPage(QWidget):
             kind, its = live.item_for(live.parse(rrec), out.run, out.scans)
             todo += [(kind, it, rrec) for it in its]
         if out.burn is not None:
-            brec = burn.script(out.scans[0], out.kw['burn'], choices=out.burn.choices())
+            # the errors keyword always written: live.remake reads a burn recipe without one as errors='legacy'
+            # (live.ERRORS_METHODS), and the page's burn ran with errors.DEFAULT (the pre-flight scan, P10)
+            brec = burn.script(out.scans[0], out.burn_kw or out.kw['burn'], choices=out.burn.choices(),
+                               extra=errmod.script_kw(errmod.DEFAULT))
             kind, its = live.item_for(live.parse(brec), out.burn, [out.scans[0]])
             todo += [(kind, it, brec) for it in its]
         if not todo:
@@ -3891,9 +4287,19 @@ and make `PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPag
 needs nothing more: `grep -n "choose_series" expgui/window.py` (part 2 made it generic: a page with `choose_series`
 gets the burns routed to it).
 
+- [ ] **Step 3b: The NX routing test waits for the run its click starts**
+
+`tests/test_ngui_experiments.py::test_the_nx_file_is_routed_by_the_scan_identification` clicks NX's burn S# 14 in
+the tree (`w.tree_clicked(top[...].child(2))`). With this task that click puts the burn on GID › Dynamics and runs
+it in a worker (`choose_series`); the test copies only the SPEC file, so the run fails inside its job (no frames)
+and is said on the page, but the worker must not outlive the test (`conftest.free_windows` does not wait for
+expgui workers). Add one line, `base.wait_workers()`, in its `finally:` before `w.close()`, and
+`from expgui import base` at the top of the file. No assertion changes; this is the second of the two edits the
+Global Constraints allow in that file (Task 8 makes the other).
+
 - [ ] **Step 4: Run the tests**
 
-Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_gid.py tests/test_gui_dynamics.py tests/test_expgui_window.py -q -n 4 -p no:cacheprovider`
+Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_gid.py tests/test_gui_dynamics.py tests/test_expgui_window.py tests/test_ngui_experiments.py -q -n 4 -p no:cacheprovider`
 Expected: PASS.
 
 - [ ] **Step 5: Trail and commit**
@@ -3904,8 +4310,11 @@ the burn dialog's). Each run is saved once with its recipes (`run = exp.dynamics
 No OUTPUT_DECISIONS row (the same numbers as Dynamics and the burn test, nothing new).
 
 ```bash
-git add expgui/gid.py expgui/layout.py tests/test_expgui_gid.py docs/MANUAL_NOTES.md
+git add expgui/gid.py expgui/layout.py tests/test_expgui_gid.py tests/test_ngui_experiments.py docs/MANUAL_NOTES.md
 git commit -m "Experiment layout, GID: Dynamics (peaks against time, the burn test), saved with recipes (#399 part 3)
+
+tests/test_ngui_experiments.py: the NX routing test now waits for the Dynamics run its tree click starts
+(base.wait_workers before close); no assertion changed.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -3916,7 +4325,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Files:**
 - Modify: `expgui/gid.py` (the page, `PAGES`), `tests/test_expgui_gid.py` (append), `expgui/layout.py` (the GID
-  compare cell's texts), `docs/MANUAL_NOTES.md`
+  compare cell's texts), `tests/test_ngui_experiments.py` (`test_reduce_on_arrival_fills_the_history`, about line
+  123: a deliberate "as coded" change, Step 3b), `docs/MANUAL_NOTES.md`
 
 **Interfaces:**
 - Consumes: `base.ComparePage` (`item_axes`, `build_more`, `read_more`, `draw_more`, `cards`, `entries`, `columns`,
@@ -3944,7 +4354,8 @@ def test_compare_overlays_cuts_and_rods_apart_and_draws_peak_positions(qapp, rec
     ratios = page.ratios()
     assert len(ratios) == 1 and len(page.not_ratioed) == 2     # a rod is never divided by a cut
     pts = [p for p in page.peaks if p['rid'] in {e.rid for e in page.shown()}]
-    assert len(pts) == len(workbook.Workbook(m.workbook_path()).fits()) >= 1       # every fit is a Qxy cut's
+    fitted = [f for f in workbook.Workbook(m.workbook_path()).fits() if int(f.get('peak') or 0) >= 1]
+    assert len(pts) == len(fitted) >= 1                        # every fitted peak is a Qxy cut's; failed rows are none
     assert 'first scan' in page.peakNote.text() or 'peaks of' in page.peakNote.text()
     page.close()
     assert recorder.exceptions == []
@@ -4047,6 +4458,32 @@ class ComparePage(base.ComparePage):
 
 and make `PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}`.
 
+- [ ] **Step 3b: The simulated history test follows a page that still keeps a history (rule 1, "as coded")**
+
+`tests/test_ngui_experiments.py::test_reduce_on_arrival_fills_the_history` reads
+`w.pages[('gid', 'compare')].history` (about line 123), the simulated history list of a mock page. With this task
+GID › Compare is a `base.ComparePage`, whose `history` is None (the window's `load_session` and `add_history` already
+skip a None history), so the test would raise AttributeError. It characterises the mock pages' simulated history,
+which GISAXS (the last experiment to become functional, part 5) still has. Change it deliberately to GISAXS, and pin
+the new fact about GID. In that test, replace
+
+```python
+        hist = w.pages[('gid', 'compare')].history          # a mock page (Reflectivity's is functional, #399)
+```
+
+with
+
+```python
+        assert w.pages[('gid', 'compare')].history is None   # GID's Compare is functional (#399 part 3)
+        hist = w.pages[('gisaxs', 'compare')].history       # a mock page keeps the simulated history
+```
+
+and, further down, `s['exp'] == 'gid'` with `s['exp'] == 'gisaxs'` (in the count of `n`), `s['exp'] != 'gid'` with
+`s['exp'] != 'gisaxs'` (the `while` over `w.simulate_new()`, whose kinds include 'gisaxs') and `'GID' in
+w.banner.text()` with `'GISAXS' in w.banner.text()`. Nothing else in the test changes: the same history count, the
+newest first, the banner and the auto switch, now on GISAXS. The demo session has a GISAXS series (`S# 31`), so `n`
+is 1 at first. Say the change in the commit (rule 1).
+
 - [ ] **Step 4: Run the tests**
 
 Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_gid.py tests/test_expgui_base.py tests/test_expgui_window.py tests/test_expgui_align.py tests/test_expgui_fluo.py tests/test_expgui_refl.py tests/test_expgui_atlas.py tests/test_ngui_experiments.py -q -n 4 -p no:cacheprovider`
@@ -4059,10 +4496,14 @@ a linear ratio to the first ticked (Qxy cuts and Qz rods never divided by each o
 ticked cuts against Sample_X (the first scan otherwise), d on the right axis." No OUTPUT_DECISIONS row.
 
 ```bash
-git add expgui/gid.py expgui/layout.py tests/test_expgui_gid.py docs/MANUAL_NOTES.md
+git add expgui/gid.py expgui/layout.py tests/test_expgui_gid.py tests/test_ngui_experiments.py docs/MANUAL_NOTES.md
 git commit -m "Experiment layout, GID: Compare (#399 part 3)
 
 Saved cuts overlaid with a linear ratio; peak positions by sample position.
+
+Deliberate 'as coded' change (rule 1): tests/test_ngui_experiments.py's simulated history test read GID's
+Compare history, which is None now that the page is a base.ComparePage; it now follows GISAXS's (a mock page)
+and pins that GID's history is None.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -4572,8 +5013,10 @@ by the implementer from the window before the move, by a command given in full.
 (Task 5); `burn.script`, `dynamics.recipe`, `Experiment.dynamics`, live 'dynamics' (Task 3) those of Task 7;
 `Experiment.gid_views`, `gid_view_image`, `FrameView` fields (Task 4) those of Task 5's RawPage; `GIDOut`'s fields
 (`band`, `band_default`, `cut`, `fit_options`, `fits`, `distance`, `peaks`, `rod_band`, `rod_default`, `rod`,
-`map_recipe`, `cut_recipe`, `rod_recipe`, `notes`) are what Tasks 6, 8 and 9 read; `DynOut`'s (`run`, `run_error`,
-`burn`, `burn_error`, `kw`) what Task 9 reads; `RawPage.views`, `views_error`, `running`, `image`, `slider`,
+`map_recipe`, `cut_recipe`, `rod_recipe`, `notes`, `cut_rows`, `rod_rows`, and Task 6b's `map_key`) are what Tasks
+6, 6b, 8 and 9 read; `gidpeaks.EMPTY_BAND` and `rows_summed` (Task 1) what `gid_job` (Task 5) and the cut cards
+(Task 6) use; `DynOut`'s (`run`, `run_error`, `burn`, `burn_error`, `burn_kw`, `kw`) what Tasks 7 and 9 read;
+`RawPage.views`, `views_error`, `running`, `image`, `slider`,
 `geometry` are what Tasks 5 and 9 test.
 
 **Risks the implementer should watch:**
@@ -4584,4 +5027,25 @@ by the implementer from the window before the move, by a command given in full.
 - The window's GID Patch may finish after `click()` returns (#303 runs it in the background): the private test waits
   for `pilGIDData`; the golden test of Task 2 reads only recipes and cut items made after `processEvents`, as
   `tests/test_live_gid_cuts.py` does. If the golden test sees no map after the click, wait the same way.
-- If a test outside line 376 of `tests/test_expgui_align.py` pins GID as a mock page, stop and report it.
+- If a test outside line 376 of `tests/test_expgui_align.py` and line 123 of `tests/test_ngui_experiments.py` pins GID
+  as a mock page, stop and report it.
+
+**The pre-flight scan (`.superpowers/sdd/2026-12-12-expgui-part3-gid/preflight.md`), folded in:**
+
+| Row | Where it is now handled |
+|---|---|
+| P1 test doubles and `keep=` | Tasks 5 and 6: every `held(exp, scans, st, progress=None, **kw)` passes `**kw` on; Task 6b Step 5 |
+| P2 SpanSelector moving the span | Task 6b: `drag_from_anywhere=False`, hidden at the default band, a narrow span a click (shown again), double-click resets; tests of a drag inside (a new band) and an edge (a resize); probed with matplotlib 3.11.2 |
+| P3 zoom test that tested nothing | Task 6b: a diagonal drag over 20 px each way, motion events with `buttons`; asserts the y limits moved and no band was set |
+| P5 a late map of the file before | Task 6b: `map_key(exp, scans, st)` holds the SPEC path and `id(exp)`; `test_a_kept_map_is_never_handed_to_another_file` |
+| P7 a band between two rows | Task 1 `rows_summed`, `EMPTY_BAND`; Task 5 `gid_job` fits nothing and says it, `items`/`export` skip it; Task 6 cards say "no rows in this band"; a test in Task 5 |
+| P9 goldens rounded to 6 digits | Tasks 2 and 3: full precision, `_same` compares numbers (also inside recipe text) to rel 1e-9, keys and words exactly; fits stored as numbers |
+| P10 burn recipe without errors | Task 7: `extra=errors.script_kw(errors.DEFAULT)`; the test remakes the saved burn and finds its content already saved (not stale) |
+| P12 beam size | Task 7: `burn_beam` (the window's automatic width and height), `DynOut.burn_kw` in the recipe; ruling 12 |
+| P13 refill and the NX click | Task 7: `refill` keeps what is picked and `extra`; `test_refill_keeps_the_burn_and_the_series_added`; Step 3b waits for workers in the NX routing test |
+| P14 GID Compare's history | Task 8 Step 3b: the history test follows GISAXS, pins GID's None; Global Constraints and the commit say so |
+| P15 `gid_views` docstring | Task 4: says it reads every image, so it runs in a worker |
+| P17 NaN rows and counts | Task 1: `PeakRow.__eq__` takes NaN as equal (a test); Task 4 `peak_positions` leaves out failed rows (peak 0); Tasks 5 and 8 count fitted rows only |
+| B T2 `res.axes`/`res.warnings` | Task 2 Step 6 keeps both lines |
+| B T4/T6 NX without `pilatus/` | Tasks 4 and 6: `_nx_copy` copies the SPEC file and the frames of the scans used; the probed 2θ values (12.238, 23.35; usable 13.294, 20.181) |
+| B T5 `import math` | Task 5's test header imports it |

@@ -642,6 +642,20 @@ Each line: feature — where — default — script — notes entry (date).
   reflectivity scan) stops with a message naming the Qz level that has
   nothing to patch (2026-11-24); it raised a numpy error before.
 
+- `Experiment.gid(..., progress=)` (#399 part 3): a Progress the call checks before the patch, as each Qz level is
+  mapped, after the join and before returning; the Experiment layout's GID Stop. `GIDResult.cut` outside the map now
+  says so (ValueError: 'the Qz band lo:hi is outside the map …'), where it raised IndexError. The GID recipe is
+  written once, `lss_core.gid.script` / `cut_script` / `cut_item`, for the window and the layout.
+
+- Experiment layout routing (#399 part 3): a burn's detector angle is read as the burn test reads it (the Det_Th
+  column at the first point, else 2θ from H and K; `lss_core.burn.scan_dth_deg`), the header's Det_Th only where the
+  columns have neither; a burn whose Det_Th is a column only now goes to GID › Dynamics. The burn test's recipe is
+  written once, `lss_core.burn.script`, for the window's Script pane and saved item.
+
+- `Experiment.dynamics(scans, ...)` (#399 part 3): `lss_core.dynamics.run` on the file, so a run saved from the
+  layout has a recipe (`run = exp.dynamics(...)`, written by `lss_core.dynamics.recipe`, kind 'other'); the window's
+  Save of Dynamics writes the same items as before (`lss_core.dynamics.workbook_items`).
+
 ### Figures of the pinhole geometry
 - Eight figures of the exact pinhole trigonometry (lab frame, the
   direct-beam row and column, the pinhole from above, β depending on the
@@ -2377,3 +2391,42 @@ before. A row of small controls above or below a plot stays where it is.
   are always there.
 - **When:** to put on show scans the identification missed or split. Typing them in Scans does the same.
 - **Caveat:** the switch covers every open Experiment layout window.
+
+## Experiment layout, GID
+
+- Raw data (#399 part 3): the series' frames as a movie fixed in 2θ and β (Frame slider, Play, Log scale), each
+  frame's usable pinhole columns and the direct beam's column, Monc and the absorber per frame; the S4–detector
+  distance is the header's (the calibrated one is the map's, on Reduce & fit).
+- Reduce & fit (#399 part 3): Response, Distance, Relax and Log scale (Map); Qz band (empty: the whole map) and Qxy
+  band (empty: the strongest peak's centre ± FWHM/2 kept inside the map, else the whole map) (Cuts); Reduce, Stop;
+  Save, Export… (the three GID files, _qxy_cut.txt, _qz_cut.txt, _peaks.txt). The peak table gives each peak's centre
+  ± total σ, FWHM, area, d and the coherence length. Caveat: a band that holds no row (column) of the map, one
+  between two rows, says
+  "no rows in this band" and is neither fitted, saved nor exported (the core's cut of it is zeros).
+- The cut zone with the mouse (#399 part 3; the owner, 2026-12-12): under the map, Drag sets chooses the Qz band of
+  the Qxy cut (drag up or down) or the Qxy band of the rod (drag left or right). A drag anywhere on the map, inside
+  the band too, makes a new band; drag a shown band's edge to resize it (a band at its default is not shown as a
+  selection, only as dotted lines). A double-click on the map clears the band, so its default comes back. The band
+  goes into its field and the cut is made again; the map is not made again (it is kept while only the bands change,
+  for the file on show only). Caveat: a drag narrower than one row of the map is taken as a click and changes
+  nothing, and with the toolbar's zoom or pan on, a drag zooms or pans (and a double-click does nothing).
+- Dynamics (#399 part 3): Series (the file's GID burns, then the series on show), Run (the peaks followed frame by
+  frame with the Dynamics tab's views; the burn test of the first scan beside, its verdict as the burn dialog's).
+  Each run is saved once with its recipes (`run = exp.dynamics(..., errors=...)`, naming the error model it was made
+  with, and `burn = exp.burn(...)`). The burn test takes the beam size the burn dialog finds when none is typed (the
+  S1 slit scans, else 1 mm; the height scans near the burn), and the dose in photons where the height is not known;
+  a beam size that cannot be found, or is not positive, is said as the burn test's error, as the burn dialog says
+  it, and the run is shown all the same. A Run (or a burn clicked in the Data dock) while one runs runs next; a run
+  that lands after another series was put on show is saved but not drawn, and the page says so. Caveat: a run
+  with no peak followed (no frame on disk, or no peak in the mean profile) is shown with "0 peaks",
+  its map and cuts where it has frames, and the run's notes in the tooltip of the line above the plots; it has no d
+  or coherence axis (the main window's Dynamics tab likewise, where such a run raised before). Export refuses a run
+  with no frame and says why.
+
+- Compare (#399 part 3): every saved GID cut of the file's workbook, ticked to overlay, with a linear ratio to the
+  first ticked (Qxy cuts and Qz rods never divided by each other); each fitted peak of the ticked cuts against
+  Sample_X (the first scan otherwise), d on the right axis.
+- Scripting (#399 part 3): `Experiment.gid_views(scans)` and `gid_view_image(view)` give each GID frame's Det_Th,
+  Qz, Monc, absorber, usable pinhole columns and the 2θ and β it covers (the header's S4–detector distance), and its
+  image per Monc on 2θ/β corner edges, as the Experiment layout's GID › Raw data shows them.
+  `compare.peak_positions`: the fitted peaks of saved GID cuts with the sample position of each item's first scan.

@@ -1100,3 +1100,29 @@ def test_the_private_test_judges_an_error_by_where_it_was_raised(qapp, recorder,
     except F.FitFailed as e:
         assert isinstance(cause(e), ValueError) and origin(e) == ('core', 'lss_core/exafs.py')
     assert recorder.exceptions == []
+
+
+def test_a_burn_on_another_file_with_the_same_scans_is_saved_there(qapp, recorder, tmp_path):
+    """The window builds its pages once: the burn test of S# 1 on file A, then the same scans and settings on file
+    B, is saved into B's workbook with B's id (base.DynamicsBase's save-once key names the workbook)."""
+    import shutil
+    spec_a = _burn(tmp_path, npts=6)
+    shutil.copytree(os.path.dirname(spec_a), str(tmp_path / 'b2'))
+    spec_b = str(tmp_path / 'b2' / os.path.basename(spec_a))
+    m = F.FluoModel()
+    m.open(spec_a, str(tmp_path / 'outA'), [('S# 1', [1], 'burn-fluo')])
+    marks = []
+    m.savedOf.connect(lambda rid, scans: marks.append((rid, list(scans))))
+    page = F.DynamicsPage(m)
+    page.windowEdit.setText('6.0:6.8')
+    page.run()
+    _settle(qapp)
+    assert page.last_saved is not None and len(workbook.Workbook(m.workbook_path()).results('burn test')) == 1
+    m.open(spec_b, str(tmp_path / 'outB'), [('S# 1', [1], 'burn-fluo')])
+    page.run()
+    _settle(qapp)
+    burns = workbook.Workbook(m.workbook_path()).results('burn test')
+    assert len(burns) == 1 and str(page.last_saved) == str(burns[0]['id'])
+    assert page.status.text() == 'saved %s' % page.last_saved and marks[-1] == (str(page.last_saved), [1])
+    page.close()
+    assert recorder.exceptions == []

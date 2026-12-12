@@ -25,6 +25,9 @@ arguments:
   the window wrote before #503;
 - ``<name>.save(...)`` and ``print(...)`` (skipped: remaking writes no files).
 
+A run of Dynamics (#399 part 3) is ``run = exp.dynamics([...], fit=FitOptions(...), dose=...)``, saved as kind
+'other', one item per peak quantity pair (lss_core.dynamics.workbook_items).
+
 Anything else makes ``remake`` raise ``RecipeError`` with the reason; the
 result is then left stale for the user to redo.
 """
@@ -33,10 +36,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'curve', 'exafs', 'burn_fluorescence')
+METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'curve', 'exafs', 'burn_fluorescence', 'dynamics')
 KINDS = {'reflectivity': 'reflectivity', 'fluorescence': 'fluorescence', 'gid': 'gid map', 'burn': 'burn test',
          'cut': 'line cut', 'curve': 'scan', 'exafs': 'exafs',
-         'burn_fluorescence': 'burn test'}
+         'burn_fluorescence': 'burn test', 'dynamics': 'other'}
 # methods that take errors=; since 2026-11-28 a recipe always says which, so one without it is older (legacy)
 ERRORS_METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut')
 ONE_SCAN = ('burn', 'curve')     # their first argument is one scan, not a list (a burn test, a SpecPlot curve)
@@ -285,6 +288,10 @@ def item_for(call, res, scans, label=''):
         cols, arr = res.data(('intensity',))
         return kind, [dict(scans=list(scans), data=arr, columns=cols, label=label or 'fluorescence burn',
                            trends=list(res.trends.items()), time_axis=res.time)]
+    if call.method == 'dynamics':                          # a run (F115): the window's items, one per peak pair
+        from . import dynamics as dynmod
+        fit = call.kwargs.get('fit')
+        return kind, dynmod.workbook_items(res, getattr(fit, 'shape', 'gaussian'))
     if call.method == 'gid':
         if getattr(res, 'cut_data', None) is not None:      # a GID cut, saved as 'GID cut, <direction> <range>'
             item = dict(scans=list(scans), data=np.asarray(res.cut_data, float),
