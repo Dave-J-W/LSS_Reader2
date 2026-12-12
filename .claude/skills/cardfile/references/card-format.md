@@ -11,7 +11,10 @@ Contents: [Files](#files) · [Fields](#fields) · [Kinds of card, with examples]
 - **One file per step**, `sNN-<topic>.md`: `s01-first-real-case.md`, `s07-fork-benchmark.md`. The id is the part
   before the first `-` (`s07`). Ids sort by their number, so `s2` comes before `s10`. Number in the order the
   steps were taken.
-- **Figures** go in the folder, usually in `figs/`, named after their card (`figs/s07-residuals.png`). The
+- **Figures** go in the folder, usually in `figs/`. Each has a label of its own, the card's id and a letter
+  (`s07a`, `s07b`, ...), written large at the figure's top left and at the start of its file name
+  (`figs/s07a-residuals.png`). Each panel takes the figure's label and a number in reading order (`s07a1`,
+  `s07a2`, ...). Cards name figures and panels by these labels, so that a reader can point at any one. The
   checker treats every image in the folder as a figure that some card must name; its own `flowchart.png` is the
   exception.
 - **A file counts as a card** when its header has a `question`. `README.md` is the drawn output: edit the cards,
@@ -57,7 +60,7 @@ who: analyst
 question: Does the default fit describe one real scan?
 baby step: Fit one real scan with the default options; plot the data, the fit and the residuals.
 data: real
-figures: figs/s01-one-scan.png
+figures: figs/s01a-one-scan.png
 found: Residuals are S-shaped at the line: the fitted centre is off on the points above the edge.
 decision: next — test whether the centre moves along the scan
 ---
@@ -73,7 +76,7 @@ who: analyst
 question: Is the free-centre fit biased at the lowest count rates?
 data: synthetic
 why synthetic: the bias needs a known true area; no real scan has one, and s04 found the low-rate points disagree
-figures: figs/s05-bias.png
+figures: figs/s05a-bias.png
 found: Bias below 0.5 % of the area down to 30 counts; the error bars cover the truth in 68 % of replicates.
 decision: next
 ---
@@ -108,7 +111,7 @@ who: analyst
 question: Free centre and smooth background on every real scan?
 baby step: Run all scans; compare residuals and the curves with the window sum.
 data: real
-figures: figs/s09-all-scans.png
+figures: figs/s09a-all-scans.png
 found: Flat residuals on all but two scans (aborted ones); the curves match the window sum within errors.
 decision: adopt 4f2a9c1 — the new default; if wrong, the old fit is one option away
 ---

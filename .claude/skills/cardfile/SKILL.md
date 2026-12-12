@@ -38,7 +38,7 @@ who: analyst
 question: Does a fixed line centre hold across the energy scan?
 baby step: Fit three real scans with the centre free; plot the centre against beam energy.
 data: real
-figures: figs/s04-centre-vs-energy.png
+figures: figs/s04a-centre-vs-energy.png
 found: The free centre drifts across the scan by more than its error bars; a fixed centre is not supported.
 decision: next — free the centre along the scan; if wrong, it costs one parameter per point
 ---
@@ -55,7 +55,8 @@ Numbers, links, musing.
 
 1. Before acting, write the question and the smallest real check that could answer it. If you reach for
    synthetic data, write why real data cannot answer, then check that claim against what exists.
-2. Do the check. Save its figure in the folder and name it on the card.
+2. Do the check. Save its figure in the folder, labelled with the card's id and a letter (`s04a`) at its top
+   left and at the start of its file name, and name it on the card.
 3. Write what was found, from the output you just saw (cite the command or file), and the decision.
 4. Check and draw the cardfile (below). Fix what fails before you share or push.
 
