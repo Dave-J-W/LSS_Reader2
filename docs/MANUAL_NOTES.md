@@ -2333,3 +2333,17 @@ before. A row of small controls above or below a plot stays where it is.
   layout's: grey tabs with a border, the tab on show white and bold under a blue top edge, a tab under the mouse
   lighter, a disabled one greyed. The rules are on the bars only (`ngui.theme.tab_sheet`): on the tab widgets they
   changed the sizes of the controls on the pages. A bar wider than the window still scrolls with its arrows.
+
+## Reflectivity: the Qz list follows the selected frames (2026-12-11, #588)
+
+- **What:** the Reflectivity tab's Qz list fills itself from the frames selected on the Pilatus tab (one row per
+  frame, or per Qz with merge-same-Qz ticked), as soon as the selection settles. No button press is needed, and the
+  tab on show stays.
+- **When the frames are unchanged,** nothing is redone: the Qz chosen and the data list stay. When they change, the
+  Qz chosen before is chosen again if it is still in the list; otherwise none is, and the close-up waits for a click.
+  With no Pilatus frames selected (no scan, or an MCA scan) the list is empty.
+- **The Reflectivity button** still goes to the tab and starts a new list: the first Qz chosen, a Ref Patch result
+  on show cleared.
+- **Caveat:** the selection never touches the data list or a Ref Patch result.
+- **Experiment layout:** its Reflectivity has no frame selection. Choosing a series (the Input group, or a
+  double-click in the Data dock) reduces all of its frames at once.
