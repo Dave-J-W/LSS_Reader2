@@ -597,3 +597,218 @@ def test_a_cut_without_peaks_is_titled_plainly(qapp, recorder):
     G.ReducePage.draw_cut(ax, r)
     assert ax.get_title() == 'No peak fitted'
     assert recorder.exceptions == []
+
+
+def _drag(canvas, ax, xy0, xy1, button=1, dbl=False):
+    """Through matplotlib's own event path on ``ax``: a press at data point xy0, two moves and a release at xy1 (a
+    drag); with xy1 None a press and a release at xy0 (a click; ``dbl``: the press of a double-click's second
+    click, as the Qt backend sends it). Motion events carry ``buttons``, as Qt's do: the toolbar's zoom cancels a
+    drag whose motion events hold no button."""
+    from matplotlib.backend_bases import MouseEvent
+    canvas.draw()
+    x0, y0 = ax.transData.transform(xy0)
+    MouseEvent('button_press_event', canvas, x0, y0, button=button, dblclick=dbl)._process()
+    if xy1 is None:
+        MouseEvent('button_release_event', canvas, x0, y0, button=button)._process()
+        return
+    x1, y1 = ax.transData.transform(xy1)
+    MouseEvent('motion_notify_event', canvas, (x0 + x1) / 2, (y0 + y1) / 2, button=button,
+               buttons={button})._process()
+    MouseEvent('motion_notify_event', canvas, x1, y1, button=button, buttons={button})._process()
+    MouseEvent('button_release_event', canvas, x1, y1, button=button)._process()
+
+
+def test_a_drag_on_the_map_sets_the_cut_zone_and_keeps_the_map(qapp, recorder, tmp_path, monkeypatch):
+    from lss_core import gidpeaks
+    spec, scans = _set(tmp_path)
+    m = G.GIDModel()
+    m.open(spec, str(tmp_path / 'out'), [(base.series_label(scans), scans, 'gid')])
+    page = G.ReducePage(m)
+    page.resize(900, 900)
+    page.show()
+    calls = []
+    real = m.exp.gid
+
+    def counted(*a, **k):
+        calls.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(m.exp, 'gid', counted)
+    m.select(scans)
+    m.reduce()
+    _settle(qapp, m)
+    r0 = m.result
+    assert r0 is not None and m.error is None and len(calls) == 1
+    assert page.dragCombo.currentData() == 'qz' and page.selector is not None
+    assert not page.selector.get_visible()                      # the default band: hidden, no edge to grab
+    y = np.asarray(r0.products['y'], float)[:, 0]
+    x = np.asarray(r0.products['x'], float)[0, :]
+    xm = float(np.nanmean(x))
+    lo, hi = float(np.nanmin(y)), float(np.nanmax(y))
+    tol = 0.02 * (hi - lo)
+    a, b = lo + 0.2 * (hi - lo), lo + 0.6 * (hi - lo)
+    _drag(page.canMap, page.figMap.axes[0], (xm, a), (xm, b))  # a drag up the map: the cut's Qz band
+    _settle(qapp, m)
+    band = gidpeaks.parse_band(page.qzEdit.text())
+    assert band is not None and abs(band[0] - a) < tol and abs(band[1] - b) < tol
+    assert m.result.band == band and not m.result.band_default
+    assert len(calls) == 1                                       # the map was kept: only the cut was made again
+    assert m.result.gid is r0.gid
+    assert page.selector.get_visible()                           # a typed band: shown, its edges resize it
+    c, d = band[0] + 0.25 * (band[1] - band[0]), band[0] + 0.75 * (band[1] - band[0])
+    _drag(page.canMap, page.figMap.axes[0], (xm, c), (xm, d))  # a drag inside the band: a new band, not a move
+    _settle(qapp, m)
+    inner = gidpeaks.parse_band(page.qzEdit.text())
+    assert abs(inner[0] - c) < tol and abs(inner[1] - d) < tol
+    e = inner[1] + 0.2 * (hi - lo)
+    _drag(page.canMap, page.figMap.axes[0], (xm, inner[1]), (xm, e))    # its top edge dragged up: a resize
+    _settle(qapp, m)
+    grown = gidpeaks.parse_band(page.qzEdit.text())
+    assert abs(grown[0] - inner[0]) < 2e-4 and abs(grown[1] - e) < tol
+    page.dragCombo.setCurrentIndex(page.dragCombo.findData('qxy'))
+    xl, xh = float(np.nanmin(x)), float(np.nanmax(x))
+    _drag(page.canMap, page.figMap.axes[0], (xl + 0.3 * (xh - xl), float(np.nanmean(y))),
+          (xl + 0.5 * (xh - xl), float(np.nanmean(y))))         # a drag across: the rod's Qxy band
+    _settle(qapp, m)
+    rband = gidpeaks.parse_band(page.qxyEdit.text())
+    assert rband is not None and m.result.rod_band == rband and m.result.rod_default == ''
+    assert gidpeaks.parse_band(page.qzEdit.text()) == grown     # the other band stays
+    assert len(calls) == 1
+    page.relax.setChecked(True)                                  # a map setting: the map is made again
+    _settle(qapp, m)
+    assert len(calls) == 2 and m.result.gid is not r0.gid
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_click_a_band_off_the_map_and_a_double_click(qapp, recorder, tmp_path):
+    from lss_core import gidpeaks
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    page = G.ReducePage(m)
+    page.show()
+    _settle(qapp, m)
+    y = np.asarray(m.result.products['y'], float)[:, 0]
+    lo, hi = float(np.nanmin(y)), float(np.nanmax(y))
+    xm = float(np.nanmean(np.asarray(m.result.products['x'], float)))
+    ax = page.figMap.axes[0]
+    page.span_selected('qz', lo + 0.1 * (hi - lo), lo + 0.1 * (hi - lo) + 1e-9)    # narrower than a row: a click
+    assert page.qzEdit.text() == '' and not page.selector.get_visible()
+    _drag(page.canMap, ax, (xm, lo + 0.4 * (hi - lo)), None)                       # a real click: nothing changes
+    _settle(qapp, m)
+    assert page.qzEdit.text() == '' and m.result.band_default and not page.selector.get_visible()
+    page.span_selected('qz', lo - 1.0, lo + 0.5 * (hi - lo))                       # clamped to the map
+    _settle(qapp, m)
+    band = gidpeaks.parse_band(page.qzEdit.text())
+    assert band[0] >= math.floor(lo * 1e4) / 1e4 - 1e-9 and m.result.band == band
+    assert page.selector.get_visible()
+    _drag(page.canMap, page.figMap.axes[0], (xm, band[0] + 0.5 * (band[1] - band[0])), None)   # a click inside
+    _settle(qapp, m)
+    assert gidpeaks.parse_band(page.qzEdit.text()) == band and page.selector.get_visible()    # shown again
+    assert tuple(round(v, 4) for v in page.selector.extents) == tuple(round(v, 4) for v in band)
+    ax = page.figMap.axes[0]
+    _drag(page.canMap, ax, (xm, lo + 0.5 * (hi - lo)), None, dbl=True)             # a double-click: the default
+    _settle(qapp, m)
+    assert page.qzEdit.text() == '' and m.result.band_default and not page.selector.get_visible()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_toolbar_zoom_takes_the_drag(qapp, recorder, tmp_path):
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    page = G.ReducePage(m)
+    page.resize(900, 900)
+    page.show()
+    _settle(qapp, m)
+    ax = page.figMap.axes[0]
+    bar = page.canMap.toolbar
+    bar.zoom()                                                   # the toolbar's zoom on: it holds the widget lock
+    y = np.asarray(m.result.products['y'], float)[:, 0]
+    x = np.asarray(m.result.products['x'], float)[0, :]
+    ylo, yhi = float(np.nanmin(y)), float(np.nanmax(y))
+    xlo, xhi = float(np.nanmin(x)), float(np.nanmax(x))
+    p0 = (xlo + 0.3 * (xhi - xlo), ylo + 0.2 * (yhi - ylo))
+    p1 = (xlo + 0.7 * (xhi - xlo), ylo + 0.6 * (yhi - ylo))
+    page.canMap.draw()
+    dx, dy = np.abs(ax.transData.transform(p1) - ax.transData.transform(p0))
+    assert dx > 20 and dy > 20                                   # diagonal: the zoom's 5 px rule does not drop it
+    ylim0 = ax.get_ylim()
+    _drag(page.canMap, ax, p0, p1)
+    _settle(qapp, m)
+    assert ax.get_ylim() != ylim0                                # the drag zoomed
+    assert ax.get_ylim()[0] == pytest.approx(p0[1], abs=0.02 * (yhi - ylo))
+    assert page.qzEdit.text() == '' and m.result.band_default    # and set no band
+    bar.zoom()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_map_keep(recorder, tmp_path):
+    spec_a, _s = _set(tmp_path, 'a')
+    exp = Experiment(spec_a)
+    keep = G.MapKeep()
+    k1 = G.map_key(exp, [2, 1], dict(response='beam', distance='calibrate', relax=False, qz_range='0:1'))
+    assert k1 == G.map_key(exp, [1, 2], dict(response='beam', distance='calibrate', relax=False, qz_range='0:2'))
+    assert k1 != G.map_key(exp, [1, 2], dict(response='fit', distance='calibrate', relax=False))
+    a, b, c = object(), object(), object()
+    keep.put(k1, a)
+    keep.put(('k2',), b)
+    assert keep.get(k1) is a
+    keep.put(('k3',), c)                                         # at most two: the oldest goes
+    assert keep.get(k1) is None and keep.get(('k3',)) is c
+    keep.clear()
+    assert keep.get(('k3',)) is None
+    assert recorder.exceptions == []
+
+
+def test_a_kept_map_is_never_handed_to_another_file(recorder, tmp_path, monkeypatch):
+    spec_a, scans = _set(tmp_path, 'a')
+    spec_b, scans_b = _set(tmp_path, 'b')
+    assert scans_b == scans                                      # the same scan numbers in both files
+    ea, eb = Experiment(spec_a), Experiment(spec_b)
+    st = dict(G.DEFAULTS)
+    assert G.map_key(ea, scans, st) != G.map_key(eb, scans, st)
+    assert G.map_key(ea, scans, st) != G.map_key(Experiment(spec_a), scans, st)    # another opening of it too
+    keep = G.MapKeep()
+    late = ea.gid(list(scans), params=dict(response=st['response'], distance=st['distance']), axes='Q')
+    keep.put(G.map_key(ea, scans, st), late)                     # a late put by a job of the file before
+    calls = []
+    real = eb.gid
+
+    def counted(*a, **k):
+        calls.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(eb, 'gid', counted)
+    out = G.gid_job(eb, scans, st, keep=keep)
+    assert calls == [1] and out.gid is not late and out.map_key == G.map_key(eb, scans, st)
+    assert keep.get(G.map_key(eb, scans, st)) is out.gid
+    assert recorder.exceptions == []
+
+
+def test_a_double_click_under_the_zoom_and_one_selector_per_map(qapp, recorder, tmp_path):
+    """With the toolbar's zoom on, a double-click on the map leaves the band alone (the mouse is the zoom's); a map
+    drawn again (another Drag sets, Log scale) leaves one selector listening on the canvas, not one per drawing."""
+    spec, scans = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans, qz_range='0:0.3')
+    page = G.ReducePage(m)
+    page.resize(900, 900)
+    page.show()
+    _settle(qapp, m)
+    ax = page.figMap.axes[0]
+    xm = float(np.nanmean(np.asarray(m.result.products['x'], float)))
+    bar = page.canMap.toolbar
+    bar.zoom()
+    _drag(page.canMap, ax, (xm, 0.15), None, dbl=True)
+    _settle(qapp, m)
+    bar.zoom()
+    assert page.qzEdit.text() == '0:0.3' and m.result.band == (0.0, 0.3)
+
+    def listening():
+        return len(page.canMap.callbacks.callbacks.get('button_press_event', {}))
+    n = listening()
+    for k in ('qxy', 'qz', 'qxy'):
+        page.dragCombo.setCurrentIndex(page.dragCombo.findData(k))
+    m.change(log=False)
+    assert listening() == n
+    page.close()
+    assert recorder.exceptions == []

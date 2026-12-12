@@ -14,9 +14,11 @@ in a worker thread (expgui/base.py's Worker):
 
 Results are saved once per series and settings into the workbook in the output folder (never beside the data), each
 with a recipe lss_core.live remakes. Nothing is fitted or reduced here."""
+import collections
 import dataclasses
 import glob
 import os
+import threading
 
 import numpy as np
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
@@ -37,6 +39,43 @@ STOPPED = 'Stopped: the map and plots are as they were'
 STOPPING = base.STOPPING          # Stop pressed, the run not landed yet
 PLAY_MS = 250                     # Raw data's movie: one frame per PLAY_MS
 MAP_KEYS = ('response', 'distance', 'relax')     # the settings a map is made with; the bands and fits are not
+
+
+def map_key(exp, scans, st):
+    """The key of the map that ``scans`` of the open file ``exp`` with the settings ``st`` make: the file (its SPEC
+    path and the Experiment's id, so a map of one file, or of an earlier opening of it, is never found for another),
+    the scans (sorted) and MAP_KEYS."""
+    return ((str(getattr(exp, 'specfile', '')), id(exp)), tuple(sorted(int(n) for n in scans))) + tuple(
+        str(st.get(k)) for k in MAP_KEYS)
+
+
+class MapKeep:
+    """The last maps made (GIDResult), by map_key, at most ``size`` (the oldest put goes): a band changed or dragged on the map reuses its
+    map instead of making it again (2 to 30 s). Filled and read by gid_job in the worker thread, under one lock;
+    the model only makes it and empties it (another file). GIDResult's products are kept read-only (ruling 14), so
+    a kept map is shared safely. The key holds the file, so a late put by a job of the file before is never found
+    for the new file."""
+
+    def __init__(self, size=2):
+        self.size = size
+        self._lock = threading.Lock()
+        self._maps = collections.OrderedDict()
+
+    def get(self, key):
+        """The map kept under ``key``, or None. A get does not make it newer: the oldest put goes first."""
+        with self._lock:
+            return self._maps.get(key)
+
+    def put(self, key, res):
+        with self._lock:
+            self._maps[key] = res
+            self._maps.move_to_end(key)
+            while len(self._maps) > self.size:
+                self._maps.popitem(last=False)
+
+    def clear(self):
+        with self._lock:
+            self._maps.clear()
 
 
 @dataclasses.dataclass
@@ -61,17 +100,25 @@ class GIDOut:
     notes: list                   # the map's warnings and how the bands were chosen
     cut_rows: int = 1             # the Qz rows the cut sums (gidpeaks.rows_summed); 0: EMPTY_BAND, nothing fitted
     rod_rows: int = 1             # the Qxy columns the rod sums; 0: EMPTY_BAND
+    map_key: tuple = ()           # map_key of the map (Task 6b: kept in GIDModel.maps while only the bands change)
 
 
-def gid_job(exp, scans, st, progress=None):
+def gid_job(exp, scans, st, progress=None, keep=None):
     """The map, the Qxy cut, its fits, the peak table and the rod of ``scans`` with the settings ``st`` (a copy), in
-    the model's worker thread; only the arguments are read (base.ExperimentModel.job). ``progress``: the Stop."""
+    the model's worker thread; only the arguments are read (base.ExperimentModel.job). ``progress``: the Stop.
+    ``keep``: a MapKeep; the map kept under this map_key is taken instead of made again (a band change), and a map
+    made is put in it."""
     from lss_core import gid as gidmod
     from lss_core import gidpeaks
     from lss_core.fitcore import peaks
     relax = bool(st.get('relax'))
-    res = exp.gid(list(scans), params=dict(response=st['response'], distance=st['distance']), axes='Q',
-                  relax=relax, progress=progress)
+    key = map_key(exp, scans, st)
+    res = keep.get(key) if keep is not None else None
+    if res is None:
+        res = exp.gid(list(scans), params=dict(response=st['response'], distance=st['distance']), axes='Q',
+                      relax=relax, progress=progress)
+        if keep is not None:
+            keep.put(key, res)
     prod = res.products('Q')
     if progress is not None:
         progress.check()
@@ -105,7 +152,7 @@ def gid_job(exp, scans, st, progress=None):
     return GIDOut(list(scans), res, prod, band, not typed, cut, opts, fits, dist, rows, rband,
                   '' if rtyped else ('peak' if at_peak else 'map'), rod, map_recipe,
                   gidmod.cut_script(map_recipe, 'Q H', band[0], band[1], opts),
-                  gidmod.cut_script(map_recipe, 'Q V', rband[0], rband[1]), notes, cut_rows, rod_rows)
+                  gidmod.cut_script(map_recipe, 'Q V', rband[0], rband[1]), notes, cut_rows, rod_rows, key)
 
 
 class GIDModel(ExperimentModel):
@@ -120,10 +167,13 @@ class GIDModel(ExperimentModel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.burns = []                   # the routed GID burns ('burn-gid'): Dynamics' list
+        self.maps = MapKeep()             # the maps made, by map_key (Task 6b): a band change keeps its map
 
     def open(self, spec, out_dir=None, series=None, exp=None):
         """Open the SPEC file as every experiment does; its routed GID burns go to ``burns`` (Dynamics), not to the
-        series a map is made of (ruling 9)."""
+        series a map is made of (ruling 9). The maps of the file before are dropped (and, by their key, never found
+        for this file even if a job still running puts one after this)."""
+        self.maps.clear()
         self.burns = [dict(label=l, scans=list(s), kind=k) for l, s, k in (series or []) if k == BURN]
         super().open(spec, out_dir, series, exp=exp)
 
@@ -180,7 +230,8 @@ class GIDModel(ExperimentModel):
                                                           '' if len(scans) == 1 else 's')
 
     def job(self, exp, scans, settings, progress=None):
-        return gid_job(exp, scans, settings, progress)
+        # self.maps is made once and never replaced; what is in it is read under its lock, by the job alone
+        return gid_job(exp, scans, settings, progress, keep=self.maps)
 
     # ---- saving
     def items(self):
@@ -719,8 +770,26 @@ class ReducePage(QWidget):
         c1, self.figMap, self.canMap = figure_card('The map in Qxy × Qz', height=260)
         c1.setObjectName('gidReduceMapCard')
         c1.setToolTip('Experiment.gid\'s map on its Q grid (GIDResult.products), the Qz band of the cut and the Qxy '
-                      'band of the rod marked')
+                      'band of the rod marked; a drag on it sets the band that "Drag sets" names')
         rv.addWidget(c1, 3)
+        row = QHBoxLayout()
+        row.addWidget(QLabel('Drag sets'))
+        self.dragCombo = QComboBox()
+        self.dragCombo.setObjectName('gidReduceDragComboBox')
+        self.dragCombo.addItem('Qz band (the Qxy cut)', 'qz')
+        self.dragCombo.addItem('Qxy band (the rod)', 'qxy')
+        self.dragCombo.setToolTip('What a drag on the map sets: the Qz band summed into the Qxy cut (drag up or down) '
+                                  'or the Qxy band summed into the rod (drag left or right). A drag anywhere, inside '
+                                  'the band too, makes a new band; drag a shown band\'s edge to resize it. A drag '
+                                  'narrower than one row of the map is a click and changes nothing; a double-click '
+                                  'on the map clears the band (its default again). With the toolbar\'s zoom or pan '
+                                  'on, a drag zooms or pans instead')
+        row.addWidget(self.dragCombo)
+        row.addStretch(1)
+        rv.addLayout(row)
+        self.selector = None              # the band being set on the map (make_selector); None with no map
+        self._shown = None                # the selector's extents as show_band set them (a release there: a click)
+        self._dbl = None
         c2, self.figCut, self.canCut = figure_card('The Qxy cut and its peaks', height=180)
         c2.setObjectName('gidReduceCutCard')
         c2.setToolTip('The cut ± its error (GIDResult.cut), each fitted peak\'s centre (line) and FWHM (band)')
@@ -745,6 +814,8 @@ class ReducePage(QWidget):
         self.log.toggled.connect(self.log_changed)
         self.qzEdit.editingFinished.connect(self.bands_typed)
         self.qxyEdit.editingFinished.connect(self.bands_typed)
+        self.dragCombo.currentIndexChanged.connect(self.draw_map)
+        self._dbl = self.canMap.mpl_connect('button_press_event', self.map_double_clicked)
         self.reduceButton.clicked.connect(model.reduce)
         self.stopButton.clicked.connect(model.stop_clicked)
         self.saveButton.clicked.connect(self.save)
@@ -855,8 +926,11 @@ class ReducePage(QWidget):
                 it.setFlags(it.flags() & ~Qt.ItemIsEditable)
                 self.table.setItem(i, c, it)
 
-    def draw_map(self):
+    def draw_map(self, *_a):
         from matplotlib.colors import LogNorm
+        if self.selector is not None:              # its axes go with clf: its canvas events go with them
+            self.selector.disconnect_events()
+            self.selector, self._shown = None, None
         self.figMap.clf()
         ax = self.figMap.add_subplot(111)
         r = self.model.result
@@ -870,13 +944,84 @@ class ReducePage(QWidget):
         norm = LogNorm(vmin=float(pos.min()), vmax=float(pos.max())) if (
             self.model.settings.get('log', True) and pos.size and pos.max() > pos.min()) else None
         ax.pcolormesh(p['x'], p['y'], d, shading='nearest', norm=norm, cmap='viridis')
-        for v in r.band:
-            ax.axhline(v, color='w', ls=':', lw=0.8)
-        for v in r.rod_band:
-            ax.axvline(v, color='C1', ls=':', lw=0.8)
+        which = self.dragCombo.currentData()
+        if which == 'qz':
+            ax.axvspan(r.rod_band[0], r.rod_band[1], color='C1', alpha=0.15, lw=0)     # the other band: a shade
+            for v in r.band:
+                ax.axhline(v, color='w', ls=':', lw=0.8)                                 # the band being set
+        else:
+            ax.axhspan(r.band[0], r.band[1], color='w', alpha=0.2, lw=0)
+            for v in r.rod_band:
+                ax.axvline(v, color='C1', ls=':', lw=0.8)
         ax.set_xlabel('Qxy (1/Å)')
         ax.set_ylabel('Qz (1/Å)')
+        self.make_selector(ax, which)
         self.canMap.draw_idle()
+
+    def make_selector(self, ax, which):
+        """The band being set as a SpanSelector on the map's axes (made again with the axes: draw_map clears the
+        figure). drag_from_anywhere=False: a drag inside the band makes a new band, only its edges resize it. While
+        the toolbar's zoom or pan holds the canvas's widget lock, the selector ignores the mouse."""
+        from matplotlib.widgets import SpanSelector
+        props = dict(facecolor='w', alpha=0.25) if which == 'qz' else dict(facecolor='C1', alpha=0.25)
+        # a matplotlib callback, not a slot connected to a worker's signal (the @pyqtSlot rule is about those)
+        self.selector = SpanSelector(ax, lambda lo, hi, w=which: self.span_selected(w, lo, hi),
+                                     'vertical' if which == 'qz' else 'horizontal', useblit=False, props=props,
+                                     interactive=True, drag_from_anywhere=False, button=1)
+        self.show_band()
+
+    def show_band(self):
+        """The selector shows the band being set; hidden while that band is its default (the field empty), so that
+        no hidden edge is grabbed and a press anywhere starts a new band (draw_map's dotted lines still mark it)."""
+        r, s = self.model.result, self.selector
+        if r is None or s is None:
+            return
+        qz = self.dragCombo.currentData() == 'qz'
+        band = r.band if qz else r.rod_band
+        default = r.band_default if qz else r.rod_default != ''
+        s.extents = (float(band[0]), float(band[1]))
+        self._shown = tuple(float(v) for v in s.extents)
+        s.set_visible(not default)
+        self.canMap.draw_idle()
+
+    def _grid_step(self, which):
+        """The map's row (Qz) or column (Qxy) spacing, the narrowest band a drag can set."""
+        p = self.model.result.products
+        v = np.asarray(p['y'], float)[:, 0] if which == 'qz' else np.asarray(p['x'], float)[0, :]
+        d = np.abs(np.diff(v[np.isfinite(v)]))
+        return float(np.nanmin(d[d > 0])) if np.any(d > 0) else 0.0
+
+    def span_selected(self, which, lo, hi):
+        """A drag ended: the band (clamped to the map) into its field, and reduced as if typed. Narrower than one
+        row or column of the map: a click (the selector also calls this with a zero span on a click, and has hidden
+        itself), so nothing changes and the band on show is shown again. So is a press on a shown band's edge let go
+        without a move (the band as shown): the edge of a double-click's press, say, which has cleared the field."""
+        from lss_core import gidpeaks
+        r = self.model.result
+        if r is None:
+            return
+        lo, hi = sorted((float(lo), float(hi)))
+        if hi - lo < self._grid_step(which) or (lo, hi) == self._shown:
+            self.show_band()
+            return
+        p = r.products
+        v = np.asarray(p['y'], float)[:, 0] if which == 'qz' else np.asarray(p['x'], float)[0, :]
+        mlo, mhi = gidpeaks.band_of(v)
+        lo, hi = max(lo, mlo), min(hi, mhi)
+        if not hi > lo:
+            self.show_band()
+            return
+        (self.qzEdit if which == 'qz' else self.qxyEdit).setText(gidpeaks.band_text((lo, hi)))
+        self.bands_typed()
+
+    def map_double_clicked(self, event):
+        """A double-click on the map: the band being set goes back to its default (its field cleared). Not while the
+        toolbar's zoom or pan holds the canvas's widget lock (the mouse is theirs then)."""
+        if (not event.dblclick or event.inaxes is None or self.model.result is None
+                or self.canMap.widgetlock.locked()):
+            return
+        (self.qzEdit if self.dragCombo.currentData() == 'qz' else self.qxyEdit).setText('')
+        self.bands_typed()
 
     def draw_cuts(self):
         self.figCut.clf()

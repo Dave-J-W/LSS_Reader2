@@ -2404,3 +2404,10 @@ before. A row of small controls above or below a plot stays where it is.
   three GID files, _qxy_cut.txt, _qz_cut.txt, _peaks.txt). The peak table gives each peak's centre ± total σ, FWHM,
   area, d and the coherence length. Caveat: a band that holds no row (column) of the map, one between two rows, says
   "no rows in this band" and is neither fitted, saved nor exported (the core's cut of it is zeros).
+- The cut zone with the mouse (#399 part 3; the owner, 2026-12-12): under the map, Drag sets chooses the Qz band of
+  the Qxy cut (drag up or down) or the Qxy band of the rod (drag left or right). A drag anywhere on the map, inside
+  the band too, makes a new band; drag a shown band's edge to resize it (a band at its default is not shown as a
+  selection, only as dotted lines). A double-click on the map clears the band, so its default comes back. The band
+  goes into its field and the cut is made again; the map is not made again (it is kept while only the bands change,
+  for the file on show only). Caveat: a drag narrower than one row of the map is taken as a click and changes
+  nothing, and with the toolbar's zoom or pan on, a drag zooms or pans (and a double-click does nothing).
