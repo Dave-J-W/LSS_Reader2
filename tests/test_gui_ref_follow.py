@@ -137,3 +137,63 @@ def test_the_experiment_layout_reduces_a_chosen_series_with_no_button(qapp, reco
         assert recorder.exceptions == []
     finally:
         w.close()
+
+
+def test_a_qz_chosen_again_off_its_tab_gets_its_close_up_when_the_tab_is_shown(loaded, qapp, recorder):
+    w = loaded
+    _select(w, qapp, [0])
+    w.ui.refQzListWidget.item(2).setSelected(True)
+    qapp.processEvents()
+    chosen = _picked(w)
+    qz = w.refQzSelected
+    _select(w, qapp, None, list(range(4)))          # changed frames, the one chosen among them
+    w.refQzSelected = None                          # set again only by the close-up's handler
+    _select(w, qapp, None, list(range(5)))
+    assert _picked(w) == chosen and w.refQzPending and w.refQzSelected is None   # nothing computed off its tab
+    w.ui.PlotWidget.setCurrentWidget(w.ui.refTab)
+    qapp.processEvents()
+    assert w.refQzSelected == qz and not w.refQzPending
+    _select(w, qapp, None, list(range(6)))          # on its tab: chosen again and drawn at once
+    assert _picked(w) == chosen and not w.refQzPending
+    assert recorder.exceptions == []
+
+
+def test_a_read_stopped_by_cancel_leaves_no_list(loaded, qapp, recorder):
+    """After a frame read stopped by Cancel (pilSelectedScanChanged's loop breaks, then calls refFollowFrames), a
+    selected frame is not in pilData: no list, rather than one whose rows give "out of date". Made directly here:
+    the Pilatus tab's own drawing of a stopped read is another matter (its own issue)."""
+    w = loaded
+    _select(w, qapp, [0])
+    assert _rows(w)
+    last = w.selectedPilFramesNums[-1]
+    data, err = w.pilData.pop(last), w.pilErrorData.pop(last)          # the read stopped before the last frame
+    w.refFollowFrames()
+    assert _rows(w) == [] and w.refFollowed is None
+    w.pilData[last], w.pilErrorData[last] = data, err                   # read again in full: the list is back
+    w.refFollowFrames()
+    assert len(_rows(w)) == len(w.selectedPilFramesNums)
+    assert recorder.exceptions == []
+
+
+def test_merge_same_qz_regroups_the_list_at_once(loaded, qapp, recorder):
+    w = loaded
+    _select(w, qapp, [0])
+    box = w.ui.pilMergeSameQzCheckBox
+    before = box.isChecked()
+    box.setChecked(not before)
+    qapp.processEvents()
+    assert w.refFollowed is not None and w.refFollowed[1] is (not before)
+    merged = len(w.pilFrameNumsWithSameQz)
+    assert len(_rows(w)) == (merged if not before else len(w.selectedPilFramesNums))
+    assert recorder.exceptions == []
+
+
+def test_an_mca_scan_empties_the_list(loaded, qapp, recorder, dataset):
+    w = loaded
+    _select(w, qapp, [0])
+    assert _rows(w)
+    sweep.state_mca_frames(w, qapp, dataset)
+    w.flushPendingSelection()
+    qapp.processEvents()
+    assert _rows(w) == []
+    assert recorder.exceptions == []

@@ -542,6 +542,8 @@ class MainWindow (QMainWindow):
         self.ui.pilMinHorizontalSlider.sliderReleased.connect(self.updatePilMinSlider)
         self.ui.pilMaxHorizontalSlider.sliderReleased.connect(self.updatePilMaxSlider)
         self.ui.pilRefPushButton.clicked.connect(self.refPlotWin)
+        self.ui.PlotWidget.currentChanged.connect(self.refTabShown)                 # #588
+        self.ui.pilMergeSameQzCheckBox.stateChanged.connect(lambda _s:self.refFollowFrames())   # #588: regrouped
         self.ui.pilRefPushButton.setToolTip('Go to the Reflectivity tab and start a new list there: its Qz list (the '
                                             'selected frames\', which it already follows without this button) '
                                             'with the first Qz chosen, and a Ref Patch result on show cleared')
@@ -9872,6 +9874,7 @@ class MainWindow (QMainWindow):
                 j=j+1
         self.ui.refQzListWidget.itemSelectionChanged.connect(self.refQzListSelectionChanged)
         self.refFollowed=self.refFrameKey()
+        self.refQzPending=False
         if select is not None and self.ui.refQzListWidget.count()>select:
             self.ui.refQzListWidget.item(select).setSelected(True)
 
@@ -9881,6 +9884,9 @@ class MainWindow (QMainWindow):
         rows=list(getattr(self,'selectedPilFramesNums',[])) if getattr(self,'det',None)=='Pilatus' else []
         items=[self.ui.imageListWidget.item(int(i)) for i in rows]
         if not items or any(it is None for it in items):
+            return None
+        data,errors=getattr(self,'pilData',None) or {},getattr(self,'pilErrorData',None) or {}
+        if any(i not in data or i not in errors for i in rows):     # #588 review: a read stopped by Cancel
             return None
         return (getattr(self,'specFileName',None),self.ui.pilMergeSameQzCheckBox.checkState()!=0,
                 tuple((itemScan(it),itemFrame(it)) for it in items))
@@ -9908,7 +9914,21 @@ class MainWindow (QMainWindow):
         lst=self.ui.refQzListWidget
         again=[k for k in range(lst.count()) if lst.item(k).text() in picked]
         if again:
-            lst.item(again[0]).setSelected(True)
+            if self.ui.PlotWidget.currentWidget() is self.ui.refTab:
+                lst.item(again[0]).setSelected(True)        # its close-up drawn at once (refQzListSelectionChanged)
+            else:                                           # #588 review: chosen quietly; its close-up (and any
+                lst.blockSignals(True)                      # message it gives) when the tab is shown (refTabShown)
+                lst.item(again[0]).setSelected(True)
+                lst.blockSignals(False)
+                self.refQzPending=True
+
+    def refTabShown(self,_index=None):
+        """#588: a Qz chosen again quietly while the Reflectivity tab was not on show gets its close-up now."""
+        if not getattr(self,'refQzPending',False) or self.ui.PlotWidget.currentWidget() is not self.ui.refTab:
+            return
+        self.refQzPending=False
+        if self.ui.refQzListWidget.selectedItems():
+            self.refQzListSelectionChanged()
         
     def refFramesGone(self,rows=None):
         """True (with one message) when frames behind the Qz list are no longer loaded.
