@@ -2416,6 +2416,37 @@ class MainWindow (QMainWindow):
         self.ui.menuTools=toolsmenu.install(self,spec_file=lambda:self.specFileName,
                                             open_spec=lambda path:self.openSpecFile(fname=path),
                                             notify=lambda text:self.notify(text,'Tools','info'))
+        import framecopy
+        self.ui.menuTools.addSeparator()
+        self.ui.actionCompressFrames=framecopy.make_action(self,self.compressFramesToCopy)
+        self.ui.menuTools.addAction(self.ui.actionCompressFrames)
+
+    def compressFramesToCopy(self,src=None,dst=None,workers=None):
+        """Tools > Compress frames to a copy… (#581; framecopy): the two folders asked for when not given, refused
+        with the reason when lss_core.tiffpack.check_folders says no, then the copy on a worker thread with the
+        status bar's progress and Cancel; the summary goes to Messages. Returns the Summary, or None."""
+        import framecopy
+        from lss_core import tiffpack
+        if src is None or dst is None:
+            start=os.path.dirname(self.specFileName) if getattr(self,'specFileName',None) else ''
+            got=framecopy.ask_folders(self,start)
+            if got is None:
+                return None
+            src,dst=got
+        why=tiffpack.check_folders(src,dst)
+        if why:
+            self.notify('Not compressed: %s.'%why,title=framecopy.LABEL,level='warning')
+            return None
+        try:
+            summary=self.runInBackground(framecopy.LABEL,framecopy.work,src,dst,workers=workers)
+        except ValueError as e:
+            self.notify('Not compressed: %s'%e,title=framecopy.LABEL,level='warning')
+            return None
+        if summary is statusprogress.BUSY:
+            return None
+        self.notify(framecopy.summary_text(src,dst,summary),title=framecopy.LABEL,
+                    level='warning' if summary.kept or summary.stopped else 'info')
+        return summary
 
     # ---- preferences (File > Preferences) ---------------------------------
 
