@@ -169,7 +169,10 @@ def test_cancel_in_the_middle_keeps_what_was_copied_in_the_main_window(window, r
     def pack(s, d, level=tiffpack.LEVEL):
         out = real(s, d, level)
         calls.append(s)
-        if len(calls) == 1:                    # Cancel pressed in the status bar after the first file
+        if len(calls) == 1:                    # Cancel pressed in the status bar after the first file:
+            end = time.time() + 5              # not before the window holds the task (runInBackground registers it
+            while framecopy.LABEL not in window.__dict__.get('backgroundTasks', {}) and time.time() < end:
+                time.sleep(0.01)               # just after the thread starts; a fast runner reached here first)
             window.backgroundTasks[framecopy.LABEL].cancel()
         return out
     monkeypatch.setattr(tiffpack, 'pack_file', pack)

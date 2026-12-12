@@ -538,6 +538,10 @@ def test_log_y_on_a_cut_with_nothing_above_zero_stays_linear_and_says_so(qapp, r
         qapp.processEvents()
         assert recorder.exceptions == []
         assert ax.get_yscale() == 'linear'
-        assert any('no y value above 0' in m for m in recorder.messages)
+        assert sum('no y value above 0' in m for m in recorder.messages) == 1
+        w.ui.cutGridCheckBox.setChecked(not w.ui.cutGridCheckBox.isChecked())      # a redraw of the same cut
+        qapp.processEvents()
+        assert sum('no y value above 0' in m for m in recorder.messages) == 1      # said once per cut
+        assert recorder.exceptions == []
     finally:
         sweep.dispose(w, qapp, recorder)
