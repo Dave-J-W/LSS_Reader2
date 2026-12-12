@@ -1480,7 +1480,8 @@ class Experiment:
         background they change nothing. Raises lss_core.gid.GIDError where the window shows a message and
         stops. ``progress``: an lss_core.progress.Progress checked before the patch, as each Qz level is mapped,
         after the join and before returning; once cancelled the call raises Cancelled (#399 part 3, the page's
-        Stop); without it nothing changes."""
+        Stop); without it nothing changes. The per-level check is the pinhole patch's; the legacy patch is checked
+        only before and after."""
         import dataclasses
         from . import gid as gidmod
         if progress is not None:

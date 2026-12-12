@@ -309,7 +309,9 @@ at a time (`docs/notes/2026-12-03-speed-progress-threads.md` has the measurement
 
 **Two kinds of `progress=`:**
 - **An `lss_core.progress.Progress`**, thread-safe, taken by `fit_lines`, `fluorescence.fit_line_series`,
-  `fit_line_series_recommended`, `peaks.fit_series`, `images.prefetch` and `progress.parallel_map`.
+  `fit_line_series_recommended`, `peaks.fit_series`, `images.prefetch`, `progress.parallel_map` and
+  `exp.gid(..., progress=)` (#399 part 3: checked before the patch, as each Qz level of a pinhole map is mapped, and
+  after the patch; the legacy patch only before and after).
   `p.snapshot()` (label, fraction, text, elapsed, remaining), `p.fraction` (None while the total is unknown) and
   `p.text` can be read from any thread. `p.cancel()` makes the work raise `progress.Cancelled` at its next step.
 - **A callback**, the older kind: `exp.burn(..., progress=f)` is called as `f(stage, *args)` (#302, the live
@@ -748,6 +750,9 @@ per bin.
     old = exp.gid([11, 12], params=GIDParams(pinhole=False)) # the legacy 3-column patch
     gid.save('dppc', axes='Angles')                          # the window's three "Save GID" files
     q = gid.products('Q')                                    # x, y, data, err, h, v, vc as plotted
+
+`products` is made once per axes and kept (#399 part 3), so its arrays come back read-only: copy one before changing
+it in place (`d = q['data'].copy()`).
 
 The window's "GID Patch" (`relax=True`: "GID Patch Relax", the larger Q
 grid), with the GID worksheet's settings in `params` (every field of

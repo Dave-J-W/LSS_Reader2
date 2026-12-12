@@ -109,13 +109,19 @@ def test_a_stop_ends_the_map(gidmap, monkeypatch):
         exp.gid(scans, progress=p)                               # before the patch
     p2 = progress.Progress('test', track=False)
     real = gidmod.pinhole_patch
+    inside = []
 
     def cancelled_meanwhile(frames, params, log=None, progress=None, workers=None):
         p2.cancel()
-        return real(frames, params, log=log, progress=progress, workers=workers)
+        try:
+            return real(frames, params, log=log, progress=progress, workers=workers)
+        except Exception as e:
+            inside.append(type(e).__name__)
+            raise
     monkeypatch.setattr(gidmod, 'pinhole_patch', cancelled_meanwhile)
     with pytest.raises(progress.Cancelled):
         exp.gid(scans, progress=p2)                              # as the first level is mapped
+    assert inside == ['Cancelled']                               # raised inside the patch, not by the check after it
 
 
 def test_a_progress_changes_no_number(gidmap):
