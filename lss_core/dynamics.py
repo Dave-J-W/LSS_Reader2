@@ -646,9 +646,19 @@ def workbook_items(res, shape):
     return items
 
 
-def recipe(scans, fit=None, mca_options=None, dose=None):
+def recipe(scans, fit=None, mca_options=None, dose=None, errors=None, rows='mean'):
     """A run's recipe, ``run = exp.dynamics(scans, ...)`` (Experiment.dynamics, which lss_core.live remakes), with the
-    keywords given. The main window's Script pane keeps its own ``dynamics.run(exp, ...)`` line."""
+    keywords given: ``rows`` only where it is not 'mean' (run's default), and ``errors``, the error model the run was
+    made with (None, 'legacy', 'budget', a dict or an ErrorModel; lss_core.errors.as_model), as
+    lss_core.errors.script_kw writes it, whenever it is given: a caller that made the run passes it, so that the
+    recipe still remakes the run after run's default changes (lss_core.live: a recipe names its error model). The
+    main window's Script pane keeps its own ``dynamics.run(exp, ...)`` line."""
     kw = [(k, v) for k, v in (('fit', fit), ('mca_options', mca_options), ('dose', dose)) if v is not None]
+    if not (isinstance(rows, str) and rows == 'mean'):
+        kw.append(('rows', None if rows is None else (int(rows[0]), int(rows[1]))))
+    text = ''.join(', %s=%r' % kv for kv in kw)
+    if errors is not None:
+        from .errors import as_model, script_kw
+        text += ', ' + script_kw(as_model(errors))
     head = 'from lss_core.fitcore.peaks import FitOptions\n' if fit is not None or mca_options is not None else ''
-    return head + 'run = exp.dynamics(%r%s)' % (sorted(int(s) for s in scans), ''.join(', %s=%r' % kv for kv in kw))
+    return head + 'run = exp.dynamics(%r%s)' % (sorted(int(s) for s in scans), text)

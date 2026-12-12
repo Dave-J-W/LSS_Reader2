@@ -157,6 +157,15 @@ def test_the_rows_a_cut_sums():
     assert gidpeaks.rows_summed(y, (0.5, 0.9)) == 0 and gidpeaks.EMPTY_BAND == 'no rows in this band'
 
 
+def test_a_band_clamped_to_the_map():
+    """The rod's default band (the strongest peak's) kept inside the map's extent; None when nothing is left."""
+    assert gidpeaks.clamp_band((1.2, 1.6), (1.3, 1.5)) == (1.3, 1.5)
+    assert gidpeaks.clamp_band((1.35, 1.6), (1.3, 1.5)) == (1.35, 1.5)
+    assert gidpeaks.clamp_band((1.35, 1.4), (1.3, 1.5)) == (1.35, 1.4)
+    assert gidpeaks.clamp_band((1.6, 1.7), (1.3, 1.5)) is None
+    assert gidpeaks.clamp_band((1.0, 1.3), (1.3, 1.5)) is None                 # touching at one edge: nothing left
+
+
 def test_a_row_with_nan_errors_equals_its_copy():
     import dataclasses
     fits = _fits(1)

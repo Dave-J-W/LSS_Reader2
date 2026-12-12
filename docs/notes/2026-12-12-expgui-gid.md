@@ -21,8 +21,8 @@
     the rod's Qxy band is the strongest peak's centre ± FWHM/2. Both can be typed; the cut zone can also be dragged
     on the map, and a band that holds no row is said so and not fitted.
   - **What stays in the main window** (known by reading the code only): background frames, a typed direct beam, bad
-    pixels, frame subsets. The window's `updatePilGIDCutData` still holds its own copy of the cut arithmetic (a
-    follow-up issue).
+    pixels, frame subsets. The window's `updatePilGIDCutData` still holds its own copy of the cut arithmetic
+    (#598).
   - **Moved into `lss_core`**, each pinned by files written by the main window before the move
     (`tests/test_gid_script_window.py`, `tests/reference/gid_script_window/`: recipes and cut items to rel 1e-9,
     words exact): `gidpeaks` (bands, peak rows, d and coherence from one helper that `PeakTrack` also uses, bit for
@@ -42,5 +42,6 @@
   Private run: (the controller's count line, filled in before the pull request)
 - **Found:** the private run showed that the core's GID frames failed on a header with no pinhole distance (a
   Pilatus 1M scan). It now takes the sample distance, as the main window does (OUTPUT_DECISIONS, F17).
-- **Open** (known by reading only, rule 6): a dose axis for Dynamics other than photons; the window's copy of the cut arithmetic
-  (`updatePilGIDCutData`) to be replaced by the core's; GIXOS & diffuse and GISAXS are still mock.
+- **Open** (known by reading only, rule 6): a dose axis for Dynamics other than photons; the window's copy of the
+  cut arithmetic (`updatePilGIDCutData`) to be replaced by the core's (#598); GIXOS & diffuse and GISAXS are still
+  mock.

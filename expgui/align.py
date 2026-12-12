@@ -355,37 +355,11 @@ class AlignModel(ExperimentModel):
             out.append(it)
         return out
 
-    def save(self, auto=False, note='', settings=None):
-        """Each curve on show into the workbook in the output folder, a 'scan' item with its recipe; ``auto``: once
-        per scans and settings, and a curve already stored with the same content is not stored again. Returns the
-        first id, or None (nothing to save)."""
-        from lss_core import workbook
-        if self.result is None:
-            return None
-        st = self.save_settings(settings)          # the settings the result was made with, never newer ones
-        key = self.save_key(settings)
-        if auto and key in self.saved_keys:
-            return self.saved_keys[key]
-        items = self.items(st)
-        if not items:
-            return None
-        wb = workbook.Workbook(self.workbook_path())
-        first, added = None, False
-        for it in items:
-            recipe = it.pop('recipe')
-            if auto:
-                same = wb.find_content(workbook.content_key('scan', **it))
-                if same is not None:
-                    first = first or same
-                    continue
-            rid = wb.add_result('scan', note=note, recipe=recipe, origin='auto' if auto else 'user', **it)
-            first, added = first or rid, True
-        if added:
-            wb.save()
-        self.saved_keys[key] = first
-        self.last_saved = first
-        self.saved.emit(str(first))
-        return first
+    def save_items(self, st):
+        """Each curve on show as a 'scan' item with its recipe (``items``), which base.ExperimentModel.save writes
+        into the workbook in the output folder (once per scans and settings with ``auto``, a curve already stored
+        with the same content not stored again)."""
+        return [('scan', it) for it in self.items(st)]
 
     def export(self, stem):
         """Each curve on show as text, ``<stem>_<scan>_<x>_<y>[_<monitor>].txt`` as the SpecPlot's Export names it:

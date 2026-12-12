@@ -171,11 +171,12 @@ def test_the_burn_recipe_leaves_out_the_defaults():
     assert burn.script(3, dict(fit=peaks.FitOptions())).startswith('from lss_core.fitcore.peaks import FitOptions\n')
 
 
-def test_a_run_is_saved_with_a_recipe_live_remakes(tmp_path):
+@pytest.mark.parametrize('shape', ['gaussian', 'lorentzian'])
+def test_a_run_is_saved_with_a_recipe_live_remakes(tmp_path, shape):
     from lss_core import dynamics
     spec = synth.make_gid_burn_dataset(tmp_path / 'gb')
     exp = Experiment(spec)
-    fit = peaks.FitOptions(shape='gaussian')
+    fit = peaks.FitOptions(shape=shape)
     run = exp.dynamics([1], fit=fit, dose='photons')
     want = dynamics.run(exp, [1], fit=fit, dose='photons')
     assert len(run.tracks) == len(want.tracks) >= 1
@@ -185,8 +186,9 @@ def test_a_run_is_saved_with_a_recipe_live_remakes(tmp_path):
     call, res, used, _pts = live.remake(rec, [1], Experiment(spec))
     kind, items = live.item_for(call, res, used)
     assert kind == 'other' and call.method == 'dynamics'
-    mine = dynamics.workbook_items(want, 'gaussian')
+    mine = dynamics.workbook_items(want, shape)
     assert [it['label'] for it in items] == [it['label'] for it in mine]
+    assert items and all(it['settings']['shape'] == shape for it in items)
     for a, b in zip(items, mine):
         assert a['columns'] == b['columns'] and a['settings'] == b['settings']
         assert np.allclose(a['data'], b['data'], rtol=1e-10, equal_nan=True)
@@ -234,7 +236,8 @@ def test_nx_frames_cover_what_the_pinhole_sees(tmp_path):
     views = Experiment(_nx_copy(tmp_path, (11, 12))).gid_views([11, 12])
     assert len(views) == 45
     cols = [v.columns for v in views if v.columns is not None]
-    assert cols and min(c[0] for c in cols) >= 0 and max(c[1] for c in cols) < 195
+    assert cols and min(c[0] for c in cols) >= 0
+    assert all(v.columns[1] < v.shape[1] for v in views if v.columns is not None)
     # probed on NX by the pre-flight scan (2026-12-12): the frames' corners and the usable columns' 2θ
     assert min(v.two_theta[0] for v in views) == pytest.approx(12.238, abs=0.05)
     assert max(v.two_theta[1] for v in views) == pytest.approx(23.35, abs=0.05)
@@ -282,3 +285,31 @@ def test_a_header_with_no_pinhole_distance_takes_the_sample_distance(tmp_path):
         exp.scans[n].parameters.pop('S7D_Dist', None)
     frames, _det = exp.gid_frames(scans)
     assert frames and all(f.pdist == f.s2d == exp.scans[f.scan].parameters['S2D_Dist'] for f in frames)
+
+
+def test_the_run_recipe_names_its_error_model_and_live_remakes_it(tmp_path):
+    """A Dynamics recipe names the error model its run was made with (lss_core.live: a recipe always says which), and
+    the rows only where they are not the run's own ('mean'); live.remake of it makes the same items as the run, with
+    the default model and with another one (the errors reach the run: legacy's numbers differ)."""
+    from lss_core import dynamics
+    from lss_core import errors as errmod
+    spec = synth.make_gid_burn_dataset(tmp_path / 'gb')
+    fit = peaks.FitOptions(shape='gaussian')
+    rec = dynamics.recipe([1], fit=fit, dose='photons', errors=errmod.DEFAULT)
+    assert rec.endswith(', %s)' % errmod.script_kw(errmod.DEFAULT)) and 'rows=' not in rec
+    assert "rows=(10, 40), errors='legacy')" in dynamics.recipe([1], errors='legacy', rows=(10, 40))
+    assert 'rows=None' in dynamics.recipe([1], errors=errmod.DEFAULT, rows=None)
+    got = {}
+    for name, model in (('default', errmod.DEFAULT), ('legacy', 'legacy')):
+        rec = dynamics.recipe([1], fit=fit, dose='photons', errors=model)
+        want = dynamics.workbook_items(Experiment(spec).dynamics([1], fit=fit, dose='photons', errors=model),
+                                       'gaussian')
+        call, res, used, _pts = live.remake(rec, [1], Experiment(spec))
+        kind, items = live.item_for(call, res, used)
+        assert kind == 'other' and call.kwargs['errors'] is not None
+        assert [it['label'] for it in items] == [it['label'] for it in want] and items
+        for a, b in zip(items, want):
+            assert a['columns'] == b['columns'] and a['settings'] == b['settings']
+            assert np.allclose(a['data'], b['data'], rtol=1e-10, equal_nan=True)
+        got[name] = items[0]['data']
+    assert not np.allclose(got['default'], got['legacy'], rtol=1e-10, equal_nan=True)

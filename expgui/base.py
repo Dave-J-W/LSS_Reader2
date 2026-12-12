@@ -115,8 +115,9 @@ class ExperimentModel(QObject):
 
     A subclass gives ``KINDS``, ``NAME``, ``DEFAULTS`` and ``job`` (the core call that makes a result); it may give
     ``check`` (settings that can't be read), ``accept`` and ``reject`` (where a result or a failure is kept),
-    ``reset`` (its own results cleared), ``reset_file`` (its own per-file state cleared), ``busy_text`` and
-    ``save``. A subclass with ``PROGRESS`` True gets ``job(exp, scans, settings, progress=p)``, an
+    ``reset`` (its own results cleared), ``reset_file`` (its own per-file state cleared), ``busy_text``,
+    ``job_kwargs`` (more of the model handed to the job), and ``items`` (what ``save`` writes, with its hooks) or
+    its own ``save``. A subclass with ``PROGRESS`` True gets ``job(exp, scans, settings, progress=p)``, an
     lss_core.progress.Progress that ``stop`` cancels (Fluorescence's Fit lines, GID's map), and the Stop layer they
     share: ``stop_clicked`` and ``stopping`` for a page's Stop, a run that lands after a Stop taken as stopped (a
     Cancelled, kept as the error while the result on show stays; ``kept_after_stop`` names a result kept all the
@@ -271,8 +272,14 @@ class ExperimentModel(QObject):
         """The core call(s) that make the result of ``scans`` of ``exp`` with ``settings`` (a copy), run in the
         Worker thread. **Use only the arguments:** read none of ``self``'s state (the window's thread changes
         ``self.settings``, ``self.scans`` and ``self.exp`` while it runs, by design when ``pending``) and touch no
-        Qt object. Returns the result; an exception becomes ``error``."""
+        Qt object. Returns the result; an exception becomes ``error``. What else of the model a job needs it gets
+        through ``job_kwargs``."""
         raise NotImplementedError('%s has no reduction' % type(self).__name__)
+
+    def job_kwargs(self):
+        """More keywords for ``job``, taken from the model when the reduction starts, in the GUI thread, and handed
+        to the job with its other arguments (GID's map keep); none by default."""
+        return {}
 
     def accept(self, out, scans=None, settings=None):
         """Keep a good result: ``out``, ``job``'s return value, made from ``scans`` with ``settings`` (the copy
@@ -323,8 +330,9 @@ class ExperimentModel(QObject):
             from lss_core import progress as progressmod
             p = progressmod.Progress(self.busy_text(scans, st), track=False)
         self.job_progress = p
-        w = Worker((lambda: self.job(exp, scans, st, progress=p)) if p is not None else
-                   (lambda: self.job(exp, scans, st)))
+        more = self.job_kwargs()                       # taken here, in the GUI thread: the job reads only arguments
+        w = Worker((lambda: self.job(exp, scans, st, progress=p, **more)) if p is not None else
+                   (lambda: self.job(exp, scans, st, **more)))
         w.context = (exp, spec, scans, key, st)       # what the result was made from: checked when it arrives
         # a slot of the model, not a lambda: Qt drops the connection when the model goes (its window closed while
         # reducing), where a lambda would call into a deleted model (CI of 0bd00b81)
@@ -436,11 +444,79 @@ class ExperimentModel(QObject):
         return workbook.path_for(self.spec, self.out_dir)
 
     def save(self, auto=False, note='', settings=None):
-        """The result into the workbook in the output folder; returns its id, or None (here: nothing saved). A
-        subclass writes with ``save_settings(settings)`` and records the id under ``save_key(settings)``; so
-        ``settings`` counts only for a result set by hand: a reduced result is saved with the settings it was made
-        with, whatever ``settings`` says (``save_settings``)."""
-        return None
+        """The result on show into the workbook in the output folder: each of ``save_items``' (workbook kind, item
+        with its 'recipe') stored with its recipe and ``note`` (``write_items``); returns the first id, or None
+        (nothing to save: no result, or no items, which is the default). ``auto``: once per scans and settings
+        (``save_key``), and an item already stored with the same content is not stored again. The items are made
+        with ``save_settings(settings)``, so ``settings`` counts only for a result set by hand: a reduced result is
+        saved with the settings it was made with, whatever ``settings`` says.
+
+        Moved here from GID, Fluorescence and Alignment & beam, which wrote three copies of it (the final fix round
+        of #399 part 3); what an experiment saves differently are hooks: ``saves_nothing`` (before anything else),
+        ``auto_waits`` (an auto-save that waits for more), ``records_key`` (whether the id is recorded under the
+        key). Reflectivity keeps its own (one recipe and settings for R and R/RF, no content check)."""
+        if self.result is None or self.saves_nothing(auto):
+            return None
+        key = self.save_key(settings)
+        if auto and key in self.saved_keys:
+            return self.saved_keys[key]
+        if auto and self.auto_waits():
+            return None
+        items = self.save_items(self.save_settings(settings))
+        if not items:
+            return None
+        todo = []
+        for kind, it in items:
+            it = dict(it)
+            recipe = it.pop('recipe')
+            todo.append((kind, it, recipe))
+        first = write_items(self.workbook_path(), todo, auto=auto, note=note)
+        if self.records_key():
+            self.saved_keys[key] = first
+        self.last_saved = first
+        self.saved.emit(str(first))
+        return first
+
+    def items(self, st=None):
+        """[(workbook kind, item with its 'recipe')] of the result on show, made with the settings ``st``
+        (``save_settings``); none by default."""
+        return []
+
+    def save_items(self, st):
+        """What ``save`` writes: ``items(st)`` (a subclass whose ``items`` has another shape adapts it here)."""
+        return self.items(st)
+
+    def saves_nothing(self, auto):
+        """Whether ``save`` saves nothing of the result on show (checked first); False by default."""
+        return False
+
+    def auto_waits(self):
+        """Whether an auto-save of the result on show waits (Save alone saves it); False by default."""
+        return False
+
+    def records_key(self):
+        """Whether a save of the result on show is recorded under its key (so not auto-saved again); True by
+        default."""
+        return True
+
+
+def write_items(path, todo, auto=True, note=''):
+    """Store ``todo``, [(workbook kind, item, recipe)], in the workbook at ``path``, each with its recipe and ``note``,
+    marked 'auto' or 'user'; with ``auto`` an item already stored with the same content is not stored again (its id
+    is taken). The workbook is written only when something was added. Returns the first id (None: ``todo`` empty).
+    ExperimentModel.save and DynamicsBase.save_once write through it."""
+    from lss_core import workbook
+    wb = workbook.Workbook(path)
+    first, added = None, False
+    for kind, it, recipe in todo:
+        rid = wb.find_content(workbook.content_key(kind, **it)) if auto else None
+        if rid is None:
+            rid = wb.add_result(kind, note=note, recipe=recipe, origin='auto' if auto else 'user', **it)
+            added = True
+        first = rid if first is None else first
+    if added:
+        wb.save()
+    return first
 
 
 # ---------------------------------------------------------------- shared widgets
@@ -784,22 +860,13 @@ class DynamicsBase(QWidget):
         already; the window marks the Data dock's rows of ``scans`` (``savedOf``). Returns the first id (None:
         nothing to save). The workbook is in the key since the window builds its pages once: the same scans and
         settings on another file are saved there (they were not, the first file's id said instead)."""
-        from lss_core import workbook
         key = (self.model.workbook_path(),) + tuple(key)
         if key in self.saved_keys:
             return self.saved_keys[key]
         todo = items()
         if not todo:
             return None
-        wb = workbook.Workbook(self.model.workbook_path())
-        first, added = None, False
-        for kind, it, recipe in todo:
-            same = wb.find_content(workbook.content_key(kind, **it))
-            rid = same if same is not None else wb.add_result(kind, recipe=recipe, origin='auto', **it)
-            added = added or same is None
-            first = rid if first is None else first
-        if added:
-            wb.save()
+        first = write_items(self.model.workbook_path(), todo, auto=True)
         self.saved_keys[key] = first
         self.model.savedOf.emit(str(first), list(scans))
         return first

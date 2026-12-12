@@ -96,7 +96,8 @@ def peak_rows(groups, distance=None):
             de = None
             if distance is not None and g < len(distance) and distance[g] is not None and k < len(distance[g]):
                 de = distance[g][k]
-            # d's σ comes from the total centre σ (fit and distance in quadrature, ruling 5), unlike PeakTrack's fit-only σ
+            # d's σ comes from the total centre σ (fit and distance in quadrature, ruling 5), unlike PeakTrack's
+            # fit-only σ
             tot = float(p.centre_err) if de is None else float(np.hypot(p.centre_err, de))
             d, d_err = d_spacing(np.float64(p.centre), np.float64(tot))
             L, L_err = coherence_length(np.float64(p.fwhm), np.float64(p.fwhm_err))
@@ -166,6 +167,13 @@ def rod_band(groups):
     if best is None:
         return None
     return band_of([best.centre - best.fwhm / 2.0, best.centre + best.fwhm / 2.0])
+
+
+def clamp_band(band, extent):
+    """``band`` (lo, hi) kept inside ``extent`` (lo, hi; a map's band_of): (max of the lows, min of the highs), or None
+    when nothing is left (the band wholly outside, or touching it at one edge only)."""
+    lo, hi = max(float(band[0]), float(extent[0])), min(float(band[1]), float(extent[1]))
+    return (lo, hi) if lo < hi else None
 
 
 def band_text(band):

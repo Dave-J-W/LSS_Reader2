@@ -300,44 +300,23 @@ class FluoModel(ExperimentModel):
             out.append(('fluorescence elements', fitlines.elements_item(r.elements, r.scans, r.flu.command)))
         return out
 
-    def save(self, auto=False, note='', settings=None):
-        """The result on show into the workbook in the output folder; ``auto``: once per scans and settings, only a
-        fitted XFNTR result or an EXAFS curve (sums waiting for a range are saved by Save alone), and an item already
-        stored with the same content is not stored again. Returns the first id, or None.
+    # base.ExperimentModel.save writes ``items`` into the workbook in the output folder (once per scans and settings
+    # with ``auto``, an item already stored with the same content not stored again); what Fluorescence saves
+    # differently are its three hooks below.
+    def saves_nothing(self, auto):
+        """A sum whose per-element fits were stopped (``stopped``) is saved by Save alone (base's save hook)."""
+        return bool(auto and self.result.stopped)
 
-        A sum whose per-element fits were stopped (``stopped``) is saved by Save alone, and its key is not recorded,
-        so that the next full reduce with the same settings saves the elements by itself (M3 of Task 5's review)."""
-        from lss_core import workbook
+    def auto_waits(self):
+        """An auto-save saves only a fitted XFNTR result or an EXAFS curve: sums waiting for a range are saved by Save
+        alone (base's save hook)."""
         r = self.result
-        if r is None or (auto and r.stopped):
-            return None
-        key = self.save_key(settings)
-        if auto and key in self.saved_keys:
-            return self.saved_keys[key]
-        if auto and r.mode == 'xfntr' and (r.outcome is None or r.outcome.empty):
-            return None
-        items = self.items(self.save_settings(settings))
-        if not items:
-            return None
-        wb = workbook.Workbook(self.workbook_path())
-        first, added = None, False
-        for kind, it in items:
-            it = dict(it)
-            recipe = it.pop('recipe')
-            if auto:
-                same = wb.find_content(workbook.content_key(kind, **it))
-                if same is not None:
-                    first = first or same
-                    continue
-            rid = wb.add_result(kind, note=note, recipe=recipe, origin='auto' if auto else 'user', **it)
-            first, added = first or rid, True
-        if added:
-            wb.save()
-        if not r.stopped:
-            self.saved_keys[key] = first
-        self.last_saved = first
-        self.saved.emit(str(first))
-        return first
+        return r.mode == 'xfntr' and (r.outcome is None or r.outcome.empty)
+
+    def records_key(self):
+        """A stopped sum's save is not recorded under its key, so that the next full reduce with the same settings
+        saves the elements by itself (M3 of Task 5's review; base's save hook)."""
+        return not self.result.stopped
 
     def export(self, stem):
         """The result on show as files, as the window's Export writes them: XFNTR ``<stem>_flu.txt`` and its

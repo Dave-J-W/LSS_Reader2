@@ -89,9 +89,10 @@ RESULT_LETTER = {'reflectivity': 'R', 'gid': 'G', 'fluorescence': 'F', 'gixos': 
 
 def session_from_spec(path, exp=None):
     """The series of the SPEC file ``path`` as (label, scans, routed kind): ``lss_core.series`` identifies them; a
-    burn is routed by its detectors and detector angle (Det_Th as Experiment.burn reads it,
-    lss_core.burn.scan_dth_deg; ``lss_core.series.burn_kind``: the Vortex alone to Fluorescence › Dynamics, else
-    GID above 2° Det_Th). ``exp``: the file's
+    burn is routed by its detectors and detector angle (``lss_core.series.burn_kind``: the Vortex alone to
+    Fluorescence › Dynamics, else GID above 2° Det_Th). Det_Th is read with lss_core.burn.scan_dth_deg, as
+    Experiment.burn reads it, but at the scan's point 0 (Experiment.burn reads it at the first point with an image;
+    Det_Th is constant during a burn), else from the header. ``exp``: the file's
     ``lss_core.Experiment`` already read (``open_spec`` reads it once for every model), else read here."""
     from lss_core import series as sermod
     from lss_core.experiment import Experiment

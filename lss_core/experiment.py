@@ -1659,7 +1659,7 @@ class Experiment:
         idx = [f.index for f in frames]
         cols = sc.columns
         dth = burnmod.scan_dth_deg(sc, idx[0])
-        kind ='gid' if burnmod.is_gid(dth) else 'reflectivity'
+        kind = 'gid' if burnmod.is_gid(dth) else 'reflectivity'
         try:
             pt = self.point_times(scan)
         except Exception:                     # times are a nicety: exposure time still works

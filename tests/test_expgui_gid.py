@@ -924,6 +924,8 @@ def test_dynamics_equals_the_core_and_saves_once(qapp, recorder, tmp_path):
     assert len(wb.results('other')) == len(others) and len(wb.results('burn test')) == 1
     centre = [a for a in page.tab.plotWidget.canvas.figure.axes if a.get_ylabel() == 'centre (Å⁻¹)']
     assert len(centre) == 1 and centre[0].child_axes                       # peaks followed: the d axis beside
+    fwhm = [a for a in page.tab.plotWidget.canvas.figure.axes if a.get_ylabel() == 'FWHM (Å⁻¹)']
+    assert len(fwhm) == 1 and fwhm[0].child_axes                           # and the coherence axis
     path = page.export_to(str(tmp_path / 'run'))               # Export: the window's Dynamics file
     assert path == str(tmp_path / 'run_dynamics.txt') and os.path.exists(path)
     assert page.status.text() == 'Exported run_dynamics.txt'
@@ -1220,3 +1222,119 @@ def test_the_private_test_judges_an_error_by_where_it_was_raised(qapp, recorder,
         G.facts_text(None)                                     # the page's own code
     assert P.origin(ei.value) == ('page', 'expgui/gid.py')
     assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- the final fix round
+def test_a_rod_band_off_the_map_falls_back_to_the_whole_map(qapp, recorder, tmp_path, monkeypatch):
+    """The strongest peak's centre ± FWHM/2 wholly off the map (a peak fitted outside it): the rod is the whole
+    map's, said in the result's notes, and the map, the cut and its peaks are kept; a band partly off the map is
+    clamped to it (gidpeaks.clamp_band)."""
+    spec, scans = _set(tmp_path)
+    monkeypatch.setattr(gidpeaks, 'rod_band', lambda fits: (10.0, 11.0))
+    m = _model(qapp, spec, str(tmp_path / 'out'), scans)
+    r = m.result
+    whole = gidpeaks.band_of(np.asarray(r.products['x'], float)[0, :])
+    assert r.rod_band == whole and r.rod_default == 'map' and r.rod_rows
+    assert np.array_equal(r.rod, r.gid.cut('Q V', whole), equal_nan=True)
+    assert any('off the map' in n for n in r.notes)
+    assert r.cut_rows and r.peaks
+    hi = whole[0] + 0.05
+    monkeypatch.setattr(gidpeaks, 'rod_band', lambda fits: (whole[0] - 1.0, hi))
+    m2 = _model(qapp, spec, str(tmp_path / 'out2'), scans)
+    assert m2.result.rod_band == (whole[0], hi) and m2.result.rod_default == 'peak'
+    assert not any('off the map' in n for n in m2.result.notes)
+    assert recorder.exceptions == []
+
+
+def test_burn_beam_fails_as_the_windows_and_the_page_says_it_as_the_burns_error(qapp, recorder, tmp_path,
+                                                                               monkeypatch):
+    """burn_beam as MainWindow.burnBeam: only a height that is not known gives None (the dose in photons); a beam
+    size that cannot be found, or one that is not positive, raises. The page then says it as the burn test's error
+    and keeps the run."""
+    from types import SimpleNamespace
+    spec = _gburn(tmp_path)
+    exp = Experiment(spec)
+    monkeypatch.setattr(Experiment, 'beam_height', lambda self, near=None, **k: SimpleNamespace(height_mm=None))
+    monkeypatch.setattr(Experiment, 'beam_width', lambda self, *a, **k: SimpleNamespace(width_mm=0.0))
+    assert G.burn_beam(exp, 1) is None                         # the height not known: None, as the window
+    monkeypatch.setattr(Experiment, 'beam_height', lambda self, near=None, **k: SimpleNamespace(height_mm=0.02))
+    with pytest.raises(ValueError, match='positive'):
+        G.burn_beam(exp, 1)                                    # a width that is not positive raises, as the window
+
+    def broken(self, *a, **k):
+        raise ValueError('no slit scan could be read')
+    monkeypatch.setattr(Experiment, 'beam_width', broken)
+    with pytest.raises(ValueError, match='slit'):
+        G.burn_beam(exp, 1)
+    m = _burn_model(spec, str(tmp_path / 'out'))
+    page = G.DynamicsPage(m)
+    page.run()
+    _settle(qapp, page)
+    out = page.result
+    assert out is not None and out.run is not None and out.run_error is None
+    assert out.burn is None and isinstance(out.burn_error, ValueError) and 'slit' in str(out.burn_error)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_runs_recipe_names_its_error_model_and_remakes_its_items(qapp, recorder, tmp_path):
+    """The page's run is made with errors.DEFAULT, said in its saved recipe (lss_core.dynamics.recipe); live.remake
+    of a saved item's recipe makes the page's items again, and they are found in the workbook (not stale)."""
+    from lss_core import errors as errmod
+    spec = _gburn(tmp_path)
+    m = _burn_model(spec, str(tmp_path / 'out'))
+    page = G.DynamicsPage(m)
+    assert page.kwargs()['errors'] is errmod.DEFAULT
+    page.run()
+    _settle(qapp, page)
+    out = page.result
+    assert out is not None and out.run is not None
+    wb = workbook.Workbook(m.workbook_path())
+    others = wb.results('other')
+    assert others and all(errmod.script_kw(errmod.DEFAULT) in r['recipe'] for r in others)
+    rec = others[0]['recipe']
+    call, again, used, _pts = live.remake(rec, [1], Experiment(spec))
+    kind, its = live.item_for(call, again, used)
+    _kind, mine = live.item_for(live.parse(rec), out.run, out.scans)
+    assert its and [it['label'] for it in its] == [it['label'] for it in mine]
+    for a, b in zip(its, mine):
+        assert a['columns'] == b['columns'] and a['settings'] == b['settings']
+        assert np.allclose(a['data'], b['data'], rtol=1e-10, equal_nan=True)
+    assert all(wb.find_content(workbook.content_key(kind, **it)) is not None for it in its)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_map_keep_is_handed_to_the_job_from_the_gui_thread(qapp, recorder, tmp_path, monkeypatch):
+    """The job reads only its arguments (base.ExperimentModel.job): the map keep is taken when Reduce is pressed, in
+    the GUI thread, and handed to the job (base's job_kwargs), not read from the model in the worker."""
+    from PyQt5.QtCore import QThread
+    spec, scans = _set(tmp_path)
+    seen, held = [], []
+    real = G.gid_job
+
+    def spy(exp, scans_, st, progress=None, keep=None):
+        seen.append(keep)
+        return real(exp, scans_, st, progress, keep=keep)
+    monkeypatch.setattr(G, 'gid_job', spy)
+    monkeypatch.setattr(base.Worker, 'start', lambda w: held.append(w))
+    m = G.GIDModel()
+    m.open(spec, str(tmp_path / 'out'), [(base.series_label(scans), scans, 'gid')])
+    m.select(scans)
+    first = m.maps
+    assert m.reduce() and len(held) == 1
+    m.maps = G.MapKeep()                                       # replaced after Reduce, before the worker runs
+    QThread.start(held[0])
+    _settle(qapp, m)
+    assert m.error is None, m.error
+    assert seen == [first]
+    assert recorder.exceptions == []
+
+
+def test_the_save_loop_is_the_bases():
+    """GID, Fluorescence and Alignment & beam save through base.ExperimentModel.save (one loop, with hooks for what
+    differs); Dynamics' save once writes through the same base.write_items."""
+    from expgui import align, fluo
+    for cls in (G.GIDModel, fluo.FluoModel, align.AlignModel):
+        assert 'save' not in vars(cls), cls
+    assert callable(base.write_items)

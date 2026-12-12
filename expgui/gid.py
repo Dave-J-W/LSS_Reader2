@@ -154,8 +154,11 @@ def gid_job(exp, scans, st, progress=None, keep=None):
         fits, dist = [], None
     rows = gidpeaks.peak_rows(fits, dist)
     rtyped = gidpeaks.parse_band(st.get('qxy_range'))
-    at_peak = None if rtyped else gidpeaks.rod_band(fits)
-    rband = rtyped or at_peak or gidpeaks.band_of(np.asarray(prod['x'], float)[0, :])
+    whole = gidpeaks.band_of(np.asarray(prod['x'], float)[0, :])
+    peak_band = None if rtyped else gidpeaks.rod_band(fits)
+    # the strongest peak's band kept inside the map (a peak fitted off it: the rod would raise and lose the result)
+    at_peak = gidpeaks.clamp_band(peak_band, whole) if peak_band is not None else None
+    rband = rtyped or at_peak or whole
     rod = res.cut('Q V', rband)
     rod_rows = gidpeaks.rows_summed(np.asarray(prod['x'], float)[0, :], rband)
     map_recipe = gidmod.script(sorted(int(n) for n in scans), 'Q', res.params, res.frame_shape, relax=relax)
@@ -167,8 +170,10 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     if not typed:
         notes.append('Qz band: the whole map, %s 1/Å' % gidpeaks.band_text(band))
     if not rtyped:
-        notes.append('Rod: %s, Qxy %s 1/Å' % ('at the strongest peak (centre ± FWHM/2)' if at_peak else
-                                               'the whole map (no peak fitted)', gidpeaks.band_text(rband)))
+        how = ('at the strongest peak (centre ± FWHM/2)' if at_peak else
+               'the whole map (the strongest peak\'s band %s 1/Å lies off the map)' % gidpeaks.band_text(peak_band)
+               if peak_band is not None else 'the whole map (no peak fitted)')
+        notes.append('Rod: %s, Qxy %s 1/Å' % (how, gidpeaks.band_text(rband)))
     return GIDOut(list(scans), res, prod, band, not typed, cut, opts, fits, dist, rows, rband,
                   '' if rtyped else ('peak' if at_peak else 'map'), rod, map_recipe,
                   gidmod.cut_script(map_recipe, 'Q H', band[0], band[1], opts),
@@ -249,14 +254,20 @@ class GIDModel(ExperimentModel):
         return 'Making the GID map of %s (%d scan%s)…' % (series_label(scans), len(scans),
                                                           '' if len(scans) == 1 else 's')
 
-    def job(self, exp, scans, settings, progress=None):
-        # self.maps is made once and never replaced; what is in it is read under its lock, by the job alone
-        return gid_job(exp, scans, settings, progress, keep=self.maps)
+    def job_kwargs(self):
+        """The map keep, taken in the GUI thread when the reduction starts (base.ExperimentModel.reduce) and handed to
+        the job, which reads only its arguments; what is in the keep is read under its lock."""
+        return dict(keep=self.maps)
+
+    def job(self, exp, scans, settings, progress=None, keep=None):
+        return gid_job(exp, scans, settings, progress, keep=keep)
 
     # ---- saving
-    def items(self):
+    def items(self, st=None):
         """(workbook kind, item with its 'recipe') of the result on show: the map ('gid map', as the window's Save
-        GID: lss_core.live.item_for), the Qxy cut with its fits and the rod ('gid cut', lss_core.gid.cut_item)."""
+        GID: lss_core.live.item_for), the Qxy cut with its fits and the rod ('gid cut', lss_core.gid.cut_item);
+        base.ExperimentModel.save writes them (once per scans and settings with ``auto``). Every number comes from
+        the result, which carries what it was made with, so ``st`` is not read."""
         from dataclasses import asdict
         from lss_core import gid as gidmod
         from lss_core import gidpeaks, live
@@ -272,37 +283,6 @@ class GIDModel(ExperimentModel):
             out.append(('gid cut', dict(gidmod.cut_item(r.scans, 'Q V', gidpeaks.band_text(r.rod_band), r.rod),
                                         recipe=r.rod_recipe)))
         return out
-
-    def save(self, auto=False, note='', settings=None):
-        """The result on show into the workbook in the output folder; ``auto``: once per scans and settings, and an
-        item already stored with the same content is not stored again. Returns the first id, or None."""
-        from lss_core import workbook
-        if self.result is None:
-            return None
-        key = self.save_key(settings)
-        if auto and key in self.saved_keys:
-            return self.saved_keys[key]
-        items = self.items()
-        if not items:
-            return None
-        wb = workbook.Workbook(self.workbook_path())
-        first, added = None, False
-        for kind, it in items:
-            it = dict(it)
-            recipe = it.pop('recipe')
-            if auto:
-                same = wb.find_content(workbook.content_key(kind, **it))
-                if same is not None:
-                    first = first or same
-                    continue
-            rid = wb.add_result(kind, note=note, recipe=recipe, origin='auto' if auto else 'user', **it)
-            first, added = first or rid, True
-        if added:
-            wb.save()
-        self.saved_keys[key] = first
-        self.last_saved = first
-        self.saved.emit(str(first))
-        return first
 
     def export(self, stem):
         """The result on show as files: the window's three "Save GID" files (GIDResult.save), the Qxy cut
@@ -734,8 +714,9 @@ class ReducePage(QWidget):
         self.qxyEdit.setObjectName('gidReduceQxyLineEdit')
         self.qxyEdit.setPlaceholderText('at the strongest peak')
         self.qxyEdit.setToolTip('The Qxy band (lo:hi, 1/Å) summed into the Qz rod. Empty: the strongest fitted peak\'s '
-                                'centre ± FWHM/2 (the owner\'s choice, 2026-12-12), the whole map when no '
-                                'peak was fitted. The rod is drawn, not fitted')
+                                'centre ± FWHM/2 (the owner\'s choice, 2026-12-12), kept inside the map; the whole '
+                                'map when no peak was fitted, or when that band lies wholly off the map (said in the '
+                                'notes). The rod is drawn, not fitted')
         f.addRow('Qxy band', self.qxyEdit)
         row = QHBoxLayout()
         self.reduceButton = QPushButton('Reduce')
@@ -824,7 +805,8 @@ class ReducePage(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.setToolTip('Each fitted peak (lss_core.gidpeaks): its centre ± the fit\'s and the S4–detector '
                               'distance\'s σ in quadrature, FWHM, area, d = 2π / centre (its σ from the centre\'s), '
-                              'and the coherence length L = 0.9 × 2π / FWHM (apparent: the resolution is not taken out)')
+                              'and the coherence length L = 0.9 × 2π / FWHM (apparent: the resolution is not '
+                              'taken out)')
         self.table.setMaximumHeight(140)
         rv.addWidget(self.table, 1)
         h.addWidget(right, 1)
@@ -1112,25 +1094,28 @@ class DynOut:
 def burn_beam(exp, scan):
     """(width, height) in mm of the beam for a burn's dose per mm², as the main window's burnBeam finds it when no
     size is typed: exp.beam_width() (the S1 horizontal slit scans, else the owner's 1 mm) and
-    exp.beam_height(near=scan); None when the height is not known (the burn is analysed all the same, the dose in
-    photons, as in the window). lss_core calls only; run in the page's worker."""
-    try:
-        width = exp.beam_width().width_mm
-        height = exp.beam_height(near=int(scan)).height_mm
-    except (ValueError, KeyError, OSError):
+    exp.beam_height(near=scan); None only when the height is not known (the burn is analysed all the same, the dose
+    in photons, as in the window). As in the window, a size that cannot be found raises (beam_width's or
+    beam_height's error), and so does one that is not positive (ValueError): the page says it as the burn test's
+    error. lss_core calls only; run in the page's worker."""
+    width = exp.beam_width().width_mm
+    bh = exp.beam_height(near=int(scan))
+    if bh.height_mm is None:
         return None
-    if width is None or height is None or not width > 0 or not height > 0:
-        return None
+    height = bh.height_mm
+    if width is None or not width > 0 or not height > 0:
+        raise ValueError('the beam size must be positive')
     return (float(width), float(height))
 
 
 def dynamics_job(exp, scans, kw):
-    """``Experiment.dynamics(scans, fit=..., dose=...)`` and ``Experiment.burn(scans[0], **kw['burn'])`` with the
-    beam size the window would pass (``burn_beam``, ``beam_mm`` where known), in the page's worker thread (only the
-    arguments are read); each one's exception kept in its place."""
+    """``Experiment.dynamics(scans, fit=..., dose=..., errors=...)`` and ``Experiment.burn(scans[0], **kw['burn'])``
+    with the beam size the window would pass (``burn_beam``, ``beam_mm`` where known), in the page's worker thread
+    (only the arguments are read); each one's exception kept in its place (a beam size that cannot be found is the
+    burn test's)."""
     out = DynOut(list(scans), kw)
     try:
-        out.run = exp.dynamics(list(scans), fit=kw['fit'], dose=kw['dose'])
+        out.run = exp.dynamics(list(scans), fit=kw['fit'], dose=kw['dose'], errors=kw['errors'])
     except Exception as e:                 # noqa: BLE001 (kept and said; the burn test still runs)
         out.run_error = e
     try:
@@ -1263,10 +1248,12 @@ class DynamicsPage(base.DynamicsBase):
         self.run()
 
     def kwargs(self):
-        """The run's keywords: the tab's peak shape, the dose in photons (as the window), the burn test's estimator."""
+        """The run's keywords: the tab's peak shape, the dose in photons (as the window), the error model (the
+        reduction's default, written into the run's recipe), the burn test's estimator."""
         from lss_core import burn
+        from lss_core import errors as errmod
         from lss_core.fitcore import peaks
-        return dict(fit=peaks.FitOptions(shape=self.tab.shape()), dose='photons',
+        return dict(fit=peaks.FitOptions(shape=self.tab.shape()), dose='photons', errors=errmod.DEFAULT,
                     burn=dict(estimator=burn.DEFAULT_ESTIMATOR))
 
     def job(self):
@@ -1281,7 +1268,7 @@ class DynamicsPage(base.DynamicsBase):
         its recipe; the window marks the Data dock's rows of the scans (``savedOf``). Returns the first id."""
         from lss_core import burn, dynamics, live
         from lss_core import errors as errmod
-        rrec = dynamics.recipe(out.scans, fit=out.kw['fit'], dose=out.kw['dose'])
+        rrec = dynamics.recipe(out.scans, fit=out.kw['fit'], dose=out.kw['dose'], errors=out.kw['errors'])
 
         def items():
             todo = []
@@ -1430,11 +1417,12 @@ class ComparePage(base.ComparePage):
             ax.set_xlabel('Sample_X (header)' if by_sx else 'first scan')
             ax.set_ylabel('centre Qxy (1/Å)')
             ax.secondary_yaxis('right', functions=(gidpeaks.axis_d, gidpeaks.axis_d)).set_ylabel('d (Å)')
-            note = ('%d peaks of %d ticked cuts; colour: the peak\'s number within its fit' % (len(pts), len({p['rid'] for p in pts})) +
+            note = ('%d peaks of %d ticked cuts; colour: the peak\'s number within its fit'
+                    % (len(pts), len({p['rid'] for p in pts})) +
                     ('' if by_sx else '; against the first scan: a cut\'s scan has no Sample_X in the header'))
         self.peakNote.setText(note)
         self.canK.draw_idle()
 
 
 PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
-Model = GIDModel                      # the registry of expgui/window.py asks every experiment module for Model and PAGES
+Model = GIDModel                      # expgui/window.py's registry asks every experiment module for Model and PAGES

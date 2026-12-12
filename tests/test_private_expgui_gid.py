@@ -290,7 +290,8 @@ def test_gid_on_the_private_spec_files(qapp, recorder, window, tmp_path, quiet_l
     if cap:
         indexed = indexed[:int(cap)]
     fails = []
-    n = dict(candidates=0, files=0, compared=0, maps=0, maps_compared=0, map_files=0, peaks=0, window_failed=0, remakes=0, window=0, settings_differ=0, burns=0)
+    n = dict(candidates=0, files=0, compared=0, maps=0, maps_compared=0, map_files=0, peaks=0, window_failed=0,
+             remakes=0, window=0, settings_differ=0, burns=0)
     by_origin = dict(core=collections.Counter(), page=collections.Counter())
 
     def page_failed(e, k, fi, what):
