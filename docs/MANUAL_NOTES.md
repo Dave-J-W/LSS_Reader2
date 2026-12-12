@@ -2393,3 +2393,9 @@ before. A row of small controls above or below a plot stays where it is.
 - **Caveat:** the switch covers every open Experiment layout window.
 
 - `Experiment.gid_views(scans)` and `gid_view_image(view)` (#399 part 3): each GID frame's Det_Th, Qz, Monc, absorber, usable pinhole columns and the 2θ and β it covers (the header's S4–detector distance), and its image per Monc on 2θ/β corner edges, for the Experiment layout's GID › Raw data. `compare.peak_positions`: the fitted peaks of saved GID cuts with the sample position of each item's first scan.
+
+## Experiment layout, GID
+
+- Raw data (#399 part 3): the series' frames as a movie fixed in 2θ and β (Frame slider, Play, Log scale), each
+  frame's usable pinhole columns and the direct beam's column, Monc and the absorber per frame; the S4–detector
+  distance is the header's (the calibrated one is the map's, on Reduce & fit).

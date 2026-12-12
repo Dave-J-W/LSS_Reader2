@@ -139,7 +139,7 @@ CELLS = {
     # ---------------- GID
     ('gid', 'raw'): dict(
         groups=[_g('Input', ('GID levels and series, background frames', 'Pilatus tab, GID combo')),
-                _g('Frames', ('Movie fixed in 2θ', 'Pilatus tab (M7)'), ('Colour, scale, limits', 'Pilatus tab')),
+                _g('Frames', ('Movie fixed in 2θ', 'Pilatus tab (M7); Experiment layout, GID › Raw data'), ('Colour, scale, limits', 'Pilatus tab')),
                 _g('Geometry', ('Pinhole, distance, S2D', 'GID worksheet window'))],
         figures=[('frame_gid', 'GID frame movie, fixed in 2θ'),
                  ('pinhole', 'Pinhole geometry: the column groups on the detector'),
