@@ -137,8 +137,8 @@ another detector. In the trial it doubled the spread between engines (below).
 - Fitbench's own runner (label `fitbench`) was never registered, and its remake plan skips private runs
   (`scripts/remake_plan.py`).
 - So the quickest route is a `private` test in the reader, with the scores in `lss_core`. It runs now on the
-  owner's PC, and from any session once #540 registers the runner. A fitbench step on the same workflow can follow
-  (#542).
+  owner's PC, and from any session on the PC runner (#540, working since 2026-12-09). A fitbench step on the same
+  workflow can follow (#542).
 
 ## 6. Why the results were so useless
 
@@ -247,6 +247,21 @@ and no energy scan.
    repeat it.
 6. **Optional, the owner's call:** the niche comparison (1). Fits against the window sum on the real EXAFS scans,
    with PyMca set up as its authors intend (fitbench #30 fixed).
+
+**Status on 2026-12-12, for whoever files these:**
+- **Item 1:** #531 took the owner's way instead.
+  - At every point, the sum and each of the 7 elements are fitted free: `fitcore/elements.py` (xrf-fitbench #51),
+    and the reader's `fit_elements` (#572).
+  - It was checked on two real scans.
+  - Still open from item 1:
+    - `fit_series`'s centre error of 0.0 (`fitcore/peaks.py:660`, still there at fitbench 94833cf);
+    - the line's shape (#565).
+- **Item 2:** #531 has private real-data tests. XFNTR fits (#533) are next.
+- **Item 3:** answered in part.
+  - The SDD count-rate literature (#561).
+  - #531's comparison, where the free width grows with the count rate.
+- **Items 4 and 6:** they wait for the owner.
+- **Item 5:** the statement is still there at fitbench 94833cf.
 
 ## Sources
 
