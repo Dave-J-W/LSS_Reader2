@@ -520,3 +520,24 @@ def test_spec_plot_point_labels_option(window, qapp, recorder, tmp_path):
         qapp.processEvents()
         assert len(ax.texts) == n
     assert recorder.exceptions == []
+
+
+def test_log_y_on_a_cut_with_nothing_above_zero_stays_linear_and_says_so(qapp, recorder, dataset, tmp_path):
+    """Found by the sweep's random walk (pilatus_one_frame, seed 5; 2026-12-11): ticking log Y on a cut whose values
+    are all 0 made matplotlib raise in the draw ("Data cannot be log-scaled")."""
+    w = _fresh(qapp, tmp_path)
+    try:
+        sweep.state_pilatus_one_frame(w, qapp, dataset)
+        w.ui.pilLineAreaPushButton.click()
+        qapp.processEvents()
+        ax = w.ui.cutPlotMplWidget.canvas.ax
+        for line in ax.lines:
+            line.set_ydata([0.0] * len(line.get_xdata()))
+        recorder.messages.clear()
+        w.ui.cutLogYCheckBox.setChecked(True)
+        qapp.processEvents()
+        assert recorder.exceptions == []
+        assert ax.get_yscale() == 'linear'
+        assert any('no y value above 0' in m for m in recorder.messages)
+    finally:
+        sweep.dispose(w, qapp, recorder)

@@ -542,6 +542,11 @@ class MainWindow (QMainWindow):
         self.ui.pilMinHorizontalSlider.sliderReleased.connect(self.updatePilMinSlider)
         self.ui.pilMaxHorizontalSlider.sliderReleased.connect(self.updatePilMaxSlider)
         self.ui.pilRefPushButton.clicked.connect(self.refPlotWin)
+        self.ui.PlotWidget.currentChanged.connect(self.refTabShown)                 # #588
+        self.ui.pilMergeSameQzCheckBox.stateChanged.connect(lambda _s:self.refFollowFrames())   # #588: regrouped
+        self.ui.pilRefPushButton.setToolTip('Go to the Reflectivity tab and start a new list there: its Qz list (the '
+                                            'selected frames\', which it already follows without this button) '
+                                            'with the first Qz chosen, and a Ref Patch result on show cleared')
         self.ui.pilRefPatchPushButton.clicked.connect(self.pilRefPatchData)
         self.ui.refSlitLineEdit.returnPressed.connect(self.refQzListSelectionChanged)
         self.ui.refBGOffLineEdit.returnPressed.connect(self.refQzListSelectionChanged)
@@ -5011,6 +5016,7 @@ class MainWindow (QMainWindow):
 
     def imageSelectionNow(self):
         if len(self.selectedScanNums)==0:   # no scan selected: nothing to read
+            self.refFollowFrames(none=True) # #588: nor a Qz list
             return
         #self.ui.imageSelectAllCheckBox.setCheckState(0)
         self.pilGIDshow=0
@@ -5018,6 +5024,7 @@ class MainWindow (QMainWindow):
         self.ui.statusBar.showMessage('Plotting....Wait!!')
         if  self.specPar[self.selectedScanNums[0]]['Detector']=='Vortex':
             self.mcaSelectedScanChanged()
+            self.refFollowFrames(none=True) # #588: no Pilatus frames (self.det stays 'Pilatus'), no Qz list
             self.ui.statusBar.showMessage('Done')
         elif self.specPar[self.selectedScanNums[0]]['Detector']=='Pilatus':
             self.det='Pilatus'
@@ -5260,6 +5267,10 @@ class MainWindow (QMainWindow):
             else:
                 self.pilFrameNumsWithSameQz[float(format(self.pilFileQzs[i],'.4f'))]=[i]
                 self.pilFrameAbsWithSameQz[float(format(self.pilFileQzs[i],'.4f'))]=[self.pil_AbsNum[i]]
+        try:
+            self.refFollowFrames()      # #588: the Reflectivity tab's Qz list follows the frames, no button
+        except Exception:
+            self.log.exception('The Qz list from the selected frames')
         # the range of what is drawn (imageMax/imageMin, per Monc, owner 2026-11-23) and the colour
         # limits are set by the redraw (pilDrawFrames); here the kind of frame and its log default
         self.pilSetKind()
@@ -9808,6 +9819,7 @@ class MainWindow (QMainWindow):
         if self.det!='Pilatus' or len(getattr(self,'selectedPilFramesNums',[]))==0:
             self.messageBox('Please load a scan and select its images before opening the reflectivity analysis')
             return
+        self.refQzPending=False         # #588: the list is made again below; no close-up of the old one first
         self.ui.PlotWidget.setCurrentWidget(self.ui.refTab)
         self.ui.refCenCheckBox.setCheckState(0)
         self.ui.refComLineEdit.clear()
@@ -9821,11 +9833,12 @@ class MainWindow (QMainWindow):
             
         
        
-    def updateRefPilPlotData(self):
+    def updateRefPilPlotData(self,select=0):
+        """The Qz list from the selected frames (one row per frame, or per Qz with merge-same-Qz ticked), then its
+        row ``select`` selected (None: none; #588's refFollowFrames keeps the user's own)."""
         self.refRoi.clear('Select a Qz')          # the close-up empty until a Qz is chosen (was: its figure cleared)
-        dist=float(self.ui.pilSDDistLineEdit.text())
-        cmap=str(self.ui.pilCMapComboBox.currentText())
-        # self.disconnect(self.ui.refQzListWidget, SIGNAL('itemSelectionChanged()'),self.refQzListSelectionChanged)
+        # (#588: the distance and colour map read here were never used, and an empty distance field mid-selection
+        # stopped the list being made)
         self.ui.refQzListWidget.itemSelectionChanged.disconnect(self.refQzListSelectionChanged)
         self.ui.refQzListWidget.clear()
         self.scanframe={}
@@ -9861,7 +9874,63 @@ class MainWindow (QMainWindow):
                 self.refSortedFrameNums[j]=[i]
                 j=j+1
         self.ui.refQzListWidget.itemSelectionChanged.connect(self.refQzListSelectionChanged)
-        self.ui.refQzListWidget.item(0).setSelected(True)
+        self.refFollowed=self.refFrameKey()
+        self.refQzPending=False
+        if select is not None and self.ui.refQzListWidget.count()>select:
+            self.ui.refQzListWidget.item(select).setSelected(True)
+
+    def refFrameKey(self):
+        """What the Qz list is made of (#588): the SPEC file, merge-same-Qz, and the selected frames as (scan,
+        frame); None when no Pilatus frame is selected."""
+        rows=list(getattr(self,'selectedPilFramesNums',[])) if getattr(self,'det',None)=='Pilatus' else []
+        items=[self.ui.imageListWidget.item(int(i)) for i in rows]
+        if not items or any(it is None for it in items):
+            return None
+        data,errors=getattr(self,'pilData',None) or {},getattr(self,'pilErrorData',None) or {}
+        if any(i not in data or i not in errors for i in rows):     # #588 review: a read stopped by Cancel
+            return None
+        return (getattr(self,'specFileName',None),self.ui.pilMergeSameQzCheckBox.checkState()!=0,
+                tuple((itemScan(it),itemFrame(it)) for it in items))
+
+    def refFollowFrames(self,none=False):
+        """#588 (owner, 2026-12-11: the frame list "auto-populates when you have any frames selected. No button
+        press required"): after a settled frame selection the Qz list is the selected frames', without a change of
+        tab. Frames unchanged: nothing is done, so the Qz chosen and the data list stay. Frames changed: the list is
+        made again and the Qz row chosen before is chosen again if it is still there; otherwise none is, so that
+        no close-up is computed on a tab not on show. No frames (or another detector): the list is emptied. The
+        data list, Ref Patch's result and the comment are never touched here (the Reflectivity button still
+        starts a new list). ``none``: no Pilatus frames are selected (no scan, or an MCA scan's)."""
+        key=None if none else self.refFrameKey()
+        if key is None:
+            if self.ui.refQzListWidget.count() or getattr(self,'refFollowed',None) is not None:
+                self.ui.refQzListWidget.clear()
+                self.refSortedFrameNums={}
+                self.refRoi.clear('Select frames on the Pilatus tab')
+            self.refFollowed=None
+            self.refQzPending=False
+            return
+        if key==getattr(self,'refFollowed',None) and self.ui.refQzListWidget.count():
+            return
+        picked=[it.text() for it in self.ui.refQzListWidget.selectedItems()]
+        self.updateRefPilPlotData(select=None)
+        lst=self.ui.refQzListWidget
+        again=[k for k in range(lst.count()) if lst.item(k).text() in picked]
+        if again:
+            if self.ui.PlotWidget.currentWidget() is self.ui.refTab:
+                lst.item(again[0]).setSelected(True)        # its close-up drawn at once (refQzListSelectionChanged)
+            else:                                           # #588 review: chosen quietly; its close-up (and any
+                lst.blockSignals(True)                      # message it gives) when the tab is shown (refTabShown)
+                lst.item(again[0]).setSelected(True)
+                lst.blockSignals(False)
+                self.refQzPending=True
+
+    def refTabShown(self,_index=None):
+        """#588: a Qz chosen again quietly while the Reflectivity tab was not on show gets its close-up now."""
+        if not getattr(self,'refQzPending',False) or self.ui.PlotWidget.currentWidget() is not self.ui.refTab:
+            return
+        self.refQzPending=False
+        if self.ui.refQzListWidget.selectedItems():
+            self.refQzListSelectionChanged()
         
     def refFramesGone(self,rows=None):
         """True (with one message) when frames behind the Qz list are no longer loaded.
@@ -16708,10 +16777,19 @@ class MainWindow (QMainWindow):
         else:                                             # a cut of the GID or GISAXS map: Qxy or Qz, as before
             self.ui.cutPlotMplWidget.canvas.ax.set_xlabel(r'$Q_{xy}$'+' '+r'$[\AA^{-1}]$' if currentcutindex==0 else
                                                           r'$Q_z$'+' '+r'$[\AA^{-1}]$', fontsize=16)
-        if self.cutLogX!=0:
-            self.ui.cutPlotMplWidget.canvas.ax.set_xscale('log')
-        if self.cutLogY!=0:
-            self.ui.cutPlotMplWidget.canvas.ax.set_yscale('log')
+        ax=self.ui.cutPlotMplWidget.canvas.ax
+
+        def positive(get):          # a log axis needs a value above 0 to draw: matplotlib raised on all-zero cuts
+            return any(np.any(np.asarray(get(l),dtype=float)>0) for l in ax.lines)
+        for on,name,get,scale in ((self.cutLogX,'x',lambda l:l.get_xdata(),ax.set_xscale),
+                                  (self.cutLogY,'y',lambda l:l.get_ydata(),ax.set_yscale)):
+            if on==0:
+                continue
+            if positive(get):
+                scale('log')
+            else:
+                self.notify('The cut has no %s value above 0: its %s axis stays linear.'%(name,name),
+                            title='Line/Area Cuts',level='info')
         if self.cutGrid!=0:
             self.ui.cutPlotMplWidget.canvas.ax.grid(visible=True,color='r',linestyle='--')
         if self.ui.cutLegendCheckBox.checkState()!=0:
