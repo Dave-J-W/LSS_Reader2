@@ -76,6 +76,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'ref_keep_saturated': False,                          # saturated points out of Ref Patch (#388)
                       # fitting options and saving (owner, 2026-11-21)
                       'peak_fit': {}, 'mca_fit': {'background': 'quadratic', 'n_peaks': 1}, 'save_asks_note': True, 'auto_save': True, 'live_interval_s': 5.0, 'burn': {},
+                      'monitor_doubt': {},                                  # the monitor rule's settings, the defaults (#601)
                       'restore_workbook_settings': True,                   # #145: reopening restores a file's settings (2026-11-27)
                       'export_orso': True, 'orso_owner_name': '', 'orso_owner_affiliation': '',   # F25, #148 (2026-11-27)
                       'select_whole_series': True,
