@@ -28,7 +28,7 @@ import os
 from dataclasses import dataclass, field
 
 import numpy as np
-from PyQt5.QtCore import QTimer, Qt, pyqtSignal, pyqtSlot
+from PyQt5.QtCore import QTimer, Qt, pyqtSlot
 from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout,
                              QGroupBox, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QPushButton, QSplitter,
                              QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -200,11 +200,11 @@ def scan_series(exp, routed=()):
 
 class AlignModel(ExperimentModel):
     """The Alignment & beam experiment's state, shared by its four pages."""
-    settingsChanged = pyqtSignal()        # a page changed the settings: the other pages' controls follow
 
     KINDS = KINDS
     NAME = 'alignment'
     DEFAULTS = DEFAULTS
+    DISPLAY_ONLY = DISPLAY_ONLY
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -230,10 +230,6 @@ class AlignModel(ExperimentModel):
         """Put scans on show; their x and y go back to the defaults, as the SpecPlot's do on a new selection."""
         self.settings['x'] = self.settings['y'] = None
         super().select(scans, label)
-
-    def settings_key(self, st=None):
-        st = st or self.settings
-        return tuple(sorted((k, str(v)) for k, v in st.items() if k not in DISPLAY_ONLY))
 
     # ---- reducing
     def check(self, settings, scans=None):

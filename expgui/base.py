@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayou
 MUTED = '#6b7280'
 SAVE_STALE_TIP = 'The result on show was made with other settings; it saves once it is reduced again'
 COMMAND_SHOWN = 40                  # characters of a scan's command on a selector row (the whole in its tooltip)
+STOPPING = 'Stopping…'              # a page's Stop pressed, the run not landed yet (M4 of part 2's final review)
 
 
 # ---------------------------------------------------------------- the background thread
@@ -116,7 +117,11 @@ class ExperimentModel(QObject):
     ``check`` (settings that can't be read), ``accept`` and ``reject`` (where a result or a failure is kept),
     ``reset`` (its own results cleared), ``reset_file`` (its own per-file state cleared), ``busy_text`` and
     ``save``. A subclass with ``PROGRESS`` True gets ``job(exp, scans, settings, progress=p)``, an
-    lss_core.progress.Progress that ``stop`` cancels (Fluorescence's Fit lines). A good result must end up in
+    lss_core.progress.Progress that ``stop`` cancels (Fluorescence's Fit lines, GID's map), and the Stop layer they
+    share: ``stop_clicked`` and ``stopping`` for a page's Stop, a run that lands after a Stop taken as stopped (a
+    Cancelled, kept as the error while the result on show stays; ``kept_after_stop`` names a result kept all the
+    same), a dropped run said (``reduced``) and a run queued behind the one in flight said (``busy``). A good result
+    must end up in
     ``self.result`` (``accept``'s default puts it there): auto-save runs only when ``self.result`` is not None. A page
     that should show a result as soon as it is on show calls ``ensure`` from its ``showEvent`` (the reduce-on-show
     hook; Alignment's Raw data and Reduce & fit do).
@@ -129,10 +134,12 @@ class ExperimentModel(QObject):
     saved = pyqtSignal(str)               # a result of the series on show saved in the workbook: its id
     savedOf = pyqtSignal(str, object)     # a page's own result saved, of other scans: (id, its scans) (Fluorescence's
                                           # Dynamics: a burn's, not the series on show's; I3 of part 2's final review)
+    settingsChanged = pyqtSignal()        # a page changed the settings (``change``): the other pages' controls follow
 
     KINDS = ()                            # the routed series kinds this experiment keeps (lss_core.series)
     NAME = ''                             # the experiment id, as in expgui.layout.EXPERIMENTS
     DEFAULTS = {}
+    DISPLAY_ONLY = ()                     # settings that change the drawing, not the result: not in the settings key
     REDUCE_ON_CHOOSE = True               # a series chosen in the Data dock is reduced at once (False: only shown)
     PROGRESS = False                      # True: job(..., progress=p), an lss_core.progress.Progress that stop() ends
 
@@ -218,8 +225,18 @@ class ExperimentModel(QObject):
 
     # ---- reducing
     def settings_key(self, st=None):
+        """The settings ``st`` (default those on show) as a key, without the ``DISPLAY_ONLY`` ones."""
         st = st or self.settings
-        return tuple(sorted((k, str(v)) for k, v in st.items()))
+        return tuple(sorted((k, str(v)) for k, v in st.items() if k not in self.DISPLAY_ONLY))
+
+    def change(self, **kw):
+        """Settings changed on a page: the other pages' controls follow (``settingsChanged``); a change of what the
+        result is made with (not ``DISPLAY_ONLY``) reduces again (once more after the run in flight)."""
+        again = any(k not in self.DISPLAY_ONLY and self.settings.get(k) != v for k, v in kw.items())
+        self.settings.update(kw)
+        self.settingsChanged.emit()
+        if again and self.scans:
+            self.reduce()
 
     def current(self):
         """Whether the result on show was made from the series and settings on show."""
@@ -263,16 +280,32 @@ class ExperimentModel(QObject):
         self.result = out
 
     def reject(self, err):
-        """Keep a failed reduction's exception: the result goes."""
+        """Keep a failed reduction's exception: the result goes; except, in a ``PROGRESS`` model, after a Stop (a
+        Cancelled): then the result that was on show stays, with the settings it was made with, so that a page's
+        "as they were" is true (M2 of part 2's Task 5 review). The auto-save saves nothing after an error."""
+        if self.PROGRESS:
+            from lss_core import progress as progressmod
+            if isinstance(err, progressmod.Cancelled):
+                self.error = err
+                return
         self.error, self.result = err, None
+
+    def kept_after_stop(self, out):
+        """Whether the result ``out`` of a run that lands after a Stop is kept all the same (a ``PROGRESS`` model's
+        hook; by default none is: it is taken as stopped)."""
+        return False
 
     def reduce(self):
         """Reduce the series on show with the settings, in the background (once more after a change made while
-        reducing)."""
+        reducing). In a ``PROGRESS`` model a run queued behind the one in flight is said (``busy``): after a Stop
+        taken by another series being put on show, the pages would read "Stopping…" until a queued run makes the run
+        stoppable again (CI of PR 584)."""
         if self.exp is None or not self.scans:
             return False
         if self.running:
-            self.pending = True
+            queued, self.pending = not self.pending, True
+            if queued and self.PROGRESS:
+                self.busy.emit(self.busy_text(list(self.scans), dict(self.settings)))
             return False
         try:
             self.check(self.settings, list(self.scans))
@@ -323,6 +356,27 @@ class ExperimentModel(QObject):
             return True
         return False
 
+    def stop_clicked(self):
+        """A page's Stop pressed (a ``PROGRESS`` model): the run in flight ends (``stop``) and nothing queued after it
+        runs. Where that run is of another series or file than the one on show (which was queued behind it), the
+        series on show is left with a Cancelled, so that its pages say "stopped" instead of nothing once the run is
+        dropped (M1 of part 2's final review). The pages say ``STOPPING`` until the run lands (``busy``). Returns
+        whether a run was stopped."""
+        from lss_core import progress as progressmod
+        self.pending = False
+        rf = self.running_for
+        stopped = self.stop()
+        if self.running and rf is not None and (rf[0] is not self.exp or rf[2] != tuple(self.scans)):
+            self.error = progressmod.Cancelled('cancelled')
+        if stopped:
+            self.busy.emit(STOPPING)
+        return stopped
+
+    def stopping(self):
+        """Whether a Stop was taken and its run has not landed yet (nothing queued after it)."""
+        p = self.job_progress
+        return bool(self.running and p is not None and p.cancelled and not self.pending)
+
     def ensure(self):
         """The reduce-on-show hook: a page put on show calls it, so that the scans on show get a result. Reduces
         them whenever they have no result and no error, also while another reduction runs (``reduce`` then
@@ -337,12 +391,21 @@ class ExperimentModel(QObject):
         return bool(self.reduce() or self.pending)
 
     def _reduced(self, out, exp, spec, scans, key, st):
+        p = self.job_progress
+        # a PROGRESS model's run that lands after a Stop is taken as stopped (a Cancelled), even one whose job had
+        # just finished: the page said "stopped", and the result on show stays (unless kept_after_stop)
+        if (self.PROGRESS and p is not None and p.cancelled and not isinstance(out, Exception)
+                and not self.kept_after_stop(out)):
+            from lss_core import progress as progressmod
+            out = progressmod.Cancelled('cancelled')
         self.running, self.running_for, self.job_progress = False, None, None
         # another file opened, or another series put on show, meanwhile: drop this one (neither kept nor saved;
         # SPEC files number their scans from 1, so the scans alone don't tell two files apart)
         if exp is not self.exp or spec != self.spec or scans != list(self.scans):
             if self.pending:
                 self.reduce()
+            if self.PROGRESS and not self.running:
+                self.reduced.emit()        # dropped, nothing queued: the pages say so (a Stop button reads again)
             return
         if isinstance(out, Exception):
             self.reject(out)

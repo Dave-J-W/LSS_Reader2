@@ -306,3 +306,131 @@ def test_the_raw_page_follows_the_series(qapp, recorder, tmp_path, monkeypatch):
     assert page.views is not None and {v.scan for v in page.views} == {scans[0]}
     page.close()
     assert recorder.exceptions == []
+
+
+def test_a_run_queued_behind_a_stopped_one_is_said(qapp, recorder, tmp_path, monkeypatch):
+    """The Stop layer (expgui/base.py, PROGRESS models): another series put on show while a map runs stops the run in
+    flight (to be dropped); its reduce is queued behind it and said (busy), so that the pages read the queued run, not
+    "Stopping…" (as Fluorescence's, CI of PR 584)."""
+    gate = threading.Event()
+    real = G.gid_job
+
+    def held(exp, scans, st, progress=None, **kw):       # **kw: Task 6b's keep= passes through
+        gate.wait(30)
+        return real(exp, scans, st, progress, **kw)
+    monkeypatch.setattr(G, 'gid_job', held)
+    spec, scans = _set(tmp_path)
+    m = G.GIDModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    said = []
+    m.busy.connect(said.append)
+    m.select(scans)
+    assert m.reduce() and m.running
+    m.select(scans[:1])                                        # another series: the run in flight stopped ...
+    assert m.stopping() and G.status_text(m) == G.STOPPING
+    assert not m.reduce()                                      # ... and this one queued behind it, and said
+    assert m.pending and not m.stopping()
+    assert said[-1] == m.busy_text(scans[:1], m.settings) and G.status_text(m) == 'Making the map… Stop ends it'
+    gate.set()
+    _settle(qapp, m)
+    assert not m.running and m.error is None and m.result is not None and m.result.scans == scans[:1]
+    assert recorder.exceptions == []
+
+
+def test_the_raw_page_draws_what_the_core_gives(qapp, recorder, tmp_path):
+    """Raw data's views, the frame on show and the three cards' data are the core's (Experiment.gid_views and
+    gid_view_image), not merely drawn."""
+    spec, scans = _set(tmp_path)
+    m = G.GIDModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    page = G.RawPage(m)
+    page.show()
+    m.select(scans)
+    _settle(qapp, page)
+    exp = Experiment(spec)
+    want = exp.gid_views(scans)
+    fields = ('scan', 'point', 'path', 'dth_deg', 'qz', 'monitor', 'absorber', 'shape', 'distance_mm', 'columns',
+              'usable_two_theta', 'two_theta', 'beta')
+    assert len(want) == 22
+    assert [[getattr(v, f) for f in fields] for v in page.views] == [[getattr(v, f) for f in fields] for v in want]
+    page.slider.setValue(5)
+    _settle(qapp, page)
+    assert page.image[0] == 5
+    for got, core in zip(page.image[1], exp.gid_view_image(want[5])):
+        assert np.array_equal(got, core, equal_nan=True)
+    n = np.arange(1, len(want) + 1)
+    ap = page.figP.axes[0]
+    lo = [v.columns[0] if v.columns else np.nan for v in want]
+    hi = [v.columns[1] if v.columns else np.nan for v in want]
+    segs = ap.collections[0].get_segments()
+    assert np.array_equal([s[0] for s in segs], np.column_stack([n, lo]), equal_nan=True)
+    assert np.array_equal([s[1] for s in segs], np.column_stack([n, hi]), equal_nan=True)
+    assert np.array_equal(ap.lines[0].get_xdata(), n) and np.array_equal(ap.lines[0].get_ydata(),
+                                                                         [v.geom.c0 for v in want])
+    am, ab = page.figM.axes[:2]
+    assert np.array_equal(am.lines[0].get_xdata(), n)
+    assert np.array_equal(am.lines[0].get_ydata(), [v.monitor for v in want])
+    assert np.array_equal(ab.lines[0].get_ydata(), [v.absorber for v in want])
+    assert all(list(a.lines[-1].get_xdata()) == [6, 6] for a in (ap, am))     # the frame on show marked
+    assert 'S# %d pt %d' % (want[5].scan, want[5].point) in page.geometry.text()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_frame_read_across_a_series_change_gives_way_to_the_new_series(qapp, recorder, tmp_path, monkeypatch):
+    """A frame of the series before, still being read when the new series' frames land, is dropped and the new
+    series' frame read then (the card stayed at "Reading the frame…")."""
+    gate = threading.Event()
+    real = G.image_job
+    calls = []
+
+    def held(exp, view):
+        calls.append(view.scan)
+        if len(calls) == 1:
+            gate.wait(30)
+        return real(exp, view)
+    monkeypatch.setattr(G, 'image_job', held)
+    spec, scans = _set(tmp_path)
+    m = G.GIDModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    page = G.RawPage(m)
+    page.show()
+    m.select(scans)
+    end = time.time() + 60
+    while time.time() < end and not calls:                     # the first frame of both scans: held
+        qapp.processEvents()
+        base.wait_workers(50)
+    assert calls == [scans[0]] and page.image_busy
+    m.select(scans[1:])                                        # the second scan alone, its frames read meanwhile
+    end = time.time() + 60
+    while time.time() < end and not (page.views and page.views[0].scan == scans[1]):
+        qapp.processEvents()
+        time.sleep(0.02)
+    assert page.views[0].scan == scans[1] and page.image is None and page.image_busy
+    gate.set()
+    _settle(qapp, page)
+    assert page.image is not None and page.image[0] == 0 and calls == [scans[0], scans[1]]
+    for got, core in zip(page.image[1], Experiment(spec).gid_view_image(page.views[0])):
+        assert np.array_equal(got, core, equal_nan=True)
+    assert 'S# %d pt' % scans[1] in page.geometry.text() and page.figF.axes[0].collections
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_log_scale_changed_elsewhere_redraws_the_frame(qapp, recorder, tmp_path):
+    """Log scale is a display-only setting shared by the pages: changed on another page (model.change), Raw data's
+    box follows and its frame is drawn again on the new scale, without a reduce."""
+    from matplotlib.colors import LogNorm
+    spec, scans = _set(tmp_path)
+    m = G.GIDModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    page = G.RawPage(m)
+    page.show()
+    m.select(scans)
+    _settle(qapp, page)
+    assert page.log.isChecked() and isinstance(page.figF.axes[0].collections[0].norm, LogNorm)
+    m.change(log=False)
+    assert not page.log.isChecked() and not isinstance(page.figF.axes[0].collections[0].norm, LogNorm)
+    assert not m.running
+    page.close()
+    assert recorder.exceptions == []

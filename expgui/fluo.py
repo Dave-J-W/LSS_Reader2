@@ -16,7 +16,7 @@ import glob
 import os
 
 import numpy as np
-from PyQt5.QtCore import Qt, QTimer, pyqtSignal, pyqtSlot
+from PyQt5.QtCore import Qt, QTimer, pyqtSlot
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
                              QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QStackedWidget,
                              QTabWidget, QVBoxLayout, QWidget)
@@ -33,7 +33,7 @@ DEFAULTS = dict(window=None, monitor='Monc', monitor_gain=True, per_photon=False
 DISPLAY_ONLY = ('x', 'log', 'qc')
 X_KEYS = ('frame', 'qz', 'energy')
 WAIT_RANGE = "Type the line's range (eV) to fit it"
-STOPPING = 'Stopping…'            # "Stop fitting" pressed, the run not landed yet (M4 of part 2's final review)
+STOPPING = base.STOPPING          # "Stop fitting" pressed, the run not landed yet (M4 of part 2's final review)
 RAW_SHOWN = 20                    # spectra drawn on Raw data (the window draws the fits of the first 20)
 
 
@@ -236,11 +236,11 @@ def mca_series(exp, routed=()):
 
 class FluoModel(ExperimentModel):
     """The Fluorescence experiment's state, shared by its four pages."""
-    settingsChanged = pyqtSignal()        # a page changed the settings: the other pages' controls follow
 
     KINDS = KINDS
     NAME = 'fluorescence'
     DEFAULTS = DEFAULTS
+    DISPLAY_ONLY = DISPLAY_ONLY
     PROGRESS = True                       # Fit lines' Stop
 
     def open(self, spec, out_dir=None, series=None, exp=None):
@@ -261,10 +261,6 @@ class FluoModel(ExperimentModel):
             recommended=bool(p.get('mca_fit_recommended', False)), elements=bool(p.get('mca_elements', True)),
             range_ev='', exafs_window=None)
 
-    def settings_key(self, st=None):
-        st = st or self.settings
-        return tuple(sorted((k, str(v)) for k, v in st.items() if k not in DISPLAY_ONLY))
-
     def check(self, settings, scans=None):
         from expgui.base import scans_text
         missing = [n for n in (scans or []) if self.exp is not None and int(n) not in self.exp.scans]
@@ -280,69 +276,10 @@ class FluoModel(ExperimentModel):
     def job(self, exp, scans, settings, progress=None):
         return fluo_job(exp, scans, settings, progress)
 
-    def reduce(self):
-        """As the base's, and a run queued behind the one in flight is said (``busy``): after a Stop taken by another
-        series being put on show, the pages read "Stopping…" until a queued run makes the run stoppable again (CI of
-        PR 584: the button stayed at "Stopping…" with a run queued)."""
-        queued = self.running and not self.pending
-        started = super().reduce()
-        if queued and self.pending:
-            self.busy.emit(self.busy_text(list(self.scans), dict(self.settings)))
-        return started
-
-    def reject(self, err):
-        """A failed run's exception is kept and its result goes, except after a Stop (a Cancelled): then the result
-        that was on show stays, with the settings it was made with, so that "the fits and plots are as they were"
-        (fitlines.STOPPED) is true (M2 of Task 5's review). Base's auto-save saves nothing after an error."""
-        from lss_core import progress as progressmod
-        if isinstance(err, progressmod.Cancelled):
-            self.error = err
-            return
-        super().reject(err)
-
-    def _reduced(self, out, *context):
-        """A run that lands after a Stop is taken as stopped (a Cancelled), even one whose job had just finished: the
-        page said "stopped", and the result on show stays. The one result kept after a Stop is the sum whose
-        per-element fits were stopped (``FluoResult.stopped``), shown but not auto-saved (``save``)."""
-        p = self.job_progress
-        if p is not None and p.cancelled and not isinstance(out, Exception) and not getattr(out, 'stopped', False):
-            from lss_core import progress as progressmod
-            out = progressmod.Cancelled('cancelled')
-        exp, spec, scans = context[:3]
-        dropped = exp is not self.exp or spec != self.spec or scans != list(self.scans)
-        super()._reduced(out, *context)
-        if dropped and not self.running:
-            self.reduced.emit()            # dropped, nothing queued: the pages say so (the button: Fit lines again)
-
-    def stop_clicked(self):
-        """"Stop fitting" pressed: the run in flight ends (``stop``) and nothing queued after it runs. Where that run
-        is of another series or file than the one on show (which was queued behind it), the series on show is left
-        with a Cancelled, so that its pages say "stopped" instead of nothing once the run is dropped (M1 of part 2's
-        final review). The pages say "Stopping…" until the run lands (``busy``). Returns whether a run was
-        stopped."""
-        from lss_core import progress as progressmod
-        self.pending = False
-        rf = self.running_for
-        stopped = self.stop()
-        if self.running and rf is not None and (rf[0] is not self.exp or rf[2] != tuple(self.scans)):
-            self.error = progressmod.Cancelled('cancelled')
-        if stopped:
-            self.busy.emit(STOPPING)
-        return stopped
-
-    def stopping(self):
-        """Whether a Stop was taken and its run has not landed yet (nothing queued after it)."""
-        p = self.job_progress
-        return bool(self.running and p is not None and p.cancelled and not self.pending)
-
-    def change(self, **kw):
-        """Settings changed on a page: the other pages' controls follow (settingsChanged); a change of what the
-        result is made with reduces again (once more after the run in flight)."""
-        again = any(k not in DISPLAY_ONLY and self.settings.get(k) != v for k, v in kw.items())
-        self.settings.update(kw)
-        self.settingsChanged.emit()
-        if again and self.scans:
-            self.reduce()
+    def kept_after_stop(self, out):
+        """The one result kept after a Stop (base's Stop layer): the sum whose per-element fits were stopped
+        (``FluoResult.stopped``), shown but not auto-saved (``save``)."""
+        return bool(getattr(out, 'stopped', False))
 
     # ---- saving
     def items(self, st=None):

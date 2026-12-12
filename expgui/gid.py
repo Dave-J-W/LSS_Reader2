@@ -19,7 +19,7 @@ import glob
 import os
 
 import numpy as np
-from PyQt5.QtCore import Qt, QTimer, pyqtSignal, pyqtSlot
+from PyQt5.QtCore import Qt, QTimer, pyqtSlot
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView,
                              QLabel, QLineEdit, QPushButton, QSlider, QTableWidget, QTableWidgetItem, QVBoxLayout,
                              QWidget)
@@ -34,7 +34,7 @@ DEFAULTS = dict(response='beam', distance='calibrate', relax=False, qz_range='',
 DISPLAY_ONLY = ('log',)
 RESPONSES = ('beam', 'fit', 'physical', 'physical+fit', 'none')     # GIDParams.response's choices
 STOPPED = 'Stopped: the map and plots are as they were'
-STOPPING = 'Stopping…'
+STOPPING = base.STOPPING          # Stop pressed, the run not landed yet
 PLAY_MS = 250                     # Raw data's movie: one frame per PLAY_MS
 
 
@@ -109,11 +109,11 @@ def gid_job(exp, scans, st, progress=None):
 
 class GIDModel(ExperimentModel):
     """The GID experiment's state, shared by its four pages."""
-    settingsChanged = pyqtSignal()        # a page changed the settings: the other pages' controls follow
 
     KINDS = KINDS
     NAME = 'gid'
     DEFAULTS = DEFAULTS
+    DISPLAY_ONLY = DISPLAY_ONLY
     PROGRESS = True                       # the map's Stop (Experiment.gid's progress)
 
     def __init__(self, parent=None):
@@ -133,10 +133,6 @@ class GIDModel(ExperimentModel):
         from lss_core.fitcore import peaks
         self.settings.update(fit_options=peaks.options_from_dict(preferences.load().get('peak_fit')), qz_range='',
                              qxy_range='')
-
-    def settings_key(self, st=None):
-        st = st or self.settings
-        return tuple(sorted((k, str(v)) for k, v in st.items() if k not in DISPLAY_ONLY))
 
     def check(self, settings, scans=None):
         from lss_core import gid as gidmod
@@ -161,66 +157,6 @@ class GIDModel(ExperimentModel):
 
     def job(self, exp, scans, settings, progress=None):
         return gid_job(exp, scans, settings, progress)
-
-    def reduce(self):
-        """As the base's, and a run queued behind the one in flight is said (``busy``), as Fluorescence's: after a
-        Stop taken by another series being put on show, the pages would read "Stopping…" until a queued run makes the
-        run stoppable again (CI of PR 584)."""
-        queued = self.running and not self.pending
-        started = super().reduce()
-        if queued and self.pending:
-            self.busy.emit(self.busy_text(list(self.scans), dict(self.settings)))
-        return started
-
-    def reject(self, err):
-        """A failed run's exception is kept and its result goes, except after a Stop (a Cancelled): then the map on
-        show stays, with the settings it was made with (``STOPPED``). Base's auto-save saves nothing after an
-        error."""
-        from lss_core import progress as progressmod
-        if isinstance(err, progressmod.Cancelled):
-            self.error = err
-            return
-        super().reject(err)
-
-    def _reduced(self, out, *context):
-        """A run that lands after a Stop is taken as stopped (a Cancelled), even one whose job had just finished."""
-        p = self.job_progress
-        if p is not None and p.cancelled and not isinstance(out, Exception):
-            from lss_core import progress as progressmod
-            out = progressmod.Cancelled('cancelled')
-        exp, spec, scans = context[:3]
-        dropped = exp is not self.exp or spec != self.spec or scans != list(self.scans)
-        super()._reduced(out, *context)
-        if dropped and not self.running:
-            self.reduced.emit()            # dropped, nothing queued: the pages say so
-
-    def stop_clicked(self):
-        """Stop pressed: the run in flight ends (``stop``) and nothing queued after it runs; where that run is of
-        another series or file than the one on show, the series on show is left with a Cancelled (its pages say
-        "stopped"). Returns whether a run was stopped."""
-        from lss_core import progress as progressmod
-        self.pending = False
-        rf = self.running_for
-        stopped = self.stop()
-        if self.running and rf is not None and (rf[0] is not self.exp or rf[2] != tuple(self.scans)):
-            self.error = progressmod.Cancelled('cancelled')
-        if stopped:
-            self.busy.emit(STOPPING)
-        return stopped
-
-    def stopping(self):
-        """Whether a Stop was taken and its run has not landed yet (nothing queued after it)."""
-        p = self.job_progress
-        return bool(self.running and p is not None and p.cancelled and not self.pending)
-
-    def change(self, **kw):
-        """Settings changed on a page: the other pages' controls follow (settingsChanged); a change of what the
-        result is made with reduces again (once more after the run in flight)."""
-        again = any(k not in DISPLAY_ONLY and self.settings.get(k) != v for k, v in kw.items())
-        self.settings.update(kw)
-        self.settingsChanged.emit()
-        if again and self.scans:
-            self.reduce()
 
     # ---- saving
     def items(self):
@@ -354,7 +290,6 @@ class RawPage(QWidget):
         self.views, self.views_for, self.views_error = None, None, None
         self.running = False              # gid_views in flight
         self.running_for = None
-        self.pending = False              # another series put on show meanwhile: read it once that lands
         self.image = None                 # (frame index, (image, 2θ edges, β edges)) on show
         self.image_busy = False
         self.want = 0                     # the frame asked for (the slider)
@@ -438,9 +373,13 @@ class RawPage(QWidget):
             self.load()
 
     def sync(self):
-        self.log.blockSignals(True)
-        self.log.setChecked(bool(self.model.settings.get('log', True)))
-        self.log.blockSignals(False)
+        """The controls follow the settings; a Log scale changed on another page redraws the frame."""
+        on = bool(self.model.settings.get('log', True))
+        if self.log.isChecked() != on:
+            self.log.blockSignals(True)
+            self.log.setChecked(on)
+            self.log.blockSignals(False)
+            self.draw_frame()
 
     def log_changed(self, on):
         self.model.change(log=bool(on))
@@ -452,14 +391,14 @@ class RawPage(QWidget):
 
     def load(self):
         """Read the frames of the series on show (views_job) unless they are read or being read; while another
-        series' are read, this one is read once they land (``pending``). Returns whether a read started."""
+        series' are read, this one is read once they land (``_views_done`` drops them and calls ``load``). Returns
+        whether a read started."""
         key = self._key()
         if key is None or (self.views_for == key and (self.views is not None or self.views_error is not None)):
             return False
         if self.running:
-            self.pending = self.running_for != key
             return False
-        self.running, self.running_for, self.pending = True, key, False
+        self.running, self.running_for = True, key
         exp, scans = key[0], list(key[1])
         w = Worker(lambda: views_job(exp, scans))
         w.key = key
@@ -473,7 +412,6 @@ class RawPage(QWidget):
         w = self.sender()
         self.running = False
         if w is None or w.key != self._key():           # another series or file meanwhile: dropped
-            self.pending = False
             if self.isVisible():
                 self.load()
             self.draw_all()
@@ -511,7 +449,9 @@ class RawPage(QWidget):
     def _image_done(self, out):
         w = self.sender()
         self.image_busy = False
-        if w is None or w.views is not self.views:      # another series meanwhile: dropped
+        if w is None or w.views is not self.views:      # another series meanwhile: dropped, and the frame
+            if self.views:                              # asked for of the series on show read now (its views may
+                self.show_frame(self.want)              # have landed while this image was read)
             return
         if isinstance(out, Exception):
             self.status.setText('Frame %d not read: %s' % (w.k + 1, out))
