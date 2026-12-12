@@ -19,7 +19,7 @@ import pytest
 
 import gidkeep
 import sweep
-import synth  # noqa: F401  (Task 3's burn goldens use it)
+import synth
 from synthetic import gid_pinhole as gp
 
 pytestmark = pytest.mark.gui
@@ -35,6 +35,9 @@ NUM = re.compile(r'[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?')
 # distance), its peaks out of "Fit peaks"; the cut's range is taken from the map's Q axes, which follow the
 # calibrated distance, so the label, the settings' range and the recipe that carry it are compared as fitted too.
 CUT_FITTED = ('data', 'fits', 'fit_distance', 'map_xyz', 'label', 'settings', 'recipe')
+# The Dynamics golden: each item's columns of areas, heights, centres and FWHMs come out of the per-frame peak fits
+# (their column sums share the key 'data' with the times and doses, compared as fitted too).
+DYN_FITTED = ('data',)
 
 
 def _same(got, want, where='$', rel=REL, fitted=()):
@@ -190,4 +193,45 @@ def test_the_gid_cut_items_and_recipes_are_as_before(gidset, qapp, recorder, mon
     assert got['h_fitted'] and got['h_fitted'][0][0] == 'gid cut'
     assert 'fits = gid.fit_cut(' in got['h_fitted'][0][1][0]['recipe']
     _golden('gid_cut_items', got, fitted=CUT_FITTED)
+    assert recorder.exceptions == []
+
+
+def _burn_script(window, qapp, spec, tmp_path):
+    window.prefs['auto_save'] = False
+    window.openSpecFile(fname=spec)
+    window.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(window, qapp, [0])
+    sweep._select_images(window, qapp)
+    window.ui.pilBurnPushButton.click()
+    qapp.processEvents()
+    return window.burnScript
+
+
+def test_the_burn_recipe_is_as_before(window, qapp, recorder, tmp_path):
+    got = dict(reflectivity=_burn_script(window, qapp, synth.make_burn_dataset(tmp_path / 'ref'), tmp_path),
+               gid=_burn_script(window, qapp, synth.make_gid_burn_dataset(tmp_path / 'gid'), tmp_path))
+    assert all(s.startswith(('burn = exp.burn(1', 'from lss_core')) for s in got.values())
+    _golden('burn_script', got)
+    assert recorder.exceptions == []
+
+
+def test_the_dynamics_items_are_as_before(window, qapp, recorder, tmp_path, monkeypatch):
+    import warnings
+    spec = synth.make_gid_burn_dataset(tmp_path / 'gid')
+    window.prefs['auto_save'] = False
+    window.openSpecFile(fname=spec)
+    window.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(window, qapp, [0])
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        window.dynamicsTab.usePushButton.click()
+    qapp.processEvents()
+    assert window.dynamicsResult is not None
+    got = []
+    monkeypatch.setattr(window, 'saveToWorkbook', lambda kind, items, auto=False: got.append([kind, _items(items)]))
+    window.saveDynamicsToWorkbook()
+    assert got and got[0][0] == 'other'
+    _golden('dynamics_items', got, fitted=DYN_FITTED)
     assert recorder.exceptions == []

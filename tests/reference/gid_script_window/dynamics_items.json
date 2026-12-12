@@ -1,0 +1,89 @@
+[
+ [
+  "other",
+  [
+   {
+    "columns": [
+     "t_min",
+     "dose",
+     "scan",
+     "point",
+     "area",
+     "area_err",
+     "height",
+     "height_err"
+    ],
+    "data": {
+     "shape": [
+      21,
+      8
+     ],
+     "sums": [
+      36.75,
+      22050000.0,
+      21.0,
+      210.0,
+      0.06556436187077906,
+      0.0003111689451834098,
+      3.6399350279895835,
+      0.014206800265217057
+     ]
+    },
+    "label": "Dynamics (F115), peak 1 at 1.523 1/A: area and height over time",
+    "scans": [
+     1
+    ],
+    "settings": {
+     "line": [],
+     "notes": "GID rows 96-242: where the run's mean frame has its signal; scan 1: point times (none) + half the count",
+     "rows": [
+      96,
+      242
+     ],
+     "shape": "gaussian"
+    }
+   },
+   {
+    "columns": [
+     "t_min",
+     "dose",
+     "scan",
+     "point",
+     "centre",
+     "centre_err",
+     "fwhm",
+     "fwhm_err"
+    ],
+    "data": {
+     "shape": [
+      21,
+      8
+     ],
+     "sums": [
+      36.75,
+      22050000.0,
+      21.0,
+      210.0,
+      31.97778774093899,
+      0.0005069084078016323,
+      0.35536009314641265,
+      0.0009731028257042319
+     ]
+    },
+    "label": "Dynamics (F115), peak 1 at 1.523 1/A: centre and fwhm over time",
+    "scans": [
+     1
+    ],
+    "settings": {
+     "line": [],
+     "notes": "GID rows 96-242: where the run's mean frame has its signal; scan 1: point times (none) + half the count",
+     "rows": [
+      96,
+      242
+     ],
+     "shape": "gaussian"
+    }
+   }
+  ]
+ ]
+]
