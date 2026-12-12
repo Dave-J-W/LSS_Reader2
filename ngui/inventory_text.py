@@ -505,7 +505,7 @@ INVENTORY = {
     'pilMinLineEdit': ('lineedit', '', 'Pilatus', 'Lower end of the colour scale as a value (Enter redraws)'),
     'pilMaxHorizontalSlider': ('slider', 'Max (%):', 'Pilatus', 'Upper end of the colour scale, from the smallest to the largest value shown (evenly in log10 on a log scale)'),
     'pilMaxLineEdit': ('lineedit', '', 'Pilatus', 'Upper end of the colour scale as a value'),
-    'pilMergeSameQzCheckBox': ('checkbox', 'Merge Same Qzs', 'Pilatus', 'Frames at the same Qz are grouped into one entry of the Reflectivity tab's Qz list, which follows the selected frames (on by default)'),
+    'pilMergeSameQzCheckBox': ('checkbox', 'Merge Same Qzs', 'Pilatus', "Frames at the same Qz are grouped into one entry of the Reflectivity tab's Qz list, which follows the selected frames (on by default)"),
     'pilLowQzCorCheckBox': ('checkbox', 'Low Qz Corr.', 'Pilatus', 'Applies the low-Qz slit correction in Ref Patch (as coded always on for the first frame, P18)'),
     'pilRefPushButton': ('button', 'Reflectivity', 'Pilatus', "Opens the Reflectivity tab and starts a new list: the selected frames' Qz list (filled already, as it follows the selection) with the first Qz chosen"),
     'pilRefPatchPushButton': ('button', 'Ref Patch', 'Pilatus', 'Patches the selected reflectivity scans into one curve (joint fit by default) in the Ref Patch window'),
