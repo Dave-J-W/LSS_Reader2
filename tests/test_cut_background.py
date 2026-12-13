@@ -215,3 +215,22 @@ def test_the_cut_script_names_its_settings_and_live_remakes_it(spec):
         kind, items = live.item_for(call, res, used)
         assert kind == 'line cut' and items[0]['label'] == 'summed cuts'
         assert np.array_equal(items[0]['data'], np.asarray(direct.cuts[0])[:, :3], equal_nan=True)
+
+
+def test_the_cut_script_writes_the_background_factor_and_ignore_negative(spec):
+    """lss_core.cuts.script always writes background_factor, ignore_negative and sum_mode (fix round 1 of Task 4):
+    a cut at factor 0.7 with the negatives clipped is remade by live to the same arrays."""
+    from lss_core import cuts
+    exp = Experiment(spec)
+    recipe = cuts.script(spec, [1, 2], 'Pix V', (43, 51), axes='Qz', summed=True, background=BG,
+                         background_factor=0.7, ignore_negative=True)
+    for kw in ('background_factor=0.7', 'ignore_negative=True', "sum_mode='monitors'", 'reject=False'):
+        assert kw in recipe, kw
+    assert 'background_factor=1.0, ignore_negative=False' in cuts.script(spec, [1], 'Pix V', (43, 51), axes='Qz')
+    call, res, used, _ = live.remake(recipe, [1, 2], exp)
+    assert call.kwargs['background_factor'] == 0.7 and call.kwargs['ignore_negative'] is True
+    direct = exp.cut([1, 2], 'Pix V', (43, 51), axes='Qz', summed=True, background=BG, background_factor=0.7,
+                     ignore_negative=True)
+    plain = exp.cut([1, 2], 'Pix V', (43, 51), axes='Qz', summed=True, background=BG)
+    assert np.array_equal(res.cuts[0], direct.cuts[0], equal_nan=True)
+    assert not np.array_equal(direct.cuts[0], plain.cuts[0], equal_nan=True)     # the factor did change the cut

@@ -595,7 +595,7 @@ def test_saved_once_per_settings_and_file_and_live_remakes_each_item(qapp, recor
     gio, cuts_ = _saved(m, 'gioxs'), _saved(m, X.CUT_KIND)
     assert len(gio) == 1 and len(cuts_) == 1
     assert gio[0]['label'] == 'GIOXS %s' % r.gioxs.profiles[0][0] and gio[0]['scans'] == '1,2'
-    assert cuts_[0]['label'] == 'summed cuts, Pix V 43:51'
+    assert cuts_[0]['label'] == 'summed cuts, Pix V 43.0:51.0' and "'Pix V', (43.0, 51.0)" in cuts_[0]['recipe']
     # each recipe remade by live equals the page's arrays, and gives the item saved
     call, again, used, _ = live.remake(gio[0]['recipe'], list(SAMPLE), Experiment(spec))
     _same_gioxs(again, r.gioxs)
@@ -774,5 +774,38 @@ def test_a_cut_that_fails_keeps_the_profiles_and_saves_only_them(qapp, recorder,
     ac = page.figC.axes[0]
     assert ac.containers == [] and any('no rows there' in t.get_text() for t in ac.texts)
     assert len(_drawn(page.figG.axes[0])) == len(r.gioxs.profiles)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_range_text_keeps_every_digit_the_recipe_has(qapp, recorder):
+    """The saved cut's label names its range as the recipe writes it (repr), not to six figures (fix round 1)."""
+    from lss_core import cuts
+    rng = (20.123456789, 30.000000125)
+    text = X.range_text(rng)
+    assert text == '20.123456789:30.000000125' and tuple(float(v) for v in text.split(':')) == rng
+    assert '(%s)' % text.replace(':', ', ') in cuts.script('s', [1], 'Pix H', rng, axes='Qxy')
+    assert recorder.exceptions == []
+
+
+def test_export_never_falls_back_to_the_working_directory(qapp, recorder, tmp_path, monkeypatch):
+    """With no output folder set, Export offers the layout's own folder for the file (base.default_out_dir), never
+    the working directory nor the data's folder; with no file open it says why and writes nothing."""
+    monkeypatch.setenv('LSS_READER_LAYOUT_OUT', str(tmp_path / 'layout_out'))
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    m.out_dir = None
+    stem = m.export_stem()
+    assert os.path.dirname(stem) == base.default_out_dir(spec)
+    assert os.path.dirname(stem) not in (os.path.dirname(spec), os.getcwd(), '')
+    empty = X.GIXOSModel()
+    with pytest.raises(ValueError, match='open a SPEC file'):
+        empty.export_stem()
+    page = X.ReducePage(empty)
+    offered = []
+    monkeypatch.setattr(X.QFileDialog, 'getSaveFileName',
+                        staticmethod(lambda *a, **k: (offered.append(a) or '', '')))
+    page.export()
+    assert offered == [] and page.status.text().startswith('Not exported: open a SPEC file')
     page.close()
     assert recorder.exceptions == []

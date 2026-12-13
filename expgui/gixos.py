@@ -201,14 +201,19 @@ class GIXOSModel(ExperimentModel):
         out = [('gioxs', it) for it in gioxsmod.items(r.gioxs, r.gioxs_recipe)]
         if r.cut is not None and r.cut_recipe:
             d, rng, axes = r.cut_args
-            out.append((CUT_KIND, dict(gidmod.cut_item(r.scans, d, '%g:%g' % tuple(rng), r.cut.cuts[0], axes=axes,
+            out.append((CUT_KIND, dict(gidmod.cut_item(r.scans, d, range_text(rng), r.cut.cuts[0], axes=axes,
                                                        label=CUT_LABEL), recipe=r.cut_recipe)))
         return out
 
     def export_stem(self):
-        """The stem Export offers: '<SPEC name>_gixos_S<scans>' in the output folder (never beside the data)."""
+        """The stem Export offers: '<SPEC name>_gixos_S<scans>' in the output folder (never beside the data, nor in
+        the working directory): ``out_dir``, else the layout's own folder for the file (base.default_out_dir).
+        ValueError, with a sentence, with no file open."""
+        if not self.spec:
+            raise ValueError('open a SPEC file first: there is no output folder')
+        folder = self.out_dir or base.default_out_dir(self.spec)
         scans = base.scans_text(self.scans).replace(', ', '_')
-        return os.path.join(self.out_dir or '', '%s_gixos_S%s' % (os.path.basename(self.spec or 'run'), scans))
+        return os.path.join(folder, '%s_gixos_S%s' % (os.path.basename(self.spec), scans))
 
     def export(self, stem):
         """The result on show as files: the GIOXS profiles as the window's GIOXS Export (lss_core.gioxs.save:
@@ -238,6 +243,12 @@ def status_text(m):
     if m.error is not None:
         return str(m.error)
     return ''
+
+
+def range_text(rng):
+    """'lo:hi' of a cut's range at full precision (repr), as the recipe writes it: the saved label names the band the
+    recipe remakes."""
+    return '%r:%r' % (float(rng[0]), float(rng[1]))
 
 
 def band_text(band):
@@ -802,8 +813,12 @@ class ReducePage(QWidget):
             self.status.setText('Not saved: %s' % e)
 
     def export(self):
-        stem = QFileDialog.getSaveFileName(self, 'Export the GIOXS profiles and the cut (a stem)',
-                                           self.model.export_stem())[0]
+        try:
+            start = self.model.export_stem()
+        except ValueError as e:
+            self.status.setText('Not exported: %s' % e)
+            return
+        stem = QFileDialog.getSaveFileName(self, 'Export the GIOXS profiles and the cut (a stem)', start)[0]
         if stem:
             self.export_to(stem)
 
