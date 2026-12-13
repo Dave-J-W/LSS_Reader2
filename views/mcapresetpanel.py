@@ -70,6 +70,13 @@ def _legacy(terms):
     return next((n for n, ts in mcapresets.LEGACY_TERMS.items() if tuple(terms) == tuple(ts)), None)
 
 
+def _missing(path):
+    """Why the input a control needs is missing, or None. Nothing to check yet: after fitbench's presets are synced the
+    inputs they name plug in here (the points' beam energies for the held scatter, a rate law file for the rate
+    blur; #636 section 1)."""
+    return None
+
+
 def _name(path):
     return 'mcaPreset_' + path.replace('.', '_')
 
@@ -142,8 +149,9 @@ class _Collapsible(QWidget):
 
 class McaPresetPanel(QWidget):
     """The MCA Fit options panel. Callbacks: ``state()`` -> dict(preset, base, store, options); ``apply(preset,
-    base=None, store=None, this_fit=None, noise_set=None)``; ``notify(text)``; ``scale()``, ``unit()``; ``fitNow()``,
-    ``saveToWorkbook()``; ``multiElement()`` (the per-element groups unfold when True); ``summary()`` (the result)."""
+    base=None, store=None, this_fit=None, noise_set=None, own_edit=False)``; ``notify(text)``; ``scale()``,
+    ``unit()``; ``fitNow()``, ``saveToWorkbook()``; ``multiElement()`` (the per-element groups unfold when True);
+    ``summary()`` (the result)."""
 
     finished = pyqtSignal(int)          # as a dialog's: the window's dock hides on it
 
@@ -156,6 +164,7 @@ class McaPresetPanel(QWidget):
         self._keys, self._index, self._modified, self._multi = [], 0, False, None
         self._shown, self._kept, self._noise_touched = {}, {}, False
         self._controls = []                     # (path, widget, is a term tick)
+        self._byPath = {}                       # path -> its (first) control
         st = state()
         lay = QVBoxLayout(self)
 
@@ -305,6 +314,7 @@ class McaPresetPanel(QWidget):
         self.cutFitRangeLineEdit, self.cutFitCentresLineEdit, self.cutFitNowPushButton = f['rng'], f['cen'], go
 
         self.combo.currentIndexChanged.connect(self._chosen)
+        self.combo.activated.connect(self._rechosen)        # the same item again: back to the saved preset
         self.saveButton.clicked.connect(self._save)
         self.renameButton.clicked.connect(self._rename)
         self.deleteButton.clicked.connect(self._delete)
@@ -333,6 +343,7 @@ class McaPresetPanel(QWidget):
         w.setProperty('baseTip', ((own + ' ') if own else '') + c.get('tooltip', ''))
         w.setToolTip(w.property('baseTip'))
         self._controls.append((path, w, path.endswith('.terms')))
+        self._byPath.setdefault(path, w)
 
     def _ticks(self, parent, path):
         out = {}
@@ -357,23 +368,62 @@ class McaPresetPanel(QWidget):
             self.width, self.noise, self.escape]
 
     # ---- showing -----------------------------------------------------------------------------------------------
-    def refreshFields(self):
-        """Show the window's preset and options, in the tab's units now, and what can be fitted."""
+    def refreshFields(self, own_edit=False):
+        """Show the window's preset and options, in the tab's units now, and what can be fitted. After the panel's
+        own edit (``own_edit``) only the drop-down, the greying, the fallback label and the background combo and
+        terms are brought up to date: a field is never set while it is typed in (setValue would rewrite "1." as 1)."""
         st = self._state()
         p, store, base = st['preset'], st['store'], tuple(st['base'])
         fields, lo, _, words = mcapresets.to_legacy(p)
+        k = self._scale()
+        if own_edit and k == self._shown.get('k'):
+            ws = [self.combo, self.f['bg']] + list(self.sumTerms.values())
+            for w in ws:
+                w.blockSignals(True)
+            try:
+                self._showTerms(p)
+                self._fillCombo(p, store, base)
+            finally:
+                for w in ws:
+                    w.blockSignals(False)
+            self._shown = fitfields.shown(self.f, k)
+            self._keep(p, k)
+        else:
+            self._showAll(st, p, store, base, fields, k)
+        self._grey(p)
+        self.fallback.setVisible(not mcapresets.fittable(p))
+        self.fallback.setToolTip('This preset holds parts the reader cannot fit until fitbench\'s presets are synced '
+                                 '(gidder\'s sync), so Fit lines fits today\'s parts in their place: '
+                                 + '; '.join(words) + '.' if words else '')
+        multi = bool(self._multiElement())
+        if multi != self._multi:            # one element only: the per-element groups fold
+            self.lineGroup.setExpanded(multi)
+            self.backgroundGroup.setExpanded(multi)
+            self._multi = multi
+        self.result.setText(self._summary())
+
+    def _showTerms(self, p):
+        name = _legacy(p['sum']['terms'])
+        self.f['bg'].setCurrentText(name or CUSTOM_TERMS)
+        self.f['bg'].setEnabled(name is not None)
+        for t, box in self.sumTerms.items():
+            box.setChecked(t in p['sum']['terms'])
+
+    def _keep(self, p, k):
+        li = p['line']
+        self._kept = {'noise': (self.noise.value(), p['sum']['noise_kev']),
+                      'lo': (self.boundLo.value(), li['fwhm_bounds_kev'][0]),
+                      'hi': (self.boundHi.value(), li['fwhm_bounds_kev'][1])}
+
+    def _showAll(self, st, p, store, base, fields, k):
         fo = dataclasses.replace(st['options'], **fields)
-        k, u = self._scale(), self._unit()
+        u = self._unit()
         ws = self._everything()
         for w in ws:
             w.blockSignals(True)
         try:
             self._shown = fitfields.show(self.f, fo, k)
-            name = _legacy(p['sum']['terms'])
-            self.f['bg'].setCurrentText(name or CUSTOM_TERMS)
-            self.f['bg'].setEnabled(name is not None)
-            for t, box in self.sumTerms.items():
-                box.setChecked(t in p['sum']['terms'])
+            self._showTerms(p)
             self.width.setCurrentIndex(max(0, self.width.findData(p['sum']['width'])))
             self.noise.setValue(p['sum']['noise_kev'])
             self.escape.setCurrentIndex(max(0, self.escape.findData(p['sum']['escape'])))
@@ -392,9 +442,7 @@ class McaPresetPanel(QWidget):
                 box.setChecked(bool(b['scatter'][key]))
             self.detector.setCurrentIndex(max(0, self.detector.findData(b['scatter']['detector'])))
             self.other.setCurrentIndex(max(0, self.other.findData(b['scatter']['other_lines'])))
-            self._kept = {'noise': (self.noise.value(), p['sum']['noise_kev']),
-                          'lo': (self.boundLo.value(), li['fwhm_bounds_kev'][0]),
-                          'hi': (self.boundHi.value(), li['fwhm_bounds_kev'][1])}
+            self._keep(p, k)
             self._fillCombo(p, store, base)
         finally:
             for w in ws:
@@ -407,17 +455,6 @@ class McaPresetPanel(QWidget):
         self.thisGroup.form.labelForField(self.f['rng']).setText('Energy range (min:max, %s)' % u)
         self.thisGroup.form.labelForField(self.f['cen']).setText('Centres (%s)' % u)
         self.lineGroup.form.labelForField(self.bounds).setText('FWHM bounds (%s)' % u)
-        self._grey(p)
-        self.fallback.setVisible(not mcapresets.fittable(p))
-        self.fallback.setToolTip('This preset holds parts the reader cannot fit until fitbench\'s presets are synced '
-                                 '(gidder\'s sync), so Fit lines fits today\'s parts in their place: '
-                                 + '; '.join(words) + '.' if words else '')
-        multi = bool(self._multiElement())
-        if multi != self._multi:            # one element only: the per-element groups fold
-            self.lineGroup.setExpanded(multi)
-            self.backgroundGroup.setExpanded(multi)
-            self._multi = multi
-        self.result.setText(self._summary())
 
     def _fillCombo(self, p, store, base):
         c = self.combo
@@ -450,19 +487,43 @@ class McaPresetPanel(QWidget):
         self.deleteButton.setEnabled(user)
 
     def _grey(self, p):
-        """Grey what the reader cannot fit (support(), or a component that needs what is not there yet), with the
-        reason in the tooltip. A term tick stays enabled, since ticking is how a set is put right."""
+        """The reasons from support() in the tooltips, and what is greyed. A tick that turns a component on (tail,
+        step, scatter held) and a term tick stay enabled: ticking is how a choice is made and put right. A control
+        under such a tick (held/free, elastic, Compton, rate blur, the detector, other lines) is greyed while the
+        tick is off or support() names the component; any control is greyed while its input is missing
+        (``_missing``). COMPONENTS' ``needs`` only add words to the tooltip."""
         sup = mcapresets.support(p)
+        source = p['background']['source']
         for path, w, term in self._controls:
             c = _component(path)
-            why = sup.get(path) or sup.get(c['name']) or '; '.join(c.get('needs') or ())
+            comp = c['name']
+            why = sup.get(path) or sup.get(comp)
+            missing = _missing(path)
             tip = w.property('baseTip') or ''
             if term:
-                why = sup.get(path)
-                w.setToolTip(tip + ('\n\nNot fitted as it is: %s.' % why if why else ''))
+                if path == 'background.terms' and source in ('scale', 'held'):
+                    note = ('Unused: with the source \'%s\' the per-element fit takes the sum fit\'s background.'
+                            % source)
+                else:
+                    note = 'Not fitted as it is: %s.' % why if why else ''
+                w.setEnabled(not missing)
+                w.setToolTip(tip + ('\n\n' + note if note else ''))
                 continue
-            w.setEnabled(not why)
-            w.setToolTip(tip + ('\n\nGreyed: %s.' % why if why else ''))
+            tick = self._byPath.get(comp + '.on')
+            under = tick is not None and tick is not w
+            off = under and not tick.isChecked()
+            w.setEnabled(not (missing or (under and (off or why))))
+            if missing:
+                note = 'Greyed: %s.' % missing
+            elif why:
+                note = ('Greyed: %s.' if under else 'Not fitted yet: %s; fitted as today\'s fit.') % why
+            elif off:
+                note = 'Greyed: tick "%s" first.' % tick.text()
+            elif c.get('needs') and tick is w:
+                note = 'Ticked, it %s.' % '; '.join(c['needs'])
+            else:
+                note = ''
+            w.setToolTip(tip + ('\n\n' + note if note else ''))
 
     # ---- editing -----------------------------------------------------------------------------------------------
     def _fromControls(self):
@@ -494,7 +555,7 @@ class McaPresetPanel(QWidget):
 
     def _edited(self, *_):
         p, this_fit = self._fromControls()
-        self._apply(p, this_fit=this_fit, noise_set=True if self._noise_touched else None)
+        self._apply(p, this_fit=this_fit, noise_set=True if self._noise_touched else None, own_edit=True)
 
     def _noiseChanged(self, *_):
         self._noise_touched = True              # the user set the noise (fitlines.noise_set)
@@ -531,6 +592,18 @@ class McaPresetPanel(QWidget):
             return
         p = mcapresets.built_in(key[1]) if key[0] == 'built-in' else copy.deepcopy(st['store'][key[1]])
         self._apply(p, base=key)
+
+    def _rechosen(self, i):
+        """The item on show chosen again: with changes, back to the saved preset (asked first)."""
+        if i != self._index or not self._modified:
+            return
+        st = self._state()
+        if not self._ask("Discard the changes to '%s'?" % self._baseLabel):
+            return
+        kind, key = tuple(st['base'])
+        p = copy.deepcopy(st['store'][key]) if kind == 'user' and key in st['store'] else (
+            mcapresets.built_in(key) or mcapresets.built_in(mcapresets.TODAY))
+        self._apply(p, base=(kind, key))
 
     def _save(self):
         st = self._state()

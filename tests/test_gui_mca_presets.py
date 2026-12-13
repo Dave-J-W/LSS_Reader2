@@ -11,7 +11,7 @@ import copy
 import pytest
 
 import sweep
-from lss_core import fitlines, mcapresets
+from lss_core import fitlines, mcapresets, preferences
 
 pytestmark = pytest.mark.gui
 
@@ -89,6 +89,17 @@ def test_today_is_shown_and_fits_as_before(loaded, qapp, dataset, recorder):
     assert "fitted as today's fit" not in w.command
     assert w.mcaFitOptions == fitlines.DEFAULT_OPTIONS
     assert w.prefs['mca_fit'] == dict(fitlines.peaks.options_to_dict(fitlines.DEFAULT_OPTIONS), x_units='keV')
+    assert w.prefs['mca_line_options'] == dict(preferences.DEFAULTS['mca_line_options'], noise_set=False)
+    command, rows = w.command, [list(r) for r in w.mcaIntData]
+    # the same fit from the options as they were before presets (the window's defaults), by Fit lines: the same
+    # command, word for word (no preset words before task 4), and the same numbers
+    w.mcaFitOptions = fitlines.DEFAULT_OPTIONS
+    w.prefs['mca_line_options'] = dict(preferences.DEFAULTS['mca_line_options'])
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert w.command == command
+    assert [list(r) for r in w.mcaIntData] == rows
+    assert recorder.exceptions == []
 
 
 def test_choosing_a_built_in_fills_the_controls_and_greys_what_waits(window, recorder):
@@ -100,22 +111,114 @@ def test_choosing_a_built_in_fills_the_controls_and_greys_what_waits(window, rec
     c.setCurrentIndex(_index(c, _label('tail')))
     assert not any('Discard' in m for m in recorder.messages)          # nothing was changed: nothing to ask
     assert w.mcaPresetBase == ('built-in', 'tail')
-    assert tail.isChecked() and not tail.isEnabled() and mcapresets.WAITS in tail.toolTip()
+    # the plan's test 3 said "checked and disabled"; the controller's ruling (fix round 1): the on ticks stay
+    # enabled with the reason in the tooltip, and what sits under them is greyed
+    assert tail.isChecked() and tail.isEnabled() and mcapresets.WAITS in tail.toolTip()
     step = _find(d, 'QCheckBox', 'mcaPreset_line_step_on')
-    assert step.isChecked() and not step.isEnabled()
+    assert step.isChecked() and step.isEnabled()
     held = _find(d, 'QComboBox', 'mcaPreset_line_tail_held')
-    assert not held.isEnabled() and held.currentData() is True
+    assert not held.isEnabled() and held.currentData() is True and mcapresets.WAITS in held.toolTip()
     lab = _find(d, 'QLabel', 'mcaPresetFallbackLabel')
     assert lab.isVisibleTo(d) and mcapresets.WAITS in lab.toolTip()
     assert w.mcaFitOptions.background == 'quadratic'
     assert w.prefs['mca_preset']['line']['tail']['on'] is True
     assert w.prefs['mca_fit']['background'] == 'quadratic'
     c.setCurrentIndex(_index(c, _label('gauss-scatter')))
-    for name in ('on', 'elastic', 'compton'):
+    on = _find(d, 'QCheckBox', 'mcaPreset_background_scatter_on')
+    assert on.isChecked() and on.isEnabled() and mcapresets.WAITS in on.toolTip()
+    for name in ('elastic', 'compton'):
         box = _find(d, 'QCheckBox', 'mcaPreset_background_scatter_' + name)
         assert box.isChecked() and not box.isEnabled() and mcapresets.WAITS in box.toolTip()
     det = _find(d, 'QComboBox', 'mcaPresetDetectorComboBox')
     assert not det.isEnabled() and 'no rate law' in det.itemText(0)
+    assert recorder.exceptions == []
+
+
+def test_ticking_step_on_today_marks_modified_and_shows_the_fallback(window, recorder):
+    w = window
+    d = _panel(w)
+    step = _find(d, 'QCheckBox', 'mcaPreset_line_step_on')
+    held = _find(d, 'QComboBox', 'mcaPreset_line_step_held')
+    assert step.isEnabled() and not step.isChecked() and not held.isEnabled()        # off: what is under it greyed
+    lab = _find(d, 'QLabel', 'mcaPresetFallbackLabel')
+    assert not lab.isVisibleTo(d)
+    step.setChecked(True)
+    assert w.mcaPreset['line']['step']['on'] and w.prefs['mca_preset']['line']['step']['on']
+    assert _combo(d).currentText() == _label('gauss') + ' (modified)'
+    assert lab.isVisibleTo(d) and mcapresets.WAITS in lab.toolTip() and mcapresets.WAITS in step.toolTip()
+    assert step.isEnabled() and not held.isEnabled()
+    assert w.mcaFitOptions == fitlines.DEFAULT_OPTIONS                       # fitted as today's
+    step.setChecked(False)
+    assert _combo(d).currentText() == _label('gauss') and not lab.isVisibleTo(d)
+    assert recorder.exceptions == []
+
+
+def test_typing_a_decimal_keeps_what_is_typed(window, qapp, recorder):
+    """Review round 1: each keystroke applied the options and the refresh set every field again, so "1.5" became 1
+    and "0.105" became 0.000 keV, and was saved. After the panel's own edit no field is set."""
+    from PyQt5.QtTest import QTest
+    w = window
+    d = _panel(w)
+    qapp.processEvents()
+
+    def type_in(name, text):
+        box = _find(d, 'QDoubleSpinBox', name)
+        box.setFocus()
+        box.selectAll()
+        QTest.keyClicks(box, text)
+        qapp.processEvents()
+        return box
+    assert type_in('mcaFitNoiseSpinBox', '0.105').value() == pytest.approx(0.105)
+    assert w.prefs['mca_line_options']['noise_kev'] == pytest.approx(0.105)
+    assert w.prefs['mca_line_options']['noise_set'] is True
+    assert type_in('cutFitWindowSpinBox', '1.5').value() == pytest.approx(1.5)                   # eV on show
+    assert w.prefs['mca_fit']['window'] == pytest.approx(0.0015) and w.mcaFitOptions.window == pytest.approx(0.0015)
+    assert w.prefs['mca_preset']['sum']['half_width_kev'] == pytest.approx(0.0015)
+    assert type_in('mcaPreset_line_pull_centre_ev', '7.5').value() == pytest.approx(7.5)
+    assert w.prefs['mca_preset']['line']['pull_centre_ev'] == pytest.approx(7.5)
+    assert w.mcaPresetExtra()['prior_kev'][0] == pytest.approx(0.0075)
+    assert _combo(d).currentText().endswith(' (modified)')
+    w.showMcaFitOptions()                                       # shown again: the full refresh shows the same
+    assert _find(d, 'QDoubleSpinBox', 'mcaFitNoiseSpinBox').value() == pytest.approx(0.105)
+    assert _find(d, 'QDoubleSpinBox', 'cutFitWindowSpinBox').value() == pytest.approx(1.5)
+    assert recorder.exceptions == []
+
+
+def test_choosing_the_modified_preset_again_reverts_it(window, recorder):
+    from PyQt5.QtWidgets import QMessageBox
+    w = window
+    d = _panel(w)
+    c = _combo(d)
+    npk = _find(d, 'QSpinBox', 'cutFitNumberSpinBox')
+    npk.setValue(2)
+    recorder.question = None                                # No: the changes stay
+    c.activated.emit(c.currentIndex())
+    assert any("Discard the changes to '%s'?" % _label('gauss') in m for m in recorder.messages)
+    assert npk.value() == 2 and c.currentText().endswith(' (modified)')
+    recorder.question = QMessageBox.Yes
+    c.activated.emit(c.currentIndex())
+    assert npk.value() == 1 and w.mcaPreset['sum']['n_peaks'] == 1 and w.prefs['mca_fit']['n_peaks'] == 1
+    assert c.currentText() == _label('gauss') and w.mcaPresetBase == ('built-in', 'gauss')
+    recorder.messages.clear()
+    c.activated.emit(c.currentIndex())                      # unchanged: nothing to ask
+    assert not any('Discard' in m for m in recorder.messages)
+    assert recorder.exceptions == []
+
+
+def test_a_set_of_terms_no_name_holds_survives_a_sync(window, recorder):
+    import dataclasses
+    w = window
+    p = copy.deepcopy(w.mcaPreset)
+    p['sum']['terms'] = ['slope']
+    w.mcaPresetApply(p)
+    assert w.mcaFitOptions.background == 'quadratic'
+    w.mcaFitOptions = dataclasses.replace(w.mcaFitOptions, n_peaks=2)      # set elsewhere (a script, a restore)
+    d = _panel(w)
+    assert w.mcaPreset['sum']['terms'] == ['slope'] and w.mcaPreset['sum']['n_peaks'] == 2
+    assert _find(d, 'QComboBox', 'cutFitBackgroundComboBox').currentText() == 'custom terms'
+    w.mcaFitOptions = dataclasses.replace(w.mcaFitOptions, background='linear')
+    w.showMcaFitOptions()
+    assert w.mcaPreset['sum']['terms'] == ['constant', 'slope']
     assert recorder.exceptions == []
 
 
@@ -238,6 +341,7 @@ def test_the_per_element_extras_reach_the_fit(window, qapp, tmp_path, recorder):
     src.setCurrentIndex(src.findData('scale'))
     assert w.mcaPreset['background']['source'] == 'scale' and w.mcaPresetExtra()['background'] == 'scale'
     assert w.prefs['mca_preset']['background']['source'] == 'scale'
+    assert 'Unused' in _find(d, 'QCheckBox', 'mcaPreset_background_terms_constant').toolTip()
     seen = []
     real = w.runInBackground
     w.runInBackground = lambda label, fn, *a, **k: (seen.append((fn.__name__, a)), real(label, fn, *a, **k))[1]

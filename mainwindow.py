@@ -16602,14 +16602,17 @@ class MainWindow (QMainWindow):
                 lo['noise_kev']==now['noise_kev'] and escape_key(lo['strip_escape'])==escape_key(now['strip_escape']):
             return
         p=copy.deepcopy(self.mcaPreset)
+        terms=p['sum']['terms']
         p['sum']=mcapresets.from_legacy(self.mcaFitOptionsDict(),self.prefs.get('mca_line_options'))['sum']
+        if fields['background']==self.mcaFitOptions.background:
+            p['sum']['terms']=terms         # a set no legacy name holds (fitted as today's) survives
         self.mcaPreset=p
 
-    def mcaPresetApply(self,preset,base=None,store=None,this_fit=None,noise_set=None):
+    def mcaPresetApply(self,preset,base=None,store=None,this_fit=None,noise_set=None,own_edit=False):
         """Take ``preset`` (and its ``base``; the user presets ``store``; the range and centres ``this_fit``, keV,
         else the present ones): the FitOptions and the preferences mca_fit, mca_line_options and mca_preset follow,
         and the panel shows it. Parts the reader cannot fit yet are fitted as today's (mcapresets.to_legacy). It never
-        fits."""
+        fits. ``own_edit``: the panel's own field changed it, so the panel leaves its fields as typed."""
         p,words=mcapresets.validate(preset)
         noise_set=self.mcaNoiseSet() if noise_set is None else bool(noise_set)     # kept unless the user set it
         self.mcaPreset=p
@@ -16627,7 +16630,7 @@ class MainWindow (QMainWindow):
         for text in words:
             self.notify('Fit options: %s.' % text,title='Fit options',level='info')
         if self.mcaFitDialog is not None:
-            self.mcaFitDialog.refreshFields()
+            self.mcaFitDialog.refreshFields(own_edit=own_edit)
 
     def mcaPresetExtra(self):
         """The per-element fit's options from the preset (fitlines.plan's elements_extra): background source,
