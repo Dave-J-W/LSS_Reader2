@@ -13,6 +13,7 @@ The model's job makes the GIOXS profiles (Experiment.gioxs, the main window's GI
 the diffuse cut in the same band (Experiment.cut with the background) at once (``gixos_job``). Nothing is fitted or
 reduced here."""
 import dataclasses
+import math
 
 import numpy as np
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
@@ -24,9 +25,10 @@ from expgui.base import ExperimentModel, Worker, figure_card, left_column, messa
 KINDS = ()                        # no routing: the scans are chosen in the selector (the owner, question G3)
 DIRECTIONS = ('Pix V', 'Pix H')   # the cut in the column band (vertical) or in a band of rows (horizontal)
 # the dialog's GIOXS defaults (all the frames in one group, 1 point, the band the direct beam's column ± 4: band
-# None); the cut vertical, in that band, against β (Experiment.cut's diffuse axes, F97); no background
-DEFAULTS = dict(band=None, aveframe=None, avepoint=1, direction='Pix V', cut_range='', axes='beta', background=None,
-                log=True)
+# None); the cut vertical, in that band, against β − α (Experiment.cut's diffuse axes, F97; the approved layout's
+# caption, "I against β − α at each Qz"); no background
+DEFAULTS = dict(band=None, aveframe=None, avepoint=1, direction='Pix V', cut_range='', axes='beta-alpha',
+                background=None, log=True)
 DISPLAY_ONLY = ('log',)
 STOPPED = 'Stopped: the profiles and plots are as they were'
 STOPPING = base.STOPPING
@@ -95,7 +97,7 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
                     avepoint=int(st.get('avepoint') or 1), progress=progress)
     if progress is not None:
         progress.check()
-    direction, axes = st.get('direction') or 'Pix V', st.get('axes') or 'beta'
+    direction, axes = st.get('direction') or 'Pix V', st.get('axes') or 'beta-alpha'
     rng = tuple(float(v) for v in res.band) if direction == 'Pix V' else parse_range(st.get('cut_range'))
     cut, cut_error = None, None
     try:
@@ -195,6 +197,11 @@ def provenance(model):
             'all frames in one group' if g.aveframe is None else '%d frames a group' % g.aveframe,
             g.avepoint, '' if g.avepoint == 1 else 's'))
         bits.append('background S# %s' % base.scans_text(sorted(r.background)) if r.background else NO_BACKGROUND)
+        if r.cut_args:
+            from lss_core import cuts
+            d, rng, axes = r.cut_args
+            bits.append('cut %s %s against %s' % ('columns' if d == 'Pix V' else 'rows', band_text(rng),
+                                                  cuts.LABELS.get(axes, axes).split(' (')[0]))
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
@@ -260,7 +267,9 @@ class RawPage(QWidget):
         self.provenance.setObjectName('gixosRawProvenanceLabel')
         self.provenance.setWordWrap(True)
         self.provenance.setToolTip('The series, the call and settings the result on show was made with (its '
-                                   'background, or none: nothing subtracted)')
+                                   'background, or none: nothing subtracted), and the diffuse cut\'s band and x '
+                                   'axis (Experiment.cut; β − α by default, as the layout\'s "I against β − α at '
+                                   'each Qz")')
         lv.addWidget(self.provenance)
         self.status = QLabel('')
         self.status.setObjectName('gixosRawStatusLabel')
@@ -466,7 +475,7 @@ class RawPage(QWidget):
         if kept is None or kept[1] - kept[0] < 1.0:
             QTimer.singleShot(0, self.show_band)
             return
-        band = (float(round(kept[0] + 0.5)), float(round(kept[1] - 0.5)))
+        band = (float(math.ceil(kept[0])), float(math.floor(kept[1])))     # the centres inside: a whole column
         self.model.change(band=band)
         QTimer.singleShot(0, self.show_band)       # at its columns' edges (the same columns again: not redrawn)
 

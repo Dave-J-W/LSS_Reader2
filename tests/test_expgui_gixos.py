@@ -117,8 +117,9 @@ def test_the_model_reduces_the_scans_and_equals_the_core(qapp, recorder, tmp_pat
     _same_gioxs(r.gioxs, want)
     assert r.gioxs.band == (194.0 - 147 - 4, 194.0 - 147 + 4)     # the direct beam's column ± 4
     assert r.background == BG_POINTS and r.scans == list(SAMPLE) and r.cut_error is None
-    assert r.cut_args == ('Pix V', r.gioxs.band, 'beta')          # the cut in the profiles' band, against β
-    cut = exp.cut(list(SAMPLE), 'Pix V', r.gioxs.band, axes='beta', summed=True, background=BG_POINTS)
+    assert r.cut_args == ('Pix V', r.gioxs.band, 'beta-alpha')    # the cut in the profiles' band, against β − α
+    assert X.DEFAULTS['axes'] == 'beta-alpha' and 'against β − α' in X.provenance(m)
+    cut = exp.cut(list(SAMPLE), 'Pix V', r.gioxs.band, axes='beta-alpha', summed=True, background=BG_POINTS)
     assert len(r.cut.cuts) == 1 and np.array_equal(r.cut.cuts[0], cut.cuts[0], equal_nan=True)
     assert r.key == X.out_key(m.exp, SAMPLE, m.made_settings) and r.key[0] == base.file_part(m.exp)
     _call, again, used, _pts = live.remake(r.gioxs_recipe, list(SAMPLE), Experiment(spec))
@@ -183,10 +184,16 @@ def test_the_selector_fills_scans_and_background_and_an_empty_one_subtracts_noth
     _settle(qapp, m)
     assert m.settings['background'] is None and m.result.background is None
     _same_gioxs(m.result.gioxs, Experiment(spec).gioxs(list(SAMPLE)))
+    box.backgroundEdit.setFocus()
     box.backgroundEdit.setText('3-4')                              # typed
     box.backgroundEdit.returnPressed.emit()
     _settle(qapp, m)
     assert m.settings['background'] == (3, 4) and sorted(m.result.background) == [3, 4]
+    assert box.backgroundEdit.text() == '3, 4'                     # put back in normal form, as the model holds it
+    box.backgroundEdit.setText('4,3,4')
+    box.backgroundEdit.returnPressed.emit()
+    _settle(qapp, m)
+    assert m.settings['background'] == (3, 4) and box.backgroundEdit.text() == '3, 4'
     m.open(spec, str(tmp_path / 'out'), [])                        # another opening: no background, no band
     assert m.settings['background'] is None and box.backgroundEdit.text() == ''
     page.close()
@@ -288,6 +295,14 @@ def test_a_band_dragged_on_the_frame_sets_the_band_and_reduces_again(qapp, recor
     _settle(qapp, m)
     qapp.processEvents()
     assert m.settings['band'] == (180.0, 194.0) and m.result.gioxs.band == (180.0, 194.0)
+    for ends, want in (((30.5, 33.5), (31.0, 33.0)),          # ends on column edges: the columns between
+                       ((32.0, 34.0), (32.0, 34.0)),
+                       ((31.0, 33.0), (31.0, 33.0)),          # ends on odd column centres: those columns are in
+                       ((-3.0, 1.0), (0.0, 1.0))):            # past the first column: from column 0
+        page.span_selected(*ends)
+        _settle(qapp, m)
+        qapp.processEvents()
+        assert m.settings['band'] == want and m.result.gioxs.band == want, ends
     page.close()
     assert recorder.exceptions == []
 
@@ -377,6 +392,43 @@ def test_a_result_after_its_window_closed_is_dropped_quietly(qapp, recorder, tmp
     assert recorder.exceptions == []
     path = workbook.path_for(spec, str(tmp_path / 'out'))
     assert not os.path.exists(path) or not workbook.Workbook(path).results('gioxs')
+
+
+def test_a_raw_frame_after_its_window_closed_is_dropped_quietly(qapp, recorder, tmp_path, monkeypatch):
+    """The Raw page's own worker (frame_job) landing after its window was closed and deleted: its slot is gone with
+    the page, so nothing is drawn on a deleted canvas and nothing is raised."""
+    from PyQt5 import sip
+    gate, started = threading.Event(), threading.Event()
+    real = X.frame_job
+    landed = []
+
+    def held(exp, scans):
+        started.set()
+        gate.wait(30)
+        out = real(exp, scans)
+        landed.append(out)
+        return out
+    monkeypatch.setattr(X, 'frame_job', held)
+    spec = _set(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    m = w.models['gixos']
+    m.auto_save = False
+    w.goto('gixos', 'raw')
+    raw = w.pages[('gixos', 'raw')]
+    m.select(list(SAMPLE))                                         # the page on show reads the frames: held
+    qapp.processEvents()
+    assert started.wait(30) and raw.running
+    drawn = []
+    monkeypatch.setattr(X.RawPage, 'draw_all', lambda self: drawn.append(self))
+    w.close()
+    sip.delete(w)
+    assert sip.isdeleted(raw) and sip.isdeleted(m)
+    gate.set()
+    base.wait_workers()
+    qapp.processEvents()
+    assert landed and landed[0] is not None                        # the read finished, after the window went
+    assert drawn == []                                             # and was dropped: nothing drawn
+    assert recorder.exceptions == []
 
 
 def test_a_file_without_scans_opens_every_gixos_page_empty(qapp, recorder, tmp_path):

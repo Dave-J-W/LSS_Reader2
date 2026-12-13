@@ -753,12 +753,13 @@ class SeriesBox(QGroupBox):
         if self.model.scans and self.shows():
             self.scansEdit.setText(scans_text(self.model.scans))
         self.refill_selector()
-        self.refill_background()
+        self.refill_background(force=True)
 
-    def refill_background(self):
-        """The Background field follows the model's ``background`` setting (another page, another file), unless it
-        is being typed in."""
-        if self.backgroundEdit is None or self.backgroundEdit.hasFocus():
+    def refill_background(self, force=False):
+        """The Background field follows the model's ``background`` setting: a change on another page
+        (``settingsChanged``), unless the field is being typed in; another file or series (``refill``, ``force``)
+        always, so that no background of the file before is left in it."""
+        if self.backgroundEdit is None or (self.backgroundEdit.hasFocus() and not force):
             return
         bg = self.model.settings.get('background')
         self.backgroundEdit.setText(scans_text(bg) if bg else '')
@@ -769,7 +770,8 @@ class SeriesBox(QGroupBox):
         reduces again."""
         scans = tuple(sorted(int(n) for n in scans))
         self.model.change(background=scans or None)
-        self.refill_background()
+        self.backgroundEdit.setText(scans_text(scans) if scans else '')    # in normal form, focus or not ("3, 4")
+        self.backgroundEdit.setStyleSheet('')
 
     def background_typed(self):
         try:
