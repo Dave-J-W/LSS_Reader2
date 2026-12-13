@@ -115,7 +115,7 @@ DEFAULTS = {
     # Fit lines: the method chosen from the recognised conditions by the fit bench's rule table (fitbench phase 6;
     # fluorescence.fit_line_series_recommended), the reader's fit as set where it cannot be run. Off by default: on for
     # a few hours of 2026-12-06 (#485), then off again the same day (the owner, after #484's comparison: "use plain fit
-    # as default so we can get on with it"; its 10 keV series need tuning, #488). Its table is frozen (#486)
+    # as default so we can get on with it"; its 10 keV series need tuning, #488). Its table is the synced fitcore's
     'mca_fit_recommended': False,
     'burn_legacy_tab': False,
     # the Pilatus frames display (F88, owner 2026-11-23, Q9): colour map, aspect, Axes, log per kind of
