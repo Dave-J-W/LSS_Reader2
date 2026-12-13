@@ -139,60 +139,96 @@ def test_a_frames_sum_error_is_the_background_subtracted_frame_summed_directly(s
     assert np.allclose(leg.sigma, [np.sqrt(np.sum(np.asarray(c, float)[:, 2] ** 2)) for c in cut.cuts], rtol=1e-12)
 
 
-def _replicate(noiseless, folder, rng, u_monitor):
-    """A Poisson replicate of the noiseless set ``noiseless`` (its SPEC file and its float frames, the expected
-    counts) in ``folder``: every frame's counts drawn from its expected counts times (1 + ε), ε ~ N(0, u_monitor) per
-    frame, while the SPEC file's Monc stays as written: a monitor that misread the flux by ε."""
+def _replicate(spec, mus, folder, rng, u_monitor):
+    """A Poisson replicate of the noiseless set (its SPEC file ``spec``; ``mus``, {frame file name: expected counts}
+    of the frames the test reads) in ``folder``: every frame's counts drawn from its expected counts times (1 + ε),
+    ε ~ N(0, u_monitor) per frame, while the SPEC file's Monc stays as written: a monitor that misread the flux by ε."""
     os.makedirs(os.path.join(folder, 'pilatus'))
-    shutil.copy(noiseless, os.path.join(folder, 'gixos'))
-    src = os.path.join(os.path.dirname(noiseless), 'pilatus')
-    from lss_core.images import read_pilatus
-    for name in sorted(os.listdir(src)):
-        mu = np.asarray(read_pilatus(os.path.join(src, name)), float)
+    shutil.copy(spec, os.path.join(folder, 'gixos'))
+    for name, mu in mus.items():
         eps = u_monitor * rng.standard_normal()
         gp.write_frame(os.path.join(folder, 'pilatus', name), rng.poisson(mu * (1 + eps)).astype(np.int64), False)
     return os.path.join(folder, 'gixos')
 
 
-def test_the_errors_cover_poisson_replicates_of_a_known_truth(tmp_path):
-    """Known truth: the noiseless set's track. Over replicates (counts Poisson, each frame's flux off its Monc by the
-    budget model's 0.04 %), the frames' sums scatter about the truth as ``sigma`` says (pulls' SD 1), and each frame
-    about its replicate's mean (one background drawn for all, which cancels) as ``sigma_frame`` says; summed in
-    quadrature as if independent, the cut's points give pulls 1.15 × larger here (the monitor part counted too
-    small). One background frame, so that its shared part (half of σ here) is large enough to be seen."""
+def _own(dev, s):
+    """Each frame's deviation about its replicate's mean, over its exact standard deviation when the frames'
+    deviations are independent with σ ``s``: var(dev_i − mean) = s_i² (1 − 2/n) + Σ s_j² / n² (the one background
+    drawn for all frames cancels in it)."""
+    n = len(dev)
+    return (dev - dev.mean()) / np.sqrt(s ** 2 * (1 - 2.0 / n) + np.sum(s ** 2) / n ** 2)
+
+
+def _replicate_pulls(tmp_path, monkeypatch, replicates, seed):
+    """(pulls, naive pulls, frames about their replicate's mean over σ_frame and over σ, each replicate's mean pull)
+    of ``replicates`` Poisson replicates of a noiseless GIXOS set (one background frame, so that its shared part,
+    half of σ here, is large enough to be seen; errors='budget'). Made cheap without changing what is checked: only
+    the frames the track reads are written; trends.compare, which the replicates do not check, is not run; the
+    points summed in quadrature (naive) come from the very cut the track summed, not a second one."""
+    from lss_core import trends as trendsmod
+    from lss_core.images import read_pilatus
     truth = gp.RodTruth(rods=(), tilt_per_deg=0.0, diffuse=2e-3)
     q = 1.001 * float(gp.level_betas(1)[0][0])
     noiseless, _t = gp.make_set(str(tmp_path / 'truth'), name='gixos', levels=[q, q], scans_per_level=2,
                                 points=POINTS, dth=(0.3, 0.3), seed=None, truth=truth, level_scales=[1.0, 0.4],
                                 sample_h=[None, gp._P_VALUES['Sample_H'] - 1.0], compress=False)
-    bg = {3: [0]}                         # one background frame: its shared part is large enough to be seen
+    bg = {3: [0]}
     kw = dict(background=bg, errors='budget')
     want = Experiment(noiseless).diffuse_track(list(SAMPLE), **kw).y
-    rng = np.random.default_rng(20261212)
-    n = POINTS * len(SAMPLE)
+    src = os.path.join(os.path.dirname(noiseless), 'pilatus')
+    used = ['gixos_SCAN-%d_%04d.tif' % (s, p) for s in SAMPLE for p in range(POINTS)] + ['gixos_SCAN-3_0000.tif']
+    mus = {name: np.asarray(read_pilatus(os.path.join(src, name)), float) for name in used}
+    cuts = []
+    real_cut = Experiment.cut
+
+    def cut(self, *a, **k):
+        res = real_cut(self, *a, **k)
+        cuts.append(res)
+        return res
+    monkeypatch.setattr(Experiment, 'cut', cut)
+    monkeypatch.setattr(trendsmod, 'compare', lambda *a, **k: None)
+    rng = np.random.default_rng(seed)
     pulls, naive_pulls, own_frame, own_whole, means = [], [], [], [], []
-    for r in range(100):
-        exp = Experiment(_replicate(noiseless, str(tmp_path / ('r%d' % r)), rng, 4e-4))
+    for r in range(replicates):
+        exp = Experiment(_replicate(noiseless, mus, str(tmp_path / ('r%d' % r)), rng, 4e-4))
         tr = exp.diffuse_track(list(SAMPLE), **kw)
-        cut = exp.cut(list(SAMPLE), 'Pix V', tr.band, summed=False, background=bg, errors='budget')
-        naive = np.array([np.sqrt(np.sum(np.asarray(c, float)[:, 2] ** 2)) for c in cut.cuts])
+        naive = np.array([np.sqrt(np.sum(np.asarray(c, float)[:, 2] ** 2)) for c in cuts[-1].cuts])
         dev = tr.y - want
         pulls += list(dev / tr.sigma)
         means.append(float(np.mean(dev / tr.sigma)))
         naive_pulls += list(dev / naive)
-        # each frame about its replicate's mean: the one background drawn for all cancels; var σ_frame² (1 − 1/n)
-        rel = (dev - dev.mean()) * np.sqrt(n / (n - 1.0))
-        own_frame += list(rel / tr.sigma_frame)
-        own_whole += list(rel / tr.sigma)
+        own_frame += list(_own(dev, tr.sigma_frame))
+        own_whole += list(_own(dev, tr.sigma))
+    return np.array(pulls), np.array(naive_pulls), np.array(own_frame), np.array(own_whole), np.array(means)
+
+
+@pytest.mark.slow
+def test_the_errors_cover_poisson_replicates_of_a_known_truth(tmp_path, monkeypatch):
+    """Known truth: the noiseless set's track. Over 100 replicates (counts Poisson, each frame's flux off its Monc by
+    the budget model's 0.04 %), the frames' sums scatter about the truth as ``sigma`` says (pulls' SD 1), and each
+    frame about its replicate's mean (one background drawn for all, which cancels) as ``sigma_frame`` says; summed in
+    quadrature as if independent, the cut's points give pulls 1.15 × larger here (the monitor part counted too
+    small). Slow (about 10 s): the quick suite runs the smoke version below."""
+    pulls, naive, own_frame, own_whole, m = _replicate_pulls(tmp_path, monkeypatch, 100, 20261212)
     sd = float(np.std(pulls))
     assert 0.93 < sd < 1.07, sd                                      # seeds 1-7 gave 0.976-1.032
-    m = np.array(means)                                              # one background per replicate: 100 offsets
-    assert abs(m.mean()) < 3 * m.std() / np.sqrt(len(m)), (m.mean(), m.std())
-    assert float(np.std(naive_pulls)) > 1.1 * sd                     # the points in quadrature: 1.15 × too small
+    assert abs(m.mean()) < 3 * m.std() / np.sqrt(len(m)), (m.mean(), m.std())     # one background per replicate
+    assert float(np.std(naive)) > 1.1 * sd                           # the points in quadrature: 1.15 × too small
     sdf = float(np.std(own_frame))
     assert 0.92 < sdf < 1.08, sdf                                    # 700 dof: ±2.7 % (1σ)
     assert float(np.std(own_whole)) < 0.9 * sdf                      # the whole errors: too large for the scatter
-                                                                     # between frames (× √(1 − 0.25) here)
+    #                                                                  between frames (× √(1 − 0.25) here)
+
+
+def test_the_errors_cover_poisson_replicates_smoke(tmp_path, monkeypatch):
+    """The replicate check above, small enough for the quick suite (12 replicates, 96 pulls): only the gross
+    failures are looked for, a σ off by a third, or the points in quadrature not smaller than the exact sum's σ."""
+    pulls, naive, own_frame, own_whole, _m = _replicate_pulls(tmp_path, monkeypatch, 12, 448)
+    sd = float(np.std(pulls))
+    assert 0.7 < sd < 1.35, sd
+    assert float(np.std(naive)) > 1.1 * sd
+    assert 0.7 < float(np.std(own_frame)) < 1.35
+    assert float(np.std(own_whole)) < 0.9 * float(np.std(own_frame))
 
 
 def test_the_recipe_is_remade_by_live(spec):

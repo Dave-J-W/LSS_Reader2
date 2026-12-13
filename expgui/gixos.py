@@ -45,6 +45,10 @@ STOPPING = base.STOPPING
 NO_BACKGROUND = 'no background: nothing subtracted'
 CUT_KIND = 'line cut'             # the workbook kind of the window's cut item (lss_core.live.KINDS['cut'], ruling 5)
 CUT_LABEL = 'summed cuts'         # the summed cut's label, as the window and lss_core.live.item_for give it
+# #605: Experiment.cut (cuts.frame_cut, as the window's Line/Area Cuts) sums one column or row past the band it names;
+# said in every tooltip that names a cut's band until it is fixed (the cut's arithmetic is not changed here)
+CUT_605 = ('Until #605 is fixed, a cut sums one column (or row) more than it names: columns a–b sum a to b + 1 '
+           '(Experiment.cut, as the window\'s Line/Area Cuts); the GIOXS profiles sum a to b')
 # what F104 asks of GIXOS that no method has been chosen for yet: said on Reduce & fit, nothing drawn for it
 WAITING = ('diffuse against Qz at a fixed offset', 'the Yoneda wings', 'the beam-stop mask')
 WAITING_TIP = ('F104 (the owner, 2026-11-23) asks for these, and no method has been chosen for them yet, so the page '
@@ -346,7 +350,7 @@ class RawPage(QWidget):
         self.provenance.setToolTip('The series, the call and settings the result on show was made with (its '
                                    'background, or none: nothing subtracted), and the diffuse cut\'s band and x '
                                    'axis (Experiment.cut; β − α by default, as the layout\'s "I against β − α at '
-                                   'each Qz")')
+                                   'each Qz"). ' + CUT_605)
         lv.addWidget(self.provenance)
         self.status = QLabel('')
         self.status.setObjectName('gixosRawStatusLabel')
@@ -629,7 +633,7 @@ class ReducePage(QWidget):
         lv.addWidget(box)
         box = QGroupBox('Cut')
         box.setToolTip('Experiment.cut of the scans on show, the frames summed (the window\'s Sum), with the same '
-                       'background subtracted from each frame first')
+                       'background subtracted from each frame first. ' + CUT_605)
         f = QFormLayout(box)
         self.directionCombo = QComboBox()
         self.directionCombo.setObjectName('gixosReduceDirectionComboBox')
@@ -649,7 +653,7 @@ class ReducePage(QWidget):
         self.rangeEdit.setObjectName('gixosReduceRangeLineEdit')
         self.rangeEdit.setToolTip('The pixel rows (lo:hi) a horizontal cut sums. A vertical cut sums the column band '
                                   'of the profiles (dragged on Raw data), so this is off for it. No default: type '
-                                  'the rows')
+                                  'the rows. ' + CUT_605)
         f.addRow('Range', self.rangeEdit)
         row = QHBoxLayout()
         self.reduceButton = QPushButton('Reduce')
@@ -671,7 +675,7 @@ class ReducePage(QWidget):
         self.saveButton.setToolTip('Save the profiles (kind gioxs, one per group) and the cut (the window\'s cut item) '
                                    'into the workbook in the output folder again, as your own copy (each result is '
                                    'saved by itself once per series, settings and file already), each with its '
-                                   'recipe')
+                                   'recipe. The cut\'s saved label names its band as typed. ' + CUT_605)
         self.exportButton = QPushButton('Export…')
         self.exportButton.setObjectName('gixosReduceExportPushButton')
         self.exportButton.setToolTip('Write the profiles as the window\'s GIOXS Export (_frame<a>-<b>_gio.txt, '
@@ -685,7 +689,7 @@ class ReducePage(QWidget):
         self.provenance.setWordWrap(True)
         self.provenance.setToolTip('The series, the call and settings the result on show was made with (its '
                                    'background, or none: nothing subtracted), the cut\'s band and x axis, and its '
-                                   'workbook id once saved')
+                                   'workbook id once saved. ' + CUT_605)
         lv.addWidget(self.provenance)
         self.status = QLabel('')
         self.status.setObjectName('gixosReduceStatusLabel')
@@ -707,7 +711,7 @@ class ReducePage(QWidget):
         c2.setObjectName('gixosReduceCutCard')
         c2.setToolTip('The cut ± its error (Experiment.cut, the frames summed, the background subtracted from each '
                       'frame first): vertical in the column band, or horizontal in the rows typed, against the axis '
-                      'chosen')
+                      'chosen. ' + CUT_605)
         rv.addWidget(c2, 2)
         self.waiting = QGroupBox('Waiting for a method (F104)')
         self.waiting.setObjectName('gixosReduceWaitingCard')
@@ -912,6 +916,9 @@ class ReducePage(QWidget):
 
 # ---------------------------------------------------------------- Dynamics
 TIMES = (('Clock', 'clock'), ('Exposure', 'exposure'))       # Experiment.diffuse_track's time= (as burn's)
+SUMMARY_TIP = ('The trend comparison\'s summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % '
+               'change at 95 % confidence), fitted with the frames\' own errors without the background\'s part, which '
+               'every frame shares; below, once a track is on show, how the times were read')
 
 
 @dataclasses.dataclass
@@ -958,7 +965,7 @@ class DynamicsPage(base.DynamicsBase):
         box = QGroupBox('Track')
         box.setToolTip('Each frame of the scans on show cut alone in the band of Reduce & fit (the column band dragged '
                        'on Raw data for a vertical cut, the rows typed for a horizontal one), the background '
-                       'subtracted, and its points summed (Experiment.diffuse_track)')
+                       'subtracted, and its points summed (Experiment.diffuse_track). ' + CUT_605)
         f = QFormLayout(box)
         self.timeCombo = QComboBox()
         self.timeCombo.setObjectName('gixosDynamicsTimeComboBox')
@@ -981,10 +988,7 @@ class DynamicsPage(base.DynamicsBase):
         self.summary.setObjectName('gixosDynamicsSummaryLabel')
         self.summary.setWordWrap(True)
         self.summary.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.summary.setToolTip('The trend comparison\'s summary (lss_core.trends.compare with its defaults: the models '
-                                'by AICc, a 5 % change at 95 % confidence), fitted with the frames\' own errors '
-                                'without the background\'s part, which every frame shares; then how the times were '
-                                'read')
+        self.summary.setToolTip(SUMMARY_TIP)
         lv.addWidget(self.summary)
         self.status = QLabel('')
         self.status.setObjectName('gixosDynamicsStatusLabel')
@@ -996,9 +1000,8 @@ class DynamicsPage(base.DynamicsBase):
         c.setObjectName('gixosDynamicsCard')
         c.setToolTip('Each frame\'s band, the background subtracted, ± its whole error (its counting and monitor '
                      'parts, the background\'s included), against time; the trend models fitted (the best thick). '
-                     'The band is the cut\'s: Experiment.cut takes the pixels from the band\'s low end to one past '
-                     'its high end, as the window\'s Line/Area Cuts. The background\'s part of the error is the same '
-                     'in every frame (one background is subtracted from all), so the trends are fitted without it')
+                     'The background\'s part of the error is the same in every frame (one background is subtracted '
+                     'from all), so the trends are fitted without it. The band is the cut\'s. ' + CUT_605)
         h.addWidget(c, 1)
         self.runButton.clicked.connect(self.run)
         self.timeCombo.currentIndexChanged.connect(self.settings_changed)
@@ -1077,7 +1080,12 @@ class DynamicsPage(base.DynamicsBase):
                                   else NO_BACKGROUND), fontsize=8)
         ax.legend(fontsize=7, frameon=False)
         self.summary.setText(c.summary('s'))
-        self.summary.setToolTip(self.summary.toolTip().split('\n\n')[0] + '\n\n' + '\n'.join(tr.notes + c.notes))
+        self.summary.setToolTip(SUMMARY_TIP + '\n\n' + '\n'.join(tr.notes + c.notes))
+
+    def draw_message(self, text):
+        """No result on show: the summary's tooltip loses the notes of the run that went."""
+        self.summary.setToolTip(SUMMARY_TIP)
+        super().draw_message(text)
 
 
 PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage}

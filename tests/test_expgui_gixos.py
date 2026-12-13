@@ -902,8 +902,11 @@ def test_dynamics_follows_the_series(qapp, recorder, tmp_path, monkeypatch):
     page = _dyn_page(qapp, m)
     _run(qapp, page)
     assert page.result is not None and page.result.scans == list(SAMPLE)
+    tip = page.summary.toolTip()
+    assert tip.startswith(X.SUMMARY_TIP) and all(n in tip for n in page.result.track.notes)    # the run's notes
     m.select([1])                                                   # another series on show: the result drawn goes
     assert page.result is None and page.scans() == [1]
+    assert page.summary.text() == '' and page.summary.toolTip() == X.SUMMARY_TIP              # and its notes too
     gate = threading.Event()
     real = X.track_job
 
@@ -949,4 +952,25 @@ def test_dynamics_takes_a_horizontal_band_and_says_what_cannot_be_run(qapp, reco
     assert not p2.running and p2.status.text() == X.DynamicsPage.CHOOSE
     p2.close()
     page.close()
+    assert recorder.exceptions == []
+
+
+def test_every_tooltip_naming_a_cuts_band_says_it_sums_one_more_until_605(qapp, recorder, tmp_path):
+    """#605 (Experiment.cut sums columns a to b + 1 for a band a-b, as the window's Line/Area Cuts): until it is fixed,
+    every GIXOS control that names a cut's columns or rows says so in its tooltip (rule 9: the labels stay short)."""
+    from PyQt5.QtWidgets import QFrame, QGroupBox
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    assert '#605' in X.CUT_605 and 'b + 1' in X.CUT_605
+    raw, red, dyn = X.RawPage(m), X.ReducePage(m), X.DynamicsPage(m)
+
+    def group(page, title):
+        return next(g for g in page.findChildren(QGroupBox) if g.title() == title)
+    tips = [raw.provenance.toolTip(), red.provenance.toolTip(), red.rangeEdit.toolTip(), red.saveButton.toolTip(),
+            red.findChild(QFrame, 'gixosReduceCutCard').toolTip(), group(red, 'Cut').toolTip(),
+            dyn.findChild(QFrame, 'gixosDynamicsCard').toolTip(), group(dyn, 'Track').toolTip()]
+    assert all(X.CUT_605 in t for t in tips)
+    assert 'cut columns 43–51' in X.provenance(m)                   # the label as it was: short, the why in the tip
+    for page in (raw, red, dyn):
+        page.close()
     assert recorder.exceptions == []
