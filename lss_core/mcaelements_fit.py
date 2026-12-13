@@ -42,7 +42,7 @@ from .progress import Cancelled, ensure
 
 _KEYS = ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background')
 _PARAMETERS = {'own': 5, 'scale': 4, 'held': 3}       # fitted per element and point, by fitbench's background mode
-_PER_ELEMENT = ('dt_factors', 'shifts', 'rate', 'method')
+_PER_ELEMENT = ('dt_factors', 'shifts', 'rate', 'method', 'background', 'prior_kev', 'fwhm_bounds')
 
 
 @dataclass
@@ -104,7 +104,8 @@ def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gai
 def _split_options(options):
     """(FitOptions, kwargs for fit_line_series, {name: value} of the per-element options) from ``options``: a
     ``peaks.FitOptions``, or a dict with 'options' (the FitOptions) beside ``fit_line_series``' keywords and the
-    per-element 'dt_factors', 'shifts', 'rate' and 'method' (a name, accepted and not used)."""
+    per-element 'dt_factors', 'shifts', 'rate' and 'method' (a name, accepted and not used), and the preset's
+    'background', 'prior_kev' and 'fwhm_bounds' (#636; only those present reach ElementsOptions)."""
     if not isinstance(options, dict):
         return options, {}, {}
     kw = dict(options)
@@ -286,7 +287,8 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     if mode in ('auto', 'fit'):
         notes.append("the Si escape is stripped (Reed's fraction) for fitbench's fits of the elements and the sum: "
                      "the method does not fit it (Fit lines' escape setting: %s)" % mode)
-    eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none',
+    preset = {k: extra[k] for k in ('background', 'prior_kev', 'fwhm_bounds') if k in extra}
+    eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', **preset,
                                   dt_factors=dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P),
                                   shifts_kev=_per_element_array(extra.get('shifts'), els, P),
                                   rates=_per_element_array(extra.get('rate'), els, P))

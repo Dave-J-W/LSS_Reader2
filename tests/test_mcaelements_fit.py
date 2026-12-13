@@ -464,3 +464,47 @@ def test_a_sum_result_given_is_kept_and_the_sum_not_fitted_again(fit, monkeypatc
         assert np.array_equal(r.each[e]['I'], r2.each[e]['I'], equal_nan=True)
     assert np.array_equal(r.combined['I'], r2.combined['I'], equal_nan=True)
     assert np.array_equal(r.total_I, r2.total_I, equal_nan=True)
+
+
+# ---- the preset's elements extras (#636, the MCA fit options as presets) ----------------------------------------------
+
+def _capture_options(monkeypatch):
+    seen = []
+    real = FE.fit_elements
+
+    def spy(lists, total, eo, *a, **k):
+        seen.append(eo)
+        return real(lists, total, eo, *a, **k)
+    monkeypatch.setattr(FE, 'fit_elements', spy)
+    return seen
+
+
+def test_elements_extra_reaches_elements_options(fit, monkeypatch):
+    s, r = fit
+    seen = _capture_options(monkeypatch)
+    extra = dict(background='scale', prior_kev=(0.02, 0.02), fwhm_bounds=(0.04, 0.4))
+    F.fit_elements(s['each'], s['total'], dict(options=OPT, **extra), sum_result=r.total)
+    assert seen[0].background == 'scale'
+    assert tuple(seen[0].prior_kev) == (0.02, 0.02)
+    assert tuple(seen[0].fwhm_bounds) == (0.04, 0.4)
+
+
+def test_absent_extras_leave_fitcores_defaults(fit, monkeypatch):
+    s, r = fit
+    seen = _capture_options(monkeypatch)
+    F.fit_elements(s['each'], s['total'], dict(options=OPT), sum_result=r.total)
+    d = FE.ElementsOptions()
+    assert (seen[0].background, tuple(seen[0].prior_kev), tuple(seen[0].fwhm_bounds)) == (
+        d.background, tuple(d.prior_kev), tuple(d.fwhm_bounds))
+
+
+def test_default_extras_change_nothing(fit):
+    from lss_core import mcapresets
+    s, r = fit
+    extra = mcapresets.to_legacy(mcapresets.built_in('gauss'))[2]
+    a = F.fit_elements(s['each'], s['total'], dict(options=OPT), sum_result=r.total)
+    b = F.fit_elements(s['each'], s['total'], dict(options=OPT, **extra), sum_result=r.total)
+    for e in a.each:
+        for k in ('area', 'area_err', 'centre'):
+            assert np.array_equal(a.each[e][k], b.each[e][k], equal_nan=True)
+    assert np.array_equal(a.combined['I'], b.combined['I'], equal_nan=True)

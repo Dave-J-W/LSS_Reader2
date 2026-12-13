@@ -1126,3 +1126,28 @@ def test_a_burn_on_another_file_with_the_same_scans_is_saved_there(qapp, recorde
     assert page.status.text() == 'saved %s' % page.last_saved and marks[-1] == (str(page.last_saved), [1])
     page.close()
     assert recorder.exceptions == []
+
+
+def test_expgui_fluo_reads_the_preset_preference(qapp, recorder, tmp_path):
+    from lss_core import mcapresets, preferences
+    m = F.FluoModel()
+    m.reset_file()
+    assert m.settings['elements_extra'] == {}
+    held = mcapresets.built_in('gauss')
+    held['background']['source'] = 'held'
+    preferences.save(dict(preferences.load(), mca_preset=held))
+    try:
+        m.reset_file()
+        extra = m.settings['elements_extra']
+        assert extra['background'] == 'held'
+        spec = _xf(tmp_path)
+        exp = Experiment(spec)
+        scans = sorted(exp.scans)
+        flu = exp.fluorescence(scans)
+        pars = [p for _s, _n, _d, p in exp.spectra(scans)]
+        p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200',
+                          line_opts=fitlines.line_options({}), elements_extra=m.settings.get('elements_extra'))
+        assert fitlines.elements_options(p, {})['background'] == 'held'
+    finally:
+        preferences.save({k: v for k, v in preferences.load().items() if k != 'mca_preset'})
+    assert recorder.exceptions == []

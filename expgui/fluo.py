@@ -157,7 +157,8 @@ def fluo_job(exp, scans, st, progress=None):
     width = fitlines.raw_width_check([d for _s, _n, d, _p in sp], pars[0]) if pars else ('', None)
     plan = fitlines.plan([np.asarray(s, float) for s in flu.spectra], pars, options,
                          typed_range=st.get('range_ev') or '', line_opts=lopt, poisson=st.get('poisson', True),
-                         beam=out.beam, recommended=bool(st.get('recommended')), width=width)
+                         beam=out.beam, recommended=bool(st.get('recommended')), width=width,
+                         elements_extra=st.get('elements_extra') or {})
     out.plan = plan
     out.notices += plan.notices
     try:
@@ -254,12 +255,15 @@ class FluoModel(ExperimentModel):
         """Another file: Fit lines' options as the preferences hold them now (the main window's: Fit options, line
         options, data weights, the recommender, the per-element fits), no range typed, the default EXAFS box."""
         from lss_core import fitlines, preferences
+        from lss_core import mcapresets
         p = preferences.load()
+        pre = p.get('mca_preset')            # the window's fit preset (#636): the per-element fits' share of it
+        extra = mcapresets.to_legacy(mcapresets.validate(pre)[0])[2] if isinstance(pre, dict) else {}
         self.settings.update(
             fit_options=fitlines.options_from_saved(p.get('mca_fit'), fitlines.DEFAULT_OPTIONS)[0],
             line_options=fitlines.line_options(p), poisson=fitlines.poisson(p),
             recommended=bool(p.get('mca_fit_recommended', False)), elements=bool(p.get('mca_elements', True)),
-            range_ev='', exafs_window=None)
+            range_ev='', exafs_window=None, elements_extra=extra)
 
     def check(self, settings, scans=None):
         from expgui.base import scans_text
@@ -297,7 +301,8 @@ class FluoModel(ExperimentModel):
         kind, its = live.item_for(live.parse(r.recipe), r.flu, r.scans, label=r.flu.command)
         out = [(kind, dict(its[0], recipe=r.recipe))]
         if r.elements is not None:
-            out.append(('fluorescence elements', fitlines.elements_item(r.elements, r.scans, r.flu.command)))
+            out.append(('fluorescence elements', fitlines.elements_item(r.elements, r.scans, r.flu.command,
+                                                                         getattr(r.plan, 'elements_extra', None))))
         return out
 
     # base.ExperimentModel.save writes ``items`` into the workbook in the output folder (once per scans and settings
