@@ -731,7 +731,7 @@ the monitor and multiplied by `absfac` (a number or
 settings work as in the window. A background can be subtracted (`background=`, below).
 Exporting a cut in the window writes this call.
 
-A cut with a background (#399 part 4, as the window's Line/Area Cuts with a background):
+A cut with a background (#399 part 4 (GIXOS & diffuse), the fourth step of the issue that makes each experiment of the layout work: GIXOS & diffuse, as the window's Line/Area Cuts with a background):
 
     cut = exp.cut([1], 'Pix V', (43, 51), summed=True, background={3: [0, 1]},
                   background_factor=1.0, ignore_negative=False)
@@ -745,7 +745,7 @@ window, a cut sums one pixel more than its range names (#605: a cut of pixels aâ
 `cuts.script(...)` writes the recipe of such a cut, every keyword named, which `lss_core.live` remakes; no
 `points=` (a series that grows).
 
-## GIOXS profiles and the diffuse band (#399 part 4, 2026-12-12)
+## GIOXS profiles and the diffuse band (#399 part 4 (GIXOS & diffuse), 2026-12-12)
 
     g = exp.gioxs([1, 2], background={3: [0, 1, 2]})         # the window's GIOXS dialog, all frames one group
     g = exp.gioxs([1, 2], band=(43, 51), aveframe=4, avepoint=3, errors={'mode': 'budget'})

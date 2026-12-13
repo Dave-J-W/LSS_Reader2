@@ -29,7 +29,7 @@
     band, empty background, progress, recipe remade by `live`, the mean frame), `tests/test_cut_background.py` (the
     core's cut equals the window's, both error models, four directions, factors 1, 0.7 and 3), `tests/test_diffuse_track.py`
     (the track against a brute-force reference, and against 100 Poisson replicates of a known truth: the pulls' SD
-    0.93–1.07, naive quadrature 1.15 × too large; the quick `_smoke` version), `tests/test_expgui_gixos.py` (each
+    0.93–1.07, the points added in quadrature alone give pulls 1.15 × too wide, their error 0.87 × the exact one; the quick `_smoke` version), `tests/test_expgui_gixos.py` (each
     page equals the core, saved once, exported, both hierarchies, a closed window, the drag and the double-click).
   - reading only: the window's GIOXS dialog still holds its own warnings and drawing; Compare's listing of every
     'line cut' (the workbook cannot tell which page saved one).
