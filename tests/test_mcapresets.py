@@ -112,3 +112,65 @@ def test_components_cover_every_switch():
         for path in mp.support(b):
             assert path in named, path
     assert 'background' in mp.BUILT_IN_TIPS['gauss'].lower() and 'quadratic' in mp.BUILT_IN_TIPS['gauss']
+
+
+def test_rename_user_may_change_only_the_case():
+    g = mp.built_in('gauss')
+    store, _ = mp.save_user({}, 'Mine', g)
+    s2, why = mp.rename_user(store, 'Mine', 'MINE')
+    assert why is None and mp.user_names(s2) == ['MINE'] and s2['MINE']['meta']['name'] == 'MINE'
+    store, _ = mp.save_user(store, 'other', g)
+    assert mp.rename_user(store, 'other', 'MINE')[1]
+
+
+def test_validate_reads_flags_honestly():
+    p, words = mp.validate({'sum': {'fix_centres': 'false'},
+                            'line': {'step': {'on': '0', 'held': 'Yes'}, 'tail': {'on': 'maybe'}},
+                            'background': {'scatter': {'on': 'TRUE', 'elastic': 1, 'compton': 2}}})
+    assert p['sum']['fix_centres'] is False
+    assert p['line']['step'] == {'on': False, 'held': True}
+    assert p['line']['tail']['on'] is False
+    sc = p['background']['scatter']
+    assert sc['on'] is True and sc['elastic'] is True and sc['compton'] is False
+    assert any('maybe' in w for w in words) and any('compton' in w for w in words)
+
+
+def test_user_names_ignore_case():
+    g = mp.built_in('gauss')
+    h = copy.deepcopy(g)
+    h['sum']['n_peaks'] = 4
+    store, _ = mp.save_user({}, 'Mine', g)
+    assert mp.user_match(store, 'MINE') == 'Mine' and mp.user_match(store, 'nope') is None
+    s2, why = mp.save_user(store, 'mine', h)
+    assert why is None and list(s2) == ['mine'] and s2['mine']['sum']['n_peaks'] == 4
+    assert mp.delete_user(s2, 'MINE') == {}
+
+
+def test_clamps_junk_and_flags_in_same():
+    p, words = mp.validate({'sum': {'noise_kev': -1, 'n_peaks': -2, 'max_peaks': 0}})
+    assert p['sum']['noise_kev'] == 0.0 and p['sum']['n_peaks'] == 0 and p['sum']['max_peaks'] == 1
+    assert len(words) >= 3
+    today = mp.built_in('gauss')
+    for junk in (None, 'text', 7):
+        q, w = mp.validate(junk)
+        assert mp.same(q, today) and w
+    q, w = mp.validate({'sum': 'x', 'line': [1], 'background': 5})
+    assert mp.same(q, today) and len(w) >= 3
+    for bad in ([0.0, 0.5], [0.5], 'ab', [0.2, 0.2], [-1, 1]):
+        q, w = mp.validate({'line': {'fwhm_bounds_kev': bad}})
+        assert q['line']['fwhm_bounds_kev'] == [0.03, 0.5] and w
+    a = mp.built_in('tail')
+    b = copy.deepcopy(a)
+    b['line']['step']['held'] = False
+    assert mp.same(a, a) and not mp.same(a, b)
+
+
+def test_pulls_and_source_are_always_fittable_and_label_of_a_changed_legacy():
+    for p in mp.BUILT_IN:
+        sup = mp.support(mp.built_in(p['meta']['id']))
+        for k in ('line.pull_centre_ev', 'line.pull_fwhm_ev', 'line.fwhm_bounds_kev', 'background.source'):
+            assert sup[k] is None
+    q = mp.from_legacy({'background': 'cubic'}, None)
+    assert mp.label(q, True) == "Gaussian, straight background (today's fit) (modified)"
+    odd = mp.from_legacy({'background': 'wavy'}, None)
+    assert mp.same(odd, mp.built_in('gauss')) and 'wavy' in odd['meta']['note']

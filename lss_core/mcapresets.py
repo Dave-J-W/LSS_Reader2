@@ -62,7 +62,7 @@ def _today():
     }
 
 
-def _build_in():
+def _make_built_ins():
     gauss = _today()
     step = copy.deepcopy(gauss)
     step['line']['step'] = {'on': True, 'held': True}
@@ -107,7 +107,7 @@ def _build_in():
     return out, tips, {pid: lab for pid, lab, _ in labels}
 
 
-BUILT_IN, BUILT_IN_TIPS, _LABELS = _build_in()
+BUILT_IN, BUILT_IN_TIPS, _LABELS = _make_built_ins()
 
 COMPONENTS = [
     {'name': 'sum', 'label': 'Sum fit', 'group': 'sum',
@@ -145,9 +145,9 @@ COMPONENTS = [
      'needs': [WAITS], 'parent': 'background'},
 ]
 
-if source() is not None:
+_src = source()
+if _src is not None:
     # after the sync, support() and to_legacy() give way to fitcore.presets.validate/to_options
-    _src = source()
     BUILT_IN = getattr(_src, 'BUILT_IN', BUILT_IN)
     COMPONENTS = getattr(_src, 'COMPONENTS', COMPONENTS)
     DETECTORS = getattr(_src, 'DETECTORS', DETECTORS)
@@ -193,6 +193,26 @@ def _choice(value, allowed, default, words, what):
     if value in allowed:
         return value
     words.append('%s %r is not one of %s; taken as %r' % (what, value, ', '.join(map(str, allowed)), default))
+    return default
+
+
+_TRUE = ('true', 'yes', '1')
+_FALSE = ('false', 'no', '0')
+
+
+def _flag(value, default, path, words):
+    """A real bool, the ints 0 and 1, or the strings true/false/yes/no/1/0 (any case); else ``default`` and words."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        k = value.strip().lower()
+        if k in _TRUE:
+            return True
+        if k in _FALSE:
+            return False
+    words.append('%s %r is not true or false; taken as %s' % (path, value, default))
     return default
 
 
@@ -242,7 +262,7 @@ def validate(preset):
                           integer=True)
     o['min_prominence'] = _num(s.get('min_prominence', ts['min_prominence']), ts['min_prominence'], words,
                                'sum.min_prominence', lo=0.0)
-    o['fix_centres'] = bool(s.get('fix_centres', ts['fix_centres']))
+    o['fix_centres'] = _flag(s.get('fix_centres', ts['fix_centres']), ts['fix_centres'], 'sum.fix_centres', words)
     out['sum'] = o
 
     li = p.get('line') if isinstance(p.get('line'), dict) else {}
@@ -250,20 +270,24 @@ def validate(preset):
     o = {}
     for name in ('tail', 'step'):
         v = li.get(name) if isinstance(li.get(name), dict) else {}
-        o[name] = {'on': bool(v.get('on', False)), 'held': bool(v.get('held', False))}
+        o[name] = {'on': _flag(v.get('on', False), False, 'line.%s.on' % name, words),
+                   'held': _flag(v.get('held', False), False, 'line.%s.held' % name, words)}
     o['pull_centre_ev'] = _num(li.get('pull_centre_ev', tl['pull_centre_ev']), tl['pull_centre_ev'], words,
                                'line.pull_centre_ev', lo=0.0)
     o['pull_fwhm_ev'] = _num(li.get('pull_fwhm_ev', tl['pull_fwhm_ev']), tl['pull_fwhm_ev'], words,
                              'line.pull_fwhm_ev', lo=0.0)
     fb = li.get('fwhm_bounds_kev', tl['fwhm_bounds_kev'])
     try:
+        if not isinstance(fb, (list, tuple)) or len(fb) != 2:
+            raise ValueError
         lo, hi = sorted(float(x) for x in fb)
-        if len(fb) != 2 or lo != lo or hi != hi:
+        if not 0 < lo < hi or hi == float('inf'):
             raise ValueError
         if list(fb) != [lo, hi]:
             words.append('line.fwhm_bounds_kev sorted to %g, %g' % (lo, hi))
     except (TypeError, ValueError):
-        words.append('line.fwhm_bounds_kev %r is not two numbers; taken as %s' % (fb, tl['fwhm_bounds_kev']))
+        words.append('line.fwhm_bounds_kev %r is not two numbers with 0 < low < high; taken as %s'
+                     % (fb, tl['fwhm_bounds_kev']))
         lo, hi = tl['fwhm_bounds_kev']
     o['fwhm_bounds_kev'] = [lo, hi]
     out['line'] = o
@@ -278,8 +302,10 @@ def validate(preset):
     det = sc.get('detector')
     law = sc.get('law_file')
     o['scatter'] = {
-        'on': bool(sc.get('on', False)), 'elastic': bool(sc.get('elastic', False)),
-        'compton': bool(sc.get('compton', False)), 'rate_blur': bool(sc.get('rate_blur', False)),
+        'on': _flag(sc.get('on', False), False, 'background.scatter.on', words),
+        'elastic': _flag(sc.get('elastic', False), False, 'background.scatter.elastic', words),
+        'compton': _flag(sc.get('compton', False), False, 'background.scatter.compton', words),
+        'rate_blur': _flag(sc.get('rate_blur', False), False, 'background.scatter.rate_blur', words),
         'detector': None if det in (None, '') else str(det),
         'law_file': None if law in (None, '') else str(law),
         'other_lines': _choice(sc.get('other_lines', ts_['other_lines']), OTHER_LINES, ts_['other_lines'], words,
@@ -339,6 +365,10 @@ def from_legacy(mca_fit, line_options):
     lo = dict(preferences.DEFAULTS['mca_line_options'])
     lo.update(line_options or {})
     p = built_in(TODAY)
+    said = (mca_fit or {}).get('background')
+    note = ''
+    if said is not None and said not in LEGACY_TERMS:
+        note = "the kept background %r is not one of %s; read as today's" % (said, ', '.join(LEGACY_TERMS))
     if o.background in LEGACY_TERMS:
         p['sum']['terms'] = list(LEGACY_TERMS[o.background])
     p['sum'].update(shape=o.shape, n_peaks=int(o.n_peaks), max_peaks=int(o.max_peaks),
@@ -351,7 +381,7 @@ def from_legacy(mca_fit, line_options):
     p['sum']['noise_kev'] = float(lo.get('noise_kev', 0.12))
     p['sum']['escape'] = fitlines.escape_key(lo.get('strip_escape', True))
     p, _ = validate(p)
-    p['meta'] = {'name': 'gauss', 'kind': 'built-in', 'version': SCHEMA_VERSION, 'fitcore': '', 'note': '',
+    p['meta'] = {'name': 'gauss', 'kind': 'built-in', 'version': SCHEMA_VERSION, 'fitcore': '', 'note': note,
                  'id': 'gauss'}
     return p
 
@@ -377,6 +407,7 @@ def to_legacy(preset):
     elements = {'background': p['background']['source'],
                 'prior_kev': (p['line']['pull_centre_ev'] / 1000.0, p['line']['pull_fwhm_ev'] / 1000.0),
                 'fwhm_bounds': tuple(p['line']['fwhm_bounds_kev'])}
+    # sum.terms is handled above (the background falls back to today's); the rest are named here
     names = {'line.tail': 'the tail', 'line.step': 'the step', 'background.terms': "the per-element background's terms",
              'background.scatter': 'the held scatter'}
     for key, why in sup.items():
@@ -389,13 +420,23 @@ def user_names(store):
     return sorted(store or {}, key=lambda n: (n.lower(), n))
 
 
+def user_match(store, name):
+    """The existing user name that ``name`` matches, ignoring case, or None."""
+    k = _key(name or '')
+    for n in store or {}:
+        if _key(n) == k:
+            return n
+    return None
+
+
 def _reserved(name):
     return built_in(name) is not None
 
 
 def save_user(store, name, preset):
     """(the store with ``preset`` kept as ``name``, None), or (the store unchanged, words) when the name is empty
-    or is a built-in's id or label. An existing user name is overwritten (the GUI asks first)."""
+    or is a built-in's id or label. Names match ignoring case: saving 'mine' when 'Mine' exists replaces it under
+    the new spelling (the GUI asks first, with ``user_match``)."""
     store = dict(store or {})
     name = (name or '').strip()
     if not name:
@@ -405,6 +446,9 @@ def save_user(store, name, preset):
     p, _ = validate(preset)
     p['meta'].update(name=name, kind='user')
     p['meta'].pop('id', None)
+    old = user_match(store, name)
+    if old is not None:
+        del store[old]
     store[name] = p
     return store, None
 
@@ -418,10 +462,9 @@ def rename_user(store, old, new):
         return store, 'a preset needs a name'
     if _reserved(new):
         return store, "'%s' is a built-in preset's name; choose another" % new
-    if new != old and any(_key(n) == _key(new) for n in store):
+    if any(n != old and _key(n) == _key(new) for n in store):
         return store, "a preset '%s' exists already" % new
-    p = store.pop(old)
-    p = copy.deepcopy(p)
+    p = copy.deepcopy(store.pop(old))
     p.setdefault('meta', {})['name'] = new
     store[new] = p
     return store, None
@@ -429,7 +472,9 @@ def rename_user(store, old, new):
 
 def delete_user(store, name):
     store = dict(store or {})
-    store.pop(name, None)
+    found = user_match(store, name)
+    if found is not None:
+        del store[found]
     return store
 
 
