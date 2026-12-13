@@ -174,3 +174,13 @@ def test_pulls_and_source_are_always_fittable_and_label_of_a_changed_legacy():
     assert mp.label(q, True) == "Gaussian, straight background (today's fit) (modified)"
     odd = mp.from_legacy({'background': 'wavy'}, None)
     assert mp.same(odd, mp.built_in('gauss')) and 'wavy' in odd['meta']['note']
+
+
+def test_from_legacy_reads_junk_preferences_as_today():
+    """A kept preference that is not a dict, or a background that is not a name, is read as today's fit, with
+    words for the background (re-review of round 1: a list background raised TypeError)."""
+    today = mp.built_in(mp.TODAY)
+    for fit, line in ((None, None), ('text', 7), ({'background': ['a']}, None)):
+        p = mp.from_legacy(fit, line)
+        assert mp.same(p, today)
+    assert "not one of" in mp.from_legacy({'background': ['a']}, None)['meta']['note']

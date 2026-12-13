@@ -361,13 +361,15 @@ def from_legacy(mca_fit, line_options):
     from lss_core import fitlines
     from lss_core import preferences
     base = fitlines.DEFAULT_OPTIONS
+    mca_fit = mca_fit if isinstance(mca_fit, dict) else None              # junk kept in a preference: today's
+    line_options = line_options if isinstance(line_options, dict) else None
     o, _note = fitlines.options_from_saved(mca_fit, base)
     lo = dict(preferences.DEFAULTS['mca_line_options'])
     lo.update(line_options or {})
     p = built_in(TODAY)
     said = (mca_fit or {}).get('background')
     note = ''
-    if said is not None and said not in LEGACY_TERMS:
+    if said is not None and not (isinstance(said, str) and said in LEGACY_TERMS):
         note = "the kept background %r is not one of %s; read as today's" % (said, ', '.join(LEGACY_TERMS))
     if o.background in LEGACY_TERMS:
         p['sum']['terms'] = list(LEGACY_TERMS[o.background])
