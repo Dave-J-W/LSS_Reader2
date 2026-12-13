@@ -383,7 +383,7 @@ ROWS = (
              'was tried and why are in the fit list\'s tooltip; the Script recipe records the fit that ran, with '
              'the table\'s error scale where it is not 1. It is off by default (the owner, 2026-12-06, #485, after '
              'the comparison of #484: on the 10 keV water blanks its series read worse than the reader\'s fit, '
-             '#488). The table is frozen at what this version ships (#486). Its score '
+             '#488). The table is the one this version ships. Its score '
              'on the bench\'s held-out half '
              'is in docs/studies/fitbench/recommender.md, the row "the reader\'s option" '
              '(recommender:type=.../reader=1, which runs this same function); the row "the bench\'s recommender" '
