@@ -48,9 +48,9 @@ def test_pixel_horizontal_cut_sums_rows(frame, qapp, recorder):
     img = frame.pilData[0] / synth.MONITOR
     var = frame.pilData[0] / synth.MONITOR ** 2 + frame.pilData[0] ** 2 / synth.MONITOR ** 3
     assert cut[:, 0] == pytest.approx(np.arange(synth.PIL_H))
-    # as coded the upper limit is inclusive and one further row is added
-    assert cut[:, 1] == pytest.approx(img[90:112].sum(axis=0))
-    assert cut[:, 2] == pytest.approx(np.sqrt(var[90:112].sum(axis=0)))
+    # both limits inclusive: rows 90 to 110 (#605, the fix of the cut that summed one row more)
+    assert cut[:, 1] == pytest.approx(img[90:111].sum(axis=0))
+    assert cut[:, 2] == pytest.approx(np.sqrt(var[90:111].sum(axis=0)))
     assert cut[np.argmax(cut[:, 1]), 0] == COL
 
 
@@ -59,7 +59,7 @@ def test_pixel_vertical_cut_sums_columns(frame, qapp, recorder):
     assert recorder.exceptions == [] and recorder.messages == []
     img = frame.pilData[0] / synth.MONITOR
     assert cut[:, 0] == pytest.approx(np.arange(synth.PIL_W))
-    assert cut[:, 1] == pytest.approx(img[:, 90:106].sum(axis=1))
+    assert cut[:, 1] == pytest.approx(img[:, 90:105].sum(axis=1))
     assert cut[np.argmax(cut[:, 1]), 0] == ROW
 
 
@@ -134,4 +134,4 @@ def test_summed_cut_averages_normalised_frames(loaded, qapp, dataset, recorder):
                               w.absfac, w.pil_AbsNum[i]) for i in (0, 1)]
     mean = (frames[0][0] + frames[1][0]) / 2
     assert w.pil_AbsNum[0] == 1
-    assert cut[:, 1] == pytest.approx(mean[:, 90:106].sum(axis=1))
+    assert cut[:, 1] == pytest.approx(mean[:, 90:105].sum(axis=1))

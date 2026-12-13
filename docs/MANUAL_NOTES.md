@@ -2433,9 +2433,9 @@ before. A row of small controls above or below a plot stays where it is.
 
 ## Experiment layout, GIXOS & diffuse
 
-Issue #605 (found in part 4, to be fixed after it) is that the Line/Area Cuts of the main window and of the core sum
-one column (or row) more than the range typed: a cut of columns a–b sums a to b + 1. The GIOXS profiles and Raw data
-sum a to b. Every cut line below carries this caveat.
+A cut of columns (or rows) a–b sums a to b, both ends included, as the GIOXS profiles and Raw data do. Before the
+fix of #605 (the bug report that the Line/Area Cuts of the main window and of the core summed one column or row more
+than the range typed), it summed a to b + 1.
 
 - Input (#399 (the issue that makes every experiment of the layout work), part 4: GIXOS & diffuse): the list of every scan is always shown for GIXOS, whatever View > Every scan in Input says.
   Scans names the sample scans (typed, or selected in the list and "Use selected" pressed). GIXOS has no routed
@@ -2456,13 +2456,13 @@ sum a to b. Every cut line below carries this caveat.
   sample's rows and drawn on the sample's Qz, whatever incidence the background scans record (a background taken
   with the sample lowered often records about 0). Save writes the workbook items (the profiles,
   and the cut as a 'line cut' labelled like 'summed cuts, Pix V 43:51'); Export writes the window's GIOXS files and
-  the summed cut into the output folder. Caveat: #605's extra column; the profile's errors leave out the monitor term
+  the summed cut into the output folder. Caveat: the profile's errors leave out the monitor term
   (`docs/UNCERTAINTY.md`); the page lists three things that wait for a method (diffuse at a fixed offset, the Yoneda
   wings, the beam-stop mask).
 - Dynamics: the band's intensity frame by frame against time (Time: Clock, the default, or Exposure),
   the background taken out of each frame, its trend models fitted and the verdict in the line above. Run makes it; it
   is saved once with its recipe (`exp.diffuse_track(...)`). The trend test is given the error that differs from frame
-  to frame, without the background's part, which every frame shares. Caveat: #605's extra column; a horizontal band
+  to frame, without the background's part, which every frame shares. Caveat: a horizontal band
   needs its rows typed on Reduce & fit.
 - Compare: the Kind switch lists the saved GIOXS profiles or the saved diffuse cuts; tick them to
   overlay, with a linear ratio to the first ticked. Every 'line cut' of the file's workbook is listed, because the

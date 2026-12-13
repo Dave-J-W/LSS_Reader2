@@ -14,7 +14,10 @@ Directions, as the window's list names them:
 
 The Q cuts turn the range into pixels with the frame's geometry and give
 their x axis in Q; the pixel cuts give it in ``axes`` ('Pixels', 'Angles'
-or 'Q'). As coded, the upper pixel limit is inclusive.
+or 'Q'). Both pixel limits are inclusive: a cut of pixels a–b sums a to b
+(#605, 2026-12-13; before, the range went to plotHint/plotVint as
+[a, b + 1], which they treat as inclusive too, so it summed a to b + 1;
+docs/OUTPUT_DECISIONS.md).
 
 **Diffuse-cut axes** (F97, F59; owner 2026-11-23, Q-IMG-12: "β, β − α (α
 from Qz) and Qz and Qxy"; 2026-11-24). Any cut, pixel or Q, can give its x
@@ -222,7 +225,7 @@ def frame_cut(det, data, error, direction, lo, hi, g, axes='Pixels', absfac=1, a
     cen = [g.xcenter, g.ycenter]
     if d == 2:
         det.plotVint(data, error, absfac=absfac, absnum=absnum, cen=cen, hroi=None,
-                     vroi=[max(int(lo), 0), min(int(hi) + 1, det.NROWS)], ax_type=str(axes),
+                     vroi=[max(int(lo), 0), min(int(hi), det.NROWS - 1)], ax_type=str(axes),
                      wavelength=g.wavelength, s2d_dist=g.distance, sh=g.sh, alpha=g.alpha, dth=g.dth,
                      mon=None, terms=terms)
         return det.vintData
@@ -233,20 +236,20 @@ def frame_cut(det, data, error, direction, lo, hi, g, axes='Pixels', absfac=1, a
         hi1 = int(np.tan(np.arcsin(hi * g.wavelength / 2.0 / np.pi - np.sin(g.alpha)) - beta)
                   * g.spec_distance / PIXEL_MM) + g.ycenter
         det.plotVint(data, error, absfac=absfac, absnum=absnum, cen=cen, hroi=None,
-                     vroi=[max(int(lo1), 0), min(int(hi1) + 1, det.NROWS)], ax_type=xaxis,
+                     vroi=[max(int(lo1), 0), min(int(hi1), det.NROWS - 1)], ax_type=xaxis,
                      wavelength=g.wavelength, s2d_dist=g.distance, sh=g.sh, alpha=g.alpha, dth=g.dth,
                      mon=None, terms=terms)
         return det.vintData
     if d == 3:      # the vertical angle always from the sample-detector distance (P34; was g.distance)
         det.plotHint(data, error, absfac=absfac, absnum=absnum, cen=cen,
-                     hroi=[max(int(lo), 0), min(int(hi) + 1, det.NCOLS)], vroi=None, ax_type=str(axes),
+                     hroi=[max(int(lo), 0), min(int(hi), det.NCOLS - 1)], vroi=None, ax_type=str(axes),
                      wavelength=g.wavelength, s2d_dist=g.spec_distance, sh=g.sh, alpha=g.alpha,
                      truealpha=g.truealpha, mon=None, terms=terms)
         return det.hintData
     lo1 = int((2.0 * np.arcsin(lo * g.wavelength / 4.0 / np.pi) - g.dth) * g.distance / PIXEL_MM) + g.xcenter
     hi1 = int((2.0 * np.arcsin(hi * g.wavelength / 4.0 / np.pi) - g.dth) * g.distance / PIXEL_MM) + g.xcenter
     det.plotHint(data, error, absfac=absfac, absnum=absnum, cen=cen,
-                 hroi=[max(int(lo1), 0), min(int(hi1) + 1, det.NCOLS)], vroi=None, ax_type=xaxis,
+                 hroi=[max(int(lo1), 0), min(int(hi1), det.NCOLS - 1)], vroi=None, ax_type=xaxis,
                  wavelength=g.wavelength, s2d_dist=g.spec_distance, sh=g.sh, alpha=g.alpha,
                  truealpha=g.truealpha, mon=None, terms=terms)
     return det.hintData

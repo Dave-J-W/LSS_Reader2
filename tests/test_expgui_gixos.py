@@ -1033,13 +1033,14 @@ def test_dynamics_takes_a_horizontal_band_and_says_what_cannot_be_run(qapp, reco
     assert recorder.exceptions == []
 
 
-def test_every_tooltip_naming_a_cuts_band_says_it_sums_one_more_until_605(qapp, recorder, tmp_path):
-    """#605 (Experiment.cut sums columns a to b + 1 for a band a-b, as the window's Line/Area Cuts): until it is fixed,
-    every GIXOS control that names a cut's columns or rows says so in its tooltip (rule 9: the labels stay short)."""
+def test_every_tooltip_naming_a_cuts_band_says_what_it_sums(qapp, recorder, tmp_path):
+    """Every GIXOS control that names a cut's columns or rows says in its tooltip that both ends are summed, as the
+    GIOXS profiles sum them (rule 9: the labels stay short). Since the fix of #605, the bug report that the cuts summed
+    one more, that is what the cut does (tests/test_cut_band.py)."""
     from PyQt5.QtWidgets import QFrame, QGroupBox
     spec = _set(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'))
-    assert '#605' in X.CUT_605 and 'b + 1' in X.CUT_605
+    assert 'a to b' in X.CUT_BAND and 'b + 1' not in X.CUT_BAND
     raw, red, dyn = X.RawPage(m), X.ReducePage(m), X.DynamicsPage(m)
 
     def group(page, title):
@@ -1047,7 +1048,7 @@ def test_every_tooltip_naming_a_cuts_band_says_it_sums_one_more_until_605(qapp, 
     tips = [raw.provenance.toolTip(), red.provenance.toolTip(), red.rangeEdit.toolTip(), red.saveButton.toolTip(),
             red.findChild(QFrame, 'gixosReduceCutCard').toolTip(), group(red, 'Cut').toolTip(),
             dyn.findChild(QFrame, 'gixosDynamicsCard').toolTip(), group(dyn, 'Track').toolTip()]
-    assert all(X.CUT_605 in t for t in tips)
+    assert all(X.CUT_BAND in t for t in tips)
     assert 'cut columns 43–51' in X.provenance(m)                   # the label as it was: short, the why in the tip
     for page in (raw, red, dyn):
         page.close()
