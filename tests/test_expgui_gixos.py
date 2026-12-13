@@ -471,12 +471,10 @@ def test_every_gixos_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarch
         assert 'GIXOS & diffuse' in W.functional_names(w.modules)
         m = w.models['gixos']
         assert isinstance(m, X.GIXOSModel) and m.series == [] and m.scans == []      # no routing, nothing on show
-        for st in L.STAGE_IDS:                                     # the stages it has; the others mock (Task 6)
+        assert set(X.PAGES) == set(L.STAGE_IDS)                    # Task 6: Compare was the last mock stage
+        for st in L.STAGE_IDS:
             page = w.pages[('gixos', st)]
-            if st in X.PAGES:
-                assert isinstance(page, X.PAGES[st]) and page.objectName() == 'gixos%sPage' % st.capitalize()
-            else:
-                assert isinstance(page, W.Page)
+            assert isinstance(page, X.PAGES[st]) and page.objectName() == 'gixos%sPage' % st.capitalize()
             w.goto('gixos', st)
             qapp.processEvents()
             assert page.isVisible()
@@ -973,4 +971,140 @@ def test_every_tooltip_naming_a_cuts_band_says_it_sums_one_more_until_605(qapp, 
     assert 'cut columns 43–51' in X.provenance(m)                   # the label as it was: short, the why in the tip
     for page in (raw, red, dyn):
         page.close()
+    assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- Compare
+
+def _compare(qapp, m):
+    page = X.ComparePage(m)
+    page.resize(1000, 900)
+    page.show()
+    qapp.processEvents()
+    return page
+
+
+def _tick_all(page, on=True):
+    from PyQt5.QtCore import Qt
+    for k in range(page.list.count()):
+        page.list.item(k).setCheckState(Qt.Checked if on else Qt.Unchecked)
+
+
+def _two_profiles_and_cuts(qapp, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), background=tuple(BACKGROUND))
+    m.change(avepoint=3)                                           # other profiles, the same cut
+    _settle(qapp, m)
+    m.change(axes='Qz')                                            # another cut against another axis
+    _settle(qapp, m)
+    return m
+
+
+def test_compare_overlays_saved_profiles_and_divides_by_the_first(qapp, recorder, tmp_path):
+    m = _two_profiles_and_cuts(qapp, tmp_path)
+    page = _compare(qapp, m)
+    assert page.kind == 'gioxs' and page.objectName() == 'gixosComparePage'
+    assert len(page.entries) == 2 and page.ticked_ids() == [e.rid for e in page.entries]
+    shown = page.shown()
+    assert len(shown) == 2 and [e.label for e in shown] == ['GIOXS %s' % m.result.gioxs.profiles[0][0]] * 2
+    ratios = page.ratios()
+    assert len(ratios) == 1 and page.not_ratioed == []
+    from lss_core import compare
+    ref, other = np.asarray(shown[0].data, float), np.asarray(shown[1].data, float)
+    e, x, r, s = ratios[0]
+    x2, r2, s2 = compare.linear_ratio(ref, other)
+    assert e.rid == shown[1].rid and len(x) and np.array_equal(x, x2) and np.array_equal(r, r2, equal_nan=True)
+    assert np.array_equal(s, s2, equal_nan=True)
+    ax = page.figO.axes[0]
+    assert len(ax.containers) == 2 and len(page.figO.axes) == 2           # the overlay and the ratio
+    assert np.array_equal(np.asarray(ax.containers[1].lines[0].get_ydata(), float), other[:, 1], equal_nan=True)
+    assert page.figO.axes[1].get_xlabel() == 'Qz'
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_switches_to_the_diffuse_cuts_and_keeps_each_kinds_ticks(qapp, recorder, tmp_path):
+    m = _two_profiles_and_cuts(qapp, tmp_path)
+    page = _compare(qapp, m)
+    gio_ids = [e.rid for e in page.entries]
+    page.list.item(1).setCheckState(0)                             # untick the second profile
+    box = page.kindCombo
+    box.setCurrentIndex(box.findData(X.CUT_KIND))
+    qapp.processEvents()
+    assert page.kind == X.CUT_KIND and len(page.entries) == 2
+    assert {e.rid for e in page.entries}.isdisjoint(gio_ids)
+    axes = sorted(page.columns.values())
+    assert axes == sorted([('β − α (deg)', 'I'), ('Qz (Å⁻¹)', 'I')])    # told apart by the axis they were saved with
+    assert len(page.ticked_ids()) == 1                             # new ones come ticked only with the reference's axis
+    _tick_all(page)
+    assert len(page.shown()) == 2
+    ratios = page.ratios()
+    assert ratios == [] and len(page.not_ratioed) == 1                  # never divided across axes
+    assert 'Not in the ratio' in page.note.text()
+    assert page.figO.axes[0].get_ylabel() == 'I'
+    box.setCurrentIndex(box.findData('gioxs'))
+    qapp.processEvents()
+    assert page.ticked_ids() == gio_ids[:1]                        # the first kind's ticks are back
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_divides_cuts_of_one_axis_by_the_first(qapp, recorder, tmp_path):
+    m = _two_profiles_and_cuts(qapp, tmp_path)
+    m.change(avepoint=1, axes='beta-alpha', background=None)       # the same band and axis without the background
+    _settle(qapp, m)
+    page = _compare(qapp, m)
+    page.kindCombo.setCurrentIndex(page.kindCombo.findData(X.CUT_KIND))
+    qapp.processEvents()
+    same = [e for e in page.entries if page.columns[e.rid] == ('β − α (deg)', 'I')]
+    assert len(same) == 2
+    _tick_all(page, False)
+    for k in range(page.list.count()):
+        if page.list.item(k).data(0x100) in {e.rid for e in same}:
+            page.list.item(k).setCheckState(2)
+    ratios = page.ratios()
+    assert len(ratios) == 1 and page.not_ratioed == []
+    from lss_core import compare
+    _e, x, r, _s = ratios[0]
+    x2, r2, _s2 = compare.linear_ratio(np.asarray(same[0].data, float), np.asarray(same[1].data, float))
+    assert len(x) and np.array_equal(x, x2) and np.array_equal(r, r2, equal_nan=True)
+    page.ratioCheck.setChecked(False)
+    assert len(page.figO.axes) == 1
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_with_an_empty_workbook_says_so(qapp, recorder, tmp_path):
+    m = X.GIXOSModel()
+    page = _compare(qapp, m)
+    assert page.entries == [] and 'Open a SPEC file' in page.status.text()
+    spec = _set(tmp_path)
+    m.open(spec, str(tmp_path / 'out'), [])
+    page.refresh()
+    assert page.entries == [] and 'Nothing saved yet' in page.status.text()
+    page.kindCombo.setCurrentIndex(page.kindCombo.findData(X.CUT_KIND))
+    qapp.processEvents()
+    assert page.entries == [] and page.list.count() == 0
+    page.close()
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
+def test_compare_follows_a_save_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
+    spec = _set(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'), hierarchy)
+    try:
+        m = w.models['gixos']
+        page = w.pages[('gixos', 'compare')]
+        assert isinstance(page, X.ComparePage) and page.entries == []
+        w.goto('gixos', 'raw')
+        raw = w.pages[('gixos', 'raw')]
+        _rows(raw.series, SAMPLE)
+        raw.series.useButton.click()
+        _settle(qapp, m)
+        w.goto('gixos', 'compare')
+        qapp.processEvents()
+        assert page.isVisible() and len(page.entries) == 1 and len(page.ticked_ids()) == 1
+    finally:
+        w.close()
     assert recorder.exceptions == []

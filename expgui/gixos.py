@@ -13,7 +13,9 @@ an lss_core call made in a worker thread (expgui/base.py's Worker):
   subtracted, Save and Export, and a notice of what waits for a method (F104);
 - Dynamics: the band's background-subtracted intensity frame by frame against time, with the trend models of
   lss_core.trends.compare at its own defaults (Experiment.diffuse_track, ruling 4), run in the page's own worker and
-  saved once per series and recipe (kind 'other', with its trends; lss_core.gioxs.track_items).
+  saved once per series and recipe (kind 'other', with its trends; lss_core.gioxs.track_items);
+- Compare: the saved GIOXS profiles or the saved diffuse cuts (a switch), overlaid, with a linear ratio to the first
+  ticked (base.ComparePage).
 
 The model's job makes the GIOXS profiles (Experiment.gioxs, the main window's GIOXS dialog moved into lss_core) and
 the diffuse cut in the same band (Experiment.cut with the background) at once (``gixos_job``). Results are saved once
@@ -1088,5 +1090,73 @@ class DynamicsPage(base.DynamicsBase):
         super().draw_message(text)
 
 
-PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage}
+# ---------------------------------------------------------------- Compare
+COMPARE_KINDS = (('GIOXS profiles', 'gioxs'), ('Diffuse cuts', CUT_KIND))
+COMPARE_KIND_TIP = ('Which saved results are listed, one kind at a time because a profile against Qz and a cut against '
+                    'β − α or Qxy do not share an x axis. GIOXS profiles: the workbook\'s "gioxs" items (made here or by '
+                    'the main window\'s GIOXS dialog). Diffuse cuts: every "line cut" item, those saved here and the '
+                    'main window\'s own Line and Area Cuts alike, since both are the same kind in the workbook and '
+                    'the workbook does not say which page made one; each is listed with the x axis it was saved with, '
+                    'and a cut is only ever divided by one of the same axis, so a cut against pixels never meets one '
+                    'against β − α')
+
+
+class ComparePage(base.ComparePage):
+    """GIXOS & diffuse › Compare: the workbook's saved GIOXS profiles ('gioxs') or diffuse cuts ('line cut'), one kind
+    at a time (a switch, as Fluorescence's XFNTR and EXAFS), ticked to overlay, with a linear ratio to the first ticked
+    (base.ComparePage). A cut's x is the axis it was saved with (its settings), so cuts of different axes are drawn
+    and named, never divided. Ticks are kept for each kind when the switch is moved."""
+
+    def __init__(self, model):
+        self.memory = {}                  # kind -> (ticked ids, ids seen) of the kind left
+        super().__init__(model, 'gioxs', label=None, x_label='Qz (1/Å)', ratio='linear', prefix='gixos',
+                         title='GIXOS & diffuse · Compare')
+
+    def build_more(self):
+        box = QGroupBox('Results')
+        box.setObjectName('gixosCompareGroupBox')
+        f = QFormLayout(box)
+        self.kindCombo = QComboBox()
+        self.kindCombo.setObjectName('gixosCompareKindComboBox')
+        for text, key in COMPARE_KINDS:
+            self.kindCombo.addItem(text, key)
+        self.kindCombo.setToolTip(COMPARE_KIND_TIP)
+        f.addRow('Kind', self.kindCombo)
+        self.cards.insertWidget(0, box)
+        self.kindCombo.currentIndexChanged.connect(self.kind_changed)
+
+    def kind_changed(self, *_a):
+        """The other kind: its saved items listed, with the ticks it had when it was left (new items come ticked)."""
+        kind = self.kindCombo.currentData()
+        if kind == self.kind:
+            return
+        self.memory[self.kind] = (set(self.ticked_ids()), set(self.seen))
+        self.kind = kind
+        ticked, seen = self.memory.get(kind, (set(), set()))
+        self.seen = set(seen)
+        self.refresh()
+        self.list.blockSignals(True)
+        for k in range(self.list.count()):
+            it = self.list.item(k)
+            if it.data(Qt.UserRole) in seen:
+                it.setCheckState(Qt.Checked if it.data(Qt.UserRole) in ticked else Qt.Unchecked)
+        self.list.blockSignals(False)
+        self.draw()
+
+    def item_axes(self, row):
+        """A profile: its columns (Qz, I). A cut: the x axis it was saved with (settings' direction and axes: β − α,
+        Qxy, pixels …) and I; a cut that names none keeps its columns."""
+        if self.kind == CUT_KIND:
+            import json
+            from lss_core import cuts
+            try:
+                st = json.loads(row.get('settings') or '{}')
+                if isinstance(st, dict) and st.get('axes'):
+                    return (cuts.axis_label(str(st.get('direction') or ''), str(st['axes'])), 'I')
+            except (TypeError, ValueError):
+                pass
+        return base.item_columns(row)
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
 Model = GIXOSModel                    # expgui/window.py's registry asks every experiment module for Model and PAGES
