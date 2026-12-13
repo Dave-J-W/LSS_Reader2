@@ -41,10 +41,7 @@ PLAY_MS = 250                     # Raw data's movie: one frame per PLAY_MS
 MAP_KEYS = ('response', 'distance', 'relax')     # the settings a map is made with; the bands and fits are not
 
 
-def file_part(exp):
-    """The open file's part of a map_key: its SPEC path and the Experiment's id (another opening of the same file is
-    another Experiment)."""
-    return (str(getattr(exp, 'specfile', '')), id(exp))
+file_part = base.file_part           # the open file's part of a map_key (base.file_part)
 
 
 def map_key(exp, scans, st):
@@ -964,12 +961,10 @@ class ReducePage(QWidget):
         """The band being set as a SpanSelector on the map's axes (made again with the axes: draw_map clears the
         figure). drag_from_anywhere=False: a drag inside the band makes a new band, only its edges resize it. While
         the toolbar's zoom or pan holds the canvas's widget lock, the selector ignores the mouse."""
-        from matplotlib.widgets import SpanSelector
         props = dict(facecolor='w', alpha=0.25) if which == 'qz' else dict(facecolor='C1', alpha=0.25)
         # a matplotlib callback, not a slot connected to a worker's signal (the @pyqtSlot rule is about those)
-        self.selector = SpanSelector(ax, lambda lo, hi, w=which: self.span_selected(w, lo, hi),
-                                     'vertical' if which == 'qz' else 'horizontal', useblit=False, props=props,
-                                     interactive=True, drag_from_anywhere=False, button=1)
+        self.selector = base.band_selector(ax, lambda lo, hi, w=which: self.span_selected(w, lo, hi),
+                                           'vertical' if which == 'qz' else 'horizontal', props)
         self.show_band()
 
     def show_band(self):
@@ -1022,8 +1017,7 @@ class ReducePage(QWidget):
     def map_double_clicked(self, event):
         """A double-click on the map: the band being set goes back to its default (its field cleared). Not while the
         toolbar's zoom or pan holds the canvas's widget lock (the mouse is theirs then); only the left button's."""
-        if (not event.dblclick or event.button != 1 or event.inaxes is None or self.model.result is None
-                or self.canMap.widgetlock.locked()):
+        if not base.band_double_click(event, self.canMap) or self.model.result is None:
             return
         (self.qzEdit if self.dragCombo.currentData() == 'qz' else self.qxyEdit).setText('')
         self.bands_typed()

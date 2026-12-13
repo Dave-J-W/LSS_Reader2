@@ -48,7 +48,7 @@ log = logging.getLogger(__name__)
 # ``ExperimentModel`` class) and ``PAGES`` (stage -> page class, built as ``PAGES[stage](model)``). An experiment
 # without an entry, or a stage the module lacks, is a mock page.
 EXPERIMENT_MODULES = {'reflectivity': 'expgui.refl', 'alignment': 'expgui.align',
-                      'fluorescence': 'expgui.fluo', 'gid': 'expgui.gid'}
+                      'fluorescence': 'expgui.fluo', 'gid': 'expgui.gid', 'gixos': 'expgui.gixos'}
 
 
 def experiment_module(exp):
@@ -394,7 +394,8 @@ class ExperimentWindow(QMainWindow):
         self.scanSelectorAction.setChecked(base.scan_selector_shown())
         self.scanSelectorAction.setToolTip('Show the list of every scan of the file, with Use selected, in each '
                                            'experiment\'s Input box, to put on show scans the identification '
-                                           'missed or split. Off by default; kept between sessions')
+                                           'missed or split. Off by default; kept between sessions. GIXOS & '
+                                           'diffuse shows it always: its scans are chosen there')
         self.scanSelectorAction.toggled.connect(self.scan_selector_toggled)
         base.selector_switch().changed.connect(self.scan_selector_followed)
         v.addAction(self.scanSelectorAction)

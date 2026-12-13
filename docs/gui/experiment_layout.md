@@ -24,8 +24,11 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
 - **GID is functional too** (#399 part 3, `expgui/gid.py`): Raw data (the frames fixed in 2θ, the usable pinhole
   columns, Monc), Reduce & fit (the map, the Qxy cut over the whole map with its peaks fitted, the rod at the
   strongest peak, d and the coherence length, Save, Export), Dynamics (the peaks against time, the burn test) and
-  Compare (cuts overlaid, peak positions by sample position). See `docs/notes/2026-12-12-expgui-gid.md`. GIXOS &
-  diffuse and GISAXS are still mock.
+  Compare (cuts overlaid, peak positions by sample position). See `docs/notes/2026-12-12-expgui-gid.md`.
+- **GIXOS & diffuse is functional too** (#399 (the issue that makes every experiment of the layout work), part 4: GIXOS & diffuse; `expgui/gixos.py`): Raw data (the mean frame, the direct beam, the
+  band dragged on it), Reduce & fit (the GIOXS profiles with the background taken out, the summed diffuse cut against
+  β − α, Save, Export), Dynamics (the band's intensity against time, its trend test) and Compare (saved profiles or
+  diffuse cuts overlaid). See `docs/notes/2026-12-12-expgui-gixos.md`. GISAXS is still mock.
 - **Reflectivity is functional** (#399, owner 2026-12-02: "one experiment, polished"). Opening a file reduces its
   fullest reflectivity series at once with `lss_core.Experiment`, the code of scripts and of Ref Patch. Choose
   another series in the Data dock or the Input box. Every change of a setting reduces again after a short pause.
@@ -41,8 +44,8 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
 - **Go to a series' page:** double-click it in the Data dock.
 - **See reduce on arrival:** press "Simulate a new scan", then watch the series go from queued to reducing to
   reduced, and its result appear in the Compare history.
-- **What is mock:** the other two experiments (GIXOS & diffuse, GISAXS). Their figures are illustrative
-  curves, their controls labels that say where each function lives today, and each page says "Mock page". The
+- **What is mock:** the last experiment (GISAXS). Its figures are illustrative
+  curves, its controls labels that say where each function lives today, and each page says "Mock page". The
   reader's own window is unchanged.
 
 Screenshots: `docs/gui/experiment_layout/screens/` (index in its `README.md`; made by

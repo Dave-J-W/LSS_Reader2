@@ -101,6 +101,13 @@ def default_out_dir(spec):
     return os.path.join(root, os.path.basename(spec))
 
 
+def file_part(exp):
+    """The open file's part of a result's key: its SPEC path and the Experiment's id (another opening of the same file
+    is another Experiment), so that a result of one file, or of an earlier opening of it, is never taken for another's
+    (GID's map_key)."""
+    return (str(getattr(exp, 'specfile', '')), id(exp))
+
+
 def experiment_name(model):
     """The experiment's name as the layout shows it (``expgui.layout.EXPERIMENTS``), or 'this experiment'."""
     from expgui import layout
@@ -551,6 +558,28 @@ def message_on(ax, text):
     ax.text(0.5, 0.5, text, ha='center', va='center', wrap=True, color=MUTED, transform=ax.transAxes)
 
 
+def band_selector(ax, onselect, direction, props):
+    """A band dragged on a figure's axes ``ax`` (GID's cut zone, the owner's request of 2026-12-12, and GIXOS's column
+    band, ruling 3 of #399 part 4): a matplotlib SpanSelector, ``direction`` 'horizontal' or 'vertical', calling
+    ``onselect(lo, hi)`` when a drag ends. ``interactive=True``: the band stays shown and its edges resize it;
+    ``drag_from_anywhere=False``: a drag inside the band makes a new band; ``button=1``: the left button only. While
+    the toolbar's zoom or pan holds the canvas's widget lock, the selector ignores the mouse. A page makes it again
+    with its axes (a figure cleared takes them) after ``disconnect_events`` on the old one; a band shown again from
+    ``onselect`` is shown after the selector's own release (QTimer, 0 ms), and only a left double-click
+    (``band_double_click``) clears it."""
+    from matplotlib.widgets import SpanSelector
+    return SpanSelector(ax, onselect, direction, useblit=False, props=props, interactive=True,
+                        drag_from_anywhere=False, button=1)
+
+
+def band_double_click(event, canvas):
+    """Whether the canvas's button press ``event`` is a left double-click inside its axes while the toolbar's zoom or
+    pan does not hold the canvas's widget lock (the mouse is theirs then): the one gesture that clears a dragged
+    band."""
+    return bool(event.dblclick and event.button == 1 and event.inaxes is not None
+                and not canvas.widgetlock.locked())
+
+
 def left_column(title, tip=''):
     """(scroll area, layout) of a page's left column, with its title."""
     left = QWidget()
@@ -613,28 +642,40 @@ class SeriesBox(QGroupBox):
     """The Input group: the experiment's series, the one on show chosen here, typed, picked from every scan of the
     file (``selector``), or double-clicked in the Data dock.
 
-    ``kinds``: the series kinds listed; ``prefix``: the objectNames' prefix ('refl', 'align', …);
-    ``reduce_on_choose``: reduce at once when a series is chosen; ``selector``: add the list of every scan."""
+    ``kinds``: the series kinds listed (none: an experiment without routing, GIXOS, has no Series row);
+    ``prefix``: the objectNames' prefix ('refl', 'align', …); ``reduce_on_choose``: reduce at once when a series is
+    chosen; ``selector``: add the list of every scan, shown as View > Every scan in Input says (True) or always
+    ('always': GIXOS, whose scans are chosen there, the owner, 2026-12-12); ``background``: add the Background field
+    and, with a selector, "Use selected as background" (the model's ``background`` setting: a tuple of scans, None for
+    none, ruling 1 of #399 part 4). Both default off, so the other experiments are unchanged."""
 
-    def __init__(self, model, kinds, prefix, title='Input', reduce_on_choose=True, selector=False):
+    def __init__(self, model, kinds, prefix, title='Input', reduce_on_choose=True, selector=False, background=False):
         super().__init__(title)
         self.model, self.kinds, self.prefix = model, tuple(kinds), prefix
         self.reduce_on_choose = reduce_on_choose
+        self.selector_always = selector == 'always'
         name = experiment_name(model)
+        tail = '_%s' % self.kinds[0] if self.kinds else ''
         f = QFormLayout(self)
-        self.combo = QComboBox()
-        self.combo.setObjectName('%sSeriesComboBox_%s' % (prefix, self.kinds[0]))
+        self.combo = QComboBox(self)
+        self.combo.setObjectName('%sSeriesComboBox%s' % (prefix, tail))
         self.combo.setToolTip('The series of this experiment in the open SPEC file, as the scan identification '
                               '(lss_core.series) found them; the Data dock shows the same, routed. Choosing one puts '
                               'it on show on every page of %s' % name)
-        f.addRow('Series', self.combo)
+        if self.kinds:
+            f.addRow('Series', self.combo)
+        else:                            # no routing: no series to choose (kept, hidden, so refill stays one code)
+            self.combo.hide()
         self.scansEdit = QLineEdit()
-        self.scansEdit.setObjectName('%sScansLineEdit_%s' % (prefix, self.kinds[0]))
-        self.scansEdit.setPlaceholderText('or scans: 6-9, 12')
+        self.scansEdit.setObjectName('%sScansLineEdit%s' % (prefix, tail))
+        self.scansEdit.setPlaceholderText('or scans: 6-9, 12' if self.kinds else 'scans: 6-9, 12')
         self.scansEdit.setToolTip('Scans typed by hand ("6-9, 12"), for a series the identification missed; '
-                                  'Return puts them on show')
+                                  'Return puts them on show' if self.kinds else
+                                  'The scans on show: typed by hand ("6-9, 12", Return puts them on show) or filled by '
+                                  'Use selected from the list below')
         f.addRow('Scans', self.scansEdit)
         self.scanList = self.useButton = None
+        self.backgroundEdit = self.backgroundButton = None
         self._listed_for = False         # the Experiment the selector lists (False: not listed yet)
         if selector:
             self.scanList = QListWidget()
@@ -651,8 +692,31 @@ class SeriesBox(QGroupBox):
                 ', and reduce them' if reduce_on_choose else ''))
             self.useButton.clicked.connect(self.use_selected)
             f.addRow(self.useButton)
-            self.show_selector(scan_selector_shown())
-            selector_switch().changed.connect(self.show_selector)
+        if background:
+            self.backgroundEdit = QLineEdit()
+            self.backgroundEdit.setObjectName('%sBackgroundLineEdit' % prefix)
+            self.backgroundEdit.setPlaceholderText('none: nothing subtracted')
+            self.backgroundEdit.setToolTip('The background scans (taken with the sample lowered, say), whose frames '
+                                           'are averaged into one background image and subtracted. Filled by Use '
+                                           'selected as background, or typed ("12, 13") and Return. Empty: no '
+                                           'background, nothing subtracted (the saved recipe records '
+                                           'background=None)')
+            f.addRow('Background', self.backgroundEdit)
+            self.backgroundEdit.returnPressed.connect(self.background_typed)
+            if selector:
+                self.backgroundButton = QPushButton('Use selected as background')
+                self.backgroundButton.setObjectName('%sUseBackgroundButton' % prefix)
+                self.backgroundButton.setToolTip('The scans selected in the list become the background (the '
+                                                 'Background field); the scans on show stay')
+                self.backgroundButton.clicked.connect(self.use_selected_background)
+                f.addRow(self.backgroundButton)
+            model.settingsChanged.connect(self.refill_background)
+        if selector:
+            if self.selector_always:     # shown whatever View > Every scan in Input says
+                self.show_selector(True)
+            else:
+                self.show_selector(scan_selector_shown())
+                selector_switch().changed.connect(self.show_selector)
         self.combo.activated.connect(self.chosen)
         self.scansEdit.returnPressed.connect(self.typed)
         model.seriesChanged.connect(self.refill)
@@ -660,10 +724,11 @@ class SeriesBox(QGroupBox):
 
     @pyqtSlot(bool)
     def show_selector(self, on):
-        """The every-scan list and Use selected shown or hidden (View > Every scan in Input, #595); hidden, they
-        keep their rows and still follow the series on show."""
-        for wdg in (self.scanList, self.useButton):
-            wdg.setVisible(bool(on))
+        """The every-scan list and Use selected (and Use selected as background) shown or hidden (View > Every scan
+        in Input, #595); hidden, they keep their rows and still follow the series on show."""
+        for wdg in (self.scanList, self.useButton, self.backgroundButton):
+            if wdg is not None:
+                wdg.setVisible(bool(on))
 
     def series(self):
         return [s for s in self.model.series if s['kind'] in self.kinds]
@@ -688,6 +753,40 @@ class SeriesBox(QGroupBox):
         if self.model.scans and self.shows():
             self.scansEdit.setText(scans_text(self.model.scans))
         self.refill_selector()
+        self.refill_background(force=True)
+
+    def refill_background(self, force=False):
+        """The Background field follows the model's ``background`` setting: a change on another page
+        (``settingsChanged``), unless the field is being typed in; another file or series (``refill``, ``force``)
+        always, so that no background of the file before is left in it."""
+        if self.backgroundEdit is None or (self.backgroundEdit.hasFocus() and not force):
+            return
+        bg = self.model.settings.get('background')
+        self.backgroundEdit.setText(scans_text(bg) if bg else '')
+        self.backgroundEdit.setStyleSheet('')
+
+    def set_background(self, scans):
+        """The background scans ``scans`` (empty: none, nothing subtracted) into the model's settings: a change
+        reduces again."""
+        scans = tuple(sorted(int(n) for n in scans))
+        self.model.change(background=scans or None)
+        self.backgroundEdit.setText(scans_text(scans) if scans else '')    # in normal form, focus or not ("3, 4")
+        self.backgroundEdit.setStyleSheet('')
+
+    def background_typed(self):
+        try:
+            scans = parse_scans(self.backgroundEdit.text())
+        except ValueError:
+            self.backgroundEdit.setStyleSheet('color: #a00000;')
+            return
+        self.backgroundEdit.setStyleSheet('')
+        self.set_background(scans)
+
+    def use_selected_background(self):
+        """The selector's selected scans as the background (the scans on show stay)."""
+        scans = [int(it.data(Qt.UserRole)) for it in self.scanList.selectedItems()]
+        if scans:
+            self.set_background(scans)
 
     def refill_selector(self):
         """The selector's rows, listed again only when another file is open; the rows selected are the series on
@@ -703,6 +802,8 @@ class SeriesBox(QGroupBox):
                 it.setToolTip('S# %d: %s (%d points)' % (n, command, points))
                 self.scanList.addItem(it)
             self.useButton.setEnabled(self.scanList.count() > 0)
+            if self.backgroundButton is not None:
+                self.backgroundButton.setEnabled(self.scanList.count() > 0)
         shown = set(self.model.scans)
         self.scanList.blockSignals(True)
         for k in range(self.scanList.count()):
