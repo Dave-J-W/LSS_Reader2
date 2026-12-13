@@ -21,13 +21,15 @@ AVEFRAMES = ('all', 2, 3)      # 'all': the dialog's default, every selected fra
 AVEPOINTS = (1, 3)
 
 
-def gixos_set(root):
+def gixos_set(root, bg_qz=1.0):
     """(SPEC path, truth): two sample scans of POINTS frames at Det_Th 0.3° and a Qz just above the specular one, and
     two scans with the sample 1 mm lower at 0.4 of the counts (the background; only the first is used), Poisson
-    counts (seed 448)."""
+    counts (seed 448). ``bg_qz``: the background's Qz (so its incidence and its profile's Qz grid) as a multiple of
+    the sample's (1: the same, as the golden's set)."""
     truth = gp.RodTruth(rods=(), tilt_per_deg=0.0, diffuse=2e-3)
     q = 1.001 * float(gp.level_betas(1)[0][0])
-    return gp.make_set(str(root), name='gixos', levels=[q, q], scans_per_level=2, points=POINTS, dth=(0.3, 0.3),
+    return gp.make_set(str(root), name='gixos', levels=[q, q * bg_qz], scans_per_level=2, points=POINTS,
+                       dth=(0.3, 0.3),
                        seed=448, truth=truth, level_scales=[1.0, 0.4],
                        sample_h=[None, gp._P_VALUES['Sample_H'] - 1.0])
 
@@ -37,7 +39,8 @@ def _rows(w, scans):
 
 
 def _window_gioxs(w, qapp, spec, tmp_path):
-    """The window with the sample scans' frames read against the background scan's frames; returns the frames."""
+    """Opens the set in the window, with the background scan's frames in the Background list and the sample frames
+    selected (read against that background)."""
     import sweep
     w.prefs['auto_save'] = False
     w.openSpecFile(fname=spec)
@@ -377,3 +380,44 @@ def test_the_recipe_is_remade_to_the_same_arrays(gixos, tmp_path):
     rid = wb.add_result(kind, **its[0])
     assert wb.results(kind='gioxs')[0]['recipe'] == recipe
     assert np.allclose(wb.data(rid), its[0]['data'], rtol=1e-12, atol=0)
+
+
+def test_reduce_needs_the_backgrounds_geometry_and_errors():
+    rng = np.random.default_rng(5)
+    c, e, mon = _frame(rng)
+    d, s = normalise.normalise_frame(c, e, mon)
+    a, at = _alphas(0.02)
+    g = gioxs.Geometry(WL, DIST, a, at, [21.0, 30])
+    with pytest.raises(ValueError, match='bg_geometry'):
+        gioxs.reduce([d], [s], g, d * 0.3, s * 0.3, None, (17.0, 25.0))
+    with pytest.raises(ValueError, match='bg_error'):
+        gioxs.reduce([d], [s], g, d * 0.3, None, gioxs.Geometry(WL, DIST, a, at), (17.0, 25.0))
+
+
+@pytest.mark.parametrize('aveframe, avepoint', [('all', 1), (3, 3)])
+def test_experiment_gioxs_is_the_windows_with_an_interpolated_background(window, qapp, recorder, tmp_path, aveframe,
+                                                                         avepoint):
+    """A background taken at another incidence (Qz 1 % higher: its profile on another Qz grid, so interpolated onto
+    the sample's): Experiment.gioxs equals the window's pilGioxsRun on the same frames to 1e-12, end to end."""
+    from lss_core.experiment import Experiment
+    spec, _ = gixos_set(tmp_path / 'data', bg_qz=1.01)
+    w = window
+    _window_gioxs(w, qapp, spec, tmp_path)
+    w.gioxsDisplay()
+    qapp.processEvents()
+    data, bg, names = _run(w, qapp, aveframe, avepoint)
+    assert recorder.exceptions == []
+    res = Experiment(spec).gioxs(list(SAMPLE), background=list(BACKGROUND),
+                                 aveframe=None if aveframe == 'all' else aveframe, avepoint=avepoint)
+    # the background's Qz grid is not the profiles': the interpolation is exercised (W not a selection of rows)
+    rows = np.arange(len(bg)) - w.ycenter[0]
+    grid = gioxs.q_axis(rows, _det().pix_size, w.pilSelected_Wavelength[0], w.pilSelected_Dist[0],
+                        w.pilSelected_Alpha[0], w.pilSelected_TrueAlpha[0])
+    assert not np.allclose(grid, bg[:, 0], rtol=1e-6, atol=0)
+    W = gioxs.subtract(np.column_stack([grid, np.ones_like(grid), np.ones_like(grid)]), bg)[3][0]
+    assert np.count_nonzero(np.abs(W) > 1e-12) > 2 * W.shape[0]
+    assert _close(res.background, bg)
+    assert res.names == names and len(res.profiles) == len(data)
+    for (_label, d), ref in zip(res.profiles, data):
+        assert _close(d, ref)
+

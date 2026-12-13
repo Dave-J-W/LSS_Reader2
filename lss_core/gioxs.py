@@ -198,6 +198,10 @@ def reduce(frames, errors, geometry, bg, bg_error, bg_geometry, band, aveframe=N
     labels = list(range(n)) if labels is None else list(labels)
     if len(labels) != n:
         raise ValueError('one label per frame: %d frames, %d labels' % (n, len(labels)))
+    if bg is not None and bg_geometry is None:
+        raise ValueError('a background needs its geometry: bg_geometry is None')
+    if bg is not None and bg_error is None:
+        raise ValueError('a background needs its errors: bg_error is None')
     det = TwoDDetector('Pilatus')
     g = Geometry(*geometry)
     cen = list(g.cen)
