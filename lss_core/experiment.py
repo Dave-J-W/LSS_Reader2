@@ -1306,7 +1306,7 @@ class Experiment:
     def cut(self, scans, direction, range, axes='Pixels', summed=False, points=None, sum_mode='monitors',
             absfac=None, errors=None, monitor_gain=True, distance=None, db_pos=None,
             pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False,
-            workers=None):
+            workers=None, background=None, background_factor=1.0, ignore_negative=False):
         """Line cuts of the frames of ``scans``, as the window's Line/Area
         Cuts tab with the same settings (lss_core.cuts). ``direction``: one of
         cuts.DIRECTIONS ('Q H', 'Q V', 'Pix H', 'Pix V'); ``range``: (low,
@@ -1332,7 +1332,13 @@ class Experiment:
         a false-alarm budget p (True: lss_core.stack.P_FALSE), leave out each
         pixel of a frame that Poisson cannot explain from the other frames
         (lss_core.stack.find) before summing; the result's ``rejection`` says
-        what was left out. ``workers``: threads that read the frames beforehand (see ``reflectivity``)."""
+        what was left out. ``workers``: threads that read the frames beforehand (see ``reflectivity``).
+        ``background``: the window's selected Background frames, {scan: [points]} (``gid_background`` makes the
+        image B, σ_B with the same ``absfac``, ``errors``, ``monitor_gain``, ``per_photon`` and bad-pixel settings);
+        each normalised frame, before any summing, becomes frame − ``background_factor`` × B, with variance
+        σ² + factor² σ_B² and, in the budget model, B's monitor part added at −factor, as the window does when a
+        background is selected; ``ignore_negative`` then sets negative pixels to 0 (its "ignore negative" box).
+        None: nothing changes."""
         from TwoDDetector import TwoDDetector
         from .errors import MonitorTerms
         det = TwoDDetector('Pilatus')
@@ -1345,6 +1351,11 @@ class Experiment:
         if reject and not (summed and sum_mode == 'monitors'):
             raise ValueError("reject= needs summed=True and sum_mode='monitors' (F40)")
         self._prefetch(frames, workers)
+        bg = None
+        if background:
+            fac = float(background_factor)
+            bg = self._background_image(background, errors, absfac, monitor_gain, per_photon,
+                                        bad_pixel_iterations, bad_pixel_factor)
         data, errs, terms, geoms, labels, norms, counts, afs = [], [], [], [], [], [], [], []
         for k, f in enumerate(frames):
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
@@ -1354,10 +1365,17 @@ class Experiment:
             cols = self.scans[f.scan].columns
             d, e, af, g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
             afs.append(af)
+            norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
+            t_k = norm.frame_terms(('', k), d, f.monitor, model) if model.budget else None
+            if bg is not None:
+                if t_k is not None:
+                    t_k.extend(bg[2], -fac)
+                d, e = d - fac * bg[0], np.sqrt(e ** 2 + fac ** 2 * bg[1] ** 2)
+                if ignore_negative:
+                    d = np.where(d < 0, 0, d)
             data.append(d)
             errs.append(e)
-            norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
-            terms.append(norm.frame_terms(('', k), d, f.monitor, model) if model.budget else None)
+            terms.append(t_k)
             wl = p['Wavelength']
             alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
             if 'Det_Th' in cols:
@@ -1576,6 +1594,14 @@ class Experiment:
         Background list makes it (#469): each frame divided by its monitor, times its absorber factor (``absfac``,
         default the first background scan's own, ``absorber_model``) and its Monc gain (``monitor_gain``,
         ``per_photon``), and averaged (TwoDDetector.sumFiles; σ_B in the error model ``errors``)."""
+        B, eB, _terms = self._background_image(background, errors, absfac, monitor_gain, per_photon,
+                                               bad_pixel_iterations, bad_pixel_factor)
+        return B, eB
+
+    def _background_image(self, background, errors, absfac, monitor_gain, per_photon, bad_pixel_iterations,
+                          bad_pixel_factor):
+        """(B, σ_B, monitor terms of B) as ``gid_background`` makes them; the terms (budget model; the window's
+        ``bgMonitorTerms``) are what ``cut`` needs to carry B's monitor part."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
@@ -1592,7 +1618,7 @@ class Experiment:
             mons.append(f.monitor)
             gains.append(self._scan_gain(f.scan, monitor_gain, per_photon))
         det.sumFiles(data, errs, absfac=af, absnum=absn, mon=mons, gain=gains, tag='bg')
-        return np.array(det.imageData), np.array(det.errorData)
+        return np.array(det.imageData), np.array(det.errorData), det.monitorTerms
 
     def _scan_gain(self, scan, monitor_gain, per_photon):
         """The Monc gain factor of ``scan``'s frames, as ``cut`` takes it (``monitor_factor``)."""
