@@ -5272,16 +5272,18 @@ class MainWindow (QMainWindow):
                                         model=self.pilatus.errors,fac=fac,bg=self.bgData,bg_error=self.bgError)
                 self.pilGIOXSData[i]=self.pilatus.imageData   #for GIOXS data, bg substraction has to be done in 1D format. So keep it without bg image substraction
                 self.pilGIOXSErrorData[i]=self.pilatus.errorData
+                terms=None
                 if self.errorModel.budget:
                     terms=MonitorTerms()
                     terms.extend(self.pilatus.monitorTerms)
-                    terms.extend(getattr(self,'bgMonitorTerms',MonitorTerms()),-fac)
+                # frame - fac x B, its variance, B's monitor terms at -fac and the clamp: one implementation with
+                # Experiment.cut(background=...) (lss_core.normalise.subtract_background)
+                self.pilData[i],self.pilErrorData[i],terms=normalise.subtract_background(
+                    self.pilatus.imageData,self.pilatus.errorData,self.bgData,self.bgError,fac,
+                    self.ui.bgIgnoreNegCheckBox.checkState()!=0,terms,getattr(self,'bgMonitorTerms',MonitorTerms()))
+                if terms is not None:
                     self.pilMonitorTerms[i]=terms
-                self.pilData[i]=self.pilatus.imageData-fac*self.bgData
-                if self.ui.bgIgnoreNegCheckBox.checkState()!=0:
-                    self.pilData[i]=np.where(self.pilData[i]<0,0,self.pilData[i])
                 self.pilLogData[i]=np.log10(np.where(self.pilData[i]<=0,1e-10,self.pilData[i]))
-                self.pilErrorData[i]=np.sqrt(self.pilatus.errorData**2+fac**2*self.bgError**2)
                 j=j+1
                 self.xyzformat='x=%.3f,y=%.3f,z=%.2e'
             read.append(i)
@@ -5364,10 +5366,6 @@ class MainWindow (QMainWindow):
         self.bgMonc={}
         self.bgAbsNum={}
         self.bgScanNum={}
-        self.bgWavelength={}
-        self.bgDist={}
-        self.bgAlpha={}
-        self.bgTrueAlpha={}
         # row -> (scan, point) of the frame (#469: a GID map's recipe names them), for frames of this SPEC file read
         # as counts. Clearing the list above drops its selection, so frames read with a background on are read again
         # as counts first (bgSelectionChanged); a frame still holding a background-subtracted copy is not named
@@ -5382,10 +5380,6 @@ class MainWindow (QMainWindow):
                 self.bgpilData[j]=self.pilData[i]
                 self.bgpilErrorData[j]=self.pilErrorData[i]
                 self.bgMonc[j]=self.pilSelectedMonc[j]
-                self.bgWavelength[j]=self.pilSelected_Wavelength[j]
-                self.bgDist[j]=self.pilSelected_Dist[j]
-                self.bgAlpha[j]=self.pilSelected_Alpha[j]
-                self.bgTrueAlpha[j]=self.pilSelected_TrueAlpha[j]
                 self.bgAbsNum[j]=self.pilSelected_AbsNum[j]
                 self.bgScanNum[j]=self.pilSelectedScanNum[j]
                 j=j+1
@@ -5416,20 +5410,12 @@ class MainWindow (QMainWindow):
         self.selectedBgAbsNum=[]
         self.selectedBgScanNum=[]
         self.selectedBgMonc=[]
-        self.selectedBgWavelength=[]
-        self.selectedBgDist=[]
-        self.selectedBgAlpha=[]
-        self.selectedBgTrueAlpha=[]
         
         if self.det=='Pilatus':
             for i in self.selectedBgFrameNums:
                 self.selectedBgData[i]=self.bgpilData[i]
                 self.selectedBgError[i]=self.bgpilErrorData[i]
                 self.selectedBgMonc.append(self.bgMonc[i])
-                self.selectedBgWavelength.append(self.bgWavelength[i])
-                self.selectedBgDist.append(self.bgDist[i])
-                self.selectedBgAlpha.append(self.bgAlpha[i])
-                self.selectedBgTrueAlpha.append(self.bgTrueAlpha[i])
                 self.selectedBgAbsNum.append(self.bgAbsNum[i])
                 self.selectedBgScanNum.append(self.bgScanNum[i])
             if len(self.selectedBgFrameNums)>0:   # nothing selected: no background to form
@@ -5444,8 +5430,8 @@ class MainWindow (QMainWindow):
 #            self.ui.gixSumCheckBox.setCheckState(2)
         
         
-    BG_ROW_RECORDS=('bgpilData','bgpilErrorData','bgMonc','bgAbsNum','bgScanNum','bgWavelength','bgDist','bgAlpha',
-                    'bgTrueAlpha','bgPoints')   # the Background list's records, keyed by row (addBGImagestoList)
+    BG_ROW_RECORDS=('bgpilData','bgpilErrorData','bgMonc','bgAbsNum','bgScanNum',
+                    'bgPoints')   # the Background list's records, keyed by row (addBGImagestoList)
 
     def removeBGImages(self):
         """Take the selected rows out of the Background list (#470). The per-row records (BG_ROW_RECORDS) follow
@@ -7305,16 +7291,15 @@ class MainWindow (QMainWindow):
         if self.saveFileName=='':   # dialog cancelled: write nothing
             return
         self.saveFileName=self.exportStem(self.saveFileName,('_bg_gio.txt',))
-        for i in range(len(self.gioxsdata)):
-            fname=self.saveFileName+self.gioxsname[i]
-            np.savetxt(fname,self.gioxsdata[i],fmt='%.4f\t%.4e\t%.4e')
-        fname=self.saveFileName+'_bg_gio.txt'
-        np.savetxt(fname,self.gioxsbgdata,fmt='%.4f\t%.4e\t%.4e')
+        from lss_core import gioxs as gioxsmod   # #399 part 4: one export for this dialog and the experiment layout
+        gioxsmod.save(self.saveFileName,self.gioxsResult)
 
-
-        
     def pilGioxsRun(self):
-        from lss_core import gioxs as gioxsmod   # #448: the subtraction and average with exact errors
+        # #399 part 4: the grouping, the profiles and the subtraction are lss_core.gioxs.reduce's (the same arithmetic
+        # as Experiment.gioxs); the dialog keeps its settings, warnings and drawing. The background's profile is taken
+        # at the sample frames' geometry, on the same rows (since 2026-12-12; not at the background's own incidence,
+        # which a background taken with the sample lowered records as about 0)
+        from lss_core import gioxs as gioxsmod
         self.uipdgioxs.plotWidget.canvas.ax.clear()
         aveframe=int(self.uipdgioxs.frameLineEdit.text())
         if aveframe<1:
@@ -7324,48 +7309,19 @@ class MainWindow (QMainWindow):
         if avepoint<1:
             avepoint=max(np.abs(avepoint),1)
             self.messageBox('Warning: Average points should be a positive interger!\n'+str(avepoint)+' is used as ave points in the calculation')
-        ini=self.xcenter[0]-4
-        fin=self.xcenter[0]+4
+        band=[self.xcenter[0]-gioxsmod.HALF_BAND,self.xcenter[0]+gioxsmod.HALF_BAND]
         cen=[self.xcenter[0], self.ycenter[0]]
-        loop=[divmod(len(self.selectedPilFramesNums),aveframe)[0],divmod(len(self.selectedPilFramesNums),aveframe)[1]]
-        if loop[1]!=0:
-            loop[0]=loop[0]+1
-        self.gioxsdata={}
-        self.gioxsname={}
-        self.pilatus.plotHint(self.bgData,self.bgError,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.selectedBgWavelength[0],s2d_dist=self.selectedBgDist[0],alpha=self.selectedBgAlpha[0],truealpha=self.selectedBgTrueAlpha[0])
-        self.gioxsbgdata=self.pilatus.hintData
-        for i in range(loop[0]):
-            data=self.pilGIOXSData[self.selectedPilFramesNums[aveframe*i]]
-            errordata=self.pilGIOXSErrorData[self.selectedPilFramesNums[aveframe*i]]**2
-            if i==loop[0]-1 and loop[1]!=0: # last average 
-                for j in range(aveframe*i+1,aveframe*i+loop[1]):
-                    data=data+self.pilGIOXSData[self.selectedPilFramesNums[j]]
-                    errordata=errordata+self.pilGIOXSErrorData[self.selectedPilFramesNums[j]]**2
-            else:
-                for j in range(aveframe*i+1,aveframe*(i+1)):
-                    data=data+self.pilGIOXSData[self.selectedPilFramesNums[j]]
-                    errordata=errordata+self.pilGIOXSErrorData[self.selectedPilFramesNums[j]]**2
-            if i==loop[0]-1 and loop[1]!=0: # last average 
-                data=data/loop[1]
-                errordata=np.sqrt(errordata)/loop[1]
-                self.pilatus.plotHint(data,errordata,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.pilSelected_Wavelength[0],s2d_dist=self.pilSelected_Dist[0],alpha=self.pilSelected_Alpha[0],truealpha=self.pilSelected_TrueAlpha[0])
-                datasum=self.pilatus.hintData
-                # #448: subtracted from its own sum (was datagioxs, the group before's); exact errors (lss_core.gioxs)
-                self.gioxsdata[i]=gioxsmod.subtract_and_average(datasum,self.gioxsbgdata,avepoint)
-                self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1])+'_gio.txt'
-                V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1]))
-            else:
-                data=data/aveframe
-                errordata=np.sqrt(errordata)/aveframe
-                self.pilatus.plotHint(data,errordata,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.pilSelected_Wavelength[0],s2d_dist=self.pilSelected_Dist[0],alpha=self.pilSelected_Alpha[0],truealpha=self.pilSelected_TrueAlpha[0])
-                datasum=self.pilatus.hintData
-                self.gioxsdata[i]=gioxsmod.subtract_and_average(datasum,self.gioxsbgdata,avepoint)   # #448
-                #print datasum[:,0]
-                #print self.gioxsdata[i][:,0]
-                self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1])+'_gio.txt'
-                V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1]))
-       # self.uipdgioxs.plotWidget.canvas.ax.clear()
-       # self.uipdgioxs.plotWidget.canvas.ax.errorbar(bgdata[:,0],bgdata[:,1],bgdata[:,2],fmt='o-')
+        nums=self.selectedPilFramesNums
+        geometry=gioxsmod.Geometry(self.pilSelected_Wavelength[0],self.pilSelected_Dist[0],self.pilSelected_Alpha[0],
+                                   self.pilSelected_TrueAlpha[0],cen)
+        self.gioxsResult=gioxsmod.reduce([self.pilGIOXSData[i] for i in nums],[self.pilGIOXSErrorData[i] for i in nums],
+                                         geometry,self.bgData,self.bgError,band,aveframe=aveframe,
+                                         avepoint=avepoint,labels=list(nums))
+        self.gioxsdata={i:data for i,(label,data) in enumerate(self.gioxsResult.profiles)}
+        self.gioxsname=dict(enumerate(self.gioxsResult.names))
+        self.gioxsbgdata=self.gioxsResult.background
+        for label,data in self.gioxsResult.profiles:
+            V.points(self.uipdgioxs.plotWidget.canvas.ax,data[:,0],data[:,1],data[:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label=label)
         V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsbgdata[:,0],self.gioxsbgdata[:,1],self.gioxsbgdata[:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='background')
         V.legend(self.uipdgioxs.plotWidget.canvas.ax)
         self.uipdgioxs.plotWidget.canvas.ax.set_yscale('log')
