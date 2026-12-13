@@ -595,7 +595,7 @@ def test_saved_once_per_settings_and_file_and_live_remakes_each_item(qapp, recor
     gio, cuts_ = _saved(m, 'gioxs'), _saved(m, X.CUT_KIND)
     assert len(gio) == 1 and len(cuts_) == 1
     assert gio[0]['label'] == 'GIOXS %s' % r.gioxs.profiles[0][0] and gio[0]['scans'] == '1,2'
-    assert cuts_[0]['label'] == 'summed cuts, Pix V 43.0:51.0' and "'Pix V', (43.0, 51.0)" in cuts_[0]['recipe']
+    assert cuts_[0]['label'] == 'summed cuts, Pix V 43:51' and "'Pix V', (43.0, 51.0)" in cuts_[0]['recipe']
     # each recipe remade by live equals the page's arrays, and gives the item saved
     call, again, used, _ = live.remake(gio[0]['recipe'], list(SAMPLE), Experiment(spec))
     _same_gioxs(again, r.gioxs)
@@ -779,12 +779,14 @@ def test_a_cut_that_fails_keeps_the_profiles_and_saves_only_them(qapp, recorder,
 
 
 def test_the_range_text_keeps_every_digit_the_recipe_has(qapp, recorder):
-    """The saved cut's label names its range as the recipe writes it (repr), not to six figures (fix round 1)."""
+    """The saved cut's label names its range with every digit the recipe has (repr), not to six figures (fix round 1);
+    a whole number without its '.0', as the window writes it."""
     from lss_core import cuts
     rng = (20.123456789, 30.000000125)
     text = X.range_text(rng)
     assert text == '20.123456789:30.000000125' and tuple(float(v) for v in text.split(':')) == rng
     assert '(%s)' % text.replace(':', ', ') in cuts.script('s', [1], 'Pix H', rng, axes='Qxy')
+    assert X.range_text((43.0, 51.0)) == '43:51'
     assert recorder.exceptions == []
 
 

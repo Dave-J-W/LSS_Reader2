@@ -246,9 +246,12 @@ def status_text(m):
 
 
 def range_text(rng):
-    """'lo:hi' of a cut's range at full precision (repr), as the recipe writes it: the saved label names the band the
-    recipe remakes."""
-    return '%r:%r' % (float(rng[0]), float(rng[1]))
+    """'lo:hi' of a cut's range, each end the shortest text that reads back as the same float (repr), a whole number
+    without its '.0' ('43:51', as the window writes it): the saved label names the band the recipe remakes."""
+    def end(v):
+        r = repr(float(v))
+        return r[:-2] if r.endswith('.0') else r
+    return '%s:%s' % (end(rng[0]), end(rng[1]))
 
 
 def band_text(band):
