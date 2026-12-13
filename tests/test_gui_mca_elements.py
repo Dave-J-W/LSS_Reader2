@@ -14,8 +14,11 @@ from synthetic import mca_elements as me
 from lss_core.fitcore import elements as FE
 
 SHARE = [1.0, 0.9, 1.1, 1.3, 0.8, 1.0, 0.7]
-# fitbench's method as fit_elements names it with the reader's options (background 'own', the default pull)
-METHOD = '%s; background: %s; pull: 15 eV on the centre, 15 eV on the FWHM' % (FE.METHOD, FE.BACKGROUNDS['own'])
+# fitbench's method as fit_elements names it with the reader's options (background 'own', the default pull, the
+# default line model: rung 3 of #632's ladder, the tail shape held; the synthetic file's beam is fixed, so the scatter
+# peak is not held and the method does not name it)
+METHOD = ("%s; background: %s; pull: 15 eV on the centre, 15 eV on the FWHM; line: %s, its shape held at the series' "
+          "sum's (each element's own sum's)" % (FE.METHOD, FE.BACKGROUNDS['own'], FE.LINE_SHAPES['tail']))
 NAMES = ['mcaElement%dCheckBox' % k for k in range(1, 8)]
 SWITCHES = {'mcaShowElementsCheckBox': False, 'mcaShowSumCheckBox': True, 'mcaShowCombinedCheckBox': True,
             'mcaShowRatioCheckBox': False}

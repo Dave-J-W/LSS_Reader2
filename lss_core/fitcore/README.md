@@ -8,7 +8,8 @@ Dave-J-W/LSS_Reader2#447.
 |---|---|
 | `peaks.py` | Peak finding and fitting: the shapes, `fit`, `fit_series` (the sum's shape, then each spectrum). The reader also uses it outside XRF (the burn, pinhole GID, dynamics) |
 | `fluorescence.py` | MCA spectra to line areas: Fit lines (`fit_line_series`), the fallback, the width error, the escape, the limits, the rule table's lookup |
-| `elements.py` | The 7 MCA elements and their sum, fitted point by point (`fit_elements`, #50; the owner, 2026-12-10): the sum with nothing held, then each element started from it, nothing held, with a soft pull where the line is weak |
+| `elements.py` | The 7 MCA elements and their sum, fitted point by point (`fit_elements`, #50; the owner, 2026-12-10): the sum with nothing held, then each element started from it, nothing held, with a soft pull where the line is weak; the line's shape a Gaussian (the default), a Gaussian and a step, or a Gaussian, a low-side tail and a step, the shape fitted on the series' sum and on each element's own sum and held at each point unless `shape_free` (LSS_Reader2 #632, the task that puts the ladder of per-element line models into the reader) |
+| `scatter.py` | The scatter peak under a line (rungs 4 and 5 of LSS_Reader2 #632's ladder): xrf-fitbench's scatter model (F90, `engines/mca_scatter.py` with `synthetic/mca.py`'s physics, ported and checked against them), its shape fitted where there is no line, drawn at each point's beam energy, blurred by an optional count-rate law and sized away from the line; `fit_elements` holds it under the line (`ElementsOptions.scatter`). Known truth: `docs/studies/scatter_ladder/` |
 | `xrf_conditions.py` | Recognising the conditions of a series (the recommender) |
 | `xrf_lines.py` | Line energies and the lines in a box |
 | `mca_checks.py` | Checks of the spectra (`#@CHANN`, the period-4 pattern) |
