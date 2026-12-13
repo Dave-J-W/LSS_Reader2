@@ -139,13 +139,17 @@ def _nearest(s, bgs):
 def _reduce(qapp, m, scans, background):
     m.change(background=(int(background),))
     m.select([int(scans)])
-    if not m.reduce():
+    # another background reduces at once (the model follows its settings): reduce() then finds that run in flight and
+    # queues one more, which is not a refusal
+    if not m.reduce() and not m.running:
         raise PageFailed('reduce refused', m.error)
     _settle(qapp, m)
     if m.error is not None:
         raise PageFailed('model error', m.error)
     if m.result is None:
         raise PageFailed('no result')
+    if list(m.result.scans) != [int(scans)] or sorted(int(b) for b in (m.result.background or {})) != [int(background)]:
+        raise PageFailed('the result is of another series or background')
     return m.result
 
 
