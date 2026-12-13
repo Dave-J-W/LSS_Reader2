@@ -87,7 +87,7 @@ def test_budget_cut_points_carry_the_monitor_term_once(loaded, qapp, recorder, d
     assert [m for m in recorder.messages if not m.startswith('Error model')] == []
     cut = w.cutData[min(w.cutData)]
     M = synth.MONITOR
-    counts = w.pilData[0][90:112].sum(axis=0)
+    counts = w.pilData[0][90:111].sum(axis=0)
     u2 = 1 / (10.0 * M)
     assert cut[:, 1] == pytest.approx(counts / M)
     assert cut[:, 2] ** 2 == pytest.approx(counts / M ** 2 + (counts / M) ** 2 * u2, rel=1e-9)
@@ -107,7 +107,7 @@ def test_budget_summed_cut_adds_frames_in_quadrature(loaded, qapp, recorder, dat
     assert recorder.exceptions == []
     cut = w.cutData[-1]
     M = synth.MONITOR
-    c0, c1 = (w.pilData[k][90:112].sum(axis=0) for k in (0, 1))
+    c0, c1 = (w.pilData[k][90:111].sum(axis=0) for k in (0, 1))
     assert cut[:, 1] == pytest.approx((c0 + c1) / M / 2)
     expect = (c0 + c1) / M ** 2 / 4 + ((c0 / M / 2) ** 2 + (c1 / M / 2) ** 2) * U0 ** 2
     assert cut[:, 2] ** 2 == pytest.approx(expect, rel=1e-9)
@@ -194,8 +194,8 @@ def test_budget_cut_of_background_subtracted_frame(loaded, qapp, recorder, datas
     assert recorder.exceptions == []
     cut = w.cutData[min(w.cutData)]
     M = synth.MONITOR
-    p0 = w.pilGIOXSData[0][90:112].sum(axis=0) * M     # counts of frame 0
-    p1 = raw1[90:112].sum(axis=0)
+    p0 = w.pilGIOXSData[0][90:111].sum(axis=0) * M     # counts of frame 0
+    p1 = raw1[90:111].sum(axis=0)
     assert cut[:, 1] == pytest.approx(p0 / M - 0.5 * p1 / M)
     expect = (p0 + 0.25 * p1) / M ** 2 + ((p0 / M) ** 2 + (0.5 * p1 / M) ** 2) * U0 ** 2
     assert cut[:, 2] ** 2 == pytest.approx(expect, rel=1e-9)

@@ -21,7 +21,7 @@ def test_program_does_not_import_the_removed_interp2d():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for name in ('mainwindow.py', 'TwoDDetector.py', 'spec_routines.py',
                  'mca_routines.py', 'interp_compat.py'):
-        with open(os.path.join(root, name)) as f:
+        with open(os.path.join(root, name), encoding='utf-8') as f:
             assert 'scipy.interpolate import interp2d' not in f.read(), name
 
 
