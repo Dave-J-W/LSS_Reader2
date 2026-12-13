@@ -319,3 +319,24 @@ def save(name, cuts, labels, summed_label=None):
         np.savetxt(p, cut, fmt='%.4f\t%.4e\t%.4e')
         paths.append(p)
     return paths
+
+
+def script(spec, scans, direction, range, axes='Pixels', summed=True, background=None, errors=None):
+    """The recipe of a cut with a background (``Experiment.cut``), which lss_core.live remakes: ``cut =
+    exp.cut(scans, direction, (lo, hi), axes=..., summed=..., background=..., absfac=None, errors=...,
+    monitor_gain=True)`` and ``cut.save('<SPEC name>')``. Every setting the call reads is named with today's default,
+    so that a default changed later, or live's rules for recipes written before a keyword existed (absfac,
+    monitor_gain, errors), do not change a remake; ``background`` is {scan: [points]} or None (nothing subtracted),
+    written ``background=None`` for none. ``errors`` as lss_core.errors.script_kw writes it (None: today's default
+    model, named). The experiment layout's GIXOS page saves its diffuse cut with it (#399 part 4); the main window's
+    cutScript stays its own."""
+    import os
+    from .errors import as_model, script_kw
+    bg = None
+    if background:
+        bg = {int(s): [int(p) for p in pts] for s, pts in sorted(background.items(), key=lambda kv: int(kv[0]))}
+    kw = ['axes=%r' % str(axes), 'summed=%r' % bool(summed), 'background=%r' % (bg,), 'absfac=None',
+          script_kw(as_model(errors)), 'monitor_gain=True']
+    name = os.path.basename(str(spec)) if spec else 'result'
+    return 'cut = exp.cut(%r, %r, (%r, %r), %s)\ncut.save(%r)' % (
+        sorted(int(s) for s in scans), str(direction), float(range[0]), float(range[1]), ', '.join(kw), name)

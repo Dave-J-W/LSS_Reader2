@@ -134,7 +134,8 @@ def test_the_model_reduces_the_scans_and_equals_the_core(qapp, recorder, tmp_pat
     cut = exp.cut(list(SAMPLE), 'Pix H', (20.0, 30.0), axes='Qxy', summed=True, background=BG_POINTS)
     assert np.array_equal(r.cut.cuts[0], cut.cuts[0], equal_nan=True)
     assert 'band=(40.0, 50.0), aveframe=3, avepoint=3' in r.gioxs_recipe
-    assert m.items() == []                                         # nothing saved yet: Save is Task 4's
+    kinds = [k for k, _it in m.items()]                            # one profile per group (3, 3, 2 frames) + the cut
+    assert kinds == ['gioxs'] * 3 + [X.CUT_KIND] and "'Pix H', (20.0, 30.0), axes='Qxy'" in r.cut_recipe
     assert recorder.exceptions == []
 
 
@@ -491,4 +492,287 @@ def test_every_gixos_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarch
         assert gioxsmod.default_band(raw.frame.beam) == m.result.gioxs.band
     finally:
         w.close()
+    assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- Reduce & fit
+
+def _reduce_page(qapp, m):
+    page = X.ReducePage(m)
+    page.resize(1000, 1000)
+    page.show()
+    _settle(qapp, m)
+    qapp.processEvents()
+    return page
+
+
+def _drawn(ax):
+    """(label, x, y) of each curve V.points drew on ``ax`` (its ErrorbarContainers), in the order drawn."""
+    return [(c.get_label(), np.asarray(c.lines[0].get_xdata(), float), np.asarray(c.lines[0].get_ydata(), float))
+            for c in ax.containers]
+
+
+def _saved(m, kind):
+    path = m.workbook_path()
+    return workbook.Workbook(path).results(kind) if os.path.exists(path) else []
+
+
+def test_the_reduce_page_cards_equal_the_core(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), background=tuple(BACKGROUND))
+    page = _reduce_page(qapp, m)
+    exp = Experiment(spec)
+    want = exp.gioxs(list(SAMPLE), background=BG_POINTS)
+    ag = page.figG.axes[0]
+    drawn = _drawn(ag)
+    assert [d[0] for d in drawn] == [lab for lab, _d in want.profiles] + ['background']
+    assert drawn[0][0].startswith('F #')                           # labelled as the window's legend
+    for (_l, x, y), (_lab, d) in zip(drawn, want.profiles):
+        assert np.array_equal(x, d[:, 0]) and np.array_equal(y, d[:, 1], equal_nan=True)
+    assert np.array_equal(drawn[-1][2], want.background[:, 1], equal_nan=True)     # the background's profile
+    assert ag.get_yscale() == 'log' and 'Qz' in ag.get_xlabel()
+    ac = page.figC.axes[0]
+    cut = exp.cut(list(SAMPLE), 'Pix V', want.band, axes='beta-alpha', summed=True, background=BG_POINTS)
+    (_l, x, y), = _drawn(ac)
+    assert np.array_equal(x, cut.cuts[0][:, 0]) and np.array_equal(y, cut.cuts[0][:, 1], equal_nan=True)
+    assert ac.get_xlabel().startswith('β − α') and 'columns 43–51' in ac.get_ylabel()
+    # the controls: Average frames, Average points, Direction (the axis follows it), Range
+    assert page.aveFrameEdit.text() == '' and page.avePointSpin.value() == 1
+    assert [page.axisCombo.itemData(k) for k in range(page.axisCombo.count())] == ['beta', 'beta-alpha', 'Qz']
+    assert page.axisCombo.currentData() == 'beta-alpha' and not page.rangeEdit.isEnabled()
+    page.aveFrameEdit.setText('3')
+    page.aveFrameEdit.editingFinished.emit()
+    page.avePointSpin.setValue(2)
+    _settle(qapp, m)
+    assert m.error is None and m.made_settings['aveframe'] == 3 and m.made_settings['avepoint'] == 2
+    want = exp.gioxs(list(SAMPLE), background=BG_POINTS, aveframe=3, avepoint=2)
+    drawn = _drawn(page.figG.axes[0])
+    assert [d[0] for d in drawn] == [lab for lab, _d in want.profiles] + ['background'] and len(want.profiles) == 3
+    for (_l, x, y), (_lab, d) in zip(drawn, want.profiles):
+        assert np.array_equal(y, d[:, 1], equal_nan=True)
+    page.axisCombo.setCurrentIndex(page.axisCombo.findData('Qz'))
+    _settle(qapp, m)
+    assert m.made_settings['axes'] == 'Qz' and page.figC.axes[0].get_xlabel().startswith('Qz')
+    page.directionCombo.setCurrentIndex(page.directionCombo.findData('Pix H'))      # no rows typed: said
+    _settle(qapp, m)
+    assert m.settings['axes'] == 'Qxy' and page.rangeEdit.isEnabled()
+    assert [page.axisCombo.itemData(k) for k in range(page.axisCombo.count())] == ['Qxy']
+    assert 'type the rows' in page.status.text() and m.result is not None          # the plots on show stay
+    page.rangeEdit.setText('20:30')
+    page.rangeEdit.editingFinished.emit()
+    _settle(qapp, m)
+    assert m.error is None and m.result.cut_args == ('Pix H', (20.0, 30.0), 'Qxy')
+    cut = exp.cut(list(SAMPLE), 'Pix H', (20.0, 30.0), axes='Qxy', summed=True, background=BG_POINTS)
+    (_l, x, y), = _drawn(page.figC.axes[0])
+    assert np.array_equal(x, cut.cuts[0][:, 0]) and np.array_equal(y, cut.cuts[0][:, 1], equal_nan=True)
+    page.directionCombo.setCurrentIndex(page.directionCombo.findData('Pix V'))      # back: the default axis
+    _settle(qapp, m)
+    assert m.settings['axes'] == 'beta-alpha' and not page.rangeEdit.isEnabled()
+    page.aveFrameEdit.setText('x')                                 # not a number: said, nothing changes
+    page.aveFrameEdit.editingFinished.emit()
+    assert m.settings['aveframe'] == 3 and page.aveFrameEdit.text() == '3' and 'Average frames' in page.status.text()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_waiting_notice_names_what_waits_for_a_method(qapp, recorder, tmp_path):
+    m = X.GIXOSModel()
+    page = X.ReducePage(m)
+    card, lab = page.waiting, page.waitingLabel
+    assert card.objectName() == 'gixosReduceWaitingCard' and 'F104' in card.title()
+    for what in ('diffuse against Qz at a fixed offset', 'the Yoneda wings', 'the beam-stop mask'):
+        assert what in lab.text()
+    assert len(lab.text()) < 120                                   # short on screen; the why in the tooltip
+    assert 'F104' in card.toolTip() and 'no method' in card.toolTip() and lab.toolTip() == card.toolTip()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_saved_once_per_settings_and_file_and_live_remakes_each_item(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), background=tuple(BACKGROUND))
+    r = m.result
+    gio, cuts_ = _saved(m, 'gioxs'), _saved(m, X.CUT_KIND)
+    assert len(gio) == 1 and len(cuts_) == 1
+    assert gio[0]['label'] == 'GIOXS %s' % r.gioxs.profiles[0][0] and gio[0]['scans'] == '1,2'
+    assert cuts_[0]['label'] == 'summed cuts, Pix V 43:51'
+    # each recipe remade by live equals the page's arrays, and gives the item saved
+    call, again, used, _ = live.remake(gio[0]['recipe'], list(SAMPLE), Experiment(spec))
+    _same_gioxs(again, r.gioxs)
+    kind, items = live.item_for(call, again, used)
+    assert kind == 'gioxs' and np.array_equal(items[0]['data'], r.gioxs.profiles[0][1][:, :3], equal_nan=True)
+    assert 'background={3: [0, 1, 2, 3]}' in gio[0]['recipe']
+    call, again, used, _ = live.remake(cuts_[0]['recipe'], list(SAMPLE), Experiment(spec))
+    assert np.array_equal(again.cuts[0], r.cut.cuts[0], equal_nan=True)
+    kind, items = live.item_for(call, again, used)
+    assert kind == X.CUT_KIND and np.array_equal(items[0]['data'], r.cut.cuts[0][:, :3], equal_nan=True)
+    assert "axes='beta-alpha'" in cuts_[0]['recipe'] and 'background={3: [0, 1, 2, 3]}' in cuts_[0]['recipe']
+    m.reduce()                                                     # the same again: not saved again
+    _settle(qapp, m)
+    m.change(log=False)                                            # display only: neither reduced nor saved
+    _settle(qapp, m)
+    assert len(_saved(m, 'gioxs')) == 1 and len(_saved(m, X.CUT_KIND)) == 1
+    m.change(avepoint=3)                                           # other profiles: saved; the cut is the same one
+    _settle(qapp, m)
+    assert len(_saved(m, 'gioxs')) == 2 and len(_saved(m, X.CUT_KIND)) == 1
+    m.change(axes='Qz')                                            # another cut axis: the cut saved; the profiles stand
+    _settle(qapp, m)
+    assert len(_saved(m, 'gioxs')) == 2 and len(_saved(m, X.CUT_KIND)) == 2
+    m.change(avepoint=1, axes='beta-alpha')                        # back: already saved
+    _settle(qapp, m)
+    assert len(_saved(m, 'gioxs')) == 2 and len(_saved(m, X.CUT_KIND)) == 2
+    m.open(spec, str(tmp_path / 'out'), [])                        # the file opened again: the same items stand
+    m.select(list(SAMPLE))
+    m.change(background=tuple(BACKGROUND))
+    _settle(qapp, m)
+    assert m.error is None and len(_saved(m, 'gioxs')) == 2 and len(_saved(m, X.CUT_KIND)) == 2
+    other = _set(tmp_path, 'other')                                # another file: saved in its own workbook
+    m.open(other, str(tmp_path / 'out2'), [])
+    m.select(list(SAMPLE))
+    assert m.reduce()
+    _settle(qapp, m)
+    assert len(_saved(m, 'gioxs')) == 1 and len(_saved(m, X.CUT_KIND)) == 1
+    page = _reduce_page(qapp, m)                                   # Save: the user's own copy, again
+    page.saveButton.click()
+    assert len(_saved(m, 'gioxs')) == 2 and len(_saved(m, X.CUT_KIND)) == 2
+    assert 'saved' in page.provenance.text()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_an_empty_background_draws_none_and_the_recipes_record_none(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    page = _reduce_page(qapp, m)
+    labels = [d[0] for d in _drawn(page.figG.axes[0])]
+    assert 'background' not in labels and labels == [lab for lab, _d in m.result.gioxs.profiles]
+    assert X.NO_BACKGROUND in page.figG.axes[0].get_title() and X.NO_BACKGROUND in page.provenance.text()
+    gio, cuts_ = _saved(m, 'gioxs'), _saved(m, X.CUT_KIND)
+    assert 'background=None' in gio[0]['recipe'] and 'background=None' in cuts_[0]['recipe']
+    _call, again, _u, _p = live.remake(cuts_[0]['recipe'], list(SAMPLE), Experiment(spec))
+    plain = Experiment(spec).cut(list(SAMPLE), 'Pix V', m.result.gioxs.band, axes='beta-alpha', summed=True)
+    assert np.array_equal(again.cuts[0], plain.cuts[0], equal_nan=True)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_exported_into_the_output_folder_never_beside_the_data(qapp, recorder, tmp_path, monkeypatch):
+    spec = _set(tmp_path)
+    out = str(tmp_path / 'out')
+    m = _model(qapp, spec, out, background=tuple(BACKGROUND), aveframe=4)
+    page = _reduce_page(qapp, m)
+    offered = []
+
+    def save_name(parent, caption, start, *a, **k):
+        offered.append(start)
+        return start, ''
+    monkeypatch.setattr(X.QFileDialog, 'getSaveFileName', staticmethod(save_name))
+    beside = set(os.listdir(os.path.dirname(spec)))
+    page.exportButton.click()
+    assert offered == [m.export_stem()] and os.path.dirname(offered[0]) == out
+    stem = offered[0]
+    names = sorted(os.path.basename(p) for p in os.listdir(out) if p.startswith(os.path.basename(stem)))
+    r = m.result
+    want = sorted([os.path.basename(stem) + n for n in r.gioxs.names] + [os.path.basename(stem) + '_bg_gio.txt',
+                                                                          os.path.basename(stem) + '_S# 1_sumcut.txt'])
+    assert names == want and len(r.gioxs.names) == 2                # two groups of 4 frames
+    assert set(os.listdir(os.path.dirname(spec))) == beside        # nothing written beside the data
+    assert 'Exported 4 files' in page.status.text()
+    def written(path, data):                       # '%.4f	%.4e	%.4e' (gioxs.save, cuts.save)
+        got, data = np.loadtxt(path), np.asarray(data, float)[:, :3]
+        return (got.shape == data.shape and np.allclose(got[:, 0], data[:, 0], rtol=0, atol=5.1e-5)
+                and np.allclose(got[:, 1:], data[:, 1:], rtol=5.1e-5, atol=0, equal_nan=True))
+    for (_lab, data), name in zip(r.gioxs.profiles, r.gioxs.names):
+        assert written(stem + name, data)
+    assert written(stem + '_bg_gio.txt', r.gioxs.background)
+    assert written(stem + '_S# 1_sumcut.txt', r.cut.cuts[0])
+    assert recorder.exceptions == []
+
+
+def test_stop_leaves_the_previous_plots(qapp, recorder, tmp_path, monkeypatch):
+    from lss_core import progress as progressmod
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), background=tuple(BACKGROUND))
+    page = _reduce_page(qapp, m)
+    before, cut_before, shown = _drawn(page.figG.axes[0]), _drawn(page.figC.axes[0]), m.result
+    n = len(_saved(m, 'gioxs'))
+    gate = threading.Event()
+    real = X.gixos_job
+
+    def held(exp, scans, st, progress=None, **kw):
+        gate.wait(30)
+        return real(exp, scans, st, progress, **kw)
+    monkeypatch.setattr(X, 'gixos_job', held)
+    page.avePointSpin.setValue(3)                                  # reduces again: held
+    qapp.processEvents()
+    assert m.running and page.stopButton.isEnabled()
+    page.stopButton.click()
+    assert page.status.text() == X.STOPPING and not page.stopButton.isEnabled()
+    gate.set()
+    _settle(qapp, m)
+    assert isinstance(m.error, progressmod.Cancelled) and page.status.text() == X.STOPPED
+    assert m.result is shown and m.made_settings['avepoint'] == 1  # the result on show stays
+    after, cut_after = _drawn(page.figG.axes[0]), _drawn(page.figC.axes[0])
+    assert [a[0] for a in after] == [b[0] for b in before]
+    assert all(np.array_equal(a[2], b[2], equal_nan=True) for a, b in zip(after, before))
+    assert all(np.array_equal(a[2], b[2], equal_nan=True) for a, b in zip(cut_after, cut_before))
+    assert len(_saved(m, 'gioxs')) == n                            # nothing saved
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_settings_change_while_a_job_runs_reduces_once_more_afterwards(qapp, recorder, tmp_path, monkeypatch):
+    gate = threading.Event()
+    real = X.gixos_job
+    calls = []
+
+    def held(exp, scans, st, progress=None, **kw):
+        calls.append(dict(st))
+        if len(calls) == 1:
+            gate.wait(30)
+        return real(exp, scans, st, progress, **kw)
+    monkeypatch.setattr(X, 'gixos_job', held)
+    spec = _set(tmp_path)
+    m = X.GIXOSModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    page = _reduce_page(qapp, m)
+    m.select(list(SAMPLE))
+    assert m.reduce() and m.running
+    page.avePointSpin.setValue(2)                                  # while it runs: queued
+    page.aveFrameEdit.setText('4')
+    page.aveFrameEdit.editingFinished.emit()                       # a second change: still one more run, not two
+    assert m.pending
+    gate.set()
+    _settle(qapp, m)
+    assert len(calls) == 2 and calls[1]['avepoint'] == 2 and calls[1]['aveframe'] == 4
+    assert m.error is None and m.made_settings['avepoint'] == 2 and m.result.gioxs.aveframe == 4
+    _same_gioxs(m.result.gioxs, Experiment(spec).gioxs(list(SAMPLE), aveframe=4, avepoint=2))
+    gio = _saved(m, 'gioxs')                                       # only the last result is saved (two groups)
+    assert len(gio) == 2 and all('aveframe=4, avepoint=2' in g['recipe'] for g in gio)
+    assert len(_saved(m, X.CUT_KIND)) == 1
+    labels = [d[0] for d in _drawn(page.figG.axes[0])]
+    assert labels == [lab for lab, _d in m.result.gioxs.profiles]
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_cut_that_fails_keeps_the_profiles_and_saves_only_them(qapp, recorder, tmp_path, monkeypatch):
+    spec = _set(tmp_path)
+    m = X.GIXOSModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+
+    def broken(*a, **k):
+        raise ValueError('no rows there')
+    monkeypatch.setattr(m.exp, 'cut', broken)
+    page = _reduce_page(qapp, m)
+    m.select(list(SAMPLE))
+    _settle(qapp, m)
+    r = m.result
+    assert m.error is None and r.cut is None and r.cut_recipe == '' and str(r.cut_error) == 'no rows there'
+    assert [k for k, _it in m.items()] == ['gioxs']
+    assert len(_saved(m, 'gioxs')) == 1 and _saved(m, X.CUT_KIND) == []
+    ac = page.figC.axes[0]
+    assert ac.containers == [] and any('no rows there' in t.get_text() for t in ac.texts)
+    assert len(_drawn(page.figG.axes[0])) == len(r.gioxs.profiles)
+    page.close()
     assert recorder.exceptions == []

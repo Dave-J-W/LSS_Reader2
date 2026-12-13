@@ -7,17 +7,24 @@ an lss_core call made in a worker thread (expgui/base.py's Worker):
   Background; an empty Background means no subtraction;
 - Raw data: the mean frame of the scans on show (Experiment.gioxs_frame: the frames normalised as Experiment.gioxs
   reads them), the direct beam's column, the column band as a span dragged on the frame (ruling 3), and Monc and the
-  absorber per frame.
+  absorber per frame;
+- Reduce & fit: the GIOXS profiles against Qz (log y) with the background's profile, the diffuse cut (vertical in the
+  column band against β, β − α or Qz, or horizontal in a typed band of rows against Qxy) with the background
+  subtracted, Save and Export, and a notice of what waits for a method (F104).
 
 The model's job makes the GIOXS profiles (Experiment.gioxs, the main window's GIOXS dialog moved into lss_core) and
-the diffuse cut in the same band (Experiment.cut with the background) at once (``gixos_job``). Nothing is fitted or
-reduced here."""
+the diffuse cut in the same band (Experiment.cut with the background) at once (``gixos_job``). Results are saved once
+per series, settings and file into the workbook in the output folder (never beside the data): the profiles as kind
+'gioxs' (lss_core.gioxs.items), the cut as the window's cut item (kind 'line cut', lss_core.gid.cut_item), each with
+a recipe lss_core.live remakes (ruling 5). Nothing is fitted or reduced here."""
 import dataclasses
 import math
+import os
 
 import numpy as np
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
-from PyQt5.QtWidgets import QCheckBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+                             QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from expgui import base
 from expgui.base import ExperimentModel, Worker, figure_card, left_column, message_on, series_label
@@ -33,6 +40,16 @@ DISPLAY_ONLY = ('log',)
 STOPPED = 'Stopped: the profiles and plots are as they were'
 STOPPING = base.STOPPING
 NO_BACKGROUND = 'no background: nothing subtracted'
+CUT_KIND = 'line cut'             # the workbook kind of the window's cut item (lss_core.live.KINDS['cut'], ruling 5)
+CUT_LABEL = 'summed cuts'         # the summed cut's label, as the window and lss_core.live.item_for give it
+# what F104 asks of GIXOS that no method has been chosen for yet: said on Reduce & fit, nothing drawn for it
+WAITING = ('diffuse against Qz at a fixed offset', 'the Yoneda wings', 'the beam-stop mask')
+WAITING_TIP = ('F104 (the owner, 2026-11-23) asks for these, and no method has been chosen for them yet, so the page '
+               'draws nothing for them rather than a guess. Diffuse against Qz at a fixed offset: which offset from '
+               'the specular rod and which band are not given (the layout\'s second figure). The Yoneda wings: how '
+               'they are found and cut is not given. The beam-stop mask: which pixels a beam stop hides is not '
+               'recorded in the SPEC file, and no mask has been given. What GIOXS exports for XModFit is still to be '
+               'settled (F104)')
 
 
 def parse_range(text):
@@ -80,6 +97,7 @@ class GIXOSOut:
     cut_args: tuple = ()          # (direction, (lo, hi), axes) the cut was made with
     gioxs_recipe: str = ''        # lss_core.gioxs.script: what lss_core.live remakes
     cut_error: object = None      # the cut's exception (the profiles stand without it)
+    cut_recipe: str = ''          # lss_core.cuts.script: the cut's, '' when it failed
 
 
 def gixos_job(exp, scans, st, progress=None, spec=None):
@@ -91,6 +109,7 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
     Experiment.cut(..., summed=True) with the same background: vertical ('Pix V') in the profiles' band, horizontal
     ('Pix H') in the rows ``st['cut_range']``, against ``st['axes']``. A cut that fails leaves the profiles, with its
     error kept."""
+    from lss_core import cuts
     from lss_core import gioxs as gioxsmod
     bg = background_points(exp, st.get('background'))
     res = exp.gioxs(list(scans), background=bg, band=st.get('band'), aveframe=st.get('aveframe'),
@@ -104,10 +123,11 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
         cut = exp.cut(list(scans), direction, rng, axes=axes, summed=True, background=bg)
     except Exception as e:                 # noqa: BLE001 (kept and said; the profiles stand)
         cut_error = e
-    recipe = gioxsmod.script(spec or getattr(exp, 'specfile', ''), scans, bg, res.band, res.aveframe, res.avepoint,
-                             None)
+    name = spec or getattr(exp, 'specfile', '')
+    recipe = gioxsmod.script(name, scans, bg, res.band, res.aveframe, res.avepoint, None)
+    cut_recipe = cuts.script(name, scans, direction, rng, axes, True, bg) if cut is not None else ''
     return GIXOSOut(res, cut, out_key(exp, scans, st), sorted(int(n) for n in scans), bg, (direction, rng, axes),
-                    recipe, cut_error)
+                    recipe, cut_error, cut_recipe)
 
 
 class GIXOSModel(ExperimentModel):
@@ -164,6 +184,46 @@ class GIXOSModel(ExperimentModel):
 
     def job(self, exp, scans, settings, progress=None, spec=None):
         return gixos_job(exp, scans, settings, progress, spec=spec)
+
+    # ---- saving
+    def items(self, st=None):
+        """(workbook kind, item with its 'recipe') of the result on show (ruling 5): each group's GIOXS profile
+        (kind 'gioxs', lss_core.gioxs.items, with the recipe lss_core.gioxs.script wrote) and the diffuse cut as the
+        window's cut item (CUT_KIND, lss_core.gid.cut_item, labelled as the window's summed cut, with the recipe
+        lss_core.cuts.script wrote); a cut that failed is not saved. base.ExperimentModel.save writes them (once per
+        scans and settings with ``auto``). Every number comes from the result, which carries what it was made with,
+        so ``st`` is not read."""
+        from lss_core import gid as gidmod
+        from lss_core import gioxs as gioxsmod
+        r = self.result
+        if r is None:
+            return []
+        out = [('gioxs', it) for it in gioxsmod.items(r.gioxs, r.gioxs_recipe)]
+        if r.cut is not None and r.cut_recipe:
+            d, rng, axes = r.cut_args
+            out.append((CUT_KIND, dict(gidmod.cut_item(r.scans, d, '%g:%g' % tuple(rng), r.cut.cuts[0], axes=axes,
+                                                       label=CUT_LABEL), recipe=r.cut_recipe)))
+        return out
+
+    def export_stem(self):
+        """The stem Export offers: '<SPEC name>_gixos_S<scans>' in the output folder (never beside the data)."""
+        scans = base.scans_text(self.scans).replace(', ', '_')
+        return os.path.join(self.out_dir or '', '%s_gixos_S%s' % (os.path.basename(self.spec or 'run'), scans))
+
+    def export(self, stem):
+        """The result on show as files: the GIOXS profiles as the window's GIOXS Export (lss_core.gioxs.save:
+        ``<stem>_frame<a>-<b>_gio.txt`` per group, ``<stem>_bg_gio.txt`` for the background) and the diffuse cut as
+        the window's cut Export (lss_core.cuts.save: ``<stem>_S# <first scan>_sumcut.txt``); a cut that failed is
+        not written. Returns the paths written."""
+        from lss_core import cuts
+        from lss_core import gioxs as gioxsmod
+        r = self.result
+        if r is None:
+            raise ValueError('reduce first: there is nothing to export')
+        paths = gioxsmod.save(stem, r.gioxs)
+        if r.cut is not None:
+            paths += cuts.save(stem + '_', r.cut.cuts, r.cut.labels, r.cut.summed_label)
+        return paths
 
 
 def status_text(m):
@@ -503,5 +563,331 @@ class RawPage(QWidget):
         self.canM.draw_idle()
 
 
-PAGES = {'raw': RawPage}
+# ---------------------------------------------------------------- Reduce & fit
+def axes_for(direction):
+    """The diffuse axes a cut in ``direction`` can take (lss_core.cuts.AXIS_FITS): β, β − α and Qz for a vertical
+    cut, Qxy for a horizontal one."""
+    from lss_core import cuts
+    d = cuts.DIRECTIONS.index(direction)
+    return [a for a in cuts.DIFFUSE_AXES if d in cuts.AXIS_FITS[a]]
+
+
+class ReducePage(QWidget):
+    """GIXOS & diffuse › Reduce & fit: the GIOXS profiles of the scans on show against Qz on a log scale, each group
+    labelled as the window's legend ('F #a-b'), with the background's profile (Experiment.gioxs); the diffuse cut,
+    vertical in the column band (against β, β − α or Qz) or horizontal in a typed band of rows (against Qxy), with
+    the background subtracted (Experiment.cut, summed); the settings (Average frames, Average points, Direction,
+    Axis, Range), Reduce and Stop, Save and Export; and a card saying what waits for a method (F104). Saved by
+    itself once per series, settings and file."""
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+        self.setObjectName('gixosReducePage')
+        self.history = None
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        scroll, lv = left_column('GIXOS & diffuse · Reduce & fit', 'The GIOXS profiles against Qz and the diffuse '
+                                 'cut, with the background subtracted (Experiment.gioxs, Experiment.cut)')
+        self.series = SeriesBox(model)
+        lv.addWidget(self.series)
+        box = QGroupBox('GIOXS')
+        box.setToolTip('Experiment.gioxs, as the main window\'s GIOXS dialog, with these settings; the column band is '
+                       'dragged on Raw data (the default: the direct beam\'s column ± 4)')
+        f = QFormLayout(box)
+        self.aveFrameEdit = QLineEdit()
+        self.aveFrameEdit.setObjectName('gixosReduceAveFrameLineEdit')
+        self.aveFrameEdit.setPlaceholderText('all in one group')
+        self.aveFrameEdit.setToolTip('Frames averaged into each profile, in order (the dialog\'s Average frames); '
+                                     'the last group takes what is left. Empty: all the frames in one group, the '
+                                     'dialog\'s default')
+        f.addRow('Average frames', self.aveFrameEdit)
+        self.avePointSpin = QSpinBox()
+        self.avePointSpin.setObjectName('gixosReduceAvePointSpinBox')
+        self.avePointSpin.setRange(1, 999)
+        self.avePointSpin.setKeyboardTracking(False)
+        self.avePointSpin.setToolTip('Neighbouring points averaged along Qz (the dialog\'s Average points), with '
+                                     'their errors carried exactly (#448); 1, the default: none')
+        f.addRow('Average points', self.avePointSpin)
+        lv.addWidget(box)
+        box = QGroupBox('Cut')
+        box.setToolTip('Experiment.cut of the scans on show, the frames summed (the window\'s Sum), with the same '
+                       'background subtracted from each frame first')
+        f = QFormLayout(box)
+        self.directionCombo = QComboBox()
+        self.directionCombo.setObjectName('gixosReduceDirectionComboBox')
+        self.directionCombo.addItem('Vertical', 'Pix V')
+        self.directionCombo.addItem('Horizontal', 'Pix H')
+        self.directionCombo.setToolTip('Vertical (Pix V): the column band the profiles sum, along the rows. '
+                                       'Horizontal (Pix H): the rows typed in Range, along the columns')
+        f.addRow('Direction', self.directionCombo)
+        self.axisCombo = QComboBox()
+        self.axisCombo.setObjectName('gixosReduceAxisComboBox')
+        self.axisCombo.setToolTip('The cut\'s x axis (Experiment.cut\'s diffuse axes, F97): β, β − α (α from Qz, so '
+                                  'the specular row is at 0; the default, as the layout\'s "I against β − α") or Qz '
+                                  'for a vertical cut, Qxy for a horizontal one. The axis changes x only, not the '
+                                  'intensities')
+        f.addRow('Axis', self.axisCombo)
+        self.rangeEdit = QLineEdit()
+        self.rangeEdit.setObjectName('gixosReduceRangeLineEdit')
+        self.rangeEdit.setToolTip('The pixel rows (lo:hi) a horizontal cut sums. A vertical cut sums the column band '
+                                  'of the profiles (dragged on Raw data), so this is off for it. No default: type '
+                                  'the rows')
+        f.addRow('Range', self.rangeEdit)
+        row = QHBoxLayout()
+        self.reduceButton = QPushButton('Reduce')
+        self.reduceButton.setObjectName('gixosReduceReducePushButton')
+        self.reduceButton.setToolTip('Make the profiles and the cut again with the settings on show (a page put on '
+                                     'show does it by itself)')
+        self.stopButton = QPushButton('Stop')
+        self.stopButton.setObjectName('gixosReduceStopPushButton')
+        self.stopButton.setToolTip('End the profiles being made: they stop at the next frame read; the profiles and '
+                                   'plots on show stay')
+        row.addWidget(self.reduceButton)
+        row.addWidget(self.stopButton)
+        f.addRow(row)
+        lv.addWidget(box)
+        box = QGroupBox('Save')
+        f = QFormLayout(box)
+        self.saveButton = QPushButton('Save')
+        self.saveButton.setObjectName('gixosReduceSavePushButton')
+        self.saveButton.setToolTip('Save the profiles (kind gioxs, one per group) and the cut (the window\'s cut item) '
+                                   'into the workbook in the output folder again, as your own copy (each result is '
+                                   'saved by itself once per series, settings and file already), each with its '
+                                   'recipe')
+        self.exportButton = QPushButton('Export…')
+        self.exportButton.setObjectName('gixosReduceExportPushButton')
+        self.exportButton.setToolTip('Write the profiles as the window\'s GIOXS Export (_frame<a>-<b>_gio.txt, '
+                                     '_bg_gio.txt for the background) and the cut as its cut Export (_sumcut.txt); '
+                                     'offered in the output folder, never beside the data')
+        f.addRow(self.saveButton)
+        f.addRow(self.exportButton)
+        lv.addWidget(box)
+        self.provenance = QLabel('')
+        self.provenance.setObjectName('gixosReduceProvenanceLabel')
+        self.provenance.setWordWrap(True)
+        self.provenance.setToolTip('The series, the call and settings the result on show was made with (its '
+                                   'background, or none: nothing subtracted), the cut\'s band and x axis, and its '
+                                   'workbook id once saved')
+        lv.addWidget(self.provenance)
+        self.status = QLabel('')
+        self.status.setObjectName('gixosReduceStatusLabel')
+        self.status.setWordWrap(True)
+        lv.addWidget(self.status)
+        lv.addStretch(1)
+        h.addWidget(scroll)
+        right = QWidget()
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        c1, self.figG, self.canG = figure_card('The GIOXS profiles against Qz', height=240)
+        c1.setObjectName('gixosReduceGioxsCard')
+        c1.setToolTip('Each group\'s profile ± its error (Experiment.gioxs: the mean frame of the group summed over '
+                      'the column band, minus the background\'s profile), labelled as the window\'s legend (F #first-'
+                      'last frame); the background\'s own profile when one is subtracted. Qz from the header '
+                      'distance, as the window (ruling 2). Log y: points at or below zero are not drawn')
+        rv.addWidget(c1, 3)
+        c2, self.figC, self.canC = figure_card('The diffuse cut', height=200)
+        c2.setObjectName('gixosReduceCutCard')
+        c2.setToolTip('The cut ± its error (Experiment.cut, the frames summed, the background subtracted from each '
+                      'frame first): vertical in the column band, or horizontal in the rows typed, against the axis '
+                      'chosen')
+        rv.addWidget(c2, 2)
+        self.waiting = QGroupBox('Waiting for a method (F104)')
+        self.waiting.setObjectName('gixosReduceWaitingCard')
+        self.waiting.setToolTip(WAITING_TIP)
+        wv = QVBoxLayout(self.waiting)
+        self.waitingLabel = QLabel('\n'.join('• %s' % w for w in WAITING))
+        self.waitingLabel.setObjectName('gixosReduceWaitingLabel')
+        self.waitingLabel.setToolTip(WAITING_TIP)
+        wv.addWidget(self.waitingLabel)
+        rv.addWidget(self.waiting)
+        h.addWidget(right, 1)
+        self.aveFrameEdit.editingFinished.connect(self.aveframe_typed)
+        self.avePointSpin.valueChanged.connect(self.avepoint_changed)
+        self.directionCombo.currentIndexChanged.connect(self.direction_changed)
+        self.axisCombo.currentIndexChanged.connect(self.axis_changed)
+        self.rangeEdit.editingFinished.connect(self.range_typed)
+        self.reduceButton.clicked.connect(model.reduce)
+        self.stopButton.clicked.connect(model.stop_clicked)
+        self.saveButton.clicked.connect(self.save)
+        self.exportButton.clicked.connect(self.export)
+        model.reduced.connect(self.show_result)
+        model.busy.connect(self.show_state)
+        model.saved.connect(self.show_provenance)
+        model.seriesChanged.connect(self.series_changed)
+        model.settingsChanged.connect(self.sync)
+        self.sync()
+        self.show_result()
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.model.ensure()
+
+    def series_changed(self):
+        self.show_result()
+        if self.isVisible():
+            QTimer.singleShot(0, self.model.ensure)     # after a chooser's own reduce: once, not twice
+
+    # ---- the settings
+    def sync(self):
+        """The controls follow the settings (changed here or on another page)."""
+        st = self.model.settings
+        af = st.get('aveframe')
+        if not self.aveFrameEdit.hasFocus():
+            self.aveFrameEdit.setText('' if af is None else str(int(af)))
+        d = st.get('direction') or 'Pix V'
+        self.avePointSpin.blockSignals(True)
+        self.avePointSpin.setValue(int(st.get('avepoint') or 1))
+        self.avePointSpin.blockSignals(False)
+        self.directionCombo.blockSignals(True)
+        self.directionCombo.setCurrentIndex(max(0, self.directionCombo.findData(d)))
+        self.directionCombo.blockSignals(False)
+        from lss_core import cuts
+        self.axisCombo.blockSignals(True)
+        self.axisCombo.clear()
+        for a in (axes_for(d) if d in DIRECTIONS else []):
+            self.axisCombo.addItem(cuts.LABELS.get(a, a).split(' (')[0], a)
+        self.axisCombo.setCurrentIndex(max(0, self.axisCombo.findData(st.get('axes'))))
+        self.axisCombo.blockSignals(False)
+        horizontal = d == 'Pix H'
+        self.rangeEdit.setEnabled(horizontal)
+        self.rangeEdit.setPlaceholderText('rows lo:hi' if horizontal else 'the column band')
+        if not self.rangeEdit.hasFocus():
+            self.rangeEdit.setText(str(st.get('cut_range') or ''))
+
+    def aveframe_typed(self):
+        """Average frames typed: a whole number from 1, or empty (all the frames in one group)."""
+        t = self.aveFrameEdit.text().strip()
+        if not t:
+            self.model.change(aveframe=None)
+            return
+        try:
+            v = int(t)
+            if v < 1:
+                raise ValueError
+        except ValueError:
+            af = self.model.settings.get('aveframe')
+            self.aveFrameEdit.setText('' if af is None else str(int(af)))
+            self.status.setText('Average frames: a whole number from 1, or empty for all the frames in one group '
+                                '(not %r)' % t)
+            return
+        self.model.change(aveframe=v)
+
+    def avepoint_changed(self, v):
+        self.model.change(avepoint=int(v))
+
+    def direction_changed(self, *_a):
+        """Another direction: the axis kept where it fits that direction, else the default's (β − α) for a vertical
+        cut and Qxy, the one there is, for a horizontal one."""
+        d = self.directionCombo.currentData()
+        fits = axes_for(d)
+        axes = self.model.settings.get('axes')
+        if axes not in fits:
+            axes = DEFAULTS['axes'] if DEFAULTS['axes'] in fits else fits[0]
+        self.model.change(direction=d, axes=axes)
+
+    def axis_changed(self, *_a):
+        a = self.axisCombo.currentData()
+        if a is not None:
+            self.model.change(axes=a)
+
+    def range_typed(self):
+        self.model.change(cut_range=self.rangeEdit.text().strip())
+
+    # ---- Save and Export
+    def save(self):
+        try:
+            self.model.save(auto=False)
+        except Exception as e:                     # noqa: BLE001 (said)
+            self.status.setText('Not saved: %s' % e)
+
+    def export(self):
+        stem = QFileDialog.getSaveFileName(self, 'Export the GIOXS profiles and the cut (a stem)',
+                                           self.model.export_stem())[0]
+        if stem:
+            self.export_to(stem)
+
+    def export_to(self, stem):
+        try:
+            os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
+            paths = self.model.export(stem)
+        except Exception as e:                     # noqa: BLE001 (said)
+            self.status.setText('Not exported: %s' % e)
+            return []
+        self.status.setText('Exported %d files: %s' % (len(paths), ', '.join(os.path.basename(p) for p in paths)))
+        return paths
+
+    # ---- the state and the drawing
+    def show_provenance(self, *_a):
+        """A save: the provenance line names its id."""
+        self.provenance.setText(provenance(self.model) if self.model.scans else '')
+
+    def show_state(self, *_a):
+        """A run started, queued or stopping (``busy``): the status, buttons and provenance only; the cards are
+        drawn when a result lands (``reduced``). With no result on show the cards' message follows."""
+        m = self.model
+        r = m.result
+        self.status.setText(status_text(m))
+        self.stopButton.setEnabled(bool(m.running) and not m.stopping())
+        self.reduceButton.setEnabled(m.exp is not None and bool(m.scans))
+        self.saveButton.setEnabled(r is not None)
+        self.exportButton.setEnabled(r is not None)
+        self.show_provenance()
+        if r is None:
+            self.draw_gioxs()
+            self.draw_cut()
+
+    def show_result(self, *_a):
+        """A result landed (or an error, ``reduced``), or another series: everything drawn once. After a Stop or
+        settings that cannot be read the result on show stays, and so do its plots."""
+        self.show_state()
+        if self.model.result is not None:          # show_state drew the cards' message already
+            self.draw_gioxs()
+            self.draw_cut()
+
+    def draw_gioxs(self):
+        from views import plot as V
+        self.figG.clf()
+        ax = self.figG.add_subplot(111)
+        r = self.model.result
+        if r is None:
+            message_on(ax, self.status.text() or 'Choose scans')
+            self.canG.draw_idle()
+            return
+        g = r.gioxs
+        for k, (label, data) in enumerate(g.profiles):
+            d = np.asarray(data, float)
+            V.points(ax, d[:, 0], d[:, 1], d[:, 2], k=k, joined=True, log=True, label=label)
+        if g.background is not None:
+            b = np.asarray(g.background, float)
+            V.points(ax, b[:, 0], b[:, 1], b[:, 2], k=len(g.profiles), joined=True, log=True, label='background')
+        ax.set_yscale('log', nonpositive='mask')
+        ax.set_xlabel('Qz (1/Å)')
+        ax.set_ylabel('Intensity')
+        ax.set_title('columns %s · %s' % (band_text(g.band), 'background subtracted' if g.background is not None
+                                          else NO_BACKGROUND), fontsize=8)
+        V.legend(ax)
+        self.canG.draw_idle()
+
+    def draw_cut(self):
+        from lss_core import cuts
+        from views import plot as V
+        self.figC.clf()
+        ax = self.figC.add_subplot(111)
+        r = self.model.result
+        if r is None:
+            message_on(ax, self.status.text() or 'Choose scans')
+        elif r.cut is None:
+            message_on(ax, 'The cut could not be made: %s' % r.cut_error)
+        else:
+            d, rng, axes = r.cut_args
+            c = np.asarray(r.cut.cuts[0], float)
+            V.points(ax, c[:, 0], c[:, 1], c[:, 2], k=0, joined=True, label=CUT_LABEL)
+            ax.set_xlabel(cuts.axis_label(d, axes))
+            ax.set_ylabel('I, %s %s' % ('columns' if d == 'Pix V' else 'rows', band_text(rng)))
+            ax.set_title('background subtracted' if r.background else NO_BACKGROUND, fontsize=8)
+        self.canC.draw_idle()
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage}
 Model = GIXOSModel                    # expgui/window.py's registry asks every experiment module for Model and PAGES

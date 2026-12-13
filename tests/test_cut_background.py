@@ -5,6 +5,8 @@ is ticked, and only then sums or cuts; ``cut`` does the same and must equal it t
 
 The data are the small GIXOS-like synthetic set of tests/test_gioxs_core.py (Det_Th 0.3 deg, a flat diffuse truth,
 a level taken with the sample 1 mm lower at 0.4 of the counts as the background)."""
+import os
+
 import numpy as np
 import pytest
 
@@ -193,3 +195,23 @@ def test_the_recipe_carries_the_background_and_remakes_the_cut(spec):
     # the series grows: scan 2's frames join (the call's own scans are replaced), the background stays
     _, again, used2, _ = live.remake(recipe, [1], exp)
     assert used2 == [1] and again.cuts[0].shape == res.cuts[0].shape
+
+
+def test_the_cut_script_names_its_settings_and_live_remakes_it(spec):
+    """lss_core.cuts.script (the GIXOS page's diffuse cut recipe, #399 part 4): every setting named with today's
+    default (absfac=None, monitor_gain=True, the error model), background=None for none, and live's remake equals
+    Experiment.cut called directly, with and without a background."""
+    from lss_core import cuts
+    exp = Experiment(spec)
+    for bg in (BG, None):
+        recipe = cuts.script(spec, [2, 1], 'Pix V', (43, 51), axes='beta-alpha', summed=True, background=bg)
+        assert recipe.startswith("cut = exp.cut([1, 2], 'Pix V', (43.0, 51.0), axes='beta-alpha', summed=True, ")
+        assert ('background=%r' % (bg,)) in recipe and 'absfac=None' in recipe and 'monitor_gain=True' in recipe
+        assert 'errors=' in recipe and recipe.endswith("cut.save(%r)" % os.path.basename(spec))
+        call, res, used, _ = live.remake(recipe, [1, 2], exp)
+        assert call.method == 'cut' and used == [1, 2] and call.kwargs['background'] == bg
+        direct = exp.cut([1, 2], 'Pix V', (43, 51), axes='beta-alpha', summed=True, background=bg)
+        assert len(res.cuts) == 1 and np.array_equal(res.cuts[0], direct.cuts[0], equal_nan=True)
+        kind, items = live.item_for(call, res, used)
+        assert kind == 'line cut' and items[0]['label'] == 'summed cuts'
+        assert np.array_equal(items[0]['data'], np.asarray(direct.cuts[0])[:, :3], equal_nan=True)
