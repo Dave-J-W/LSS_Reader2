@@ -49,10 +49,10 @@ STOPPING = base.STOPPING
 NO_BACKGROUND = 'no background: nothing subtracted'
 CUT_KIND = 'line cut'             # the workbook kind of the window's cut item (lss_core.live.KINDS['cut'], ruling 5)
 CUT_LABEL = 'summed cuts'         # the summed cut's label, as the window and lss_core.live.item_for give it
-# #605: Experiment.cut (cuts.frame_cut, as the window's Line/Area Cuts) sums one column or row past the band it names;
-# said in every tooltip that names a cut's band until it is fixed (the cut's arithmetic is not changed here)
-CUT_605 = ('Until #605 is fixed, a cut sums one column (or row) more than it names: columns a–b sum a to b + 1 '
-           '(Experiment.cut, as the window\'s Line/Area Cuts); the GIOXS profiles sum a to b')
+# what a cut's band sums, said in every tooltip that names one: both ends included, as the GIOXS profiles (since the
+# fix of #605, the bug report that Experiment.cut and the window's Line/Area Cuts summed one more)
+CUT_BAND = ('A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS '
+            'profiles do (Experiment.cut, as the window\'s Line/Area Cuts)')
 # what F104 asks of GIXOS that no method has been chosen for yet: said on Reduce & fit, nothing drawn for it
 WAITING = ('diffuse against Qz at a fixed offset', 'the Yoneda wings', 'the beam-stop mask')
 WAITING_TIP = ('The owner\'s feature request F104 (2026-11-23) asks for these, and no method has been chosen for '
@@ -361,7 +361,7 @@ class RawPage(QWidget):
         self.provenance.setToolTip('The series, the call and settings the result on show was made with (its '
                                    'background, or none: nothing subtracted), and the diffuse cut\'s band and x '
                                    'axis (Experiment.cut; β − α by default, as the layout\'s "I against β − α at '
-                                   'each Qz"). ' + CUT_605)
+                                   'each Qz"). ' + CUT_BAND)
         lv.addWidget(self.provenance)
         self.status = QLabel('')
         self.status.setObjectName('gixosRawStatusLabel')
@@ -650,7 +650,7 @@ class ReducePage(QWidget):
         lv.addWidget(box)
         box = QGroupBox('Cut')
         box.setToolTip('Experiment.cut of the scans on show, the frames summed (the window\'s Sum), with the same '
-                       'background subtracted from each frame first. ' + CUT_605)
+                       'background subtracted from each frame first. ' + CUT_BAND)
         f = QFormLayout(box)
         self.directionCombo = QComboBox()
         self.directionCombo.setObjectName('gixosReduceDirectionComboBox')
@@ -670,7 +670,7 @@ class ReducePage(QWidget):
         self.rangeEdit.setObjectName('gixosReduceRangeLineEdit')
         self.rangeEdit.setToolTip('The pixel rows (lo:hi) a horizontal cut sums. A vertical cut sums the column band '
                                   'of the profiles (dragged on Raw data), so this is off for it. No default: type '
-                                  'the rows. ' + CUT_605)
+                                  'the rows. ' + CUT_BAND)
         f.addRow('Range', self.rangeEdit)
         row = QHBoxLayout()
         self.reduceButton = QPushButton('Reduce')
@@ -693,7 +693,7 @@ class ReducePage(QWidget):
         self.saveButton.setToolTip('Save the profiles (kind gioxs, one per group) and the cut (the window\'s cut item) '
                                    'into the workbook in the output folder again, as your own copy (each result is '
                                    'saved by itself once per series, settings and file already), each with its '
-                                   'recipe. The cut\'s saved label names its band as typed. ' + CUT_605)
+                                   'recipe. The cut\'s saved label names its band as typed. ' + CUT_BAND)
         self.exportButton = QPushButton('Export…')
         self.exportButton.setObjectName('gixosReduceExportPushButton')
         self.exportButton.setToolTip('Write the profiles as the window\'s GIOXS Export (_frame<a>-<b>_gio.txt, '
@@ -707,7 +707,7 @@ class ReducePage(QWidget):
         self.provenance.setWordWrap(True)
         self.provenance.setToolTip('The series, the call and settings the result on show was made with (its '
                                    'background, or none: nothing subtracted), the cut\'s band and x axis, and its '
-                                   'workbook id once saved. ' + CUT_605)
+                                   'workbook id once saved. ' + CUT_BAND)
         lv.addWidget(self.provenance)
         self.status = QLabel('')
         self.status.setObjectName('gixosReduceStatusLabel')
@@ -731,7 +731,7 @@ class ReducePage(QWidget):
         c2.setObjectName('gixosReduceCutCard')
         c2.setToolTip('The cut ± its error (Experiment.cut, the frames summed, the background subtracted from each '
                       'frame first): vertical in the column band, or horizontal in the rows typed, against the axis '
-                      'chosen. ' + CUT_605)
+                      'chosen. ' + CUT_BAND)
         rv.addWidget(c2, 2)
         self.waiting = QGroupBox('Waiting for a method (F104)')
         self.waiting.setObjectName('gixosReduceWaitingCard')
@@ -985,7 +985,7 @@ class DynamicsPage(base.DynamicsBase):
         box = QGroupBox('Track')
         box.setToolTip('Each frame of the scans on show cut alone in the band of Reduce & fit (the column band dragged '
                        'on Raw data for a vertical cut, the rows typed for a horizontal one), the background '
-                       'subtracted, and its points summed (Experiment.diffuse_track). ' + CUT_605)
+                       'subtracted, and its points summed (Experiment.diffuse_track). ' + CUT_BAND)
         f = QFormLayout(box)
         self.timeCombo = QComboBox()
         self.timeCombo.setObjectName('gixosDynamicsTimeComboBox')
@@ -1021,7 +1021,7 @@ class DynamicsPage(base.DynamicsBase):
         c.setToolTip('Each frame\'s band, the background subtracted, ± its whole error (its counting and monitor '
                      'parts, the background\'s included), against time; the trend models fitted (the best thick). '
                      'The background\'s part of the error is the same in every frame (one background is subtracted '
-                     'from all), so the trends are fitted without it. The band is the cut\'s. ' + CUT_605)
+                     'from all), so the trends are fitted without it. The band is the cut\'s. ' + CUT_BAND)
         h.addWidget(c, 1)
         self.runButton.clicked.connect(self.run)
         self.timeCombo.currentIndexChanged.connect(self.settings_changed)

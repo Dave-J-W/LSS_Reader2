@@ -95,12 +95,12 @@ def test_the_windows_summed_cut_is_the_counts_over_the_monitors(loaded, qapp, re
     A = attenuation(w.absfac, w.pil_AbsNum[0])
     assert w.pil_AbsNum[0] == w.pil_AbsNum[1]
     sum_n_over_m = (w.pilData[0] + w.pilData[1]) * A / (w.pilMonc[0] + w.pilMonc[1])
-    assert w.cutData[-1][:, 1] == pytest.approx(sum_n_over_m[:, 90:106].sum(axis=1), rel=1e-10)
+    assert w.cutData[-1][:, 1] == pytest.approx(sum_n_over_m[:, 90:105].sum(axis=1), rel=1e-10)
     w.prefs['sum_all_legacy_average'] = True                                # the Reduction options' legacy mean
     w.ui.pilLineAreaPushButton.click()
     qapp.processEvents()
     mean = (w.pilData[0] / w.pilMonc[0] + w.pilData[1] / w.pilMonc[1]) * A / 2
-    assert w.cutData[-1][:, 1] == pytest.approx(mean[:, 90:106].sum(axis=1), rel=1e-10)
+    assert w.cutData[-1][:, 1] == pytest.approx(mean[:, 90:105].sum(axis=1), rel=1e-10)
     assert "sum_mode='mean'" in w.cutScript('x')
     assert recorder.exceptions == []
 

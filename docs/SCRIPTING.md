@@ -741,7 +741,8 @@ A cut with a background (#399 (the issue that makes every experiment of the layo
 Each normalised frame has `background_factor` × B taken out (B the averaged background frames, as the window's
 background image), the variance is σ² + factor² σ_B², the budget model's monitor terms of B join with the sign
 −factor, `ignore_negative=True` sets negative differences to 0. `background`: {scan: [points]} or None. As in the
-window, a cut sums one pixel more than its range names (#605: a cut of pixels a–b sums a to b + 1, to be fixed).
+window, a cut of pixels a–b sums a to b, both ends included (since the fix of #605, the bug report that it summed a
+to b + 1).
 `cuts.script(...)` writes the recipe of such a cut, every keyword named, which `lss_core.live` remakes; no
 `points=` (a series that grows).
 

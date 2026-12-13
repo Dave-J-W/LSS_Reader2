@@ -101,7 +101,7 @@ def test_exposure_time_and_what_cannot_be_made(spec):
 
 def test_a_frames_sum_error_is_the_background_subtracted_frame_summed_directly(spec):
     """The brute-force reference: each frame read, normalised and the background subtracted as Experiment.cut does
-    it, summed over the cut's pixels (every row; the columns int(low) to int(high) + 1, as the window's Line/Area
+    it, summed over the cut's pixels (every row; the columns int(low) to int(high), both included, as the window's Line/Area
     Cuts take them), its variance the counting parts of all those pixels plus, in the budget model, each frame's
     monitor amplitude over the whole region squared (lss_core.errors.MonitorTerms)."""
     from TwoDDetector import TwoDDetector
@@ -112,7 +112,7 @@ def test_a_frames_sum_error_is_the_background_subtracted_frame_summed_directly(s
     band = (43.0, 51.0)
     tr = exp.diffuse_track(list(SAMPLE), band, background=BG_ALL, errors='budget', background_factor=fac)
     B, eB, bterms = exp._background_image(BG_ALL, 'budget', None, True, False, 0, 1)
-    region = np.s_[:, int(band[0]):int(band[1]) + 2]
+    region = np.s_[:, int(band[0]):int(band[1]) + 1]
     det = TwoDDetector('Pilatus')
     det.errors = model
     want_y, want_var = [], []

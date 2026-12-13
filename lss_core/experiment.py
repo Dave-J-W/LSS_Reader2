@@ -1575,7 +1575,7 @@ class Experiment:
         ``band``: (low, high) pixels, the columns of a vertical cut ('Pix V', the default) or the rows of a horizontal
         one ('Pix H'); None (vertical only): the GIOXS dialog's band, the direct beam's column ± 4 (gioxs.default_band,
         from DBPos or ``db_pos``). The cut takes its pixels as the window's Line/Area Cuts do: from int(low) to
-        int(high) + 1. ``background``: {scan: [points]} or [scans] (all their frames); None or empty: nothing
+        int(high), both included (#605). ``background``: {scan: [points]} or [scans] (all their frames); None or empty: nothing
         subtracted. ``errors``, ``absfac``, ``monitor_gain``, ``per_photon``, ``points``: as ``cut``.
 
         ``time``: 'clock' (the default), the wall time at the middle of each frame's exposure, from each scan's point
