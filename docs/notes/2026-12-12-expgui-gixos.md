@@ -46,7 +46,12 @@
     page equals the core, saved once, exported, both hierarchies, a closed window, the drag and the double-click).
   - reading only: the window's GIOXS dialog still holds its own warnings and drawing; Compare's listing of every
     'line cut' (the workbook cannot tell which page saved one).
-  - private: (filled in by the controller)
+  - private (`tests/test_private_expgui_gixos.py`, run on the owner's PC on the tree of this part's final commit,
+    after the final fix round): 1 passed. Two of the owner's files hold an off-specular set (sample frames and a
+    background taken with the sample lowered, at one detector geometry); every sample scan of both, 35 series, was
+    reduced on the page and equalled `Experiment.gioxs` and `Experiment.cut`; 3 recipes were remade by `live`, 12
+    Dynamics tracks drawn, 2 series equalled the main window's GIOXS dialog; no exception, no failure; a band drag
+    took 2.2 s median (the frames are read again from the network share).
 - **Found:** issue #605 (a bug report on the Line/Area Cuts): `cuts.frame_cut` adds one to an ROI that `plotHint`
   and `plotVint` already treat as inclusive, so a cut of columns a–b sums a to b + 1 (rows likewise) in the main
   window, in `Experiment.cut` and so in the layout's diffuse cut and track. Known by test (on the synthetic set the
@@ -54,7 +59,10 @@
   the window's numbers; it gets its own fix right after, and the layout's tooltips say what is summed meanwhile.
 - **Open** (rule 6):
   - The background on the sample's rows is the controller's ruling on the final review's finding; the owner is asked
-    to confirm it (the alternative: the background's own incidence, interpolated, as the window did).
+    to confirm it (the alternative: the background's own incidence, interpolated, as the window did). On the owner's
+    files every background records α = 0; above the horizon the change is a median 0.25 σ (5 % of points beyond
+    1 σ), the large ones (up to 18 σ) at and below it, where the background's edge now meets the sample's
+    (`docs/OUTPUT_DECISIONS.md`; measured on the owner's PC, derived numbers only).
   - The budget error model's monitor term is left out of the GIOXS profile's errors, as the window always did (about
     0.04 % of a frame's sum on the synthetic set; known by reading and by the track test, which carries it). Kept
     as coded for window parity; to ask the owner whether to add it (`docs/UNCERTAINTY.md`).
