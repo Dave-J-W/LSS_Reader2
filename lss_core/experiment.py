@@ -60,6 +60,13 @@ def monitor_factor(params, monitor_gain=False, per_photon=False, rate_hz=None):
     return 1.0, True
 
 
+def _cut_monitor(det, direction):
+    """{frame key: monitor amplitude per point} of the cut the TwoDDetector ``det`` just made in ``direction``
+    (cuts.frame_cut: plotVint for 'Q H' and 'Pix H', plotHint for 'Q V' and 'Pix V'); {} outside the budget model."""
+    amps = det.vintMonitor if cutmod._direction(direction) in (0, 2) else det.hintMonitor
+    return {k: np.array(v, float) for k, v in (amps or {}).items()}
+
+
 @dataclass
 class Scan:
     number: int
@@ -299,6 +306,15 @@ class CutResult:
     labels: list          # 'S# 1_F# 0' per frame, as the window's file names
     summed_label: str = None   # 'S# 1' when the frames were summed
     rejection: object = None   # lss_core.stack.Rejection when outliers were looked for (F40, reject=)
+    # per cut, {frame key: monitor amplitude per point} in the budget error model ({} otherwise): the part of each
+    # point's σ² that moves every point of a frame together (a frame's Monc), already in the cut's σ; what a sum over
+    # the cut's points needs to add the same frame's amplitudes linearly (lss_core.gioxs.cut_total, #399 part 4)
+    monitor: list = None
+    # with a background: (the cut of background_factor × B, as each frame's cut had it subtracted, with σ; its
+    # {key: monitor amplitude per point}), the part every frame shares; None without one. Cut at the first frame's
+    # geometry: for a pixel cut ('Pix H', 'Pix V') that is every frame's part; a Q cut's pixels move with each
+    # frame's geometry
+    background: object = None
 
     def save(self, name):
         return cutmod.save(name, self.cuts, self.labels, self.summed_label)
@@ -1412,10 +1428,30 @@ class Experiment:
                         else cutmod.sum_frames(data, errs, norms))
             out = cutmod.frame_cut(det, d, e, direction, lo, hi, geoms[0], axes, absfac=afs[0],
                                    absnum=frames[0].absorber, terms=t)
-            return CutResult([out], labels, 'S# %d' % min(scans), rej)
-        out = [cutmod.frame_cut(det, d, e, direction, lo, hi, g, axes, absfac=af, absnum=f.absorber, terms=t)
-               for d, e, g, f, t, af in zip(data, errs, geoms, frames, terms, afs)]
-        return CutResult(out, labels)
+            mon = [_cut_monitor(det, direction)]
+            return CutResult([out], labels, 'S# %d' % min(scans), rej, mon,
+                             self._background_cut(det, bg, fac, direction, lo, hi, geoms[0], axes, model)
+                             if bg is not None else None)
+        out, mon = [], []
+        for d, e, g, f, t, af in zip(data, errs, geoms, frames, terms, afs):
+            out.append(cutmod.frame_cut(det, d, e, direction, lo, hi, g, axes, absfac=af, absnum=f.absorber, terms=t))
+            mon.append(_cut_monitor(det, direction))
+        return CutResult(out, labels, monitor=mon,
+                         background=(self._background_cut(det, bg, fac, direction, lo, hi, geoms[0], axes, model)
+                                     if bg is not None else None))
+
+    @staticmethod
+    def _background_cut(det, bg, fac, direction, lo, hi, g, axes, model):
+        """(cut, {key: monitor amplitudes}) of ``fac`` × the background image ``bg`` (B, σ_B, B's monitor terms), cut
+        as each frame was in ``cut`` at the geometry ``g`` (the first frame's; a pixel cut's pixels do not depend on
+        it, a Q cut's do): the part every frame's cut had subtracted, which all of them share (CutResult.background)."""
+        from .errors import MonitorTerms
+        t = None
+        if model.budget:
+            t = MonitorTerms()
+            t.extend(bg[2], fac)
+        c = cutmod.frame_cut(det, fac * bg[0], fac * bg[1], direction, lo, hi, g, axes, terms=t)
+        return np.array(c, float), _cut_monitor(det, direction)
 
     def _frame_normalised(self, det, f, absfac, model, monitor_gain, per_photon):
         """(R, σ_R, absorber factor, gain) of the frame ``f`` just read into ``det``: divided by its monitor, times
@@ -1528,6 +1564,124 @@ class Experiment:
         if progress is not None:
             progress.update(len(chosen), len(chosen), 'GIOXS: done')
         return res
+
+    def diffuse_track(self, scans, band=None, background=None, direction='Pix V', time='clock', errors=None,
+                      absfac=None, monitor_gain=True, per_photon=False, background_factor=1.0, ignore_negative=False,
+                      db_pos=None, points=None):
+        """The diffuse band's intensity frame by frame against time (#399 part 4, the experiment layout's GIXOS
+        Dynamics; ruling 4 of its plan): per frame, ``cut`` of that frame alone in ``direction`` over ``band`` with the
+        ``background`` subtracted (each normalised frame − ``background_factor`` × B, ``ignore_negative``, as the
+        window's Line/Area Cuts with a background), its points summed; the times from ``point_times``; and
+        lss_core.trends.compare of the frames with its own defaults. Returns a lss_core.gioxs.Track.
+
+        ``band``: (low, high) pixels, the columns of a vertical cut ('Pix V', the default) or the rows of a horizontal
+        one ('Pix H'); None (vertical only): the GIOXS dialog's band, the direct beam's column ± 4 (gioxs.default_band,
+        from DBPos or ``db_pos``). The cut takes its pixels as the window's Line/Area Cuts do: from int(low) to
+        int(high) + 1. ``background``: {scan: [points]} or [scans] (all their frames); None or empty: nothing
+        subtracted. ``errors``, ``absfac``, ``monitor_gain``, ``per_photon``, ``points``: as ``cut``.
+
+        ``time``: 'clock' (the default), the wall time at the middle of each frame's exposure, from each scan's point
+        times (lss_core.dynamics.gid_times: ``point_times`` plus half the count, or the scan's #D plus the counts
+        before it where it has none), in seconds since the first frame began; or 'exposure', the counting time
+        accumulated over the frames in order, at the middle of each (as ``burn``'s). Where the clock cannot be read,
+        the counting time is used, and the track's ``time`` and ``notes`` say so.
+
+        **The error of a frame's sum is exact.** A cut's points are sums over disjoint pixels, so their counting parts
+        are independent and add in quadrature (the background's too: B's pixels are independent). In the budget error
+        model a frame's monitor part moves every point of that frame together, and B's monitor parts every point of
+        every frame: summed in quadrature as if independent, they would come out too small. So the monitor amplitudes
+        of each frame key (CutResult.monitor) are summed linearly over the points, then the keys in quadrature
+        (gioxs.cut_total), which is the variance of the background-subtracted frame summed over the cut's pixels
+        directly. ``sigma`` is that error, the whole error of each point. Its part from the background (``shared``:
+        fac × B summed, its counting and its monitor parts, CutResult.background) is the same in every frame, since
+        one B is subtracted from all: it moves every point together, so it can neither make a trend nor hide one.
+        ``sigma_frame`` is the rest, independent from frame to frame, and it is what ``compare`` is given; without a
+        background the two are equal. With ``ignore_negative`` the clamp is not linear: the shared part is then that
+        of B before it, an approximation the notes say."""
+        from . import gioxs as gioxsmod
+        from . import trends
+        if direction not in gioxsmod.TRACK_DIRECTIONS:
+            raise ValueError('direction: one of %s, not %r' % (', '.join(gioxsmod.TRACK_DIRECTIONS), direction))
+        if time not in gioxsmod.TRACK_TIMES:
+            raise ValueError('time: one of %s, not %r' % (', '.join(gioxsmod.TRACK_TIMES), time))
+        frames = [f for f in self.frames(scans)
+                  if points is None or f.scan not in points or f.index in points[f.scan]]
+        if not frames:
+            raise ValueError('no frames with images in scans %s' % list(scans))
+        if band is None:
+            if direction != 'Pix V':
+                raise ValueError('a horizontal track needs its rows: band=(low, high)')
+            from .images import read_pilatus
+            ncols = np.shape(read_pilatus(frames[0].path))[1]
+            band = gioxsmod.default_band(self._gioxs_geometry(frames[0], ncols, db_pos).cen)
+        band = (float(band[0]), float(band[1]))
+        if not band[1] >= band[0]:
+            raise ValueError('the band is (low, high), high not below low, not %r' % (band,))
+        bg = None
+        if background:
+            bg = ({int(s): sorted(int(p) for p in pts) for s, pts in background.items()} if isinstance(background, dict)
+                  else {int(s): sorted(self.frame_files(int(s))) for s in background})
+        fac = float(background_factor)
+        c = self.cut(list(scans), direction, band, axes='Pixels', summed=False, points=points, absfac=absfac,
+                     errors=errors, monitor_gain=monitor_gain, per_photon=per_photon, db_pos=db_pos, background=bg,
+                     background_factor=fac, ignore_negative=bool(ignore_negative))
+        y, var = np.empty(len(c.cuts)), np.empty(len(c.cuts))
+        for k, (cut_k, mon_k) in enumerate(zip(c.cuts, c.monitor)):
+            y[k], var[k] = gioxsmod.cut_total(cut_k, mon_k)
+        shared = 0.0
+        notes = []
+        if c.background is not None:
+            shared = float(np.sqrt(max(gioxsmod.cut_total(*c.background)[1], 0.0)))
+            if ignore_negative:
+                notes.append('ignore negative: the background\'s shared part is that of B before the clamp '
+                             '(approximate)')
+        sigma = np.sqrt(var)
+        sigma_frame = np.sqrt(np.maximum(var - shared ** 2, 0.0))
+        t, used, tnotes = self._track_times(frames, time)
+        notes = tnotes + notes
+        bad = int(np.sum(~np.isfinite(y)))
+        if bad:
+            notes.append('%d frame(s) without a finite sum (a pixel without a value in the band)' % bad)
+        recipe = gioxsmod.track_script(scans, band, bg, direction, time, errors, fac, bool(ignore_negative), absfac,
+                                       monitor_gain, per_photon, db_pos)
+        return gioxsmod.Track(scans=sorted(int(s) for s in scans), t=t, y=y, sigma=sigma, sigma_frame=sigma_frame,
+                              shared=shared, labels=list(c.labels), frames=[(int(f.scan), int(f.index)) for f in frames],
+                              band=band, direction=direction, time=used, background=bg, background_factor=fac,
+                              compare=trends.compare(t, y, sigma_frame), recipe=recipe, notes=notes)
+
+    def _track_times(self, frames, time):
+        """(t, the axis used, notes) of ``frames`` (in their order) for ``diffuse_track``: 'clock', seconds since the
+        first frame began at the middle of each exposure (lss_core.dynamics.gid_times, scan by scan, on one clock);
+        'exposure', the counting time (Seconds) accumulated over the frames in order, at the middle of each, or the
+        frame number where there is no Seconds column; the clock falls back to the counting time where it cannot be
+        read."""
+        from . import dynamics as dynmod
+        by = {}
+        for f in frames:
+            by.setdefault(int(f.scan), []).append(int(f.index))
+        notes = []
+        if time == 'clock':
+            try:
+                starts, mids = [], []
+                for scan, idx in by.items():
+                    st, mid, note = dynmod.gid_times(self, scan, idx)
+                    starts.append(np.asarray(st, float))
+                    mids.append(np.asarray(mid, float))
+                    notes.append(note)
+                st = np.concatenate(starts)
+                return np.concatenate(mids) - float(np.min(st)), 'clock', notes
+            except (ValueError, KeyError) as e:
+                notes = ['clock asked, but %s: counting time accumulated' % e]
+        sec = []
+        for f in frames:
+            col = self.scans[f.scan].columns.get('Seconds')
+            sec.append(float(col[f.index]) if col is not None else np.nan)
+        s = np.asarray(sec, float)
+        if not np.all(np.isfinite(s)):
+            return np.arange(len(frames), dtype=float), 'exposure', notes + ['no Seconds column: frame number used as '
+                                                                            'time']
+        notes.append('exposure: counting time accumulated, at the middle of each frame')
+        return np.concatenate([[0.0], np.cumsum(s)[:-1]]) + s / 2, 'exposure', notes
 
     def gid_frames(self, scans, points=None, db_pos=None, bad_pixel_iterations=0, bad_pixel_factor=1,
                    errors=None, workers=None):

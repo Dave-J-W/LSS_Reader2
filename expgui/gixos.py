@@ -10,7 +10,10 @@ an lss_core call made in a worker thread (expgui/base.py's Worker):
   absorber per frame;
 - Reduce & fit: the GIOXS profiles against Qz (log y) with the background's profile, the diffuse cut (vertical in the
   column band against β, β − α or Qz, or horizontal in a typed band of rows against Qxy) with the background
-  subtracted, Save and Export, and a notice of what waits for a method (F104).
+  subtracted, Save and Export, and a notice of what waits for a method (F104);
+- Dynamics: the band's background-subtracted intensity frame by frame against time, with the trend models of
+  lss_core.trends.compare at its own defaults (Experiment.diffuse_track, ruling 4), run in the page's own worker and
+  saved once per series and recipe (kind 'other', with its trends; lss_core.gioxs.track_items).
 
 The model's job makes the GIOXS profiles (Experiment.gioxs, the main window's GIOXS dialog moved into lss_core) and
 the diffuse cut in the same band (Experiment.cut with the background) at once (``gixos_job``). Results are saved once
@@ -907,5 +910,175 @@ class ReducePage(QWidget):
         self.canC.draw_idle()
 
 
-PAGES = {'raw': RawPage, 'reduce': ReducePage}
+# ---------------------------------------------------------------- Dynamics
+TIMES = (('Clock', 'clock'), ('Exposure', 'exposure'))       # Experiment.diffuse_track's time= (as burn's)
+
+
+@dataclasses.dataclass
+class TrackOut:
+    """A Dynamics run: the scans and keywords it was made with, and its lss_core.gioxs.Track."""
+    scans: list
+    kw: dict
+    track: object
+
+
+def track_job(exp, scans, kw):
+    """Experiment.diffuse_track of ``scans`` with the keywords ``kw`` (the band, direction, background scans and time
+    axis the page read in the GUI thread), in the page's worker thread (only the arguments are read): the background
+    scans become every frame of theirs on disk, as Reduce & fit's job takes them (``background_points``)."""
+    bg = background_points(exp, kw.get('background'))
+    return TrackOut(list(scans), dict(kw), exp.diffuse_track(list(scans), kw.get('band'), background=bg,
+                                                             direction=kw['direction'], time=kw['time']))
+
+
+class DynamicsPage(base.DynamicsBase):
+    """GIXOS & diffuse › Dynamics: the band's background-subtracted intensity frame by frame against time
+    (Experiment.diffuse_track: each frame's cut with the background, summed over its points; ruling 4), with the
+    trend models of lss_core.trends.compare at its own defaults (no verdict of the page's own). The series, band,
+    direction and background are those on show (the model's); the time axis is the page's. Run runs it in the page's
+    own worker; it is saved once per series and recipe (kind 'other', with its trends, lss_core.gioxs.track_items).
+    The run, its queue and the save once are base.DynamicsBase's."""
+
+    WHAT = 'The track'
+    CHOOSE = 'Choose scans: select them in the list and press Use selected'
+    BUSY = 'Summing the band of %s frame by frame…'
+    KW_ERROR = '%s'
+
+    def __init__(self, model):
+        super().__init__()
+        self.init_runs(model)
+        self.setObjectName('gixosDynamicsPage')
+        self._picked = None               # (Experiment, scans) of the series the result drawn is of
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        scroll, lv = left_column('GIXOS & diffuse · Dynamics', 'The band\'s intensity frame by frame against time, '
+                                 'with the background subtracted (Experiment.diffuse_track)')
+        self.series = SeriesBox(model)
+        lv.addWidget(self.series)
+        box = QGroupBox('Track')
+        box.setToolTip('Each frame of the scans on show cut alone in the band of Reduce & fit (the column band dragged '
+                       'on Raw data for a vertical cut, the rows typed for a horizontal one), the background '
+                       'subtracted, and its points summed (Experiment.diffuse_track)')
+        f = QFormLayout(box)
+        self.timeCombo = QComboBox()
+        self.timeCombo.setObjectName('gixosDynamicsTimeComboBox')
+        for text, key in TIMES:
+            self.timeCombo.addItem(text, key)
+        self.timeCombo.setToolTip('Clock: the wall time at the middle of each frame, from the scans\' point times '
+                                  '(or each scan\'s #D and the counts before), in seconds since the first frame '
+                                  'began. Exposure: the counting time accumulated over the frames, at the middle of '
+                                  'each, as the burn test\'s. Where the clock cannot be read, the counting time is '
+                                  'used, and the notes say so')
+        f.addRow('Time', self.timeCombo)
+        self.runButton = QPushButton('Run')
+        self.runButton.setObjectName('gixosDynamicsRunPushButton')
+        self.runButton.setToolTip('Sum the band of every frame of the scans on show and fit the trend models to it '
+                                  '(lss_core.trends.compare, with its own defaults); saved by itself once per series '
+                                  'and settings')
+        f.addRow(self.runButton)
+        lv.addWidget(box)
+        self.summary = QLabel('')
+        self.summary.setObjectName('gixosDynamicsSummaryLabel')
+        self.summary.setWordWrap(True)
+        self.summary.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.summary.setToolTip('The trend comparison\'s summary (lss_core.trends.compare with its defaults: the models '
+                                'by AICc, a 5 % change at 95 % confidence), fitted with the frames\' own errors '
+                                'without the background\'s part, which every frame shares; then how the times were '
+                                'read')
+        lv.addWidget(self.summary)
+        self.status = QLabel('')
+        self.status.setObjectName('gixosDynamicsStatusLabel')
+        self.status.setWordWrap(True)
+        lv.addWidget(self.status)
+        lv.addStretch(1)
+        h.addWidget(scroll)
+        c, self.fig, self.can = figure_card('The band against time, with its trends', height=360)
+        c.setObjectName('gixosDynamicsCard')
+        c.setToolTip('Each frame\'s band, the background subtracted, ± its whole error (its counting and monitor '
+                     'parts, the background\'s included), against time; the trend models fitted (the best thick). '
+                     'The band is the cut\'s: Experiment.cut takes the pixels from the band\'s low end to one past '
+                     'its high end, as the window\'s Line/Area Cuts. The background\'s part of the error is the same '
+                     'in every frame (one background is subtracted from all), so the trends are fitted without it')
+        h.addWidget(c, 1)
+        self.runButton.clicked.connect(self.run)
+        self.timeCombo.currentIndexChanged.connect(self.settings_changed)
+        model.seriesChanged.connect(self.series_changed)
+        model.settingsChanged.connect(self.settings_changed)
+        self.series_changed()
+
+    def scans(self):
+        """The series on show (the model's): GIXOS has no routed series to pick from."""
+        return list(self.model.scans)
+
+    def series_changed(self):
+        """Another series on show (or another file): the result drawn goes, unless it is of this series still; a run
+        in flight lands saved, not drawn (base.DynamicsBase._done)."""
+        if self._picked != (self.model.exp, self.scans()):
+            self.series_picked()
+
+    def series_picked(self, *_a):
+        self._picked = (self.model.exp, self.scans())
+        super().series_picked()
+
+    def settings_changed(self, *_a):
+        """Another band, direction, background or time axis: a result drawn with others goes."""
+        if self.result is None:
+            return
+        try:
+            same = self.result.kw == self.kwargs()
+        except ValueError:
+            same = False
+        if not same:
+            self.series_picked()
+
+    def kwargs(self):
+        """The run's keywords from what is on show: the model's band (None: the direct beam ± 4), direction, rows
+        (a horizontal band) and background scans, checked as Reduce & fit checks them, and the time axis here."""
+        m = self.model
+        st = m.settings
+        m.check(st, self.scans())
+        d = st.get('direction') or 'Pix V'
+        band = st.get('band') if d == 'Pix V' else parse_range(st.get('cut_range'))
+        bg = st.get('background')
+        return dict(band=None if band is None else (float(band[0]), float(band[1])), direction=d,
+                    background=tuple(sorted(int(s) for s in bg)) if bg else None, time=self.timeCombo.currentData())
+
+    def job(self):
+        return track_job
+
+    def save(self, out, scans, kw):
+        """The track ``out`` into the workbook in the output folder, once per series and recipe (kind 'other', with
+        its trends: lss_core.gioxs.track_items); the window marks the Data dock's rows of the scans (``savedOf``).
+        Returns its id."""
+        from lss_core import gioxs as gioxsmod
+        tr = out.track
+        return self.save_once((tuple(scans), tr.recipe), scans, lambda: gioxsmod.track_items(tr))
+
+    def draw_result(self, r):
+        from lss_core import burn
+        from lss_core import gioxs as gioxsmod
+        tr = r.track
+        ax = self.fig.add_subplot(111)
+        col = burn.COLOURS['intensity']
+        ax.errorbar(tr.t, tr.y, tr.sigma, fmt='o', color=col, ms=3, elinewidth=0.8, capsize=0, label='frames')
+        c = tr.compare
+        ok = np.isfinite(tr.t)
+        if np.any(ok):
+            tt = np.linspace(float(np.min(tr.t[ok])), float(np.max(tr.t[ok])), 300)
+            for name, fit in c.fits.items():
+                if fit.ok:
+                    best = name == c.best
+                    ax.plot(tt, fit(tt), burn.STYLES[name], color=col, lw=1.8 if best else 0.9,
+                            alpha=1.0 if best else 0.45, label=name)
+        ax.set_xlabel('Time %s (s)' % ('by the clock' if tr.time == 'clock' else 'under the beam'))
+        ax.set_ylabel('I, the band summed')
+        ax.set_title('%s · %s' % (gioxsmod.track_label(tr).split(', ', 1)[1],
+                                  'background S# %s' % base.scans_text(sorted(tr.background)) if tr.background
+                                  else NO_BACKGROUND), fontsize=8)
+        ax.legend(fontsize=7, frameon=False)
+        self.summary.setText(c.summary('s'))
+        self.summary.setToolTip(self.summary.toolTip().split('\n\n')[0] + '\n\n' + '\n'.join(tr.notes + c.notes))
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage}
 Model = GIXOSModel                    # expgui/window.py's registry asks every experiment module for Model and PAGES

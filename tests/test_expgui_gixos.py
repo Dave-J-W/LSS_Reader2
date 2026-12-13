@@ -811,3 +811,142 @@ def test_export_never_falls_back_to_the_working_directory(qapp, recorder, tmp_pa
     assert offered == [] and page.status.text().startswith('Not exported: open a SPEC file')
     page.close()
     assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- Dynamics (Task 5)
+
+def _dyn_page(qapp, m):
+    page = X.DynamicsPage(m)
+    page.resize(1000, 900)
+    page.show()
+    qapp.processEvents()
+    return page
+
+
+def _run(qapp, page):
+    page.run()
+    _settle(qapp, page)
+
+
+def _tracks(m):
+    return _saved(m, gioxsmod.TRACK_KIND)
+
+
+def _same_track(a, b):
+    for name in ('t', 'y', 'sigma', 'sigma_frame'):
+        assert np.array_equal(getattr(a, name), getattr(b, name)), name
+    assert a.band == b.band and a.direction == b.direction and a.time == b.time and a.recipe == b.recipe
+
+
+def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), background=tuple(BACKGROUND))
+    marked = []
+    m.savedOf.connect(lambda rid, scans: marked.append((rid, list(scans))))
+    page = _dyn_page(qapp, m)
+    assert page.objectName() == 'gixosDynamicsPage' and X.PAGES['dynamics'] is X.DynamicsPage
+    assert page.timeCombo.currentData() == 'clock' and page.result is None
+    _run(qapp, page)
+    out = page.result
+    assert out is not None and page.error is None and out.scans == list(SAMPLE)
+    assert out.kw == dict(band=None, direction='Pix V', background=tuple(BACKGROUND), time='clock')
+    want = Experiment(spec).diffuse_track(list(SAMPLE), background=BG_POINTS)     # the model's settings: the core's
+    _same_track(out.track, want)
+    assert out.track.band == m.result.gioxs.band                    # the band of Reduce & fit (the direct beam ± 4)
+    ax = page.fig.axes[0]
+    pts = ax.containers[0]
+    assert np.array_equal(pts.lines[0].get_ydata(), want.y) and np.array_equal(pts.lines[0].get_xdata(), want.t)
+    fitted = [ln.get_label() for ln in ax.lines if ln.get_label() in want.compare.fits]
+    assert fitted == [k for k, f in want.compare.fits.items() if f.ok] and fitted
+    assert page.summary.text() == want.compare.summary('s')
+    assert 'by the clock' in ax.get_xlabel() and 'background S# 3' in ax.get_title()
+    rows = _tracks(m)
+    assert len(rows) == 1 and rows[0]['recipe'] == want.recipe and rows[0]['label'] == 'diffuse track, columns 43:51'
+    assert page.status.text() == 'saved %s' % rows[0]['id'] and marked == [(str(rows[0]['id']), list(SAMPLE))]
+    call, again, used, _p = live.remake(rows[0]['recipe'], list(SAMPLE), Experiment(spec))   # remade: not stale
+    kind, its = live.item_for(call, again, used)
+    wb = workbook.Workbook(m.workbook_path())
+    assert str(wb.find_content(workbook.content_key(kind, **its[0]))) == str(rows[0]['id'])
+    assert [t['quantity'] for t in wb.trends(rows[0]['id'])][:1] == ['intensity']
+    _run(qapp, page)                                                # the same again: not saved twice
+    assert len(_tracks(m)) == 1 and len(marked) == 1
+    page.timeCombo.setCurrentIndex(page.timeCombo.findData('exposure'))     # another time axis: the result goes
+    assert page.result is None
+    _run(qapp, page)
+    assert page.result.track.time == 'exposure' and len(_tracks(m)) == 2
+    assert 'under the beam' in page.fig.axes[0].get_xlabel()
+    m.change(band=(40.0, 50.0))                                     # a band dragged on Raw data: the result goes
+    _settle(qapp, m)
+    assert page.result is None
+    _run(qapp, page)
+    assert page.result.track.band == (40.0, 50.0) and len(_tracks(m)) == 3
+    _same_track(page.result.track, Experiment(spec).diffuse_track(list(SAMPLE), (40.0, 50.0), background=BG_POINTS,
+                                                                  time='exposure'))
+    m.change(log=False)                                             # display only: the result stays
+    _settle(qapp, m)
+    assert page.result is not None
+    other = _set(tmp_path, 'other')                                 # another file: saved into its own workbook
+    m.open(other, str(tmp_path / 'out2'), [])
+    m.select(list(SAMPLE))
+    _settle(qapp, m)
+    assert page.result is None
+    _run(qapp, page)
+    assert page.result is not None and len(_tracks(m)) == 1 and m.workbook_path() != wb.path
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_dynamics_follows_the_series(qapp, recorder, tmp_path, monkeypatch):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    page = _dyn_page(qapp, m)
+    _run(qapp, page)
+    assert page.result is not None and page.result.scans == list(SAMPLE)
+    m.select([1])                                                   # another series on show: the result drawn goes
+    assert page.result is None and page.scans() == [1]
+    gate = threading.Event()
+    real = X.track_job
+
+    def slow(exp, scans, kw):
+        gate.wait(30)
+        return real(exp, scans, kw)
+    monkeypatch.setattr(X, 'track_job', slow)
+    page.run()                                                      # S# 1 runs, and the series changes meanwhile
+    assert page.running
+    m.select(list(SAMPLE))
+    gate.set()
+    _settle(qapp, page)
+    assert page.result is None and 'S# 1 landed after another series or settings were put on show: saved' in \
+        page.notice and page.status.text() == page.notice
+    assert [r['scans'] for r in _tracks(m)] == ['1,2', '1']          # saved, with its own recipe, not drawn
+    page.run()                                                      # run asked for while one runs: once after it
+    page.run()
+    assert page.pending
+    _settle(qapp, page)
+    assert page.result is not None and page.result.scans == list(SAMPLE) and not page.pending
+    assert len(_tracks(m)) == 2                                     # S# 1-2 was saved already
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_dynamics_takes_a_horizontal_band_and_says_what_cannot_be_run(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    page = _dyn_page(qapp, m)
+    m.settings.update(direction='Pix H', axes='Qxy')                # nothing typed for a horizontal band: said
+    page.run()
+    assert not page.running and page.status.text() == 'Range: type the rows of a horizontal cut (lo:hi)'
+    m.change(cut_range='100:140')
+    _settle(qapp, m)
+    _run(qapp, page)
+    tr = page.result.track
+    assert tr.direction == 'Pix H' and tr.band == (100.0, 140.0) and tr.background is None
+    _same_track(tr, Experiment(spec).diffuse_track(list(SAMPLE), (100.0, 140.0), direction='Pix H'))
+    assert X.NO_BACKGROUND in page.fig.axes[0].get_title() and 'rows 100:140' in page.fig.axes[0].get_title()
+    empty = X.GIXOSModel()                                          # no file: said, not run
+    p2 = X.DynamicsPage(empty)
+    p2.run()
+    assert not p2.running and p2.status.text() == X.DynamicsPage.CHOOSE
+    p2.close()
+    page.close()
+    assert recorder.exceptions == []

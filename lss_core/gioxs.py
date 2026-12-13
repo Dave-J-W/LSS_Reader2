@@ -14,6 +14,9 @@ make one number:
 - ``save``: the dialog's Export (``<prefix>_frame<a>-<b>_gio.txt``, ``<prefix>_bg_gio.txt``).
 - ``script`` and ``items``: the recipe ``exp.gioxs(...)`` that lss_core.live remakes, and the workbook items (kind
   'gioxs', one per group).
+- ``Track``, ``cut_total``, ``track_script`` and ``track_items``: the diffuse band's intensity frame by frame against
+  time (``Experiment.diffuse_track``, the experiment layout's GIXOS Dynamics), its recipe ``exp.diffuse_track(...)``
+  that lss_core.live remakes, and its workbook item (kind 'other', with its trends).
 
 ``Experiment.gioxs`` reads and normalises the frames from disk and calls ``reduce``; the window calls it with the
 frames it holds.
@@ -315,3 +318,94 @@ def items(result, recipe):
     return [dict(scans=list(result.scans), data=np.asarray(data, float)[:, :3], columns=list(COLUMNS),
                  label='GIOXS %s' % label, settings=dict(settings), recipe=recipe)
             for label, data in result.profiles]
+
+
+# ---------------------------------------------------------------- the diffuse band against time (Dynamics)
+
+TRACK_DIRECTIONS = ('Pix V', 'Pix H')     # the band: columns (a vertical cut) or rows (a horizontal one)
+TRACK_TIMES = ('clock', 'exposure')       # as Experiment.burn's time=
+TRACK_KIND = 'other'                      # the workbook kind (a time series with its trends, not a burn test)
+TRACK_COLUMNS = ['t', 'I', 'dI', 'dI_frame']
+
+
+@dataclass
+class Track:
+    """The diffuse band's intensity frame by frame (Experiment.diffuse_track): per frame (``frames``, (scan,
+    point); ``labels`` 'S# 1_F# 0' as the cut's), ``t`` (s, on the axis ``time``: 'clock' or 'exposure'), ``y`` the
+    frame's cut summed over its points, ``sigma`` its whole error, ``sigma_frame`` its part independent from frame to
+    frame, and ``shared`` (a number) the part every frame has from the one background subtracted (σ² = σ_frame² +
+    shared²); ``band`` (low, high) the cut's range in ``direction``; the ``background`` ({scan: [points]}, None:
+    none) and its factor; ``compare`` lss_core.trends.compare(t, y, sigma_frame) with its defaults; ``recipe`` the
+    call that lss_core.live remakes; ``notes`` how the times were read and anything left out."""
+    scans: list
+    t: np.ndarray
+    y: np.ndarray
+    sigma: np.ndarray
+    sigma_frame: np.ndarray
+    shared: float
+    labels: list
+    frames: list
+    band: tuple
+    direction: str
+    time: str
+    background: object
+    background_factor: float
+    compare: object
+    recipe: str = ''
+    notes: list = field(default_factory=list)
+
+
+def cut_total(cut, monitor):
+    """(value, variance) of the points of one cut (N, 3: x, I, σ) summed, with ``monitor`` its {frame key: monitor
+    amplitude per point} (lss_core.experiment.CutResult.monitor; {} outside the budget model). Each point's σ² is its
+    counting part plus its amplitudes squared; the counting parts of different points are of disjoint pixels, so they
+    add, and the amplitudes of one key move every point together, so they add linearly before they are squared:
+    Σ_p (σ_p² − Σ_k a_kp²) + Σ_k (Σ_p a_kp)². Without amplitudes: the points in quadrature."""
+    c = np.asarray(cut, float)
+    s2 = c[:, 2] ** 2
+    linear = 0.0
+    for a in (monitor or {}).values():
+        a = np.asarray(a, float)
+        s2 = s2 - a ** 2
+        linear += float(np.sum(a)) ** 2
+    return float(np.sum(c[:, 1])), float(np.sum(s2)) + linear
+
+
+def track_label(track):
+    """'diffuse track, columns 43:51' (rows for a horizontal band): the workbook item's label."""
+    def end(v):
+        r = repr(float(v))
+        return r[:-2] if r.endswith('.0') else r
+    return 'diffuse track, %s %s:%s' % ('columns' if track.direction == 'Pix V' else 'rows', end(track.band[0]),
+                                        end(track.band[1]))
+
+
+def track_script(scans, band, background, direction, time, errors, background_factor=1.0, ignore_negative=False,
+                 absfac=None, monitor_gain=True, per_photon=False, db_pos=None):
+    """The recipe of a diffuse track, which lss_core.live remakes: ``track = exp.diffuse_track(scans, (lo, hi),
+    background=..., direction=..., time=..., ...)``. Every keyword the call reads but ``points`` is named (live carries
+    a series that grows), ``background=None`` for none, so that a default changed later does not change a remake;
+    ``errors`` as lss_core.errors.script_kw writes it (None: today's default model, named)."""
+    from .errors import as_model, script_kw
+    bg = None if not background else _plain_background(background)
+    kw = ['background=%r' % (bg,), 'direction=%r' % str(direction), 'time=%r' % str(time),
+          script_kw(as_model(errors)), 'absfac=%r' % (absfac,), 'monitor_gain=%r' % bool(monitor_gain),
+          'per_photon=%r' % bool(per_photon), 'background_factor=%r' % float(background_factor),
+          'ignore_negative=%r' % bool(ignore_negative),
+          'db_pos=%r' % (None if db_pos is None else (float(db_pos[0]), float(db_pos[1])),)]
+    return 'track = exp.diffuse_track(%r, (%r, %r), %s)' % (sorted(int(s) for s in scans), float(band[0]),
+                                                            float(band[1]), ', '.join(kw))
+
+
+def track_items(track, recipe=None):
+    """[(kind, item, recipe)] of ``track``: one item of kind TRACK_KIND, columns t, I, dI, dI_frame, labelled by
+    ``track_label``, with its settings, its trend comparison (the workbook's Trends sheet, quantity 'intensity', over
+    the track's time axis) and the ``recipe`` (default the track's own)."""
+    rec = track.recipe if recipe is None else recipe
+    settings = dict(band=[float(v) for v in track.band], direction=track.direction, time=track.time,
+                    background=track.background is not None, background_factor=float(track.background_factor),
+                    shared=float(track.shared))
+    item = dict(scans=list(track.scans), data=np.column_stack([track.t, track.y, track.sigma, track.sigma_frame]),
+                columns=list(TRACK_COLUMNS), label=track_label(track), settings=settings,
+                trends=[('intensity', track.compare)], time_axis=track.time)
+    return [(TRACK_KIND, item, rec)]
