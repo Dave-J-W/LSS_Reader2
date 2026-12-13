@@ -309,7 +309,9 @@ at a time (`docs/notes/2026-12-03-speed-progress-threads.md` has the measurement
 
 **Two kinds of `progress=`:**
 - **An `lss_core.progress.Progress`**, thread-safe, taken by `fit_lines`, `fluorescence.fit_line_series`,
-  `fit_line_series_recommended`, `peaks.fit_series`, `images.prefetch` and `progress.parallel_map`.
+  `fit_line_series_recommended`, `peaks.fit_series`, `images.prefetch`, `progress.parallel_map` and
+  `exp.gid(..., progress=)` (#399 part 3: checked before the patch, as each Qz level of a pinhole map is mapped, and
+  after the patch; the legacy patch only before and after).
   `p.snapshot()` (label, fraction, text, elapsed, remaining), `p.fraction` (None while the total is unknown) and
   `p.text` can be read from any thread. `p.cancel()` makes the work raise `progress.Cancelled` at its next step.
 - **A callback**, the older kind: `exp.burn(..., progress=f)` is called as `f(stage, *args)` (#302, the live
@@ -726,9 +728,51 @@ intensities are the cut's own, the x axis converted from its pixels. Frames are 
 the monitor and multiplied by `absfac` (a number or
 `absorbers.calibrated(10.0)`) first. `points`, `errors`, `monitor_gain`, `per_photon`,
 `distance` and `db_pos` (typed geometry), `pinhole`, and the bad-pixel
-settings work as in the window. Background-subtracted cuts are not
-scriptable yet. Exporting a cut in the window writes this call.
+settings work as in the window. A background can be subtracted (`background=`, below).
+Exporting a cut in the window writes this call.
 
+A cut with a background (#399 (the issue that makes every experiment of the layout work), part 4: GIXOS & diffuse; as the window's Line/Area Cuts with a background):
+
+    cut = exp.cut([1], 'Pix V', (43, 51), summed=True, background={3: [0, 1]},
+                  background_factor=1.0, ignore_negative=False)
+    from lss_core import cuts
+    text = cuts.script('dppc', [1], 'Pix V', (43.0, 51.0), axes='beta-alpha', background={3: [0, 1]})
+
+Each normalised frame has `background_factor` × B taken out (B the averaged background frames, as the window's
+background image), the variance is σ² + factor² σ_B², the budget model's monitor terms of B join with the sign
+−factor, `ignore_negative=True` sets negative differences to 0. `background`: {scan: [points]} or None. As in the
+window, a cut of pixels a–b sums a to b, both ends included (since the fix of #605, the bug report that it summed a
+to b + 1).
+`cuts.script(...)` writes the recipe of such a cut, every keyword named, which `lss_core.live` remakes; no
+`points=` (a series that grows).
+
+## GIOXS profiles and the diffuse band (#399 part 4, 2026-12-12)
+
+    g = exp.gioxs([1, 2], background={3: [0, 1, 2]})         # the window's GIOXS dialog, all frames one group
+    g = exp.gioxs([1, 2], band=(43, 51), aveframe=4, avepoint=3, errors={'mode': 'budget'})
+    g.save('dppc')                                           # the window's _frame<a>-<b>_gio.txt and _bg_gio.txt
+    f = exp.gioxs_frame([1, 2])                              # the mean frame, direct beam, default band, per-frame info
+    t = exp.diffuse_track([1, 2], band=(43, 51), background={3: [0, 1, 2]}, time='clock')
+    t.t, t.y, t.sigma, t.sigma_frame, t.shared, t.compare    # the trend verdict: t.compare.summary('s')
+
+`gioxs` reduces as the main window's GIOXS dialog (`lss_core.gioxs`, moved from `MainWindow.pilGioxsRun`; the golden
+test pins the numbers): each frame normalised as `cut` does, grouped `aveframe` at a time (None: all in one group),
+each group's mean frame summed over the columns `band` (both ends included; None: the direct beam's column ± 4),
+the background's profile taken out (empty or None: nothing), `avepoint` neighbours averaged with exact errors. The Qz
+axis is the header's distance, as the window. The background's profile is summed on the sample's rows and given the
+sample frames' Qz (their incidence, distance and direct beam, whatever incidence the background records), so it is
+taken out pixel row by pixel row, in the window too (since 2026-12-12). It returns a `GIOXSResult` (`.save`, items
+for the workbook, recipe by `gioxs.script`, which names every keyword: `absfac`, `monitor_gain`, `per_photon` and
+`db_pos` too); `progress=` is an `lss_core.progress.Progress`, which `cut(progress=...)` and
+`gid_background(progress=...)` also take (checked before each frame is read). The profile's errors leave out the budget model's
+monitor term, as the window's (`docs/UNCERTAINTY.md`).
+
+`gioxs_frame` returns a `MeanFrame`: `image`, `error`, `beam` (column, row), `band`, and `frames` (scan, point, Qz, Monc
+and absorber of each). `diffuse_track` returns a `Track`: per frame the cut with the background taken out, summed over
+`band` (`direction` 'Pix V' columns or 'Pix H' rows; None gives the GIOXS band, vertical only), `t` in seconds by the
+clock (`time='clock'`) or the counting time (`'exposure'`), `sigma` exact, `shared` the background's part of it,
+`sigma_frame` without it, and `compare = trends.compare(t, y, sigma_frame)`. Its recipe is `gioxs.track_script`, and
+`lss_core.live` remakes both.
 ## Pinhole GID (2026-11-18)
 
     import sys; sys.path.insert(0, 'tests/tools')
@@ -748,6 +792,9 @@ per bin.
     old = exp.gid([11, 12], params=GIDParams(pinhole=False)) # the legacy 3-column patch
     gid.save('dppc', axes='Angles')                          # the window's three "Save GID" files
     q = gid.products('Q')                                    # x, y, data, err, h, v, vc as plotted
+
+`products` is made once per axes and kept (#399 part 3), so its arrays come back read-only: copy one before changing
+it in place (`d = q['data'].copy()`).
 
 The window's "GID Patch" (`relax=True`: "GID Patch Relax", the larger Q
 grid), with the GID worksheet's settings in `params` (every field of
@@ -1010,6 +1057,10 @@ is summed over the run's signal rows, and the peaks of the run's mean profile
 are followed frame by frame (`fit=` a `peaks.FitOptions`). Every spectrum's
 line is fitted as "Fit lines" does (`mca_options=`). `run.spread(5)` gives
 the five frames the tab's line-cut panel shows by default.
+
+`exp.dynamics(scans, ...)` is the same call on the file (#399 part 3), the form a run saved from the Experiment layout
+keeps as its recipe (`dynamics.recipe(scans, fit=..., dose=...)` writes it, `lss_core.live` remakes it);
+`dynamics.workbook_items(run, shape)` are the workbook items the window's Save of Dynamics writes.
 
 ## Confidence intervals near a boundary (Feldman and Cousins, 2026-12-01)
 

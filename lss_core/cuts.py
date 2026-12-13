@@ -14,7 +14,10 @@ Directions, as the window's list names them:
 
 The Q cuts turn the range into pixels with the frame's geometry and give
 their x axis in Q; the pixel cuts give it in ``axes`` ('Pixels', 'Angles'
-or 'Q'). As coded, the upper pixel limit is inclusive.
+or 'Q'). Both pixel limits are inclusive: a cut of pixels a–b sums a to b
+(#605, 2026-12-13; before, the range went to plotHint/plotVint as
+[a, b + 1], which they treat as inclusive too, so it summed a to b + 1;
+docs/OUTPUT_DECISIONS.md).
 
 **Diffuse-cut axes** (F97, F59; owner 2026-11-23, Q-IMG-12: "β, β − α (α
 from Qz) and Qz and Qxy"; 2026-11-24). Any cut, pixel or Q, can give its x
@@ -222,7 +225,7 @@ def frame_cut(det, data, error, direction, lo, hi, g, axes='Pixels', absfac=1, a
     cen = [g.xcenter, g.ycenter]
     if d == 2:
         det.plotVint(data, error, absfac=absfac, absnum=absnum, cen=cen, hroi=None,
-                     vroi=[max(int(lo), 0), min(int(hi) + 1, det.NROWS)], ax_type=str(axes),
+                     vroi=[max(int(lo), 0), min(int(hi), det.NROWS - 1)], ax_type=str(axes),
                      wavelength=g.wavelength, s2d_dist=g.distance, sh=g.sh, alpha=g.alpha, dth=g.dth,
                      mon=None, terms=terms)
         return det.vintData
@@ -233,20 +236,20 @@ def frame_cut(det, data, error, direction, lo, hi, g, axes='Pixels', absfac=1, a
         hi1 = int(np.tan(np.arcsin(hi * g.wavelength / 2.0 / np.pi - np.sin(g.alpha)) - beta)
                   * g.spec_distance / PIXEL_MM) + g.ycenter
         det.plotVint(data, error, absfac=absfac, absnum=absnum, cen=cen, hroi=None,
-                     vroi=[max(int(lo1), 0), min(int(hi1) + 1, det.NROWS)], ax_type=xaxis,
+                     vroi=[max(int(lo1), 0), min(int(hi1), det.NROWS - 1)], ax_type=xaxis,
                      wavelength=g.wavelength, s2d_dist=g.distance, sh=g.sh, alpha=g.alpha, dth=g.dth,
                      mon=None, terms=terms)
         return det.vintData
     if d == 3:      # the vertical angle always from the sample-detector distance (P34; was g.distance)
         det.plotHint(data, error, absfac=absfac, absnum=absnum, cen=cen,
-                     hroi=[max(int(lo), 0), min(int(hi) + 1, det.NCOLS)], vroi=None, ax_type=str(axes),
+                     hroi=[max(int(lo), 0), min(int(hi), det.NCOLS - 1)], vroi=None, ax_type=str(axes),
                      wavelength=g.wavelength, s2d_dist=g.spec_distance, sh=g.sh, alpha=g.alpha,
                      truealpha=g.truealpha, mon=None, terms=terms)
         return det.hintData
     lo1 = int((2.0 * np.arcsin(lo * g.wavelength / 4.0 / np.pi) - g.dth) * g.distance / PIXEL_MM) + g.xcenter
     hi1 = int((2.0 * np.arcsin(hi * g.wavelength / 4.0 / np.pi) - g.dth) * g.distance / PIXEL_MM) + g.xcenter
     det.plotHint(data, error, absfac=absfac, absnum=absnum, cen=cen,
-                 hroi=[max(int(lo1), 0), min(int(hi1) + 1, det.NCOLS)], vroi=None, ax_type=xaxis,
+                 hroi=[max(int(lo1), 0), min(int(hi1), det.NCOLS - 1)], vroi=None, ax_type=xaxis,
                  wavelength=g.wavelength, s2d_dist=g.spec_distance, sh=g.sh, alpha=g.alpha,
                  truealpha=g.truealpha, mon=None, terms=terms)
     return det.hintData
@@ -319,3 +322,30 @@ def save(name, cuts, labels, summed_label=None):
         np.savetxt(p, cut, fmt='%.4f\t%.4e\t%.4e')
         paths.append(p)
     return paths
+
+
+def script(spec, scans, direction, range, axes='Pixels', summed=True, background=None, errors=None,
+           background_factor=1.0, ignore_negative=False):
+    """The recipe of a cut with a background (``Experiment.cut``), which lss_core.live remakes: ``cut =
+    exp.cut(scans, direction, (lo, hi), ...)`` and ``cut.save('<SPEC name>')``. Every keyword the call reads but
+    ``points`` and ``workers`` is named (today's defaults for those not given here: sum_mode='monitors',
+    reject=False, absfac=None, monitor_gain=True, per_photon=False, distance=None, db_pos=None, pinhole=True, no
+    bad-pixel iterations), so that a default changed later, or live's rules for recipes written before a keyword
+    existed (absfac, monitor_gain, errors), do not change a remake. ``background`` is {scan: [points]} or None
+    (nothing subtracted), written ``background=None`` for none, with ``background_factor`` and ``ignore_negative``
+    always written. ``errors`` as lss_core.errors.script_kw writes it (None: today's default model, named). No
+    ``points=``: all the frames of the scans, as live carries a series that grows. The experiment layout's GIXOS page
+    saves its diffuse cut with it (#399 part 4); the main window's cutScript stays its own."""
+    import os
+    from .errors import as_model, script_kw
+    bg = None
+    if background:
+        bg = {int(s): [int(p) for p in pts] for s, pts in sorted(background.items(), key=lambda kv: int(kv[0]))}
+    kw = ['axes=%r' % str(axes), 'summed=%r' % bool(summed), "sum_mode='monitors'", 'reject=False',
+          'background=%r' % (bg,), 'background_factor=%r' % float(background_factor),
+          'ignore_negative=%r' % bool(ignore_negative), 'absfac=None', script_kw(as_model(errors)),
+          'monitor_gain=True', 'per_photon=False', 'distance=None', 'db_pos=None', 'pinhole=True',
+          'bad_pixel_iterations=0', 'bad_pixel_factor=1']
+    name = os.path.basename(str(spec)) if spec else 'result'
+    return 'cut = exp.cut(%r, %r, (%r, %r), %s)\ncut.save(%r)' % (
+        sorted(int(s) for s in scans), str(direction), float(range[0]), float(range[1]), ', '.join(kw), name)

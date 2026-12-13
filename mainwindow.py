@@ -63,7 +63,7 @@ from lss_core import live as livemod
 from lss_core import display
 from lss_core.absorbers import ABSFAC_10KEV
 from lss_core.monitor import gain_factor, scan_rate
-from lss_core.experiment import monitor_factor, absorber_setting
+from lss_core.experiment import monitor_factor, absorber_setting, pinhole_distance
 from lss_core.errors import ErrorModel, MonitorModel, MonitorTerms, script_kw, ELECTRONICS
 from lss_core import errors as errmod
 #from TwoD_Integrate import integrate_2d
@@ -5120,8 +5120,9 @@ class MainWindow (QMainWindow):
                     self.pilY.append(self.specPar[i]['DBPos'][0])
                     self.pil_Dist.append(self.specPar[i]['S2D_Dist'])
                     # the S4 (pinhole) distance; a Pilatus 1M scan's #B5 has none (its 4th field is 0): no pinhole,
-                    # so the sample-detector distance (F17, #237; an assumption in OUTPUT_DECISIONS)
-                    self.pil_PDist.append(self.specPar[i].get('S7D_Dist',self.specPar[i]['S2D_Dist']))
+                    # so the sample-detector distance (F17, #237; an assumption in OUTPUT_DECISIONS): the core's rule,
+                    # lss_core.experiment.pinhole_distance, one for the window and the scripting API
+                    self.pil_PDist.append(pinhole_distance(self.specPar[i]))
                     self.pil_Sh.append(self.specPar[i]['Sample_H'])
                     self.pil_S1v.append(self.specPar[i]['S1T']+self.specPar[i]['S1B'])   # top + bottom (was S1T + S1T, defect 10)
                     self.pil_S1h.append(self.specPar[i]['S1L']+self.specPar[i]['S1R'])
@@ -5271,16 +5272,18 @@ class MainWindow (QMainWindow):
                                         model=self.pilatus.errors,fac=fac,bg=self.bgData,bg_error=self.bgError)
                 self.pilGIOXSData[i]=self.pilatus.imageData   #for GIOXS data, bg substraction has to be done in 1D format. So keep it without bg image substraction
                 self.pilGIOXSErrorData[i]=self.pilatus.errorData
+                terms=None
                 if self.errorModel.budget:
                     terms=MonitorTerms()
                     terms.extend(self.pilatus.monitorTerms)
-                    terms.extend(getattr(self,'bgMonitorTerms',MonitorTerms()),-fac)
+                # frame - fac x B, its variance, B's monitor terms at -fac and the clamp: one implementation with
+                # Experiment.cut(background=...) (lss_core.normalise.subtract_background)
+                self.pilData[i],self.pilErrorData[i],terms=normalise.subtract_background(
+                    self.pilatus.imageData,self.pilatus.errorData,self.bgData,self.bgError,fac,
+                    self.ui.bgIgnoreNegCheckBox.checkState()!=0,terms,getattr(self,'bgMonitorTerms',MonitorTerms()))
+                if terms is not None:
                     self.pilMonitorTerms[i]=terms
-                self.pilData[i]=self.pilatus.imageData-fac*self.bgData
-                if self.ui.bgIgnoreNegCheckBox.checkState()!=0:
-                    self.pilData[i]=np.where(self.pilData[i]<0,0,self.pilData[i])
                 self.pilLogData[i]=np.log10(np.where(self.pilData[i]<=0,1e-10,self.pilData[i]))
-                self.pilErrorData[i]=np.sqrt(self.pilatus.errorData**2+fac**2*self.bgError**2)
                 j=j+1
                 self.xyzformat='x=%.3f,y=%.3f,z=%.2e'
             read.append(i)
@@ -5363,10 +5366,6 @@ class MainWindow (QMainWindow):
         self.bgMonc={}
         self.bgAbsNum={}
         self.bgScanNum={}
-        self.bgWavelength={}
-        self.bgDist={}
-        self.bgAlpha={}
-        self.bgTrueAlpha={}
         # row -> (scan, point) of the frame (#469: a GID map's recipe names them), for frames of this SPEC file read
         # as counts. Clearing the list above drops its selection, so frames read with a background on are read again
         # as counts first (bgSelectionChanged); a frame still holding a background-subtracted copy is not named
@@ -5381,10 +5380,6 @@ class MainWindow (QMainWindow):
                 self.bgpilData[j]=self.pilData[i]
                 self.bgpilErrorData[j]=self.pilErrorData[i]
                 self.bgMonc[j]=self.pilSelectedMonc[j]
-                self.bgWavelength[j]=self.pilSelected_Wavelength[j]
-                self.bgDist[j]=self.pilSelected_Dist[j]
-                self.bgAlpha[j]=self.pilSelected_Alpha[j]
-                self.bgTrueAlpha[j]=self.pilSelected_TrueAlpha[j]
                 self.bgAbsNum[j]=self.pilSelected_AbsNum[j]
                 self.bgScanNum[j]=self.pilSelectedScanNum[j]
                 j=j+1
@@ -5415,20 +5410,12 @@ class MainWindow (QMainWindow):
         self.selectedBgAbsNum=[]
         self.selectedBgScanNum=[]
         self.selectedBgMonc=[]
-        self.selectedBgWavelength=[]
-        self.selectedBgDist=[]
-        self.selectedBgAlpha=[]
-        self.selectedBgTrueAlpha=[]
         
         if self.det=='Pilatus':
             for i in self.selectedBgFrameNums:
                 self.selectedBgData[i]=self.bgpilData[i]
                 self.selectedBgError[i]=self.bgpilErrorData[i]
                 self.selectedBgMonc.append(self.bgMonc[i])
-                self.selectedBgWavelength.append(self.bgWavelength[i])
-                self.selectedBgDist.append(self.bgDist[i])
-                self.selectedBgAlpha.append(self.bgAlpha[i])
-                self.selectedBgTrueAlpha.append(self.bgTrueAlpha[i])
                 self.selectedBgAbsNum.append(self.bgAbsNum[i])
                 self.selectedBgScanNum.append(self.bgScanNum[i])
             if len(self.selectedBgFrameNums)>0:   # nothing selected: no background to form
@@ -5443,8 +5430,8 @@ class MainWindow (QMainWindow):
 #            self.ui.gixSumCheckBox.setCheckState(2)
         
         
-    BG_ROW_RECORDS=('bgpilData','bgpilErrorData','bgMonc','bgAbsNum','bgScanNum','bgWavelength','bgDist','bgAlpha',
-                    'bgTrueAlpha','bgPoints')   # the Background list's records, keyed by row (addBGImagestoList)
+    BG_ROW_RECORDS=('bgpilData','bgpilErrorData','bgMonc','bgAbsNum','bgScanNum',
+                    'bgPoints')   # the Background list's records, keyed by row (addBGImagestoList)
 
     def removeBGImages(self):
         """Take the selected rows out of the Background list (#470). The per-row records (BG_ROW_RECORDS) follow
@@ -7304,16 +7291,15 @@ class MainWindow (QMainWindow):
         if self.saveFileName=='':   # dialog cancelled: write nothing
             return
         self.saveFileName=self.exportStem(self.saveFileName,('_bg_gio.txt',))
-        for i in range(len(self.gioxsdata)):
-            fname=self.saveFileName+self.gioxsname[i]
-            np.savetxt(fname,self.gioxsdata[i],fmt='%.4f\t%.4e\t%.4e')
-        fname=self.saveFileName+'_bg_gio.txt'
-        np.savetxt(fname,self.gioxsbgdata,fmt='%.4f\t%.4e\t%.4e')
+        from lss_core import gioxs as gioxsmod   # #399 part 4: one export for this dialog and the experiment layout
+        gioxsmod.save(self.saveFileName,self.gioxsResult)
 
-
-        
     def pilGioxsRun(self):
-        from lss_core import gioxs as gioxsmod   # #448: the subtraction and average with exact errors
+        # #399 part 4: the grouping, the profiles and the subtraction are lss_core.gioxs.reduce's (the same arithmetic
+        # as Experiment.gioxs); the dialog keeps its settings, warnings and drawing. The background's profile is taken
+        # at the sample frames' geometry, on the same rows (since 2026-12-12; not at the background's own incidence,
+        # which a background taken with the sample lowered records as about 0)
+        from lss_core import gioxs as gioxsmod
         self.uipdgioxs.plotWidget.canvas.ax.clear()
         aveframe=int(self.uipdgioxs.frameLineEdit.text())
         if aveframe<1:
@@ -7323,48 +7309,19 @@ class MainWindow (QMainWindow):
         if avepoint<1:
             avepoint=max(np.abs(avepoint),1)
             self.messageBox('Warning: Average points should be a positive interger!\n'+str(avepoint)+' is used as ave points in the calculation')
-        ini=self.xcenter[0]-4
-        fin=self.xcenter[0]+4
+        band=[self.xcenter[0]-gioxsmod.HALF_BAND,self.xcenter[0]+gioxsmod.HALF_BAND]
         cen=[self.xcenter[0], self.ycenter[0]]
-        loop=[divmod(len(self.selectedPilFramesNums),aveframe)[0],divmod(len(self.selectedPilFramesNums),aveframe)[1]]
-        if loop[1]!=0:
-            loop[0]=loop[0]+1
-        self.gioxsdata={}
-        self.gioxsname={}
-        self.pilatus.plotHint(self.bgData,self.bgError,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.selectedBgWavelength[0],s2d_dist=self.selectedBgDist[0],alpha=self.selectedBgAlpha[0],truealpha=self.selectedBgTrueAlpha[0])
-        self.gioxsbgdata=self.pilatus.hintData
-        for i in range(loop[0]):
-            data=self.pilGIOXSData[self.selectedPilFramesNums[aveframe*i]]
-            errordata=self.pilGIOXSErrorData[self.selectedPilFramesNums[aveframe*i]]**2
-            if i==loop[0]-1 and loop[1]!=0: # last average 
-                for j in range(aveframe*i+1,aveframe*i+loop[1]):
-                    data=data+self.pilGIOXSData[self.selectedPilFramesNums[j]]
-                    errordata=errordata+self.pilGIOXSErrorData[self.selectedPilFramesNums[j]]**2
-            else:
-                for j in range(aveframe*i+1,aveframe*(i+1)):
-                    data=data+self.pilGIOXSData[self.selectedPilFramesNums[j]]
-                    errordata=errordata+self.pilGIOXSErrorData[self.selectedPilFramesNums[j]]**2
-            if i==loop[0]-1 and loop[1]!=0: # last average 
-                data=data/loop[1]
-                errordata=np.sqrt(errordata)/loop[1]
-                self.pilatus.plotHint(data,errordata,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.pilSelected_Wavelength[0],s2d_dist=self.pilSelected_Dist[0],alpha=self.pilSelected_Alpha[0],truealpha=self.pilSelected_TrueAlpha[0])
-                datasum=self.pilatus.hintData
-                # #448: subtracted from its own sum (was datagioxs, the group before's); exact errors (lss_core.gioxs)
-                self.gioxsdata[i]=gioxsmod.subtract_and_average(datasum,self.gioxsbgdata,avepoint)
-                self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1])+'_gio.txt'
-                V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1]))
-            else:
-                data=data/aveframe
-                errordata=np.sqrt(errordata)/aveframe
-                self.pilatus.plotHint(data,errordata,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.pilSelected_Wavelength[0],s2d_dist=self.pilSelected_Dist[0],alpha=self.pilSelected_Alpha[0],truealpha=self.pilSelected_TrueAlpha[0])
-                datasum=self.pilatus.hintData
-                self.gioxsdata[i]=gioxsmod.subtract_and_average(datasum,self.gioxsbgdata,avepoint)   # #448
-                #print datasum[:,0]
-                #print self.gioxsdata[i][:,0]
-                self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1])+'_gio.txt'
-                V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1]))
-       # self.uipdgioxs.plotWidget.canvas.ax.clear()
-       # self.uipdgioxs.plotWidget.canvas.ax.errorbar(bgdata[:,0],bgdata[:,1],bgdata[:,2],fmt='o-')
+        nums=self.selectedPilFramesNums
+        geometry=gioxsmod.Geometry(self.pilSelected_Wavelength[0],self.pilSelected_Dist[0],self.pilSelected_Alpha[0],
+                                   self.pilSelected_TrueAlpha[0],cen)
+        self.gioxsResult=gioxsmod.reduce([self.pilGIOXSData[i] for i in nums],[self.pilGIOXSErrorData[i] for i in nums],
+                                         geometry,self.bgData,self.bgError,band,aveframe=aveframe,
+                                         avepoint=avepoint,labels=list(nums))
+        self.gioxsdata={i:data for i,(label,data) in enumerate(self.gioxsResult.profiles)}
+        self.gioxsname=dict(enumerate(self.gioxsResult.names))
+        self.gioxsbgdata=self.gioxsResult.background
+        for label,data in self.gioxsResult.profiles:
+            V.points(self.uipdgioxs.plotWidget.canvas.ax,data[:,0],data[:,1],data[:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label=label)
         V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsbgdata[:,0],self.gioxsbgdata[:,1],self.gioxsbgdata[:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='background')
         V.legend(self.uipdgioxs.plotWidget.canvas.ax)
         self.uipdgioxs.plotWidget.canvas.ax.set_yscale('log')
@@ -8034,20 +7991,8 @@ class MainWindow (QMainWindow):
                                      'beam height to get it per mm².' % note if note else ''))
         self.burnShowHeight(scan)
         self.burnShowDose(scan,kw)
-        args=dict(kw)
-        args.pop('models') if tuple(args.get('models',()))==trendmod.MODELS else None
-        for k,v in (('time','clock'),('threshold',0.05),('slit',(21,11)),     # the estimator always (#143)
-                    ('bg_offset',0.5),('direction','H')):
-            if args.get(k)==v:
-                args.pop(k)
-        if args.get('points')==[f.index for f in self.burnExperiment().frames([scan])]:
-            args.pop('points')
-        if res.choices():                                 # the user's models (#219), remade with the recipe
-            args['choose']=res.choices()
-        extra=script_kw(self.errorModel)
-        head='from lss_core.fitcore.peaks import FitOptions\n' if 'fit' in args else ''
-        self.burnScript=head+'burn = exp.burn(%d%s%s)\nprint(burn.summary())' % (
-            scan,''.join(', %s=%r' % (k,v) for k,v in args.items()),', '+extra if extra else '')
+        self.burnScript=burnmod.script(scan,kw,[f.index for f in self.burnExperiment().frames([scan])],
+                                       script_kw(self.errorModel),res.choices())
 
     def burnChooseModel(self,quantity,model):
         """#219: use ``model`` for ``quantity``'s change time and limit ('' : back to the best supported), then
@@ -9753,12 +9698,7 @@ class MainWindow (QMainWindow):
         from what exp.gid takes without params (the frames' last row: the
         100K's 486 typed on a larger detector)."""
         gp=self.gidEffectiveParams()
-        changed=gp.changed()
-        if not changed and gp!=gidmod.GIDParams.for_detector(self.pilShape()):
-            changed=['row_max']
-        if gp.pinhole:                 # #483, #500: always named, so that a recipe of today remakes as it was made
-            changed+=[k for k in list(gidmod.BEFORE_483)+list(gidmod.BEFORE_500) if k not in changed]
-        return gp,changed
+        return gp,gidmod.script_settings(gp,self.pilShape())
 
     def gidBackgroundScript(self):
         """#469: (keywords, import line) that give exp.gid the background frames taken out of the GID map's frames
@@ -9804,26 +9744,20 @@ class MainWindow (QMainWindow):
             listed=[int(self.pilFrameNum[i]) for i in range(len(self.pilScanNum)) if self.pilScanNum[i]==n]
             if chosen!=listed:
                 points[n]=chosen
-        kw=['axes=%r' % axes]
-        gp,changed=self.gidScriptSettings()
-        head=''
-        if changed:
-            head='from lss_core.gid import GIDParams\n'
-            kw.append('params=GIDParams(%s)' % ', '.join('%s=%r' % (k,getattr(gp,k)) for k in changed))
-        if getattr(self,'pilGIDRelax',0):
-            kw.append('relax=True')
-        if points:
-            kw.append('points=%r' % points)
+        gp=self.gidEffectiveParams()
+        more,more_head=[],''
         if bg is not None:
-            kw+=bg[0]                       # the error model included: σ_B depends on it
-            head=bg[1]+head
+            more+=bg[0]                     # the error model included: σ_B depends on it
+            more_head=bg[1]
         elif script_kw(self.errorModel) and not gp.pinhole:
-            kw.append(script_kw(self.errorModel))
+            more.append(script_kw(self.errorModel))
         if self.ui.pilSpecCheckBox.checkState()==0:
-            kw.append('db_pos=(%r, %r)' % (float(self.xcenter[0]),float(self.ycenter[0])))
+            more.append('db_pos=(%r, %r)' % (float(self.xcenter[0]),float(self.ycenter[0])))
         if int(self.ui.pilBPCiteSpinBox.value())!=0:
-            kw.append('bad_pixel_iterations=%d, bad_pixel_factor=%d' % (int(self.ui.pilBPCiteSpinBox.value()),int(self.ui.pilBPCfacSpinBox.value())))
-        return head+'gid = exp.gid(%r, %s)\ngid.save(%r)' % (scans,', '.join(kw),name)
+            more.append('bad_pixel_iterations=%d, bad_pixel_factor=%d' % (int(self.ui.pilBPCiteSpinBox.value()),
+                                                                         int(self.ui.pilBPCfacSpinBox.value())))
+        return gidmod.script(scans,axes,gp,self.pilShape(),relax=bool(getattr(self,'pilGIDRelax',0)),
+                             points=points,more=more,more_head=more_head,name=name)
 
     def sortedScans(self,data, mtype='dth'):  #reture the order of scans from low dth to higt dth, also works for sorting qz in the ref
         if len(data)<2:
@@ -13181,33 +13115,8 @@ class MainWindow (QMainWindow):
         if res is None:
             self.saveNotice('Reduce a run first (Use selected scans).')
             return
-        nan=np.nan
-        dg=res.dose_gid if res.dose_gid is not None else np.full(len(res.frames),nan)
-        dm=res.dose_mca if res.dose_mca is not None else np.full(len(res.spectra),nan)
-        head=['t_min','dose','scan','point']
-        settings=dict(shape=self.dynamicsTab.shape(),rows=list(res.rows) if res.rows else [],
-                      line=(list(res.line_options.centres) if res.line_options is not None and res.line_options.centres
-                            else []),notes='; '.join(res.notes)[:900])
-        items=[]
-        sc=np.array([f[0] for f in res.frames],float)
-        pt=np.array([f[1] for f in res.frames],float)
-        gscans=sorted(res.gid_scans)
-        for k,tr in enumerate(res.tracks):
-            for a,b in (('area','height'),('centre','fwhm')):
-                va,ea=tr.value(a)
-                vb,eb=tr.value(b)
-                items.append(dict(scans=gscans,data=np.column_stack([res.t_gid,dg,sc,pt,va,ea,vb,eb]),
-                                  columns=head+[a,a+'_err',b,b+'_err'],settings=settings,
-                                  label='Dynamics (F115), peak %d at %.4g 1/A: %s and %s over time'
-                                        % (k+1,tr.ref,a,b)))
-        if res.line is not None and len(res.spectra):
-            ms=np.array([s_[0] for s_ in res.spectra],float)
-            mp=np.array([s_[1] for s_ in res.spectra],float)
-            items.append(dict(scans=sorted(res.mca_scans),data=np.column_stack([res.t_mca,dm,ms,mp,res.line[0],res.line[1],
-                                                                              res.line_xeray[0],res.line_xeray[1]]),
-                              columns=head+['line','line_err','line_xeray','line_xeray_err'],settings=settings,
-                              label='Dynamics (F115): the fluorescence line over time'))
-        self.saveToWorkbook('other',items,auto=False)
+        from lss_core import dynamics as dynmod
+        self.saveToWorkbook('other',dynmod.workbook_items(res,self.dynamicsTab.shape()),auto=False)
 
     def compareTabShown(self,*args):
         if self.ui.PlotWidget.currentWidget() is getattr(self,'compareTab',None):
@@ -15467,34 +15376,29 @@ class MainWindow (QMainWindow):
         recipe='' if curves[0][0]=='GID cut' else self.recipe(self.cutScript)
         gidcut=None
         if curves[0][0]=='GID cut' and self.pilGISAXSshow==0 and self.ui.pilCutDirComboBox.currentIndex() in (0,1):
-            try:                    # the GID map's recipe and the cut of it (#145)
+            try:                    # the GID map's recipe and the cut of it (#145; lss_core.gid.cut_script)
                 lo,hi=(float(t) for t in str(self.ui.pilIntRangeLineEdit.text()).split(':'))
                 base=self.recipe(lambda name:self.gidScript(name,'Q'))
                 if base:
-                    gidcut='%r, (%r, %r)' % (cuts.DIRECTIONS[self.ui.pilCutDirComboBox.currentIndex()],lo,hi)
-                    recipe=base+'\ncut = gid.cut(%s)' % gidcut
+                    gidcut=(base,cuts.DIRECTIONS[self.ui.pilCutDirComboBox.currentIndex()],lo,hi)
+                    recipe=gidmod.cut_script(*gidcut)
             except ValueError:
                 recipe=''
         if recipe and fits and getattr(self,'cutFitOptionsUsed',None) is not None:   # remade live with its fit (#145)
-            recipe='from lss_core.fitcore import peaks\n'+recipe+(
-                '\nfits = gid.fit_cut(%s, peaks.%r)' % (gidcut,self.cutFitOptionsUsed) if gidcut else   # #503
-                '\nfits = cut.fit(peaks.%r)' % (self.cutFitOptionsUsed,))
+            recipe=(gidmod.cut_script(*gidcut,fit=self.cutFitOptionsUsed) if gidcut else          # #503
+                    'from lss_core.fitcore import peaks\n'+recipe+'\nfits = cut.fit(peaks.%r)' % (self.cutFitOptionsUsed,))
         for k,(label,x,y,sg,scale) in enumerate(curves):
             if label=='GID cut':
                 scans=sorted({int(n) for lv in getattr(self,'gidLevels',[]) for n in lv[1]})
-                kind='gid cut'
             else:
                 key=keys[k] if k<len(keys) else None
                 frames=getattr(self,'selectedPilFramesNums',[]) if key==-1 else ([key] if key is not None else [])
                 scans=sorted({int(self.pilScanNum[i]) for i in frames})
-                kind='line cut'
-            items.append(dict(scans=scans,data=np.column_stack([x,y,sg]),columns=[direction.split()[0]+' x','I','dI'],
-                              label='%s, %s %s' % (label,direction,settings['range']),settings=settings,
-                              fits=[(label,fits[label])] if label in fits else [],
-                              recipe=recipe))
-            d=dists.get(label)
-            if label in fits and d and any(v is not None for row in d for v in row):
-                items[-1]['fit_distance']={label:d}
+            # one item builder for GID and line cuts (lss_core.gid.cut_item): label, columns, settings, fits and
+            # the fits' S4 distance σ where some peak has one
+            items.append(dict(gidmod.cut_item(scans,direction,settings['range'],np.column_stack([x,y,sg]),
+                                              axes=settings['axes'],fits=fits.get(label),
+                                              distance=dists.get(label),label=label),recipe=recipe))
         self.saveToWorkbook('gid cut' if curves[0][0]=='GID cut' else 'line cut',items,auto=getattr(self,'autoSaving',False))
 
     def saveMcaSpectraToWorkbook(self):

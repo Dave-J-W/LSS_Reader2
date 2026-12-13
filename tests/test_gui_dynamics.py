@@ -126,3 +126,50 @@ def test_the_dynamics_tab_follows_a_weight_change(window, qapp, recorder, tmp_pa
     finally:
         V.set_weight(2.0)
     assert recorder.exceptions == []
+
+
+NX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'sample_data', 'NX_school', '2026sep',
+                  '20260923')
+
+
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_the_d_and_coherence_axes_draw_with_the_panels_below_zero(window, qapp, recorder, tmp_path):
+    """#599 (found by the private GID run, and by panning): a centre or FWHM panel whose range reaches 0 or below
+    made its secondary d or coherence axis raise "Axis limits cannot be NaN or Inf" on drawing. Now they draw."""
+    spec, _truth = sd.make_run(tmp_path / 'run')
+    w = window
+    _open(w, qapp, spec, tmp_path)
+    tab = _run(w, qapp)
+    assert w.dynamicsResult is not None and w.dynamicsResult.tracks
+    panels = {a.get_ylabel(): a for a in tab.plotWidget.canvas.figure.axes}
+    for name in ('centre (Å⁻¹)', 'FWHM (Å⁻¹)'):
+        assert panels[name].child_axes
+        lo, hi = panels[name].get_ylim()
+        panels[name].set_ylim(-abs(hi), hi)
+    tab.plotWidget.canvas.draw()
+    panels['centre (Å⁻¹)'].set_ylim(-1.0, 0.0)                 # wholly at or below 0
+    tab.plotWidget.canvas.draw()
+    assert recorder.exceptions == []
+
+
+def test_a_run_with_no_peak_is_shown_without_d_or_coherence_axes(qapp, recorder, tmp_path):
+    """A run with no peak followed (NX's GID burn S# 14 with its SPEC file alone: no frame on disk) is shown, its
+    notes in the tooltip; the d and coherence axes, which read a positive centre or FWHM, are not added (they made
+    the drawing raise "Axis limits cannot be NaN or Inf", in the window's Dynamics tab too)."""
+    import shutil
+
+    import dynamicstab
+    from lss_core.experiment import Experiment
+    from lss_core.fitcore import peaks
+    spec = str(tmp_path / os.path.basename(NX))
+    shutil.copy(NX, spec)
+    res = Experiment(spec).dynamics([14], fit=peaks.FitOptions(shape='gaussian'), dose='photons')
+    assert not res.tracks and not res.frames
+    tab = dynamicstab.DynamicsTab()
+    tab.show_result(res)
+    assert '0 peaks' in tab.infoLabel.text()
+    assert 'scan 14 left out: no frames on disk' in tab.infoLabel.toolTip()
+    panels = {a.get_ylabel(): a for a in tab.plotWidget.canvas.figure.axes}
+    assert not panels['centre (Å⁻¹)'].child_axes and not panels['FWHM (Å⁻¹)'].child_axes
+    tab.close()
+    assert recorder.exceptions == []

@@ -642,6 +642,20 @@ Each line: feature — where — default — script — notes entry (date).
   reflectivity scan) stops with a message naming the Qz level that has
   nothing to patch (2026-11-24); it raised a numpy error before.
 
+- `Experiment.gid(..., progress=)` (#399 part 3): a Progress the call checks before the patch, as each Qz level is
+  mapped, after the join and before returning; the Experiment layout's GID Stop. `GIDResult.cut` outside the map now
+  says so (ValueError: 'the Qz band lo:hi is outside the map …'), where it raised IndexError. The GID recipe is
+  written once, `lss_core.gid.script` / `cut_script` / `cut_item`, for the window and the layout.
+
+- Experiment layout routing (#399 part 3): a burn's detector angle is read as the burn test reads it (the Det_Th
+  column at the first point, else 2θ from H and K; `lss_core.burn.scan_dth_deg`), the header's Det_Th only where the
+  columns have neither; a burn whose Det_Th is a column only now goes to GID › Dynamics. The burn test's recipe is
+  written once, `lss_core.burn.script`, for the window's Script pane and saved item.
+
+- `Experiment.dynamics(scans, ...)` (#399 part 3): `lss_core.dynamics.run` on the file, so a run saved from the
+  layout has a recipe (`run = exp.dynamics(...)`, written by `lss_core.dynamics.recipe`, kind 'other'); the window's
+  Save of Dynamics writes the same items as before (`lss_core.dynamics.workbook_items`).
+
 ### Figures of the pinhole geometry
 - Eight figures of the exact pinhole trigonometry (lab frame, the
   direct-beam row and column, the pinhole from above, β depending on the
@@ -2402,3 +2416,82 @@ before. A row of small controls above or below a plot stays where it is.
     dipped (`docs/notes/2026-12-12-monitor-doubt-every-technique.md`); level 1 keeps such points.
   - Until the window passes the preference to its own Ref Patch, XFNTR, GID and burn actions (gui man, #601),
     they reach only scripts and EXAFS.
+
+## Experiment layout, GID
+
+- Raw data (#399 part 3): the series' frames as a movie fixed in 2θ and β (Frame slider, Play, Log scale), each
+  frame's usable pinhole columns and the direct beam's column, Monc and the absorber per frame; the S4–detector
+  distance is the header's (the calibrated one is the map's, on Reduce & fit).
+- Reduce & fit (#399 part 3): Response, Distance, Relax and Log scale (Map); Qz band (empty: the whole map) and Qxy
+  band (empty: the strongest peak's centre ± FWHM/2 kept inside the map, else the whole map) (Cuts); Reduce, Stop;
+  Save, Export… (the three GID files, _qxy_cut.txt, _qz_cut.txt, _peaks.txt). The peak table gives each peak's centre
+  ± total σ, FWHM, area, d and the coherence length. Caveat: a band that holds no row (column) of the map, one
+  between two rows, says
+  "no rows in this band" and is neither fitted, saved nor exported (the core's cut of it is zeros).
+- The cut zone with the mouse (#399 part 3; the owner, 2026-12-12): under the map, Drag sets chooses the Qz band of
+  the Qxy cut (drag up or down) or the Qxy band of the rod (drag left or right). A drag anywhere on the map, inside
+  the band too, makes a new band; drag a shown band's edge to resize it (a band at its default is not shown as a
+  selection, only as dotted lines). A double-click on the map clears the band, so its default comes back. The band
+  goes into its field and the cut is made again; the map is not made again (it is kept while only the bands change,
+  for the file on show only). Caveat: a drag narrower than one row of the map is taken as a click and changes
+  nothing, and with the toolbar's zoom or pan on, a drag zooms or pans (and a double-click does nothing).
+- Dynamics (#399 part 3): Series (the file's GID burns, then the series on show), Run (the peaks followed frame by
+  frame with the Dynamics tab's views; the burn test of the first scan beside, its verdict as the burn dialog's).
+  Each run is saved once with its recipes (`run = exp.dynamics(..., errors=...)`, naming the error model it was made
+  with, and `burn = exp.burn(...)`). The burn test takes the beam size the burn dialog finds when none is typed (the
+  S1 slit scans, else 1 mm; the height scans near the burn), and the dose in photons where the height is not known;
+  a beam size that cannot be found, or is not positive, is said as the burn test's error, as the burn dialog says
+  it, and the run is shown all the same. A Run (or a burn clicked in the Data dock) while one runs runs next; a run
+  that lands after another series was put on show is saved but not drawn, and the page says so. Caveat: a run
+  with no peak followed (no frame on disk, or no peak in the mean profile) is shown with "0 peaks",
+  its map and cuts where it has frames, and the run's notes in the tooltip of the line above the plots; it has no d
+  or coherence axis (the main window's Dynamics tab likewise, where such a run raised before). Export refuses a run
+  with no frame and says why.
+
+- Compare (#399 part 3): every saved GID cut of the file's workbook, ticked to overlay, with a linear ratio to the
+  first ticked (Qxy cuts and Qz rods never divided by each other); each fitted peak of the ticked cuts against
+  Sample_X (the first scan otherwise), d on the right axis.
+- Scripting (#399 part 3): `Experiment.gid_views(scans)` and `gid_view_image(view)` give each GID frame's Det_Th,
+  Qz, Monc, absorber, usable pinhole columns and the 2θ and β it covers (the header's S4–detector distance), and its
+  image per Monc on 2θ/β corner edges, as the Experiment layout's GID › Raw data shows them.
+  `compare.peak_positions`: the fitted peaks of saved GID cuts with the sample position of each item's first scan.
+
+## Experiment layout, GIXOS & diffuse
+
+A cut of columns (or rows) a–b sums a to b, both ends included, as the GIOXS profiles and Raw data do. Before the
+fix of #605 (the bug report that the Line/Area Cuts of the main window and of the core summed one column or row more
+than the range typed), it summed a to b + 1.
+
+- Input (#399 (the issue that makes every experiment of the layout work), part 4: GIXOS & diffuse): the list of every scan is always shown for GIXOS, whatever View > Every scan in Input says.
+  Scans names the sample scans (typed, or selected in the list and "Use selected" pressed). GIXOS has no routed
+  series, so an empty Scans field reduces nothing until scans are named. Background names the scans whose frames are averaged
+  and taken out of every frame (type them, or select scans in the list and press "Use selected as background").
+  Use it when a background scan was taken with the sample lowered. Caveat: empty Background means nothing is
+  subtracted, not an error; a background is always whole scans, every frame on disk.
+- Raw data: the mean of the selected frames per Monc on pixel columns, the direct beam's column dashed
+  and its pixel marked, the dialog's band (the beam's column ± 4) dotted. Drag across the frame with the left button
+  to choose the band, in whole columns; drag a shown band's end to resize it; a left double-click clears it and the
+  default comes back. Each change reduces again. Caveat: a drag narrower than one column is a click and changes
+  nothing; with the toolbar's zoom or pan on, a drag zooms or pans.
+- Reduce & fit: Average frames (empty: all frames in one group; a number: that many frames per group)
+  and Average points (neighbouring points of a profile averaged, exact errors) make the GIOXS profiles against Qz, as
+  the main window's GIOXS dialog. Direction (vertical or horizontal), Axis (the axes that fit the direction; default
+  β − α for vertical, Qxy for horizontal) and Range (rows, horizontal cuts only; a vertical cut takes the band of
+  Raw data) make the summed diffuse cut with the background taken out. The background's profile is summed on the
+  sample's rows and drawn on the sample's Qz, whatever incidence the background scans record (a background taken
+  with the sample lowered often records about 0). Save writes the workbook items (the profiles,
+  and the cut as a 'line cut' labelled like 'summed cuts, Pix V 43:51'); Export writes the window's GIOXS files and
+  the summed cut into the output folder. Caveat: the profile's errors leave out the monitor term
+  (`docs/UNCERTAINTY.md`); the page lists three things that wait for a method (diffuse at a fixed offset, the Yoneda
+  wings, the beam-stop mask).
+- Dynamics: the band's intensity frame by frame against time (Time: Clock, the default, or Exposure),
+  the background taken out of each frame, its trend models fitted and the verdict in the line above. Run makes it; it
+  is saved once with its recipe (`exp.diffuse_track(...)`). The trend test is given the error that differs from frame
+  to frame, without the background's part, which every frame shares. Caveat: a horizontal band
+  needs its rows typed on Reduce & fit.
+- Compare: the Kind switch lists the saved GIOXS profiles or the saved diffuse cuts; tick them to
+  overlay, with a linear ratio to the first ticked. Every 'line cut' of the file's workbook is listed, because the
+  workbook cannot tell which page saved one; cuts of different axes are never divided by each other (a ratio only
+  within one axis; where x grids differ, the points are interpolated onto the first item's, NaN outside).
+- Scripting: `Experiment.gioxs`, `Experiment.gioxs_frame`, `Experiment.diffuse_track`,
+  `Experiment.cut(background=...)` and `lss_core.cuts.script`: `docs/SCRIPTING.md`.

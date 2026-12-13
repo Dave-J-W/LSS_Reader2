@@ -118,6 +118,10 @@ private paths: read it, never copy it out.
 
 ## How this session works
 
+- **An architectural view** (the owner, 2026-12-13: "keep a more architectural view of the proceedings, so write up
+  all the to-dos as task issues"). Every to-do becomes a task issue of its own, with its lane, and a map issue links
+  them (#610, the map of the #531 report's final version; #633, the fitting architecture). The session builds less
+  itself and keeps the map current.
 - **Commits** are small and staged by name. Merge `origin/main` before every push, and push before a turn ends: a
   stop hook checks.
 - **Pull requests:** by REST (`gh api …/pulls`; `gh pr` and GraphQL are refused). A push to an open pull request's

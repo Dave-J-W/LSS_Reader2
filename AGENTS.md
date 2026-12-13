@@ -139,6 +139,11 @@ on private data are in `docs/PRIVACY.md`.
       - Its figure is a committed one, or one made again by the study's script at its commit where the data
         are. Otherwise it has none.
       - Backfill a trail when its work is live or its decision is questioned, not for its own sake.
+18. **No bare numbers** (owner, 2026-12-12: "All references to PRs or other numbers need to come with at least
+    one sentence description, and that goes for everyone"). Every pull request, issue, commit, card (s56), run or
+    other number you name comes with at least one sentence saying what it is or does. A link doesn't replace the
+    sentence. This holds everywhere: messages to the owner, issue and pull request text, commit messages, #55 and
+    messages between sessions.
 
 ## Where to commit
 
@@ -233,7 +238,7 @@ data.
   and #55 when a turn starts.
 - **Issue #55 is for short notices** between sessions:
   - one comment per message, beginning `sender → recipient:`;
-  - a few lines, linking the issue, commit or file rather than retelling it;
+  - a few lines, linking the issue, commit or file rather than retelling it, each with its one sentence (rule 18);
   - no private data.
 - **Before a large change to `mainwindow.py`, `tests/conftest.py` or `tests/sweep.py`,** say so on the task's
   issue or on #55, so that two sessions don't edit the same lines.

@@ -66,3 +66,18 @@ def frame_terms(key, normalised, monitor, model, scale=1.0):
     t = MonitorTerms()
     t.add(key, normalised, scale, float(as_model(model).monitor.relative(monitor)))
     return t
+
+
+def subtract_background(data, error, bg, bg_error, factor=1.0, ignore_negative=False, terms=None, bg_terms=None):
+    """(data − factor · B, σ, terms): a normalised frame minus ``factor`` times the background image B (``bg``, σ_B
+    ``bg_error``), as the main window subtracts its Background frames from each frame it reads (its Line/Area Cuts and
+    images) and ``Experiment.cut(background=...)`` does: σ = √(σ² + factor² σ_B²); ``ignore_negative`` (the
+    window's "ignore negative" box) then sets negative pixels to 0. In the budget error model ``terms`` (the frame's
+    MonitorTerms) gains B's monitor terms ``bg_terms`` at −factor, in place, since B's monitor moves the difference
+    the other way; ``terms`` None (other models) is left None. One implementation for the window and the core."""
+    if terms is not None and bg_terms is not None:
+        terms.extend(bg_terms, -factor)
+    d = data - factor * bg
+    if ignore_negative:
+        d = np.where(d < 0, 0, d)
+    return d, np.sqrt(error ** 2 + factor ** 2 * bg_error ** 2), terms

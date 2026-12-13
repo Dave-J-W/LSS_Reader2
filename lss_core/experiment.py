@@ -38,6 +38,13 @@ def absorber_setting(params):
     return 0 if n is None else n
 
 
+def pinhole_distance(params):
+    """The S4 (pinhole)-detector distance of a scan's header (S7D_Dist). A Pilatus 1M scan's ``#B5`` carries none (its
+    fourth field is always 0): no pinhole, so the sample-detector distance S2D_Dist, as the window takes it
+    (MainWindow.updatePilImageList, pil_PDist; F17, #237, an assumption in OUTPUT_DECISIONS)."""
+    return params.get('S7D_Dist', params['S2D_Dist'])
+
+
 def monitor_factor(params, monitor_gain=False, per_photon=False, rate_hz=None):
     """(factor, known) on a value divided by Monc counts: 1 (counts), the
     gain factor S_ref/S (``monitor_gain``) or M/N per incident photon
@@ -51,6 +58,13 @@ def monitor_factor(params, monitor_gain=False, per_photon=False, rate_hz=None):
     if monitor_gain:
         return (1.0, False) if params.get('MoncGain') is None else (gain_factor(params['MoncGain']), True)
     return 1.0, True
+
+
+def _cut_monitor(det, direction):
+    """{frame key: monitor amplitude per point} of the cut the TwoDDetector ``det`` just made in ``direction``
+    (cuts.frame_cut: plotVint for 'Q H' and 'Pix H', plotHint for 'Q V' and 'Pix V'); {} outside the budget model."""
+    amps = det.vintMonitor if cutmod._direction(direction) in (0, 2) else det.hintMonitor
+    return {k: np.array(v, float) for k, v in (amps or {}).items()}
 
 
 @dataclass
@@ -292,6 +306,15 @@ class CutResult:
     labels: list          # 'S# 1_F# 0' per frame, as the window's file names
     summed_label: str = None   # 'S# 1' when the frames were summed
     rejection: object = None   # lss_core.stack.Rejection when outliers were looked for (F40, reject=)
+    # per cut, {frame key: monitor amplitude per point} in the budget error model ({} otherwise): the part of each
+    # point's σ² that moves every point of a frame together (a frame's Monc), already in the cut's σ; what a sum over
+    # the cut's points needs to add the same frame's amplitudes linearly (lss_core.gioxs.cut_total, #399 part 4)
+    monitor: list = None
+    # with a background: (the cut of background_factor × B, as each frame's cut had it subtracted, with σ; its
+    # {key: monitor amplitude per point}), the part every frame shares; None without one. Cut at the first frame's
+    # geometry: for a pixel cut ('Pix H', 'Pix V') that is every frame's part; a Q cut's pixels move with each
+    # frame's geometry
+    background: object = None
 
     def save(self, name):
         return cutmod.save(name, self.cuts, self.labels, self.summed_label)
@@ -580,13 +603,34 @@ class GIDResult:
     wavelength: float
     relax: bool = False
     info: dict = None
+    frame_shape: tuple = None     # (rows, columns) of the frames the map was made from (the recipe's row_max check)
 
     def products(self, axes='Q'):
-        """The window's plotted and saved arrays in 'Angles' or 'Q'."""
+        """The window's plotted and saved arrays in 'Angles' or 'Q', made once for these axes and kept (#399 part 3:
+        a cut, its fit and a rod each made them again, 2 to 4 s a call); made again when the map's arrays, its join
+        details or its geometry are other objects than those they were made from. The arrays returned are read-only
+        views, those of ``err_parts`` too (copy one to change it); the dict, and its ``err_parts`` dict, are the
+        caller's own."""
         from . import gid as gidmod
-        parts = gidmod.error_parts(((self.info or {}).get('join')), np.shape(self.data))
-        return gidmod.products(self.x, self.y, self.data, self.err, axes, self.alpha, self.wavelength, self.relax,
-                               parts=parts)
+        src = (self.x, self.y, self.data, self.err, self.info, self.alpha, self.wavelength, self.relax)
+        kept = self.__dict__.setdefault('_products', {})
+        hit = kept.get(axes)
+        if hit is None or not all(a is b or (np.isscalar(a) and np.isscalar(b) and a == b)
+                                  for a, b in zip(hit[0], src)):
+            parts = gidmod.error_parts(((self.info or {}).get('join')), np.shape(self.data))
+            made = gidmod.products(self.x, self.y, self.data, self.err, axes, self.alpha, self.wavelength,
+                                   self.relax, parts=parts)
+
+            def frozen(v):
+                if isinstance(v, np.ndarray):
+                    v = v.view()
+                    v.flags.writeable = False
+                elif isinstance(v, dict):
+                    v = {k: frozen(a) for k, a in v.items()}
+                return v
+            kept[axes] = (src, frozen(made))
+            hit = kept[axes]
+        return {k: dict(v) if isinstance(v, dict) else v for k, v in hit[1].items()}
 
     def cut(self, direction, range):
         """A cut of the map in Q, as the window's GID cut (#145): ``direction`` 'Q H' (or 'H') sums the Qz
@@ -594,17 +638,25 @@ class GIDResult:
         window's arithmetic exactly: from the first row (column) at or above range[0] up to, but not
         including, the last one at or below range[1]. Returns (N, 3): x, the sum, its error: √Σσ², or for a
         pinhole map with level joins √(Σ counting² + (Σ join)²), the join part common to a level (#245), with
-        one count added once where the cut's counting variance is below 3.5 counts² (#448)."""
+        one count added once where the cut's counting variance is below 3.5 counts² (#448). Raises ValueError,
+        with a sentence, when the band holds no row (column) of the map."""
         from . import gid as gidmod
         p = self.products('Q')
         x, y, d, e = (np.asarray(p[k], float) for k in ('x', 'y', 'data', 'err'))
         ep = p.get('err_parts')
         lo, hi = float(range[0]), float(range[1])
+
+        def ends(axis, what):
+            at_lo, at_hi = np.where(axis >= lo)[0], np.where(axis <= hi)[0]
+            if not len(at_lo) or not len(at_hi):
+                raise ValueError('the %s band %g:%g is outside the map (%s %.4g to %.4g 1/Å)'
+                                 % (what, lo, hi, what, np.nanmin(axis), np.nanmax(axis)))
+            return at_lo[0], at_hi[-1]
         if str(direction).split()[-1].upper().startswith('H'):
-            ini, fin = np.where(y[:, 0] >= lo)[0][0], np.where(y[:, 0] <= hi)[0][-1]
+            ini, fin = ends(y[:, 0], 'Qz')
             blk = gidmod.cut_parts(ep, np.s_[ini:fin, :])
             return np.vstack((x[0, :], np.sum(d[ini:fin, :], axis=0), gidmod.summed_error(e[ini:fin, :], blk, 0))).T
-        ini, fin = np.where(x[0, :] >= lo)[0][0], np.where(x[0, :] <= hi)[0][-1]
+        ini, fin = ends(x[0, :], 'Qxy')
         blk = gidmod.cut_parts(ep, np.s_[:, ini:fin])
         return np.vstack((y[:, 0], np.sum(d[:, ini:fin], axis=1), gidmod.summed_error(e[:, ini:fin], blk, 1))).T
 
@@ -1309,7 +1361,7 @@ class Experiment:
     def cut(self, scans, direction, range, axes='Pixels', summed=False, points=None, sum_mode='monitors',
             absfac=None, errors=None, monitor_gain=True, distance=None, db_pos=None,
             pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False,
-            workers=None):
+            workers=None, background=None, background_factor=1.0, ignore_negative=False, progress=None):
         """Line cuts of the frames of ``scans``, as the window's Line/Area
         Cuts tab with the same settings (lss_core.cuts). ``direction``: one of
         cuts.DIRECTIONS ('Q H', 'Q V', 'Pix H', 'Pix V'); ``range``: (low,
@@ -1335,7 +1387,15 @@ class Experiment:
         a false-alarm budget p (True: lss_core.stack.P_FALSE), leave out each
         pixel of a frame that Poisson cannot explain from the other frames
         (lss_core.stack.find) before summing; the result's ``rejection`` says
-        what was left out. ``workers``: threads that read the frames beforehand (see ``reflectivity``)."""
+        what was left out. ``workers``: threads that read the frames beforehand (see ``reflectivity``).
+        ``background``: the window's selected Background frames, {scan: [points]} (``gid_background`` makes the
+        image B, σ_B with the same ``absfac``, ``errors``, ``monitor_gain``, ``per_photon`` and bad-pixel settings);
+        each normalised frame, before any summing, becomes frame − ``background_factor`` × B, with variance
+        σ² + factor² σ_B² and, in the budget model, B's monitor part added at −factor, as the window does when a
+        background is selected; ``ignore_negative`` then sets negative pixels to 0 (its "ignore negative" box).
+        None: nothing changes. The subtraction is lss_core.normalise.subtract_background, which the window calls too.
+        ``progress``: an lss_core.progress.Progress checked before each background frame and each frame is read
+        (once cancelled the call raises Cancelled); None: never stopped."""
         from TwoDDetector import TwoDDetector
         from .errors import MonitorTerms
         det = TwoDDetector('Pilatus')
@@ -1348,23 +1408,29 @@ class Experiment:
         if reject and not (summed and sum_mode == 'monitors'):
             raise ValueError("reject= needs summed=True and sum_mode='monitors' (F40)")
         self._prefetch(frames, workers)
+        bg = None
+        if background:
+            fac = float(background_factor)
+            bg = self._background_image(background, errors, absfac, monitor_gain, per_photon,
+                                        bad_pixel_iterations, bad_pixel_factor, progress)
         data, errs, terms, geoms, labels, norms, counts, afs = [], [], [], [], [], [], [], []
         for k, f in enumerate(frames):
+            if progress is not None:
+                progress.check()
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             if reject:
                 counts.append(np.array(det.imageData, float))
             p = self.scans[f.scan].parameters
             cols = self.scans[f.scan].columns
-            g = monitor_factor(p, monitor_gain, per_photon,
-                               scan_rate(cols) if per_photon else None)[0]
-            af = absfac if absfac is not None else self.absorber_model(f.scan)
+            d, e, af, g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
             afs.append(af)
-            d, e = norm.normalise_frame(det.imageData, det.errorData, f.monitor, af, f.absorber,
-                                        model=model, gain=g)
+            norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
+            t_k = norm.frame_terms(('', k), d, f.monitor, model) if model.budget else None
+            if bg is not None:
+                d, e, t_k = norm.subtract_background(d, e, bg[0], bg[1], fac, ignore_negative, t_k, bg[2])
             data.append(d)
             errs.append(e)
-            norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
-            terms.append(norm.frame_terms(('', k), d, f.monitor, model) if model.budget else None)
+            terms.append(t_k)
             wl = p['Wavelength']
             alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
             if 'Det_Th' in cols:
@@ -1373,7 +1439,7 @@ class Experiment:
                 dth = 2.0 * np.arcsin(np.sqrt(cols['H'][f.index] ** 2 + cols['K'][f.index] ** 2) * wl / 4.0 / np.pi)
             dist = p['S2D_Dist'] if distance is None else float(distance)
             if pinhole and axes in ('Angles', 'Q') + cutmod.DIFFUSE_AXES and np.degrees(dth) > 1.0:
-                dist = p['S7D_Dist']
+                dist = pinhole_distance(p)
             if db_pos is None:
                 xc, yc = float(det.NCOLS) - 1 - p['DBPos'][1], p['DBPos'][0]
             else:
@@ -1401,10 +1467,258 @@ class Experiment:
                         else cutmod.sum_frames(data, errs, norms))
             out = cutmod.frame_cut(det, d, e, direction, lo, hi, geoms[0], axes, absfac=afs[0],
                                    absnum=frames[0].absorber, terms=t)
-            return CutResult([out], labels, 'S# %d' % min(scans), rej)
-        out = [cutmod.frame_cut(det, d, e, direction, lo, hi, g, axes, absfac=af, absnum=f.absorber, terms=t)
-               for d, e, g, f, t, af in zip(data, errs, geoms, frames, terms, afs)]
-        return CutResult(out, labels)
+            mon = [_cut_monitor(det, direction)]
+            return CutResult([out], labels, 'S# %d' % min(scans), rej, mon,
+                             self._background_cut(det, bg, fac, direction, lo, hi, geoms[0], axes, model)
+                             if bg is not None else None)
+        out, mon = [], []
+        for d, e, g, f, t, af in zip(data, errs, geoms, frames, terms, afs):
+            out.append(cutmod.frame_cut(det, d, e, direction, lo, hi, g, axes, absfac=af, absnum=f.absorber, terms=t))
+            mon.append(_cut_monitor(det, direction))
+        return CutResult(out, labels, monitor=mon,
+                         background=(self._background_cut(det, bg, fac, direction, lo, hi, geoms[0], axes, model)
+                                     if bg is not None else None))
+
+    @staticmethod
+    def _background_cut(det, bg, fac, direction, lo, hi, g, axes, model):
+        """(cut, {key: monitor amplitudes}) of ``fac`` × the background image ``bg`` (B, σ_B, B's monitor terms), cut
+        as each frame was in ``cut`` at the geometry ``g`` (the first frame's; a pixel cut's pixels do not depend on
+        it, a Q cut's do): the part every frame's cut had subtracted, which all of them share (CutResult.background)."""
+        from .errors import MonitorTerms
+        t = None
+        if model.budget:
+            t = MonitorTerms()
+            t.extend(bg[2], fac)
+        c = cutmod.frame_cut(det, fac * bg[0], fac * bg[1], direction, lo, hi, g, axes, terms=t)
+        return np.array(c, float), _cut_monitor(det, direction)
+
+    def _frame_normalised(self, det, f, absfac, model, monitor_gain, per_photon):
+        """(R, σ_R, absorber factor, gain) of the frame ``f`` just read into ``det``: divided by its monitor, times
+        its absorber factor (``absfac``, default its scan's own, ``absorber_model``) and its Monc gain
+        (``_scan_gain``), σ_R in the error model ``model`` (norm.normalise_frame; the window's sumFiles of one frame).
+        How ``cut`` and ``gioxs`` normalise a frame."""
+        g = self._scan_gain(f.scan, monitor_gain, per_photon)
+        af = absfac if absfac is not None else self.absorber_model(f.scan)
+        d, e = norm.normalise_frame(det.imageData, det.errorData, f.monitor, af, f.absorber, model=model, gain=g)
+        return d, e, af, g
+
+    def _gioxs_geometry(self, f, ncols, db_pos=None):
+        """lss_core.gioxs.Geometry of frame ``f`` as the window's GIOXS takes it: the header's wavelength and
+        sample–detector distance (S2D_Dist), α from the frame's L, the true incidence (cuts.true_incidence), and the
+        direct beam (column, row) from DBPos (column ``ncols`` − 1 − DBPos[1], row DBPos[0]) or ``db_pos``."""
+        from . import gioxs as gioxsmod
+        p = self.scans[f.scan].parameters
+        cols = self.scans[f.scan].columns
+        wl = p['Wavelength']
+        alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
+        centre = ((float(ncols) - 1 - p['DBPos'][1], p['DBPos'][0]) if db_pos is None
+                  else (float(db_pos[0]), float(db_pos[1])))
+        return gioxsmod.Geometry(wl, p['S2D_Dist'], alpha, cutmod.true_incidence(cols, f.index, wl, p['In_Rot']),
+                                 centre)
+
+    def _gioxs_frames(self, scans, points, errors, absfac, monitor_gain, per_photon, progress):
+        """([(place, Frame)], normalised frames, their σ, the detector's columns) of the frames of ``scans`` (only
+        ``points``, {scan: [points]}, where given), each read and normalised as ``cut`` normalises it; ``place`` is the
+        frame's row among all the frames of ``scans`` (the window's frame list). ``progress``: checked first, updated
+        as each frame is read and checked after the last. How ``gioxs`` and ``gioxs_frame`` read their frames."""
+        from TwoDDetector import TwoDDetector
+        if progress is not None:
+            progress.check()
+        det = TwoDDetector('Pilatus')
+        det.errors = model = as_model(errors)
+        listed = self.frames(scans)
+        chosen = [(k, f) for k, f in enumerate(listed)
+                  if points is None or f.scan not in points or f.index in points[f.scan]]
+        if not chosen:
+            raise ValueError('no frames with images in scans %s' % list(scans))
+        self._prefetch([f for _k, f in chosen])
+        data, errs = [], []
+        for i, (_k, f) in enumerate(chosen):
+            if progress is not None:
+                progress.update(i, len(chosen), 'GIOXS: frame %d of %d' % (i + 1, len(chosen)))
+            det.openFile(f.path)
+            d, e, _af, _g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
+            data.append(d)
+            errs.append(e)
+        if progress is not None:
+            progress.check()
+        return chosen, data, errs, det.NCOLS
+
+    def gioxs_frame(self, scans, points=None, errors=None, absfac=None, monitor_gain=True, per_photon=False,
+                    db_pos=None, progress=None):
+        """The frames of ``scans`` as the experiment layout's GIOXS Raw data shows them (#399 part 4): their mean
+        (lss_core.gioxs.mean_frame of the frames read and normalised as ``gioxs`` reads them: the frame whose columns
+        ``gioxs`` sums when all the frames make one group), the direct beam's (column, row) from DBPos or ``db_pos``,
+        the dialog's band about it (gioxs.default_band) and each frame's scan, point, Qz, Monc and absorber. It
+        reads every frame, so a page calls it in a worker. Returns a lss_core.gioxs.MeanFrame."""
+        from . import gioxs as gioxsmod
+        chosen, data, errs, ncols = self._gioxs_frames(scans, points, errors, absfac, monitor_gain, per_photon,
+                                                       progress)
+        image, error = gioxsmod.mean_frame(data, errs)
+        cen = self._gioxs_geometry(chosen[0][1], ncols, db_pos).cen
+        beam = (float(cen[0]), float(cen[1]))
+        info = [gioxsmod.FrameInfo(int(f.scan), int(f.index), float(f.qz), float(f.monitor), int(f.absorber))
+                for _k, f in chosen]
+        return gioxsmod.MeanFrame(image, error, beam, gioxsmod.default_band(beam), info)
+
+    def gioxs(self, scans, background=None, band=None, aveframe=None, avepoint=1, errors=None, absfac=None,
+              monitor_gain=True, per_photon=False, db_pos=None, points=None, progress=None):
+        """GIOXS profiles of the frames of ``scans``, as the main window's GIOXS dialog makes them (lss_core.gioxs,
+        moved from MainWindow.pilGioxsRun; #399 part 4): each frame read and normalised as ``cut`` normalises it
+        (``absfac``, ``monitor_gain``, ``per_photon``, ``errors``), the frames grouped ``aveframe`` at a time (None:
+        all in one group, the dialog's default), each group's mean frame summed over the columns ``band`` (low,
+        high, both included; None: the direct beam's column ± 4, from DBPos or ``db_pos``, as the dialog) against
+        Qz (the header distance, every group at the first frame's geometry, as the window), minus the background's
+        profile, and ``avepoint`` neighbours averaged (exact errors, #448).
+
+        ``background``: the background frames, {scan: [points]} or [scans] (all their frames), averaged into the
+        window's background image (``gid_background``) and summed in the same columns and on the same rows as the
+        sample, at the sample's geometry (its incidence, distance and direct beam, whatever incidence the background
+        frames record: a background taken with the sample lowered often records α ≈ 0), so subtracted pixel row by
+        pixel row; None or empty: nothing subtracted. ``points``: {scan: [points]} to use only some frames; the names
+        and labels number the frames by their place among all the frames of ``scans`` (the window's frame list's
+        rows). ``progress``: an lss_core.progress.Progress, updated as each frame is read, checked before each
+        background frame and before the reduction; once cancelled the call raises Cancelled. Returns a
+        lss_core.gioxs.GIOXSResult."""
+        from . import gioxs as gioxsmod
+        chosen, data, errs, ncols = self._gioxs_frames(scans, points, errors, absfac, monitor_gain, per_photon,
+                                                       progress)
+        geometry = self._gioxs_geometry(chosen[0][1], ncols, db_pos)
+        if band is None:
+            band = gioxsmod.default_band(geometry.cen)
+        bg = bg_error = None
+        if background:
+            if isinstance(background, dict):
+                want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
+            else:
+                want = {int(s): sorted(self.frame_files(int(s))) for s in background}
+            bg, bg_error = self.gid_background(want, errors, absfac, monitor_gain, per_photon, progress=progress)
+            if progress is not None:
+                progress.check()
+        res = gioxsmod.reduce(data, errs, geometry, bg, bg_error, band, aveframe, avepoint,
+                              labels=[k for k, _f in chosen])
+        res.scans = sorted(int(s) for s in scans)
+        if progress is not None:
+            progress.update(len(chosen), len(chosen), 'GIOXS: done')
+        return res
+
+    def diffuse_track(self, scans, band=None, background=None, direction='Pix V', time='clock', errors=None,
+                      absfac=None, monitor_gain=True, per_photon=False, background_factor=1.0, ignore_negative=False,
+                      db_pos=None, points=None):
+        """The diffuse band's intensity frame by frame against time (#399 part 4, the experiment layout's GIXOS
+        Dynamics; ruling 4 of its plan): per frame, ``cut`` of that frame alone in ``direction`` over ``band`` with the
+        ``background`` subtracted (each normalised frame − ``background_factor`` × B, ``ignore_negative``, as the
+        window's Line/Area Cuts with a background), its points summed; the times from ``point_times``; and
+        lss_core.trends.compare of the frames with its own defaults. Returns a lss_core.gioxs.Track.
+
+        ``band``: (low, high) pixels, the columns of a vertical cut ('Pix V', the default) or the rows of a horizontal
+        one ('Pix H'); None (vertical only): the GIOXS dialog's band, the direct beam's column ± 4 (gioxs.default_band,
+        from DBPos or ``db_pos``). The cut takes its pixels as the window's Line/Area Cuts do: from int(low) to
+        int(high), both included (#605). ``background``: {scan: [points]} or [scans] (all their frames); None or empty: nothing
+        subtracted. ``errors``, ``absfac``, ``monitor_gain``, ``per_photon``, ``points``: as ``cut``.
+
+        ``time``: 'clock' (the default), the wall time at the middle of each frame's exposure, from each scan's point
+        times (lss_core.dynamics.gid_times: ``point_times`` plus half the count, or the scan's #D plus the counts
+        before it where it has none), in seconds since the first frame began; or 'exposure', the counting time
+        accumulated over the frames in order, at the middle of each (as ``burn``'s). Where the clock cannot be read,
+        the counting time is used, and the track's ``time`` and ``notes`` say so.
+
+        **The error of a frame's sum is exact.** A cut's points are sums over disjoint pixels, so their counting parts
+        are independent and add in quadrature (the background's too: B's pixels are independent). In the budget error
+        model a frame's monitor part moves every point of that frame together, and B's monitor parts every point of
+        every frame: summed in quadrature as if independent, they would come out too small. So the monitor amplitudes
+        of each frame key (CutResult.monitor) are summed linearly over the points, then the keys in quadrature
+        (gioxs.cut_total), which is the variance of the background-subtracted frame summed over the cut's pixels
+        directly. ``sigma`` is that error, the whole error of each point. Its part from the background (``shared``:
+        fac × B summed, its counting and its monitor parts, CutResult.background) is the same in every frame, since
+        one B is subtracted from all: it moves every point together, so it can neither make a trend nor hide one.
+        ``sigma_frame`` is the rest, independent from frame to frame, and it is what ``compare`` is given; without a
+        background the two are equal. With ``ignore_negative`` the clamp is not linear: the shared part is then that
+        of B before it, an approximation the notes say."""
+        from . import gioxs as gioxsmod
+        from . import trends
+        if direction not in gioxsmod.TRACK_DIRECTIONS:
+            raise ValueError('direction: one of %s, not %r' % (', '.join(gioxsmod.TRACK_DIRECTIONS), direction))
+        if time not in gioxsmod.TRACK_TIMES:
+            raise ValueError('time: one of %s, not %r' % (', '.join(gioxsmod.TRACK_TIMES), time))
+        frames = [f for f in self.frames(scans)
+                  if points is None or f.scan not in points or f.index in points[f.scan]]
+        if not frames:
+            raise ValueError('no frames with images in scans %s' % list(scans))
+        if band is None:
+            if direction != 'Pix V':
+                raise ValueError('a horizontal track needs its rows: band=(low, high)')
+            from .images import read_pilatus
+            ncols = np.shape(read_pilatus(frames[0].path))[1]
+            band = gioxsmod.default_band(self._gioxs_geometry(frames[0], ncols, db_pos).cen)
+        band = (float(band[0]), float(band[1]))
+        if not band[1] >= band[0]:
+            raise ValueError('the band is (low, high), high not below low, not %r' % (band,))
+        bg = None
+        if background:
+            bg = ({int(s): sorted(int(p) for p in pts) for s, pts in background.items()} if isinstance(background, dict)
+                  else {int(s): sorted(self.frame_files(int(s))) for s in background})
+        fac = float(background_factor)
+        c = self.cut(list(scans), direction, band, axes='Pixels', summed=False, points=points, absfac=absfac,
+                     errors=errors, monitor_gain=monitor_gain, per_photon=per_photon, db_pos=db_pos, background=bg,
+                     background_factor=fac, ignore_negative=bool(ignore_negative))
+        y, var = np.empty(len(c.cuts)), np.empty(len(c.cuts))
+        for k, (cut_k, mon_k) in enumerate(zip(c.cuts, c.monitor)):
+            y[k], var[k] = gioxsmod.cut_total(cut_k, mon_k)
+        shared = 0.0
+        notes = []
+        if c.background is not None:
+            shared = float(np.sqrt(max(gioxsmod.cut_total(*c.background)[1], 0.0)))
+            if ignore_negative:
+                notes.append('ignore negative: the background\'s shared part is that of B before the clamp '
+                             '(approximate)')
+        sigma = np.sqrt(var)
+        sigma_frame = np.sqrt(np.maximum(var - shared ** 2, 0.0))
+        t, used, tnotes = self._track_times(frames, time)
+        notes = tnotes + notes
+        bad = int(np.sum(~np.isfinite(y)))
+        if bad:
+            notes.append('%d frame(s) without a finite sum (a pixel without a value in the band)' % bad)
+        recipe = gioxsmod.track_script(scans, band, bg, direction, time, errors, fac, bool(ignore_negative), absfac,
+                                       monitor_gain, per_photon, db_pos)
+        return gioxsmod.Track(scans=sorted(int(s) for s in scans), t=t, y=y, sigma=sigma, sigma_frame=sigma_frame,
+                              shared=shared, labels=list(c.labels), frames=[(int(f.scan), int(f.index)) for f in frames],
+                              band=band, direction=direction, time=used, background=bg, background_factor=fac,
+                              compare=trends.compare(t, y, sigma_frame), recipe=recipe, notes=notes)
+
+    def _track_times(self, frames, time):
+        """(t, the axis used, notes) of ``frames`` (in their order) for ``diffuse_track``: 'clock', seconds since the
+        first frame began at the middle of each exposure (lss_core.dynamics.gid_times, scan by scan, on one clock);
+        'exposure', the counting time (Seconds) accumulated over the frames in order, at the middle of each, or the
+        frame number where there is no Seconds column; the clock falls back to the counting time where it cannot be
+        read."""
+        from . import dynamics as dynmod
+        by = {}
+        for f in frames:
+            by.setdefault(int(f.scan), []).append(int(f.index))
+        notes = []
+        if time == 'clock':
+            try:
+                starts, mids = [], []
+                for scan, idx in by.items():
+                    st, mid, note = dynmod.gid_times(self, scan, idx)
+                    starts.append(np.asarray(st, float))
+                    mids.append(np.asarray(mid, float))
+                    notes.append(note)
+                st = np.concatenate(starts)
+                return np.concatenate(mids) - float(np.min(st)), 'clock', notes
+            except (ValueError, KeyError) as e:
+                notes = ['clock asked, but %s: counting time accumulated' % e]
+        sec = []
+        for f in frames:
+            col = self.scans[f.scan].columns.get('Seconds')
+            sec.append(float(col[f.index]) if col is not None else np.nan)
+        s = np.asarray(sec, float)
+        if not np.all(np.isfinite(s)):
+            return np.arange(len(frames), dtype=float), 'exposure', notes + ['no Seconds column: frame number used as '
+                                                                            'time']
+        notes.append('exposure: counting time accumulated, at the middle of each frame')
+        return np.concatenate([[0.0], np.cumsum(s)[:-1]]) + s / 2, 'exposure', notes
 
     def gid_frames(self, scans, points=None, db_pos=None, bad_pixel_iterations=0, bad_pixel_factor=1,
                    errors=None, workers=None):
@@ -1436,19 +1750,76 @@ class Experiment:
             out.append(gidmod.GIDFrame(np.array(det.imageData), np.array(det.errorData), f.monitor, f.absorber,
                                        f.scan, f.qz, np.arcsin(f.qz * wl / 4.0 / np.pi),
                                        cutmod.true_incidence(cols, f.index, wl, p['In_Rot']),
-                                       dth, wl, centre, p['S2D_Dist'], p['S7D_Dist'], p['Sample_H'],
+                                       dth, wl, centre, p['S2D_Dist'], pinhole_distance(p), p['Sample_H'],
                                        (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], p['S5L'] + p['S5R']),
                                        p))
         if not out:
             raise ValueError('no frames with images in scans %s' % list(scans))
         return out, det
 
+    def gid_views(self, scans, params=None):
+        """The frames of ``scans`` as the experiment layout's Raw data shows them (lss_core.gid.FrameView, in the
+        window's list order): each frame's place, Det_Th, Qz, monitor and absorber, its pinhole geometry (``params``:
+        GIDParams or a dict of settings, as Experiment.gid; by default the header's S4–detector distance), its usable
+        columns (lss_core.pinhole.frame_columns) and their 2θ range (pinhole.frame_range), and the 2θ and β the frame
+        covers (pinhole.pixel_angles, exact, at the pixels' corners). It reads every frame's image (gid_frames does:
+        the geometry needs each frame's header and image), so a page calls it in a worker (expgui.gid.views_job),
+        never in the GUI thread; no image is kept (gid_view_image reads one again)."""
+        from . import gid as gidmod
+        from . import pinhole
+        frames, _det = self.gid_frames(scans)
+        listed = list(self.frames(sorted(scans)))
+        if params is None or isinstance(params, dict):
+            gp = gidmod.GIDParams.for_detector(np.shape(frames[0].data), **(params or {}))
+        else:
+            gp = params
+        out = []
+        for lf, f in zip(listed, frames):
+            pf = gidmod.pinhole_frames([f], gp)[0][0]
+            nrows, ncols = np.shape(f.data)
+            cols = np.asarray(pinhole.frame_columns(pf, ncols))
+            tth, beta = pinhole.pixel_angles(pf.geom, np.arange(-0.5, nrows), np.arange(-0.5, ncols))
+            usable = pinhole.frame_range(pf, ncols) if len(cols) else None
+            out.append(gidmod.FrameView(
+                int(f.scan), int(lf.index), lf.path, float(np.degrees(f.dth)), float(f.qz), float(f.monitor),
+                float(f.absorber), (int(nrows), int(ncols)), pf.geom, float(pf.geom.d_pinhole),
+                (int(cols.min()), int(cols.max())) if len(cols) else None,
+                (float(usable[0]), float(usable[1])) if usable is not None else None,
+                (float(np.degrees(np.nanmin(tth))), float(np.degrees(np.nanmax(tth)))),
+                (float(np.degrees(np.nanmin(beta))), float(np.degrees(np.nanmax(beta))))))
+        return out
+
+    def gid_view_image(self, view):
+        """(counts per monitor count, 2θ edges, β edges) of the frame ``view`` (gid_views): its Pilatus image as
+        TwoDDetector reads it, divided by the frame's monitor, and the 2θ and β (degrees) of its pixels' corners
+        ((rows + 1) × (columns + 1), lss_core.pinhole.pixel_angles, exact), for a map fixed in 2θ."""
+        from TwoDDetector import TwoDDetector
+        from . import pinhole
+        det = TwoDDetector('Pilatus')
+        det.openFile(view.path)
+        img = np.array(det.imageData, float)
+        with np.errstate(all='ignore'):
+            img = img / view.monitor
+        nrows, ncols = img.shape
+        tth, beta = pinhole.pixel_angles(view.geom, np.arange(-0.5, nrows), np.arange(-0.5, ncols))
+        return img, np.degrees(tth), np.degrees(beta)
+
     def gid_background(self, background, errors=None, absfac=None, monitor_gain=True, per_photon=False,
-                       bad_pixel_iterations=0, bad_pixel_factor=1):
+                       bad_pixel_iterations=0, bad_pixel_factor=1, progress=None):
         """(B, σ_B): the window's background image from the frames ``background`` ({scan: [points]}), as its
         Background list makes it (#469): each frame divided by its monitor, times its absorber factor (``absfac``,
         default the first background scan's own, ``absorber_model``) and its Monc gain (``monitor_gain``,
-        ``per_photon``), and averaged (TwoDDetector.sumFiles; σ_B in the error model ``errors``)."""
+        ``per_photon``), and averaged (TwoDDetector.sumFiles; σ_B in the error model ``errors``). ``progress``: an
+        lss_core.progress.Progress checked before each frame is read (Cancelled once cancelled)."""
+        B, eB, _terms = self._background_image(background, errors, absfac, monitor_gain, per_photon,
+                                               bad_pixel_iterations, bad_pixel_factor, progress)
+        return B, eB
+
+    def _background_image(self, background, errors, absfac, monitor_gain, per_photon, bad_pixel_iterations,
+                          bad_pixel_factor, progress=None):
+        """(B, σ_B, monitor terms of B) as ``gid_background`` makes them; the terms (budget model; the window's
+        ``bgMonitorTerms``) are what ``cut`` needs to carry B's monitor part. ``progress``: checked before each
+        frame is read."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
@@ -1459,13 +1830,15 @@ class Experiment:
         af = absfac if absfac is not None else self.absorber_model(frames[0].scan)
         data, errs, absn, mons, gains = {}, {}, [], [], []
         for k, f in enumerate(frames):
+            if progress is not None:
+                progress.check()
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             data[k], errs[k] = np.array(det.imageData), np.array(det.errorData)
             absn.append(f.absorber)
             mons.append(f.monitor)
             gains.append(self._scan_gain(f.scan, monitor_gain, per_photon))
         det.sumFiles(data, errs, absfac=af, absnum=absn, mon=mons, gain=gains, tag='bg')
-        return np.array(det.imageData), np.array(det.errorData)
+        return np.array(det.imageData), np.array(det.errorData), det.monitorTerms
 
     def _scan_gain(self, scan, monitor_gain, per_photon):
         """The Monc gain factor of ``scan``'s frames, as ``cut`` takes it (``monitor_factor``)."""
@@ -1475,7 +1848,7 @@ class Experiment:
 
     def gid(self, scans, params=None, axes='Q', relax=False, points=None, db_pos=None, errors=None,
             bad_pixel_iterations=0, bad_pixel_factor=1, background=None, background_factor=1.0, absfac=None,
-            monitor_gain=True, per_photon=False, monitor_doubt=None):
+            monitor_gain=True, per_photon=False, progress=None, monitor_doubt=None):
         """GID map of the frames of ``scans``, as the window's "GID Patch"
         (``relax``: "GID Patch Relax") with the GID worksheet's settings
         ``params`` (lss_core.gid.GIDParams; default: pinhole geometry, as
@@ -1488,12 +1861,17 @@ class Experiment:
         from the frame's counts, k²σ_B² added to their variance. ``absfac``, ``monitor_gain``, ``per_photon``
         and ``errors`` (σ_B's model) then say how the frames are normalised, as the window did; without a
         background they change nothing. Raises lss_core.gid.GIDError where the window shows a message and
-        stops. ``monitor_doubt`` (#601; None: not applied): the monitor rule's settings (``monitordoubt.Settings``
-        or the preference's dict, ``{}`` the defaults): each scan's Monc against Monp (no detector witness yet); the
-        frames of the points it leaves out are not used, and ``res.doubt`` and ``res.doubt_notes`` say which and
-        why."""
+        stops. ``progress``: an lss_core.progress.Progress checked before the patch, as each Qz level is mapped,
+        after the join and before returning; once cancelled the call raises Cancelled (#399 part 3, the page's
+        Stop); without it nothing changes. The per-level check is the pinhole patch's; the legacy patch is checked
+        only before and after. ``monitor_doubt`` (#601; None: not applied): the monitor rule's settings
+        (``monitordoubt.Settings`` or the preference's dict, ``{}`` the defaults): each scan's Monc against Monp (no
+        detector witness yet); the frames of the points it leaves out are not used, and ``res.doubt`` and
+        ``res.doubt_notes`` say which and why."""
         import dataclasses
         from . import gid as gidmod
+        if progress is not None:
+            progress.check()
         doubt = None
         if monitor_doubt is not None:
             doubt = self.monitor_doubt(scans, monitor_doubt, witness=None)
@@ -1517,12 +1895,20 @@ class Experiment:
         if note:
             warnings.append(note)
         if gp.pinhole:
-            patch, levels, level_info, jinfo = gidmod.pinhole_patch(frames, gp, log=log)
+            tell = None
+            if progress is not None:
+                def tell(stage, k, n):
+                    progress.update(k, n, 'GID map: %s' % ('Qz level %d of %d' % (k + 1, n) if stage == 'level'
+                                                           else 'levels joined'))
+            patch, levels, level_info, jinfo = gidmod.pinhole_patch(frames, gp, log=log, progress=tell)
             info = dict(levels=level_info, join=jinfo)
         else:
             patch, levels = gidmod.legacy_patch(frames, gp, det, log=log, warn=warnings.append)
+        if progress is not None:
+            progress.check()
         X, Y, D, E = gidmod.map_arrays(patch)
-        res = GIDResult(X, Y, D, E, log, levels, gp, frames[0].true_alpha, frames[0].wavelength, bool(relax), info)
+        res = GIDResult(X, Y, D, E, log, levels, gp, frames[0].true_alpha, frames[0].wavelength, bool(relax), info,
+                        frame_shape=tuple(int(n) for n in np.shape(frames[0].data)))
         res.axes = axes
         res.warnings = warnings
         res.doubt = doubt
@@ -1697,11 +2083,7 @@ class Experiment:
             raise ValueError('scan %d: a burn test needs at least 3 frames with images (%d)' % (scan, len(frames)))
         idx = [f.index for f in frames]
         cols = sc.columns
-        if 'Det_Th' in cols:
-            dth = float(cols['Det_Th'][idx[0]])
-        else:
-            dth = float(np.degrees(2.0 * np.arcsin(np.sqrt(cols['H'][idx[0]] ** 2 + cols['K'][idx[0]] ** 2)
-                                                   * sc.parameters['Wavelength'] / 4.0 / np.pi)))
+        dth = burnmod.scan_dth_deg(sc, idx[0])
         kind = 'gid' if burnmod.is_gid(dth) else 'reflectivity'
         try:
             pt = self.point_times(scan)
@@ -1781,6 +2163,13 @@ class Experiment:
                                                         overdispersion, errors=te))
         res.doubt = doubt
         return res
+
+    def dynamics(self, scans, **kw):
+        """A run's GID frames and MCA spectra on one time axis (lss_core.dynamics.run on this file, F115), so that a
+        saved run has a recipe lss_core.live remakes (``run = exp.dynamics([...], fit=FitOptions(...), dose=...)``;
+        lss_core.dynamics.recipe writes it). Keywords as dynamics.run's."""
+        from . import dynamics as dynmod
+        return dynmod.run(self, scans, **kw)
 
     def beam_height(self, scans=None, near=None, counter='Pilatus', monitor='Monc'):
         """The beam's height at the sample for the dose (lss_core.dose,

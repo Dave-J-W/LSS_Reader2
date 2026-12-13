@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayou
 MUTED = '#6b7280'
 SAVE_STALE_TIP = 'The result on show was made with other settings; it saves once it is reduced again'
 COMMAND_SHOWN = 40                  # characters of a scan's command on a selector row (the whole in its tooltip)
+STOPPING = 'Stopping…'              # a page's Stop pressed, the run not landed yet (M4 of part 2's final review)
 
 
 # ---------------------------------------------------------------- the background thread
@@ -100,6 +101,13 @@ def default_out_dir(spec):
     return os.path.join(root, os.path.basename(spec))
 
 
+def file_part(exp):
+    """The open file's part of a result's key: its SPEC path and the Experiment's id (another opening of the same file
+    is another Experiment), so that a result of one file, or of an earlier opening of it, is never taken for another's
+    (GID's map_key)."""
+    return (str(getattr(exp, 'specfile', '')), id(exp))
+
+
 def experiment_name(model):
     """The experiment's name as the layout shows it (``expgui.layout.EXPERIMENTS``), or 'this experiment'."""
     from expgui import layout
@@ -114,9 +122,14 @@ class ExperimentModel(QObject):
 
     A subclass gives ``KINDS``, ``NAME``, ``DEFAULTS`` and ``job`` (the core call that makes a result); it may give
     ``check`` (settings that can't be read), ``accept`` and ``reject`` (where a result or a failure is kept),
-    ``reset`` (its own results cleared), ``reset_file`` (its own per-file state cleared), ``busy_text`` and
-    ``save``. A subclass with ``PROGRESS`` True gets ``job(exp, scans, settings, progress=p)``, an
-    lss_core.progress.Progress that ``stop`` cancels (Fluorescence's Fit lines). A good result must end up in
+    ``reset`` (its own results cleared), ``reset_file`` (its own per-file state cleared), ``busy_text``,
+    ``job_kwargs`` (more of the model handed to the job), and ``items`` (what ``save`` writes, with its hooks) or
+    its own ``save``. A subclass with ``PROGRESS`` True gets ``job(exp, scans, settings, progress=p)``, an
+    lss_core.progress.Progress that ``stop`` cancels (Fluorescence's Fit lines, GID's map), and the Stop layer they
+    share: ``stop_clicked`` and ``stopping`` for a page's Stop, a run that lands after a Stop taken as stopped (a
+    Cancelled, kept as the error while the result on show stays; ``kept_after_stop`` names a result kept all the
+    same), a dropped run said (``reduced``) and a run queued behind the one in flight said (``busy``). A good result
+    must end up in
     ``self.result`` (``accept``'s default puts it there): auto-save runs only when ``self.result`` is not None. A page
     that should show a result as soon as it is on show calls ``ensure`` from its ``showEvent`` (the reduce-on-show
     hook; Alignment's Raw data and Reduce & fit do).
@@ -129,10 +142,12 @@ class ExperimentModel(QObject):
     saved = pyqtSignal(str)               # a result of the series on show saved in the workbook: its id
     savedOf = pyqtSignal(str, object)     # a page's own result saved, of other scans: (id, its scans) (Fluorescence's
                                           # Dynamics: a burn's, not the series on show's; I3 of part 2's final review)
+    settingsChanged = pyqtSignal()        # a page changed the settings (``change``): the other pages' controls follow
 
     KINDS = ()                            # the routed series kinds this experiment keeps (lss_core.series)
     NAME = ''                             # the experiment id, as in expgui.layout.EXPERIMENTS
     DEFAULTS = {}
+    DISPLAY_ONLY = ()                     # settings that change the drawing, not the result: not in the settings key
     REDUCE_ON_CHOOSE = True               # a series chosen in the Data dock is reduced at once (False: only shown)
     PROGRESS = False                      # True: job(..., progress=p), an lss_core.progress.Progress that stop() ends
 
@@ -218,8 +233,18 @@ class ExperimentModel(QObject):
 
     # ---- reducing
     def settings_key(self, st=None):
+        """The settings ``st`` (default those on show) as a key, without the ``DISPLAY_ONLY`` ones."""
         st = st or self.settings
-        return tuple(sorted((k, str(v)) for k, v in st.items()))
+        return tuple(sorted((k, str(v)) for k, v in st.items() if k not in self.DISPLAY_ONLY))
+
+    def change(self, **kw):
+        """Settings changed on a page: the other pages' controls follow (``settingsChanged``); a change of what the
+        result is made with (not ``DISPLAY_ONLY``) reduces again (once more after the run in flight)."""
+        again = any(k not in self.DISPLAY_ONLY and self.settings.get(k) != v for k, v in kw.items())
+        self.settings.update(kw)
+        self.settingsChanged.emit()
+        if again and self.scans:
+            self.reduce()
 
     def current(self):
         """Whether the result on show was made from the series and settings on show."""
@@ -254,8 +279,14 @@ class ExperimentModel(QObject):
         """The core call(s) that make the result of ``scans`` of ``exp`` with ``settings`` (a copy), run in the
         Worker thread. **Use only the arguments:** read none of ``self``'s state (the window's thread changes
         ``self.settings``, ``self.scans`` and ``self.exp`` while it runs, by design when ``pending``) and touch no
-        Qt object. Returns the result; an exception becomes ``error``."""
+        Qt object. Returns the result; an exception becomes ``error``. What else of the model a job needs it gets
+        through ``job_kwargs``."""
         raise NotImplementedError('%s has no reduction' % type(self).__name__)
+
+    def job_kwargs(self):
+        """More keywords for ``job``, taken from the model when the reduction starts, in the GUI thread, and handed
+        to the job with its other arguments (GID's map keep); none by default."""
+        return {}
 
     def accept(self, out, scans=None, settings=None):
         """Keep a good result: ``out``, ``job``'s return value, made from ``scans`` with ``settings`` (the copy
@@ -263,16 +294,32 @@ class ExperimentModel(QObject):
         self.result = out
 
     def reject(self, err):
-        """Keep a failed reduction's exception: the result goes."""
+        """Keep a failed reduction's exception: the result goes; except, in a ``PROGRESS`` model, after a Stop (a
+        Cancelled): then the result that was on show stays, with the settings it was made with, so that a page's
+        "as they were" is true (M2 of part 2's Task 5 review). The auto-save saves nothing after an error."""
+        if self.PROGRESS:
+            from lss_core import progress as progressmod
+            if isinstance(err, progressmod.Cancelled):
+                self.error = err
+                return
         self.error, self.result = err, None
+
+    def kept_after_stop(self, out):
+        """Whether the result ``out`` of a run that lands after a Stop is kept all the same (a ``PROGRESS`` model's
+        hook; by default none is: it is taken as stopped)."""
+        return False
 
     def reduce(self):
         """Reduce the series on show with the settings, in the background (once more after a change made while
-        reducing)."""
+        reducing). In a ``PROGRESS`` model a run queued behind the one in flight is said (``busy``): after a Stop
+        taken by another series being put on show, the pages would read "Stopping…" until a queued run makes the run
+        stoppable again (CI of PR 584)."""
         if self.exp is None or not self.scans:
             return False
         if self.running:
-            self.pending = True
+            queued, self.pending = not self.pending, True
+            if queued and self.PROGRESS:
+                self.busy.emit(self.busy_text(list(self.scans), dict(self.settings)))
             return False
         try:
             self.check(self.settings, list(self.scans))
@@ -290,8 +337,9 @@ class ExperimentModel(QObject):
             from lss_core import progress as progressmod
             p = progressmod.Progress(self.busy_text(scans, st), track=False)
         self.job_progress = p
-        w = Worker((lambda: self.job(exp, scans, st, progress=p)) if p is not None else
-                   (lambda: self.job(exp, scans, st)))
+        more = self.job_kwargs()                       # taken here, in the GUI thread: the job reads only arguments
+        w = Worker((lambda: self.job(exp, scans, st, progress=p, **more)) if p is not None else
+                   (lambda: self.job(exp, scans, st, **more)))
         w.context = (exp, spec, scans, key, st)       # what the result was made from: checked when it arrives
         # a slot of the model, not a lambda: Qt drops the connection when the model goes (its window closed while
         # reducing), where a lambda would call into a deleted model (CI of 0bd00b81)
@@ -323,6 +371,27 @@ class ExperimentModel(QObject):
             return True
         return False
 
+    def stop_clicked(self):
+        """A page's Stop pressed (a ``PROGRESS`` model): the run in flight ends (``stop``) and nothing queued after it
+        runs. Where that run is of another series or file than the one on show (which was queued behind it), the
+        series on show is left with a Cancelled, so that its pages say "stopped" instead of nothing once the run is
+        dropped (M1 of part 2's final review). The pages say ``STOPPING`` until the run lands (``busy``). Returns
+        whether a run was stopped."""
+        from lss_core import progress as progressmod
+        self.pending = False
+        rf = self.running_for
+        stopped = self.stop()
+        if self.running and rf is not None and (rf[0] is not self.exp or rf[2] != tuple(self.scans)):
+            self.error = progressmod.Cancelled('cancelled')
+        if stopped:
+            self.busy.emit(STOPPING)
+        return stopped
+
+    def stopping(self):
+        """Whether a Stop was taken and its run has not landed yet (nothing queued after it)."""
+        p = self.job_progress
+        return bool(self.running and p is not None and p.cancelled and not self.pending)
+
     def ensure(self):
         """The reduce-on-show hook: a page put on show calls it, so that the scans on show get a result. Reduces
         them whenever they have no result and no error, also while another reduction runs (``reduce`` then
@@ -337,12 +406,21 @@ class ExperimentModel(QObject):
         return bool(self.reduce() or self.pending)
 
     def _reduced(self, out, exp, spec, scans, key, st):
+        p = self.job_progress
+        # a PROGRESS model's run that lands after a Stop is taken as stopped (a Cancelled), even one whose job had
+        # just finished: the page said "stopped", and the result on show stays (unless kept_after_stop)
+        if (self.PROGRESS and p is not None and p.cancelled and not isinstance(out, Exception)
+                and not self.kept_after_stop(out)):
+            from lss_core import progress as progressmod
+            out = progressmod.Cancelled('cancelled')
         self.running, self.running_for, self.job_progress = False, None, None
         # another file opened, or another series put on show, meanwhile: drop this one (neither kept nor saved;
         # SPEC files number their scans from 1, so the scans alone don't tell two files apart)
         if exp is not self.exp or spec != self.spec or scans != list(self.scans):
             if self.pending:
                 self.reduce()
+            if self.PROGRESS and not self.running:
+                self.reduced.emit()        # dropped, nothing queued: the pages say so (a Stop button reads again)
             return
         if isinstance(out, Exception):
             self.reject(out)
@@ -373,11 +451,79 @@ class ExperimentModel(QObject):
         return workbook.path_for(self.spec, self.out_dir)
 
     def save(self, auto=False, note='', settings=None):
-        """The result into the workbook in the output folder; returns its id, or None (here: nothing saved). A
-        subclass writes with ``save_settings(settings)`` and records the id under ``save_key(settings)``; so
-        ``settings`` counts only for a result set by hand: a reduced result is saved with the settings it was made
-        with, whatever ``settings`` says (``save_settings``)."""
-        return None
+        """The result on show into the workbook in the output folder: each of ``save_items``' (workbook kind, item
+        with its 'recipe') stored with its recipe and ``note`` (``write_items``); returns the first id, or None
+        (nothing to save: no result, or no items, which is the default). ``auto``: once per scans and settings
+        (``save_key``), and an item already stored with the same content is not stored again. The items are made
+        with ``save_settings(settings)``, so ``settings`` counts only for a result set by hand: a reduced result is
+        saved with the settings it was made with, whatever ``settings`` says.
+
+        Moved here from GID, Fluorescence and Alignment & beam, which wrote three copies of it (the final fix round
+        of #399 part 3); what an experiment saves differently are hooks: ``saves_nothing`` (before anything else),
+        ``auto_waits`` (an auto-save that waits for more), ``records_key`` (whether the id is recorded under the
+        key). Reflectivity keeps its own (one recipe and settings for R and R/RF, no content check)."""
+        if self.result is None or self.saves_nothing(auto):
+            return None
+        key = self.save_key(settings)
+        if auto and key in self.saved_keys:
+            return self.saved_keys[key]
+        if auto and self.auto_waits():
+            return None
+        items = self.save_items(self.save_settings(settings))
+        if not items:
+            return None
+        todo = []
+        for kind, it in items:
+            it = dict(it)
+            recipe = it.pop('recipe')
+            todo.append((kind, it, recipe))
+        first = write_items(self.workbook_path(), todo, auto=auto, note=note)
+        if self.records_key():
+            self.saved_keys[key] = first
+        self.last_saved = first
+        self.saved.emit(str(first))
+        return first
+
+    def items(self, st=None):
+        """[(workbook kind, item with its 'recipe')] of the result on show, made with the settings ``st``
+        (``save_settings``); none by default."""
+        return []
+
+    def save_items(self, st):
+        """What ``save`` writes: ``items(st)`` (a subclass whose ``items`` has another shape adapts it here)."""
+        return self.items(st)
+
+    def saves_nothing(self, auto):
+        """Whether ``save`` saves nothing of the result on show (checked first); False by default."""
+        return False
+
+    def auto_waits(self):
+        """Whether an auto-save of the result on show waits (Save alone saves it); False by default."""
+        return False
+
+    def records_key(self):
+        """Whether a save of the result on show is recorded under its key (so not auto-saved again); True by
+        default."""
+        return True
+
+
+def write_items(path, todo, auto=True, note=''):
+    """Store ``todo``, [(workbook kind, item, recipe)], in the workbook at ``path``, each with its recipe and ``note``,
+    marked 'auto' or 'user'; with ``auto`` an item already stored with the same content is not stored again (its id
+    is taken). The workbook is written only when something was added. Returns the first id (None: ``todo`` empty).
+    ExperimentModel.save and DynamicsBase.save_once write through it."""
+    from lss_core import workbook
+    wb = workbook.Workbook(path)
+    first, added = None, False
+    for kind, it, recipe in todo:
+        rid = wb.find_content(workbook.content_key(kind, **it)) if auto else None
+        if rid is None:
+            rid = wb.add_result(kind, note=note, recipe=recipe, origin='auto' if auto else 'user', **it)
+            added = True
+        first = rid if first is None else first
+    if added:
+        wb.save()
+    return first
 
 
 # ---------------------------------------------------------------- shared widgets
@@ -410,6 +556,28 @@ def message_on(ax, text):
     ax.clear()
     ax.set_axis_off()
     ax.text(0.5, 0.5, text, ha='center', va='center', wrap=True, color=MUTED, transform=ax.transAxes)
+
+
+def band_selector(ax, onselect, direction, props):
+    """A band dragged on a figure's axes ``ax`` (GID's cut zone, the owner's request of 2026-12-12, and GIXOS's column
+    band, ruling 3 of #399 part 4): a matplotlib SpanSelector, ``direction`` 'horizontal' or 'vertical', calling
+    ``onselect(lo, hi)`` when a drag ends. ``interactive=True``: the band stays shown and its edges resize it;
+    ``drag_from_anywhere=False``: a drag inside the band makes a new band; ``button=1``: the left button only. While
+    the toolbar's zoom or pan holds the canvas's widget lock, the selector ignores the mouse. A page makes it again
+    with its axes (a figure cleared takes them) after ``disconnect_events`` on the old one; a band shown again from
+    ``onselect`` is shown after the selector's own release (QTimer, 0 ms), and only a left double-click
+    (``band_double_click``) clears it."""
+    from matplotlib.widgets import SpanSelector
+    return SpanSelector(ax, onselect, direction, useblit=False, props=props, interactive=True,
+                        drag_from_anywhere=False, button=1)
+
+
+def band_double_click(event, canvas):
+    """Whether the canvas's button press ``event`` is a left double-click inside its axes while the toolbar's zoom or
+    pan does not hold the canvas's widget lock (the mouse is theirs then): the one gesture that clears a dragged
+    band."""
+    return bool(event.dblclick and event.button == 1 and event.inaxes is not None
+                and not canvas.widgetlock.locked())
 
 
 def left_column(title, tip=''):
@@ -474,28 +642,40 @@ class SeriesBox(QGroupBox):
     """The Input group: the experiment's series, the one on show chosen here, typed, picked from every scan of the
     file (``selector``), or double-clicked in the Data dock.
 
-    ``kinds``: the series kinds listed; ``prefix``: the objectNames' prefix ('refl', 'align', …);
-    ``reduce_on_choose``: reduce at once when a series is chosen; ``selector``: add the list of every scan."""
+    ``kinds``: the series kinds listed (none: an experiment without routing, GIXOS, has no Series row);
+    ``prefix``: the objectNames' prefix ('refl', 'align', …); ``reduce_on_choose``: reduce at once when a series is
+    chosen; ``selector``: add the list of every scan, shown as View > Every scan in Input says (True) or always
+    ('always': GIXOS, whose scans are chosen there, the owner, 2026-12-12); ``background``: add the Background field
+    and, with a selector, "Use selected as background" (the model's ``background`` setting: a tuple of scans, None for
+    none, ruling 1 of #399 part 4). Both default off, so the other experiments are unchanged."""
 
-    def __init__(self, model, kinds, prefix, title='Input', reduce_on_choose=True, selector=False):
+    def __init__(self, model, kinds, prefix, title='Input', reduce_on_choose=True, selector=False, background=False):
         super().__init__(title)
         self.model, self.kinds, self.prefix = model, tuple(kinds), prefix
         self.reduce_on_choose = reduce_on_choose
+        self.selector_always = selector == 'always'
         name = experiment_name(model)
+        tail = '_%s' % self.kinds[0] if self.kinds else ''
         f = QFormLayout(self)
-        self.combo = QComboBox()
-        self.combo.setObjectName('%sSeriesComboBox_%s' % (prefix, self.kinds[0]))
+        self.combo = QComboBox(self)
+        self.combo.setObjectName('%sSeriesComboBox%s' % (prefix, tail))
         self.combo.setToolTip('The series of this experiment in the open SPEC file, as the scan identification '
                               '(lss_core.series) found them; the Data dock shows the same, routed. Choosing one puts '
                               'it on show on every page of %s' % name)
-        f.addRow('Series', self.combo)
+        if self.kinds:
+            f.addRow('Series', self.combo)
+        else:                            # no routing: no series to choose (kept, hidden, so refill stays one code)
+            self.combo.hide()
         self.scansEdit = QLineEdit()
-        self.scansEdit.setObjectName('%sScansLineEdit_%s' % (prefix, self.kinds[0]))
-        self.scansEdit.setPlaceholderText('or scans: 6-9, 12')
+        self.scansEdit.setObjectName('%sScansLineEdit%s' % (prefix, tail))
+        self.scansEdit.setPlaceholderText('or scans: 6-9, 12' if self.kinds else 'scans: 6-9, 12')
         self.scansEdit.setToolTip('Scans typed by hand ("6-9, 12"), for a series the identification missed; '
-                                  'Return puts them on show')
+                                  'Return puts them on show' if self.kinds else
+                                  'The scans on show: typed by hand ("6-9, 12", Return puts them on show) or filled by '
+                                  'Use selected from the list below')
         f.addRow('Scans', self.scansEdit)
         self.scanList = self.useButton = None
+        self.backgroundEdit = self.backgroundButton = None
         self._listed_for = False         # the Experiment the selector lists (False: not listed yet)
         if selector:
             self.scanList = QListWidget()
@@ -512,8 +692,31 @@ class SeriesBox(QGroupBox):
                 ', and reduce them' if reduce_on_choose else ''))
             self.useButton.clicked.connect(self.use_selected)
             f.addRow(self.useButton)
-            self.show_selector(scan_selector_shown())
-            selector_switch().changed.connect(self.show_selector)
+        if background:
+            self.backgroundEdit = QLineEdit()
+            self.backgroundEdit.setObjectName('%sBackgroundLineEdit' % prefix)
+            self.backgroundEdit.setPlaceholderText('none: nothing subtracted')
+            self.backgroundEdit.setToolTip('The background scans (taken with the sample lowered, say), whose frames '
+                                           'are averaged into one background image and subtracted. Filled by Use '
+                                           'selected as background, or typed ("12, 13") and Return. Empty: no '
+                                           'background, nothing subtracted (the saved recipe records '
+                                           'background=None)')
+            f.addRow('Background', self.backgroundEdit)
+            self.backgroundEdit.returnPressed.connect(self.background_typed)
+            if selector:
+                self.backgroundButton = QPushButton('Use selected as background')
+                self.backgroundButton.setObjectName('%sUseBackgroundButton' % prefix)
+                self.backgroundButton.setToolTip('The scans selected in the list become the background (the '
+                                                 'Background field); the scans on show stay')
+                self.backgroundButton.clicked.connect(self.use_selected_background)
+                f.addRow(self.backgroundButton)
+            model.settingsChanged.connect(self.refill_background)
+        if selector:
+            if self.selector_always:     # shown whatever View > Every scan in Input says
+                self.show_selector(True)
+            else:
+                self.show_selector(scan_selector_shown())
+                selector_switch().changed.connect(self.show_selector)
         self.combo.activated.connect(self.chosen)
         self.scansEdit.returnPressed.connect(self.typed)
         model.seriesChanged.connect(self.refill)
@@ -521,10 +724,11 @@ class SeriesBox(QGroupBox):
 
     @pyqtSlot(bool)
     def show_selector(self, on):
-        """The every-scan list and Use selected shown or hidden (View > Every scan in Input, #595); hidden, they
-        keep their rows and still follow the series on show."""
-        for wdg in (self.scanList, self.useButton):
-            wdg.setVisible(bool(on))
+        """The every-scan list and Use selected (and Use selected as background) shown or hidden (View > Every scan
+        in Input, #595); hidden, they keep their rows and still follow the series on show."""
+        for wdg in (self.scanList, self.useButton, self.backgroundButton):
+            if wdg is not None:
+                wdg.setVisible(bool(on))
 
     def series(self):
         return [s for s in self.model.series if s['kind'] in self.kinds]
@@ -549,6 +753,40 @@ class SeriesBox(QGroupBox):
         if self.model.scans and self.shows():
             self.scansEdit.setText(scans_text(self.model.scans))
         self.refill_selector()
+        self.refill_background(force=True)
+
+    def refill_background(self, force=False):
+        """The Background field follows the model's ``background`` setting: a change on another page
+        (``settingsChanged``), unless the field is being typed in; another file or series (``refill``, ``force``)
+        always, so that no background of the file before is left in it."""
+        if self.backgroundEdit is None or (self.backgroundEdit.hasFocus() and not force):
+            return
+        bg = self.model.settings.get('background')
+        self.backgroundEdit.setText(scans_text(bg) if bg else '')
+        self.backgroundEdit.setStyleSheet('')
+
+    def set_background(self, scans):
+        """The background scans ``scans`` (empty: none, nothing subtracted) into the model's settings: a change
+        reduces again."""
+        scans = tuple(sorted(int(n) for n in scans))
+        self.model.change(background=scans or None)
+        self.backgroundEdit.setText(scans_text(scans) if scans else '')    # in normal form, focus or not ("3, 4")
+        self.backgroundEdit.setStyleSheet('')
+
+    def background_typed(self):
+        try:
+            scans = parse_scans(self.backgroundEdit.text())
+        except ValueError:
+            self.backgroundEdit.setStyleSheet('color: #a00000;')
+            return
+        self.backgroundEdit.setStyleSheet('')
+        self.set_background(scans)
+
+    def use_selected_background(self):
+        """The selector's selected scans as the background (the scans on show stay)."""
+        scans = [int(it.data(Qt.UserRole)) for it in self.scanList.selectedItems()]
+        if scans:
+            self.set_background(scans)
 
     def refill_selector(self):
         """The selector's rows, listed again only when another file is open; the rows selected are the series on
@@ -564,6 +802,8 @@ class SeriesBox(QGroupBox):
                 it.setToolTip('S# %d: %s (%d points)' % (n, command, points))
                 self.scanList.addItem(it)
             self.useButton.setEnabled(self.scanList.count() > 0)
+            if self.backgroundButton is not None:
+                self.backgroundButton.setEnabled(self.scanList.count() > 0)
         shown = set(self.model.scans)
         self.scanList.blockSignals(True)
         for k in range(self.scanList.count()):
@@ -598,6 +838,164 @@ class SeriesBox(QGroupBox):
         self.model.select(scans)
         if self.reduce_on_choose:
             self.model.reduce()
+
+
+# ---------------------------------------------------------------- a Dynamics page's runs
+
+class DynamicsBase(QWidget):
+    """The run, queue and save-once machine of a Dynamics page that runs one series at a time in its own Worker
+    (Fluorescence's and GID's; moved here from expgui/fluo.py's DynamicsPage, #399 part 3):
+
+    - Run while one runs runs again, with what is on show, once it lands (``pending``: the tree clicked twice runs
+      both, the second drawn; I2 of part 2's final review);
+    - a run of another file is dropped; a run of another series or settings than those on show is saved (its items
+      are right with their own recipes) but not drawn, and the page says so (``notice``);
+    - a run is saved once per series and settings (``saved_keys``, ``save_once``), and the window marks the Data
+      dock's rows of its scans (the model's ``savedOf``: I3 of part 2's final review).
+
+    A page calls ``init_runs(model)`` first, builds ``combo`` (its rows' data the scans, None for the series on
+    show), ``summary``, ``status``, ``fig`` and ``can``, and gives:
+
+    - ``kwargs()``: the run's keywords from what is on show (a ValueError is said with ``KW_ERROR``);
+    - ``job()``: the module-level function the worker calls as ``job(exp, scans, kw)``, looked up when Run is
+      pressed (only the arguments are read in the thread);
+    - ``save(out, scans, kw)``: the landed run into the workbook, through ``save_once``; a page whose result
+      carries its scans and keywords may have ``save(out)`` instead and override ``save_landed`` to call it (GID);
+    - ``draw_result(r)``: the result on show; ``draw_message(text)`` where the page shows more than its figure."""
+
+    WHAT = 'The run'                  # the notice's subject: '<WHAT> of S# 1 landed after …'
+    CHOOSE = 'Choose a series: a burn scan, or a series on show'
+    BUSY = 'Running %s…'              # the status while the series %s runs
+    KW_ERROR = '%s'                   # a ValueError of kwargs() on the status
+
+    def init_runs(self, model):
+        self.model = model
+        self.history = None               # no session history list here (the window's load_session reads it)
+        self.result = None
+        self.error = None
+        self.running = False
+        self.pending = False              # Run asked for while one runs: run again, with what is on show, after it
+        self.notice = ''                  # a result landed that is not of what is on show: saved, not drawn
+        self.saved_keys = {}
+        self.last_saved = None
+
+    def scans(self):
+        d = self.combo.currentData()
+        return list(d) if d else list(self.model.scans)
+
+    def series_picked(self, *_a):
+        """Another series here (or another on show): the result drawn goes; a run in flight lands saved, not drawn
+        (``_done``)."""
+        self.result, self.error, self.notice = None, None, ''
+        self.draw()
+
+    def run(self):
+        """Run the series here with the settings on show; while one runs, run again once it lands (``pending``)."""
+        m = self.model
+        scans = self.scans()
+        if m.exp is None or not scans:
+            self.status.setText(self.CHOOSE)
+            return
+        try:
+            kw = self.kwargs()
+        except ValueError as e:
+            self.status.setText(self.KW_ERROR % e)
+            return
+        if self.running:
+            self.pending = True
+            self.status.setText('%s waits for the run in flight' % series_label(scans))
+            return
+        self.running, self.pending, self.notice = True, False, ''
+        self.status.setText(self.BUSY % series_label(scans))
+        exp, job = m.exp, self.job()
+        w = Worker(lambda: job(exp, scans, kw))
+        w.exp, w.scans, w.kw = exp, scans, kw
+        w.done.connect(self._done)          # a slot, not a lambda: the page may go first
+        w.start()
+
+    def on_show(self, scans, kw):
+        """Whether a run of ``scans`` with keywords ``kw`` is of the series and settings on show here."""
+        try:
+            return list(scans) == self.scans() and kw == self.kwargs()
+        except ValueError:                  # a setting typed that cannot be read: nothing is of it
+            return False
+
+    @pyqtSlot(object)
+    def _done(self, out):
+        """A run landed. Of another file: dropped. Of another series or settings than those on show (another picked,
+        the series on show changed, the tree clicked meanwhile): saved, since its items are right with their own
+        recipes, but not drawn, and the page says so. Then a Run asked for meanwhile runs."""
+        w = self.sender()
+        self.running = False
+        if w is None or w.exp is not self.model.exp:           # another file meanwhile: dropped
+            self.pending = False
+            self.draw()
+            return
+        shown = self.on_show(w.scans, w.kw)
+        failed = isinstance(out, Exception)
+        err, rid = (out if failed else None), None
+        if not failed:
+            try:
+                rid = self.save_landed(out, w.scans, w.kw)
+            except Exception as e:                 # noqa: BLE001 (said on the page)
+                err = e
+        if shown:
+            self.result, self.error, self.last_saved = (None if failed else out), err, rid
+        elif not failed and err is None:
+            self.notice = ('%s of %s landed after another series or settings were put on show: saved %s, not drawn'
+                           % (self.WHAT, series_label(w.scans), rid))
+        else:                                       # not on show and failed: said, not dropped silently
+            self.notice = '%s of %s failed: %s' % (self.WHAT, series_label(w.scans), err)
+        if self.pending:
+            self.pending = False
+            self.run()
+        self.draw()
+
+    def save_landed(self, out, scans, kw):
+        """A landed run ``out`` of ``scans`` with ``kw`` saved; returns its (first) id."""
+        return self.save(out, scans, kw)
+
+    def save_once(self, key, scans, items):
+        """Save once per ``key`` (the series and its recipe) and workbook: ``items()`` gives [(workbook kind, item,
+        recipe)], each stored in the workbook in the output folder unless one with the same content is there
+        already; the window marks the Data dock's rows of ``scans`` (``savedOf``). Returns the first id (None:
+        nothing to save). The workbook is in the key since the window builds its pages once: the same scans and
+        settings on another file are saved there (they were not, the first file's id said instead)."""
+        key = (self.model.workbook_path(),) + tuple(key)
+        if key in self.saved_keys:
+            return self.saved_keys[key]
+        todo = items()
+        if not todo:
+            return None
+        first = write_items(self.model.workbook_path(), todo, auto=True)
+        self.saved_keys[key] = first
+        self.model.savedOf.emit(str(first), list(scans))
+        return first
+
+    def saved_text(self):
+        """The status under a result on show: running, not saved (why), or its id."""
+        return ('Running…' if self.running else 'Not saved: %s' % self.error if self.error is not None
+                else 'saved %s' % self.last_saved if self.last_saved else '')
+
+    def draw(self):
+        self.fig.clf()
+        r = self.result
+        if r is None:
+            text = (str(self.error) if self.error is not None else 'Running…' if self.running else
+                    self.notice or 'Choose a series and Run')
+            self.summary.setText('')
+            self.status.setText(text)
+            self.draw_message(text)
+        else:
+            self.draw_result(r)
+            self.status.setText(self.saved_text())
+        self.can.draw_idle()
+
+    def draw_message(self, text):
+        message_on(self.fig.add_subplot(111), text)
+
+    def draw_result(self, r):
+        raise NotImplementedError
 
 
 # ---------------------------------------------------------------- the Compare page

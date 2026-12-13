@@ -385,7 +385,7 @@ def _parts(first, last, k, overlap):
 def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0, 18.0), seed=None, truth=None,
              monitor=1.0e6, ctime=7.0, level_scales=None, scan_scales=None, overlap=0.3, response=None,
              first_scan=1, compress=True, monitor_jitter=0.002, t0=T0_EPOCH, frames_dir='pilatus', header_dp=None,
-             beam=None, stopped=None):
+             beam=None, stopped=None, sample_h=None):
     """Write ``root``/``name`` (SPEC) and ``root``/``frames_dir``/``name``_SCAN-n_####.tif: Det_Th scans at
     ``levels`` Qz levels (an integer 1..19, or a list of Qz values; module docstring), ``scans_per_level`` scans
     each, ``points`` frames per scan (the first scan alone: NX's 41 over 14°..18°).
@@ -402,6 +402,9 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
     normalised to mean 1 over the frames' lit columns (default None: uniform light). ``stopped`` (#500): per level,
     the points each of its scans wrote before it stopped (None: all ``points``), the scan's command line still the
     planned one, as NX's scan 12 (`NX_STOPPED`: ``dth 14 18 40``, stopped after 4 frames at 14.0-14.3°).
+    ``sample_h`` (#399 part 4): per level, the Sample_H its scans' headers state (mm; None: NX's), so that a level
+    can be a scan taken with the sample lowered, as a GIXOS background is (only the header changes: the counts
+    are the level's scale times the truth, ``level_scales``).
     Returns (SPEC path, `GIDTruth`)."""
     root = str(root)
     truth = truth or RodTruth()
@@ -418,6 +421,8 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
     nstop = [points if stopped is None or stopped[k] is None else int(stopped[k]) for k in range(nlev)]
     if stopped is not None and (len(stopped) != nlev or not all(1 <= n <= points for n in nstop)):
         raise ValueError('stopped: one per level (%d), each None or 1..points' % nlev)
+    if sample_h is not None and len(sample_h) != nlev:
+        raise ValueError('sample_h: one per level (%d)' % nlev)
     sscale = np.ones(scans_per_level) if scan_scales is None else np.asarray(scan_scales, float)
     if len(sscale) != scans_per_level:
         raise ValueError('scan_scales: one per scan of a level (%d)' % scans_per_level)
@@ -480,6 +485,8 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
                                    counts_in_columns=float(img[15:487][:, lit > 0].sum())))
             motors = dict(In_Rot=alpha_in, Det_Th=dths[0], Out_Rot=_r(math.degrees(beta0)),
                           Sample_X=_P_VALUES['Sample_X'] - j, Out_Ht=_P_VALUES['Out_Ht'] + 0.5 * k)
+            if sample_h is not None and sample_h[k] is not None:
+                motors['Sample_H'] = float(sample_h[k])
             texts.append(scan_text(num, 'ascan  dth %g %g  %d %g' % (dths[0], dths[-1], points - 1, ctime), epoch, ctime,
                                    GID_COLUMNS, rows, motors, qz=qz_k, hk=(rows[0][1], 0.0),
                                    image='%s_SCAN-%d_0000.tif' % (name, num),

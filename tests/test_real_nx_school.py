@@ -218,9 +218,9 @@ def test_line_cuts_on_a_real_reflectivity_frame(nx, qapp, recorder):
         assert recorder.exceptions == [] and recorder.messages == []
         return np.array(nx.cutData[0])
 
-    h = cut(2, '0:485')                      # sum over rows -> profile in x
+    h = cut(2, '0:486')                      # sum over every row (both ends included, #605) -> profile in x
     assert h[:, 1] == pytest.approx(img[0:487].sum(axis=0))
-    v = cut(3, '0:193')                      # sum over columns -> profile in y
+    v = cut(3, '0:194')                      # sum over every column -> profile in y
     assert v[:, 1] == pytest.approx(img[:, 0:195].sum(axis=1))
     # SPEC header #B1: beam at y = 53, x = 147 (x is mirrored on reading)
     col = int(h[np.argmax(h[:, 1]), 0])
