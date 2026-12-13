@@ -23,6 +23,7 @@ per series, settings and file into the workbook in the output folder (never besi
 'gioxs' (lss_core.gioxs.items), the cut as the window's cut item (kind 'line cut', lss_core.gid.cut_item), each with
 a recipe lss_core.live remakes (ruling 5). Nothing is fitted or reduced here."""
 import dataclasses
+import json
 import math
 import os
 
@@ -33,6 +34,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
 
 from expgui import base
 from expgui.base import ExperimentModel, Worker, figure_card, left_column, message_on, series_label
+from lss_core import cuts      # Qt-free and light: the Compare page's axis labels
 
 KINDS = ()                        # no routing: the scans are chosen in the selector (the owner, question G3)
 DIRECTIONS = ('Pix V', 'Pix H')   # the cut in the column band (vertical) or in a band of rows (horizontal)
@@ -1098,7 +1100,9 @@ COMPARE_KIND_TIP = ('Which saved results are listed, one kind at a time because 
                     'main window\'s own Line and Area Cuts alike, since both are the same kind in the workbook and '
                     'the workbook does not say which page made one; each is listed with the x axis it was saved with, '
                     'and a cut is only ever divided by one of the same axis, so a cut against pixels never meets one '
-                    'against β − α')
+                    'against β − α. Items of the same axis whose x points differ are compared on the first ticked item\'s '
+                    'points: the others are interpolated onto them (linearly), and the ratio is empty (NaN) outside the '
+                    'x range both cover')
 
 
 class ComparePage(base.ComparePage):
@@ -1147,8 +1151,6 @@ class ComparePage(base.ComparePage):
         """A profile: its columns (Qz, I). A cut: the x axis it was saved with (settings' direction and axes: β − α,
         Qxy, pixels …) and I; a cut that names none keeps its columns."""
         if self.kind == CUT_KIND:
-            import json
-            from lss_core import cuts
             try:
                 st = json.loads(row.get('settings') or '{}')
                 if isinstance(st, dict) and st.get('axes'):

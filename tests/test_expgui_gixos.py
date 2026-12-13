@@ -1108,3 +1108,32 @@ def test_compare_follows_a_save_in_both_hierarchies(qapp, recorder, tmp_path, hi
     finally:
         w.close()
     assert recorder.exceptions == []
+
+
+def test_compare_lists_a_cut_with_odd_settings_under_its_fallback_columns(qapp, recorder, tmp_path):
+    """A 'line cut' row as another window may save it (no settings, a string, a list, an empty direction): listed
+    and drawn under the columns it names (or the axis it names), never divided by a cut of another axis."""
+    m = _two_profiles_and_cuts(qapp, tmp_path)
+    wb = workbook.Workbook(m.workbook_path())
+    data = np.column_stack([np.linspace(0, 1, 9), np.linspace(1, 2, 9), np.full(9, 0.1)])
+    odd = {'none': None, 'empty': {}, 'string': 'garbage', 'list': [1, 2], 'no direction': {'axes': 'beta-alpha'}}
+    for name, st in odd.items():
+        wb.add_result(X.CUT_KIND, [1], data, ['Pix x', 'I', 'dI'], 'odd %s' % name, settings=st)
+    wb.save()
+    page = _compare(qapp, m)
+    page.kindCombo.setCurrentIndex(page.kindCombo.findData(X.CUT_KIND))
+    qapp.processEvents()
+    assert len(page.entries) == 2 + len(odd)
+    by_label = {e.label: page.columns[e.rid] for e in page.entries}
+    for name in ('none', 'empty', 'string', 'list'):
+        assert by_label['odd %s' % name] == ('Pix x', 'I')              # the columns the row names
+    _tick_all(page)
+    assert len(page.shown()) == len(page.entries)
+    ratios = page.ratios()                                              # draws without an exception
+    first = page.columns[page.shown()[0].rid]
+    assert all(page.columns[e.rid] == first for e, *_ in ratios)        # only the first's axis is divided
+    assert {e.rid for e, *_ in ratios}.isdisjoint(e.rid for e in page.not_ratioed)
+    assert page.not_ratioed                                             # the other axes are named, not divided
+    page.draw()
+    page.close()
+    assert recorder.exceptions == []
