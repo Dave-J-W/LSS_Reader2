@@ -1,4 +1,5 @@
 from PyQt5 import uic, Qt#, QtGui, QtCore
+import copy
 import dataclasses
 # from PyQt5.QtCore import *
 # from PyQt5.QtGui import *
@@ -54,6 +55,7 @@ import statusprogress
 import mcaresults
 from lss_core import procjob
 from lss_core import fitlines
+from lss_core import mcapresets
 import prefsdialog
 from prefsdialog import WrappingCheckBox, FittingScrollArea   # #479's classes, moved (#465 plan 3); still importable from here, where they were (a test imports WrappingCheckBox)
 from lss_core import trends as trendmod
@@ -301,12 +303,7 @@ class BurnRestart(Exception):
 
 
 from lss_core.fitlines import WIDTHS as MCA_WIDTHS, ESCAPES as MCA_ESCAPES, escape_key  # moved to lss_core.fitlines (#399); importable from here as before
-MCA_ESCAPE_TEXT=(('strip','strip (Reed\'s fraction)'),('auto','auto (fitted where it matters)'),('fit','fitted'),
-                 ('none','none'))
-
-
-MCA_WIDTH_TEXT=(('auto','auto (detector for one spectrum, the sum for a series)'),('detector','from the detector'),
-                ('sum','from the sum'))
+from views.mcapresetpanel import MCA_ESCAPE_TEXT, MCA_WIDTH_TEXT     # the MCA Fit options' choices (moved, #636)
 
 
 class _SplitterHandleSheet(QObject):
@@ -3162,7 +3159,7 @@ class MainWindow (QMainWindow):
         return total,data
 
     def mcaElementsCommand(self):
-        return fitlines.elements_command(getattr(self,'command',''),self.mcaElementsData)
+        return fitlines.elements_command(getattr(self,'command',''),self.mcaElementsData,extra=self.mcaPresetExtra())
 
     def mcaExportElements(self,stem):
         """_flu_combined.txt and _flu_elements.txt beside _flu.txt, when Fit lines made per-element results; the
@@ -3183,7 +3180,7 @@ class MainWindow (QMainWindow):
     def saveMcaElementsToWorkbook(self,scans,note=''):
         """The per-element result to the workbook (kind 'fluorescence elements'; the item: lss_core.fitlines.
         elements_item, #399)."""
-        item=fitlines.elements_item(self.mcaElementsData,scans,getattr(self,'command',''))
+        item=fitlines.elements_item(self.mcaElementsData,scans,getattr(self,'command',''),extra=self.mcaPresetExtra())
         return self.saveToWorkbook('fluorescence elements',[item],auto=getattr(self,'autoSaving',False),note=note)
 
     def restoreMcaElementsData(self):
@@ -12775,6 +12772,8 @@ class MainWindow (QMainWindow):
         self.peakFitOptions=peaks.options_from_dict(self.prefs.get('peak_fit'))     # kept between sessions
         self.mcaFitOptions,note=self.mcaFitOptionsFromSaved(self.prefs.get('mca_fit'),
                                                             peaks.FitOptions(background='quadratic',n_peaks=1))
+        self.mcaPreset,self.mcaPresetBase=self.mcaPresetInitial()        # #636: the options are a preset's
+        self.mcaFitOptions=dataclasses.replace(self.mcaFitOptions,**mcapresets.to_legacy(self.mcaPreset)[0])
         if note:                # keV from here on; the preference is saved marked at the dialog's next change
             self.log.info('Preferences: %s' % note)
         self.cutFitResults=[]
@@ -13980,200 +13979,61 @@ class MainWindow (QMainWindow):
         self.dockWindow('cutfit',self.cutFitDialog)
 
     def buildCutFitDialog(self,which='cut'):
-        """The options of "Fit peaks" (``which`` 'cut') or of the MCA's "Fit
-        lines" ('mca'): lss_core.fitcore.peaks.FitOptions, kept in the preferences."""
-        attr,pref={'cut':('peakFitOptions','peak_fit'),'mca':('mcaFitOptions','mca_fit')}[which]
+        """The options of "Fit peaks" (``which`` 'cut'): lss_core.fitcore.peaks.FitOptions, kept in the
+        preferences. The MCA's ('mca') are the preset panel (buildMcaPresetPanel, #636)."""
+        if which=='mca':
+            return self.buildMcaPresetPanel()
+        from views import fitfields
+        attr,pref='peakFitOptions','peak_fit'
         d=QDialog(self)
-        d.setWindowTitle('Peak fit options' if which=='cut' else 'Fluorescence line fit options')
+        d.setWindowTitle('Peak fit options')
         d.setObjectName('%sFitDialog' % which)
         lay=QVBoxLayout(d)
         form=QFormLayout()
         o=getattr(self,attr)
-        shape=QComboBox(d); shape.setObjectName('cutFitShapeComboBox')
-        shape.addItems(list(peaks.SHAPES)); shape.setCurrentText(o.shape)
-        shape.setToolTip('Peak shape: Gaussian (instrument-limited peaks, most GID and fluorescence lines), Lorentzian '
-                         '(lifetime or domain-size broadening), pseudo-Voigt (a fitted mix of the two, eta 0 = Gaussian).')
-        bg=QComboBox(d); bg.setObjectName('cutFitBackgroundComboBox')
-        bg.addItems(list(peaks.BACKGROUNDS)); bg.setCurrentText(o.background)
-        bg.setToolTip('Background under the peaks, a polynomial over each fit window: linear for most cuts; quadratic or '
-                      'cubic where a slope bends (e.g. the Rayleigh spillover under a fluorescence line).')
-        npk=QSpinBox(d); npk.setObjectName('cutFitNumberSpinBox'); npk.setRange(0,20); npk.setValue(o.n_peaks)
-        npk.setToolTip('Number of peaks to fit per cut; 0: every peak that stands out (up to the maximum below).')
-        mpk=QSpinBox(d); mpk.setObjectName('cutFitMaxSpinBox'); mpk.setRange(1,20); mpk.setValue(o.max_peaks)
-        mpk.setToolTip('With 0 above: at most this many peaks, the strongest first.')
-        prom=QDoubleSpinBox(d); prom.setObjectName('cutFitProminenceSpinBox'); prom.setRange(1,100); prom.setDecimals(1)
-        prom.setValue(o.min_prominence)
-        prom.setToolTip('Sensitivity: a peak must stand this many sigma above the running-median background (its three '
-                        'central points together) to be found. Lower finds weaker peaks and more noise.')
-        win=QDoubleSpinBox(d); win.setObjectName('cutFitWindowSpinBox'); win.setRange(0,1e6); win.setDecimals(4)
-        win.setValue(o.window)
-        win.setToolTip('Half width of each peak\'s fit window, in the cut\'s x units; 0: three times the peak\'s '
-                       'estimated FWHM (at least 6 points). Peaks whose windows overlap are fitted together.')
-        fw=QDoubleSpinBox(d); fw.setObjectName('cutFitFwhmSpinBox'); fw.setRange(0,1e6); fw.setDecimals(4)
-        fw.setValue(o.fwhm)
-        fw.setToolTip('A fixed FWHM for every peak (e.g. the resolution); 0: fitted.')
-        rng=QLineEdit(d); rng.setObjectName('cutFitRangeLineEdit')
-        rng.setText('' if o.x_range is None else '%g:%g' % tuple(o.x_range))
-        rng.setToolTip('x range to fit, "min:max" in the cut\'s x units; empty: the whole cut.')
-        cen=QLineEdit(d); cen.setObjectName('cutFitCentresLineEdit')
-        cen.setText(', '.join('%g' % c for c in o.centres))
-        cen.setToolTip('Centres to start from, comma-separated (e.g. known lines); empty: found automatically.')
-        fix=QCheckBox('fix the centres',d); fix.setObjectName('cutFitFixCheckBox'); fix.setChecked(o.fix_centres)
-        fix.setToolTip('Keep the given centres fixed and fit only heights, widths and background.')
-        for lab,w in (('Shape',shape),('Background',bg),('Peaks per cut (0 = automatic)',npk),('At most',mpk),
-                      ('Sensitivity (sigma)',prom),('Window half width (0 = automatic)',win),('Fixed FWHM (0 = fitted)',fw),
-                      ('x range (min:max)',rng),('Centres',cen)):
-            form.addRow(lab,w)
+        f=fitfields.fields(d,o)
+        shape,bg,npk,mpk,prom,win,fw,rng,cen,fix=(f[n] for n in fitfields.NAMES)
+        for n in fitfields.NAMES[:-1]:
+            form.addRow(fitfields.LABELS[n],f[n])
         form.addRow(fix)
-        if which=='mca':        # F90 P2, P3: escapes on, detector width off (F110 as revised by the owner, 2026-11-26)
-            lo=self.mcaLineOptions()
-            dw=QComboBox(d); dw.setObjectName('mcaFitWidthComboBox')
-            for key,text in MCA_WIDTH_TEXT:
-                dw.addItem(text,key)
-            dw.setCurrentIndex([k for k,_ in MCA_WIDTH_TEXT].index(lo['width']))
-            dw.setToolTip('The reader\'s fit (not XeRay\'s): where the line width comes from. "From the detector" '
-                          'fixes it at the detector\'s resolution at the first centre (the element\'s line), or at the '
-                          'line XeRay found when no centre is given: FWHM = sqrt(noise^2 + 8 ln2 x 3.65 eV x 0.115 x E); '
-                          'the Fixed FWHM above is then ignored. "From the sum" fits it on the sum of the selected '
-                          'spectra and holds it for each. "Auto", the default (the owner, #308 item 2; #334): the '
-                          'detector for one spectrum, the sum for a series (on a public blank with a known line, one '
-                          'spectrum\'s bias went from -8 % to -2 % with honest errors; OUTPUT_DECISIONS 2026-12-01). '
-                          'The detector\'s width needs the detector\'s own noise (measured 0.065 and 0.105 keV on the '
-                          'owner\'s two readouts) and reads about 6 % low with real line shapes (C69), 32 % low where '
-                          'the line is 1.65 x the model\'s width. The Script pane writes detector_width=None, True or '
-                          'False to match.')
-            noise=QDoubleSpinBox(d); noise.setObjectName('mcaFitNoiseSpinBox'); noise.setRange(0.0,1.0)
-            noise.setDecimals(3); noise.setSingleStep(0.005); noise.setSuffix(' keV'); noise.setValue(lo['noise_kev'])
-            noise.setToolTip('The detector\'s electronic noise as a FWHM (keV): calibrate it on a strong peak, '
-                             'noise^2 = FWHM^2 - 8 ln2 x 3.65 eV x 0.115 x E (0.12 keV is typical of a Vortex; an assumption). '
-                             'Once you change it, the reader remembers that you set it: only then does the fit chosen '
-                             'from the conditions (Preferences) use a fit with the width from the detector. '
-                             'Until you set it, Fit lines measures the noise from the elastic peak\'s width on the '
-                             'series\' sum wherever the beam energy is known (#Energy, else the scan\'s wavelength; '
-                             '#459), and uses that in place of 0.12 keV; the Messages pane says what it measured, or why '
-                             'it could not (the elastic outside the spectra, a line on it, a poor fit).')
-            noise_set=[self.mcaNoiseSet(lo)]      # kept as it is when the other options change
-            esc=QComboBox(d); esc.setObjectName('mcaFitEscapeComboBox')
-            for key,text in MCA_ESCAPE_TEXT:
-                esc.addItem(text,key)
-            esc.setCurrentIndex([k for k,_ in MCA_ESCAPE_TEXT].index(escape_key(lo['strip_escape'])))
-            esc.setToolTip('The reader\'s fit (not XeRay\'s): the Si K escape peaks. "Strip", the default until the '
-                           'owner chooses (#261): before fitting, subtract each spectrum\'s escape spectrum, what was '
-                           'measured 1.740 keV higher times Reed\'s escape fraction (about 0.1 % at 10 keV; constants '
-                           'from memory). Under 10 keV the elastic\'s escape peak at 8.26 keV sits under Zn Ka (C42). '
-                           '"Auto": the escape\'s size and offset fitted on the series\' sum, and then kept as a free term '
-                           'of each spectrum, only where it is large under the line\'s box and apart from the line (the '
-                           'gate, set on the ten public blanks); elsewhere the strip. On the 6.1 keV blanks it took the '
-                           'Ti K bias from -8 % to +1 % and the limits\' coverage from 0.60 to 0.96; at 9.2 and 10 keV it '
-                           'never fits the escape (C92). "Fitted": always fitted (worse where the line sits on the escape, '
-                           'Ni K at 9.2 keV). "None": no escape treatment. What was done is said in the Messages pane.')
-            form.addRow('Line width',dw)
-            form.addRow('Detector noise (FWHM)',noise)
-            form.addRow('Si escapes',esc)
-            # the energies in the MCA tab's units, as its Range field (2026-12-08); the fit gets keV
-            kept=' Typed in the MCA tab\'s units, eV as its axis and Range field (channels with the calibration off); ' \
-                 'the fit gets keV.'
-            win.setToolTip('Half width of each line\'s fit window; 0: three times the line\'s estimated FWHM (at least '
-                           '6 points). Lines whose windows overlap are fitted together.'+kept)
-            fw.setToolTip('A fixed FWHM for every line (e.g. the detector\'s resolution, about 150 eV at 6 keV); 0: '
-                          'fitted, or as "Line width" below says.'+kept)
-            rng.setToolTip('The energy range to fit, "min:max"; empty: the Range field\'s.'+kept)
-            cen.setToolTip('Line energies to start from, comma-separated, e.g. 8047.8 for Cu Ka1; empty: found '
-                           'automatically. Fit lines then fits the first one (the element\'s line) and needs it inside '
-                           'the range.'+kept+' Options saved before 2026-12-08 held the number as typed: an energy no '
-                           'line can have in keV (a centre of 100 or more) is read as eV.')
         lay.addLayout(form)
-        res=QLabel(self.cutFitSummary() if which=='cut' else self.mcaFitSummary(),d)
+        res=QLabel(self.cutFitSummary(),d)
         res.setObjectName('%sFitResultLabel' % which); res.setWordWrap(True)
         from PyQt5.QtCore import Qt as QtC
         res.setTextInteractionFlags(QtC.TextSelectableByMouse)
-        res.setToolTip('The last fit of every cut; also in the Messages pane.'+(
+        res.setToolTip('The last fit of every cut; also in the Messages pane.'
             ' A GID cut along Qxy of a pinhole map made at a calibrated S4-detector distance: the centre\'s +/- '
             'adds, in quadrature, how far the distance\'s own error moves it (|d2theta/dD| x the distance\'s '
             'sigma, #498); "fit" and "S4 distance" are the two parts. The map\'s cells leave it out: it moves every '
             'feature together. Not added for a typed or the header\'s distance (their error is not known), nor '
-            'along Qz (the distance moves beta by under 0.005 deg per mm).' if which=='cut' else ''))
+            'along Qz (the distance moves beta by under 0.005 deg per mm).')
         lay.addWidget(res)
         buttons=QHBoxLayout()
         go=QPushButton('Fit now',d); go.setObjectName('cutFitNowPushButton'); go.setToolTip('Fit the plotted cuts with these options')
         save=QPushButton('Export results...',d); save.setObjectName('cutFitSavePushButton')
-        save.setToolTip('Write the last fits as a tab-separated table (cut, peak, centre, FWHM, height, area with errors, chi2/dof)'+(
+        save.setToolTip('Write the last fits as a tab-separated table (cut, peak, centre, FWHM, height, area with errors, chi2/dof)'
             '; then the S4-detector distance\'s part of the centre\'s error and the total (#498; centre_err is the '
-            'fit\'s, the total the two in quadrature; empty and the fit\'s where the distance\'s error is not known).'
-            if which=='cut' else '.'))
+            'fit\'s, the total the two in quadrature; empty and the fit\'s where the distance\'s error is not known).')
         close=QPushButton('Close',d)
         for w in (go,save,close):
             buttons.addWidget(w)
         lay.addLayout(buttons)
 
-        mca=which=='mca'
-        shown={}            # what the energy fields show, and in which units: a field left as shown keeps its value
+        shown={}            # what the energy fields show: a field left as shown keeps its value
 
         def refresh():
-            """Show the options as they are (keV for the MCA, in the tab's units), with the units in the labels."""
-            o=getattr(self,attr)
-            k=self.mcaTabScale() if mca else 1.0
-            ws=(shape,bg,npk,mpk,prom,win,fw,rng,cen,fix)
-            for w in ws:
-                w.blockSignals(True)
-            try:
-                shape.setCurrentText(o.shape)
-                bg.setCurrentText(o.background)
-                npk.setValue(o.n_peaks)
-                mpk.setValue(o.max_peaks)
-                prom.setValue(o.min_prominence)
-                win.setValue(o.window*k)
-                fw.setValue(o.fwhm*k)
-                rng.setText('' if o.x_range is None else '%g:%g' % (o.x_range[0]*k,o.x_range[1]*k))
-                cen.setText(', '.join('%g' % (c*k) for c in o.centres))
-                fix.setChecked(o.fix_centres)
-            finally:
-                for w in ws:
-                    w.blockSignals(False)
-            shown.update(k=k,win=win.value(),fw=fw.value(),rng=rng.text(),cen=cen.text())
-            if mca:
-                u=self.mcaUnitName()
-                for w,text in ((win,'Window half width (%s, 0 = automatic)'),(fw,'Fixed FWHM (%s, 0 = fitted)'),
-                               (rng,'Energy range (min:max, %s)'),(cen,'Centres (%s)')):
-                    lab=form.labelForField(w)
-                    if lab is not None:
-                        lab.setText(text % u)
+            """Show the options as they are."""
+            shown.update(fitfields.show(f,getattr(self,attr)))
 
         def apply(*_):
             o=getattr(self,attr)
-            k=shown.get('k',1.0)            # the units the fields were shown in, which the user typed in
-            if rng.text()==shown.get('rng'):
-                xr=o.x_range
-            else:
-                try:
-                    xr=tuple(float(v)/k for v in rng.text().split(':')) if rng.text().strip() else None
-                    if xr is not None and len(xr)!=2:
-                        raise ValueError
-                except ValueError:
-                    xr=None
-            if cen.text()==shown.get('cen'):
-                cs=o.centres
-            else:
-                try:
-                    cs=tuple(float(v)/k for v in cen.text().replace(';',',').split(',') if v.strip())
-                except ValueError:
-                    cs=()
-            wv=o.window if win.value()==shown.get('win') else win.value()/k
-            fv=o.fwhm if fw.value()==shown.get('fw') else fw.value()/k
+            xr,cs,wv,fv=fitfields.read(f,o,shown)
             new=peaks.FitOptions(shape=shape.currentText(),background=bg.currentText(),n_peaks=npk.value(),
                                  max_peaks=mpk.value(),min_prominence=prom.value(),window=wv,
                                  x_range=xr,centres=cs,fix_centres=fix.isChecked(),fwhm=fv)
             setattr(self,attr,new)
-            # kept between sessions; the MCA's in keV, and said so (2026-12-08)
-            self.setPreference(pref,self.mcaFitOptionsDict() if mca else peaks.options_to_dict(new))
-            if (self.mcaTabScale() if mca else 1.0)!=k:
-                refresh()                   # the tab's units changed since they were shown: show the new ones
-            else:
-                shown.update(win=win.value(),fw=fw.value(),rng=rng.text(),cen=cen.text())
-            if which=='mca':
-                self.setPreference('mca_line_options',{'width':dw.currentData(),'noise_kev':noise.value(),
-                                                       'strip_escape':MCA_ESCAPES[esc.currentData()],
-                                                       'noise_set':noise_set[0]})
+            self.setPreference(pref,peaks.options_to_dict(new))         # kept between sessions
+            shown.update(fitfields.shown(f,shown.get('k',1.0)))
         for w in (shape,bg):
             w.currentIndexChanged.connect(apply)
         for w in (npk,mpk,prom,win,fw):
@@ -14181,18 +14041,8 @@ class MainWindow (QMainWindow):
         for w in (rng,cen):
             w.editingFinished.connect(apply)
         fix.toggled.connect(apply)
-        if which=='mca':
-            dw.currentIndexChanged.connect(apply)
-            esc.currentIndexChanged.connect(apply)
-            noise.valueChanged.connect(lambda *_: noise_set.__setitem__(0,True))     # the user set it (before apply)
-            noise.valueChanged.connect(apply)
-        go.clicked.connect(lambda: (apply(),self.fitCuts() if which=='cut' else self.mcaFitLines()))
-        if which=='cut':
-            save.clicked.connect(self.saveCutFits)
-        else:
-            save.setText('Save to workbook')
-            save.setToolTip('Save the fluorescence intensities and the line fits into the workbook (as the Save button).')
-            save.clicked.connect(self.saveMcaToWorkbook)
+        go.clicked.connect(lambda: (apply(),self.fitCuts()))
+        save.clicked.connect(self.saveCutFits)
         close.clicked.connect(d.close)
         d.cutFitShapeComboBox,d.cutFitBackgroundComboBox,d.cutFitNumberSpinBox=shape,bg,npk
         d.cutFitRangeLineEdit,d.cutFitCentresLineEdit,d.cutFitNowPushButton=rng,cen,go
@@ -14944,6 +14794,7 @@ class MainWindow (QMainWindow):
             return True
         if sec=='mca_fit':
             self.mcaFitOptions=peaks.options_from_dict(section,self.mcaFitOptions)
+            self.mcaPresetSync()            # the preset follows, its base kept: "(modified)" where it differs
             return True
         if sec=='mca_elements':
             self.applyMcaElementsSettings(section)
@@ -15666,7 +15517,7 @@ class MainWindow (QMainWindow):
                                line_opts=self.mcaLineOptions(),poisson=self.mcaFitPoisson(),
                                beam=self.mcaBeamEnergy(nums),
                                recommended=bool(self.prefs.get('mca_fit_recommended',False)),
-                               width=(width,self.mcaWidthResult))
+                               width=(width,self.mcaWidthResult),elements_extra=self.mcaPresetExtra())
         except fitlines.Refused as e:
             self.messageBox(str(e))
             return
@@ -16705,10 +16556,83 @@ class MainWindow (QMainWindow):
 
     def showMcaFitOptions(self):
         if self.mcaFitDialog is None:
-            self.mcaFitDialog=self.buildCutFitDialog('mca')
+            self.mcaFitDialog=self.buildMcaPresetPanel()
         else:
             self.mcaFitDialog.refreshFields()       # the options now, in the tab's units now (eV or channels)
         self.dockWindow('mcafit',self.mcaFitDialog)
+
+    def buildMcaPresetPanel(self):
+        """The MCA Fit options: a preset panel (views/mcapresetpanel.py; #636, the spec of the MCA fit options as
+        presets), told what to show and what to do by the window's methods."""
+        from views.mcapresetpanel import McaPresetPanel
+        return McaPresetPanel(self,state=self.mcaPresetState,apply=self.mcaPresetApply,
+                              notify=lambda text: self.notify(text,title='Fit options'),scale=self.mcaTabScale,
+                              unit=self.mcaUnitName,fitNow=self.mcaFitLines,saveToWorkbook=self.saveMcaToWorkbook,
+                              multiElement=self.mcaElementsViewOn,summary=self.mcaFitSummary)
+
+    def mcaPresetInitial(self):
+        """(preset, base) at the start: the kept preset; else the default where it can be fitted; else the options
+        kept before presets (today's fit unless they were changed). The base is (kind, id or user name)."""
+        kept=self.prefs.get('mca_preset')
+        if isinstance(kept,dict):
+            p=mcapresets.validate(kept)[0]
+        elif mcapresets.fittable(mcapresets.built_in(mcapresets.DEFAULT)):
+            p=mcapresets.built_in(mcapresets.DEFAULT)
+        else:
+            p=mcapresets.from_legacy(self.prefs.get('mca_fit'),self.prefs.get('mca_line_options'))
+        m=p['meta']
+        if m.get('kind')=='user' and m.get('name') in (self.prefs.get('mca_presets') or {}):
+            return p,('user',m['name'])
+        return p,('built-in',m.get('id') if mcapresets.built_in(m.get('id') or '') else mcapresets.TODAY)
+
+    def mcaPresetState(self):
+        """What the preset panel shows: the preset (following options set elsewhere), its base, the user's presets
+        and the FitOptions in force."""
+        self.mcaPresetSync()
+        store={k:v for k,v in (self.prefs.get('mca_presets') or {}).items() if isinstance(v,dict)}
+        return dict(preset=self.mcaPreset,base=self.mcaPresetBase,store=store,
+                    options=self.mcaFitOptions)
+
+    def mcaPresetSync(self):
+        """Where the FitOptions or the kept line options were set elsewhere (a workbook's settings restored, a
+        script), the preset's sum fit takes them; its base stays."""
+        fields,lo,_,_=mcapresets.to_legacy(self.mcaPreset)
+        now=self.mcaLineOptions()
+        if all(getattr(self.mcaFitOptions,k)==v for k,v in fields.items()) and lo['width']==now['width'] and \
+                lo['noise_kev']==now['noise_kev'] and escape_key(lo['strip_escape'])==escape_key(now['strip_escape']):
+            return
+        p=copy.deepcopy(self.mcaPreset)
+        p['sum']=mcapresets.from_legacy(self.mcaFitOptionsDict(),self.prefs.get('mca_line_options'))['sum']
+        self.mcaPreset=p
+
+    def mcaPresetApply(self,preset,base=None,store=None,this_fit=None,noise_set=None):
+        """Take ``preset`` (and its ``base``; the user presets ``store``; the range and centres ``this_fit``, keV,
+        else the present ones): the FitOptions and the preferences mca_fit, mca_line_options and mca_preset follow,
+        and the panel shows it. Parts the reader cannot fit yet are fitted as today's (mcapresets.to_legacy). It never
+        fits."""
+        p,words=mcapresets.validate(preset)
+        noise_set=self.mcaNoiseSet() if noise_set is None else bool(noise_set)     # kept unless the user set it
+        self.mcaPreset=p
+        if base is not None:
+            self.mcaPresetBase=tuple(base)
+        if store is not None:
+            self.setPreference('mca_presets',store)
+        fields,lo,_,_=mcapresets.to_legacy(p)
+        o=self.mcaFitOptions
+        xr,cs=this_fit if this_fit is not None else (o.x_range,o.centres)
+        self.mcaFitOptions=dataclasses.replace(o,x_range=xr,centres=tuple(cs),**fields)
+        self.setPreference('mca_fit',self.mcaFitOptionsDict())         # keV, and said so (2026-12-08)
+        self.setPreference('mca_line_options',dict(lo,noise_set=noise_set))
+        self.setPreference('mca_preset',copy.deepcopy(p))
+        for text in words:
+            self.notify('Fit options: %s.' % text,title='Fit options',level='info')
+        if self.mcaFitDialog is not None:
+            self.mcaFitDialog.refreshFields()
+
+    def mcaPresetExtra(self):
+        """The per-element fit's options from the preset (fitlines.plan's elements_extra): background source,
+        pulls, FWHM bounds."""
+        return mcapresets.to_legacy(self.mcaPreset)[2]
 
     def updateCutPlotData(self):
         if self.det!='Pilatus':   # no cut plotted: display options do nothing

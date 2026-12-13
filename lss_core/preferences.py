@@ -170,6 +170,9 @@ OPTIONAL = {
     'private_studies_dir': str,
     # the MCA fit window's preset: a full preset dict (lss_core.mcapresets), absent until chosen (#636)
     'mca_preset': dict,
+    # the user's own MCA fit presets: name -> full preset dict (lss_core.mcapresets.save_user), absent until one is
+    # saved (#636)
+    'mca_presets': dict,
 }
 
 
