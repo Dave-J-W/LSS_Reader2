@@ -731,7 +731,7 @@ the monitor and multiplied by `absfac` (a number or
 settings work as in the window. A background can be subtracted (`background=`, below).
 Exporting a cut in the window writes this call.
 
-A cut with a background (#399 part 4 (GIXOS & diffuse), the fourth step of the issue that makes each experiment of the layout work: GIXOS & diffuse, as the window's Line/Area Cuts with a background):
+A cut with a background (#399 (the issue that makes every experiment of the layout work), part 4: GIXOS & diffuse; as the window's Line/Area Cuts with a background):
 
     cut = exp.cut([1], 'Pix V', (43, 51), summed=True, background={3: [0, 1]},
                   background_factor=1.0, ignore_negative=False)
@@ -745,7 +745,7 @@ window, a cut sums one pixel more than its range names (#605: a cut of pixels aâ
 `cuts.script(...)` writes the recipe of such a cut, every keyword named, which `lss_core.live` remakes; no
 `points=` (a series that grows).
 
-## GIOXS profiles and the diffuse band (#399 part 4 (GIXOS & diffuse), 2026-12-12)
+## GIOXS profiles and the diffuse band (#399 part 4, 2026-12-12)
 
     g = exp.gioxs([1, 2], background={3: [0, 1, 2]})         # the window's GIOXS dialog, all frames one group
     g = exp.gioxs([1, 2], band=(43, 51), aveframe=4, avepoint=3, errors={'mode': 'budget'})
@@ -758,8 +758,12 @@ window, a cut sums one pixel more than its range names (#605: a cut of pixels aâ
 test pins the numbers): each frame normalised as `cut` does, grouped `aveframe` at a time (None: all in one group),
 each group's mean frame summed over the columns `band` (both ends included; None: the direct beam's column Â± 4),
 the background's profile taken out (empty or None: nothing), `avepoint` neighbours averaged with exact errors. The Qz
-axis is the header's distance, as the window. It returns a `GIOXSResult` (`.save`, items for the workbook, recipe by
-`gioxs.script`); `progress=` is an `lss_core.progress.Progress`. The profile's errors leave out the budget model's
+axis is the header's distance, as the window. The background's profile is summed on the sample's rows and given the
+sample frames' Qz (their incidence, distance and direct beam, whatever incidence the background records), so it is
+taken out pixel row by pixel row, in the window too (since 2026-12-12). It returns a `GIOXSResult` (`.save`, items
+for the workbook, recipe by `gioxs.script`, which names every keyword: `absfac`, `monitor_gain`, `per_photon` and
+`db_pos` too); `progress=` is an `lss_core.progress.Progress`, which `cut(progress=...)` and
+`gid_background(progress=...)` also take (checked before each frame is read). The profile's errors leave out the budget model's
 monitor term, as the window's (`docs/UNCERTAINTY.md`).
 
 `gioxs_frame` returns a `MeanFrame`: `image`, `error`, `beam` (column, row), `band`, and `frames` (scan, point, Qz, Monc

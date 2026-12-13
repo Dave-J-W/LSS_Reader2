@@ -25,7 +25,7 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
   columns, Monc), Reduce & fit (the map, the Qxy cut over the whole map with its peaks fitted, the rod at the
   strongest peak, d and the coherence length, Save, Export), Dynamics (the peaks against time, the burn test) and
   Compare (cuts overlaid, peak positions by sample position). See `docs/notes/2026-12-12-expgui-gid.md`.
-- **GIXOS & diffuse is functional too** (#399 part 4 (GIXOS & diffuse), the fourth step of the issue that makes each experiment of the layout work: GIXOS & diffuse, `expgui/gixos.py`): Raw data (the mean frame, the direct beam, the
+- **GIXOS & diffuse is functional too** (#399 (the issue that makes every experiment of the layout work), part 4: GIXOS & diffuse; `expgui/gixos.py`): Raw data (the mean frame, the direct beam, the
   band dragged on it), Reduce & fit (the GIOXS profiles with the background taken out, the summed diffuse cut against
   β − α, Save, Export), Dynamics (the band's intensity against time, its trend test) and Compare (saved profiles or
   diffuse cuts overlaid). See `docs/notes/2026-12-12-expgui-gixos.md`. GISAXS is still mock.

@@ -2437,33 +2437,36 @@ Issue #605 (found in part 4, to be fixed after it) is that the Line/Area Cuts of
 one column (or row) more than the range typed: a cut of columns a–b sums a to b + 1. The GIOXS profiles and Raw data
 sum a to b. Every cut line below carries this caveat.
 
-- Input (#399 part 4 (GIXOS & diffuse), the fourth step of the issue that makes each experiment of the layout work: GIXOS & diffuse): the list of every scan is always shown for GIXOS, whatever View > Every scan in Input says.
-  Scans names the sample frames (empty: the series on show). Background names the scans whose frames are averaged
+- Input (#399 (the issue that makes every experiment of the layout work), part 4: GIXOS & diffuse): the list of every scan is always shown for GIXOS, whatever View > Every scan in Input says.
+  Scans names the sample scans (typed, or selected in the list and "Use selected" pressed). GIXOS has no routed
+  series, so an empty Scans field reduces nothing until scans are named. Background names the scans whose frames are averaged
   and taken out of every frame (type them, or select scans in the list and press "Use selected as background").
   Use it when a background scan was taken with the sample lowered. Caveat: empty Background means nothing is
   subtracted, not an error; a background is always whole scans, every frame on disk.
-- Raw data (#399 part 4 (GIXOS & diffuse)): the mean of the selected frames per Monc on pixel columns, the direct beam's column dashed
+- Raw data: the mean of the selected frames per Monc on pixel columns, the direct beam's column dashed
   and its pixel marked, the dialog's band (the beam's column ± 4) dotted. Drag across the frame with the left button
   to choose the band, in whole columns; drag a shown band's end to resize it; a left double-click clears it and the
   default comes back. Each change reduces again. Caveat: a drag narrower than one column is a click and changes
   nothing; with the toolbar's zoom or pan on, a drag zooms or pans.
-- Reduce & fit (#399 part 4 (GIXOS & diffuse)): Average frames (empty: all frames in one group; a number: that many frames per group)
+- Reduce & fit: Average frames (empty: all frames in one group; a number: that many frames per group)
   and Average points (neighbouring points of a profile averaged, exact errors) make the GIOXS profiles against Qz, as
   the main window's GIOXS dialog. Direction (vertical or horizontal), Axis (the axes that fit the direction; default
   β − α for vertical, Qxy for horizontal) and Range (rows, horizontal cuts only; a vertical cut takes the band of
-  Raw data) make the summed diffuse cut with the background taken out. Save writes the workbook items (the profiles,
+  Raw data) make the summed diffuse cut with the background taken out. The background's profile is summed on the
+  sample's rows and drawn on the sample's Qz, whatever incidence the background scans record (a background taken
+  with the sample lowered often records about 0). Save writes the workbook items (the profiles,
   and the cut as a 'line cut' labelled like 'summed cuts, Pix V 43:51'); Export writes the window's GIOXS files and
   the summed cut into the output folder. Caveat: #605's extra column; the profile's errors leave out the monitor term
   (`docs/UNCERTAINTY.md`); the page lists three things that wait for a method (diffuse at a fixed offset, the Yoneda
   wings, the beam-stop mask).
-- Dynamics (#399 part 4 (GIXOS & diffuse)): the band's intensity frame by frame against time (Time: Clock, the default, or Exposure),
+- Dynamics: the band's intensity frame by frame against time (Time: Clock, the default, or Exposure),
   the background taken out of each frame, its trend models fitted and the verdict in the line above. Run makes it; it
   is saved once with its recipe (`exp.diffuse_track(...)`). The trend test is given the error that differs from frame
   to frame, without the background's part, which every frame shares. Caveat: #605's extra column; a horizontal band
   needs its rows typed on Reduce & fit.
-- Compare (#399 part 4 (GIXOS & diffuse)): the Kind switch lists the saved GIOXS profiles or the saved diffuse cuts; tick them to
+- Compare: the Kind switch lists the saved GIOXS profiles or the saved diffuse cuts; tick them to
   overlay, with a linear ratio to the first ticked. Every 'line cut' of the file's workbook is listed, because the
   workbook cannot tell which page saved one; cuts of different axes are never divided by each other (a ratio only
   within one axis; where x grids differ, the points are interpolated onto the first item's, NaN outside).
-- Scripting (#399 part 4 (GIXOS & diffuse)): `Experiment.gioxs`, `Experiment.gioxs_frame`, `Experiment.diffuse_track`,
+- Scripting: `Experiment.gioxs`, `Experiment.gioxs_frame`, `Experiment.diffuse_track`,
   `Experiment.cut(background=...)` and `lss_core.cuts.script`: `docs/SCRIPTING.md`.

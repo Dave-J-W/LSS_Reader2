@@ -41,7 +41,7 @@ PLAY_MS = 250                     # Raw data's movie: one frame per PLAY_MS
 MAP_KEYS = ('response', 'distance', 'relax')     # the settings a map is made with; the bands and fits are not
 
 
-file_part = base.file_part           # the open file's part of a map_key (moved to base: GIXOS keys its results too)
+file_part = base.file_part           # the open file's part of a map_key (base.file_part)
 
 
 def map_key(exp, scans, st):

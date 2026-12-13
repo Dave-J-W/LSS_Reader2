@@ -7,8 +7,9 @@ make one number:
 - ``groups(n, aveframe)``: the dialog's groups of frames, ``aveframe`` frames each, then the remainder.
 - ``profile``: a frame's intensity summed over a band of columns, against Qz, on every row
   (``TwoDDetector.plotHint``'s Q profile; ``band_sum`` and ``q_axis`` are its two halves, which plotHint shares).
-- ``reduce``: each group's mean frame (``mean_frame``), its profile, minus the background's profile, averaged
-  (``GIOXSResult``); the band, when none is given, the direct beam's column ± 4 (``default_band``).
+- ``reduce``: each group's mean frame (``mean_frame``), its profile, minus the background's profile on the same
+  rows, averaged (``GIOXSResult``); the band, when none is given, the direct beam's column ± 4 (``default_band``);
+  the columns a band sums, ``band_columns``.
 - ``MeanFrame``: the mean frame, the direct beam and each frame's monitor and absorber, as the experiment layout's
   Raw data shows them (``Experiment.gioxs_frame``).
 - ``save``: the dialog's Export (``<prefix>_frame<a>-<b>_gio.txt``, ``<prefix>_bg_gio.txt``).
@@ -20,6 +21,14 @@ make one number:
 
 ``Experiment.gioxs`` reads and normalises the frames from disk and calls ``reduce``; the window calls it with the
 frames it holds.
+
+**The background is taken on the sample's rows** (2026-12-12, from the final review of #399 part 4). The background's
+profile is summed over the same pixels as the sample's and given the sample frames' Qz axis (their incidence, true
+incidence, distance, wavelength and direct beam), so it is subtracted pixel row by pixel row, as the diffuse cut
+subtracts its background image pixel by pixel. Before, the window gave the background's profile the axis of its own
+recorded incidence and interpolated it onto the sample's Qz. A background taken with the sample lowered often records
+α ≈ 0: on its own axis it then sat about 2α_true away in exit angle (about 11 rows at 551 mm for α_true ≈ 0.1°), and
+the subtraction took it from the wrong rows. With the same geometry for both, nothing changes.
 
 **The subtraction and average (#448).** The window (``MainWindow.pilGioxsRun``) subtracts the background, cubic-interpolated onto the profile's Qz, and
 averages ``avepoint`` neighbours. Its errors were √(σ² + σ_bg,interp²), σ_bg itself interpolated, then the
@@ -95,11 +104,11 @@ def subtract_and_average(data1, data2, avepoint):
 
 # ---- the reduction, moved from MainWindow.pilGioxsRun (#399 part 4) --------------------------------------------
 
-Geometry = namedtuple('Geometry', 'wavelength distance alpha truealpha cen', defaults=(None,))
+Geometry = namedtuple('Geometry', 'wavelength distance alpha truealpha cen')
 Geometry.__doc__ = """What a profile's Qz axis is made from: ``wavelength`` (Å), ``distance`` the sample–detector
 distance (mm, the header's S2D_Dist, as the window), ``alpha`` the nominal incidence (rad, from the frame's L),
 ``truealpha`` the true incidence (rad, lss_core.cuts.true_incidence) and ``cen`` (column, row) the direct beam's
-pixel. A background's ``cen`` None: the sample frames' (the window cuts the background at the sample's beam)."""
+pixel. The sample frames' geometry; the background's profile takes it too (``reduce``)."""
 
 
 def groups(n, aveframe):
@@ -118,12 +127,19 @@ def groups(n, aveframe):
     return out
 
 
+def band_columns(band):
+    """(first, last) column that a band (low, high) sums, both included: each end taken as int, as ``band_sum`` (and
+    so ``TwoDDetector.plotHint``) takes them. A band about a fractional direct beam, (42.3, 50.3), sums columns 42 to
+    50; whatever draws or names a band uses this, so that what is shown is what is summed."""
+    return int(band[0]), int(band[1])
+
+
 def band_sum(det, band, rows):
     """(I, σ, monitor parts) of the image ``det`` holds (``det.imageData``, ``det.errorData``): each row of ``rows``
-    summed over the columns of ``band`` (both pairs inclusive, taken as int), σ in quadrature, and in the budget error
-    model the monitor amplitudes of ``det.monitorTerms`` over the region added to σ² (TwoDDetector._profileMonitor);
-    {} otherwise. The sum ``TwoDDetector.plotHint`` makes."""
-    hroi = list(map(int, band))
+    summed over the columns of ``band`` (both pairs inclusive, taken as int: ``band_columns``), σ in quadrature, and in
+    the budget error model the monitor amplitudes of ``det.monitorTerms`` over the region added to σ²
+    (TwoDDetector._profileMonitor); {} otherwise. The sum ``TwoDDetector.plotHint`` makes."""
+    hroi = list(band_columns(band))
     vroi = list(map(int, rows))
     region = np.s_[vroi[0]:vroi[1] + 1, hroi[0]:hroi[1] + 1]
     hint = np.sum(det.imageData[region], axis=1)
@@ -228,14 +244,16 @@ class GIOXSResult:
         return save(path_prefix, self)
 
 
-def reduce(frames, errors, geometry, bg, bg_error, bg_geometry, band, aveframe=None, avepoint=1, labels=None):
+def reduce(frames, errors, geometry, bg, bg_error, band, aveframe=None, avepoint=1, labels=None):
     """The window's GIOXS reduction (moved from MainWindow.pilGioxsRun): the normalised ``frames`` (σ ``errors``),
     in order, grouped (``groups``); each group's mean frame (Σ frames / n, √Σσ² / n), its profile in the columns
     ``band`` at ``geometry`` (a ``Geometry``; every group takes it, as the window takes its first frame's), minus
-    the background frame ``bg`` (σ ``bg_error``)'s profile at ``bg_geometry`` (its ``cen`` None: the sample's),
-    interpolated onto it, and ``avepoint`` neighbours averaged (``subtract_and_average``, exact errors, #448).
-    ``bg`` None: nothing subtracted, the neighbours still averaged. ``labels``: the frames' numbers in the names
-    and labels (default 0, 1, …; the window gives its frame list's rows). Returns a ``GIOXSResult``."""
+    the background frame ``bg`` (σ ``bg_error``)'s profile in the same columns at the same ``geometry``, so on the
+    same rows and Qz (the module's docstring says why), and ``avepoint`` neighbours averaged
+    (``subtract_and_average``; its errors exact since #448, the fix that carries the background's shared points into
+    the average's error). ``bg`` None: nothing subtracted, the neighbours still averaged. ``labels``: the frames'
+    numbers in the names and labels (default 0, 1, …; the window gives its frame list's rows). Returns a
+    ``GIOXSResult``."""
     from TwoDDetector import TwoDDetector
     n = len(frames)
     if n == 0:
@@ -248,18 +266,14 @@ def reduce(frames, errors, geometry, bg, bg_error, bg_geometry, band, aveframe=N
     labels = list(range(n)) if labels is None else list(labels)
     if len(labels) != n:
         raise ValueError('one label per frame: %d frames, %d labels' % (n, len(labels)))
-    if bg is not None and bg_geometry is None:
-        raise ValueError('a background needs its geometry: bg_geometry is None')
     if bg is not None and bg_error is None:
         raise ValueError('a background needs its errors: bg_error is None')
     det = TwoDDetector('Pilatus')
     g = Geometry(*geometry)
     cen = list(g.cen)
     bgprof = None
-    if bg is not None:
-        b = Geometry(*bg_geometry)
-        bgprof = profile(det, bg, bg_error, band, cen if b.cen is None else list(b.cen), b.wavelength, b.distance,
-                         b.alpha, b.truealpha)
+    if bg is not None:                  # on the sample's rows and Qz: subtracted pixel row by pixel row
+        bgprof = profile(det, bg, bg_error, band, cen, g.wavelength, g.distance, g.alpha, g.truealpha)
     profiles, names = [], []
     for sl in groups(n, aveframe):
         data, err = mean_frame(frames[sl], errors[sl])
@@ -295,17 +309,22 @@ def _plain_background(background):
     return sorted(int(s) for s in background)
 
 
-def script(spec, scans, background, band, aveframe, avepoint, errors):
+def script(spec, scans, background, band, aveframe, avepoint, errors, absfac=None, monitor_gain=True,
+           per_photon=False, db_pos=None):
     """The recipe of a GIOXS reduction, which lss_core.live remakes: ``gioxs = exp.gioxs(scans, background=...,
-    band=..., aveframe=..., avepoint=..., errors=...)`` and ``gioxs.save('<SPEC name>')``. Every setting is named,
-    ``background=None`` for none (nothing subtracted), so that a default changed later does not change a remake;
-    ``errors`` as lss_core.errors.script_kw writes it (None: today's default model, named)."""
+    band=..., aveframe=..., avepoint=..., errors=..., absfac=..., monitor_gain=..., per_photon=..., db_pos=...)`` and
+    ``gioxs.save('<SPEC name>')``. Every keyword ``Experiment.gioxs`` reads is named, always, but ``points`` and
+    ``progress`` (live carries a series that grows, and a remake is not stopped), ``background=None`` for none
+    (nothing subtracted), so that a default changed later does not change a remake; ``errors`` as
+    lss_core.errors.script_kw writes it (None: today's default model, named)."""
     from .errors import as_model, script_kw
     kw = ['background=%r' % (_plain_background(background),),
           'band=%r' % (None if band is None else (float(band[0]), float(band[1])),),
           'aveframe=%r' % (None if aveframe is None else int(aveframe),),
           'avepoint=%d' % int(avepoint),
-          script_kw(as_model(errors))]
+          script_kw(as_model(errors)), 'absfac=%r' % (absfac,), 'monitor_gain=%r' % bool(monitor_gain),
+          'per_photon=%r' % bool(per_photon),
+          'db_pos=%r' % (None if db_pos is None else (float(db_pos[0]), float(db_pos[1])),)]
     name = os.path.basename(str(spec)) if spec else 'result'
     return 'gioxs = exp.gioxs(%r, %s)\ngioxs.save(%r)' % (sorted(int(s) for s in scans), ', '.join(kw), name)
 
@@ -372,12 +391,11 @@ def cut_total(cut, monitor):
 
 
 def track_label(track):
-    """'diffuse track, columns 43:51' (rows for a horizontal band): the workbook item's label."""
-    def end(v):
-        r = repr(float(v))
-        return r[:-2] if r.endswith('.0') else r
-    return 'diffuse track, %s %s:%s' % ('columns' if track.direction == 'Pix V' else 'rows', end(track.band[0]),
-                                        end(track.band[1]))
+    """'diffuse track, columns 43:51' (rows for a horizontal band): the workbook item's label. It names the columns
+    (or rows) the band starts and ends on as the cut takes them (``band_columns``: a band (42.3, 50.3) is 'columns
+    42:50'); the recipe keeps the band as given."""
+    lo, hi = band_columns(track.band)
+    return 'diffuse track, %s %d:%d' % ('columns' if track.direction == 'Pix V' else 'rows', lo, hi)
 
 
 def track_script(scans, band, background, direction, time, errors, background_factor=1.0, ignore_negative=False,

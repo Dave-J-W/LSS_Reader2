@@ -195,7 +195,8 @@ def test_profile_is_plothints_q_profile(model):
 
 
 def _old_window_loop(frames, errors, aveframe, avepoint, g, gb, band, nums):
-    """MainWindow.pilGioxsRun's loop before the move (its plotHint calls on one detector), for the comparison."""
+    """MainWindow.pilGioxsRun's loop before the move (its plotHint calls on one detector), for the comparison. Its
+    background's profile is taken at ``gb``'s geometry (the window gave it the background's own)."""
     det = _det()
     ini, fin = band
     bgdata = _old_hint_q(det, gb['bg'], gb['bg_error'], [ini, fin], g['cen'], gb['wl'], gb['dist'], gb['alpha'],
@@ -225,7 +226,9 @@ def _old_window_loop(frames, errors, aveframe, avepoint, g, gb, band, nums):
 @pytest.mark.parametrize('aveframe, avepoint', [(3, 1), (3, 2), (2, 3), (7, 1), (10, 2)])
 def test_reduce_is_the_window_loops_arithmetic(aveframe, avepoint):
     """gioxs.reduce equals the window's loop, bit for bit: groups, mean frames, profiles at the first frame's
-    geometry, the background's profile at its own geometry (another Qz grid: interpolated) and the average."""
+    geometry, the background's profile and the average. The background's profile at the sample frames' geometry
+    (since 2026-12-12, the final review of #399 part 4: subtracted on the sample's rows); before, this test gave the
+    old loop the background's own incidence (Qz 0.0205 against 0.02, so interpolated), the rule then."""
     rng = np.random.default_rng(7)
     frames, errors = {}, {}
     for k in range(9):
@@ -235,13 +238,12 @@ def test_reduce_is_the_window_loops_arithmetic(aveframe, avepoint):
     bg, bg_error = normalise.normalise_frame(0.4 * c, 0.4 * e, mon, 2.0, 1)
     nums = [1, 2, 4, 5, 6, 7, 8]                                         # rows of the window's frame list
     a, at = _alphas(0.02)
-    ab, abt = _alphas(0.0205)
     g = dict(wl=WL, dist=DIST, alpha=a, truealpha=at, cen=[21.0, 30])
-    gb = dict(bg=bg, bg_error=bg_error, wl=WL, dist=DIST, alpha=ab, truealpha=abt)
+    gb = dict(bg=bg, bg_error=bg_error, wl=WL, dist=DIST, alpha=a, truealpha=at)     # the sample's geometry
     band = [17.0, 25.0]
     old, oldbg, oldnames = _old_window_loop(frames, errors, aveframe, avepoint, g, gb, band, nums)
     res = gioxs.reduce([frames[i] for i in nums], [errors[i] for i in nums],
-                       gioxs.Geometry(WL, DIST, a, at, g['cen']), bg, bg_error, gioxs.Geometry(WL, DIST, ab, abt),
+                       gioxs.Geometry(WL, DIST, a, at, g['cen']), bg, bg_error,
                        band, aveframe=aveframe, avepoint=avepoint, labels=nums)
     assert np.array_equal(res.background, oldbg)
     assert len(res.profiles) == len(old)
@@ -258,7 +260,7 @@ def test_save_writes_the_windows_format_and_names(tmp_path):
     d, s = normalise.normalise_frame(c, e, mon)
     a, at = _alphas(0.02)
     res = gioxs.reduce([d, d, d], [s, s, s], gioxs.Geometry(WL, DIST, a, at, [21.0, 30]), d * 0.3, s * 0.3,
-                       gioxs.Geometry(WL, DIST, a, at), (17.0, 25.0), aveframe=2, labels=[4, 5, 6])
+                       (17.0, 25.0), aveframe=2, labels=[4, 5, 6])
     prefix = str(tmp_path / 'out')
     paths = gioxs.save(prefix, res)
     assert [os.path.basename(p) for p in paths] == ['out_frame4-5_gio.txt', 'out_frame6-6_gio.txt', 'out_bg_gio.txt']
@@ -267,7 +269,7 @@ def test_save_writes_the_windows_format_and_names(tmp_path):
         assert line == '%.4f\t%.4e\t%.4e' % tuple(arr[0])
         assert np.allclose(np.loadtxt(p), arr, rtol=1e-4, atol=1e-4)
     assert res.save(str(tmp_path / 'again')) == [p.replace('out', 'again') for p in paths]
-    nobg = gioxs.reduce([d], [s], gioxs.Geometry(WL, DIST, a, at, [21.0, 30]), None, None, None, (17.0, 25.0))
+    nobg = gioxs.reduce([d], [s], gioxs.Geometry(WL, DIST, a, at, [21.0, 30]), None, None, (17.0, 25.0))
     assert [os.path.basename(p) for p in gioxs.save(str(tmp_path / 'nobg'), nobg)] == ['nobg_frame0-0_gio.txt']
 
 
@@ -354,6 +356,9 @@ def test_the_recipe_is_remade_to_the_same_arrays(gixos, tmp_path):
     assert recipe.startswith('gioxs = exp.gioxs([1], background={3: [0, 1, 2, 3]}, band=(43.0, 51.0), aveframe=3, '
                              'avepoint=3, errors=')
     assert recipe.endswith("\ngioxs.save('gixos')")
+    # every keyword Experiment.gioxs reads is named, today's defaults written out (the final review's I1)
+    for kw in ('absfac=None', 'monitor_gain=True', 'per_photon=False', 'db_pos=None'):
+        assert kw in recipe, kw
     call, again, used, _pts = live.remake(recipe, [1], exp)
     assert call.method == 'gioxs' and used == [1]
     assert np.array_equal(again.background, res.background)
@@ -382,23 +387,81 @@ def test_the_recipe_is_remade_to_the_same_arrays(gixos, tmp_path):
     assert np.allclose(wb.data(rid), its[0]['data'], rtol=1e-12, atol=0)
 
 
-def test_reduce_needs_the_backgrounds_geometry_and_errors():
+def test_a_recipe_with_settings_off_their_defaults_is_remade_to_the_same_arrays(gixos):
+    """The recipe names every keyword Experiment.gioxs reads (the final review's I1, as cuts.script and track_script
+    do), so a reduction made off today's defaults (a typed absorber factor, the Monc gain off, a typed direct beam)
+    is remade by lss_core.live to the same arrays, not with the defaults."""
+    from lss_core import live
+    spec, exp = gixos
+    kw = dict(absfac=1.5, monitor_gain=False, per_photon=False, db_pos=(60.0, float(gp.DB_ROW)))
+    res = exp.gioxs([1], background={3: [0, 1, 2, 3]}, aveframe=2, avepoint=2, **kw)
+    plain = exp.gioxs([1], background={3: [0, 1, 2, 3]}, aveframe=2, avepoint=2)
+    assert res.band == (56.0, 64.0)                                      # the typed beam's column ± 4
+    assert not np.array_equal(res.profiles[0][1], plain.profiles[0][1])  # the settings change the numbers
+    recipe = gioxs.script(spec, [1], {3: [0, 1, 2, 3]}, res.band, 2, 2, None, **kw)
+    assert "absfac=1.5, monitor_gain=False, per_photon=False, db_pos=(60.0, %r)" % float(gp.DB_ROW) in recipe
+    call, again, used, _pts = live.remake(recipe, [1], exp)
+    assert call.method == 'gioxs' and used == [1]
+    assert np.array_equal(again.background, res.background) and again.names == res.names
+    for (_a, d1), (_b, d2) in zip(again.profiles, res.profiles):
+        assert np.array_equal(d1, d2)
+
+
+def test_reduce_needs_the_backgrounds_errors():
+    """A background without its errors is refused. (Until 2026-12-12 a background's geometry was required too; it
+    now takes the sample's, so there is none to give.)"""
     rng = np.random.default_rng(5)
     c, e, mon = _frame(rng)
     d, s = normalise.normalise_frame(c, e, mon)
     a, at = _alphas(0.02)
     g = gioxs.Geometry(WL, DIST, a, at, [21.0, 30])
-    with pytest.raises(ValueError, match='bg_geometry'):
-        gioxs.reduce([d], [s], g, d * 0.3, s * 0.3, None, (17.0, 25.0))
     with pytest.raises(ValueError, match='bg_error'):
-        gioxs.reduce([d], [s], g, d * 0.3, None, gioxs.Geometry(WL, DIST, a, at), (17.0, 25.0))
+        gioxs.reduce([d], [s], g, d * 0.3, None, (17.0, 25.0))
+
+
+def test_a_background_recorded_at_alpha_0_is_subtracted_on_the_samples_rows(gixos):
+    """A background taken with the sample lowered often records α ≈ 0 (its L 0). Its profile is summed on the
+    sample's rows and given the sample's Qz (the final review's M6, a deliberate change on 2026-12-12): a feature of
+    the background at a known row comes off the profile at that row and nowhere else, and the result does not depend
+    on the incidence the background records. On its own axis (the old rule) the background sat about 10 rows away
+    on this set, and the subtracted profile kept 476 of the 487 rows."""
+    from lss_core.experiment import Experiment
+    spec, exp = gixos
+    flat = Experiment(spec)
+    for s in (3, 4):
+        flat.scans[s].columns['L'][:] = 0.0                              # the background records α = 0
+    assert flat.frames([3])[0].qz == 0.0
+    want = exp.gioxs(list(SAMPLE), background=list(BACKGROUND))
+    got = flat.gioxs(list(SAMPLE), background=list(BACKGROUND))
+    assert np.array_equal(got.background, want.background)
+    for (_a, d1), (_b, d2) in zip(got.profiles, want.profiles):
+        assert np.array_equal(d1, d2)
+    assert np.array_equal(got.background[:, 0], got.profiles[0][1][:, 0])     # the sample's Qz, every row
+    # a background that is a feature at one row in the band: it comes off at that row only
+    nobg = flat.gioxs(list(SAMPLE))
+    lo, hi = gioxs.band_columns(nobg.band)
+    B = np.zeros(flat.gioxs_frame(list(SAMPLE)).shape)
+    eB = np.zeros_like(B)
+    row = 200
+    B[row, lo:hi + 1] = 0.01
+    flat.gid_background = lambda *a, **k: (B, eB)
+    feat = flat.gioxs(list(SAMPLE), background=list(BACKGROUND))
+    p, q = feat.profiles[0][1], nobg.profiles[0][1]
+    assert len(p) == len(q) and np.array_equal(p[:, 0], q[:, 0])
+    diff = q[:, 1] - p[:, 1]
+    expect = np.zeros(len(q))
+    expect[row] = 0.01 * (hi - lo + 1)
+    assert np.allclose(diff, expect, rtol=1e-9, atol=1e-12)
 
 
 @pytest.mark.parametrize('aveframe, avepoint', [('all', 1), (3, 3)])
-def test_experiment_gioxs_is_the_windows_with_an_interpolated_background(window, qapp, recorder, tmp_path, aveframe,
-                                                                         avepoint):
-    """A background taken at another incidence (Qz 1 % higher: its profile on another Qz grid, so interpolated onto
-    the sample's): Experiment.gioxs equals the window's pilGioxsRun on the same frames to 1e-12, end to end."""
+def test_experiment_gioxs_is_the_windows_with_a_background_at_another_incidence(window, qapp, recorder, tmp_path,
+                                                                                aveframe, avepoint):
+    """A background taken at another incidence (Qz 1 % higher): Experiment.gioxs equals the window's pilGioxsRun on
+    the same frames to 1e-12, end to end, and both take the background's profile on the sample's Qz (its rows, at
+    the sample frames' geometry: no interpolation). Changed on purpose on 2026-12-12 (the final review's M6): this
+    test asserted before that the background's grid differed from the profile's (its own incidence, interpolated),
+    the rule then."""
     from lss_core.experiment import Experiment
     spec, _ = gixos_set(tmp_path / 'data', bg_qz=1.01)
     w = window
@@ -409,13 +472,13 @@ def test_experiment_gioxs_is_the_windows_with_an_interpolated_background(window,
     assert recorder.exceptions == []
     res = Experiment(spec).gioxs(list(SAMPLE), background=list(BACKGROUND),
                                  aveframe=None if aveframe == 'all' else aveframe, avepoint=avepoint)
-    # the background's Qz grid is not the profiles': the interpolation is exercised (W not a selection of rows)
+    # the background's profile on the sample's grid: W selects rows, nothing interpolated
     rows = np.arange(len(bg)) - w.ycenter[0]
     grid = gioxs.q_axis(rows, _det().pix_size, w.pilSelected_Wavelength[0], w.pilSelected_Dist[0],
                         w.pilSelected_Alpha[0], w.pilSelected_TrueAlpha[0])
-    assert not np.allclose(grid, bg[:, 0], rtol=1e-6, atol=0)
+    assert np.array_equal(grid, bg[:, 0])
     W = gioxs.subtract(np.column_stack([grid, np.ones_like(grid), np.ones_like(grid)]), bg)[3][0]
-    assert np.count_nonzero(np.abs(W) > 1e-12) > 2 * W.shape[0]
+    assert np.array_equal(W, np.eye(len(grid)))
     assert _close(res.background, bg)
     assert res.names == names and len(res.profiles) == len(data)
     for (_label, d), ref in zip(res.profiles, data):

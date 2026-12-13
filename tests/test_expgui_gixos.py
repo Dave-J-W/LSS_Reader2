@@ -121,7 +121,8 @@ def test_the_model_reduces_the_scans_and_equals_the_core(qapp, recorder, tmp_pat
     assert X.DEFAULTS['axes'] == 'beta-alpha' and 'against β − α' in X.provenance(m)
     cut = exp.cut(list(SAMPLE), 'Pix V', r.gioxs.band, axes='beta-alpha', summed=True, background=BG_POINTS)
     assert len(r.cut.cuts) == 1 and np.array_equal(r.cut.cuts[0], cut.cuts[0], equal_nan=True)
-    assert r.key == X.out_key(m.exp, SAMPLE, m.made_settings) and r.key[0] == base.file_part(m.exp)
+    for kw in ('absfac=None', 'monitor_gain=True', 'per_photon=False', 'db_pos=None'):      # every keyword named
+        assert kw in r.gioxs_recipe, kw
     _call, again, used, _pts = live.remake(r.gioxs_recipe, list(SAMPLE), Experiment(spec))
     assert used == list(SAMPLE)
     _same_gioxs(again, want)
@@ -715,6 +716,85 @@ def test_stop_leaves_the_previous_plots(qapp, recorder, tmp_path, monkeypatch):
     assert all(np.array_equal(a[2], b[2], equal_nan=True) for a, b in zip(after, before))
     assert all(np.array_equal(a[2], b[2], equal_nan=True) for a, b in zip(cut_after, cut_before))
     assert len(_saved(m, 'gioxs')) == n                            # nothing saved
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_stop_during_the_cut_ends_it_and_leaves_the_previous_plots(qapp, recorder, tmp_path, monkeypatch):
+    """Stop reaches the diffuse cut (the final review's M2): the job hands its progress to Experiment.cut, which
+    checks it before each frame it reads (and before each background frame), so a Stop pressed while the cut runs
+    ends the run there, raised as a Stop and not kept as the cut's error, and the result on show stays."""
+    from lss_core import progress as progressmod
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), background=tuple(BACKGROUND))
+    page = _reduce_page(qapp, m)
+    before, cut_before, shown = _drawn(page.figG.axes[0]), _drawn(page.figC.axes[0]), m.result
+    n = len(_saved(m, 'gioxs'))
+    started, gate, seen = threading.Event(), threading.Event(), {}
+    real = m.exp.cut
+
+    def held(*a, **k):
+        seen['progress'] = k.get('progress')
+        started.set()
+        gate.wait(30)
+        try:
+            return real(*a, **k)
+        except progressmod.Cancelled:
+            seen['cancelled'] = True
+            raise
+    monkeypatch.setattr(m.exp, 'cut', held)
+    page.avePointSpin.setValue(3)                                  # reduces again: held inside the cut
+    end = time.time() + 60
+    while not started.is_set() and time.time() < end:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert started.is_set() and m.running and seen['progress'] is not None
+    page.stopButton.click()
+    assert page.status.text() == X.STOPPING
+    gate.set()
+    _settle(qapp, m)
+    assert seen.get('cancelled') is True                           # the cut itself stopped, at its first frame
+    assert isinstance(m.error, progressmod.Cancelled) and page.status.text() == X.STOPPED
+    assert m.result is shown and m.made_settings['avepoint'] == 1  # the result on show stays
+    after, cut_after = _drawn(page.figG.axes[0]), _drawn(page.figC.axes[0])
+    assert [a[0] for a in after] == [b[0] for b in before]
+    assert all(np.array_equal(a[2], b[2], equal_nan=True) for a, b in zip(after, before))
+    assert all(np.array_equal(a[2], b[2], equal_nan=True) for a, b in zip(cut_after, cut_before))
+    assert len(_saved(m, 'gioxs')) == n                            # nothing saved
+    assert 'cut' in page.stopButton.toolTip()                      # the tooltip says the cut stops too
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_fractional_direct_beam_shows_the_columns_it_sums(qapp, recorder, tmp_path):
+    """A direct beam at a fractional column (DBPos 0.3 off a pixel) gives a default band of fractional ends; the
+    profiles sum the columns int(low) to int(high) (lss_core.gioxs.band_columns), and Raw data draws and names the
+    same columns, as do the provenance line and the track's label (the final review's M5)."""
+    spec = _set(tmp_path)
+    m = X.GIXOSModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    from synthetic import gid_pinhole as gp
+    for s in m.exp.scans:                                          # the beam at column 194 - 146.7 = 47.3
+        m.exp.scans[s].parameters['DBPos'] = (gp.DB_ROW, gp.DB_COL - 0.3)
+    m.select(list(SAMPLE))
+    assert m.reduce()
+    _settle(qapp, m)
+    assert m.error is None, m.error
+    page = _raw(qapp, m)
+    fv = page.frame
+    assert np.isclose(fv.beam[0], 47.3) and np.allclose(fv.band, (43.3, 51.3))
+    assert gioxsmod.band_columns(fv.band) == (43, 51)
+    rows = np.sum(fv.image[:, 43:52], axis=1)                      # columns 43 to 51 are what the profile sums
+    assert np.array_equal(m.result.gioxs.profiles[0][1][:, 1], rows)
+    ax = page.figF.axes[0]
+    dotted = sorted(float(line.get_xdata()[0]) for line in ax.lines if line.get_linestyle() == ':')
+    assert dotted == [42.5, 51.5]                                  # the edges of columns 43 and 51
+    assert np.allclose(page.selector.extents, (42.5, 51.5))
+    assert 'band columns 43–51' in page.geometry.text() and 'columns 43–51' in X.provenance(m)
+    track = gioxsmod.Track(scans=[1], t=np.zeros(1), y=np.zeros(1), sigma=np.zeros(1), sigma_frame=np.zeros(1),
+                           shared=0.0, labels=[''], frames=[(1, 0)], band=fv.band, direction='Pix V', time='clock',
+                           background=None, background_factor=1.0, compare=None)
+    assert gioxsmod.track_label(track) == 'diffuse track, columns 43:51'
     page.close()
     assert recorder.exceptions == []
 

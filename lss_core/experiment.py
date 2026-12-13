@@ -1322,7 +1322,7 @@ class Experiment:
     def cut(self, scans, direction, range, axes='Pixels', summed=False, points=None, sum_mode='monitors',
             absfac=None, errors=None, monitor_gain=True, distance=None, db_pos=None,
             pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False,
-            workers=None, background=None, background_factor=1.0, ignore_negative=False):
+            workers=None, background=None, background_factor=1.0, ignore_negative=False, progress=None):
         """Line cuts of the frames of ``scans``, as the window's Line/Area
         Cuts tab with the same settings (lss_core.cuts). ``direction``: one of
         cuts.DIRECTIONS ('Q H', 'Q V', 'Pix H', 'Pix V'); ``range``: (low,
@@ -1354,7 +1354,9 @@ class Experiment:
         each normalised frame, before any summing, becomes frame − ``background_factor`` × B, with variance
         σ² + factor² σ_B² and, in the budget model, B's monitor part added at −factor, as the window does when a
         background is selected; ``ignore_negative`` then sets negative pixels to 0 (its "ignore negative" box).
-        None: nothing changes."""
+        None: nothing changes. The subtraction is lss_core.normalise.subtract_background, which the window calls too.
+        ``progress``: an lss_core.progress.Progress checked before each background frame and each frame is read
+        (once cancelled the call raises Cancelled); None: never stopped."""
         from TwoDDetector import TwoDDetector
         from .errors import MonitorTerms
         det = TwoDDetector('Pilatus')
@@ -1371,9 +1373,11 @@ class Experiment:
         if background:
             fac = float(background_factor)
             bg = self._background_image(background, errors, absfac, monitor_gain, per_photon,
-                                        bad_pixel_iterations, bad_pixel_factor)
+                                        bad_pixel_iterations, bad_pixel_factor, progress)
         data, errs, terms, geoms, labels, norms, counts, afs = [], [], [], [], [], [], [], []
         for k, f in enumerate(frames):
+            if progress is not None:
+                progress.check()
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             if reject:
                 counts.append(np.array(det.imageData, float))
@@ -1384,11 +1388,7 @@ class Experiment:
             norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
             t_k = norm.frame_terms(('', k), d, f.monitor, model) if model.budget else None
             if bg is not None:
-                if t_k is not None:
-                    t_k.extend(bg[2], -fac)
-                d, e = d - fac * bg[0], np.sqrt(e ** 2 + fac ** 2 * bg[1] ** 2)
-                if ignore_negative:
-                    d = np.where(d < 0, 0, d)
+                d, e, t_k = norm.subtract_background(d, e, bg[0], bg[1], fac, ignore_negative, t_k, bg[2])
             data.append(d)
             errs.append(e)
             terms.append(t_k)
@@ -1463,20 +1463,17 @@ class Experiment:
         d, e = norm.normalise_frame(det.imageData, det.errorData, f.monitor, af, f.absorber, model=model, gain=g)
         return d, e, af, g
 
-    def _gioxs_geometry(self, f, ncols, db_pos=None, cen=True):
+    def _gioxs_geometry(self, f, ncols, db_pos=None):
         """lss_core.gioxs.Geometry of frame ``f`` as the window's GIOXS takes it: the header's wavelength and
         sample–detector distance (S2D_Dist), α from the frame's L, the true incidence (cuts.true_incidence), and the
-        direct beam (column, row) from DBPos (column ``ncols`` − 1 − DBPos[1], row DBPos[0]) or ``db_pos``; ``cen``
-        False: none (a background, cut at the sample's beam)."""
+        direct beam (column, row) from DBPos (column ``ncols`` − 1 − DBPos[1], row DBPos[0]) or ``db_pos``."""
         from . import gioxs as gioxsmod
         p = self.scans[f.scan].parameters
         cols = self.scans[f.scan].columns
         wl = p['Wavelength']
         alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
-        centre = None
-        if cen:
-            centre = ((float(ncols) - 1 - p['DBPos'][1], p['DBPos'][0]) if db_pos is None
-                      else (float(db_pos[0]), float(db_pos[1])))
+        centre = ((float(ncols) - 1 - p['DBPos'][1], p['DBPos'][0]) if db_pos is None
+                  else (float(db_pos[0]), float(db_pos[1])))
         return gioxsmod.Geometry(wl, p['S2D_Dist'], alpha, cutmod.true_incidence(cols, f.index, wl, p['In_Rot']),
                                  centre)
 
@@ -1536,29 +1533,30 @@ class Experiment:
         profile, and ``avepoint`` neighbours averaged (exact errors, #448).
 
         ``background``: the background frames, {scan: [points]} or [scans] (all their frames), averaged into the
-        window's background image (``gid_background``) and cut at the sample's direct beam; None or empty: nothing
-        subtracted. ``points``: {scan: [points]} to use only some frames; the names and labels number the frames by
-        their place among all the frames of ``scans`` (the window's frame list's rows). ``progress``: an
-        lss_core.progress.Progress, updated as each frame is read and checked before the background and the
-        reduction; once cancelled the call raises Cancelled. Returns a lss_core.gioxs.GIOXSResult."""
+        window's background image (``gid_background``) and summed in the same columns and on the same rows as the
+        sample, at the sample's geometry (its incidence, distance and direct beam, whatever incidence the background
+        frames record: a background taken with the sample lowered often records α ≈ 0), so subtracted pixel row by
+        pixel row; None or empty: nothing subtracted. ``points``: {scan: [points]} to use only some frames; the names
+        and labels number the frames by their place among all the frames of ``scans`` (the window's frame list's
+        rows). ``progress``: an lss_core.progress.Progress, updated as each frame is read, checked before each
+        background frame and before the reduction; once cancelled the call raises Cancelled. Returns a
+        lss_core.gioxs.GIOXSResult."""
         from . import gioxs as gioxsmod
         chosen, data, errs, ncols = self._gioxs_frames(scans, points, errors, absfac, monitor_gain, per_photon,
                                                        progress)
         geometry = self._gioxs_geometry(chosen[0][1], ncols, db_pos)
         if band is None:
             band = gioxsmod.default_band(geometry.cen)
-        bg = bg_error = bg_geometry = None
+        bg = bg_error = None
         if background:
             if isinstance(background, dict):
                 want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
             else:
                 want = {int(s): sorted(self.frame_files(int(s))) for s in background}
-            bg, bg_error = self.gid_background(want, errors, absfac, monitor_gain, per_photon)
-            first = next(f for f in self.frames(sorted(want)) if f.index in want[f.scan])
-            bg_geometry = self._gioxs_geometry(first, ncols, cen=False)
+            bg, bg_error = self.gid_background(want, errors, absfac, monitor_gain, per_photon, progress=progress)
             if progress is not None:
                 progress.check()
-        res = gioxsmod.reduce(data, errs, geometry, bg, bg_error, bg_geometry, band, aveframe, avepoint,
+        res = gioxsmod.reduce(data, errs, geometry, bg, bg_error, band, aveframe, avepoint,
                               labels=[k for k, _f in chosen])
         res.scans = sorted(int(s) for s in scans)
         if progress is not None:
@@ -1768,19 +1766,21 @@ class Experiment:
         return img, np.degrees(tth), np.degrees(beta)
 
     def gid_background(self, background, errors=None, absfac=None, monitor_gain=True, per_photon=False,
-                       bad_pixel_iterations=0, bad_pixel_factor=1):
+                       bad_pixel_iterations=0, bad_pixel_factor=1, progress=None):
         """(B, σ_B): the window's background image from the frames ``background`` ({scan: [points]}), as its
         Background list makes it (#469): each frame divided by its monitor, times its absorber factor (``absfac``,
         default the first background scan's own, ``absorber_model``) and its Monc gain (``monitor_gain``,
-        ``per_photon``), and averaged (TwoDDetector.sumFiles; σ_B in the error model ``errors``)."""
+        ``per_photon``), and averaged (TwoDDetector.sumFiles; σ_B in the error model ``errors``). ``progress``: an
+        lss_core.progress.Progress checked before each frame is read (Cancelled once cancelled)."""
         B, eB, _terms = self._background_image(background, errors, absfac, monitor_gain, per_photon,
-                                               bad_pixel_iterations, bad_pixel_factor)
+                                               bad_pixel_iterations, bad_pixel_factor, progress)
         return B, eB
 
     def _background_image(self, background, errors, absfac, monitor_gain, per_photon, bad_pixel_iterations,
-                          bad_pixel_factor):
+                          bad_pixel_factor, progress=None):
         """(B, σ_B, monitor terms of B) as ``gid_background`` makes them; the terms (budget model; the window's
-        ``bgMonitorTerms``) are what ``cut`` needs to carry B's monitor part."""
+        ``bgMonitorTerms``) are what ``cut`` needs to carry B's monitor part. ``progress``: checked before each
+        frame is read."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
@@ -1791,6 +1791,8 @@ class Experiment:
         af = absfac if absfac is not None else self.absorber_model(frames[0].scan)
         data, errs, absn, mons, gains = {}, {}, [], [], []
         for k, f in enumerate(frames):
+            if progress is not None:
+                progress.check()
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             data[k], errs[k] = np.array(det.imageData), np.array(det.errorData)
             absn.append(f.absorber)

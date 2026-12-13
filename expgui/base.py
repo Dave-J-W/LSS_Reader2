@@ -104,7 +104,7 @@ def default_out_dir(spec):
 def file_part(exp):
     """The open file's part of a result's key: its SPEC path and the Experiment's id (another opening of the same file
     is another Experiment), so that a result of one file, or of an earlier opening of it, is never taken for another's
-    (GID's map_key, GIXOS's key)."""
+    (GID's map_key)."""
     return (str(getattr(exp, 'specfile', '')), id(exp))
 
 
