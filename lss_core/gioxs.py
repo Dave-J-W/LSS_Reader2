@@ -7,7 +7,10 @@ make one number:
 - ``groups(n, aveframe)``: the dialog's groups of frames, ``aveframe`` frames each, then the remainder.
 - ``profile``: a frame's intensity summed over a band of columns, against Qz, on every row
   (``TwoDDetector.plotHint``'s Q profile; ``band_sum`` and ``q_axis`` are its two halves, which plotHint shares).
-- ``reduce``: each group's mean frame, its profile, minus the background's profile, averaged (``GIOXSResult``).
+- ``reduce``: each group's mean frame (``mean_frame``), its profile, minus the background's profile, averaged
+  (``GIOXSResult``); the band, when none is given, the direct beam's column ± 4 (``default_band``).
+- ``MeanFrame``: the mean frame, the direct beam and each frame's monitor and absorber, as the experiment layout's
+  Raw data shows them (``Experiment.gioxs_frame``).
 - ``save``: the dialog's Export (``<prefix>_frame<a>-<b>_gio.txt``, ``<prefix>_bg_gio.txt``).
 - ``script`` and ``items``: the recipe ``exp.gioxs(...)`` that lss_core.live remakes, and the workbook items (kind
   'gioxs', one per group).
@@ -150,6 +153,50 @@ def profile(det, data, error, band, cen, wavelength, distance, alpha, truealpha,
     return det.hintData
 
 
+def default_band(cen):
+    """The dialog's band: the direct beam's column ``cen[0]`` ± HALF_BAND (low, high), as ``Experiment.gioxs`` takes it
+    when no band is given."""
+    xc = cen[0]
+    return (xc - HALF_BAND, xc + HALF_BAND)
+
+
+def mean_frame(frames, errors):
+    """(mean, σ) of the normalised ``frames`` (σ ``errors``): Σ frames / n and √Σσ² / n, summed in order, as ``reduce``
+    makes each group's frame (and the experiment layout's Raw data shows it, ``Experiment.gioxs_frame``)."""
+    n = len(frames)
+    if n == 0:
+        raise ValueError('no frames to average')
+    data = frames[0]
+    err2 = errors[0] ** 2
+    for j in range(1, n):
+        data = data + frames[j]
+        err2 = err2 + errors[j] ** 2
+    return data / n, np.sqrt(err2) / n
+
+
+FrameInfo = namedtuple('FrameInfo', 'scan point qz monitor absorber')
+FrameInfo.__doc__ = """One frame of a ``MeanFrame``: its scan and point, Qz (the SPEC file's L), monitor count (Monc) and
+absorber number, as the SPEC file gives them."""
+
+
+@dataclass
+class MeanFrame:
+    """The frames of a GIOXS set as the experiment layout's Raw data shows them (``Experiment.gioxs_frame``):
+    ``image`` (rows × columns) the mean of the normalised frames (``mean_frame``: each frame per Monc, times its
+    absorber factor and Monc gain, as ``Experiment.gioxs`` reads it), ``error`` its σ, ``beam`` the direct beam's
+    (column, row) from DBPos (or the ``db_pos`` given), ``band`` the dialog's band about it (``default_band``) and
+    ``frames`` a ``FrameInfo`` per frame."""
+    image: np.ndarray
+    error: np.ndarray
+    beam: tuple
+    band: tuple
+    frames: list
+
+    @property
+    def shape(self):
+        return tuple(np.shape(self.image))
+
+
 def average_only(prof, avepoint):
     """(N, 3): ``prof`` with ``avepoint`` neighbours averaged as ``average`` does, nothing subtracted (no background)."""
     prof = np.asarray(prof, float)
@@ -212,14 +259,7 @@ def reduce(frames, errors, geometry, bg, bg_error, bg_geometry, band, aveframe=N
                          b.alpha, b.truealpha)
     profiles, names = [], []
     for sl in groups(n, aveframe):
-        m = sl.stop - sl.start
-        data = frames[sl.start]
-        err2 = errors[sl.start] ** 2
-        for j in range(sl.start + 1, sl.stop):
-            data = data + frames[j]
-            err2 = err2 + errors[j] ** 2
-        data = data / m
-        err = np.sqrt(err2) / m
+        data, err = mean_frame(frames[sl], errors[sl])
         prof = profile(det, data, err, band, cen, g.wavelength, g.distance, g.alpha, g.truealpha)
         out = subtract_and_average(prof, bgprof, avepoint) if bgprof is not None else average_only(prof, avepoint)
         first, last = str(labels[sl.start]), str(labels[sl.stop - 1])

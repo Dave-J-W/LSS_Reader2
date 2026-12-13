@@ -421,3 +421,31 @@ def test_experiment_gioxs_is_the_windows_with_an_interpolated_background(window,
     for (_label, d), ref in zip(res.profiles, data):
         assert _close(d, ref)
 
+
+def test_the_mean_frame_the_layout_shows_is_the_one_gioxs_sums(gixos):
+    """Experiment.gioxs_frame (the experiment layout's GIOXS Raw data, #399 part 4 Task 3): the mean of the frames as
+    Experiment.gioxs reads them (gioxs.mean_frame), the direct beam's pixel from DBPos, the dialog's band about it,
+    and each frame's scan, point, Qz, Monc and absorber as the SPEC file gives them. Its image summed in the band is
+    the profile Experiment.gioxs makes of all the frames in one group, to the last bit."""
+    from lss_core.experiment import Experiment
+    spec, exp = gixos
+    fv = exp.gioxs_frame(list(SAMPLE))
+    xc = 194.0 - gp.DB_COL                                               # NCOLS − 1 − DBPos[1]
+    assert fv.beam == (xc, float(gp.DB_ROW)) and fv.band == (xc - 4.0, xc + 4.0) == gioxs.default_band(fv.beam)
+    frames = exp.frames(list(SAMPLE))
+    assert [(f.scan, f.point, f.qz, f.monitor, f.absorber) for f in fv.frames] == [
+        (r.scan, r.index, r.qz, r.monitor, r.absorber) for r in frames]
+    chosen, data, errs, ncols = Experiment(spec)._gioxs_frames(list(SAMPLE), None, None, None, True, False, None)
+    assert ncols == fv.shape[1] and len(data) == len(frames)
+    mean, err = gioxs.mean_frame(data, errs)
+    assert np.array_equal(fv.image, mean) and np.array_equal(fv.error, err)
+    assert np.allclose(fv.image, np.mean(data, axis=0), rtol=1e-12, atol=0)
+    res = exp.gioxs(list(SAMPLE))                                        # all in one group, no background
+    rows = np.sum(fv.image[:, int(fv.band[0]):int(fv.band[1]) + 1], axis=1)
+    assert np.array_equal(res.profiles[0][1][:, 1], rows)
+    some = exp.gioxs_frame(list(SAMPLE), points={1: [0, 2]})
+    assert [(f.scan, f.point) for f in some.frames] == [(1, 0), (1, 2)] + [(2, k) for k in range(POINTS)]
+    moved = exp.gioxs_frame([1], db_pos=(60, gp.DB_ROW))
+    assert moved.beam == (60.0, float(gp.DB_ROW)) and moved.band == (56.0, 64.0)
+    with pytest.raises(ValueError, match='no frames'):
+        gioxs.mean_frame([], [])
