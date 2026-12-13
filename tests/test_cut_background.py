@@ -23,8 +23,15 @@ def _close(a, b):
     return a.shape == b.shape and np.allclose(a, b, rtol=1e-12, atol=0, equal_nan=True)
 
 
-def _window_cuts(w, qapp, direction, summed, fac, ignore, model):
+def range_of(direction):
+    """The (low, high) tuple of RANGES[direction], as ``Experiment.cut`` takes its range."""
+    lo, hi = RANGES[direction].split(':')
+    return float(lo), float(hi)
+
+
+def _window_cuts(w, qapp, direction, summed, fac, ignore, model, legacy=False):
     """The window's cuts of the selected frames, in frame order, with the whole selected Background list on."""
+    w.prefs['sum_all_legacy_average'] = legacy      # the Reduction options' legacy mean (sum_mode='mean')
     w.errorModeComboBox.setCurrentIndex(model)
     w.setErrorModel()
     w.ui.bgFacLineEdit.setText(repr(fac))
@@ -62,7 +69,7 @@ def test_cut_with_a_background_is_the_windows(window, qapp, recorder, tmp_path):
                         got = _window_cuts(w, qapp, direction, summed, fac, ignore, model)
                         errors = w.errorModel
                         axes = w.cutAxes()
-                        res = exp.cut(list(SAMPLE), DIRECTIONS[direction], RANGES_RANGE(direction), axes=axes,
+                        res = exp.cut(list(SAMPLE), DIRECTIONS[direction], range_of(direction), axes=axes,
                                       summed=summed, absfac=absfac, errors=errors, monitor_gain=bool(w.monitorGain),
                                       background=BG, background_factor=fac, ignore_negative=ignore)
                         assert all(np.abs(c[:, 1]).sum() > 0 for c in res.cuts)          # not an empty cut
@@ -78,9 +85,73 @@ def test_cut_with_a_background_is_the_windows(window, qapp, recorder, tmp_path):
                for m in (0, 1) for d in DIRECTIONS for s in (False, True))
 
 
-def RANGES_RANGE(direction):
+def range_of(direction):
     lo, hi = RANGES[direction].split(':')
     return float(lo), float(hi)
+
+
+def test_the_legacy_mean_with_a_background_is_the_windows(window, qapp, recorder, tmp_path):
+    """sum_mode='mean' (the window's legacy "Sum All" mean, a preference): the mean of the background-subtracted
+    frames, equal to the window to 1e-12 in both error models."""
+    spec, _ = gixos_set(tmp_path / 'data')
+    w = window
+    _window_gioxs(w, qapp, spec, tmp_path)
+    exp = Experiment(spec)
+    for model in (0, 1):
+        for direction in range(4):
+            for fac in (0.7, 3.0):
+                got = _window_cuts(w, qapp, direction, True, fac, True, model, legacy=True)
+                res = exp.cut(list(SAMPLE), DIRECTIONS[direction], range_of(direction), axes=w.cutAxes(), summed=True,
+                              sum_mode='mean', absfac=w.absorberModel(), errors=w.errorModel,
+                              monitor_gain=bool(w.monitorGain), background=BG, background_factor=fac,
+                              ignore_negative=True)
+                assert np.abs(got[0][:, 1]).sum() > 0 and _close(res.cuts[0], got[0]), (model, direction, fac)
+    assert recorder.exceptions == []
+
+
+def test_reject_with_a_background_is_the_subtracted_frames_masked_sum(spec, monkeypatch):
+    """reject= with a background (the window has no such mode: it says background-subtracted frames are no longer
+    counts): the rejection is found in the raw counts, as without a background, and the cut is the masked sum of
+    the subtracted frames, built by hand here (legacy errors: the budget's monitor terms are the window tests'). The synthetic frames
+    hold no outlier, so the rejection found is given a mask of a few pixels in the cut's rows."""
+    import dataclasses
+    from TwoDDetector import TwoDDetector
+    from lss_core import cuts, stack
+    from lss_core.errors import as_model
+    exp = Experiment(spec)
+    fac = 0.7
+    real_find = stack.find
+
+    def find(counts, weights, **kw):
+        rej = real_find(counts, weights, **kw)
+        mask = np.zeros_like(rej.mask)
+        mask[2, 95:100, 40:60] = True
+        mask[5, 100:105, 45:55] = True
+        return dataclasses.replace(rej, mask=mask)
+
+    monkeypatch.setattr(stack, 'find', find)
+    res = exp.cut(list(SAMPLE), 'Pix H', (90, 110), summed=True, reject=True, errors='legacy',
+                  absfac=exp.absorber_model(SAMPLE[0]), background=BG, background_factor=fac)
+    plain = exp.cut(list(SAMPLE), 'Pix H', (90, 110), summed=True, reject=True, errors='legacy')
+    assert np.array_equal(res.rejection.mask, plain.rejection.mask) and np.any(plain.rejection.mask)
+    assert not np.allclose(res.cuts[0], exp.cut(list(SAMPLE), 'Pix H', (90, 110), summed=True, errors='legacy',
+                                                background=BG, background_factor=fac).cuts[0])        # the mask matters
+    det, model = TwoDDetector('Pilatus'), as_model('legacy')
+    det.errors = model
+    af = exp.absorber_model(SAMPLE[0])
+    B, eB = exp.gid_background(BG, 'legacy', af, True, False)
+    data, errs, norms = [], [], []
+    for f in exp.frames(list(SAMPLE)):
+        det.openFile(f.path)
+        d, e, a, g = exp._frame_normalised(det, f, af, model, True, False)
+        data.append(d - fac * B)
+        errs.append(np.sqrt(e ** 2 + fac ** 2 * eB ** 2))
+        norms.append(cuts.frame_normaliser(f.monitor, a, f.absorber, g))
+    d, e = stack.masked_sum(data, errs, norms, res.rejection.mask)
+    geom = cuts.Geometry(1.24, 0.001, 0.001, 0.005, 0.0, 551.0, 551.0, 47.0, 53.0)
+    hand = cuts.frame_cut(det, d, e, 'Pix H', 90, 110, geom, 'Pixels', absfac=af,
+                          absnum=next(iter(exp.frames(list(SAMPLE)))).absorber)
+    assert _close(res.cuts[0], hand) and np.abs(hand[:, 1]).sum() > 0
 
 
 def test_no_background_changes_nothing(spec):
