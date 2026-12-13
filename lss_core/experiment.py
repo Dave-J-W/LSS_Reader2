@@ -1352,12 +1352,8 @@ class Experiment:
                 counts.append(np.array(det.imageData, float))
             p = self.scans[f.scan].parameters
             cols = self.scans[f.scan].columns
-            g = monitor_factor(p, monitor_gain, per_photon,
-                               scan_rate(cols) if per_photon else None)[0]
-            af = absfac if absfac is not None else self.absorber_model(f.scan)
+            d, e, af, g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
             afs.append(af)
-            d, e = norm.normalise_frame(det.imageData, det.errorData, f.monitor, af, f.absorber,
-                                        model=model, gain=g)
             data.append(d)
             errs.append(e)
             norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
@@ -1402,6 +1398,93 @@ class Experiment:
         out = [cutmod.frame_cut(det, d, e, direction, lo, hi, g, axes, absfac=af, absnum=f.absorber, terms=t)
                for d, e, g, f, t, af in zip(data, errs, geoms, frames, terms, afs)]
         return CutResult(out, labels)
+
+    def _frame_normalised(self, det, f, absfac, model, monitor_gain, per_photon):
+        """(R, σ_R, absorber factor, gain) of the frame ``f`` just read into ``det``: divided by its monitor, times
+        its absorber factor (``absfac``, default its scan's own, ``absorber_model``) and its Monc gain
+        (``_scan_gain``), σ_R in the error model ``model`` (norm.normalise_frame; the window's sumFiles of one frame).
+        How ``cut`` and ``gioxs`` normalise a frame."""
+        g = self._scan_gain(f.scan, monitor_gain, per_photon)
+        af = absfac if absfac is not None else self.absorber_model(f.scan)
+        d, e = norm.normalise_frame(det.imageData, det.errorData, f.monitor, af, f.absorber, model=model, gain=g)
+        return d, e, af, g
+
+    def _gioxs_geometry(self, f, ncols, db_pos=None, cen=True):
+        """lss_core.gioxs.Geometry of frame ``f`` as the window's GIOXS takes it: the header's wavelength and
+        sample–detector distance (S2D_Dist), α from the frame's L, the true incidence (cuts.true_incidence), and the
+        direct beam (column, row) from DBPos (column ``ncols`` − 1 − DBPos[1], row DBPos[0]) or ``db_pos``; ``cen``
+        False: none (a background, cut at the sample's beam)."""
+        from . import gioxs as gioxsmod
+        p = self.scans[f.scan].parameters
+        cols = self.scans[f.scan].columns
+        wl = p['Wavelength']
+        alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
+        centre = None
+        if cen:
+            centre = ((float(ncols) - 1 - p['DBPos'][1], p['DBPos'][0]) if db_pos is None
+                      else (float(db_pos[0]), float(db_pos[1])))
+        return gioxsmod.Geometry(wl, p['S2D_Dist'], alpha, cutmod.true_incidence(cols, f.index, wl, p['In_Rot']),
+                                 centre)
+
+    def gioxs(self, scans, background=None, band=None, aveframe=None, avepoint=1, errors=None, absfac=None,
+              monitor_gain=True, per_photon=False, db_pos=None, points=None, progress=None):
+        """GIOXS profiles of the frames of ``scans``, as the main window's GIOXS dialog makes them (lss_core.gioxs,
+        moved from MainWindow.pilGioxsRun; #399 part 4): each frame read and normalised as ``cut`` normalises it
+        (``absfac``, ``monitor_gain``, ``per_photon``, ``errors``), the frames grouped ``aveframe`` at a time (None:
+        all in one group, the dialog's default), each group's mean frame summed over the columns ``band`` (low,
+        high, both included; None: the direct beam's column ± 4, from DBPos or ``db_pos``, as the dialog) against
+        Qz (the header distance, every group at the first frame's geometry, as the window), minus the background's
+        profile, and ``avepoint`` neighbours averaged (exact errors, #448).
+
+        ``background``: the background frames, {scan: [points]} or [scans] (all their frames), averaged into the
+        window's background image (``gid_background``) and cut at the sample's direct beam; None or empty: nothing
+        subtracted. ``points``: {scan: [points]} to use only some frames; the names and labels number the frames by
+        their place among all the frames of ``scans`` (the window's frame list's rows). ``progress``: an
+        lss_core.progress.Progress, updated as each frame is read and checked before the background and the
+        reduction; once cancelled the call raises Cancelled. Returns a lss_core.gioxs.GIOXSResult."""
+        from TwoDDetector import TwoDDetector
+        from . import gioxs as gioxsmod
+        if progress is not None:
+            progress.check()
+        det = TwoDDetector('Pilatus')
+        det.errors = model = as_model(errors)
+        listed = self.frames(scans)
+        chosen = [(k, f) for k, f in enumerate(listed)
+                  if points is None or f.scan not in points or f.index in points[f.scan]]
+        if not chosen:
+            raise ValueError('no frames with images in scans %s' % list(scans))
+        self._prefetch([f for _k, f in chosen])
+        data, errs = [], []
+        for i, (_k, f) in enumerate(chosen):
+            if progress is not None:
+                progress.update(i, len(chosen), 'GIOXS: frame %d of %d' % (i + 1, len(chosen)))
+            det.openFile(f.path)
+            d, e, _af, _g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
+            data.append(d)
+            errs.append(e)
+        if progress is not None:
+            progress.check()
+        geometry = self._gioxs_geometry(chosen[0][1], det.NCOLS, db_pos)
+        if band is None:
+            xc = geometry.cen[0]
+            band = (xc - gioxsmod.HALF_BAND, xc + gioxsmod.HALF_BAND)
+        bg = bg_error = bg_geometry = None
+        if background:
+            if isinstance(background, dict):
+                want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
+            else:
+                want = {int(s): sorted(self.frame_files(int(s))) for s in background}
+            bg, bg_error = self.gid_background(want, errors, absfac, monitor_gain, per_photon)
+            first = next(f for f in self.frames(sorted(want)) if f.index in want[f.scan])
+            bg_geometry = self._gioxs_geometry(first, det.NCOLS, cen=False)
+            if progress is not None:
+                progress.check()
+        res = gioxsmod.reduce(data, errs, geometry, bg, bg_error, bg_geometry, band, aveframe, avepoint,
+                              labels=[k for k, _f in chosen])
+        res.scans = sorted(int(s) for s in scans)
+        if progress is not None:
+            progress.update(len(chosen), len(chosen), 'GIOXS: done')
+        return res
 
     def gid_frames(self, scans, points=None, db_pos=None, bad_pixel_iterations=0, bad_pixel_factor=1,
                    errors=None, workers=None):

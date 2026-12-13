@@ -25,6 +25,9 @@ arguments:
   the window wrote before #503;
 - ``<name>.save(...)`` and ``print(...)`` (skipped: remaking writes no files).
 
+A GIOXS reduction (#399 part 4) is ``gioxs = exp.gioxs([...], background=..., band=..., ...)`` (lss_core.gioxs.script),
+saved as kind 'gioxs', one item per group of frames (lss_core.gioxs.items).
+
 A run of Dynamics (#399 part 3) is ``run = exp.dynamics([...], fit=FitOptions(...), dose=...)``, saved as kind
 'other', one item per peak quantity pair (lss_core.dynamics.workbook_items).
 
@@ -36,12 +39,13 @@ from dataclasses import dataclass
 
 import numpy as np
 
-METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'curve', 'exafs', 'burn_fluorescence', 'dynamics')
+METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'curve', 'exafs', 'burn_fluorescence', 'dynamics',
+           'gioxs')
 KINDS = {'reflectivity': 'reflectivity', 'fluorescence': 'fluorescence', 'gid': 'gid map', 'burn': 'burn test',
          'cut': 'line cut', 'curve': 'scan', 'exafs': 'exafs',
-         'burn_fluorescence': 'burn test', 'dynamics': 'other'}
+         'burn_fluorescence': 'burn test', 'dynamics': 'other', 'gioxs': 'gioxs'}
 # methods that take errors=; since 2026-11-28 a recipe always says which, so one without it is older (legacy)
-ERRORS_METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut')
+ERRORS_METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'gioxs')
 ONE_SCAN = ('burn', 'curve')     # their first argument is one scan, not a list (a burn test, a SpecPlot curve)
 
 
@@ -305,6 +309,10 @@ def item_for(call, res, scans, label=''):
             return 'gid cut', [item]
         return kind, [dict(scans=list(scans), map_xyz=(res.x, res.y, res.data, res.err),
                            label=label or '2theta, beta (deg)')]
+    if call.method == 'gioxs':                            # one item per group, as lss_core.gioxs.items (no recipe)
+        from . import gioxs as gioxsmod
+        return kind, [dict({k: v for k, v in it.items() if k != 'recipe'}, scans=list(scans))
+                      for it in gioxsmod.items(res, '')]
     if call.method == 'curve':
         return kind, [dict(scans=[res.scan], data=np.column_stack([res.x, res.y, res.err]), columns=list(res.columns),
                            label=label or res.label, fits=[(res.fit_label, res.fit)] if res.fit is not None else [])]

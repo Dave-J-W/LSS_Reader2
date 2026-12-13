@@ -22,6 +22,7 @@ from lss_core.images import read_pilatus, PIXEL_MM
 from lss_core import images as _images
 from lss_core.errors import LEGACY, MonitorTerms
 from lss_core.absorbers import attenuation
+from lss_core import gioxs as _gioxs
   
 
 class TwoDDetector:
@@ -279,17 +280,13 @@ class TwoDDetector:
         hroi=list(map(int,hroi))
         vroi=list(map(int,vroi))
         y=np.arange(vroi[0], vroi[1]+1)  #create a array from x-axis
-        hint=np.sum(self.imageData[vroi[0]:vroi[1]+1, hroi[0]:hroi[1]+1], axis=1)
-        hinterr=np.sqrt(np.sum(self.errorData[vroi[0]:vroi[1]+1, hroi[0]:hroi[1]+1]**2, axis=1))
-        self.hintMonitor=self._profileMonitor(np.s_[vroi[0]:vroi[1]+1, hroi[0]:hroi[1]+1], 1)
-        if self.hintMonitor:
-            hinterr=np.sqrt(hinterr**2+self._squares(self.hintMonitor))
+        # the band's sum and the Q axis are lss_core.gioxs's (#399 part 4): one code for this and the GIOXS profile
+        hint,hinterr,self.hintMonitor=_gioxs.band_sum(self,hroi,vroi)
         if self.det=='Pilatus':
             if ax_type=='Angles':
                 y=(np.arctan((np.arange(vroi[0]-cen[1], vroi[1]-cen[1]+1)*self.pix_size)/s2d_dist)+np.arcsin(2*np.sin(alpha)-np.sin(truealpha)))*180/np.pi
             elif ax_type=='Q':
-                y1=np.arctan((np.arange(vroi[0]-cen[1], vroi[1]-cen[1]+1)*self.pix_size)/s2d_dist)
-                y=(np.sin(y1+np.arcsin(2*np.sin(alpha)-np.sin(truealpha)))+np.sin(truealpha))*2*np.pi/wavelength
+                y=_gioxs.q_axis(np.arange(vroi[0]-cen[1], vroi[1]-cen[1]+1),self.pix_size,wavelength,s2d_dist,alpha,truealpha)
         self.hintData=np.vstack((y, hint, hinterr)).transpose()
 
     def plotVint(self, data, errordata, absfac=1,absnum=None,  hroi=None,  vroi=None, alpha=None,dth=None, sh=None, wavelength=None, pix_size=PIXEL_MM,cen=None, s2d_dist=None,ax_type='Pixels', mon=None, terms=None, gain=None):

@@ -7305,16 +7305,13 @@ class MainWindow (QMainWindow):
         if self.saveFileName=='':   # dialog cancelled: write nothing
             return
         self.saveFileName=self.exportStem(self.saveFileName,('_bg_gio.txt',))
-        for i in range(len(self.gioxsdata)):
-            fname=self.saveFileName+self.gioxsname[i]
-            np.savetxt(fname,self.gioxsdata[i],fmt='%.4f\t%.4e\t%.4e')
-        fname=self.saveFileName+'_bg_gio.txt'
-        np.savetxt(fname,self.gioxsbgdata,fmt='%.4f\t%.4e\t%.4e')
+        from lss_core import gioxs as gioxsmod   # #399 part 4: one export for this dialog and the experiment layout
+        gioxsmod.save(self.saveFileName,self.gioxsResult)
 
-
-        
     def pilGioxsRun(self):
-        from lss_core import gioxs as gioxsmod   # #448: the subtraction and average with exact errors
+        # #399 part 4: the grouping, the profiles and the subtraction are lss_core.gioxs.reduce's (the same arithmetic
+        # as Experiment.gioxs); the dialog keeps its settings, warnings and drawing
+        from lss_core import gioxs as gioxsmod
         self.uipdgioxs.plotWidget.canvas.ax.clear()
         aveframe=int(self.uipdgioxs.frameLineEdit.text())
         if aveframe<1:
@@ -7324,48 +7321,21 @@ class MainWindow (QMainWindow):
         if avepoint<1:
             avepoint=max(np.abs(avepoint),1)
             self.messageBox('Warning: Average points should be a positive interger!\n'+str(avepoint)+' is used as ave points in the calculation')
-        ini=self.xcenter[0]-4
-        fin=self.xcenter[0]+4
+        band=[self.xcenter[0]-gioxsmod.HALF_BAND,self.xcenter[0]+gioxsmod.HALF_BAND]
         cen=[self.xcenter[0], self.ycenter[0]]
-        loop=[divmod(len(self.selectedPilFramesNums),aveframe)[0],divmod(len(self.selectedPilFramesNums),aveframe)[1]]
-        if loop[1]!=0:
-            loop[0]=loop[0]+1
-        self.gioxsdata={}
-        self.gioxsname={}
-        self.pilatus.plotHint(self.bgData,self.bgError,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.selectedBgWavelength[0],s2d_dist=self.selectedBgDist[0],alpha=self.selectedBgAlpha[0],truealpha=self.selectedBgTrueAlpha[0])
-        self.gioxsbgdata=self.pilatus.hintData
-        for i in range(loop[0]):
-            data=self.pilGIOXSData[self.selectedPilFramesNums[aveframe*i]]
-            errordata=self.pilGIOXSErrorData[self.selectedPilFramesNums[aveframe*i]]**2
-            if i==loop[0]-1 and loop[1]!=0: # last average 
-                for j in range(aveframe*i+1,aveframe*i+loop[1]):
-                    data=data+self.pilGIOXSData[self.selectedPilFramesNums[j]]
-                    errordata=errordata+self.pilGIOXSErrorData[self.selectedPilFramesNums[j]]**2
-            else:
-                for j in range(aveframe*i+1,aveframe*(i+1)):
-                    data=data+self.pilGIOXSData[self.selectedPilFramesNums[j]]
-                    errordata=errordata+self.pilGIOXSErrorData[self.selectedPilFramesNums[j]]**2
-            if i==loop[0]-1 and loop[1]!=0: # last average 
-                data=data/loop[1]
-                errordata=np.sqrt(errordata)/loop[1]
-                self.pilatus.plotHint(data,errordata,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.pilSelected_Wavelength[0],s2d_dist=self.pilSelected_Dist[0],alpha=self.pilSelected_Alpha[0],truealpha=self.pilSelected_TrueAlpha[0])
-                datasum=self.pilatus.hintData
-                # #448: subtracted from its own sum (was datagioxs, the group before's); exact errors (lss_core.gioxs)
-                self.gioxsdata[i]=gioxsmod.subtract_and_average(datasum,self.gioxsbgdata,avepoint)
-                self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1])+'_gio.txt'
-                V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1]))
-            else:
-                data=data/aveframe
-                errordata=np.sqrt(errordata)/aveframe
-                self.pilatus.plotHint(data,errordata,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.pilSelected_Wavelength[0],s2d_dist=self.pilSelected_Dist[0],alpha=self.pilSelected_Alpha[0],truealpha=self.pilSelected_TrueAlpha[0])
-                datasum=self.pilatus.hintData
-                self.gioxsdata[i]=gioxsmod.subtract_and_average(datasum,self.gioxsbgdata,avepoint)   # #448
-                #print datasum[:,0]
-                #print self.gioxsdata[i][:,0]
-                self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1])+'_gio.txt'
-                V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1]))
-       # self.uipdgioxs.plotWidget.canvas.ax.clear()
-       # self.uipdgioxs.plotWidget.canvas.ax.errorbar(bgdata[:,0],bgdata[:,1],bgdata[:,2],fmt='o-')
+        nums=self.selectedPilFramesNums
+        geometry=gioxsmod.Geometry(self.pilSelected_Wavelength[0],self.pilSelected_Dist[0],self.pilSelected_Alpha[0],
+                                   self.pilSelected_TrueAlpha[0],cen)
+        bggeometry=gioxsmod.Geometry(self.selectedBgWavelength[0],self.selectedBgDist[0],self.selectedBgAlpha[0],
+                                     self.selectedBgTrueAlpha[0])     # cut at the sample's direct beam
+        self.gioxsResult=gioxsmod.reduce([self.pilGIOXSData[i] for i in nums],[self.pilGIOXSErrorData[i] for i in nums],
+                                         geometry,self.bgData,self.bgError,bggeometry,band,aveframe=aveframe,
+                                         avepoint=avepoint,labels=list(nums))
+        self.gioxsdata={i:data for i,(label,data) in enumerate(self.gioxsResult.profiles)}
+        self.gioxsname=dict(enumerate(self.gioxsResult.names))
+        self.gioxsbgdata=self.gioxsResult.background
+        for label,data in self.gioxsResult.profiles:
+            V.points(self.uipdgioxs.plotWidget.canvas.ax,data[:,0],data[:,1],data[:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label=label)
         V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsbgdata[:,0],self.gioxsbgdata[:,1],self.gioxsbgdata[:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='background')
         V.legend(self.uipdgioxs.plotWidget.canvas.ax)
         self.uipdgioxs.plotWidget.canvas.ax.set_yscale('log')
