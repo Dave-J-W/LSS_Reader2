@@ -728,9 +728,46 @@ intensities are the cut's own, the x axis converted from its pixels. Frames are 
 the monitor and multiplied by `absfac` (a number or
 `absorbers.calibrated(10.0)`) first. `points`, `errors`, `monitor_gain`, `per_photon`,
 `distance` and `db_pos` (typed geometry), `pinhole`, and the bad-pixel
-settings work as in the window. Background-subtracted cuts are not
-scriptable yet. Exporting a cut in the window writes this call.
+settings work as in the window. A background can be subtracted (`background=`, below).
+Exporting a cut in the window writes this call.
 
+A cut with a background (#399 part 4, as the window's Line/Area Cuts with a background):
+
+    cut = exp.cut([1], 'Pix V', (43, 51), summed=True, background={3: [0, 1]},
+                  background_factor=1.0, ignore_negative=False)
+    from lss_core import cuts
+    text = cuts.script('dppc', [1], 'Pix V', (43.0, 51.0), axes='beta-alpha', background={3: [0, 1]})
+
+Each normalised frame has `background_factor` × B taken out (B the averaged background frames, as the window's
+background image), the variance is σ² + factor² σ_B², the budget model's monitor terms of B join with the sign
+−factor, `ignore_negative=True` sets negative differences to 0. `background`: {scan: [points]} or None. As in the
+window, a cut sums one pixel more than its range names (#605: a cut of pixels a–b sums a to b + 1, to be fixed).
+`cuts.script(...)` writes the recipe of such a cut, every keyword named, which `lss_core.live` remakes; no
+`points=` (a series that grows).
+
+## GIOXS profiles and the diffuse band (#399 part 4, 2026-12-12)
+
+    g = exp.gioxs([1, 2], background={3: [0, 1, 2]})         # the window's GIOXS dialog, all frames one group
+    g = exp.gioxs([1, 2], band=(43, 51), aveframe=4, avepoint=3, errors={'mode': 'budget'})
+    g.save('dppc')                                           # the window's _frame<a>-<b>_gio.txt and _bg_gio.txt
+    f = exp.gioxs_frame([1, 2])                              # the mean frame, direct beam, default band, per-frame info
+    t = exp.diffuse_track([1, 2], band=(43, 51), background={3: [0, 1, 2]}, time='clock')
+    t.t, t.y, t.sigma, t.sigma_frame, t.shared, t.compare    # the trend verdict: t.compare.summary('s')
+
+`gioxs` reduces as the main window's GIOXS dialog (`lss_core.gioxs`, moved from `MainWindow.pilGioxsRun`; the golden
+test pins the numbers): each frame normalised as `cut` does, grouped `aveframe` at a time (None: all in one group),
+each group's mean frame summed over the columns `band` (both ends included; None: the direct beam's column ± 4),
+the background's profile taken out (empty or None: nothing), `avepoint` neighbours averaged with exact errors. The Qz
+axis is the header's distance, as the window. It returns a `GIOXSResult` (`.save`, items for the workbook, recipe by
+`gioxs.script`); `progress=` is an `lss_core.progress.Progress`. The profile's errors leave out the budget model's
+monitor term, as the window's (`docs/UNCERTAINTY.md`).
+
+`gioxs_frame` returns a `MeanFrame`: `image`, `error`, `beam` (column, row), `band`, and `frames` (scan, point, Qz, Monc
+and absorber of each). `diffuse_track` returns a `Track`: per frame the cut with the background taken out, summed over
+`band` (`direction` 'Pix V' columns or 'Pix H' rows; None gives the GIOXS band, vertical only), `t` in seconds by the
+clock (`time='clock'`) or the counting time (`'exposure'`), `sigma` exact, `shared` the background's part of it,
+`sigma_frame` without it, and `compare = trends.compare(t, y, sigma_frame)`. Its recipe is `gioxs.track_script`, and
+`lss_core.live` remakes both.
 ## Pinhole GID (2026-11-18)
 
     import sys; sys.path.insert(0, 'tests/tools')

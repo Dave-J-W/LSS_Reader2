@@ -2430,3 +2430,40 @@ before. A row of small controls above or below a plot stays where it is.
   Qz, Monc, absorber, usable pinhole columns and the 2θ and β it covers (the header's S4–detector distance), and its
   image per Monc on 2θ/β corner edges, as the Experiment layout's GID › Raw data shows them.
   `compare.peak_positions`: the fitted peaks of saved GID cuts with the sample position of each item's first scan.
+
+## Experiment layout, GIXOS & diffuse
+
+Issue #605 (found in part 4, to be fixed after it) is that the Line/Area Cuts of the main window and of the core sum
+one column (or row) more than the range typed: a cut of columns a–b sums a to b + 1. The GIOXS profiles and Raw data
+sum a to b. Every cut line below carries this caveat.
+
+- Input (#399 part 4): the list of every scan is always shown for GIXOS, whatever View > Every scan in Input says.
+  Scans names the sample frames (empty: the series on show). Background names the scans whose frames are averaged
+  and taken out of every frame (type them, or select scans in the list and press "Use selected as background").
+  Use it when a background scan was taken with the sample lowered. Caveat: empty Background means nothing is
+  subtracted, not an error; a background is always whole scans, every frame on disk.
+- Raw data (#399 part 4): the mean of the selected frames per Monc on pixel columns, the direct beam's column dashed
+  and its pixel marked, the dialog's band (the beam's column ± 4) dotted. Drag across the frame with the left button
+  to choose the band, in whole columns; drag a shown band's end to resize it; a left double-click clears it and the
+  default comes back. Each change reduces again. Caveat: a drag narrower than one column is a click and changes
+  nothing; with the toolbar's zoom or pan on, a drag zooms or pans.
+- Reduce & fit (#399 part 4): Average frames (empty: all frames in one group; a number: that many frames per group)
+  and Average points (neighbouring points of a profile averaged, exact errors) make the GIOXS profiles against Qz, as
+  the main window's GIOXS dialog. Direction (vertical or horizontal), Axis (the axes that fit the direction; default
+  β − α for vertical, Qxy for horizontal) and Range (rows, horizontal cuts only; a vertical cut takes the band of
+  Raw data) make the summed diffuse cut with the background taken out. Save writes the workbook items (the profiles,
+  and the cut as a 'line cut' labelled like 'summed cuts, Pix V 43:51'); Export writes the window's GIOXS files and
+  the summed cut into the output folder. Caveat: #605's extra column; the profile's errors leave out the monitor term
+  (`docs/UNCERTAINTY.md`); the page lists three things that wait for a method (diffuse at a fixed offset, the Yoneda
+  wings, the beam-stop mask).
+- Dynamics (#399 part 4): the band's intensity frame by frame against time (Time: Clock, the default, or Exposure),
+  the background taken out of each frame, its trend models fitted and the verdict in the line above. Run makes it; it
+  is saved once with its recipe (`exp.diffuse_track(...)`). The trend test is given the error that differs from frame
+  to frame, without the background's part, which every frame shares. Caveat: #605's extra column; a horizontal band
+  needs its rows typed on Reduce & fit.
+- Compare (#399 part 4): the Kind switch lists the saved GIOXS profiles or the saved diffuse cuts; tick them to
+  overlay, with a linear ratio to the first ticked. Every 'line cut' of the file's workbook is listed, because the
+  workbook cannot tell which page saved one; cuts of different axes are never divided by each other (a ratio only
+  within one axis; where x grids differ, the points are interpolated onto the first item's, NaN outside).
+- Scripting (#399 part 4): `Experiment.gioxs`, `Experiment.gioxs_frame`, `Experiment.diffuse_track`,
+  `Experiment.cut(background=...)` and `lss_core.cuts.script`: `docs/SCRIPTING.md`.
