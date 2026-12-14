@@ -2590,3 +2590,12 @@ rate); the windows only show them.
   layout's Fluorescence page, among the notices (the same text; its tooltip the why).
 - **Caveat:** the main window needs the files read per element (Preferences' per-element fits, on by default); with
   that off it shows no note. On a file not from the seven-element Xspress3X the note says the sizes may differ.
+
+## Scan list: each escan is a series of its own (2026-12-14, #563)
+
+#563 is the owner's bug report that clicking one escan selected every escan of the file. In a file without SPEC's
+`#U Series` lines, each `escan` is now its own guessed series, with the sh scan just before it (as each burn scan
+already was). Before, consecutive escans were one series, and the sh scans between them stayed inside it, so a run
+escan, sh, escan, sh, ... became one series that a click selected and read whole (#564, the freeze on the first
+click). A `#U Series` line from SPEC still groups escans where it exists. Open for the owner: whether escans back to
+back, with nothing between them, should group again (they do not now).
