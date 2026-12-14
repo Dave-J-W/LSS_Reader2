@@ -396,7 +396,7 @@ def draw_warranted(axes, st, part=None):
         if line is not None:
             y, pair = line
             axes['dchi2'].axhline(y, color=c, ls='--', lw=S.FIT_LW, gid='lr line',
-                                  label="%s: likelihood-ratio %g %% line (nested; compare's median p %s)"
+                                  label="%s: LR %g %% (median p %s)"
                                         % (n, 100.0 * (1.0 - cd.line_p), _fmt(getattr(pair, 'median_p', np.nan), '%.2g')))
     axes['dchi2'].set_ylabel('Δχ² against %s' % ref, fontsize='x-small')
     axes['dk'].set_ylabel('Δ fitted parameters against %s' % ref, fontsize='xx-small')
@@ -497,7 +497,7 @@ WARRANTED = mcacheck.Layout(
     'Per point, Δχ² of each preset against the reference (top) and the difference in fitted parameters (bottom), '
     'compare\'s, the elements added. A dashed line in a preset\'s colour is the likelihood-ratio 95 % line, drawn only '
     'where compare says the two are nested (one\'s model is the other\'s with parameters fixed); beyond it the extra '
-    'parameters are warranted at that point. Caveat: a held component (the scatter, a held shape) adds no fitted '
+    'parameters are warranted at that point; its legend entry ("LR 95 %") gives compare's median p over the points. Caveat: a held component (the scatter, a held shape) adds no fitted '
     'parameter, so a preset that differs there is not nested and gets no line; where a component is freed from 0 the '
     'plain χ² reference of the test does not hold exactly (fitcore.presets.nested\'s docs). NaN where a preset was '
     'fitted to other channels than the reference (another window or escape strip).', controls=False)
