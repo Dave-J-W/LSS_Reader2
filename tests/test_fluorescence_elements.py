@@ -58,6 +58,9 @@ def test_the_elements_read_the_truth(scan):
     assert all(len(r) == 5 for r in flu.rows) and np.all(np.isfinite(I)) and np.all(dI > 0)
     assert abs(pull.mean()) < 3 / math.sqrt(len(pull)) + 0.2
     assert 0.5 < pull.std() < 1.6
+    # the centres are rung 1's (a Gaussian): the default tail rung's centre is its core's, which a tail fitted on
+    # the sum of elements drawn a few eV apart moves (fitcore.elements' docs: compare its areas, not its centres)
+    fit = flu.fit_elements(shape='gauss', scatter='none')
     for e in range(7):
         c = np.array([fit.each[e][k].peaks[0].centre for k in range(len(I))])
         ce = np.array([fit.each[e][k].peaks[0].centre_err for k in range(len(I))])
