@@ -2541,3 +2541,37 @@ than the range typed), it summed a to b + 1.
   - **When:** scans above about 0.1 Mcps per element, where the loss is several per cent and changes along the scan, bending its trend (the window's high-rate note, #656, says when).
   - **On by default for the seven-element Xspress3X's files** (the owner's answer on #421, 2026-12-14): the switch `mca_line_options['pileup']` is 'auto' unless set, which corrects that detector's files and leaves any other's uncorrected without a message unless a τ is typed; True corrects every file (another detector's only with a typed τ, else a message says so); False corrects none. The check box shows `lss_core.fitlines.pileup_wanted` (ticked for those files). Scripts stay off unless `pileup=True`, `'auto'` or a dict is given, so a saved recipe remakes as it was.
   - **Caveats:** the measured τ goes only to files from the seven-element Xspress3X (seven elements, every `#@DCT` flag `Enable`); other detectors are left uncorrected unless a τ is typed (with a message only when the switch is True). The factor's error (from τ's) is the same for every spectrum at once and is not in the error bars. Above 1.3 Mcps per element τ was not measured, and the message says the factor is extrapolated there.
+
+## MCA presets: every part now fitted (2026-12-14, #636)
+
+#636 is the task that puts the MCA fit's options into presets. #649 is gidder's pull request that synced fitbench's
+presets (`lss_core.fitcore.presets`) into the reader. Since then the reader's MCA fits take their options from
+`fitcore.presets.to_options`.
+
+- **What changed:** every part of a preset is fitted as it is ticked. The parts that were greyed and left out
+  ("waits for fitbench's presets") are now fitted:
+  - a free (not held) tail or step;
+  - a tail without a step ('gtail');
+  - a single scatter part (elastic or Compton alone);
+  - other lines 'none';
+  - any set of background terms, for the sum fit ("custom terms", a curvature without the slope, say: only the
+    terms ticked are fitted) and for the per-element fits.
+- **What still waits:** only the rate blur, whatever law the preset names. It needs each element's input count
+  rates, and none reach the per-element fit from the window or the Experiment layout yet; nor does a rate law ship.
+  The fit is the same preset without the blur. The line under the buttons ("The rate blur is fitted without: no
+  count rates or rate law yet") says so, and the command ends "(left out: the rate blur …)". The rate blur tick's
+  tooltip says that no law ships yet, or names the law file the preset holds.
+- **The record:** the command and the per-element record name each per-element part that differs from the preset's
+  built-in, for example "preset 'tail-scatter' (per element: scatter: elastic only)"; an unedited built-in adds
+  nothing.
+- **The default is unchanged:** "Tail, scatter held" gives the same numbers as before, bit for bit, and so do the
+  options kept from before presets.
+- **When:** to try a model the ladder (#632, the line models from a Gaussian up to the owner's best) holds between
+  its rungs, a free tail on a strong line say, or a sum background without the slope.
+- **Caveats:**
+  - The scatter is still held only on a scan whose beam crosses the line's edge, whatever the preset (rule 16; the
+    note says so on other scans).
+  - A free shape adds free numbers at each point: expect larger errors and slower fits (reasoning, not measured
+    here).
+  - Whether these parts fit real data well is checked on the owner's real scans (rule 16, the private tests of the
+    per-element fit), not on the public data.

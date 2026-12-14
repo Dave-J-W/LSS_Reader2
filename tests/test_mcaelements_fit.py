@@ -671,3 +671,123 @@ def test_a_cancel_inside_fitbenchs_stage_stops_it(fit, monkeypatch):
     with pytest.raises(pg.Cancelled):
         F.fit_elements(s['each'], s['total'], dict(options=OPT), progress=p)
     assert called == []
+
+
+# ---- the preset through fitcore.presets.to_options (#636; the plan "presets on fitcore", task 1) ---------------------
+
+def _spy_stop(monkeypatch):
+    """Capture the ElementsOptions fitbench is given, and stop there (the fit's result is not needed)."""
+    seen = []
+
+    def spy(spectra, total, eo, progress=None):
+        seen.append(eo)
+        raise RuntimeError('stop here')
+    monkeypatch.setattr(F.elements, 'fit_elements', spy)
+    return seen
+
+
+def _differs(a, b):
+    """The first field in which two ElementsOptions differ (numpy arrays by value), or None."""
+    import dataclasses
+    for f in dataclasses.fields(a):
+        x, y = getattr(a, f.name), getattr(b, f.name)
+        if isinstance(x, np.ndarray) or isinstance(y, np.ndarray):
+            if x is None or y is None or not np.array_equal(x, y):
+                return f.name
+        elif x != y:
+            return f.name
+    return None
+
+
+def _preset(pid, **change):
+    from lss_core import mcapresets
+    p = mcapresets.built_in(pid)
+    for path, v in change.items():
+        sec, *keys = path.split('__')
+        d = p[sec]
+        for k in keys[:-1]:
+            d = d[k]
+        d[keys[-1]] = v
+    return mcapresets.to_legacy(p)[2]
+
+
+def test_the_default_preset_gives_the_options_the_reader_built_before(fit, monkeypatch):
+    """The default preset through to_options is, field by field, the ElementsOptions the reader built from #640's
+    extras (shape 'tail', scatter 'model' and the default background, pulls and bounds): on a scan crossing the Zn K
+    edge, where the scatter is held, and with no beams, where it is not. So the default changes no number (the
+    window's goldens, tests/reference/fitlines_window/, pass unregenerated)."""
+    s, r = fit
+    seen = _spy_stop(monkeypatch)
+    o = peaks.FitOptions(x_range=(8.4, 8.9), centres=(ZN_KA1,), n_peaks=1)
+    beams = np.linspace(ZN_EDGE - 0.1, ZN_EDGE + 0.3, len(s['total']))
+    old = dict(shape='tail', scatter='model', background='own', prior_kev=(0.015, 0.015), fwhm_bounds=(0.03, 0.5))
+    dt = {e: [1.0, 1.01, 1.02] for e in s['each']}
+    assert list(_preset('tail-scatter')) == ['preset']       # the extras' shape since #636's move (fails on the old)
+    for b in (beams, None):
+        for extra in (old, _preset('tail-scatter')):
+            F.fit_elements(s['each'], s['total'], dict(options=o, beams=b, dt_factors=dt, strip_escapes=True, **extra),
+                           sum_result=r.total)
+        assert _differs(seen[-2], seen[-1]) is None, _differs(seen[-2], seen[-1])
+    assert seen[0].scatter == 'model' and seen[2].scatter == 'none'
+    for extra in (dict(shape='gauss', scatter='none'), _preset('gauss')):        # rung 1 too
+        F.fit_elements(s['each'], s['total'], dict(options=o, beams=beams, **extra), sum_result=r.total)
+    assert _differs(seen[-2], seen[-1]) is None
+
+
+def test_a_free_tail_a_tail_without_its_step_and_one_scatter_part_reach_fitcore(fit, monkeypatch):
+    """(c) of the plan: the parts left out before reach fitcore as asked (as coded before: each was fitted as
+    today's, with "(left out: ...)")."""
+    s, r = fit
+    seen = _spy_stop(monkeypatch)
+    o = peaks.FitOptions(x_range=(8.4, 8.9), centres=(ZN_KA1,), n_peaks=1)
+    beams = np.linspace(ZN_EDGE - 0.1, ZN_EDGE + 0.3, len(s['total']))
+
+    def run(extra, b=beams):
+        F.fit_elements(s['each'], s['total'], dict(options=o, beams=b, **extra), sum_result=r.total)
+        return seen[-1]
+    eo = run(_preset('tail', line__tail__held=False))
+    assert (eo.shape, eo.shape_free) == ('tail', ('tail', 'tail_kev'))
+    eo = run(_preset('tail', line__step__on=False))
+    assert (eo.shape, eo.shape_free) == ('gtail', False)
+    eo = run(_preset('gauss-step', line__step__held=False))
+    assert (eo.shape, eo.shape_free) == ('gstep', ('step',))
+    eo = run(_preset('tail-scatter', background__scatter__compton=False))
+    assert (eo.scatter, eo.scatter_parts, eo.edge_kev) == ('model', ('elastic',), ZN_EDGE)
+    eo = run(_preset('tail-scatter', background__scatter__other_lines='none'))
+    assert eo.scatter == 'model' and eo.scatter_lines is None
+    eo = run(_preset('gauss', background__terms=['constant', 'curvature']))
+    assert eo.terms == ('constant', 'curvature')
+    eo = run(_preset('gauss', background__source='held', line__pull_fwhm_ev=0.0))
+    assert eo.background == 'held' and eo.prior_kev == (0.015, math.inf)
+    eo = run(_preset('tail-scatter-rate'), b=beams)             # no law named: held without the rate blur
+    assert eo.scatter == 'model' and eo.rate_law is None
+
+
+def test_with_a_preset_and_no_beams_the_notes_say_the_scatter_is_not_held(fit):
+    """(d): the reader's gate (line_model) holds no scatter without beams, and says so once, as before."""
+    s, r = fit
+    out = F.fit_elements(s['each'], s['total'], dict(options=OPT, **_preset('tail-scatter')), sum_result=r.total)
+    notes = out.flags[1]['notes']
+    assert sum('the scatter peak is not held under the line (no beam energy' in n for n in notes) == 1
+    assert not any(n.startswith('the scatter:') for n in notes)       # fitcore's words the gate already said
+    assert notes == r.flags[1]['notes']                               # the notes of the fit with no preset
+
+
+def test_a_scan_crossing_no_edge_holds_no_scatter_whatever_the_preset(fit, monkeypatch):
+    """Rule 16: the reader holds the scatter only on scans that cross an edge (line_model). fitcore alone would
+    hold it on a fixed beam above the edge, from the series' points above the line; the gate stays in front."""
+    s, r = fit
+    seen = _spy_stop(monkeypatch)
+    o = peaks.FitOptions(x_range=(8.4, 8.9), centres=(ZN_KA1,), n_peaks=1)
+    F.fit_elements(s['each'], s['total'], dict(options=o, beams=np.full(len(s['total']), 10.0),
+                                               **_preset('tail-scatter')), sum_result=r.total)
+    assert (seen[0].scatter, seen[0].beam_kev, seen[0].edge_kev) == ('none', None, None)
+    eo, notes = F.preset_options(_preset('tail-scatter')['preset'], o, np.full(3, 10.0), 'strip')
+    assert eo.scatter == 'none' and len(notes) == 1 and 'no point of the scan is below the Zn K edge' in notes[0]
+
+
+def test_the_rung_names_a_tail_without_its_step():
+    assert F.RUNG['gtail'] == '3'
+    notes = F.line_model('gtail', 'model', None, ZN_KA1)[5]
+    assert 'as rung 3 of the ladder' in notes[0]
+    assert F.stage_label('model_rate') == F.stage_label('model')
