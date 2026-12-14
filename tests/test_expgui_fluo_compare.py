@@ -69,7 +69,8 @@ def test_compare_on_the_layout_runs_and_draws_every_page(qapp, recorder, tmp_pat
     w, m, page = _page(qapp, tmp_path)
     try:
         r = m.result
-        assert page.compareButton.isEnabled() and page.compareButton.toolTip() == CV.BUTTON_TIP
+        assert page.compareButton.isEnabled() and page.compareButton.toolTip() == CV.BUTTON_TIP_LAYOUT
+        assert page.findChild(type(page.compareTab), 'fluoCompareCard').toolTip() == CV.TIP_LAYOUT
         picks = list(page.comparePicks)
         page.compareButton.click()
         _settle(qapp, m)

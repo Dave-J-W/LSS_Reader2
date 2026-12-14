@@ -263,4 +263,10 @@ def test_the_nine_pages_and_the_tooltips():
                 CV.SELECTOR_TIP):
         assert tip and len(tip) > 40
     assert '%d' in CV.BUTTON_PICKS and 'preset compare' in CV.EXPORT_TIP
+    # the experiment layout's tooltips: the same caveats, no "To workbook" and no status bar (it has neither)
+    assert '"To workbook" saves' in CV.TIP and 'status bar' in CV.BUTTON_TIP
+    assert 'To workbook' not in CV.TIP_LAYOUT and 'status bar' not in CV.BUTTON_TIP_LAYOUT
+    for words in ('compare areas, not centres', '#631', MC.WAITS, 'kept in memory', 'Per element'):
+        assert words in CV.TIP_LAYOUT, words
+    assert 'Stop comparing' in CV.BUTTON_TIP_LAYOUT
     assert CV.SELECTOR_FIT_LINES == "Fit lines' fits"

@@ -738,26 +738,39 @@ SUMMARY = mcacheck.Layout(
     'runs z; the points at a bound; the seconds; compare\'s QAIC and its advice. compare ranks only presets fitted to '
     'the same counts as the reference, by QAIC on the deviance (dev/c + 2k, c the smallest χ²/dof and at least 1; held '
     'shapes counted once per element); a preset with fewer parameters within 2 of the lowest wins. The advice is not '
-    'applied: Fit lines keeps the preset in use. "To workbook" saves this table.', controls=False)
+    'applied: Fit lines keeps the preset in use. In the main window "To workbook" saves this table; the experiment '
+    'layout saves none of it.', controls=False)
 
 COMPARE = [ONE_POINT, ALONG, PARAMS, WARRANTED, VS_COUNTS, VS_RATE, SCATTER, HEALTH, SUMMARY]
 HOVER = (ALONG, PARAMS, VS_COUNTS, VS_RATE)        #: the pages whose points give compare's words on hover
 
 NAME = 'Compare presets'
-TIP = ('Nine pages that compare the presets picked in the list on the spectra Fit lines fitted, each preset in one '
-       'colour on every page, picked in the page box (D1 to D9; each item\'s tooltip says what its page shows). '
-       '"Compare" fits each preset\'s per-element fit with fitbench\'s compare (lss_core.fitcore.presets.compare) in a '
-       'worker process, on the spectra, elements, dead-time factors and beam energies Fit lines used, so a preset gives '
-       'the numbers Fit lines would give with it, before the pile-up correction; Stop keeps the presets finished. Only the per-element fit is '
-       'compared: two presets that differ only in the sum fit\'s width or noise compare equal. Diagnostics: kept in '
-       'memory only, and Fit lines\' numbers are unchanged; "To workbook" saves D9\'s table. Caveats: the tail '
-       'shape\'s stated errors are too large and its centre is the core\'s, so compare areas, not centres; the scatter '
-       'held needs the points\' beam energies, and points below the edge; the other lines in the scatter\'s sizing '
-       'window are the line\'s family\'s fixed list; No measured rate law ships with the code (rung 5); at high rate '
-       'the line moves by more than its errors whatever the preset (#631, the issue on the line\'s rate blur and live-time correction). Drawn only for the spectra compared; after '
-       'other scans, elements or values the pages say \'' + AGAIN + '\' and their tooltip says why. Shown only with '
-       'the Preferences\' per-element fits on and a file of several elements. Until compare is synced the pages say '
-       'only "' + WAITS_TEXT + '" and the button is off: this tab ' + MC.WAITS + '.')
+
+
+def _compare_tip(saves, shown):
+    """The tab's tooltip, with what the view saves (``saves``) and when it is shown (``shown``): the main window's
+    (TIP) and the experiment layout's (TIP_LAYOUT), which has no "To workbook"."""
+    return ('Nine pages that compare the presets picked in the list on the spectra Fit lines fitted, each preset in '
+            'one colour on every page, picked in the page box (D1 to D9; each item\'s tooltip says what its page '
+            'shows). "Compare" fits each preset\'s per-element fit with fitbench\'s compare '
+            '(lss_core.fitcore.presets.compare) in a worker process, on the spectra, elements, dead-time factors and '
+            'beam energies Fit lines used, so a preset gives the numbers Fit lines would give with it, before the '
+            'pile-up correction; Stop keeps the presets finished. Only the per-element fit is compared: two presets '
+            'that differ only in the sum fit\'s width or noise compare equal. Diagnostics: kept in memory only, and '
+            'Fit lines\' numbers are unchanged; ' + saves + '. Caveats: the tail shape\'s stated errors are too large '
+            'and its centre is the core\'s, so compare areas, not centres; the scatter held needs the points\' beam '
+            'energies, and points below the edge; the other lines in the scatter\'s sizing window are the line\'s '
+            'family\'s fixed list; No measured rate law ships with the code (rung 5); at high rate the line moves by '
+            'more than its errors whatever the preset (#631, the issue on the line\'s rate blur and live-time '
+            'correction). Drawn only for the spectra compared; after other scans, elements or values the pages say \''
+            + AGAIN + '\' and their tooltip says why. ' + shown + '. Until compare is synced the pages say only "'
+            + WAITS_TEXT + '" and the button is off: this tab ' + MC.WAITS + '.')
+
+
+TIP = _compare_tip('"To workbook" saves D9\'s table',
+                   'Shown only with the Preferences\' per-element fits on and a file of several elements')
+TIP_LAYOUT = _compare_tip('nothing of the comparison is saved (Save saves the fit)',
+                          'Compare needs "Per element" ticked and a file of several elements')
 PICK_TIP = ('The page drawn: ' + '; '.join('"%s"' % p.name for p in COMPARE) + '. Each item\'s tooltip says what its '
             'page shows.')
 LIST_TIP = ('The presets to compare (tick several; at most %d, one colour each): the built-ins, then your saved '
@@ -767,9 +780,11 @@ LIST_TIP = ('The presets to compare (tick several; at most %d, one colour each):
 REF_TIP = ('The reference preset: the one the others are measured against (D1, D2, D4, D9; every such axis names it). '
            'At first the preset in use. compare replaces a reference that fails with the first preset that gave a '
            'fit, and says so.')
-BUTTON_TIP = ('Compare the presets ticked on the spectra Fit lines fitted, with fitbench\'s compare in a worker '
-              'process, the progress in the status bar; while it runs this button reads "Stop comparing", which '
-              'keeps the presets finished. Fit lines\' results are not changed, and nothing is saved.')
+_BUTTON_TIP = ('Compare the presets ticked on the spectra Fit lines fitted, with fitbench\'s compare in a worker '
+               'process, %s; while it runs this button reads "Stop comparing", which keeps the presets finished. Fit '
+               'lines\' results are not changed, and nothing is saved.')
+BUTTON_TIP = _BUTTON_TIP % 'the progress in the status bar'
+BUTTON_TIP_LAYOUT = _BUTTON_TIP % 'the page\'s status line saying when it lands'     #: the layout has no progress bar
 BUTTON_NEEDS = ('Fit lines first, with the per-element fits on: the presets are compared on the spectra Fit lines '
                 'fitted, over its window.')
 BUTTON_STOP = 'Stop comparing: the presets finished are kept and drawn; the rest are listed as stopped.'

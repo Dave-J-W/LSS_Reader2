@@ -797,7 +797,7 @@ class ReducePage(QWidget):
         xv.addLayout(row)
         c4, self.figX, self.canX = figure_card(cview.NAME, height=420)
         c4.setObjectName('fluoCompareCard')
-        c4.setToolTip(cview.TIP)
+        c4.setToolTip(cview.TIP_LAYOUT)                 # no "To workbook" here
         xv.addWidget(c4, 1)
         self.tabs.addTab(self.compareTab, cview.NAME)
         v.addWidget(self.tabs, 1)
@@ -1177,7 +1177,7 @@ class ReducePage(QWidget):
             b.setToolTip(cview.BUTTON_PICKS % mcacompare.MAX_PRESETS)
             return
         b.setEnabled(True)
-        b.setToolTip(cview.BUTTON_TIP)
+        b.setToolTip(cview.BUTTON_TIP_LAYOUT)
 
     def compare_clicked(self):
         """"Compare": fitbench's compare of the presets ticked on the result on show, in a worker (procjob.start with
