@@ -29,11 +29,22 @@ BACKGROUND = (3.0, -0.4)          # counts per channel of all elements at the li
 G = 4 * math.log(2)
 
 
-def write(root, n=12, seed=0, area=40000.0, background=BACKGROUND, dt=None):
+def _survival(R, tau):
+    """r / R where the recorded rate r = R exp(-tau r) (counts per second, the count time being 1 s)."""
+    r = R
+    for _ in range(60):
+        r = R * math.exp(-tau * r)
+    return r / R if R > 0 else 1.0
+
+
+def write(root, n=12, seed=0, area=40000.0, background=BACKGROUND, dt=None, tau_s=None):
     """A SPEC file ``seven`` with one hklscan of ``n`` points and its MCA file in vortex/; returns (path, truth).
     ``dt``: per element, the Xspress3's dead-time factor f: the detector counts Poisson events at the rate / f and
     writes them times f (not integers), with a ``#@DCT a 0 f Enable`` line, as real files; the counts keep their
-    mean and their variance is f times it. None: no ``#@DCT`` line, integer counts."""
+    mean and their variance is f times it. None: no ``#@DCT`` line, integer counts. ``tau_s``: a pile-up loss per
+    event (seconds, #421): every element's spectrum, line and background alike, is drawn times the survival r / R,
+    with R its expected rate and r = R exp(-tau r) the recorded one (the form lss_core.pileup corrects); the truth
+    stays the line before the loss."""
     import synth
     rng = np.random.default_rng(seed)
     os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
@@ -49,6 +60,8 @@ def write(root, n=12, seed=0, area=40000.0, background=BACKGROUND, dt=None):
             h = SHARES[e] * a * STEP_KEV / (w * math.sqrt(math.pi / G))
             bg = SHARES[e] * np.maximum(background[0] + background[1] * (x - LINE_KEV), 0.0)
             mu = h * np.exp(-G * (x - c) ** 2 / w ** 2) + bg
+            if tau_s:
+                mu = mu * _survival(float(mu.sum()), float(tau_s))
             f = 1.0 if dt is None else float(dt[e])
             y = rng.poisson(mu / f) * f
             truth[e, p] = h * w * math.sqrt(math.pi / G) / STEP_KEV
