@@ -2,7 +2,21 @@
 import copy
 
 from lss_core import fitlines, mcaelements_fit, mcapresets as mp
-from lss_core.fitcore import elements
+from lss_core.fitcore import elements, presets
+
+
+def _fields_equal(a, b):
+    """The first field in which two dataclass instances differ (numpy arrays by value), or None."""
+    import dataclasses
+    import numpy as np
+    for f in dataclasses.fields(a):
+        x, y = getattr(a, f.name), getattr(b, f.name)
+        if isinstance(x, np.ndarray) or isinstance(y, np.ndarray):
+            if x is None or y is None or not np.array_equal(x, y):
+                return f.name
+        elif x != y:
+            return f.name
+    return None
 
 
 def test_today_reproduces_the_window_defaults():
@@ -10,20 +24,18 @@ def test_today_reproduces_the_window_defaults():
     d = fitlines.DEFAULT_OPTIONS
     for k in ('shape', 'background', 'n_peaks', 'max_peaks', 'min_prominence', 'window', 'fwhm', 'fix_centres'):
         assert fields[k] == getattr(d, k), k
+    assert fields['terms'] is None                          # a whole polynomial order: FitOptions' own, bit for bit
     ref = fitlines.line_options({})
     assert lo == {'width': ref['width'], 'noise_kev': ref['noise_kev'], 'strip_escape': ref['strip_escape']}
-    eo = elements.ElementsOptions()
-    assert extra['background'] == eo.background
-    assert tuple(extra['prior_kev']) == tuple(eo.prior_kev)
-    assert tuple(extra['fwhm_bounds']) == tuple(eo.fwhm_bounds)
-    assert words == []
-    assert (extra['shape'], extra['scatter']) == ('gauss', 'none')            # rung 1, the fit before #632
+    assert words == [] and extra == {'preset': mp.validate(mp.built_in('gauss'))[0]}
+    # rung 1, the fit before #632: fitcore's options for it are ElementsOptions()' own
+    eo = presets.to_options(extra['preset']).elements
+    assert _fields_equal(eo, elements.ElementsOptions(line_options=eo.line_options)) is None
     # the default preset is the reader's default since #640: the same sum fit, and the per-element fit's defaults
     fields2, lo2, extra2, words2 = mp.to_legacy(mp.built_in(mp.DEFAULT))
     assert (fields2, lo2, words2) == (fields, lo, [])
-    assert (extra2['shape'], extra2['scatter']) == (mcaelements_fit.DEFAULT_SHAPE, mcaelements_fit.DEFAULT_SCATTER)
-    assert (extra2['background'], tuple(extra2['prior_kev']), tuple(extra2['fwhm_bounds'])) == (
-        eo.background, tuple(eo.prior_kev), tuple(eo.fwhm_bounds))
+    assert presets.line_shape(extra2['preset']['line']) == (mcaelements_fit.DEFAULT_SHAPE, False)
+    assert extra2['preset']['background']['scatter']['on'] and mcaelements_fit.DEFAULT_SCATTER == 'model'
 
 
 def test_from_legacy_round_trips_today_and_a_changed_option():
@@ -45,60 +57,173 @@ def test_every_legacy_background_maps_both_ways():
         assert mp.to_legacy(p)[0]['background'] == name
 
 
+def test_to_legacy_gives_the_preset_whole_and_sum_terms_none_for_an_order():
+    """(a) of the plan "presets on fitcore": the per-element extras are the validated preset, for the default and for
+    the options kept before presets; the sum's terms are None where they are a whole polynomial order."""
+    for p in (mp.built_in('tail-scatter'), mp.from_legacy(None, None)):
+        fields, _, extra, _ = mp.to_legacy(p)
+        assert extra == {'preset': mp.validate(p)[0]} and fields['terms'] is None
+        assert set(fields) == set(mp.FIT_FIELDS)
+
+
+def test_custom_sum_terms_reach_the_fields():
+    """(b): any set of the sum's terms is fitted as typed (peaks.FitOptions.terms), with the lowest order holding
+    them as the background; no words. The terms survive the kept preference mca_fit (a JSON list comes back) and
+    from_legacy."""
+    import dataclasses
+    from lss_core.fitcore import peaks
+    p = mp.built_in('tail-scatter')
+    p['sum']['terms'] = ['constant', 'curvature']
+    fields, _, _, words = mp.to_legacy(p)
+    assert fields['terms'] == ('constant', 'curvature') and fields['background'] == 'quadratic' and words == []
+    o = dataclasses.replace(fitlines.DEFAULT_OPTIONS, **fields)
+    assert peaks.background_name(o) == 'constant + curvature'
+    kept = peaks.options_from_dict(dict(peaks.options_to_dict(o), x_units='keV'), fitlines.DEFAULT_OPTIONS)
+    assert kept.terms == ('constant', 'curvature')
+    q = mp.from_legacy(peaks.options_to_dict(o), None)
+    assert q['sum']['terms'] == ['constant', 'curvature'] and mp.to_legacy(q)[0] == fields
+
+
 def test_support():
-    """Since #640 the reader fits the tail (with its step, held), the step alone (held) and the scatter held (elastic
-    and Compton, other lines 'family'); the rest waits for fitbench's presets."""
+    """(e): since the sync every part is fitted as asked; only the rate blur waits, in the reader whatever law the
+    preset names (no input count rates reach the fit from the window yet, and no law ships).
+    As coded before: a tail without its step, a free tail or step, a single scatter
+    part, other lines 'none' and a sum's term set no legacy name holds each waited (``WAITS``)."""
     for pid in ('gauss', 'gauss-step', 'tail', 'gauss-scatter', 'tail-scatter'):
         assert mp.fittable(mp.built_in(pid)), pid
     named = {k: v for k, v in mp.support(mp.built_in('tail-scatter-rate')).items() if v}
     assert named == {'background.scatter.rate_blur': mp.WAITS}
+    # the rate blur waits whatever law is named: no input count rates reach the fit from the window yet (fix round 1;
+    # as coded in fa51f25f a law file made it fittable)
+    law = mp.built_in('tail-scatter-rate')
+    law['background']['scatter']['law_file'] = 'rate_law.json'
+    assert mp.support(law)['background.scatter.rate_blur'] == mp.WAITS
+    assert 'count rates' in mp.WAITS and 'no rate law ships' in mp.WAITS
+    other = mp.built_in('tail-scatter-rate')
+    other['background']['scatter']['detector'] = 'no such detector'
+    assert not mp.fittable(other)
+    off = mp.built_in('tail-scatter-rate')
+    off['background']['scatter']['on'] = False                # the rate blur under no scatter asks for nothing
+    assert mp.fittable(off)
     t = mp.built_in('tail')
     t['line']['step']['on'] = False                           # a tail with no step
-    assert mp.support(t)['line.tail'] == mp.WAITS
+    assert mp.fittable(t)
     t = mp.built_in('tail')
     t['line']['tail']['held'] = False                         # a free tail
-    assert mp.support(t)['line.tail'] == mp.WAITS
+    assert mp.fittable(t)
     t = mp.built_in('gauss-step')
     t['line']['step']['held'] = False
-    assert mp.support(t)['line.step'] == mp.WAITS
+    assert mp.fittable(t)
     e = mp.built_in('gauss-scatter')
     e['background']['scatter']['compton'] = False             # the elastic alone
-    assert mp.support(e)['background.scatter.compton'] == mp.WAITS
+    assert mp.fittable(e)
     e = mp.built_in('gauss-scatter')
     e['background']['scatter']['other_lines'] = 'none'
-    assert mp.support(e)['background.scatter.other_lines'] == mp.WAITS
+    assert mp.fittable(e)
     g = mp.built_in('gauss')
-    assert mp.fittable(g)
     g['sum']['terms'] = ['slope']
-    assert mp.support(g)['sum.terms'] == mp.WAITS
+    assert mp.fittable(g)
+    g['background']['terms'] = ['curvature']
+    assert mp.fittable(g)
     h = mp.built_in('gauss')
     h['background'].update(source='held', terms=['curvature'])
     assert mp.fittable(h)
 
 
-def test_unfittable_preset_falls_back_to_today_with_words():
-    """An unfittable part is left out (its component as today's), and the words name it."""
-    assert mp.to_legacy(mp.built_in('tail'))[2]['shape'] == 'tail'
-    assert mp.to_legacy(mp.built_in('gauss-step'))[2]['shape'] == 'gstep'
-    assert mp.to_legacy(mp.built_in('gauss-scatter'))[2]['scatter'] == 'model'
+def test_every_part_is_passed_as_asked():
+    """The parts the reader left out before ("fitted as today's") now reach fitcore as asked. As coded before: a
+    tail without its step gave rung 1's extras with words, the elastic alone held no scatter, and a sum's terms
+    ['slope'] were fitted as a quadratic, each with words."""
+    assert presets.line_shape(mp.to_legacy(mp.built_in('tail'))[2]['preset']['line'])[0] == 'tail'
+    assert presets.line_shape(mp.to_legacy(mp.built_in('gauss-step'))[2]['preset']['line'])[0] == 'gstep'
     t = mp.built_in('tail')
-    t['line']['step']['on'] = False                           # a tail with no step: fitted as rung 1
+    t['line']['step']['on'] = False
     fields, lo, extra, words = mp.to_legacy(t)
-    ref = mp.to_legacy(mp.built_in('gauss'))
-    assert (fields, lo, extra) == ref[:3]
-    text = ' '.join(words)
-    assert 'tail' in text and mp.WAITS in text
-    rate = mp.to_legacy(mp.built_in('tail-scatter-rate'))   # fitted as tail-scatter, the rate blur left out
-    assert rate[:3] == mp.to_legacy(mp.built_in('tail-scatter'))[:3]
-    assert any('rate blur' in w and 'fitted without it' in w for w in rate[3])
+    assert presets.line_shape(extra['preset']['line']) == ('gtail', False) and words == []
+    assert (fields, lo) == mp.to_legacy(mp.built_in('gauss'))[:2]
+    rate = mp.to_legacy(mp.built_in('tail-scatter-rate'))   # the rate blur with no law: left out, and said
+    assert rate[:2] == mp.to_legacy(mp.built_in('tail-scatter'))[:2]
+    assert rate[2]['preset']['background']['scatter']['rate_blur'] is True
+    assert len(rate[3]) == 1 and 'rate blur' in rate[3][0] and rate[3][0].endswith('fitted without it')
     e = mp.built_in('gauss-scatter')
     e['background']['scatter']['compton'] = False
     ex, ew = mp.to_legacy(e)[2:]
-    assert ex['scatter'] == 'none' and any('Compton' in w for w in ew)
+    assert ew == [] and presets.to_options(ex['preset'], beam_kev=[9.6, 9.7]).elements.scatter_parts == ('elastic',)
     odd = mp.built_in('gauss')
     odd['sum']['terms'] = ['slope']
     f2, _, _, w2 = mp.to_legacy(odd)
-    assert f2['background'] == 'quadratic' and any('background' in w for w in w2)
+    assert (f2['background'], f2['terms'], w2) == ('linear', ('slope',), [])
+
+
+def test_from_json_raises_on_text_that_is_not_a_preset():
+    """The reader's contract on fitcore's from_json (which never raises): a ValueError naming why."""
+    import pytest
+    p = mp.built_in('tail')
+    assert mp.from_json(mp.to_json(p)) == mp.validate(p)[0]
+    for bad in ('not json', '', None, '7', '[1, 2]'):
+        with pytest.raises(ValueError):
+            mp.from_json(bad)
+    assert mp.same(mp.from_json('{}'), mp.built_in('gauss'))  # a dict missing every section: today's
+
+
+def test_the_facade_is_fitcores_schema():
+    """The schema, built-ins, components and validate are fitcore.presets' (#649, gidder's sync of fitcore)."""
+    assert mp.BUILT_IN is presets.BUILT_IN and mp.COMPONENTS is presets.COMPONENTS
+    assert (mp.DEFAULT, mp.TODAY, mp.DETECTORS) == (presets.DEFAULT, presets.TODAY, presets.DETECTORS)
+    for junk in ({'sum': {'n_peaks': '2'}}, None, {'line': {'fwhm_bounds_kev': [0.5, 0.03]}}):
+        assert mp.validate(junk) == presets.validate(junk)
+
+
+def test_edits_name_what_differs_from_the_built_in():
+    """I1 of fix round 1: the per-element parts in which a preset differs from its built-in (meta id, else the
+    default), in short words; none for an unedited built-in, the default and the options kept before presets."""
+    for b in mp.BUILT_IN:
+        assert mp.edits(mp.built_in(b['meta']['id'])) == [], b['meta']['id']
+    assert mp.edits(mp.from_legacy(None, None)) == []
+    assert mp.edits(mp.from_legacy({'background': 'cubic', 'n_peaks': 2}, None)) == []    # the sum is not named
+
+    def edited(pid, fn):
+        p = mp.built_in(pid)
+        fn(p)
+        return mp.edits(p)
+    assert edited('tail-scatter', lambda p: p['line']['tail'].update(held=False)) == ['tail free']
+    assert edited('tail-scatter', lambda p: p['line']['step'].update(on=False)) == ['tail without step']
+    assert edited('tail-scatter', lambda p: p['line']['step'].update(held=False)) == ['step free']
+    assert edited('tail-scatter', lambda p: p['line'].update(tail={'on': False, 'held': True})) == ['no tail']
+    assert edited('tail-scatter', lambda p: p['line'].update(tail={'on': False, 'held': True},
+                                                             step={'on': False, 'held': True})) == ['no tail',
+                                                                                                    'no step']
+    assert edited('gauss-step', lambda p: p['line']['step'].update(on=False)) == ['no step']
+    assert edited('gauss', lambda p: p['line']['tail'].update(on=True, held=False)) == ['tail free']
+    assert edited('gauss', lambda p: p['line']['step'].update(on=True)) == ['step']
+    assert edited('tail-scatter', lambda p: p['background']['scatter'].update(compton=False)) == [
+        'scatter: elastic only']
+    assert edited('tail-scatter', lambda p: p['background']['scatter'].update(elastic=False)) == [
+        'scatter: Compton only']
+    assert edited('tail-scatter', lambda p: p['background']['scatter'].update(on=False)) == ['no scatter']
+    assert edited('tail-scatter', lambda p: p['background']['scatter'].update(other_lines='none')) == [
+        'other lines: none']
+    assert edited('tail-scatter', lambda p: p['background']['scatter'].update(rate_blur=True)) == ['rate blur']
+    assert edited('tail-scatter-rate', lambda p: p['background']['scatter'].update(law_file='laws/my_law.json')) == [
+        'rate law: file my_law.json']
+    assert edited('gauss', lambda p: p['background']['scatter'].update(on=True, elastic=True, compton=True)) == [
+        'scatter held']
+    assert edited('gauss', lambda p: p['background']['scatter'].update(on=True, elastic=True)) == [
+        'scatter held', 'scatter: elastic only']
+    assert edited('tail-scatter', lambda p: p['background'].update(source='scale')) == ['background: scale']
+    assert edited('tail-scatter', lambda p: p['background'].update(terms=['constant', 'curvature'])) == [
+        'terms: constant, curvature']
+    assert edited('tail-scatter', lambda p: p['background'].update(terms=[])) == ['terms: none']
+    assert edited('tail-scatter', lambda p: p['line'].update(pull_centre_ev=20.0, pull_fwhm_ev=0.0)) == [
+        'pulls: 20/none eV']
+    assert edited('tail-scatter', lambda p: p['line'].update(pull_centre_ev=0.0, pull_fwhm_ev=0.0)) == ['pulls: none']
+    assert edited('tail-scatter', lambda p: p['line'].update(fwhm_bounds_kev=[0.04, 0.4])) == [
+        'FWHM bounds: 40-400 eV']
+    # a user's preset (no id) is compared with the default
+    store, _ = mp.save_user({}, 'mine', mp.built_in('gauss'))
+    assert mp.edits(store['mine']) == ['no tail', 'no step', 'no scatter']
+    store, _ = mp.save_user({}, 'same', mp.built_in(mp.DEFAULT))
+    assert mp.edits(store['same']) == []
 
 
 def test_validate_fills_and_coerces():
@@ -243,3 +368,13 @@ def test_same_ignores_the_detector_noise():
     assert mp.same(a, b)
     b['sum']['width'] = 'detector'
     assert not mp.same(a, b)
+
+
+def test_a_huge_integer_is_not_a_number_and_does_not_raise():
+    # gidder on #636: float() of a huge JSON integer raises OverflowError, which validate must catch
+    p = copy.deepcopy(mp.built_in('gauss'))
+    p['sum']['half_width_kev'] = 10 ** 400
+    p['line']['fwhm_bounds_kev'] = [0.03, 10 ** 400]
+    q, words = mp.validate(p)
+    assert q['sum']['half_width_kev'] == mp.built_in('gauss')['sum']['half_width_kev']
+    assert any('half_width_kev' in w for w in words) and any('fwhm_bounds_kev' in w for w in words)

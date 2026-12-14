@@ -16635,23 +16635,31 @@ class MainWindow (QMainWindow):
 
     def mcaPresetSync(self):
         """Where the FitOptions or the kept line options were set elsewhere (a workbook's settings restored, a
-        script), the preset's sum fit takes them; its base stays."""
+        script), the preset's sum fit takes them; its base stays. The sum's terms are compared and taken with the
+        rest (``FitOptions.terms``, fitted as they are since 2026-12-14): the FitOptions' terms, else its background's
+        order. The preset's own list is kept only where both the background and the terms in force are the ones it
+        gave, so terms set elsewhere are never put back to old ones."""
         fields,lo,_,_=mcapresets.to_legacy(self.mcaPreset)
         now=self.mcaLineOptions()
-        if all(getattr(self.mcaFitOptions,k)==v for k,v in fields.items()) and lo['width']==now['width'] and \
+        o=self.mcaFitOptions
+        in_force={k:getattr(o,k) for k in fields}
+        in_force['terms']=None if o.terms is None else tuple(o.terms)      # a script may set a list
+        if all(in_force[k]==v for k,v in fields.items()) and lo['width']==now['width'] and \
                 lo['noise_kev']==now['noise_kev'] and escape_key(lo['strip_escape'])==escape_key(now['strip_escape']):
             return
         p=copy.deepcopy(self.mcaPreset)
         terms=p['sum']['terms']
         p['sum']=mcapresets.from_legacy(self.mcaFitOptionsDict(),now)['sum']     # now: a restored override too
-        if fields['background']==self.mcaFitOptions.background:
-            p['sum']['terms']=terms         # a set no legacy name holds (fitted as today's) survives
+        if fields['background']==in_force['background'] and fields['terms']==in_force['terms']:
+            p['sum']['terms']=terms         # the terms in force are the preset's: its own list kept as it was
         self.mcaPreset=p
 
     def mcaPresetApply(self,preset,base=None,store=None,this_fit=None,noise_set=None,own_edit=False,persist=True):
         """Take ``preset`` (and its ``base``; the user presets ``store``; the range and centres ``this_fit``, keV,
         else the present ones): the FitOptions and the preferences mca_fit, mca_line_options and mca_preset follow,
-        and the panel shows it. Parts the reader cannot fit yet are fitted as today's (mcapresets.to_legacy). It never
+        and the panel shows it. Every part is fitted as asked (mcapresets.to_legacy, fitcore.presets.to_options), the
+        sum's terms too (``FitOptions.terms``); only the rate blur is fitted without (no input count rates reach the
+        per-element fit from the window yet, and no rate law ships), and said. It never
         fits. ``own_edit``: the panel's own field changed it, so the panel leaves its fields as typed. The detector noise
         and its set flag are the window's: a preset never changes them (only a noise typed in the panel does, with
         ``noise_set`` True). ``persist`` False (a workbook's preset restored) writes no preference: the window's
@@ -16707,8 +16715,8 @@ class MainWindow (QMainWindow):
         return True
 
     def mcaPresetExtra(self):
-        """The per-element fit's options from the preset (fitlines.plan's elements_extra): background source,
-        pulls, FWHM bounds."""
+        """The per-element fit's options from the preset (fitlines.plan's elements_extra): ``{'preset': the validated
+        preset}``, which mcaelements_fit.fit_elements turns into ElementsOptions with fitcore.presets.to_options."""
         return mcapresets.to_legacy(self.mcaPreset)[2]
 
     def updateCutPlotData(self):
