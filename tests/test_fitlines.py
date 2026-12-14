@@ -204,3 +204,81 @@ def test_check_state_from_the_core(tmp_path):
     assert st['rows']['xname'] == 'frame' and list(st['rows']['x']) == [r[0] for r in out.rows]
     empty = fitlines.check_fits(fitlines.check_base(spectra, [0], [0.01], scans[:1]), None, None, [], 1)
     assert empty['partner_why'].startswith('run Fit lines')
+
+
+def test_plan_keeps_elements_extra(tmp_path):
+    from lss_core import mcapresets
+    _exp, _scans, flu, pars = _xf(tmp_path)
+    lopt = fitlines.line_options({})
+    p0 = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200', line_opts=lopt)
+    assert p0.elements_extra == {}
+    base = fitlines.elements_options(p0, {})
+    assert 'background' not in base and 'prior_kev' not in base and 'fwhm_bounds' not in base
+    held = mcapresets.built_in('gauss')
+    held['background']['source'] = 'held'
+    extra = mcapresets.to_legacy(mcapresets.validate(held)[0])[2]
+    assert extra['background'] == 'held'
+    p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200', line_opts=lopt,
+                      elements_extra=extra)
+    assert p.elements_extra == extra
+    eo = fitlines.elements_options(p, {})
+    assert eo['background'] == 'held' and eo['fwhm_bounds'] == extra['fwhm_bounds']
+    assert {k: v for k, v in eo.items() if k not in extra} == base
+
+
+def test_the_elements_command_names_extras_only_when_not_default():
+    from lss_core import mcapresets
+    from lss_core.fitcore import elements as FE
+    d = type('D', (), dict(method='fitbench', elements=[1, 2], notes={}))()
+    default = mcapresets.to_legacy(mcapresets.built_in('gauss'))[2]
+    assert fitlines.elements_extra_words(default) == ''
+    assert fitlines.elements_extra_words({}) == ''
+    assert fitlines.elements_extra_words(dict(default, background='scale')) == 'background: scale'
+    w = fitlines.elements_extra_words(dict(background='scale', prior_kev=(0.02, 0.02), fwhm_bounds=(0.04, 0.4)))
+    assert w == 'background: scale, pulls 20/20 eV, FWHM 40-400 eV'
+    assert FE.ElementsOptions().background == default['background']
+
+
+def test_elements_item_settings_carry_the_preset(tmp_path):
+    """#636: the per-element item's settings hold the preset in full when one is given, and nothing extra without."""
+    from lss_core import mcapresets
+    spec, exp, scans, flu, pars = _elements(tmp_path)
+    spectra, dt = fitlines.elements_inputs(flu)
+    p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='4600:5400',
+                      line_opts=fitlines.line_options({}), preset=mcapresets.built_in('gauss'))
+    assert mcapresets.same(p.preset, mcapresets.built_in('gauss'))
+    both = fitlines.run(p)
+    efit = fitlines.run_elements(spectra, p.data, fitlines.elements_options(p, dt), both)
+    total, d, notice = fitlines.elements_rows(efit, list(range(len(pars))), pars)
+    d.key = fitlines.elements_key(spec, scans, flu)
+    item = fitlines.elements_item(d, scans, 'Flu Fit lines, scans=[1]', preset=p.preset)
+    assert item['settings']['preset'] == p.preset
+    assert mcapresets.from_json(mcapresets.to_json(item['settings']['preset'])) == p.preset
+    assert 'preset' not in fitlines.elements_item(d, scans, 'Flu Fit lines, scans=[1]')['settings']
+
+
+def test_the_command_and_recipe_name_the_preset_only_when_there_is_one(tmp_path):
+    """#636: with a preset the command ends with its summary (and what the reader left out), the recipe has a comment
+    line before the call, and lines_fit has 'preset' without joining the keywords fit_lines takes; without one,
+    both are as before."""
+    from lss_core import mcapresets
+    _exp, scans, flu, pars = _xf(tmp_path)
+    lopt = fitlines.line_options({})
+    assert 'preset' not in fitlines.FIT_LINES_KEYS
+    made = {}
+    for name, pre in (('none', None), ('gauss', mcapresets.built_in('gauss')),
+                      ('rate', mcapresets.built_in('tail-scatter-rate'))):
+        p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200', line_opts=lopt,
+                          preset=pre)
+        made[name] = fitlines.outcome(p, fitlines.run(p), list(range(len(pars))), pars, scans)
+    assert 'preset' not in made['none'].lines_fit and 'preset' not in made['none'].command
+    assert not fitlines.recipe_line(made['none'].lines_fit).startswith('#')
+    assert made['gauss'].command == made['none'].command + ", preset 'gauss'"
+    assert made['gauss'].lines_fit['preset'] == mcapresets.built_in('gauss')
+    assert made['rate'].command.endswith(')')
+    assert "preset 'tail-scatter-rate' (left out: the rate blur" in made['rate'].command
+    line = fitlines.recipe_line(made['gauss'].lines_fit)
+    assert line.startswith('# preset: {') and line.count(chr(10)) == 2
+    bare = {k: v for k, v in made['gauss'].lines_fit.items() if k != 'preset'}
+    assert line.split(chr(10), 1)[1] == fitlines.recipe_line(bare)
+    assert set(fitlines.FIT_LINES_KEYS) <= set(made['gauss'].lines_fit)

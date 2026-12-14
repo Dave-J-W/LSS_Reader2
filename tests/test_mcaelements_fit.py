@@ -471,6 +471,64 @@ def test_a_sum_result_given_is_kept_and_the_sum_not_fitted_again(fit, monkeypatc
     assert np.array_equal(r.total_I, r2.total_I, equal_nan=True)
 
 
+# ---- the preset's elements extras (#636, the MCA fit options as presets) ----------------------------------------------
+
+def _capture_options(monkeypatch):
+    seen = []
+    real = FE.fit_elements
+
+    def spy(lists, total, eo, *a, **k):
+        seen.append(eo)
+        return real(lists, total, eo, *a, **k)
+    monkeypatch.setattr(FE, 'fit_elements', spy)
+    return seen
+
+
+def test_elements_extra_reaches_elements_options(fit, monkeypatch):
+    s, r = fit
+    seen = _capture_options(monkeypatch)
+    extra = dict(background='scale', prior_kev=(0.02, 0.02), fwhm_bounds=(0.04, 0.4))
+    F.fit_elements(s['each'], s['total'], dict(options=OPT, **extra), sum_result=r.total)
+    assert seen[0].background == 'scale'
+    assert tuple(seen[0].prior_kev) == (0.02, 0.02)
+    assert tuple(seen[0].fwhm_bounds) == (0.04, 0.4)
+
+
+def test_absent_extras_leave_fitcores_defaults(fit, monkeypatch):
+    s, r = fit
+    seen = _capture_options(monkeypatch)
+    F.fit_elements(s['each'], s['total'], dict(options=OPT), sum_result=r.total)
+    d = FE.ElementsOptions()
+    assert (seen[0].background, tuple(seen[0].prior_kev), tuple(seen[0].fwhm_bounds)) == (
+        d.background, tuple(d.prior_kev), tuple(d.fwhm_bounds))
+
+
+def test_default_extras_change_nothing(fit):
+    """The default preset's extras are the reader's per-element default since #640 (rung 3 + 4): bit for bit."""
+    from lss_core import mcapresets
+    s, r = fit
+    extra = mcapresets.to_legacy(mcapresets.built_in(mcapresets.DEFAULT))[2]
+    a = F.fit_elements(s['each'], s['total'], dict(options=OPT), sum_result=r.total)
+    b = F.fit_elements(s['each'], s['total'], dict(options=OPT, **extra), sum_result=r.total)
+    for e in a.each:
+        for k in ('area', 'area_err', 'centre'):
+            assert np.array_equal(a.each[e][k], b.each[e][k], equal_nan=True)
+    assert np.array_equal(a.combined['I'], b.combined['I'], equal_nan=True)
+    assert a.method == b.method
+
+
+def test_the_rung_1_preset_asks_for_a_gaussian(fit, monkeypatch):
+    from lss_core import mcapresets
+    s, r = fit
+    seen = _capture_options(monkeypatch)
+    extra = mcapresets.to_legacy(mcapresets.built_in('gauss'))[2]
+    g = F.fit_elements(s['each'], s['total'], dict(options=OPT, **extra), sum_result=r.total)
+    assert (seen[0].shape, seen[0].scatter) == ('gauss', 'none')
+    assert FE.LINE_SHAPES['tail'] not in g.method and '; line:' not in g.method          # rung 1: no shape terms
+    d = F.fit_elements(s['each'], s['total'], dict(options=OPT), sum_result=r.total)
+    assert FE.LINE_SHAPES['tail'] in d.method                                            # the default: rung 3
+
+
 # ---- the line model (#632, the ladder of line models; the owner, 2026-12-13: rung 3 + 4 by default). Zn K from the
 # line table (its edge 9.6586 keV, Ka1 8.6389 keV) is only a worked case: no scan is read.
 ZN_KA1, ZN_EDGE = 8.6389, 9.6586
@@ -563,3 +621,9 @@ def test_without_beams_the_notes_say_the_scatter_is_not_held(fit):
     s, r = fit
     assert r.method and any('the scatter peak is not held under the line (no beam energy' in n
                             for n in r.flags[1]['notes'])
+
+
+def test_the_stage_label_says_a_held_scatter_takes_about_a_minute():
+    # gidder on #636: with the scatter peak held, fitbench's stage takes ~50 s with no step of the bar
+    assert F.stage_label('model') == 'Fitting the elements (fitbench, about a minute)'
+    assert F.stage_label('none') == 'Fitting the elements (fitbench)'

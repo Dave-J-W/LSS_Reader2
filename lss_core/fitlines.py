@@ -17,10 +17,12 @@ rows, command and notices in both:
 
 The fits are lss_core.fitcore's, unchanged. Moved from mainwindow.py (MainWindow.mcaFitLines and its helpers): the
 window keeps only what it reads from its widgets, draws and keeps."""
+import copy
 import dataclasses
 
 import numpy as np
 
+from . import mcapresets
 from . import preferences as prefs_store
 from . import procjob
 from .fitcore import fluorescence, mca_checks, peaks
@@ -212,6 +214,8 @@ class Plan:
     k: float = 1000.0             # the unit typed per keV (1000: eV; 1: channels)
     unit: str = 'eV'
     notices: list = dataclasses.field(default_factory=list)      # (text, level) said before the fit
+    elements_extra: dict = dataclasses.field(default_factory=dict)   # the per-element fits' preset options (#636)
+    preset: object = None         # the MCA fit preset (mcapresets, a dict) the fit was made under, or None (#636)
 
     def job(self):
         """The procjob function that fits: the recommender's or the reader's fit."""
@@ -228,13 +232,15 @@ class Plan:
 
 
 def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=None, poisson=True, beam=(None, ''),
-         recommended=False, width=('', None)):
+         recommended=False, width=('', None), elements_extra=None, preset=None):
     """The decisions of Fit lines before the fit, for spectra ``data`` (keV) with header parameters ``pars``: raises
     Refused when they do not share one energy axis; else a Plan, its ``notices`` the #@CHANN check (#408), the
     channel-width check (``width``: (what width_check said, its result), #458) and a centre the options name
     outside the range. ``options``: the Fit options (keV); ``typed_range``: the Range as typed, 'lo:hi' in the
     unit (``k`` per keV), used when the options give none; ``line_opts``: line_options(...); ``beam``: (keV,
-    whence) from beam_energy; ``recommended``: the method from the conditions (#485)."""
+    whence) from beam_energy; ``recommended``: the method from the conditions (#485); ``elements_extra``: the per-element
+    fits' background source, pulls and FWHM bounds from the window's preset (mcapresets.to_legacy(...)[2], #636);
+    ``preset``: that preset itself (a dict), kept on the plan so that the command, the recipe and the files name it."""
     if any(len(d) != len(data[0]) or not np.allclose(d[:, 0], data[0][:, 0]) for d in data):
         raise Refused(DIFFERENT_AXES)
     lopt = line_opts if line_opts is not None else line_options({})
@@ -276,7 +282,8 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
         kind, kind_why = experiment_type(pars)
     return Plan(data=[np.asarray(d, float) for d in data], options=o, fit=fit, line_opts=lopt,
                 noise_set=bool(noise_set(lopt)), beam_kev=beam[0], beam_from=beam[1], recommended=bool(recommended),
-                kind=kind, kind_why=kind_why, k=float(k), unit=unit, notices=notices)
+                kind=kind, kind_why=kind_why, k=float(k), unit=unit, notices=notices,
+                elements_extra=dict(elements_extra or {}), preset=copy.deepcopy(preset) if preset else None)
 
 
 def run(plan, progress=None):
@@ -358,6 +365,8 @@ def outcome(plan, both, frames, pars, scans):
                          noise_set=bool(plan.noise_set),
                          beam_kev=None if beamKeV is None else float(beamKeV),     # #459: the remake measures too
                          noise_used=float((both.get('noise') or {}).get('kev', lopt['noise_kev'])))
+    if plan.preset:         # #636: the preset in full, for the recipe's comment and the files' header
+        out.lines_fit['preset'] = copy.deepcopy(plan.preset)
     # #366: where Fit lines gives no number, each spectrum's 95 % interval (fit_line_series' limits), kept
     # with the rows it belongs to: a merge or a remake makes new rows, and the limits no longer apply
     lims = both.get('limits') or []
@@ -395,6 +404,11 @@ def outcome(plan, both, frames, pars, scans):
         out.command += ', ' + fluorescence.recommended_command(both)
     if both.get('fallback'):                    # #407: _flu.txt's header (and the workbook's) says so
         out.command += ', fallback: ' + both['fallback']
+    if plan.preset:         # #636: every fit names its preset, and what of it the reader could not fit
+        out.command += ', ' + mcapresets.summary(plan.preset)
+        left_out = mcapresets.to_legacy(plan.preset)[3]
+        if left_out:
+            out.command += ' (left out: %s)' % '; '.join(left_out)
     noise = both.get('noise') or {}
     meas = noise.get('measured')
     if noise.get('source') == 'run':              # #459: the detector's width measured from the run
@@ -451,7 +465,8 @@ def recipe_line(lines_fit, pymca=None):
                                       float(lf.get('error_scale', 1.0)) != 1.0),
                                      (', beam_kev=%r' % lf.get('beam_kev'),     # #459: the remake measures the
                                       lf.get('beam_kev') is not None)) if on)   # detector's width as the window did
-    return 'flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s%s)\n' % (
+    note = '# preset: %s\n' % mcapresets.to_json(lf['preset']) if lf.get('preset') else ''    # ast drops it (live.parse)
+    return note + 'flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s%s)\n' % (
         lf['options'], lf['poisson'], lf['detector_width'], lf['noise_kev'], lf['strip_escapes'], chosen,
         ', pymca=True, pymca_group=%r%s' % (pymca[0], ", pymca_mode='each'" if pymca[1] == 'each' else '')
         if pymca is not None else '')
@@ -581,9 +596,10 @@ def elements_beams(ents):
 def elements_options(plan, dt, beams=None):
     """The per-element fits' options (procjob.fit_elements_job's): the sum's as set, before the recommender's
     replace them; ``dt``: elements_dt_factors(...); ``beams``: elements_beams(...), each spectrum's beam energy, which
-    the line model's scatter held needs (mcaelements_fit.line_model, #632)."""
+    the line model's scatter held needs (mcaelements_fit.line_model, #632). The plan's ``elements_extra`` (the
+    preset's background source, pulls and FWHM bounds, #636) is merged last; empty, the fit is the one before presets."""
     return dict(options=plan.options, noise_kev=plan.line_opts['noise_kev'], noise_set=plan.noise_set,
-                beam_kev=plan.beam_kev, dt_factors=dt, beams=beams, **plan.fit)
+                beam_kev=plan.beam_kev, dt_factors=dt, beams=beams, **plan.fit, **plan.elements_extra)
 
 
 # ---- the per-element fits after the sum (#570; the owner, 2026-12-10: "do the individual fits after the sum and sum
@@ -626,13 +642,32 @@ def elements_rows(fit, frames, pars):
     return total, data, ''
 
 
-def elements_command(command, d):
-    """The command of the per-element result ``d``: the sum's ``command``, its elements and fitbench's method."""
+def elements_extra_words(extra):
+    """What the preset's per-element options say when they differ from fitcore's defaults, else '' ("background:
+    scale, pulls 20/20 eV, FWHM 40-400 eV", only the parts that differ)."""
+    from .fitcore import elements as fce
+    d = fce.ElementsOptions()
+    out = []
+    extra = extra or {}
+    if 'background' in extra and extra['background'] != d.background:
+        out.append('background: %s' % extra['background'])
+    if 'prior_kev' in extra and tuple(extra['prior_kev']) != tuple(d.prior_kev):
+        out.append('pulls %g/%g eV' % tuple(1000 * v for v in extra['prior_kev']))
+    if 'fwhm_bounds' in extra and tuple(extra['fwhm_bounds']) != tuple(d.fwhm_bounds):
+        out.append('FWHM %g-%g eV' % tuple(1000 * v for v in extra['fwhm_bounds']))
+    return ', '.join(out)
+
+
+def elements_command(command, d, extra=None):
+    """The command of the per-element result ``d``: the sum's ``command``, its elements and fitbench's method, and
+    the preset's options (``extra``) when they differ from fitcore's defaults."""
     from . import mcaelements_store
-    return '%s -- per-element fits of %s (method: %s)' % (command, mcaelements_store.elements_words(d), d.method)
+    words = elements_extra_words(extra)
+    return '%s -- per-element fits of %s (method: %s%s)' % (command, mcaelements_store.elements_words(d), d.method,
+                                                          '; ' + words if words else '')
 
 
-def elements_item(d, scans, command):
+def elements_item(d, scans, command, extra=None, preset=None):
     """The workbook item of the per-element result ``d`` (kind 'fluorescence elements', long form), with its recipe
     (a comment only: the sum's own recipe remakes the sum; the elements are made again by Fit lines)."""
     from . import mcaelements_store
@@ -643,11 +678,15 @@ def elements_item(d, scans, command):
                     notes={str(e): list(v) for e, v in (d.notes or {}).items() if v},
                     sum_free=mcaelements_store.sum_free(d),        # the ratio's denominator, kept for a reopen
                     key=mcaelements_store.key_settings(d.key))     # what it is of: a reopened one is checked too
+    if preset:
+        settings['preset'] = copy.deepcopy(preset)      # #636: the preset in full, as the sum's recipe comment
+    if elements_extra_words(extra):
+        settings['elements_options'] = elements_extra_words(extra)      # named only when not fitcore's defaults
     # a comment only: names the method and the elements, and Live does not try to remake it (remakeStale)
     recipe = ('# per-element fits of %s, method: %s. Not a script: the sum is the \'fluorescence\' result of the '
               'same scans, remade by its own recipe (channels=...); the elements are made again by Fit lines.'
               % (mcaelements_store.elements_words(d), d.method))
-    return dict(scans=list(scans), data=arr, columns=cols, label=elements_command(command, d), settings=settings,
+    return dict(scans=list(scans), data=arr, columns=cols, label=elements_command(command, d, extra), settings=settings,
                 recipe=recipe)
 
 

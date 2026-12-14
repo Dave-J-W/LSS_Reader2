@@ -44,7 +44,8 @@ from .progress import Cancelled, ensure
 
 _KEYS = ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background')
 _PARAMETERS = {'own': 5, 'scale': 4, 'held': 3}       # fitted per element and point, by fitbench's background mode
-_PER_ELEMENT = ('dt_factors', 'shifts', 'rate', 'method', 'beams', 'shape', 'scatter')
+_PER_ELEMENT = ('dt_factors', 'shifts', 'rate', 'method', 'beams', 'shape', 'scatter', 'background',
+                'prior_kev', 'fwhm_bounds')
 
 # The per-element fits' line model: #632's ladder of line models (fitbench PRs #54 and #55). The owner, 2026-12-13,
 # by menu: the default is "Tail + scatter (3+4)", rung 3 with rung 4:
@@ -99,6 +100,16 @@ def edge_crossed(beams, centre=None, window=None):
     whose main line is nearest ``centre`` (None: the window's middle). With neither, None: no line is asked for."""
     found = _families(beams, centre, window, True)
     return found[0][1:] if found else None
+
+
+def stage_label(scatter):
+    """The status bar's words for fitbench's stage of the per-element fit. ``scatter`` is the scatter model the fit was
+    given ('none' or 'model', after ``line_model``). With the scatter peak held, the stage took 47 and 56 s on the
+    owner's two real seven-element energy scans (#640's timings; under 3 s without it). fitcore's ``fit_elements``
+    takes no progress yet, so the bar cannot step, and the words say how long to expect instead."""
+    if scatter == 'model':
+        return 'Fitting the elements (fitbench, about a minute)'
+    return 'Fitting the elements (fitbench)'
 
 
 def line_model(shape, scatter, beams, centre, window=None):
@@ -222,7 +233,8 @@ def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gai
 def _split_options(options):
     """(FitOptions, kwargs for fit_line_series, {name: value} of the per-element options) from ``options``: a
     ``peaks.FitOptions``, or a dict with 'options' (the FitOptions) beside ``fit_line_series``' keywords and the
-    per-element 'dt_factors', 'shifts', 'rate' and 'method' (a name, accepted and not used)."""
+    per-element 'dt_factors', 'shifts', 'rate' and 'method' (a name, accepted and not used), and the preset's
+    'background', 'prior_kev' and 'fwhm_bounds' (#636; only those present reach ElementsOptions)."""
     if not isinstance(options, dict):
         return options, {}, {}
     kw = dict(options)
@@ -410,14 +422,15 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
         extra.get('shape', DEFAULT_SHAPE), extra.get('scatter', DEFAULT_SCATTER), extra.get('beams'), centre_of(fo),
         getattr(fo, 'x_range', None))
     notes += why
-    eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none',
+    preset = {k: extra[k] for k in ('background', 'prior_kev', 'fwhm_bounds') if k in extra}
+    eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', **preset,
                                   dt_factors=dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P),
                                   shifts_kev=_per_element_array(extra.get('shifts'), els, P),
                                   rates=_per_element_array(extra.get('rate'), els, P),
                                   shape=shape, scatter=scatter, beam_kev=beam_kev, edge_kev=edge_kev,
                                   scatter_lines=lines)
     try:
-        with prog.stage(1, None, 'Fitting the elements (fitbench)'):
+        with prog.stage(1, None, stage_label(scatter)):
             fc = elements.fit_elements(lists, list(total), eo)
         steps = {e: np.array([_step(d) for d in lst]) for e, lst in zip(els, lists)}
         out = from_fitcore(fc, els, steps, tres)
