@@ -2049,6 +2049,8 @@ class MainWindow (QMainWindow):
         return all(x==anyarray[0] for x in anyarray)
         
     def updateMcaImageList(self):
+        if not self.mcaPreread([self.mcafhead+str(i)+self.mcaftail for i in self.selectedScanNums]):
+            return                      # stopped, or a newer selection listed its own files meanwhile (#564)
         # self.disconnect(self.ui.imageListWidget,SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
         self.ui.imageListWidget.itemSelectionChanged.disconnect(self.imageSelectedScanChanged)
         self.ui.statusBar.clearMessage()
@@ -2589,14 +2591,45 @@ class MainWindow (QMainWindow):
         self.mcaElementsSettled=False   # no state of this file's own yet (its saved Settings, a choice, a switch)
         self.updateMcaElementsRow()
 
+    def mcaPreread(self,paths):
+        """#564: the MCA files ``paths`` not yet in memory are read on a worker thread (lss_core.mcafiles.preread,
+        the status bar's progress and Cancel) while the window keeps handling events, so that a first click on a scan
+        whose files sit on a network share no longer freezes it; the list is then built from memory. False where it
+        was stopped, or where a newer selection's listing started meanwhile (it lists its own files; this one is
+        dropped)."""
+        gen=self.__dict__.get('mcaLoadGen',0)+1
+        self.mcaLoadGen=gen
+        elements=bool(self.prefs.get('mca_elements',False))
+        cache=getattr(self,'mcaElementsCache',None)
+        if cache is None:
+            cache=self.mcaElementsCache={}
+        def known(p):
+            if elements:
+                hit=cache.get(p)
+                return hit is not None and hit[0] is not None and hit[0]==mcafiles.file_key(p,self.beamline)
+            return mcafiles.CACHE.has(p)
+        todo=[p for p in paths if not known(p)]
+        if not todo:
+            return True
+        try:
+            got=self.runInBackground('Reading MCA files',mcafiles.preread,todo,self.beamline,elements)
+        except progressmod.Cancelled:
+            self.notify('Reading the MCA files was stopped; select the scans again to read them.',
+                        title='MCA',level='info')
+            return False
+        if got is statusprogress.BUSY:     # an older listing is still reading: this newest one reads its own, here
+            return True
+        for path,(key,out,why) in (got or {}).items():
+            if why:
+                self.log.info('per-element fits: %s read as a sum only (%s)',os.path.basename(path),why)
+            if key is not None:
+                self.mcaElementsCache[path]=(key,out)
+        return self.mcaLoadGen==gen
+
     def mcaElementsRead(self,path):
         """(Data, Par, ElementSpectra or None) of an MCA file, read once per version of the file: choosing other
         elements sums the spectra already read (the cache), it does not read the file again."""
-        try:
-            st=os.stat(path)
-            key=(st.st_mtime_ns,st.st_size,self.beamline)
-        except OSError:
-            key=None
+        key=mcafiles.file_key(path,self.beamline)
         hit=self.mcaElementsCache.get(path)
         if key is not None and hit is not None and hit[0]==key:
             return hit[1]

@@ -2599,3 +2599,12 @@ already was). Before, consecutive escans were one series, and the sh scans betwe
 escan, sh, escan, sh, ... became one series that a click selected and read whole (#564, the freeze on the first
 click). A `#U Series` line from SPEC still groups escans where it exists. Open for the owner: whether escans back to
 back, with nothing between them, should group again (they do not now).
+
+## MCA: the files of a clicked scan are read in the background (2026-12-14, #564)
+
+#564 is the owner's report that the first click on an escan froze the window for tens of seconds (its files on the
+network share). The MCA files of the selected scans that are not yet in memory are now read on a worker thread, the
+status bar showing "Reading MCA files" with its progress and Cancel, while the window keeps answering; the list is
+then built from memory. A second click on the same scans reads nothing (the memory cache; the disk cache does not
+hold MCA files). Cancel leaves the list empty, with a message; select the scans again to read them. With #563 (each
+escan its own series) a click reads one escan's file, not every escan of the file.
