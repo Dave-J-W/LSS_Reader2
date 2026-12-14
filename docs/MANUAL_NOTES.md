@@ -2639,8 +2639,11 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   and view all the diagnostic plots"; it replaced #577's 'Alternative fits'):** shown exactly when 'Element checks' is,
   after it. It fits the presets ticked in its list on the spectra Fit lines fitted, with fitbench's compare
   (`lss_core.fitcore.presets.compare`), on the elements, dead-time factors and beam energies Fit lines used, so a
-  preset gives the numbers Fit lines would give with it, before the pile-up correction. Diagnostics only: kept in memory, Fit lines' numbers are
-  unchanged. Until gidder's sync brings `compare`, the button is off and every page says it waits.
+  preset gives the numbers Fit lines would give with it, before the pile-up correction. Diagnostics only: kept in
+  memory, Fit lines' numbers are unchanged. Until gidder's sync brings `compare`, the button is off and every page
+  says it waits. The window's Compare rebuilds Fit lines' plan from the settings as they are now (Fit options edited
+  since the last Fit lines are compared with Fit lines' old window), while the experiment layout's reuses the plan of
+  the result on show (plan decision 4 of the compare view's plan): the two differ only after such an edit.
   - **The presets list** (`mcaComparePresetsListWidget`): tick 1 to 8 (one colour each). At first the one in use and
     built-ins 1, 3 and 5 (Gaussian; Tail; Tail, scatter held). An edited preset in use not saved is an item of its
     own, "In use: … (modified)". Caveat: only the per-element fit is compared; presets that differ only in the sum

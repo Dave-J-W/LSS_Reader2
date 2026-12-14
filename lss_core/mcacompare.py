@@ -9,13 +9,15 @@ pages' series are read from its Comparison (the one quantile here is the likelih
   ``DEFAULT_IDS``) and the name of the one in use.
 - ``inputs(...)``: what compare is given, from Fit lines' plan and the per-element series exactly as Fit lines' own
   per-element fits are given them (``fitlines.elements_options``; the reader's gate on the held scatter,
-  ``mcaelements_fit.line_model``), so that a preset compared gives the numbers Fit lines would give with it, before the pile-up correction.
+  ``mcaelements_fit.line_model``), so that a preset compared gives the numbers Fit lines would give with it, before
+  the pile-up correction.
 - ``compare_job(progress, inp)``: the module-level job for ``procjob`` (a process of its own; Stop keeps the presets
   finished: the Comparison comes back with ``stopped`` True).
 - ``build(...)``: the kept record, ``CompareData`` (in memory only), keyed by the window to the spectra on show.
 - The pages' series (``stat``, ``along``, ``tops``, ``delta``, ``lr_line``, ``source``), the D8 and D9 rows
   (``health_rows``, ``summary_rows``), D9's workbook item (``workbook_item``: a saved result of kind 'preset compare',
-  since the workbook keeps seven sheets), one preset's ElementsData for Element checks (``elements_data_of``) and the
+  since the workbook keeps seven sheets), one preset's ElementsData for Element checks (``elements_data_of``, with
+  Fit lines' pile-up correction), D6's summed rates (``summed_rates``, one implementation for both views) and the
   message after a comparison (``done_text``).
 """
 import copy
