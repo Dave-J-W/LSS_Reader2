@@ -122,3 +122,22 @@ def test_a_fit_chosen_from_the_conditions_remakes_the_same_rows(loaded, qapp, da
     call, res, used, pts = live.remake(recipe, w.mcaSumScript[0], Experiment(dataset))
     assert np.allclose(np.asarray(res.rows, float), np.asarray(w.mcaIntData, float), equal_nan=True, rtol=1e-9)
     assert recorder.exceptions == []
+
+
+def test_a_recipe_with_its_preset_comment_parses_and_remakes(loaded, qapp, dataset, recorder):
+    """#636: the recipe carries '# preset: <json>' before flu.fit_lines; ast drops the comment, so live.parse accepts
+    it and the remake gives the window's rows."""
+    from lss_core import mcapresets
+    w = loaded
+    w.prefs['auto_save'] = False
+    sweep.state_mca_frames(w, qapp, dataset)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    recipe = w.recipe(w.fluorescenceScript)
+    comment = [t for t in recipe.splitlines() if t.startswith('# preset: {')]
+    assert len(comment) == 1 and mcapresets.same(mcapresets.from_json(comment[0][len('# preset: '):]), w.mcaPreset)
+    assert recipe.index('# preset:') < recipe.index('flu.fit_lines(')
+    assert live.parse(recipe).lines is not None
+    call, res, used, pts = live.remake(recipe, w.mcaSumScript[0], Experiment(dataset))
+    assert np.allclose(np.asarray(res.rows, float), np.asarray(w.mcaIntData, float), equal_nan=True, rtol=1e-9)
+    assert recorder.exceptions == []

@@ -410,6 +410,8 @@ class FluorescenceResult:
                            # calib_mismatch (#570); None otherwise
     window: tuple = None   # the window (keV) the rows were summed over
     elements_fit: object = None   # after fit_elements: lss_core.fitcore.elements.ElementsFit
+    preset: dict = None    # the MCA fit preset (lss_core.mcapresets) the fit lines were made under, set by the layout
+                           # that fits in a process of its own (#636); None: none recorded
 
     def header(self):
         """The files' header line: ``command``, and after a ``fit_lines`` whose numbers are its fallback (#407),
@@ -419,9 +421,16 @@ class FluorescenceResult:
         head = '%s, fallback: %s' % (self.command, fb) if fb else self.command
         return '%s, elements: %s' % (head, self.elements_fit.method) if self.elements_fit is not None else head
 
+    def preset_line(self):
+        """The _flu.txt's second header line, '#preset: <the preset as JSON>' (#636), or '' with no preset: the same line
+        the window writes."""
+        from . import mcapresets
+        return '#preset: %s' % mcapresets.to_json(self.preset) if self.preset else ''
+
     def save(self, name, x='qz'):
         head = self.header()
-        fluo.save_flu(name, self.rows, head, x=x)
+        pre = self.preset_line()
+        fluo.save_flu(name, self.rows, head + '\n' + pre if pre else head, x=x)    # save_flu writes '#' + this
         if self.rows and len(self.rows[0]) >= 7:          # after fit_lines: XeRay's beside (F110), as the window
             fluo.save_flu_xeray(name, self.rows, head, x=x)
         if self.pymca and len(self.pymca['fits']) == len(self.rows):

@@ -9,6 +9,7 @@ Public or synthetic data only: the synthetic SPEC file of the ``loaded`` fixture
 file of tests/test_gui_mca_elements.py."""
 import copy
 
+import numpy as np
 import pytest
 
 import sweep
@@ -437,3 +438,107 @@ def test_a_restored_workbook_option_shows_as_modified(window, recorder):
     assert _combo(d).currentText() == _label(START) + ' (modified)'
     assert _find(d, 'QComboBox', 'cutFitBackgroundComboBox').currentText() == 'linear'
     assert recorder.exceptions == []
+
+
+def _fit(w, qapp, dataset):
+    sweep.state_mca_frames(w, qapp, dataset)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+
+
+def test_the_command_names_the_preset(loaded, qapp, dataset, recorder):
+    """#636: every fit's command says which preset it used, and what of it the reader could not fit (since #640 only
+    the rate blur waits, so tail-scatter-rate stands for the preset that is partly left out)."""
+    w = loaded
+    w.prefs['auto_save'] = False
+    d = _panel(w)
+    c = _combo(d)
+    c.setCurrentIndex(_index(c, _label('gauss')))
+    _fit(w, qapp, dataset)
+    assert w.command.endswith("preset 'gauss'") and '(left out' not in w.command
+    c.setCurrentIndex(_index(c, _label('tail-scatter-rate')))
+    _fit(w, qapp, dataset)
+    assert "preset 'tail-scatter-rate' (left out: the rate blur" in w.command
+    assert w.mcaLinesFit['preset']['meta']['id'] == 'tail-scatter-rate'
+    assert recorder.exceptions == []
+
+
+def test_a_result_remakes_after_its_preset_is_deleted(loaded, qapp, dataset, recorder, monkeypatch):
+    from PyQt5.QtWidgets import QInputDialog, QMessageBox
+    from lss_core import live, workbook
+    from lss_core.experiment import Experiment
+    w = loaded
+    w.prefs['auto_save'] = False
+    d = _panel(w)
+    monkeypatch.setattr(QInputDialog, 'getText', staticmethod(lambda *a, **k: ('Mine', True)))
+    _find(d, 'QPushButton', 'mcaPresetSavePushButton').click()
+    assert w.mcaPresetBase == ('user', 'Mine')
+    _fit(w, qapp, dataset)
+    assert w.command.endswith("preset 'Mine' (user)")
+    rows = np.asarray(w.mcaIntData, float)
+    w.saveButtons['mca'].click()
+    qapp.processEvents()
+    recorder.question = QMessageBox.Yes
+    _find(d, 'QPushButton', 'mcaPresetDeletePushButton').click()
+    assert w.prefs['mca_presets'] == {}
+    row = workbook.Workbook(w.workbookPath()).results(kind='fluorescence')[-1]
+    assert '# preset: {' in row['recipe'] and '"name":"Mine"' in row['recipe']
+    call, res, used, pts = live.remake(row['recipe'], w.mcaSumScript[0], Experiment(dataset))
+    assert np.allclose(np.asarray(res.rows, float), rows, equal_nan=True, rtol=1e-9)
+    assert recorder.exceptions == []
+
+
+def test_the_workbook_keeps_and_restores_the_preset(loaded, qapp, dataset, recorder):
+    from lss_core import workbook
+    w = loaded
+    w.prefs['auto_save'] = False
+    d = _panel(w)
+    c = _combo(d)
+    c.setCurrentIndex(_index(c, _label('gauss-step')))
+    saved = copy.deepcopy(w.mcaPreset)
+    _fit(w, qapp, dataset)
+    w.saveButtons['mca'].click()
+    qapp.processEvents()
+    sec = workbook.read_settings(w.workbookPath())['mca_preset']
+    kept = sec['json']             # the reader decodes a JSON text it finds in a cell
+    assert mcapresets.same(mcapresets.from_json(kept) if isinstance(kept, str) else mcapresets.validate(kept)[0],
+                           saved)
+    c.setCurrentIndex(_index(c, _label('gauss')))
+    assert not mcapresets.same(w.mcaPreset, saved)
+    changes = w.restoreWorkbookSettings()
+    assert any(s == 'mca_preset' for s, k, o, n in changes)
+    assert mcapresets.same(w.mcaPreset, saved) and w.mcaPresetBase == ('built-in', 'gauss-step')
+    assert _combo(_panel(w)).currentText() == _label('gauss-step')
+    assert recorder.exceptions == []
+
+
+def test_flu_header_has_the_preset_line(loaded, qapp, dataset, recorder, tmp_path, monkeypatch):
+    from PyQt5.QtWidgets import QFileDialog
+    w = loaded
+    w.prefs['auto_save'] = False
+    w.directory = str(tmp_path)
+    _fit(w, qapp, dataset)
+    stem = str(tmp_path / 'out')
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', staticmethod(lambda *a, **k: (stem, '')))
+    w.mcaSaveIntData()
+    lines = open(stem + '_flu.txt').read().splitlines()
+    assert lines[0].startswith('#Flu Fit lines') and lines[1].startswith('#preset: {')
+    assert mcapresets.same(mcapresets.from_json(lines[1][len('#preset: '):]), w.mcaPreset)
+    assert not lines[2].startswith('#')
+    assert recorder.exceptions == []
+
+
+def test_the_scripted_export_writes_the_same_header(tmp_path):
+    """#636: the layout's result (FluorescenceResult.preset) writes the window's second header line."""
+    import synth
+    from lss_core.experiment import Experiment
+    spec, _truth = synth.make_xfntr_dataset(tmp_path / 'xf')
+    exp = Experiment(spec)
+    flu = exp.fluorescence(sorted(exp.scans))
+    flu.preset = mcapresets.built_in('gauss')
+    flu.save(str(tmp_path / 's'), x='frame')
+    head = open(str(tmp_path / 's_flu.txt')).read().splitlines()[:2]
+    assert head[1] == '#preset: ' + mcapresets.to_json(flu.preset)
+    flu.preset = None
+    flu.save(str(tmp_path / 't'), x='frame')
+    assert not open(str(tmp_path / 't_flu.txt')).read().splitlines()[1].startswith('#preset')

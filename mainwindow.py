@@ -3180,7 +3180,8 @@ class MainWindow (QMainWindow):
     def saveMcaElementsToWorkbook(self,scans,note=''):
         """The per-element result to the workbook (kind 'fluorescence elements'; the item: lss_core.fitlines.
         elements_item, #399)."""
-        item=fitlines.elements_item(self.mcaElementsData,scans,getattr(self,'command',''),extra=self.mcaPresetExtra())
+        item=fitlines.elements_item(self.mcaElementsData,scans,getattr(self,'command',''),extra=self.mcaPresetExtra(),
+                                    preset=(getattr(self,'mcaLinesFit',None) or {}).get('preset') or self.mcaPreset)
         return self.saveToWorkbook('fluorescence elements',[item],auto=getattr(self,'autoSaving',False),note=note)
 
     def restoreMcaElementsData(self):
@@ -4176,6 +4177,9 @@ class MainWindow (QMainWindow):
                 fid.write('#'+str(self.command)+'\n')
             except:
                 pass
+            used=(getattr(self,'mcaLinesFit',None) or {}).get('preset')      # #636: the preset the fit was made under
+            if used:
+                fid.write('#preset: '+mcapresets.to_json(used)+'\n')
             for i in range(len(self.mcaIntData)):
                 if self.ui.mcaXAxisComboBox.currentIndex()==0:
                     fid.write(str(self.mcaIntData[i][0])+'\t'+str(self.mcaIntData[i][3])+'\t'+str(self.mcaIntData[i][4])+'\n')
@@ -14123,6 +14127,7 @@ class MainWindow (QMainWindow):
             wb.set_scans(workbookmod.scan_rows(self.specData,self.specPar))
             wb.set_settings('peak_fit',peaks.options_to_dict(self.peakFitOptions))
             wb.set_settings('mca_fit',self.mcaFitOptionsDict())
+            wb.set_settings('mca_preset',self.mcaPresetSettings())       # #636: the preset in full
             wb.set_settings('reduction',self.reductionSettings())
             wb.set_settings('reflectivity',self.reflectivityFieldSettings())   # #145
             if self.prefs.get('mca_elements',False) and self.mcaElementsMulti:     # #570: the file's own selection
@@ -14719,13 +14724,14 @@ class MainWindow (QMainWindow):
         """Every setting the workbook keeps for a SPEC file (#145), as {section: {key: value}}."""
         out={'peak_fit':peaks.options_to_dict(self.peakFitOptions),
              'mca_fit':self.mcaFitOptionsDict(),
+             'mca_preset':self.mcaPresetSettings(),
              'reduction':self.reductionSettings(),
              'reflectivity':self.reflectivityFieldSettings()}
         if self.prefs.get('mca_elements',False):
             out['mca_elements']=self.mcaElementsSettings()      # #570
         return out
 
-    RESTORED_SECTIONS=('peak_fit','mca_fit','reduction','reflectivity')
+    RESTORED_SECTIONS=('peak_fit','mca_fit','mca_preset','reduction','reflectivity')
     RESTORE_LABELS={'error_model':'error model','counting_scale':'counting scale','excess_fraction':'excess fraction','monitor_gain':'Monc gain','per_photon':'per photon',
                     'absorber':'absorber factor','bg_offset':'background offset','slit':'ROI size','qc':'Qc',
                     'qoff':'Qoff','norm_factor_on':'norm factor on','norm_factor':'norm factor'}
@@ -14744,7 +14750,11 @@ class MainWindow (QMainWindow):
         if isinstance(saved.get('mca_fit'),dict):       # keV; energies saved in the tab's eV read as eV (2026-12-08)
             o,unitsNote=self.mcaFitOptionsFromSaved(saved['mca_fit'],self.mcaFitOptions)
             saved['mca_fit']=dict(peaks.options_to_dict(o),x_units='keV')
+        if isinstance(saved.get('mca_preset'),dict) and isinstance(saved['mca_preset'].get('json'),dict):
+            # the workbook reader decodes a JSON text in a cell: back to the text the window compares and applies
+            saved['mca_preset']=dict(saved['mca_preset'],json=mcapresets.to_json(mcapresets.validate(saved['mca_preset']['json'])[0]))
         changes=workbookmod.settings_changes(self.windowSettings(),saved)
+        changes.sort(key=lambda c:c[0]=='mca_preset')      # last (stable): the preset wins over the options before it
         if not changes:
             return []
         done,skipped=[],[]
@@ -14771,6 +14781,11 @@ class MainWindow (QMainWindow):
                     return '%g %s' % (float(v)*k_tab,unit)
                 except (TypeError,ValueError,IndexError):
                     pass
+            if s=='mca_preset':
+                try:
+                    return mcapresets.summary(mcapresets.from_json(v))
+                except (TypeError,ValueError):
+                    pass
             return ('%g' % v) if isinstance(v,float) else str(v)
         if done:
             self.notify('Settings restored from this file\'s workbook (%s): %s.%s' % (
@@ -14796,6 +14811,8 @@ class MainWindow (QMainWindow):
             self.mcaFitOptions=peaks.options_from_dict(section,self.mcaFitOptions)
             self.mcaPresetSync()            # the preset follows, its base kept: "(modified)" where it differs
             return True
+        if sec=='mca_preset':
+            return self.mcaPresetRestore(value)
         if sec=='mca_elements':
             self.applyMcaElementsSettings(section)
             return True
@@ -15517,7 +15534,8 @@ class MainWindow (QMainWindow):
                                line_opts=self.mcaLineOptions(),poisson=self.mcaFitPoisson(),
                                beam=self.mcaBeamEnergy(nums),
                                recommended=bool(self.prefs.get('mca_fit_recommended',False)),
-                               width=(width,self.mcaWidthResult),elements_extra=self.mcaPresetExtra())
+                               width=(width,self.mcaWidthResult),elements_extra=self.mcaPresetExtra(),
+                               preset=self.mcaPreset)
         except fitlines.Refused as e:
             self.messageBox(str(e))
             return
@@ -16630,6 +16648,29 @@ class MainWindow (QMainWindow):
             self.notify('Fit options: %s.' % text,title='Fit options',level='info')
         if self.mcaFitDialog is not None:
             self.mcaFitDialog.refreshFields(own_edit=own_edit)
+
+    def mcaPresetSettings(self):
+        """The workbook's 'mca_preset' section (#636): the preset on show in full, as JSON."""
+        return {'json':mcapresets.to_json(self.mcaPreset)}
+
+    def mcaPresetRestore(self,text):
+        """A workbook's preset (its JSON text): the window takes it, whatever the library holds now. Its base is the
+        built-in or the user's preset of that name where there is one, else the start preset, shown as modified.
+        False when the text is not a preset."""
+        try:
+            p=mcapresets.from_json(text) if isinstance(text,str) else mcapresets.validate(text)[0]
+        except (TypeError,ValueError,AttributeError):
+            return False
+        m=p['meta']
+        store=self.prefs.get('mca_presets') or {}
+        if m.get('kind')=='user' and m.get('name') in store:
+            base=('user',m['name'])
+        elif m.get('kind')=='built-in' and mcapresets.built_in(m.get('id') or ''):
+            base=('built-in',m['id'])
+        else:
+            base=('built-in',mcapresets.start_id())
+        self.mcaPresetApply(p,base=base)
+        return True
 
     def mcaPresetExtra(self):
         """The per-element fit's options from the preset (fitlines.plan's elements_extra): background source,
