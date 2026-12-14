@@ -26,17 +26,22 @@ def test_a_high_rate_scan_gets_the_estimate_at_its_busiest_point():
     note = pileup.high_rate_note(_rates([1e5, 2e5, 3e5, 2.5e5]))
     assert note is not None
     assert math.isclose(note.rate_cps, 3e5)
-    assert math.isclose(note.low, 1 - math.exp(-pileup.NOTE_TAU_SEEN_S * 3e5))       # 11.6 %
-    assert math.isclose(note.high, 1 - math.exp(-pileup.NOTE_TAU_WHOLE_S * 3e5))     # 21.3 %
+    # the owner's answer on #421 (2026-12-14): the note quotes the correction's tau, 0.85 +- 0.10 us, alone. Before,
+    # it gave 0.41 us (the pile-up seen above the beam) to 0.8 us (the whole loss): "12 to 21 %" at 0.3 Mcps
+    tau, sig = pileup.TAU_XSPRESS3X_S, pileup.SIGMA_TAU_XSPRESS3X_S
+    assert math.isclose(note.loss, 1 - math.exp(-tau * 3e5))                  # 22.5 %
+    assert math.isclose(note.low, 1 - math.exp(-(tau - sig) * 3e5))           # 20.1 %
+    assert math.isclose(note.high, 1 - math.exp(-(tau + sig) * 3e5))          # 24.8 %
     # along the scan the loss runs from its quietest point (1e5) to its busiest (3e5)
-    assert math.isclose(note.spread_low, math.exp(-pileup.NOTE_TAU_SEEN_S * 1e5)
-                        - math.exp(-pileup.NOTE_TAU_SEEN_S * 3e5))
-    assert math.isclose(note.spread_high, math.exp(-pileup.NOTE_TAU_WHOLE_S * 1e5)
-                        - math.exp(-pileup.NOTE_TAU_WHOLE_S * 3e5))
+    assert math.isclose(note.spread, math.exp(-tau * 1e5) - math.exp(-tau * 3e5))
+    assert math.isclose(note.spread_low, math.exp(-(tau - sig) * 1e5) - math.exp(-(tau - sig) * 3e5))
+    assert math.isclose(note.spread_high, math.exp(-(tau + sig) * 1e5) - math.exp(-(tau + sig) * 3e5))
     assert note.n_above == 4 and note.n_points == 4
-    assert '0.30 Mcps' in note.text and '12 to 21 %' in note.text
+    assert '0.30 Mcps' in note.text and '23 ± 2 % low' in note.text and 'uncorrected' in note.text
     assert 'trend' in note.text
-    assert '#631' in note.tooltip and '#421' in note.tooltip and '0.41' in note.tooltip
+    assert 'on by default for this detector' in note.text
+    assert '#631' in note.tooltip and '#421' in note.tooltip and '0.85 +- 0.10' in note.tooltip
+    assert 'check box' in note.tooltip
 
 
 def test_the_threshold_is_the_elements_mean_rate_at_a_point():
@@ -69,7 +74,8 @@ def test_a_rate_beyond_the_measured_ones_says_so():
 
 def test_another_detector_gets_the_size_as_measured_elsewhere():
     note = pileup.high_rate_note(_rates([3e5], n_el=1), same_detector=False)
-    assert 'may differ' in note.text
+    assert 'may differ' in note.text and 'needs a τ typed' in note.text
+    assert 'on by default' not in note.text
 
 
 def test_rates_and_the_note_from_the_element_spectra():
