@@ -166,3 +166,101 @@ def test_hover_gives_compares_words_and_bounds(cd):
     assert text == '%s, point 1 (frame 1): fake words %s 1; at its bound: tail' % (cd.names[1], cd.names[1])
     far = MouseEvent('motion_notify_event', fig.canvas, px + 200, py + 200)
     assert CV.point_words(axes, _st(cd), far) == ''
+
+
+# ---- task 3: D6 to D9 -----------------------------------------------------------------------------------------------
+
+LATER = (CV.VS_RATE, CV.SCATTER, CV.HEALTH, CV.SUMMARY)
+
+
+@pytest.mark.parametrize('layout', LATER, ids=lambda l: l.name)
+def test_each_later_page_waits_says_none_yet_or_again(layout):
+    for st, text in ((dict(waits=True), CV.WAITS_TEXT), (dict(waits=False, cmp=None, why=''), CV.NONE_YET),
+                     (dict(waits=False, cmp=None, why='other spectra'), CV.AGAIN)):
+        fig, _axes = _draw(layout, st)
+        assert text in _texts(fig) and not _labelled(fig) and not [ax.tables for ax in fig.axes if ax.tables]
+
+
+def test_d6_draws_the_tail_against_the_summed_rate_and_says_no_law_ships(cd):
+    fig, axes = _draw(CV.VS_RATE, _st(cd))
+    l = _line(axes['tail'], cd.names[1])
+    order = np.argsort(cd.rates)
+    assert np.allclose(l.get_xdata(), cd.rates[order]) and np.allclose(l.get_ydata(), MC.stat(cd, cd.names[1], 'tail'))
+    assert cd.names[0] not in [x.get_label() for x in axes['tail'].lines]        # gauss has no tail
+    assert CV.NO_LAW in [t.get_text() for t in axes['law'].texts] and 'no rate law ships' in CV.VS_RATE.tip.lower()
+    assert axes['tail'].get_xlabel() == 'summed rate (Mcps)'
+
+
+def test_d6_says_no_rate_is_known(monkeypatch):
+    cd = FC.compare_data(monkeypatch, rates=False)
+    fig, axes = _draw(CV.VS_RATE, _st(cd))
+    assert CV.NO_RATE in _texts(fig) and not _labelled(fig)
+
+
+def test_d7_draws_the_source_the_point_and_the_sizing_numbers(cd):
+    fig, axes = _draw(CV.SCATTER, _st(cd, picked=1))
+    ts = cd.names[2]
+    s = MC.source(cd, ts)
+    assert np.allclose(_line(axes['source'], ts + ': shape fit').get_ydata(), s['model'])
+    assert np.allclose(axes['sresid'].lines[-1].get_ydata(), s['resid'])
+    c = MC.curves(cd, ts, 1)
+    assert np.allclose(_line(axes['window'], ts + ': scatter held').get_ydata(), c['held'])
+    assert np.allclose(_line(axes['fitdev'], ts).get_ydata(), MC.stat(cd, ts, 'fitdev'))
+    assert np.allclose(_line(axes['shift'], ts).get_ydata(), MC.stat(cd, ts, 'shift_kev'))
+    assert 'sizing window' in CV.SCATTER.tip and 'family' in CV.SCATTER.tip
+
+
+def test_d7_says_no_preset_holds_the_scatter(monkeypatch):
+    cd = FC.compare_data(monkeypatch, ids=('gauss', 'tail'))
+    fig, axes = _draw(CV.SCATTER, _st(cd))
+    assert CV.NO_SCATTER in _texts(fig)
+
+
+def _cells(ax):
+    t = ax.tables[0]
+    cells = t.get_celld()
+    nrow = 1 + max(r for r, _c in cells)
+    ncol = 1 + max(c for _r, c in cells)
+    return [[cells[(r, c)].get_text().get_text() if (r, c) in cells else None for c in range(-1, ncol)]
+            for r in range(nrow)]
+
+
+def test_d8_is_one_table_row_per_preset(monkeypatch):
+    cd = FC.compare_data(monkeypatch, fail=(mcapresets.label(mcapresets.built_in('tail'), False),))
+    fig, axes = _draw(CV.HEALTH, _st(cd))
+    rows = _cells(axes['table'])
+    assert rows[0][1:] == list(MC.HEALTH_HEADS) + ['failed']
+    h = MC.health_rows(cd)
+    assert [r[0] for r in rows[1:]] == list(cd.names)
+    assert rows[1][1] == str(h[0]['at_bound']) and rows[2][-1] == 'ValueError: a test failure'
+    t = axes['table'].tables[0]
+    assert t.get_celld()[(1, -1)].get_text().get_color() == cd.colour(cd.names[0])
+
+
+def test_d9_is_one_table_row_per_preset_with_compares_advice(cd):
+    fig, axes = _draw(CV.SUMMARY, _st(cd))
+    rows = _cells(axes['table'])
+    assert rows[0][1:] == list(MC.SUMMARY_HEADS) + ['QAIC', 'advice']
+    s = MC.summary_rows(cd)
+    assert [r[0] for r in rows[1:]] == list(cd.names)
+    assert rows[2][1] == '%+.3g' % s[1]['area_vs_ref_pct'] and rows[2][2] == '%.3g' % s[1]['chi2_dof']
+    assert rows[1][-1] == 'reference, recommended' and rows[2][-1] == ''
+    assert "the test double recommends the reference" in fig._suptitle.get_text()
+
+
+def test_the_nine_pages_and_the_tooltips():
+    assert [p.name for p in CV.COMPARE] == [
+        'D1 One point', 'D2 Along the scan', 'D3 Parameters along the scan', 'D4 Is the extra component warranted?',
+        'D5 Misfit against counts', 'D6 Shape against rate', 'D7 The scatter held', 'D8 Fit health',
+        'D9 Summary table']
+    assert all(p.tip for p in CV.COMPARE) and [p for p in CV.COMPARE if p.pick_tip] == [CV.ONE_POINT, CV.SCATTER]
+    assert CV.HOVER == (CV.ALONG, CV.PARAMS, CV.VS_COUNTS, CV.VS_RATE)
+    assert CV.NAME == 'Compare presets'
+    for words in ('compare areas, not centres', 'beam energies', 'below the edge', 'family', 'No measured rate law',
+                  '#631', MC.WAITS, 'kept in memory'):
+        assert words in CV.TIP, words
+    for tip in (CV.PICK_TIP, CV.LIST_TIP, CV.REF_TIP, CV.BUTTON_TIP, CV.BUTTON_NEEDS, CV.BUTTON_STOP, CV.EXPORT_TIP,
+                CV.SELECTOR_TIP):
+        assert tip and len(tip) > 40
+    assert '%d' in CV.BUTTON_PICKS and 'preset compare' in CV.EXPORT_TIP
+    assert CV.SELECTOR_FIT_LINES == "Fit lines' fits"

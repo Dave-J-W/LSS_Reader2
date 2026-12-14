@@ -509,3 +509,276 @@ VS_COUNTS = mcacheck.Layout(
     '(the top of the preset\'s model), log x. The grey bands are the noise of a fit that is right: 1 ± √(2/dof) and '
     '0 ± 1/√n, with the median dof and channels. A preset that misfits only at high counts has the wrong shape, hidden '
     'by the noise at low counts. Hover over a point for compare\'s words.', controls=False)
+
+
+# ---- D6 Shape against rate ----------------------------------------------------------------------------------------------
+
+NO_RATE = 'no summed rate is known for these spectra'
+NO_LAW = 'rate law: none ships'                    #: on the canvas; the why in the tooltip
+RATE_LABELS = dict(tail="tail's share", tail_kev='tail length (keV)')
+
+
+def build_vs_rate(fig):
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(4, 1, height_ratios=[1, 1, 0.2, 0.4])
+    t = fig.add_subplot(gs[0])
+    return dict(tail=t, tail_kev=fig.add_subplot(gs[1], sharex=t), law=_strip(fig, gs[2]), key=_strip(fig, gs[3]))
+
+
+def draw_vs_rate(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    axes['law'].axis('off')
+    fig = axes['tail'].figure
+    text = message(st)
+    _title(fig, st or {}, 'D6 Shape against rate', not text)
+    if text:
+        mcacheck._empty(axes['tail'], text)
+        return
+    cd = st['cmp']
+    rate = np.asarray(cd.rates, float) if cd.rates is not None else np.full(cd.P, np.nan)
+    if not np.isfinite(rate).any():
+        mcacheck._empty(axes['tail'], NO_RATE)
+        return
+    order = np.argsort(np.where(np.isfinite(rate), rate, np.inf))
+    for key, label in RATE_LABELS.items():
+        ax = axes[key]
+        drawn = False
+        for n in cd.drawn():
+            y = MC.stat(cd, n, key)
+            if not (np.isfinite(y) & np.isfinite(rate)).any():
+                continue
+            _trace(ax, rate[order], y[order], MC.bound_mask(cd, n)[order], cd.colour(n), n)
+            _register(ax, n, rate, y)
+            drawn = True
+        if not drawn:
+            mcacheck._empty(ax, NO_PARAM)
+        ax.set_ylabel(label, fontsize='x-small')
+        ax.set_xlabel('summed rate (Mcps)', fontsize='x-small')
+        _small(ax)
+    axes['law'].text(0.0, 0.5, NO_LAW, transform=axes['law'].transAxes, ha='left', va='center', fontsize='x-small',
+                     color='0.4')
+    _key(axes, [axes['tail'], axes['tail_kev']])
+
+
+# ---- D7 The scatter held --------------------------------------------------------------------------------------------------
+
+NO_SCATTER = 'no preset compared holds the scatter'
+NO_SOURCE = "the source sum is not in compare's result"
+
+
+def build_scatter(fig):
+    """The below-edge source sum with its shape fit, 'source', and its residuals, 'sresid'; at the point picked the
+    fit window, 'window'; along the scan the sizing fit's deviance per dof, 'fitdev', and the shift, 'shift'; 'key'."""
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(4, 2, height_ratios=[2, 1, 1.4, 0.4])
+    src = fig.add_subplot(gs[0, 0])
+    out = dict(source=src, sresid=fig.add_subplot(gs[1, 0], sharex=src), window=fig.add_subplot(gs[0:2, 1]))
+    out['fitdev'] = fig.add_subplot(gs[2, 0])
+    out['shift'] = fig.add_subplot(gs[2, 1], sharex=out['fitdev'])
+    out['key'] = _strip(fig, gs[3, :])
+    return out
+
+
+def draw_scatter(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    fig = axes['source'].figure
+    text = message(st)
+    _title(fig, st or {}, 'D7 The scatter held', not text)
+    if text:
+        mcacheck._empty(axes['source'], text)
+        return
+    cd = st['cmp']
+    names = cd.scatter_names()
+    if not names:
+        mcacheck._empty(axes['source'], NO_SCATTER)
+        return
+    i = min(max(int(st.get('picked') or 0), 0), cd.P - 1)
+    x = _x(st)
+    data_drawn = window_drawn = False
+    said = []
+    for n in names:
+        c = cd.colour(n)
+        s = MC.source(cd, n)
+        if s is not None and s['x'] is not None:
+            if not data_drawn:
+                axes['source'].plot(s['x'], s['data'], 'o', ls='none', color='k', ms=S.MARKER_MS, mew=S.MARKER_MEW,
+                                    mfc='none', label='the source sum (below the edge)')
+                data_drawn = True
+                V.ref_line(axes['sresid'], y=0.0, colour_='0.4', ls='-')     # before the residuals: they stay last
+            axes['source'].plot(s['x'], s['model'], '-', color=c, lw=S.FIT_LW, label=n + ': shape fit')
+            axes['sresid'].plot(s['x'], s['resid'], '-', color=c, lw=S.LINE_LW, drawstyle='steps-mid')
+            said.append('%s: %s' % (n, s['words']))
+        cv = MC.curves(cd, n, i)
+        if cv is not None:
+            if not window_drawn:
+                axes['window'].plot(cv['x'], cv['data'], 'o', ls='none', color='k', ms=S.MARKER_MS, mew=S.MARKER_MEW,
+                                    mfc='none', label='the data at the point (as fitted)')
+                window_drawn = True
+            axes['window'].plot(cv['x'], cv['held'], '--', color=c, lw=S.FIT_LW, label=n + ': scatter held')
+            axes['window'].plot(cv['x'], cv['model'], '-', color=c, lw=S.LINE_LW, label=n + ': model')
+        for key in ('fitdev', 'shift'):
+            y = MC.stat(cd, n, 'fitdev' if key == 'fitdev' else 'shift_kev')
+            _trace(axes[key], x, y, None, c, n)
+    if not data_drawn:
+        mcacheck._empty(axes['source'], NO_SOURCE)
+    else:
+        axes['source'].set_title('; '.join(said), fontsize='xx-small', loc='left', wrap=True)
+    axes['source'].set_ylabel('counts', fontsize='x-small')
+    axes['sresid'].set_ylabel('(d−m)/√m', fontsize='xx-small')
+    axes['sresid'].set_xlabel('Energy (keV)', fontsize='x-small')
+    axes['window'].set_title('spectrum %d of %d: the fit window' % (i + 1, cd.P), fontsize='x-small', loc='left')
+    axes['window'].set_xlabel('Energy (keV)', fontsize='x-small')
+    axes['fitdev'].set_ylabel('sizing deviance / dof', fontsize='x-small')
+    axes['shift'].set_ylabel('scatter shift (keV)', fontsize='x-small')
+    for key in ('fitdev', 'shift'):
+        axes[key].set_xlabel(st['xlabel'], fontsize='x-small')
+    for ax in axes.values():
+        _small(ax)
+    _key(axes, [axes['source'], axes['window']])
+
+
+# ---- D8 Fit health and D9 Summary table ------------------------------------------------------------------------------------
+
+def build_table(fig):
+    fig.set_layout_engine('constrained')
+    ax = fig.add_subplot(1, 1, 1)
+    ax.axis('off')
+    return dict(table=ax)
+
+
+def _table(ax, cd, heads, rows):
+    """One matplotlib table: a row per preset, its row label in the preset's colour."""
+    t = ax.table(cellText=rows, colLabels=list(heads), rowLabels=list(cd.names), loc='upper center',
+                 cellLoc='center')
+    t.auto_set_font_size(False)
+    t.set_fontsize(7)
+    for r, n in enumerate(cd.names, 1):
+        t.get_celld()[(r, -1)].get_text().set_color(cd.colour(n))
+    return t
+
+
+def draw_health(axes, st, part=None):
+    ax = axes['table']
+    ax.clear()
+    ax.axis('off')
+    fig = ax.figure
+    text = message(st) if (not st or st.get('waits') or st.get('cmp') is None) else ''
+    _title(fig, st or {}, 'D8 Fit health', not text)
+    if text:
+        mcacheck._empty(ax, text)
+        return
+    cd = st['cmp']
+    rows = [[str(h['at_bound']), str(h['not_converged']), str(h['no_error']), str(h['pulled']),
+             _fmt(h['seconds'], '%.2f'), h['failed']] for h in MC.health_rows(cd)]
+    _table(ax, cd, MC.HEALTH_HEADS + ('failed',), rows)
+
+
+def draw_summary(axes, st, part=None):
+    ax = axes['table']
+    ax.clear()
+    ax.axis('off')
+    fig = ax.figure
+    text = message(st) if (not st or st.get('waits') or st.get('cmp') is None) else ''
+    _title(fig, st or {}, 'D9 Summary table', not text)
+    if text:
+        mcacheck._empty(ax, text)
+        return
+    cd = st['cmp']
+    rows = []
+    for s in MC.summary_rows(cd):
+        advice = ', '.join(w for w, on in (('reference', s['reference']), ('recommended', s['recommended'])) if on)
+        if s['failed']:
+            advice = s['failed']
+        elif s['unranked'] and not advice:
+            advice = 'not ranked: ' + s['unranked']
+        rows.append([_fmt(s['area_vs_ref_pct'], '%+.3g'), _fmt(s['chi2_dof']), _fmt(s['abs_r1']),
+                     _fmt(s['runs_z'], '%+.3g'), str(s['at_bound']), _fmt(s['seconds'], '%.2f'),
+                     _fmt(s['qaic'], '%.1f'), advice])
+    _table(ax, cd, MC.SUMMARY_HEADS + ('QAIC', 'advice'), rows)
+    reason = str(getattr(cd.comparison, 'reason', '') or '')
+    if reason:
+        fig.suptitle(fig._suptitle.get_text() + "\ncompare's advice: " + reason, fontsize='small', wrap=True)
+
+
+VS_RATE = mcacheck.Layout(
+    'D6 Shape against rate', build_vs_rate, draw_vs_rate,
+    'The tail\'s share and length of each preset that has a tail, against the summed rate of the elements fitted '
+    '(Mcps: the counts per second of preset time of the elements in use, dead time taken out). A shape that grows '
+    'with the rate is pile-up or the detector\'s response, not the sample. An open marker: the parameter sat at a '
+    'bound. The rate law\'s curve is not drawn: no rate law ships with the code yet (#632, the ladder of line models, has the caveats), so no '
+    'preset can use one in the reader (its rate blur is fitted without and said). Hover over a point for compare\'s '
+    'words.', controls=False)
+
+SCATTER = mcacheck.Layout(
+    'D7 The scatter held', build_scatter, draw_scatter,
+    'For the presets that hold the scatter peak under the line: (left, top) the source compare sized the scatter\'s '
+    'shape on, the sum of the points below the edge, with each preset\'s shape fit and (under it) its residuals; '
+    '(right) at the point picked, the fit window\'s data with each preset\'s held scatter (dashed, elastic and Compton '
+    'together) and model. Compare does not give the scatter\'s sizing window itself, nor the other lines fitted beside '
+    'it there, yet, so the fit window stands in for it. Along the scan: the sizing fit\'s deviance per degree of '
+    'freedom and the fitted shift. The scatter held needs the points\' beam energies and points below the edge (or the '
+    'series\' own sum above the line is used); the other lines in the sizing window are the fixed list of the line\'s '
+    'family: name the family, or a missing line is read as scatter.',
+    pick_tip='The point shown on D1 and D7, counted in the order of the selection (the spectra Fit lines fitted). The '
+             'pick is shared with the Fit check\'s spectrum box', controls=False)
+
+HEALTH = mcacheck.Layout(
+    'D8 Fit health', build_table, draw_health,
+    'One row per preset, over the points compared: the points with a parameter at a bound, the points whose fit did not '
+    'converge, the points with an area but no area error (compare could not state it: a singular or ill-conditioned '
+    'fit), the points pulled toward the sum\'s centre or width, the seconds the preset took, and why it failed (or '
+    '"stopped" when Stop came first). A preset with many bounds or missing errors fits more than the data hold.',
+    controls=False)
+
+SUMMARY = mcacheck.Layout(
+    'D9 Summary table', build_table, draw_summary,
+    'One row per preset: the medians over the points of its area against the reference\'s (%), its χ²/dof, |lag-1| and '
+    'runs z; the points at a bound; the seconds; compare\'s QAIC and its advice. compare ranks only presets fitted to '
+    'the same counts as the reference, by QAIC on the deviance (dev/c + 2k, c the smallest χ²/dof and at least 1; held '
+    'shapes counted once per element); a preset with fewer parameters within 2 of the lowest wins. The advice is not '
+    'applied: Fit lines keeps the preset in use. "To workbook" saves this table.', controls=False)
+
+COMPARE = [ONE_POINT, ALONG, PARAMS, WARRANTED, VS_COUNTS, VS_RATE, SCATTER, HEALTH, SUMMARY]
+HOVER = (ALONG, PARAMS, VS_COUNTS, VS_RATE)        #: the pages whose points give compare's words on hover
+
+NAME = 'Compare presets'
+TIP = ('Nine pages that compare the presets picked in the list on the spectra Fit lines fitted, each preset in one '
+       'colour on every page, picked in the page box (D1 to D9; each item\'s tooltip says what its page shows). '
+       '"Compare" fits each preset\'s per-element fit with fitbench\'s compare (lss_core.fitcore.presets.compare) in a '
+       'worker process, on the spectra, elements, dead-time factors and beam energies Fit lines used, so a preset gives '
+       'the numbers Fit lines would give with it; Stop keeps the presets finished. Only the per-element fit is '
+       'compared: two presets that differ only in the sum fit\'s width or noise compare equal. Diagnostics: kept in '
+       'memory only, and Fit lines\' numbers are unchanged; "To workbook" saves D9\'s table. Caveats: the tail '
+       'shape\'s stated errors are too large and its centre is the core\'s, so compare areas, not centres; the scatter '
+       'held needs the points\' beam energies, and points below the edge; the other lines in the scatter\'s sizing '
+       'window are the line\'s family\'s fixed list; No measured rate law ships with the code (rung 5); at high rate '
+       'the line moves by more than its errors whatever the preset (#631, the issue on the line\'s rate blur and live-time correction). Drawn only for the spectra compared; after '
+       'other scans, elements or values the pages say \'' + AGAIN + '\' and their tooltip says why. Shown only with '
+       'the Preferences\' per-element fits on and a file of several elements. Until compare is synced the pages say '
+       'only "' + WAITS_TEXT + '" and the button is off: this tab ' + MC.WAITS + '.')
+PICK_TIP = ('The page drawn: ' + '; '.join('"%s"' % p.name for p in COMPARE) + '. Each item\'s tooltip says what its '
+            'page shows.')
+LIST_TIP = ('The presets to compare (tick several; at most %d, one colour each): the built-ins, then your saved '
+            'presets, and the preset in use as an item of its own when it is edited and not saved. At first: the one '
+            'in use and built-ins 1, 3 and 5 (Gaussian; Tail; Tail, scatter held). Each item\'s tooltip says what it '
+            'is.' % MC.MAX_PRESETS)
+REF_TIP = ('The reference preset: the one the others are measured against (D1, D2, D4, D9; every such axis names it). '
+           'At first the preset in use. compare replaces a reference that fails with the first preset that gave a '
+           'fit, and says so.')
+BUTTON_TIP = ('Compare the presets ticked on the spectra Fit lines fitted, with fitbench\'s compare in a worker '
+              'process, the progress in the status bar; while it runs this button reads "Stop comparing", which '
+              'keeps the presets finished. Fit lines\' results are not changed, and nothing is saved.')
+BUTTON_NEEDS = ('Fit lines first, with the per-element fits on: the presets are compared on the spectra Fit lines '
+                'fitted, over its window.')
+BUTTON_STOP = 'Stop comparing: the presets finished are kept and drawn; the rest are listed as stopped.'
+BUTTON_PICKS = 'Tick 1 to %d presets in the list to compare them (one colour each).'
+EXPORT_TIP = ('Save D9\'s summary table into the workbook: one result of kind "preset compare", label "Compare", a '
+              'row per preset (the medians, the bounds, the time), the presets in full, the reference and compare\'s '
+              'advice in its settings. The workbook keeps its seven sheets: filter Saved or Data by the kind or the '
+              'label to see it.')
+SELECTOR_FIT_LINES = "Fit lines' fits"
+SELECTOR_TIP = ('Whose per-element fits the Element checks pages read: Fit lines\' own (the preset Fit lines used), or '
+                'one of the presets compared on the Compare presets sub-tab (its fit by compare, converted as Fit '
+                'lines converts its own). A preset appears here once it was compared on the spectra on show.')
