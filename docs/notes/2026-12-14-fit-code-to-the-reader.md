@@ -20,8 +20,20 @@
   - **Knowledge got stranded:** fitbench's single-spectrum measurements stayed where the reader's EXAFS trail
     found them late (`2026-12-13-fitbench-single-spectra-and-the-exafs-trail.md`).
   - **Nothing is lost by switching:** the two fitcores are identical today, at fitbench's d98c745.
-- **What stays in xrf-fitbench:** the bench package, the contender engines and the big result pages (about 80 MB).
-  The bench imports the fit code from the reader.
+- **The competing engines** (the owner, later the same day): "knowledge about the competing fitting engines should
+  also go in reader, leaving the vendored code out, naturally".
+  - **What moves:** what fitbench knows of PyMca, xraylarch, Sherpa, the Bayesian and template fits and the others,
+    as a document beside the reflectometry comparison (`docs/external_software/XRF_ENGINES.md`). For each engine:
+    - its version and environment;
+    - its set-up on equal terms;
+    - its settings;
+    - what it can and cannot model;
+    - its standing, with the fairness caveats;
+    - the reader's own uses of it.
+  - **What does not move:** the engines' code. They are installed packages, none vendored into the reader.
+  - #648, item 7, has the sources.
+- **What stays in xrf-fitbench:** the bench package, the engines' adapters and drivers, and the big result pages
+  (about 80 MB). The bench imports the fit code from the reader.
 - **How it is known:**
   - the owner's words and menu answers;
   - the copies' state from `tests/tools/sync_fitcore.py --check` and the two repositories' logs.
