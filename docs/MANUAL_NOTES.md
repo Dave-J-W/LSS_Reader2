@@ -2663,8 +2663,10 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     its seven sheets (the owner's limit), so there is no "Compare" sheet; filter Saved or Data by the kind or label.
   - **Element checks' preset selector** (`mcaMetaPresetComboBox`, #636 §4, the Compare presets work): whose per-element
     fits the two Element checks pages read: Fit lines' own, or a preset compared on the spectra on show (its fit by
-    compare, converted as Fit lines converts its own). A preset is offered once it was compared there; after other
-    spectra the pages say so. Display only: Fit lines' results and what is saved do not change.
+    compare, converted as Fit lines converts its own, with Fit lines' pile-up correction (#421) where Fit lines made
+    one, so that "does the sum lose anything?" sets it against Fit lines' corrected rows like with like; compare's
+    own pages stay uncorrected). A preset is offered once it was compared there; after other spectra the pages say
+    so. Display only: Fit lines' results and what is saved do not change.
   - Caveats (tooltips): compare areas, not centres (the tail's stated errors run large, its centre is the core's); the
     scatter held needs the beam energies and points below the edge; the sizing window's other lines are the family's
     fixed list; no measured rate law ships; at high rate the line moves by more than its errors whatever the preset

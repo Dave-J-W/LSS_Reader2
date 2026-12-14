@@ -468,15 +468,21 @@ def workbook_item(cd, scans):
 
 # ---- Element checks of one preset -----------------------------------------------------------------------------------
 
-def elements_data_of(cd, name, q, energy):
+def elements_data_of(cd, name, q, energy, pileup=None):
     """The ElementsData (mcaelements_store) of preset ``name``'s per-element fit (compare's Row.fit, fitcore's
     ElementsFit), converted by the reader's rules as Fit lines converts its own (``mcaelements_fit.from_fitcore``,
-    ``mcaelements_store.build``): for Element checks' preset selector. None where the preset has no fit (failed or
-    stopped) or the sum alone was compared."""
+    ``mcaelements_store.build``, and as ``fitlines.elements_rows`` the pile-up correction ``pileup``: Fit lines' plan's
+    ``lss_core.pileup.Correction`` (#421, the high-rate correction of the Xspress3X) or None, applied by
+    ``pileup.correct_elements_fit``): for Element checks' preset selector, whose pages set it against Fit lines' rows,
+    which carry that correction. Compare's own numbers (the pages D1 to D9) stay uncorrected. None where the preset
+    has no fit (failed or stopped) or the sum alone was compared."""
     fc = getattr(cd.row(name), 'fit', None)
     if fc is None or not cd.numbers:
         return None
     fit = mcaelements_fit.from_fitcore(fc, cd.numbers, cd.steps, {'step': cd.sum_step})
+    if pileup is not None:
+        from . import pileup as pileup_mod
+        fit = pileup_mod.correct_elements_fit(fit, pileup)
     return mcaelements_store.build(fit, list(cd.frame), q, energy)
 
 

@@ -173,9 +173,16 @@ def test_the_element_checks_preset_selector_on_the_layout(qapp, recorder, tmp_pa
         s.setCurrentIndex(1)
         page.tabs.setCurrentIndex(page.tabs.indexOf(page.metaTab))
         qapp.processEvents()
-        d = MC.elements_data_of(cd, cd.names[0], cd.x['q'], cd.x['energy'])
+        pu = m.result.plan.pileup           # #421: the synthetic seven-element Xspress3X file is corrected ('auto')
+        assert pu is not None and (pu.sum_factor > 1).all()
+        d = MC.elements_data_of(cd, cd.names[0], cd.x['q'], cd.x['energy'], pileup=pu)
         want = mcameta.element_checks(d, np.asarray(m.result.flu.rows, float))
-        assert page.meta_state()['meta']['fwhm_ev'].keys() == want['fwhm_ev'].keys()
+        got = page.meta_state()['meta']
+        assert got['fwhm_ev'].keys() == want['fwhm_ev'].keys()
+        assert np.allclose(got['loss_sum'], want['loss_sum'], equal_nan=True)     # like with like
+        raw = mcameta.element_checks(MC.elements_data_of(cd, cd.names[0], cd.x['q'], cd.x['energy']),
+                                     np.asarray(m.result.flu.rows, float))
+        assert not np.allclose(got['loss_sum'], raw['loss_sum'], equal_nan=True)
         assert page.figM.axes
     finally:
         w.close()

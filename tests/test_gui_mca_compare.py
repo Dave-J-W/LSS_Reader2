@@ -520,11 +520,18 @@ def test_the_selector_draws_a_compared_presets_element_checks(window, qapp, tmp_
     e = _meta_show(w, qapp)
     w.mcaCheckChanged()
     e = w.mcaCheckShown()
-    d = MC.elements_data_of(cd, cd.names[1], cd.x['q'], cd.x['energy'])
+    pu = w.mcaLinePileup        # #421: the synthetic seven-element Xspress3X file is corrected ('auto')
+    assert pu is not None and (pu.sum_factor > 1).all()
+    d = MC.elements_data_of(cd, cd.names[1], cd.x['q'], cd.x['energy'], pileup=pu)
     want = mcameta.element_checks(d, np.asarray(w.mcaIntData, float))
     got = e['state']['meta']
     for el in want['fwhm_ev']:
         assert np.allclose(got['fwhm_ev'][el], want['fwhm_ev'][el], equal_nan=True)
+    # the preset's fit carries the rows' pile-up correction, as Fit lines' own (like with like)
+    assert np.allclose(got['loss_sum'], want['loss_sum'], equal_nan=True)
+    raw = mcameta.element_checks(MC.elements_data_of(cd, cd.names[1], cd.x['q'], cd.x['energy']),
+                                 np.asarray(w.mcaIntData, float))
+    assert not np.allclose(got['loss_sum'], raw['loss_sum'], equal_nan=True)
     assert cd.names[1] in e['state']['method']
     fl = mcameta.element_checks(w.mcaElementsPaired(), np.asarray(w.mcaIntData, float))
     # the two sources differ, so that going back to Fit lines' fits below is a check that can fail

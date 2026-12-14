@@ -270,6 +270,37 @@ def test_elements_data_of_a_preset_with_a_fit(monkeypatch):
     assert np.isfinite(meta['fwhm_ev'][1]).all()
 
 
+def test_elements_data_of_takes_fit_lines_pile_up_correction(monkeypatch):
+    """Element checks' selector sets a compared preset against Fit lines' rows, which carry the pile-up correction
+    (#421): the preset's fit is corrected as fitlines.elements_rows corrects Fit lines' own, so "does the sum lose
+    anything?" compares like with like. pileup=None leaves it as it was."""
+    from lss_core import mcaelements_fit, mcaelements_store, mcameta
+    from lss_core import pileup as pu
+    cd = FC.compare_data(monkeypatch, P=3, fit_factory=FC.real_fit)
+    name = cd.names[0]
+    plain = MC.elements_data_of(cd, name, cd.x['q'], cd.x['energy'])
+    by_hand = mcaelements_store.build(mcaelements_fit.from_fitcore(cd.row(name).fit, cd.numbers, cd.steps,
+                                                                   {'step': cd.sum_step}),
+                                      list(cd.frame), cd.x['q'], cd.x['energy'])
+    for e in (1, 2):                                      # pileup=None: the conversion as before
+        assert np.array_equal(plain.each[e]['I'], by_hand.each[e]['I'], equal_nan=True)
+    assert np.array_equal(plain.total_I, by_hand.total_I, equal_nan=True)
+    rates = np.array([[1e5, 2e5], [2e5, 3e5], [3e5, 1e5]])       # cps per element: factors 1.09 to 1.29
+    corr = pu.correction(rates, 0.85e-6, 0.1e-6, elements=[1, 2])
+    assert (corr.factor > 1.05).all()
+    d = MC.elements_data_of(cd, name, cd.x['q'], cd.x['energy'], pileup=corr)
+    for j, e in enumerate((1, 2)):                        # each element's line times its own factor
+        assert np.allclose(d.each[e]['I'], plain.each[e]['I'] * corr.factor[:, j])
+    assert np.isfinite(plain.total_I).all()
+    assert np.allclose(d.total_I, plain.total_I * corr.sum_factor)     # the sum's free fit times the sum's factor
+    # Fit lines' rows corrected the same way (pileup.correct_rows): the loss reads the same as uncorrected throughout
+    rows = [[f, q, 10.0, I * 0.98, 0.01 * I] for f, q, I in zip(cd.frame, cd.x['q'], plain.total_I)]
+    want = mcameta.element_checks(plain, np.asarray(rows, float))['loss_sum']
+    got = mcameta.element_checks(d, np.asarray(pu.correct_rows(rows, corr), float))['loss_sum']
+    mixed = mcameta.element_checks(plain, np.asarray(pu.correct_rows(rows, corr), float))['loss_sum']
+    assert np.allclose(got, want) and not np.allclose(mixed, want)
+
+
 def test_elements_data_of_none_without_a_fit(monkeypatch):
     cd = FC.compare_data(monkeypatch)
     assert MC.elements_data_of(cd, cd.names[0], cd.x['q'], cd.x['energy']) is None

@@ -16132,7 +16132,8 @@ class MainWindow (QMainWindow):
                 if not why.startswith('the comparison'):
                     why='the comparison kept is not of the spectra on show: '+why
                 return dict(meta=None,xkey=xkey,xlabel=metaview.XLABELS[xkey],method='',why=why)
-            d=mcacompare.elements_data_of(cd,chosen,cd.x.get('q'),cd.x.get('energy'))
+            d=mcacompare.elements_data_of(cd,chosen,cd.x.get('q'),cd.x.get('energy'),    # #421: as mcaIntData's
+                                          pileup=getattr(self,'mcaLinePileup',None))
             if d is None:
                 return dict(meta=None,xkey=xkey,xlabel=metaview.XLABELS[xkey],method='',
                             why='preset "%s" has no per-element fit in the comparison' % chosen)

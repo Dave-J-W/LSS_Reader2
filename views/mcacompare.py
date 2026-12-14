@@ -781,4 +781,6 @@ EXPORT_TIP = ('Save D9\'s summary table into the workbook: one result of kind "p
 SELECTOR_FIT_LINES = "Fit lines' fits"
 SELECTOR_TIP = ('Whose per-element fits the Element checks pages read: Fit lines\' own (the preset Fit lines used), or '
                 'one of the presets compared on the Compare presets sub-tab (its fit by compare, converted as Fit '
-                'lines converts its own). A preset appears here once it was compared on the spectra on show.')
+                'lines converts its own, with the pile-up correction Fit lines applied, #421, so that it is set '
+                'against Fit lines\' rows like with like). A preset appears here once it was compared on the spectra '
+                'on show.')

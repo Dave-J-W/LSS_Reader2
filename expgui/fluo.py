@@ -1040,7 +1040,8 @@ class ReducePage(QWidget):
             if cd is None or chosen not in cd.names:
                 return dict(meta=None, xkey=xkey, xlabel=xlabel, method='',
                             why='the comparison kept is not of the result on show')
-            d = mcacompare.elements_data_of(cd, chosen, cd.x.get('q'), cd.x.get('energy'))
+            d = mcacompare.elements_data_of(cd, chosen, cd.x.get('q'), cd.x.get('energy'),
+                                            pileup=getattr(r.plan, 'pileup', None))     # #421: as r.flu.rows'
             if d is None:
                 return dict(meta=None, xkey=xkey, xlabel=xlabel, method='',
                             why='preset "%s" has no per-element fit in the comparison' % chosen)
