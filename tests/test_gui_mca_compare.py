@@ -476,3 +476,80 @@ def test_to_workbook_saves_the_summary_as_one_result(window, qapp, tmp_path, com
     assert st['presets'] == list(cd.names) and st['reference'] == cd.reference
     assert wb.wb.sheetnames == list(workbookmod.SHEETS)
     assert recorder.exceptions == []
+
+
+# ---- task 5: Element checks' preset selector ---------------------------------------------------------------------------
+
+def _selector(w):
+    return _find(w, 'QComboBox', 'mcaMetaPresetComboBox')
+
+
+def _meta_show(w, qapp):
+    tabs, names = _names(w)
+    tabs.setCurrentIndex(names.index('Element checks'))
+    qapp.processEvents()
+    return w.mcaCheckShown()
+
+
+@pytest.mark.gui
+def test_the_selector_reads_fit_lines_fits_until_a_preset_is_compared(window, qapp, tmp_path, compare, recorder):
+    from views import mcameta as MV
+    w = _fitted(window, qapp, tmp_path)
+    s = _selector(w)
+    assert s is not None and s.count() == 1 and s.itemText(0) == CV.SELECTOR_FIT_LINES and s.itemData(0) is None
+    assert s.toolTip() == CV.SELECTOR_TIP
+    e = _meta_show(w, qapp)
+    assert e['pages'] == MV.ELEMENT_CHECKS and e['state']['meta'] is not None
+    _show(w, qapp)
+    _run(w, qapp)                    # the double gives no fits: no preset is offered
+    assert s.count() == 1
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_selector_draws_a_compared_presets_element_checks(window, qapp, tmp_path, monkeypatch, recorder):
+    from lss_core import mcameta
+    w = _fitted(window, qapp, tmp_path)
+    FC.install(monkeypatch, fit_factory=FC.real_fit)
+    _show(w, qapp)
+    _run(w, qapp)
+    cd = w.mcaCompareData
+    s = _selector(w)
+    assert [s.itemText(k) for k in range(s.count())] == [CV.SELECTOR_FIT_LINES] + list(cd.names)
+    s.setCurrentIndex(2)
+    e = _meta_show(w, qapp)
+    w.mcaCheckChanged()
+    e = w.mcaCheckShown()
+    d = MC.elements_data_of(cd, cd.names[1], cd.x['q'], cd.x['energy'])
+    want = mcameta.element_checks(d, np.asarray(w.mcaIntData, float))
+    got = e['state']['meta']
+    for el in want['fwhm_ev']:
+        assert np.allclose(got['fwhm_ev'][el], want['fwhm_ev'][el], equal_nan=True)
+    assert cd.names[1] in e['state']['method']
+    fl = mcameta.element_checks(w.mcaElementsPaired(), np.asarray(w.mcaIntData, float))
+    s.setCurrentIndex(0)
+    qapp.processEvents()
+    w.mcaCheckChanged()
+    e = w.mcaCheckShown()
+    for el in fl['fwhm_ev']:
+        assert np.allclose(e['state']['meta']['fwhm_ev'][el], fl['fwhm_ev'][el], equal_nan=True)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_selector_says_compare_again_for_other_spectra(window, qapp, tmp_path, monkeypatch, recorder):
+    from PyQt5.QtWidgets import QPushButton
+    w = _fitted(window, qapp, tmp_path)
+    FC.install(monkeypatch, fit_factory=FC.real_fit)
+    _show(w, qapp)
+    _run(w, qapp)
+    _selector(w).setCurrentIndex(1)
+    w.findChild(QPushButton, 'mcaElementsCentrePushButton').click()
+    qapp.processEvents()
+    sweep._select_images(w, qapp, None)
+    qapp.processEvents()
+    e = _meta_show(w, qapp)
+    w.mcaCheckChanged()
+    e = w.mcaCheckShown()
+    assert e['state']['meta'] is None and 'the comparison kept is not of the spectra on show' in e['state']['why']
+    assert recorder.exceptions == []

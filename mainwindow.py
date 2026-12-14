@@ -2960,10 +2960,18 @@ class MainWindow (QMainWindow):
         # and shown exactly when it is
         meta=getattr(self,'mcaMetaPage',None)
         if on and meta is None:
+            from PyQt5.QtWidgets import QComboBox
             from views import mcameta as metaview
+            from views import mcacompare as cview
+            sel=self.mcaMetaPresetCombo=QComboBox()        # whose per-element fits the pages read (#636 §4)
+            sel.setObjectName('mcaMetaPresetComboBox')
+            sel.addItem(cview.SELECTOR_FIT_LINES,None)
+            sel.setToolTip(cview.SELECTOR_TIP)
+            sel.currentIndexChanged.connect(lambda _k:self.mcaCheckChanged())
             meta=self.mcaMetaPage=self.makeMcaCheckPage(tabs,metaview.ELEMENT_CHECKS[0],pages=metaview.ELEMENT_CHECKS,
                                                        name=metaview.NAME,tip=metaview.TIP,
-                                                       page_tip=metaview.PICK_TIP,point=False)
+                                                       page_tip=metaview.PICK_TIP,point=False,widgets=(sel,))
+            self.mcaCompareFillSelector()
         if meta is not None:
             tabs.setTabVisible(tabs.indexOf(meta['page']),on)
         # the 'Compare presets' sub-tab (#636 §4; it replaced #577's Alternative fits): after Element checks, shown
@@ -3168,6 +3176,8 @@ class MainWindow (QMainWindow):
     def forgetMcaCompare(self):
         """No comparison kept (#636 §4): a new file, a new Fit lines or sum, or the preference off."""
         self.mcaCompareData=None            # lss_core.mcacompare.CompareData, kept in memory only
+        if getattr(self,'mcaMetaPresetCombo',None) is not None:
+            self.mcaCompareFillSelector()
 
     def mcaElementsPlan(self,nums):
         """(per spectrum (ElementSpectra, point), the elements to fit) for Fit lines of spectra ``nums``, or None
@@ -16112,6 +16122,28 @@ class MainWindow (QMainWindow):
         from views import mcameta as metaview
         xkey=('frame','q','energy')[min(max(self.ui.mcaXAxisComboBox.currentIndex(),0),2)]
         on=self.mcaElementsViewOn()
+        sel=getattr(self,'mcaMetaPresetCombo',None)
+        chosen=sel.currentData() if sel is not None else None
+        if chosen is not None and on:       # a compared preset's per-element fits (#636 §4), display only
+            cst=self.mcaCompareState()
+            cd=cst.get('cmp')
+            if cd is None or chosen not in cd.names:
+                why=cst.get('why') or 'the comparison kept is not of the spectra on show'
+                if not why.startswith('the comparison'):
+                    why='the comparison kept is not of the spectra on show: '+why
+                return dict(meta=None,xkey=xkey,xlabel=metaview.XLABELS[xkey],method='',why=why)
+            d=mcacompare.elements_data_of(cd,chosen,cd.x.get('q'),cd.x.get('energy'))
+            if d is None:
+                return dict(meta=None,xkey=xkey,xlabel=metaview.XLABELS[xkey],method='',
+                            why='preset "%s" has no per-element fit in the comparison' % chosen)
+            try:
+                rows=np.asarray(getattr(self,'mcaIntData',None),float)
+            except (TypeError,ValueError):
+                rows=None
+            meta=mcameta.element_checks(d,rows)
+            xkey,xlabel=metaview.x_axis(meta,xkey)
+            return dict(meta=meta,xkey=xkey,xlabel=xlabel,
+                        method='preset "%s" (lss_core.fitcore.presets.compare)' % chosen,why='')
         d=self.mcaElementsPaired() if on else None
         why=''
         if d is None and on and getattr(self,'mcaElementsData',None) is not None:
@@ -16410,6 +16442,7 @@ class MainWindow (QMainWindow):
             return
         cd.key=key
         self.mcaCompareData=cd
+        self.mcaCompareFillSelector()
         self.notify(mcacompare.done_text(cd),title=self.COMPARE_LABEL,level='info')
         self.mcaCompareButtonState()
         self.mcaCheckChanged()
@@ -16454,6 +16487,24 @@ class MainWindow (QMainWindow):
                         title=self.COMPARE_LABEL,level='info')
             return []
         return self.saveToWorkbook(mcacompare.KIND,[mcacompare.workbook_item(cd,self.selectedScanNums)])
+
+    def mcaCompareFillSelector(self):
+        """Element checks' preset selector (#636 §4): "Fit lines' fits", then each preset compared on the spectra on
+        show that has a per-element fit; the one chosen kept where it is still offered."""
+        from views import mcacompare as cview
+        sel=getattr(self,'mcaMetaPresetCombo',None)
+        if sel is None:
+            return
+        cd=self.mcaCompareState().get('cmp')
+        names=[n for n in (cd.drawn() if cd is not None else []) if getattr(cd.row(n),'fit',None) is not None]
+        now=sel.currentData()
+        sel.blockSignals(True)
+        sel.clear()
+        sel.addItem(cview.SELECTOR_FIT_LINES,None)
+        for n in names:
+            sel.addItem(n,n)
+        sel.setCurrentIndex(1+names.index(now) if now in names else 0)
+        sel.blockSignals(False)
 
     def mcaCheckShown(self):
         """The layout entry on show (the MCA tab and that sub-tab current), else None."""
