@@ -527,6 +527,8 @@ def test_the_selector_draws_a_compared_presets_element_checks(window, qapp, tmp_
         assert np.allclose(got['fwhm_ev'][el], want['fwhm_ev'][el], equal_nan=True)
     assert cd.names[1] in e['state']['method']
     fl = mcameta.element_checks(w.mcaElementsPaired(), np.asarray(w.mcaIntData, float))
+    # the two sources differ, so that going back to Fit lines' fits below is a check that can fail
+    assert any(not np.allclose(want['fwhm_ev'][el], fl['fwhm_ev'][el], equal_nan=True) for el in fl['fwhm_ev'])
     s.setCurrentIndex(0)
     qapp.processEvents()
     w.mcaCheckChanged()
