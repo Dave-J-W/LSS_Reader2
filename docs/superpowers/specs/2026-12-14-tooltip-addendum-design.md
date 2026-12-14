@@ -178,6 +178,56 @@ regenerated only before a release (rule 11).
   user's manual chapters link entries where they now quote tooltips.
 - A note, `docs/notes/2026-12-14-tooltip-addendum.md`, records the owner's answers.
 
+## Fitting with the manual (owner, 2026-12-14)
+
+The owner: "Addendum and manual will need to be integrated sensibly once manual is written. Plan for that but do not
+write manual in this task." So this task builds the hooks the manual will use, and writes no manual text.
+
+**Who says what.**
+- The manual's chapters (`docs/manual/01_window.md` … `14_troubleshooting.md`) explain how to do a piece of work, in
+  order: open, reduce, check, export.
+- The Addendum explains each control: what it does, why, where its numbers come from, and its caveats.
+- Neither copies the other; each links to the other. One glossary serves both (`docs/manual/glossary.md`, section 14).
+
+**The hooks built now:**
+1. **Each section names its manual chapters**, in the section's comment line (`<!-- section: 9; manual:
+   08_fluorescence.md -->`). The window shows them as links under the section's title. A link opens the chapter as
+   Help › Documentation opens the quick start: the local file, or its GitHub page from a packaged build.
+
+   | Section | Manual chapters |
+   |---|---|
+   | 1 Opening files and the session | 01_window.md, 11_saving.md |
+   | 2 SPEC scan plots and alignment | 03_specplot.md |
+   | 3 Pilatus image viewing | 04_frames.md, 02_normalisation.md |
+   | 4 Reflectivity reduction | 05_reflectivity.md |
+   | 5 GID reduction | 06_gid.md, gid_patching.md |
+   | 6 Line and area cuts | 07_cuts.md |
+   | 7 GISAXS, GIXOS and diffuse scattering | 07_cuts.md, 04_frames.md |
+   | 8 MCA spectra viewing | 08_fluorescence.md |
+   | 9 Fluorescence line fits | 08_fluorescence.md |
+   | 10 Burn tests, dynamics and dose | 09_burn_tests.md |
+   | 11 Timeline and comparing results | 10_timeline_compare.md |
+   | 12 Plots and plot options | 12_plots.md |
+   | 13 Scripts, tools and studies | 13_scripts_tools.md |
+   | 14 Glossary | glossary.md |
+
+2. **Each entry has an anchor** named by its key (`<a id="mca.fit-lines"></a>` before its heading). A manual chapter
+   can then link straight to it (`addendum.md#mca.fit-lines`), on GitHub and in the window.
+3. **A link check**, in `tests/test_addendum.py`, over every Markdown file in `docs/manual/`:
+   - every link into `addendum.md#<key>` names an existing key;
+   - every manual chapter a section names exists.
+
+   It passes today, with few links, and keeps the two in step as the manual grows.
+4. **The window opens linked chapters.** It resolves a link to a manual chapter, so the manual's chapters can later
+   be shown in the reader through the same window, if the owner wants that.
+
+**Later, in its own issue (not this task):** when the manual is written or rewritten, a pass over its chapters will:
+- replace quoted tooltip text with links to the entries;
+- add a "see the Addendum" line where a chapter walks through a tab;
+- check the section-to-chapter table against the final chapters.
+
+This task files that issue when its first tranche lands.
+
 ## What it does not do
 
 - It changes no number and no behaviour of any control.
