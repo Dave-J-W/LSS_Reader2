@@ -488,7 +488,8 @@ def test_the_rate_blur_tooltip_names_its_law_file(window, recorder):
     the window yet (fix round 1 of the plan "presets on fitcore"). As coded before (64cdfcc8): with a law file named
     it was fittable, and the fallback label hid. Now the label stays, the tick's tooltip gives the reason and names
     the file, ahead of the shipped detector the built-in names (fitcore uses the file where both are given; the
-    seven-element detector's laws ship since fitbench #60); with no law at all it says that no law ships yet."""
+    seven-element detector's laws ship since fitbench #60); with no law at all it names none (it said that no law
+    ships while none did)."""
     w = window
     d = _panel(w)
     p = mcapresets.built_in('tail-scatter-rate')
