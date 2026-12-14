@@ -2526,9 +2526,12 @@ than the range typed), it summed a to b + 1.
 - **Caveats:**
   - **Greyed parts.** Parts that the reader cannot fit yet can be ticked and saved, but are left out of the fit. The
     line under the buttons says so, and its tooltip names them. They are the rate blur, a tail without a step, free
-    (not held) shapes, a single scatter part, and "other lines: none". They wait for fitbench's presets (gidder's
-    xrf-fitbench pull request C1). A tick's tooltip says why.
+    (not held) shapes, a single scatter part, and "other lines: none". They wait for fitbench's presets (fitcore.presets,
+    component C1 of #636, which gidder is building in xrf-fitbench). A tick's tooltip says why.
   - **Background terms** other than the five polynomial sets (none, constant, linear, quadratic, cubic) wait the same
     way. So do per-element background terms other than a straight line.
+  - **What a preset carries.** The method, the line width and the Si escape setting. The detector noise stays the
+    window's (choosing a preset never changes it, and a preset that differs only in noise is not "(modified)"), and a
+    preset restored from an opened file's workbook does not change the kept preferences.
   - **Not yet:** comparing presets on a scan (#636 §4, which replaces the Alternative fits tab) comes after fitbench's
     `compare` is synced.

@@ -258,8 +258,9 @@ class FluoModel(ExperimentModel):
         from lss_core import fitlines, preferences
         from lss_core import mcapresets
         p = preferences.load()
-        pre = p.get('mca_preset')            # the window's fit preset (#636): the per-element fits' share of it
-        pre = mcapresets.validate(pre)[0] if isinstance(pre, dict) else None
+        kept = p.get('mca_preset')           # the window's fit preset (#636): the per-element fits' share of it
+        pre = mcapresets.validate(kept)[0] if isinstance(kept, dict) else mcapresets.from_legacy(
+            p.get('mca_fit'), p.get('mca_line_options'))       # as the window starts (mcaPresetInitial)
         extra = mcapresets.to_legacy(pre)[2] if pre else {}
         self.settings.update(
             fit_options=fitlines.options_from_saved(p.get('mca_fit'), fitlines.DEFAULT_OPTIONS)[0],

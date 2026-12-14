@@ -234,3 +234,12 @@ def test_a_shape_off_compares_held_whatever_was_kept():
     p['line']['tail']['held'] = False
     p['line']['step']['held'] = False
     assert mp.same(mp.validate(p)[0], mp.built_in('gauss'))
+
+
+def test_same_ignores_the_detector_noise():
+    a = mp.built_in('gauss')
+    b = copy.deepcopy(a)
+    b['sum']['noise_kev'] = 0.2
+    assert mp.same(a, b)
+    b['sum']['width'] = 'detector'
+    assert not mp.same(a, b)

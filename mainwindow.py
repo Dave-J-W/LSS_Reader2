@@ -3159,7 +3159,15 @@ class MainWindow (QMainWindow):
         return total,data
 
     def mcaElementsCommand(self):
-        return fitlines.elements_command(getattr(self,'command',''),self.mcaElementsData,extra=self.mcaPresetExtra())
+        return fitlines.elements_command(getattr(self,'command',''),self.mcaElementsData,extra=self.mcaUsedExtra())
+
+    def mcaUsedPreset(self):
+        """The preset the last Fit lines used (#636), else the window's."""
+        return (getattr(self,'mcaLinesFit',None) or {}).get('preset') or self.mcaPreset
+
+    def mcaUsedExtra(self):
+        """The per-element options of the preset the fit used, not of the panel's state now."""
+        return mcapresets.to_legacy(self.mcaUsedPreset())[2]
 
     def mcaExportElements(self,stem):
         """_flu_combined.txt and _flu_elements.txt beside _flu.txt, when Fit lines made per-element results; the
@@ -3180,8 +3188,8 @@ class MainWindow (QMainWindow):
     def saveMcaElementsToWorkbook(self,scans,note=''):
         """The per-element result to the workbook (kind 'fluorescence elements'; the item: lss_core.fitlines.
         elements_item, #399)."""
-        item=fitlines.elements_item(self.mcaElementsData,scans,getattr(self,'command',''),extra=self.mcaPresetExtra(),
-                                    preset=(getattr(self,'mcaLinesFit',None) or {}).get('preset') or self.mcaPreset)
+        item=fitlines.elements_item(self.mcaElementsData,scans,getattr(self,'command',''),extra=self.mcaUsedExtra(),
+                                    preset=self.mcaUsedPreset())
         return self.saveToWorkbook('fluorescence elements',[item],auto=getattr(self,'autoSaving',False),note=note)
 
     def restoreMcaElementsData(self):
@@ -3491,6 +3499,12 @@ class MainWindow (QMainWindow):
     def mcaLineOptions(self):
         """The MCA "Fit lines" options F90 P2 and P3 (preference
         'mca_line_options') (moved to lss_core.fitlines, #399)."""
+        over=getattr(self,'mcaLineOverride',None)       # a workbook's preset restored: in memory, no preference
+        if over:
+            kept=dict(self.prefs.get('mca_line_options') or {})
+            kept.pop('detector_width',None)
+            kept.update(over)
+            return fitlines.line_options({'mca_line_options':kept})
         return fitlines.line_options(self.prefs)
 
     def mcaFitPoisson(self):
@@ -14754,6 +14768,14 @@ class MainWindow (QMainWindow):
             # the workbook reader decodes a JSON text in a cell: back to the text the window compares and applies
             saved['mca_preset']=dict(saved['mca_preset'],json=mcapresets.to_json(mcapresets.validate(saved['mca_preset']['json'])[0]))
         changes=workbookmod.settings_changes(self.windowSettings(),saved)
+        def same_preset(c):         # the same preset reached two ways (legacy or drop-down, the note apart) is no change
+            if c[0]!='mca_preset':
+                return False
+            try:
+                return mcapresets.same(mcapresets.from_json(c[2]),mcapresets.from_json(c[3]))
+            except (TypeError,ValueError,AttributeError):
+                return False
+        changes=[c for c in changes if not same_preset(c)]
         changes.sort(key=lambda c:c[0]=='mca_preset')      # last (stable): the preset wins over the options before it
         if not changes:
             return []
@@ -15528,6 +15550,7 @@ class MainWindow (QMainWindow):
         k=self.mcaTabScale()
         data=[self.mcaKeV(n) for n in nums]             # the fits count in keV
         width=self.mcaWidthCheck(nums)                  # #458: kept in mcaWidthResult, as before
+        self.mcaPresetSync()                            # a script-set mcaFitOptions must not leave a stale preset name
         try:
             plan=fitlines.plan(data,[self.mcaPar[n] for n in nums],self.mcaFitOptions,
                                typed_range=self.ui.mcaRanLineEdit.text(),k=k,unit=self.mcaUnitName(),
@@ -16625,25 +16648,36 @@ class MainWindow (QMainWindow):
             p['sum']['terms']=terms         # a set no legacy name holds (fitted as today's) survives
         self.mcaPreset=p
 
-    def mcaPresetApply(self,preset,base=None,store=None,this_fit=None,noise_set=None,own_edit=False):
+    def mcaPresetApply(self,preset,base=None,store=None,this_fit=None,noise_set=None,own_edit=False,persist=True):
         """Take ``preset`` (and its ``base``; the user presets ``store``; the range and centres ``this_fit``, keV,
         else the present ones): the FitOptions and the preferences mca_fit, mca_line_options and mca_preset follow,
         and the panel shows it. Parts the reader cannot fit yet are fitted as today's (mcapresets.to_legacy). It never
-        fits. ``own_edit``: the panel's own field changed it, so the panel leaves its fields as typed."""
+        fits. ``own_edit``: the panel's own field changed it, so the panel leaves its fields as typed. The detector noise
+        and its set flag are the window's: a preset never changes them (only a noise typed in the panel does, with
+        ``noise_set`` True). ``persist`` False (a workbook's preset restored) writes no preference: the window's
+        attributes only, the line width and escape held in ``mcaLineOverride``."""
         p,words=mcapresets.validate(preset)
-        noise_set=self.mcaNoiseSet() if noise_set is None else bool(noise_set)     # kept unless the user set it
+        if noise_set is None:                  # the detector's noise is the detector's, not the preset's
+            p['sum']['noise_kev']=float(self.mcaLineOptions()['noise_kev'])
+            noise_set=self.mcaNoiseSet()
+        else:
+            noise_set=bool(noise_set)
         self.mcaPreset=p
         if base is not None:
             self.mcaPresetBase=tuple(base)
-        if store is not None:
+        if store is not None and persist:
             self.setPreference('mca_presets',store)
         fields,lo,_,_=mcapresets.to_legacy(p)
         o=self.mcaFitOptions
         xr,cs=this_fit if this_fit is not None else (o.x_range,o.centres)
         self.mcaFitOptions=dataclasses.replace(o,x_range=xr,centres=tuple(cs),**fields)
-        self.setPreference('mca_fit',self.mcaFitOptionsDict())         # keV, and said so (2026-12-08)
-        self.setPreference('mca_line_options',dict(lo,noise_set=noise_set))
-        self.setPreference('mca_preset',copy.deepcopy(p))
+        if persist:
+            self.mcaLineOverride=None
+            self.setPreference('mca_fit',self.mcaFitOptionsDict())         # keV, and said so (2026-12-08)
+            self.setPreference('mca_line_options',dict(lo,noise_set=noise_set))
+            self.setPreference('mca_preset',copy.deepcopy(p))
+        else:
+            self.mcaLineOverride={'width':lo['width'],'strip_escape':lo['strip_escape']}
         for text in words:
             self.notify('Fit options: %s.' % text,title='Fit options',level='info')
         if self.mcaFitDialog is not None:
@@ -16669,7 +16703,7 @@ class MainWindow (QMainWindow):
             base=('built-in',m['id'])
         else:
             base=('built-in',mcapresets.start_id())
-        self.mcaPresetApply(p,base=base)
+        self.mcaPresetApply(p,base=base,persist=False)      # the window's, not the preferences' (as mca_fit was)
         return True
 
     def mcaPresetExtra(self):

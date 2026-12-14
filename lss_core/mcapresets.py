@@ -382,9 +382,16 @@ def _strip_meta(p):
     return q
 
 
+def _strip_noise(p):
+    q = _strip_meta(p)
+    q['sum'].pop('noise_kev', None)         # the detector's noise is the window's, not the method's (#636)
+    return q
+
+
 def same(a, b):
-    """True when two presets are equal, ignoring ``meta``."""
-    return _strip_meta(validate(a)[0]) == _strip_meta(validate(b)[0])
+    """True when two presets are equal, ignoring ``meta`` and ``sum.noise_kev`` (the detector's noise stays the
+    window's when a preset is chosen)."""
+    return _strip_noise(validate(a)[0]) == _strip_noise(validate(b)[0])
 
 
 def from_legacy(mca_fit, line_options):

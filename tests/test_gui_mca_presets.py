@@ -542,3 +542,86 @@ def test_the_scripted_export_writes_the_same_header(tmp_path):
     flu.preset = None
     flu.save(str(tmp_path / 't'), x='frame')
     assert not open(str(tmp_path / 't_flu.txt')).read().splitlines()[1].startswith('#preset')
+
+
+def test_a_chosen_preset_never_changes_the_detector_noise(window, recorder, monkeypatch):
+    """Final review of #636: the detector's noise is the detector's, not the method's. Choosing, choosing again and
+    deleting a preset keep the window's noise and its noise_set flag."""
+    from PyQt5.QtWidgets import QInputDialog, QMessageBox
+    w = window
+    w.setPreference('mca_line_options', dict(w.mcaLineOptions(), noise_kev=0.105, noise_set=True))
+    d = _panel(w)
+    c = _combo(d)
+    c.setCurrentIndex(_index(c, _label('gauss')))                  # the preset's own noise is 0.12
+    lo = w.prefs['mca_line_options']
+    assert (lo['noise_kev'], lo['noise_set']) == (0.105, True)
+    assert w.mcaPreset['sum']['noise_kev'] == 0.105 and w.prefs['mca_preset']['sum']['noise_kev'] == 0.105
+    assert not d._modified                                           # a noise difference alone is not "(modified)"
+    # not set by the user: a user preset saved with noise 0.2 changes neither the noise nor the flag
+    w.setPreference('mca_line_options', dict(w.mcaLineOptions(), noise_kev=0.12, noise_set=False))
+    mine = mcapresets.built_in('gauss')
+    mine['sum']['noise_kev'] = 0.2
+    store, words = mcapresets.save_user({}, 'Mine', mine)
+    assert words is None
+    w.prefs['mca_presets'] = store
+    d = _panel(w)
+    c = _combo(d)
+    c.setCurrentIndex(_index(c, 'Mine'))
+    lo = w.prefs['mca_line_options']
+    assert (lo['noise_kev'], lo['noise_set']) == (0.12, False) and w.mcaPreset['sum']['noise_kev'] == 0.12
+    # deleting it goes back to the start preset, still with the window's noise
+    recorder.question = QMessageBox.Yes
+    _find(d, 'QPushButton', 'mcaPresetDeletePushButton').click()
+    lo = w.prefs['mca_line_options']
+    assert (lo['noise_kev'], lo['noise_set']) == (0.12, False)
+    assert recorder.exceptions == []
+
+
+def test_a_noise_typed_in_the_panel_still_sets_it(window, recorder):
+    w = window
+    d = _panel(w)
+    spin = _find(d, 'QDoubleSpinBox', 'mcaFitNoiseSpinBox')
+    spin.setValue(0.09)
+    lo = w.prefs['mca_line_options']
+    assert (lo['noise_kev'], lo['noise_set']) == (0.09, True)
+    assert recorder.exceptions == []
+
+
+def test_a_workbook_restore_writes_no_preference_and_no_notice_for_the_same_preset(loaded, qapp, dataset, recorder):
+    w = loaded
+    w.prefs['auto_save'] = False
+    d = _panel(w)
+    c = _combo(d)
+    c.setCurrentIndex(_index(c, _label('gauss-step')))
+    _fit(w, qapp, dataset)
+    w.saveButtons['mca'].click()
+    qapp.processEvents()
+    saved = copy.deepcopy(w.mcaPreset)
+    c.setCurrentIndex(_index(c, _label('gauss')))
+    kept = {k: copy.deepcopy(w.prefs.get(k)) for k in ('mca_fit', 'mca_line_options', 'mca_preset', 'mca_presets')}
+    on_disk = preferences.load()
+    changes = w.restoreWorkbookSettings()
+    assert any(s == 'mca_preset' for s, k, o, n in changes)
+    assert mcapresets.same(w.mcaPreset, saved) and w.mcaFitOptions.n_peaks == mcapresets.to_legacy(saved)[0]['n_peaks']
+    assert {k: w.prefs.get(k) for k in kept} == kept                 # no preference written
+    assert preferences.load() == on_disk
+    # the same preset reached another way (its note differs): no change, so no "preset X -> preset X" notice
+    w.mcaPreset['meta']['note'] = 'reached from the drop-down'
+    assert not any(s == 'mca_preset' for s, k, o, n in w.restoreWorkbookSettings())
+    assert recorder.exceptions == []
+
+
+def test_the_elements_command_names_the_preset_the_fit_used(loaded, qapp, dataset, recorder):
+    w = loaded
+    w.prefs['auto_save'] = False
+    d = _panel(w)
+    src = _find(d, 'QComboBox', 'mcaPreset_background_source')
+    src.setCurrentIndex(src.findData('scale'))
+    used = copy.deepcopy(w.mcaPreset)
+    w.mcaLinesFit = {'preset': used}                                 # what a fit leaves
+    w.mcaElementsData = None
+    src.setCurrentIndex(src.findData('own'))                         # the panel moves on after the fit
+    assert w.mcaPresetExtra()['background'] == 'own'
+    assert w.mcaUsedExtra()['background'] == 'scale'
+    assert w.mcaUsedPreset()['background']['source'] == 'scale'
+    assert recorder.exceptions == []

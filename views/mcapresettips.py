@@ -17,7 +17,9 @@ COMBO_TIP = ('A preset holds every choice of the MCA fit: the sum fit\'s shape, 
              'line model of the per-element fits (tail, step, pulls) and their background. The line itself (its '
              'centres) and the energy range come from the scan and the Range field, below in "This fit", and are not '
              'part of a preset. The built-ins come first; your own, saved with "Save preset…", after the line. '
-             '"(modified)": the options differ from the preset chosen.')
+             '"(modified)": the options differ from the preset chosen. The detector\'s noise is the detector\'s, not '
+             'the method\'s: choosing a preset leaves the window\'s noise as it is, and a preset saved with another '
+             'noise is not "(modified)" for it.')
 KEPT = (' Typed in the MCA tab\'s units, eV as its axis and Range field (channels with the calibration off); the fit '
         'gets keV.')
 WIDTH_TIP = ('The reader\'s fit (not XeRay\'s): where the line width comes from. "From the detector" fixes it at the '

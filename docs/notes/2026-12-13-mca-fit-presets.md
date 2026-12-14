@@ -29,7 +29,8 @@
     - the rate blur;
     - a tail without a step;
     - a free shape;
-    - a single scatter part.
+    - a single scatter part;
+    - other lines 'none'.
   - The background terms map to the polynomial names: none, constant, linear (constant + slope), quadratic, cubic.
 - **How it is known:** tests.
   - `tests/test_mcapresets.py`: the model.
@@ -41,3 +42,11 @@
   - When `fitcore.presets` arrives, `mcapresets.source()` takes its built-ins and components, and `support()` and
     `to_legacy()` give way to `fitcore.presets.validate` / `to_options`.
   - Comparing presets on a scan (#636 §4) comes after fitbench's `compare` is synced.
+- **Final review, two rulings:**
+  - The detector noise is the detector's, not the method's. Applying a preset (choosing, choosing again, deleting,
+    back to saved, a workbook restore) never changes the window's noise or its `noise_set` flag, and `same()` ignores
+    `sum.noise_kev`. Saving a preset still records the noise. Known by tests: `test_mcapresets.py::
+    test_same_ignores_the_detector_noise`, `test_gui_mca_presets.py::test_a_chosen_preset_never_changes_the_detector_noise`.
+  - Opening a file whose workbook holds a preset sets the window's attributes only and writes no preference (as
+    `mca_fit` did before presets); the same preset reached two ways gives no change notice. Known by test:
+    `test_gui_mca_presets.py::test_a_workbook_restore_writes_no_preference_and_no_notice_for_the_same_preset`.

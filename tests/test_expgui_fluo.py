@@ -1132,7 +1132,7 @@ def test_expgui_fluo_reads_the_preset_preference(qapp, recorder, tmp_path):
     from lss_core import mcapresets, preferences
     m = F.FluoModel()
     m.reset_file()
-    assert m.settings['elements_extra'] == {}
+    assert m.settings['elements_extra'] == mcapresets.to_legacy(mcapresets.built_in(mcapresets.start_id()))[2]   # ruling 3: the window's default, no longer {}
     held = mcapresets.built_in('gauss')
     held['background']['source'] = 'held'
     preferences.save(dict(preferences.load(), mca_preset=held))
@@ -1153,4 +1153,14 @@ def test_expgui_fluo_reads_the_preset_preference(qapp, recorder, tmp_path):
         assert extra['shape'] in ('gauss', 'gstep', 'tail') and extra['scatter'] in ('none', 'model')
     finally:
         preferences.save({k: v for k, v in preferences.load().items() if k != 'mca_preset'})
+    assert recorder.exceptions == []
+
+
+def test_the_layout_records_the_same_preset_as_the_window_by_default(qapp, recorder):
+    """Final review of #636: with no kept 'mca_preset' the layout starts at the preset the window starts at."""
+    from lss_core import mcapresets
+    m = F.FluoModel()
+    m.reset_file()
+    assert m.settings['preset']['meta']['id'] == 'tail-scatter' == mcapresets.start_id()
+    assert m.settings['elements_extra'] == mcapresets.to_legacy(m.settings['preset'])[2]
     assert recorder.exceptions == []
