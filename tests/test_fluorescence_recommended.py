@@ -56,7 +56,7 @@ def test_the_reader_does_not_import_the_bench():
     assert 'fitbench' not in [ln.split()[1].split('.')[0] for ln in src.splitlines()
                               if ln.strip().startswith(('import ', 'from '))]
     spec = open(os.path.join(str(ROOT), 'packaging', 'lss_reader.spec'), encoding='utf-8').read()
-    assert "'lss_core', 'fitcore', 'data', 'fit_rules.json'" in spec          # the built app ships the table
+    assert "glob.glob(os.path.join(ROOT, 'lss_core', 'fitcore', 'data', '*.json'))" in spec   # the built app ships the table
 
 
 def test_the_lookup_is_the_benchs():
