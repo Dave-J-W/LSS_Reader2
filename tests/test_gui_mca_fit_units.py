@@ -53,7 +53,7 @@ def test_the_dialog_reads_ev_and_the_fit_gets_kev(xf, qapp, recorder):
     assert w.mcaFitOptions.centres == pytest.approx((6.4,)) and w.mcaFitOptions.x_range == pytest.approx((5.6, 7.2))
     saved = w.prefs['mca_fit']
     assert saved['x_units'] == 'keV' and saved['centres'] == pytest.approx([6.4])
-    form = d.layout().itemAt(0).layout()
+    form = d.cutFitCentresLineEdit.parentWidget().layout()     # the preset panel's "This fit" form (#636)
     assert 'eV' in form.labelForField(d.cutFitCentresLineEdit).text()
     assert 'eV' in form.labelForField(d.cutFitRangeLineEdit).text()
     rows = _fit(w, qapp)

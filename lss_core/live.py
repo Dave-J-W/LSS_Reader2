@@ -205,6 +205,21 @@ def carry_points(points, then, now):
     return out
 
 
+def recipe_preset(recipe):
+    """The MCA fit preset a fluorescence recipe records in its '# preset: <json>' comment line
+    (``fitlines.recipe_line``, #636), validated; None when there is none or it cannot be read. ``parse`` cannot see
+    it: ast drops comments."""
+    from . import mcapresets
+    for line in (recipe or '').splitlines():
+        line = line.strip()
+        if line.startswith('# preset:'):
+            try:
+                return mcapresets.from_json(line[len('# preset:'):].strip())
+            except (ValueError, TypeError):
+                return None
+    return None
+
+
 def remake(recipe, scans, exp, then=None, now=None):
     """Run the recipe's reduction again on ``scans`` (the series' data scans
     now; a burn test keeps its one scan), with its point selection carried
@@ -251,6 +266,9 @@ def remake(recipe, scans, exp, then=None, now=None):
         res.fits = res.fit(call.fit) if call.fitted else None
     if call.lines is not None:
         res.fit_lines(**call.lines)
+        pre = recipe_preset(recipe)
+        if pre is not None and hasattr(res, 'preset'):
+            res.preset = pre                # #636: the remade fit names the preset it was made under, as saved
     if call.gid_cut is not None:
         args, kws = call.gid_cut
         res.cut_data = res.cut(*args, **kws)

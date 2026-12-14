@@ -2488,3 +2488,50 @@ than the range typed), it summed a to b + 1.
   - 47 s and 56 s on the two real seven-element energy scans tried, against 2.2 s before. It runs in the worker
     process, after the sum is fitted and drawn, and its status bar step does not move meanwhile.
   - On the real scans tried, the step went to its bound of 0 (no step), and the note says "at its bound: step".
+
+## MCA Fit options: presets (2026-12-13, #636)
+
+#636 is the owner's spec of the MCA fit options as presets.
+
+- **What:** the MCA tab's "Fit options…" is a preset panel.
+  - **The drop-down** lists six built-in presets, a separator, then your own, A–Z:
+    - "Gaussian, straight background (rung 1)", the fit before #632;
+    - "Gaussian + step";
+    - "Tail (Hypermet)";
+    - "Gaussian, scatter held";
+    - "Tail, scatter held", the default since 2026-12-13;
+    - "Tail, scatter held with the rate blur".
+  - **Below it** are four groups, each folding open and shut:
+    - **Sum fit (Fit lines):** shape, background terms, peaks, window, fixed FWHM, line width, detector noise and Si
+      escapes.
+    - **Line (per-element fits):** tail and step with held/free, the pulls on centre and FWHM, and the FWHM bounds.
+    - **Background (per-element fits):** source, terms, the scatter held with its parts, the rate law's detector,
+      and other lines.
+    - **This fit:** the energy range and the centres. They come from the scan, not the preset.
+  - **Editing:** every edit applies at once, as before, and the drop-down shows "(modified)". Choosing the same
+    preset again asks, then puts it back as saved.
+  - **The buttons:**
+    - "Save preset…" asks for a name. A built-in's name is refused. Your own preset's name, in any case, is replaced
+      after a question.
+    - "Rename…" and "Delete preset" work on your own presets only. Delete returns to the default.
+- **Where it is kept:** your presets are kept per user in the reader's preferences (`mca_presets`), with the preset on
+  show (`mca_preset`).
+- **What records it:** every fit records the preset it used, in full:
+  - the command text names it ("preset 'tail-scatter'");
+  - the saved recipe holds it as a comment line;
+  - the workbook's Settings hold it (section `mca_preset`, restored when the file is opened again);
+  - the `_flu.txt` header holds it (a `#preset:` line).
+- **When:** to fit one scan with another line model (rung 1 for a comparison with older results, for one), or to keep
+  a set of options you use often under a name.
+- **Caveats:**
+  - **Greyed parts.** Parts that the reader cannot fit yet can be ticked and saved, but are left out of the fit. The
+    line under the buttons says so, and its tooltip names them. They are the rate blur, a tail without a step, free
+    (not held) shapes, a single scatter part, and "other lines: none". They wait for fitbench's presets (fitcore.presets,
+    component C1 of #636, which gidder is building in xrf-fitbench). A tick's tooltip says why.
+  - **Background terms** other than the five polynomial sets (none, constant, linear, quadratic, cubic) wait the same
+    way. So do per-element background terms other than a straight line.
+  - **What a preset carries.** The method, the line width and the Si escape setting. The detector noise stays the
+    window's (choosing a preset never changes it, and a preset that differs only in noise is not "(modified)"), and a
+    preset restored from an opened file's workbook does not change the kept preferences.
+  - **Not yet:** comparing presets on a scan (#636 §4, which replaces the Alternative fits tab) comes after fitbench's
+    `compare` is synced.

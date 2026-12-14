@@ -1126,3 +1126,41 @@ def test_a_burn_on_another_file_with_the_same_scans_is_saved_there(qapp, recorde
     assert page.status.text() == 'saved %s' % page.last_saved and marks[-1] == (str(page.last_saved), [1])
     page.close()
     assert recorder.exceptions == []
+
+
+def test_expgui_fluo_reads_the_preset_preference(qapp, recorder, tmp_path):
+    from lss_core import mcapresets, preferences
+    m = F.FluoModel()
+    m.reset_file()
+    assert m.settings['elements_extra'] == mcapresets.to_legacy(mcapresets.built_in(mcapresets.start_id()))[2]   # ruling 3: the window's default, no longer {}
+    held = mcapresets.built_in('gauss')
+    held['background']['source'] = 'held'
+    preferences.save(dict(preferences.load(), mca_preset=held))
+    try:
+        m.reset_file()
+        extra = m.settings['elements_extra']
+        assert extra['background'] == 'held'
+        spec = _xf(tmp_path)
+        exp = Experiment(spec)
+        scans = sorted(exp.scans)
+        flu = exp.fluorescence(scans)
+        pars = [p for _s, _n, _d, p in exp.spectra(scans)]
+        p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200',
+                          line_opts=fitlines.line_options({}), elements_extra=m.settings.get('elements_extra'))
+        assert fitlines.elements_options(p, {})['background'] == 'held'
+        opts = fitlines.elements_options(p, {})        # the preset's line model reaches the fit too (#640's keys)
+        assert (extra['shape'], extra['scatter']) == (opts['shape'], opts['scatter'])
+        assert extra['shape'] in ('gauss', 'gstep', 'tail') and extra['scatter'] in ('none', 'model')
+    finally:
+        preferences.save({k: v for k, v in preferences.load().items() if k != 'mca_preset'})
+    assert recorder.exceptions == []
+
+
+def test_the_layout_records_the_same_preset_as_the_window_by_default(qapp, recorder):
+    """Final review of #636: with no kept 'mca_preset' the layout starts at the preset the window starts at."""
+    from lss_core import mcapresets
+    m = F.FluoModel()
+    m.reset_file()
+    assert m.settings['preset']['meta']['id'] == 'tail-scatter' == mcapresets.start_id()
+    assert m.settings['elements_extra'] == mcapresets.to_legacy(m.settings['preset'])[2]
+    assert recorder.exceptions == []
