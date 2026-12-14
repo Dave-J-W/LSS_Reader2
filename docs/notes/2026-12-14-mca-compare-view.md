@@ -7,7 +7,7 @@
   experiment layout's Fluorescence page the same tab (tasks 5 and 6 of
   `docs/superpowers/plans/2026-12-14-mca-compare-view.md`, after this one). Compare is given Fit lines' own inputs
   (the plan rebuilt by the same call, Fit lines' window, the elements' series, dead-time factors and the beams behind
-  the reader's gate on the held scatter), so a preset compared gives the numbers Fit lines would give with it. The
+  the reader's gate on the held scatter), so a preset compared gives the numbers Fit lines would give with it, before the pile-up correction. The
   pile-up factors (#421, the pile-up correction of the Xspress3X) are not given: they scale every preset alike. The
   old path (`fit_candidates_series`, which never shipped) was removed with its tests replaced.
 - **What waits:** until gidder's sync the view is off and says so. compare does not split the held scatter into

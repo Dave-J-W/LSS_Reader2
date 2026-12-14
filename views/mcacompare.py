@@ -748,7 +748,7 @@ TIP = ('Nine pages that compare the presets picked in the list on the spectra Fi
        'colour on every page, picked in the page box (D1 to D9; each item\'s tooltip says what its page shows). '
        '"Compare" fits each preset\'s per-element fit with fitbench\'s compare (lss_core.fitcore.presets.compare) in a '
        'worker process, on the spectra, elements, dead-time factors and beam energies Fit lines used, so a preset gives '
-       'the numbers Fit lines would give with it; Stop keeps the presets finished. Only the per-element fit is '
+       'the numbers Fit lines would give with it, before the pile-up correction; Stop keeps the presets finished. Only the per-element fit is '
        'compared: two presets that differ only in the sum fit\'s width or noise compare equal. Diagnostics: kept in '
        'memory only, and Fit lines\' numbers are unchanged; "To workbook" saves D9\'s table. Caveats: the tail '
        'shape\'s stated errors are too large and its centre is the core\'s, so compare areas, not centres; the scatter '

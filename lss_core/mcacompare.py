@@ -9,7 +9,7 @@ pages' series are read from its Comparison (the one quantile here is the likelih
   ``DEFAULT_IDS``) and the name of the one in use.
 - ``inputs(...)``: what compare is given, from Fit lines' plan and the per-element series exactly as Fit lines' own
   per-element fits are given them (``fitlines.elements_options``; the reader's gate on the held scatter,
-  ``mcaelements_fit.line_model``), so that a preset compared gives the numbers Fit lines would give with it.
+  ``mcaelements_fit.line_model``), so that a preset compared gives the numbers Fit lines would give with it, before the pile-up correction.
 - ``compare_job(progress, inp)``: the module-level job for ``procjob`` (a process of its own; Stop keeps the presets
   finished: the Comparison comes back with ``stopped`` True).
 - ``build(...)``: the kept record, ``CompareData`` (in memory only), keyed by the window to the spectra on show.
