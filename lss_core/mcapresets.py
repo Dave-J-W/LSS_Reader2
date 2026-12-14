@@ -290,6 +290,8 @@ def validate(preset):
         v = li.get(name) if isinstance(li.get(name), dict) else {}
         o[name] = {'on': _flag(v.get('on', False), False, 'line.%s.on' % name, words),
                    'held': _flag(v.get('held', True), True, 'line.%s.held' % name, words)}
+        if not o[name]['on']:           # a shape off is held (its choice is greyed): presets kept before #640's
+            o[name]['held'] = True      # mapping stored False there, and must still compare equal to the built-ins
     o['pull_centre_ev'] = _num(li.get('pull_centre_ev', tl['pull_centre_ev']), tl['pull_centre_ev'], words,
                                'line.pull_centre_ev', lo=0.0)
     o['pull_fwhm_ev'] = _num(li.get('pull_fwhm_ev', tl['pull_fwhm_ev']), tl['pull_fwhm_ev'], words,

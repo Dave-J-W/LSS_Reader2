@@ -1148,6 +1148,9 @@ def test_expgui_fluo_reads_the_preset_preference(qapp, recorder, tmp_path):
         p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200',
                           line_opts=fitlines.line_options({}), elements_extra=m.settings.get('elements_extra'))
         assert fitlines.elements_options(p, {})['background'] == 'held'
+        opts = fitlines.elements_options(p, {})        # the preset's line model reaches the fit too (#640's keys)
+        assert (extra['shape'], extra['scatter']) == (opts['shape'], opts['scatter'])
+        assert extra['shape'] in ('gauss', 'gstep', 'tail') and extra['scatter'] in ('none', 'model')
     finally:
         preferences.save({k: v for k, v in preferences.load().items() if k != 'mca_preset'})
     assert recorder.exceptions == []

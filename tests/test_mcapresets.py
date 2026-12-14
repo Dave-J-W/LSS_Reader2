@@ -225,3 +225,12 @@ def test_from_legacy_reads_junk_preferences_as_today():
         p = mp.from_legacy(fit, line)
         assert mp.same(p, today)
     assert "not one of" in mp.from_legacy({'background': ['a']}, None)['meta']['note']
+
+
+def test_a_shape_off_compares_held_whatever_was_kept():
+    """A preset kept before #640's mapping stored a shape that is off as free; it is still the built-in it was
+    (review of task 3b): an off shape's held choice is greyed and means nothing."""
+    p = mp.built_in('gauss')
+    p['line']['tail']['held'] = False
+    p['line']['step']['held'] = False
+    assert mp.same(mp.validate(p)[0], mp.built_in('gauss'))

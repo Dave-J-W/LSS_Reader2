@@ -135,7 +135,7 @@ def test_choosing_a_built_in_fills_the_controls_and_greys_what_waits(window, rec
     assert lab.isVisibleTo(d) and 'rate blur' in lab.toolTip() and mcapresets.WAITS in lab.toolTip()
     extra = w.mcaPresetExtra()
     assert (extra['shape'], extra['scatter']) == ('tail', 'model')
-    assert w.mcaFitOptions.background == 'quadratic'
+    assert w.mcaFitOptions.background == 'quadratic' and w.prefs['mca_fit']['background'] == 'quadratic'
     assert w.prefs['mca_preset']['background']['scatter']['rate_blur'] is True
     blur.setChecked(False)                                  # the rate blur off: tail-scatter, as fitted
     assert mcapresets.same(w.mcaPreset, mcapresets.built_in('tail-scatter')) and not lab.isVisibleTo(d)
