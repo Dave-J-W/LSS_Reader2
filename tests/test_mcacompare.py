@@ -2,7 +2,6 @@
 fitbench's presets.compare (tests/fake_compare.py; the real one comes with gidder's sync). No fit is made here."""
 import pickle
 import threading
-import types
 
 import numpy as np
 import pytest

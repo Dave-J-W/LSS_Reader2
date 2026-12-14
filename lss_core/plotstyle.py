@@ -27,7 +27,7 @@ PRESET_COLOURS = ('#4477aa', '#cc3311', '#228833', '#aa3377', '#ee7733', '#66cce
 #   the MCA tab's Compare presets (#636 §4): preset i of a comparison is PRESET_COLOURS[i], the same on every page; Paul
 #   Tol's bright and vibrant sets, none black (the data are) and none light enough to fade as a thin line on white; the
 #   first five are the Alternative fits' shape colours it replaced; eight, so at most eight presets are compared at once
-GREY ='#9aa0a6'          # a curve whose scan is not known
+GREY = '#9aa0a6'          # a curve whose scan is not known
 DATASET_COLOURS = ('#1f4e9c', '#c2410c', '#15803d', '#7e22ce', '#be185d', '#4d7c0f', '#a16207', '#0e7490')
 
 # set by set_weight(), below
