@@ -556,6 +556,8 @@ NOTE_TAU_SEEN_S = 0.41e-6    # the pile-up seen as events above the beam: 0.202 
 NOTE_TAU_WHOLE_S = 0.8e-6    # the line's whole loss with the element's rate on the same scans, 0.75 to 0.98 µs
 #                              (#631, cards s60 and s61): pile-up and whatever else falls with the rate
 NOTE_STEADY = 0.01           # the loss varies less than this along the scan: its trend keeps its shape
+NOTE_RATE_MEASURED_CPS = 1.3e6   # #631 measured the sizes at element rates up to about this (99 % of card s62's
+#                                  element-points): beyond it the note says the estimate is extrapolated
 
 
 @dataclass
@@ -614,6 +616,8 @@ def high_rate_note(rates_cps, threshold_cps=NOTE_RATE_CPS, same_detector=True):
     else:
         text += ' there, and the loss varies by %s to %s %% along the scan, which bends its trend.' % (
             pct(s_low), pct(s_high))
+    if top > NOTE_RATE_MEASURED_CPS:
+        text += ' This rate is beyond those the sizes were measured at.'
     if not same_detector:
         text += ' The sizes were measured on another detector: here they may differ.'
     tip = [
@@ -624,8 +628,11 @@ def high_rate_note(rates_cps, threshold_cps=NOTE_RATE_CPS, same_detector=True):
         'Size: tau from %.2f to %.1f us. %.2f us is the pile-up seen as events above the beam energy on real '
         "10 keV scans of the beamline's seven-element detector, so a lower bound; %.1f us is the line's whole "
         'loss with the rate on the same scans (0.75 to 0.98 us). Both come from issue #631, the study of how a '
-        "line's share falls with the element's rate (step cards s60 to s62)."
-        % (NOTE_TAU_SEEN_S * 1e6, NOTE_TAU_WHOLE_S * 1e6, NOTE_TAU_SEEN_S * 1e6, NOTE_TAU_WHOLE_S * 1e6),
+        "line's share falls with the element's rate (step cards s60 to s62), at element rates up to about %.1f "
+        "Mcps. Both were measured from how the seven elements' shares part as their own rates differ; the "
+        'absolute loss has not yet been checked against a known level.'
+        % (NOTE_TAU_SEEN_S * 1e6, NOTE_TAU_WHOLE_S * 1e6, NOTE_TAU_SEEN_S * 1e6, NOTE_TAU_WHOLE_S * 1e6,
+           NOTE_RATE_MEASURED_CPS / 1e6),
         "This scan: %.2f Mcps per element at its busiest point and %.2f at its quietest (the mean of the elements "
         'in use; counts over the preset count time, as the dead-time factor leaves them). %d of %d points are at '
         'or above %.2f Mcps, where the note starts (a loss of %s to %s %% there).'

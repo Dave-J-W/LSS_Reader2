@@ -62,6 +62,11 @@ def test_a_steady_scan_says_its_trend_is_not_bent():
     assert 'steady' in note.text
 
 
+def test_a_rate_beyond_the_measured_ones_says_so():
+    assert 'beyond' not in pileup.high_rate_note(_rates([pileup.NOTE_RATE_MEASURED_CPS])).text
+    assert 'beyond' in pileup.high_rate_note(_rates([1.01 * pileup.NOTE_RATE_MEASURED_CPS])).text
+
+
 def test_another_detector_gets_the_size_as_measured_elsewhere():
     note = pileup.high_rate_note(_rates([3e5], n_el=1), same_detector=False)
     assert 'may differ' in note.text
