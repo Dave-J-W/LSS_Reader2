@@ -2575,3 +2575,18 @@ presets (`lss_core.fitcore.presets`) into the reader. Since then the reader's MC
     here).
   - Whether these parts fit real data well is checked on the owner's real scans (rule 16, the private tests of the
     per-element fit), not on the public data.
+
+## MCA: the high-rate note (2026-12-14, #656)
+
+#656 is the task "a note in the window when a scan's rate is high enough for pile-up to matter". The numbers are
+gidder's (`lss_core.pileup.note_for_spectra`, from #631, the study of how a line's share falls with each element's
+rate); the windows only show them.
+
+- **What it does:** where the listed scans' rate per detector element (the mean of the elements in use) reaches 0.1
+  Mcps at some point, a line says how low a line may read there and whether the loss changes along the scan, which
+  bends its trend. Its tooltip gives the why, the sizes and where they come from. Nothing is corrected; the
+  correction is the pile-up option of Fit lines (#421).
+- **Where:** the main window's MCA tab, under the element boxes, once in the Messages pane too; the Experiment
+  layout's Fluorescence page, among the notices (the same text; its tooltip the why).
+- **Caveat:** the main window needs the files read per element (Preferences' per-element fits, on by default); with
+  that off it shows no note. On a file not from the seven-element Xspress3X the note says the sizes may differ.
