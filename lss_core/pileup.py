@@ -100,13 +100,13 @@ shift its energy a little but do not remove it, and are not counted.
 **Several detector elements.** An effective τ from a summed-element spectrum corrects a line in the sum only
 while the elements' rate ratios stay fixed over the series; each element's pile-up goes with its own rate.
 
-**The window's note (#656).** ``high_rate_note`` says, without changing any number, how much a line may read
-low on a busy scan: 1 − e^(−τ r) at the scan's busiest point, r the elements' rate there, between two τ measured
-on real 10 keV scans of the beamline's seven-element Xspress3 (#631, the study of the line's share against the
-rate): ``NOTE_TAU_SEEN_S``, the pile-up seen above the beam (a lower bound), and ``NOTE_TAU_WHOLE_S``, the line's
-whole loss. ``note_for_spectra`` and ``note_for_points`` take the rates from ``mcaelements.ElementSpectra``.
+**The window's note (#656).** ``high_rate_note`` says, without changing any number, how low a line reads
+uncorrected on a busy scan: 1 − e^(−τ r) at the scan's busiest point, r the elements' rate there, with the τ the
+correction uses, ``TAU_XSPRESS3X_S`` ± ``SIGMA_TAU_XSPRESS3X_S`` (the owner's answer on #421, 2026-12-14), and points
+at the correction. ``note_for_spectra`` and ``note_for_points`` take the rates from ``mcaelements.ElementSpectra``.
 
-**The correction, an option of Fit lines (#421; off by default).** ``correction`` makes a factor e^(τ r) per element
+**The correction, an option of Fit lines (#421; on by default for the seven-element Xspress3X's files since the
+owner's answer of 2026-12-14, ``PILEUP_DEFAULT``).** ``correction`` makes a factor e^(τ r) per element
 and point from each element's own rate r, with τ the loss per event *measured* against the recorded rate on real scans,
 so neither clock model above is assumed. ``TAU_XSPRESS3X_S`` = 0.85 ± 0.10 µs holds for the beamline's seven-element
 Xspress3X only (#631's private step cards s60 and s61, the elements' line shares parting, 0.75 to 0.98 µs; s66, the
@@ -116,6 +116,7 @@ element's spectrum, so it scales the element's fitted area by exactly its factor
 weighted by their rates (``correct_rows``, a second-order approximation). The factor's error, from τ's alone, is the
 same for every point at once, and is kept apart from the statistical errors (``save_factors``).
 """
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -557,15 +558,16 @@ def measure_tau(spectra, energy, beam_kev, live, rates=None, fwhm_kev=None, marg
 
 # ---- The window's note on busy scans (#656) ---------------------------------------------------------------------
 # #656 is the task "a note in the window when a scan's rate is high enough for pile-up to matter"; #631 is the study
-# that measured the sizes below on real 10 keV scans of the beamline's seven-element Xspress3 (step cards s60 to s62,
-# in the private studies repository); #421 is the pile-up correction, still being tested, which the note points to.
+# that measured the loss on real 10 keV scans of the beamline's seven-element Xspress3X (step cards s60 to s68, in the
+# private studies repository); #421 is the pile-up correction, which the note points to. The note quotes the one
+# figure the correction uses, TAU_XSPRESS3X_S +- SIGMA_TAU_XSPRESS3X_S (the owner's answer on #421, 2026-12-14: the
+# note's range narrowed to 0.85 +- 0.10 us alone, pointing at the check box). Before, it gave a range from the pile-up
+# seen above the beam (0.41 us, card s62, a lower bound) to the whole loss (0.8 us, cards s60 and s61).
 
 NOTE_RATE_CPS = 1e5          # the note starts where the elements' mean rate at a point reaches 0.1 Mcps (#656, from
-#                              #631's numbers): the estimated loss there is 4 to 8 %
-NOTE_TAU_SEEN_S = 0.41e-6    # the pile-up seen as events above the beam: 0.202 of a spectrum per Mcps of the
-#                              element's own rate, twice that for the photons lost (#631, card s62). A lower bound
-NOTE_TAU_WHOLE_S = 0.8e-6    # the line's whole loss with the element's rate on the same scans, 0.75 to 0.98 µs
-#                              (#631, cards s60 and s61): pile-up and whatever else falls with the rate
+#                              #631's numbers): the estimated loss there is about 8 %
+NOTE_TAU_SEEN_S = 0.41e-6    # the pile-up seen as events above the beam (card s62): part of the whole loss, named in
+#                              the note's tooltip only
 NOTE_STEADY = 0.01           # the loss varies less than this along the scan: its trend keeps its shape
 NOTE_RATE_MEASURED_CPS = 1.3e6   # #631 measured the sizes at element rates up to about this (99 % of card s62's
 #                                  element-points): beyond it the note says the estimate is extrapolated
@@ -573,20 +575,22 @@ NOTE_RATE_MEASURED_CPS = 1.3e6   # #631 measured the sizes at element rates up t
 
 @dataclass
 class RateNote:
-    """What ``high_rate_note`` found: a busy scan's rate and the share of a line that pile-up may take away.
-    Fractions (0.12 = 12 %), rates in counts per second."""
+    """What ``high_rate_note`` found: a busy scan's rate and the share of a line that pile-up takes away.
+    Fractions (0.12 = 12 %), rates in counts per second. τ is ``TAU_XSPRESS3X_S`` ± ``SIGMA_TAU_XSPRESS3X_S``."""
     rate_cps: float          # the busiest point's rate per element (the mean of the elements in use)
-    low: float               # 1 − e^(−NOTE_TAU_SEEN_S r) there: the loss seen above the beam (a lower bound)
-    high: float              # 1 − e^(−NOTE_TAU_WHOLE_S r) there: the line's whole loss with the rate
+    low: float               # 1 − e^(−(τ − σ_τ) r) there
+    high: float              # 1 − e^(−(τ + σ_τ) r) there
     quiet_cps: float         # the quietest point's rate per element
-    spread_low: float        # the loss's change from the quietest to the busiest point, with each τ: how much a
-    spread_high: float       # trend over the scan is bent
+    spread_low: float        # the loss's change from the quietest to the busiest point, with τ − σ_τ and τ + σ_τ:
+    spread_high: float       # how much a trend over the scan is bent
     n_above: int             # points at or above the threshold
     n_points: int            # points with a rate
-    same_detector: bool      # False: the sizes were measured on another detector, and may differ here
+    same_detector: bool      # False: τ was measured on another detector, and may differ here
     text: str                # one line for the result area or the Messages pane
     tooltip: str             # the why, the provenance and the caveats (rule 9)
     point_rates: np.ndarray = field(default=None, repr=False)   # (P,) each point's rate per element, NaN unknown
+    loss: float = math.nan   # 1 − e^(−τ r) at the busiest point: the loss the correction takes out there
+    spread: float = math.nan  # its change from the quietest to the busiest point, with τ
 
 
 def _loss(tau, r):
@@ -595,14 +599,16 @@ def _loss(tau, r):
 
 def high_rate_note(rates_cps, threshold_cps=NOTE_RATE_CPS, same_detector=True):
     """The window's note for a scan whose rate per detector element reaches ``threshold_cps`` at some point, or
-    None (#656). Nothing is corrected: the note only says how low a line may read.
+    None (#656). The note changes no number: it says how low a line reads uncorrected, and points at Fit lines'
+    pile-up correction (#421), on by default for the seven-element Xspress3X's files.
 
     ``rates_cps``: (P, E) each point's rate in each element (counts over the preset count time, as
     ``element_rates`` gives them; NaN where an element is absent), or (P,) one rate per point. A point's rate is
     the mean over its elements, so one hot element among quiet ones does not raise the note. The loss
-    1 − e^(−τ r) is given at the busiest point between ``NOTE_TAU_SEEN_S`` and ``NOTE_TAU_WHOLE_S``, and its
-    change from the quietest point to the busiest, which bends a trend over the scan. ``same_detector`` False:
-    the scan was not taken on the detector the sizes were measured on, and the words say they may differ."""
+    1 − e^(−τ r) is given at the busiest point with τ = ``TAU_XSPRESS3X_S`` ± ``SIGMA_TAU_XSPRESS3X_S`` (the figure
+    the correction uses), and its change from the quietest point to the busiest, which bends a trend over the scan.
+    ``same_detector`` False: the scan was not taken on the detector τ was measured on, and the words say it may
+    differ and is corrected there only with a τ typed."""
     r = np.asarray(rates_cps, float)
     if r.ndim == 1:
         r = r[:, None]
@@ -612,51 +618,56 @@ def high_rate_note(rates_cps, threshold_cps=NOTE_RATE_CPS, same_detector=True):
     has = np.isfinite(point)
     if not has.any() or np.nanmax(point) < threshold_cps:
         return None
+    tau, sig = TAU_XSPRESS3X_S, SIGMA_TAU_XSPRESS3X_S
     top, quiet = float(np.nanmax(point)), float(np.nanmin(point))
-    low, high = float(_loss(NOTE_TAU_SEEN_S, top)), float(_loss(NOTE_TAU_WHOLE_S, top))
-    s_low = low - float(_loss(NOTE_TAU_SEEN_S, quiet))
-    s_high = high - float(_loss(NOTE_TAU_WHOLE_S, quiet))
+    loss, low, high = (float(_loss(t, top)) for t in (tau, tau - sig, tau + sig))
+    spread = loss - float(_loss(tau, quiet))
+    s_low = low - float(_loss(tau - sig, quiet))
+    s_high = high - float(_loss(tau + sig, quiet))
     n_above, n_pts = int(np.sum(point[has] >= threshold_cps)), int(has.sum())
     pct = lambda v: '%.0f' % (100 * v)
-    text = 'Pile-up: up to %.2f Mcps per element in this scan: a line may read %s to %s %% low' % (
-        top / 1e6, pct(low), pct(high))
+    pm = lambda a, b: '%.0f' % max(100 * (b - a) / 2, 1)
+    text = 'Pile-up: up to %.2f Mcps per element in this scan: a line reads %s ± %s %% low' % (
+        top / 1e6, pct(loss), pm(low, high))
     if n_pts == 1:
-        text += '.'
+        text += ' uncorrected.'
     elif s_high < NOTE_STEADY:
-        text += ', about equally at every point (a steady rate), so its trend keeps its shape.'
+        text += ' uncorrected, about equally at every point (a steady rate), so its trend keeps its shape.'
     else:
-        text += ' there, and the loss varies by %s to %s %% along the scan, which bends its trend.' % (
-            pct(s_low), pct(s_high))
+        text += ' there uncorrected, and the loss varies by %s %% along the scan, which bends its trend.' % pct(spread)
     if top > NOTE_RATE_MEASURED_CPS:
-        text += ' This rate is beyond those the sizes were measured at.'
-    if not same_detector:
-        text += ' The sizes were measured on another detector: here they may differ.'
+        text += ' This rate is beyond those the loss was measured at.'
+    if same_detector:
+        text += ' Fit options\' pile-up correction (on by default for this detector) takes it out.'
+    else:
+        text += (' The loss was measured on another detector: here it may differ, and Fit options\' pile-up '
+                 'correction needs a τ typed.')
     tip = [
         'Why: two photons that reach a detector element within its pulse-pair time are counted as one event, at '
-        'their summed energy. The line loses those photons, and the dead-time correction (real / live, and the '
-        "Xspress3's #@DCT factor) does not give them back. The loss grows with the element's whole count rate r, "
-        'the scatter peak included: about 1 - exp(-tau r).',
-        'Size: tau from %.2f to %.1f us. %.2f us is the pile-up seen as events above the beam energy on real '
-        "10 keV scans of the beamline's seven-element detector, so a lower bound; %.1f us is the line's whole "
-        'loss with the rate on the same scans (0.75 to 0.98 us). Both come from issue #631, the study of how a '
-        "line's share falls with the element's rate (step cards s60 to s62), at element rates up to about %.1f "
-        "Mcps. Both were measured from how the seven elements' shares part as their own rates differ; the "
-        'absolute loss has not yet been checked against a known level.'
-        % (NOTE_TAU_SEEN_S * 1e6, NOTE_TAU_WHOLE_S * 1e6, NOTE_TAU_SEEN_S * 1e6, NOTE_TAU_WHOLE_S * 1e6,
-           NOTE_RATE_MEASURED_CPS / 1e6),
+        'their summed energy, and an event can be lost before the histogram. The line loses those photons, and the '
+        "dead-time correction (real / live, and the Xspress3's #@DCT factor) does not give them back. The loss grows "
+        "with the element's whole count rate r, the scatter peak included: 1 - exp(-tau r).",
+        'Size: tau = %.2f +- %.2f us, the figure the pile-up correction uses. It was measured on real 10 keV scans of '
+        "the beamline's seven-element Xspress3X in issue #631, the study of how a line's share falls with the "
+        "element's rate: from how the seven elements' shares part as their own rates differ (step cards s60, s61 "
+        'and s68, 0.75 to 0.98 us) and, absolutely, from the scatter peak stepping down at the edge as every rate '
+        'jumps (s66, 0.89 +- 0.10 us). %.2f us of it is seen as pile-up events above the beam energy (s62). '
+        'Measured at element rates up to about %.1f Mcps.'
+        % (tau * 1e6, sig * 1e6, NOTE_TAU_SEEN_S * 1e6, NOTE_RATE_MEASURED_CPS / 1e6),
         "This scan: %.2f Mcps per element at its busiest point and %.2f at its quietest (the mean of the elements "
         'in use; counts over the preset count time, as the dead-time factor leaves them). %d of %d points are at '
-        'or above %.2f Mcps, where the note starts (a loss of %s to %s %% there).'
-        % (top / 1e6, quiet / 1e6, n_above, n_pts, threshold_cps / 1e6,
-           pct(_loss(NOTE_TAU_SEEN_S, threshold_cps)), pct(_loss(NOTE_TAU_WHOLE_S, threshold_cps))),
-        'An estimate, not a correction: no number in the fit is changed. Correcting it is issue #421, the pile-up '
-        'correction, being tested on real scans before it becomes an option.']
+        'or above %.2f Mcps, where the note starts (a loss of %s %% there).'
+        % (top / 1e6, quiet / 1e6, n_above, n_pts, threshold_cps / 1e6, pct(_loss(tau, threshold_cps))),
+        "The note changes no number. The correction is Fit options' pile-up check box (issue #421): on by default "
+        "for the seven-element Xspress3X's files, it multiplies each element's line by exp(tau r) and keeps the "
+        "factor's error, from tau's, apart in _flu_pileup.txt."]
     if not same_detector:
         tip.append("Caveat: this file is not from the seven-element detector (one element, or no #@DCT lines). "
                    "Another processor's pulse-pair time differs, and its counts may not carry the dead-time "
-                   'factor, so the rate here may read low too.')
+                   'factor, so the rate here may read low too. Its files are corrected only with a tau typed in '
+                   'Fit options, until a busy scan of that detector is measured.')
     return RateNote(top, low, high, quiet, s_low, s_high, n_above, n_pts, bool(same_detector), text,
-                    '\n\n'.join(tip), point)
+                    '\n\n'.join(tip), point, loss=loss, spread=spread)
 
 
 def _chosen(es, elements):
@@ -734,6 +745,12 @@ def _row_means(r):
 
 TAU_XSPRESS3X_S = 0.85e-6        # the seven-element Xspress3X's loss per event: s60/s61's 0.75 to 0.98 µs and s66's
 SIGMA_TAU_XSPRESS3X_S = 0.10e-6  # 0.89 +- 0.10 µs; its error s66's (the scans' spread is in it)
+# The Fit options' pile-up switch ('pileup' of the preference 'mca_line_options'): 'auto', the default (the owner's
+# answer on #421, 2026-12-14: "on for the seven-element Xspress3X's files"), corrects the files of the detector tau
+# was measured on (``measured_detector``) and leaves any other detector's uncorrected, silently, unless a tau is typed;
+# True corrects every file (another detector's with a typed tau, else it says ``NO_TAU``); False corrects none.
+PILEUP_DEFAULT = 'auto'
+PILEUP_MODES = ('auto', True, False)
 NO_TAU = ("the pile-up correction needs the detector's loss per event (tau), and it has been measured only on the "
           "beamline's seven-element Xspress3X; these spectra are from another detector. Type the detector's tau in "
           "the Fit options to correct them; until then they are not corrected.")

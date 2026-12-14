@@ -1,6 +1,8 @@
-"""The pile-up correction, an option of Fit lines (#421, off by default): ``lss_core.pileup.correction`` and its
-wiring into Fit lines (``lss_core.fitlines``: ``pileup_for``, ``plan``, ``outcome``, ``recipe_line``,
-``elements_rows``) and the scripting path (``FluorescenceResult.fit_lines`` / ``fit_elements`` with ``pileup=``).
+"""The pile-up correction, an option of Fit lines (#421; 'auto' by default since the owner's answer of 2026-12-14:
+on for the seven-element Xspress3X's files): ``lss_core.pileup.correction`` and its wiring into Fit lines
+(``lss_core.fitlines``: ``pileup_mode``, ``pileup_wanted``, ``pileup_for``, ``plan``, ``outcome``, ``recipe_line``,
+``elements_rows``) and the scripting path (``FluorescenceResult.fit_lines`` / ``fit_elements`` with ``pileup=``,
+off by default there).
 
 Known truth: the synthetic seven-element scan of ``synthetic/elements_scan.py`` drawn with a pile-up loss per event
 (``tau_s``): every element's spectrum times r / R, r = R e^(-tau r) its recorded rate. The correction e^(tau r),
@@ -113,7 +115,9 @@ def test_correct_elements_fit():
 def test_pileup_for(lossy, plain):
     es = mcaelements.read(_mca(lossy[0]))
     ents = [(es, p) for p in range(es.counts.shape[0])]
-    assert fitlines.pileup_for(ents, {}) == (None, '')
+    # off when the switch is off. Before the owner's answer on #421 (2026-12-14) this was the default: {} gave
+    # (None, ''); now {} is 'auto', which corrects this file (test_auto_is_the_window_default)
+    assert fitlines.pileup_for(ents, dict(pileup=False)) == (None, '')
     none, said = fitlines.pileup_for([None, None], dict(pileup=True))
     assert none is None and '2 of 2 spectra have none' in said
     corr, said = fitlines.pileup_for(ents, dict(pileup=True))
@@ -139,6 +143,73 @@ def test_the_measured_detector_is_told_by_its_file(tmp_path, nchan, flag, measur
     assert pileup.measured_detector([(es, 0), None]) is measured
     corr, said = fitlines.pileup_for([(es, 0), (es, 1)], dict(pileup=True))
     assert (corr is not None) is measured and (said == '') is measured
+    # the default, 'auto': the same files corrected, the others left as they are without a word
+    assert fitlines.pileup_wanted({}, [(es, 0), (es, 1)]) is measured
+    auto, said = fitlines.pileup_for([(es, 0), (es, 1)], {})
+    assert (auto is not None) is measured and said == ''
+
+
+def test_auto_is_the_window_default(lossy, plain):
+    """The owner's answer on #421 (2026-12-14): the Fit options' pile-up switch is 'auto' by default, on for the
+    seven-element Xspress3X's files, off for any other detector's without a word unless a tau is typed."""
+    assert pileup.PILEUP_DEFAULT == 'auto' and pileup.PILEUP_MODES == ('auto', True, False)
+    for lo in ({}, None, dict(pileup=None), dict(pileup='auto'), fitlines.line_options({})):
+        assert fitlines.pileup_mode(lo) == 'auto'
+    assert fitlines.pileup_mode(dict(pileup=True)) is True and fitlines.pileup_mode(dict(pileup=False)) is False
+    es = mcaelements.read(_mca(lossy[0]))
+    ents = [(es, p) for p in range(es.counts.shape[0])]
+    pl = mcaelements.read(_mca(plain[0]))
+    pents = [(pl, p) for p in range(pl.counts.shape[0])]
+    # what the check box shows
+    assert fitlines.pileup_wanted({}, ents) is True and fitlines.pileup_wanted({}, ents + [None]) is True
+    assert fitlines.pileup_wanted({}, pents) is False
+    assert fitlines.pileup_wanted(dict(pileup_tau_us=1.0), pents) is True
+    assert fitlines.pileup_wanted({}, [None, None]) is False and fitlines.pileup_wanted({}, []) is False
+    assert fitlines.pileup_wanted(dict(pileup=False), ents) is False
+    assert fitlines.pileup_wanted(dict(pileup=True), pents) is True
+    # what Fit lines does with it: the measured detector's files corrected as with the box ticked
+    auto, said = fitlines.pileup_for(ents, {})
+    on, _ = fitlines.pileup_for(ents, dict(pileup=True))
+    assert said == '' and auto.tau_s == pileup.TAU_XSPRESS3X_S
+    np.testing.assert_array_equal(auto.sum_factor, on.sum_factor)
+    assert np.all(auto.sum_factor > 1.0)
+    # another detector's: nothing, and no NO_TAU notice (True says it); a typed tau corrects them
+    assert fitlines.pileup_for(pents, {}) == (None, '')
+    typed, said = fitlines.pileup_for(pents, dict(pileup_tau_us=1.0))
+    assert said == '' and typed.tau_s == pytest.approx(1e-6) and typed.tau_from == 'as set'
+    # no per-element data: nothing, silently (True says so)
+    assert fitlines.pileup_for([None, None], {}) == (None, '')
+
+
+def test_auto_on_the_scripting_path(lossy, plain):
+    """pileup='auto' on the scripting path: the measured detector's files as with True, another's left as they are.
+    The scripting default stays off, so a recipe saved without pileup= is remade as it was."""
+    path, _truth = lossy
+    raw = Experiment(path).fluorescence([1], window=me.WINDOW, elements=True)
+    raw.fit_lines(OPTIONS)
+    assert raw.pileup is None
+    auto = Experiment(path).fluorescence([1], window=me.WINDOW, elements=True)
+    auto.fit_lines(OPTIONS, pileup='auto')
+    np.testing.assert_array_equal(auto.pileup.sum_factor, auto.pileup_correction(True).sum_factor)
+    np.testing.assert_allclose(np.array([r[3] for r in auto.rows]),
+                               np.array([r[3] for r in raw.rows]) * auto.pileup.sum_factor, rtol=1e-12)
+    pl = Experiment(plain[0]).fluorescence([1], window=me.WINDOW, elements=True)
+    assert pl.pileup_correction('auto') is None
+    ref = Experiment(plain[0]).fluorescence([1], window=me.WINDOW, elements=True)
+    ref.fit_lines(OPTIONS)
+    pl.fit_lines(OPTIONS, pileup='auto')                 # no error: left uncorrected
+    assert pl.pileup is None and 'pile-up' not in pl.header()
+    np.testing.assert_array_equal(np.asarray(pl.rows, float), np.asarray(ref.rows, float))
+    assert pl.apply_pileup('auto') is None and pl.pileup is None
+    el = Experiment(plain[0]).fluorescence([1], window=me.WINDOW, elements=True)
+    el.fit_elements(pileup='auto')
+    el0 = Experiment(plain[0]).fluorescence([1], window=me.WINDOW, elements=True)
+    el0.fit_elements()
+    assert el.pileup is None
+    np.testing.assert_array_equal(np.asarray(el.rows, float), np.asarray(el0.rows, float))
+    ea = Experiment(path).fluorescence([1], window=me.WINDOW, elements=True)
+    ea.fit_elements(pileup='auto')
+    assert ea.pileup is not None and ea.pileup.tau_s == pileup.TAU_XSPRESS3X_S
 
 
 def test_the_scripting_path_gives_the_line_back(lossy, tmp_path):
