@@ -334,16 +334,45 @@ class Outcome:
     pileup: object = None         # the pile-up correction applied to the rows (lss_core.pileup.Correction, #421), or None
 
 
+def pileup_mode(line_opts):
+    """The Fit options' pile-up switch (#421): 'auto' (the default, ``lss_core.pileup.PILEUP_DEFAULT``: on for the
+    seven-element Xspress3X's files), True or False, from ``line_opts`` ('pileup'; missing or None: the default; any
+    other value: True if truthy, else False)."""
+    from . import pileup
+    v = (line_opts or {}).get('pileup', pileup.PILEUP_DEFAULT)
+    if v is None or v == 'auto':
+        return 'auto'
+    return bool(v)
+
+
+def pileup_wanted(line_opts, ents):
+    """Whether Fit lines corrects these spectra for pile-up (#421), which the Fit options' check box shows: the
+    switch as the user set it (True, False), or for 'auto' (the default) True where the spectra are from the
+    detector tau was measured on (``lss_core.pileup.measured_detector``: the seven-element Xspress3X) or a tau is
+    typed ('pileup_tau_us'). ``ents``: per spectrum its (ElementSpectra, point), None where it has none."""
+    from . import pileup
+    mode = pileup_mode(line_opts)
+    if mode != 'auto':
+        return mode
+    ents = [e for e in (ents or []) if e is not None]
+    if not ents:
+        return False
+    return (line_opts or {}).get('pileup_tau_us') is not None or pileup.measured_detector(ents)
+
+
 def pileup_for(ents, line_opts, elements=None):
     """(the pile-up correction for Fit lines, or None; what to say, or '') from the Fit options' pile-up settings
-    (#421; ``line_opts``: line_options(...), whose 'pileup' turns it on, off by default, and 'pileup_tau_us' /
-    'pileup_sigma_tau_us' set tau and its error, None: the detector's measured tau) and the spectra's per-element
-    data ``ents`` (per spectrum its (ElementSpectra, point), None where a spectrum has none: the window's
-    mcaElementSpectra). ``elements``: the elements summed (None: all). None with a notice where there is no rate to
-    correct with, or no tau for this detector (lss_core.pileup.NO_TAU)."""
+    (#421; ``line_opts``: line_options(...), whose 'pileup' is the switch, ``pileup_mode``: 'auto' by default, on
+    for the seven-element Xspress3X's files and off for any other detector's without a word; True on, False off;
+    and 'pileup_tau_us' / 'pileup_sigma_tau_us' set tau and its error, None: the detector's measured tau) and the
+    spectra's per-element data ``ents`` (per spectrum its (ElementSpectra, point), None where a spectrum has none:
+    the window's mcaElementSpectra). ``elements``: the elements summed (None: all). With the switch True, None with
+    a notice where there is no rate to correct with, or no tau for this detector (lss_core.pileup.NO_TAU); with
+    'auto' those are left uncorrected silently (``pileup_wanted`` False)."""
     from . import pileup
     lo = line_opts or {}
-    if not lo.get('pileup'):
+    mode = pileup_mode(lo)
+    if mode is False or (mode == 'auto' and not pileup_wanted(lo, ents)):
         return None, ''
     ents = list(ents or [])
     if not ents or all(e is None for e in ents):

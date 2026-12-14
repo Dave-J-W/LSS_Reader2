@@ -486,9 +486,11 @@ class FluorescenceResult:
         scaled and is saved apart as _flu_width.txt, before any merge). The window records both when its fit was
         chosen from the conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit. ``progress``: an
         lss_core.progress.Progress, stepped once per spectrum in each part of the fit (``Cancelled`` stops it
-        between spectra; #398). ``pileup`` (#421, off by default): every intensity times its spectrum's pile-up
-        factor after the fit (``apply_pileup``): True for the tau measured on the seven-element Xspress3X, or
-        dict(tau_us=..., sigma_tau_us=...) as the window's recipe records it."""
+        between spectra; #398). ``pileup`` (#421, off by default here, so that a recipe saved without it is remade
+        as it was; the window's default is 'auto'): every intensity times its spectrum's pile-up factor after the
+        fit (``apply_pileup``): True for the tau measured on the seven-element Xspress3X, 'auto' the same on that
+        detector's files and nothing on another's, or dict(tau_us=..., sigma_tau_us=...) as the window's recipe
+        records it."""
         from .fitcore import peaks
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
         both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
@@ -532,14 +534,20 @@ class FluorescenceResult:
     def pileup_correction(self, pileup=True):
         """The pile-up correction of these spectra (lss_core.pileup.correction, #421) from each element's rate in the
         MCA files: ``pileup`` True for the tau measured on the seven-element Xspress3X (ValueError on another
-        detector: lss_core.pileup.NO_TAU), or dict(tau_us=..., sigma_tau_us=...). ValueError where the result has no
-        rates (not made by ``Experiment.fluorescence``) or they do not match the spectra."""
+        detector: lss_core.pileup.NO_TAU), 'auto' (the window's default, lss_core.pileup.PILEUP_DEFAULT) the same on
+        that detector's files and None, uncorrected, on any other's or where the result has no per-element rates, or
+        dict(tau_us=..., sigma_tau_us=...). ValueError where the result has no rates (not made by
+        ``Experiment.fluorescence``) or they do not match the spectra."""
         from . import pileup as pileup_mod
+        if pileup == 'auto' and self.rate_source is None:
+            return None
         if self.rate_source is None:
             raise ValueError('pileup: no per-element rates; make the result with Experiment.fluorescence')
         rates, numbers, measured = self.rate_source()
         if len(rates) != len(self.spectra):
             raise ValueError("pileup: the MCA files' %d points are not the %d spectra" % (len(rates), len(self.spectra)))
+        if pileup == 'auto':
+            return pileup_mod.correction(rates, elements=numbers) if measured else None
         if pileup is True:
             if not measured:
                 raise ValueError(pileup_mod.NO_TAU)
@@ -553,9 +561,12 @@ class FluorescenceResult:
         """After ``fit_lines`` (or ``take_lines``): every intensity of the rows (the reader's fit and XeRay's), the
         limits and the width's error times the spectrum's pile-up factor (``pileup_correction``; the elements'
         factors weighted by their rates, lss_core.pileup.correct_rows), kept as ``pileup``; ``save`` writes the factors
-        and their error to _flu_pileup.txt and the header says so. Returns the correction."""
+        and their error to _flu_pileup.txt and the header says so. Returns the correction, or None where ``pileup``
+        'auto' leaves these spectra uncorrected (``pileup_correction``)."""
         from . import pileup as pileup_mod
         corr = self.pileup_correction(pileup)
+        if corr is None:
+            return None
         f = corr.sum_factor
         self.rows = pileup_mod.correct_rows(self.rows, corr)
         lines = self.lines if self.lines is not None else {}
@@ -603,8 +614,9 @@ class FluorescenceResult:
         ``fit_lines``' rows), dI their errors in quadrature with the held background's correlated part. It never
         refuses: every point gets a number, and ``elements_fit.flags`` (per element and point) and
         ``elements_fit.point_flags`` (the sum's) say where a number leans on the pull or a bound. ``pileup`` (#421, off
-        by default): each element's line times its own pile-up factor before the areas are added
-        (``pileup_correction``; lss_core.pileup.correct_combined_areas), kept as ``pileup``. Returns the
+        by default here, as ``fit_lines``'; True, 'auto' or a dict as there): each element's line times its own
+        pile-up factor before the areas are added (``pileup_correction``; lss_core.pileup.correct_combined_areas),
+        kept as ``pileup``. Returns the
         ``ElementsFit``, also kept as ``elements_fit``."""
         import dataclasses
         from .fitcore import peaks
@@ -646,10 +658,10 @@ class FluorescenceResult:
                                               "element's channel step") if m)
         x = np.asarray(self.spectra[0], float)[:, 0]
         step = float(np.median(np.abs(np.diff(x))))
-        corr = None
-        if pileup:
+        corr = self.pileup_correction(pileup) if pileup else None
+        if corr is not None:
             from . import pileup as pileup_mod
-            corr = self.pileup_correction(pileup).columns([int(e) for e in self.elements['numbers']])
+            corr = corr.columns([int(e) for e in self.elements['numbers']])
             areas = pileup_mod.correct_combined_areas(fit.each, fit.combined, corr)
             self.rows = [[r0[0], r0[1], r0[2], a / step, e / step] for r0, (a, e) in zip(self.rows, areas)]
         else:

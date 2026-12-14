@@ -1,5 +1,6 @@
-"""The pile-up correction (#421, an option of Fit lines, off by default) on the owner's real seven-element scans:
-private data, not in the repository (AGENTS.md rule 16). Skipped where they are absent (CI).
+"""The pile-up correction (#421, an option of Fit lines, on by default for these files since the owner's answer of
+2026-12-14) on the owner's real seven-element scans: private data, not in the repository (AGENTS.md rule 16).
+Skipped where they are absent (CI).
 
 The scans are those of ``tests/test_private_mca_elements.py``: the list ``<private>/exafs/elements.json``
 (``tests/private_data.py``). Nothing here names them; the tests refer to the list's entries by index, and no energy
@@ -15,9 +16,11 @@ Per listed scan:
   the counts as recorded the step is a loss; with each element's counts times its own factor the loss left is within
   three of its errors of zero. On a quiet scan the rate hardly jumps, and a step of a few per cent there that is not
   pile-up (one listed scan has one) is magnified into a meaningless tau: such scans are skipped, as card s66 found;
+- **the default:** the Fit options' switch as it comes ('auto', ``pileup.PILEUP_DEFAULT``) corrects the file as the
+  box ticked does, without a word, and the box shows it ticked (``fitlines.pileup_wanted``);
 - **the reader's path:** ``FluorescenceResult.fit_lines`` with ``pileup=True`` on the first scan, in the listed window:
   every row the uncorrected row times its spectrum's factor, the factors at least 1 and following the rate, the header
-  naming the correction.
+  naming the correction; ``pileup='auto'`` gives the same rows.
 
 Not tested here: the elements' parting (#631's cards s60 and s61, from fitted lines). Read from window sums over a
 straight background it depends on the window (0.7 to 1.5 µs on the same scans, card s67 in the private studies), so
@@ -168,6 +171,23 @@ def test_the_scatter_step_at_the_edge_is_gone_when_corrected(k):
     assert tau_left < tau_raw
 
 
+@pytest.mark.parametrize('k', INDICES or [0])
+def test_the_default_corrects_these_files(k):
+    """The window's default (the owner's answer on #421, 2026-12-14): Fit options' switch 'auto' corrects these
+    files as the box ticked does, and says nothing; the box shows it ticked (``pileup_wanted``)."""
+    from lss_core import fitlines, pileup
+    es = _read(k)
+    ents = [(es, p) for p in range(es.counts.shape[0])]
+    lo = fitlines.line_options({})
+    assert fitlines.pileup_mode(lo) == pileup.PILEUP_DEFAULT == 'auto'
+    assert fitlines.pileup_wanted(lo, ents) is True
+    auto, said = fitlines.pileup_for(ents, lo)
+    on, _ = fitlines.pileup_for(ents, dict(lo, pileup=True))
+    assert said == '' and auto is not None and auto.tau_s == pileup.TAU_XSPRESS3X_S
+    np.testing.assert_array_equal(auto.factor, on.factor)
+    assert fitlines.pileup_for(ents, dict(lo, pileup=False)) == (None, '')
+
+
 @pytest.mark.parametrize('k', INDICES[:1] or [0])
 def test_the_readers_path_corrects_the_rows(k):
     from lss_core.experiment import Experiment
@@ -180,6 +200,9 @@ def test_the_readers_path_corrects_the_rows(k):
     raw.fit_lines(opts)
     flu = exp.fluorescence([int(s['scan'])], window=window, elements=True)
     flu.fit_lines(opts, pileup=True)
+    auto = exp.fluorescence([int(s['scan'])], window=window, elements=True)
+    auto.fit_lines(opts, pileup='auto')                  # the window's default: the same rows on these files
+    np.testing.assert_array_equal(np.asarray(auto.rows, float), np.asarray(flu.rows, float))
     f = flu.pileup.sum_factor
     assert flu.pileup.n_unknown == 0 and np.all(f >= 1.0) and np.all(np.isfinite(f))
     I0 = np.array([r[3] for r in raw.rows], float)
