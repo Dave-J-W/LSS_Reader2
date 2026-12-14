@@ -194,7 +194,8 @@ def fluo_job(exp, scans, st, progress=None):
         return out
     out.notices.append((fitlines.ELEMENTS_START % len(inputs[0]), 'info'))
     try:
-        efit = fitlines.run_elements(inputs[0], plan.data, fitlines.elements_options(plan, inputs[1]), both, progress)
+        eopts = fitlines.elements_options(plan, inputs[1], fitlines.pars_beams(pars))   # #642: the beams, as the window
+        efit = fitlines.run_elements(inputs[0], plan.data, eopts, both, progress)
     except progressmod.Cancelled:
         out.notices.append((fitlines.ELEMENTS_STOPPED, 'info'))
         out.stopped = True
