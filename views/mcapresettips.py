@@ -1,0 +1,61 @@
+"""The words of the MCA preset panel (views/mcapresetpanel.py, #636: the spec of the MCA fit options as presets): its
+choices and its tooltips, kept apart so that the panel's file holds its logic. Rule 9: labels short, the why here."""
+
+MCA_ESCAPE_TEXT = (('strip', 'strip (Reed\'s fraction)'), ('auto', 'auto (fitted where it matters)'), ('fit', 'fitted'),
+                   ('none', 'none'))
+MCA_WIDTH_TEXT = (('auto', 'auto (detector for one spectrum, the sum for a series)'), ('detector', 'from the detector'),
+                  ('sum', 'from the sum'))
+HELD_TEXT = ((True, 'held: fitted on the sums, then held at each point'), (False, 'free at each point'))
+HELD_TIP = ('Held: its size is fitted once on the sums and then held in proportion to the line at each point, so '
+            'it adds no free number per point; free: fitted at each point.')
+CUSTOM_TERMS = 'custom terms'
+FALLBACK = "Some parts wait for fitbench's presets and are left out of the fit"
+NO_DETECTOR = 'no rate law ships yet'
+TITLE = 'Fit options'
+
+COMBO_TIP = ('A preset holds every choice of the MCA fit: the sum fit\'s shape, background, width and escapes, the '
+             'line model of the per-element fits (tail, step, pulls) and their background. The line itself (its '
+             'centres) and the energy range come from the scan and the Range field, below in "This fit", and are not '
+             'part of a preset. The built-ins come first; your own, saved with "Save preset…", after the line. '
+             '"(modified)": the options differ from the preset chosen.')
+KEPT = (' Typed in the MCA tab\'s units, eV as its axis and Range field (channels with the calibration off); the fit '
+        'gets keV.')
+WIDTH_TIP = ('The reader\'s fit (not XeRay\'s): where the line width comes from. "From the detector" fixes it at the '
+             'detector\'s resolution at the first centre (the element\'s line), or at the line XeRay found when no '
+             'centre is given: FWHM = sqrt(noise^2 + 8 ln2 x 3.65 eV x 0.115 x E); the Fixed FWHM above is then '
+             'ignored. "From the sum" fits it on the sum of the selected spectra and holds it for each. "Auto", the '
+             'default (the owner, #308 item 2; #334): the detector for one spectrum, the sum for a series (on a public '
+             'blank with a known line, one spectrum\'s bias went from -8 % to -2 % with honest errors; OUTPUT_DECISIONS '
+             '2026-12-01). The detector\'s width needs the detector\'s own noise (measured 0.065 and 0.105 keV on the '
+             'owner\'s two readouts) and reads about 6 % low with real line shapes (C69), 32 % low where the line is '
+             '1.65 x the model\'s width. The Script pane writes detector_width=None, True or False to match.')
+NOISE_TIP = ('The detector\'s electronic noise as a FWHM (keV): calibrate it on a strong peak, noise^2 = FWHM^2 - 8 ln2 '
+             'x 3.65 eV x 0.115 x E (0.12 keV is typical of a Vortex; an assumption). Once you change it, the reader '
+             'remembers that you set it: only then does the fit chosen from the conditions (Preferences) use a fit '
+             'with the width from the detector. Until you set it, Fit lines measures the noise from the elastic '
+             'peak\'s width on the series\' sum wherever the beam energy is known (#Energy, else the scan\'s '
+             'wavelength; #459), and uses that in place of 0.12 keV; the Messages pane says what it measured, or why '
+             'it could not (the elastic outside the spectra, a line on it, a poor fit).')
+ESCAPE_TIP = ('The reader\'s fit (not XeRay\'s): the Si K escape peaks. "Strip", the default until the owner chooses '
+              '(#261): before fitting, subtract each spectrum\'s escape spectrum, what was measured 1.740 keV higher '
+              'times Reed\'s escape fraction (about 0.1 % at 10 keV; constants from memory). Under 10 keV the '
+              'elastic\'s escape peak at 8.26 keV sits under Zn Ka (C42). "Auto": the escape\'s size and offset fitted '
+              'on the series\' sum, and then kept as a free term of each spectrum, only where it is large under the '
+              'line\'s box and apart from the line (the gate, set on the ten public blanks); elsewhere the strip. On '
+              'the 6.1 keV blanks it took the Ti K bias from -8 % to +1 % and the limits\' coverage from 0.60 to 0.96; '
+              'at 9.2 and 10 keV it never fits the escape (C92). "Fitted": always fitted (worse where the line sits on '
+              'the escape, Ni K at 9.2 keV). "None": no escape treatment. What was done is said in the Messages pane.')
+
+WIN_TIP = ('Half width of each line\'s fit window; 0: three times the line\'s estimated FWHM (at least 6 points). Lines '
+           'whose windows overlap are fitted together.' + KEPT)
+FW_TIP = ('A fixed FWHM for every line (e.g. the detector\'s resolution, about 150 eV at 6 keV); 0: fitted, or as "Line '
+          'width" below says.' + KEPT)
+RNG_TIP = 'The energy range to fit, "min:max"; empty: the Range field\'s.' + KEPT
+CEN_TIP = ('Line energies to start from, comma-separated, e.g. 8047.8 for Cu Ka1; empty: found automatically. Fit lines '
+           'then fits the first one (the element\'s line) and needs it inside the range.' + KEPT + ' Options saved '
+           'before 2026-12-08 held the number as typed: an energy no line can have in keV (a centre of 100 or more) is '
+           'read as eV.')
+DELETE_TIP = ('Delete the preset of your own that is chosen (asked first); the options go back to the preset the window '
+              'starts at (the default, "Tail, scatter held", since #640).')
+FALLBACK_TIP = ('This preset holds parts the reader cannot fit until fitbench\'s presets are synced (gidder\'s sync); '
+                'Fit lines leaves them out and fits the rest: ')

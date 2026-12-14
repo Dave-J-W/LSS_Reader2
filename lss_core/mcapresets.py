@@ -3,15 +3,20 @@
 A preset is one dict (``SCHEMA_VERSION`` 1) that holds every choice of an MCA fit that the Fit options panel
 offers: the sum fit's shape, background and escape handling (``sum``), the line model's tail, step and pulls
 (``line``) and the per-element background with its held scatter (``background``). Six built-in presets, and the
-user's own (a dict of name -> preset kept in a preference), are chosen in the panel. Built-in ``gauss`` is
-exactly today's window defaults, so the default preset changes no output number.
+user's own (a dict of name -> preset kept in a preference), are chosen in the panel. Built-in ``gauss`` (``TODAY``) is
+the fit before #632's ladder, rung 1; ``DEFAULT``, 'tail-scatter', is the reader's per-element default since #640
+(the tail shape with the scatter peak held, ``mcaelements_fit.DEFAULT_SHAPE``/``DEFAULT_SCATTER``), with the window's
+old sum fit, so the default preset changes no output number.
 
 This module is the stand-in until fitbench's ``fitcore.presets`` is synced (gidder's sync): ``source()`` returns
 that module when it exists, and the lists below are then read from it.
 
 ``support(preset)`` says, for each component, whether the reader's present fit code can fit it (None) or why not
 (``WAITS``). A preset that cannot be fitted can still be chosen, edited and saved; ``to_legacy`` then gives the
-options of today's fit with words naming what was replaced, so that a fit never refuses.
+options of the parts it can fit, each other part left out (as ``TODAY`` has it) with words naming it, so that a
+fit never refuses. Since #640 the reader fits the tail (always with its step, both held), the step alone (held) and the
+scatter peak held (elastic and Compton, other lines 'family'). Still waiting for fitbench's presets: a tail with no
+step, shapes free at each point, the rate blur, one scatter part alone and other lines 'none'.
 """
 import copy
 import json
@@ -48,13 +53,14 @@ def source():
 
 
 def _today():
+    # a shape off is still 'held': held is the only mode the reader fits (it never passes fitcore's shape_free)
     return {
         'meta': {'name': 'gauss', 'kind': 'built-in', 'version': SCHEMA_VERSION, 'fitcore': '', 'note': '',
                  'id': 'gauss'},
         'sum': {'shape': 'gaussian', 'terms': list(LEGACY_TERMS['quadratic']), 'half_width_kev': 0.0,
                 'fixed_fwhm_kev': 0.0, 'width': 'auto', 'noise_kev': 0.12, 'escape': 'strip', 'n_peaks': 1,
                 'max_peaks': 3, 'min_prominence': 5.0, 'fix_centres': False},
-        'line': {'tail': {'on': False, 'held': False}, 'step': {'on': False, 'held': False},
+        'line': {'tail': {'on': False, 'held': True}, 'step': {'on': False, 'held': True},
                  'pull_centre_ev': 15.0, 'pull_fwhm_ev': 15.0, 'fwhm_bounds_kev': [0.03, 0.5]},
         'background': {'source': 'own', 'terms': ['constant', 'slope'],
                        'scatter': {'on': False, 'elastic': False, 'compton': False, 'rate_blur': False,
@@ -76,7 +82,7 @@ def _make_built_ins():
     tsr = copy.deepcopy(ts)
     tsr['background']['scatter'].update(rate_blur=True, detector=None)
     labels = [
-        ('gauss', "Gaussian, straight background (today's fit)", gauss),
+        ('gauss', 'Gaussian, straight background (rung 1)', gauss),
         ('gauss-step', 'Gaussian + step', step),
         ('tail', 'Tail (Hypermet)', tail),
         ('gauss-scatter', 'Gaussian, scatter held', gs),
@@ -84,9 +90,9 @@ def _make_built_ins():
         ('tail-scatter-rate', 'Tail, scatter held with the rate blur', tsr),
     ]
     tips = {
-        'gauss': ("Today's fit, as the window has had it: Gaussian peaks on a quadratic background in the sum "
-                  "fit and a straight background in the per-element fit. Chosen so that nothing changes for "
-                  "someone who does not touch the options" + _STAND_IN),
+        'gauss': ("Rung 1, the fit before #632's ladder of line models: Gaussian peaks on a quadratic background "
+                  "in the sum fit, and a Gaussian on a straight background in the per-element fit, with no tail, "
+                  "step or scatter held" + _STAND_IN),
         'gauss-step': ("Gaussian peaks plus a step (the shelf a photopeak leaves on its low side), held in "
                        "proportion to its line, so that the background is not asked to fit the shelf" + _STAND_IN),
         'tail': ("Hypermet line shape: a Gaussian with a low-side tail and a step, both held in proportion to "
@@ -94,8 +100,10 @@ def _make_built_ins():
         'gauss-scatter': ("Gaussian peaks, with the elastic and Compton scatter peaks held as part of the "
                           "background instead of fitted free, so that a fluorescence line under them is not "
                           "mistaken for scatter" + _STAND_IN),
-        'tail-scatter': ("The Hypermet tail and step with the scatter held: the preset at the release, which "
-                         "describes the spectrum with the fewest free numbers" + _STAND_IN),
+        'tail-scatter': ("The Hypermet tail and step with the scatter held: the reader's per-element default "
+                         "since 2026-12-13 (#640, rungs 3 and 4 of #632's ladder), which describes the spectrum with "
+                         "the fewest free numbers. Where the points' beam energies are missing, or the scan crosses "
+                         "no edge, the fit holds no scatter and says so (as rung 3)" + _STAND_IN),
         'tail-scatter-rate': ("Tail and held scatter, with the detector's count-rate blur applied to the "
                               "scatter: for runs at a high count rate" + _STAND_IN),
     }
@@ -120,13 +128,18 @@ COMPONENTS = [
      'tooltip': "The shape of each element's line in the per-spectrum fits.",
      'params': [], 'needs': [], 'parent': None},
     {'name': 'line.tail', 'label': 'Tail', 'group': 'line',
-     'tooltip': "A low-side tail on each line, from charge lost in the detector; held in proportion to the line "
-                "so that it is not a free number per line.",
-     'params': ['line.tail', 'line.tail.on', 'line.tail.held'], 'needs': [WAITS], 'parent': 'line'},
+     'tooltip': "A low-side tail on each line, from charge lost in the detector (rung 3 of #632's ladder). It always "
+                "carries the step: a Gaussian core, the tail (in the area) and the step (not in the area), all three "
+                "fitted once on the series' sums and held at each point. Its stated errors run large, and its centre "
+                "is the core's: compare areas, not centres. A tail without its step, or free at each point, waits "
+                "for fitbench's presets.",
+     'params': ['line.tail', 'line.tail.on', 'line.tail.held'], 'needs': [], 'parent': 'line'},
     {'name': 'line.step', 'label': 'Step', 'group': 'line',
-     'tooltip': "A step under each line, from photoelectrons that escape the detector; held in proportion to "
-                "the line.",
-     'params': ['line.step', 'line.step.on', 'line.step.held'], 'needs': [WAITS], 'parent': 'line'},
+     'tooltip': "A step under each line, from photoelectrons that escape the detector, not in the area; fitted on "
+                "the series' sums and held at each point (rung 2 alone, with the tail rung 3). On both of the owner's "
+                "real EXAFS scans the step fitted to its bound of 0, and the notes say \"at its bound: step\". A "
+                "free step waits for fitbench's presets.",
+     'params': ['line.step', 'line.step.on', 'line.step.held'], 'needs': [], 'parent': 'line'},
     {'name': 'line.pull', 'label': 'Pulls', 'group': 'line',
      'tooltip': "How far a fitted line centre and width may stray from the calibration before the fit is "
                 "pulled back, in eV (centre, width); and the allowed range of the width in keV.",
@@ -137,12 +150,17 @@ COMPONENTS = [
                 "fit's, or one held from the sum fit.",
      'params': ['background.source', 'background.terms'], 'needs': [], 'parent': None},
     {'name': 'background.scatter', 'label': 'Scatter held', 'group': 'background',
-     'tooltip': 'Hold the elastic and Compton scatter peaks as part of the background, so that they neither '
-                'hide nor mimic a fluorescence line.',
+     'tooltip': "Hold the elastic and Compton scatter peaks as part of the background, so that they neither hide "
+                "nor mimic a fluorescence line (rung 4 of #632's ladder): the scatter's shape is fitted on the points "
+                "below the edge, then sized at each point away from the line and held as a fixed term, beside the "
+                "straight background; its own error is not in the line's. Where the points' beam energies are "
+                "missing, or no edge is crossed with points more than 30 eV below it, the fit holds no scatter and "
+                "a note says why (\"as rung 3 of the ladder\"). The rate blur, one scatter part alone and other "
+                "lines 'none' wait for fitbench's presets.",
      'params': ['background.scatter', 'background.scatter.on', 'background.scatter.elastic',
                 'background.scatter.compton', 'background.scatter.rate_blur', 'background.scatter.detector',
                 'background.scatter.law_file', 'background.scatter.other_lines'],
-     'needs': [WAITS], 'parent': 'background'},
+     'needs': ["the points' beam energies and an edge the scan crosses"], 'parent': 'background'},
 ]
 
 _src = source()
@@ -271,7 +289,7 @@ def validate(preset):
     for name in ('tail', 'step'):
         v = li.get(name) if isinstance(li.get(name), dict) else {}
         o[name] = {'on': _flag(v.get('on', False), False, 'line.%s.on' % name, words),
-                   'held': _flag(v.get('held', False), False, 'line.%s.held' % name, words)}
+                   'held': _flag(v.get('held', True), True, 'line.%s.held' % name, words)}
     o['pull_centre_ev'] = _num(li.get('pull_centre_ev', tl['pull_centre_ev']), tl['pull_centre_ev'], words,
                                'line.pull_centre_ev', lo=0.0)
     o['pull_fwhm_ev'] = _num(li.get('pull_fwhm_ev', tl['pull_fwhm_ev']), tl['pull_fwhm_ev'], words,
@@ -326,8 +344,10 @@ def support(preset):
     p, _ = validate(preset)
     out = {}
     out['sum.terms'] = None if _legacy_name(p['sum']['terms']) else WAITS
-    out['line.tail'] = WAITS if p['line']['tail']['on'] else None
-    out['line.step'] = WAITS if p['line']['step']['on'] else None
+    tail, step = p['line']['tail'], p['line']['step']
+    step_ok = step['held']                              # a free shape waits (the reader never passes shape_free)
+    out['line.tail'] = None if not tail['on'] or (tail['held'] and step['on'] and step_ok) else WAITS
+    out['line.step'] = None if not step['on'] or step_ok else WAITS
     out['line.pull_centre_ev'] = None
     out['line.pull_fwhm_ev'] = None
     out['line.fwhm_bounds_kev'] = None
@@ -335,8 +355,19 @@ def support(preset):
     b = p['background']
     out['background.terms'] = (None if (b['source'] in ('scale', 'held') or tuple(b['terms']) == ('constant', 'slope'))
                                else WAITS)
-    out['background.scatter'] = WAITS if b['scatter']['on'] else None
+    sc = b['scatter']
+    on = sc['on']
+    out['background.scatter.elastic'] = WAITS if on and not sc['elastic'] else None
+    out['background.scatter.compton'] = WAITS if on and not sc['compton'] else None
+    out['background.scatter.rate_blur'] = WAITS if on and sc['rate_blur'] else None
+    out['background.scatter.other_lines'] = WAITS if on and sc['other_lines'] != 'family' else None
     return out
+
+
+def start_id():
+    """The built-in the window starts at, and goes back to: ``DEFAULT`` where the reader can fit it (since #640),
+    else ``TODAY``."""
+    return DEFAULT if fittable(built_in(DEFAULT)) else TODAY
 
 
 def fittable(preset):
@@ -356,8 +387,9 @@ def same(a, b):
 
 def from_legacy(mca_fit, line_options):
     """The preset that holds the options kept in the preferences ``mca_fit`` and ``mca_line_options``
-    (either may be None). It is built-in ``gauss`` when they are today's defaults; else it is named 'gauss' too
-    (the panel shows it as modified) with the base in ``meta['id']``."""
+    (either may be None): their sum fit, with the line and background of ``start_id()`` (``DEFAULT`` since #640). It is
+    that built-in when they are the window's defaults; else it is named so too (the panel shows it as modified), with
+    the base in ``meta['id']``."""
     from lss_core import fitlines
     from lss_core import preferences
     base = fitlines.DEFAULT_OPTIONS
@@ -366,7 +398,8 @@ def from_legacy(mca_fit, line_options):
     o, _note = fitlines.options_from_saved(mca_fit, base)
     lo = dict(preferences.DEFAULTS['mca_line_options'])
     lo.update(line_options or {})
-    p = built_in(TODAY)
+    base_id = start_id()
+    p = built_in(base_id)
     said = (mca_fit or {}).get('background')
     note = ''
     if said is not None and not (isinstance(said, str) and said in LEGACY_TERMS):
@@ -383,14 +416,16 @@ def from_legacy(mca_fit, line_options):
     p['sum']['noise_kev'] = float(lo.get('noise_kev', 0.12))
     p['sum']['escape'] = fitlines.escape_key(lo.get('strip_escape', True))
     p, _ = validate(p)
-    p['meta'] = {'name': 'gauss', 'kind': 'built-in', 'version': SCHEMA_VERSION, 'fitcore': '', 'note': note,
-                 'id': 'gauss'}
+    p['meta'] = {'name': base_id, 'kind': 'built-in', 'version': SCHEMA_VERSION, 'fitcore': '', 'note': note,
+                 'id': base_id}
     return p
 
 
 def to_legacy(preset):
-    """(FitOptions fields, line options, elements extras, words) for the reader's present fit code. Parts it
-    cannot fit are replaced by today's values, and the words say which and why (one per reason)."""
+    """(FitOptions fields, line options, elements extras, words) for the reader's present fit code. The extras hold
+    the per-element fit's background source, pulls and FWHM bounds, and its line model ('shape': 'gauss', 'gstep' or
+    'tail'; 'scatter': 'none' or 'model'; mcaelements_fit.line_model). Parts it cannot fit are left out (as ``TODAY``
+    has them), and the words say which and why (one per reason): tail-scatter-rate fits as tail-scatter."""
     from lss_core import fitlines
     p, words = validate(preset)
     words = list(words)
@@ -406,15 +441,26 @@ def to_legacy(preset):
               'min_prominence': s['min_prominence'], 'window': s['half_width_kev'], 'fwhm': s['fixed_fwhm_kev'],
               'fix_centres': s['fix_centres']}
     line_opts = {'width': s['width'], 'noise_kev': s['noise_kev'], 'strip_escape': fitlines.ESCAPES[s['escape']]}
+    li, sc = p['line'], p['background']['scatter']
+    tail_ok = li['tail']['on'] and not sup['line.tail']          # always with its held step (support)
+    step_ok = li['step']['on'] and not sup['line.step']
+    parts = ('background.scatter.elastic', 'background.scatter.compton', 'background.scatter.other_lines')
+    scatter_ok = sc['on'] and not any(sup[k] for k in parts)     # the rate blur alone is left out, the rest fitted
     elements = {'background': p['background']['source'],
-                'prior_kev': (p['line']['pull_centre_ev'] / 1000.0, p['line']['pull_fwhm_ev'] / 1000.0),
-                'fwhm_bounds': tuple(p['line']['fwhm_bounds_kev'])}
+                'prior_kev': (li['pull_centre_ev'] / 1000.0, li['pull_fwhm_ev'] / 1000.0),
+                'fwhm_bounds': tuple(li['fwhm_bounds_kev']),
+                'shape': 'tail' if tail_ok else 'gstep' if step_ok else 'gauss',     # mcaelements_fit.RUNG's keys
+                'scatter': 'model' if scatter_ok else 'none'}
     # sum.terms is handled above (the background falls back to today's); the rest are named here
-    names = {'line.tail': 'the tail', 'line.step': 'the step', 'background.terms': "the per-element background's terms",
-             'background.scatter': 'the held scatter'}
+    names = {'line.tail': ('the tail', 'it'), 'line.step': ('the step', 'it'),
+             'background.terms': ("the per-element background's terms", 'them (a straight background)'),
+             'background.scatter.elastic': ('the held scatter without its elastic part', 'the held scatter'),
+             'background.scatter.compton': ('the held scatter without its Compton part', 'the held scatter'),
+             'background.scatter.other_lines': ("the held scatter with other lines 'none'", 'the held scatter'),
+             'background.scatter.rate_blur': ('the rate blur', 'it')}
     for key, why in sup.items():
         if why and key in names:
-            words.append('%s: %s; fitted without it' % (names[key], why))
+            words.append('%s: %s; fitted without %s' % (names[key][0], why, names[key][1]))
     return fields, line_opts, elements, words
 
 

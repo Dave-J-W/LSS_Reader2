@@ -1,7 +1,7 @@
 """The MCA fit presets' model (#636): schema, built-ins, support, conversions, user store. No Qt."""
 import copy
 
-from lss_core import fitlines, mcapresets as mp
+from lss_core import fitlines, mcaelements_fit, mcapresets as mp
 from lss_core.fitcore import elements
 
 
@@ -17,15 +17,24 @@ def test_today_reproduces_the_window_defaults():
     assert tuple(extra['prior_kev']) == tuple(eo.prior_kev)
     assert tuple(extra['fwhm_bounds']) == tuple(eo.fwhm_bounds)
     assert words == []
+    assert (extra['shape'], extra['scatter']) == ('gauss', 'none')            # rung 1, the fit before #632
+    # the default preset is the reader's default since #640: the same sum fit, and the per-element fit's defaults
+    fields2, lo2, extra2, words2 = mp.to_legacy(mp.built_in(mp.DEFAULT))
+    assert (fields2, lo2, words2) == (fields, lo, [])
+    assert (extra2['shape'], extra2['scatter']) == (mcaelements_fit.DEFAULT_SHAPE, mcaelements_fit.DEFAULT_SCATTER)
+    assert (extra2['background'], tuple(extra2['prior_kev']), tuple(extra2['fwhm_bounds'])) == (
+        eo.background, tuple(eo.prior_kev), tuple(eo.fwhm_bounds))
 
 
 def test_from_legacy_round_trips_today_and_a_changed_option():
     p = mp.from_legacy({'background': 'quadratic', 'n_peaks': 1}, None)
-    assert mp.same(p, mp.built_in('gauss'))
-    assert p['meta']['name'] == 'gauss' and p['meta']['kind'] == 'built-in'
+    assert mp.fittable(mp.built_in(mp.DEFAULT))
+    assert mp.same(p, mp.built_in('tail-scatter')) and mp.same(mp.from_legacy(None, None), p)
+    assert p['meta']['name'] == 'tail-scatter' and p['meta']['kind'] == 'built-in'
     q = mp.from_legacy({'background': 'cubic', 'n_peaks': 2}, None)
     assert len(q['sum']['terms']) == 4 and q['sum']['n_peaks'] == 2
-    assert not mp.same(q, mp.built_in('gauss')) and q['meta']['id'] == 'gauss'
+    assert not mp.same(q, mp.built_in('tail-scatter')) and q['meta']['id'] == 'tail-scatter'
+    assert q['line'] == mp.built_in('tail-scatter')['line']
     assert mp.to_legacy(q)[0]['background'] == 'cubic'
 
 
@@ -37,11 +46,29 @@ def test_every_legacy_background_maps_both_ways():
 
 
 def test_support():
+    """Since #640 the reader fits the tail (with its step, held), the step alone (held) and the scatter held (elastic
+    and Compton, other lines 'family'); the rest waits for fitbench's presets."""
+    for pid in ('gauss', 'gauss-step', 'tail', 'gauss-scatter', 'tail-scatter'):
+        assert mp.fittable(mp.built_in(pid)), pid
+    named = {k: v for k, v in mp.support(mp.built_in('tail-scatter-rate')).items() if v}
+    assert named == {'background.scatter.rate_blur': mp.WAITS}
+    t = mp.built_in('tail')
+    t['line']['step']['on'] = False                           # a tail with no step
+    assert mp.support(t)['line.tail'] == mp.WAITS
+    t = mp.built_in('tail')
+    t['line']['tail']['held'] = False                         # a free tail
+    assert mp.support(t)['line.tail'] == mp.WAITS
+    t = mp.built_in('gauss-step')
+    t['line']['step']['held'] = False
+    assert mp.support(t)['line.step'] == mp.WAITS
+    e = mp.built_in('gauss-scatter')
+    e['background']['scatter']['compton'] = False             # the elastic alone
+    assert mp.support(e)['background.scatter.compton'] == mp.WAITS
+    e = mp.built_in('gauss-scatter')
+    e['background']['scatter']['other_lines'] = 'none'
+    assert mp.support(e)['background.scatter.other_lines'] == mp.WAITS
     g = mp.built_in('gauss')
     assert mp.fittable(g)
-    t = mp.support(mp.built_in('tail'))
-    assert t['line.tail'] == mp.WAITS and t['line.step'] == mp.WAITS
-    assert mp.support(mp.built_in('gauss-scatter'))['background.scatter'] == mp.WAITS
     g['sum']['terms'] = ['slope']
     assert mp.support(g)['sum.terms'] == mp.WAITS
     h = mp.built_in('gauss')
@@ -50,11 +77,24 @@ def test_support():
 
 
 def test_unfittable_preset_falls_back_to_today_with_words():
-    fields, lo, extra, words = mp.to_legacy(mp.built_in('tail'))
+    """An unfittable part is left out (its component as today's), and the words name it."""
+    assert mp.to_legacy(mp.built_in('tail'))[2]['shape'] == 'tail'
+    assert mp.to_legacy(mp.built_in('gauss-step'))[2]['shape'] == 'gstep'
+    assert mp.to_legacy(mp.built_in('gauss-scatter'))[2]['scatter'] == 'model'
+    t = mp.built_in('tail')
+    t['line']['step']['on'] = False                           # a tail with no step: fitted as rung 1
+    fields, lo, extra, words = mp.to_legacy(t)
     ref = mp.to_legacy(mp.built_in('gauss'))
     assert (fields, lo, extra) == ref[:3]
     text = ' '.join(words)
-    assert 'tail' in text and 'step' in text
+    assert 'tail' in text and mp.WAITS in text
+    rate = mp.to_legacy(mp.built_in('tail-scatter-rate'))   # fitted as tail-scatter, the rate blur left out
+    assert rate[:3] == mp.to_legacy(mp.built_in('tail-scatter'))[:3]
+    assert any('rate blur' in w and 'fitted without it' in w for w in rate[3])
+    e = mp.built_in('gauss-scatter')
+    e['background']['scatter']['compton'] = False
+    ex, ew = mp.to_legacy(e)[2:]
+    assert ex['scatter'] == 'none' and any('Compton' in w for w in ew)
     odd = mp.built_in('gauss')
     odd['sum']['terms'] = ['slope']
     f2, _, _, w2 = mp.to_legacy(odd)
@@ -171,15 +211,16 @@ def test_pulls_and_source_are_always_fittable_and_label_of_a_changed_legacy():
         for k in ('line.pull_centre_ev', 'line.pull_fwhm_ev', 'line.fwhm_bounds_kev', 'background.source'):
             assert sup[k] is None
     q = mp.from_legacy({'background': 'cubic'}, None)
-    assert mp.label(q, True) == "Gaussian, straight background (today's fit) (modified)"
+    assert mp.label(q, True) == 'Tail, scatter held (default at the release) (modified)'
+    assert mp.label(mp.built_in('gauss'), False) == 'Gaussian, straight background (rung 1)'
     odd = mp.from_legacy({'background': 'wavy'}, None)
-    assert mp.same(odd, mp.built_in('gauss')) and 'wavy' in odd['meta']['note']
+    assert mp.same(odd, mp.built_in(mp.DEFAULT)) and 'wavy' in odd['meta']['note']
 
 
 def test_from_legacy_reads_junk_preferences_as_today():
     """A kept preference that is not a dict, or a background that is not a name, is read as today's fit, with
     words for the background (re-review of round 1: a list background raised TypeError)."""
-    today = mp.built_in(mp.TODAY)
+    today = mp.built_in(mp.DEFAULT)              # the default preset since #640 made it fittable
     for fit, line in ((None, None), ('text', 7), ({'background': ['a']}, None)):
         p = mp.from_legacy(fit, line)
         assert mp.same(p, today)

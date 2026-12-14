@@ -18,52 +18,9 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, 
 
 from lss_core import mcapresets
 from views import fitfields
-
-MCA_ESCAPE_TEXT = (('strip', 'strip (Reed\'s fraction)'), ('auto', 'auto (fitted where it matters)'), ('fit', 'fitted'),
-                   ('none', 'none'))
-MCA_WIDTH_TEXT = (('auto', 'auto (detector for one spectrum, the sum for a series)'), ('detector', 'from the detector'),
-                  ('sum', 'from the sum'))
-HELD_TEXT = ((True, 'held: fitted on the sums, then held at each point'), (False, 'free at each point'))
-HELD_TIP = ('Held: its size is fitted once on the sums and then held in proportion to the line at each point, so '
-            'it adds no free number per point; free: fitted at each point.')
-CUSTOM_TERMS = 'custom terms'
-FALLBACK = "Fitted as today's fit until fitbench's presets are synced"
-NO_DETECTOR = 'no rate law ships yet'
-TITLE = 'Fit options'
-
-COMBO_TIP = ('A preset holds every choice of the MCA fit: the sum fit\'s shape, background, width and escapes, the '
-             'line model of the per-element fits (tail, step, pulls) and their background. The line itself (its '
-             'centres) and the energy range come from the scan and the Range field, below in "This fit", and are not '
-             'part of a preset. The built-ins come first; your own, saved with "Save preset…", after the line. '
-             '"(modified)": the options differ from the preset chosen.')
-KEPT = (' Typed in the MCA tab\'s units, eV as its axis and Range field (channels with the calibration off); the fit '
-        'gets keV.')
-WIDTH_TIP = ('The reader\'s fit (not XeRay\'s): where the line width comes from. "From the detector" fixes it at the '
-             'detector\'s resolution at the first centre (the element\'s line), or at the line XeRay found when no '
-             'centre is given: FWHM = sqrt(noise^2 + 8 ln2 x 3.65 eV x 0.115 x E); the Fixed FWHM above is then '
-             'ignored. "From the sum" fits it on the sum of the selected spectra and holds it for each. "Auto", the '
-             'default (the owner, #308 item 2; #334): the detector for one spectrum, the sum for a series (on a public '
-             'blank with a known line, one spectrum\'s bias went from -8 % to -2 % with honest errors; OUTPUT_DECISIONS '
-             '2026-12-01). The detector\'s width needs the detector\'s own noise (measured 0.065 and 0.105 keV on the '
-             'owner\'s two readouts) and reads about 6 % low with real line shapes (C69), 32 % low where the line is '
-             '1.65 x the model\'s width. The Script pane writes detector_width=None, True or False to match.')
-NOISE_TIP = ('The detector\'s electronic noise as a FWHM (keV): calibrate it on a strong peak, noise^2 = FWHM^2 - 8 ln2 '
-             'x 3.65 eV x 0.115 x E (0.12 keV is typical of a Vortex; an assumption). Once you change it, the reader '
-             'remembers that you set it: only then does the fit chosen from the conditions (Preferences) use a fit '
-             'with the width from the detector. Until you set it, Fit lines measures the noise from the elastic '
-             'peak\'s width on the series\' sum wherever the beam energy is known (#Energy, else the scan\'s '
-             'wavelength; #459), and uses that in place of 0.12 keV; the Messages pane says what it measured, or why '
-             'it could not (the elastic outside the spectra, a line on it, a poor fit).')
-ESCAPE_TIP = ('The reader\'s fit (not XeRay\'s): the Si K escape peaks. "Strip", the default until the owner chooses '
-              '(#261): before fitting, subtract each spectrum\'s escape spectrum, what was measured 1.740 keV higher '
-              'times Reed\'s escape fraction (about 0.1 % at 10 keV; constants from memory). Under 10 keV the '
-              'elastic\'s escape peak at 8.26 keV sits under Zn Ka (C42). "Auto": the escape\'s size and offset fitted '
-              'on the series\' sum, and then kept as a free term of each spectrum, only where it is large under the '
-              'line\'s box and apart from the line (the gate, set on the ten public blanks); elsewhere the strip. On '
-              'the 6.1 keV blanks it took the Ti K bias from -8 % to +1 % and the limits\' coverage from 0.60 to 0.96; '
-              'at 9.2 and 10 keV it never fits the escape (C92). "Fitted": always fitted (worse where the line sits on '
-              'the escape, Ni K at 9.2 keV). "None": no escape treatment. What was done is said in the Messages pane.')
-
+from views.mcapresettips import (CEN_TIP, COMBO_TIP, CUSTOM_TERMS, DELETE_TIP, ESCAPE_TIP, FALLBACK, FALLBACK_TIP, FW_TIP,
+                                 HELD_TEXT, HELD_TIP, MCA_ESCAPE_TEXT, MCA_WIDTH_TEXT, NO_DETECTOR, NOISE_TIP,
+                                 RNG_TIP, TITLE, WIDTH_TIP, WIN_TIP)
 
 def _legacy(terms):
     """The old background name of a set of terms, or None."""
@@ -75,6 +32,10 @@ def _missing(path):
     inputs they name plug in here (the points' beam energies for the held scatter, a rate law file for the rate
     blur; #636 section 1)."""
     return None
+
+
+# a control whose parent tick is not its component's own 'on' tick
+PARENTS = {'background.scatter.detector': ('background.scatter.on', 'background.scatter.rate_blur')}
 
 
 def _name(path):
@@ -181,8 +142,7 @@ class McaPresetPanel(QWidget):
         self.renameButton.setToolTip('Rename the preset of your own that is chosen (built-ins keep their names).')
         self.deleteButton = QPushButton('Delete preset', self)
         self.deleteButton.setObjectName('mcaPresetDeletePushButton')
-        self.deleteButton.setToolTip('Delete the preset of your own that is chosen (asked first); the options go '
-                                     'back to today\'s fit.')
+        self.deleteButton.setToolTip(DELETE_TIP)
         buttons = QHBoxLayout()
         for b in (self.saveButton, self.renameButton, self.deleteButton):
             buttons.addWidget(b)
@@ -201,15 +161,8 @@ class McaPresetPanel(QWidget):
         f['bg'].model().item(f['bg'].count() - 1).setEnabled(False)      # shown, never chosen
         f['bg'].setToolTip(f['bg'].toolTip() + ' The terms\' ticks below set it too; a set that is none of these '
                            'names shows "' + CUSTOM_TERMS + '".')
-        f['win'].setToolTip('Half width of each line\'s fit window; 0: three times the line\'s estimated FWHM (at '
-                            'least 6 points). Lines whose windows overlap are fitted together.' + KEPT)
-        f['fw'].setToolTip('A fixed FWHM for every line (e.g. the detector\'s resolution, about 150 eV at 6 keV); 0: '
-                           'fitted, or as "Line width" below says.' + KEPT)
-        f['rng'].setToolTip('The energy range to fit, "min:max"; empty: the Range field\'s.' + KEPT)
-        f['cen'].setToolTip('Line energies to start from, comma-separated, e.g. 8047.8 for Cu Ka1; empty: found '
-                            'automatically. Fit lines then fits the first one (the element\'s line) and needs it '
-                            'inside the range.' + KEPT + ' Options saved before 2026-12-08 held the number as typed: '
-                            'an energy no line can have in keV (a centre of 100 or more) is read as eV.')
+        for n, tip in (('win', WIN_TIP), ('fw', FW_TIP), ('rng', RNG_TIP), ('cen', CEN_TIP)):
+            f[n].setToolTip(tip)
         self.sumTerms = self._ticks(g.content, 'sum.terms')
         self.width = _combo(g.content, MCA_WIDTH_TEXT, 'mcaFitWidthComboBox', WIDTH_TIP)
         self.noise = QDoubleSpinBox(g.content)
@@ -392,9 +345,7 @@ class McaPresetPanel(QWidget):
             self._showAll(st, p, store, base, fields, k)
         self._grey(p)
         self.fallback.setVisible(not mcapresets.fittable(p))
-        self.fallback.setToolTip('This preset holds parts the reader cannot fit until fitbench\'s presets are synced '
-                                 '(gidder\'s sync), so Fit lines fits today\'s parts in their place: '
-                                 + '; '.join(words) + '.' if words else '')
+        self.fallback.setToolTip(FALLBACK_TIP + '; '.join(words) + '.' if words else '')
         multi = bool(self._multiElement())
         if multi != self._multi:            # one element only: the per-element groups fold
             self.lineGroup.setExpanded(multi)
@@ -473,7 +424,7 @@ class McaPresetPanel(QWidget):
             c.setItemData(c.count() - 1, (store[n].get('meta') or {}).get('note', ''), Qt.ToolTipRole)
             self._keys.append(('user', n))
         if base not in self._keys:
-            base = ('built-in', mcapresets.TODAY)
+            base = ('built-in', mcapresets.start_id())
         i = self._keys.index(base)
         ref = store[base[1]] if base[0] == 'user' else mcapresets.built_in(base[1])
         self._modified = not mcapresets.same(p, ref)
@@ -488,10 +439,10 @@ class McaPresetPanel(QWidget):
 
     def _grey(self, p):
         """The reasons from support() in the tooltips, and what is greyed. A tick that turns a component on (tail,
-        step, scatter held) and a term tick stay enabled: ticking is how a choice is made and put right. A control
-        under such a tick (held/free, elastic, Compton, rate blur, the detector, other lines) is greyed while the
-        tick is off or support() names the component; any control is greyed while its input is missing
-        (``_missing``). COMPONENTS' ``needs`` only add words to the tooltip."""
+        step, scatter held, rate blur) and a term tick stay enabled: ticking is how a choice is made and put right. A
+        control under such a tick (held/free, elastic, Compton, rate blur, other lines; the detector under the rate
+        blur) is greyed while the tick is off; the detector also while support() names the rate blur. Any control is
+        greyed while its input is missing (``_missing``). COMPONENTS' ``needs`` only add words to the tooltip."""
         sup = mcapresets.support(p)
         source = p['background']['source']
         for path, w, term in self._controls:
@@ -509,18 +460,22 @@ class McaPresetPanel(QWidget):
                 w.setEnabled(not missing)
                 w.setToolTip(tip + ('\n\n' + note if note else ''))
                 continue
-            tick = self._byPath.get(comp + '.on')
-            under = tick is not None and tick is not w
-            off = under and not tick.isChecked()
-            w.setEnabled(not (missing or (under and (off or why))))
+            parents = PARENTS.get(path) or ((comp + '.on',) if self._byPath.get(comp + '.on') not in (None, w) else ())
+            off = [q for q in parents if not self._byPath[q].isChecked()]
+            # a parent's reason greys what sits under it only where this control cannot put it right (the detector
+            # under the rate blur); the held/free combos and the scatter's parts are how a reason is put right
+            blocked = [sup[q] for q in PARENTS.get(path, ()) if q != comp + '.on' and sup.get(q)]
+            w.setEnabled(not (missing or off or blocked))
             if missing:
                 note = 'Greyed: %s.' % missing
-            elif why:
-                note = ('Greyed: %s.' if under else 'Not fitted yet: %s; fitted as today\'s fit.') % why
             elif off:
-                note = 'Greyed: tick "%s" first.' % tick.text()
-            elif c.get('needs') and tick is w:
-                note = 'Ticked, it %s.' % '; '.join(c['needs'])
+                note = 'Greyed: tick "%s" first.' % self._byPath[off[-1]].text()
+            elif blocked:
+                note = 'Greyed: %s.' % blocked[0]
+            elif why:
+                note = 'Not fitted yet: %s; left out of the fit.' % why
+            elif c.get('needs') and path == comp + '.on':
+                note = 'Needs %s; without them the fit says so and leaves it out.' % '; '.join(c['needs'])
             else:
                 note = ''
             w.setToolTip(tip + ('\n\n' + note if note else ''))
@@ -602,7 +557,7 @@ class McaPresetPanel(QWidget):
             return
         kind, key = tuple(st['base'])
         p = copy.deepcopy(st['store'][key]) if kind == 'user' and key in st['store'] else (
-            mcapresets.built_in(key) or mcapresets.built_in(mcapresets.TODAY))
+            mcapresets.built_in(key) or mcapresets.built_in(mcapresets.start_id()))
         self._apply(p, base=(kind, key))
 
     def _save(self):
@@ -643,7 +598,7 @@ class McaPresetPanel(QWidget):
         kind, old = tuple(st['base'])
         if kind != 'user' or not self._ask("Delete the preset '%s'?" % old):
             return
-        self._apply(mcapresets.built_in(mcapresets.TODAY), base=('built-in', mcapresets.TODAY),
+        self._apply(mcapresets.built_in(mcapresets.start_id()), base=('built-in', mcapresets.start_id()),
                     store=mcapresets.delete_user(st['store'], old))
 
     def keyPressEvent(self, event):

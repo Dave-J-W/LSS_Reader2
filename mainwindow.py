@@ -16571,19 +16571,18 @@ class MainWindow (QMainWindow):
                               multiElement=self.mcaElementsViewOn,summary=self.mcaFitSummary)
 
     def mcaPresetInitial(self):
-        """(preset, base) at the start: the kept preset; else the default where it can be fitted; else the options
-        kept before presets (today's fit unless they were changed). The base is (kind, id or user name)."""
+        """(preset, base) at the start: the kept preset; else the options kept before presets, with the line and
+        background of the default where it can be fitted (since #640; mcapresets.from_legacy), so that sum options a
+        user changed are kept and show as "(modified)". The base is (kind, id or user name)."""
         kept=self.prefs.get('mca_preset')
         if isinstance(kept,dict):
             p=mcapresets.validate(kept)[0]
-        elif mcapresets.fittable(mcapresets.built_in(mcapresets.DEFAULT)):
-            p=mcapresets.built_in(mcapresets.DEFAULT)
         else:
             p=mcapresets.from_legacy(self.prefs.get('mca_fit'),self.prefs.get('mca_line_options'))
         m=p['meta']
         if m.get('kind')=='user' and m.get('name') in (self.prefs.get('mca_presets') or {}):
             return p,('user',m['name'])
-        return p,('built-in',m.get('id') if mcapresets.built_in(m.get('id') or '') else mcapresets.TODAY)
+        return p,('built-in',m.get('id') if mcapresets.built_in(m.get('id') or '') else mcapresets.start_id())
 
     def mcaPresetState(self):
         """What the preset panel shows: the preset (following options set elsewhere), its base, the user's presets

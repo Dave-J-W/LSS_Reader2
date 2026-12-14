@@ -504,15 +504,29 @@ def test_absent_extras_leave_fitcores_defaults(fit, monkeypatch):
 
 
 def test_default_extras_change_nothing(fit):
+    """The default preset's extras are the reader's per-element default since #640 (rung 3 + 4): bit for bit."""
     from lss_core import mcapresets
     s, r = fit
-    extra = mcapresets.to_legacy(mcapresets.built_in('gauss'))[2]
+    extra = mcapresets.to_legacy(mcapresets.built_in(mcapresets.DEFAULT))[2]
     a = F.fit_elements(s['each'], s['total'], dict(options=OPT), sum_result=r.total)
     b = F.fit_elements(s['each'], s['total'], dict(options=OPT, **extra), sum_result=r.total)
     for e in a.each:
         for k in ('area', 'area_err', 'centre'):
             assert np.array_equal(a.each[e][k], b.each[e][k], equal_nan=True)
     assert np.array_equal(a.combined['I'], b.combined['I'], equal_nan=True)
+    assert a.method == b.method
+
+
+def test_the_rung_1_preset_asks_for_a_gaussian(fit, monkeypatch):
+    from lss_core import mcapresets
+    s, r = fit
+    seen = _capture_options(monkeypatch)
+    extra = mcapresets.to_legacy(mcapresets.built_in('gauss'))[2]
+    g = F.fit_elements(s['each'], s['total'], dict(options=OPT, **extra), sum_result=r.total)
+    assert (seen[0].shape, seen[0].scatter) == ('gauss', 'none')
+    assert FE.LINE_SHAPES['tail'] not in g.method and '; line:' not in g.method          # rung 1: no shape terms
+    d = F.fit_elements(s['each'], s['total'], dict(options=OPT), sum_result=r.total)
+    assert FE.LINE_SHAPES['tail'] in d.method                                            # the default: rung 3
 
 
 # ---- the line model (#632, the ladder of line models; the owner, 2026-12-13: rung 3 + 4 by default). Zn K from the
