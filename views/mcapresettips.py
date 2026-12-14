@@ -67,4 +67,5 @@ FALLBACK_TIP = ('Every part of a preset is fitted as asked (lss_core.fitcore.pre
 NO_LAW = 'No rate law ships yet.'
 LAW_FILE = ('The rate law named: the file %s (kept with the preset; not used until input count rates reach the fit '
             'from the window).')
-LAW_DETECTOR = "The rate law: the detector %s's (shipped)."
+LAW_DETECTOR = ("The rate law: the detector %s's (shipped; not used until input count rates reach the fit from the "
+                "window).")

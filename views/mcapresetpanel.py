@@ -467,7 +467,7 @@ class McaPresetPanel(QWidget):
                 if path == 'background.terms' and source in ('scale', 'held'):
                     note = ('Unused: with the source \'%s\' the per-element fit takes the sum fit\'s background.'
                             % source)
-                else:
+                else:       # support() names no term since fitcore.presets (C1b): kept for a term it names again
                     note = 'Not fitted as it is: %s.' % why if why else ''
                 w.setEnabled(not missing)
                 w.setToolTip(tip + ('\n\n' + note if note else ''))

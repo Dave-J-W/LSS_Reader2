@@ -28,7 +28,10 @@
     ones built before, field by field), `tests/test_fitlines_window.py` (the goldens pass unregenerated),
     `tests/test_gui_mca_presets.py` (the panel, the fit job's preset, the sync), `tests/test_expgui_fluo.py` (the
     Experiment layout's per-element fit gets the preset);
-  - real data: not run when this note was written; the controller runs the private per-element test on the
-    owner's scans (rule 16) and reports it on #636.
+  - real data (rule 16): `tests/test_private_mca_elements.py::test_every_preset_fits_the_real_scans_and_the_default_is_bit_for_bit`,
+    run on the owner's PC on the private seven-element scans (derived results only): every built-in preset, and one
+    with the tail free and only the elastic scatter held, fits all seven elements at three real points with finite
+    areas and errors and never refuses; the default preset's areas equal, bit for bit, those of the options the
+    reader gave before presets. The private per-element tests: 10 passed.
 - **Numbers that changed:** only for a non-default preset with a part that was left out; the
   `docs/OUTPUT_DECISIONS.md` row of 2026-12-14 ("MCA presets: every part fitted as asked").
