@@ -2536,6 +2536,12 @@ than the range typed), it summed a to b + 1.
   - **Not yet:** comparing presets on a scan (#636 §4, which replaces the Alternative fits tab) comes after fitbench's
     `compare` is synced.
 
+- **Fit lines: pile-up correction (#421, 2026-12-14; an option, off by default):** multiplies every line by e^(τ r) per detector element and spectrum, r the element's own count rate, after the fits. On a busy multi-element scan a line reads low by about 1 − e^(−τ r): 8 % at 0.1 Mcps per element, 23 % at 0.3 Mcps, on the beamline's seven-element Xspress3X, where τ = 0.85 ± 0.10 µs was measured on real scans (#631). The per-element fits take each element's own factor; the sum's rows take the elements' factors weighted by their rates.
+  - **Where:** in scripts, `flu.fit_lines(..., pileup=True)` (the measured τ) or `pileup={'tau_us': ..., 'sigma_tau_us': ...}`, and the same for `flu.fit_elements`. In the window, the Fit options' preference `mca_line_options['pileup']` (with `pileup_tau_us`, `pileup_sigma_tau_us`); its check box and tooltip come with gui man's part.
+  - **What records it:** the command text and the `_flu.txt` header ("pile-up corrected (tau 0.85 +- 0.1 us, factors ...)"), the recipe (`pileup={...}`), and `_flu_pileup.txt` beside `_flu.txt`, with each spectrum's factor, its error and the intensity's error from τ.
+  - **When:** scans above about 0.1 Mcps per element, where the loss is several per cent and changes along the scan, bending its trend (the window's high-rate note, #656, says when).
+  - **Caveats:** the measured τ goes only to files from the seven-element Xspress3X (seven elements, every `#@DCT` flag `Enable`); other detectors are left uncorrected, with a message, unless a τ is typed. The factor's error (from τ's) is the same for every spectrum at once and is not in the error bars. Above 1.3 Mcps per element τ was not measured, and the message says the factor is extrapolated there.
+
 ## MCA presets: every part now fitted (2026-12-14, #636)
 
 #636 is the task that puts the MCA fit's options into presets. #649 is gidder's pull request that synced fitbench's
