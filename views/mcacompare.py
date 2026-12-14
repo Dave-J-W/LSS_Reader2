@@ -29,6 +29,20 @@ AGAIN = 'compare again for these spectra'     #: a comparison kept of other spec
 NO_FIT = 'no preset gave a fit'
 NO_PARAM = 'no preset compared has this parameter'
 MAX_PANELS = MC.MAX_PRESETS                   #: D1's residual panels, one per preset
+STALE = 'the comparison kept is not of the spectra on show'     #: both views' words, with the reason after a colon
+OTHER_RESULT = 'another result is on show'    #: the experiment layout's reason (a comparison is kept per result)
+
+
+def stale_why(reason=''):
+    """Why Element checks draws nothing for a compared preset (both views): ``STALE``, then ': ``reason``' where one is
+    known (the window's mcaCompareState why, the layout's ``OTHER_RESULT``)."""
+    return STALE + (': ' + reason if reason else '')
+
+
+def stale_tip(reason=''):
+    """The Compare presets pages' tooltip while they say ``AGAIN`` (both views): ``stale_why`` and what to do."""
+    why = stale_why(reason)
+    return why[0].upper() + why[1:] + '. Press "Compare" again for these spectra.'
 
 
 def message(st):

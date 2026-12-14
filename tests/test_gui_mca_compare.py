@@ -560,5 +560,9 @@ def test_the_selector_says_compare_again_for_other_spectra(window, qapp, tmp_pat
     e = _meta_show(w, qapp)
     w.mcaCheckChanged()
     e = w.mcaCheckShown()
-    assert e['state']['meta'] is None and 'the comparison kept is not of the spectra on show' in e['state']['why']
+    # the shared words, then the reason the Compare presets pages give (both views say it so: views.mcacompare)
+    reason = w.mcaCompareState()['why']
+    assert reason and e['state']['meta'] is None and e['state']['why'] == CV.stale_why(reason)
+    assert e['state']['why'].startswith(CV.STALE + ': ')
+    assert w.mcaCompareState()['why_tip'] == CV.stale_tip(reason)
     assert recorder.exceptions == []

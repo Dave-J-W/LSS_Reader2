@@ -202,6 +202,7 @@ def test_a_new_result_says_compare_again(qapp, recorder, tmp_path, monkeypatch):
         page.tabs.setCurrentIndex(page.tabs.indexOf(page.compareTab))
         qapp.processEvents()
         assert CV.AGAIN in _texts(page.figX)
+        assert page.canX.toolTip() == CV.stale_tip(CV.OTHER_RESULT)      # the window's words, the layout's reason
     finally:
         w.close()
     assert recorder.exceptions == []

@@ -1049,9 +1049,11 @@ class ReducePage(QWidget):
         chosen = self.metaPreset.currentData()
         if chosen is not None:              # a compared preset's per-element fits (#636 §4), display only
             cd = self.compare if (self.compare is not None and self.compareFor is r) else None
-            if cd is None or chosen not in cd.names:
+            if cd is None or chosen not in cd.names:      # the window's words (views.mcacompare.stale_why)
+                from views import mcacompare as cview
+                other = self.compare is not None and self.compareFor is not r
                 return dict(meta=None, xkey=xkey, xlabel=xlabel, method='',
-                            why='the comparison kept is not of the result on show')
+                            why=cview.stale_why(cview.OTHER_RESULT if other else ''))
             d = mcacompare.elements_data_of(cd, chosen, cd.x.get('q'), cd.x.get('energy'),
                                             pileup=getattr(r.plan, 'pileup', None))     # #421: as r.flu.rows'
             if d is None:
@@ -1263,20 +1265,19 @@ class ReducePage(QWidget):
     def compare_st(self):
         """The pages' state (views.mcacompare's module docs) of the comparison kept, if it is of the result on show."""
         from lss_core import mcacompare
+        from views import mcacompare as cview
         from views import mcameta as metaview
         r = self.model.result
         waits = not mcacompare.available()
         kept = self.compare is not None
         cd = self.compare if (kept and self.compareFor is r and not waits) else None
-        why = 'another result is on show' if (kept and not waits and cd is None) else ''
+        why = cview.OTHER_RESULT if (kept and not waits and cd is None) else ''
         xkey = {'frame': 'frame', 'qz': 'q', 'energy': 'energy'}[self.model.settings.get('x', 'qz')]
         xlabel = metaview.XLABELS[xkey]
         if cd is not None:
             xkey, xlabel = metaview.x_axis(dict(x=cd.x), xkey)
         n = cd.P if cd is not None else 0
-        return dict(cmp=cd, waits=waits, why=why,
-                    why_tip=('The comparison kept is of another result: press "Compare" again for this one.'
-                             if why else ''),
+        return dict(cmp=cd, waits=waits, why=why, why_tip=cview.stale_tip(why) if why else '',
                     picked=min(self.pick.value(), max(n - 1, 0)), spectra=list(range(n)), xkey=xkey, xlabel=xlabel)
 
     def draw_compare(self):

@@ -16127,11 +16127,10 @@ class MainWindow (QMainWindow):
         if chosen is not None and on:       # a compared preset's per-element fits (#636 §4), display only
             cst=self.mcaCompareState()
             cd=cst.get('cmp')
-            if cd is None or chosen not in cd.names:
-                why=cst.get('why') or 'the comparison kept is not of the spectra on show'
-                if not why.startswith('the comparison'):
-                    why='the comparison kept is not of the spectra on show: '+why
-                return dict(meta=None,xkey=xkey,xlabel=metaview.XLABELS[xkey],method='',why=why)
+            if cd is None or chosen not in cd.names:     # the shared words, with mcaCompareState's reason if any
+                from views import mcacompare as cview
+                return dict(meta=None,xkey=xkey,xlabel=metaview.XLABELS[xkey],method='',
+                            why=cview.stale_why(cst.get('why') or ''))
             d=mcacompare.elements_data_of(cd,chosen,cd.x.get('q'),cd.x.get('energy'),    # #421: as mcaIntData's
                                           pileup=getattr(self,'mcaLinePileup',None))
             if d is None:
@@ -16467,9 +16466,8 @@ class MainWindow (QMainWindow):
             xkey,xlabel=metaview.x_axis(dict(x=drawn.x),xkey)
         nums,_why=self.mcaCompareTarget()
         n=drawn.P if drawn is not None else len(nums or [])
-        return dict(cmp=drawn,waits=waits,why=why,
-                    why_tip=('The comparison kept is not of the spectra on show: %s. Press "Compare" again for these '
-                             'spectra.' % why) if why else '',
+        from views import mcacompare as cview
+        return dict(cmp=drawn,waits=waits,why=why,why_tip=cview.stale_tip(why) if why else '',
                     spectra=list(range(n)),xkey=xkey,xlabel=xlabel)
 
     def mcaCompareExport(self):

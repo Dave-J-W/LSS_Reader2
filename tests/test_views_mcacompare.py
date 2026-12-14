@@ -269,4 +269,8 @@ def test_the_nine_pages_and_the_tooltips():
     for words in ('compare areas, not centres', '#631', MC.WAITS, 'kept in memory', 'Per element'):
         assert words in CV.TIP_LAYOUT, words
     assert 'Stop comparing' in CV.BUTTON_TIP_LAYOUT
+    # the stale words both views use
+    assert CV.stale_why() == CV.STALE and CV.stale_why('x') == CV.STALE + ': x'
+    assert CV.stale_tip('x') == 'The comparison kept is not of the spectra on show: x. Press "Compare" again for ' \
+                                'these spectra.'
     assert CV.SELECTOR_FIT_LINES == "Fit lines' fits"
