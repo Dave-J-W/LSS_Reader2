@@ -5,4 +5,4 @@ notebooks (SCOPE.md, Stage 2). The window (mainwindow.py) is being moved
 onto it step by step.
 """
 
-__version__ = '2.1.5'    # the release this main is heading for (docs/release_notes/); Help > About shows it
+__version__ = '2.1.8'    # the release this main is heading for (docs/release_notes/); Help > About shows it
