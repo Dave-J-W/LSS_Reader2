@@ -648,6 +648,22 @@ def elements_beams(ents):
     return out
 
 
+def pars_beams(pars):
+    """Each spectrum's beam energy (keV; NaN where not known) from its header parameters ``pars`` (each a dict with
+    the file's ``#Energy`` as 'Energy'), by elements_beams' rule: the experiment layout's (#642), which reads the
+    elements through Experiment.fluorescence, not ElementSpectra, so that its per-element fits hold the scatter as the
+    window's do."""
+    out = []
+    for p in pars:
+        e = p.get('Energy') if isinstance(p, dict) else None
+        try:
+            v = float(e)
+        except (TypeError, ValueError):
+            v = float('nan')
+        out.append(v if v > 0 else float('nan'))
+    return out
+
+
 def elements_options(plan, dt, beams=None):
     """The per-element fits' options (procjob.fit_elements_job's): the sum's as set, before the recommender's
     replace them; ``dt``: elements_dt_factors(...); ``beams``: elements_beams(...), each spectrum's beam energy, which

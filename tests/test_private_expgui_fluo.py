@@ -221,8 +221,9 @@ def _check_xfntr(m, exp, k, fails, fi):
             fails.append((fi, k, 'per-element rows on the page, none from the core'))
             return
         spectra, dt = inputs
-        d = fitlines.elements_rows(fitlines.run_elements(spectra, r.plan.data, fitlines.elements_options(r.plan, dt),
-                                                         r.flu.lines), list(range(len(r.pars))), r.pars)[1]
+        eo = fitlines.elements_options(r.plan, dt, fitlines.pars_beams(r.pars))     # #642: the beams, as the page
+        d = fitlines.elements_rows(fitlines.run_elements(spectra, r.plan.data, eo, r.flu.lines),
+                                   list(range(len(r.pars))), r.pars)[1]
         if d is None or not _same(mcaelements_store.long_rows(r.elements)[0], mcaelements_store.long_rows(d)[0],
                                   RTOL_FIT):
             fails.append((fi, k, 'per-element rows differ'))
