@@ -37,6 +37,7 @@ from lss_core import stitching, reflectivity, normalise
 from lss_core.fitcore import fluorescence
 from lss_core import cuts, mcafiles, paths, scanaxes
 from lss_core import mcaelements, mcaelements_store
+from lss_core import pileup
 from lss_core import residuals
 from views import plot as V
 from lss_core import plotstyle
@@ -2049,6 +2050,8 @@ class MainWindow (QMainWindow):
         return all(x==anyarray[0] for x in anyarray)
         
     def updateMcaImageList(self):
+        if not self.mcaPreread([self.mcafhead+str(i)+self.mcaftail for i in self.selectedScanNums]):
+            return                      # stopped, or a newer selection listed its own files meanwhile (#564)
         # self.disconnect(self.ui.imageListWidget,SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
         self.ui.imageListWidget.itemSelectionChanged.disconnect(self.imageSelectedScanChanged)
         self.ui.statusBar.clearMessage()
@@ -2063,30 +2066,31 @@ class MainWindow (QMainWindow):
         self.mcaPar={}
         self.mcaAbsorber={}     # absorber setting n of each spectrum's scan (None: unknown)
         self.mcaScanOf={}       # SPEC scan number of each spectrum
-        if self.prefs.get('mca_elements',False):
+        elements=bool(self.prefs.get('mca_elements',False))
+        if elements:
             self.mcaElementSpectra={}       # spectrum n -> (its file's ElementSpectra, the point in it) (#570)
             self.mcaElementsFiles=[]
-            self.mcaElementsCache={k:v for k,v in self.mcaElementsCache.items() if k in self.mcaFileNames}   # bounded
+        self.mcaRateSpectra={}              # the same whatever the preference: the pile-up's rates (#421, #656)
+        self.mcaElementsCache={k:v for k,v in self.mcaElementsCache.items() if k in self.mcaFileNames}   # bounded
         start=0
         try:
             for i in range(len(self.mcaFileNames)):
-                # parsed once per file version (lss_core.mcafiles): a selection change re-read every selected file
-                if self.prefs.get('mca_elements',False):
-                    data,par,es=self.mcaElementsRead(self.mcaFileNames[i])      # kept: a new selection reads nothing
-                else:
-                    data,par=mcafiles.read_mca(self.mcaFileNames[i],beamline=self.beamline)
-                    es=None
+                # parsed once per file version (lss_core.mcafiles): a selection change re-read every selected file;
+                # the elements read whatever the preference, for the pile-up correction's rates (#421)
+                data,par,es=self.mcaElementsRead(self.mcaFileNames[i])      # kept: a new selection reads nothing
                 spar=self.specPar.get(self.selectedScanNums[i],{})
                 n=spar.get('Absorber')
                 abstext='' if n is None else '\tAbs=%g' % n + ('' if 'AbsorberFrom' not in spar else ' (#A of S%d)' % spar['AbsorberFrom'])
                 spectra=fluorescence.combine_channels([(data[j],par[j]) for j in range(data['NumOfScans'])],
                                                       self.mcaChannels())
                 kept=self.mcaElementsKept(es,len(spectra))
-                if kept is not None:
+                if kept is not None and elements:
                     self.mcaElementsFiles.append(es)
                 for j,(dj,pj) in enumerate(spectra):
                     if kept is not None:
-                        self.mcaElementSpectra[start]=(es,kept[j])      # by point of the file, not by row
+                        self.mcaRateSpectra[start]=(es,kept[j])
+                        if elements:
+                            self.mcaElementSpectra[start]=(es,kept[j])      # by point of the file, not by row
                     self.mcaData[start]=dj
                     self.mcaPar[start]=pj
                     self.mcaAbsorber[start]=n
@@ -2589,14 +2593,45 @@ class MainWindow (QMainWindow):
         self.mcaElementsSettled=False   # no state of this file's own yet (its saved Settings, a choice, a switch)
         self.updateMcaElementsRow()
 
+    def mcaPreread(self,paths):
+        """#564: the MCA files ``paths`` not yet in memory are read on a worker thread (lss_core.mcafiles.preread,
+        the status bar's progress and Cancel) while the window keeps handling events, so that a first click on a scan
+        whose files sit on a network share no longer freezes it; the list is then built from memory. False where it
+        was stopped, or where a newer selection's listing started meanwhile (it lists its own files; this one is
+        dropped)."""
+        gen=self.__dict__.get('mcaLoadGen',0)+1
+        self.mcaLoadGen=gen
+        elements=True                   # the elements read whatever the preference: the pile-up's rates (#421)
+        cache=getattr(self,'mcaElementsCache',None)
+        if cache is None:
+            cache=self.mcaElementsCache={}
+        def known(p):
+            if elements:
+                hit=cache.get(p)
+                return hit is not None and hit[0] is not None and hit[0]==mcafiles.file_key(p,self.beamline)
+            return mcafiles.CACHE.has(p)
+        todo=[p for p in paths if not known(p)]
+        if not todo:
+            return True
+        try:
+            got=self.runInBackground('Reading MCA files',mcafiles.preread,todo,self.beamline,elements)
+        except progressmod.Cancelled:
+            self.notify('Reading the MCA files was stopped; select the scans again to read them.',
+                        title='MCA',level='info')
+            return False
+        if got is statusprogress.BUSY:     # an older listing is still reading: this newest one reads its own, here
+            return True
+        for path,(key,out,why) in (got or {}).items():
+            if why:
+                self.log.info('per-element fits: %s read as a sum only (%s)',os.path.basename(path),why)
+            if key is not None:
+                self.mcaElementsCache[path]=(key,out)
+        return self.mcaLoadGen==gen
+
     def mcaElementsRead(self,path):
         """(Data, Par, ElementSpectra or None) of an MCA file, read once per version of the file: choosing other
         elements sums the spectra already read (the cache), it does not read the file again."""
-        try:
-            st=os.stat(path)
-            key=(st.st_mtime_ns,st.st_size,self.beamline)
-        except OSError:
-            key=None
+        key=mcafiles.file_key(path,self.beamline)
         hit=self.mcaElementsCache.get(path)
         if key is not None and hit is not None and hit[0]==key:
             return hit[1]
@@ -2674,11 +2709,19 @@ class MainWindow (QMainWindow):
         host.insertWidget(pos,row)
         row.hide()
         self.mcaElementsRowWidget=row
+        from PyQt5.QtWidgets import QLabel
+        lab=QLabel(self.ui.mcaTab)          # #656: the high-rate note, under the row, shown only on a busy scan
+        lab.setObjectName('mcaPileupLabel')
+        lab.setWordWrap(True)
+        host.insertWidget(pos+1,lab)
+        lab.hide()
+        self.mcaPileupLabel=lab
         self.ui.imageListWidget.currentRowChanged.connect(self.mcaElementsPicked)
 
     def updateMcaElementsRow(self):
         """Show the row when the preference is on and the file has several elements; its boxes show the elements
         in use (this file's choice, else the Preferences'), its switches the saved state."""
+        self.updateMcaPileupNote()
         row=getattr(self,'mcaElementsRowWidget',None)
         if row is None:
             return
@@ -2698,6 +2741,41 @@ class MainWindow (QMainWindow):
             c.blockSignals(True)
             c.setChecked(bool(self.mcaElementsView.get(key,self.MCA_ELEMENTS_VIEW[key])))
             c.blockSignals(False)
+
+    def updateMcaPileupNote(self):
+        """#656: the high-rate note under the elements row, shown where the listed scans' rate per detector element
+        reaches lss_core.pileup.NOTE_RATE_CPS at some point: its one line on show, its why in the tooltip (rule 9),
+        and once in the Messages pane. The numbers are the core's (lss_core.pileup.note_for_spectra of the listed MCA
+        files' per-element data, every point, the elements in use), as the Experiment layout's Fluorescence page
+        (expgui.fluo.pileup_note). The files are read per element whatever the preference 'mca_elements' (#421)."""
+        lab=getattr(self,'mcaPileupLabel',None)
+        if lab is None:
+            return
+        from lss_core import pileup
+        note=None
+        cache=getattr(self,'mcaElementsCache',None) or {}
+        files=[cache[f][1][2] for f in getattr(self,'mcaFileNames',None) or []
+               if f in cache and cache[f][1][2] is not None]
+        if files:
+            try:
+                note=pileup.note_for_spectra(files,elements=list(self.mcaChannels()) or None)
+            except (ValueError,IndexError,KeyError):
+                note=None
+        self.mcaPileupNote=note
+        panel=getattr(self,'mcaFitDialog',None)
+        if panel is not None and hasattr(panel,'refreshPileup'):
+            panel.refreshPileup()              # #421: the box shows what the next Fit lines does with these files
+        lab.setText(note.text if note is not None else '')
+        lab.setToolTip(note.tooltip if note is not None else '')
+        lab.setVisible(note is not None)
+        if note is not None:
+            key=(getattr(self,'specFileName',None),tuple(getattr(self,'selectedScanNums',None) or ()),
+                 tuple(self.mcaChannels()))
+            seen=getattr(self,'mcaPileupNoted',set())
+            if key not in seen:
+                seen.add(key)
+                self.mcaPileupNoted=seen
+                self.notify(note.text,title='Pile-up',level='info')
 
     def mcaElementsViewOn(self):
         """The element views are in force: the preference is on and the file has several elements (the row shows)."""
@@ -3148,12 +3226,12 @@ class MainWindow (QMainWindow):
             self.notify(fitlines.ELEMENT_AXES % e,title='Fit lines')
         return spectra
 
-    def mcaElementsRows(self,fit,nums):
+    def mcaElementsRows(self,fit,nums,pileup=None):
         """(the sum's fit as Fit lines uses it, mcaElementsData) from the per-element fit fit of spectra
         nums. The only place the window reads an ElementsFit (lss_core.mcaelements_fit, fitbench's method): storage,
         exports and views read mcaElementsData (lss_core.mcaelements_store.ElementsData). Moved to
         lss_core.fitlines.elements_rows (#399)."""
-        total,data,notice=fitlines.elements_rows(fit,nums,[self.mcaPar[n] for n in nums])
+        total,data,notice=fitlines.elements_rows(fit,nums,[self.mcaPar[n] for n in nums],pileup=pileup)   # #421
         if notice:
             self.notify(notice,title='Fit lines')
         return total,data
@@ -4215,6 +4293,13 @@ class MainWindow (QMainWindow):
                 fluorescence.save_flu_width(self.saveFileName,self.mcaIntData,self.mcaLineWidthErr[0],
                                             self.mcaLineWidthErr[1],self.command,x=('frame','qz','energy')[col])
                 files.append(self.saveFileName+'_flu_width.txt')
+            pu=getattr(self,'mcaLinePileup',None)            # #421: the factors and their error from tau, apart
+            if (pu is not None and getattr(self,'mcaLimitsRows',None) is self.mcaIntData
+                    and len(pu.sum_factor)==len(self.mcaIntData)):   # not after a merge or a row deleted
+                col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
+                pileup.save_factors(self.saveFileName,self.mcaIntData,pu,str(self.command),
+                                    x=('frame','qz','energy')[col])
+                files.append(self.saveFileName+'_flu_pileup.txt')
             if len(self.mcaIntData) and len(self.mcaIntData[0])>=7:   # F110: XeRay beside (rows may be an array)
                 col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
                 with open(self.saveFileName+'_flu_xeray.txt','w') as f2:
@@ -15551,6 +15636,7 @@ class MainWindow (QMainWindow):
         data=[self.mcaKeV(n) for n in nums]             # the fits count in keV
         width=self.mcaWidthCheck(nums)                  # #458: kept in mcaWidthResult, as before
         self.mcaPresetSync()                            # a script-set mcaFitOptions must not leave a stale preset name
+        pu,pwords=fitlines.pileup_for(self.mcaPileupEnts(nums),self.mcaLineOptions(),list(self.mcaChannels()) or None)
         try:
             plan=fitlines.plan(data,[self.mcaPar[n] for n in nums],self.mcaFitOptions,
                                typed_range=self.ui.mcaRanLineEdit.text(),k=k,unit=self.mcaUnitName(),
@@ -15558,10 +15644,12 @@ class MainWindow (QMainWindow):
                                beam=self.mcaBeamEnergy(nums),
                                recommended=bool(self.prefs.get('mca_fit_recommended',False)),
                                width=(width,self.mcaWidthResult),elements_extra=self.mcaPresetExtra(),
-                               preset=self.mcaPreset)
+                               preset=self.mcaPreset,pileup=pu)
         except fitlines.Refused as e:
             self.messageBox(str(e))
             return
+        if pwords:                                      # #421: on, but these spectra cannot be corrected, and why
+            self.notify(pwords,title='Fit lines',level='warning')
         for text,level in plan.notices:
             self.notify(text,title='Fit lines',level=level)
         self.mcaShowFitCheck()         # owner, 2026-12-08: the Fit check on show while the fits run, then played
@@ -15615,6 +15703,7 @@ class MainWindow (QMainWindow):
         self.mcaLinesFit=out.lines_fit
         self.mcaLineLimits=out.limits
         self.mcaLineWidthErr=out.width_err
+        self.mcaLinePileup=out.pileup           # #421: the correction applied to these rows, or None (_flu_pileup.txt)
         self.mcaLimitsRows=self.mcaIntData
         self.mcaLineFallback=out.fallback
         self.mcaMerges=[]
@@ -15636,9 +15725,9 @@ class MainWindow (QMainWindow):
         if self.mcaFitDialog is not None:
             self.mcaFitDialog.findChild(QLabel,'mcaFitResultLabel').setText(self.mcaFitSummary())
         if eplan is not None:        # #570: the sum is fitted and drawn; now the elements (owner, 2026-12-10)
-            self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended)
+            self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup)
 
-    def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False):
+    def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False,pileup=None):
         """Fit lines' second job (#570; owner, 2026-12-10: "do the individual fits after the sum and sum fit results
         plotting"): fitbench's per-element fits of spectra ``nums``, run once the sum is fitted and drawn, from the
         sum's own result ``both`` (the sum is not fitted again). The button reads "Stop fitting" again and stops only
@@ -15668,7 +15757,7 @@ class MainWindow (QMainWindow):
         if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
             self.notify(fitlines.ELEMENTS_DROPPED,title='Fit lines',level='info')
             return
-        edata=self.mcaElementsRows(efit,nums)[1]      # the one place that reads an ElementsFit
+        edata=self.mcaElementsRows(efit,nums,pileup=pileup)[1]      # the one place that reads an ElementsFit
         if edata is None:
             return
         if recommended:
@@ -16609,7 +16698,40 @@ class MainWindow (QMainWindow):
         return McaPresetPanel(self,state=self.mcaPresetState,apply=self.mcaPresetApply,
                               notify=lambda text: self.notify(text,title='Fit options'),scale=self.mcaTabScale,
                               unit=self.mcaUnitName,fitNow=self.mcaFitLines,saveToWorkbook=self.saveMcaToWorkbook,
-                              multiElement=self.mcaElementsViewOn,summary=self.mcaFitSummary)
+                              multiElement=self.mcaElementsViewOn,summary=self.mcaFitSummary,
+                              pileup=self.mcaPileupState,setPileup=self.mcaSetPileup)
+
+    def mcaPileupEnts(self,nums=None):
+        """#421: per spectrum ``nums`` (None: every one listed) its (ElementSpectra, point), None where it has none:
+        what fitlines.pileup_for and pileup_wanted read the rates and the detector from (None for a single-element
+        file, or one read as a sum only); the same whatever the preference 'mca_elements', so that the preference
+        never changes the sum."""
+        m=getattr(self,'mcaRateSpectra',None) or {}
+        return [m.get(n) for n in (sorted(m) if nums is None else nums)]
+
+    def mcaPileupState(self):
+        """#421: what the Fit options' pile-up row shows: dict(mode: 'auto', True or False, as set; wanted: whether the
+        next Fit lines corrects the spectra listed (fitlines.pileup_wanted); tau, sigma: typed, us, or None)."""
+        lo=self.mcaLineOptions()
+        return dict(mode=fitlines.pileup_mode(lo),wanted=fitlines.pileup_wanted(lo,self.mcaPileupEnts()),
+                    tau=lo.get('pileup_tau_us'),sigma=lo.get('pileup_sigma_tau_us'))
+
+    def mcaSetPileup(self,mode=None,tau=None,sigma=None):
+        """#421: the pile-up row changed (only the keyword given): ``mode`` 'auto' (the key dropped: the default), True
+        or False; ``tau``, ``sigma`` in us (0: measured; None: not changed). Kept in the preference mca_line_options."""
+        lo=dict(self.prefs.get('mca_line_options') or {})
+        if mode is not None:
+            if mode=='auto':
+                lo.pop('pileup',None)
+            else:
+                lo['pileup']=bool(mode)
+        for key,v in (('pileup_tau_us',tau),('pileup_sigma_tau_us',sigma)):
+            if v is not None:
+                if v:
+                    lo[key]=float(v)
+                else:
+                    lo.pop(key,None)
+        self.setPreference('mca_line_options',lo)
 
     def mcaPresetInitial(self):
         """(preset, base) at the start: the kept preset; else the options kept before presets, with the line and
@@ -16654,6 +16776,8 @@ class MainWindow (QMainWindow):
             p['sum']['terms']=terms         # the terms in force are the preset's: its own list kept as it was
         self.mcaPreset=p
 
+    PILEUP_KEYS=('pileup','pileup_tau_us','pileup_sigma_tau_us')   #: mca_line_options' pile-up settings (#421)
+
     def mcaPresetApply(self,preset,base=None,store=None,this_fit=None,noise_set=None,own_edit=False,persist=True):
         """Take ``preset`` (and its ``base``; the user presets ``store``; the range and centres ``this_fit``, keV,
         else the present ones): the FitOptions and the preferences mca_fit, mca_line_options and mca_preset follow,
@@ -16682,7 +16806,9 @@ class MainWindow (QMainWindow):
         if persist:
             self.mcaLineOverride=None
             self.setPreference('mca_fit',self.mcaFitOptionsDict())         # keV, and said so (2026-12-08)
-            self.setPreference('mca_line_options',dict(lo,noise_set=noise_set))
+            old=self.prefs.get('mca_line_options') or {}        # #421: the pile-up settings are the detector's, kept
+            self.setPreference('mca_line_options',dict(lo,noise_set=noise_set,
+                                                       **{k:old[k] for k in self.PILEUP_KEYS if k in old}))
             self.setPreference('mca_preset',copy.deepcopy(p))
         else:
             self.mcaLineOverride={'width':lo['width'],'strip_escape':lo['strip_escape']}

@@ -70,3 +70,27 @@ LAW_FILE = ('The rate law named: the file %s (kept with the preset; not used unt
             'from the window).')
 LAW_DETECTOR = ("The rate law: the detector %s's (shipped; not used until input count rates reach the fit from the "
                 "window).")
+
+# ---- #421: the pile-up correction (the detector's setting, not a preset's) ----
+PILEUP_TEXT = 'on'
+PILEUP_AUTO = 'Automatic'
+PILEUP_TIP = ('Pile-up correction: after the fits, every line is multiplied by e^(tau r) per detector element and '
+              'spectrum, r the element\'s own count rate (counts over the preset count time, as the dead-time factor '
+              'leaves them). At high rates two photons within the pulse-pair time are counted as one, and the '
+              'dead-time correction does not give them back: on the beamline\'s seven-element Xspress3X a line reads '
+              'about 8 % low at 0.1 Mcps per element and 23 % at 0.3 Mcps (#631, the study of how a line\'s share '
+              'falls with the element\'s rate; tau 0.85 +- 0.10 us measured on real 10 keV scans). The per-element '
+              'fits take each element\'s own factor; the sum\'s rows take the elements\' factors weighted by their '
+              'rates.\n\nTicked by default for the seven-element Xspress3X\'s files (the owner, 2026-12-14), unticked '
+              'for any other detector, whose tau has not been measured: type one to correct those. Ticking or '
+              'unticking it keeps your choice for every file; "Automatic" goes back to the default.\n\nThe factor\'s '
+              'error from tau is the same for every spectrum at once, so it is not in the error bars: Export writes '
+              'it to _flu_pileup.txt beside _flu.txt. The command text and the recipe record the correction. It needs '
+              'the files read per element (Preferences\' per-element fits, on by default). It is the detector\'s '
+              'setting: choosing a preset leaves it as it is.')
+PILEUP_AUTO_TIP = ('Back to the default: the correction on for the seven-element Xspress3X\'s files, off for any '
+                   'other detector\'s (unless a tau is typed). Greyed while it is the default.')
+PILEUP_TAU_TIP = ('tau, the loss per event (us): "measured" is the seven-element Xspress3X\'s 0.85 us (#631). Type one '
+                  'for another detector, measured on its own busy scans; a typed tau corrects any detector\'s files.')
+PILEUP_SIGMA_TIP = ('The error of the typed tau (us); "measured" is 0.10 us with the measured tau, none with a typed '
+                    'one. It goes into the factor\'s error in _flu_pileup.txt, not into the error bars.')

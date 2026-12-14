@@ -688,6 +688,20 @@ def test_a_chosen_preset_never_changes_the_detector_noise(window, recorder, monk
     assert recorder.exceptions == []
 
 
+def test_a_chosen_preset_keeps_the_pile_up_settings(window, recorder):
+    """#421: the pile-up correction's switch and tau are the detector's, not a preset's: choosing a preset rewrites
+    mca_line_options from the preset but keeps 'pileup', 'pileup_tau_us' and 'pileup_sigma_tau_us' as they were."""
+    w = window
+    w.setPreference('mca_line_options', dict(w.mcaLineOptions(), pileup=False, pileup_tau_us=0.7,
+                                             pileup_sigma_tau_us=0.05))
+    d = _panel(w)
+    c = _combo(d)
+    c.setCurrentIndex(_index(c, _label('gauss')))
+    lo = w.prefs['mca_line_options']
+    assert (lo['pileup'], lo['pileup_tau_us'], lo['pileup_sigma_tau_us']) == (False, 0.7, 0.05)
+    assert recorder.exceptions == []
+
+
 def test_a_noise_typed_in_the_panel_still_sets_it(window, recorder):
     w = window
     d = _panel(w)
