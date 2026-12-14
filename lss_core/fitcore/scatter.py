@@ -651,8 +651,13 @@ class RateLaw:
         or version not this one's, a row missing, not a flat list of numbers (no strings, booleans or nested lists) or
         not finite, the rows of unequal length, ``dr`` not increasing from above 0, a shift beyond ``LAW_MAX_SHIFT``
         (the kernel spans only ``rate_kernel``'s +-0.8 keV), a sigma below ``LAW_MIN_SIGMA`` or a decay length not
-        above 0, a share outside 0 to ``LAW_MAX_SHARE`` (the values ``th`` would otherwise clamp without a word)."""
-        d = json.loads(text) if isinstance(text, (str, bytes)) else text
+        above 0, a share outside 0 to ``LAW_MAX_SHARE`` (the values ``th`` would otherwise clamp without a word). A
+        number too large for a float and JSON nested too deep to read are ValueErrors too, so that a bad file never
+        stops the import of the shipped table or a fit."""
+        try:
+            d = json.loads(text) if isinstance(text, (str, bytes)) else text
+        except RecursionError:
+            raise ValueError('a rate law nested too deep to read') from None
         if not isinstance(d, dict):
             raise ValueError('a rate law is a JSON object')
         if d.get('kind', RATE_LAW_KIND) != RATE_LAW_KIND:
@@ -667,7 +672,10 @@ class RateLaw:
             if not isinstance(v, (list, tuple)) or not all(isinstance(t, (int, float)) and not isinstance(t, bool)
                                                            for t in v):
                 raise ValueError('%s: not a list of numbers' % q)
-            a = np.asarray(v, float)
+            try:
+                a = np.asarray(v, float)
+            except OverflowError:
+                raise ValueError('%s: missing, empty or not finite' % q) from None
             if not np.all(np.isfinite(a)):
                 raise ValueError('%s: missing, empty or not finite' % q)
             rows[q] = a
@@ -699,16 +707,26 @@ _LAW_FIELDS = ('dr', 'shift', 'sigma', 'fhigh', 'lhigh', 'flow', 'llow')
 RATE_LAWS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'rate_laws.json')
 
 
-def shipped_rate_laws():
-    """The detectors' count-rate laws shipped in ``data/rate_laws.json`` ({detector: ``RateLaw``}); {} where the file
-    is absent (none ships yet: LSS_Reader2 #636's detector choice). A law the file holds that ``RateLaw.from_json``
-    refuses raises, naming the detector: a shipped table must be right."""
+def _rate_law_table():
+    """``data/rate_laws.json`` as a dict; {} where the file is absent. A byte-order mark is read past (an editor's
+    'UTF-8 with BOM'); JSON nested too deep to read is a ValueError."""
     if not os.path.exists(RATE_LAWS_FILE):
         return {}
-    with open(RATE_LAWS_FILE, encoding='utf-8') as fh:
-        table = json.load(fh)
+    with open(RATE_LAWS_FILE, encoding='utf-8-sig') as fh:
+        try:
+            return json.load(fh)
+        except RecursionError:
+            raise ValueError('%s: nested too deep to read' % RATE_LAWS_FILE) from None
+
+
+def shipped_rate_laws():
+    """The detectors' count-rate laws shipped in ``data/rate_laws.json`` ({detector: ``RateLaw``}; LSS_Reader2 #636's
+    detector choice); {} where the file is absent. Shipped since LSS_Reader2 #630: the 15-ID-C seven-element
+    detector's law fitted below the edge (the default, rule B's law) and its law fitted on the model above the edge
+    (rule B's before #630); each law's ``note`` says how it was derived and over what rates. A law the file holds
+    that ``RateLaw.from_json`` refuses raises, naming the detector: a shipped table must be right."""
     out = {}
-    for name, d in (table.get('detectors') or {}).items():
+    for name, d in (_rate_law_table().get('detectors') or {}).items():
         try:
             out[str(name)] = RateLaw.from_json(d)
         except ValueError as ex:
@@ -716,11 +734,18 @@ def shipped_rate_laws():
     return out
 
 
+def shipped_default_detector():
+    """The detector whose shipped law built-in preset tail-scatter-rate names: the table's ``default`` where it is
+    one of ``shipped_rate_laws``, else None (no table, or a default the table does not hold)."""
+    name = _rate_law_table().get('default')
+    return name if isinstance(name, str) and name in shipped_rate_laws() else None
+
+
 def rate_law_of(detector):
     """The shipped count-rate law of ``detector`` (``shipped_rate_laws``); KeyError naming those shipped."""
     laws = shipped_rate_laws()
     if detector not in laws:
-        raise KeyError('no shipped rate law for %r (shipped: %s)' % (detector, ', '.join(sorted(laws)) or 'none yet'))
+        raise KeyError('no shipped rate law for %r (shipped: %s)' % (detector, ', '.join(sorted(laws)) or 'none'))
     return laws[detector]
 
 

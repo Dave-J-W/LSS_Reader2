@@ -16659,7 +16659,7 @@ class MainWindow (QMainWindow):
         else the present ones): the FitOptions and the preferences mca_fit, mca_line_options and mca_preset follow,
         and the panel shows it. Every part is fitted as asked (mcapresets.to_legacy, fitcore.presets.to_options), the
         sum's terms too (``FitOptions.terms``); only the rate blur is fitted without (no input count rates reach the
-        per-element fit from the window yet, and no rate law ships), and said. It never
+        per-element fit from the window yet), and said. It never
         fits. ``own_edit``: the panel's own field changed it, so the panel leaves its fields as typed. The detector noise
         and its set flag are the window's: a preset never changes them (only a noise typed in the panel does, with
         ``noise_set`` True). ``persist`` False (a workbook's preset restored) writes no preference: the window's

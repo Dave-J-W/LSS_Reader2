@@ -133,7 +133,10 @@ def test_choosing_a_built_in_fills_the_controls_and_greys_what_waits(window, rec
     assert w.mcaPresetBase == ('built-in', 'tail-scatter-rate')
     assert blur.isChecked() and blur.isEnabled() and mcapresets.WAITS in blur.toolTip()
     det = _find(d, 'QComboBox', 'mcaPresetDetectorComboBox')
-    assert not det.isEnabled() and 'no rate law' in det.itemText(0)
+    assert not det.isEnabled() and 'no rate law' in det.itemText(0) and det.itemData(0) is None
+    # the law it names, shipped since fitbench #60 (the seven-element detector's, fitted below the edge)
+    named = mcapresets.built_in('tail-scatter-rate')['background']['scatter']['detector']
+    assert named in mcapresets.DETECTORS and det.currentData() == named
     tail = _find(d, 'QCheckBox', 'mcaPreset_line_tail_on')
     held = _find(d, 'QComboBox', 'mcaPreset_line_tail_held')
     assert tail.isChecked() and tail.isEnabled() and mcapresets.WAITS not in tail.toolTip()
@@ -482,9 +485,10 @@ def test_gauss_step_and_a_free_tail_reach_the_per_element_fit(window, qapp, tmp_
 
 def test_the_rate_blur_tooltip_names_its_law_file(window, recorder):
     """The rate blur waits in the window whatever law it names: no input count rates reach the per-element fit from
-    the window yet, and no law ships (fix round 1 of the plan "presets on fitcore"). As coded before (64cdfcc8): with
-    a law file named it was fittable, and the fallback label hid. Now the label stays, the tick's tooltip gives the
-    reason and names the file; without one it says that no law ships yet."""
+    the window yet (fix round 1 of the plan "presets on fitcore"). As coded before (64cdfcc8): with a law file named
+    it was fittable, and the fallback label hid. Now the label stays, the tick's tooltip gives the reason and names
+    the file, ahead of the shipped detector the built-in names (fitcore uses the file where both are given; the
+    seven-element detector's laws ship since fitbench #60); with no law at all it says that no law ships yet."""
     w = window
     d = _panel(w)
     p = mcapresets.built_in('tail-scatter-rate')
