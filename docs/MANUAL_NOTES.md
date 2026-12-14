@@ -1446,7 +1446,7 @@ stable (burn tests), the confident 5 % time.
 - MCA "Fit lines" weights (2026-11-24, F90 P1): each spectrum's heights are fitted by Poisson maximum likelihood by default (since 2026-11-24, study B, C47); the legacy preference `mca_fit_data_weights` ("Fit lines: data weights (legacy)") gives least squares weighted by its error bars, which reads weak lines low. (The first switch, `mca_fit_poisson`, off by default, was replaced the same day.)
 - MCA "Fit lines" two ways (2026-11-26, F110, the owner's decision, revised the same day): the reader's fit (Poisson, Si escapes stripped, the width from the sum of the series) is the number plotted (circles, '#0 reader's fit'), merged and exported in `_flu.txt`; XeRay is beside it: squares ('#0 XeRay'), 'XeRay I σ' at the end of each list line, columns I_xeray and dI_xeray in the workbook, and `_flu_xeray.txt` beside `_flu.txt` (same three columns, its header says which fit). The manual should say why both: XeRay is the Lee group's familiar method, but its error √(counts in the window) is too small where the background is large, and on the owner's real data it was rarely within 2 %; the reader's fit error is honest. The black dashed curves over the spectra are the reader's, the red dotted ones XeRay's.
 - MCA Fit options (2026-11-24, F90 P2, P3; for the reader's fit; since 2026-11-26 the escape stripping is on and the detector width off): "Line width" (a choice since 2026-12-02, #344): "auto", the default, takes the detector's width for one spectrum and the sum's for a series (#334); "from the detector" fixes the line width at the detector's resolution at the first centre (with "Detector noise (FWHM)", keV; measure it on the detector in use, the 0.12 keV default is an assumption); "from the sum" fits it on the sum of the selected spectra; the Script pane writes `detector_width=None/True/False` to match, and a recipe saved before keeps its explicit value; "Si escapes" (a choice since 2026-12-02, #366): "strip", the default, subtracts each spectrum's escape spectrum before the fit; "auto" fits the escape's size and offset on the series' sum and keeps it as a free term of each spectrum only where it is large under the line's box and apart from the line (else the strip; it matters at 6.1 keV, never at 9.2 or 10 keV on the public blanks); "fitted" always fits it; "none" leaves it. The Messages pane says what auto did and why. Where Fit lines gives no number (no credible line in the sum), the list shows each spectrum's 95 % Feldman-Cousins interval in orange, "< upper" where it reaches zero (quote the upper end only), with the interval in the tooltip; Export writes them to `<name>_flu_limits.txt`, never into `_flu.txt`. Kept in the preference `mca_line_options`; the command recorded with the fit says which was used.
-- MCA "Fit lines", the method from the conditions (2026-11-30, fitbench phase 6; Preferences, Reduction options, "Choose the fit method from the conditions"; **off by default**: on for a few hours of 2026-12-06, #485, then off again after #484's comparison, because on the 10 keV water blanks its series read worse than the reader's fit, #488; its table frozen at what the version ships, #486): Fit lines first recognises the spectra's conditions (counts, distance from the excitation scatter, the detector, the energy scale, whether the series changes) and looks up the fit bench's rule table for the experiment type (one spectrum: a single spectrum; spectra at three or more Qz levels, readbacks within 5e-4 1/A being one level: an XFNTR curve; otherwise, and where a Qz is not known, a series in time). It tries the table's method, then its fallbacks in order, and runs the first that is one of the reader's own fits (the width from the detector or the sum, escapes stripped or not, Poisson or data weights, the check of the sum's line); each cell of the table ends with the best of the reader's own fits by the table's rule, so one normally runs; only if all fail, the fit as set in the preferences. Each fit is tried on its own: one that fails is recorded and the next is tried. A fit with the width from the detector is used only once the detector noise has been set in the Fit options (the reader remembers that it was set; options kept before it remembered count as set when the noise differs from the default 0.12 keV): until then that width is an assumption, so the next method is tried instead, the detector is not recognised (unknown), and the tooltip says so. Where the table gives an error scale (its error bars made honest on the bench's tuning half: the errors times the method's own pull SD there), the errors are multiplied by it; the scale and the check of the sum's line are recorded in the fit's recipe (the Script pane, `flu.fit_lines(..., credible=..., error_scale=...)`), so a remake gives the same fit. The fit list's tooltip says the type and why, which methods were tried and why each was passed over, which ran, and what was recognised, followed by the list's usual tooltip. Caveats: it needs the beam energy in the MCA file (else it falls back and says so); with no line energy typed it recognises the line the fit finds; no other element's lines are told to it, so that axis is unknown; the bench's best methods for a series (Bayesian, template; a template fit also needs a measured blank) are not in the reader, so on a series it mostly runs the reader's own best; its score on the bench's held-out half is the row "the reader's option" of docs/studies/fitbench/recommender.md; a chosen method without the check of the sum's line can give a number where the default fit refuses one.
+- MCA "Fit lines", the method from the conditions (2026-11-30, fitbench phase 6; Preferences, Reduction options, "Choose the fit method from the conditions"; **off by default**: on for a few hours of 2026-12-06, #485, then off again after #484's comparison, because on the 10 keV water blanks its series read worse than the reader's fit, #488; its table was frozen at what the version shipped under #486 until the owner scrapped that rule on 2026-12-13, #638: fitcore and its table now sync whenever a fitbench change is ready): Fit lines first recognises the spectra's conditions (counts, distance from the excitation scatter, the detector, the energy scale, whether the series changes) and looks up the fit bench's rule table for the experiment type (one spectrum: a single spectrum; spectra at three or more Qz levels, readbacks within 5e-4 1/A being one level: an XFNTR curve; otherwise, and where a Qz is not known, a series in time). It tries the table's method, then its fallbacks in order, and runs the first that is one of the reader's own fits (the width from the detector or the sum, escapes stripped or not, Poisson or data weights, the check of the sum's line); each cell of the table ends with the best of the reader's own fits by the table's rule, so one normally runs; only if all fail, the fit as set in the preferences. Each fit is tried on its own: one that fails is recorded and the next is tried. A fit with the width from the detector is used only once the detector noise has been set in the Fit options (the reader remembers that it was set; options kept before it remembered count as set when the noise differs from the default 0.12 keV): until then that width is an assumption, so the next method is tried instead, the detector is not recognised (unknown), and the tooltip says so. Where the table gives an error scale (its error bars made honest on the bench's tuning half: the errors times the method's own pull SD there), the errors are multiplied by it; the scale and the check of the sum's line are recorded in the fit's recipe (the Script pane, `flu.fit_lines(..., credible=..., error_scale=...)`), so a remake gives the same fit. The fit list's tooltip says the type and why, which methods were tried and why each was passed over, which ran, and what was recognised, followed by the list's usual tooltip. Caveats: it needs the beam energy in the MCA file (else it falls back and says so); with no line energy typed it recognises the line the fit finds; no other element's lines are told to it, so that axis is unknown; the bench's best methods for a series (Bayesian, template; a template fit also needs a measured blank) are not in the reader, so on a series it mostly runs the reader's own best; its score on the bench's held-out half is the row "the reader's option" of docs/studies/fitbench/recommender.md; a chosen method without the check of the sum's line can give a number where the default fit refuses one.
 - MCA tab, the plots (2026-12-01, #349, the owner's):
   - **Fit lines' curves** are twice as wide as before: the reader's fit black dashed, XeRay's red dotted. They are
     drawn over each fit's window, cut to the spectrum, at 8 points per channel; before, XeRay's curve was coarse when
@@ -2495,3 +2495,68 @@ than the range typed), it summed a to b + 1.
   within one axis; where x grids differ, the points are interpolated onto the first item's, NaN outside).
 - Scripting: `Experiment.gioxs`, `Experiment.gioxs_frame`, `Experiment.diffuse_track`,
   `Experiment.cut(background=...)` and `lss_core.cuts.script`: `docs/SCRIPTING.md`.
+
+## MCA per-element fits: the line model (2026-12-13, #632)
+
+- **What:** the per-element fits (the MCA tab's 'Elements', `FluorescenceResult.fit_elements`) fit each element's
+  line with the tail shape (a Gaussian core, a low-side tail and a step, the shape held from the series' sums) and
+  hold the scatter peak under it. The scatter's shape comes from the scan's points below the edge, and is sized at
+  each point away from the line (rung 3 + 4 of #632's ladder of line models; the owner, 2026-12-13). The command
+  text says which line model was used, and the notes say why the scatter was not held where it was not.
+- **When:** the default; nothing to set. In a script, `fit_elements(shape='gauss', scatter='none')` gives the old
+  Gaussian on a straight background (rung 1), and `shape='gstep'` adds the step alone (rung 2). Presets for the
+  window come with #636 (the fit presets and their comparison, gui man's controls).
+- **Caveats:**
+  - The scatter is held only on a scan whose beam crosses the line's edge, with points more than 30 eV below it.
+    At a fixed beam the tail shape is used without the scatter, and a note says so.
+  - Neither the held scatter's error nor the held shape's is in the error bars (`docs/UNCERTAINTY.md`).
+  - 47 s and 56 s on the two real seven-element energy scans tried, against 2.2 s before. It runs in the worker
+    process, after the sum is fitted and drawn, and its status bar step does not move meanwhile.
+  - On the real scans tried, the step went to its bound of 0 (no step), and the note says "at its bound: step".
+
+## MCA Fit options: presets (2026-12-13, #636)
+
+#636 is the owner's spec of the MCA fit options as presets.
+
+- **What:** the MCA tab's "Fit options…" is a preset panel.
+  - **The drop-down** lists six built-in presets, a separator, then your own, A–Z:
+    - "Gaussian, straight background (rung 1)", the fit before #632;
+    - "Gaussian + step";
+    - "Tail (Hypermet)";
+    - "Gaussian, scatter held";
+    - "Tail, scatter held", the default since 2026-12-13;
+    - "Tail, scatter held with the rate blur".
+  - **Below it** are four groups, each folding open and shut:
+    - **Sum fit (Fit lines):** shape, background terms, peaks, window, fixed FWHM, line width, detector noise and Si
+      escapes.
+    - **Line (per-element fits):** tail and step with held/free, the pulls on centre and FWHM, and the FWHM bounds.
+    - **Background (per-element fits):** source, terms, the scatter held with its parts, the rate law's detector,
+      and other lines.
+    - **This fit:** the energy range and the centres. They come from the scan, not the preset.
+  - **Editing:** every edit applies at once, as before, and the drop-down shows "(modified)". Choosing the same
+    preset again asks, then puts it back as saved.
+  - **The buttons:**
+    - "Save preset…" asks for a name. A built-in's name is refused. Your own preset's name, in any case, is replaced
+      after a question.
+    - "Rename…" and "Delete preset" work on your own presets only. Delete returns to the default.
+- **Where it is kept:** your presets are kept per user in the reader's preferences (`mca_presets`), with the preset on
+  show (`mca_preset`).
+- **What records it:** every fit records the preset it used, in full:
+  - the command text names it ("preset 'tail-scatter'");
+  - the saved recipe holds it as a comment line;
+  - the workbook's Settings hold it (section `mca_preset`, restored when the file is opened again);
+  - the `_flu.txt` header holds it (a `#preset:` line).
+- **When:** to fit one scan with another line model (rung 1 for a comparison with older results, for one), or to keep
+  a set of options you use often under a name.
+- **Caveats:**
+  - **Greyed parts.** Parts that the reader cannot fit yet can be ticked and saved, but are left out of the fit. The
+    line under the buttons says so, and its tooltip names them. They are the rate blur, a tail without a step, free
+    (not held) shapes, a single scatter part, and "other lines: none". They wait for fitbench's presets (fitcore.presets,
+    component C1 of #636, which gidder is building in xrf-fitbench). A tick's tooltip says why.
+  - **Background terms** other than the five polynomial sets (none, constant, linear, quadratic, cubic) wait the same
+    way. So do per-element background terms other than a straight line.
+  - **What a preset carries.** The method, the line width and the Si escape setting. The detector noise stays the
+    window's (choosing a preset never changes it, and a preset that differs only in noise is not "(modified)"), and a
+    preset restored from an opened file's workbook does not change the kept preferences.
+  - **Not yet:** comparing presets on a scan (#636 §4, which replaces the Alternative fits tab) comes after fitbench's
+    `compare` is synced.

@@ -503,13 +503,19 @@ _MORE_L3 = {'Nd L': (6.208, 5.2302), 'Sm L': (6.7162, 5.6361), 'Eu L': (6.9769, 
 EDGE_TOLERANCE_KEV = 0.06
 
 
-def edge_line(e0_kev, tolerance_kev=EDGE_TOLERANCE_KEV):
-    """(family, edge keV, main line keV) of the K or L3 edge nearest ``e0_kev`` (an ``escan``'s first argument),
-    the main line Ka1 or La1, or None when no edge is within ``tolerance_kev``. The families of fitcore's line
-    table (``xrf_lines.TABLE``) and the lanthanides of ``_MORE_L3``."""
+def edge_table():
+    """{family: (its K or L3 edge, its main line Ka1 or La1), keV}: the families of fitcore's line table
+    (``xrf_lines.TABLE``) and the lanthanides of ``_MORE_L3``."""
     from .fitcore import xrf_lines
     edges = {k: (v[1], v[2].get('Ka1', v[2].get('La1'))) for k, v in xrf_lines.TABLE.items()}
     edges.update(_MORE_L3)
+    return edges
+
+
+def edge_line(e0_kev, tolerance_kev=EDGE_TOLERANCE_KEV):
+    """(family, edge keV, main line keV) of the K or L3 edge nearest ``e0_kev`` (an ``escan``'s first argument),
+    the main line Ka1 or La1, or None when no edge is within ``tolerance_kev``. The families of ``edge_table``."""
+    edges = edge_table()
     name = min(edges, key=lambda k: abs(edges[k][0] - e0_kev))
     if abs(edges[name][0] - e0_kev) > tolerance_kev:
         return None

@@ -412,6 +412,8 @@ class FluorescenceResult:
     elements_fit: object = None   # after fit_elements: lss_core.fitcore.elements.ElementsFit
     doubt: object = None   # fluorescence(monitor_doubt=...): the monitor rule's Report (#601, lss_core.monitordoubt)
     doubt_notes: list = None      # its notes: the points left out, and why
+    preset: dict = None    # the MCA fit preset (lss_core.mcapresets) the fit lines were made under, set by the layout
+                           # that fits in a process of its own (#636); None: none recorded
 
     def header(self):
         """The files' header line: ``command``, and after a ``fit_lines`` whose numbers are its fallback (#407),
@@ -421,9 +423,16 @@ class FluorescenceResult:
         head = '%s, fallback: %s' % (self.command, fb) if fb else self.command
         return '%s, elements: %s' % (head, self.elements_fit.method) if self.elements_fit is not None else head
 
+    def preset_line(self):
+        """The _flu.txt's second header line, '#preset: <the preset as JSON>' (#636), or '' with no preset: the same line
+        the window writes."""
+        from . import mcapresets
+        return '#preset: %s' % mcapresets.to_json(self.preset) if self.preset else ''
+
     def save(self, name, x='qz'):
         head = self.header()
-        fluo.save_flu(name, self.rows, head, x=x)
+        pre = self.preset_line()
+        fluo.save_flu(name, self.rows, head + '\n' + pre if pre else head, x=x)    # save_flu writes '#' + this
         if self.rows and len(self.rows[0]) >= 7:          # after fit_lines: XeRay's beside (F110), as the window
             fluo.save_flu_xeray(name, self.rows, head, x=x)
         if self.pymca and len(self.pymca['fits']) == len(self.rows):
@@ -503,7 +512,7 @@ class FluorescenceResult:
         return both
 
     def fit_elements(self, options=None, background='own', prior_kev=(0.015, 0.015), fwhm_bounds=(0.03, 0.5),
-                     strip_escapes=True, dt_factors='file', pull_share=0.5):
+                     strip_escapes=True, dt_factors='file', pull_share=0.5, shape=None, scatter=None, beams='rows'):
         """Each element's line fitted alone at every point, after the sum's (#570; the owner, 2026-12-10: "fit the
         sum as best as we can (don't hold parameters fixed, such as location), then use that as a seed to fit the
         elements, but also don't hold the elements fixed"): lss_core.fitcore.elements.fit_elements. Needs a result
@@ -523,6 +532,15 @@ class FluorescenceResult:
         'file' (the default) the files' ``#@DCT`` factors (``elements['dt_factors']``, none where they could not
         be matched, ``elements['dt_source']`` says which), None every f taken as 1, or an array elements x points
         (as ``lss_core.mcaelements.ElementSpectra(...).dt_factor.T``).
+
+        The line model (#632, the ladder of line models; ``lss_core.mcaelements_fit.line_model``): ``shape`` 'gauss'
+        (rung 1, a Gaussian), 'gstep' (rung 2, with a step) or 'tail' (rung 3, a low-side tail and a step, fitted on
+        the series' sums and held at each point); ``scatter`` 'none' or 'model' (rung 4, the scatter peak held under
+        the line, which needs each point's beam energy and an edge the scan crosses, with points more than 30 eV
+        below it and its main line in the window: ``mcaelements_fit.edge_crossed``; else it is not held and a note
+        says why). None takes the window's default, rung 3 + 4 (the owner, 2026-12-13): ``mcaelements_fit``'s
+        ``DEFAULT_SHAPE`` and ``DEFAULT_SCATTER``. ``beams``: each point's beam energy (keV): 'rows' (the default)
+        the rows' energies, None none, or an array of the points.
 
         The rows become [frame, qz, energy, I, dI]: I the elements' areas added, over the channel step (counts, as
         ``fit_lines``' rows), dI their errors in quadrature with the held background's correlated part. It never
@@ -548,9 +566,21 @@ class FluorescenceResult:
         if dt_factors is not None and np.shape(dt_factors) != (n_el, n_pt):
             raise ValueError('dt_factors: elements x points, (%d, %d), not %s (ElementSpectra(...).dt_factor is '
                              'points x elements: pass its .T)' % (n_el, n_pt, np.shape(dt_factors)))
+        from . import mcaelements_fit as mef
+        if isinstance(beams, str):
+            if beams != 'rows':
+                raise ValueError("beams: 'rows', None or an array of the points' beam energies (keV)")
+            beams = [r[2] for r in self.rows]
+        shape, scatter, beam_kev, edge_kev, lines, why = mef.line_model(
+            mef.DEFAULT_SHAPE if shape is None else shape, mef.DEFAULT_SCATTER if scatter is None else scatter,
+            beams, mef.centre_of(o), o.x_range)
         opt = fe.ElementsOptions(line_options=o, background=background, prior_kev=prior_kev, fwhm_bounds=fwhm_bounds,
-                                 strip_escapes=strip_escapes, dt_factors=dt_factors, pull_share=pull_share)
+                                 strip_escapes=strip_escapes, dt_factors=dt_factors, pull_share=pull_share,
+                                 shape=shape, scatter=scatter, beam_kev=beam_kev, edge_kev=edge_kev,
+                                 scatter_lines=lines)
         fit = fe.fit_elements(self.elements['spectra'], self.spectra, opt)
+        if why:
+            fit.notes = '; '.join(m for m in [fit.notes] + why if m)
         if self.elements.get('calib_mismatch'):
             fit.notes = '; '.join(m for m in (fit.notes, "the elements' energy calibrations differ: each is fitted on "
                                               "its own energies, and the areas added are divided by the first "
