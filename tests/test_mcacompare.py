@@ -279,6 +279,8 @@ def test_done_text(monkeypatch):
     cd = FC.compare_data(monkeypatch)
     text = MC.done_text(cd)
     assert text.startswith('Compare: 3 of 3 presets fitted') and 'reference %s' % cd.reference in text
-    assert "Fit lines' results are unchanged" in text
+    assert "Fit lines' results are unchanged" in text and '"To workbook"' in text
+    layout = MC.done_text(cd, workbook=False)      # the experiment layout has no "To workbook" (#636 §4, task 6)
+    assert 'To workbook' not in layout and 'nothing of the comparison is saved' in layout
     cd.stopped = True
     assert '(stopped)' in MC.done_text(cd)

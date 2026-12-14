@@ -1358,16 +1358,23 @@ stable (burn tests), the confident 5 % time.
       reader's fit (off by default, #485); **Per element**, on a file of several detector elements, fits each
       element's line after the sum (#570), shown on Elements and Element checks. Both are read from the
       preferences when a file opens; a change fits again. Caveat: the rule table is not yet tuned at 10 keV (#488).
-    - Tabs: I(Qz) (the reader's fit and XeRay's), Fit check, Elements, Element checks; Alternative fits waits for
-      fitbench's function. On Element checks the picker above the figure chooses which check is drawn (display
-      only). Only the tab on show is drawn; another is drawn when it is put on show. With no range, only the sums
-      are shown: no range is guessed. A range that cannot be read is said until one is, or until the field is
-      written again from the settings. Caveat: the per-element spectra are the core's, normalised per element as
-      the sum.
+    - Tabs: I(Qz) (the reader's fit and XeRay's), Fit check, Elements, Element checks (with the preset selector) and
+      Compare presets (#636 §4, the MCA fit options as presets; the MCA tab's: the same list, reference, Compare/Stop
+      and nine pages; it waits for fitbench's `compare` until gidder's sync; no "To workbook" here: Save saves the
+      fit). On Element checks the picker above the figure chooses which check is drawn (display only), and the
+      **preset selector** below it whose per-element fits it reads: Fit lines' own, or a preset compared on the result
+      on show. On Compare presets, **Compare** fits the presets ticked on the spectra Fit lines fitted (with "Per
+      element" on, on a file of several elements); pressed again it reads **Stop comparing** and keeps the presets
+      finished. Its numbers are Fit lines' before the pile-up correction (#421, the high-rate correction), which
+      scales every preset alike. The comparison is kept in memory only, with the result it was made of: a new result
+      says "compare again", and closing the window ends a comparison in flight. Only the tab on show is drawn;
+      another is drawn when it is put on show. With no range, only the sums are shown: no range is guessed. A range
+      that cannot be read is said until one is, or until the field is written again from the settings. Caveat: the
+      per-element spectra are the core's, normalised per element as the sum.
     - After **Stop fitting** what was on show stays on show, with the settings it was made with, and nothing is
       saved; a Stop during the per-element fits keeps the sum, which only Save saves (the next full fit saves both).
-      **x** picks the column I is drawn against and Export writes; **Spectrum** the one the Fit check's (b) and
-      Elements show (display only).
+      **x** picks the column I is drawn against and Export writes; **Spectrum** the one the Fit check's (b),
+      Elements and Compare presets' D1 and D7 show (display only).
     - Save writes the result with its recipe into the workbook in the output folder (a fitted result saves by itself,
       once per series and settings); Export writes `_flu.txt` and its companions as the MCA tab's Export.
     - EXAFS: **Box (keV)** empty sums the edge's line ± 0.275 keV (a scan with no edge near its start needs one

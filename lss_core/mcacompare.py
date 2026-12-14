@@ -480,12 +480,15 @@ def elements_data_of(cd, name, q, energy):
     return mcaelements_store.build(fit, list(cd.frame), q, energy)
 
 
-def done_text(cd):
-    """What the window says when a comparison lands."""
+def done_text(cd, workbook=True):
+    """What the window says when a comparison lands. ``workbook`` False: the experiment layout's words, which has no
+    "To workbook" (nothing of the comparison is saved there)."""
     ok = len(cd.drawn())
     secs = '' if not math.isfinite(cd.seconds) else ' in %.1f s' % cd.seconds
     words = [str(w) for w in (getattr(cd.comparison, 'words', None) or [])] + list(cd.notes)
+    saved = ('only "To workbook" saves the summary table' if workbook else
+             'nothing of the comparison is saved')
     return ('Compare: %d of %d presets fitted%s, reference %s%s (lss_core.fitcore.presets.compare%s). Diagnostics only: '
-            "Fit lines' results are unchanged, and only \"To workbook\" saves the summary table."
+            "Fit lines' results are unchanged, and %s."
             % (ok, len(cd.names), ' (stopped)' if cd.stopped else '', cd.reference, secs,
-               ': ' + '; '.join(words) if words else ''))
+               ': ' + '; '.join(words) if words else '', saved))

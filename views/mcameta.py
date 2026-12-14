@@ -257,11 +257,3 @@ def x_axis(meta, xkey):
         if len(x) < 2 or np.ptp(x) <= 1e-9 * max(1.0, float(np.max(np.abs(x)))):
             return 'frame', 'Frame (%s does not vary)' % ('the energy' if xkey == 'energy' else 'Qz')
     return xkey, XLABELS[xkey]
-
-
-# The experiment layout's Fluorescence page (expgui/fluo.py) still shows a tab of this name in its waiting state
-# until task 6 of the compare-view plan gives it the Compare presets tab; these three go then.
-ALT_NAME = 'Alternative fits'
-ALT_WAITS = "waits for fitbench's shapes"
-ALT_TIP = ('The Alternative fits were replaced by Compare presets on the main window\'s MCA tab (#636 §4, the MCA fit '
-           'options as presets); this layout gets the same tab next. Nothing is drawn here.')
