@@ -39,7 +39,7 @@ and shape; each spectrum is then a linear least-squares problem for the
 heights and the background, which cannot fail to converge.
 """
 import math
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 
 import numpy as np
 
@@ -86,6 +86,13 @@ class FitOptions:
     fwhm: float = 0.0
     scale_errors: bool = False
     terms: tuple = None
+
+    def __repr__(self):
+        """The dataclass's text, with ``terms`` left out while it is None (the default). The reader writes this text
+        into its command text and saved recipes: so they read as they did before the field came (#59), a recipe
+        saved now runs on a reader that predates it, and set terms are still written, so the text remakes them."""
+        return 'FitOptions(%s)' % ', '.join('%s=%r' % (f.name, getattr(self, f.name)) for f in fields(self)
+                                            if not (f.name == 'terms' and self.terms is None))
 
     def check(self):
         if self.shape not in SHAPES:

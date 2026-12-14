@@ -185,9 +185,12 @@ from . import scatter as scatter_model
 from .fluorescence import detector_fwhm, strip_escape
 
 METHOD = 'the sum free, then each element from it, free (the owner, 2026-12-10)'
-BACKGROUNDS = {'own': "own (each element its own polynomial background)",
+# 'own' with the default terms (a constant and a slope) is the straight background the method's words named before
+# the terms came (#59); with any other set they say OWN_TERMS, and the method's words list the terms
+BACKGROUNDS = {'own': "own (each element its own straight background)",
                'scale': "scale (the sum's background x a free scale)",
                'held': "held (the sum's background x the element's share of the side bands; its error carried)"}
+OWN_TERMS = "own (each element its own background, of the background terms given)"
 LINE_SHAPES = {'gauss': 'a Gaussian',
                'gstep': 'a Gaussian and a step (not in the area)',
                'gtail': 'a Gaussian and a low-side tail (in the area), no step',
@@ -1050,7 +1053,8 @@ def _fit_elements(spectra, total, opt, series, prog):
     bg_kind = opt.background if powers else 'own'          # with no term there is nothing to scale or hold
     names = {'own': ['height', 'centre', 'fwhm'] + ['b%d' % p for p in powers],
              'scale': ['height', 'centre', 'fwhm', 'scale'], 'held': ['height', 'centre', 'fwhm']}
-    method = '%s; background: %s; %s' % (METHOD, BACKGROUNDS[opt.background], _pull_words(pr))
+    bg_words = OWN_TERMS if opt.background == 'own' and powers != (0, 1) else BACKGROUNDS[opt.background]
+    method = '%s; background: %s; %s' % (METHOD, bg_words, _pull_words(pr))
     if powers != (0, 1):
         method += '; background terms: %s' % (', '.join(t for t in TERMS if t in opt.terms) or 'none')
     notes = []
