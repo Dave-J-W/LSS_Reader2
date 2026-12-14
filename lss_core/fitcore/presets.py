@@ -20,7 +20,7 @@ A preset (``SCHEMA_VERSION`` 1) is a JSON-able dict of four sections:
 - ``background``: the per-element fit's background: ``source`` (``SOURCES``), ``terms`` (any subset of ``TERMS``,
   none included), and ``scatter``: ``on``, its parts ``elastic`` and ``compton`` (each held or not; both are always
   sized), ``rate_blur`` with ``detector`` (one of ``DETECTORS``) or ``law_file`` (a ``scatter.RateLaw`` saved by
-  ``RateLaw.to_json``), and ``other_lines`` (``OTHER_LINES``: 'family', the line's family's other lines sized beside
+  ``RateLaw.to_json``; where both are given the file wins), and ``other_lines`` (``OTHER_LINES``: 'family', the line's family's other lines sized beside
   the scatter, or 'none').
 
 The scan supplies the rest: the line picked and its window, each point's beam energy, the edge, the dead-time factors
@@ -36,9 +36,10 @@ polynomial order is passed as that order (``peaks.BACKGROUNDS``), bit for bit th
 
 The schema's keys and values, the built-ins, their labels, and the components' names, labels, groups, params and
 parents are those of the reader's stand-in (``lss_core/mcapresets.py``, from LSS_Reader2 #643, gui man's pull request
-that put the presets panel into the reader), which reads ``BUILT_IN``, ``COMPONENTS``, ``DETECTORS``, ``DEFAULT`` and
-``TODAY`` from here once this is synced. Not the stand-in's: the tooltips and ``BUILT_IN_TIPS`` (fitcore's own, saying
-what it fits), the scatter's ``needs`` (the beam energies only: without an edge the scatter's shape comes from the
+that put the presets panel into the reader), but for built-in tail-scatter-rate's detector: here it is
+``DEFAULT_DETECTOR``, the shipped law it names. The stand-in reads ``BUILT_IN``, ``COMPONENTS``, ``DETECTORS``,
+``DEFAULT`` and ``TODAY`` from here; once this is synced, gui man's panel is to read this module itself (his word on
+LSS_Reader2 #636). Not the stand-in's: the tooltips and ``BUILT_IN_TIPS`` (fitcore's own, saying what it fits), the scatter's ``needs`` (the beam energies only: without an edge the scatter's shape comes from the
 series' points above the line), ``from_json`` (it gives the preset and its words) and ``to_json`` (it validates first
 and indents). Built-in ``gauss`` (``TODAY``) is the fit before LSS_Reader2 #632's ladder of line
 models: ``to_options`` gives the reader's window's sum options and ``ElementsOptions()``'s, bit for bit. ``DEFAULT``,
@@ -69,16 +70,18 @@ OTHER_LINES = ('family', 'none')
 
 
 def _detectors():
-    """The detectors with a shipped count-rate law (rung 5), sorted; none where the shipped table cannot be read:
-    ``scatter.shipped_rate_laws`` raises on a bad one (and its test fails), but the reader still starts, its rate blur
-    saying that no law ships."""
+    """(the detectors with a shipped count-rate law (rung 5), sorted; the default among them or None). ``((), None)``
+    where the shipped table cannot be read: ``scatter.shipped_rate_laws`` raises on a bad one (and its test fails),
+    but the reader still starts, its rate blur saying that no law ships."""
     try:
-        return tuple(sorted(scatter_model.shipped_rate_laws()))
+        return tuple(sorted(scatter_model.shipped_rate_laws())), scatter_model.shipped_default_detector()
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        return ()
+        return (), None
 
 
-DETECTORS = _detectors()   # rung 5's shipped laws; none yet: a law_file instead
+# rung 5's shipped laws (LSS_Reader2 #630: the 15-ID-C seven-element detector's two), and the one built-in
+# tail-scatter-rate names; a law_file serves any other detector
+DETECTORS, DEFAULT_DETECTOR = _detectors()
 
 DEFAULT = 'tail-scatter'
 TODAY = 'gauss'
@@ -135,7 +138,13 @@ BUILT_IN_TIPS = {
                      "xrf-fitbench #56 made its fits about 1.5 times faster)."),
     'tail-scatter-rate': ("Rungs 3 and 5: as tail-scatter, with the scatter blurred by the detector's count-rate law "
                           "between the shape's points and each point. Needs a rate law (a detector's or a file) and "
-                          "the rates; without them it fits as tail-scatter and says so. No measured law ships yet."),
+                          "the rates; without them it fits as tail-scatter and says so. It names the 15-ID-C "
+                          "seven-element detector's law fitted below the edge (LSS_Reader2 #630): on held-out "
+                          "below-edge spectra above 0.2 Mcps that law fit the scatter's low side better than the "
+                          "model's law in 108 of 118 and took its bias in the line's window from +6 % to 0 (medians); "
+                          "at 0.1 to 0.2 Mcps its median |bias| there was the larger (8.4 % against 6.7 %). Its rows "
+                          "run to 0.42 Mcps added per element, held flat beyond; for another detector, give a law "
+                          "file."),
 }
 
 
@@ -151,7 +160,7 @@ def _make_built_ins():
     ts = copy.deepcopy(tail)
     ts['background'] = copy.deepcopy(gs['background'])
     tsr = copy.deepcopy(ts)
-    tsr['background']['scatter'].update(rate_blur=True, detector=None)
+    tsr['background']['scatter'].update(rate_blur=True, detector=DEFAULT_DETECTOR)
     out = []
     for pid, p in (('gauss', gauss), ('gauss-step', step), ('tail', tail), ('gauss-scatter', gs),
                    ('tail-scatter', ts), ('tail-scatter-rate', tsr)):
@@ -215,7 +224,10 @@ COMPONENTS = [
                 "are read as scatter. The rate blur "
                 "(rung 5) blurs the held scatter by a count-rate law, a detector's shipped one or a file of your own, "
                 "between the shape's points and each point; without a law or the rates it is left out, and the words "
-                "say so (no measured law ships yet). About half a minute a scan.",
+                "say so. Two laws ship, both the 15-ID-C seven-element detector's: fitted below the edge "
+                "(LSS_Reader2 #630; the default, rows to 0.42 Mcps added per element) and fitted on the model above "
+                "the edge (LSS_Reader2 #565; the one before #630, rows to 1.19 Mcps). Where a law file and a "
+                "detector are both given, the file's law is used. About half a minute a scan.",
      'params': ['background.scatter', 'background.scatter.on', 'background.scatter.elastic',
                 'background.scatter.compton', 'background.scatter.rate_blur', 'background.scatter.detector',
                 'background.scatter.law_file', 'background.scatter.other_lines'],
@@ -411,19 +423,33 @@ def line_shape(line):
 
 
 def _rate_law(sc, words):
-    """The ``scatter.RateLaw`` the preset names (its detector's, else its file's), or None with words."""
-    if sc['detector']:
-        if sc['detector'] in DETECTORS:
-            return scatter_model.rate_law_of(sc['detector'])
-        words.append("the rate blur: no shipped law for the detector %r (shipped: %s)"
-                     % (sc['detector'], ', '.join(DETECTORS) or 'none yet'))
+    """The ``scatter.RateLaw`` the preset names, or None with words: its law file's where one is given (a law of
+    the user's own wins over the detector's, which built-in tail-scatter-rate names, and the words say so), else its
+    detector's; a file that cannot be read falls back to the detector's law, and the words say so. A shipped table
+    changed or broken since the import (``DETECTORS`` is read once) leaves no law, with words, rather than raising."""
     if sc['law_file']:
         try:
-            with open(sc['law_file'], encoding='utf-8') as fh:
-                return scatter_model.RateLaw.from_json(fh.read())
+            with open(sc['law_file'], encoding='utf-8-sig') as fh:
+                law = scatter_model.RateLaw.from_json(fh.read())
         except (OSError, ValueError, TypeError) as e:
-            words.append('the rate blur: the law file could not be read (%s: %s)' % (type(e).__name__, str(e)[:80]))
-    elif not sc['detector']:
+            words.append('the rate blur: the law file could not be read (%s: %s)%s'
+                         % (type(e).__name__, str(e)[:80],
+                            "; the detector's shipped law is used instead" if sc['detector'] in DETECTORS else ''))
+        else:
+            if sc['detector']:
+                words.append("the rate blur: the law file's law is used, not the detector %r's" % (sc['detector'],))
+            return law
+    if sc['detector']:
+        if sc['detector'] in DETECTORS:
+            try:
+                return scatter_model.rate_law_of(sc['detector'])
+            except (KeyError, OSError, ValueError, TypeError) as e:
+                words.append("the rate blur: the detector %r's shipped law could not be read (%s: %s)"
+                             % (sc['detector'], type(e).__name__, str(e)[:80]))
+                return None
+        words.append("the rate blur: no shipped law for the detector %r (shipped: %s)"
+                     % (sc['detector'], ', '.join(DETECTORS) or 'none'))
+    elif not sc['law_file']:
         words.append('the rate blur: no detector or law file named')
     return None
 
@@ -479,9 +505,10 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     (``ElementsOptions.scatter_lines``), used where other lines is 'family'; ``dt_factors``, ``shifts_kev``,
     ``scatter_shapes``: as ``ElementsOptions``. What cannot be fitted as asked is fitted without it, and said.
 
-    The sum section's half-width, shape, fixed FWHM and centres reach the per-element fit too (through
-    ``line_options``: its window and the series' sum it is started from), and its escape sets the per-element strip;
-    its width and noise reach only Fit lines' sum fit."""
+    The sum section reaches the per-element fit too, through the series fit it is started from (``line_options``:
+    its window, the pulls' centre and FWHM, the starts): its shape, terms, half-width, fixed FWHM, peak search
+    (n_peaks, max_peaks, min_prominence) and fix_centres; its escape sets the per-element strip. Its width and noise
+    reach only Fit lines' sum fit."""
     p, words = validate(preset)
     words = list(words)
     s, li, bg = p['sum'], p['line'], p['background']
@@ -564,11 +591,19 @@ def describe(preset):
     return out
 
 
+def compare(presets, spectra, total=None, **kw):
+    """Fit the scan once per preset and compare them: ``compare.compare`` (that module's docs; LSS_Reader2 #636's
+    compare view)."""
+    from .compare import compare as _compare
+    return _compare(presets, spectra, total, **kw)
+
+
 def nested(a, b):
     """True where ``a``'s per-element model is ``b``'s with some of ``b``'s fitted parameters fixed at zero, so that a
     likelihood-ratio comparison of the two applies (LSS_Reader2 #636's compare view): the same sum section (its
-    half-width, shape, fixed FWHM, centres and escape reach the per-element fit), the same pulls and bounds, the same
-    scatter where either holds one (with neither holding one, its other settings do not matter); with source 'own',
+    shape, terms, half-width, fixed FWHM, peak search, fix_centres and escape reach the per-element fit), the same
+    pulls and bounds, the same scatter where either holds one (with neither holding one, its other settings do not
+    matter); with source 'own',
     ``b``'s background terms include ``a``'s (with 'scale' or 'held' they must be the same; either with no term is
     'own' with none, as it is fitted); and each shape component the same in both, or off in ``a`` and on and free in
     ``b``. A component held, or

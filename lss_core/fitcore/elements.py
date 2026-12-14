@@ -312,6 +312,15 @@ class ElementsFit:
     notes: str = ''
     line_shape: dict = field(default_factory=dict)   # kind, free, the sum's and each element's shape parameters
     scatter: dict = field(default_factory=dict)      # kind; the sum's and each element's source and ScatterShape
+    # each fit's degrees of freedom (its window's channels less its fitted parameters, at least 1; the pull's two
+    # residuals not counted): 'total' per point, 'each' [element][point] (None where absent); with chi2_dof, the
+    # Pearson chi2 itself (LSS_Reader2 #636's compare: the F test between nested presets and the QAIC)
+    dof: dict = field(default_factory=dict)
+    # each fit's fitted parameters, as 'dof' (the dof's clamp at 1 aside, the window's channels less the dof)
+    fitted: dict = field(default_factory=dict)
+    # each fit's count scale k (sigma^2 / value, with the dead-time factor), as 'dof': the fit's counts are value / k,
+    # so its Pearson residuals are (value - model) / sqrt(k model) and its deviance is taken on value / k
+    scale: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -1107,6 +1116,9 @@ def _fit_elements(spectra, total, opt, series, prog):
     total_fits, point_flags, combined = [], [], []
     each = [[] for _ in range(n_el)]
     flags = [[] for _ in range(n_el)]
+    dof_t, dof_e = [], [[] for _ in range(n_el)]
+    np_t, np_e = [], [[] for _ in range(n_el)]
+    k_t, k_e = [], [[] for _ in range(n_el)]
     sp_points = prog.stage(10, len(tot), 'each point')
     for k, d in enumerate(tot):
         if k:
@@ -1133,6 +1145,9 @@ def _fit_elements(spectra, total, opt, series, prog):
         words = _words(at, names['own'], ok, share, opt.pull_share) + list(info_t[k].get('words', []))
         rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, window, words, o, held=info_t[k])
         total_fits.append(rt)
+        dof_t.append(int(dof))
+        np_t.append(len(ths))
+        k_t.append(float(kt))
         point_flags.append(words)
         ct, wt = ths[1], ths[2]
         sidemask = np.abs(xw - ct) > 1.5 * wt
@@ -1147,6 +1162,9 @@ def _fit_elements(spectra, total, opt, series, prog):
             if de is None:                                   # the element is absent at this point
                 each[e].append(None)
                 flags[e].append(['absent'])
+                dof_e[e].append(None)
+                np_e[e].append(None)
+                k_e[e].append(None)
                 continue
             xe, ye, se, ke = _element_counts(de, f[e, k] if f is not None else 1.0, lo_w, hi_w)
             ne = ye / ke
@@ -1188,6 +1206,9 @@ def _fit_elements(spectra, total, opt, series, prog):
                           held=info_e[e][k])
             each[e].append(re_)
             flags[e].append(we_words)
+            dof_e[e].append(int(dofe))
+            np_e[e].append(len(the))
+            k_e[e].append(float(ke))
             stat = _area_and_error(the, cove, ke, me)[1]
             areas.append(re_.peaks[0].area)
             errs.append(stat)
@@ -1201,4 +1222,5 @@ def _fit_elements(spectra, total, opt, series, prog):
     prog.finish()
     line_shape = dict(kind=opt.shape, free=bool(free), free_names=tuple(free), total=sp_t, elements=sp_e)
     return ElementsFit(method, total_fits, each, combined, flags, point_flags, (float(shape[0]), float(shape[1])),
-                       (float(lo_w), float(hi_w)), opt, '; '.join(notes), line_shape, sc_rec)
+                       (float(lo_w), float(hi_w)), opt, '; '.join(notes), line_shape, sc_rec,
+                       dict(total=dof_t, each=dof_e), dict(total=np_t, each=np_e), dict(total=k_t, each=k_e))

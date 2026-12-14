@@ -2533,8 +2533,9 @@ than the range typed), it summed a to b + 1.
   - **What a preset carries.** The method, the line width and the Si escape setting. The detector noise stays the
     window's (choosing a preset never changes it, and a preset that differs only in noise is not "(modified)"), and a
     preset restored from an opened file's workbook does not change the kept preferences.
-  - **Not yet:** comparing presets on a scan (#636 §4, which replaces the Alternative fits tab) comes after fitbench's
-    `compare` is synced.
+  - **Not yet:** comparing presets on a scan (#636 §4, which replaces the Alternative fits tab). fitbench's
+    `compare` is synced (`lss_core.fitcore.compare`, 2026-12-14, COMPARISONS C142); the compare view that draws it
+    is gui man's.
 - **Fit lines: pile-up correction (#421, 2026-12-14; on by default for the seven-element Xspress3X's files, off for others):** multiplies every line by e^(τ r) per detector element and spectrum, r the element's own count rate, after the fits. On a busy multi-element scan a line reads low by about 1 − e^(−τ r): 8 % at 0.1 Mcps per element, 23 % at 0.3 Mcps, on the beamline's seven-element Xspress3X, where τ = 0.85 ± 0.10 µs was measured on real scans (#631). The per-element fits take each element's own factor; the sum's rows take the elements' factors weighted by their rates.
   - **Where:** in scripts, `flu.fit_lines(..., pileup=True)` (the measured τ) or `pileup={'tau_us': ..., 'sigma_tau_us': ...}`, and the same for `flu.fit_elements`. In the window, the Fit options' preference `mca_line_options['pileup']` (with `pileup_tau_us`, `pileup_sigma_tau_us`); its check box and tooltip come with gui man's part.
   - **What records it:** the command text and the `_flu.txt` header ("pile-up corrected (tau 0.85 +- 0.1 us, factors ...)"), the recipe (`pileup={...}`), and `_flu_pileup.txt` beside `_flu.txt`, with each spectrum's factor, its error and the intensity's error from τ.
@@ -2557,7 +2558,9 @@ presets (`lss_core.fitcore.presets`) into the reader. Since then the reader's MC
   - any set of background terms, for the sum fit ("custom terms", a curvature without the slope, say: only the
     terms ticked are fitted) and for the per-element fits.
 - **What still waits:** only the rate blur, whatever law the preset names. It needs each element's input count
-  rates, and none reach the per-element fit from the window or the Experiment layout yet; nor does a rate law ship.
+  rates, and none reach the per-element fit from the window or the Experiment layout yet. The seven-element
+  detector's two rate laws ship since 2026-12-14 (fitbench #60; built-in tail-scatter-rate names the one fitted
+  below the edge), and a law file put in a preset wins over its detector.
   The fit is the same preset without the blur. The line under the buttons ("The rate blur is fitted without: no
   count rates or rate law yet") says so, and the command ends "(left out: the rate blur …)". The rate blur tick's
   tooltip says that no law ships yet, or names the law file the preset holds.

@@ -1,0 +1,193 @@
+{
+ "kind": "xrf-fitbench rate laws",
+ "version": 1,
+ "default": "15-ID-C 7-element, below the edge",
+ "note": "The detectors' count-rate laws of the scatter peak (rung 5 of LSS_Reader2 #632's ladder of line models), derived numbers only, each in scatter.RateLaw's JSON form. 'default' names the law built-in preset tail-scatter-rate uses (LSS_Reader2 #636, the MCA fit presets).",
+ "detectors": {
+  "15-ID-C 7-element, below the edge": {
+   "kind": "xrf-fitbench scatter.RateLaw",
+   "version": 1,
+   "note": "The scatter peak's count-rate law of the 15-ID-C seven-element detector, fitted on below-edge spectra only, where the whole low side down to the beam - 2.0 keV is free of lines (LSS_Reader2 #630; the private card s59): each scan's below-edge sum carried to the below-edge spectra of other scans in its set at higher rates, the fitted blurs binned by the rate added (dr, Mcps per element; bins of at least 10 blurs), each row a bin's medians (a tail's length the median over the blurs whose share of that tail is above 0.02), not smoothed. Four sets of scans on one detector, their edges spanning about 3 keV; the rows' centres run from 0.011 to 0.42 Mcps added (the blurs to about 0.45), held flat past the last row. Rule B's law since #630: on held-out below-edge spectra at element rates of 0.2 to 0.7 Mcps it fits the low side better than the model's law in 108 of 118 (median deviance per channel 3.52 against 7.48) and takes the line window's bias from +6.2 % to +0.0 % (medians); at 0.1 to 0.2 Mcps its line-window bias is the larger (median |bias| 8.4 % against 6.7 %).",
+   "dr": [
+    0.011037579991731243,
+    0.03228063285526614,
+    0.05409089253481001,
+    0.08146994869231786,
+    0.12346918223281836,
+    0.17314877281533808,
+    0.2527327678000483,
+    0.32314853496269247,
+    0.4238536955430383
+   ],
+   "shift": [
+    0.0023787984542753115,
+    0.0042535230907836214,
+    0.005167932272177395,
+    0.0073361542639349625,
+    0.005813105786498226,
+    0.00295489173745252,
+    0.0024395694968367765,
+    0.002422303311819719,
+    0.0008719902586957053
+   ],
+   "sigma": [
+    0.002000005019979721,
+    0.0020089007308960226,
+    0.009919866868269645,
+    0.012092977623333235,
+    0.008881104137674343,
+    0.013398212244349256,
+    0.01877001864555035,
+    0.022288551149528053,
+    0.02587209243272574
+   ],
+   "fhigh": [
+    0.003122641080619439,
+    0.007567282904393506,
+    0.016114886086898837,
+    0.02300008124735897,
+    0.031892682976335754,
+    0.04468164835621776,
+    0.06736106808612029,
+    0.08808522401199323,
+    0.11600455711753353
+   ],
+   "lhigh": [
+    0.21146340811747677,
+    0.21146340811747677,
+    0.20087712455367246,
+    0.21095672635954532,
+    0.21967209114337283,
+    0.20437452781897686,
+    0.20855307300312936,
+    0.2281351703231641,
+    0.24155372291852606
+   ],
+   "flow": [
+    0.031673297813694684,
+    0.11576710485454522,
+    0.045102874059629594,
+    0.04833589961363705,
+    0.03990864899557327,
+    0.032441884009191194,
+    0.06627781702171223,
+    0.07919718779806696,
+    0.08364095712625005
+   ],
+   "llow": [
+    0.08306587341897863,
+    0.06659532750639825,
+    0.08612268840200724,
+    0.10632874810765858,
+    0.1625496296947458,
+    0.18966051884306578,
+    0.16590057006366854,
+    0.22716720173117827,
+    0.2682009035196189
+   ]
+  },
+  "15-ID-C 7-element, model above the edge": {
+   "kind": "xrf-fitbench scatter.RateLaw",
+   "version": 1,
+   "note": "The scatter peak's count-rate law of the 15-ID-C seven-element detector fitted on the model above the edge (LSS_Reader2 #565; the private card s56: rule B's law until #630), the fitted blurs binned by the rate added (dr, Mcps per element; bins of at least 10 blurs), each row a bin's medians, not smoothed; the rows' centres run from 0.017 to 1.19 Mcps added, held flat past the last row. Its low tail is shorter (46 to 98 eV) than the below-edge law's (67 to 268 eV); kept for comparison, and for rates past the below-edge law's last row (0.42 Mcps added).",
+   "dr": [
+    0.016677829411159875,
+    0.030607422932909155,
+    0.050799118362828626,
+    0.08034487328223955,
+    0.12273860525131516,
+    0.17379139315873848,
+    0.2471363655917525,
+    0.34487618936785447,
+    0.4680986897911271,
+    0.633258223860393,
+    0.8386221799756166,
+    1.1858247951443313
+   ],
+   "shift": [
+    0.0029662439398158887,
+    0.004216070972001524,
+    0.005126234184902494,
+    0.005618311920280334,
+    0.005856940030052887,
+    0.008142994255783766,
+    0.01256592888877916,
+    0.015448343766940245,
+    0.018930845161985562,
+    0.02345361903602024,
+    0.035697674520478256,
+    0.01241545830398996
+   ],
+   "sigma": [
+    0.002000419609918898,
+    0.002035872598243528,
+    0.0020006914523844313,
+    0.002000016301723986,
+    0.002000101865458665,
+    0.002001641464006275,
+    0.002000513939918109,
+    0.0020077645353437845,
+    0.0020916017614459807,
+    0.002433305271409116,
+    0.010821462006322885,
+    0.03684144893895547
+   ],
+   "fhigh": [
+    0.005183628750896795,
+    0.007241652988533173,
+    0.01245493738263903,
+    0.02111021683286587,
+    0.03545825442987452,
+    0.05200266768925325,
+    0.07517255420366219,
+    0.10139961148286104,
+    0.1383564412464295,
+    0.176288226262287,
+    0.22232957543813514,
+    0.3444836965793039
+   ],
+   "lhigh": [
+    0.16252871743056496,
+    0.07773936051235425,
+    0.21220743604603756,
+    0.233583804248284,
+    0.17555255550362237,
+    0.15907203546979037,
+    0.15401175755459826,
+    0.15409644017456867,
+    0.15230091761309536,
+    0.1504095966520757,
+    0.17024293319964995,
+    0.19079848043916026
+   ],
+   "flow": [
+    0.06701707614166713,
+    0.14445564506704295,
+    0.2137703536643145,
+    0.2576848793965838,
+    0.21636310912111992,
+    0.2661389934479166,
+    0.3364282913037801,
+    0.46569498049749014,
+    0.5100247706823543,
+    0.572148115477566,
+    0.6403900928814816,
+    0.31060810491699603
+   ],
+   "llow": [
+    0.06493969809887498,
+    0.060414575999127994,
+    0.06651784264577776,
+    0.07954148581859752,
+    0.07654016637393352,
+    0.05531827254783818,
+    0.045806850207024075,
+    0.053541680710490924,
+    0.06257747363017477,
+    0.06878273002053414,
+    0.08074513602154823,
+    0.09829779100524842
+   ]
+  }
+ }
+}
