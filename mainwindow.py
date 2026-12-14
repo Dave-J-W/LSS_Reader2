@@ -16729,6 +16729,8 @@ class MainWindow (QMainWindow):
             p['sum']['terms']=terms         # the terms in force are the preset's: its own list kept as it was
         self.mcaPreset=p
 
+    PILEUP_KEYS=('pileup','pileup_tau_us','pileup_sigma_tau_us')   #: mca_line_options' pile-up settings (#421)
+
     def mcaPresetApply(self,preset,base=None,store=None,this_fit=None,noise_set=None,own_edit=False,persist=True):
         """Take ``preset`` (and its ``base``; the user presets ``store``; the range and centres ``this_fit``, keV,
         else the present ones): the FitOptions and the preferences mca_fit, mca_line_options and mca_preset follow,
@@ -16757,7 +16759,9 @@ class MainWindow (QMainWindow):
         if persist:
             self.mcaLineOverride=None
             self.setPreference('mca_fit',self.mcaFitOptionsDict())         # keV, and said so (2026-12-08)
-            self.setPreference('mca_line_options',dict(lo,noise_set=noise_set))
+            old=self.prefs.get('mca_line_options') or {}        # #421: the pile-up settings are the detector's, kept
+            self.setPreference('mca_line_options',dict(lo,noise_set=noise_set,
+                                                       **{k:old[k] for k in self.PILEUP_KEYS if k in old}))
             self.setPreference('mca_preset',copy.deepcopy(p))
         else:
             self.mcaLineOverride={'width':lo['width'],'strip_escape':lo['strip_escape']}
