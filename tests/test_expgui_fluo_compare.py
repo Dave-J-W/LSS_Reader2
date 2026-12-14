@@ -11,9 +11,28 @@ from test_expgui_fluo import _reduce_page, _settle, _window
 from views import mcacompare as CV
 
 
-def _page(qapp, tmp_path):
+def _dt_spec(root, factors, npts=3, name='m'):
+    """test_fitlines_window._elements_spec's file with the dead-time factors ``factors`` (one per element) written
+    in its #@DCT lines and multiplied into its counts, as the Xspress3X writes them."""
+    import os
+    import synth
+    from synthetic import mca_elements as me
+    root = os.fspath(root)
+    os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
+    rows = np.column_stack([np.zeros(npts), np.zeros(npts), 0.01 + 0.005 * np.arange(npts), np.ones(npts),
+                            np.full(npts, 1e5), np.zeros(npts)])
+    text = synth.spec_scan(1, name, ['H', 'K', 'L', 'Seconds', 'Monc', 'Vortex'], rows,
+                           command='hklscan 0 0 0 0 0.01 0.02 2 1', image=False)
+    head, body = text.split('\n', 1)
+    spec = synth.write_spec(os.path.join(root, name), [head + '\n#V vortex data:./vortex/%s_1_mca\n' % name + body])
+    me.write_mca_elements(os.path.join(root, 'vortex', '%s_1_mca' % name), npts=npts,
+                          share=[1.0, 0.9, 1.1, 1.3, 0.8, 1.0, 0.7], name=name, dt_factors=factors)
+    return spec
+
+
+def _page(qapp, tmp_path, spec=None):
     from test_fitlines_window import _elements_spec
-    spec = _elements_spec(tmp_path)
+    spec = spec or _elements_spec(tmp_path)
     w = _window(qapp, spec, str(tmp_path / 'out'))
     m = w.models['fluorescence']
     page = _reduce_page(qapp, w, m, sorted(m.exp.scans), '4600:5400')
@@ -64,6 +83,34 @@ def test_compare_on_the_layout_runs_and_draws_every_page(qapp, recorder, tmp_pat
             qapp.processEvents()
             assert CV.WAITS_TEXT not in _texts(page.figX) and CV.NONE_YET not in _texts(page.figX)
         assert 'presets fitted' in page.status.text()
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_d6_on_the_layout_draws_the_summed_rates_as_the_window_reads_them(qapp, recorder, tmp_path, monkeypatch):
+    """The layout gives compare's result its summed rates (lss_core.mcacompare.result_rates, summed_rates), in the
+    window's convention (ElementSpectra.rate: the dead-time factor taken out), and D6 draws its traces."""
+    import os
+    from lss_core import mcaelements
+    FC.install(monkeypatch)
+    w, m, page = _page(qapp, tmp_path, _dt_spec(tmp_path, [1.02, 1.04, 1.06, 1.08, 1.10, 1.12, 1.14]))
+    try:
+        page.compareButton.click()
+        _settle(qapp, m)
+        cd = page.compare
+        assert cd is not None and cd.rates is not None
+        es = mcaelements.read(os.path.join(str(tmp_path), 'vortex', 'm_1_mca'))
+        assert not np.allclose(es.dt_factor, 1.0)            # the factor is in the file: the convention shows
+        assert np.allclose(cd.rates, np.nansum(es.rate(), axis=1) / 1e6)
+        from lss_core import pileup
+        kept_in = np.nansum(pileup.element_rates(es), axis=1) / 1e6      # the pile-up's convention: f kept in
+        assert not np.allclose(cd.rates, kept_in)
+        page.comparePages.setCurrentIndex(CV.COMPARE.index(CV.VS_RATE))
+        qapp.processEvents()
+        assert CV.NO_RATE not in _texts(page.figX)
+        drawn = [l for ax in page.figX.axes for l in ax.lines if not l.get_label().startswith('_')]
+        assert drawn and all(np.allclose(np.sort(l.get_xdata()), np.sort(cd.rates)) for l in drawn)
     finally:
         w.close()
     assert recorder.exceptions == []

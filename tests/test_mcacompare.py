@@ -301,6 +301,43 @@ def test_elements_data_of_takes_fit_lines_pile_up_correction(monkeypatch):
     assert np.allclose(got, want) and not np.allclose(mixed, want)
 
 
+def test_summed_rates_by_hand():
+    """D6's x, one implementation for both views: (P, E) cps summed per point in Mcps, the dead-time factors divided
+    out where given (the layout's rates keep them in), NaN where no element has a rate, None where no point has."""
+    r = np.array([[1e5, 2e5], [np.nan, 4e5], [np.nan, np.nan]])
+    assert np.allclose(MC.summed_rates(r), [0.3, 0.4, np.nan], equal_nan=True)
+    f = np.array([[1.0, 2.0], [1.0, 2.0], [np.nan, 0.0]])
+    assert np.allclose(MC.summed_rates(r, f), [0.2, 0.2, np.nan], equal_nan=True)
+    assert MC.summed_rates(np.full((2, 3), np.nan)) is None and MC.summed_rates(np.zeros((0, 2))) is None
+
+
+class _Spectra:
+    """Two elements' rates at three points, as ElementSpectra.rate gives them (element 7 absent at point 1)."""
+    elements = [1, 7]
+
+    def rate(self):
+        return np.array([[1e5, 3e5], [2e5, np.nan], [4e5, 1e5]])
+
+
+def test_point_rates_and_result_rates_line_up_by_element():
+    es = _Spectra()
+    pr = MC.point_rates([(es, 0), (es, 1), (es, 2)], [1, 3, 7])      # element 3 is not in the file: NaN
+    assert np.allclose(pr, [[1e5, np.nan, 3e5], [2e5, np.nan, np.nan], [4e5, np.nan, 1e5]], equal_nan=True)
+
+    class Flu:
+        def rate_source(self):          # pileup.element_rates' convention: the counts times f
+            return np.array([[2e5, 6e5], [4e5, np.nan], [8e5, 2e5]]), [1, 7], True
+    rates, f = MC.result_rates(Flu(), {7: [2.0, 2.0, 2.0], 1: [2.0, 2.0, 2.0], 5: [9.0] * 3})
+    assert np.allclose(MC.summed_rates(rates, f), MC.summed_rates(es.rate()))    # f out: the window's numbers
+    rates, f = MC.result_rates(Flu(), None)                                         # no factors: 1
+    assert np.allclose(f, 1.0)
+
+    class Gone:
+        def rate_source(self):
+            raise OSError('the MCA file is gone')
+    assert MC.result_rates(Gone(), None) == (None, None) and MC.result_rates(object(), None) == (None, None)
+
+
 def test_elements_data_of_none_without_a_fit(monkeypatch):
     cd = FC.compare_data(monkeypatch)
     assert MC.elements_data_of(cd, cd.names[0], cd.x['q'], cd.x['energy']) is None

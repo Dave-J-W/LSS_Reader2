@@ -13,6 +13,7 @@
 Results are saved once per series and settings into the workbook in the output folder (never beside the data), each
 with a recipe lss_core.live remakes. Nothing is fitted or reduced here."""
 import dataclasses
+import functools
 import glob
 import os
 import time
@@ -110,6 +111,17 @@ class FluoResult:
     waiting: str = ''             # why no fit was made ('' when it was)
     recipe: str = ''
     stopped: bool = False         # the per-element fits were stopped (ELEMENTS_STOPPED): the sum shown, not auto-saved
+
+
+def compare_wait(task, flu, dt):
+    """Compare presets' Worker job (#636 §4): (compare's result, D6's summed rates). The rates are read from the MCA
+    files while compare runs in its process (lss_core.mcacompare.result_rates and summed_rates, the window's
+    convention: the dead-time factor taken out; None where they cannot be read); then compare's result is waited for
+    (procjob's ``task.get``, which raises Cancelled or StopTimedOut as the window's does)."""
+    from lss_core import mcacompare
+    rates, factors = mcacompare.result_rates(flu, dt)
+    summed = None if rates is None else mcacompare.summed_rates(rates, factors)
+    return task.get(), summed
 
 
 def pileup_note(exp, scans, channels=None):
@@ -1197,7 +1209,7 @@ class ReducePage(QWidget):
         progress = progressmod.Progress('Compare presets', track=False)
         task = procjob.start(mcacompare.compare_job, (inp,), label='Compare presets',
                              soft_stop_s=procjob.SOFT_STOP_S, progress=progress)
-        w = base.Worker(task.get)
+        w = base.Worker(functools.partial(compare_wait, task, r.flu, r.element_dt))
         w.inp, w.of, w.t0 = inp, r, time.monotonic()
         w.done.connect(self.compare_landed)     # a slot, not a lambda: the page may go first
         self.compareRun = dict(worker=w, task=task)
@@ -1230,12 +1242,13 @@ class ReducePage(QWidget):
         elif w is None or getattr(w, 'of', None) is not self.model.result:
             self.status.setText('Compare: the result on show changed meanwhile; the comparison is dropped')
         else:
+            out, rates = out                    # compare_wait's: compare's result, D6's summed rates
             rows = np.asarray(w.of.flu.rows, float)
             stopped = bool(getattr(task, 'stopped', False) or getattr(getattr(task, 'progress', None), 'cancelled',
                                                                       False))
             try:
                 cd = mcacompare.build(out, w.inp, rows[:, 0], dict(frame=rows[:, 0], q=rows[:, 1], energy=rows[:, 2]),
-                                      seconds=time.monotonic() - w.t0, stopped=stopped,
+                                      rates=rates, seconds=time.monotonic() - w.t0, stopped=stopped,
                                       line_p=getattr(mcacompare.compare_function(), 'LINE_P', None))
             except (ValueError, TypeError, AttributeError, KeyError, IndexError) as e:
                 self.status.setText("Compare: fitbench's result is not of these spectra (%s); dropped" % e)

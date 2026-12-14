@@ -253,6 +253,69 @@ def build(cmp, inp, frame, x, rates=None, seconds=float('nan'), stopped=False, l
                        stopped=bool(stopped or getattr(cmp, 'stopped', False)))
 
 
+# ---- D6's x: the summed rate ----------------------------------------------------------------------------------------
+# One convention in both views: each element's counts per second of preset time with the dead-time factor f taken out
+# (ElementSpectra.rate's), summed over the elements in use. lss_core.pileup.element_rates, which the pile-up correction
+# (#421) reads, keeps f in (about 1 % higher at these rates); the layout's rates come that way and f is divided out.
+
+def summed_rates(rates, dt_factors=None):
+    """D6's x: the summed rate per point, (P,) Mcps, NaN where no element has a rate; None where no point has one.
+    ``rates``: (P, E) each element's rate in counts per second, NaN where absent or unknown. ``dt_factors``: None
+    where the rates have the dead-time factor taken out already (ElementSpectra.rate: the window's
+    ``point_rates``), else (P, E) the factors f to divide out (the layout's ``result_rates``, from
+    ``pileup.element_rates``, which keeps f in); a factor not finite or not above 0 is taken as 1."""
+    r = np.asarray(rates, float)
+    if r.ndim != 2 or not r.size:
+        return None
+    if dt_factors is not None:
+        f = np.asarray(dt_factors, float)
+        f = np.where(np.isfinite(f) & (f > 0), f, 1.0)
+        r = r / f
+    ok = np.isfinite(r)
+    out = np.where(ok.any(axis=1), np.where(ok, r, 0.0).sum(axis=1) / 1e6, np.nan)
+    return out if np.isfinite(out).any() else None
+
+
+def point_rates(ents, elements):
+    """(P, E) the window's rates: per spectrum its (ElementSpectra, point) in ``ents``, each of ``elements``' counts
+    per second with the dead-time factor taken out (``ElementSpectra.rate``), NaN where the file lacks the element or
+    it is absent at that point. For ``summed_rates`` (no ``dt_factors``)."""
+    elements = list(elements)
+    out = np.full((len(ents), len(elements)), np.nan)
+    for k, (es, p) in enumerate(ents):
+        row = np.asarray(es.rate()[p], float)
+        for j, e in enumerate(elements):
+            if e in es.elements:
+                out[k, j] = row[es.elements.index(e)]
+    return out
+
+
+def result_rates(flu, dt=None):
+    """(rates, factors) for ``summed_rates`` from the experiment layout's result: ``flu.rate_source()`` (the
+    FluorescenceResult's per-element rates, #421: ``pileup.element_rates``, counts times f over the preset count
+    time), and the dead-time factors ``dt`` ({element: [f per point]}, the FluoResult's ``element_dt``, 1 where the
+    files give none) lined up with its elements (1 for one ``dt`` lacks), so that ``summed_rates`` takes f out as the
+    window's rates have it. (None, None) where the result has no rates or they cannot be read (the MCA files gone or
+    changed). Reads the MCA files: call it off the window's thread."""
+    src = getattr(flu, 'rate_source', None)
+    if src is None:
+        return None, None
+    try:
+        rates, numbers, _measured = src()
+    except (OSError, ValueError, IndexError, KeyError):
+        return None, None
+    rates = np.asarray(rates, float)
+    if rates.ndim != 2:
+        return None, None
+    P = rates.shape[0]
+    f = np.ones_like(rates)
+    for j, e in enumerate(list(numbers)[:rates.shape[1]]):
+        col = (dt or {}).get(e)
+        if col is not None and len(col) == P:
+            f[:, j] = np.asarray(col, float)
+    return rates, f
+
+
 # ---- the pages' series ----------------------------------------------------------------------------------------------
 
 def _points(cd, name):

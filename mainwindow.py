@@ -16333,16 +16333,9 @@ class MainWindow (QMainWindow):
 
     @staticmethod
     def mcaSummedRates(ents,elements):
-        """The summed rate of ``elements`` per spectrum (Mcps; ElementSpectra.rate, NaN where none is known), or None
-        when none is: D6's x."""
-        rates=[]
-        for es,p in ents:
-            use=[e for e in elements if e in es.elements]
-            r=np.asarray(es.rate()[p,es.indices(use)],float)
-            r=r[np.isfinite(r)]
-            rates.append(float(r.sum())/1e6 if r.size else float('nan'))
-        rates=np.asarray(rates,float)
-        return rates if np.isfinite(rates).any() else None
+        """D6's x: the summed rate of ``elements`` per spectrum (Mcps, dead-time factor taken out), or None when none
+        is known: lss_core.mcacompare.summed_rates of point_rates, the one implementation the layout uses too."""
+        return mcacompare.summed_rates(mcacompare.point_rates(ents,elements))
 
     def mcaCompareInputs(self,nums,eplan):
         """(lss_core.mcacompare.CompareInputs, the summed rates) for spectra ``nums`` with the per-element plan
