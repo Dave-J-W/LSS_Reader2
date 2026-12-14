@@ -297,6 +297,38 @@ def test_more_presets_than_colours_are_refused(window, qapp, tmp_path, compare, 
 
 
 @pytest.mark.gui
+def test_a_pick_no_longer_offered_is_never_dropped_silently(window, qapp, tmp_path, compare, recorder):
+    """A preset ticked that vanished from the list's source while the tab was on show (a saved preset removed, the
+    preset in use edited): Compare is not run with fewer presets, nor with none; the list is made again and said."""
+    w = _fitted(window, qapp, tmp_path)
+    store, _ = mcapresets.save_user({}, 'mine', mcapresets.built_in('gauss'))
+    w.setPreference('mca_presets', store)
+    _show(w, qapp)
+    calls = []
+    w.runInBackground = lambda *a, **k: calls.append(a)
+    try:
+        for picks in (['mine'], ['mine', w.mcaComparePicks[0]]):
+            w.prefs['mca_presets'] = store
+            w.mcaCompareFill()
+            lst = _list(w)
+            for k in range(lst.count()):
+                lst.item(k).setSelected(lst.item(k).text() in picks)
+            qapp.processEvents()
+            assert sorted(w.mcaComparePicks) == sorted(picks)
+            w.prefs['mca_presets'] = {}              # the preset removed, with no refresh of the list
+
+            n = len(recorder.messages)
+            w.mcaCompare()
+            assert calls == [] and w.mcaCompareData is None
+            assert any('no longer offered: "mine"' in m for m in recorder.messages[n:])
+            names = [_list(w).item(k).text() for k in range(_list(w).count())]
+            assert 'mine' not in names and 'mine' not in w.mcaComparePicks and w.mcaComparePicks
+    finally:
+        del w.runInBackground
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
 def test_stop_keeps_the_presets_finished(window, qapp, tmp_path, compare, monkeypatch, recorder):
     w = _fitted(window, qapp, tmp_path)
     rows, elements = w.mcaIntData, w.mcaElementsData

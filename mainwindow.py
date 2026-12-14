@@ -16374,7 +16374,16 @@ class MainWindow (QMainWindow):
             self.notify('Compare: Fit lines first, with the per-element fits on (%s).' % eplan,
                         title=self.COMPARE_LABEL,level='info')
             return
-        if not 1<=len(getattr(self,'mcaComparePicks',None) or [])<=mcacompare.MAX_PRESETS:
+        picks=list(getattr(self,'mcaComparePicks',None) or [])
+        gone=[n for n in picks if n not in {c.name for c in self.mcaCompareChoices()[0]}]
+        if gone:        # a preset ticked was edited or removed meanwhile: the list made again, never fewer silently
+            self.mcaCompareFill()
+            self.mcaCompareButtonState()
+            self.notify('Compare: no longer offered: %s (the preset in use or a saved one changed meanwhile). The '
+                        'list is made again: check the ticks and press "Compare" again.'
+                        % ', '.join('"%s"' % n for n in gone),title=self.COMPARE_LABEL,level='info')
+            return
+        if not 1<=len(picks)<=mcacompare.MAX_PRESETS:
             self.notify('Compare: tick 1 to %d presets in the list.' % mcacompare.MAX_PRESETS,
                         title=self.COMPARE_LABEL,level='info')
             return
