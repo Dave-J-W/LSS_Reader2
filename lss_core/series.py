@@ -253,7 +253,12 @@ def infer(info, growing=False):
     - xfntr: consecutive L scans with a fluorescence spectrum per point
       (``#V``, ``fluo_p``): repeats of one run (review 2026-11-21: they
       were inferred as reflectivity);
-    - energy: consecutive ``escan`` scans (EXAFS, edges);
+    - energy: each ``escan`` scan (EXAFS, edges) its own series (owner,
+      2026-12-09, #563: "escans generally standalone"; before, consecutive
+      escans were one series, and with the sh scans between them staying
+      inside it, a run escan, sh, escan, ... became one series whose click
+      selected and read every escan, #564). A '#U Series' line still groups
+      escans where SPEC writes one;
     - reflectivity: consecutive L scans (hklscan, more than one point, no
       ``#V``) whose Qz ranges move up and overlap or touch the previous one;
       alignment scans in between (ascan/a2scan/dscan of sh, oh, ih, chi,
@@ -319,12 +324,15 @@ def infer(info, growing=False):
     prev_q = None
     for x in info:
         w = x.command.split()
-        if _is_xfntr(x) or _is_energy(x):
-            kind = 'xfntr' if _is_xfntr(x) else 'energy'
-            if cur is not None and cur.kind == kind:
+        if _is_energy(x):
+            start(Series('inferred-%d' % x.num, 'energy', None, {1: x.num}, inferred=True))
+            close()                                 # each escan is its own series (#563); its sh scans before it join
+            prev_q = None
+        elif _is_xfntr(x):
+            if cur is not None and cur.kind == 'xfntr':
                 add(x.num)
             else:
-                start(Series('inferred-%d' % x.num, kind, None, {1: x.num}, inferred=True))
+                start(Series('inferred-%d' % x.num, 'xfntr', None, {1: x.num}, inferred=True))
             prev_q = None
         elif _is_l_scan(x):
             lo, hi = min(x.qz), max(x.qz)
