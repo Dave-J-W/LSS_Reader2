@@ -551,7 +551,7 @@ def line_delta_chi2(x, fdata, templates, scale, ref, j, at=None):
     cols = [peaks._profile(xw, p.centre, p.fwhm, p.eta, p.shape) for k, p in enumerate(ref.peaks) if k != j]
     if at is not None:
         cols.append(peaks._profile(xw, float(at[0]), float(at[1]), 0.0, 'gaussian'))
-    cols += [u ** k for k in range(peaks.BACKGROUNDS[o.background] + 1)]
+    cols += [u ** k for k in peaks.background_powers(o)]
     if not cols:
         return float(np.sum((yw / sw) ** 2)) - free
     A = np.column_stack(cols) / sw[:, None]
@@ -994,7 +994,7 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
     from . import peaks
     lo, hi = min(options.x_range), max(options.x_range)
     w = (x >= lo) & (x <= hi) & np.isfinite(x)
-    nb = peaks.BACKGROUNDS[options.background] + 1
+    nb = len(peaks.background_powers(options))
     others = [float(c) for c in options.centres[1:] if lo <= c <= hi]
     if w.sum() < 1 + len(others) + nb + 2:
         return 'the box holds too few channels (%d) for the fallback\'s fit' % int(w.sum())

@@ -89,7 +89,9 @@ Caveats, each a difference between this code and what the study ran:
   where the model is right, the pull SD with it held was 1.1 to 1.2 (``docs/studies/scatter_ladder/``); a wrong model's
   error (the caveats above) has no error bar at all.
 """
+import json
 import math
+import os
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -637,6 +639,90 @@ class RateLaw:
         """The blur at a rate added ``dr`` (Mcps) on channels of ``step`` keV; None at no rate added."""
         return None if dr <= 0 else rate_kernel(self.th(dr), step=step)
 
+    def to_json(self, note=''):
+        """The law as JSON (``RATE_LAW_KIND``, version 1, its rows and a ``note``), for a preset's law file."""
+        d = {'kind': RATE_LAW_KIND, 'version': 1, 'note': str(note)}
+        d.update({q: [float(v) for v in getattr(self, q)] for q in _LAW_FIELDS})
+        return json.dumps(d, indent=1)
+
+    @classmethod
+    def from_json(cls, text):
+        """The law in ``text`` (``to_json``'s form, or a dict of it). Raises ValueError naming what is wrong: a kind
+        or version not this one's, a row missing, not a flat list of numbers (no strings, booleans or nested lists) or
+        not finite, the rows of unequal length, ``dr`` not increasing from above 0, a shift beyond ``LAW_MAX_SHIFT``
+        (the kernel spans only ``rate_kernel``'s +-0.8 keV), a sigma below ``LAW_MIN_SIGMA`` or a decay length not
+        above 0, a share outside 0 to ``LAW_MAX_SHARE`` (the values ``th`` would otherwise clamp without a word)."""
+        d = json.loads(text) if isinstance(text, (str, bytes)) else text
+        if not isinstance(d, dict):
+            raise ValueError('a rate law is a JSON object')
+        if d.get('kind', RATE_LAW_KIND) != RATE_LAW_KIND:
+            raise ValueError('kind %r: not a %s' % (d.get('kind'), RATE_LAW_KIND))
+        if d.get('version', 1) != 1:
+            raise ValueError('version %r: this fitcore reads version 1' % (d.get('version'),))
+        rows = {}
+        for q in _LAW_FIELDS:
+            v = d.get(q)
+            if v is None or (isinstance(v, (list, tuple)) and not len(v)):
+                raise ValueError('%s: missing, empty or not finite' % q)
+            if not isinstance(v, (list, tuple)) or not all(isinstance(t, (int, float)) and not isinstance(t, bool)
+                                                           for t in v):
+                raise ValueError('%s: not a list of numbers' % q)
+            a = np.asarray(v, float)
+            if not np.all(np.isfinite(a)):
+                raise ValueError('%s: missing, empty or not finite' % q)
+            rows[q] = a
+        n = len(rows['dr'])
+        if any(len(a) != n for a in rows.values()):
+            raise ValueError('the rows differ in length: %s' % ', '.join('%s %d' % (q, len(a)) for q, a in rows.items()))
+        if rows['dr'][0] <= 0 or np.any(np.diff(rows['dr']) <= 0):
+            raise ValueError('dr: increasing, from above 0 (Mcps added)')
+        if np.any(np.abs(rows['shift']) > LAW_MAX_SHIFT):
+            raise ValueError('shift: within %g keV of 0 (the kernel spans +-0.8 keV)' % LAW_MAX_SHIFT)
+        if np.any(rows['sigma'] < LAW_MIN_SIGMA):
+            raise ValueError('sigma: above 0 (keV), at least %g' % LAW_MIN_SIGMA)
+        for q in ('lhigh', 'llow'):
+            if np.any(rows[q] <= 0):
+                raise ValueError('%s: above 0 (keV)' % q)
+        for q in ('fhigh', 'flow'):
+            if np.any((rows[q] < 0) | (rows[q] > LAW_MAX_SHARE)):
+                raise ValueError('%s: a share, 0 to %g' % (q, LAW_MAX_SHARE))
+        return cls(**{q: tuple(float(v) for v in a) for q, a in rows.items()})
+
+
+RATE_LAW_KIND = 'xrf-fitbench scatter.RateLaw'
+# a law file's limits (RateLaw.from_json): the kernel spans +-0.8 keV, so its core must sit well inside; th clamps a
+# sigma below 0.002 keV and a share above 0.9, so a file asking for either is refused rather than changed unsaid
+LAW_MAX_SHIFT = 0.5
+LAW_MIN_SIGMA = 0.002
+LAW_MAX_SHARE = 0.9
+_LAW_FIELDS = ('dr', 'shift', 'sigma', 'fhigh', 'lhigh', 'flow', 'llow')
+RATE_LAWS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'rate_laws.json')
+
+
+def shipped_rate_laws():
+    """The detectors' count-rate laws shipped in ``data/rate_laws.json`` ({detector: ``RateLaw``}); {} where the file
+    is absent (none ships yet: LSS_Reader2 #636's detector choice). A law the file holds that ``RateLaw.from_json``
+    refuses raises, naming the detector: a shipped table must be right."""
+    if not os.path.exists(RATE_LAWS_FILE):
+        return {}
+    with open(RATE_LAWS_FILE, encoding='utf-8') as fh:
+        table = json.load(fh)
+    out = {}
+    for name, d in (table.get('detectors') or {}).items():
+        try:
+            out[str(name)] = RateLaw.from_json(d)
+        except ValueError as ex:
+            raise ValueError('%s, detector %r: %s' % (RATE_LAWS_FILE, name, ex)) from None
+    return out
+
+
+def rate_law_of(detector):
+    """The shipped count-rate law of ``detector`` (``shipped_rate_laws``); KeyError naming those shipped."""
+    laws = shipped_rate_laws()
+    if detector not in laws:
+        raise KeyError('no shipped rate law for %r (shipped: %s)' % (detector, ', '.join(sorted(laws)) or 'none yet'))
+    return laws[detector]
+
 
 # ------------------------------------------------------------------------------------------------ the sizing
 def target_fit(y, cols):
@@ -691,7 +777,7 @@ def nuisance_columns(x, e0, line, shift, mask, noise, extra_lines=None):
 @dataclass
 class HeldScatter:
     """The scatter sized at one point (module docs, 3): ``scatter`` (counts per channel on the point's channels:
-    the elastic and Compton parts at their fitted sizes), ``shift`` (keV, where the scatter sat on the point's
+    the parts held, both by default, at their fitted sizes), ``shift`` (keV, where the scatter sat on the point's
     scale), ``sizes`` (elastic A, Compton R A), ``window`` (keV) and ``fitdev`` (the sizing's deviance per degree of
     freedom there), ``words``: what to flag; ``ok``: False when the point could not be sized (its ``scatter`` zeros,
     the words saying why), so that nothing is held there."""
@@ -704,12 +790,18 @@ class HeldScatter:
     ok: bool = True
 
 
-def held_scatter(x, counts, e0, line, shape, kernel=None, shift=None, extra_lines=None):
+def held_scatter(x, counts, e0, line, shape, kernel=None, shift=None, extra_lines=None, parts=None):
     """The scatter under the line at one point (module docs, 2 and 3): ``x``, ``counts`` the point's whole spectrum
     (keV, counts), ``e0`` its beam energy, ``line`` the line's centre on that scale, ``shape`` a ``ScatterShape``,
     ``kernel``: the count rate's blur on the channels (``RateLaw.kernel``; None: rung 4), ``shift``: hold the
     scatter's shift there (keV; None: fitted within +-80 eV of the shape's); ``extra_lines``: more lines in the
-    sizing window (``nuisance_columns``). Returns a ``HeldScatter``."""
+    sizing window (``nuisance_columns``); ``parts``: the parts held, any of 'elastic' and 'compton' (None: both).
+    Both parts are sized either way (``sizes``); ``scatter`` holds only those in ``parts``. Returns a
+    ``HeldScatter``."""
+    parts = ('elastic', 'compton') if parts is None else tuple(parts)
+    bad = [q for q in parts if q not in ('elastic', 'compton')]
+    if bad:
+        raise ValueError('parts %r: any of elastic, compton' % (parts,))
     x = np.asarray(x, float)
     y = np.asarray(counts, float)
     words = []
@@ -754,5 +846,8 @@ def held_scatter(x, counts, e0, line, shape, kernel=None, shift=None, extra_line
     if not shape.ok:
         words += shape.words
     xm = x[mask]
-    return HeldScatter(coef[0] * me + coef[1] * mc, s0 + d, (float(coef[0]), float(coef[1])),
+    pe, pc = 'elastic' in parts, 'compton' in parts
+    held = (coef[0] * me + coef[1] * mc if pe and pc else coef[0] * me if pe else coef[1] * mc if pc else
+            np.zeros(len(x)))
+    return HeldScatter(held, s0 + d, (float(coef[0]), float(coef[1])),
                        (float(xm[0]), float(xm[-1])), dev / max(int(mask.sum()) - nfree, 1), words)
