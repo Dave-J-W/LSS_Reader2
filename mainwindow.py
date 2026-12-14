@@ -16643,7 +16643,7 @@ class MainWindow (QMainWindow):
             return
         p=copy.deepcopy(self.mcaPreset)
         terms=p['sum']['terms']
-        p['sum']=mcapresets.from_legacy(self.mcaFitOptionsDict(),self.prefs.get('mca_line_options'))['sum']
+        p['sum']=mcapresets.from_legacy(self.mcaFitOptionsDict(),now)['sum']     # now: a restored override too
         if fields['background']==self.mcaFitOptions.background:
             p['sum']['terms']=terms         # a set no legacy name holds (fitted as today's) survives
         self.mcaPreset=p

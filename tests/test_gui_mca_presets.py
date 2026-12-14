@@ -611,6 +611,32 @@ def test_a_workbook_restore_writes_no_preference_and_no_notice_for_the_same_pres
     assert recorder.exceptions == []
 
 
+def test_a_restored_preset_width_and_escape_hold_in_memory_until_the_next_choice(loaded, qapp, recorder):
+    w = loaded
+    w.prefs['auto_save'] = False
+    d = _panel(w)
+    c = _combo(d)
+    c.setCurrentIndex(_index(c, _label('gauss')))
+    kept = copy.deepcopy(w.prefs.get('mca_line_options'))
+    p = copy.deepcopy(mcapresets.built_in('gauss'))
+    p['sum']['width'], p['sum']['escape'] = 'sum', 'none'
+    assert w.mcaLineOptions()['width'] != 'sum'
+    assert w.mcaPresetRestore(mcapresets.to_json(p)) is not False
+    lo = w.mcaLineOptions()
+    assert lo['width'] == 'sum' and fitlines.escape_key(lo['strip_escape']) == 'none'
+    assert w.prefs.get('mca_line_options') == kept                    # held in memory, no preference written
+    w.mcaFitOptions.n_peaks = 2                                       # a script's change: the sync rebuilds the sum
+    w.mcaPresetSync()                                                 # and keeps the restored width and escape
+    assert w.mcaPreset['sum']['n_peaks'] == 2
+    assert w.mcaPreset['sum']['width'] == 'sum' and w.mcaPreset['sum']['escape'] == 'none'
+    from PyQt5.QtWidgets import QMessageBox
+    recorder.question = QMessageBox.Yes                               # discard the restored changes
+    c.setCurrentIndex(_index(c, _label('tail-scatter')))             # a choice in the panel ends the override
+    assert w.mcaLineOverride is None
+    assert w.mcaLineOptions()['width'] == mcapresets.built_in('tail-scatter')['sum']['width']
+    assert recorder.exceptions == []
+
+
 def test_the_elements_command_names_the_preset_the_fit_used(loaded, qapp, dataset, recorder):
     w = loaded
     w.prefs['auto_save'] = False
