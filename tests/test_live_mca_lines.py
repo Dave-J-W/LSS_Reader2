@@ -140,4 +140,8 @@ def test_a_recipe_with_its_preset_comment_parses_and_remakes(loaded, qapp, datas
     assert live.parse(recipe).lines is not None
     call, res, used, pts = live.remake(recipe, w.mcaSumScript[0], Experiment(dataset))
     assert np.allclose(np.asarray(res.rows, float), np.asarray(w.mcaIntData, float), equal_nan=True, rtol=1e-9)
+    assert mcapresets.same(res.preset, w.mcaPreset)          # the remade fit names its preset, as saved
+    assert res.preset_line().startswith('#preset: {')
+    assert live.recipe_preset(recipe.replace('# preset: {', '# preset: {not json')) is None
+    assert live.recipe_preset('flu = exp.fluorescence([1])') is None
     assert recorder.exceptions == []
