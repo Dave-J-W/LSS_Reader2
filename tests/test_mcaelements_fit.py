@@ -621,3 +621,9 @@ def test_without_beams_the_notes_say_the_scatter_is_not_held(fit):
     s, r = fit
     assert r.method and any('the scatter peak is not held under the line (no beam energy' in n
                             for n in r.flags[1]['notes'])
+
+
+def test_the_stage_label_says_a_held_scatter_takes_about_a_minute():
+    # gidder on #636: with the scatter peak held, fitbench's stage takes ~50 s with no step of the bar
+    assert F.stage_label('model') == 'Fitting the elements (fitbench, about a minute)'
+    assert F.stage_label('none') == 'Fitting the elements (fitbench)'

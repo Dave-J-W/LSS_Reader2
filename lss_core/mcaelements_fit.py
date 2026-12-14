@@ -102,6 +102,16 @@ def edge_crossed(beams, centre=None, window=None):
     return found[0][1:] if found else None
 
 
+def stage_label(scatter):
+    """The status bar's words for fitbench's stage of the per-element fit. ``scatter`` is the scatter model the fit was
+    given ('none' or 'model', after ``line_model``). With the scatter peak held, the stage took 47 and 56 s on the
+    owner's two real seven-element energy scans (#640's timings; under 3 s without it). fitcore's ``fit_elements``
+    takes no progress yet, so the bar cannot step, and the words say how long to expect instead."""
+    if scatter == 'model':
+        return 'Fitting the elements (fitbench, about a minute)'
+    return 'Fitting the elements (fitbench)'
+
+
 def line_model(shape, scatter, beams, centre, window=None):
     """What the per-element fit is given for its line model (#632): (shape, scatter, beam_kev, edge_kev,
     scatter_lines, notes).
@@ -420,7 +430,7 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
                                   shape=shape, scatter=scatter, beam_kev=beam_kev, edge_kev=edge_kev,
                                   scatter_lines=lines)
     try:
-        with prog.stage(1, None, 'Fitting the elements (fitbench)'):
+        with prog.stage(1, None, stage_label(scatter)):
             fc = elements.fit_elements(lists, list(total), eo)
         steps = {e: np.array([_step(d) for d in lst]) for e, lst in zip(els, lists)}
         out = from_fitcore(fc, els, steps, tres)
