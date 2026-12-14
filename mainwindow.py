@@ -2674,11 +2674,19 @@ class MainWindow (QMainWindow):
         host.insertWidget(pos,row)
         row.hide()
         self.mcaElementsRowWidget=row
+        from PyQt5.QtWidgets import QLabel
+        lab=QLabel(self.ui.mcaTab)          # #656: the high-rate note, under the row, shown only on a busy scan
+        lab.setObjectName('mcaPileupLabel')
+        lab.setWordWrap(True)
+        host.insertWidget(pos+1,lab)
+        lab.hide()
+        self.mcaPileupLabel=lab
         self.ui.imageListWidget.currentRowChanged.connect(self.mcaElementsPicked)
 
     def updateMcaElementsRow(self):
         """Show the row when the preference is on and the file has several elements; its boxes show the elements
         in use (this file's choice, else the Preferences'), its switches the saved state."""
+        self.updateMcaPileupNote()
         row=getattr(self,'mcaElementsRowWidget',None)
         if row is None:
             return
@@ -2698,6 +2706,40 @@ class MainWindow (QMainWindow):
             c.blockSignals(True)
             c.setChecked(bool(self.mcaElementsView.get(key,self.MCA_ELEMENTS_VIEW[key])))
             c.blockSignals(False)
+
+    def updateMcaPileupNote(self):
+        """#656: the high-rate note under the elements row, shown where the listed scans' rate per detector element
+        reaches lss_core.pileup.NOTE_RATE_CPS at some point: its one line on show, its why in the tooltip (rule 9),
+        and once in the Messages pane. The numbers are the core's (lss_core.pileup.note_for_spectra of the listed MCA
+        files' per-element data, every point, the elements in use), as the Experiment layout's Fluorescence page
+        (expgui.fluo.pileup_note); nothing is corrected. It needs the files read per element (the preference
+        'mca_elements', on by default)."""
+        lab=getattr(self,'mcaPileupLabel',None)
+        if lab is None:
+            return
+        from lss_core import pileup
+        note=None
+        cache=getattr(self,'mcaElementsCache',None) or {}
+        if self.prefs.get('mca_elements',False):
+            files=[cache[f][1][2] for f in getattr(self,'mcaFileNames',None) or []
+                   if f in cache and cache[f][1][2] is not None]
+            if files:
+                try:
+                    note=pileup.note_for_spectra(files,elements=list(self.mcaChannels()) or None)
+                except (ValueError,IndexError,KeyError):
+                    note=None
+        self.mcaPileupNote=note
+        lab.setText(note.text if note is not None else '')
+        lab.setToolTip(note.tooltip if note is not None else '')
+        lab.setVisible(note is not None)
+        if note is not None:
+            key=(getattr(self,'specFileName',None),tuple(getattr(self,'selectedScanNums',None) or ()),
+                 tuple(self.mcaChannels()))
+            seen=getattr(self,'mcaPileupNoted',set())
+            if key not in seen:
+                seen.add(key)
+                self.mcaPileupNoted=seen
+                self.notify(note.text,title='Pile-up',level='info')
 
     def mcaElementsViewOn(self):
         """The element views are in force: the preference is on and the file has several elements (the row shows)."""

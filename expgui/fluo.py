@@ -103,9 +103,23 @@ class FluoResult:
     exafs: object = None          # lss_core.exafs.ExafsResult
     exafs_window: tuple = None    # the box it was summed over (keV)
     notices: list = dataclasses.field(default_factory=list)     # (text, level)
+    pileup_note: object = None    # lss_core.pileup.RateNote of a busy series (#656), its text among the notices
     waiting: str = ''             # why no fit was made ('' when it was)
     recipe: str = ''
     stopped: bool = False         # the per-element fits were stopped (ELEMENTS_STOPPED): the sum shown, not auto-saved
+
+
+def pileup_note(exp, scans, channels=None):
+    """The high-rate note of ``scans`` (#656): lss_core.pileup.note_for_spectra of their MCA files' per-element data,
+    every point, the elements ``channels`` (None: all), as the main window's (MainWindow.updateMcaPileupNote); None
+    below the note's rate, or where a file cannot be read per element (that file's spectra are read as a sum)."""
+    from lss_core import mcaelements, pileup
+    name = os.path.basename(exp.specfile)
+    try:
+        many = [mcaelements.read(os.path.join(exp.mca_folder, '%s_%d_mca' % (name, n))) for n in scans]
+        return pileup.note_for_spectra(many, elements=list(channels) if channels else None)
+    except (OSError, ValueError, IndexError, KeyError):
+        return None
 
 
 def fluo_job(exp, scans, st, progress=None):
@@ -127,6 +141,9 @@ def fluo_job(exp, scans, st, progress=None):
         progress.check()                         # a Stop while the spectra were read: nothing fitted
     out = FluoResult(mode=mode, scans=scans, flu=flu, pars=pars, ids=[(int(s), int(n)) for s, n, _d, _p in sp],
                      monc=[_num(d.get('Monc')) for _s, _n, d, _p in sp])
+    out.pileup_note = pileup_note(exp, scans, st.get('channels'))
+    if out.pileup_note is not None:
+        out.notices.append((out.pileup_note.text, 'warning'))
     out.beam = fitlines.beam_energy([p.get('Energy') if isinstance(p, dict) else None for p in pars],
                                     [(s, exp.scans[s].parameters.get('Wavelength')) for s, _n, _d, _p in sp])
     frames = list(range(len(flu.spectra)))
@@ -869,9 +886,10 @@ class ReducePage(QWidget):
         self.status.setText(self.typed_error or status_text(m))
         self.prov.setText(provenance(m))
         self.notices.clear()
+        note = getattr(r, 'pileup_note', None)
         for text, _level in (r.notices if r is not None else []):
             it = QListWidgetItem(text)
-            it.setToolTip(text)
+            it.setToolTip(note.tooltip if note is not None and text == note.text else text)   # #656: its why
             self.notices.addItem(it)
         if exafs:
             self.draw_exafs()
