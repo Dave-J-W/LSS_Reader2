@@ -26,7 +26,7 @@ LABEL_CHARS = 40    # the label's fixed width, in the font's average characters 
 
 
 #: Cancel's words for a task that keeps what it finished (``Progress.keeps_partial``: a soft stop, the MCA tab's
-#: Alternative fits): the points finished stay and are drawn
+#: Compare presets): the points finished stay and are drawn
 KEEPS_TIP = ('Cancel stops the task after the point under way and keeps the points it finished (they are shown; '
              'the rest are left out).')
 KEEPS_BUTTON_TIP = ('Stop this task after the point under way; the points it finished are kept and shown '
