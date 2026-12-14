@@ -194,7 +194,7 @@ def _num(value, default, words, what, lo=None, hi=None, integer=False):
             raise ValueError
         if integer:
             v = int(round(v))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):     # float(10**400) overflows
         words.append('%s %r is not a number; taken as %g' % (what, value, default))
         return default
     c = v
@@ -305,7 +305,7 @@ def validate(preset):
             raise ValueError
         if list(fb) != [lo, hi]:
             words.append('line.fwhm_bounds_kev sorted to %g, %g' % (lo, hi))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         words.append('line.fwhm_bounds_kev %r is not two numbers with 0 < low < high; taken as %s'
                      % (fb, tl['fwhm_bounds_kev']))
         lo, hi = tl['fwhm_bounds_kev']

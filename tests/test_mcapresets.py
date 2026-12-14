@@ -243,3 +243,13 @@ def test_same_ignores_the_detector_noise():
     assert mp.same(a, b)
     b['sum']['width'] = 'detector'
     assert not mp.same(a, b)
+
+
+def test_a_huge_integer_is_not_a_number_and_does_not_raise():
+    # gidder on #636: float() of a huge JSON integer raises OverflowError, which validate must catch
+    p = copy.deepcopy(mp.built_in('gauss'))
+    p['sum']['half_width_kev'] = 10 ** 400
+    p['line']['fwhm_bounds_kev'] = [0.03, 10 ** 400]
+    q, words = mp.validate(p)
+    assert q['sum']['half_width_kev'] == mp.built_in('gauss')['sum']['half_width_kev']
+    assert any('half_width_kev' in w for w in words) and any('fwhm_bounds_kev' in w for w in words)
