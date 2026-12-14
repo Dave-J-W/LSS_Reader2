@@ -239,7 +239,7 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
     outside the range. ``options``: the Fit options (keV); ``typed_range``: the Range as typed, 'lo:hi' in the
     unit (``k`` per keV), used when the options give none; ``line_opts``: line_options(...); ``beam``: (keV,
     whence) from beam_energy; ``recommended``: the method from the conditions (#485); ``elements_extra``: the per-element
-    fits' background source, pulls and FWHM bounds from the window's preset (mcapresets.to_legacy(...)[2], #636);
+    fits' options from the window's preset, ``{'preset': p}`` (mcapresets.to_legacy(...)[2], #636);
     ``preset``: that preset itself (a dict), kept on the plan so that the command, the recipe and the files name it."""
     if any(len(d) != len(data[0]) or not np.allclose(d[:, 0], data[0][:, 0]) for d in data):
         raise Refused(DIFFERENT_AXES)
@@ -404,7 +404,7 @@ def outcome(plan, both, frames, pars, scans):
         out.command += ', ' + fluorescence.recommended_command(both)
     if both.get('fallback'):                    # #407: _flu.txt's header (and the workbook's) says so
         out.command += ', fallback: ' + both['fallback']
-    if plan.preset:         # #636: every fit names its preset, and what of it the reader could not fit
+    if plan.preset:         # #636: every fit names its preset, and the part of it support() says waits (the rate blur)
         out.command += ', ' + mcapresets.summary(plan.preset)
         left_out = mcapresets.to_legacy(plan.preset)[3]
         if left_out:
@@ -597,7 +597,8 @@ def elements_options(plan, dt, beams=None):
     """The per-element fits' options (procjob.fit_elements_job's): the sum's as set, before the recommender's
     replace them; ``dt``: elements_dt_factors(...); ``beams``: elements_beams(...), each spectrum's beam energy, which
     the line model's scatter held needs (mcaelements_fit.line_model, #632). The plan's ``elements_extra`` (the
-    preset's background source, pulls and FWHM bounds, #636) is merged last; empty, the fit is the one before presets."""
+    preset, ``{'preset': p}``, #636: mcaelements_fit.preset_options makes the per-element options from it) is merged
+    last; empty, the fit is the one before presets."""
     return dict(options=plan.options, noise_kev=plan.line_opts['noise_kev'], noise_set=plan.noise_set,
                 beam_kev=plan.beam_kev, dt_factors=dt, beams=beams, **plan.fit, **plan.elements_extra)
 
@@ -644,14 +645,28 @@ def elements_rows(fit, frames, pars):
 
 def elements_extra_words(extra):
     """What the preset's per-element options say when they differ from fitcore's defaults, else '' ("background:
-    scale, pulls 20/20 eV, FWHM 40-400 eV", only the parts that differ)."""
+    scale, pulls 20/20 eV, FWHM 40-400 eV", only the parts that differ). ``extra``: ``mcapresets.to_legacy``'s extras,
+    ``{'preset': p}`` (#636; also the background's terms, where they are not a straight background), or a script's
+    'background', 'prior_kev' and 'fwhm_bounds'."""
     from .fitcore import elements as fce
     d = fce.ElementsOptions()
-    out = []
     extra = extra or {}
+    if isinstance(extra.get('preset'), dict):
+        p, _ = mcapresets.validate(extra['preset'])
+        li, bg = p['line'], p['background']
+        extra = dict(background=bg['source'], fwhm_bounds=tuple(li['fwhm_bounds_kev']), terms=tuple(bg['terms']),
+                     pulls_ev=(li['pull_centre_ev'], li['pull_fwhm_ev']))
+    out = []
     if 'background' in extra and extra['background'] != d.background:
         out.append('background: %s' % extra['background'])
-    if 'prior_kev' in extra and tuple(extra['prior_kev']) != tuple(d.prior_kev):
+    if 'terms' in extra and tuple(extra['terms']) != tuple(d.terms):
+        out.append('terms: %s' % (', '.join(extra['terms']) or 'none'))
+    if 'pulls_ev' in extra:
+        pulls = tuple(float(v) for v in extra['pulls_ev'])
+        if tuple(v / 1000.0 for v in pulls) != tuple(d.prior_kev):      # to_options' prior_kev, as it divides
+            out.append('no pulls' if not any(pulls) else
+                       'pulls %s eV' % '/'.join('%g' % v if v else 'none' for v in pulls))
+    elif 'prior_kev' in extra and tuple(extra['prior_kev']) != tuple(d.prior_kev):
         out.append('pulls %g/%g eV' % tuple(1000 * v for v in extra['prior_kev']))
     if 'fwhm_bounds' in extra and tuple(extra['fwhm_bounds']) != tuple(d.fwhm_bounds):
         out.append('FWHM %g-%g eV' % tuple(1000 * v for v in extra['fwhm_bounds']))
