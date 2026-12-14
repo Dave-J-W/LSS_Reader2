@@ -386,6 +386,36 @@ def pileup_for(ents, line_opts, elements=None):
     return corr, ''
 
 
+def pileup_argument(line_opts):
+    """What ``FluorescenceResult.pileup_correction`` / ``apply_pileup`` are given for the Fit options' pile-up
+    settings (#421), the Experiment layout's way to ``pileup_for``: None (off), 'auto', True, or dict(tau_us=...,
+    sigma_tau_us=...) where a tau is typed (as ``pileup_wanted``, a typed tau corrects any detector)."""
+    lo = line_opts or {}
+    mode = pileup_mode(lo)
+    if mode is False:
+        return None
+    tau = lo.get('pileup_tau_us')
+    if tau is not None:
+        return dict(tau_us=float(tau), sigma_tau_us=lo.get('pileup_sigma_tau_us'))
+    return mode
+
+
+def pileup_for_result(flu, line_opts):
+    """(the pile-up correction for Fit lines, or None; what to say, or ''; the argument it was made with) for the
+    Experiment layout (#421): ``flu``, a FluorescenceResult made by Experiment.fluorescence (its per-element rates),
+    and the Fit options' settings ``line_opts``, as ``pileup_for`` makes it from the window's spectra: under 'auto'
+    the seven-element Xspress3X's files are corrected and any other detector's left as they are without a word;
+    True or a typed tau where it cannot be made says why."""
+    arg = pileup_argument(line_opts)
+    if arg is None:
+        return None, '', None
+    try:
+        corr = flu.pileup_correction(arg)
+    except ValueError as e:
+        return None, ('' if arg == 'auto' else 'Fit lines: %s' % e), None
+    return corr, '', (arg if corr is not None else None)
+
+
 def _pileup_scaled(values, factors, keys=None):
     """``values`` (one per row: a number, or a dict whose ``keys`` are numbers) times the row's factor."""
     if keys is None:

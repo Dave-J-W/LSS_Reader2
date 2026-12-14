@@ -326,12 +326,16 @@ def test_per_element_fits_on_the_page_equal_the_core(qapp, recorder, tmp_path):
         exp = Experiment(spec)
         flu = exp.fluorescence(r.scans, elements=True)
         pars = [p for _s, _n, _d, p in exp.spectra(r.scans)]
-        p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='4600:5400',
-                          line_opts=fitlines.line_options({}))
+        lo = fitlines.line_options({})
+        pu, _w, parg = fitlines.pileup_for_result(flu, lo)                      # #421: on by default, Xspress3X
+        assert pu is not None and parg == 'auto'
+        p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='4600:5400', line_opts=lo,
+                          pileup=pu)
         both = fitlines.run(p)
         spectra, dt = fitlines.elements_inputs(flu)
         eo = fitlines.elements_options(p, dt, fitlines.pars_beams(pars))           # #642: with the beams
-        d = fitlines.elements_rows(fitlines.run_elements(spectra, p.data, eo, both), list(range(len(pars))), pars)[1]
+        d = fitlines.elements_rows(fitlines.run_elements(spectra, p.data, eo, both), list(range(len(pars))), pars,
+                                   pileup=p.pileup)[1]
         np.testing.assert_allclose(mcaelements_store.long_rows(r.elements)[0], mcaelements_store.long_rows(d)[0],
                                    rtol=1e-10, equal_nan=True)
         page.tabs.setCurrentIndex(page.tabs.indexOf(page.elementsTab))

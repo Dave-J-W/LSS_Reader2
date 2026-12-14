@@ -208,7 +208,8 @@ def _check_xfntr(m, exp, k, fails, fi):
         return
     kw = F.fluo_kwargs(m.made_settings)
     ref = exp.fluorescence(r.scans, **kw)
-    ref.fit_lines(**{kk: v for kk, v in r.outcome.lines_fit.items() if kk in fitlines.FIT_LINES_KEYS})
+    keys = fitlines.FIT_LINES_KEYS + ('pileup',)                  # #421: the correction the page made, if any
+    ref.fit_lines(**{kk: v for kk, v in r.outcome.lines_fit.items() if kk in keys})
     if not _same(r.flu.rows, ref.rows, RTOL_FIT):
         fails.append((fi, k, 'XFNTR rows differ from fit_lines'))
     _call, res, _used, _pts = live.remake(r.recipe, r.scans, exp)
@@ -223,7 +224,7 @@ def _check_xfntr(m, exp, k, fails, fi):
         spectra, dt = inputs
         eo = fitlines.elements_options(r.plan, dt, fitlines.pars_beams(r.pars))     # #642: the beams, as the page
         d = fitlines.elements_rows(fitlines.run_elements(spectra, r.plan.data, eo, r.flu.lines),
-                                   list(range(len(r.pars))), r.pars)[1]
+                                   list(range(len(r.pars))), r.pars, pileup=r.plan.pileup)[1]   # #421
         if d is None or not _same(mcaelements_store.long_rows(r.elements)[0], mcaelements_store.long_rows(d)[0],
                                   RTOL_FIT):
             fails.append((fi, k, 'per-element rows differ'))

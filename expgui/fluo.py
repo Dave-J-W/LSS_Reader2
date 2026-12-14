@@ -172,10 +172,13 @@ def fluo_job(exp, scans, st, progress=None):
         return out
     # the channel-width test on the raw counts, skipped without them, as the window's mcaWidthCheck (M14)
     width = fitlines.raw_width_check([d for _s, _n, d, _p in sp], pars[0]) if pars else ('', None)
+    pu, pwords, parg = fitlines.pileup_for_result(flu, lopt)     # #421: the window's switch, its files corrected
+    if pwords:
+        out.notices.append((pwords, 'warning'))
     plan = fitlines.plan([np.asarray(s, float) for s in flu.spectra], pars, options,
                          typed_range=st.get('range_ev') or '', line_opts=lopt, poisson=st.get('poisson', True),
                          beam=out.beam, recommended=bool(st.get('recommended')), width=width,
-                         elements_extra=st.get('elements_extra') or {}, preset=st.get('preset'))
+                         elements_extra=st.get('elements_extra') or {}, preset=st.get('preset'), pileup=pu)
     out.plan = plan
     out.notices += plan.notices
     try:
@@ -193,6 +196,8 @@ def fluo_job(exp, scans, st, progress=None):
         out.check = st0
         return out
     flu.take_lines(both)
+    if parg is not None:
+        flu.apply_pileup(parg)          # #421: the rows, limits and width error as the outcome's; _flu_pileup.txt on save
     flu.command = oc.command
     flu.preset = oc.lines_fit.get('preset')          # #636: _flu.txt's second header line, as the window's
     out.recipe = fitlines.fluorescence_recipe(scans, kw, oc.lines_fit)
@@ -220,7 +225,7 @@ def fluo_job(exp, scans, st, progress=None):
     except (procjob.JobFailed,) + fitlines.FAILURES as e:
         out.notices.append((fitlines.elements_failed_text(e), 'warning'))
         return out
-    _total, d, notice = fitlines.elements_rows(efit, frames, pars)
+    _total, d, notice = fitlines.elements_rows(efit, frames, pars, pileup=plan.pileup)
     if notice:
         out.notices.append((notice, 'warning'))
     if d is not None:

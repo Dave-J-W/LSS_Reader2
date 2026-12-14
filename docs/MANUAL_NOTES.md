@@ -2584,12 +2584,13 @@ rate); the windows only show them.
 
 - **What it does:** where the listed scans' rate per detector element (the mean of the elements in use) reaches 0.1
   Mcps at some point, a line says how low a line may read there and whether the loss changes along the scan, which
-  bends its trend. Its tooltip gives the why, the sizes and where they come from. Nothing is corrected; the
-  correction is the pile-up option of Fit lines (#421).
+  bends its trend. Its tooltip gives the why, the sizes and where they come from. The note itself corrects
+  nothing; the correction is Fit lines' pile-up row (#421, the next entry), on by default for the seven-element
+  Xspress3X, and the note points at it.
 - **Where:** the main window's MCA tab, under the element boxes, once in the Messages pane too; the Experiment
   layout's Fluorescence page, among the notices (the same text; its tooltip the why).
-- **Caveat:** the main window needs the files read per element (Preferences' per-element fits, on by default); with
-  that off it shows no note. On a file not from the seven-element Xspress3X the note says the sizes may differ.
+- **Caveat:** on a file not from the seven-element Xspress3X the note says the sizes may differ. (Until #421 the
+  main window showed it only with Preferences' per-element fits on; the files are now read per element always.)
 
 ## Scan list: each escan is a series of its own (2026-12-14, #563)
 
@@ -2608,3 +2609,21 @@ status bar showing "Reading MCA files" with its progress and Cancel, while the w
 then built from memory. A second click on the same scans reads nothing (the memory cache; the disk cache does not
 hold MCA files). Cancel leaves the list empty, with a message; select the scans again to read them. With #563 (each
 escan its own series) a click reads one escan's file, not every escan of the file.
+
+## MCA: the pile-up correction's row (2026-12-14, #421)
+
+#421 is the task "correct each element's line for pile-up, e^(tau r)"; the correction and its tau are gidder's
+(`lss_core.pileup`, measured on the beamline's seven-element Xspress3X, #631); the windows only switch it.
+
+- **What it does:** Fit options > Sum fit > "Pile-up correction". Ticked, Fit lines multiplies every intensity (the
+  reader's fit, XeRay's, the limits, the width's error, each element's and the combined) by each spectrum's factor
+  from the elements' own rates. The command says "pile-up corrected (tau ..., factors a to b)", and the export writes
+  the factors and the error they carry from tau apart, in `<name>_flu_pileup.txt` (that error is the same for every
+  spectrum at once, so it is not in dI).
+- **The default:** "Automatic" ticks the box for files of the seven-element Xspress3X (tau 0.85 +- 0.10 us) and leaves
+  other detectors uncorrected. Unticking is kept; "Automatic" goes back to the default. A typed tau (and its error)
+  corrects any detector with it; 0 reads "measured".
+- **Where:** the main window's MCA tab (the Fit options panel); the Experiment layout's Fluorescence page uses the same
+  setting. A preset never changes it: it belongs to the detector, not the fit.
+- **Caveat:** the tau was measured on one detector; another detector's files need their own (a busy scan of each).
+  At about 1 Mcps per element the factor reaches 2, and its error from tau about 10 %.
