@@ -47,6 +47,14 @@ def _label(pid):
 START = mcapresets.DEFAULT          # fittable since #640: untouched preferences start at it
 
 
+def _rung(extra):
+    """(ElementsOptions.shape, shape_free, scatter 'model' or 'none') of the per-element extras ``{'preset': p}``, as
+    fitcore.presets.to_options reads them (since 2026-12-14 the extras carry the preset whole)."""
+    from lss_core.fitcore import presets
+    p = extra['preset']
+    return presets.line_shape(p['line']) + ('model' if p['background']['scatter']['on'] else 'none',)
+
+
 def test_the_panel_lists_built_ins_then_user_presets(window, recorder):
     from PyQt5.QtCore import Qt
     w = window
@@ -83,7 +91,8 @@ def test_the_default_is_shown_and_fits_as_before(loaded, qapp, dataset, recorder
     assert mcapresets.same(w.mcaPreset, mcapresets.built_in('tail-scatter'))
     assert w.mcaFitOptions == fitlines.DEFAULT_OPTIONS
     extra = w.mcaPresetExtra()
-    assert (extra['shape'], extra['scatter']) == (mcaelements_fit.DEFAULT_SHAPE, mcaelements_fit.DEFAULT_SCATTER)
+    assert list(extra) == ['preset'] and mcapresets.same(extra['preset'], mcapresets.built_in('tail-scatter'))
+    assert _rung(extra) == (mcaelements_fit.DEFAULT_SHAPE, False, mcaelements_fit.DEFAULT_SCATTER)
     d = _panel(w)
     c = _combo(d)
     assert c.currentText() == _label('tail-scatter')
@@ -134,8 +143,9 @@ def test_choosing_a_built_in_fills_the_controls_and_greys_what_waits(window, rec
         assert box.isChecked() and box.isEnabled() and mcapresets.WAITS not in box.toolTip()
     lab = _find(d, 'QLabel', 'mcaPresetFallbackLabel')
     assert lab.isVisibleTo(d) and 'rate blur' in lab.toolTip() and mcapresets.WAITS in lab.toolTip()
+    assert mcapresets.DETECTORS or 'No rate law ships yet' in blur.toolTip()
     extra = w.mcaPresetExtra()
-    assert (extra['shape'], extra['scatter']) == ('tail', 'model')
+    assert _rung(extra) == ('tail', False, 'model') and extra['preset']['background']['scatter']['rate_blur'] is True
     assert w.mcaFitOptions.background == 'quadratic' and w.prefs['mca_fit']['background'] == 'quadratic'
     assert w.prefs['mca_preset']['background']['scatter']['rate_blur'] is True
     blur.setChecked(False)                                  # the rate blur off: tail-scatter, as fitted
@@ -151,7 +161,7 @@ def test_choosing_rung_1_reaches_the_per_element_fit(window, qapp, tmp_path, rec
     c = _combo(d)
     c.setCurrentIndex(_index(c, _label('gauss')))
     extra = w.mcaPresetExtra()
-    assert (extra['shape'], extra['scatter']) == ('gauss', 'none')
+    assert _rung(extra) == ('gauss', False, 'none')
     seen = []
     real = w.runInBackground
     w.runInBackground = lambda label, fn, *a, **k: (seen.append((fn.__name__, a)), real(label, fn, *a, **k))[1]
@@ -161,14 +171,15 @@ def test_choosing_rung_1_reaches_the_per_element_fit(window, qapp, tmp_path, rec
     finally:
         del w.runInBackground
     name, (spectra, total, options) = seen[-1]
-    assert name == 'fit_elements_job' and (options['shape'], options['scatter']) == ('gauss', 'none')
+    assert name == 'fit_elements_job' and _rung(options) == ('gauss', False, 'none')
+    assert mcapresets.same(options['preset'], mcapresets.built_in('gauss'))
     assert w.mcaElementsData is not None and '; line:' not in w.mcaElementsData.method
     assert recorder.exceptions == []
 
 
 def test_ticking_step_on_rung_1_marks_modified_and_fits_rung_2(window, recorder):
-    """Fix round 1 had this show the fallback (the step waited); since #640 a held step is rung 2 ('gstep'), and a
-    free one waits."""
+    """Fix round 1 had this show the fallback (the step waited); since #640 a held step is rung 2 ('gstep'). A free
+    step waited until 2026-12-14; since the presets are fitcore's it is fitted free (shape_free ('step',))."""
     w = window
     d = _panel(w)
     c = _combo(d)
@@ -182,10 +193,10 @@ def test_ticking_step_on_rung_1_marks_modified_and_fits_rung_2(window, recorder)
     assert w.mcaPreset['line']['step']['on'] and w.prefs['mca_preset']['line']['step']['on']
     assert _combo(d).currentText() == _label('gauss') + ' (modified)'
     assert step.isEnabled() and held.isEnabled() and not lab.isVisibleTo(d)
-    assert w.mcaPresetExtra()['shape'] == 'gstep'
-    held.setCurrentIndex(held.findData(False))              # a free step waits for fitbench's presets
-    assert lab.isVisibleTo(d) and mcapresets.WAITS in lab.toolTip() and mcapresets.WAITS in step.toolTip()
-    assert held.isEnabled() and w.mcaPresetExtra()['shape'] == 'gauss'
+    assert _rung(w.mcaPresetExtra()) == ('gstep', False, 'none')
+    held.setCurrentIndex(held.findData(False))              # a free step: fitted free (it waited before 2026-12-14)
+    assert not lab.isVisibleTo(d) and mcapresets.WAITS not in step.toolTip()
+    assert held.isEnabled() and _rung(w.mcaPresetExtra()) == ('gstep', ('step',), 'none')
     assert w.mcaFitOptions == fitlines.DEFAULT_OPTIONS
     step.setChecked(False)
     held.setCurrentIndex(held.findData(True))
@@ -216,7 +227,9 @@ def test_typing_a_decimal_keeps_what_is_typed(window, qapp, recorder):
     assert w.prefs['mca_preset']['sum']['half_width_kev'] == pytest.approx(0.0015)
     assert type_in('mcaPreset_line_pull_centre_ev', '7.5').value() == pytest.approx(7.5)
     assert w.prefs['mca_preset']['line']['pull_centre_ev'] == pytest.approx(7.5)
-    assert w.mcaPresetExtra()['prior_kev'][0] == pytest.approx(0.0075)
+    from lss_core.fitcore import presets
+    assert w.mcaPresetExtra()['preset']['line']['pull_centre_ev'] == pytest.approx(7.5)
+    assert presets.to_options(w.mcaPresetExtra()['preset']).elements.prior_kev[0] == pytest.approx(0.0075)
     assert _combo(d).currentText().endswith(' (modified)')
     w.showMcaFitOptions()                                       # shown again: the full refresh shows the same
     assert _find(d, 'QDoubleSpinBox', 'mcaFitNoiseSpinBox').value() == pytest.approx(0.105)
@@ -246,19 +259,48 @@ def test_choosing_the_modified_preset_again_reverts_it(window, recorder):
 
 
 def test_a_set_of_terms_no_name_holds_survives_a_sync(window, recorder):
+    """A set of sum terms no legacy name holds is fitted as it is since 2026-12-14 (FitOptions.terms; before, it was
+    fitted as 'quadratic', today's): it reaches mcaFitOptions.terms, and a sync for another option set elsewhere
+    loses none of it."""
     import dataclasses
     w = window
     p = copy.deepcopy(w.mcaPreset)
     p['sum']['terms'] = ['slope']
     w.mcaPresetApply(p)
-    assert w.mcaFitOptions.background == 'quadratic'
+    assert (w.mcaFitOptions.background, w.mcaFitOptions.terms) == ('linear', ('slope',))
+    assert fitlines.peaks.background_name(w.mcaFitOptions) == 'slope'
+    assert w.prefs['mca_fit']['terms'] == ['slope']
     w.mcaFitOptions = dataclasses.replace(w.mcaFitOptions, n_peaks=2)      # set elsewhere (a script, a restore)
     d = _panel(w)
     assert w.mcaPreset['sum']['terms'] == ['slope'] and w.mcaPreset['sum']['n_peaks'] == 2
+    assert w.mcaFitOptions.terms == ('slope',)
     assert _find(d, 'QComboBox', 'cutFitBackgroundComboBox').currentText() == 'custom terms'
-    w.mcaFitOptions = dataclasses.replace(w.mcaFitOptions, background='linear')
+    w.mcaFitOptions = dataclasses.replace(w.mcaFitOptions, terms=None)     # elsewhere: the whole linear order
     w.showMcaFitOptions()
     assert w.mcaPreset['sum']['terms'] == ['constant', 'slope']
+    assert _find(d, 'QComboBox', 'cutFitBackgroundComboBox').currentText() == 'linear'
+    assert recorder.exceptions == []
+
+
+def test_a_sync_never_puts_stale_terms_back(window, recorder):
+    """mcaPresetSync compares the sum's terms too (FitOptions.terms against to_legacy's): terms set elsewhere with the
+    same background are taken, not replaced by the preset's old ones (before 2026-12-14 the sync kept the preset's
+    terms wherever the background name agreed). A script may set them as a list."""
+    import dataclasses
+    w = window
+    p = copy.deepcopy(w.mcaPreset)
+    p['sum']['terms'] = ['constant', 'curvature']
+    w.mcaPresetApply(p)
+    assert (w.mcaFitOptions.background, w.mcaFitOptions.terms) == ('quadratic', ('constant', 'curvature'))
+    w.mcaFitOptions = dataclasses.replace(w.mcaFitOptions, terms=['slope', 'curvature'])   # a script; same background
+    d = _panel(w)
+    assert w.mcaPreset['sum']['terms'] == ['slope', 'curvature']
+    assert [t for t in mcapresets.TERMS if _find(d, 'QCheckBox', 'mcaPreset_sum_terms_' + t).isChecked()] == \
+        ['slope', 'curvature']
+    w.mcaFitOptions = dataclasses.replace(w.mcaFitOptions, terms=('slope', 'curvature'))   # the same, as a tuple
+    before = copy.deepcopy(w.mcaPreset)
+    w.showMcaFitOptions()
+    assert w.mcaPreset == before                            # nothing set elsewhere: the preset untouched
     assert recorder.exceptions == []
 
 
@@ -356,12 +398,13 @@ def test_term_ticks_and_the_legacy_combo_agree(window, recorder):
     assert w.mcaPreset['sum']['terms'] == ['constant', 'slope']
     ticks['constant'].setChecked(False)
     assert bg.currentText() == 'custom terms' and not bg.isEnabled()
-    assert mcapresets.WAITS in ticks['constant'].toolTip() and ticks['constant'].isEnabled()
-    assert w.mcaFitOptions.background == 'quadratic'          # fitted as today's until the sync
+    assert mcapresets.WAITS not in ticks['constant'].toolTip() and ticks['constant'].isEnabled()
+    assert (w.mcaFitOptions.background, w.mcaFitOptions.terms) == ('linear', ('slope',))   # fitted as typed
     assert w.mcaPreset['sum']['terms'] == ['slope']
-    assert _find(d, 'QLabel', 'mcaPresetFallbackLabel').isVisibleTo(d)
+    assert not _find(d, 'QLabel', 'mcaPresetFallbackLabel').isVisibleTo(d)
     ticks['constant'].setChecked(True)
     assert bg.currentText() == 'linear' and bg.isEnabled()
+    assert (w.mcaFitOptions.background, w.mcaFitOptions.terms) == ('linear', None)        # the whole order again
     assert mcapresets.WAITS not in ticks['constant'].toolTip()
     bg.setCurrentText('cubic')                              # the legacy name sets the ticks
     assert all(ticks[t].isChecked() for t in mcapresets.TERMS)
@@ -376,10 +419,11 @@ def test_the_per_element_extras_reach_the_fit(window, qapp, tmp_path, recorder):
     d = _panel(w)
     assert _find(d, 'QWidget', 'mcaPresetLineGroup').isExpanded()     # several elements: unfolded
     assert _find(d, 'QWidget', 'mcaPresetBackgroundGroup').isExpanded()
-    assert w.mcaPresetExtra()['background'] == 'own'
+    assert w.mcaPresetExtra()['preset']['background']['source'] == 'own'
     src = _find(d, 'QComboBox', 'mcaPreset_background_source')
     src.setCurrentIndex(src.findData('scale'))
-    assert w.mcaPreset['background']['source'] == 'scale' and w.mcaPresetExtra()['background'] == 'scale'
+    assert w.mcaPreset['background']['source'] == 'scale'
+    assert w.mcaPresetExtra()['preset']['background']['source'] == 'scale'
     assert w.prefs['mca_preset']['background']['source'] == 'scale'
     assert 'Unused' in _find(d, 'QCheckBox', 'mcaPreset_background_terms_constant').toolTip()
     seen = []
@@ -391,8 +435,70 @@ def test_the_per_element_extras_reach_the_fit(window, qapp, tmp_path, recorder):
     finally:
         del w.runInBackground
     name, (spectra, total, options) = seen[-1]
-    assert name == 'fit_elements_job' and options['background'] == 'scale'
+    assert name == 'fit_elements_job' and options['preset']['background']['source'] == 'scale'
     assert w.mcaElementsData is not None and 'scale' in w.mcaElementsCommand()
+    assert recorder.exceptions == []
+
+
+def test_gauss_step_and_a_free_tail_reach_the_per_element_fit(window, qapp, tmp_path, recorder):
+    """Since 2026-12-14 (fitcore.presets.to_options) every part is fitted as asked: 'gauss-step' chosen, and then a
+    user's change to it with the tail on and free (it waited before), each reach the plan's elements_extra['preset']
+    that the per-element job gets, and the job fits it."""
+    from test_gui_mca_elements import _open, _spec
+    from lss_core import mcaelements_fit
+    w = _open(window, qapp, _spec(tmp_path / 'm7'), tmp_path)
+    d = _panel(w)
+    c = _combo(d)
+    seen = []
+    real = w.runInBackground
+    w.runInBackground = lambda label, fn, *a, **k: (seen.append((fn.__name__, a)), real(label, fn, *a, **k))[1]
+    try:
+        c.setCurrentIndex(_index(c, _label('gauss-step')))
+        w.mcaFitLinesPushButton.click()
+        qapp.processEvents()
+        name, (_spectra, _total, options) = seen[-1]
+        assert name == 'fit_elements_job' and _rung(options) == ('gstep', False, 'none')
+        assert mcapresets.same(options['preset'], mcapresets.built_in('gauss-step'))
+        tail = _find(d, 'QCheckBox', 'mcaPreset_line_tail_on')
+        held = _find(d, 'QComboBox', 'mcaPreset_line_tail_held')
+        tail.setChecked(True)
+        held.setCurrentIndex(held.findData(False))
+        assert c.currentText() == _label('gauss-step') + ' (modified)'
+        assert not _find(d, 'QLabel', 'mcaPresetFallbackLabel').isVisibleTo(d)
+        assert mcapresets.WAITS not in tail.toolTip() and mcapresets.WAITS not in held.toolTip()
+        w.mcaFitLinesPushButton.click()
+        qapp.processEvents()
+    finally:
+        del w.runInBackground
+    name, (_spectra, _total, options) = seen[-1]
+    assert name == 'fit_elements_job' and _rung(options) == ('tail', ('tail', 'tail_kev'), 'none')
+    assert options['preset']['line']['tail'] == {'on': True, 'held': False}
+    eo, _notes = mcaelements_fit.preset_options(options['preset'], w.mcaFitOptions, None, 'none', None, None, None)
+    assert (eo.shape, eo.shape_free) == ('tail', ('tail', 'tail_kev'))
+    assert w.mcaElementsData is not None
+    assert w.mcaUsedPreset()['line']['tail'] == {'on': True, 'held': False}
+    assert recorder.exceptions == []
+
+
+def test_the_rate_blur_tooltip_names_its_law_file(window, recorder):
+    """The rate blur waits in the window whatever law it names: no input count rates reach the per-element fit from
+    the window yet, and no law ships (fix round 1 of the plan "presets on fitcore"). As coded before (64cdfcc8): with
+    a law file named it was fittable, and the fallback label hid. Now the label stays, the tick's tooltip gives the
+    reason and names the file; without one it says that no law ships yet."""
+    w = window
+    d = _panel(w)
+    p = mcapresets.built_in('tail-scatter-rate')
+    w.mcaPresetApply(p, base=('built-in', 'tail-scatter-rate'))
+    blur = _find(d, 'QCheckBox', 'mcaPreset_background_scatter_rate_blur')
+    lab = _find(d, 'QLabel', 'mcaPresetFallbackLabel')
+    assert lab.isVisibleTo(d) and mcapresets.WAITS in blur.toolTip()
+    assert mcapresets.DETECTORS or 'No rate law ships yet' in blur.toolTip()
+    p['background']['scatter']['law_file'] = 'my_rate_law.json'
+    w.mcaPresetApply(p, base=('built-in', 'tail-scatter-rate'))
+    assert lab.isVisibleTo(d) and mcapresets.WAITS in blur.toolTip() and 'count rates' in lab.text()
+    assert 'The rate law named: the file my_rate_law.json' in blur.toolTip()
+    assert 'count rates' in lab.toolTip() and 'the rate blur' in lab.toolTip()
+    assert w.mcaPresetExtra()['preset']['background']['scatter']['law_file'] == 'my_rate_law.json'
     assert recorder.exceptions == []
 
 
@@ -647,7 +753,7 @@ def test_the_elements_command_names_the_preset_the_fit_used(loaded, qapp, datase
     w.mcaLinesFit = {'preset': used}                                 # what a fit leaves
     w.mcaElementsData = None
     src.setCurrentIndex(src.findData('own'))                         # the panel moves on after the fit
-    assert w.mcaPresetExtra()['background'] == 'own'
-    assert w.mcaUsedExtra()['background'] == 'scale'
+    assert w.mcaPresetExtra()['preset']['background']['source'] == 'own'
+    assert w.mcaUsedExtra()['preset']['background']['source'] == 'scale'
     assert w.mcaUsedPreset()['background']['source'] == 'scale'
     assert recorder.exceptions == []
