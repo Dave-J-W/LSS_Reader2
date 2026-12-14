@@ -9,7 +9,7 @@ HELD_TEXT = ((True, 'held: fitted on the sums, then held at each point'), (False
 HELD_TIP = ('Held: its size is fitted once on the sums and then held in proportion to the line at each point, so '
             'it adds no free number per point; free: fitted at each point.')
 CUSTOM_TERMS = 'custom terms'
-FALLBACK = "Some parts wait for fitbench's presets and are left out of the fit"
+FALLBACK = 'The rate blur has no count-rate law: fitted without it'
 NO_DETECTOR = 'no rate law ships yet'
 TITLE = 'Fit options'
 
@@ -59,5 +59,10 @@ CEN_TIP = ('Line energies to start from, comma-separated, e.g. 8047.8 for Cu Ka1
            'read as eV.')
 DELETE_TIP = ('Delete the preset of your own that is chosen (asked first); the options go back to the preset the window '
               'starts at (the default, "Tail, scatter held", since #640).')
-FALLBACK_TIP = ('This preset holds parts the reader cannot fit until fitbench\'s presets are synced (gidder\'s sync); '
-                'Fit lines leaves them out and fits the rest: ')
+FALLBACK_TIP = ('Every part of a preset is fitted as asked (lss_core.fitcore.presets.to_options, since 2026-12-14), '
+                'except a part whose input is missing: the rate blur needs a count-rate law, a detector\'s shipped '
+                'one or a law file, and no law ships yet. Fit lines fits the rest, and its command says what it left '
+                'out: ')
+NO_LAW = 'No rate law ships yet: the rate blur needs a law file.'
+LAW_FILE = 'The rate law: the file %s.'
+LAW_DETECTOR = "The rate law: the detector %s's (shipped)."

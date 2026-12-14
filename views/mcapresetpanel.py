@@ -19,8 +19,8 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, 
 from lss_core import mcapresets
 from views import fitfields
 from views.mcapresettips import (CEN_TIP, COMBO_TIP, CUSTOM_TERMS, DELETE_TIP, ESCAPE_TIP, FALLBACK, FALLBACK_TIP, FW_TIP,
-                                 HELD_TEXT, HELD_TIP, MCA_ESCAPE_TEXT, MCA_WIDTH_TEXT, NO_DETECTOR, NOISE_TIP,
-                                 RNG_TIP, TITLE, WIDTH_TIP, WIN_TIP)
+                                 HELD_TEXT, HELD_TIP, LAW_DETECTOR, LAW_FILE, MCA_ESCAPE_TEXT, MCA_WIDTH_TEXT,
+                                 NO_DETECTOR, NO_LAW, NOISE_TIP, RNG_TIP, TITLE, WIDTH_TIP, WIN_TIP)
 
 def _legacy(terms):
     """The old background name of a set of terms, or None."""
@@ -28,10 +28,21 @@ def _legacy(terms):
 
 
 def _missing(path):
-    """Why the input a control needs is missing, or None. Nothing to check yet: after fitbench's presets are synced the
-    inputs they name plug in here (the points' beam energies for the held scatter, a rate law file for the rate
-    blur; #636 section 1)."""
+    """Why the input a control needs is missing, or None. Nothing to check here: the rate blur's law is
+    mcapresets.support's (the one part that waits), and the points' beam energies for the held scatter are checked
+    at the fit (mcaelements_fit.line_model, which says so in its notes); #636 section 1."""
     return None
+
+
+def _law_words(p):
+    """The rate blur's law in words: the detector's shipped one, the law file the preset names, else that no law
+    ships (fitcore.presets.DETECTORS empty)."""
+    sc = p['background']['scatter']
+    if sc.get('detector') in (mcapresets.DETECTORS or ()):
+        return LAW_DETECTOR % sc['detector']
+    if sc.get('law_file'):
+        return LAW_FILE % sc['law_file']
+    return '' if mcapresets.DETECTORS else NO_LAW
 
 
 # a control whose parent tick is not its component's own 'on' tick
@@ -473,11 +484,13 @@ class McaPresetPanel(QWidget):
             elif blocked:
                 note = 'Greyed: %s.' % blocked[0]
             elif why:
-                note = 'Not fitted yet: %s; left out of the fit.' % why
+                note = 'Not fitted: %s; fitted without it.' % why
             elif c.get('needs') and path == comp + '.on':
                 note = 'Needs %s; without them the fit says so and leaves it out.' % '; '.join(c['needs'])
             else:
                 note = ''
+            if path == 'background.scatter.rate_blur':
+                note = ' '.join(x for x in (note, _law_words(p)) if x)
             w.setToolTip(tip + ('\n\n' + note if note else ''))
 
     # ---- editing -----------------------------------------------------------------------------------------------

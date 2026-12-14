@@ -2535,3 +2535,33 @@ than the range typed), it summed a to b + 1.
     preset restored from an opened file's workbook does not change the kept preferences.
   - **Not yet:** comparing presets on a scan (#636 §4, which replaces the Alternative fits tab) comes after fitbench's
     `compare` is synced.
+
+## MCA presets: every part now fitted (2026-12-14, #636)
+
+#636 is the owner's spec of the MCA fit options as presets. #649 is gidder's pull request that synced fitbench's
+presets (`lss_core.fitcore.presets`) into the reader. Since then the reader's MCA fits take their options from
+`fitcore.presets.to_options`.
+
+- **What changed:** every part of a preset is fitted as it is ticked. The parts that were greyed and left out
+  ("waits for fitbench's presets") are now fitted:
+  - a free (not held) tail or step;
+  - a tail without a step ('gtail');
+  - a single scatter part (elastic or Compton alone);
+  - other lines 'none';
+  - any set of background terms, for the sum fit ("custom terms", a curvature without the slope, say: only the
+    terms ticked are fitted) and for the per-element fits.
+- **What still waits:** only the rate blur, when no count-rate law is named. No detector's law ships yet, so it needs
+  a law file. Without one the fit is the same preset without the blur. The line under the buttons ("The rate blur
+  has no count-rate law: fitted without it") says so, and the command ends "(left out: the rate blur …)". The rate
+  blur tick's tooltip says that no law ships yet, or names the law file the preset holds.
+- **The default is unchanged:** "Tail, scatter held" gives the same numbers as before, bit for bit, and so do the
+  options kept from before presets.
+- **When:** to try a model the ladder (#632, the line models from a Gaussian up to the owner's best) holds between
+  its rungs, a free tail on a strong line say, or a sum background without the slope.
+- **Caveats:**
+  - The scatter is still held only on a scan whose beam crosses the line's edge, whatever the preset (rule 16; the
+    note says so on other scans).
+  - A free shape adds free numbers at each point: expect larger errors and slower fits (reasoning, not measured
+    here).
+  - Whether these parts fit real data well is checked on the owner's real scans (rule 16, the private tests of the
+    per-element fit), not on the public data.

@@ -1132,14 +1132,17 @@ def test_expgui_fluo_reads_the_preset_preference(qapp, recorder, tmp_path):
     from lss_core import mcapresets, preferences
     m = F.FluoModel()
     m.reset_file()
-    assert m.settings['elements_extra'] == mcapresets.to_legacy(mcapresets.built_in(mcapresets.start_id()))[2]   # ruling 3: the window's default, no longer {}
+    from lss_core.fitcore import presets
+    start = m.settings['elements_extra']             # ruling 3: the window's default, no longer {}
+    assert list(start) == ['preset'] and mcapresets.same(start['preset'], mcapresets.built_in(mcapresets.start_id()))
     held = mcapresets.built_in('gauss')
     held['background']['source'] = 'held'
     preferences.save(dict(preferences.load(), mca_preset=held))
     try:
         m.reset_file()
         extra = m.settings['elements_extra']
-        assert extra['background'] == 'held'
+        assert list(extra) == ['preset'] and mcapresets.same(extra['preset'], held)
+        assert extra['preset']['background']['source'] == 'held'
         spec = _xf(tmp_path)
         exp = Experiment(spec)
         scans = sorted(exp.scans)
@@ -1147,10 +1150,10 @@ def test_expgui_fluo_reads_the_preset_preference(qapp, recorder, tmp_path):
         pars = [p for _s, _n, _d, p in exp.spectra(scans)]
         p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200',
                           line_opts=fitlines.line_options({}), elements_extra=m.settings.get('elements_extra'))
-        assert fitlines.elements_options(p, {})['background'] == 'held'
-        opts = fitlines.elements_options(p, {})        # the preset's line model reaches the fit too (#640's keys)
-        assert (extra['shape'], extra['scatter']) == (opts['shape'], opts['scatter'])
-        assert extra['shape'] in ('gauss', 'gstep', 'tail') and extra['scatter'] in ('none', 'model')
+        opts = fitlines.elements_options(p, {})        # the layout's per-element fit gets the preset whole
+        assert opts['preset'] == extra['preset'] and opts['preset']['background']['source'] == 'held'
+        assert presets.line_shape(opts['preset']['line']) == ('gauss', False)
+        assert opts['preset']['background']['scatter']['on'] is False
     finally:
         preferences.save({k: v for k, v in preferences.load().items() if k != 'mca_preset'})
     assert recorder.exceptions == []
