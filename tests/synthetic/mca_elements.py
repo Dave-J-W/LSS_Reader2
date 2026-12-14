@@ -16,10 +16,11 @@ import numpy as np
 
 def write_mca_elements(path, npts=3, nchan=7, nbins=1000, share=None, calib_offsets=None, calib_lins=None, dt_factors=None,
                        dead=(), missing=(), dct=True, dct_blocks=None, flag='Enable', all_events=0.0,
-                       scans=(1,), channel_lines=True, energy=10.0, seed=0, name='syn'):
+                       scans=(1,), channel_lines=True, energy=10.0, seed=0, name='syn', scale=1.0):
     """Write the file; return a dict of what was written: ``npts`` (points per scan), ``nbins``, ``monc``,
     ``monp``, ``q`` (per point, scans one after the other), ``good`` (points x elements: ``#@DCT`` a as written,
-    NaN where no such line was written), ``counts`` (points x elements x bins as written, 0 where missing)."""
+    NaN where no such line was written), ``counts`` (points x elements x bins as written, 0 where missing).
+    ``scale``: every element's counts times this (30 makes a busy scan, about 0.2 to 0.3 Mcps per element, #656)."""
     rng = np.random.default_rng(seed)
     share = np.ones(nchan) if share is None else np.asarray(share, float)
     off = np.zeros(nchan) if calib_offsets is None else np.asarray(calib_offsets, float)
@@ -44,7 +45,7 @@ def write_mca_elements(path, npts=3, nchan=7, nbins=1000, share=None, calib_offs
                 if c in dead:
                     y = np.zeros(nbins)
                 else:
-                    mu = share[c - 1] * (2.0 + 400.0 * (1 + 0.5 * p) * np.exp(-0.5 * ((x - 500) / 4.0) ** 2))
+                    mu = scale * share[c - 1] * (2.0 + 400.0 * (1 + 0.5 * p) * np.exp(-0.5 * ((x - 500) / 4.0) ** 2))
                     y = rng.poisson(mu) * (f if flag == 'Enable' else 1.0)
                 truth['counts'][gp, c - 1] = y
                 out += ['#S %d mca_save_point Point:%d Scan:%d Datafile:%s' % (k, p, scan, name),
