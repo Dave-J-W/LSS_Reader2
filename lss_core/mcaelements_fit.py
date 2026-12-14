@@ -417,6 +417,8 @@ def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, ra
     asked = 'model' if p['background']['scatter']['on'] else 'none'
     _, held, beam_kev, edge_kev, lines, notes = line_model(shape, asked, beams, centre_of(fo),
                                                             getattr(fo, 'x_range', None))
+    # belt and braces: line_model already returns no beams where it holds no scatter; the guard keeps fitcore from
+    # holding one there even if that ever changed
     po = presets.to_options(p, fo, beam_kev=beam_kev if held != 'none' else None, edge_kev=edge_kev, rates=rates,
                             scatter_lines=lines, dt_factors=dt_factors, shifts_kev=shifts_kev)
     eo = replace(po.elements, line_options=fo, strip_escapes=mode != 'none').check()

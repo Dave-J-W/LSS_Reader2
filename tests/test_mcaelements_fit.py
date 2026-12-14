@@ -722,6 +722,7 @@ def test_the_default_preset_gives_the_options_the_reader_built_before(fit, monke
     beams = np.linspace(ZN_EDGE - 0.1, ZN_EDGE + 0.3, len(s['total']))
     old = dict(shape='tail', scatter='model', background='own', prior_kev=(0.015, 0.015), fwhm_bounds=(0.03, 0.5))
     dt = {e: [1.0, 1.01, 1.02] for e in s['each']}
+    assert list(_preset('tail-scatter')) == ['preset']       # the extras' shape since #636's move (fails on the old)
     for b in (beams, None):
         for extra in (old, _preset('tail-scatter')):
             F.fit_elements(s['each'], s['total'], dict(options=o, beams=b, dt_factors=dt, strip_escapes=True, **extra),

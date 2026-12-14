@@ -2538,7 +2538,7 @@ than the range typed), it summed a to b + 1.
 
 ## MCA presets: every part now fitted (2026-12-14, #636)
 
-#636 is the owner's spec of the MCA fit options as presets. #649 is gidder's pull request that synced fitbench's
+#636 is the task that puts the MCA fit's options into presets. #649 is gidder's pull request that synced fitbench's
 presets (`lss_core.fitcore.presets`) into the reader. Since then the reader's MCA fits take their options from
 `fitcore.presets.to_options`.
 
@@ -2550,10 +2550,14 @@ presets (`lss_core.fitcore.presets`) into the reader. Since then the reader's MC
   - other lines 'none';
   - any set of background terms, for the sum fit ("custom terms", a curvature without the slope, say: only the
     terms ticked are fitted) and for the per-element fits.
-- **What still waits:** only the rate blur, when no count-rate law is named. No detector's law ships yet, so it needs
-  a law file. Without one the fit is the same preset without the blur. The line under the buttons ("The rate blur
-  has no count-rate law: fitted without it") says so, and the command ends "(left out: the rate blur …)". The rate
-  blur tick's tooltip says that no law ships yet, or names the law file the preset holds.
+- **What still waits:** only the rate blur, whatever law the preset names. It needs each element's input count
+  rates, and none reach the per-element fit from the window or the Experiment layout yet; nor does a rate law ship.
+  The fit is the same preset without the blur. The line under the buttons ("The rate blur is fitted without: no
+  count rates or rate law yet") says so, and the command ends "(left out: the rate blur …)". The rate blur tick's
+  tooltip says that no law ships yet, or names the law file the preset holds.
+- **The record:** the command and the per-element record name each per-element part that differs from the preset's
+  built-in, for example "preset 'tail-scatter' (per element: scatter: elastic only)"; an unedited built-in adds
+  nothing.
 - **The default is unchanged:** "Tail, scatter held" gives the same numbers as before, bit for bit, and so do the
   options kept from before presets.
 - **When:** to try a model the ladder (#632, the line models from a Gaussian up to the owner's best) holds between

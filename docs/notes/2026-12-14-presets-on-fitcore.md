@@ -1,7 +1,8 @@
 # MCA presets on fitcore.presets: every part fitted as asked
 
 - **Date, who:** 2026-12-14, gui man.
-  - #636 is the owner's spec of the MCA fit options as presets; its 2026-12-13 note
+  - #636 is the task that puts the MCA fit's options into presets. Its spec is gidder's, with the owner's answers
+    of 2026-12-13 (a preset governs the sum fit too; the default is rung 3 + 4). Its 2026-12-13 note
     (`2026-12-13-mca-fit-presets.md`) records the reader's stand-in, which left some parts out.
   - #649 is gidder's pull request that synced fitbench's presets (`lss_core.fitcore.presets`, components C1 and C1b
     of #636) into the reader.
@@ -13,8 +14,13 @@
   - The per-element fit gets the preset whole (`{'preset': p}`), and `mcaelements_fit.preset_options` builds its
     `ElementsOptions` with `to_options`, behind the reader's own gate on the held scatter (`line_model`, rule 16).
   - So a free tail or step, a tail without a step, a single scatter part, other lines 'none' and any set of terms
-    are fitted as ticked. Only the rate blur waits, when no count-rate law (a detector's shipped one, or a law
-    file) is named; no law ships yet.
+    are fitted as ticked.
+  - The rate blur is not fitted from the window or the Experiment layout, whatever law the preset names: no input
+    count rates reach the per-element fit from them yet, and no rate law ships (`fitcore.presets.DETECTORS` is
+    empty). `mcapresets.support` makes it wait, and the scatter is held without it. A script that passes the rates
+    and a law reaches fitcore's rate blur.
+  - The command and the per-element record name each per-element part that differs from the preset's built-in
+    (`mcapresets.edits`), so an edited built-in does not read as the built-in.
   - The window's sync (`mcaPresetSync`) compares the sum's terms too, so terms set elsewhere (a script, a restored
     workbook) are taken and never put back to the preset's old ones.
 - **How it is known:**
@@ -22,7 +28,7 @@
     ones built before, field by field), `tests/test_fitlines_window.py` (the goldens pass unregenerated),
     `tests/test_gui_mca_presets.py` (the panel, the fit job's preset, the sync), `tests/test_expgui_fluo.py` (the
     Experiment layout's per-element fit gets the preset);
-  - real data: the controller's run of the private per-element test on the owner's scans (rule 16), reported on
-    #636; not part of this note's commit.
+  - real data: not run when this note was written; the controller runs the private per-element test on the
+    owner's scans (rule 16) and reports it on #636.
 - **Numbers that changed:** only for a non-default preset with a part that was left out; the
   `docs/OUTPUT_DECISIONS.md` row of 2026-12-14 ("MCA presets: every part fitted as asked").

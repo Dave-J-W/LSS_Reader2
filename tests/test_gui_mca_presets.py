@@ -481,8 +481,10 @@ def test_gauss_step_and_a_free_tail_reach_the_per_element_fit(window, qapp, tmp_
 
 
 def test_the_rate_blur_tooltip_names_its_law_file(window, recorder):
-    """The rate blur waits only for a law: with a law file named it is fitted (support() names nothing), the
-    fallback label hides, and the tick's tooltip names the file; without one it says that no law ships yet."""
+    """The rate blur waits in the window whatever law it names: no input count rates reach the per-element fit from
+    the window yet, and no law ships (fix round 1 of the plan "presets on fitcore"). As coded before (64cdfcc8): with
+    a law file named it was fittable, and the fallback label hid. Now the label stays, the tick's tooltip gives the
+    reason and names the file; without one it says that no law ships yet."""
     w = window
     d = _panel(w)
     p = mcapresets.built_in('tail-scatter-rate')
@@ -493,8 +495,9 @@ def test_the_rate_blur_tooltip_names_its_law_file(window, recorder):
     assert mcapresets.DETECTORS or 'No rate law ships yet' in blur.toolTip()
     p['background']['scatter']['law_file'] = 'my_rate_law.json'
     w.mcaPresetApply(p, base=('built-in', 'tail-scatter-rate'))
-    assert not lab.isVisibleTo(d) and mcapresets.WAITS not in blur.toolTip()
-    assert 'The rate law: the file my_rate_law.json.' in blur.toolTip()
+    assert lab.isVisibleTo(d) and mcapresets.WAITS in blur.toolTip() and 'count rates' in lab.text()
+    assert 'The rate law named: the file my_rate_law.json' in blur.toolTip()
+    assert 'count rates' in lab.toolTip() and 'the rate blur' in lab.toolTip()
     assert w.mcaPresetExtra()['preset']['background']['scatter']['law_file'] == 'my_rate_law.json'
     assert recorder.exceptions == []
 

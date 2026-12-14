@@ -28,8 +28,9 @@ def _legacy(terms):
 
 
 def _missing(path):
-    """Why the input a control needs is missing, or None. Nothing to check here: the rate blur's law is
-    mcapresets.support's (the one part that waits), and the points' beam energies for the held scatter are checked
+    """Why the input a control needs is missing, or None. Nothing to check here: the rate blur's inputs (the input
+    count rates, which the window does not pass yet, and a law) are mcapresets.support's (the one part that waits), and
+    the points' beam energies for the held scatter are checked
     at the fit (mcaelements_fit.line_model, which says so in its notes); #636 section 1."""
     return None
 

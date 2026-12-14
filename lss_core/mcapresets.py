@@ -16,13 +16,16 @@ reader's own: the user-preset store, ``from_legacy`` (the options kept before pr
 
 ``support(preset)`` says, for each component, whether the reader can give fitcore what it needs from the preset alone
 (None) or why not (``WAITS``). Since the sync every part is fitted as asked (any background terms, the tail without
-its step, shapes free at each point, a single scatter part, other lines 'none'), except the rate blur where neither a
-detector with a shipped count-rate law nor a law file is named: it is then left out, the scatter held without it, and
-the words say so, so that a fit never refuses. What a scan lacks (the beam energies, an edge crossed) is not a wait
-of the preset: the fit's notes say it.
+its step, shapes free at each point, a single scatter part, other lines 'none'), except the rate blur: no input
+count rates reach the per-element fit from the window or the layout yet, and no rate law ships (``DETECTORS`` is
+empty), so in the reader it always waits, whatever law the preset names. It is then left out, the scatter held
+without it, and the words say so, so that a fit never refuses. What a scan lacks (the beam energies, an edge crossed)
+is not a wait of the preset: the fit's notes say it. ``edits(preset)`` names the per-element parts in which a preset
+differs from its built-in, for the command and the per-element record.
 """
 import copy
 import json
+import os
 
 from lss_core.fitcore import presets as _fp
 
@@ -44,7 +47,7 @@ TODAY = _fp.TODAY
 _LABELS = _fp.LABELS
 
 # the one part of a preset the reader cannot fit from the preset alone (support)
-WAITS = "no count-rate law named (a detector with a shipped law, or a law file)"
+WAITS = "no input count rates reach the fit from the window yet, and no rate law ships"
 
 # support()'s components: every switch of COMPONENTS that a reason could be given for
 _SUPPORT_PATHS = ('sum.terms', 'line.tail', 'line.step', 'line.pull_centre_ev', 'line.pull_fwhm_ev',
@@ -79,13 +82,15 @@ def validate(preset):
 
 def support(preset):
     """{component path: None where the reader can fit it as asked, else the reason (``WAITS``)}. Since fitcore's
-    presets are synced every part is fitted as asked; only the rate blur waits, where the scatter is held with it but
-    neither a detector in ``DETECTORS`` nor a law file is named (it is then left out, as tail-scatter). A law file
-    that cannot be read, or a scan with no rates, is said by the fit's notes (``fitcore.presets.to_options``)."""
+    presets are synced every part is fitted as asked; only the rate blur waits, wherever the scatter is held with it,
+    whatever detector or law file the preset names: the window and the layout pass the per-element fit no input count
+    rates yet, and no rate law ships (it is then left out, as tail-scatter). A script that passes 'rate' and a law
+    still reaches fitcore's rate blur (``mcaelements_fit.preset_options``); there a law file that cannot be read, or
+    a scan with no rates, is said by the fit's notes (``fitcore.presets.to_options``)."""
     p, _ = validate(preset)
     out = dict.fromkeys(_SUPPORT_PATHS)
     sc = p['background']['scatter']
-    if sc['on'] and sc['rate_blur'] and sc['detector'] not in DETECTORS and not sc['law_file']:
+    if sc['on'] and sc['rate_blur']:
         out['background.scatter.rate_blur'] = WAITS
     return out
 
@@ -98,6 +103,70 @@ def start_id():
 
 def fittable(preset):
     return all(v is None for v in support(preset).values())
+
+
+def base_of(preset):
+    """The built-in a preset is compared with: its ``meta['id']`` where that is a built-in's id, else ``DEFAULT``
+    (a user's preset, which keeps no id)."""
+    pid = ((preset or {}).get('meta') or {}).get('id') if isinstance(preset, dict) else None
+    ids = [b['meta']['id'] for b in BUILT_IN]
+    return built_in(pid if pid in ids else DEFAULT)
+
+
+def _ev(v):
+    return '%g' % v if v else 'none'
+
+
+def edits(preset):
+    """The per-element parts in which ``preset`` differs from its built-in (``base_of``), in short words, in a fixed
+    order: the line's tail and step, the held scatter, the background's source and terms, the pulls, the FWHM's
+    bounds. [] for an unedited built-in (and the default). The sum section is not named here: Fit lines' command
+    describes the sum fit itself. For the command and the per-element record (``fitlines.elements_extra_words``)."""
+    p, _ = validate(preset)
+    b, _ = validate(base_of(p))
+    li, bl = p['line'], b['line']
+    out = []
+    tail, step, btail, bstep = li['tail'], li['step'], bl['tail'], bl['step']
+    if tail['on'] != btail['on']:
+        out.append(('tail' if tail['held'] else 'tail free') if tail['on'] else 'no tail')
+    elif tail['on'] and tail['held'] != btail['held']:
+        out.append('tail held' if tail['held'] else 'tail free')
+    if step['on'] != bstep['on']:
+        if step['on']:
+            out.append('step' if step['held'] else 'step free')
+        else:
+            out.append('tail without step' if tail['on'] else 'no step')
+    elif step['on'] and step['held'] != bstep['held']:
+        out.append('step held' if step['held'] else 'step free')
+    sc, bs = p['background']['scatter'], b['background']['scatter']
+    if sc['on'] != bs['on']:
+        out.append('scatter held' if sc['on'] else 'no scatter')
+    if sc['on']:
+        # what the base holds, or with no scatter in the base what a built-in holding it does: both parts, family
+        ref = bs if bs['on'] else dict(bs, elastic=True, compton=True, rate_blur=False, detector=None, law_file=None,
+                                       other_lines='family')
+        parts = (sc['elastic'], sc['compton'])
+        if parts != (ref['elastic'], ref['compton']):
+            out.append({(True, False): 'scatter: elastic only', (False, True): 'scatter: Compton only',
+                        (False, False): 'scatter: no part', (True, True): 'scatter: elastic and Compton'}[parts])
+        if sc['other_lines'] != ref['other_lines']:
+            out.append('other lines: %s' % sc['other_lines'])
+        if sc['rate_blur'] != ref['rate_blur']:
+            out.append('rate blur' if sc['rate_blur'] else 'no rate blur')
+        if sc['rate_blur'] and (sc['detector'], sc['law_file']) != (ref['detector'], ref['law_file']):
+            out.append('rate law: %s' % ('detector %s' % sc['detector'] if sc['detector'] else
+                                         'file %s' % os.path.basename(sc['law_file']) if sc['law_file'] else 'none'))
+    bg, bb = p['background'], b['background']
+    if bg['source'] != bb['source']:
+        out.append('background: %s' % bg['source'])
+    if bg['terms'] != bb['terms']:
+        out.append('terms: %s' % (', '.join(bg['terms']) or 'none'))
+    pulls = (li['pull_centre_ev'], li['pull_fwhm_ev'])
+    if pulls != (bl['pull_centre_ev'], bl['pull_fwhm_ev']):
+        out.append('pulls: none' if not any(pulls) else 'pulls: %s/%s eV' % tuple(_ev(v) for v in pulls))
+    if li['fwhm_bounds_kev'] != bl['fwhm_bounds_kev']:
+        out.append('FWHM bounds: %g-%g eV' % tuple(1000 * v for v in li['fwhm_bounds_kev']))
+    return out
 
 
 def _strip_meta(p):
@@ -166,7 +235,7 @@ def to_legacy(preset):
     - the extras: ``{'preset': the validated preset}``, which ``mcaelements_fit.fit_elements`` turns into the
       per-element fit's ``ElementsOptions`` with ``to_options`` on each scan;
     - the words: the fixes ``validate`` made, and the parts ``support`` names, each fitted without (one per reason):
-      tail-scatter-rate with no law fits as tail-scatter."""
+      tail-scatter-rate fits as tail-scatter in the window."""
     from lss_core import fitlines
     p, words = validate(preset)
     words = list(words)
@@ -174,7 +243,7 @@ def to_legacy(preset):
     fo = _fp.to_options(p).sum['options']
     fields = {k: getattr(fo, k) for k in FIT_FIELDS}
     line_opts = {'width': s['width'], 'noise_kev': s['noise_kev'], 'strip_escape': fitlines.ESCAPES[s['escape']]}
-    names = {'background.scatter.rate_blur': ('the rate blur', 'it (the scatter held without it, rung 4)')}
+    names = {'background.scatter.rate_blur': ('the rate blur', 'it')}
     for key, why in support(p).items():
         if why:
             what, without = names.get(key, (key, 'it'))
@@ -267,7 +336,8 @@ def to_json(preset):
 def from_json(text):
     """The preset in ``text``, validated (``fitcore.presets.from_json``). Raises ``ValueError`` where the text is not
     a preset: not JSON (fitcore's words say so and give today's), or JSON that is not a dict; the reason is its
-    message."""
+    message. fitcore's own ``from_json`` never raises; the reader's callers (``mainwindow.mcaPresetRestore``,
+    ``live.recipe_preset``) catch this ``ValueError`` and treat the text as no preset."""
     p, words = _fp.from_json(text)
     if words and (words[0].startswith('not JSON') or words[0].startswith('not a preset')):
         raise ValueError(words[0])

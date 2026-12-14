@@ -85,16 +85,20 @@ def test_custom_sum_terms_reach_the_fields():
 
 
 def test_support():
-    """(e): since the sync every part is fitted as asked; only the rate blur waits, where no detector with a shipped
-    law and no law file is named. As coded before: a tail without its step, a free tail or step, a single scatter
+    """(e): since the sync every part is fitted as asked; only the rate blur waits, in the reader whatever law the
+    preset names (no input count rates reach the fit from the window yet, and no law ships).
+    As coded before: a tail without its step, a free tail or step, a single scatter
     part, other lines 'none' and a sum's term set no legacy name holds each waited (``WAITS``)."""
     for pid in ('gauss', 'gauss-step', 'tail', 'gauss-scatter', 'tail-scatter'):
         assert mp.fittable(mp.built_in(pid)), pid
     named = {k: v for k, v in mp.support(mp.built_in('tail-scatter-rate')).items() if v}
     assert named == {'background.scatter.rate_blur': mp.WAITS}
+    # the rate blur waits whatever law is named: no input count rates reach the fit from the window yet (fix round 1;
+    # as coded in fa51f25f a law file made it fittable)
     law = mp.built_in('tail-scatter-rate')
     law['background']['scatter']['law_file'] = 'rate_law.json'
-    assert mp.fittable(law)                                   # a law file: given to fitcore, which reads it
+    assert mp.support(law)['background.scatter.rate_blur'] == mp.WAITS
+    assert 'count rates' in mp.WAITS and 'no rate law ships' in mp.WAITS
     other = mp.built_in('tail-scatter-rate')
     other['background']['scatter']['detector'] = 'no such detector'
     assert not mp.fittable(other)
@@ -140,7 +144,7 @@ def test_every_part_is_passed_as_asked():
     rate = mp.to_legacy(mp.built_in('tail-scatter-rate'))   # the rate blur with no law: left out, and said
     assert rate[:2] == mp.to_legacy(mp.built_in('tail-scatter'))[:2]
     assert rate[2]['preset']['background']['scatter']['rate_blur'] is True
-    assert len(rate[3]) == 1 and 'rate blur' in rate[3][0] and 'fitted without it' in rate[3][0]
+    assert len(rate[3]) == 1 and 'rate blur' in rate[3][0] and rate[3][0].endswith('fitted without it')
     e = mp.built_in('gauss-scatter')
     e['background']['scatter']['compton'] = False
     ex, ew = mp.to_legacy(e)[2:]
@@ -168,6 +172,58 @@ def test_the_facade_is_fitcores_schema():
     assert (mp.DEFAULT, mp.TODAY, mp.DETECTORS) == (presets.DEFAULT, presets.TODAY, presets.DETECTORS)
     for junk in ({'sum': {'n_peaks': '2'}}, None, {'line': {'fwhm_bounds_kev': [0.5, 0.03]}}):
         assert mp.validate(junk) == presets.validate(junk)
+
+
+def test_edits_name_what_differs_from_the_built_in():
+    """I1 of fix round 1: the per-element parts in which a preset differs from its built-in (meta id, else the
+    default), in short words; none for an unedited built-in, the default and the options kept before presets."""
+    for b in mp.BUILT_IN:
+        assert mp.edits(mp.built_in(b['meta']['id'])) == [], b['meta']['id']
+    assert mp.edits(mp.from_legacy(None, None)) == []
+    assert mp.edits(mp.from_legacy({'background': 'cubic', 'n_peaks': 2}, None)) == []    # the sum is not named
+
+    def edited(pid, fn):
+        p = mp.built_in(pid)
+        fn(p)
+        return mp.edits(p)
+    assert edited('tail-scatter', lambda p: p['line']['tail'].update(held=False)) == ['tail free']
+    assert edited('tail-scatter', lambda p: p['line']['step'].update(on=False)) == ['tail without step']
+    assert edited('tail-scatter', lambda p: p['line']['step'].update(held=False)) == ['step free']
+    assert edited('tail-scatter', lambda p: p['line'].update(tail={'on': False, 'held': True})) == ['no tail']
+    assert edited('tail-scatter', lambda p: p['line'].update(tail={'on': False, 'held': True},
+                                                             step={'on': False, 'held': True})) == ['no tail',
+                                                                                                    'no step']
+    assert edited('gauss-step', lambda p: p['line']['step'].update(on=False)) == ['no step']
+    assert edited('gauss', lambda p: p['line']['tail'].update(on=True, held=False)) == ['tail free']
+    assert edited('gauss', lambda p: p['line']['step'].update(on=True)) == ['step']
+    assert edited('tail-scatter', lambda p: p['background']['scatter'].update(compton=False)) == [
+        'scatter: elastic only']
+    assert edited('tail-scatter', lambda p: p['background']['scatter'].update(elastic=False)) == [
+        'scatter: Compton only']
+    assert edited('tail-scatter', lambda p: p['background']['scatter'].update(on=False)) == ['no scatter']
+    assert edited('tail-scatter', lambda p: p['background']['scatter'].update(other_lines='none')) == [
+        'other lines: none']
+    assert edited('tail-scatter', lambda p: p['background']['scatter'].update(rate_blur=True)) == ['rate blur']
+    assert edited('tail-scatter-rate', lambda p: p['background']['scatter'].update(law_file='laws/my_law.json')) == [
+        'rate law: file my_law.json']
+    assert edited('gauss', lambda p: p['background']['scatter'].update(on=True, elastic=True, compton=True)) == [
+        'scatter held']
+    assert edited('gauss', lambda p: p['background']['scatter'].update(on=True, elastic=True)) == [
+        'scatter held', 'scatter: elastic only']
+    assert edited('tail-scatter', lambda p: p['background'].update(source='scale')) == ['background: scale']
+    assert edited('tail-scatter', lambda p: p['background'].update(terms=['constant', 'curvature'])) == [
+        'terms: constant, curvature']
+    assert edited('tail-scatter', lambda p: p['background'].update(terms=[])) == ['terms: none']
+    assert edited('tail-scatter', lambda p: p['line'].update(pull_centre_ev=20.0, pull_fwhm_ev=0.0)) == [
+        'pulls: 20/none eV']
+    assert edited('tail-scatter', lambda p: p['line'].update(pull_centre_ev=0.0, pull_fwhm_ev=0.0)) == ['pulls: none']
+    assert edited('tail-scatter', lambda p: p['line'].update(fwhm_bounds_kev=[0.04, 0.4])) == [
+        'FWHM bounds: 40-400 eV']
+    # a user's preset (no id) is compared with the default
+    store, _ = mp.save_user({}, 'mine', mp.built_in('gauss'))
+    assert mp.edits(store['mine']) == ['no tail', 'no step', 'no scatter']
+    store, _ = mp.save_user({}, 'same', mp.built_in(mp.DEFAULT))
+    assert mp.edits(store['same']) == []
 
 
 def test_validate_fills_and_coerces():

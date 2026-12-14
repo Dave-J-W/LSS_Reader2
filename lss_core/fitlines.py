@@ -404,8 +404,11 @@ def outcome(plan, both, frames, pars, scans):
         out.command += ', ' + fluorescence.recommended_command(both)
     if both.get('fallback'):                    # #407: _flu.txt's header (and the workbook's) says so
         out.command += ', fallback: ' + both['fallback']
-    if plan.preset:         # #636: every fit names its preset, and the part of it support() says waits (the rate blur)
+    if plan.preset:         # #636: every fit names its preset, what differs from its built-in, and what waits
         out.command += ', ' + mcapresets.summary(plan.preset)
+        edited = mcapresets.edits(plan.preset)
+        if edited:
+            out.command += ' (per element: %s)' % '; '.join(edited)
         left_out = mcapresets.to_legacy(plan.preset)[3]
         if left_out:
             out.command += ' (left out: %s)' % '; '.join(left_out)
@@ -644,29 +647,20 @@ def elements_rows(fit, frames, pars):
 
 
 def elements_extra_words(extra):
-    """What the preset's per-element options say when they differ from fitcore's defaults, else '' ("background:
-    scale, pulls 20/20 eV, FWHM 40-400 eV", only the parts that differ). ``extra``: ``mcapresets.to_legacy``'s extras,
-    ``{'preset': p}`` (#636; also the background's terms, where they are not a straight background), or a script's
-    'background', 'prior_kev' and 'fwhm_bounds'."""
+    """What the per-element options say where they differ, else ''. ``extra``: ``mcapresets.to_legacy``'s extras,
+    ``{'preset': p}`` (#636): the parts in which the preset differs from its built-in (``mcapresets.edits``: "tail
+    free; scatter: elastic only; other lines: none", joined by '; '), '' for an unedited built-in; or a script's
+    'background', 'prior_kev' and 'fwhm_bounds', named where they differ from fitcore's defaults ("background: scale,
+    pulls 20/20 eV, FWHM 40-400 eV")."""
     from .fitcore import elements as fce
-    d = fce.ElementsOptions()
     extra = extra or {}
     if isinstance(extra.get('preset'), dict):
-        p, _ = mcapresets.validate(extra['preset'])
-        li, bg = p['line'], p['background']
-        extra = dict(background=bg['source'], fwhm_bounds=tuple(li['fwhm_bounds_kev']), terms=tuple(bg['terms']),
-                     pulls_ev=(li['pull_centre_ev'], li['pull_fwhm_ev']))
+        return '; '.join(mcapresets.edits(extra['preset']))
+    d = fce.ElementsOptions()
     out = []
     if 'background' in extra and extra['background'] != d.background:
         out.append('background: %s' % extra['background'])
-    if 'terms' in extra and tuple(extra['terms']) != tuple(d.terms):
-        out.append('terms: %s' % (', '.join(extra['terms']) or 'none'))
-    if 'pulls_ev' in extra:
-        pulls = tuple(float(v) for v in extra['pulls_ev'])
-        if tuple(v / 1000.0 for v in pulls) != tuple(d.prior_kev):      # to_options' prior_kev, as it divides
-            out.append('no pulls' if not any(pulls) else
-                       'pulls %s eV' % '/'.join('%g' % v if v else 'none' for v in pulls))
-    elif 'prior_kev' in extra and tuple(extra['prior_kev']) != tuple(d.prior_kev):
+    if 'prior_kev' in extra and tuple(extra['prior_kev']) != tuple(d.prior_kev):
         out.append('pulls %g/%g eV' % tuple(1000 * v for v in extra['prior_kev']))
     if 'fwhm_bounds' in extra and tuple(extra['fwhm_bounds']) != tuple(d.fwhm_bounds):
         out.append('FWHM %g-%g eV' % tuple(1000 * v for v in extra['fwhm_bounds']))
@@ -675,7 +669,7 @@ def elements_extra_words(extra):
 
 def elements_command(command, d, extra=None):
     """The command of the per-element result ``d``: the sum's ``command``, its elements and fitbench's method, and
-    the preset's options (``extra``) when they differ from fitcore's defaults."""
+    the per-element options (``extra``) where they differ (``elements_extra_words``)."""
     from . import mcaelements_store
     words = elements_extra_words(extra)
     return '%s -- per-element fits of %s (method: %s%s)' % (command, mcaelements_store.elements_words(d), d.method,
