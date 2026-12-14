@@ -23,7 +23,11 @@ ELEMENT_COLOURS = ('#e69f00', '#56b4e9', '#009e73', '#a08c00', '#0072b2', '#d55e
 SHAPE_COLOURS = ('#4477aa', '#cc3311', '#228833', '#aa3377', '#ee7733')    # fitbench's five candidate shapes (#570,
 #   the MCA tab's Alternative fits; shape i of a result's kinds is SHAPE_COLOURS[i]): Paul Tol's bright and vibrant
 #   sets, none black (the data are) and none light enough to fade as a thin line on white
-GREY = '#9aa0a6'          # a curve whose scan is not known
+PRESET_COLOURS = ('#4477aa', '#cc3311', '#228833', '#aa3377', '#ee7733', '#66ccee', '#009988', '#ee3377')
+#   the MCA tab's Compare presets (#636 §4): preset i of a comparison is PRESET_COLOURS[i], the same on every page; Paul
+#   Tol's bright and vibrant sets, none black (the data are) and none light enough to fade as a thin line on white; the
+#   first five are the Alternative fits' shape colours it replaced; eight, so at most eight presets are compared at once
+GREY ='#9aa0a6'          # a curve whose scan is not known
 DATASET_COLOURS = ('#1f4e9c', '#c2410c', '#15803d', '#7e22ce', '#be185d', '#4d7c0f', '#a16207', '#0e7490')
 
 # set by set_weight(), below
