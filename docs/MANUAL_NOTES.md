@@ -1364,7 +1364,8 @@ stable (burn tests), the confident 5 % time.
       fit). On Element checks the picker above the figure chooses which check is drawn (display only), and the
       **preset selector** below it whose per-element fits it reads: Fit lines' own, or a preset compared on the result
       on show. On Compare presets, **Compare** fits the presets ticked on the spectra Fit lines fitted (with "Per
-      element" on, on a file of several elements); pressed again it reads **Stop comparing** and keeps the presets
+      element" on, on a file of several elements; as in the main window, the per-element fits need not have finished,
+      so it may start after a Stop during them); pressed again it reads **Stop comparing** and keeps the presets
       finished. Its numbers are Fit lines' before the pile-up correction (#421, the high-rate correction), which
       scales every preset alike. The comparison is kept in memory only, with the result it was made of: a new result
       says "compare again", and closing the window ends a comparison in flight. Only the tab on show is drawn;
@@ -2646,7 +2647,9 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     fit's width or noise compare equal.
   - **The reference** (`mcaCompareReferenceComboBox`): what the others are measured against on D1, D2, D4 and D9; at
     first the preset in use. compare replaces a reference that fails, and says so.
-  - **Compare / Stop comparing** (`mcaComparePushButton`): runs in a worker process with its progress in the status
+  - **Compare / Stop comparing** (`mcaComparePushButton`): on after a Fit lines with per-element spectra (the
+    per-element fits need not have finished: compare fits the elements itself, so it may start after a Stop during
+    them; the experiment layout has the same rule). It runs in a worker process with its progress in the status
     bar; Stop keeps the presets finished (the titles say "stopped: k of n presets not fitted"); without a result
     within 10 s of Stop nothing is kept. The spectra must share one energy axis. Compare is given no pile-up factors
     (#421, the pile-up correction of the Xspress3X, scales every preset alike).

@@ -117,6 +117,35 @@ def test_d6_on_the_layout_draws_the_summed_rates_as_the_window_reads_them(qapp, 
     assert recorder.exceptions == []
 
 
+def test_the_layout_compares_without_the_per_element_fits_as_the_window_does(qapp, recorder, tmp_path, monkeypatch):
+    """One rule in both views (views.mcacompare.BUTTON_NEEDS): Fit lines with per-element spectra; the per-element
+    fits need not have finished (a Stop or a failure during them), since compare fits the elements itself. Without
+    per-element spectra the button is off and says what it needs."""
+    from lss_core import fitlines
+    calls = []
+    FC.install(monkeypatch, calls=calls)
+    w, m, page = _page(qapp, tmp_path)
+    try:
+        r = m.result
+        want = fitlines.elements_inputs(r.flu)
+        r.elements = r.element_spectra = r.element_dt = r.meta = None     # as after a Stop during the per-element fits
+        page.compare_state()
+        assert page.compareButton.isEnabled()
+        page.compareButton.click()
+        _settle(qapp, m)
+        assert page.compare is not None and page.compareFor is r
+        c = calls[0]
+        assert len(c['elements']) == len(want[0])
+        assert all(np.array_equal(a, b) for a, b in zip(c['elements'][0], want[0][sorted(want[0])[0]]))
+        r.flu.elements = None                         # no per-element spectra at all
+        page.compare_state()
+        b = page.compareButton
+        assert not b.isEnabled() and b.toolTip().startswith(CV.BUTTON_NEEDS) and 'Per element' in b.toolTip()
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
 def test_stop_on_the_layout_keeps_the_presets_finished(qapp, recorder, tmp_path, monkeypatch):
     from PyQt5.QtCore import QTimer
     gate = dict(reached=threading.Event(), go=threading.Event())

@@ -799,8 +799,10 @@ _BUTTON_TIP = ('Compare the presets ticked on the spectra Fit lines fitted, with
                'lines\' results are not changed, and nothing is saved.')
 BUTTON_TIP = _BUTTON_TIP % 'the progress in the status bar'
 BUTTON_TIP_LAYOUT = _BUTTON_TIP % 'the page\'s status line saying when it lands'     #: the layout has no progress bar
-BUTTON_NEEDS = ('Fit lines first, with the per-element fits on: the presets are compared on the spectra Fit lines '
-                'fitted, over its window.')
+BUTTON_NEEDS = ('Fit lines first, on a file of several elements with the per-element fits on (the Preferences\' in '
+                'the main window, "Per element" in the experiment layout): the presets are compared on the spectra '
+                'Fit lines fitted, over its window. The per-element fits need not have finished: compare fits each '
+                'preset\'s elements itself, so Compare may start after a Stop during them.')
 BUTTON_STOP = 'Stop comparing: the presets finished are kept and drawn; the rest are listed as stopped.'
 BUTTON_PICKS = 'Tick 1 to %d presets in the list to compare them (one colour each).'
 EXPORT_TIP = ('Save D9\'s summary table into the workbook: one result of kind "preset compare", label "Compare", a '

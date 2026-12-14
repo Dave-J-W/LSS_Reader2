@@ -219,6 +219,19 @@ def test_compare_runs_the_job_on_fit_lines_spectra_with_the_presets_picked(windo
 
 
 @pytest.mark.gui
+def test_compare_starts_without_the_per_element_fits(window, qapp, tmp_path, compare, recorder):
+    """One rule in both views (views.mcacompare.BUTTON_NEEDS): Fit lines with per-element spectra; the per-element
+    fits need not have finished (as after a Stop during them), since compare fits the elements itself."""
+    w = _fitted(window, qapp, tmp_path)
+    w.mcaElementsData = None                       # as after a Stop during the per-element fits: the sum stands
+    _show(w, qapp)
+    assert _button(w).isEnabled() and _button(w).toolTip() == CV.BUTTON_TIP
+    _run(w, qapp)
+    assert w.mcaCompareData is not None and w.mcaElementsData is None
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
 def test_the_nine_pages_draw_from_the_result(window, qapp, tmp_path, compare, recorder):
     w = _fitted(window, qapp, tmp_path)
     _show(w, qapp)

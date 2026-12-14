@@ -1140,12 +1140,27 @@ class ReducePage(QWidget):
         self.compare_state()
 
     @staticmethod
-    def compare_target_why(r):
-        """'' when result ``r`` can be compared (Fit lines with the per-element fits made), else why not."""
+    def compare_elements(r):
+        """(the per-element series {element: [spectrum per point]}, their dead-time factors {element: [f per point]})
+        compare is given for result ``r``: those the per-element fits had, or, where they were stopped or failed, the
+        same read from the result (fitlines.elements_inputs); (None, None) without per-element spectra."""
+        from lss_core import fitlines
+        if r is None:
+            return None, None
+        if r.element_spectra:
+            return r.element_spectra, r.element_dt
+        got = fitlines.elements_inputs(r.flu) if r.flu is not None else None
+        return got if got is not None else (None, None)
+
+    @classmethod
+    def compare_target_why(cls, r):
+        """'' when result ``r`` can be compared, else why not: the window's rule (views.mcacompare.BUTTON_NEEDS,
+        MainWindow.mcaCompareTarget), Fit lines made with per-element spectra; the per-element fits need not have
+        finished (compare fits the elements itself)."""
         if r is None or r.mode != 'xfntr' or r.plan is None or r.outcome is None or r.outcome.empty:
-            return 'Fit lines first (a range typed)'
-        if r.elements is None or not r.element_spectra:
-            return 'the per-element fits first ("Per element" ticked, a file of several elements)'
+            return 'no Fit lines of the spectra on show (a range typed)'
+        if not cls.compare_elements(r)[0]:
+            return 'no per-element spectra ("Per element" off, or a file of one element)'
         return ''
 
     def compare_state(self):
@@ -1202,8 +1217,9 @@ class ReducePage(QWidget):
         if not 1 <= len(picks) <= mcacompare.MAX_PRESETS:
             self.status.setText('Compare: tick 1 to %d presets in the list' % mcacompare.MAX_PRESETS)
             return
+        spectra, dt = self.compare_elements(r)
         try:
-            inp = mcacompare.inputs([by[n] for n in picks], r.plan, r.element_spectra, r.element_dt,
+            inp = mcacompare.inputs([by[n] for n in picks], r.plan, spectra, dt,
                                     fitlines.pars_beams(r.pars), self.compareRef.currentText())
         except (ValueError, IndexError) as e:
             self.status.setText('Compare: the spectra cannot be compared as one series (%s)' % e)
@@ -1211,7 +1227,7 @@ class ReducePage(QWidget):
         progress = progressmod.Progress('Compare presets', track=False)
         task = procjob.start(mcacompare.compare_job, (inp,), label='Compare presets',
                              soft_stop_s=procjob.SOFT_STOP_S, progress=progress)
-        w = base.Worker(functools.partial(compare_wait, task, r.flu, r.element_dt))
+        w = base.Worker(functools.partial(compare_wait, task, r.flu, dt))
         w.inp, w.of, w.t0 = inp, r, time.monotonic()
         w.done.connect(self.compare_landed)     # a slot, not a lambda: the page may go first
         self.compareRun = dict(worker=w, task=task)
