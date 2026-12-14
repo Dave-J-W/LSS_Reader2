@@ -570,12 +570,24 @@ def elements_dt_factors(ents, elements):
     return out
 
 
-def elements_options(plan, dt):
+def elements_beams(ents):
+    """Each spectrum's beam energy (keV; NaN where not known), for the per-element fits' scatter held (#632):
+    ElementSpectra.energy at its point (the files' ``#Energy``). ``ents``: (ElementSpectra, point) per spectrum."""
+    out = []
+    for es, p in ents:
+        e = getattr(es, 'energy', None)
+        v = float(e[p]) if e is not None and p < len(e) else float('nan')
+        out.append(v if v > 0 else float('nan'))
+    return out
+
+
+def elements_options(plan, dt, beams=None):
     """The per-element fits' options (procjob.fit_elements_job's): the sum's as set, before the recommender's
-    replace them; ``dt``: elements_dt_factors(...). The plan's ``elements_extra`` (the preset's background source,
-    pulls and FWHM bounds) is merged last; empty, the fit is the one before presets."""
+    replace them; ``dt``: elements_dt_factors(...); ``beams``: elements_beams(...), each spectrum's beam energy, which
+    the line model's scatter held needs (mcaelements_fit.line_model, #632). The plan's ``elements_extra`` (the
+    preset's background source, pulls and FWHM bounds, #636) is merged last; empty, the fit is the one before presets."""
     return dict(options=plan.options, noise_kev=plan.line_opts['noise_kev'], noise_set=plan.noise_set,
-                beam_kev=plan.beam_kev, dt_factors=dt, **plan.fit, **plan.elements_extra)
+                beam_kev=plan.beam_kev, dt_factors=dt, beams=beams, **plan.fit, **plan.elements_extra)
 
 
 # ---- the per-element fits after the sum (#570; the owner, 2026-12-10: "do the individual fits after the sum and sum

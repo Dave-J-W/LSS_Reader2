@@ -8,7 +8,8 @@ rows, markers, view and partner ratios: ``FITTED``) at rtol 1e-5, since a least-
 the float kernel (BLAS, SIMD, libm): measured under other OpenBLAS kernels, a per-element chi2_dof moved by 1.3e-7
 relative, and on CI's runners a per-element summing_cost by 1.8e-6 (PR 584), the same before and after the move
 (#482: CI's runners differ); a per-element centre offset, a difference
-of two such centres, within ``ABS_OFFSET_KEV``. Pure arithmetic (energies, sums,
+of two such centres, within ``ABS_OFFSET_KEV``, and a per-element summing_cost at ``RTOL_SUMMING`` (both wider since
+the scatter peak is held by default, #632/#640: measured below). Pure arithmetic (energies, sums,
 normalisations, recipes' numbers) at rtol 1e-8. The per-element spectra of the Elements page's point are compared as
 a digest (``_digest``), not channel by channel."""
 import json
@@ -29,8 +30,15 @@ XF_RANGE = '5600:7200'                    # eV, the synthetic XFNTR line's (test
 EL_RANGE = '4600:5400'                    # eV, the seven-element file's (test_gui_mca_elements)
 RTOL_FIT, RTOL_ARITH = 1e-5, 1e-8
 # a per-element centre_offset is the difference of two fitted centres of about 5 keV, so its kernel noise is
-# absolute, not relative to the small offset: 6e-10 keV measured (1-5e-6 relative); compared within 1e-7 keV
-ABS_OFFSET_KEV = 1e-7
+# absolute, not relative to the small offset. With the Gaussian alone it was 6e-10 keV. With the scatter peak held
+# under the line (rung 3 + 4, the default since #640: the scatter's shape is a least-squares fit of its own) the
+# sum's centre, every offset's reference, moves more: on CI's runners an offset moved 3.6e-6 keV, and here under
+# OpenBLAS's Sandybridge and Prescott kernels (OPENBLAS_CORETYPE, 2026-12-13) up to 5.1e-6 keV, every element's
+# offset by about the same amount. Compared within 5e-5 keV (0.05 eV), ten times that
+ABS_OFFSET_KEV = 5e-5
+# a per-element summing_cost moved 1.1e-5 relative under the Sandybridge kernel with the scatter held (1.8e-6 on
+# CI's runners before, PR 584): compared at 1e-4
+RTOL_SUMMING = 1e-4
 # the paths (as _same names them) of numbers out of a fit; every other number is arithmetic
 FITTED = re.compile(r'''(
     ^[^.\[]+\.rows\[\d+\]\[[3-6]\]$             # the rows' I, dI, I_xeray, dI_xeray
@@ -64,23 +72,25 @@ def _plain(v):
     return repr(v)
 
 
-def _same(got, want, where):
+def _same(got, want, where, bad):
+    """Compare ``got`` with the golden ``want``: a different structure fails at once; each number or string that
+    differs is added to ``bad``, so that one run lists them all (CI's runners differ from a PC's, #482)."""
     if isinstance(want, dict):
         assert isinstance(got, dict) and sorted(got) == sorted(want), where
         for k in want:
-            _same(got[k], want[k], '%s.%s' % (where, k))
+            _same(got[k], want[k], '%s.%s' % (where, k), bad)
     elif isinstance(want, list):
         assert isinstance(got, list) and len(got) == len(want), where
         for i, (g, w) in enumerate(zip(got, want)):
-            _same(g, w, '%s[%d]' % (where, i))
+            _same(g, w, '%s[%d]' % (where, i), bad)
     elif isinstance(want, float) and not isinstance(want, bool):
         assert isinstance(got, (int, float)), where
-        rtol = RTOL_FIT if FITTED.search(where) else RTOL_ARITH
+        rtol = (RTOL_SUMMING if where.endswith('.summing_cost') else RTOL_FIT) if FITTED.search(where) else RTOL_ARITH
         atol = ABS_OFFSET_KEV if where.endswith('.centre_offset') else 1e-300
-        assert (math.isnan(got) and math.isnan(want)) or math.isclose(got, want, rel_tol=rtol, abs_tol=atol), \
-            '%s: %r != %r (rtol %g, atol %g)' % (where, got, want, rtol, atol)
-    else:
-        assert got == want, '%s: %r != %r' % (where, got, want)
+        if not ((math.isnan(got) and math.isnan(want)) or math.isclose(got, want, rel_tol=rtol, abs_tol=atol)):
+            bad.append('%s: %r != %r (rtol %g, atol %g)' % (where, got, want, rtol, atol))
+    elif got != want:
+        bad.append('%s: %r != %r' % (where, got, want))
 
 
 def _check(name, got):
@@ -93,7 +103,9 @@ def _check(name, got):
         return
     with open(path, encoding='utf-8') as f:
         want = json.load(f)
-    _same(got, want, name)
+    bad = []
+    _same(got, want, name, bad)
+    assert not bad, '%d differ:\n%s' % (len(bad), '\n'.join(bad))
 
 
 def _state(w, recorder):

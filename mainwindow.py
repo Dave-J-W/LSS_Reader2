@@ -15536,7 +15536,7 @@ class MainWindow (QMainWindow):
         fl=getattr(self,'mcaFitLinesPushButton',None)
         if fl is not None:
             fl.setText('Stop fitting')            # mcaFitAction stops it (owner, 2026-12-08)
-        eopts=fitlines.elements_options(plan,dt) if eplan is not None else None
+        eopts=fitlines.elements_options(plan,dt,fitlines.elements_beams(eplan[0])) if eplan is not None else None
         try:
             if not plan.recommended:
                 self.mcaLiveStart(nums)        # each fit drawn in the Fit check as it comes (owner, 2026-12-08)

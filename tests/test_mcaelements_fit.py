@@ -124,7 +124,8 @@ def test_the_fit_is_fitbenchs_converted(fit):
     """fit_elements is fitbench's fit_elements on the same series, then from_fitcore: the same numbers."""
     s, r = fit
     els = sorted(s['each'])
-    fc = FE.fit_elements([s['each'][e] for e in els], s['total'], FE.ElementsOptions(line_options=OPT))
+    fc = FE.fit_elements([s['each'][e] for e in els], s['total'],      # the default line model, rung 3 (#632); no
+                         FE.ElementsOptions(line_options=OPT, shape=F.DEFAULT_SHAPE))   # beams, so no scatter held
     steps = {e: [np.nan if d is None else float(np.median(np.abs(np.diff(d[:, 0])))) for d in s['each'][e]]
              for e in els}
     want = F.from_fitcore(fc, els, steps, r.total)
@@ -329,7 +330,11 @@ def test_end_to_end_each_ratio_is_its_share(seven):
 
 
 def test_end_to_end_centres_against_the_sums(seven):
-    s, truth, r = seven
+    """Rung 1's centres (a Gaussian): the default tail rung's centre is its core's, which a tail fitted on the sum of
+    elements drawn a few eV apart moves (fitcore.elements' docs: compare its areas, not its centres)."""
+    s, truth, r0 = seven
+    o = peaks.FitOptions(x_range=scan7.WINDOW, centres=(scan7.LINE_KEV,), n_peaks=1)
+    r = F.fit_elements(s['each'], s['total'], dict(options=o, shape='gauss', scatter='none'))
     for k, e in enumerate(sorted(r.each)):
         off = r.flags[e]['centre_offset']
         sum_c = np.array([t.peaks[0].centre for t in r.total_results])
@@ -508,3 +513,97 @@ def test_default_extras_change_nothing(fit):
         for k in ('area', 'area_err', 'centre'):
             assert np.array_equal(a.each[e][k], b.each[e][k], equal_nan=True)
     assert np.array_equal(a.combined['I'], b.combined['I'], equal_nan=True)
+
+
+# ---- the line model (#632, the ladder of line models; the owner, 2026-12-13: rung 3 + 4 by default). Zn K from the
+# line table (its edge 9.6586 keV, Ka1 8.6389 keV) is only a worked case: no scan is read.
+ZN_KA1, ZN_EDGE = 8.6389, 9.6586
+
+
+def test_the_default_line_model_is_rung_3_with_4():
+    assert (F.DEFAULT_SHAPE, F.DEFAULT_SCATTER) == ('tail', 'model')
+
+
+def test_an_edge_scan_holds_the_scatter_with_the_family_beside_it():
+    beams = np.linspace(ZN_EDGE - 0.15, ZN_EDGE + 0.4, 12)
+    shape, scatter, b, edge, lines, notes = F.line_model('tail', 'model', beams, ZN_KA1)
+    assert (shape, scatter, notes) == ('tail', 'model', [])
+    assert np.array_equal(b, beams) and edge == ZN_EDGE
+    assert len(lines) == 1 and lines[0][0] == ZN_EDGE
+    keV = [e for e, _ in lines[0][1]]
+    assert any(abs(e - ZN_KA1) < 1e-6 for e in keV) and any(abs(e - 9.572) < 1e-6 for e in keV)    # Ka1 and Kb1
+
+
+def test_the_family_is_the_edge_the_scan_crosses_with_its_line_in_the_window():
+    """The real EXAFS scans' window is not centred on the line, so the family comes from the edge the beam crosses
+    whose main line is inside the window, not from the window's middle."""
+    beams = np.linspace(ZN_EDGE - 0.15, ZN_EDGE + 0.4, 12)
+    assert F.edge_crossed(beams, None, (8.3, 9.2))[0] == 'Zn K'               # the middle, 8.75, is 0.11 keV off Ka1
+    out = F.line_model('tail', 'model', beams, None, (8.3, 9.2))
+    assert out[1] == 'model' and out[3] == ZN_EDGE
+    assert F.edge_crossed(beams, None, (7.0, 7.5)) is None                     # Ka1 outside the window
+    assert F.edge_crossed(beams[beams > ZN_EDGE], ZN_KA1) is None              # no point below the edge
+    assert F.edge_crossed(np.linspace(ZN_EDGE - 0.02, ZN_EDGE + 0.4, 9), ZN_KA1) is None   # none 30 eV below it
+
+
+def test_a_family_the_line_table_lacks_lines_for_is_held_without_them(monkeypatch):
+    """An edge the EXAFS view knows (exafs.edge_table) with no family rows: the scatter is held, its family's other
+    lines are not given, and a note says what that costs. The family here is made up."""
+    from lss_core import exafs
+    table = dict(exafs.edge_table(), **{'Xx L': (4.5, 3.9)})
+    monkeypatch.setattr(exafs, 'edge_table', lambda: table)
+    beams = np.linspace(4.3, 4.9, 10)
+    shape, scatter, b, edge, lines, notes = F.line_model('tail', 'model', beams, 3.9, (3.6, 4.2))
+    assert (scatter, edge, lines) == ('model', 4.5, None)
+    assert len(notes) == 1 and "Xx L family's own other lines are not in the line table" in notes[0]
+
+
+@pytest.mark.parametrize('beams,centre,why', [
+    (None, ZN_KA1, 'no beam energy for every point'),
+    ([9.5, np.nan, 9.9], ZN_KA1, 'no beam energy for every point'),
+    ([9.5, 9.9], None, 'no line or window is asked for'),
+    ([9.5, 9.9], 4.1, 'crosses no edge of the line table'),      # no main line within 0.4 keV of 4.1
+    (np.full(5, 10.0), ZN_KA1, 'no point of the scan is below the Zn K edge'),
+], ids=['no-beams', 'a-beam-missing', 'no-centre', 'no-family', 'fixed-beam-above-the-edge'])
+def test_without_what_it_needs_the_scatter_is_not_held_and_a_note_says_why(beams, centre, why):
+    shape, scatter, b, edge, lines, notes = F.line_model('tail', 'model', beams, centre)
+    assert (shape, scatter, b, edge, lines) == ('tail', 'none', None, None, None)
+    assert len(notes) == 1 and why in notes[0] and 'rung 3' in notes[0]
+
+
+def test_rung_1_asks_for_nothing():
+    assert F.line_model('gauss', 'none', None, None) == ('gauss', 'none', None, None, None, [])
+
+
+def test_the_centre_is_the_line_asked_for_else_the_window_middle():
+    assert F.centre_of(peaks.FitOptions(x_range=(8.4, 8.9), centres=(8.6389,))) == 8.6389
+    assert F.centre_of(peaks.FitOptions(x_range=(8.4, 8.9))) == pytest.approx(8.65)
+    assert F.centre_of(peaks.FitOptions()) is None and F.centre_of(None) is None
+
+
+def test_fit_elements_passes_the_line_model_to_fitbench(monkeypatch, fit):
+    """The window's path (mcaelements_fit.fit_elements, as procjob runs it) gives fitbench the shape, the scatter, the
+    beams, the edge and the family's lines; the defaults where the options name none."""
+    s, r = fit
+    seen = []
+
+    def spy(spectra, total, eo):
+        seen.append(eo)
+        raise RuntimeError('stop here')
+    monkeypatch.setattr(F.elements, 'fit_elements', spy)
+    beams = np.linspace(ZN_EDGE - 0.1, ZN_EDGE + 0.3, len(s['total']))
+    o = peaks.FitOptions(x_range=(8.4, 8.9), centres=(ZN_KA1,), n_peaks=1)
+    out = F.fit_elements(s['each'], s['total'], dict(options=o, beams=beams), sum_result=r.total)
+    assert out.failed and 'stop here' in out.failed
+    eo = seen[0]
+    assert (eo.shape, eo.scatter, eo.edge_kev) == ('tail', 'model', ZN_EDGE)
+    assert np.array_equal(eo.beam_kev, beams) and eo.scatter_lines[0][0] == ZN_EDGE
+    F.fit_elements(s['each'], s['total'], dict(options=o, beams=beams, shape='gauss', scatter='none'),
+                   sum_result=r.total)
+    assert (seen[1].shape, seen[1].scatter, seen[1].beam_kev) == ('gauss', 'none', None)
+
+
+def test_without_beams_the_notes_say_the_scatter_is_not_held(fit):
+    s, r = fit
+    assert r.method and any('the scatter peak is not held under the line (no beam energy' in n
+                            for n in r.flags[1]['notes'])

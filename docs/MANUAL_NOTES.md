@@ -2470,3 +2470,21 @@ than the range typed), it summed a to b + 1.
   within one axis; where x grids differ, the points are interpolated onto the first item's, NaN outside).
 - Scripting: `Experiment.gioxs`, `Experiment.gioxs_frame`, `Experiment.diffuse_track`,
   `Experiment.cut(background=...)` and `lss_core.cuts.script`: `docs/SCRIPTING.md`.
+
+## MCA per-element fits: the line model (2026-12-13, #632)
+
+- **What:** the per-element fits (the MCA tab's 'Elements', `FluorescenceResult.fit_elements`) fit each element's
+  line with the tail shape (a Gaussian core, a low-side tail and a step, the shape held from the series' sums) and
+  hold the scatter peak under it. The scatter's shape comes from the scan's points below the edge, and is sized at
+  each point away from the line (rung 3 + 4 of #632's ladder of line models; the owner, 2026-12-13). The command
+  text says which line model was used, and the notes say why the scatter was not held where it was not.
+- **When:** the default; nothing to set. In a script, `fit_elements(shape='gauss', scatter='none')` gives the old
+  Gaussian on a straight background (rung 1), and `shape='gstep'` adds the step alone (rung 2). Presets for the
+  window come with #636 (the fit presets and their comparison, gui man's controls).
+- **Caveats:**
+  - The scatter is held only on a scan whose beam crosses the line's edge, with points more than 30 eV below it.
+    At a fixed beam the tail shape is used without the scatter, and a note says so.
+  - Neither the held scatter's error nor the held shape's is in the error bars (`docs/UNCERTAINTY.md`).
+  - 47 s and 56 s on the two real seven-element energy scans tried, against 2.2 s before. It runs in the worker
+    process, after the sum is fitted and drawn, and its status bar step does not move meanwhile.
+  - On the real scans tried, the step went to its bound of 0 (no step), and the note says "at its bound: step".

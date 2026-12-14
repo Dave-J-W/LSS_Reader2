@@ -8,7 +8,9 @@
    are the same numbers as with the per-element fits off.
 2. **Fitbench's fit** (``elements.fit_elements``, its module docs): the sum fitted free at every point, then each
    element started from it, free too. Its line options are the window's ``FitOptions``; the Xspress3's dead-time
-   factors weight the elements (``dt_factors_of``: 1.0 where an element is absent or its factor is not known).
+   factors weight the elements (``dt_factors_of``: 1.0 where an element is absent or its factor is not known). Its
+   line model is rung 3 + 4 of #632's ladder by default (``line_model``; the owner, 2026-12-13): the tail shape,
+   with the scatter peak held under the line where the scan crosses the edge.
 3. **The conversion** (``from_fitcore``, gidder's rules, fitbench PR #51): an element's intensity is its line's area
    over *its own* channel width at that point; the combined intensity is the elements' intensities added, the error
    their statistical errors in quadrature plus the held background's correlated part; fitbench's free fit of the sum,
@@ -42,7 +44,124 @@ from .progress import Cancelled, ensure
 
 _KEYS = ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background')
 _PARAMETERS = {'own': 5, 'scale': 4, 'held': 3}       # fitted per element and point, by fitbench's background mode
-_PER_ELEMENT = ('dt_factors', 'shifts', 'rate', 'method', 'background', 'prior_kev', 'fwhm_bounds')
+_PER_ELEMENT = ('dt_factors', 'shifts', 'rate', 'method', 'beams', 'shape', 'scatter', 'background',
+                'prior_kev', 'fwhm_bounds')
+
+# The per-element fits' line model: #632's ladder of line models (fitbench PRs #54 and #55). The owner, 2026-12-13,
+# by menu: the default is "Tail + scatter (3+4)", rung 3 with rung 4:
+# - rung 3, the line's tail shape: a Gaussian core, a low-side tail and a step, fitted on the series' sums and held at
+#   each point (fitcore.elements' module docs; its stated errors run large, and its centre is the core's);
+# - rung 4, the scatter peak held under the line: its shape fitted on the points below the edge, then sized at each
+#   point away from the line and held as a fixed term (fitcore.scatter's module docs and caveats; its own error is
+#   not in the line's).
+# Rung 1, today's Gaussian on a straight background, is shape='gauss' with scatter='none'.
+DEFAULT_SHAPE = 'tail'
+DEFAULT_SCATTER = 'model'
+
+NO_SCATTER = ('the scatter peak is not held under the line (%s), so the line has its straight background alone, '
+              'as rung %s of the ladder')
+RUNG = {'gauss': '1', 'gstep': '2', 'tail': '3'}
+
+
+BELOW_MARGIN_KEV = 0.03     # keV: a point is below the edge when its beam is this far below it (fitcore.scatter's
+                            # below_edge_sum, whose points make the scatter's shape)
+
+
+def _families(beams, centre, window, crossed):
+    """[(distance of the main line from ``centre``, family, edge keV, main line keV)] of ``exafs.edge_table`` (fitcore's
+    line table and the lanthanide L3 edges the EXAFS view knows) whose main line (Ka1 or La1) lies inside ``window``
+    (lo, hi keV), or with no window within ``exafs.DEFAULT_BOX_HALF_KEV`` of ``centre``; ``crossed``: whose edge has
+    a point of ``beams`` more than ``BELOW_MARGIN_KEV`` below it and a point above it, else whose edge every point is
+    above (a fixed beam above the edge)."""
+    from . import exafs                                # the EXAFS view's edge table; rung 1 never needs it
+    b = np.asarray(beams, float).reshape(-1)
+    lo, hi = float(np.min(b)), float(np.max(b))
+    if centre is None and window is not None:
+        centre = 0.5 * (float(window[0]) + float(window[1]))
+    if centre is None:
+        return []
+    out = []
+    for family, (edge, line) in exafs.edge_table().items():
+        if line is None:
+            continue
+        if window is not None:
+            if not float(window[0]) <= line <= float(window[1]):
+                continue
+        elif abs(line - float(centre)) > exafs.DEFAULT_BOX_HALF_KEV:
+            continue
+        below = lo < edge - BELOW_MARGIN_KEV
+        if (below and hi > edge) if crossed else not below:
+            out.append((abs(line - float(centre)), family, float(edge), float(line)))
+    return sorted(out)
+
+
+def edge_crossed(beams, centre=None, window=None):
+    """(family, edge keV, main line keV) of the edge the scan crosses, or None (``_families``): of several, the one
+    whose main line is nearest ``centre`` (None: the window's middle). With neither, None: no line is asked for."""
+    found = _families(beams, centre, window, True)
+    return found[0][1:] if found else None
+
+
+def line_model(shape, scatter, beams, centre, window=None):
+    """What the per-element fit is given for its line model (#632): (shape, scatter, beam_kev, edge_kev,
+    scatter_lines, notes).
+
+    ``shape``: 'gauss', 'gstep' or 'tail'; ``scatter``: 'none' or 'model'; ``beams``: each point's beam energy (keV;
+    None or NaN where it is not known); ``centre``: the line asked for (keV; ``centre_of``); ``window``: the fit's
+    window (lo, hi keV). The scatter peak is held only where the fit has what it needs, and otherwise not, with a note
+    saying why (a fit never refuses):
+    - a beam energy for every point;
+    - an edge the scan crosses, with its main line in the window (``edge_crossed``): points below the edge, where the
+      scatter's shape is fitted with no line there, and points above it, where the line is. The scan with no point
+      below the edge (a fixed beam above it) takes its shape from its own points above the line in fitbench, a path
+      checked on synthetic scans only, so the reader does not hold it there yet (rule 16: no fit ships without real
+      data).
+    ``scatter_lines`` is the family's own lines under the highest beam (``fluorescence.family_rows``), one group with
+    the family's edge, so that its Kbeta or L lines in the scatter's sizing window are fitted beside the scatter, not
+    read as scatter. Where the line table has no such rows (an L family near its edge, whose shares change between
+    its L3 and L1 edges; a lanthanide the table lacks), none are given and a note says so: in fitbench's study on
+    real scans the held scatter's share of the line's window then moved by up to 0.11 % of its counts (95 %;
+    fitcore.scatter's caveats)."""
+    notes = []
+    if scatter == 'none':
+        return shape, 'none', None, None, None, notes
+    rung = RUNG.get(shape, shape)
+    b = None if beams is None else np.asarray(beams, float).reshape(-1)
+    if b is None or not len(b) or not np.all(np.isfinite(b)) or not np.all(b > 0):
+        notes.append(NO_SCATTER % ('no beam energy for every point', rung))
+        return shape, 'none', None, None, None, notes
+    hit = edge_crossed(b, centre, window)
+    if hit is None:
+        above = _families(b, centre, window, False)
+        if centre is None and window is None:
+            why = 'no line or window is asked for, so the edge is not known'
+        elif above:
+            why = ('no point of the scan is below the %s edge: the reader holds the scatter only on scans that cross '
+                   'the edge, the case checked on real scans' % above[0][1])
+        else:
+            why = ("the scan's beam crosses no edge of the line table whose main line is in the fit's window, so no "
+                   "points are known to be below the edge, where the scatter's shape is fitted")
+        notes.append(NO_SCATTER % (why, rung))
+        return shape, 'none', None, None, None, notes
+    family, edge, _ = hit
+    rows = fluorescence.family_rows(family, float(np.max(b)))
+    lines = [(edge, [(float(e), float(i)) for _, e, i in rows])] if rows else None
+    if lines is None:
+        notes.append("the %s family's own other lines are not in the line table near its edge, so any of them in the "
+                     "scatter's sizing window above the line is read as scatter (fitcore.scatter's caveats: up to "
+                     "0.11 %% of the line window's counts at 95 %% on real scans)" % family)
+    return shape, scatter, b, edge, lines, notes
+
+
+def centre_of(fo):
+    """The line asked for (keV) of the Fit options ``fo``: its first centre, else the middle of its window, else
+    None."""
+    if fo is None:
+        return None
+    if getattr(fo, 'centres', None):
+        return float(fo.centres[0])
+    xr = getattr(fo, 'x_range', None)
+    return 0.5 * (float(xr[0]) + float(xr[1])) if xr else None
 
 
 @dataclass
@@ -266,7 +385,9 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     ``spectra``: {element number: [(N,3) energy/y/sigma per point, or None where the element is absent]}; ``total``:
     [(N,3) per point], the points of the result (P = len(total)); ``options``: see ``_split_options``. The
     per-element options: 'dt_factors' ({element: (P,)} or (E, P) in sorted element order; ``dt_factors_of``),
-    'shifts' and 'rate' ({element: (P,)}: fitbench records them, this method does not use them, and a note says so).
+    'shifts' and 'rate' ({element: (P,)}: fitbench records them, this method does not use them, and a note says so);
+    the line model (``line_model``, #632): 'shape' (default ``DEFAULT_SHAPE``, 'tail'), 'scatter' (default
+    ``DEFAULT_SCATTER``, 'model') and 'beams' (each point's beam energy, keV, which the scatter held needs).
     ``progress``: two stages (one with ``sum_result``), the sum and fitbench's fit, which takes no progress: Cancel stops the work before it
     or after it, not inside. A failure of fitbench's stage (or of the conversion) does not take the sum with it: the
     result is the sum's ``total`` with no elements (``each`` and ``flags`` empty) and ``failed`` saying why."""
@@ -287,11 +408,17 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     if mode in ('auto', 'fit'):
         notes.append("the Si escape is stripped (Reed's fraction) for fitbench's fits of the elements and the sum: "
                      "the method does not fit it (Fit lines' escape setting: %s)" % mode)
+    shape, scatter, beam_kev, edge_kev, lines, why = line_model(
+        extra.get('shape', DEFAULT_SHAPE), extra.get('scatter', DEFAULT_SCATTER), extra.get('beams'), centre_of(fo),
+        getattr(fo, 'x_range', None))
+    notes += why
     preset = {k: extra[k] for k in ('background', 'prior_kev', 'fwhm_bounds') if k in extra}
     eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', **preset,
                                   dt_factors=dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P),
                                   shifts_kev=_per_element_array(extra.get('shifts'), els, P),
-                                  rates=_per_element_array(extra.get('rate'), els, P))
+                                  rates=_per_element_array(extra.get('rate'), els, P),
+                                  shape=shape, scatter=scatter, beam_kev=beam_kev, edge_kev=edge_kev,
+                                  scatter_lines=lines)
     try:
         with prog.stage(1, None, 'Fitting the elements (fitbench)'):
             fc = elements.fit_elements(lists, list(total), eo)
