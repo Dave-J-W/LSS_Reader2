@@ -213,10 +213,10 @@ class Plan:
     kind_why: str = ''
     k: float = 1000.0             # the unit typed per keV (1000: eV; 1: channels)
     unit: str = 'eV'
+    pileup: object = None         # the pile-up correction to apply after the fit (pileup_for, #421), or None: off
     notices: list = dataclasses.field(default_factory=list)      # (text, level) said before the fit
     elements_extra: dict = dataclasses.field(default_factory=dict)   # the per-element fits' preset options (#636)
     preset: object = None         # the MCA fit preset (mcapresets, a dict) the fit was made under, or None (#636)
-    pileup: object = None         # the pile-up correction to apply after the fit (pileup_for, #421), or None: off
 
     def job(self):
         """The procjob function that fits: the recommender's or the reader's fit."""
@@ -241,11 +241,10 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
     unit (``k`` per keV), used when the options give none; ``line_opts``: line_options(...); ``beam``: (keV,
     whence) from beam_energy; ``recommended``: the method from the conditions (#485); ``elements_extra``: the per-element
     fits' background source, pulls and FWHM bounds from the window's preset (mcapresets.to_legacy(...)[2], #636);
-    ``preset``: that preset itself (a dict), kept on the plan so that the command, the recipe and the files name it;
-    ``pileup``: the pile-up correction (pileup_for(...)[0], one point per spectrum, #421) applied to the rows after the
-    fit, or None (off)."""
+    ``preset``: that preset itself (a dict), kept on the plan so that the command, the recipe and the files name it."""
     if any(len(d) != len(data[0]) or not np.allclose(d[:, 0], data[0][:, 0]) for d in data):
         raise Refused(DIFFERENT_AXES)
+    # pileup: the pile-up correction (pileup_for(...)[0], one point per spectrum, #421) applied after the fit, or None
     if pileup is not None and len(pileup.sum_factor) != len(data):
         raise ValueError('pileup: %d points for %d spectra' % (len(pileup.sum_factor), len(data)))
     lopt = line_opts if line_opts is not None else line_options({})
@@ -286,10 +285,10 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
     if recommended:
         kind, kind_why = experiment_type(pars)
     return Plan(data=[np.asarray(d, float) for d in data], options=o, fit=fit, line_opts=lopt,
+                pileup=pileup,
                 noise_set=bool(noise_set(lopt)), beam_kev=beam[0], beam_from=beam[1], recommended=bool(recommended),
                 kind=kind, kind_why=kind_why, k=float(k), unit=unit, notices=notices,
-                elements_extra=dict(elements_extra or {}), preset=copy.deepcopy(preset) if preset else None,
-                pileup=pileup)
+                elements_extra=dict(elements_extra or {}), preset=copy.deepcopy(preset) if preset else None)
 
 
 def run(plan, progress=None):
