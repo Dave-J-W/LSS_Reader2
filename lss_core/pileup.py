@@ -107,10 +107,12 @@ rate): ``NOTE_TAU_SEEN_S``, the pile-up seen above the beam (a lower bound), and
 whole loss. ``note_for_spectra`` and ``note_for_points`` take the rates from ``mcaelements.ElementSpectra``.
 
 **The correction, an option of Fit lines (#421; off by default).** ``correction`` makes a factor e^(τ r) per element
-and point from each element's own rate r, with τ the loss per event *measured* against the recorded rate on real scans
-(``TAU_XSPRESS3X_S``, the section's comments), so neither clock model above is assumed. It is applied after the
-fits, to the numbers: a loss the same for every photon scales an element's spectrum, so it scales the element's
-fitted area by exactly its factor (``correct_elements_fit``); a line in the elements' sum takes their factors
+and point from each element's own rate r, with τ the loss per event *measured* against the recorded rate on real scans,
+so neither clock model above is assumed. ``TAU_XSPRESS3X_S`` = 0.85 ± 0.10 µs holds for the beamline's seven-element
+Xspress3X only (#631's private step cards s60 and s61, the elements' line shares parting, 0.75 to 0.98 µs; s66, the
+scatter peak's step at the edge, 0.89 ± 0.10 µs, whose error it takes); other detectors get no τ unless one is typed
+(``measured_detector``). It is applied after the fits, to the numbers: a loss the same for every photon scales an
+element's spectrum, so it scales the element's fitted area by exactly its factor (``correct_elements_fit``); a line in the elements' sum takes their factors
 weighted by their rates (``correct_rows``, a second-order approximation). The factor's error, from τ's alone, is the
 same for every point at once, and is kept apart from the statistical errors (``save_factors``).
 """
