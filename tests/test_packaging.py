@@ -32,6 +32,20 @@ def test_recipe_bundles_every_resource_the_program_loads():
     assert 'C:\\\\' not in text and '/home/' not in text            # nothing machine-specific
 
 
+def test_recipe_bundles_every_fitcore_table_and_module():
+    """fitcore's modules read their tables beside them (data/*.json); a sync can bring a new one, and the frozen
+    build lacked family_lines.json until 2026-12-14 because the recipe named fit_rules.json alone."""
+    text = open(SPEC).read()
+    data = os.path.join(ROOT, 'lss_core', 'fitcore', 'data')
+    tables = [f for f in os.listdir(data) if not f.startswith('.')]
+    assert tables and all(f.endswith('.json') for f in tables), tables      # the recipe's glob takes *.json
+    assert "glob.glob(os.path.join(ROOT, 'lss_core', 'fitcore', 'data', '*.json'))" in text
+    modules = [f[:-3] for f in os.listdir(os.path.join(ROOT, 'lss_core', 'fitcore'))
+               if f.endswith('.py') and f != '__init__.py']
+    named = [m for m in modules if "'%s'" % m in text or "fitcore.%s'" % m in text]
+    assert sorted(named) == sorted(modules), sorted(set(modules) - set(named))
+
+
 def test_recipe_names_the_custom_widget_modules():
     headers = set()
     for f in os.listdir(ROOT):

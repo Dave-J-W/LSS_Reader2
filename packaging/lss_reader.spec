@@ -13,9 +13,10 @@ ROOT = os.path.dirname(SPECPATH)          # SPECPATH: the folder holding this fi
 # the window's own files, found next to the program at run time (lss_core/resources.py)
 datas = [(p, '.') for p in sorted(glob.glob(os.path.join(ROOT, '*.ui')))]
 datas += [(os.path.join(ROOT, name), '.') for name in ('logo.png', 'stop.png', 'arrow_up.png', 'arrow_down.png')]
-# the recommender's rule table, read beside lss_core/fluorescence.py (fit_line_series_recommended; fitbench phase 6)
-datas += [(os.path.join(ROOT, 'lss_core', 'fitcore', 'data', 'fit_rules.json'),
-           os.path.join('lss_core', 'fitcore', 'data'))]          # vendored from xrf-fitbench (#447)
+# fitcore's tables, vendored from xrf-fitbench (#447) and read beside its modules: the recommender's rule table
+# (fit_rules.json), the line families (family_lines.json), and whatever else a sync brings into fitcore/data
+for p in sorted(glob.glob(os.path.join(ROOT, 'lss_core', 'fitcore', 'data', '*.json'))):
+    datas += [(p, os.path.join('lss_core', 'fitcore', 'data'))]
 # the commit Help > About shows (lss_core/buildinfo.py), written by the build workflow just before
 if os.path.exists(os.path.join(ROOT, 'lss_core', '_commit.txt')):
     datas += [(os.path.join(ROOT, 'lss_core', '_commit.txt'), 'lss_core')]
@@ -37,6 +38,8 @@ hidden += ['plotoptions']
 _FIT = ('peaks', 'fluorescence', 'xrf_conditions', 'xrf_lines', 'mca_checks', 'xrf_pymca', 'confidence')
 hidden += ['lss_core.fitcore', 'lss_core.fitcore._deps'] + ['lss_core.fitcore.' + m for m in _FIT]
 hidden += ['lss_core.' + m for m in _FIT]
+# the newer fitcore modules (the per-element fits, the scatter peak, the presets of #636), which have no old names
+hidden += ['lss_core.fitcore.' + m for m in ('elements', 'scatter', 'presets')]
 # the PILATUS3 camserver model (#387): header, rate table, flat field; imported by scripts and the reduction
 hidden += ['lss_core.pilatus3']
 # the ORSO export (F25, #148), imported inside lss_core.orso's functions only
