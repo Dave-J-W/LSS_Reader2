@@ -1,0 +1,510 @@
+"""The MCA tab's "Compare presets" sub-tab (#636 §4, the spec of the MCA fit options as presets; it replaced #577's
+Alternative fits): nine pages, D1 to D9, picked in the sub-tab's page picker and drawn from the kept comparison
+(lss_core.mcacompare.CompareData) that fitbench's ``fitcore.presets.compare`` made (gidder's). No fit and no statistic
+is made here: every number is compare's, read through lss_core.mcacompare.
+
+Each page is a ``mcacheck.Layout`` (``build(fig)`` -> axes, ``draw(axes, st, part=None)``); the state ``st`` is the
+window's ``mcaCompareState`` (or the experiment layout's):
+
+- ``cmp``: the CompareData when it is of the spectra on show, else None; ``why`` and ``why_tip``: why a kept one is
+  not drawn ('' when it is, or when none is kept);
+- ``waits``: True while ``lss_core.fitcore.presets`` has no ``compare`` (the pages say ``WAITS_TEXT``; the tooltips
+  say ``lss_core.mcacompare.WAITS``);
+- ``picked``: the point of the spin box (D1, D7), ``spectra`` the points it counts; ``xkey``, ``xlabel``: the MCA tab's
+  x axis, as ``views.mcameta.x_axis`` gives it.
+
+One colour per preset (``CompareData.colour``, ``lss_core.plotstyle.PRESET_COLOURS``), the same on every page; every
+legend names the presets, and every axis that is a difference names its reference preset.
+"""
+import numpy as np
+
+import mcacheck
+from lss_core import mcacompare as MC
+from lss_core import plotstyle as S
+from views import plot as V
+
+WAITS_TEXT = "waits for fitbench's compare"   #: on the canvas (rule 9); the why (MC.WAITS) is in the tooltips
+NONE_YET = 'press "Compare" after Fit lines'
+AGAIN = 'compare again for these spectra'     #: a comparison kept of other spectra; the why in the tooltip
+NO_FIT = 'no preset gave a fit'
+NO_PARAM = 'no preset compared has this parameter'
+MAX_PANELS = MC.MAX_PRESETS                   #: D1's residual panels, one per preset
+
+
+def message(st):
+    """The words a page shows, centred, instead of its traces; '' when it draws them."""
+    if not st or st.get('waits'):
+        return WAITS_TEXT
+    if st.get('cmp') is None:
+        return AGAIN if st.get('why') else NONE_YET
+    if not st['cmp'].drawn():
+        return NO_FIT
+    return ''
+
+
+def gaps(cd):
+    """What is missing from a comparison, in a few words: the presets a Stop left unfitted, those that failed."""
+    stopped = [n for n in cd.names if str(getattr(cd.row(n), 'failed', '') or '') == 'stopped']
+    failed = [n for n in cd.failed_names() if n not in stopped]
+    out = []
+    if stopped:
+        out.append('stopped: %d of %d presets not fitted' % (len(stopped), len(cd.names)))
+    if failed:
+        out.append('failed: ' + ', '.join(failed))
+    return '; '.join(out)
+
+
+def _title(fig, st, name, drawn):
+    """The page's name and its reference; on a second line, what is missing (``gaps``)."""
+    text = ''
+    if drawn:
+        cd = st['cmp']
+        text = '%s · reference: %s' % (name, cd.reference)
+        g = gaps(cd)
+        if g:
+            text += '\n' + g
+    fig.suptitle(text, fontsize='small', wrap=True)
+
+
+def _small(ax):
+    ax.tick_params(labelsize='x-small')
+
+
+def _x(st):
+    cd = st['cmp']
+    return np.asarray(cd.x.get(st.get('xkey') or 'frame', cd.frame), float)
+
+
+def _reset(axes):
+    """Every axes cleared, with no hover points left from the last drawing."""
+    for ax in axes.values():
+        ax.clear()
+        ax._lss_cmp_points = []
+
+
+def _register(ax, name, x, y):
+    """Preset ``name``'s points as drawn on ``ax`` (point i at x[i], y[i]), for ``point_words``."""
+    ax._lss_cmp_points = getattr(ax, '_lss_cmp_points', []) + [(name, np.asarray(x, float), np.asarray(y, float))]
+
+
+def _key(axes, sources):
+    """One legend of everything labelled on ``sources``' axes, once each, in the strip 'key' under the panels."""
+    handles, labels = [], []
+    for ax in sources:
+        for h, l in zip(*ax.get_legend_handles_labels()):
+            if l not in labels:
+                handles.append(h)
+                labels.append(l)
+    if handles:
+        axes['key'].legend(handles, labels, loc='center', ncol=min(len(labels), 3), frameon=False,
+                           fontsize='x-small')
+
+
+def _trace(ax, x, y, open_, colour, label, joined=True):
+    """A preset's trace: thin lines and filled markers, open (``mfc='none'``) where ``open_`` is True (a parameter at
+    its bound)."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    m = np.asarray(open_, bool) if open_ is not None and len(open_) == len(y) else np.zeros(len(y), bool)
+    ax.plot(x, y, '-o' if joined else 'o', color=colour, lw=S.LINE_LW, ms=S.MARKER_MS, mew=S.MARKER_MEW, mfc=colour,
+            mec=colour, markevery=list(~m), label=label)
+    if m.any():
+        ax.plot(x[m], y[m], 'o', ls='none', color=colour, ms=S.MARKER_MS, mew=S.MARKER_MEW, mfc='none', mec=colour,
+                label='_nolegend_')
+
+
+def _strip(fig, gs):
+    k = fig.add_subplot(gs)
+    k.axis('off')
+    k._lss_inset = True                  # Plot options leave it as drawn
+    return k
+
+
+def _fmt(v, f='%.3g'):
+    return f % v if v is not None and np.isfinite(v) else 'n/a'
+
+
+def point_words(axes, st, ev, tol_px=6.0):
+    """The hover text at mouse event ``ev`` on a page of ``HOVER``: '<preset>, point k (frame f): <compare's words>;
+    at its bound: <names>' for the point drawn nearest ``ev`` within ``tol_px`` pixels; '' far from every point or with
+    nothing drawn."""
+    if not st or st.get('cmp') is None or ev is None or ev.inaxes is None:
+        return ''
+    ax = ev.inaxes
+    if not any(a is ax for a in axes.values()):
+        return ''
+    cd = st['cmp']
+    best = None
+    for name, x, y in getattr(ax, '_lss_cmp_points', []):
+        ok = np.isfinite(x) & np.isfinite(y)
+        if not ok.any():
+            continue
+        with np.errstate(all='ignore'):
+            pts = ax.transData.transform(np.column_stack([np.where(ok, x, 0.0), np.where(ok, y, 0.0)]))
+        dist = np.where(ok & np.isfinite(pts).all(axis=1), np.hypot(pts[:, 0] - ev.x, pts[:, 1] - ev.y), np.inf)
+        i = int(np.argmin(dist))
+        if dist[i] <= tol_px and (best is None or dist[i] < best[0]):
+            best = (dist[i], name, i)
+    if best is None:
+        return ''
+    _, name, i = best
+    words = MC.point_lists(cd, name, 'words')[i]
+    bound = MC.point_lists(cd, name, 'at_bound')[i]
+    said = '; '.join(words) if words else "no words from compare"
+    if bound:
+        said += '; at its bound: ' + ', '.join(bound)
+    return '%s, point %d (frame %g): %s' % (name, i + 1, cd.frame[i], said)
+
+
+# ---- D1 One point ---------------------------------------------------------------------------------------------------
+
+COMPONENTS = (('core', 'core', ':'), ('tail', 'tail', '--'), ('step', 'step', '-.'),
+              ('background', 'background', (0, (1, 1))), ('held', 'held scatter (elastic + Compton)', (0, (3, 1, 1, 1))))
+
+
+def one_point_numbers(cd, name, i):
+    """The residual panel's title of preset ``name`` at point ``i``, two lines: χ²/dof with its noise band 1 ± √(2/dof),
+    the lag-1 correlation (0 ± 1/√n), the runs z (0 ± 1); the area against the reference's (%) and its stated error (%
+    of the area). All compare's."""
+    def g(key):
+        return MC.stat(cd, name, key)[i]
+    c, dof, r1, n, z = g('chi2_dof'), g('dof'), g('r1'), g('n'), g('runs_z')
+    al = MC.along(cd, name)
+    with np.errstate(all='ignore'):
+        err = 100.0 * al['err'][i] / abs(al['area'][i])
+        band = np.sqrt(2.0 / dof) if dof > 0 else np.nan
+        nb = 1.0 / np.sqrt(n) if n > 0 else np.nan
+    return ('χ²/dof %s (1 ± %s) · lag-1 %s (0 ± %s) · runs z %s (0 ± 1)\narea %s %% against %s, stated error %s %%'
+            % (_fmt(c), _fmt(band, '%.2g'), _fmt(r1, '%.2g'), _fmt(nb, '%.2g'), _fmt(z, '%.2g'),
+               _fmt(al['vs_ref_pct'][i], '%+.2f'), cd.reference, _fmt(err, '%.2g')))
+
+
+def build_one_point(fig):
+    """The spectrum, 'spec'; under it one residual panel per preset, 'r0' to 'r7', sharing x; a legend strip, 'key'."""
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(MAX_PANELS + 2, 1, height_ratios=[2.4] + [1] * MAX_PANELS + [0.4])
+    spec = fig.add_subplot(gs[0])
+    out = dict(spec=spec)
+    for k in range(MAX_PANELS):
+        out['r%d' % k] = fig.add_subplot(gs[1 + k], sharex=spec)
+    out['key'] = _strip(fig, gs[-1])
+    return out
+
+
+def draw_one_point(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    fig = axes['spec'].figure
+    text = message(st)
+    for k in range(MAX_PANELS):
+        axes['r%d' % k].set_visible(not text)
+    if text:
+        _title(fig, st or {}, 'D1 One point', False)
+        mcacheck._empty(axes['spec'], text)
+        return
+    cd = st['cmp']
+    i = min(max(int(st.get('picked') or 0), 0), cd.P - 1)
+    _title(fig, st, 'D1 One point: spectrum %d of %d (frame %g)' % (i + 1, cd.P, cd.frame[i]), True)
+    ax = axes['spec']
+    got = {n: MC.curves(cd, n, i) for n in cd.names}
+    base = got.get(cd.reference) or next((c for c in got.values() if c is not None), None)
+    if base is None:
+        mcacheck._empty(ax, 'no preset has a fit at point %d' % (i + 1))
+    else:
+        ax.plot(base['x'], base['data'], 'o', ls='none', color='k', ms=S.MARKER_MS, mew=S.MARKER_MEW, mfc='none',
+                label='the data (as fitted)')
+    for n in cd.names:
+        c = got[n]
+        if c is not None:
+            ax.plot(c['x'], c['model'], '-', color=cd.colour(n), lw=S.FIT_LW, label=n)
+    ref = got.get(cd.reference)
+    if ref is not None:
+        for key, label, ls in COMPONENTS:
+            y = np.asarray(ref.get(key) if ref.get(key) is not None else [], float)
+            if y.size and np.isfinite(y).any() and np.nanmax(np.abs(y)) > 0:
+                ax.plot(ref['x'], y, ls=ls, color=cd.colour(cd.reference), lw=S.LINE_LW,
+                        label='%s: %s' % (cd.reference, label))
+    if base is not None and (np.asarray(base['data'], float) > 0).any():
+        ax.set_yscale('log', nonpositive='mask')
+    ax.set_ylabel('counts', fontsize='x-small')
+    ax.tick_params(labelbottom=False)
+    _small(ax)
+    shown = cd.names[:MAX_PANELS]
+    for k in range(MAX_PANELS):
+        r = axes['r%d' % k]
+        r.set_visible(k < len(shown))
+        if k >= len(shown):
+            continue
+        n = shown[k]
+        c = got[n]
+        if c is not None:
+            r.axhspan(-1.0, 1.0, color='0.88', lw=0, zorder=0)
+            V.ref_line(r, y=0.0, colour_='0.4', ls='-')
+            r.plot(c['x'], c['pearson'], '-', color=cd.colour(n), lw=S.LINE_LW, drawstyle='steps-mid')
+            said = one_point_numbers(cd, n, i)
+        else:
+            said = str(getattr(cd.row(n), 'failed', '') or '') or 'no fit at this point'
+        r.set_title('%s: %s' % (n, said), fontsize='xx-small', loc='left')
+        r.set_ylabel('(d−m)/σ', fontsize='xx-small')
+        _small(r)
+        last = k == len(shown) - 1
+        r.tick_params(labelbottom=last)
+        if last:
+            r.set_xlabel('Energy (keV)', fontsize='x-small')
+    _key(axes, [ax])
+
+
+# ---- D2 Along the scan ------------------------------------------------------------------------------------------------
+
+ALONG_PANELS = ('area', 'vs_ref_pct', 'vs_ref_sigma', 'median_pct', 'chi2')
+
+
+def build_along(fig):
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(6, 1, height_ratios=[1] * 5 + [0.4])
+    first = fig.add_subplot(gs[0])
+    out = dict(area=first)
+    for k, name in enumerate(ALONG_PANELS[1:], 1):
+        out[name] = fig.add_subplot(gs[k], sharex=first)
+    out['key'] = _strip(fig, gs[5])
+    return out
+
+
+def draw_along(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    fig = axes['area'].figure
+    text = message(st)
+    _title(fig, st or {}, 'D2 Along the scan', not text)
+    if text:
+        mcacheck._empty(axes['vs_ref_pct'], text)
+        return
+    cd = st['cmp']
+    x = _x(st)
+    ref = cd.reference
+    axes['vs_ref_sigma'].axhspan(-2.0, 2.0, color='0.93', lw=0, zorder=0)
+    axes['vs_ref_sigma'].axhspan(-1.0, 1.0, color='0.84', lw=0, zorder=0)
+    for name in ('vs_ref_pct', 'vs_ref_sigma', 'median_pct'):
+        V.ref_line(axes[name], y=0.0, colour_='0.5', ls='-')
+    V.ref_line(axes['chi2'], y=1.0, colour_='0.5', ls=':')
+    chi = []
+    for n in cd.drawn():
+        al = MC.along(cd, n)
+        c = cd.colour(n)
+        b = MC.bound_mask(cd, n)
+        axes['area'].errorbar(x, al['area'], yerr=al['err'], fmt='none', ecolor=c, elinewidth=S.LINE_LW,
+                              label='_nolegend_')
+        for key in ALONG_PANELS:
+            y = al['chi2_dof'] if key == 'chi2' else al[key]
+            _trace(axes[key], x, y, b, c, n)
+            _register(axes[key], n, x, y)
+        chi.append(al['chi2_dof'])
+    vals = np.concatenate(chi) if chi else np.array([])
+    if (np.isfinite(vals) & (vals > 0)).any():
+        axes['chi2'].set_yscale('log', nonpositive='mask')
+    labels = dict(area="area (compare's combined)", vs_ref_pct='area against %s (%%)' % ref,
+                  vs_ref_sigma='(area − %s) / its error' % ref, median_pct='area / its median − 1 (%)',
+                  chi2='χ²/dof')
+    for key in ALONG_PANELS:
+        axes[key].set_ylabel(labels[key], fontsize='xx-small')
+        axes[key].tick_params(labelbottom=key == 'chi2')
+        _small(axes[key])
+    axes['chi2'].set_xlabel(st['xlabel'], fontsize='x-small')
+    _key(axes, [axes['area']])
+
+
+# ---- D3 Parameters along the scan ---------------------------------------------------------------------------------------
+
+PARAM_LABELS = dict(centre='centre (keV)', fwhm='FWHM (keV)', tail="tail's share", tail_kev='tail length (keV)',
+                    step='step', bg_at_centre="background at the line's centre", elastic='elastic size',
+                    compton='Compton size', shift_kev='scatter shift (keV)')
+
+
+def build_params(fig):
+    """One panel per compare parameter (``PARAM_LABELS``), three by three, sharing x; a legend strip, 'key'."""
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(4, 3, height_ratios=[1, 1, 1, 0.4])
+    out, first = {}, None
+    for j, key in enumerate(PARAM_LABELS):
+        ax = fig.add_subplot(gs[j // 3, j % 3], sharex=first)
+        first = first or ax
+        out[key] = ax
+    out['key'] = _strip(fig, gs[3, :])
+    return out
+
+
+def draw_params(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    fig = axes['centre'].figure
+    text = message(st)
+    _title(fig, st or {}, 'D3 Parameters along the scan', not text)
+    if text:
+        mcacheck._empty(axes['tail'], text)
+        return
+    cd = st['cmp']
+    x = _x(st)
+    for key, label in PARAM_LABELS.items():
+        ax = axes[key]
+        drawn = False
+        for n in cd.drawn():
+            y = MC.stat(cd, n, key)
+            if not np.isfinite(y).any():
+                continue
+            _trace(ax, x, y, MC.bound_mask(cd, n), cd.colour(n), n)
+            _register(ax, n, x, y)
+            drawn = True
+        if not drawn:
+            mcacheck._empty(ax, NO_PARAM)
+        ax.set_ylabel(label, fontsize='xx-small')
+        ax.set_xlabel(st['xlabel'], fontsize='xx-small')
+        _small(ax)
+    _key(axes, [axes[k] for k in PARAM_LABELS])
+
+
+# ---- D4 Is the extra component warranted? -----------------------------------------------------------------------------
+
+def build_warranted(fig):
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(3, 1, height_ratios=[2, 1, 0.4])
+    d = fig.add_subplot(gs[0])
+    return dict(dchi2=d, dk=fig.add_subplot(gs[1], sharex=d), key=_strip(fig, gs[2]))
+
+
+def draw_warranted(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    fig = axes['dchi2'].figure
+    text = message(st)
+    _title(fig, st or {}, 'D4 Is the extra component warranted?', not text)
+    if text:
+        mcacheck._empty(axes['dchi2'], text)
+        return
+    cd = st['cmp']
+    x = _x(st)
+    ref = cd.reference
+    V.ref_line(axes['dchi2'], y=0.0, colour_='0.5', ls='-')
+    V.ref_line(axes['dk'], y=0.0, colour_='0.5', ls='-')
+    others = [n for n in cd.drawn() if n != ref]
+    if not others:
+        mcacheck._empty(axes['dchi2'], 'only the reference gave a fit')
+    for n in others:
+        c = cd.colour(n)
+        d, k = MC.delta(cd, n)
+        _trace(axes['dchi2'], x, d, None, c, n)
+        axes['dk'].plot(x, k, '-', color=c, lw=S.LINE_LW, drawstyle='steps-mid', label=n)
+        line = MC.lr_line(cd, n)
+        if line is not None:
+            y, pair = line
+            axes['dchi2'].axhline(y, color=c, ls='--', lw=S.FIT_LW, gid='lr line',
+                                  label="%s: likelihood-ratio %g %% line (nested; compare's median p %s)"
+                                        % (n, 100.0 * (1.0 - cd.line_p), _fmt(getattr(pair, 'median_p', np.nan), '%.2g')))
+    axes['dchi2'].set_ylabel('Δχ² against %s' % ref, fontsize='x-small')
+    axes['dk'].set_ylabel('Δ fitted parameters against %s' % ref, fontsize='xx-small')
+    axes['dk'].set_xlabel(st['xlabel'], fontsize='x-small')
+    axes['dchi2'].tick_params(labelbottom=False)
+    _small(axes['dchi2'])
+    _small(axes['dk'])
+    _key(axes, [axes['dchi2']])
+
+
+# ---- D5 Misfit against counts -------------------------------------------------------------------------------------------
+
+def build_vs_counts(fig):
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(3, 1, height_ratios=[1, 1, 0.4])
+    chi2 = fig.add_subplot(gs[0])
+    return dict(chi2=chi2, r1=fig.add_subplot(gs[1], sharex=chi2), key=_strip(fig, gs[2]))
+
+
+def draw_vs_counts(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    fig = axes['chi2'].figure
+    text = message(st)
+    _title(fig, st or {}, 'D5 Misfit against counts', not text)
+    if text:
+        mcacheck._empty(axes['chi2'], text)
+        return
+    cd = st['cmp']
+    dofs = np.concatenate([MC.stat(cd, n, 'dof') for n in cd.drawn()])
+    ns = np.concatenate([MC.stat(cd, n, 'n') for n in cd.drawn()])
+    dof = float(np.median(dofs[np.isfinite(dofs)])) if np.isfinite(dofs).any() else np.nan
+    n_ = float(np.median(ns[np.isfinite(ns)])) if np.isfinite(ns).any() else np.nan
+    if np.isfinite(dof) and dof > 0:
+        b = np.sqrt(2.0 / dof)
+        axes['chi2'].axhspan(1.0 - b, 1.0 + b, color='0.88', lw=0, zorder=0)
+    if np.isfinite(n_) and n_ > 0:
+        b = 1.0 / np.sqrt(n_)
+        axes['r1'].axhspan(-b, b, color='0.88', lw=0, zorder=0)
+    V.ref_line(axes['chi2'], y=1.0, colour_='0.5', ls=':')
+    V.ref_line(axes['r1'], y=0.0, colour_='0.5', ls='-')
+    tops_all = []
+    for n in cd.drawn():
+        top = MC.tops(cd, n)
+        tops_all.append(top)
+        for key, statkey in (('chi2', 'chi2_dof'), ('r1', 'r1')):
+            y = MC.stat(cd, n, statkey)
+            _trace(axes[key], top, y, None, cd.colour(n), n, joined=False)
+            _register(axes[key], n, top, y)
+    tops = np.concatenate(tops_all) if tops_all else np.array([])
+    if (np.isfinite(tops) & (tops > 0)).any():
+        axes['chi2'].set_xscale('log', nonpositive='mask')
+    axes['chi2'].set_ylabel('χ²/dof (band 1 ± √(2/dof))', fontsize='x-small')
+    axes['r1'].set_ylabel('lag-1 (band 0 ± 1/√n)', fontsize='x-small')
+    axes['r1'].set_xlabel("the line's top (counts)", fontsize='x-small')
+    axes['chi2'].tick_params(labelbottom=False)
+    _small(axes['chi2'])
+    _small(axes['r1'])
+    _key(axes, [axes['chi2']])
+
+
+# ---- the pages D1 to D5 ---------------------------------------------------------------------------------------------------
+
+AREAS_NOT_CENTRES = ("The tail shape's stated errors run too large (the study of #565, the scatter peaks in real EXAFS "
+                     "scans), and its centre and height are the core's: compare areas, not centres.")
+
+ONE_POINT = mcacheck.Layout(
+    'D1 One point', build_one_point, draw_one_point,
+    'The point picked in the spin box: the data as compare fitted them (escape stripped where a preset stripped it), '
+    'log y, with every preset\'s model in its colour, and the reference preset\'s parts: the core, tail, step, '
+    'background and the held scatter. The held scatter is drawn as one curve (elastic and Compton together): compare '
+    'does not split elastic and Compton yet, and gives their sizes on D3. Under it, one panel per preset of its '
+    'Pearson residuals (data − model)/√model with a ±1 band, titled with χ²/dof and its noise band 1 ± √(2/dof), the '
+    'lag-1 correlation of the residuals (0 ± 1/√n), the runs test\'s z (0 ± 1), the area against the reference\'s (%) '
+    'and its stated error (%). A preset outside its bands misfits this spectrum. ' + AREAS_NOT_CENTRES,
+    pick_tip='The point shown on D1 and D7, counted in the order of the selection (the spectra Fit lines fitted). The '
+             'pick is shared with the Fit check\'s spectrum box', controls=False)
+
+ALONG = mcacheck.Layout(
+    'D2 Along the scan', build_along, draw_along,
+    'Per preset, along the scan (energy, Qz or frame, as the MCA tab\'s x): its area (compare\'s combined area of the '
+    'elements) with its error; its area against the reference preset\'s, in % and in the reference\'s errors (bands '
+    'at ±1 and ±2); its area over its own median along the scan (%), what a normalised EXAFS scan sees (a constant '
+    'offset taken out); its χ²/dof, log y, dotted at 1. An open marker: a parameter of that fit sat at its bound; hover '
+    'over a point for compare\'s words. ' + AREAS_NOT_CENTRES + ' At high rate the line moves by more than its errors '
+    'whatever the preset (#631, the issue on the line\'s rate blur and the live-time correction).', controls=False)
+
+PARAMS = mcacheck.Layout(
+    'D3 Parameters along the scan', build_params, draw_params,
+    'Per preset, along the scan, the parameters compare gives: the centre and FWHM (keV), the tail\'s share and '
+    'length, the step, the background at the line\'s centre, the scatter\'s elastic and Compton sizes and its shift. A '
+    'preset without a part draws nothing there. An open marker: the parameter sat at a bound (where no such feature is '
+    'in the spectrum it often does: it is then not measured); hover for compare\'s words. ' + AREAS_NOT_CENTRES,
+    controls=False)
+
+WARRANTED = mcacheck.Layout(
+    'D4 Is the extra component warranted?', build_warranted, draw_warranted,
+    'Per point, Δχ² of each preset against the reference (top) and the difference in fitted parameters (bottom), '
+    'compare\'s, the elements added. A dashed line in a preset\'s colour is the likelihood-ratio 95 % line, drawn only '
+    'where compare says the two are nested (one\'s model is the other\'s with parameters fixed); beyond it the extra '
+    'parameters are warranted at that point. Caveat: a held component (the scatter, a held shape) adds no fitted '
+    'parameter, so a preset that differs there is not nested and gets no line; where a component is freed from 0 the '
+    'plain χ² reference of the test does not hold exactly (fitcore.presets.nested\'s docs). NaN where a preset was '
+    'fitted to other channels than the reference (another window or escape strip).', controls=False)
+
+VS_COUNTS = mcacheck.Layout(
+    'D5 Misfit against counts', build_vs_counts, draw_vs_counts,
+    'For every point and preset, χ²/dof and the lag-1 correlation of the residuals against the line\'s top in counts '
+    '(the top of the preset\'s model), log x. The grey bands are the noise of a fit that is right: 1 ± √(2/dof) and '
+    '0 ± 1/√n, with the median dof and channels. A preset that misfits only at high counts has the wrong shape, hidden '
+    'by the noise at low counts. Hover over a point for compare\'s words.', controls=False)
