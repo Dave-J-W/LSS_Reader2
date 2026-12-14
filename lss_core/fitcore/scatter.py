@@ -96,6 +96,8 @@ import numpy as np
 from scipy.optimize import least_squares, minimize_scalar, nnls
 from scipy.special import erf, erfc, erfcx, ndtr
 
+from ._deps import parallel_map
+
 ME_C2_KEV = 510.99895                 # electron rest energy (CODATA 2018)
 ALPHA_INV = 137.035999                # 1/alpha: p_z in atomic units from units of mc
 SI_KA_KEV = 1.740                     # Si Kalpha (X-ray Data Booklet Table 1-2: Kalpha1 1.73998)
@@ -136,12 +138,14 @@ _LN2 = math.log(2.0)
 _FW2SIG = 1.0 / (2.0 * math.sqrt(2.0 * _LN2))
 _S2 = math.sqrt(2.0)
 _TRAPZ = getattr(np, 'trapezoid', None) or np.trapz
+_K_FANO = 8 * math.log(2) * EPS_SI_KEV * FANO_SI        # the Fano term per keV, as fwhm_kev's product groups it
+_SIG_PER_FWHM = 2.0 * math.sqrt(2.0 * math.log(2.0))
 
 
 # ------------------------------------------------------------------------------------------------ the physics
 def fwhm_kev(e_kev, noise):
     """A Si drift detector's FWHM (keV) at ``e_kev`` with electronic noise ``noise`` (keV)."""
-    return math.sqrt(noise ** 2 + 8 * math.log(2) * EPS_SI_KEV * FANO_SI * max(float(e_kev), 0.0))
+    return math.sqrt(noise ** 2 + _K_FANO * max(float(e_kev), 0.0))
 
 
 def reed_escape(e_kev, omega=0.050, jump=0.90, mu_k=350.0):
@@ -226,13 +230,17 @@ def _gauss_rows(edges, c, s, f):
     keep = cols < j1[:, None]
     cols = np.minimum(cols, len(lo) - 1)
     r2s = (math.sqrt(2.0) * s)[:, None]
-    g = 0.5 * (erf((hi[cols] - c[:, None]) / r2s) - erf((lo[cols] - c[:, None]) / r2s))
-    np.add.at(out, cols[keep], (f[:, None] * g)[keep])
+    # each row's erf at its w + 1 edges once: a bin's upper edge is the next one's lower edge, the same number
+    ends = np.minimum(j0[:, None] + np.arange(w + 1)[None, :], len(edges) - 1)
+    ef = erf((edges[ends] - c[:, None]) / r2s)
+    g = 0.5 * (ef[:, 1:] - ef[:, :-1])
+    out += np.bincount(cols[keep], weights=(f[:, None] * g)[keep], minlength=len(lo))
     return out
 
 
 def _sigmas(e, noise):
-    return np.array([fwhm_kev(v, noise) for v in e[:, 0]])[:, None] / (2.0 * math.sqrt(2.0 * math.log(2.0)))
+    """``fwhm_kev`` at each row's energy, as sigma (a column): the same arithmetic, in one array operation."""
+    return np.sqrt(noise ** 2 + _K_FANO * np.maximum(e[:, 0], 0.0))[:, None] / _SIG_PER_FWHM
 
 
 def _response(edges, e, n, P):
@@ -255,33 +263,61 @@ def _response(edges, e, n, P):
             g = np.sum(f * 0.5 * (erf((hi - c) / (r2 * s)) - erf((lo - c) / (r2 * s))), axis=0)
         return g
     out['peak'] += gauss_sum(e, sig, n * p_peak)
+    # The rows x bins arrays below are the cost of the scatter's fits (the Compton part has 300 to 400 rows): each is
+    # made once and worked on in place. Every number is the one the plain expressions give (the same operations in
+    # the same order: (e - mid) / s is -((mid - e) / s) exactly, and x * y is y * x), so the fits are unchanged.
+    d = mid - e
+    q = d / sig if (P['tail'] > 0 or P['rtail'] > 0) else None
     if P['tail'] > 0:
         b = P['tail_slope']
-        z = ((mid - e) / sig + sig / b) / r2
-        a = (mid - e) / b + sig ** 2 / (2 * b ** 2)
-        with np.errstate(over='ignore', invalid='ignore'):
-            pos = z > 0
-            ex = np.exp(np.where(pos, a - z ** 2, np.minimum(a, 700)))
-            sp = np.empty_like(z)
-            sp[pos] = erfcx(z[pos])
-            sp[~pos] = erfc(z[~pos])
-            t = ex * sp
-        out['tail'] += np.sum(n * P['tail'] * t / (2 * b) * width, axis=0)
+        z = q + sig / b
+        z /= r2                                       # ((mid - e) / sig + sig / b) / r2
+        a = d / b
+        a += sig ** 2 / (2 * b ** 2)                  # (mid - e) / b + sig^2 / (2 b^2)
+        t = _exp_erfc(z, a)
+        t *= n * P['tail']
+        t /= 2 * b
+        t *= width
+        out['tail'] += np.sum(t, axis=0)
     if P['shelf'] > 0:
-        sh = np.where(mid > 0, erfc((mid - e) / (r2 * sig)) / (2.0 * e), 0.0)
-        out['shelf'] += np.sum(n * P['shelf'] * sh * width, axis=0)
+        sh = d / (r2 * sig)
+        sh = erfc(sh, out=sh)
+        sh /= 2.0 * e
+        if not np.all(mid > 0):
+            sh = np.where(mid > 0, sh, 0.0)
+        sh *= n * P['shelf']
+        sh *= width
+        out['shelf'] += np.sum(sh, axis=0)
     if np.any(esc > 0):
         ee = e - SI_KA_KEV
         out['escape'] += gauss_sum(ee, _sigmas(ee, P['noise']), n * esc)
     if P['rtail'] > 0:
         b = P['rtail_slope']
-        z = ((e - mid) / sig + sig / b) / r2
-        a = (e - mid) / b + sig ** 2 / (2 * b ** 2)
-        with np.errstate(over='ignore', invalid='ignore'):
-            t = np.where(z > 0, np.exp(a - z ** 2) * erfcx(np.maximum(z, 0)), np.exp(np.minimum(a, 700)) * erfc(z))
-        out['rtail'] = np.sum(n * P['rtail'] * t / (2 * b) * width, axis=0)
+        z = np.subtract(sig / b, q)
+        z /= r2                                       # ((e - mid) / sig + sig / b) / r2
+        a = d / b
+        a = np.subtract(sig ** 2 / (2 * b ** 2), a, out=a)      # (e - mid) / b + sig^2 / (2 b^2)
+        t = _exp_erfc(z, a)
+        t *= n * P['rtail']
+        t /= 2 * b
+        t *= width
+        out['rtail'] = np.sum(t, axis=0)
         out['peak'] = out['peak'] * (1.0 - P['rtail'])
     return out
+
+
+def _exp_erfc(z, a):
+    """exp(a) erfc(z) per element, each side in its stable form: exp(a - z^2) erfcx(z) where z > 0, else
+    exp(min(a, 700)) erfc(z) (the tails of ``_response``)."""
+    with np.errstate(over='ignore', invalid='ignore'):
+        pos = z > 0
+        ex = np.exp(np.where(pos, a - z ** 2, np.minimum(a, 700)))
+        sp = np.empty_like(z)
+        sp[pos] = erfcx(z[pos])
+        neg = ~pos
+        sp[neg] = erfc(z[neg])
+        ex *= sp
+    return ex
 
 
 def _edges_of(x):
@@ -384,13 +420,16 @@ class _Scatter:
             q = pf.copy()
             q[free] = xv
             return self.resid(q)
-        best = None
         ia = self.names.index('angle')
-        for angle0 in (angles if 'angle' not in self.fix else (p[ia],)):
+
+        def one(angle0):
             x0 = p[free].copy()
             if 'angle' not in self.fix:
                 x0[free.index(ia)] = angle0
-            sol = least_squares(r, x0, bounds=(lo[free], hi[free]), x_scale='jac', max_nfev=400)
+            return least_squares(r, x0, bounds=(lo[free], hi[free]), x_scale='jac', max_nfev=400)
+        # the starts run side by side on threads (each its own fit, the same numbers), the best taken in start order
+        best = None
+        for sol in parallel_map(one, angles if 'angle' not in self.fix else (p[ia],)):
             if best is None or sol.cost < best.cost:
                 best = sol
         pf[free] = best.x

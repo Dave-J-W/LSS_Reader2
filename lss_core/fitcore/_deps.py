@@ -6,4 +6,4 @@ so the reader runs one copy of each. A name that fitcore starts to need is added
 """
 from ..absorbers import Foils, attenuation        # noqa: F401
 from ..errors import as_model                     # noqa: F401
-from ..progress import Cancelled, ensure          # noqa: F401
+from ..progress import Cancelled, ensure, parallel_map            # noqa: F401

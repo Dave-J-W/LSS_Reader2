@@ -136,9 +136,10 @@ sum holds theirs, added; under the shared backgrounds ('scale', 'held') an eleme
 where the sum holds nothing, and fitting its own straight background where only the sum holds its scatter. The
 line's stated error leaves out the held scatter's own error: it is a fixed term.
 
-Time, in the study (three elements, 10 points): 40 s a scan with the shape fits (the sum's from three angles, then
-each element's), 1 to 2 s with the shapes given (0.03 to 0.05 s per element and point); one detector's shape fit alone
-takes 26 s. The default (``'none'``) is today's fit, bit for bit.
+Time, in the study (three elements, 10 points), as committed before xrf-fitbench #56 made the scatter's fits about
+1.5 times faster with the same numbers: 40 s a scan with the shape fits (the sum's from three angles, then each
+element's), 1 to 2 s with the shapes given (0.03 to 0.05 s per element and point); one detector's shape fit alone took
+26 s. The default (``'none'``) is today's fit, bit for bit.
 
 The known-truth study is ``docs/studies/scatter_ladder/`` (``engines/scatter_ladder.py``: synthetic edge scans of
 ``synthetic/mca.py``, the line about 1 keV below the beam, 6 seeds; the generator and the scatter model share their
@@ -162,6 +163,7 @@ import numpy as np
 from scipy.special import erfc, erfcx
 
 from . import peaks
+from ._deps import Cancelled, ensure, parallel_map
 from . import scatter as scatter_model
 from .fluorescence import detector_fwhm, strip_escape
 
@@ -667,10 +669,11 @@ def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None):
     return sp_t, sp_e, notes
 
 
-def _scatter_terms(tot, els, f, window, line, opt):
+def _scatter_terms(tot, els, f, window, line, opt, progress=None):
     """The held scatter (module docs, "The scatter peak held under the line"; ``scatter.py``): (the sum's per
     point, [element][point] (None where absent), each on its window's channels in the fit's counts; per point the
-    sum's and [element][point] sizing records; the ``ElementsFit.scatter`` record; notes)."""
+    sum's and [element][point] sizing records; the ``ElementsFit.scatter`` record; notes). ``progress``: a
+    ``Progress`` (or None) stepped through the sum's shape, the elements' shapes and the sizing."""
     lo_w, hi_w = window
     n_pt, n_el = len(tot), len(els)
     beams = np.broadcast_to(np.asarray(opt.beam_kev, float), (n_pt,)).astype(float)
@@ -708,57 +711,39 @@ def _scatter_terms(tot, els, f, window, line, opt):
     rec = dict(kind=opt.scatter, rung5=rung5, sources=[], shapes=[])
     held = [[None] * n_pt for _ in range(n_el + 1)]
     info = [[{} for _ in range(n_pt)] for _ in range(n_el + 1)]
-    sum_shape = None
+    plans = [_scatter_source(i, full[i], beams, line, opt) for i in range(n_el + 1)]
+    prog = ensure(progress)
+    # The sum's shape first (it starts the elements'), then the elements' shapes side by side on threads (each the
+    # same fit, alone, as in a plain loop; the results put back in source order: nothing depends on the threads).
+    # The sizing stays a plain loop: its work is mostly Python, which threads only slow (on two real scans,
+    # 2026-12-13, 8 threads took 15 to 18 % longer over it than one). The stages' weights, 1, 1 and 2 of 4, are
+    # roughly their shares of the time on those scans (two runs each: the sum's shape 3.7 to 8.4 s, the elements'
+    # shapes on threads 6.5 to 8.1 s, the sizing 15.7 to 17.3 s).
+    with prog.stage(1, 1, "scatter: the sum's shape") as sp:
+        shapes = [_scatter_shape(plans[0], None)]
+        sp.step()
+    sum_shape = shapes[0][0]
+    shapes += parallel_map(lambda plan: _scatter_shape(plan, sum_shape), plans[1:], progress=prog.stage(1),
+                           text="scatter: the elements' shapes")
+    sp_size = prog.stage(2, n_el + 1, 'scatter: sizing at each point')
     for i in range(n_el + 1):
-        name = 'the sum' if i == 0 else 'element %d' % i
-        src = None
-        if opt.edge_kev is not None:
-            src = scatter_model.below_edge_sum(full[i], beams, float(opt.edge_kev))
-        if src is not None:
-            xs_, ys_, e0, npt = src
-            lo = 2.4
-            how = 'below the edge, %d points' % npt
-            used = [k for k in range(n_pt) if full[i][k] is not None and beams[k] < float(opt.edge_kev) - 0.03]
-        else:
-            used, spread = _one_beam(full[i], beams)
-            src = scatter_model.below_edge_sum([full[i][k] if k in used else None for k in range(n_pt)], beams,
-                                               np.inf, margin=0.0)
-            if src is None:                     # an element absent at every point
-                rec['sources'].append('%s: absent' % name)
-                rec['shapes'].append(None)
-                continue
-            xs_, ys_, e0, npt = src
-            lo = max(e0 - (line + scatter_model.LINE_GAP), 0.3)
-            how = "the series' own sum above the line, %d points (no point below the edge)" % npt
-            if len(used) < sum(q is not None for q in full[i]):
-                how += ("; the beam moves (over %.3f keV), so only the %d point(s) at %.3f keV, the most counts: "
-                        "moved and added, the others would smear the line into the shape's window" %
-                        (spread, npt, e0))
-        try:
-            if opt.scatter_shapes is not None:
-                sh = opt.scatter_shapes[i]
-                how += ', the shape given'
-                if sh is None:
-                    raise ValueError('no shape given')
-            else:
-                esc = None
-                if lo < scatter_model.SI_KA_KEV + ESCAPE_IN_WINDOW:  # the escape peaks below the shape's window
-                    esc = 0.0 if opt.strip_escapes else 1.0
-                    how += ("; the escape held at %g x Reed's fraction (%s), its peaks below the window" %
-                            (esc, 'stripped before' if opt.strip_escapes else 'not stripped'))
-                sh = scatter_model.fit_scatter_shape(xs_, ys_, e0, lo=lo, start=sum_shape if i else None,
-                                                     escape=esc)
-        except Exception as ex:                 # never a refusal: no scatter held for this source, and words say why
-            why = '%s: %s' % (type(ex).__name__, str(ex)[:80])
+        name, plan = 'the sum' if i == 0 else 'element %d' % i, plans[i]
+        if plan is None:                        # an element absent at every point
+            rec['sources'].append('%s: absent' % name)
+            rec['shapes'].append(None)
+            sp_size.step()
+            continue
+        how, used = plan['how'], plan['used']
+        sh, why = shapes[i]
+        if sh is None:                          # never a refusal: no scatter held for this source, and words say why
             notes.append('scatter, %s: the shape could not be fitted (%s); nothing held' % (name, why))
             rec['sources'].append('%s: %s; not fitted' % (name, how))
             rec['shapes'].append(None)
             for k in range(n_pt):
                 if full[i][k] is not None:
                     info[i][k] = dict(words=["scatter: %s's shape could not be fitted; nothing held" % name])
+            sp_size.step()
             continue
-        if i == 0:
-            sum_shape = sh
         rec['sources'].append('%s: %s' % (name, how))
         rec['shapes'].append(sh)
         notes += ['scatter, %s: %s' % (name, w) for w in sh.words]
@@ -784,6 +769,8 @@ def _scatter_terms(tot, els, f, window, line, opt):
             extra = [g for edge, g in (opt.scatter_lines or ()) if edge is None or beams[k] > float(edge)]
             try:
                 hs = scatter_model.held_scatter(x, n, float(beams[k]), line, sh, kernel=kern, extra_lines=extra)
+            except Cancelled:
+                raise
             except Exception as ex:             # never a refusal: nothing held at this point, and words say why
                 info[i][k] = dict(words=words + ['scatter: not sized here (%s: %s); nothing held' %
                                                  (type(ex).__name__, str(ex)[:80])])
@@ -792,6 +779,8 @@ def _scatter_terms(tot, els, f, window, line, opt):
                               fitdev=hs.fitdev, blurred=kern is not None, words=words + list(hs.words))
             if hs.ok:
                 held[i][k] = hs.scatter[wins[i][k]]
+        sp_size.step()
+    sp_size.finish()
     _reconcile_held(held, info, full, wins, ks, tot, els, opt.background)
     n_held = sum(h is not None for row in held for h in row)
     n_here = sum(q is not None for row in full for q in row)
@@ -800,6 +789,61 @@ def _scatter_terms(tot, els, f, window, line, opt):
         notes.append('scatter: held at %d of %d (source, point) pairs; the rest hold none (their flags say why)' %
                      (n_held, n_here))
     return held[0], held[1:], info[0], info[1:], rec, notes
+
+
+def _scatter_source(i, full_i, beams, line, opt):
+    """Where source ``i``'s scatter shape comes from (index 0 the sum; ``_scatter_terms``): None when it is absent
+    at every point, else {i, src: ``below_edge_sum``'s (x, counts, e0, points), lo: the shape's window below e0
+    (keV), how: its words, used: the points, esc: the escape held (None: free), given: True when
+    ``scatter_shapes`` gives the shapes, shape: the one given}."""
+    n_pt = len(full_i)
+    src = None
+    if opt.edge_kev is not None:
+        src = scatter_model.below_edge_sum(full_i, beams, float(opt.edge_kev))
+    if src is not None:
+        lo = 2.4
+        how = 'below the edge, %d points' % src[3]
+        used = [k for k in range(n_pt) if full_i[k] is not None and beams[k] < float(opt.edge_kev) - 0.03]
+    else:
+        used, spread = _one_beam(full_i, beams)
+        src = scatter_model.below_edge_sum([full_i[k] if k in used else None for k in range(n_pt)], beams, np.inf,
+                                           margin=0.0)
+        if src is None:
+            return None
+        e0, npt = src[2], src[3]
+        lo = max(e0 - (line + scatter_model.LINE_GAP), 0.3)
+        how = "the series' own sum above the line, %d points (no point below the edge)" % npt
+        if len(used) < sum(q is not None for q in full_i):
+            how += ("; the beam moves (over %.3f keV), so only the %d point(s) at %.3f keV, the most counts: "
+                    "moved and added, the others would smear the line into the shape's window" % (spread, npt, e0))
+    esc, given, shape = None, opt.scatter_shapes is not None, None
+    if given:
+        shape = opt.scatter_shapes[i]
+        how += ', the shape given'
+    elif lo < scatter_model.SI_KA_KEV + ESCAPE_IN_WINDOW:  # the escape peaks below the shape's window
+        esc = 0.0 if opt.strip_escapes else 1.0
+        how += ("; the escape held at %g x Reed's fraction (%s), its peaks below the window" %
+                (esc, 'stripped before' if opt.strip_escapes else 'not stripped'))
+    return dict(i=i, src=src, lo=lo, how=how, used=used, esc=esc, given=given, shape=shape)
+
+
+def _scatter_shape(plan, sum_shape):
+    """A source's scatter shape from its ``_scatter_source`` plan (``sum_shape`` starts an element's fit): (the
+    ``ScatterShape``, None), or (None, why) where there is none. Never raises for a shape that cannot be had."""
+    if plan is None:
+        return None, None
+    try:
+        if plan['given']:
+            if plan['shape'] is None:
+                raise ValueError('no shape given')
+            return plan['shape'], None
+        xs_, ys_, e0, _ = plan['src']
+        return scatter_model.fit_scatter_shape(xs_, ys_, e0, lo=plan['lo'], start=sum_shape if plan['i'] else None,
+                                               escape=plan['esc']), None
+    except Cancelled:                           # a cancel is not a shape that cannot be had
+        raise
+    except Exception as ex:
+        return None, '%s: %s' % (type(ex).__name__, str(ex)[:80])
 
 
 def _one_beam(full_i, beams):
@@ -860,20 +904,37 @@ def _reconcile_held(held, info, full, wins, ks, tot, els, background):
                                    "of the sum's"])
 
 
-def fit_elements(spectra, total, options=None, series=None):
+def fit_elements(spectra, total, options=None, series=None, progress=None):
     """The sum fitted with nothing held, then each element started from it, nothing held (with a line shape other
     than the Gaussian, the shape held unless ``shape_free``; module docs).
     ``spectra``: per element, the series of normalised spectra (each an (N, 3) array energy keV / value / sigma,
     the element's own energies; None where the element is absent at that point: its fit is then None, its flags
     ['absent'], and the combined adds the elements present); ``total``: the sum's series, the same points.
     ``series``: optional, a ``(shape, window, each, j, n_other)`` from an earlier series fit (``_series``), else made
-    here. Returns an ``ElementsFit``."""
+    here. ``progress``: an ``lss_core.progress.Progress`` (or None; LSS_Reader2's status bar), started here and
+    stepped through the parts (the series' sum fit, the scatter's shapes and sizing, the line's shapes, each point);
+    ``Cancelled`` is raised between them once it is cancelled. It is finished however the fit ends, an error or
+    ``Cancelled`` included, so a caller's stage counts its weight. The result does not depend on it, nor on the
+    number of threads the scatter's fits run on (``_deps.parallel_map``). Returns an ``ElementsFit``."""
     opt = (options or ElementsOptions()).check()
+    prog = ensure(progress)
+    with prog:
+        return _fit_elements(spectra, total, opt, series, prog)
+
+
+def _fit_elements(spectra, total, opt, series, prog):
+    """``fit_elements``' work, with its checked options; ``prog`` is started here."""
+    # each part's weight: roughly its share of the time (with the scatter held, its shapes and its sizing take most
+    # of it)
+    w_scatter = 80 if opt.scatter != 'none' else 0
+    w_shapes = 5 if opt.shape != 'gauss' else 0
+    prog.start(5 + w_scatter + w_shapes + 10, 'Fitting the elements')
     o = opt.line_options or peaks.FitOptions(n_peaks=1)
     prep = (lambda d: strip_escape(d)) if opt.strip_escapes else (lambda d: np.asarray(d, float))
     tot = [prep(np.asarray(d, float)) for d in total]
     els = [[None if d is None else prep(np.asarray(d, float)) for d in sp] for sp in spectra]
-    shape, window, starts, j, n_other = series if series is not None else _series(tot, o)
+    with prog.stage(5, text="the series' sum"):
+        shape, window, starts, j, n_other = series if series is not None else _series(tot, o)
     lo_w, hi_w = window
     x0, xs = 0.5 * (lo_w + hi_w), 0.5 * (hi_w - lo_w)
     pr = opt.prior_kev
@@ -891,7 +952,9 @@ def fit_elements(spectra, total, options=None, series=None):
     held_t = held_e = None
     info_t, info_e, sc_rec = [{}] * len(tot), [[{}] * len(tot) for _ in range(n_el)], {}
     if opt.scatter != 'none':
-        held_t, held_e, info_t, info_e, sc_rec, sc_notes = _scatter_terms(tot, els, f, window, shape[0], opt)
+        with prog.stage(w_scatter, 4, 'the scatter peak') as sp:
+            held_t, held_e, info_t, info_e, sc_rec, sc_notes = _scatter_terms(tot, els, f, window, shape[0], opt,
+                                                                              progress=sp)
         notes += sc_notes
         n_held, n_here = sc_rec['held']
         if n_held == 0:
@@ -911,7 +974,8 @@ def fit_elements(spectra, total, options=None, series=None):
     notes = first + notes
     sp_t, sp_e = {}, [{} for _ in range(n_el)]
     if opt.shape != 'gauss':
-        sp_t, sp_e, shape_notes = _series_shapes(tot, els, f, window, shape, opt, held_t, held_e)
+        with prog.stage(w_shapes, text="the line's shape"):
+            sp_t, sp_e, shape_notes = _series_shapes(tot, els, f, window, shape, opt, held_t, held_e)
         notes += shape_notes
         method += '; line: %s, %s' % (LINE_SHAPES[opt.shape], 'its shape free at each point' if opt.shape_free else
                                       "its shape held at the series' sum's (each element's own sum's)")
@@ -919,7 +983,10 @@ def fit_elements(spectra, total, options=None, series=None):
     total_fits, point_flags, combined = [], [], []
     each = [[] for _ in range(n_el)]
     flags = [[] for _ in range(n_el)]
+    sp_points = prog.stage(10, len(tot), 'each point')
     for k, d in enumerate(tot):
+        if k:
+            sp_points.step()
         xw, yw, sw, kt = _total_counts(d, k, els, f, lo_w, hi_w)
         n = yw / kt
         u = (xw - x0) / xs
@@ -1002,6 +1069,8 @@ def fit_elements(spectra, total, options=None, series=None):
         combined.append(dict(area=float(np.sum(areas)), area_err=float(math.sqrt(np.sum(np.square(errs)) + bg_err ** 2)),
                              bg_err=bg_err, method=method, n_elements=len(areas), centre_offsets_ev=offsets,
                              excess_elements=float(np.sum(excess)), excess_total=float(chi2 - 1)))
+    sp_points.finish()
+    prog.finish()
     line_shape = dict(kind=opt.shape, free=bool(opt.shape_free), total=sp_t, elements=sp_e)
     return ElementsFit(method, total_fits, each, combined, flags, point_flags, (float(shape[0]), float(shape[1])),
                        (float(lo_w), float(hi_w)), opt, '; '.join(notes), line_shape, sc_rec)

@@ -105,10 +105,12 @@ def edge_crossed(beams, centre=None, window=None):
 def stage_label(scatter):
     """The status bar's words for fitbench's stage of the per-element fit. ``scatter`` is the scatter model the fit was
     given ('none' or 'model', after ``line_model``). With the scatter peak held, the stage took 47 and 56 s on the
-    owner's two real seven-element energy scans (#640's timings; under 3 s without it). fitcore's ``fit_elements``
-    takes no progress yet, so the bar cannot step, and the words say how long to expect instead."""
+    owner's two real seven-element energy scans (#640's timings; under 3 s without it); xrf-fitbench #56, the pull
+    request that made the scatter's fits faster with the same numbers, brought it to about half a minute. The bar
+    steps through the stage's parts (fitcore's ``fit_elements`` takes the progress since #56), and the words say how
+    long to expect."""
     if scatter == 'model':
-        return 'Fitting the elements (fitbench, about a minute)'
+        return 'Fitting the elements (fitbench, about half a minute)'
     return 'Fitting the elements (fitbench)'
 
 
@@ -398,8 +400,9 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     'shifts' and 'rate' ({element: (P,)}: fitbench records them, this method does not use them, and a note says so);
     the line model (``line_model``, #632): 'shape' (default ``DEFAULT_SHAPE``, 'tail'), 'scatter' (default
     ``DEFAULT_SCATTER``, 'model') and 'beams' (each point's beam energy, keV, which the scatter held needs).
-    ``progress``: two stages (one with ``sum_result``), the sum and fitbench's fit, which takes no progress: Cancel stops the work before it
-    or after it, not inside. A failure of fitbench's stage (or of the conversion) does not take the sum with it: the
+    ``progress``: two stages (one with ``sum_result``), the sum and fitbench's fit, which steps the bar through its
+    parts (the series' sum, the scatter's shapes and sizing, the line's shapes, each point; xrf-fitbench #56) and stops
+    between them on Cancel (``Cancelled`` is raised). A failure of fitbench's stage (or of the conversion) does not take the sum with it: the
     result is the sum's ``total`` with no elements (``each`` and ``flags`` empty) and ``failed`` saying why."""
     fo, kw, extra = _split_options(options)
     prog = ensure(progress)
@@ -430,8 +433,8 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
                                   shape=shape, scatter=scatter, beam_kev=beam_kev, edge_kev=edge_kev,
                                   scatter_lines=lines)
     try:
-        with prog.stage(1, None, stage_label(scatter)):
-            fc = elements.fit_elements(lists, list(total), eo)
+        with prog.stage(1, None, stage_label(scatter)) as st:
+            fc = elements.fit_elements(lists, list(total), eo, progress=st)
         steps = {e: np.array([_step(d) for d in lst]) for e, lst in zip(els, lists)}
         out = from_fitcore(fc, els, steps, tres)
     except Cancelled:

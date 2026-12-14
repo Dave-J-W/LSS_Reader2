@@ -601,7 +601,7 @@ def test_fit_elements_passes_the_line_model_to_fitbench(monkeypatch, fit):
     s, r = fit
     seen = []
 
-    def spy(spectra, total, eo):
+    def spy(spectra, total, eo, progress=None):
         seen.append(eo)
         raise RuntimeError('stop here')
     monkeypatch.setattr(F.elements, 'fit_elements', spy)
@@ -623,7 +623,51 @@ def test_without_beams_the_notes_say_the_scatter_is_not_held(fit):
                             for n in r.flags[1]['notes'])
 
 
-def test_the_stage_label_says_a_held_scatter_takes_about_a_minute():
-    # gidder on #636: with the scatter peak held, fitbench's stage takes ~50 s with no step of the bar
-    assert F.stage_label('model') == 'Fitting the elements (fitbench, about a minute)'
+def test_the_stage_label_says_a_held_scatter_takes_about_half_a_minute():
+    # gidder on #636: with the scatter peak held, fitbench's stage took ~50 s; xrf-fitbench #56 (the scatter's fits
+    # made faster with the same numbers, and the progress passed in) brought it to about half a minute
+    assert F.stage_label('model') == 'Fitting the elements (fitbench, about half a minute)'
     assert F.stage_label('none') == 'Fitting the elements (fitbench)'
+
+
+def _watch_steps(monkeypatch, on_step=None):
+    """Record (the stage's text, whether its root is the caller's Progress, the root's fraction) at every step."""
+    seen = []
+    real = pg.Progress.step
+
+    def step(self, n=1, text=None):
+        root = self
+        while root._parent is not None:
+            root = root._parent
+        if on_step is not None:
+            on_step(self, root)
+        real(self, n, text)
+        seen.append((self._text, root, root.fraction))
+    monkeypatch.setattr(pg.Progress, 'step', step)
+    return seen
+
+
+def test_fitbenchs_stage_steps_the_callers_bar(fit, monkeypatch):
+    """Since xrf-fitbench #56 fitcore's fit_elements takes the progress: the window's bar moves inside fitbench's
+    stage (the second half of the job), not only at its ends."""
+    s, _ = fit
+    seen = _watch_steps(monkeypatch)
+    p = pg.Progress()
+    F.fit_elements(s['each'], s['total'], dict(options=OPT), progress=p)
+    inside = [f for t, root, f in seen if t == 'each point']
+    assert inside and all(root is p for t, root, f in seen if t == 'each point')
+    assert all(0.5 <= f < 1.0 for f in inside) and len(set(inside)) == len(inside)
+    assert p.fraction == 1.0
+
+
+def test_a_cancel_inside_fitbenchs_stage_stops_it(fit, monkeypatch):
+    """A Cancel while fitbench fits the points stops the job there (before #56 fitbench ran to its end)."""
+    s, _ = fit
+    p = pg.Progress()
+    _watch_steps(monkeypatch, on_step=lambda st, root: p.cancel() if st._text == 'each point' else None)
+    called = []
+    real = F.from_fitcore
+    monkeypatch.setattr(F, 'from_fitcore', lambda *a, **k: (called.append(1), real(*a, **k))[1])
+    with pytest.raises(pg.Cancelled):
+        F.fit_elements(s['each'], s['total'], dict(options=OPT), progress=p)
+    assert called == []
