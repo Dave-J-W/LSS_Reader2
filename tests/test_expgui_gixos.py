@@ -1099,7 +1099,8 @@ def test_compare_overlays_saved_profiles_and_divides_by_the_first(qapp, recorder
     ax = page.figO.axes[0]
     assert len(ax.containers) == 2 and len(page.figO.axes) == 2           # the overlay and the ratio
     assert np.array_equal(np.asarray(ax.containers[1].lines[0].get_ydata(), float), other[:, 1], equal_nan=True)
-    assert page.figO.axes[1].get_xlabel() == 'Qz'
+    assert page.figO.axes[1].get_xlabel() == 'Qz (1/Å)'        # #639: with its unit (was the column's 'Qz')
+    assert ax.get_ylabel() == 'Intensity'
     page.close()
     assert recorder.exceptions == []
 
@@ -1217,4 +1218,43 @@ def test_compare_lists_a_cut_with_odd_settings_under_its_fallback_columns(qapp, 
     assert page.not_ratioed                                             # the other axes are named, not divided
     page.draw()
     page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_names_the_quantity_and_unit_of_each_kind(qapp, recorder, tmp_path):
+    """#639: the profiles' y axis reads Intensity and the x axis Qz (1/Å), as Reduce & fit; a cut keeps the axis it was
+    saved with, with its y."""
+    m = _two_profiles_and_cuts(qapp, tmp_path)
+    page = _compare(qapp, m)
+    ax = page.figO.axes[0]
+    assert ax.get_ylabel() == 'Intensity' and page.figO.axes[1].get_xlabel() == 'Qz (1/Å)'
+    page.ratioCheck.setChecked(False)
+    qapp.processEvents()
+    assert page.figO.axes[0].get_xlabel() == 'Qz (1/Å)'
+    box = page.kindCombo
+    box.setCurrentIndex(box.findData(X.CUT_KIND))
+    qapp.processEvents()
+    page.ratioCheck.setChecked(False)
+    qapp.processEvents()
+    ax = page.figO.axes[0]
+    assert ax.get_ylabel() == 'I' and ax.get_xlabel() in ('β − α (deg)', 'Qz (Å⁻¹)')
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_status_bar_clears_the_making_message_when_the_job_ends(qapp, recorder, tmp_path):
+    """#639: "Making the GIOXS profiles …" stays in the status bar after the job has ended on every page."""
+    spec = _set(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['gixos']
+        m.select(list(SAMPLE))
+        assert m.reduce()
+        assert w.statusBar().currentMessage().startswith('Making the GIOXS profiles')
+        _settle(qapp, m)
+        assert m.error is None and m.result is not None
+        assert 'Making the' not in w.statusBar().currentMessage()
+        assert w.statusBar().currentMessage() == ''
+    finally:
+        w.close()
     assert recorder.exceptions == []
