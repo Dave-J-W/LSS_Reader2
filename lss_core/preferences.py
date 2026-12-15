@@ -72,6 +72,10 @@ DEFAULTS = {
     # burn tests (lss_core.burn, lss_core.trends): models compared, estimator, time axis,
     # the change that matters (%), automatic peak
     'burn': {},
+    # the monitor rule for every technique (#601, lss_core.monitordoubt.Settings: 'level' 0-3, 'tests' used, and the
+    # thresholds by name); {} is the defaults, level 2 (owner, 2026-12-12: "level 2 as default, with global
+    # preference settable (thresholds, thresholds used)"). Passed to every reduction as monitor_doubt=
+    'monitor_doubt': {},
     # the scan list: clicking a scan selects its whole series (owner, 2026-11-21)
     'select_whole_series': True,
     # detector frames are shown, cut and summed per Monc (owner, 2026-11-23). "Sum All":

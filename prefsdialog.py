@@ -144,6 +144,13 @@ GROUPS = (
           tip=('Which path an action takes where the program has a legacy one and a new one (owner, 2026-11-23, '
                'Q13: nothing is removed). Ctrl+click on Ref Patch or on Fit lines runs the other path once and '
                'says so in the Messages pane (F86).')),
+    # #601 (owner, 2026-12-12: "level 2 as default, with global preference settable (thresholds, thresholds used)")
+    Group('Monitor doubt', 0, 'grid', name='prefMonitorDoubtGroup',
+          tip=('Points where the monitor or the detector misbehaved, left out of every reduction that applies the '
+               'rule (lss_core.monitordoubt): Monc against Monp (Monp is upstream of S1), and the detector\'s own '
+               'witness (the elastic in the MCA spectra; a reflectivity scan\'s background boxes). A slit, gain or '
+               'absorber change between scans flags nothing. The level picks which tests leave a point out; the '
+               'button sets the tests used and their thresholds.')),
 )
 
 ROWS = (
@@ -403,6 +410,8 @@ ROWS = (
              'its own numpy and scipy, about 60-100 MB. How many: the CPUs less one, at most 4; the variable '
              'LSS_READER_PROCESSES sets another number (0: none). Off: these fits run one by one in the '
              'window\'s own process and the worker processes are stopped.')),
+    Row('monitor_doubt', 'custom', 'Monitor doubt', build='monitor_doubt',
+        tip='The monitor rule (#601): its level, tests and thresholds, kept as the preference monitor_doubt'),
 )
 
 # the preferences the window sets elsewhere: key -> where (tests/test_prefsdialog.py)
@@ -509,7 +518,118 @@ def _mca_channels(window, d, g, gl):
     d.prefMcaChannelBoxes=boxes
 
 
-BUILDERS = {'foil_table': _foil_table, 'mca_channels': _mca_channels}
+MONITOR_THRESHOLDS = (     # (Settings field, label, tooltip): the thresholds the small dialog sets, in per cent
+    ('monc_drop', 'Monc drop', 'A Monc drop: its rate this far below the line through its 5 neighbours each side '
+                               '(#559). The step test judges the witness there.'),
+    ('ratio_step', 'Monc/Monp step', 'Monc moving against Monp at one point by this much (and 4 times the ratio\'s '
+                                     'own scatter): Monc misread, or the beam moved on S1, which the detector tells '
+                                     'apart where it can.'),
+    ('drift', 'Drift (level 2)', 'The witness this far off a line through its segment (an EXAFS scan\'s side of '
+                                 'the edge): Monc and the sample parting slowly. Level 3 uses the strict value.'),
+    ('drift_strict', 'Drift (level 3)', 'The drift cut at level 3.'),
+    ('beam', 'Beam change (level 2)', 'The beam itself (Monp) changing this much during a point: a dump, a refill. '
+                                      'Monc lags and the detector\'s gate is not the scaler\'s, so it does not '
+                                      'divide out. Level 3 uses the strict value.'),
+    ('beam_strict', 'Beam change (level 3)', 'The beam change at level 3; also the glitch test\'s.'),
+    ('spike', 'Detector spike', 'The detector alone jumping this much at one point, Monc and Monc/Monp level.'),
+)
+MONITOR_TESTS_TIP = {
+    'off': 'Monc below 2000 counts/s: the beam was off (the owner, 2026-12-08)',
+    'empty': 'the detector recorded nothing where the monitor counted',
+    'step': 'a Monc drop the detector did not follow (#559)',
+    'ratio': 'Monc moving against Monp at one point',
+    'beam': 'the beam itself (Monp) changing during a point',
+    'glitch': 'a beam change at the same energy in several scans of a set',
+    'spike': 'the detector alone jumping at one point',
+    'drop': 'every Monc drop (level 3)',
+    'drift': 'the witness drifting off its line (#559)',
+    'ratio drift': 'Monc drifting against Monp',
+}
+
+
+def _monitor_doubt(window, d, g, gl):
+    """The monitor rule's level, and a button to its tests and thresholds (#601): they write the preference
+    'monitor_doubt', the dict lss_core.monitordoubt.Settings reads."""
+    from lss_core import monitordoubt as md
+    s = md.Settings.from_prefs(window.prefs.get('monitor_doubt') or {})
+    lab = QLabel('Level', g)
+    combo = QComboBox(g)
+    combo.setObjectName('prefMonitorDoubtLevelComboBox')
+    for level, name in md.LEVELS.items():
+        combo.addItem('%d %s' % (level, name), level)
+    combo.setCurrentIndex(max(0, combo.findData(s.level)))
+    combo.setToolTip('0 none: nothing left out. 1 steps: the empty and beam-off points, a Monc drop the detector did '
+                     'not follow, and Monc against Monp where the detector confirms it. 2 drifts (the default, the '
+                     'owner\'s): also drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam '
+                     'change over 10 % during a point, glitches, detector spikes. 3 strict: also every Monc drop and '
+                     'every Monc/Monp flag, drifts over 5 %, beam changes over 2 %.')
+    lab.setToolTip(combo.toolTip())
+    btn = QPushButton('Tests and thresholds...', g)
+    btn.setObjectName('prefMonitorDoubtTestsPushButton')
+    btn.setToolTip('Which tests are used, and their thresholds (per cent of the rate or ratio, ln units x 100)')
+    gl.addWidget(lab, 0, 0)
+    gl.addWidget(combo, 0, 1)
+    gl.addWidget(btn, 1, 0, 1, 2)
+
+    def write(**kw):
+        cur = md.Settings.from_prefs(window.prefs.get('monitor_doubt') or {}).as_dict()
+        cur.update(kw)
+        window.setPreference('monitor_doubt', md.Settings.from_prefs(cur).as_dict())
+    combo.currentIndexChanged.connect(lambda i: write(level=int(combo.itemData(i))))
+    btn.clicked.connect(lambda: _monitor_doubt_dialog(window, d, write))
+    d.prefMonitorDoubtLevelComboBox = combo
+    d.prefMonitorDoubtTestsPushButton = btn
+    return combo
+
+
+def _monitor_doubt_dialog(window, parent, write):
+    """The monitor rule's tests (check boxes) and thresholds (per cent), written on OK."""
+    from lss_core import monitordoubt as md
+    from PyQt5.QtWidgets import QDialogButtonBox
+    s = md.Settings.from_prefs(window.prefs.get('monitor_doubt') or {})
+    dlg = QDialog(parent)
+    dlg.setObjectName('monitorDoubtDialog')
+    dlg.setWindowTitle('Monitor doubt: tests and thresholds')
+    lay = QGridLayout(dlg)
+    boxes = {}
+    for k, t in enumerate(md.TESTS):
+        b = QCheckBox(t, dlg)
+        b.setObjectName('monitorDoubt_%s_CheckBox' % t.replace(' ', '_'))
+        b.setChecked(t in s.tests)
+        b.setToolTip(MONITOR_TESTS_TIP.get(t, ''))
+        lay.addWidget(b, k // 5, k % 5)
+        boxes[t] = b
+    spins = {}
+    for k, (field, label, tip) in enumerate(MONITOR_THRESHOLDS):
+        lab = QLabel(label, dlg)
+        sp = QDoubleSpinBox(dlg)
+        sp.setObjectName('monitorDoubt_%s_SpinBox' % field)
+        sp.setRange(0.1, 100.0)
+        sp.setDecimals(1)
+        sp.setSingleStep(0.5)
+        sp.setSuffix(' %')
+        sp.setValue(100.0 * float(getattr(s, field)))
+        sp.setToolTip(tip)
+        lab.setToolTip(tip)
+        lay.addWidget(lab, 2 + k // 2, 2 * (k % 2) + (0 if k % 2 == 0 else 1), 1, 1)
+        lay.addWidget(sp, 2 + k // 2, 2 * (k % 2) + 1 + (0 if k % 2 == 0 else 1), 1, 1)
+        spins[field] = sp
+    bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, dlg)
+    lay.addWidget(bb, 3 + len(MONITOR_THRESHOLDS) // 2, 0, 1, 5)
+    bb.accepted.connect(dlg.accept)
+    bb.rejected.connect(dlg.reject)
+
+    def accept():
+        write(tests=[t for t in md.TESTS if boxes[t].isChecked()],
+              **{f: spins[f].value() / 100.0 for f, _l, _t in MONITOR_THRESHOLDS})
+    dlg.accepted.connect(accept)
+    dlg.boxes, dlg.spins = boxes, spins
+    parent.monitorDoubtDialog = dlg
+    dlg.exec_()
+    return dlg
+
+
+BUILDERS = {'foil_table': _foil_table, 'mca_channels': _mca_channels, 'monitor_doubt': _monitor_doubt}
 
 
 def _value(window, row):

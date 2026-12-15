@@ -1,16 +1,14 @@
-"""Step cards: an exploration's trail, checked and drawn as a flowchart with a figure at each step.
+"""Step cards: a cardfile of exploratory work, checked and drawn as a flowchart with a figure at each step.
 
-This is AGENTS.md rule 17, a trial (owner, 2026-12-09: "a decision flowchart for the development, with figures
-at each step"; "what about when things are moving fast"). A trail is a folder of cards, one file per step, named
-``sNN-<topic>.md`` (``s04-fit-every-scan.md``); the card's id is the part of the name before the first '-'. Each
-card is a header, written as a study's summary header is (``lss_toolbox.studies.read_header``), with free text
+A cardfile is a folder of cards, one file per step, named ``sNN-<topic>.md`` (``s04-fit-every-scan.md``); a card's
+id is the part of its name before the first '-'. Each card is a header between two ``---`` lines, with free text
 below it:
 
     ---
     after: s03                 # the card(s) it came from, by id; none for the first
     date: 2026-12-08
     who: gidder
-    question: Can Fit lines fit every real EXAFS scan?
+    question: Can the fit handle every real energy scan?
     baby step: Fit all of them three ways and look at every page.
     data: real                 # real | synthetic | none (reading, a decision)
     why synthetic:             # with data: synthetic, why real data cannot answer it
@@ -24,9 +22,11 @@ below it:
     ---
     Musing, numbers, links.
 
-``python -m lss_toolbox.trail <folder>`` checks the trail and draws it into that folder: ``flowchart.png``, each
-card as a box with its first figure, and ``README.md``, the flowchart and then every card with its figures, which
-GitHub shows when the folder is opened. The exit status is 1 when a check fails.
+Run it on a folder of cards: ``python cardfile.py <folder>`` (the cardfile skill's ``scripts/cardfile.py``), or in
+LSS_Reader2 ``python -m lss_toolbox.trail <folder>``; the two files are the same. It checks the cards and draws
+them into that folder: ``flowchart.png``, each card as a box with its first figure (with matplotlib; without it, a
+Mermaid chart in the README instead), and ``README.md``, the chart and then every card with its figures, which
+GitHub shows when the folder is opened. The exit status is 1 when a check fails, 2 when there are no cards.
 
 **A backfilled card** is one rebuilt later from a written record (a note, a study's summary, a commit, an issue
 comment, a committed figure, the owner's quoted words) rather than written at the time. It names that record in
@@ -35,7 +35,7 @@ comment, a committed figure, the owner's quoted words) rather than written at th
 **The checks** fail on these:
 - an ``after`` that names no card, or a card that comes after itself;
 - a synthetic card with no real card before it on its path ("real first"), or with no ``why synthetic``;
-- a card adopted with no real card on its path, itself included (rule 16);
+- a card adopted with no real card on its path, itself included;
 - a fork that names no real card before it as ``because``, or that other cards follow before the owner answered;
 - a figure in the folder that no card names, and a figure a card names that is not there.
 
@@ -48,8 +48,6 @@ import re
 import sys
 import textwrap
 from dataclasses import dataclass, field
-
-from lss_toolbox.studies import read_header
 
 IMAGES = ('.png', '.jpg', '.jpeg', '.gif')
 FLOWCHART = 'flowchart.png'
@@ -92,6 +90,29 @@ class Card:
         return self.get('fork').lower().startswith(('y', 'true'))
 
 
+def read_header(text):
+    """(fields, body): the ``key: value`` lines between a first line ``---`` and the next ``---`` (keys in lower
+    case, quotes around a value dropped, empty values and ``#`` lines left out), and the text after them. Without
+    that header: ({}, text)."""
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].strip() != '---':
+        return {}, text
+    fields = {}
+    for i, line in enumerate(lines[1:], 1):
+        s = line.strip()
+        if s == '---':
+            return fields, ''.join(lines[i + 1:])
+        if not s or s.startswith('#') or ':' not in s:
+            continue
+        key, value = s.split(':', 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+            value = value[1:-1]
+        if value:
+            fields[key.strip().lower()] = value
+    return {}, text                         # no closing line: not a header
+
+
 def _split(text):
     return [x.strip() for x in re.split(r'[,\s]+', text or '') if x.strip()]
 
@@ -103,7 +124,7 @@ def _sort_key(card_id):
 
 def read_card(path):
     with open(path, encoding='utf-8', errors='replace') as f:
-        fields, body = read_header(f.read().lstrip('﻿'))
+        fields, body = read_header(f.read().lstrip('\ufeff'))
     # a comment after a value, as in the template ('data: real   # real | synthetic'), is not part of it
     fields = {k: v for k, v in ((k, re.sub(r'\s{2,}#\s.*$', '', v).strip()) for k, v in fields.items()) if v}
     name = os.path.basename(path)
@@ -167,7 +188,7 @@ def check(cards, folder):
             if not c.get('why synthetic'):
                 out.append(('fail', c.id, 'synthetic, and does not say why real data cannot answer'))
         if c.kind == 'adopt' and not any(x.data == 'real' for x in path):
-            out.append(('fail', c.id, 'adopted with no real card on its path (rule 16)'))
+            out.append(('fail', c.id, 'adopted with no real card on its path'))
         if c.fork:
             because = c.get('because')
             if because not in by_id or by_id[because].data != 'real' or because not in before.get(c.id, ()):
@@ -406,13 +427,35 @@ def _first_image(card, folder):
     return None
 
 
-def render_markdown(cards, problems, title):
-    """README.md: the flowchart, the checks, then every card with its figures and text."""
+def render_mermaid(cards, problems):
+    """The cards as a Mermaid flowchart (GitHub draws it), for where matplotlib is missing: no figures."""
+    failed = {cid for lvl, cid, _ in problems if lvl == 'fail'}
+    ids = {c.id for c in cards}
+    out = ['```mermaid', 'flowchart TD']
+    for c in cards:
+        label = '%s: %s → %s' % (c.id, textwrap.shorten(c.get('question'), 70, placeholder=' …'),
+                                 c.get('decision').split(' ')[0] if c.get('decision') else 'open')
+        kind = 'failed' if c.id in failed else (c.data if c.data in ('real', 'synthetic') else 'none')
+        out.append('  %s["%s"]:::%s' % (c.id, label.replace('"', '#quot;'), kind))
+        out += ['  %s --> %s' % (p, c.id) for p in c.after if p in ids]
+    out += ['  classDef real stroke:#2e7d32,stroke-width:2px',
+            '  classDef synthetic stroke:#8d8d8d,stroke-dasharray: 5 5',
+            '  classDef none stroke:#4a6fa5',
+            '  classDef failed stroke:#c62828,stroke-width:3px',
+            '```']
+    return '\n'.join(out)
+
+
+def render_markdown(cards, problems, title, chart='png'):
+    """README.md: the flowchart (``chart`` 'png', or 'mermaid' where matplotlib is missing), the checks, then
+    every card with its figures and text."""
     fails = [p for p in problems if p[0] == 'fail']
     notes = [p for p in problems if p[0] == 'note']
     lines = ['# %s' % title, '',
-             '<!-- Drawn by python -m lss_toolbox.trail from the cards in this folder: edit the cards, '
-             'not this file. -->', '', '![The trail as a flowchart](%s)' % FLOWCHART, '']
+             '<!-- Drawn by cardfile.py (lss_toolbox.trail in LSS_Reader2) from the cards in this folder: edit the '
+             'cards, not this file. -->', '',
+             '![The cards as a flowchart](%s)' % FLOWCHART if chart == 'png' else render_mermaid(cards, problems),
+             '']
     if fails or notes:
         lines.append('**Checks:** %d failed, %d to note.' % (len(fails), len(notes)))
         lines.append('')
@@ -444,30 +487,34 @@ def render_markdown(cards, problems, title):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog='python -m lss_toolbox.trail',
-                                 description='Check a trail of step cards and draw it (AGENTS.md rule 17).')
-    ap.add_argument('folder', help='the trail folder: sNN-<topic>.md cards and their figures')
-    ap.add_argument('--title', help="the flowchart's title (default: the folder above the trail, and 'trail')")
+    ap = argparse.ArgumentParser(description='Check a cardfile of step cards and draw it as a flowchart.')
+    ap.add_argument('folder', help='the folder of cards: sNN-<topic>.md files and their figures')
+    ap.add_argument('--title', help="the chart's title (default: the folder's name, or the one above a folder "
+                                    "named trail, cards or cardfile)")
     ap.add_argument('--check', action='store_true', help='check only; write nothing')
     a = ap.parse_args(argv)
     folder = os.path.abspath(a.folder)
     cards = read_trail(folder)
     if not cards:
         print('no cards in %s (sNN-<topic>.md files with a question)' % a.folder)
-        return 1
+        return 2
     problems = check(cards, folder)
     for lvl, cid, m in problems:
         print('%-4s %-5s %s' % (lvl, cid, m))
     fails = sum(1 for p in problems if p[0] == 'fail')
     print('%d cards; %d failed checks, %d notes' % (len(cards), fails, len(problems) - fails))
     if not a.check:
-        parent = os.path.basename(os.path.dirname(folder)) if os.path.basename(folder) == 'trail' else \
-            os.path.basename(folder)
-        title = a.title or '%s: the trail' % parent
-        render_png(cards, folder, problems, title)
+        name = os.path.basename(folder)
+        parent = os.path.basename(os.path.dirname(folder)) if name in ('trail', 'cards', 'cardfile') else name
+        title = a.title or '%s: step cards' % parent
+        try:
+            render_png(cards, folder, problems, title)
+            chart, drew = 'png', [os.path.join(a.folder, FLOWCHART)]
+        except ImportError:                          # no matplotlib: GitHub draws the Mermaid chart instead
+            chart, drew = 'mermaid', []
         with open(os.path.join(folder, README), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(render_markdown(cards, problems, title))
-        print('drew %s and %s' % (os.path.join(a.folder, FLOWCHART), os.path.join(a.folder, README)))
+            f.write(render_markdown(cards, problems, title, chart))
+        print('drew %s' % ' and '.join(drew + [os.path.join(a.folder, README)]))
     return 1 if fails else 0
 
 

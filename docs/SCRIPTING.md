@@ -903,6 +903,47 @@ fallback (#407), points left out, and an aborted point with no count in the wind
 fitted again (with it, Fit lines raises). Every energy scan of a file at once, with pages of their curves:
 `python tests/tools/exafs_batch.py --spec FILE --out FOLDER --workers 4` (`docs/notes/2026-12-08-exafs-fit-lines.md`).
 
+## The monitor rule for every technique (2026-12-12, #601)
+
+The rule of "EXAFS output" generalised (`lss_core.monitordoubt`; the owner, 2026-12-12: "monc/monp should always be
+used too", "level 2 as default, with global preference settable (thresholds, thresholds used)", "both monc/monp and
+detector witness each have their known bad behavior that flags points. hardware changes have to be accounted for
+(mostly slits) for monc/monp"). Two witnesses, each flagging its own known faults:
+
+| witness | test | leaves out (level) |
+|---|---|---|
+| Monc/Monp (Monp upstream of S1) | `ratio` | Monc 3 % and 4 sigma off Monp's line at a point (1: the detector confirms; 2: unless it vetoes; 3: all) |
+| | `ratio drift` | Monc/Monp 10 % off a line through its segment (2: unless the detector vetoes; 3: 5 %, all) |
+| | `beam` | the beam itself (Monp) changed 10 % mid-count (2), 2 % (3) |
+| | `glitch` | a beam change at one energy in several scans of a set: every scan's point there (2) |
+| | `off` | Monc below 2000 counts/s (1) |
+| the detector (the elastic over Monc; a reflectivity scan's background boxes) | `step`, `drift`, `drop` | #559's, as above |
+| | `spike` | the witness alone 10 % and 4 sigma off at one point, Monc and Monc/Monp level (2) |
+| | `empty` | no count where the monitor counted (1) |
+
+The detector **confirms** a Monc/Monp flag where it stood off the other way (Monc read low, the detector over Monc
+reads high) and **vetoes** it where it followed Monc (the beam moved on S1); it decides only where its scatter is a
+quarter of the flag or less. The lines are drawn within **segments** that break where the hardware changed between
+scans (a slit blade of S0-S4, the Monc gain, the absorbers): a change there flags nothing. A scan of a motor that moves
+the beam path upstream of Monc (a slit, the deflector, a mirror, the energy) is an alignment scan and is not judged.
+
+    from lss_core import monitordoubt as md
+    rep = exp.monitor_doubt([31, 32, 33])                # report only: each scan's Doubt
+    rep.left_out()                                       # [(scan, point index), ...] at level 2
+    rep.reasons(3)                                       # {(scan, point): 'ratio' | 'beam' | ...} at level 3
+    rep.notes()                                          # one sentence per scan
+    s = md.Settings.from_prefs({'level': 1, 'tests': ['step', 'ratio', 'beam'], 'ratio_step': 0.05})
+
+    flu = exp.fluorescence([31], monitor_doubt={})       # XFNTR: its points left out, flu.doubt_notes says why
+    ref = exp.reflectivity([6, 7, 8, 9], monitor_doubt={})   # before the patch, as masked points (not the legacy patch)
+    gid = exp.gid([137], monitor_doubt={})               # the frames of the points left out are not used
+    b = exp.burn(12, monitor_doubt={})                   # a flux change is not read as burn (P30)
+    r = exafs.exafs(exp, [12], window=(6.2, 6.6))        # EXAFS: on by default, as since #559; Monp from the SPEC file
+
+`monitor_doubt` takes the preference's dict (`{}`: the defaults, level 2) or a `monitordoubt.Settings`. In the
+reflectivity, fluorescence, GID and burn reductions `None` (the default) does not apply the rule, so a recipe written
+before keeps its result; the window passes the preference `monitor_doubt`. EXAFS applies it by default (#559).
+
 ## The MCA elements one by one (2026-12-10, #570)
 
 The owner, 2026-12-10: "fit the sum as best as we can (don't hold parameters fixed, such as location), then use
