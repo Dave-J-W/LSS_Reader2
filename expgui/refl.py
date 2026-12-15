@@ -87,6 +87,8 @@ def reflectivity_kwargs(st):
         kw['drops'] = {int(j): [list(a) for a in acts] for j, acts in st['drops'].items()}
     if st.get('factors'):                  # a join's factor chosen in the dialog (fit alone, or the foils' ratio)
         kw['factors'] = {int(j): tuple(f) for j, f in st['factors'].items()}
+    if st['method'] != 'legacy' and st.get('monitor_doubt') is not None:   # #621 (the legacy patch never takes it)
+        kw['monitor_doubt'] = dict(st['monitor_doubt'])
     return kw
 
 
@@ -120,6 +122,7 @@ class ReflModel(ExperimentModel):
     KINDS = ('reflectivity', 'burn-ref')
     NAME = 'reflectivity'
     DEFAULTS = DEFAULTS
+    MONITOR_DOUBT = True                 # #621: the reflectivity and the burn test take the monitor rule
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -226,8 +229,10 @@ class ReflModel(ExperimentModel):
         exp, st = self.exp, dict(self.settings)
         self.burn_scan = int(scan)
         self.busy.emit('Burn test of S# %d…' % scan)
+        self.follow_monitor_doubt()                 # #621: the rule as the preference holds it now
+        md = self.settings.get('monitor_doubt')
         w = Worker(lambda: exp.burn(int(scan), slit=slit, bg_offset=float(st['bg_offset']),
-                                    direction=st['direction']))
+                                    direction=st['direction'], monitor_doubt=md))
         w.done.connect(self._burned)
         self._burn_worker = w
         w.start()
@@ -549,9 +554,13 @@ class ReducePage(QWidget):
             self.status.setText('<span style="color:#a00000">Not reduced: %s</span>' % m.error)
             self.status.setToolTip(getattr(m.error, 'trace', str(m.error)))
         elif r is not None:
-            self.status.setText('%s: %d points from %d scans; %d join%s%s.' % (
+            doubt = base.ExperimentModel.doubt_notices(getattr(r, 'doubt', None))    # #621: which points, and why
+            gone = len(r.doubt.left_out()) if doubt else 0
+            self.status.setText('%s: %d points from %d scans; %d join%s%s%s.' % (
                 m.label, len(r.ref), len(r.order), max(len(r.order) - 1, 0), '' if len(r.order) == 2 else 's',
+                '; %d left out by the monitor rule' % gone if gone else '',
                 ', saved %s' % m.last_saved if m.last_saved and m.current() else ''))
+            self.status.setToolTip(doubt[0][0] if doubt else '')
         elif not m.scans:
             self.status.setText('Choose a series (Input, or double-click one in the Data dock).')
         self.exportButton.setEnabled(r is not None)

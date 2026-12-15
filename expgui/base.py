@@ -150,6 +150,7 @@ class ExperimentModel(QObject):
     DISPLAY_ONLY = ()                     # settings that change the drawing, not the result: not in the settings key
     REDUCE_ON_CHOOSE = True               # a series chosen in the Data dock is reduced at once (False: only shown)
     PROGRESS = False                      # True: job(..., progress=p), an lss_core.progress.Progress that stop() ends
+    MONITOR_DOUBT = False                 # True: its reductions take the monitor rule (#621), settings['monitor_doubt']
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -316,6 +317,7 @@ class ExperimentModel(QObject):
         stoppable again (CI of PR 584)."""
         if self.exp is None or not self.scans:
             return False
+        self.follow_monitor_doubt()
         if self.running:
             queued, self.pending = not self.pending, True
             if queued and self.PROGRESS:
@@ -347,6 +349,25 @@ class ExperimentModel(QObject):
         self._worker = w
         w.start()
         return True
+
+    def follow_monitor_doubt(self):
+        """#621: in a model whose reductions take the monitor rule (``MONITOR_DOUBT``), ``settings['monitor_doubt']``
+        set from the preference now (lss_core.preferences.monitor_doubt: its settings in full, the level, the tests
+        and every threshold), so that a change in File > Preferences > Monitor doubt reaches the next reduction, its
+        settings key and its recipe. Called as a reduction starts, in the GUI thread."""
+        if self.MONITOR_DOUBT:
+            from lss_core import preferences
+            self.settings['monitor_doubt'] = preferences.monitor_doubt()
+
+    @staticmethod
+    def doubt_notices(report):
+        """#621: the monitor rule's notes of one reduction (a monitordoubt.Report, or None) as notices, (text, level):
+        one, a 'warning' where it left points out, else an 'info'; none when it has nothing to say."""
+        notes = report.notes() if report is not None else []
+        if not notes:
+            return []
+        return [('The monitor rule (Preferences > Monitor doubt, level %d): %s'
+                 % (report.settings.level, ' '.join(notes)), 'warning' if report.left_out() else 'info')]
 
     @pyqtSlot(object)
     def _worker_done(self, out):

@@ -692,7 +692,7 @@ RECIPE_KEYS = ('window', 'monitor', 'calibration', 'channels', 'absfac', 'monito
 
 
 def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None, absfac=None, gain=None,
-                          channels=None, every=False):
+                          channels=None, every=False, monitor_doubt=None):
     """The keywords of a recipe's ``exp.fluorescence(...)``, in the order the window's fluorescenceScript wrote them
     (moved out of it, #399). ``window``: (lo, hi) keV; ``monitor``: a column or None (no monitor); ``calibration``:
     the typed (con, lin, qua), or None (each spectrum's own); ``errors``: an ErrorModel or what errors.as_model takes
@@ -700,7 +700,9 @@ def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None,
     written (the window: no absorber in, or no monitor); ``gain``: 'photons' (per_photon=True), True
     (monitor_gain=True), or False/None (monitor_gain=False written where the monitor is Monc, the script default
     being True since #333); ``channels``: the elements summed, or None. ``every``: also the keywords at their
-    defaults (monitor=, absfac=None, monitor_gain=False), as the experiment layout writes them."""
+    defaults (monitor=, absfac=None, monitor_gain=False), as the experiment layout writes them. ``monitor_doubt``:
+    the monitor rule's settings the points were judged with (#621, lss_core.preferences.monitor_doubt: every key),
+    written last; None writes nothing: not applied, as every recipe before #621."""
     from .errors import as_model, script_kw
     kw = ['window=(%r, %r)' % (window[0], window[1])]
     if every or monitor != 'Monc':
@@ -716,6 +718,8 @@ def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None,
         kw.append('monitor_gain=False')         # scripts apply the gain by default since 2026-12-01 (#333)
     if channels:
         kw.append('channels=%r' % (channels,))
+    if monitor_doubt is not None:
+        kw.append('monitor_doubt=%r' % (monitor_doubt,))
     return kw
 
 
@@ -734,7 +738,8 @@ def fluorescence_recipe(scans, kwargs, lines_fit=None):
     kw = fluorescence_keywords(tuple(float(v) for v in window), monitor=kwargs.get('monitor', 'Monc'),
                                calibration=kwargs.get('calibration'), errors=kwargs.get('errors'),
                                absfac=kwargs.get('absfac'), gain=gain,
-                               channels=list(kwargs['channels']) if kwargs.get('channels') else None, every=True)
+                               channels=list(kwargs['channels']) if kwargs.get('channels') else None, every=True,
+                               monitor_doubt=kwargs.get('monitor_doubt'))
     head = 'from lss_core import absorbers\n' if isinstance(kwargs.get('absfac'), absorbers.Foils) else ''
     head += 'from lss_core.fitcore import peaks\n' if lines_fit else ''
     text = '%sflu = exp.fluorescence(%r, %s)\n' % (head, sorted(int(n) for n in scans), ', '.join(kw))

@@ -249,8 +249,8 @@ data.
 
     pip install -r requirements-dev.txt   # a fresh cloud session lacks PyQt5 etc.: ~10 s
     pytest tests/test_<area>.py   # what you changed: run this locally (rule 14)
-    pytest                 # quick suite, ~16 min on 4 CPUs; CI runs it as three jobs side by side (#511) on every pull
-                           # request and push to main; LSS_SHARD=2/3 pytest reruns one part as CI did
+    pytest                 # quick suite, ~16 min on 4 CPUs; CI runs it as four jobs side by side (#511) on every pull
+                           # request and push to main; LSS_SHARD=2/4 pytest reruns one part as CI did
     pytest -m slow         # real-data regressions, ~4 min: when real-data reduction or a dialog's input changed
     pytest -m sweep        # crash inventory, ~9 min, in the background: when the window changed
     pytest -m private      # the tests on the owner's private data (rule 16): on the owner's PC, or from any session

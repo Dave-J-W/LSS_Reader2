@@ -38,7 +38,8 @@ RESPONSES = ('beam', 'fit', 'physical', 'physical+fit', 'none')     # GIDParams.
 STOPPED = 'Stopped: the map and plots are as they were'
 STOPPING = base.STOPPING          # Stop pressed, the run not landed yet
 PLAY_MS = 250                     # Raw data's movie: one frame per PLAY_MS
-MAP_KEYS = ('response', 'distance', 'relax')     # the settings a map is made with; the bands and fits are not
+MAP_KEYS = ('response', 'distance', 'relax', 'monitor_doubt')    # the settings a map is made with (the monitor rule,
+                                                                 # #621); the bands and fits are not
 
 
 file_part = base.file_part           # the open file's part of a map_key (base.file_part)
@@ -133,7 +134,7 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     res = keep.get(key) if keep is not None else None
     if res is None:
         res = exp.gid(list(scans), params=dict(response=st['response'], distance=st['distance']), axes='Q',
-                      relax=relax, progress=progress)
+                      relax=relax, progress=progress, monitor_doubt=st.get('monitor_doubt'))     # #621
         if keep is not None:
             keep.put(key, res)
     prod = res.products('Q')
@@ -158,8 +159,11 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     rband = rtyped or at_peak or whole
     rod = res.cut('Q V', rband)
     rod_rows = gidpeaks.rows_summed(np.asarray(prod['x'], float)[0, :], rband)
-    map_recipe = gidmod.script(sorted(int(n) for n in scans), 'Q', res.params, res.frame_shape, relax=relax)
+    md = st.get('monitor_doubt')                           # #621: the monitor rule the map was made with
+    map_recipe = gidmod.script(sorted(int(n) for n in scans), 'Q', res.params, res.frame_shape, relax=relax,
+                               more=() if md is None else ['monitor_doubt=%r' % (md,)])
     notes = list(getattr(res, 'warnings', None) or [])
+    notes += [t for t, _level in base.ExperimentModel.doubt_notices(getattr(res, 'doubt', None))]
     if not cut_rows:
         notes.append('Qz band %s: %s' % (gidpeaks.band_text(band), gidpeaks.EMPTY_BAND))
     if not rod_rows:
@@ -185,6 +189,7 @@ class GIDModel(ExperimentModel):
     DEFAULTS = DEFAULTS
     DISPLAY_ONLY = DISPLAY_ONLY
     PROGRESS = True                       # the map's Stop (Experiment.gid's progress)
+    MONITOR_DOUBT = True                  # #621: the map takes the monitor rule
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1247,8 +1252,10 @@ class DynamicsPage(base.DynamicsBase):
         from lss_core import burn
         from lss_core import errors as errmod
         from lss_core.fitcore import peaks
+        from lss_core import preferences
         return dict(fit=peaks.FitOptions(shape=self.tab.shape()), dose='photons', errors=errmod.DEFAULT,
-                    burn=dict(estimator=burn.DEFAULT_ESTIMATOR))
+                    burn=dict(estimator=burn.DEFAULT_ESTIMATOR,
+                              monitor_doubt=preferences.monitor_doubt()))    # #621: the burn test takes the rule
 
     def job(self):
         return dynamics_job

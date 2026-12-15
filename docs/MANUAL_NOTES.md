@@ -2425,8 +2425,21 @@ before. A row of small controls above or below a plot stays where it is.
   - Monc/Monp alone cannot tell Monc misreading from the beam moving on S1. Where the detector cannot decide (a
     noisy background near the critical edge), level 2 leaves the point out. On one real point the beam had truly
     dipped (`docs/notes/2026-12-12-monitor-doubt-every-technique.md`); level 1 keeps such points.
-  - Until the window passes the preference to its own Ref Patch, XFNTR, GID and burn actions (gui man, #601),
-    they reach only scripts and EXAFS.
+  - Until #621 (below) the window's own Ref Patch, XFNTR, GID and burn actions did not take the preference: it
+    reached only scripts and EXAFS.
+- **Every reduction takes it (2026-12-15, #621, the task that brought the preference to the window and the
+  layout):** the window's Ref Patch, Sum All, Fit lines, GID Patch and burn tests, and the Experiment layout's
+  Reflectivity, Fluorescence (XFNTR and EXAFS) and GID, read the preference as they start and write it into their
+  recipes in full (the level, the tests and every threshold, the default too), so a remake leaves out the same
+  points even after a default changes. Which points were left out, and why, is one message per reduction in
+  Messages (a warning where points went); in the layout, Fluorescence's notices, the Reflectivity status line (the
+  notes in its tooltip) and GID's facts. The rule's points are not drawn as masked, and Restore all does not bring
+  them back (set the level in Preferences). Caveats: the legacy patch never takes it; below 1.5 Qc the rule judges by
+  its step test only, so a Qc changed after Ref Patch is judged again: where other points would go, Messages says
+  so and the reflectivity is not saved until Ref Patch is pressed again; if the rule leaves out every selected GID
+  frame, GID Patch makes no map and says why; the window's Dynamics tab, the GID tab's burn measurement and the
+  fluorescence burn test do not take it (their core functions take no rule); a recipe saved before has no rule and
+  is remade without it.
 
 ## Experiment layout, GID
 

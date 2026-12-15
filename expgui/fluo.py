@@ -63,6 +63,8 @@ def fluo_kwargs(st):
     kw = {k: st.get(k) for k in fitlines.RECIPE_KEYS if st.get(k) is not None}
     kw['errors'] = st.get('errors')
     kw['absfac'] = st.get('absfac')
+    if st.get('monitor_doubt') is not None:      # #621: the monitor rule, run and written into the recipe
+        kw['monitor_doubt'] = dict(st['monitor_doubt'])
     return kw
 
 
@@ -153,13 +155,20 @@ def fluo_job(exp, scans, st, progress=None):
     mode = mode_of(exp, scans)
     kw = fluo_kwargs(st)
     elements = bool(st.get('elements')) and mode == 'xfntr'
+    if mode == 'exafs':
+        kw.pop('monitor_doubt', None)            # EXAFS takes the rule in Experiment.exafs below (its own witness)
     flu = exp.fluorescence(scans, elements=elements, **kw)
     sp = exp.spectra(scans, st.get('channels'))
+    rep = getattr(flu, 'doubt', None)            # #621: the spectra the monitor rule left out, out of the list too
+    if rep is not None and rep.left_out():
+        gone = set(rep.left_out())
+        sp = [e for e in sp if (int(e[0]), int(e[1]) - 1) not in gone]
     pars = [p for _s, _n, _d, p in sp]
     if progress is not None:
         progress.check()                         # a Stop while the spectra were read: nothing fitted
     out = FluoResult(mode=mode, scans=scans, flu=flu, pars=pars, ids=[(int(s), int(n)) for s, n, _d, _p in sp],
                      monc=[_num(d.get('Monc')) for _s, _n, d, _p in sp])
+    out.notices += base.ExperimentModel.doubt_notices(rep)
     out.pileup_note = pileup_note(exp, scans, st.get('channels'))
     if out.pileup_note is not None:
         out.notices.append((out.pileup_note.text, 'warning'))
@@ -177,6 +186,8 @@ def fluo_job(exp, scans, st, progress=None):
     if mode == 'exafs':
         ekw = dict(channels=st.get('channels'), monitor=st.get('monitor'), monitor_gain=st.get('monitor_gain'),
                    absorbers=st.get('absorbers'), errors=st.get('errors'))
+        if st.get('monitor_doubt') is not None:  # #621: the preference's rule (EXAFS took the defaults before)
+            ekw['monitor_doubt'] = dict(st['monitor_doubt'])
         win = st.get('exafs_window')
         if win is None:
             try:
@@ -294,6 +305,7 @@ class FluoModel(ExperimentModel):
     DEFAULTS = DEFAULTS
     DISPLAY_ONLY = DISPLAY_ONLY
     PROGRESS = True                       # Fit lines' Stop
+    MONITOR_DOUBT = True                  # #621: XFNTR's sums and fits and EXAFS take the monitor rule
 
     def open(self, spec, out_dir=None, series=None, exp=None):
         """Open the SPEC file as every experiment does, then list its runs of MCA scans no series took
