@@ -326,12 +326,16 @@ def test_per_element_fits_on_the_page_equal_the_core(qapp, recorder, tmp_path):
         exp = Experiment(spec)
         flu = exp.fluorescence(r.scans, elements=True)
         pars = [p for _s, _n, _d, p in exp.spectra(r.scans)]
-        p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='4600:5400',
-                          line_opts=fitlines.line_options({}))
+        lo = fitlines.line_options({})
+        pu, _w, parg = fitlines.pileup_for_result(flu, lo)                      # #421: on by default, Xspress3X
+        assert pu is not None and parg == 'auto'
+        p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='4600:5400', line_opts=lo,
+                          pileup=pu)
         both = fitlines.run(p)
         spectra, dt = fitlines.elements_inputs(flu)
-        d = fitlines.elements_rows(fitlines.run_elements(spectra, p.data, fitlines.elements_options(p, dt), both),
-                                   list(range(len(pars))), pars)[1]
+        eo = fitlines.elements_options(p, dt, fitlines.pars_beams(pars))           # #642: with the beams
+        d = fitlines.elements_rows(fitlines.run_elements(spectra, p.data, eo, both), list(range(len(pars))), pars,
+                                   pileup=p.pileup)[1]
         np.testing.assert_allclose(mcaelements_store.long_rows(r.elements)[0], mcaelements_store.long_rows(d)[0],
                                    rtol=1e-10, equal_nan=True)
         page.tabs.setCurrentIndex(page.tabs.indexOf(page.elementsTab))
@@ -348,6 +352,45 @@ def test_per_element_fits_on_the_page_equal_the_core(qapp, recorder, tmp_path):
     finally:
         w.close()
     assert recorder.exceptions == []
+
+
+def test_the_layout_gives_the_per_element_fits_the_window_s_beams_and_dead_time_factors(qapp, recorder, tmp_path,
+                                                                                        window, monkeypatch):
+    """#642: the layout's per-element fits had no beam energies, so the line model never held the scatter there,
+    while the window's did. For the same file the layout now hands the fits the window's beams (each spectrum's
+    #Energy) and the window's dead-time factors."""
+    from test_fitlines_window import _elements_spec, _open_elements
+    seen = []
+    real = fitlines.run_elements
+
+    def spy(spectra, data, options, both, progress=None):
+        seen.append(options)
+        return real(spectra, data, options, both, progress)
+    monkeypatch.setattr(fitlines, 'run_elements', spy)
+    spec = _elements_spec(tmp_path / 'layout')
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        _reduce_page(qapp, w, m, sorted(m.exp.scans), '4600:5400')
+        assert m.result.elements is not None
+    finally:
+        w.close()
+    assert len(seen) == 1
+    layout = seen[0]
+    mw = _open_elements(window, qapp, tmp_path / 'window')
+    nums = mw.selectedMcaScanNums
+    ents, _elements = mw.mcaElementsPlan(nums)
+    beams = fitlines.elements_beams(ents)
+    assert len(beams) == 3 and np.all(np.isfinite(beams))                 # the file's #Energy at every point
+    np.testing.assert_array_equal(layout['beams'], beams)
+    dt = fitlines.elements_dt_factors(ents, sorted(layout['dt_factors']))
+    assert {e: list(v) for e, v in layout['dt_factors'].items()} == {e: list(v) for e, v in dt.items()}
+    assert recorder.exceptions == []
+
+
+def test_pars_beams_takes_elements_beams_rule():
+    assert fitlines.pars_beams([{'Energy': 10.2}, {'Energy': 0}, {}, None, {'Energy': 'x'}])[0] == 10.2
+    assert np.all(np.isnan(fitlines.pars_beams([{'Energy': 0}, {}, None, {'Energy': 'x'}, {'Energy': -1}])))
 
 
 def _held_run(plan, progress=None):
@@ -493,8 +536,8 @@ def test_exafs_on_the_page_equals_the_core_saved_and_exported(qapp, recorder, tm
         m.select(scans)
         _settle(qapp, m)
         assert m.result.mode == 'exafs' and page.stack.currentIndex() == 1
-        # the synthetic run starts at 6.21 keV, an edge of the table (Nd L3, 6.208 keV): the default box is its
-        # line ± 0.275 keV, which holds the run's line (5.0 keV), so the first reduce sums it and saves it
+        # the synthetic run starts at an edge of the table: the default box is that edge's line ± 0.275 keV,
+        # which holds the run's line, so the first reduce sums it and saves it
         box = ex.default_box(Experiment(spec), scans)
         assert m.result.exafs is not None and m.result.exafs_window == pytest.approx(box)
         assert len(workbook.Workbook(m.workbook_path()).results('exafs')) == 1
@@ -1132,14 +1175,17 @@ def test_expgui_fluo_reads_the_preset_preference(qapp, recorder, tmp_path):
     from lss_core import mcapresets, preferences
     m = F.FluoModel()
     m.reset_file()
-    assert m.settings['elements_extra'] == mcapresets.to_legacy(mcapresets.built_in(mcapresets.start_id()))[2]   # ruling 3: the window's default, no longer {}
+    from lss_core.fitcore import presets
+    start = m.settings['elements_extra']             # ruling 3: the window's default, no longer {}
+    assert list(start) == ['preset'] and mcapresets.same(start['preset'], mcapresets.built_in(mcapresets.start_id()))
     held = mcapresets.built_in('gauss')
     held['background']['source'] = 'held'
     preferences.save(dict(preferences.load(), mca_preset=held))
     try:
         m.reset_file()
         extra = m.settings['elements_extra']
-        assert extra['background'] == 'held'
+        assert list(extra) == ['preset'] and mcapresets.same(extra['preset'], held)
+        assert extra['preset']['background']['source'] == 'held'
         spec = _xf(tmp_path)
         exp = Experiment(spec)
         scans = sorted(exp.scans)
@@ -1147,10 +1193,10 @@ def test_expgui_fluo_reads_the_preset_preference(qapp, recorder, tmp_path):
         pars = [p for _s, _n, _d, p in exp.spectra(scans)]
         p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200',
                           line_opts=fitlines.line_options({}), elements_extra=m.settings.get('elements_extra'))
-        assert fitlines.elements_options(p, {})['background'] == 'held'
-        opts = fitlines.elements_options(p, {})        # the preset's line model reaches the fit too (#640's keys)
-        assert (extra['shape'], extra['scatter']) == (opts['shape'], opts['scatter'])
-        assert extra['shape'] in ('gauss', 'gstep', 'tail') and extra['scatter'] in ('none', 'model')
+        opts = fitlines.elements_options(p, {})        # the layout's per-element fit gets the preset whole
+        assert opts['preset'] == extra['preset'] and opts['preset']['background']['source'] == 'held'
+        assert presets.line_shape(opts['preset']['line']) == ('gauss', False)
+        assert opts['preset']['background']['scatter']['on'] is False
     finally:
         preferences.save({k: v for k, v in preferences.load().items() if k != 'mca_preset'})
     assert recorder.exceptions == []

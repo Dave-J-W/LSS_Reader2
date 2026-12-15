@@ -45,7 +45,7 @@ ENERGIES = ('centres', 'x_range', 'fwhm', 'window')
 EV_FROM = {'centres': 100.0, 'x_range': 100.0, 'fwhm': 2.0, 'window': 5.0}
 # fit_lines' keywords among the recipe's settings (Outcome.lines_fit), for FluorescenceResult.fit_lines(**...)
 FIT_LINES_KEYS = ('options', 'poisson', 'detector_width', 'noise_kev', 'strip_escapes', 'credible', 'error_scale',
-                  'noise_set', 'beam_kev')
+                  'noise_set', 'beam_kev')    # and 'pileup' (#421), in lines_fit only when the correction is on
 DIFFERENT_AXES = 'The selected spectra have different energy axes; fit them in groups with the same axis.'
 STOPPED = 'Fit lines: stopped; the fits and plots are as they were.'
 FAILURES = (np.linalg.LinAlgError, ValueError, RuntimeError, FloatingPointError)
@@ -213,6 +213,7 @@ class Plan:
     kind_why: str = ''
     k: float = 1000.0             # the unit typed per keV (1000: eV; 1: channels)
     unit: str = 'eV'
+    pileup: object = None         # the pile-up correction to apply after the fit (pileup_for, #421), or None: off
     notices: list = dataclasses.field(default_factory=list)      # (text, level) said before the fit
     elements_extra: dict = dataclasses.field(default_factory=dict)   # the per-element fits' preset options (#636)
     preset: object = None         # the MCA fit preset (mcapresets, a dict) the fit was made under, or None (#636)
@@ -232,17 +233,20 @@ class Plan:
 
 
 def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=None, poisson=True, beam=(None, ''),
-         recommended=False, width=('', None), elements_extra=None, preset=None):
+         recommended=False, width=('', None), elements_extra=None, preset=None, pileup=None):
     """The decisions of Fit lines before the fit, for spectra ``data`` (keV) with header parameters ``pars``: raises
     Refused when they do not share one energy axis; else a Plan, its ``notices`` the #@CHANN check (#408), the
     channel-width check (``width``: (what width_check said, its result), #458) and a centre the options name
     outside the range. ``options``: the Fit options (keV); ``typed_range``: the Range as typed, 'lo:hi' in the
     unit (``k`` per keV), used when the options give none; ``line_opts``: line_options(...); ``beam``: (keV,
     whence) from beam_energy; ``recommended``: the method from the conditions (#485); ``elements_extra``: the per-element
-    fits' background source, pulls and FWHM bounds from the window's preset (mcapresets.to_legacy(...)[2], #636);
+    fits' options from the window's preset, ``{'preset': p}`` (mcapresets.to_legacy(...)[2], #636);
     ``preset``: that preset itself (a dict), kept on the plan so that the command, the recipe and the files name it."""
     if any(len(d) != len(data[0]) or not np.allclose(d[:, 0], data[0][:, 0]) for d in data):
         raise Refused(DIFFERENT_AXES)
+    # pileup: the pile-up correction (pileup_for(...)[0], one point per spectrum, #421) applied after the fit, or None
+    if pileup is not None and len(pileup.sum_factor) != len(data):
+        raise ValueError('pileup: %d points for %d spectra' % (len(pileup.sum_factor), len(data)))
     lopt = line_opts if line_opts is not None else line_options({})
     notices = []
     chann = mca_checks.chann_series(list(pars), [len(d) for d in data])     # #408
@@ -281,6 +285,7 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
     if recommended:
         kind, kind_why = experiment_type(pars)
     return Plan(data=[np.asarray(d, float) for d in data], options=o, fit=fit, line_opts=lopt,
+                pileup=pileup,
                 noise_set=bool(noise_set(lopt)), beam_kev=beam[0], beam_from=beam[1], recommended=bool(recommended),
                 kind=kind, kind_why=kind_why, k=float(k), unit=unit, notices=notices,
                 elements_extra=dict(elements_extra or {}), preset=copy.deepcopy(preset) if preset else None)
@@ -326,6 +331,96 @@ class Outcome:
     step: float = None
     xeray: list = None
     options_used: object = None
+    pileup: object = None         # the pile-up correction applied to the rows (lss_core.pileup.Correction, #421), or None
+
+
+def pileup_mode(line_opts):
+    """The Fit options' pile-up switch (#421): 'auto' (the default, ``lss_core.pileup.PILEUP_DEFAULT``: on for the
+    seven-element Xspress3X's files), True or False, from ``line_opts`` ('pileup'; missing or None: the default; any
+    other value: True if truthy, else False)."""
+    from . import pileup
+    v = (line_opts or {}).get('pileup', pileup.PILEUP_DEFAULT)
+    if v is None or v == 'auto':
+        return 'auto'
+    return bool(v)
+
+
+def pileup_wanted(line_opts, ents):
+    """Whether Fit lines corrects these spectra for pile-up (#421), which the Fit options' check box shows: the
+    switch as the user set it (True, False), or for 'auto' (the default) True where the spectra are from the
+    detector tau was measured on (``lss_core.pileup.measured_detector``: the seven-element Xspress3X) or a tau is
+    typed ('pileup_tau_us'). ``ents``: per spectrum its (ElementSpectra, point), None where it has none."""
+    from . import pileup
+    mode = pileup_mode(line_opts)
+    if mode != 'auto':
+        return mode
+    ents = [e for e in (ents or []) if e is not None]
+    if not ents:
+        return False
+    return (line_opts or {}).get('pileup_tau_us') is not None or pileup.measured_detector(ents)
+
+
+def pileup_for(ents, line_opts, elements=None):
+    """(the pile-up correction for Fit lines, or None; what to say, or '') from the Fit options' pile-up settings
+    (#421; ``line_opts``: line_options(...), whose 'pileup' is the switch, ``pileup_mode``: 'auto' by default, on
+    for the seven-element Xspress3X's files and off for any other detector's without a word; True on, False off;
+    and 'pileup_tau_us' / 'pileup_sigma_tau_us' set tau and its error, None: the detector's measured tau) and the
+    spectra's per-element data ``ents`` (per spectrum its (ElementSpectra, point), None where a spectrum has none:
+    the window's mcaElementSpectra). ``elements``: the elements summed (None: all). With the switch True, None with
+    a notice where there is no rate to correct with, or no tau for this detector (lss_core.pileup.NO_TAU); with
+    'auto' those are left uncorrected silently (``pileup_wanted`` False)."""
+    from . import pileup
+    lo = line_opts or {}
+    mode = pileup_mode(lo)
+    if mode is False or (mode == 'auto' and not pileup_wanted(lo, ents)):
+        return None, ''
+    ents = list(ents or [])
+    if not ents or all(e is None for e in ents):
+        return None, 'Fit lines: ' + pileup.NO_RATES % (len(ents), len(ents))
+    tau = lo.get('pileup_tau_us')
+    sig = lo.get('pileup_sigma_tau_us')
+    corr = pileup.correction_for_points(ents, elements, None if tau is None else float(tau) * 1e-6,
+                                        None if sig is None else float(sig) * 1e-6)
+    if corr is None:
+        return None, 'Fit lines: ' + pileup.NO_TAU
+    return corr, ''
+
+
+def pileup_argument(line_opts):
+    """What ``FluorescenceResult.pileup_correction`` / ``apply_pileup`` are given for the Fit options' pile-up
+    settings (#421), the Experiment layout's way to ``pileup_for``: None (off), 'auto', True, or dict(tau_us=...,
+    sigma_tau_us=...) where a tau is typed (as ``pileup_wanted``, a typed tau corrects any detector)."""
+    lo = line_opts or {}
+    mode = pileup_mode(lo)
+    if mode is False:
+        return None
+    tau = lo.get('pileup_tau_us')
+    if tau is not None:
+        return dict(tau_us=float(tau), sigma_tau_us=lo.get('pileup_sigma_tau_us'))
+    return mode
+
+
+def pileup_for_result(flu, line_opts):
+    """(the pile-up correction for Fit lines, or None; what to say, or ''; the argument it was made with) for the
+    Experiment layout (#421): ``flu``, a FluorescenceResult made by Experiment.fluorescence (its per-element rates),
+    and the Fit options' settings ``line_opts``, as ``pileup_for`` makes it from the window's spectra: under 'auto'
+    the seven-element Xspress3X's files are corrected and any other detector's left as they are without a word;
+    True or a typed tau where it cannot be made says why."""
+    arg = pileup_argument(line_opts)
+    if arg is None:
+        return None, '', None
+    try:
+        corr = flu.pileup_correction(arg)
+    except ValueError as e:
+        return None, ('' if arg == 'auto' else 'Fit lines: %s' % e), None
+    return corr, '', (arg if corr is not None else None)
+
+
+def _pileup_scaled(values, factors, keys=None):
+    """``values`` (one per row: a number, or a dict whose ``keys`` are numbers) times the row's factor."""
+    if keys is None:
+        return [float(v) * float(f) for v, f in zip(values, factors)]
+    return [dict(v, **{k: float(v[k]) * float(f) for k in keys if k in v}) for v, f in zip(values, factors)]
 
 
 def outcome(plan, both, frames, pars, scans):
@@ -377,6 +472,17 @@ def outcome(plan, both, frames, pars, scans):
     out.width_err = (([float(v) for v in werr], float(step))
                      if werr is not None and len(werr) == len(out.rows) else None)
     out.fallback = both.get('fallback') or ''       # #407: flagged on its rows, in the header
+    pu = plan.pileup
+    if pu is not None:      # #421: every intensity times its spectrum's pile-up factor, after the fit (lss_core.pileup)
+        from . import pileup as pileup_mod
+        out.rows = pileup_mod.correct_rows(out.rows, pu)
+        if out.limits:
+            out.limits = (_pileup_scaled(out.limits[0], pu.sum_factor, ('upper', 'area', 'error', 'lower')),
+                          out.limits[1])
+        if out.width_err:
+            out.width_err = (_pileup_scaled(out.width_err[0], pu.sum_factor), out.width_err[1])
+        out.pileup = pu
+        out.lines_fit['pileup'] = pu.settings()
     o_used = both['options']
     bad = sum(not f.ok for f in xr)
     line = 'line at %.4g' % ref.peaks[j].centre if each and j is not None else 'line'
@@ -404,11 +510,17 @@ def outcome(plan, both, frames, pars, scans):
         out.command += ', ' + fluorescence.recommended_command(both)
     if both.get('fallback'):                    # #407: _flu.txt's header (and the workbook's) says so
         out.command += ', fallback: ' + both['fallback']
-    if plan.preset:         # #636: every fit names its preset, and what of it the reader could not fit
+    if plan.preset:         # #636: every fit names its preset, what differs from its built-in, and what waits
         out.command += ', ' + mcapresets.summary(plan.preset)
+        edited = mcapresets.edits(plan.preset)
+        if edited:
+            out.command += ' (per element: %s)' % '; '.join(edited)
         left_out = mcapresets.to_legacy(plan.preset)[3]
         if left_out:
             out.command += ' (left out: %s)' % '; '.join(left_out)
+    if pu is not None:      # #421: _flu.txt's header says the numbers are corrected, by how much
+        out.command += pu.words()
+        out.notices.append((pu.notice(), 'info'))
     noise = both.get('noise') or {}
     meas = noise.get('measured')
     if noise.get('source') == 'run':              # #459: the detector's width measured from the run
@@ -464,7 +576,9 @@ def recipe_line(lines_fit, pymca=None):
                                      (', error_scale=%r' % float(lf.get('error_scale', 1.0)),
                                       float(lf.get('error_scale', 1.0)) != 1.0),
                                      (', beam_kev=%r' % lf.get('beam_kev'),     # #459: the remake measures the
-                                      lf.get('beam_kev') is not None)) if on)   # detector's width as the window did
+                                      lf.get('beam_kev') is not None),          # detector's width as the window did
+                                     (', pileup=%r' % (lf.get('pileup'),),      # #421: the same correction
+                                      bool(lf.get('pileup')))) if on)
     note = '# preset: %s\n' % mcapresets.to_json(lf['preset']) if lf.get('preset') else ''    # ast drops it (live.parse)
     return note + 'flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s%s)\n' % (
         lf['options'], lf['poisson'], lf['detector_width'], lf['noise_kev'], lf['strip_escapes'], chosen,
@@ -593,11 +707,28 @@ def elements_beams(ents):
     return out
 
 
+def pars_beams(pars):
+    """Each spectrum's beam energy (keV; NaN where not known) from its header parameters ``pars`` (each a dict with
+    the file's ``#Energy`` as 'Energy'), by elements_beams' rule: the experiment layout's (#642), which reads the
+    elements through Experiment.fluorescence, not ElementSpectra, so that its per-element fits hold the scatter as the
+    window's do."""
+    out = []
+    for p in pars:
+        e = p.get('Energy') if isinstance(p, dict) else None
+        try:
+            v = float(e)
+        except (TypeError, ValueError):
+            v = float('nan')
+        out.append(v if v > 0 else float('nan'))
+    return out
+
+
 def elements_options(plan, dt, beams=None):
     """The per-element fits' options (procjob.fit_elements_job's): the sum's as set, before the recommender's
     replace them; ``dt``: elements_dt_factors(...); ``beams``: elements_beams(...), each spectrum's beam energy, which
     the line model's scatter held needs (mcaelements_fit.line_model, #632). The plan's ``elements_extra`` (the
-    preset's background source, pulls and FWHM bounds, #636) is merged last; empty, the fit is the one before presets."""
+    preset, ``{'preset': p}``, #636: mcaelements_fit.preset_options makes the per-element options from it) is merged
+    last; empty, the fit is the one before presets."""
     return dict(options=plan.options, noise_kev=plan.line_opts['noise_kev'], noise_set=plan.noise_set,
                 beam_kev=plan.beam_kev, dt_factors=dt, beams=beams, **plan.fit, **plan.elements_extra)
 
@@ -628,27 +759,36 @@ def run_elements(spectra, data, options, both, progress=None):
     return task.get()
 
 
-def elements_rows(fit, frames, pars):
+def elements_rows(fit, frames, pars, pileup=None):
     """(the sum's fit, ElementsData or None, '' or what to say) from the per-element fit ``fit`` of the spectra
     ``frames`` (0-based) with header parameters ``pars``. The only place an ElementsFit is read: storage, exports
-    and views read the ElementsData (lss_core.mcaelements_store)."""
+    and views read the ElementsData (lss_core.mcaelements_store). ``pileup``: the plan's pile-up correction (#421):
+    each element's line times its own factor (lss_core.pileup.correct_elements_fit), or None."""
     from . import mcaelements_store
     total = fit.total
     if getattr(fit, 'failed', None):      # fitbench's stage failed: the sum stands, the elements are skipped
         return total, None, ('Fit lines: fitbench\'s per-element fits failed (%s) and are skipped; the sum is as it '
                              'was fitted.' % fit.failed)
+    if pileup is not None:
+        from . import pileup as pileup_mod
+        fit = pileup_mod.correct_elements_fit(fit, pileup)
     energy = [p.get('Energy', 10.0) if isinstance(p, dict) else 10.0 for p in pars]
     data = mcaelements_store.build(fit, [n + 1 for n in frames], [p['Q'][2] for p in pars], energy)
     return total, data, ''
 
 
 def elements_extra_words(extra):
-    """What the preset's per-element options say when they differ from fitcore's defaults, else '' ("background:
-    scale, pulls 20/20 eV, FWHM 40-400 eV", only the parts that differ)."""
+    """What the per-element options say where they differ, else ''. ``extra``: ``mcapresets.to_legacy``'s extras,
+    ``{'preset': p}`` (#636): the parts in which the preset differs from its built-in (``mcapresets.edits``: "tail
+    free; scatter: elastic only; other lines: none", joined by '; '), '' for an unedited built-in; or a script's
+    'background', 'prior_kev' and 'fwhm_bounds', named where they differ from fitcore's defaults ("background: scale,
+    pulls 20/20 eV, FWHM 40-400 eV")."""
     from .fitcore import elements as fce
+    extra = extra or {}
+    if isinstance(extra.get('preset'), dict):
+        return '; '.join(mcapresets.edits(extra['preset']))
     d = fce.ElementsOptions()
     out = []
-    extra = extra or {}
     if 'background' in extra and extra['background'] != d.background:
         out.append('background: %s' % extra['background'])
     if 'prior_kev' in extra and tuple(extra['prior_kev']) != tuple(d.prior_kev):
@@ -660,7 +800,7 @@ def elements_extra_words(extra):
 
 def elements_command(command, d, extra=None):
     """The command of the per-element result ``d``: the sum's ``command``, its elements and fitbench's method, and
-    the preset's options (``extra``) when they differ from fitcore's defaults."""
+    the per-element options (``extra``) where they differ (``elements_extra_words``)."""
     from . import mcaelements_store
     words = elements_extra_words(extra)
     return '%s -- per-element fits of %s (method: %s%s)' % (command, mcaelements_store.elements_words(d), d.method,

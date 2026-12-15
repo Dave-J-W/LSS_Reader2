@@ -1,7 +1,8 @@
 """Pulse pile-up in MCA spectra: an optional correction, and the resolving time measured from the sum peaks.
 
-Nothing here is applied by default, and the correction should stay off until the clock model (below) has
-been checked on the processor's own data. The reader normalises an MCA spectrum as counts / monitor ×
+Nothing here is applied by default. The clock-model correction below (``pileup_correction``) should stay off until
+the clock model has been checked on the processor's own data; Fit lines' option uses the measured correction at the
+end of this module instead (#421). The reader normalises an MCA spectrum as counts / monitor ×
 real / live (``fluorescence.normalise_spectrum``), which corrects the dead time but not the pile-up; a caller
 that wants the pile-up correction multiplies a line's area by ``pileup_correction(rate, tau, clock=...)``.
 
@@ -98,7 +99,24 @@ shift its energy a little but do not remove it, and are not counted.
 
 **Several detector elements.** An effective τ from a summed-element spectrum corrects a line in the sum only
 while the elements' rate ratios stay fixed over the series; each element's pile-up goes with its own rate.
+
+**The window's note (#656).** ``high_rate_note`` says, without changing any number, how low a line reads
+uncorrected on a busy scan: 1 − e^(−τ r) at the scan's busiest point, r the elements' rate there, with the τ the
+correction uses, ``TAU_XSPRESS3X_S`` ± ``SIGMA_TAU_XSPRESS3X_S`` (the owner's answer on #421, 2026-12-14), and points
+at the correction. ``note_for_spectra`` and ``note_for_points`` take the rates from ``mcaelements.ElementSpectra``.
+
+**The correction, an option of Fit lines (#421; on by default for the seven-element Xspress3X's files since the
+owner's answer of 2026-12-14, ``PILEUP_DEFAULT``).** ``correction`` makes a factor e^(τ r) per element
+and point from each element's own rate r, with τ the loss per event *measured* against the recorded rate on real scans,
+so neither clock model above is assumed. ``TAU_XSPRESS3X_S`` = 0.85 ± 0.10 µs holds for the beamline's seven-element
+Xspress3X only (#631's private step cards s60 and s61, the elements' line shares parting, 0.75 to 0.98 µs; s66, the
+scatter peak's step at the edge, 0.89 ± 0.10 µs, whose error it takes); other detectors get no τ unless one is typed
+(``measured_detector``). It is applied after the fits, to the numbers: a loss the same for every photon scales an
+element's spectrum, so it scales the element's fitted area by exactly its factor (``correct_elements_fit``); a line in the elements' sum takes their factors
+weighted by their rates (``correct_rows``, a second-order approximation). The factor's error, from τ's alone, is the
+same for every point at once, and is kept apart from the statistical errors (``save_factors``).
 """
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -536,3 +554,459 @@ def measure_tau(spectra, energy, beam_kev, live, rates=None, fwhm_kev=None, marg
         words.append('r x tau = %.3f at the highest rate: beyond the range checked (0.05)' % (rg.max() * res.tau))
     res.message = '; '.join([head] + words)
     return res
+
+
+# ---- The window's note on busy scans (#656) ---------------------------------------------------------------------
+# #656 is the task "a note in the window when a scan's rate is high enough for pile-up to matter"; #631 is the study
+# that measured the loss on real 10 keV scans of the beamline's seven-element Xspress3X (step cards s60 to s68, in the
+# private studies repository); #421 is the pile-up correction, which the note points to. The note quotes the one
+# figure the correction uses, TAU_XSPRESS3X_S +- SIGMA_TAU_XSPRESS3X_S (the owner's answer on #421, 2026-12-14: the
+# note's range narrowed to 0.85 +- 0.10 us alone, pointing at the check box). Before, it gave a range from the pile-up
+# seen above the beam (0.41 us, card s62, a lower bound) to the whole loss (0.8 us, cards s60 and s61).
+
+NOTE_RATE_CPS = 1e5          # the note starts where the elements' mean rate at a point reaches 0.1 Mcps (#656, from
+#                              #631's numbers): the estimated loss there is about 8 %
+NOTE_TAU_SEEN_S = 0.41e-6    # the pile-up seen as events above the beam (card s62): part of the whole loss, named in
+#                              the note's tooltip only
+NOTE_STEADY = 0.01           # the loss varies less than this along the scan: its trend keeps its shape
+NOTE_RATE_MEASURED_CPS = 1.3e6   # #631 measured the sizes at element rates up to about this (99 % of card s62's
+#                                  element-points): beyond it the note says the estimate is extrapolated
+
+
+@dataclass
+class RateNote:
+    """What ``high_rate_note`` found: a busy scan's rate and the share of a line that pile-up takes away.
+    Fractions (0.12 = 12 %), rates in counts per second. τ is ``TAU_XSPRESS3X_S`` ± ``SIGMA_TAU_XSPRESS3X_S``."""
+    rate_cps: float          # the busiest point's rate per element (the mean of the elements in use)
+    low: float               # 1 − e^(−(τ − σ_τ) r) there
+    high: float              # 1 − e^(−(τ + σ_τ) r) there
+    quiet_cps: float         # the quietest point's rate per element
+    spread_low: float        # the loss's change from the quietest to the busiest point, with τ − σ_τ and τ + σ_τ:
+    spread_high: float       # how much a trend over the scan is bent
+    n_above: int             # points at or above the threshold
+    n_points: int            # points with a rate
+    same_detector: bool      # False: τ was measured on another detector, and may differ here
+    text: str                # one line for the result area or the Messages pane
+    tooltip: str             # the why, the provenance and the caveats (rule 9)
+    point_rates: np.ndarray = field(default=None, repr=False)   # (P,) each point's rate per element, NaN unknown
+    loss: float = math.nan   # 1 − e^(−τ r) at the busiest point: the loss the correction takes out there
+    spread: float = math.nan  # its change from the quietest to the busiest point, with τ
+
+
+def _loss(tau, r):
+    return -np.expm1(-tau * r)
+
+
+def high_rate_note(rates_cps, threshold_cps=NOTE_RATE_CPS, same_detector=True):
+    """The window's note for a scan whose rate per detector element reaches ``threshold_cps`` at some point, or
+    None (#656). The note changes no number: it says how low a line reads uncorrected, and points at Fit lines'
+    pile-up correction (#421), on by default for the seven-element Xspress3X's files.
+
+    ``rates_cps``: (P, E) each point's rate in each element (counts over the preset count time, as
+    ``element_rates`` gives them; NaN where an element is absent), or (P,) one rate per point. A point's rate is
+    the mean over its elements, so one hot element among quiet ones does not raise the note. The loss
+    1 − e^(−τ r) is given at the busiest point with τ = ``TAU_XSPRESS3X_S`` ± ``SIGMA_TAU_XSPRESS3X_S`` (the figure
+    the correction uses), and its change from the quietest point to the busiest, which bends a trend over the scan.
+    ``same_detector`` False: the scan was not taken on the detector τ was measured on, and the words say it may
+    differ and is corrected there only with a τ typed."""
+    r = np.asarray(rates_cps, float)
+    if r.ndim == 1:
+        r = r[:, None]
+    if r.size == 0:
+        return None
+    point = _row_means(r)
+    has = np.isfinite(point)
+    if not has.any() or np.nanmax(point) < threshold_cps:
+        return None
+    tau, sig = TAU_XSPRESS3X_S, SIGMA_TAU_XSPRESS3X_S
+    top, quiet = float(np.nanmax(point)), float(np.nanmin(point))
+    loss, low, high = (float(_loss(t, top)) for t in (tau, tau - sig, tau + sig))
+    spread = loss - float(_loss(tau, quiet))
+    s_low = low - float(_loss(tau - sig, quiet))
+    s_high = high - float(_loss(tau + sig, quiet))
+    n_above, n_pts = int(np.sum(point[has] >= threshold_cps)), int(has.sum())
+    pct = lambda v: '%.0f' % (100 * v)
+    pm = lambda a, b: '%.0f' % max(100 * (b - a) / 2, 1)
+    text = 'Pile-up: up to %.2f Mcps per element in this scan: a line reads %s ± %s %% low' % (
+        top / 1e6, pct(loss), pm(low, high))
+    if n_pts == 1:
+        text += ' uncorrected.'
+    elif s_high < NOTE_STEADY:
+        text += ' uncorrected, about equally at every point (a steady rate), so its trend keeps its shape.'
+    else:
+        text += ' there uncorrected, and the loss varies by %s %% along the scan, which bends its trend.' % pct(spread)
+    if top > NOTE_RATE_MEASURED_CPS:
+        text += ' This rate is beyond those the loss was measured at.'
+    if same_detector:
+        text += ' Fit options\' pile-up correction (on by default for this detector) takes it out.'
+    else:
+        text += (' The loss was measured on another detector: here it may differ, and Fit options\' pile-up '
+                 'correction needs a τ typed.')
+    tip = [
+        'Why: two photons that reach a detector element within its pulse-pair time are counted as one event, at '
+        'their summed energy, and an event can be lost before the histogram. The line loses those photons, and the '
+        "dead-time correction (real / live, and the Xspress3's #@DCT factor) does not give them back. The loss grows "
+        "with the element's whole count rate r, the scatter peak included: 1 - exp(-tau r).",
+        'Size: tau = %.2f +- %.2f us, the figure the pile-up correction uses. It was measured on real 10 keV scans of '
+        "the beamline's seven-element Xspress3X in issue #631, the study of how a line's share falls with the "
+        "element's rate: from how the seven elements' shares part as their own rates differ (step cards s60, s61 "
+        'and s68, 0.75 to 0.98 us) and, absolutely, from the scatter peak stepping down at the edge as every rate '
+        'jumps (s66, 0.89 +- 0.10 us). %.2f us of it is seen as pile-up events above the beam energy (s62). '
+        'Measured at element rates up to about %.1f Mcps.'
+        % (tau * 1e6, sig * 1e6, NOTE_TAU_SEEN_S * 1e6, NOTE_RATE_MEASURED_CPS / 1e6),
+        "This scan: %.2f Mcps per element at its busiest point and %.2f at its quietest (the mean of the elements "
+        'in use; counts over the preset count time, as the dead-time factor leaves them). %d of %d points are at '
+        'or above %.2f Mcps, where the note starts (a loss of %s %% there).'
+        % (top / 1e6, quiet / 1e6, n_above, n_pts, threshold_cps / 1e6, pct(_loss(tau, threshold_cps))),
+        "The note changes no number. The correction is Fit options' pile-up check box (issue #421): on by default "
+        "for the seven-element Xspress3X's files, it multiplies each element's line by exp(tau r) and keeps the "
+        "factor's error, from tau's, apart in _flu_pileup.txt."]
+    if not same_detector:
+        tip.append("Caveat: this file is not from the seven-element detector (one element, or no #@DCT lines). "
+                   "Another processor's pulse-pair time differs, and its counts may not carry the dead-time "
+                   'factor, so the rate here may read low too. Its files are corrected only with a tau typed in '
+                   'Fit options, until a busy scan of that detector is measured.')
+    return RateNote(top, low, high, quiet, s_low, s_high, n_above, n_pts, bool(same_detector), text,
+                    '\n\n'.join(tip), point, loss=loss, spread=spread)
+
+
+def _chosen(es, elements):
+    return [i for i, e in enumerate(es.elements) if not elements or e in elements]
+
+
+def element_rates(es, elements=None):
+    """(P, E) each point's rate in each element of ``es`` (an ``mcaelements.ElementSpectra``), counts per second:
+    the counts over all channels over the preset count time (``#@CTIME``). The counts are left as the file holds
+    them, already times the dead-time factor where ``#@DCT`` is on: the rate #631 measured the loss against
+    (``ElementSpectra.rate`` takes the factor out, about 1 % lower at these rates). NaN where an element is absent
+    or has no count time. ``elements``: those in use (None: all)."""
+    idx = _chosen(es, elements)
+    c = np.asarray(es.counts, float)[:, idx, :].sum(axis=2)
+    t = np.asarray(es.ctime, float)[:, idx]
+    use = np.asarray(es.present, bool)[:, idx] & np.isfinite(t) & (t > 0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return np.where(use, c / np.where(use, t, 1.0), np.nan)
+
+
+def _same_detector(es, elements):
+    """The scan is from the detector the sizes were measured on: several elements, with ``#@DCT`` lines."""
+    idx = _chosen(es, elements)
+    pres = np.asarray(es.present, bool)[:, idx]
+    dtc = np.asarray(es.dtc)[:, idx]
+    return len(es.elements) > 1 and bool(pres.any()) and bool(np.all(dtc[pres] != ''))
+
+
+def note_for_spectra(spectra, elements=None, threshold_cps=NOTE_RATE_CPS):
+    """``high_rate_note`` for every point of one ``ElementSpectra`` or of a sequence of them (one per scan, the
+    points in turn, as the Experiment layout's Fluorescence reads them with ``mcaelements.read``). ``elements``:
+    the elements in use (None: all)."""
+    many = spectra if isinstance(spectra, (list, tuple)) else [spectra]
+    if not many:
+        return None
+    rates = np.concatenate([_row_means(element_rates(es, elements)) for es in many])
+    return high_rate_note(rates, threshold_cps, all(_same_detector(es, elements) for es in many))
+
+
+def note_for_points(ents, elements=None, threshold_cps=NOTE_RATE_CPS):
+    """``high_rate_note`` for the spectra on show in the main window's MCA tab: ``ents``, per spectrum its
+    (ElementSpectra, point), as ``MainWindow.mcaElementSpectra`` keeps them; None entries are skipped.
+    ``elements``: the elements in use (None: all)."""
+    ents = [e for e in ents if e is not None]
+    if not ents:
+        return None
+    files = {}
+    for es, _ in ents:
+        if id(es) not in files:
+            files[id(es)] = (es, _row_means(element_rates(es, elements)))
+    rates = np.array([files[id(es)][1][p] for es, p in ents])
+    same = all(_same_detector(es, elements) for es, _ in files.values())
+    return high_rate_note(rates, threshold_cps, same)
+
+
+def _row_means(r):
+    """(P,) the mean of each row of (P, E) ``r`` over its finite values, NaN where it has none."""
+    ok = np.isfinite(r)
+    n = ok.sum(axis=1)
+    return np.where(n > 0, np.where(ok, r, 0.0).sum(axis=1) / np.maximum(n, 1), np.nan)
+
+
+# ---- The correction, an option of Fit lines (#421) ----------------------------------------------------------------
+# #421 is the task "offer the pile-up correction in Fit lines"; #631 is the study that measured the loss on real 10 keV
+# scans of the beamline's seven-element Xspress3X (step cards in the private studies repository). The loss is
+# absolute and every photon's, the scatter peak's too: ln(counts) falls as -tau r with r the element's own rate,
+# measured three ways that agree: how the seven elements' line shares part as their rates differ (cards s60, s61:
+# 0.75 to 0.98 µs), and the scatter peak's step per monitor at the edge, where every element's rate jumps (card s66:
+# 0.89 +- 0.10 µs). About 0.41 µs of it is seen as pile-up events above the beam (s62); the rest is lost before the
+# histogram, where the files cannot tell rejected events from other losses (s64).
+#
+# So the correction is measured, not modelled: F = e^(tau r) against the recorded rate r (counts, already times the
+# files' dead-time factor, over the preset count time: ``element_rates``), the form the loss was measured in. Neither
+# of the clock models above is assumed, and pileup_correction's free-clock limit (r tau < 1/e) does not apply.
+
+TAU_XSPRESS3X_S = 0.85e-6        # the seven-element Xspress3X's loss per event: s60/s61's 0.75 to 0.98 µs and s66's
+SIGMA_TAU_XSPRESS3X_S = 0.10e-6  # 0.89 +- 0.10 µs; its error s66's (the scans' spread is in it)
+# The Fit options' pile-up switch ('pileup' of the preference 'mca_line_options'): 'auto', the default (the owner's
+# answer on #421, 2026-12-14: "on for the seven-element Xspress3X's files"), corrects the files of the detector tau
+# was measured on (``measured_detector``) and leaves any other detector's uncorrected, silently, unless a tau is typed;
+# True corrects every file (another detector's with a typed tau, else it says ``NO_TAU``); False corrects none.
+PILEUP_DEFAULT = 'auto'
+PILEUP_MODES = ('auto', True, False)
+NO_TAU = ("the pile-up correction needs the detector's loss per event (tau), and it has been measured only on the "
+          "beamline's seven-element Xspress3X; these spectra are from another detector. Type the detector's tau in "
+          "the Fit options to correct them; until then they are not corrected.")
+NO_RATES = ("the pile-up correction needs each element's count rate, read from the MCA file's per-element blocks; "
+            "%d of %d spectra have none (a single-element file, or one not read per element), and their factor is 1.")
+
+
+@dataclass
+class Correction:
+    """The pile-up correction of a series (``correction``): factors per point and element, to multiply a line's area
+    by. Rates in counts per second, tau in seconds. The factor's error comes from tau's alone, so it is the same
+    error for every point and element at once (fully correlated): it scales the series and bends its trend, and is
+    kept apart from each point's statistical error (as Fit lines keeps the width's, #420)."""
+    tau_s: float
+    sigma_tau_s: float
+    tau_from: str              # where tau came from, in words
+    elements: list             # the detector element numbers of the columns
+    rates: np.ndarray          # (P, E) each element's rate, NaN where absent or unknown
+    factor: np.ndarray         # (P, E) e^(tau r); 1 where the rate is unknown
+    factor_err: np.ndarray     # (P, E) r F sigma_tau; 0 where the rate is unknown
+    sum_factor: np.ndarray     # (P,) the elements' factors weighted by their rates: for a line in the elements' sum
+    sum_err: np.ndarray        # (P,) its error, from tau's
+    n_unknown: int = 0         # points with no rate at all (factor 1)
+    n_beyond: int = 0          # points with an element's rate beyond NOTE_RATE_MEASURED_CPS, where tau was not measured
+
+    def settings(self):
+        """What a recipe or a workbook keeps to make the correction again: tau and its error, in µs."""
+        return dict(tau_us=round(self.tau_s * 1e6, 6), sigma_tau_us=round(self.sigma_tau_s * 1e6, 6))
+
+    def span(self):
+        """(lowest, highest) sum factor over the points with a rate, or (1, 1)."""
+        ok = np.isfinite(self.sum_factor) & (self.sum_factor > 0)
+        if not ok.any():
+            return 1.0, 1.0
+        return float(np.min(self.sum_factor[ok])), float(np.max(self.sum_factor[ok]))
+
+    def words(self):
+        """The command's words: ', pile-up corrected (tau 0.85 +- 0.1 us, factors 1.02 to 1.25)'."""
+        lo, hi = self.span()
+        return ', pile-up corrected (tau %.3g +- %.2g us, factors %.3f to %.3f)' % (
+            self.tau_s * 1e6, self.sigma_tau_s * 1e6, lo, hi)
+
+    def notice(self):
+        """One line for the Messages pane: what was corrected, by how much, and the caveats."""
+        lo, hi = self.span()
+        ok = np.isfinite(self.sum_factor) & (self.sum_factor > 0)
+        rel = self.sum_err[ok] / self.sum_factor[ok] if ok.any() else np.zeros(1)
+        text = ('Fit lines, pile-up: every line multiplied by e^(tau r) per element, tau %.3g +- %.2g us (%s): '
+                'factors %.3f to %.3f over the spectra. The factor\'s own error (%.1f to %.1f %%, from tau\'s, the '
+                'same for every spectrum) is not in the error bars; _flu_pileup.txt gives it per spectrum.'
+                % (self.tau_s * 1e6, self.sigma_tau_s * 1e6, self.tau_from, lo, hi, 100 * float(np.min(rel)),
+                   100 * float(np.max(rel))))
+        if self.n_unknown:
+            text += ' ' + NO_RATES % (self.n_unknown, len(self.sum_factor))
+        if self.n_beyond:
+            text += (' %d spectra have an element above %.1f Mcps, beyond the rates tau was measured at: their factor '
+                     'is extrapolated.' % (self.n_beyond, NOTE_RATE_MEASURED_CPS / 1e6))
+        return text
+
+    def rows(self):
+        """[(F, sigma_F)] per point, for the sum's rows (``sum_factor``, ``sum_err``)."""
+        return [(float(f), float(s)) for f, s in zip(self.sum_factor, self.sum_err)]
+
+    def columns(self, elements):
+        """A copy whose per-element columns are ``elements``, in that order (an element it lacks: rate NaN, factor 1,
+        error 0). The sum's factor is kept as it was made."""
+        import dataclasses
+        P = len(self.sum_factor)
+        idx = [self.elements.index(e) if e in self.elements else None for e in elements]
+
+        def pick(a, fill):
+            return np.array([a[:, j] if j is not None else np.full(P, fill) for j in idx], float).T.reshape(P, len(idx))
+        return dataclasses.replace(self, elements=list(elements), rates=pick(self.rates, np.nan),
+                                   factor=pick(self.factor, 1.0), factor_err=pick(self.factor_err, 0.0))
+
+
+def correction(rates_cps, tau_s=None, sigma_tau_s=None, elements=None, tau_from=None):
+    """The pile-up correction of a series whose elements count at ``rates_cps`` ((P, E) counts per second as
+    ``element_rates`` gives them, NaN where an element is absent or its rate unknown; (P,) for one element).
+
+    ``tau_s`` None: the seven-element Xspress3X's measured loss (``TAU_XSPRESS3X_S`` +- ``SIGMA_TAU_XSPRESS3X_S``);
+    a number: the user's, with ``sigma_tau_s`` its error (None: 0). Each element's factor is e^(tau r), its error
+    r F sigma_tau. The sum's factor is the elements' factors weighted by their rates: a line in the elements' sum is
+    the sum of the elements' lines, each low by its own factor, and the rates stand in for the line's shares (a
+    second-order approximation: the share of the line in each element's counts differs a little from element to
+    element; the per-element fits use each element's own factor and need none). Never refuses: a point with no rate
+    gets the factor 1, and is counted (``n_unknown``)."""
+    r = np.asarray(rates_cps, float)
+    if r.ndim == 1:
+        r = r[:, None]
+    if tau_s is None:
+        tau, sig = TAU_XSPRESS3X_S, SIGMA_TAU_XSPRESS3X_S
+        tau_from = tau_from or "measured on the beamline's seven-element Xspress3X, #631"
+    else:
+        tau, sig = float(tau_s), float(sigma_tau_s or 0.0)
+        tau_from = tau_from or 'as set'
+    ok = np.isfinite(r) & (r >= 0)
+    rr = np.where(ok, r, 0.0)
+    F = np.where(ok, np.exp(tau * rr), 1.0)
+    dF = np.where(ok, rr * F * sig, 0.0)
+    w = rr.sum(axis=1)
+    has = ok.any(axis=1) & (w > 0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        sF = np.where(has, (rr * F).sum(axis=1) / np.where(has, w, 1.0), 1.0)
+        sE = np.where(has, (rr * dF).sum(axis=1) / np.where(has, w, 1.0), 0.0)
+    els = list(elements) if elements is not None else list(range(1, r.shape[1] + 1))
+    beyond = int(np.sum(np.any(ok & (rr > NOTE_RATE_MEASURED_CPS), axis=1)))
+    return Correction(float(tau), float(sig), tau_from, els, np.where(ok, r, np.nan), F, dF, sF, sE,
+                      n_unknown=int(np.sum(~has)), n_beyond=beyond)
+
+
+MEASURED_ELEMENTS = 7     # the beamline's own Xspress3X (#U Epics mca: XSP3_7Chan) has seven elements, and its
+#                           macro turns the vendor's correction on, so every block's #@DCT flag reads 'Enable' (#612,
+#                           the detector session, 2026-12-14). The borrowed four-element Xspress3 writes another #@DCT
+#                           layout with no flag, and the earlier one-channel set-up has one element: tau differs there
+#                           (#631, card s65), and neither gets this tau by default
+
+
+def _measured_file(es):
+    pres = np.asarray(es.present, bool)
+    dtc = np.asarray(es.dtc)
+    return len(es.elements) == MEASURED_ELEMENTS and bool(pres.any()) and bool(np.all(dtc[pres] == 'Enable'))
+
+
+def measured_detector(ents, elements=None):
+    """True when every spectrum of ``ents`` (per spectrum its (ElementSpectra, point), None entries skipped) is from
+    the detector tau was measured on: ``MEASURED_ELEMENTS`` elements, every present block's ``#@DCT`` flag 'Enable'.
+    Stricter than the window's note (#656), which only says its sizes may differ on another detector. ``elements``
+    is accepted for symmetry and not used: the test is of the file."""
+    files = {id(e[0]): e[0] for e in ents if e is not None}
+    return bool(files) and all(_measured_file(es) for es in files.values())
+
+
+def correction_for_points(ents, elements=None, tau_s=None, sigma_tau_s=None):
+    """``correction`` for the spectra on show in the main window's MCA tab: ``ents``, per spectrum its
+    (ElementSpectra, point) as ``MainWindow.mcaElementSpectra`` keeps them (None where a spectrum has no per-element
+    data: its factor is 1, ``n_unknown``). ``elements``: the elements in use (None: every element any spectrum has),
+    in the column order of the result. Returns None when ``tau_s`` is None and the spectra are not all from the
+    detector tau was measured on (``measured_detector``; ``NO_TAU`` says why)."""
+    if tau_s is None and not measured_detector(ents, elements):
+        return None
+    use = sorted(elements) if elements else sorted({e for x in ents if x is not None for e in x[0].elements})
+    rates = np.full((len(ents), len(use)), np.nan)
+    cache = {}
+    for i, x in enumerate(ents):
+        if x is None:
+            continue
+        es, p = x
+        if id(es) not in cache:
+            cache[id(es)] = element_rates(es)
+        row = cache[id(es)][p]
+        for j, e in enumerate(use):
+            if e in es.elements:
+                rates[i, j] = row[es.elements.index(e)]
+    return correction(rates, tau_s, sigma_tau_s, elements=use)
+
+
+def correct_rows(rows, corr, columns=(3, 4, 5, 6)):
+    """Fit lines' rows ([frame, qz, energy, I, dI, ...] per spectrum, in ``corr``'s points' order) with the
+    intensity columns ``columns`` (those a row has) times the sum's factor of their spectrum. New lists; the rows
+    given are not changed."""
+    out = []
+    for row, f in zip(rows, corr.sum_factor):
+        r = list(row)
+        for c in columns:
+            if c < len(r):
+                r[c] = float(r[c]) * float(f)
+        out.append(r)
+    return out
+
+
+def correct_elements_fit(fit, corr):
+    """A copy of the per-element fits ``fit`` (``mcaelements_fit.ElementsFit``) with every element's line times its
+    own factor at each point (``corr``, whose ``elements`` name its columns; an element it lacks keeps factor 1):
+
+    - each element's ``area``, ``area_err``, ``height``, ``height_err``, ``I``, ``dI`` and ``background`` times F
+      (a uniform loss scales the element's whole spectrum, so the fitted line's area and its statistical error scale
+      exactly with it); the centre, the width and chi2 stay;
+    - the combined I is the corrected elements' I added; its error the old one times the elements' factors' rms
+      weighted by their errors squared;
+    - fitbench's free fit of the sum (``total_I``, ``total_dI``, the ratio's denominator) times the sum's factor;
+    - each element's notes gain one saying so. ``fit.total`` (the window's sum, whose rows ``correct_rows``
+      corrects) and the fit results kept for the views are left as they are."""
+    import copy
+    import dataclasses
+    if not fit.each:
+        return fit
+    P = len(fit.combined['I'])
+    col = {e: j for j, e in enumerate(corr.elements)}
+    each, flags = {}, {}
+    num, den = np.zeros(P), np.zeros(P)
+    for e, nums in fit.each.items():
+        F = corr.factor[:P, col[e]] if e in col else np.ones(P)
+        new = dict(nums)
+        for k in ('area', 'area_err', 'height', 'height_err', 'I', 'dI', 'background'):
+            if k in new and new[k] is not None:
+                new[k] = np.asarray(new[k], float) * F
+        each[e] = new
+        dI = np.asarray(nums['dI'], float)
+        good = np.isfinite(dI) & np.isfinite(np.asarray(nums['I'], float))
+        num += np.where(good, (F * dI) ** 2, 0.0)
+        den += np.where(good, dI ** 2, 0.0)
+        fl = copy.copy(fit.flags.get(e, {}))
+        lo, hi = float(np.nanmin(F)), float(np.nanmax(F))
+        fl['notes'] = list(fl.get('notes', [])) + [
+            'pile-up corrected: factor %.3f to %.3f (tau %.3g us)' % (lo, hi, corr.tau_s * 1e6)]
+        flags[e] = fl
+    I = np.array([each[e]['I'] for e in sorted(each)], float)
+    comb_I = np.where(np.isfinite(I).any(axis=0), np.nansum(I, axis=0), np.nan)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        scale = np.where(den > 0, np.sqrt(num / np.where(den > 0, den, 1.0)), 1.0)
+    combined = dict(fit.combined, I=comb_I, dI=np.asarray(fit.combined['dI'], float) * scale)
+    sF = corr.sum_factor[:P]
+    tI = None if fit.total_I is None else np.asarray(fit.total_I, float) * sF
+    tdI = None if fit.total_dI is None else np.asarray(fit.total_dI, float) * sF
+    return dataclasses.replace(fit, each=each, flags=flags, combined=combined, total_I=tI, total_dI=tdI)
+
+
+def correct_combined_areas(each, combined, corr):
+    """The per-point combined area and its error of fitbench's own per-element fit (``fitcore.elements.ElementsFit``:
+    ``each`` [element][point] fit results or None, in ``corr.elements``' order; ``combined`` [point] dicts with 'area'
+    and 'area_err'), with each element's line times its own factor: [(area, area_err)] per point. The error is the
+    old one times the factors' rms weighted by the elements' errors squared, as ``correct_elements_fit``'s."""
+    out = []
+    for k, c in enumerate(combined):
+        area, num, den, any_ = 0.0, 0.0, 0.0, False
+        for i, per in enumerate(each):
+            r = per[k] if k < len(per) else None
+            if r is None or not getattr(r, 'peaks', None):
+                continue
+            pk = r.peaks[0]
+            f = float(corr.factor[k, i]) if i < corr.factor.shape[1] else 1.0
+            area += f * float(pk.area)
+            any_ = True
+            if np.isfinite(pk.area_err):
+                num += (f * float(pk.area_err)) ** 2
+                den += float(pk.area_err) ** 2
+        scale = np.sqrt(num / den) if den > 0 else 1.0
+        out.append((area if any_ else float('nan'), float(c.get('area_err', float('nan'))) * scale))
+    return out
+
+
+def save_factors(name, rows, corr, header, x='qz'):
+    """Write ``<name>_flu_pileup.txt`` beside ``<name>_flu.txt`` (``name`` without the suffix, as the other
+    ``save_flu_*`` take it): per spectrum its x (qz, or the energy with ``x='energy'``), the sum's factor F and its
+    error sigma_F, and I sigma_F / F, the intensity's error from tau (corrected rows ``rows``: [frame, qz, energy, I,
+    dI, ...]). That error is the same for every spectrum at once (fully correlated), so it is kept apart from dI."""
+    path = name + '_flu_pileup.txt'
+    xi = {'frame': 0, 'qz': 1, 'energy': 2}[x]
+    lines = ['#' + header,
+             '#pile-up factor per spectrum: tau %.4g +- %.3g us (%s); I is already multiplied by F'
+             % (corr.tau_s * 1e6, corr.sigma_tau_s * 1e6, corr.tau_from),
+             '#%s\tF\tsigma_F\tI_err_from_tau' % x]
+    for row, (f, s) in zip(rows, corr.rows()):
+        I = float(row[3])
+        lines.append('%.8g\t%.8g\t%.6g\t%.6g' % (float(row[xi]), f, s, I * s / f if f else float('nan')))
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(lines) + '\n')
+    return path

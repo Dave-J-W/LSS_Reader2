@@ -161,8 +161,10 @@ def test_a_scan_without_parameters_is_still_said_to_have_none(tmp_path):
 def test_xfntr_and_energy_scans_are_not_reflectivity(tmp_path):
     """Measured for the review: every `fluo_p` scan (an hklscan with a '#V'
     line) of the owner's XFNTR file was inferred as reflectivity. Now:
-    consecutive '#V' hklscans are one xfntr series, escans an energy
-    series, plain hklscans still reflectivity."""
+    consecutive '#V' hklscans are one xfntr series, escans energy series
+    (each its own since #563, owner 2026-12-09: "escans generally
+    standalone"; before, [7, 8] was one), plain hklscans still
+    reflectivity."""
     v = '#V 1\n'
     scans = [_scan(1, header=v), _scan(2, header=v), _scan(3, command='a2scan sh -1 1 oh -1 1 4 1'),
              _scan(4, header=v), _scan(5), _scan(6),
@@ -170,7 +172,26 @@ def test_xfntr_and_energy_scans_are_not_reflectivity(tmp_path):
     spec = synth.write_spec(str(tmp_path / 's'), scans)
     r = specread(spec, data={}, par={})
     got = [(g.kind, g.data_scans, g.aux) for g in series.infer(series.scan_info(r.Data, r.Par))]
-    assert got == [('xfntr', [1, 2, 4], [(3, 'sh')]), ('reflectivity', [5, 6], []), ('energy', [7, 8], [])]
+    assert got == [('xfntr', [1, 2, 4], [(3, 'sh')]), ('reflectivity', [5, 6], []), ('energy', [7], []),
+                   ('energy', [8], [])]
+
+
+ESCAN = 'escan 10 9.9 10.1 1 0 3 6 0.5'
+
+
+def test_each_escan_is_its_own_series_with_the_sh_scan_before_it(tmp_path):
+    """#563 (owner, 2026-12-09, on a real file: clicking one escan selected every escan): escan, sh, escan, sh,
+    escan gives one energy series per escan, each with the sh scan just before it (#381); the last sh scan, with no
+    series after it, forms an alignment series of its own, as one after a burn scan does."""
+    scans = [_scan(1, command='a2scan sh -1 1 oh -1 1 4 1'), _scan(2, command=ESCAN),
+             _scan(3, command='a2scan sh -1 1 oh -1 1 4 1'), _scan(4, command=ESCAN),
+             _scan(5, command='a2scan sh -1 1 oh -1 1 4 1'), _scan(6, command=ESCAN), _scan(7, command=ESCAN),
+             _scan(8, command='a2scan sh -1 1 oh -1 1 4 1')]
+    spec = synth.write_spec(str(tmp_path / 's'), scans)
+    r = specread(spec, data={}, par={})
+    got = [(g.kind, g.data_scans, g.aux) for g in series.infer(series.scan_info(r.Data, r.Par))]
+    assert got == [('energy', [2], [(1, 'sh')]), ('energy', [4], [(3, 'sh')]), ('energy', [6], [(5, 'sh')]),
+                   ('energy', [7], []), ('alignment', [8], [])]
 
 
 # ---- sh scans (#381; owner, 2026-12-02) -------------------------------------------

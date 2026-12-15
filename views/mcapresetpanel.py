@@ -19,8 +19,10 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, 
 from lss_core import mcapresets
 from views import fitfields
 from views.mcapresettips import (CEN_TIP, COMBO_TIP, CUSTOM_TERMS, DELETE_TIP, ESCAPE_TIP, FALLBACK, FALLBACK_TIP, FW_TIP,
-                                 HELD_TEXT, HELD_TIP, MCA_ESCAPE_TEXT, MCA_WIDTH_TEXT, NO_DETECTOR, NOISE_TIP,
-                                 RNG_TIP, TITLE, WIDTH_TIP, WIN_TIP)
+                                 HELD_TEXT, HELD_TIP, LAW_DETECTOR, LAW_FILE, MCA_ESCAPE_TEXT, MCA_WIDTH_TEXT,
+                                 NO_DETECTOR, NO_LAW, NOISE_TIP, RNG_TIP, TITLE, WIDTH_TIP, WIN_TIP)
+from views.mcapresettips import (PILEUP_AUTO, PILEUP_AUTO_TIP, PILEUP_SIGMA_TIP, PILEUP_TAU_TIP, PILEUP_TEXT,
+                                 PILEUP_TIP)
 
 def _legacy(terms):
     """The old background name of a set of terms, or None."""
@@ -28,10 +30,22 @@ def _legacy(terms):
 
 
 def _missing(path):
-    """Why the input a control needs is missing, or None. Nothing to check yet: after fitbench's presets are synced the
-    inputs they name plug in here (the points' beam energies for the held scatter, a rate law file for the rate
-    blur; #636 section 1)."""
+    """Why the input a control needs is missing, or None. Nothing to check here: the rate blur's inputs (the input
+    count rates, which the window does not pass yet, and a law) are mcapresets.support's (the one part that waits), and
+    the points' beam energies for the held scatter are checked
+    at the fit (mcaelements_fit.line_model, which says so in its notes); #636 section 1."""
     return None
+
+
+def _law_words(p):
+    """The rate blur's law in words: the law file the preset names (fitcore uses it where a detector is named too),
+    else the detector's shipped one, else that no law ships (fitcore.presets.DETECTORS empty)."""
+    sc = p['background']['scatter']
+    if sc.get('law_file'):
+        return LAW_FILE % sc['law_file']
+    if sc.get('detector') in (mcapresets.DETECTORS or ()):
+        return LAW_DETECTOR % sc['detector']
+    return '' if mcapresets.DETECTORS else NO_LAW
 
 
 # a control whose parent tick is not its component's own 'on' tick
@@ -112,12 +126,15 @@ class McaPresetPanel(QWidget):
     """The MCA Fit options panel. Callbacks: ``state()`` -> dict(preset, base, store, options); ``apply(preset,
     base=None, store=None, this_fit=None, noise_set=None, own_edit=False)``; ``notify(text)``; ``scale()``,
     ``unit()``; ``fitNow()``, ``saveToWorkbook()``; ``multiElement()`` (the per-element groups unfold when True);
-    ``summary()`` (the result)."""
+    ``summary()`` (the result); ``pileup()`` -> dict(mode, wanted, tau, sigma) and ``setPileup(**changes)`` (#421:
+    the pile-up correction, the detector's setting, not a preset's; both None: no such row)."""
 
     finished = pyqtSignal(int)          # as a dialog's: the window's dock hides on it
 
-    def __init__(self, parent, state, apply, notify, scale, unit, fitNow, saveToWorkbook, multiElement, summary):
+    def __init__(self, parent, state, apply, notify, scale, unit, fitNow, saveToWorkbook, multiElement, summary,
+                 pileup=None, setPileup=None):
         super().__init__(parent)
+        self._pileup, self._setPileup = pileup, setPileup
         self._state, self._apply, self._notify = state, apply, notify
         self._scale, self._unit, self._multiElement, self._summary = scale, unit, multiElement, summary
         self.setObjectName('mcaFitDialog')
@@ -181,6 +198,8 @@ class McaPresetPanel(QWidget):
         g.form.addRow(f['fix'])
         for lab, w in (('Line width', self.width), ('Detector noise (FWHM)', self.noise), ('Si escapes', self.escape)):
             g.form.addRow(lab, w)
+        if pileup is not None:
+            self._pileupRow(g)
         lay.addWidget(g)
 
         # the line of the per-element fits
@@ -221,10 +240,11 @@ class McaPresetPanel(QWidget):
             self._add('background.scatter.' + key, box)
         self.detector = QComboBox(g.content)
         self.detector.setObjectName('mcaPresetDetectorComboBox')
+        # 'none' first and always: a preset naming no detector (every built-in but tail-scatter-rate) reads back as
+        # it was; the shipped laws after it (fitbench #60: the seven-element detector's two)
+        self.detector.addItem(NO_DETECTOR, None)
         for d in mcapresets.DETECTORS or ():
             self.detector.addItem(str(d), d)
-        if not mcapresets.DETECTORS:
-            self.detector.addItem(NO_DETECTOR, None)
         self._add('background.scatter.detector', self.detector, 'The detector whose count-rate law blurs the scatter.')
         self.other = _combo(g.content, [(s, s) for s in mcapresets.OTHER_LINES],
                             _name('background.scatter.other_lines'), '')
@@ -321,10 +341,61 @@ class McaPresetPanel(QWidget):
             self.width, self.noise, self.escape]
 
     # ---- showing -----------------------------------------------------------------------------------------------
+    def _pileupRow(self, g):
+        """#421: the pile-up correction's row: the box (ticked as the window says the next Fit lines corrects), tau
+        and its error (0 reads "measured"), and "Automatic" back to the default."""
+        self.pileupBox = QCheckBox(PILEUP_TEXT, g.content)
+        self.pileupBox.setObjectName('mcaPileupCheckBox')
+        self.pileupBox.setToolTip(PILEUP_TIP)
+        self.pileupTau, self.pileupSigma = [QDoubleSpinBox(g.content) for _ in range(2)]
+        for w, name, tip in ((self.pileupTau, 'mcaPileupTauSpinBox', PILEUP_TAU_TIP),
+                             (self.pileupSigma, 'mcaPileupSigmaSpinBox', PILEUP_SIGMA_TIP)):
+            w.setObjectName(name)
+            w.setRange(0.0, 10.0)
+            w.setDecimals(3)
+            w.setSingleStep(0.05)
+            w.setSuffix(' us')
+            w.setSpecialValueText('measured')
+            w.setToolTip(tip)
+        self.pileupAuto = QPushButton(PILEUP_AUTO, g.content)
+        self.pileupAuto.setObjectName('mcaPileupAutoPushButton')
+        self.pileupAuto.setToolTip(PILEUP_AUTO_TIP)
+        g.form.addRow('Pile-up correction', _row(g.content, self.pileupBox, QLabel('tau', g.content), self.pileupTau,
+                                                  QLabel('+-', g.content), self.pileupSigma, self.pileupAuto))
+        self.refreshPileup()
+        self.pileupBox.clicked.connect(lambda on: self._pileupSet(mode=bool(on)))     # the user's click only
+        self.pileupTau.valueChanged.connect(lambda v: self._pileupSet(tau=v))
+        self.pileupSigma.valueChanged.connect(lambda v: self._pileupSet(sigma=v))
+        self.pileupAuto.clicked.connect(lambda _c=False: self._pileupSet(mode='auto'))
+
+    def _pileupSet(self, **changes):
+        if self._setPileup is not None:
+            self._setPileup(**changes)
+        self.refreshPileup()
+
+    def refreshPileup(self):
+        """The pile-up row as the window's settings and the files on show say now (#421)."""
+        if self._pileup is None or not hasattr(self, 'pileupBox'):
+            return
+        st = self._pileup()
+        ws = (self.pileupBox, self.pileupTau, self.pileupSigma)
+        for w in ws:
+            w.blockSignals(True)
+        try:
+            self.pileupBox.setChecked(bool(st['wanted']))
+            self.pileupTau.setValue(float(st['tau'] or 0.0))
+            self.pileupSigma.setValue(float(st['sigma'] or 0.0))
+        finally:
+            for w in ws:
+                w.blockSignals(False)
+        self.pileupSigma.setEnabled(st['tau'] is not None)
+        self.pileupAuto.setEnabled(st['mode'] != 'auto')
+
     def refreshFields(self, own_edit=False):
         """Show the window's preset and options, in the tab's units now, and what can be fitted. After the panel's
         own edit (``own_edit``) only the drop-down, the greying, the fallback label and the background combo and
         terms are brought up to date: a field is never set while it is typed in (setValue would rewrite "1." as 1)."""
+        self.refreshPileup()
         st = self._state()
         p, store, base = st['preset'], st['store'], tuple(st['base'])
         fields, lo, _, words = mcapresets.to_legacy(p)
@@ -455,7 +526,7 @@ class McaPresetPanel(QWidget):
                 if path == 'background.terms' and source in ('scale', 'held'):
                     note = ('Unused: with the source \'%s\' the per-element fit takes the sum fit\'s background.'
                             % source)
-                else:
+                else:       # support() names no term since fitcore.presets (C1b): kept for a term it names again
                     note = 'Not fitted as it is: %s.' % why if why else ''
                 w.setEnabled(not missing)
                 w.setToolTip(tip + ('\n\n' + note if note else ''))
@@ -473,11 +544,13 @@ class McaPresetPanel(QWidget):
             elif blocked:
                 note = 'Greyed: %s.' % blocked[0]
             elif why:
-                note = 'Not fitted yet: %s; left out of the fit.' % why
+                note = 'Not fitted: %s; fitted without it.' % why
             elif c.get('needs') and path == comp + '.on':
                 note = 'Needs %s; without them the fit says so and leaves it out.' % '; '.join(c['needs'])
             else:
                 note = ''
+            if path == 'background.scatter.rate_blur':
+                note = ' '.join(x for x in (note, _law_words(p)) if x)
             w.setToolTip(tip + ('\n\n' + note if note else ''))
 
     # ---- editing -----------------------------------------------------------------------------------------------

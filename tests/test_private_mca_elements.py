@@ -251,3 +251,69 @@ def test_the_element_checks_pages_on_the_first_listed_scan(window, qapp, recorde
             v = np.asarray(meta[key][el], float)
             assert np.all(np.isfinite(v[has])), (el, key, int(np.sum(~np.isfinite(v[has]))))
     assert recorder.exceptions == []
+
+
+def _three_points(k):
+    """Entry k's three points where the line stands, as the reader's fit gets them: (each, total, dt, beams, window)."""
+    from lss_core import mcaelements_fit
+    from lss_core.fitcore import fluorescence
+    s, _path = _entry(k)
+    es, blocks = _read(k)
+    window = tuple(float(v) for v in s['window'])
+    first = fluorescence.first_channel(blocks[0][1])
+    picks = _line_points(es, window, first)
+    ser = mcaelements_fit.series_of(es, None, normalise='Monc', first_channel=first)
+    kept = list(ser['points'])
+    pos = [kept.index(p) for p in picks]
+    total = [ser['total'][j] for j in pos]
+    each = {e: [ser['each'][e][j] for j in pos] for e in ser['each']}
+    dt = {e: [float(es.dt_factor[p, es.elements.index(e)]) if es.present[p, es.elements.index(e)] else float('nan')
+              for p in picks] for e in each}
+    beams = [float(es.energy[p]) if es.energy[p] > 0 else float('nan') for p in picks]
+    return each, total, dt, beams, window
+
+
+def _fit_with(k, extra):
+    from lss_core import mcaelements_fit
+    from lss_core.fitcore import peaks
+    each, total, dt, beams, window = _three_points(k)
+    options = dict(options=peaks.FitOptions(x_range=window), noise_kev=0.12, noise_set=False, dt_factors=dt,
+                   poisson=True, detector_width=None, strip_escapes=True, beams=beams, **extra)
+    return mcaelements_fit.fit_elements(each, total, options)
+
+
+def _edited():
+    """A user-shaped preset: the default with its tail free and only the elastic scatter held (#636: parts the reader
+    fits since fitcore.presets, #649, the sync that brought it)."""
+    import copy
+    from lss_core import mcapresets
+    p = copy.deepcopy(mcapresets.built_in(mcapresets.DEFAULT))
+    p['meta'].update(kind='user', name='tail free, elastic only', id='')
+    p['line']['tail']['held'] = False
+    p['background']['scatter']['compton'] = False
+    return p
+
+
+@pytest.mark.private
+@pytest.mark.slow
+@pytest.mark.skipif(not SCANS, reason=NO_LIST)
+@pytest.mark.parametrize('k', INDICES, ids=['elements%d' % k for k in INDICES])
+def test_every_preset_fits_the_real_scans_and_the_default_is_bit_for_bit(k):
+    """#636 on fitcore.presets (rule 16, no fit ships without real data): every built-in preset, and one with the tail
+    free and only the elastic scatter held, fits every element at three real points with a finite I and dI > 0, and
+    never refuses; the default preset's areas equal, bit for bit, those of the options the reader gave before presets
+    (the tail with the scatter held, #640's default)."""
+    from lss_core import mcapresets
+    presets = [mcapresets.built_in(q['meta']['id']) for q in mcapresets.BUILT_IN] + [_edited()]
+    for p in presets:
+        fit = _fit_with(k, {'preset': mcapresets.validate(p)[0]})
+        assert not getattr(fit, 'failed', ''), (p['meta']['name'], fit.failed)
+        assert len(fit.each) == 7, p['meta']['name']
+        for e, r in fit.each.items():
+            I, dI = np.asarray(r['I'], float), np.asarray(r['dI'], float)
+            assert np.all(np.isfinite(I)) and np.all(dI > 0), (p['meta']['name'], e, I, dI)
+    old = _fit_with(k, {'shape': 'tail', 'scatter': 'model'})
+    new = _fit_with(k, {'preset': mcapresets.validate(mcapresets.built_in(mcapresets.DEFAULT))[0]})
+    for e in old.each:
+        assert np.array_equal(np.asarray(old.each[e]['I'], float), np.asarray(new.each[e]['I'], float)), e
+        assert np.array_equal(np.asarray(old.each[e]['dI'], float), np.asarray(new.each[e]['dI'], float)), e

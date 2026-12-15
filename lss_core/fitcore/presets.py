@@ -1,0 +1,642 @@
+"""The MCA fit's presets (LSS_Reader2 #636, the task that puts the MCA fit's options into presets): every choice of
+the fit in one dict, the built-in presets, the components the reader builds its tick boxes from, and the options a
+preset gives the fits.
+
+The owner, 2026-12-13: "Revamp the fit options to have presets from a drop-down, and all the options in the fitting
+preset (every component of the model, including every background component able to be deactivated in any
+combination)."
+
+A preset (``SCHEMA_VERSION`` 1) is a JSON-able dict of four sections:
+
+- ``meta``: ``name``, ``kind`` ('built-in' or 'user'), ``version``, ``fitcore`` (the pin it was made with), ``note``,
+  and for a built-in its ``id``;
+- ``sum``: Fit lines' fit of the window's sum (``fluorescence.fit_line_series``): ``shape`` (``SHAPES``), ``terms``
+  (its background, any subset of ``TERMS``), ``half_width_kev`` (0: the window's own), ``fixed_fwhm_kev`` (0: fitted),
+  ``width`` (``WIDTHS``: where the line's width comes from), ``noise_kev`` (the detector's), ``escape``
+  (``ESCAPES``), ``n_peaks``, ``max_peaks``, ``min_prominence``, ``fix_centres``;
+- ``line``: the per-element fit's line (``elements.fit_elements``): ``tail`` and ``step``, each ``{'on', 'held'}``
+  (held: fitted on the series' sums and held at each point; else free at each point), ``pull_centre_ev``,
+  ``pull_fwhm_ev`` (each 0: no pull on it), ``fwhm_bounds_kev``;
+- ``background``: the per-element fit's background: ``source`` (``SOURCES``), ``terms`` (any subset of ``TERMS``,
+  none included), and ``scatter``: ``on``, its parts ``elastic`` and ``compton`` (each held or not; both are always
+  sized), ``rate_blur`` with ``detector`` (one of ``DETECTORS``) or ``law_file`` (a ``scatter.RateLaw`` saved by
+  ``RateLaw.to_json``; where both are given the file wins), and ``other_lines`` (``OTHER_LINES``: 'family', the line's family's other lines sized beside
+  the scatter, or 'none').
+
+The scan supplies the rest: the line picked and its window, each point's beam energy, the edge, the dead-time factors
+and the rates. ``to_options`` joins the two.
+
+**Any combination is a fit.** Where a combination cannot be fitted as asked (the scatter without beam energies or with
+beam energies in eV, an edge outside 0 to 200 keV, the rate blur without a law or rates, a scale over a background of no
+term), ``to_options`` says so in its words and fits what it can, and the fit's notes say so again: a fit never refuses
+(the owner's rule). A shipped law table that cannot be read leaves ``DETECTORS`` empty rather than stopping the import
+(its own test fails instead). The sum fit's background and the per-element one each take any set of their terms
+(``peaks.FitOptions.terms``, ``ElementsOptions.terms``): curvature without the slope, say. A set that is a whole
+polynomial order is passed as that order (``peaks.BACKGROUNDS``), bit for bit the fit of before.
+
+The schema's keys and values, the built-ins, their labels, and the components' names, labels, groups, params and
+parents are those of the reader's stand-in (``lss_core/mcapresets.py``, from LSS_Reader2 #643, gui man's pull request
+that put the presets panel into the reader), but for built-in tail-scatter-rate's detector: here it is
+``DEFAULT_DETECTOR``, the shipped law it names. The stand-in reads ``BUILT_IN``, ``COMPONENTS``, ``DETECTORS``,
+``DEFAULT`` and ``TODAY`` from here; once this is synced, gui man's panel is to read this module itself (his word on
+LSS_Reader2 #636). Not the stand-in's: the tooltips and ``BUILT_IN_TIPS`` (fitcore's own, saying what it fits), the scatter's ``needs`` (the beam energies only: without an edge the scatter's shape comes from the
+series' points above the line), ``from_json`` (it gives the preset and its words) and ``to_json`` (it validates first
+and indents). Built-in ``gauss`` (``TODAY``) is the fit before LSS_Reader2 #632's ladder of line
+models: ``to_options`` gives the reader's window's sum options and ``ElementsOptions()``'s, bit for bit. ``DEFAULT``,
+'tail-scatter', is the reader's per-element default since LSS_Reader2 #640 (the pull request that made rung 3 + 4 the
+default, the owner's choice of 2026-12-13): the tail shape with the scatter peak held, rungs 3 and 4.
+"""
+import copy
+import json
+import math
+from collections import namedtuple
+from dataclasses import replace
+
+import numpy as np
+
+from . import peaks
+from . import scatter as scatter_model
+from .elements import ElementsOptions, SCATTER_PARTS
+
+SCHEMA_VERSION = 1
+TERMS = ('constant', 'slope', 'curvature', 'cubic')
+LEGACY_TERMS = {'none': (), 'constant': ('constant',), 'linear': ('constant', 'slope'),
+                'quadratic': ('constant', 'slope', 'curvature'), 'cubic': ('constant', 'slope', 'curvature', 'cubic')}
+SHAPES = ('gaussian', 'lorentzian', 'pseudo-voigt')
+WIDTHS = {'auto': None, 'detector': True, 'sum': False}                  # fit_line_series' detector_width
+ESCAPES = {'none': False, 'strip': True, 'auto': 'auto', 'fit': 'fit'}   # fit_line_series' strip_escapes
+SOURCES = ('own', 'scale', 'held')
+OTHER_LINES = ('family', 'none')
+
+
+def _detectors():
+    """(the detectors with a shipped count-rate law (rung 5), sorted; the default among them or None). ``((), None)``
+    where the shipped table cannot be read: ``scatter.shipped_rate_laws`` raises on a bad one (and its test fails),
+    but the reader still starts, its rate blur saying that no law ships."""
+    try:
+        return tuple(sorted(scatter_model.shipped_rate_laws())), scatter_model.shipped_default_detector()
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return (), None
+
+
+# rung 5's shipped laws (LSS_Reader2 #630: the 15-ID-C seven-element detector's two), and the one built-in
+# tail-scatter-rate names; a law_file serves any other detector
+DETECTORS, DEFAULT_DETECTOR = _detectors()
+
+DEFAULT = 'tail-scatter'
+TODAY = 'gauss'
+
+
+def _today():
+    """Built-in ``gauss``: the fit before LSS_Reader2 #632's ladder of per-element line models. Its numbers are the
+    reader window's (the sum: Fit lines' ``FitOptions(background='quadratic', n_peaks=1)``, a 0.12 keV noise, the escape
+    stripped) and ``ElementsOptions()``'s (a test holds them equal). A shape that is off is 'held', the reader's only
+    mode before LSS_Reader2 #636 (the task that puts the MCA fit's options into presets)."""
+    return {
+        'meta': {'name': 'gauss', 'kind': 'built-in', 'version': SCHEMA_VERSION, 'fitcore': '', 'note': '',
+                 'id': 'gauss'},
+        'sum': {'shape': 'gaussian', 'terms': list(LEGACY_TERMS['quadratic']), 'half_width_kev': 0.0,
+                'fixed_fwhm_kev': 0.0, 'width': 'auto', 'noise_kev': 0.12, 'escape': 'strip', 'n_peaks': 1,
+                'max_peaks': 3, 'min_prominence': 5.0, 'fix_centres': False},
+        'line': {'tail': {'on': False, 'held': True}, 'step': {'on': False, 'held': True},
+                 'pull_centre_ev': 15.0, 'pull_fwhm_ev': 15.0, 'fwhm_bounds_kev': [0.03, 0.5]},
+        'background': {'source': 'own', 'terms': ['constant', 'slope'],
+                       'scatter': {'on': False, 'elastic': False, 'compton': False, 'rate_blur': False,
+                                   'detector': None, 'law_file': None, 'other_lines': 'family'}},
+    }
+
+
+LABELS = {'gauss': 'Gaussian, straight background (rung 1)', 'gauss-step': 'Gaussian + step',
+          'tail': 'Tail (Hypermet)', 'gauss-scatter': 'Gaussian, scatter held',
+          'tail-scatter': 'Tail, scatter held (default at the release)',
+          'tail-scatter-rate': 'Tail, scatter held with the rate blur'}
+
+BUILT_IN_TIPS = {
+    'gauss': ("Rung 1 of LSS_Reader2 #632's ladder of line models, the fit before it: Gaussian peaks on a quadratic "
+              "background in the sum fit, and in the per-element fit a Gaussian on a straight background, with no "
+              "tail, step or scatter held. On the known-truth study's synthetic scans its area read 1.45 % low with "
+              "the scatter left to the background (median; xrf-fitbench docs/studies/scatter_ladder/)."),
+    'gauss-step': ("Rung 2: a Gaussian with a step on its low side (a photon absorbed in the detector's front layer "
+                   "loses a random part of its charge; the step is not in the area), fitted on the series' sums and "
+                   "held at each point. On strong lines in the per-element study (gidder's private cards s45 to s49, "
+                   "derived numbers) its area read -0.7 to -5 % against the tail shape's (medians by rate band; the "
+                   "Gaussian's -0.01 to -0.7 %), so it is there to show what the step does."),
+    'tail': ("Rung 3, the Hypermet shape: a Gaussian core, a low-side tail (charge lost in the detector; in the area) "
+             "and a step, fitted on the series' sums and held at each point. The best of the three rungs studied on "
+             "strong lines (median chi2/dof by rate band 1.2 to 4 where the Gaussian's ran 11 to 250). Its stated "
+             "errors run large on real scans, and its centre is the core's: compare areas, not centres."),
+    'gauss-scatter': ("Rungs 1 and 4: a Gaussian on a straight background, with the elastic and Compton scatter held "
+                      "under it: the scatter's shape fitted where there is no line (below the edge), sized at each "
+                      "point away from the line, and held as a fixed term (its own error is not in the line's). "
+                      "Needs the points' beam energies. On the synthetic study it read the area +0.55 % (median); it "
+                      "seems to take part of the line's own tail."),
+    'tail-scatter': ("Rungs 3 and 4, the reader's per-element default since LSS_Reader2 #640 (the pull request that "
+                     "made it the default): the tail shape with the scatter held. The closest to the truth on the "
+                     "synthetic study (the area -0.10 % median); there its stated errors were about 20 % small (pull "
+                     "SD 1.2), while on real scans they ran large. Without the beam energies it holds no scatter and "
+                     "says so (rung 3). The scatter takes about half a minute a scan (two real scans, after "
+                     "xrf-fitbench #56 made its fits about 1.5 times faster)."),
+    'tail-scatter-rate': ("Rungs 3 and 5: as tail-scatter, with the scatter blurred by the detector's count-rate law "
+                          "between the shape's points and each point. Needs a rate law (a detector's or a file) and "
+                          "the rates; without them it fits as tail-scatter and says so. It names the 15-ID-C "
+                          "seven-element detector's law fitted below the edge (LSS_Reader2 #630): on held-out "
+                          "below-edge spectra above 0.2 Mcps that law fit the scatter's low side better than the "
+                          "model's law in 108 of 118 and took its bias in the line's window from +6 % to 0 (medians); "
+                          "at 0.1 to 0.2 Mcps its median |bias| there was the larger (8.4 % against 6.7 %). Its rows "
+                          "run to 0.42 Mcps added per element, held flat beyond; for another detector, give a law "
+                          "file."),
+}
+
+
+def _make_built_ins():
+    gauss = _today()
+    step = copy.deepcopy(gauss)
+    step['line']['step'] = {'on': True, 'held': True}
+    tail = copy.deepcopy(gauss)
+    tail['line']['tail'] = {'on': True, 'held': True}
+    tail['line']['step'] = {'on': True, 'held': True}
+    gs = copy.deepcopy(gauss)
+    gs['background']['scatter'].update(on=True, elastic=True, compton=True, other_lines='family')
+    ts = copy.deepcopy(tail)
+    ts['background'] = copy.deepcopy(gs['background'])
+    tsr = copy.deepcopy(ts)
+    tsr['background']['scatter'].update(rate_blur=True, detector=DEFAULT_DETECTOR)
+    out = []
+    for pid, p in (('gauss', gauss), ('gauss-step', step), ('tail', tail), ('gauss-scatter', gs),
+                   ('tail-scatter', ts), ('tail-scatter-rate', tsr)):
+        p['meta'] = {'name': pid, 'kind': 'built-in', 'version': SCHEMA_VERSION, 'fitcore': '', 'note': LABELS[pid],
+                     'id': pid}
+        out.append(p)
+    return out
+
+
+BUILT_IN = _make_built_ins()
+
+# the stand-in's components (names, labels, groups, parents, params); the tooltips and the scatter's needs are
+# fitcore's own (module docs)
+COMPONENTS = [
+    {'name': 'sum', 'label': 'Sum fit', 'group': 'sum',
+     'tooltip': "How Fit lines fits the window's sum: the peaks' shape, the background's terms (any set of "
+                "them: a curvature without the slope, say; the terms left out are held at 0), the window's "
+                "half-width, a fixed FWHM, where the width comes from, the detector's noise, the Si escape, and how "
+                "many peaks to look for.",
+     'params': ['sum.shape', 'sum.terms', 'sum.half_width_kev', 'sum.fixed_fwhm_kev', 'sum.width', 'sum.noise_kev',
+                'sum.escape', 'sum.n_peaks', 'sum.max_peaks', 'sum.min_prominence', 'sum.fix_centres'],
+     'needs': [], 'parent': None},
+    {'name': 'line', 'label': 'Line model', 'group': 'line',
+     'tooltip': "The shape of each element's line in the per-element fits: a Gaussian core, always, with the tail "
+                "and the step each on or off, and each held (fitted on the series' sums, then held at each point) or "
+                "free at each point.",
+     'params': [], 'needs': [], 'parent': None},
+    {'name': 'line.tail', 'label': 'Tail', 'group': 'line',
+     'tooltip': "A low-side tail on the line, from charge lost in the detector (rung 3 of LSS_Reader2 #632's "
+                "ladder): its share of the line (0 to 0.8) and its length (5 to 500 eV), in the area; with or without "
+                "the step. Held: fitted on the series' sums and held at each point (the owner's choice, 2026-12-11); "
+                "free: fitted at each point, where it trades with the background (in the per-element study, card s48, "
+                "it ran to its limit in 30 to 62 % of free fits, by shape). Its stated errors run large on real "
+                "scans, and the line's centre is the core's: compare areas, not centres.",
+     'params': ['line.tail', 'line.tail.on', 'line.tail.held'], 'needs': [], 'parent': 'line'},
+    {'name': 'line.step', 'label': 'Step', 'group': 'line',
+     'tooltip': "A step under the line, not in the area (a photon absorbed in the detector's front layer loses a "
+                "random part of its charge): its height per keV as a share of the line (0 to 1). Held or free as the "
+                "tail. Where it fits to its bound of 0 the notes say \"at its bound: step\".",
+     'params': ['line.step', 'line.step.on', 'line.step.held'], 'needs': [], 'parent': 'line'},
+    {'name': 'line.pull', 'label': 'Pulls', 'group': 'line',
+     'tooltip': "A soft pull of the line's centre and FWHM toward the series' sum's where the line is weak, in eV "
+                "(each 0: no pull on it); the default 15 eV moves a strong line's area by far less than its error. "
+                "And the FWHM's bounds in keV.",
+     'params': ['line.pull_centre_ev', 'line.pull_fwhm_ev', 'line.fwhm_bounds_kev'], 'needs': [],
+     'parent': 'line'},
+    {'name': 'background', 'label': 'Background', 'group': 'background',
+     'tooltip': "The per-element background. Source: each element its own ('own'), the sum's times a fitted scale "
+                "('scale'), or the sum's times a held scale, the element's share of the side bands, with the sum's "
+                "background error carried ('held'). Terms: any of constant, slope, curvature and cubic, in any "
+                "combination, none included; the sum at each point is fitted with the same terms. With no term "
+                "there is nothing to scale, and the words say so.",
+     'params': ['background.source', 'background.terms'], 'needs': [], 'parent': None},
+    {'name': 'background.scatter', 'label': 'Scatter held', 'group': 'background',
+     'tooltip': "Hold the elastic and Compton scatter peaks under the line, so that they neither hide nor mimic it "
+                "(rung 4 of LSS_Reader2 #632's ladder): the scatter's shape fitted where there is no line (the points "
+                "more than 30 eV below the edge, else the series' own points above the line), sized at each point "
+                "away from the line, and held as a fixed term; its own error is not in the line's. Both parts are "
+                "always sized; the ticks choose which are held. Other lines 'family' sizes the line's family's other "
+                "lines beside the scatter; 'none' leaves out those the scatter's built-in K and L lines lack, so they "
+                "are read as scatter. The rate blur "
+                "(rung 5) blurs the held scatter by a count-rate law, a detector's shipped one or a file of your own, "
+                "between the shape's points and each point; without a law or the rates it is left out, and the words "
+                "say so. Two laws ship, both the 15-ID-C seven-element detector's: fitted below the edge "
+                "(LSS_Reader2 #630; the default, rows to 0.42 Mcps added per element) and fitted on the model above "
+                "the edge (LSS_Reader2 #565; the one before #630, rows to 1.19 Mcps). Where a law file and a "
+                "detector are both given, the file's law is used. About half a minute a scan.",
+     'params': ['background.scatter', 'background.scatter.on', 'background.scatter.elastic',
+                'background.scatter.compton', 'background.scatter.rate_blur', 'background.scatter.detector',
+                'background.scatter.law_file', 'background.scatter.other_lines'],
+     'needs': ["the points' beam energies"], 'parent': 'background'},
+]
+
+PresetOptions = namedtuple('PresetOptions', 'sum elements words')
+PresetOptions.__doc__ = """What ``to_options`` gives: ``sum``, the keywords for ``fluorescence.fit_line_series``
+(``options``, a ``peaks.FitOptions``; ``detector_width``, ``noise_kev``, ``strip_escapes``); ``elements``, an
+``elements.ElementsOptions``; ``words``, what was not fitted as asked, and why."""
+
+
+def _key(text):
+    return str(text).strip().lower()
+
+
+def built_in(id_or_label):
+    """A deep copy of the built-in preset with this id or label (any case), or None."""
+    k = _key(id_or_label)
+    for p in BUILT_IN:
+        pid = p['meta']['id']
+        if k in (_key(pid), _key(LABELS[pid])):
+            return copy.deepcopy(p)
+    return None
+
+
+# ------------------------------------------------------------------------------------------------ validation
+def _num(value, default, words, what, lo=None, hi=None, integer=False):
+    try:
+        v = float(value)
+        if v != v or v in (float('inf'), float('-inf')):
+            raise ValueError
+        if integer:
+            v = int(round(v))
+    except (TypeError, ValueError, OverflowError):
+        words.append('%s %r is not a number; taken as %g' % (what, value, default))
+        return default
+    c = v
+    if lo is not None and c < lo:
+        c = lo
+    if hi is not None and c > hi:
+        c = hi
+    if c != v:
+        words.append('%s %g is out of range; taken as %g' % (what, v, c))
+    return c
+
+
+def _choice(value, allowed, default, words, what):
+    if value in allowed:
+        return value
+    words.append('%s %r is not one of %s; taken as %r' % (what, value, ', '.join(map(str, allowed)), default))
+    return default
+
+
+def _flag(value, default, path, words):
+    """A bool, the ints 0 and 1, or true/false/yes/no/1/0 (any case); else ``default``, with words."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        k = value.strip().lower()
+        if k in ('true', 'yes', '1'):
+            return True
+        if k in ('false', 'no', '0'):
+            return False
+    words.append('%s %r is not true or false; taken as %s' % (path, value, default))
+    return default
+
+
+def _terms(value, default, words, what):
+    if not isinstance(value, (list, tuple)):
+        words.append('%s is not a list; taken as %s' % (what, ', '.join(default) or 'none'))
+        return list(default)
+    out = []
+    for t in value:
+        if t not in TERMS:
+            words.append('%s: unknown term %r dropped' % (what, t))
+        elif t not in out:
+            out.append(t)
+    return [t for t in TERMS if t in out]
+
+
+def validate(preset):
+    """(a complete preset, words): missing keys taken from today's (built-in ``gauss``), types coerced, values
+    clamped, an unknown term dropped; each fix named in the words. A shape that is off is 'held'. The same rules as
+    the reader's stand-in, so that a preset saved there reads the same here."""
+    words = []
+    t = _today()
+    p = preset if isinstance(preset, dict) else {}
+    if not isinstance(preset, dict):
+        words.append('not a preset (%s); today\'s fit taken' % type(preset).__name__)
+    m = p.get('meta') if isinstance(p.get('meta'), dict) else {}
+    out = {'meta': {'name': str(m.get('name', '')), 'kind': 'built-in' if m.get('kind') == 'built-in' else 'user',
+                    'version': SCHEMA_VERSION, 'fitcore': str(m.get('fitcore', '')), 'note': str(m.get('note', ''))}}
+    if 'id' in m:
+        out['meta']['id'] = str(m['id'])
+    for sec in ('sum', 'line', 'background'):
+        if isinstance(preset, dict) and not isinstance(p.get(sec), dict):
+            words.append(("'%s' is missing" if sec not in p else "'%s' is not a section") % sec +
+                         "; taken from today's fit")
+    s = p.get('sum') if isinstance(p.get('sum'), dict) else {}
+    ts = t['sum']
+    out['sum'] = {
+        'shape': _choice(s.get('shape', ts['shape']), SHAPES, ts['shape'], words, 'sum.shape'),
+        'terms': _terms(s.get('terms', ts['terms']), ts['terms'], words, 'sum.terms'),
+        'half_width_kev': _num(s.get('half_width_kev', 0.0), 0.0, words, 'sum.half_width_kev', lo=0.0),
+        'fixed_fwhm_kev': _num(s.get('fixed_fwhm_kev', 0.0), 0.0, words, 'sum.fixed_fwhm_kev', lo=0.0),
+        'width': _choice(s.get('width', ts['width']), tuple(WIDTHS), ts['width'], words, 'sum.width'),
+        'noise_kev': _num(s.get('noise_kev', ts['noise_kev']), ts['noise_kev'], words, 'sum.noise_kev', lo=0.0),
+        'escape': _choice(s.get('escape', ts['escape']), tuple(ESCAPES), ts['escape'], words, 'sum.escape'),
+        'n_peaks': _num(s.get('n_peaks', ts['n_peaks']), ts['n_peaks'], words, 'sum.n_peaks', lo=0, integer=True),
+        'max_peaks': _num(s.get('max_peaks', ts['max_peaks']), ts['max_peaks'], words, 'sum.max_peaks', lo=1,
+                          integer=True),
+        'min_prominence': _num(s.get('min_prominence', ts['min_prominence']), ts['min_prominence'], words,
+                               'sum.min_prominence', lo=0.0),
+        'fix_centres': _flag(s.get('fix_centres', ts['fix_centres']), ts['fix_centres'], 'sum.fix_centres', words)}
+
+    li = p.get('line') if isinstance(p.get('line'), dict) else {}
+    tl = t['line']
+    o = {}
+    for name in ('tail', 'step'):
+        v = li.get(name) if isinstance(li.get(name), dict) else {}
+        o[name] = {'on': _flag(v.get('on', False), False, 'line.%s.on' % name, words),
+                   'held': _flag(v.get('held', True), True, 'line.%s.held' % name, words)}
+        if not o[name]['on']:
+            o[name]['held'] = True
+    o['pull_centre_ev'] = _num(li.get('pull_centre_ev', tl['pull_centre_ev']), tl['pull_centre_ev'], words,
+                               'line.pull_centre_ev', lo=0.0)
+    o['pull_fwhm_ev'] = _num(li.get('pull_fwhm_ev', tl['pull_fwhm_ev']), tl['pull_fwhm_ev'], words,
+                             'line.pull_fwhm_ev', lo=0.0)
+    fb = li.get('fwhm_bounds_kev', tl['fwhm_bounds_kev'])
+    try:
+        if not isinstance(fb, (list, tuple)) or len(fb) != 2:
+            raise ValueError
+        lo, hi = sorted(float(x) for x in fb)
+        if not 0 < lo < hi or hi == float('inf'):
+            raise ValueError
+        if list(fb) != [lo, hi]:
+            words.append('line.fwhm_bounds_kev sorted to %g, %g' % (lo, hi))
+    except (TypeError, ValueError, OverflowError):
+        words.append('line.fwhm_bounds_kev %r is not two numbers with 0 < low < high; taken as %s'
+                     % (fb, tl['fwhm_bounds_kev']))
+        lo, hi = tl['fwhm_bounds_kev']
+    o['fwhm_bounds_kev'] = [lo, hi]
+    out['line'] = o
+
+    b = p.get('background') if isinstance(p.get('background'), dict) else {}
+    tb = t['background']
+    sc = b.get('scatter') if isinstance(b.get('scatter'), dict) else {}
+    det, law = sc.get('detector'), sc.get('law_file')
+    out['background'] = {
+        'source': _choice(b.get('source', tb['source']), SOURCES, tb['source'], words, 'background.source'),
+        'terms': _terms(b.get('terms', tb['terms']), tb['terms'], words, 'background.terms'),
+        'scatter': {
+            'on': _flag(sc.get('on', False), False, 'background.scatter.on', words),
+            'elastic': _flag(sc.get('elastic', False), False, 'background.scatter.elastic', words),
+            'compton': _flag(sc.get('compton', False), False, 'background.scatter.compton', words),
+            'rate_blur': _flag(sc.get('rate_blur', False), False, 'background.scatter.rate_blur', words),
+            'detector': None if det in (None, '') else str(det),
+            'law_file': None if law in (None, '') else str(law),
+            'other_lines': _choice(sc.get('other_lines', 'family'), OTHER_LINES, 'family', words,
+                                   'background.scatter.other_lines')}}
+    return out, words
+
+
+def to_json(preset):
+    return json.dumps(validate(preset)[0], indent=1, sort_keys=True)
+
+
+def from_json(text):
+    """(the preset in ``text``, validated; words). Text that is not JSON gives today's, the reason in the words."""
+    try:
+        p = json.loads(text)
+    except (TypeError, ValueError) as e:
+        out, words = validate({})
+        return out, ["not JSON (%s): today's fit taken" % str(e)[:60]] + words
+    return validate(p)
+
+
+# ------------------------------------------------------------------------------------------------ the options
+def line_shape(line):
+    """(``ElementsOptions.shape``, ``shape_free``) for a preset's ``line`` section: 'gauss', 'gstep', 'gtail' or
+    'tail', and False (all held) or the tuple of the names freed at each point."""
+    tail, step = line['tail'], line['step']
+    kind = ('tail' if step['on'] else 'gtail') if tail['on'] else ('gstep' if step['on'] else 'gauss')
+    free = []
+    if tail['on'] and not tail['held']:
+        free += ['tail', 'tail_kev']
+    if step['on'] and not step['held']:
+        free += ['step']
+    return kind, tuple(free) if free else False
+
+
+def _rate_law(sc, words):
+    """The ``scatter.RateLaw`` the preset names, or None with words: its law file's where one is given (a law of
+    the user's own wins over the detector's, which built-in tail-scatter-rate names, and the words say so), else its
+    detector's; a file that cannot be read falls back to the detector's law, and the words say so. A shipped table
+    changed or broken since the import (``DETECTORS`` is read once) leaves no law, with words, rather than raising."""
+    if sc['law_file']:
+        try:
+            with open(sc['law_file'], encoding='utf-8-sig') as fh:
+                law = scatter_model.RateLaw.from_json(fh.read())
+        except (OSError, ValueError, TypeError) as e:
+            words.append('the rate blur: the law file could not be read (%s: %s)%s'
+                         % (type(e).__name__, str(e)[:80],
+                            "; the detector's shipped law is used instead" if sc['detector'] in DETECTORS else ''))
+        else:
+            if sc['detector']:
+                words.append("the rate blur: the law file's law is used, not the detector %r's" % (sc['detector'],))
+            return law
+    if sc['detector']:
+        if sc['detector'] in DETECTORS:
+            try:
+                return scatter_model.rate_law_of(sc['detector'])
+            except (KeyError, OSError, ValueError, TypeError) as e:
+                words.append("the rate blur: the detector %r's shipped law could not be read (%s: %s)"
+                             % (sc['detector'], type(e).__name__, str(e)[:80]))
+                return None
+        words.append("the rate blur: no shipped law for the detector %r (shipped: %s)"
+                     % (sc['detector'], ', '.join(DETECTORS) or 'none'))
+    elif not sc['law_file']:
+        words.append('the rate blur: no detector or law file named')
+    return None
+
+
+def _scan_energies(beam_kev, edge_kev, words):
+    """(beam_kev, edge_kev, said) as the scatter may use them: beam energies above 200 (eV, not keV) as None, an edge
+    outside 0 to 200 keV as None (the scatter's shape then from the series' points above the line), each with words;
+    ``said``: whether the beam's words were given."""
+    said = False
+    if beam_kev is not None:
+        try:
+            b = np.asarray(beam_kev, float)
+        except (TypeError, ValueError):
+            b = np.array([np.nan])
+        if not np.any(np.isfinite(b)):
+            words.append("the scatter: the points' beam energies are not numbers, so none is held")
+            beam_kev, said = None, True
+        elif float(np.nanmax(b)) > 200.0:
+            words.append("the scatter: the points' beam energies run to %g, which looks like eV (keV wanted), so none "
+                         "is held" % float(np.nanmax(b)))
+            beam_kev, said = None, True
+    if edge_kev is not None:
+        try:
+            e = float(edge_kev)
+        except (TypeError, ValueError):
+            e = math.nan
+        if not 0.0 < e < 200.0:
+            words.append("the scatter: the edge %r is not in keV between 0 and 200, so the scatter's shape comes from "
+                         "the series' points above the line" % (edge_kev,))
+            edge_kev = None
+    return beam_kev, edge_kev, said
+
+
+def _sum_background(terms):
+    """(``FitOptions.background``, ``FitOptions.terms``) for the sum's terms: a whole polynomial order as itself,
+    terms None (bit for bit that order's fit), else the lowest order holding them all, with the terms themselves
+    (``peaks.FitOptions.terms``: only they are fitted)."""
+    for name, ts in LEGACY_TERMS.items():
+        if tuple(terms) == ts:
+            return name, None
+    return ('constant', 'linear', 'quadratic', 'cubic')[max(TERMS.index(t) for t in terms)], tuple(terms)
+
+
+def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates=None, scatter_lines=None,
+               dt_factors=None, shifts_kev=None, scatter_shapes=None):
+    """The fits' options for ``preset`` on a scan: a ``PresetOptions`` (``sum``, ``elements``, ``words``).
+
+    ``line_options``: the scan's ``peaks.FitOptions`` (its line's centres and range; None: the defaults), the preset's
+    sum section put into it; ``beam_kev``: each point's beam energy (the scatter needs it); ``edge_kev``: the line's
+    absorption edge (the scatter's shape comes from the points more than 30 eV below it; None: from the series' own
+    points above the line); ``rates``: the elements' input count rates (elements x points, counts per second; the
+    rate blur needs them); ``scatter_lines``: the line's family's other lines for the scatter's sizing window
+    (``ElementsOptions.scatter_lines``), used where other lines is 'family'; ``dt_factors``, ``shifts_kev``,
+    ``scatter_shapes``: as ``ElementsOptions``. What cannot be fitted as asked is fitted without it, and said.
+
+    The sum section reaches the per-element fit too, through the series fit it is started from (``line_options``:
+    its window, the pulls' centre and FWHM, the starts): its shape, terms, half-width, fixed FWHM, peak search
+    (n_peaks, max_peaks, min_prominence) and fix_centres; its escape sets the per-element strip. Its width and noise
+    reach only Fit lines' sum fit."""
+    p, words = validate(preset)
+    words = list(words)
+    s, li, bg = p['sum'], p['line'], p['background']
+    base = line_options if line_options is not None else peaks.FitOptions()
+    order, sum_terms = _sum_background(s['terms'])
+    fo = replace(base, shape=s['shape'], background=order, terms=sum_terms, n_peaks=s['n_peaks'],
+                 max_peaks=s['max_peaks'], min_prominence=s['min_prominence'], window=s['half_width_kev'],
+                 fwhm=s['fixed_fwhm_kev'], fix_centres=s['fix_centres'])
+    escape = ESCAPES[s['escape']]
+    sum_kw = dict(options=fo, detector_width=WIDTHS[s['width']], noise_kev=float(s['noise_kev']),
+                  strip_escapes=escape)
+
+    shape, free = line_shape(li)
+    pc, pw = li['pull_centre_ev'], li['pull_fwhm_ev']
+    prior = None if pc == 0 and pw == 0 else (pc / 1000.0 if pc else math.inf, pw / 1000.0 if pw else math.inf)
+    sc = bg['scatter']
+    scatter, law, parts, lines = 'none', None, SCATTER_PARTS, None
+    if sc['on']:
+        held = tuple(q for q in SCATTER_PARTS if sc[q])
+        said = False
+        if held:
+            beam_kev, edge_kev, said = _scan_energies(beam_kev, edge_kev, words)
+        if not held:
+            words.append('the scatter: neither part ticked, so none is held')
+        elif beam_kev is None:
+            if not said:
+                words.append("the scatter: the points' beam energies are not known, so none is held")
+        else:
+            scatter, parts = 'model', held
+            lines = scatter_lines if sc['other_lines'] == 'family' else None
+            if sc['other_lines'] == 'family' and not scatter_lines:
+                words.append("the scatter: other lines 'family' asked, but the scan gave none of the family's lines, "
+                             "so those the scatter's built-in K and L lines lack are read as scatter")
+            if sc['rate_blur']:
+                law = _rate_law(sc, words)
+                if law is not None and rates is None:
+                    words.append('the rate blur: no rates given')
+                    law = None
+                if law is not None:
+                    scatter = 'model_rate'
+                else:
+                    words.append('the rate blur left out: the scatter is held without it (rung 4)')
+    if bg['source'] in ('scale', 'held') and not bg['terms']:
+        words.append("the background: '%s' with no term has nothing to scale, so the sum and each element are fitted "
+                     "with no background" % bg['source'])
+    if escape in ('auto', 'fit'):
+        words.append("the per-element fits strip the Si escape at Reed's fraction (they do not fit it); the sum fit's "
+                     "escape: %s" % s['escape'])
+    eo = ElementsOptions(line_options=fo, background=bg['source'], terms=tuple(bg['terms']), prior_kev=prior,
+                         fwhm_bounds=tuple(li['fwhm_bounds_kev']), strip_escapes=escape is not False,
+                         dt_factors=dt_factors, shifts_kev=shifts_kev, rates=rates, shape=shape, shape_free=free,
+                         scatter=scatter, beam_kev=beam_kev if scatter != 'none' else None,
+                         edge_kev=edge_kev if scatter != 'none' else None, rate_law=law,
+                         scatter_shapes=scatter_shapes if scatter != 'none' else None, scatter_lines=lines,
+                         scatter_parts=parts)
+    return PresetOptions(sum_kw, eo.check(), words)
+
+
+def describe(preset):
+    """The steps the preset runs, one sentence each, for a tooltip or a record."""
+    p, _ = validate(preset)
+    s, li, bg = p['sum'], p['line'], p['background']
+    out = ['The sum: %s peaks on a background of %s; the width %s; the Si escape: %s.' % (
+        s['shape'], ', '.join(s['terms']) or 'no term', {'auto': 'chosen by the fit', 'detector': "the detector's",
+                                                         'sum': "the sum's"}[s['width']], s['escape'])]
+    on = [n for n in ('tail', 'step') if li[n]['on']]
+    if on:
+        out.append('Each element: a Gaussian core with %s.' % ' and '.join(
+            'the %s %s' % (n, 'held' if li[n]['held'] else 'free at each point') for n in on))
+    else:
+        out.append('Each element: a Gaussian.')
+    src = {'own': 'its own', 'scale': "the sum's times a fitted scale", 'held': "the sum's times a held scale"}
+    out.append('The background: %s, of %s.' % (src[bg['source']], ', '.join(bg['terms']) or 'no term'))
+    sc = bg['scatter']
+    if sc['on']:
+        held = [q for q in SCATTER_PARTS if sc[q]]
+        out.append('The scatter held under the line: %s%s; other lines: %s.' % (
+            ' and '.join(held) or 'no part', ', blurred by the count-rate law' if sc['rate_blur'] else '',
+            sc['other_lines']))
+    return out
+
+
+def compare(presets, spectra, total=None, **kw):
+    """Fit the scan once per preset and compare them: ``compare.compare`` (that module's docs; LSS_Reader2 #636's
+    compare view)."""
+    from .compare import compare as _compare
+    return _compare(presets, spectra, total, **kw)
+
+
+def nested(a, b):
+    """True where ``a``'s per-element model is ``b``'s with some of ``b``'s fitted parameters fixed at zero, so that a
+    likelihood-ratio comparison of the two applies (LSS_Reader2 #636's compare view): the same sum section (its
+    shape, terms, half-width, fixed FWHM, peak search, fix_centres and escape reach the per-element fit), the same
+    pulls and bounds, the same scatter where either holds one (with neither holding one, its other settings do not
+    matter); with source 'own',
+    ``b``'s background terms include ``a``'s (with 'scale' or 'held' they must be the same; either with no term is
+    'own' with none, as it is fitted); and each shape component the same in both, or off in ``a`` and on and free in
+    ``b``. A component held, or
+    the scatter held, adds no fitted parameter, so a pair that differs there is not nested; nor are identical models
+    (nothing to test). The held shapes are fitted with each model's own background, so the nesting is close, not
+    exact. Where ``b`` frees a shape component that ``a`` leaves out, ``a`` sits on that component's bound of 0 (and a
+    tail's length is not defined at a tail of 0), so the plain chi-squared reference of the likelihood ratio does not
+    hold: a chi-bar-squared or a simulated reference does."""
+    pa, pb = validate(a)[0], validate(b)[0]
+    la, lb, ba, bb = pa['line'], pb['line'], pa['background'], pb['background']
+    if pa['sum'] != pb['sum']:
+        return False
+    if any(la[k] != lb[k] for k in ('pull_centre_ev', 'pull_fwhm_ev', 'fwhm_bounds_kev')):
+        return False
+    sa, sb = ba['scatter'], bb['scatter']
+    holds = [sc['on'] and any(sc[q] for q in SCATTER_PARTS) for sc in (sa, sb)]
+    if any(holds) and sa != sb:
+        return False
+    src_a, src_b = (bx['source'] if bx['terms'] else 'own' for bx in (ba, bb))
+    if src_a != src_b:
+        return False
+    if src_a == 'own':
+        if not set(ba['terms']) <= set(bb['terms']):
+            return False
+        extra = len(set(bb['terms']) - set(ba['terms']))
+    elif ba['terms'] != bb['terms']:
+        return False
+    else:
+        extra = 0
+    for n in ('tail', 'step'):
+        if la[n] == lb[n]:
+            continue
+        if la[n]['on'] or not lb[n]['on'] or lb[n]['held']:
+            return False
+        extra += 1
+    return extra > 0

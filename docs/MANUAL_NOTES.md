@@ -2558,5 +2558,100 @@ than the range typed), it summed a to b + 1.
   - **What a preset carries.** The method, the line width and the Si escape setting. The detector noise stays the
     window's (choosing a preset never changes it, and a preset that differs only in noise is not "(modified)"), and a
     preset restored from an opened file's workbook does not change the kept preferences.
-  - **Not yet:** comparing presets on a scan (#636 §4, which replaces the Alternative fits tab) comes after fitbench's
-    `compare` is synced.
+  - **Not yet:** comparing presets on a scan (#636 §4, which replaces the Alternative fits tab). fitbench's
+    `compare` is synced (`lss_core.fitcore.compare`, 2026-12-14, COMPARISONS C142); the compare view that draws it
+    is gui man's.
+- **Fit lines: pile-up correction (#421, 2026-12-14; on by default for the seven-element Xspress3X's files, off for others):** multiplies every line by e^(τ r) per detector element and spectrum, r the element's own count rate, after the fits. On a busy multi-element scan a line reads low by about 1 − e^(−τ r): 8 % at 0.1 Mcps per element, 23 % at 0.3 Mcps, on the beamline's seven-element Xspress3X, where τ = 0.85 ± 0.10 µs was measured on real scans (#631). The per-element fits take each element's own factor; the sum's rows take the elements' factors weighted by their rates.
+  - **Where:** in scripts, `flu.fit_lines(..., pileup=True)` (the measured τ) or `pileup={'tau_us': ..., 'sigma_tau_us': ...}`, and the same for `flu.fit_elements`. In the window, the Fit options' preference `mca_line_options['pileup']` (with `pileup_tau_us`, `pileup_sigma_tau_us`); its check box and tooltip come with gui man's part.
+  - **What records it:** the command text and the `_flu.txt` header ("pile-up corrected (tau 0.85 +- 0.1 us, factors ...)"), the recipe (`pileup={...}`), and `_flu_pileup.txt` beside `_flu.txt`, with each spectrum's factor, its error and the intensity's error from τ.
+  - **When:** scans above about 0.1 Mcps per element, where the loss is several per cent and changes along the scan, bending its trend (the window's high-rate note, #656, says when).
+  - **On by default for the seven-element Xspress3X's files** (the owner's answer on #421, 2026-12-14): the switch `mca_line_options['pileup']` is 'auto' unless set, which corrects that detector's files and leaves any other's uncorrected without a message unless a τ is typed; True corrects every file (another detector's only with a typed τ, else a message says so); False corrects none. The check box shows `lss_core.fitlines.pileup_wanted` (ticked for those files). Scripts stay off unless `pileup=True`, `'auto'` or a dict is given, so a saved recipe remakes as it was.
+  - **Caveats:** the measured τ goes only to files from the seven-element Xspress3X (seven elements, every `#@DCT` flag `Enable`); other detectors are left uncorrected unless a τ is typed (with a message only when the switch is True). The factor's error (from τ's) is the same for every spectrum at once and is not in the error bars. Above 1.3 Mcps per element τ was not measured, and the message says the factor is extrapolated there.
+
+## MCA presets: every part now fitted (2026-12-14, #636)
+
+#636 is the task that puts the MCA fit's options into presets. #649 is gidder's pull request that synced fitbench's
+presets (`lss_core.fitcore.presets`) into the reader. Since then the reader's MCA fits take their options from
+`fitcore.presets.to_options`.
+
+- **What changed:** every part of a preset is fitted as it is ticked. The parts that were greyed and left out
+  ("waits for fitbench's presets") are now fitted:
+  - a free (not held) tail or step;
+  - a tail without a step ('gtail');
+  - a single scatter part (elastic or Compton alone);
+  - other lines 'none';
+  - any set of background terms, for the sum fit ("custom terms", a curvature without the slope, say: only the
+    terms ticked are fitted) and for the per-element fits.
+- **What still waits:** only the rate blur, whatever law the preset names. It needs each element's input count
+  rates, and none reach the per-element fit from the window or the Experiment layout yet. The seven-element
+  detector's two rate laws ship since 2026-12-14 (fitbench #60; built-in tail-scatter-rate names the one fitted
+  below the edge), and a law file put in a preset wins over its detector.
+  The fit is the same preset without the blur. The line under the buttons ("The rate blur is fitted without: no
+  count rates or rate law yet") says so, and the command ends "(left out: the rate blur …)". The rate blur tick's
+  tooltip says that no law ships yet, or names the law file the preset holds.
+- **The record:** the command and the per-element record name each per-element part that differs from the preset's
+  built-in, for example "preset 'tail-scatter' (per element: scatter: elastic only)"; an unedited built-in adds
+  nothing.
+- **The default is unchanged:** "Tail, scatter held" gives the same numbers as before, bit for bit, and so do the
+  options kept from before presets.
+- **When:** to try a model the ladder (#632, the line models from a Gaussian up to the owner's best) holds between
+  its rungs, a free tail on a strong line say, or a sum background without the slope.
+- **Caveats:**
+  - The scatter is still held only on a scan whose beam crosses the line's edge, whatever the preset (rule 16; the
+    note says so on other scans).
+  - A free shape adds free numbers at each point: expect larger errors and slower fits (reasoning, not measured
+    here).
+  - Whether these parts fit real data well is checked on the owner's real scans (rule 16, the private tests of the
+    per-element fit), not on the public data.
+
+## MCA: the high-rate note (2026-12-14, #656)
+
+#656 is the task "a note in the window when a scan's rate is high enough for pile-up to matter". The numbers are
+gidder's (`lss_core.pileup.note_for_spectra`, from #631, the study of how a line's share falls with each element's
+rate); the windows only show them.
+
+- **What it does:** where the listed scans' rate per detector element (the mean of the elements in use) reaches 0.1
+  Mcps at some point, a line says how low a line may read there and whether the loss changes along the scan, which
+  bends its trend. Its tooltip gives the why, the sizes and where they come from. The note itself corrects
+  nothing; the correction is Fit lines' pile-up row (#421, the next entry), on by default for the seven-element
+  Xspress3X, and the note points at it.
+- **Where:** the main window's MCA tab, under the element boxes, once in the Messages pane too; the Experiment
+  layout's Fluorescence page, among the notices (the same text; its tooltip the why).
+- **Caveat:** on a file not from the seven-element Xspress3X the note says the sizes may differ. (Until #421 the
+  main window showed it only with Preferences' per-element fits on; the files are now read per element always.)
+
+## Scan list: each escan is a series of its own (2026-12-14, #563)
+
+#563 is the owner's bug report that clicking one escan selected every escan of the file. In a file without SPEC's
+`#U Series` lines, each `escan` is now its own guessed series, with the sh scan just before it (as each burn scan
+already was). Before, consecutive escans were one series, and the sh scans between them stayed inside it, so a run
+escan, sh, escan, sh, ... became one series that a click selected and read whole (#564, the freeze on the first
+click). A `#U Series` line from SPEC still groups escans where it exists. Open for the owner: whether escans back to
+back, with nothing between them, should group again (they do not now).
+
+## MCA: the files of a clicked scan are read in the background (2026-12-14, #564)
+
+#564 is the owner's report that the first click on an escan froze the window for tens of seconds (its files on the
+network share). The MCA files of the selected scans that are not yet in memory are now read on a worker thread, the
+status bar showing "Reading MCA files" with its progress and Cancel, while the window keeps answering; the list is
+then built from memory. A second click on the same scans reads nothing (the memory cache; the disk cache does not
+hold MCA files). Cancel leaves the list empty, with a message; select the scans again to read them. With #563 (each
+escan its own series) a click reads one escan's file, not every escan of the file.
+
+## MCA: the pile-up correction's row (2026-12-14, #421)
+
+#421 is the task "correct each element's line for pile-up, e^(tau r)"; the correction and its tau are gidder's
+(`lss_core.pileup`, measured on the beamline's seven-element Xspress3X, #631); the windows only switch it.
+
+- **What it does:** Fit options > Sum fit > "Pile-up correction". Ticked, Fit lines multiplies every intensity (the
+  reader's fit, XeRay's, the limits, the width's error, each element's and the combined) by each spectrum's factor
+  from the elements' own rates. The command says "pile-up corrected (tau ..., factors a to b)", and the export writes
+  the factors and the error they carry from tau apart, in `<name>_flu_pileup.txt` (that error is the same for every
+  spectrum at once, so it is not in dI).
+- **The default:** "Automatic" ticks the box for files of the seven-element Xspress3X (tau 0.85 +- 0.10 us) and leaves
+  other detectors uncorrected. Unticking is kept; "Automatic" goes back to the default. A typed tau (and its error)
+  corrects any detector with it; 0 reads "measured".
+- **Where:** the main window's MCA tab (the Fit options panel); the Experiment layout's Fluorescence page uses the same
+  setting. A preset never changes it: it belongs to the detector, not the fit.
+- **Caveat:** the tau was measured on one detector; another detector's files need their own (a busy scan of each).
+  At about 1 Mcps per element the factor reaches 2, and its error from tau about 10 %.

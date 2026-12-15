@@ -875,12 +875,17 @@ def test_a_programming_error_in_fitbenchs_stage_reaches_the_excepthook(window, q
 
 @pytest.mark.gui
 def test_the_preference_off_lets_go_of_what_was_read(window, qapp, me7, tmp_path, recorder):
-    """Final review, minor 6: the cache of every listed file's elements goes with the preference."""
+    """Final review, minor 6: what the per-element views read goes with the preference. Since #421 (the pile-up
+    correction, on by default for the seven-element Xspress3X) the files are read per element whatever the
+    preference, for the correction's rates, so the listed files' cache stays (before: emptied too); the views'
+    spectra and files go, and the rates are the same with the preference on or off."""
     w = _open(window, qapp, me7, tmp_path)
     assert w.mcaElementsCache and w.mcaElementSpectra
+    rates = dict(w.mcaRateSpectra)
     w.setPreference('mca_elements', False)
     qapp.processEvents()
-    assert w.mcaElementsCache == {} and w.mcaElementSpectra == {} and w.mcaElementsFiles == []
+    assert w.mcaElementSpectra == {} and w.mcaElementsFiles == []
+    assert sorted(w.mcaRateSpectra) == sorted(rates) and w.mcaElementsCache
     assert recorder.exceptions == []
 
 

@@ -18,7 +18,8 @@ estimate of their width at half height (``scipy.signal``).
 
 Fitting: all peaks of a group together (peaks closer than about three
 widths share one window) with a polynomial background (none, constant,
-linear, quadratic, cubic) on the window, least squares weighted by σ when
+linear, quadratic, cubic; or any set of its terms, ``FitOptions.terms``:
+a curvature without the slope, say) on the window, least squares weighted by σ when
 given (``absolute_sigma``; the χ²/dof then says whether σ describes the
 scatter), unweighted otherwise (errors scaled by the residual). Starting
 values come from the data; the centre is bounded to the window, the width
@@ -38,12 +39,15 @@ and shape; each spectrum is then a linear least-squares problem for the
 heights and the background, which cannot fail to converge.
 """
 import math
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 
 import numpy as np
 
 SHAPES = ('gaussian', 'lorentzian', 'pseudo-voigt')
 BACKGROUNDS = {'none': -1, 'constant': 0, 'linear': 1, 'quadratic': 2, 'cubic': 3}
+# the background's terms by name and their powers of u = (x - x0) / xs: ``FitOptions.terms`` takes any set of them
+# (LSS_Reader2 #636: every component of the model able to be left out, in any combination)
+TERMS = {'constant': 0, 'slope': 1, 'curvature': 2, 'cubic': 3}
 _G = 2 * math.sqrt(2 * math.log(2))           # FWHM / σ of a Gaussian
 _GAREA = math.sqrt(math.pi / (4 * math.log(2)))   # Gaussian area / (height · FWHM)
 MISFIT_CHI2 = 10.0       # a weighted fit above this χ²/dof is reported as not describing the data
@@ -60,7 +64,16 @@ class FitOptions:
     all); ``fwhm``: a fixed FWHM for every peak (0: fitted);
     ``scale_errors``: scale the errors by √(χ²/dof) even when σ is given
     (when the model may not describe every point; the distance calibration
-    uses it, so that a frame whose own fit is poor weighs less)."""
+    uses it, so that a frame whose own fit is poor weighs less);
+    ``terms``: the background's terms, a list or tuple of names from
+    ``TERMS`` (``()``: none), fitted instead of ``background``'s whole order
+    (None, the default: every power up to ``background``'s order, as
+    before). Where ``terms`` is set, ``background`` is not read: describe
+    the fit with ``background_name``, not ``background``. Caveat: the sum
+    fit, each spectrum's fit, Fit lines' χ² test and its fallback take the
+    terms; the limits of a refused or fallen-back line (a quadratic), the
+    escape's own fit (a cubic) and XeRay keep their own backgrounds, as
+    they kept them whatever ``background`` said."""
     shape: str = 'gaussian'
     background: str = 'linear'
     n_peaks: int = 0
@@ -72,13 +85,61 @@ class FitOptions:
     fix_centres: bool = False
     fwhm: float = 0.0
     scale_errors: bool = False
+    terms: tuple = None
+
+    def __repr__(self):
+        """The dataclass's text, with ``terms`` left out while it is None (the default). The reader writes this text
+        into its command text and saved recipes: so they read as they did before the field came (#59), a recipe
+        saved now runs on a reader that predates it, and set terms are still written, so the text remakes them."""
+        return 'FitOptions(%s)' % ', '.join('%s=%r' % (f.name, getattr(self, f.name)) for f in fields(self)
+                                            if not (f.name == 'terms' and self.terms is None))
 
     def check(self):
         if self.shape not in SHAPES:
             raise ValueError('shape %r: use one of %s' % (self.shape, ', '.join(SHAPES)))
         if self.background not in BACKGROUNDS:
             raise ValueError('background %r: use one of %s' % (self.background, ', '.join(BACKGROUNDS)))
+        if self.terms is not None and not _good_terms(self.terms):
+            raise ValueError('terms %r: distinct names among %s (none: no background; None: every power up to the '
+                             "background's order)" % (self.terms, ', '.join(TERMS)))
         return self
+
+
+def _good_terms(terms):
+    """Whether ``terms`` is a list or tuple of distinct names from ``TERMS`` (not a string, a dict or an iterator,
+    which reading would use up: the fit would then have no background, silently)."""
+    if not isinstance(terms, (list, tuple)):
+        return False
+    return all(isinstance(t, str) and t in TERMS for t in terms) and len(set(terms)) == len(terms)
+
+
+def background_powers(o):
+    """The powers of u in the background of ``o`` (a ``FitOptions``), increasing: those its ``terms`` name, else
+    every power up to its ``background``'s order (none for 'none')."""
+    if o.terms is None:
+        return tuple(range(BACKGROUNDS[o.background] + 1))
+    return tuple(sorted(TERMS[t] for t in o.terms))
+
+
+def background_name(o):
+    """The background ``o`` (a ``FitOptions``) fits, in words: its ``background`` where ``terms`` is None, else its
+    terms in increasing power joined by ' + ' ('none' for no term). ``background`` alone misdescribes a fit with
+    ``terms``: presets set it to the lowest order that holds them (slope + cubic: 'cubic')."""
+    if o.terms is None:
+        return o.background
+    names = sorted(o.terms, key=TERMS.get)
+    return ' + '.join(names) if names else 'none'
+
+
+def _dense(coef, powers):
+    """The background's coefficients ``coef`` (of ``powers``) as ``FitResult.background`` holds them: dense, in
+    increasing powers, zero where a power is not fitted. Where the powers are 0, 1, ... already, ``coef`` itself."""
+    coef = np.asarray(coef, float)
+    if tuple(powers) == tuple(range(len(powers))):
+        return coef
+    out = np.zeros(max(powers) + 1)
+    out[list(powers)] = coef
+    return out
 
 
 @dataclass
@@ -361,7 +422,8 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
     bump: whether the sum's own shape is used is decided by Fit lines (``fluorescence.LINE_DELTA_CHI2``: the shape
     must beat the detector's width by a χ² of 25), not here."""
     from scipy.optimize import curve_fit
-    nb = BACKGROUNDS[o.background] + 1
+    powers = background_powers(o)
+    nb = len(powers)
     npk = len(seeds)
     x0 = float(0.5 * (x.min() + x.max())) if len(x) else 0.0
     xs = float(max(0.5 * (x.max() - x.min()), 1e-300)) if len(x) else 1.0
@@ -374,10 +436,15 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
         return FitResult([], np.zeros(0), x0, 1.0, float('nan'), (float(x.min()), float(x.max())), len(x), False,
                          'no range: every point is at %g' % float(x.min()), o)
     u = (x - x0) / xs
-    if nb:
-        edge = np.r_[np.arange(min(3, len(x))), np.arange(max(len(x) - 3, 0), len(x))]
+    edge = np.r_[np.arange(min(3, len(x))), np.arange(max(len(x) - 3, 0), len(x))]
+    if nb and powers == tuple(range(nb)):
         b0 = np.polyfit(u[edge], y[edge], min(nb - 1, 1))[::-1].tolist() + [0.0] * max(nb - 2, 0)
         b0 = b0[:nb]
+    elif nb:                          # a set of terms: the constant and the slope among them from the window's edges
+        low = [p for p in powers if p <= 1]
+        lin = (np.linalg.lstsq(np.column_stack([u[edge] ** p for p in low]), y[edge], rcond=None)[0].tolist()
+               if low else [])
+        b0 = [float(lin[low.index(p)]) if p in low else 0.0 for p in powers]
     else:
         b0 = []
     span = float(x.max() - x.min())
@@ -397,13 +464,13 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
 
     def model(xv, *p):
         pks, b = unpack(p)
-        yv = np.polyval(b[::-1], (xv - x0) / xs) if len(b) else np.zeros_like(xv)
+        yv = np.polyval(_dense(b, powers)[::-1], (xv - x0) / xs) if len(b) else np.zeros_like(xv)
         for h, c, fw, eta in pks:
             yv = yv + h * _profile(xv, c, fw, eta, o.shape)
         return yv
 
     p0, lo, hi, hidx, widx = [], [], [], [], []
-    bg0 = np.polyval(np.asarray(b0)[::-1], u) if b0 else np.zeros_like(x)
+    bg0 = np.polyval(_dense(b0, powers)[::-1], u) if b0 else np.zeros_like(x)
     floor = HEIGHT_FLOOR * max(float(np.abs(y).max()), 1e-300)
     for d in seeds:
         k = int(np.argmin(np.abs(x - d['centre'])))
@@ -463,7 +530,7 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
         for ci in cidx:
             q[ci] = float(np.clip(q[ci] + shift, x.min(), x.max()))
         pks, _ = unpack(q)
-        cols = [_profile(x, c, w, eta, o.shape) for _, c, w, eta in pks] + [u ** k for k in range(nb)]
+        cols = [_profile(x, c, w, eta, o.shape) for _, c, w, eta in pks] + [u ** k for k in powers]
         coef = np.linalg.lstsq(np.column_stack(cols) / s[:, None], y / s, rcond=None)[0]
         for k, i in enumerate(hidx):
             q[i] = float(max(coef[k], 1e-6 * max(float(np.abs(y).max()), 1e-300)))
@@ -528,7 +595,7 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
     out.sort(key=lambda p: -p.height)
     if weighted and not o.scale_errors and chi2 > MISFIT_CHI2:
         notes.append('the model does not describe the data (chi2/dof %.3g): try another shape or background' % chi2)
-    return FitResult(out, np.asarray(b, float), x0, xs, chi2, (float(x.min()), float(x.max())), len(x), not msgs,
+    return FitResult(out, _dense(b, powers), x0, xs, chi2, (float(x.min()), float(x.max())), len(x), not msgs,
                      '; '.join(msgs + notes), o)
 
 
@@ -632,9 +699,10 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     lo, hi = ref.window
     w = (x >= lo) & (x <= hi) & np.isfinite(x)
     xw = x[w]
-    nb = BACKGROUNDS[o.background] + 1
+    powers = background_powers(o)
+    nb = len(powers)
     u = (xw - ref.x0) / ref.xs
-    cols = [_profile(xw, p.centre, p.fwhm, p.eta, p.shape) for p in ref.peaks] + [u ** j for j in range(nb)]
+    cols = [_profile(xw, p.centre, p.fwhm, p.eta, p.shape) for p in ref.peaks] + [u ** j for j in powers]
     A0 = np.column_stack(cols)
     poisson = S is not None and weights == 'poisson'
 
@@ -659,7 +727,7 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
             h, he = float(coef[j]), float(err[j])
             pk.append(Peak(p.centre, 0.0, p.fwhm, 0.0, h, he, _area(h, p.fwhm, p.eta, p.shape),
                            abs(_area(he, p.fwhm, p.eta, p.shape)), p.shape, p.eta))
-        return FitResult(pk, coef[len(ref.peaks):len(ref.peaks) + nb], ref.x0, ref.xs, chi2, ref.window,
+        return FitResult(pk, _dense(coef[len(ref.peaks):len(ref.peaks) + nb], powers), ref.x0, ref.xs, chi2, ref.window,
                          int(w.sum()), True, label + ('; Poisson weights' if poisson else ''), o)
 
     given = 'given' if reference is not None else 'from the sum of %d spectra' % len(Y)
@@ -960,6 +1028,7 @@ def options_to_dict(o):
     d = asdict(o)
     d['x_range'] = None if o.x_range is None else list(o.x_range)
     d['centres'] = list(o.centres)
+    d['terms'] = None if o.terms is None else list(o.terms)
     return d
 
 
@@ -977,6 +1046,11 @@ def options_from_dict(d, default=None):
             v = None if v in (None, [], ()) else tuple(float(t) for t in v)[:2]
         elif k == 'centres':
             v = tuple(float(t) for t in (v or ()))
+        elif k == 'terms':                    # None: the background's whole order; a bad set: the default's
+            if v is not None:
+                if not _good_terms(v):
+                    continue
+                v = tuple(v)
         else:
             ref = getattr(base, k)
             try:

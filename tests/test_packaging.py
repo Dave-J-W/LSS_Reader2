@@ -32,6 +32,20 @@ def test_recipe_bundles_every_resource_the_program_loads():
     assert 'C:\\\\' not in text and '/home/' not in text            # nothing machine-specific
 
 
+def test_recipe_bundles_every_fitcore_table_and_module():
+    """fitcore's modules read their tables beside them (data/*.json); a sync can bring a new one, and the frozen
+    build lacked family_lines.json until 2026-12-14 because the recipe named fit_rules.json alone."""
+    text = open(SPEC).read()
+    data = os.path.join(ROOT, 'lss_core', 'fitcore', 'data')
+    tables = [f for f in os.listdir(data) if not f.startswith('.')]
+    assert tables and all(f.endswith('.json') for f in tables), tables      # the recipe's glob takes *.json
+    assert "glob.glob(os.path.join(ROOT, 'lss_core', 'fitcore', 'data', '*.json'))" in text
+    modules = [f[:-3] for f in os.listdir(os.path.join(ROOT, 'lss_core', 'fitcore'))
+               if f.endswith('.py') and f != '__init__.py']
+    named = [m for m in modules if "'%s'" % m in text or "fitcore.%s'" % m in text]
+    assert sorted(named) == sorted(modules), sorted(set(modules) - set(named))
+
+
 def test_recipe_names_the_custom_widget_modules():
     headers = set()
     for f in os.listdir(ROOT):
@@ -56,12 +70,12 @@ def test_about_box_without_source_files(window, qapp, recorder, tmp_path, monkey
 
 def test_about_box_shows_the_release(window, recorder):
     """Help > About said "Version: 1.1", the original's number, until
-    2026-11-26; it shows ``lss_core.__version__`` (2.0, the release plan's; 2.1.5 since 2026-12-08, the
-    owner's number for the release of main, #524)."""
+    2026-11-26; it shows ``lss_core.__version__`` (2.0, the release plan's; 2.1.5 from 2026-12-08; 2.1.8 since
+    2026-12-14, the owner's number for the release of main, #524)."""
     import lss_core
     window.showAbout()
-    assert lss_core.__version__ == '2.1.5'
-    assert any('Version: 2.1.5\n' in m for m in recorder.messages)
+    assert lss_core.__version__ == '2.1.8'
+    assert any('Version: 2.1.8\n' in m for m in recorder.messages)
     assert not any('Version: 1.1' in m or 'Version: 2.0\n' in m for m in recorder.messages)
     assert recorder.exceptions == []
 

@@ -10,7 +10,9 @@
    element started from it, free too. Its line options are the window's ``FitOptions``; the Xspress3's dead-time
    factors weight the elements (``dt_factors_of``: 1.0 where an element is absent or its factor is not known). Its
    line model is rung 3 + 4 of #632's ladder by default (``line_model``; the owner, 2026-12-13): the tail shape,
-   with the scatter peak held under the line where the scan crosses the edge.
+   with the scatter peak held under the line where the scan crosses the edge. With the window's preset (#636, the
+   MCA fit options as presets) every part of the fit comes from ``fitcore.presets.to_options``, behind the reader's
+   gate on the held scatter (``preset_options``).
 3. **The conversion** (``from_fitcore``, gidder's rules, fitbench PR #51): an element's intensity is its line's area
    over *its own* channel width at that point; the combined intensity is the elements' intensities added, the error
    their statistical errors in quadrature plus the held background's correlated part; fitbench's free fit of the sum,
@@ -35,16 +37,16 @@ elements, ``excess_total - excess_elements``, with ``excess_elements`` the sum o
 chi2 minus 1; the same array for every element), ``words`` (fitbench's words per point: 'absent', 'at its
 bound: ...', 'pulled: ...', 'not converged') and ``notes`` (fitbench's notes and a count of the words).
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .fitcore import elements, fluorescence
+from .fitcore import elements, fluorescence, presets
 from .progress import Cancelled, ensure
 
 _KEYS = ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background')
 _PARAMETERS = {'own': 5, 'scale': 4, 'held': 3}       # fitted per element and point, by fitbench's background mode
-_PER_ELEMENT = ('dt_factors', 'shifts', 'rate', 'method', 'beams', 'shape', 'scatter', 'background',
+_PER_ELEMENT = ('dt_factors', 'shifts', 'rate', 'method', 'beams', 'preset', 'shape', 'scatter', 'background',
                 'prior_kev', 'fwhm_bounds')
 
 # The per-element fits' line model: #632's ladder of line models (fitbench PRs #54 and #55). The owner, 2026-12-13,
@@ -60,7 +62,7 @@ DEFAULT_SCATTER = 'model'
 
 NO_SCATTER = ('the scatter peak is not held under the line (%s), so the line has its straight background alone, '
               'as rung %s of the ladder')
-RUNG = {'gauss': '1', 'gstep': '2', 'tail': '3'}
+RUNG = {'gauss': '1', 'gstep': '2', 'gtail': '3', 'tail': '3'}      # 'gtail': rung 3's tail without its step
 
 
 BELOW_MARGIN_KEV = 0.03     # keV: a point is below the edge when its beam is this far below it (fitcore.scatter's
@@ -109,7 +111,7 @@ def stage_label(scatter):
     request that made the scatter's fits faster with the same numbers, brought it to about half a minute. The bar
     steps through the stage's parts (fitcore's ``fit_elements`` takes the progress since #56), and the words say how
     long to expect."""
-    if scatter == 'model':
+    if scatter not in (None, 'none'):        # 'model', or 'model_rate' (rung 5)
         return 'Fitting the elements (fitbench, about half a minute)'
     return 'Fitting the elements (fitbench)'
 
@@ -118,10 +120,10 @@ def line_model(shape, scatter, beams, centre, window=None):
     """What the per-element fit is given for its line model (#632): (shape, scatter, beam_kev, edge_kev,
     scatter_lines, notes).
 
-    ``shape``: 'gauss', 'gstep' or 'tail'; ``scatter``: 'none' or 'model'; ``beams``: each point's beam energy (keV;
-    None or NaN where it is not known); ``centre``: the line asked for (keV; ``centre_of``); ``window``: the fit's
-    window (lo, hi keV). The scatter peak is held only where the fit has what it needs, and otherwise not, with a note
-    saying why (a fit never refuses):
+    ``shape``: 'gauss', 'gstep', 'gtail' or 'tail'; ``scatter``: 'none' or 'model'; ``beams``: each point's beam
+    energy (keV; None or NaN where it is not known); ``centre``: the line asked for (keV; ``centre_of``); ``window``:
+    the fit's window (lo, hi keV). The scatter peak is held only where the fit has what it needs, and otherwise not,
+    with a note saying why (a fit never refuses):
     - a beam energy for every point;
     - an edge the scan crosses, with its main line in the window (``edge_crossed``): points below the edge, where the
       scatter's shape is fitted with no line there, and points above it, where the line is. The scan with no point
@@ -235,8 +237,10 @@ def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gai
 def _split_options(options):
     """(FitOptions, kwargs for fit_line_series, {name: value} of the per-element options) from ``options``: a
     ``peaks.FitOptions``, or a dict with 'options' (the FitOptions) beside ``fit_line_series``' keywords and the
-    per-element 'dt_factors', 'shifts', 'rate' and 'method' (a name, accepted and not used), and the preset's
-    'background', 'prior_kev' and 'fwhm_bounds' (#636; only those present reach ElementsOptions)."""
+    per-element 'dt_factors', 'shifts', 'rate' and 'method' (a name, accepted and not used), 'beams', and 'preset'
+    (#636: the whole preset, ``mcapresets.to_legacy``'s extras, turned into ElementsOptions by ``preset_options``).
+    Without a preset, a script's 'shape', 'scatter', 'background', 'prior_kev' and 'fwhm_bounds' are read as before
+    (only those present reach ElementsOptions)."""
     if not isinstance(options, dict):
         return options, {}, {}
     kw = dict(options)
@@ -385,6 +389,47 @@ def from_fitcore(fc, elements, steps, sum_result):
                        point_words=[list(w) for w in fc.point_flags])
 
 
+# to_options' words that the reader's own notes already say, in its own terms (fit_elements): the scatter not held
+# where the reader's gate (line_model) held none, the family's lines missing, the escape stripped
+_SAID_BY_THE_GATE = ("the scatter: the points' beam energies are not known",
+                     "the scatter: other lines 'family' asked, but the scan gave none")
+_SAID_ESCAPE = "the per-element fits strip the Si escape"
+
+
+def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, rates=None):
+    """(the per-element fit's ``ElementsOptions``, notes) for a preset (#636; ``mcapresets.to_legacy``'s extras) on a
+    scan, from ``fitcore.presets.to_options``:
+
+    1. the line's shape (``presets.line_shape``: 'gauss', 'gstep', 'gtail' or 'tail', each held or free at each
+       point) and the scatter asked ('model' where the preset holds it);
+    2. the reader's gate on the held scatter, ``line_model`` (rule 16: it is held only on scans that cross an edge
+       whose main line is in the window, the case checked on real scans): where it holds none, ``to_options`` is given
+       no beam energies, so fitcore holds none either; where it holds it, the gate's beams, edge and family lines;
+    3. ``to_options`` gives the rest: the background's source and terms, the pulls and bounds, the scatter's parts,
+       other lines 'none', the rate blur where a law and the rates are there.
+
+    ``fo``: the window's FitOptions, with which the sum was fitted; they stay the line options (the window's are the
+    preset's sum section, ``mcapresets.to_legacy``'s fields). ``mode``: the window's escape mode
+    (``fluorescence.escape_mode``), whose strip is kept as before. The notes: the gate's, and ``to_options``' words
+    that the gate has not said already."""
+    p, _ = presets.validate(preset)
+    shape, _free = presets.line_shape(p['line'])
+    asked = 'model' if p['background']['scatter']['on'] else 'none'
+    _, held, beam_kev, edge_kev, lines, notes = line_model(shape, asked, beams, centre_of(fo),
+                                                            getattr(fo, 'x_range', None))
+    # belt and braces: line_model already returns no beams where it holds no scatter; the guard keeps fitcore from
+    # holding one there even if that ever changed
+    po = presets.to_options(p, fo, beam_kev=beam_kev if held != 'none' else None, edge_kev=edge_kev, rates=rates,
+                            scatter_lines=lines, dt_factors=dt_factors, shifts_kev=shifts_kev)
+    eo = replace(po.elements, line_options=fo, strip_escapes=mode != 'none').check()
+    gate = asked != 'none' and (held == 'none' or lines is None)
+    words = [w for w in po.words
+             if not (w.startswith(_SAID_ESCAPE) or (gate and w.startswith(_SAID_BY_THE_GATE)))]
+    if p['background']['scatter']['other_lines'] == 'none':     # the family's lines are not asked for: no loss
+        notes = [n for n in notes if "family's own other lines are not in the line table" not in n]
+    return eo, list(notes) + words
+
+
 def fit_elements(spectra, total, options, progress=None, sum_result=None):
     """The sum fitted as the window fits it (``fluorescence.fit_line_series``, unchanged), then fitbench's
     ``elements.fit_elements`` on the elements and the sum, converted by ``from_fitcore`` (module docs).
@@ -397,9 +442,11 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     ``spectra``: {element number: [(N,3) energy/y/sigma per point, or None where the element is absent]}; ``total``:
     [(N,3) per point], the points of the result (P = len(total)); ``options``: see ``_split_options``. The
     per-element options: 'dt_factors' ({element: (P,)} or (E, P) in sorted element order; ``dt_factors_of``),
-    'shifts' and 'rate' ({element: (P,)}: fitbench records them, this method does not use them, and a note says so);
-    the line model (``line_model``, #632): 'shape' (default ``DEFAULT_SHAPE``, 'tail'), 'scatter' (default
-    ``DEFAULT_SCATTER``, 'model') and 'beams' (each point's beam energy, keV, which the scatter held needs).
+    'shifts' and 'rate' ({element: (P,)}: fitbench records them; the rate blur, rung 5, uses the rates);
+    'beams' (each point's beam energy, keV, which the scatter held needs); 'preset' (#636, the window's: every part
+    of the per-element fit from ``fitcore.presets.to_options``, behind the reader's gate on the held scatter,
+    ``preset_options``); without one, a script's line model (``line_model``, #632): 'shape' (default
+    ``DEFAULT_SHAPE``, 'tail') and 'scatter' (default ``DEFAULT_SCATTER``, 'model').
     ``progress``: two stages (one with ``sum_result``), the sum and fitbench's fit, which steps the bar through its
     parts (the series' sum, the scatter's shapes and sizing, the line's shapes, each point; xrf-fitbench #56) and stops
     between them on Cancel (``Cancelled`` is raised). A failure of fitbench's stage (or of the conversion) does not take the sum with it: the
@@ -421,19 +468,24 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     if mode in ('auto', 'fit'):
         notes.append("the Si escape is stripped (Reed's fraction) for fitbench's fits of the elements and the sum: "
                      "the method does not fit it (Fit lines' escape setting: %s)" % mode)
-    shape, scatter, beam_kev, edge_kev, lines, why = line_model(
-        extra.get('shape', DEFAULT_SHAPE), extra.get('scatter', DEFAULT_SCATTER), extra.get('beams'), centre_of(fo),
-        getattr(fo, 'x_range', None))
-    notes += why
-    preset = {k: extra[k] for k in ('background', 'prior_kev', 'fwhm_bounds') if k in extra}
-    eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', **preset,
-                                  dt_factors=dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P),
-                                  shifts_kev=_per_element_array(extra.get('shifts'), els, P),
-                                  rates=_per_element_array(extra.get('rate'), els, P),
-                                  shape=shape, scatter=scatter, beam_kev=beam_kev, edge_kev=edge_kev,
-                                  scatter_lines=lines)
+    dt = dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P)
+    shifts = _per_element_array(extra.get('shifts'), els, P)
+    rates = _per_element_array(extra.get('rate'), els, P)
+    pre = extra.get('preset')
     try:
-        with prog.stage(1, None, stage_label(scatter)) as st:
+        if pre is not None:      # inside the try: options fitcore refuses fail this stage alone, the sum stands
+            eo, said = preset_options(pre, fo, extra.get('beams'), mode, dt, shifts, rates)
+            notes += said
+        else:
+            shape, scatter, beam_kev, edge_kev, lines, why = line_model(
+                extra.get('shape', DEFAULT_SHAPE), extra.get('scatter', DEFAULT_SCATTER), extra.get('beams'),
+                centre_of(fo), getattr(fo, 'x_range', None))
+            notes += why
+            kept = {k: extra[k] for k in ('background', 'prior_kev', 'fwhm_bounds') if k in extra}
+            eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', **kept, dt_factors=dt,
+                                          shifts_kev=shifts, rates=rates, shape=shape, scatter=scatter,
+                                          beam_kev=beam_kev, edge_kev=edge_kev, scatter_lines=lines)
+        with prog.stage(1, None, stage_label(eo.scatter)) as st:
             fc = elements.fit_elements(lists, list(total), eo, progress=st)
         steps = {e: np.array([_step(d) for d in lst]) for e, lst in zip(els, lists)}
         out = from_fitcore(fc, els, steps, tres)
