@@ -34,7 +34,9 @@ frames it holds.
 the window's cut summed up to, but not including, the last bin at or below the upper limit).
 
 **The cut's error is exact** (#399 part 5, ruling 2). Neighbouring cells interpolate the same pixels, so their errors
-are not independent and adding the map's per-cell σ in quadrature (the window's cut) was too small. A band's sum is
+are not independent and adding the map's per-cell σ in quadrature (the window's cut) was wrong, too small in a qz cut (V, summed across
+Qxy, where the cells are finer than the pixels and share them) and too large in a qy cut (H, summed down Qz, whose
+grid rows match the pixel rows, so each cell interpolates two neighbouring pixels of its row and averages their noise). A band's sum is
 Σ_p a_p d_p, a_p = Σ_{cells c of the band} W_cp, and for independent pixels its variance is Σ_p a_p² σ_p². Cells
 outside the data's hull take the constant ``FILL``: it adds to the sum and nothing to the error. σ_p is the frame's
 pixel error as ``qmap`` was given it, kept on the map (``pixel_error``): the counting part, which is the whole error
@@ -340,11 +342,14 @@ class GISAXSCut:
     recipe: str
     map: object = field(default=None, repr=False)
     summed_label: str = None        # 'S# 2' when several frames were summed (the file is then ``_sumcut.txt``)
+    _covariance: object = field(default=None, repr=False)
 
     @property
     def covariance(self):
-        """The covariance of the cut's points (``cut_covariance``), made on first use."""
-        return cut_covariance(self.map, self.direction, self.range)
+        """The covariance of the cut's points (``cut_covariance``), made on first use and kept."""
+        if self._covariance is None:
+            self._covariance = cut_covariance(self.map, self.direction, self.range)
+        return self._covariance
 
     def save(self, name):
         """Write the cut as the other cuts are written (``lss_core.cuts.save``): ``name + 'S# 2_F# 0' + '_cut.txt'``, or

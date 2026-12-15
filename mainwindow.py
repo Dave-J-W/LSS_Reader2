@@ -12997,10 +12997,14 @@ class MainWindow (QMainWindow):
                 self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[:,ini:fin],axis=1),gidmod.summed_error(self.pilGIDDataErr_Q[:,ini:fin],blk,1))).transpose()
         else:
             from lss_core import gisaxs as gisaxsmod      # the GISAXS view's cuts, moved (#399 part 5), both band ends included
-            if self.ui.pilCutDirComboBox.currentIndex()==0:
-                self.cutData=gisaxsmod.cut(self.pilGisaxsMap,'H',(start,end))
-            elif self.ui.pilCutDirComboBox.currentIndex()==1:
-                self.cutData=gisaxsmod.cut(self.pilGisaxsMap,'V',(start,end))
+            try:
+                if self.ui.pilCutDirComboBox.currentIndex()==0:
+                    self.cutData=gisaxsmod.cut(self.pilGisaxsMap,'H',(start,end))
+                elif self.ui.pilCutDirComboBox.currentIndex()==1:
+                    self.cutData=gisaxsmod.cut(self.pilGisaxsMap,'V',(start,end))
+            except ValueError as e:         # a band holding no bin (between two neighbours, or reversed)
+                self.messageBox(str(e))
+                return
         cerr=self.ui.cutErrorbarCheckBox.checkState()!=0
         V.points(self.ui.cutPlotMplWidget.canvas.ax,self.cutData[:,0],self.cutData[:,1],self.cutData[:,2] if cerr else None,colour_='b',joined=True,markers=False,log=self.ui.cutLogYCheckBox.checkState()!=0,label='GID Cut')
         self.updateCutPlotData()

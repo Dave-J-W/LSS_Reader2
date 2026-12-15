@@ -302,8 +302,9 @@ def test_the_cut_error_matches_a_monte_carlo_of_poisson_frames():
     """Defect B: regrid MC_DRAWS Poisson frames with the same map and cut each. The spread of every cut point matches the
     exact σ within the sampling error of a sample SD (for n draws, relative SD 1/sqrt(2(n-1)), from the chi-squared
     distribution of a sample variance; MC_SIGMAS of them), and the window's old error, the map's cells added in
-    quadrature, is below it for a qz cut (V: along Qxy the map's cells are finer than the pixels, so they share them)
-    and above it for a qy cut (H: along Qz each cell takes about two pixels and averages their noise)."""
+    quadrature, is below it for a qz cut (V, summed across Qxy, where the map's cells are finer than the pixels and share
+    them) and above it for a qy cut (H, along Qxy and summed down Qz, whose grid rows match the pixel rows: each cell
+    interpolates two neighbouring pixels of its row and averages their noise)."""
     rng = np.random.default_rng(20261215)
     m, lam = _poisson_map()
     n = MC_DRAWS
@@ -547,3 +548,32 @@ def test_the_cut_recipe_is_remade_and_saved_as_a_gisaxs_cut(beamtime, tmp_path):
     got = wb.results(kind='gisaxs cut')
     assert len(got) == 1 and got[0]['recipe'] == c.recipe
 
+
+def test_the_windows_gisaxs_cut_reports_a_band_between_two_bins(loaded, qapp, recorder):
+    """A band holding no bin (between two neighbouring bins of the map) is reported as a message of the window, as other
+    bad input is, and no exception leaves the slot; a band with bins then cuts again."""
+    import sweep
+    w = loaded
+    sweep._select_scans(w, qapp, [1])
+    sweep._select_images(w, qapp, [0])
+    w.flushPendingSelection()
+    w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)
+    qapp.processEvents()
+    i = w.ui.gisaxsComboBox.findText('Show GISAXS')
+    w.ui.gisaxsComboBox.setCurrentIndex(i)
+    w.ui.gisaxsComboBox.activated.emit(i)
+    qapp.processEvents()
+    assert w.pilGISAXSshow == 1
+    qz = w.pilYbin[:, 0]
+    mid = 0.5 * (qz[3] + qz[4])
+    w.ui.pilCutDirComboBox.setCurrentIndex(0)
+    recorder.messages.clear()
+    w.ui.pilIntRangeLineEdit.setText('%.8f:%.8f' % (mid, mid))
+    w.updateCutData()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    assert any('no Qz bin lies in the band' in m for m in recorder.messages), recorder.messages
+    recorder.messages.clear()
+    w.ui.pilIntRangeLineEdit.setText('%.8f:%.8f' % (qz[3], qz[8]))
+    w.updateCutData()
+    assert recorder.exceptions == [] and recorder.messages == [] and w.cutData.shape[1] == 3
