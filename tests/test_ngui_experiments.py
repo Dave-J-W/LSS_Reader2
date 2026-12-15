@@ -119,7 +119,7 @@ def test_the_nx_file_is_routed_by_the_scan_identification(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
-def test_reduce_on_arrival_fills_the_history(qapp, recorder):
+def test_reduce_on_arrival_reaches_reduced_and_no_page_keeps_a_history(qapp, recorder):
     w = _window(qapp)
     try:
         assert w.pages[('gid', 'compare')].history is None   # GID's Compare is functional (#399 part 3)

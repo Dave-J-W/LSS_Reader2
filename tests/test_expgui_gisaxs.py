@@ -1227,6 +1227,16 @@ def test_compare_reads_the_direction_from_odd_rows(qapp, recorder, tmp_path):
     page.draw()
     assert len(page.figO.axes) == 6                                          # H, V and the unnamed group
     assert none.rid not in {e.rid for e, *_ in page.ratios()}
+    wb = workbook.Workbook(m.workbook_path())                                # a second unnamed cut with the same columns
+    wb.add_result('gisaxs cut', [2], data * 2, ['Pix', 'I', 'dI'], 'none too', settings=[1, 2])
+    wb.save()
+    page.refresh()
+    for k in range(page.list.count()):
+        page.list.item(k).setCheckState(base.Qt.Checked)
+    unnamed = {e.rid for e in page.entries if page.directions[e.rid] is None}
+    assert len(unnamed) == 2 and page.columns[min(unnamed)] == page.columns[max(unnamed)]
+    assert unnamed.isdisjoint({e.rid for e, *_ in page.ratios()})            # never divided, even by each other
+    assert unnamed == {e.rid for e in page.not_ratioed} and 'no direction named' in page.note.text()
     page.close()
     assert recorder.exceptions == []
 

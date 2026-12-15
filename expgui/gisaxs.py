@@ -1468,7 +1468,8 @@ class ComparePage(base.ComparePage):
         self.ratioCheck.setToolTip(
             'Each ticked cut after the first of its direction, over that first, on its x points, interpolated '
             'linearly (compare.linear_ratio); none outside the x range both cover. A qy cut is never divided by a qz '
-            'cut: each direction has its own axes and its own first ticked')
+            'cut, and a cut that names no direction is never divided: each direction has its own axes and its own first '
+            'ticked')
 
     def item_axes(self, row):
         """A cut that names its direction is ('Q', 'I') whichever it is, so that a qy cut and a qz cut saved together
@@ -1494,11 +1495,15 @@ class ComparePage(base.ComparePage):
 
     def ratios(self):
         """(entry, x, ratio, σ) of every ticked cut after the first of its direction that has that first's columns,
-        over it; the others of a group go to ``not_ratioed``."""
+        over it; the others of a group go to ``not_ratioed``. A cut that names no direction (group None) is never
+        divided, even by another of its kind: its x axis is not known to be the same, so it is only named."""
         from lss_core import compare
         self.not_ratioed = []
         out = []
-        for _d, mine in self.groups(self.shown()):
+        for d, mine in self.groups(self.shown()):
+            if d is None:
+                self.not_ratioed += mine
+                continue
             if len(mine) < 2:
                 continue
             ref, want = self.curve(mine[0]), self.columns.get(mine[0].rid)
@@ -1519,6 +1524,7 @@ class ComparePage(base.ComparePage):
             message_on(self.figO.add_subplot(111), 'Tick saved cuts to overlay them' if self.entries else
                        self.status.text())
             self.canO.draw_idle()
+            self.draw_more(shown)
             return
         groups = self.groups(shown)
         ratios = self.ratios()
@@ -1547,11 +1553,12 @@ class ComparePage(base.ComparePage):
                 if e.rid in {m.rid for m in mine}:
                     rax.errorbar(x, r, None if not len(s) or np.all(np.isnan(s)) else s, fmt='o-', ms=2, lw=0.8,
                                  color=colour[e.rid])
-        self.note.setText('' if not (ratio and self.not_ratioed) else 'Not in the ratio (other columns than the first '
-                          'of their direction): %s' % '; '.join(
+        self.note.setText('' if not (ratio and self.not_ratioed) else 'Not in the ratio (no direction named, or '
+                          'other columns than the first of their direction): %s' % '; '.join(
                               '%s (%s)' % (e.rid, ', '.join(c for c in self.columns.get(e.rid, ()) if c) or 'none named')
                               for e in self.not_ratioed))
         self.canO.draw_idle()
+        self.draw_more(shown)
 
 
 PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
