@@ -206,12 +206,16 @@ def test_a_tests_matplotlib_settings_end_with_it(request):
 
 
 def test_the_shards_of_the_quick_suite_split_it_exactly():
-    """CI runs the quick suite as three jobs (#511): every test in exactly one, a file's tests spread over all."""
+    """CI runs the quick suite in parts (#511; four since 2026-12-15, three before): every test in exactly one, a
+    file's tests spread over all."""
     ids = ['tests/test_%s.py::test_%d' % (f, k) for f in 'abc' for k in range(7)]
     parts = [conftest.shard_of(ids, '%d/3' % i) for i in (1, 2, 3)]
     assert sorted(len(p) for p in parts) == [7, 7, 7]
     assert set.union(*parts) == set(ids) and sum(len(p) for p in parts) == len(ids)
     assert all({i.split('::')[0] for i in p} == {'tests/test_%s.py' % f for f in 'abc'} for p in parts)
+    parts = [conftest.shard_of(ids, '%d/4' % i) for i in (1, 2, 3, 4)]      # as tests.yml runs it now
+    assert sorted(len(p) for p in parts) == [5, 5, 5, 6]
+    assert set.union(*parts) == set(ids) and sum(len(p) for p in parts) == len(ids)
     for bad in ('0/3', '4/3', '2', 'a/b'):
         with pytest.raises(pytest.UsageError):
             conftest.shard_of(ids, bad)
