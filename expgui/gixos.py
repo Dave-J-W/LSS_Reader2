@@ -33,7 +33,8 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
                              QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from expgui import base
-from expgui.base import ExperimentModel, Worker, figure_card, left_column, message_on, series_label
+from expgui.base import (ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
+                         message_on, series_label)
 from lss_core import cuts      # Qt-free and light: the Compare page's axis labels
 
 KINDS = ()                        # no routing: the scans are chosen in the selector (the owner, question G3)
@@ -54,6 +55,7 @@ CUT_LABEL = 'summed cuts'         # the summed cut's label, as the window and ls
 CUT_BAND = ('A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS '
             'profiles do (Experiment.cut, as the window\'s Line/Area Cuts)')
 # what F104 asks of GIXOS that no method has been chosen for yet: said on Reduce & fit, nothing drawn for it
+EXPORT_ENDINGS = ('_bg_gio.txt', '_gio.txt', '_sumcut.txt', '_cut.txt')   # what Export adds, taken off a chosen name
 WAITING = ('diffuse against Qz at a fixed offset', 'the Yoneda wings', 'the beam-stop mask')
 WAITING_TIP = ('The owner\'s feature request F104 (2026-11-23) asks for these, and no method has been chosen for '
                'them yet, so the page draws nothing for them rather than a guess. Diffuse against Qz at a fixed '
@@ -80,14 +82,6 @@ def parse_range(text):
     if not hi >= lo:
         raise ValueError('the range\'s hi must not be below its lo (%r)' % t)
     return (lo, hi)
-
-
-def background_points(exp, scans):
-    """{scan: [points]} of every frame of the background ``scans`` on disk (Experiment.frame_files), what
-    Experiment.gioxs and Experiment.cut both take; None for no background."""
-    if not scans:
-        return None
-    return {int(s): sorted(int(p) for p in exp.frame_files(int(s))) for s in scans}
 
 
 @dataclasses.dataclass
@@ -241,6 +235,7 @@ class GIXOSModel(ExperimentModel):
         r = self.result
         if r is None:
             raise ValueError('reduce first: there is nothing to export')
+        stem = base.export_stem(stem, EXPORT_ENDINGS)               # 'x_gio.txt' chosen: not 'x_gio.txt_frame…_gio.txt'
         paths = gioxsmod.save(stem, r.gioxs)
         if r.cut is not None:
             paths += cuts.save(stem + '_', r.cut.cuts, r.cut.labels, r.cut.summed_label)
@@ -939,14 +934,6 @@ TIMES = (('Clock', 'clock'), ('Exposure', 'exposure'))       # Experiment.diffus
 SUMMARY_TIP = ('The trend comparison\'s summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % '
                'change at 95 % confidence), fitted with the frames\' own errors without the background\'s part, which '
                'every frame shares; below, once a track is on show, how the times were read')
-
-
-@dataclasses.dataclass
-class TrackOut:
-    """A Dynamics run: the scans and keywords it was made with, and its lss_core.gioxs.Track."""
-    scans: list
-    kw: dict
-    track: object
 
 
 def track_job(exp, scans, kw):

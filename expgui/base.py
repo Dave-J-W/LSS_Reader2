@@ -7,6 +7,7 @@ settings are (``DEFAULTS``), how settings are checked (``check``), and which ``l
 (``job``). No number is computed here: ``job`` hands the series to the core, in a ``Worker`` thread, and the page
 draws what comes back. Reflectivity (``expgui/refl.py``) was the first; its model is ``ReflModel``.
 """
+import dataclasses
 import os
 
 import numpy as np
@@ -89,6 +90,35 @@ def series_label(scans):
     if scans == list(range(scans[0], scans[-1] + 1)):
         return 'S# %d–%d' % (scans[0], scans[-1])
     return 'S# %s' % scans_text(scans)
+
+
+def export_stem(name, endings=()):
+    """The stem an Export adds its own endings to: a typed or proposed name given with one of ``endings`` or '.txt' loses it,
+    so that 'run_gisaxs.txt' does not become 'run_gisaxs.txt_gisaxs.txt' (as MainWindow.exportStem does for the window).
+    The first ending that fits is taken off, so list the longer ones first."""
+    name = str(name)
+    for end in tuple(endings) + ('.txt',):
+        if end and name.endswith(end):
+            return name[:-len(end)]
+    return name
+
+
+def background_points(exp, scans):
+    """{scan: [points]} of every frame of the background ``scans`` on disk (Experiment.every_frame), what
+    Experiment.gioxs, gisaxs, diffuse_track, gisaxs_track and cut take; None for no background. GIXOS's and GISAXS's
+    pages and their Dynamics jobs pass it."""
+    if not scans:
+        return None
+    return exp.every_frame(scans)
+
+
+@dataclasses.dataclass
+class TrackOut:
+    """A Dynamics run of GIXOS or GISAXS: the scans and keywords it was made with, and its track (lss_core.gioxs.Track,
+    lss_core.gisaxs.Track)."""
+    scans: list
+    kw: dict
+    track: object
 
 
 def default_out_dir(spec):

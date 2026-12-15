@@ -1009,6 +1009,12 @@ class Experiment:
         files = listing.files(self.image_folder(n), os.path.basename(self.specfile), n)
         return {j: files[j] for j in range(len(scan.columns['L'])) if j in files}
 
+    def every_frame(self, scans):
+        """{scan: [points]} of every frame of ``scans`` on disk, in ascending order (``frame_files``): what a
+        background given as scans means to ``gioxs``, ``gisaxs``, ``gisaxs_frame``, ``gisaxs_track`` and
+        ``diffuse_track``, and what the experiment layout's pages pass for one (expgui.base.background_points)."""
+        return {int(s): sorted(self.frame_files(int(s))) for s in scans}
+
     def _no_frames(self, scans):
         """Which of ``scans`` have no frame, and where they were looked for (#461)."""
         name = os.path.basename(self.specfile)
@@ -1711,7 +1717,7 @@ class Experiment:
             if isinstance(background, dict):
                 want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
             else:
-                want = {int(s): sorted(self.frame_files(int(s))) for s in background}
+                want = self.every_frame(background)
             bg, bg_error = self.gid_background(want, errors, absfac, monitor_gain, per_photon, progress=progress)
             if progress is not None:
                 progress.check()
@@ -1721,6 +1727,253 @@ class Experiment:
         if progress is not None:
             progress.update(len(chosen), len(chosen), 'GIOXS: done')
         return res
+
+    def gisaxs_frame(self, scans, points=None, raw_counts=False, distance=None, db_pos=None, pinhole=True,
+                     errors=None, absfac=None, monitor_gain=True, per_photon=False, background=None,
+                     background_factor=1.0, ignore_negative=False, progress=None, held_background=None, listing=None):
+        """The frame ``gisaxs`` regrids, made but not regridded (#399 part 5): the frames of ``scans`` read and
+        normalised as ``gisaxs`` reads them (every argument as ``gisaxs`` takes it), several summed (ΣN/ΣM per Monc, the mean of raw
+        counts), the background subtracted, and the geometry of the first frame, without the q map (the Delaunay
+        triangulation and the regridding), which a page that only shows the frame does not need. Returns a
+        lss_core.gisaxs.GISAXSFrame: ``data`` and ``error`` (rows × columns, what ``qmap`` is given), ``geometry``,
+        the frames' ``labels``, the ``scans``, the ``settings`` and each frame's ``monitor`` and ``absorber``.
+        ``progress``: checked before the background and each frame (a call that is cancelled raises Cancelled).
+        ``held_background``: the background image ``_background_image`` made, (B, σ_B, terms), for a caller that reads
+        the frames of a series one at a time (``gisaxs_track``) and would otherwise read the background frames again
+        for each; ``background`` still says which frames it is, for the settings. ``listing``: a FrameListing handed to
+        ``frames`` (a series read frame by frame lists the image folder once, not once per frame)."""
+        from TwoDDetector import TwoDDetector
+        from . import gisaxs as gisaxsmod
+        det = TwoDDetector('Pilatus')
+        det.errors = model = as_model(errors)
+        chosen = [f for f in self.frames(scans, listing)
+                  if points is None or f.scan not in points or f.index in points[f.scan]]
+        if not chosen:
+            raise ValueError('no frames with images in scans %s' % list(scans))
+        if raw_counts and background:
+            raise ValueError('background= is subtracted from the frames per Monc: not with raw_counts=True')
+        if progress is not None:
+            progress.check()
+        self._prefetch(chosen)
+        bg = None
+        if background:
+            if held_background is not None:
+                bg = held_background
+            else:
+                bg = self._background_image(self._gisaxs_background_frames(background), errors, absfac, monitor_gain,
+                                            per_photon, 0, 1, progress)
+        fac = float(background_factor)
+        data, errs, norms = [], [], []
+        for i, f in enumerate(chosen):
+            if progress is not None:
+                progress.update(i, len(chosen), 'GISAXS: frame %d of %d' % (i + 1, len(chosen)))
+            det.openFile(f.path)
+            if raw_counts:
+                d, e = np.array(det.imageData, float), np.array(det.errorData, float)
+            else:
+                d, e, af, g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
+                norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
+                if bg is not None:
+                    d, e, _t = norm.subtract_background(d, e, bg[0], bg[1], fac, ignore_negative)
+            data.append(d)
+            errs.append(e)
+        if progress is not None:
+            progress.check()
+        if len(data) == 1:
+            d, e = data[0], errs[0]
+        elif raw_counts:
+            d, e = cutmod.mean_frame(data, errs)
+        else:
+            d, e = cutmod.sum_frames(data, errs, norms)
+        f = chosen[0]
+        p = self.scans[f.scan].parameters
+        cols = self.scans[f.scan].columns
+        wl = p['Wavelength']
+        alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
+        if 'Det_Th' in cols:
+            dth = cols['Det_Th'][f.index] * np.pi / 180.0
+        else:
+            dth = 2.0 * np.arcsin(np.sqrt(cols['H'][f.index] ** 2 + cols['K'][f.index] ** 2) * wl / 4.0 / np.pi)
+        dist = p['S2D_Dist'] if distance is None else float(distance)
+        if db_pos is None:
+            xc, yc = float(det.NCOLS) - 1 - p['DBPos'][1], p['DBPos'][0]
+        else:
+            xc, yc = float(db_pos[0]), float(db_pos[1])
+        geometry = gisaxsmod.Geometry(dist, xc, yc, pinhole_distance(p) if pinhole else dist, alpha,
+                                      cutmod.true_incidence(cols, f.index, wl, p['In_Rot']), dth, wl, det.pix_size,
+                                      int(det.NCOLS), int(det.NROWS))
+        settings = dict(raw_counts=bool(raw_counts), distance=None if distance is None else float(distance),
+                        db_pos=None if db_pos is None else [float(db_pos[0]), float(db_pos[1])], pinhole=bool(pinhole),
+                        summed=len(chosen) > 1, background=bg is not None, background_factor=fac,
+                        ignore_negative=bool(ignore_negative))
+        return gisaxsmod.GISAXSFrame(d, e, geometry, ['S# %d_F# %d' % (g.scan, g.index) for g in chosen],
+                                     sorted(int(s) for s in scans), settings, [float(g.monitor) for g in chosen],
+                                     [int(g.absorber) for g in chosen])
+
+    def gisaxs(self, scans, points=None, raw_counts=False, distance=None, db_pos=None, pinhole=True, errors=None,
+               absfac=None, monitor_gain=True, per_photon=False, background=None, background_factor=1.0,
+               ignore_negative=False, progress=None):
+        """The GISAXS q map of the frames of ``scans``, as the main window's "Show GISAXS" makes it (lss_core.gisaxs,
+        moved from MainWindow.showPilGISAXS; #399 part 5): each frame read and normalised as ``cut`` normalises it
+        (per Monc, times the absorber factor ``absfac`` and the Monc gain ``monitor_gain`` / ``per_photon``, σ in the
+        model ``errors``); several frames are summed as the window's Sum All, the frames' counts and monitors summed
+        and normalised once, ΣN/ΣM (cuts.sum_frames). ``raw_counts`` (the window's preference ``gisaxs_raw_counts``): the
+        raw counts instead, their mean when several; no background then. The map is made at the first frame's geometry
+        and regridded linearly onto a (Qxy, Qz) grid (``gisaxs.qmap``).
+
+        The geometry is the window's (lss_core.gisaxs): the header's sample-detector distance S2D_Dist and DBPos, or
+        ``distance`` (mm) and ``db_pos`` (column, row of the direct beam) as the window's typed ones; ``pinhole``
+        (True, as the window's box): the horizontal angle takes the S4–S5 pinhole distance, at every Det_Th, the header
+        distance otherwise. ``points``: {scan: [point numbers]} to use only some frames.
+
+        ``background``: {scan: [points]} or [scans] (all their frames), the Background frames, made into the image B
+        (``gid_background``) and subtracted from each normalised frame, before any summing, at ``background_factor``
+        (σ² + factor² σ_B²; ``ignore_negative`` then sets negative pixels to 0), as ``cut`` does; None or empty:
+        nothing subtracted. ``progress``: an lss_core.progress.Progress checked before the background and each frame
+        (a call that is cancelled raises Cancelled). Returns a lss_core.gisaxs.GISAXSMap with its ``recipe``."""
+        from . import gisaxs as gisaxsmod
+        fr = self.gisaxs_frame(scans, points, raw_counts, distance, db_pos, pinhole, errors, absfac, monitor_gain,
+                               per_photon, background, background_factor, ignore_negative, progress)
+        m = gisaxsmod.qmap(fr.data, fr.error, fr.geometry)
+        m.labels, m.scans, m.settings = list(fr.labels), list(fr.scans), dict(fr.settings)
+        m.recipe = gisaxsmod.script(self.specfile, scans, raw_counts, distance, db_pos, pinhole, errors, absfac,
+                                    monitor_gain, per_photon, background, background_factor, ignore_negative)
+        if progress is not None:
+            progress.update(len(fr.labels), len(fr.labels), 'GISAXS: done')
+        return m
+
+    def gisaxs_cut(self, scans, direction, range, **map_kw):
+        """A cut of the GISAXS q map of ``scans``, as the main window's GISAXS view cuts it (lss_core.gisaxs.cut; #399
+        part 5): ``direction`` 'H' (a qy cut, along Qxy, the band a (low, high) range in Qz) or 'V' (a qz cut, along Qz,
+        the band a range in Qxy), every bin of the band summed, both ends included, with the exact error of the
+        regridding. ``map_kw``: what ``gisaxs`` takes (``points``, ``raw_counts``, ``distance``, ``db_pos``,
+        ``pinhole``, ``errors``, ``absfac``, ``monitor_gain``, ``per_photon``, ``background``, ``background_factor``,
+        ``ignore_negative``, ``progress``). Returns a lss_core.gisaxs.GISAXSCut with its ``recipe`` and the map's."""
+        from . import gisaxs as gisaxsmod
+        if direction not in gisaxsmod.DIRECTIONS:
+            raise ValueError('direction: one of %s, not %r' % (', '.join(gisaxsmod.DIRECTIONS), direction))
+        m = self.gisaxs(scans, **map_kw)
+        return gisaxsmod.make_cut(m, direction, range, self.specfile, scans,
+                                  **{k: map_kw[k] for k, _d in gisaxsmod.MAP_DEFAULTS if k in map_kw})
+
+    def _gisaxs_background_frames(self, background):
+        """{scan: [points]} of ``background`` ({scan: [points]} or [scans], all their frames), as ``gisaxs_frame`` reads it."""
+        if isinstance(background, dict):
+            return {int(s): [int(p) for p in pts] for s, pts in background.items()}
+        return self.every_frame(background)
+
+    def gisaxs_track(self, scans, direction, range, time='clock', **map_kw):
+        """A GISAXS band's intensity and position frame by frame against time (#399 part 5, the experiment layout's GISAXS
+        Dynamics): per frame, the q map of that frame alone (``gisaxs`` of that frame, every keyword as ``gisaxs`` takes
+        it, so each frame's map is made with its own header's geometry) and its cut in ``direction`` ('H': a qy cut, the
+        band a (low, high) range in Qz; 'V': a qz cut, the band a range in Qxy; as ``gisaxs_cut``), both ends included.
+        Where consecutive frames share a geometry the first one's triangulation and weights are reused
+        (lss_core.gisaxs.remap: the same numbers as a map of its own). Returns a lss_core.gisaxs.Track.
+
+        **Intensity** ``y`` is the cut's points summed (the band summed over the cut's axis too, over its whole range),
+        ``sigma`` its exact error, from the cut's covariance: σ_y² = 1ᵀ C 1, not Σ σ_i², since the points share pixels
+        (lss_core.gisaxs.band_moments). With a ``background``, its error is common to the frames (one B is
+        subtracted from all): where all frames share one geometry it moves every frame's sum together, so it can
+        neither make a trend nor hide one. Where the frames' geometries differ, each frame's map regrids B with its
+        own geometry, so the background's part is only partly common: ``sigma_frame``, what ``trends.compare`` is
+        given (with its defaults), leaves out the whole of ``shared``, including the uncommon remainder, a slight
+        understatement of the frames' independent error. ``shared`` is the background's part, per frame (the same
+        in each where the geometry is). With ``ignore_negative`` the clamp is not
+        linear, and the shared part is that of B before it, an approximation the notes say. Without a background the
+        two are equal.
+
+        **Position** ``position`` is the intensity-weighted centroid x̄ = Σ x_i I_i / Σ I_i of the cut's points along its
+        axis (Qxy for 'H', Qz for 'V'), ``position_sigma`` its error by the delta method on the cut's full
+        covariance. It is model-free (no fit, no threshold) and moves with whatever lies under the band, the
+        background included. Where Σ I is not above 0 it is NaN, and ``notes`` says which frames. Where no pixel of the
+        frame lies under the band at all (every bin of it is the fill outside the data) there is no measurement: the
+        sum, its error and the position are NaN (never a 0 error to ``trends.compare``), and ``notes`` names the
+        frames.
+
+        ``time``: 'clock' (the default) or 'exposure', as ``diffuse_track`` (``_track_times``). ``map_kw``: what
+        ``gisaxs`` takes but ``points`` is applied to the frames (``points``, ``raw_counts``, ``distance``, ``db_pos``,
+        ``pinhole``, ``errors``, ``absfac``, ``monitor_gain``, ``per_photon``, ``background``, ``background_factor``,
+        ``ignore_negative``, ``progress``)."""
+        from . import gisaxs as gisaxsmod
+        from . import trends
+        if direction not in gisaxsmod.DIRECTIONS:
+            raise ValueError('direction: one of %s, not %r' % (', '.join(gisaxsmod.DIRECTIONS), direction))
+        if time not in gisaxsmod.TRACK_TIMES:
+            raise ValueError('time: one of %s, not %r' % (', '.join(gisaxsmod.TRACK_TIMES), time))
+        known = {k for k, _d in gisaxsmod.MAP_DEFAULTS} | {'points', 'progress'}
+        if set(map_kw) - known:
+            raise TypeError('unknown keywords: %s' % ', '.join(sorted(set(map_kw) - known)))
+        points = map_kw.pop('points', None)
+        progress = map_kw.pop('progress', None)
+        kw = dict(gisaxsmod.MAP_DEFAULTS)
+        kw.update(map_kw)
+        band = (float(range[0]), float(range[1]))
+        listing = FrameListing(once=True)                  # the image folders listed once for the whole series
+        frames = [f for f in self.frames(scans, listing)
+                  if points is None or f.scan not in points or f.index in points[f.scan]]
+        if not frames:
+            raise ValueError('no frames with images in scans %s' % list(scans))
+        if kw['raw_counts'] and kw['background']:
+            raise ValueError('background= is subtracted from the frames per Monc: not with raw_counts=True')
+        fac = float(kw['background_factor'])
+        bg_frames, held, shared_pix = None, None, None
+        if kw['background']:
+            bg_frames = self._gisaxs_background_frames(kw['background'])
+            if progress is not None:
+                progress.check()
+            held = self._background_image(bg_frames, kw['errors'], kw['absfac'], kw['monitor_gain'], kw['per_photon'],
+                                          0, 1, progress)
+            shared_pix = (fac * np.asarray(held[1], float)) ** 2
+        frame_kw = {k: v for k, v in kw.items()}
+        n = len(frames)
+        rows, labels, last = [], [], None
+        for i, f in enumerate(frames):
+            if progress is not None:
+                progress.update(i, n, 'GISAXS track: frame %d of %d' % (i + 1, n))
+                progress.check()                           # (gisaxs_frame gets none: its 'frame 1 of 1' would overwrite)
+            fr = self.gisaxs_frame([f.scan], {f.scan: [f.index]}, held_background=held, listing=listing, **frame_kw)
+            if last is not None and last.geometry == fr.geometry:
+                m = gisaxsmod.remap(last, fr.data, fr.error)
+            else:
+                m = gisaxsmod.qmap(fr.data, fr.error, fr.geometry)
+            last = m
+            m.labels, m.scans, m.settings = list(fr.labels), list(fr.scans), dict(fr.settings)
+            rows.append(gisaxsmod.band_moments(m, direction, band, None if shared_pix is None else shared_pix.ravel()))
+            labels += fr.labels
+        if progress is not None:
+            progress.update(n, n, 'GISAXS track: done')
+        y = np.array([r.y for r in rows])
+        var = np.array([r.var_y for r in rows])
+        shared = np.sqrt(np.array([r.shared_y for r in rows]))
+        position = np.array([r.position for r in rows])
+        position_sigma = np.sqrt(np.array([r.var_position for r in rows]))
+        sigma = np.sqrt(var)
+        sigma_frame = np.sqrt(np.maximum(var - shared ** 2, 0.0))
+        t, used, notes = self._track_times(frames, time)
+        if kw['background'] and kw['ignore_negative']:
+            notes.append('ignore negative: the background\'s shared part is that of B before the clamp (approximate)')
+        empty = [lab for lab, r in zip(labels, rows) if r.no_pixel]
+        if empty:
+            notes.append('no pixel lies under the band in %s: no sum and no position (the band holds only the fill '
+                         'outside the frame\'s data)' % ', '.join(empty))
+        lost = [lab for lab, x, r in zip(labels, position, rows) if not np.isfinite(x) and not r.no_pixel]
+        if lost:
+            notes.append('no position for %s: the band\'s sum is not above 0 there, so its centroid is not defined'
+                         % ', '.join(lost))
+        bad = int(sum(1 for v, r in zip(y, rows) if not np.isfinite(v) and not r.no_pixel))
+        if bad:
+            notes.append('%d frame(s) without a finite sum' % bad)
+        recipe = gisaxsmod.track_script(self.specfile, scans, direction, band, time,
+                                        **{k: kw[k] for k, _d in gisaxsmod.MAP_DEFAULTS})
+        settings = dict(raw_counts=bool(kw['raw_counts']), distance=kw['distance'],
+                        db_pos=None if kw['db_pos'] is None else [float(kw['db_pos'][0]), float(kw['db_pos'][1])],
+                        pinhole=bool(kw['pinhole']))
+        return gisaxsmod.Track(scans=sorted(int(s) for s in scans), t=t, y=y, sigma=sigma, sigma_frame=sigma_frame,
+                               shared=shared, position=position, position_sigma=position_sigma, labels=labels,
+                               frames=[(int(f.scan), int(f.index)) for f in frames], band=band, direction=direction,
+                               time=used, background=bg_frames, background_factor=fac,
+                               compare=trends.compare(t, y, sigma_frame), settings=settings, recipe=recipe,
+                               notes=notes)
 
     def diffuse_track(self, scans, band=None, background=None, direction='Pix V', time='clock', errors=None,
                       absfac=None, monitor_gain=True, per_photon=False, background_factor=1.0, ignore_negative=False,
@@ -1777,7 +2030,7 @@ class Experiment:
         bg = None
         if background:
             bg = ({int(s): sorted(int(p) for p in pts) for s, pts in background.items()} if isinstance(background, dict)
-                  else {int(s): sorted(self.frame_files(int(s))) for s in background})
+                  else self.every_frame(background))
         fac = float(background_factor)
         c = self.cut(list(scans), direction, band, axes='Pixels', summed=False, points=points, absfac=absfac,
                      errors=errors, monitor_gain=monitor_gain, per_photon=per_photon, db_pos=db_pos, background=bg,

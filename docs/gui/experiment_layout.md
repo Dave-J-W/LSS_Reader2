@@ -28,7 +28,14 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
 - **GIXOS & diffuse is functional too** (#399 (the issue that makes every experiment of the layout work), part 4: GIXOS & diffuse; `expgui/gixos.py`): Raw data (the mean frame, the direct beam, the
   band dragged on it), Reduce & fit (the GIOXS profiles with the background taken out, the summed diffuse cut against
   β − α, Save, Export), Dynamics (the band's intensity against time, its trend test) and Compare (saved profiles or
-  diffuse cuts overlaid). See `docs/notes/2026-12-12-expgui-gixos.md`. GISAXS is still mock.
+  diffuse cuts overlaid). See `docs/notes/2026-12-12-expgui-gixos.md`.
+- **GISAXS is functional too** (#399 part 5, `expgui/gisaxs.py`; the last experiment): Raw data (the frame, raw counts or per
+  Monc, the direct beam, the Geometry group), Reduce & fit (the q map, a qy cut in a Qz band and a qz cut in a Qxy band, bands
+  typed or dragged, Save, Export, and a card naming what waits for a method: the Yoneda-band finder, the DWBA refraction
+  correction and the beam-stop mask, F104), Dynamics (a band's intensity and centroid against time, with its trend test) and
+  Compare (saved qy and qz cuts overlaid by direction, with a ratio to the first ticked). The map moved out of the main
+  window into `lss_core.gisaxs` unchanged, and two defects of the window's cuts were fixed (the band's last bin, the cut's
+  error). See `docs/notes/2026-12-15-expgui-gisaxs.md`. No experiment is mock now.
 - **Reflectivity is functional** (#399, owner 2026-12-02: "one experiment, polished"). Opening a file reduces its
   fullest reflectivity series at once with `lss_core.Experiment`, the code of scripts and of Ref Patch. Choose
   another series in the Data dock or the Input box. Every change of a setting reduces again after a short pause.
@@ -44,9 +51,9 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
 - **Go to a series' page:** double-click it in the Data dock.
 - **See reduce on arrival:** press "Simulate a new scan", then watch the series go from queued to reducing to
   reduced, and its result appear in the Compare history.
-- **What is mock:** the last experiment (GISAXS). Its figures are illustrative
-  curves, its controls labels that say where each function lives today, and each page says "Mock page". The
-  reader's own window is unchanged.
+- **What is mock:** nothing among the five experiments' pages; a module that fails to load still shows its experiment as a
+  mock page, whose figures are illustrative curves and whose controls are labels that say where each function lives
+  today ("Mock page"). The reader's own window is unchanged.
 
 Screenshots: `docs/gui/experiment_layout/screens/` (index in its `README.md`; made by
 `python tests/tools/expgui_screens.py`).

@@ -84,8 +84,8 @@ round trips overlap. `None` is `lss_core.progress.workers()` (`LSS_READER_WORKER
 `1` reads one at a time. The values never depend on it. On a local disk (a first read faster than
 `images.FAST_READ_S`) nothing is prefetched: threads do not speed up decoding.
 
-Not yet available from scripts: background images for cuts and reflectivity, single-scan export,
-GISAXS. (GID, with background frames since #469, cuts, peak fits and burn tests followed: sections below.)
+Not yet available from scripts: background images for cuts and reflectivity, single-scan export.
+(GISAXS is available since #399 part 5: section "GISAXS maps and cuts" below. GID, with background frames since #469, cuts, peak fits and burn tests followed: sections below.)
 
 ## Qc and Qoff of R/R_F (2026-11-24, F79)
 
@@ -1102,3 +1102,36 @@ to about 8.5 % (`docs/notes/2026-12-11-frame-compression.md`).
 - Run it again after a stop: files already in the manifest, with the source unchanged, are not done again.
 - A destination inside the source (or the reverse) is refused, and so is a file in the destination that is not a
   copy of its source. Nothing is overwritten.
+
+## GISAXS maps and cuts (#399 part 5, 2026-12-15)
+
+    m = exp.gisaxs([5, 6])                                   # the window's "Show GISAXS": the q map of the frames, Sum All
+    m = exp.gisaxs([5], distance=2200, db_pos=(97, 120), pinhole=False, background={7: [0, 1]})
+    m.qxy, m.qz, m.data, m.error                             # the map on its (Qxy, Qz) grid, 1/Angstrom
+    c = exp.gisaxs_cut([5, 6], 'H', (0.02, 0.05))            # a qy cut: along Qxy, the band a Qz range, both ends included
+    c = exp.gisaxs_cut([5, 6], 'V', (-0.01, 0.01))           # a qz cut: along Qz, the band a Qxy range
+    c.data                                                   # (N, 3): the axis, the band's sum, its exact error
+    f = exp.gisaxs_frame([5, 6])                             # the frame before the q map (no triangulation), with its geometry
+    t = exp.gisaxs_track([5, 6], 'H', (0.02, 0.05), time='clock', background={7: [0, 1]})
+    t.t, t.y, t.sigma, t.position, t.position_sigma, t.compare
+
+`gisaxs` reduces as the main window's Show GISAXS (`lss_core.gisaxs`, moved from `MainWindow.showPilGISAXS`; a golden
+pins the numbers): each frame per Monc with the absorber factor and gain, several summed as Sum All (the counts and
+monitors summed, normalised once), the geometry from the SPEC header (`distance` in mm and `db_pos` (column, row) when
+typed) and `pinhole=True`, as the window's box: the horizontal angle takes the S4-S5 pinhole distance at every Det_Th,
+unlike `cut`, which takes it only above 1 degree. `raw_counts=True` (the window's preference `gisaxs_raw_counts`) gives the
+raw counts, their mean when summed, and refuses a `background` (a background is subtracted per Monc); an empty or None
+background means none. `points` ({scan: [points]}) uses only some frames; `progress=` is an `lss_core.progress.Progress`,
+checked before each frame. The map's `error` per cell is the pixels' sigma regridded linearly, as the window's.
+
+`gisaxs_cut` sums every bin of the band, both ends included (as `cut` since #605), with the exact error from the regridding's
+weight matrix: neighbouring cells share pixels, so their errors are not added in quadrature (the window's old cut did, and
+read too small for a qz cut and too large for a qy cut; `docs/UNCERTAINTY.md`). It returns a `GISAXSCut` with `.data`, `.recipe`
+and `.save(name)`; its items are of kind `gisaxs cut`, and a map's of kind `gisaxs map` (the recipe and `lss_core.gisaxs.summary`
+of the map, no grid: `.save(name)` writes the cells, and the recipe remakes them). `gisaxs_frame` returns a `GISAXSFrame`
+(`data`, `error`, `geometry`, `labels`, each frame's Monc and absorber). `gisaxs_track` makes the map of each frame alone
+and cuts it over the band: `y` the cut's points summed with `sigma` exact (from the cut's covariance), `position` the
+intensity-weighted centroid along the cut's axis with `position_sigma` (delta method; NaN where the band's sum is not above 0
+or no pixel lies under it, the `notes` say which frames), `t` in seconds by the clock or the counting time (`time='exposure'`),
+`sigma_frame` without the background's part and `compare = trends.compare(t, y, sigma_frame)`. `lss_core.live` remakes the
+recipes of the map, the cut and the track.

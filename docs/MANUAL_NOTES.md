@@ -2728,3 +2728,28 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     scatter held needs the beam energies and points below the edge; the sizing window's other lines are the family's
     fixed list; the rate laws ship but no count rates reach the fit from the window yet; at high rate the line moves
     by more than its errors whatever the preset (#631, the issue on the line's rate blur).
+
+- **GISAXS, Raw data (#399 part 5):** the frame the q map is made from, and the Geometry group the map takes.
+  - What it does: shows one frame of the series on show, or their sum, before it is regridded, on a log colour scale if ticked (display only), with each frame's Monc and absorber and the direct beam marked; per Monc unless the preference "GISAXS: raw counts" is ticked. The Input box takes a Background (frames subtracted per Monc; empty means none). The Geometry group: Distance (mm) and Direct beam ("column, row"), empty for the SPEC header's, typed with Return; Pinhole distance, ticked as the main window's GISAXS view has it.
+  - When to use it: to check the frame and the geometry before reading the map; type a distance or direct beam only when the header's is wrong.
+  - Caveat (tooltips): the pinhole box takes the S4-S5 distance at every Det_Th, unlike ordinary cuts above 1 degree, and the owner has not chosen (#682, the question to the owner: below Det_Th 1°, should a GISAXS map's Qxy use the pinhole distance or the sample–detector distance?); raw counts with a Background is refused, not subtracted; the page shows the geometry and does not judge it.
+
+- **GISAXS, Reduce & fit's Geometry group, Reduce, Stop, Save and Export (#399 part 5):** the same distance, direct beam and pinhole box as Raw data, here with "Use SPEC values" (ticked: the header's; unticked: the typed ones).
+  - What it does: Reduce makes the map and the cuts again with the settings on show; Stop ends them before the next frame is read; Save writes the map (kind "gisaxs map": its recipe and a summary, not its cells) and each cut made (kind "gisaxs cut") into the workbook once per settings and file; Export writes the window's `_gisaxs.txt` and each cut's file into the output folder, never beside the data. The log box puts the map's colours and the cuts' intensity axes on a log scale (display only).
+  - When to use it: Save once the bands are right, so Compare can overlay the cuts; Export for files outside the reader.
+  - Caveat (tooltips): as for Raw data, the pinhole choice is open.
+
+- **GISAXS, Reduce & fit (#399 part 5):** the q map with the qy cut (a Qz band) and the qz cut (a Qxy band).
+  - What it does: each band is typed ("low, high", 1/Å) or dragged on the map (Drag sets: vertical for the qy cut, horizontal for the qz cut); both set the same setting; dragged edges are rounded to 4 decimals, and a drag narrower than 1e-4 1/Å counts as a click (type such a band). A double-click on the map clears the band that Drag sets has chosen. A band holding no bin, or reversed, is said on its cut's card. The Geometry group takes the SPEC header's distance and direct beam (Use SPEC values) or typed ones; Save and Export write the map and the cuts.
+  - When to use it: GISAXS maps whose bands you choose yourself; the Yoneda-band finder, the DWBA correction and the beam-stop mask wait for a method (F104, #279).
+  - Caveat (tooltips): the pinhole box takes the pinhole distance at every Det_Th, unlike ordinary cuts above 1°; which one a GISAXS map should use is the question to the owner in #682: below Det_Th 1°, should a GISAXS map's Qxy use the pinhole distance or the sample–detector distance?
+
+- **GISAXS, Dynamics (#399 part 5):** the band's intensity and position frame by frame against time.
+  - What it does: each frame of the series on show is made into a map of its own and cut over the band set on Reduce & fit (the qy cut's Qz band or the qz cut's Qxy band, chosen by the Cut box); the cut's points are summed (the band's intensity, with its exact error) and their intensity-weighted centroid taken along the cut's axis (the position). The trend models of `trends.compare` are fitted to the intensity, with the background's shared error left out of the fit. Saved once per series and settings, as kind "other", with its recipe (`exp.gisaxs_track(...)`).
+  - When to use it: to see a band's growth or shift while a sample is under the beam; set a band on Reduce & fit first (none is chosen for you, and Run says how to set one).
+  - Caveat (tooltips): the position is model-free, with no fit and no threshold; it moves with whatever lies under the band, the background included, and a frame whose band sums to 0 or less has no position (the notes say which).
+
+- **GISAXS, Compare (#399 part 5):** the saved cuts of the open SPEC file, overlaid.
+  - What it does: lists every saved "gisaxs cut" (the qy and qz cuts Reduce & fit saves), ticked to overlay. A qy cut is against Qxy and a qz cut against Qz, so each direction has axes of its own, side by side; below each, the ratio (linear) of every other ticked cut of that direction to the first ticked one of it, on the first's points, interpolated linearly, empty outside the range both cover.
+  - When to use it: to see how a band's cut changes between maps made with other settings, backgrounds or scans.
+  - Caveat (tooltips): a qy cut is never divided by a qz cut, and each direction has its own first ticked; maps and the Dynamics tracks are not overlaid here.

@@ -119,24 +119,24 @@ def test_the_nx_file_is_routed_by_the_scan_identification(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
-def test_reduce_on_arrival_fills_the_history(qapp, recorder):
+def test_reduce_on_arrival_reaches_reduced_and_no_page_keeps_a_history(qapp, recorder):
     w = _window(qapp)
     try:
         assert w.pages[('gid', 'compare')].history is None   # GID's Compare is functional (#399 part 3)
-        hist = w.pages[('gisaxs', 'compare')].history       # a mock page keeps the simulated history
+        # GISAXS's Compare is functional too (#399 part 5): no experiment has a mock Compare page, so none keeps the
+        # simulated history, and the pipeline itself is checked on its sessions' statuses
+        assert all(p.history is None for p in w.pages.values())
         assert all(s['status'] == 'queued' for s in w.session)
         for _ in range(3 * len(w.session)):
             w.advance()
         assert all(s['status'] == 'reduced' and s['result'] for s in w.session)
-        n = hist.count()
-        assert n == sum(1 for s in w.session if s['exp'] == 'gisaxs')
         s = None
         while s is None or s['exp'] != 'gisaxs':
             s = w.simulate_new()                                                       # a new scan arrives
-        assert w.banner.isVisible() and 'GISAXS' in w.banner.text()
+        assert w.banner.isVisible() and 'GISAXS' in w.banner.text() and s['status'] == 'queued'
         for _ in range(3 * len(w.session)):
             w.advance()
-        assert hist.count() == n + 1 and s['result'] in hist.item(0).text()           # newest first
+        assert s['status'] == 'reduced' and s['result']
         w.auto.setChecked(False)
         assert w.simulate_new()['status'] == 'new'                                     # off: waits to be reduced
     finally:

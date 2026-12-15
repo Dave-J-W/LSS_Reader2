@@ -48,7 +48,8 @@ log = logging.getLogger(__name__)
 # ``ExperimentModel`` class) and ``PAGES`` (stage -> page class, built as ``PAGES[stage](model)``). An experiment
 # without an entry, or a stage the module lacks, is a mock page.
 EXPERIMENT_MODULES = {'reflectivity': 'expgui.refl', 'alignment': 'expgui.align',
-                      'fluorescence': 'expgui.fluo', 'gid': 'expgui.gid', 'gixos': 'expgui.gixos'}
+                      'fluorescence': 'expgui.fluo', 'gid': 'expgui.gid', 'gixos': 'expgui.gixos',
+                      'gisaxs': 'expgui.gisaxs'}
 
 
 def experiment_module(exp):
