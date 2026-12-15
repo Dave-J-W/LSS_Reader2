@@ -38,13 +38,13 @@ def _missing(path):
 
 
 def _law_words(p):
-    """The rate blur's law in words: the detector's shipped one, the law file the preset names, else that no law
-    ships (fitcore.presets.DETECTORS empty)."""
+    """The rate blur's law in words: the law file the preset names (fitcore uses it where a detector is named too),
+    else the detector's shipped one, else that no law ships (fitcore.presets.DETECTORS empty)."""
     sc = p['background']['scatter']
-    if sc.get('detector') in (mcapresets.DETECTORS or ()):
-        return LAW_DETECTOR % sc['detector']
     if sc.get('law_file'):
         return LAW_FILE % sc['law_file']
+    if sc.get('detector') in (mcapresets.DETECTORS or ()):
+        return LAW_DETECTOR % sc['detector']
     return '' if mcapresets.DETECTORS else NO_LAW
 
 
@@ -240,10 +240,11 @@ class McaPresetPanel(QWidget):
             self._add('background.scatter.' + key, box)
         self.detector = QComboBox(g.content)
         self.detector.setObjectName('mcaPresetDetectorComboBox')
+        # 'none' first and always: a preset naming no detector (every built-in but tail-scatter-rate) reads back as
+        # it was; the shipped laws after it (fitbench #60: the seven-element detector's two)
+        self.detector.addItem(NO_DETECTOR, None)
         for d in mcapresets.DETECTORS or ():
             self.detector.addItem(str(d), d)
-        if not mcapresets.DETECTORS:
-            self.detector.addItem(NO_DETECTOR, None)
         self._add('background.scatter.detector', self.detector, 'The detector whose count-rate law blurs the scatter.')
         self.other = _combo(g.content, [(s, s) for s in mcapresets.OTHER_LINES],
                             _name('background.scatter.other_lines'), '')

@@ -86,7 +86,7 @@ def test_custom_sum_terms_reach_the_fields():
 
 def test_support():
     """(e): since the sync every part is fitted as asked; only the rate blur waits, in the reader whatever law the
-    preset names (no input count rates reach the fit from the window yet, and no law ships).
+    preset names (no input count rates reach the fit from the window yet).
     As coded before: a tail without its step, a free tail or step, a single scatter
     part, other lines 'none' and a sum's term set no legacy name holds each waited (``WAITS``)."""
     for pid in ('gauss', 'gauss-step', 'tail', 'gauss-scatter', 'tail-scatter'):
@@ -98,7 +98,10 @@ def test_support():
     law = mp.built_in('tail-scatter-rate')
     law['background']['scatter']['law_file'] = 'rate_law.json'
     assert mp.support(law)['background.scatter.rate_blur'] == mp.WAITS
-    assert 'count rates' in mp.WAITS and 'no rate law ships' in mp.WAITS
+    # as coded before 2026-12-14: WAITS also said that no rate law ships; the seven-element detector's two laws ship
+    # since fitbench #60 (built-in tail-scatter-rate names one), so it says only what is still missing
+    assert 'count rates' in mp.WAITS and 'ships' not in mp.WAITS
+    assert mp.built_in('tail-scatter-rate')['background']['scatter']['detector'] in mp.DETECTORS
     other = mp.built_in('tail-scatter-rate')
     other['background']['scatter']['detector'] = 'no such detector'
     assert not mp.fittable(other)
@@ -378,3 +381,17 @@ def test_a_huge_integer_is_not_a_number_and_does_not_raise():
     q, words = mp.validate(p)
     assert q['sum']['half_width_kev'] == mp.built_in('gauss')['sum']['half_width_kev']
     assert any('half_width_kev' in w for w in words) and any('fwhm_bounds_kev' in w for w in words)
+
+def test_same_ignores_the_rate_law_where_the_blur_is_off():
+    """Nothing reads the detector or law file without the rate blur (``edits`` leaves them out there too): built-in
+    tail-scatter-rate, which names a shipped law since fitbench #60, is tail-scatter with the blur unticked."""
+    rate = mp.built_in('tail-scatter-rate')
+    assert not mp.same(rate, mp.built_in('tail-scatter'))
+    rate['background']['scatter']['rate_blur'] = False
+    assert mp.same(rate, mp.built_in('tail-scatter'))
+    rate['background']['scatter']['law_file'] = 'my_law.json'
+    assert mp.same(rate, mp.built_in('tail-scatter'))
+    on = mp.built_in('tail-scatter-rate')
+    other = mp.built_in('tail-scatter-rate')
+    other['background']['scatter']['law_file'] = 'my_law.json'
+    assert not mp.same(on, other)                     # under the blur the law counts

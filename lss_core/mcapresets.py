@@ -17,8 +17,9 @@ reader's own: the user-preset store, ``from_legacy`` (the options kept before pr
 ``support(preset)`` says, for each component, whether the reader can give fitcore what it needs from the preset alone
 (None) or why not (``WAITS``). Since the sync every part is fitted as asked (any background terms, the tail without
 its step, shapes free at each point, a single scatter part, other lines 'none'), except the rate blur: no input
-count rates reach the per-element fit from the window or the layout yet, and no rate law ships (``DETECTORS`` is
-empty), so in the reader it always waits, whatever law the preset names. It is then left out, the scatter held
+count rates reach the per-element fit from the window or the layout yet, so in the reader it always waits, whatever
+law the preset names (the seven-element detector's two laws ship since fitbench #60, ``DETECTORS``; built-in
+tail-scatter-rate names the one fitted below the edge). It is then left out, the scatter held
 without it, and the words say so, so that a fit never refuses. What a scan lacks (the beam energies, an edge crossed)
 is not a wait of the preset: the fit's notes say it. ``edits(preset)`` names the per-element parts in which a preset
 differs from its built-in, for the command and the per-element record.
@@ -47,7 +48,7 @@ TODAY = _fp.TODAY
 _LABELS = _fp.LABELS
 
 # the one part of a preset the reader cannot fit from the preset alone (support)
-WAITS = "no input count rates reach the fit from the window yet, and no rate law ships"
+WAITS = "no input count rates reach the fit from the window yet"
 
 # support()'s components: every switch of COMPONENTS that a reason could be given for
 _SUPPORT_PATHS = ('sum.terms', 'line.tail', 'line.step', 'line.pull_centre_ev', 'line.pull_fwhm_ev',
@@ -84,7 +85,7 @@ def support(preset):
     """{component path: None where the reader can fit it as asked, else the reason (``WAITS``)}. Since fitcore's
     presets are synced every part is fitted as asked; only the rate blur waits, wherever the scatter is held with it,
     whatever detector or law file the preset names: the window and the layout pass the per-element fit no input count
-    rates yet, and no rate law ships (it is then left out, as tail-scatter). A script that passes 'rate' and a law
+    rates yet (it is then left out, as tail-scatter). A script that passes 'rate' and a law
     still reaches fitcore's rate blur (``mcaelements_fit.preset_options``); there a law file that cannot be read, or
     a scan with no rates, is said by the fit's notes (``fitcore.presets.to_options``)."""
     p, _ = validate(preset)
@@ -154,8 +155,10 @@ def edits(preset):
         if sc['rate_blur'] != ref['rate_blur']:
             out.append('rate blur' if sc['rate_blur'] else 'no rate blur')
         if sc['rate_blur'] and (sc['detector'], sc['law_file']) != (ref['detector'], ref['law_file']):
-            out.append('rate law: %s' % ('detector %s' % sc['detector'] if sc['detector'] else
-                                         'file %s' % os.path.basename(sc['law_file']) if sc['law_file'] else 'none'))
+            # the file first: fitcore uses the file's law where a preset gives both (built-in tail-scatter-rate
+            # names the shipped detector, so a law file put in its place keeps that detector beside it)
+            out.append('rate law: %s' % ('file %s' % os.path.basename(sc['law_file']) if sc['law_file'] else
+                                         'detector %s' % sc['detector'] if sc['detector'] else 'none'))
     bg, bb = p['background'], b['background']
     if bg['source'] != bb['source']:
         out.append('background: %s' % bg['source'])
@@ -181,10 +184,20 @@ def _strip_noise(p):
     return q
 
 
+def _strip_unread(p):
+    q = _strip_noise(p)
+    sc = q['background']['scatter']
+    if not (sc.get('on') and sc.get('rate_blur')):
+        sc['detector'] = sc['law_file'] = None    # the rate law is read only under the rate blur
+    return q
+
+
 def same(a, b):
-    """True when two presets are equal, ignoring ``meta`` and ``sum.noise_kev`` (the detector's noise stays the
-    window's when a preset is chosen)."""
-    return _strip_noise(validate(a)[0]) == _strip_noise(validate(b)[0])
+    """True when two presets are equal, ignoring ``meta``, ``sum.noise_kev`` (the detector's noise stays the
+    window's when a preset is chosen) and the rate law (detector, law file) where the rate blur is off: nothing
+    reads it there (``edits`` leaves it out there too). Since fitbench #60 built-in tail-scatter-rate names the
+    seven-element detector's shipped law, so the blur unticked on it is tail-scatter."""
+    return _strip_unread(validate(a)[0]) == _strip_unread(validate(b)[0])
 
 
 def from_legacy(mca_fit, line_options):
