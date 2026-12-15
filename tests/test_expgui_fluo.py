@@ -536,8 +536,8 @@ def test_exafs_on_the_page_equals_the_core_saved_and_exported(qapp, recorder, tm
         m.select(scans)
         _settle(qapp, m)
         assert m.result.mode == 'exafs' and page.stack.currentIndex() == 1
-        # the synthetic run starts at 6.21 keV, an edge of the table (Nd L3, 6.208 keV): the default box is its
-        # line ± 0.275 keV, which holds the run's line (5.0 keV), so the first reduce sums it and saves it
+        # the synthetic run starts at an edge of the table: the default box is that edge's line ± 0.275 keV,
+        # which holds the run's line, so the first reduce sums it and saves it
         box = ex.default_box(Experiment(spec), scans)
         assert m.result.exafs is not None and m.result.exafs_window == pytest.approx(box)
         assert len(workbook.Workbook(m.workbook_path()).results('exafs')) == 1
