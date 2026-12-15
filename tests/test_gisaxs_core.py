@@ -89,7 +89,10 @@ def _cut_points_clear(off, qxy, qz, tag, band):
     """Which points of the ``tag`` cut over ``band`` hold no cell of ``off`` in their band (lss_core.gisaxs._band of the
     golden's axes)."""
     _axis, cells = gisaxs._band(types.SimpleNamespace(qxy=np.asarray(qxy), qz=np.asarray(qz)), tag, band)
-    return ~np.any(off.ravel()[cells], axis=1)
+    clear = ~np.any(off.ravel()[cells], axis=1)
+    # a floor, so that scattered flipped cells can never empty the cut's check: at least 90 % of its points compared
+    assert np.mean(clear) >= 0.9, '%s cut: only %d of %d points hold no differing cell' % (tag, clear.sum(), clear.size)
+    return clear
 
 
 def _window_case(w, qapp, recorder, tmp_path, k, case):
