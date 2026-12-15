@@ -824,3 +824,70 @@ def test_the_track_recipe_is_remade_and_saved_as_kind_other(beamtime, tmp_path):
     rid = wb.add_result(kind2, recipe=rec, **item)
     got = wb.results(kind='other')
     assert len(got) == 1 and got[0]['recipe'] == recipe and [t['quantity'] for t in wb.trends(rid)][:1] == ['intensity']
+
+
+def test_a_band_with_no_pixel_under_it_has_no_sum_no_error_and_no_position(beamtime, monkeypatch):
+    """Where every bin of the band lies outside the data's hull (no pixel has any weight), the cut's sum is only the
+    fill, with an error of exactly 0: nothing was measured. The moments are NaN (never a 0 error to trends.compare) and
+    the track's notes name the frames. A constructed map: the weight rows of the band's cells emptied."""
+    from dataclasses import replace
+    g = _geometry(8.5)
+    m = gisaxs.qmap(*_frame(np.random.default_rng(4), g), g)
+    band = (m.qz[10, 0], m.qz[14, 0])
+    W, inside = m.W, m.inside.copy()
+    rows = np.nonzero((m.qz[:, 0] >= band[0]) & (m.qz[:, 0] <= band[1]))[0]
+    keep = np.ones(m.qxy.shape[0])
+    keep[rows] = 0.0
+    cells_keep = np.repeat(keep, m.qxy.shape[1])
+    empty = replace(m, _weights=(W.multiply(cells_keep[:, None]).tocsr(), inside & (keep[:, None] > 0)))
+    c = gisaxs.cut(empty, 'H', band)
+    assert np.all(c[:, 2] == 0)                                       # the exact error of nothing: 0, with a sum of fill
+    mom = gisaxs.band_moments(empty, 'H', band)
+    assert mom.no_pixel and np.isnan([mom.y, mom.var_y, mom.position, mom.var_position]).all()
+    assert not gisaxs.band_moments(m, 'H', band).no_pixel
+    _spec, exp = beamtime
+    real = gisaxs.band_moments
+    calls = []
+
+    def second_empty(mm, d, r, shared=None):
+        calls.append(1)
+        return gisaxs.BandMoments(np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, True) if len(calls) == 2 else \
+            real(mm, d, r, shared)
+    monkeypatch.setattr(gisaxs, 'band_moments', second_empty)
+    tr = exp.gisaxs_track([2], 'H', TRACK_BANDS['H'], points=TRACK_POINTS)
+    assert np.isnan([tr.y[1], tr.sigma[1], tr.sigma_frame[1], tr.position[1], tr.position_sigma[1]]).all()
+    assert np.all(np.isfinite(np.delete(tr.sigma, 1))) and np.all(np.delete(tr.sigma_frame, 1) > 0)
+    assert any('no pixel lies under the band in S# 2_F# 1' in n for n in tr.notes)
+    assert not any('no position for' in n or 'without a finite sum' in n for n in tr.notes)
+
+
+def test_the_tracks_progress_counts_up_and_stop_works_between_frames_and_the_folder_is_listed_once(beamtime, monkeypatch):
+    from lss_core import experiment as expmod
+    from lss_core.progress import Cancelled, Progress
+    _spec, exp = beamtime
+    texts = []
+
+    class Watch(Progress):
+        def update(self, done=None, total=None, text=None):
+            texts.append((done, total, text))
+            super().update(done, total, text)
+
+    listed = []
+    real_list = expmod.FrameListing._list
+    monkeypatch.setattr(expmod.FrameListing, '_list', lambda self, *a: listed.append(1) or real_list(self, *a))
+    ref = exp.gisaxs_track([2], 'H', TRACK_BANDS['H'], points=TRACK_POINTS)
+    assert len(listed) == 1                                           # one listing of the folder for the whole series
+    listed.clear()
+    p = Watch()
+    tr = exp.gisaxs_track([2], 'H', TRACK_BANDS['H'], points=TRACK_POINTS, progress=p)
+    assert [t[2] for t in texts[:-1]] == ['GISAXS track: frame %d of 4' % k for k in (1, 2, 3, 4)]
+    assert [t[0] for t in texts] == [0, 1, 2, 3, 4] and texts[-1][2] == 'GISAXS track: done' and p.fraction == 1.0
+    assert np.array_equal(tr.y, ref.y) and np.array_equal(tr.position, ref.position)       # numbers do not change
+
+    class StopAfterTwo(Progress):
+        def update(self, done=None, total=None, text=None):
+            if done == 2:
+                self.cancel()
+            super().update(done, total, text)
+    with pytest.raises(Cancelled):
+        exp.gisaxs_track([2], 'H', TRACK_BANDS['H'], points=TRACK_POINTS, progress=StopAfterTwo())

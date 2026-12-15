@@ -432,6 +432,7 @@ class BandMoments:
     var_position: float
     shared_y: float = 0.0
     shared_position: float = 0.0
+    no_pixel: bool = False          # no pixel lies under the band: y, var_y and the position are NaN
 
 
 def band_moments(m, direction, range, shared=None):
@@ -450,6 +451,11 @@ def band_moments(m, direction, range, shared=None):
     defined: ``position`` and ``var_position`` are NaN (a ratio of sums that may have either sign has no meaning
     as a position).
 
+    **No pixel under the band:** where every weight of the band's points is 0 (all its bins lie outside the data's
+    hull, so the sum is only the fill, N × 1e-10, and its variance exactly 0), nothing was measured: ``y``,
+    ``var_y``, the position and their variances are NaN and ``no_pixel`` is True. No threshold: the test is that no
+    pixel has any weight.
+
     ``shared``: the variance (per pixel, flat, as ``m.pixel_error ** 2``) of a part of the frame's error that other
     frames share (the background subtracted from every frame), pushed through the same weights; its parts of the two
     variances are returned beside them."""
@@ -460,6 +466,8 @@ def band_moments(m, direction, range, shared=None):
     intensity = np.sum(m.data.ravel()[cells], axis=1)
     y = float(np.sum(intensity))
     u = np.asarray(a.sum(axis=0)).ravel()                  # Σ_i A_ip: the pixel's weight in the sum
+    if not np.any(u):
+        return BandMoments(np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, True)
     var_y = float(np.sum(u ** 2 * var_pix))
     shared_y = 0.0 if shared is None else float(np.sum(u ** 2 * shared))
     position = var_x = shared_x = np.nan
@@ -476,8 +484,11 @@ class Track:
     """A GISAXS band's intensity and position frame by frame (``Experiment.gisaxs_track``): per frame (``frames``,
     (scan, point); ``labels`` 'S# 1_F# 0'), ``t`` (s, on the axis ``time``: 'clock' or 'exposure'), ``y`` the band
     summed over the frame's cut with ``sigma`` its whole exact error, ``sigma_frame`` its part independent from frame to
-    frame and ``shared`` the part the one background subtracted gives it (σ² = σ_frame² + shared²; an array, one value
-    per frame, the same in every frame when the frames share a geometry, 0 without a background), and ``position``
+    frame and ``shared`` the part the one background subtracted gives it (σ² = σ_frame² + shared²; 0 without a
+    background). ``shared`` is an array, one value per frame, unlike ``gioxs.Track.shared``, a number: each frame's map
+    regrids B with its own geometry, so the part is the same in every frame only where the frames share one geometry.
+    Where they differ it is only partly common, and ``sigma_frame`` (what ``compare`` is given) leaves out all of
+    ``shared`` including the uncommon remainder, a slight understatement. ``position``
     the intensity-weighted centroid of the cut's points along its axis (Qxy for 'H', Qz for 'V'; NaN where the band's
     sum is not above 0, the ``notes`` say so) with ``position_sigma`` its whole error. ``direction`` and ``band``
     (low, high) as ``cut``; the ``background`` ({scan: [points]}, None: none) and its factor; ``settings`` the map's;

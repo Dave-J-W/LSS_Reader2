@@ -1724,7 +1724,7 @@ class Experiment:
 
     def gisaxs_frame(self, scans, points=None, raw_counts=False, distance=None, db_pos=None, pinhole=True,
                      errors=None, absfac=None, monitor_gain=True, per_photon=False, background=None,
-                     background_factor=1.0, ignore_negative=False, progress=None, held_background=None):
+                     background_factor=1.0, ignore_negative=False, progress=None, held_background=None, listing=None):
         """The frame ``gisaxs`` regrids, made but not regridded (#399 part 5): the frames of ``scans`` read and
         normalised as ``gisaxs`` reads them (every argument as ``gisaxs`` takes it), several summed (ΣN/ΣM per Monc, the mean of raw
         counts), the background subtracted, and the geometry of the first frame, without the q map (the Delaunay
@@ -1734,12 +1734,13 @@ class Experiment:
         ``progress``: checked before the background and each frame (a call that is cancelled raises Cancelled).
         ``held_background``: the background image ``_background_image`` made, (B, σ_B, terms), for a caller that reads
         the frames of a series one at a time (``gisaxs_track``) and would otherwise read the background frames again
-        for each; ``background`` still says which frames it is, for the settings."""
+        for each; ``background`` still says which frames it is, for the settings. ``listing``: a FrameListing handed to
+        ``frames`` (a series read frame by frame lists the image folder once, not once per frame)."""
         from TwoDDetector import TwoDDetector
         from . import gisaxs as gisaxsmod
         det = TwoDDetector('Pilatus')
         det.errors = model = as_model(errors)
-        chosen = [f for f in self.frames(scans)
+        chosen = [f for f in self.frames(scans, listing)
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         if not chosen:
             raise ValueError('no frames with images in scans %s' % list(scans))
@@ -1865,17 +1866,23 @@ class Experiment:
 
         **Intensity** ``y`` is the cut's points summed (the band summed over the cut's axis too, over its whole range),
         ``sigma`` its exact error, from the cut's covariance: σ_y² = 1ᵀ C 1, not Σ σ_i², since the points share pixels
-        (lss_core.gisaxs.band_moments). With a ``background``, its error is shared by every frame (one B is
-        subtracted from all): it moves every frame's sum together, so it can neither make a trend nor hide one.
-        ``sigma_frame`` is the rest, and what ``trends.compare`` is given (with its defaults); ``shared`` is the
-        background's part, per frame (the same in each where the geometry is). With ``ignore_negative`` the clamp is not
+        (lss_core.gisaxs.band_moments). With a ``background``, its error is common to the frames (one B is
+        subtracted from all): where all frames share one geometry it moves every frame's sum together, so it can
+        neither make a trend nor hide one. Where the frames' geometries differ, each frame's map regrids B with its
+        own geometry, so the background's part is only partly common: ``sigma_frame``, what ``trends.compare`` is
+        given (with its defaults), leaves out the whole of ``shared``, including the uncommon remainder, a slight
+        understatement of the frames' independent error. ``shared`` is the background's part, per frame (the same
+        in each where the geometry is). With ``ignore_negative`` the clamp is not
         linear, and the shared part is that of B before it, an approximation the notes say. Without a background the
         two are equal.
 
         **Position** ``position`` is the intensity-weighted centroid x̄ = Σ x_i I_i / Σ I_i of the cut's points along its
         axis (Qxy for 'H', Qz for 'V'), ``position_sigma`` its error by the delta method on the cut's full
         covariance. It is model-free (no fit, no threshold) and moves with whatever lies under the band, the
-        background included. Where Σ I is not above 0 it is NaN, and ``notes`` says which frames.
+        background included. Where Σ I is not above 0 it is NaN, and ``notes`` says which frames. Where no pixel of the
+        frame lies under the band at all (every bin of it is the fill outside the data) there is no measurement: the
+        sum, its error and the position are NaN (never a 0 error to ``trends.compare``), and ``notes`` names the
+        frames.
 
         ``time``: 'clock' (the default) or 'exposure', as ``diffuse_track`` (``_track_times``). ``map_kw``: what
         ``gisaxs`` takes but ``points`` is applied to the frames (``points``, ``raw_counts``, ``distance``, ``db_pos``,
@@ -1895,7 +1902,9 @@ class Experiment:
         kw = dict(gisaxsmod.MAP_DEFAULTS)
         kw.update(map_kw)
         band = (float(range[0]), float(range[1]))
-        frames = [f for f in self.frames(scans) if points is None or f.scan not in points or f.index in points[f.scan]]
+        listing = FrameListing(once=True)                  # the image folders listed once for the whole series
+        frames = [f for f in self.frames(scans, listing)
+                  if points is None or f.scan not in points or f.index in points[f.scan]]
         if not frames:
             raise ValueError('no frames with images in scans %s' % list(scans))
         if kw['raw_counts'] and kw['background']:
@@ -1915,7 +1924,8 @@ class Experiment:
         for i, f in enumerate(frames):
             if progress is not None:
                 progress.update(i, n, 'GISAXS track: frame %d of %d' % (i + 1, n))
-            fr = self.gisaxs_frame([f.scan], {f.scan: [f.index]}, progress=progress, held_background=held, **frame_kw)
+                progress.check()                           # (gisaxs_frame gets none: its 'frame 1 of 1' would overwrite)
+            fr = self.gisaxs_frame([f.scan], {f.scan: [f.index]}, held_background=held, listing=listing, **frame_kw)
             if last is not None and last.geometry == fr.geometry:
                 m = gisaxsmod.remap(last, fr.data, fr.error)
             else:
@@ -1936,11 +1946,15 @@ class Experiment:
         t, used, notes = self._track_times(frames, time)
         if kw['background'] and kw['ignore_negative']:
             notes.append('ignore negative: the background\'s shared part is that of B before the clamp (approximate)')
-        lost = [lab for lab, x in zip(labels, position) if not np.isfinite(x)]
+        empty = [lab for lab, r in zip(labels, rows) if r.no_pixel]
+        if empty:
+            notes.append('no pixel lies under the band in %s: no sum and no position (the band holds only the fill '
+                         'outside the frame\'s data)' % ', '.join(empty))
+        lost = [lab for lab, x, r in zip(labels, position, rows) if not np.isfinite(x) and not r.no_pixel]
         if lost:
             notes.append('no position for %s: the band\'s sum is not above 0 there, so its centroid is not defined'
                          % ', '.join(lost))
-        bad = int(np.sum(~np.isfinite(y)))
+        bad = int(sum(1 for v, r in zip(y, rows) if not np.isfinite(v) and not r.no_pixel))
         if bad:
             notes.append('%d frame(s) without a finite sum' % bad)
         recipe = gisaxsmod.track_script(self.specfile, scans, direction, band, time,
