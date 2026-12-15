@@ -789,7 +789,9 @@ class ReducePage(QWidget):
             self.dragCombo.addItem(label, d)
         self.dragCombo.setToolTip('Which band a drag on the map sets: the qy cut\'s Qz band (dragged vertically) or '
                                   'the qz cut\'s Qxy band (dragged horizontally). The other band stays drawn, '
-                                  'dashed. The two cannot be dragged at once: one drag, one band')
+                                  'dashed. The two cannot be dragged at once: one drag, one band. A dragged edge is '
+                                  'rounded to 4 decimals (1/Å); a drag narrower than 1e-4 1/Å counts as a click and '
+                                  'changes nothing, so a band that narrow is typed')
         f.addRow('Drag sets', self.dragCombo)
         self.log = QCheckBox('Log scale')
         self.log.setObjectName('gisaxsReduceLogCheckBox')
@@ -874,7 +876,8 @@ class ReducePage(QWidget):
                       'colour scale; bins outside the data are not drawn. The qy cut\'s Qz band (white) and the qz '
                       'cut\'s Qxy band (orange) are drawn: drag on the map to set the band chosen under Drag sets '
                       '(drag an edge to resize it, a drag inside the band makes a new band), double-click to clear '
-                      'it. With the toolbar\'s zoom or pan on, a drag zooms or pans instead')
+                      'it. A drag narrower than 1e-4 1/Å counts as a click (type such a band). With the toolbar\'s '
+                      'zoom or pan on, a drag zooms or pans instead')
         rv.addWidget(c1, 3)
         row2 = QHBoxLayout()
         self.cards, self.figs, self.cans = {}, {}, {}
