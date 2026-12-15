@@ -1204,11 +1204,12 @@ class Experiment:
             refl.merge_identical(per_scan, list(group), weights)
             for m in group[1:]:
                 alias[m] = group[0]
-        masked = self._apply_mask(per_scan, pts, alias, mask) if mask else []
+        pts0 = {k: list(v) for k, v in pts.items()}  # #669: every pass maps repeats through the lists as merged
+        masked = self._apply_mask(per_scan, pts, alias, mask, pts0) if mask else []
         if full and saturated == 'exclude':          # lower bounds: out of the patch and the fits (#388)
-            self._apply_mask(per_scan, pts, alias, [(s_, p_) for s_, p_, _, _ in full])
+            self._apply_mask(per_scan, pts, alias, [(s_, p_) for s_, p_, _, _ in full], pts0)
         if doubt is not None and doubt.left_out():    # #601: the monitor rule's points, as masked ones
-            self._apply_mask(per_scan, pts, alias, doubt.left_out())
+            self._apply_mask(per_scan, pts, alias, doubt.left_out(), pts0)
         if not per_scan:
             raise ValueError('points= leaves no frame of scans %s' % ', '.join(str(n) for n in sorted(scans)))
         order = refl.order_scans(per_scan)
@@ -1442,21 +1443,27 @@ class Experiment:
         return jc.p29_run(checks), checks
 
     @staticmethod
-    def _apply_mask(per_scan, pts, alias, mask):
+    def _apply_mask(per_scan, pts, alias, mask, ref=None):
         """Leave the masked points out of ``per_scan`` (and ``pts``) in place;
         returns the (scan, point) pairs left out, sorted. A point of a repeat
         merged away masks the point at the same position of the scan it went
-        into; masked points of scans not in the reduction are ignored."""
+        into; masked points of scans not in the reduction are ignored.
+        ``ref``: the point lists before any pass left points out (default
+        ``pts``), through which positions are mapped, so that a second pass
+        (saturated points, the monitor rule) maps a repeat's point to the same
+        point as the first would have (#669: mapped through a list an earlier
+        pass had shortened, it left out the wrong one)."""
         from . import masks as maskmod
+        ref = pts if ref is None else ref
         want = {}
         for s_, p_ in maskmod.Mask(mask):
             tgt = s_
             while tgt in alias:
                 tgt = alias[tgt]
             if tgt != s_:
-                if s_ not in pts or p_ not in pts[s_] or tgt not in pts:
+                if s_ not in ref or p_ not in ref[s_] or tgt not in ref:
                     continue
-                p_ = pts[tgt][pts[s_].index(p_)]
+                p_ = ref[tgt][ref[s_].index(p_)]
             want.setdefault(tgt, set()).add(p_)
         masked = []
         for s_ in sorted(want):
