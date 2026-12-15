@@ -654,7 +654,8 @@ Each line: feature — where — default — script — notes entry (date).
 
 - `Experiment.dynamics(scans, ...)` (#399 part 3): `lss_core.dynamics.run` on the file, so a run saved from the
   layout has a recipe (`run = exp.dynamics(...)`, written by `lss_core.dynamics.recipe`, kind 'other'); the window's
-  Save of Dynamics writes the same items as before (`lss_core.dynamics.workbook_items`).
+  Save of Dynamics writes the same items (`lss_core.dynamics.workbook_items`), now with that recipe too (#600, the
+  error model named), so a saved Dynamics result is remade like the layout's.
 
 ### Figures of the pinhole geometry
 - Eight figures of the exact pinhole trigonometry (lab frame, the

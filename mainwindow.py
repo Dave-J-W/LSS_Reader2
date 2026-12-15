@@ -13183,6 +13183,8 @@ class MainWindow (QMainWindow):
         finally:
             QApplication.restoreOverrideCursor()
         self.dynamicsResult=res
+        # the recipe of this run, with the error model it ran with (#600), as the Experiment layout's Dynamics page
+        self.dynamicsRecipe=dynmod.recipe(scans,fit=fit,mca_options=line,dose='photons',errors=self.errorModel)
         tab.show_result(res)
         self.ui.PlotWidget.setCurrentWidget(tab)
         self.notify('Dynamics: %s' % tab.infoLabel.text(),title='Dynamics',level='info')
@@ -13219,7 +13221,11 @@ class MainWindow (QMainWindow):
             self.saveNotice('Reduce a run first (Use selected scans).')
             return
         from lss_core import dynamics as dynmod
-        self.saveToWorkbook('other',dynmod.workbook_items(res,self.dynamicsTab.shape()),auto=False)
+        items=dynmod.workbook_items(res,self.dynamicsTab.shape())
+        rec=getattr(self,'dynamicsRecipe',None)      # the run's recipe, errors= named (#600), so live.remake can remake it
+        if rec:
+            items=[dict(it,recipe=rec) for it in items]
+        self.saveToWorkbook('other',items,auto=False)
 
     def compareTabShown(self,*args):
         if self.ui.PlotWidget.currentWidget() is getattr(self,'compareTab',None):
