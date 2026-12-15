@@ -161,8 +161,11 @@ def pixel_q(g):
             + np.arcsin(2 * np.sin(g.alpha) - np.sin(g.truealpha)))                      # beta in rad
     theta = g.dth + np.arctan(-(g.xcenter - pix_x) * g.pix_size / g.h_distance)         # dth in rad
     theta, beta = np.meshgrid(theta, beta)
-    qxy = 2.0 * np.pi / g.wavelength * np.sqrt(np.cos(g.truealpha) ** 2 + np.cos(beta) ** 2
-                                               - 2 * np.cos(g.truealpha) * np.cos(beta) * np.cos(theta))
+    # cos²α + cos²β − 2 cosα cosβ cos2θ = (cosα − cosβ)² + 2 cosα cosβ (1 − cos2θ) is never negative, but rounding takes
+    # it a hair below 0 at the pixel where β = α and 2θ = 0: its square root was NaN there, and the bin count from the
+    # Qxy span then raised (real frames with the direct beam on them, 2026-12-15). Clamped at 0: no other pixel changes
+    arg = (np.cos(g.truealpha) ** 2 + np.cos(beta) ** 2 - 2 * np.cos(g.truealpha) * np.cos(beta) * np.cos(theta))
+    qxy = 2.0 * np.pi / g.wavelength * np.sqrt(np.maximum(arg, 0.0))
     qz = 2.0 * np.pi / g.wavelength * (np.sin(g.truealpha) + np.sin(beta))
     return qxy, qz
 

@@ -191,6 +191,17 @@ from scipy.interpolate import griddata                           # noqa: E402
 from lss_core import gisaxs                                      # noqa: E402
 
 
+def _old_pixel_q(g):
+    """The pixels' (Qxy, Qz) as MainWindow.showPilGISAXS computed them before the move, unclamped (a copy)."""
+    pil_y_deg = np.arctan(-(g.ycenter - np.arange(0, g.nrows)) * g.pix_size / g.distance) + np.arcsin(
+        2 * np.sin(g.alpha) - np.sin(g.truealpha))
+    pil_x_deg = g.dth + np.arctan(-(g.xcenter - np.arange(0, g.ncols)) * g.pix_size / g.h_distance)
+    pil_x_deg, pil_y_deg = np.meshgrid(pil_x_deg, pil_y_deg)
+    xbin = 2.0 * np.pi / g.wavelength * np.sqrt(np.cos(g.truealpha) ** 2 + np.cos(pil_y_deg) ** 2 - 2 * np.cos(
+        g.truealpha) * np.cos(pil_y_deg) * np.cos(pil_x_deg))
+    return xbin, 2.0 * np.pi / g.wavelength * (np.sin(g.truealpha) + np.sin(pil_y_deg))
+
+
 def _old_window_map(data, error, g):
     """The window's arithmetic as MainWindow.showPilGISAXS had it before the move (a copy, for the comparison):
     (Qxy, Qz meshes, data, error) of the regridded map."""
@@ -241,6 +252,27 @@ def test_qmap_is_the_windows_arithmetic(xcenter, h_distance):
     assert np.array_equal(m.data, data) and np.array_equal(m.error, err)
     assert m.extent == [qxy[0][0], qxy[0][-1], qz[0][0], qz[-1][0]]
     assert m.geometry is g and m.qxy.shape == m.data.shape == m.error.shape == m.inside.shape
+
+
+def test_the_pixel_where_beta_is_alpha_and_two_theta_is_zero_has_qxy_zero_not_nan():
+    """At the pixel where β = α and 2θ = 0, cos²α + cos²β − 2 cosα cosβ cos2θ rounds a hair below 0 for some α
+    (here α = 0.00228656 rad, the beam on row 30 and column 20, Det_Th 0): its square root was NaN, and the bin count
+    from the Qxy span raised 'cannot convert float NaN to integer' (the window's Show GISAXS too, the arithmetic being
+    the same). Found on real frames by the private test of #399 part 5, the experiment layout's GISAXS experiment."""
+    a = 0.00228656
+    g = gisaxs.Geometry(1000.0, 20.0, 30.0, 800.0, a, a, 0.0, 1.2, 0.172, 41, 60)
+    beta = np.arcsin(2 * np.sin(a) - np.sin(a))                     # the old arithmetic at that pixel: the premise
+    assert np.cos(a) ** 2 + np.cos(beta) ** 2 - 2 * np.cos(a) * np.cos(beta) < 0
+    qxy, qz = gisaxs.pixel_q(g)
+    assert np.all(np.isfinite(qxy)) and qxy[30, 20] == 0.0
+    d, e = _frame(np.random.default_rng(7), g)
+    m = gisaxs.qmap(d, e, g)
+    assert np.all(np.isfinite(m.qxy)) and np.all(np.isfinite(m.qz))
+    # every other pixel is exactly as the old arithmetic had it
+    with np.errstate(invalid='ignore'):
+        old, _qz = _old_pixel_q(g)
+    keep = np.isfinite(old)
+    assert np.count_nonzero(~keep) >= 1 and np.array_equal(qxy[keep], old[keep]) and np.array_equal(qz, _qz)
 
 
 def test_the_geometry_is_frozen_and_the_frame_must_fit_it():
