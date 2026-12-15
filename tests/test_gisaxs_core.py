@@ -229,12 +229,10 @@ def test_cut_includes_both_ends_of_the_band():
         assert c.shape == old.shape and c.shape[1] == 3
         assert np.array_equal(c[:, 0], old[:, 0])
         rows = m.data[i:j + 1, :] if index == 0 else m.data[:, i:j + 1]
-        sig = m.error[i:j + 1, :] if index == 0 else m.error[:, i:j + 1]
         ax = 0 if index == 0 else 1
         assert np.allclose(c[:, 1], rows.sum(axis=ax), rtol=1e-13, atol=0)
         last = m.data[j, :] if index == 0 else m.data[:, j]
         assert np.allclose(c[:, 1], old[:, 1] + last, rtol=1e-13, atol=0)         # the old sum lacked the last bin
-        assert np.allclose(c[:, 2], np.sqrt((sig ** 2).sum(axis=ax)), rtol=1e-13, atol=0)
         one = gisaxs.cut(m, name, (lo, lo))                                       # a band of one bin is that bin
         assert np.allclose(one[:, 1], (m.data[i, :] if index == 0 else m.data[:, i]), rtol=1e-13, atol=0)
     assert gisaxs.cut(m, 'H', (lo, hi)).shape == (m.qxy.shape[1], 3)
@@ -257,6 +255,73 @@ def test_save_writes_the_windows_format(tmp_path):
     np.savetxt(str(old), np.array(rows), fmt='%.4e\t%.4e\t%.4e\t%.4e')
     assert open(path, 'rb').read() == old.read_bytes()
     assert open(path).readline().count('\t') == 3
+
+
+# ---- the cut's exact error (defect B) --------------------------------------------------------------------------
+
+MC_DRAWS = 3000
+MC_SIGMAS = 4.0                  # a point's ratio of sample to exact SD may stray this many of its own SDs
+
+
+def _poisson_map(xcenter=8.5, level=30.0, seed=7):
+    """A small map whose frame is Poisson with mean ``level`` everywhere: the true σ of every pixel is sqrt(level)."""
+    g = _geometry(xcenter)
+    lam = np.full((g.nrows, g.ncols), level)
+    return gisaxs.qmap(lam, np.sqrt(lam), g), lam
+
+
+@pytest.mark.parametrize('direction, band_of', [('H', lambda m: (m.qz[10, 0], m.qz[40, 0])),
+                                                ('V', lambda m: (m.qxy[0, 8], m.qxy[0, 30]))])
+def test_the_cut_error_is_the_dense_variance_formula(direction, band_of):
+    """σ² of a cut point is Σ_p (Σ_band W_cp)² σ_p², and the covariance is A diag(σ²) Aᵀ: both against a dense-matrix
+    computation, on a small frame with unequal pixel errors; the diagonal of the covariance is the cut's σ²."""
+    g = _geometry(8.5)
+    data, err = _frame(np.random.default_rng(11), g)
+    m = gisaxs.qmap(data, err, g)
+    band = band_of(m)
+    c = gisaxs.cut(m, direction, band)
+    cov = gisaxs.cut_covariance(m, direction, band)
+    dense = m.W.toarray()                                            # cells × pixels
+    cells = np.arange(m.qxy.size).reshape(m.qxy.shape)
+    if direction == 'H':
+        inside = (m.qz[:, 0] >= band[0]) & (m.qz[:, 0] <= band[1])
+        groups = [cells[inside, j] for j in range(m.qxy.shape[1])]
+    else:
+        inside = (m.qxy[0, :] >= band[0]) & (m.qxy[0, :] <= band[1])
+        groups = [cells[i, inside] for i in range(m.qxy.shape[0])]
+    a = np.array([dense[gr].sum(axis=0) for gr in groups])            # (N, pixels)
+    var = (a ** 2) @ (err.ravel() ** 2)
+    assert np.allclose(c[:, 2], np.sqrt(var), rtol=1e-12, atol=0)
+    assert cov.shape == (len(c), len(c)) and np.allclose(cov, cov.T, rtol=1e-12, atol=0)
+    assert np.allclose(cov, a @ np.diag(err.ravel() ** 2) @ a.T, rtol=1e-10, atol=1e-12 * var.max())
+    assert np.allclose(np.diag(cov), c[:, 2] ** 2, rtol=1e-12, atol=0)
+    assert np.all(np.linalg.eigvalsh(cov) > -1e-9 * var.max())      # a covariance
+
+
+def test_the_cut_error_matches_a_monte_carlo_of_poisson_frames():
+    """Defect B: regrid MC_DRAWS Poisson frames with the same map and cut each. The spread of every cut point matches the
+    exact σ within the sampling error of a sample SD (for n draws, relative SD 1/sqrt(2(n-1)), from the chi-squared
+    distribution of a sample variance; MC_SIGMAS of them), and the window's old error, the map's cells added in
+    quadrature, is below it for a qz cut (V: along Qxy the map's cells are finer than the pixels, so they share them)
+    and above it for a qy cut (H: along Qz each cell takes about two pixels and averages their noise)."""
+    rng = np.random.default_rng(20261215)
+    m, lam = _poisson_map()
+    n = MC_DRAWS
+    draws = rng.poisson(lam.ravel()[:, None] * np.ones((1, n))).astype(float)            # pixels × draws
+    tol = MC_SIGMAS / np.sqrt(2.0 * (n - 1))
+    for direction, band in (('H', (m.qz[12, 0], m.qz[36, 0])), ('V', (m.qxy[0, 8], m.qxy[0, 30]))):
+        exact = gisaxs.cut(m, direction, band)[:, 2]
+        _axis, cells = gisaxs._band(m, direction, band)
+        sums = np.array([(m.W @ draws[:, j])[cells].sum(axis=1) for j in range(n)])        # draws × N
+        sample = sums.std(axis=0, ddof=1)
+        ratio = sample / exact
+        assert np.all(np.abs(ratio - 1.0) < tol), (direction, ratio.min(), ratio.max(), tol)
+        old = np.sqrt(np.sum(m.error.ravel()[cells] ** 2, axis=1))                        # the window's quadrature
+        if direction == 'V':                     # along Qxy the cells oversample the pixels: correlated, old too small
+            assert np.all(old < exact), direction
+            assert np.all(old / sample < 1.0 - tol), (direction, (old / sample).max())      # below the real spread
+        else:                                    # along Qz a cell takes about two pixels: old was too large (as coded)
+            assert np.median(old / sample) > 1.0 + tol, (direction, np.median(old / sample))
 
 
 # ---- Experiment.gisaxs on the synthetic beamtime ----------------------------------------------------------------
@@ -286,14 +351,16 @@ def test_experiment_gisaxs_is_the_windows_golden(beamtime):
             k = case[0]
             for key, got in (('data', m.data), ('error', m.error), ('qxy', m.qxy), ('qz', m.qz)):
                 assert _close(got, ref['%s_%s' % (k, key)]), (k, key)
-            # the cuts, of the golden's map and of this one, over a band between grid points (the golden's band ends
-            # fall on grid points, where a 1e-16 difference can move a bin in or out)
-            old = types.SimpleNamespace(qxy=ref[k + '_qxy'], qz=ref[k + '_qz'], data=ref[k + '_data'],
-                                        error=ref[k + '_error'])
+            # the cuts' sums, of the golden's map and of this one, over a band between grid points (the golden's band
+            # ends fall on grid points, where a 1e-16 difference can move a bin in or out); the error needs the weight
+            # matrix, which the golden's map does not have (test_the_cut_error_is_the_dense_variance_formula)
+            old = types.SimpleNamespace(data=ref[k + '_data'])
             for tag, axis in (('H', m.qz[:, 0]), ('V', m.qxy[0, :])):
                 a, b = len(axis) // 5, len(axis) // 2
                 band = (0.5 * (axis[a] + axis[a + 1]), 0.5 * (axis[b] + axis[b + 1]))
-                assert _close(gisaxs.cut(m, tag, band), gisaxs.cut(old, tag, band)), (k, tag)
+                rows = slice(a + 1, b + 1)
+                total = (np.sum(old.data[rows, :], axis=0) if tag == 'H' else np.sum(old.data[:, rows], axis=1))
+                assert _close(gisaxs.cut(m, tag, band)[:, 1], total), (k, tag)
             assert m.scans == [2] and m.labels == ['S# 2_F# %d' % j for j in case[1]]
             assert m.settings['summed'] == (len(case[1]) > 1) and m.settings['pinhole'] == case[3]
 

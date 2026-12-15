@@ -11,7 +11,7 @@ experiment of the experiment layout) so that the window and the layout make one 
   barycentric coordinates: ``apply(values)`` is ``griddata(..., 'linear', fill_value=1e-10)`` of any frame's values,
   to rounding (1e-12). The map's data and error are made by scipy's ``griddata`` itself, as the window made them; W is
   there for what a cut's exact error needs (the cells share pixels).
-- ``cut``: the GISAXS view's two cuts, a band summed and its error in quadrature.
+- ``cut``, ``cut_covariance``: the GISAXS view's two cuts, a band summed and its exact error, and the cut points' covariance.
 - ``save``: the window's Export (``_gisaxs.txt``).
 - ``script`` and ``items``: the recipe ``exp.gisaxs(...)`` that lss_core.live remakes, and the workbook item (kind
   'gisaxs map').
@@ -31,7 +31,18 @@ frames it holds.
   error is swallowed: what the window has always used is the other).
 
 **The cuts** sum every bin of the band, both ends included (as ``Experiment.cut`` does for pixels since #605;
-the window's cut summed up to, but not including, the last bin at or below the upper limit)."""
+the window's cut summed up to, but not including, the last bin at or below the upper limit).
+
+**The cut's error is exact** (#399 part 5, ruling 2). Neighbouring cells interpolate the same pixels, so their errors
+are not independent and adding the map's per-cell σ in quadrature (the window's cut) was too small. A band's sum is
+Σ_p a_p d_p, a_p = Σ_{cells c of the band} W_cp, and for independent pixels its variance is Σ_p a_p² σ_p². Cells
+outside the data's hull take the constant ``FILL``: it adds to the sum and nothing to the error. σ_p is the frame's
+pixel error as ``qmap`` was given it, kept on the map (``pixel_error``): the counting part, which is the whole error
+the map carries. ``Experiment.gisaxs`` and the window pass no per-frame monitor term (lss_core.errors.MonitorTerms) to
+``qmap``, so nothing fully correlated across a frame is left out of it here; a map made from errors that carried such a
+term would need it added linearly, which this cut does not do. ``cut_covariance`` is the covariance of the cut's
+points from the same W. The map's own σ per cell stays the window's (the σ regridded linearly)."""
+
 import os
 from dataclasses import dataclass, field
 
@@ -72,7 +83,8 @@ class GISAXSMap:
     use: a frame's ``values.ravel()`` regridded is ``W @ values.ravel()`` in the cells ``inside`` the data, ``apply``
     fills the rest),
     ``geometry`` what it was made from, and, when ``Experiment.gisaxs`` made it, the frames' ``labels`` ('S# 1_F# 0'),
-    the ``scans``, the ``settings`` and the ``recipe`` that lss_core.live remakes."""
+    the ``scans``, the ``settings`` and the ``recipe`` that lss_core.live remakes; ``pixel_data`` and ``pixel_error`` the frame's values and σ that
+    ``qmap`` was given (flat)."""
     qxy: np.ndarray
     qz: np.ndarray
     data: np.ndarray
@@ -83,6 +95,8 @@ class GISAXSMap:
     scans: list = field(default_factory=list)
     settings: dict = field(default_factory=dict)
     recipe: str = ''
+    pixel_data: object = field(default=None, repr=False)    # the frame's values and σ (flat, as ``ravel()``), kept by
+    pixel_error: object = field(default=None, repr=False)   # qmap: what a cut's exact error is made from
     _tri: object = field(default=None, repr=False)          # the pixels' Delaunay triangulation, kept by qmap
     _weights: object = field(default=None, repr=False)      # (W, inside), made on first use
 
@@ -186,7 +200,8 @@ def qmap(data, error, geometry):
     binned = gid.griddata(points, data.ravel(), (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
     binned_err = gid.griddata(points, error.ravel(), (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
     extent = [qxy[0][0], qxy[0][-1], qz[0][0], qz[-1][0]]
-    return GISAXSMap(qxy, qz, binned, binned_err, extent, g, _tri=held['tri'])
+    return GISAXSMap(qxy, qz, binned, binned_err, extent, g, pixel_data=data.ravel().astype(float),
+                     pixel_error=error.ravel().astype(float), _tri=held['tri'])
 
 
 def _band(m, direction, range):
@@ -207,14 +222,33 @@ def _band(m, direction, range):
     return m.qz[:, 0], ncell[:, inside]
 
 
+def _band_weights(m, cells):
+    """(N, pixels) sparse: row i the sum of W's rows over the band cells of cut point i, a_p of that point."""
+    n, k = cells.shape
+    select = sparse.csr_matrix((np.ones(cells.size), (np.repeat(np.arange(n), k), cells.ravel())),
+                               shape=(n, m.qxy.size))
+    return (select @ m.W).tocsr()
+
+
 def cut(m, direction, range):
     """(N, 3): the GISAXS view's cut of ``m`` (a ``GISAXSMap``): x, the band summed, its error. ``direction`` 'H': a
     qy cut, along Qxy, the band a (low, high) range in Qz; 'V': a qz cut, along Qz, the band a range in Qxy. The band
     is every bin whose axis value lies in [low, high], both ends included (as ``Experiment.cut`` does for pixels since
-    #605; the window's cut left the last bin out). The error is the cells' σ in quadrature, as the window's."""
+    #605; the window's cut left the last bin out). The sum is the map's cells'. The error is exact: the variance of the
+    sum, Σ_p a_p² σ_p², from the weight matrix and the frame's pixel σ (see the module's docstring), not the cells' σ
+    added in quadrature, which ignored that neighbouring cells share pixels."""
     axis, cells = _band(m, direction, range)
-    return np.column_stack((axis, np.sum(m.data.ravel()[cells], axis=1),
-                            np.sqrt(np.sum(m.error.ravel()[cells] ** 2, axis=1))))
+    a = _band_weights(m, cells)
+    var = a.multiply(a) @ m.pixel_error ** 2
+    return np.column_stack((axis, np.sum(m.data.ravel()[cells], axis=1), np.sqrt(var)))
+
+
+def cut_covariance(m, direction, range):
+    """(N, N): the covariance of the cut's N points (``cut``'s band and axis), C = A diag(σ²) Aᵀ with row i of A the sum
+    of W's rows over the band cells of point i, σ the frame's pixel errors. Its diagonal is ``cut``'s σ²."""
+    _axis, cells = _band(m, direction, range)
+    a = _band_weights(m, cells)
+    return (a @ sparse.diags(m.pixel_error ** 2) @ a.T).toarray()
 
 
 def save(path_prefix, m):
