@@ -399,7 +399,7 @@
               5
              ],
              "text": "Level",
-             "tooltip": "0 none: nothing left out. 1 steps: the empty and beam-off points, a Monc drop the detector did not follow, and Monc against Monp where the detector confirms it. 2 drifts (the default, the owner's): also drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam change over 10 % during a point, glitches, detector spikes. 3 strict: also every Monc drop and every Monc/Monp flag, drifts over 5 %, beam changes over 2 %.",
+             "tooltip": "0 none: nothing left out. 1 steps: the empty and beam-off points, a Monc drop the detector did not follow, and Monc against Monp where the detector confirms it (the default, the owner's since 2026-12-15). 2 drifts: also drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam change over 10 % during a point, glitches, detector spikes. 3 strict: also every Monc drop and every Monc/Monp flag, drifts over 5 %, beam changes over 2 %.",
              "wrap": false
             },
             {
@@ -412,7 +412,7 @@
              ],
              "chars": 18,
              "class": "QComboBox",
-             "current": 2,
+             "current": 1,
              "enabled": true,
              "items": [
               [
@@ -437,7 +437,7 @@
               5,
               0
              ],
-             "tooltip": "0 none: nothing left out. 1 steps: the empty and beam-off points, a Monc drop the detector did not follow, and Monc against Monp where the detector confirms it. 2 drifts (the default, the owner's): also drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam change over 10 % during a point, glitches, detector spikes. 3 strict: also every Monc drop and every Monc/Monp flag, drifts over 5 %, beam changes over 2 %."
+             "tooltip": "0 none: nothing left out. 1 steps: the empty and beam-off points, a Monc drop the detector did not follow, and Monc against Monp where the detector confirms it (the default, the owner's since 2026-12-15). 2 drifts: also drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam change over 10 % during a point, glitches, detector spikes. 3 strict: also every Monc drop and every Monc/Monp flag, drifts over 5 %, beam changes over 2 %."
             },
             {
              "cell": [
@@ -2080,7 +2080,7 @@
       "drift_strict": 0.05,
       "glitch_scans": 2,
       "glitch_share": 0.5,
-      "level": 2,
+      "level": 1,
       "monc_drop": 0.05,
       "neighbours": 5,
       "ratio_drift": 0.1,

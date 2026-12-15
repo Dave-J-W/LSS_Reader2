@@ -56,7 +56,7 @@ sample saw what Monc saw. Its tests:
 Where the witness changes for real (``real``: the EXAFS edge, the critical angle in XFNTR) only the step test
 judges it.
 
-**Levels** (``LEVELS``; the default ``LEVEL`` 2, the owner's):
+**Levels** (``LEVELS``; the default ``LEVEL`` 1, the owner's since 2026-12-15, level 2 before):
 
 | Level | Name | Left out |
 |---|---|---|
@@ -66,7 +66,11 @@ judges it.
 | 3 | strict | also every ``drop``, every ``ratio`` step and drift, drifts over 5 %, ``beam`` over 2 % |
 
 Level 2 is more exclusive than the steps alone, as the owner expected ("in all likelihood we should be more
-exclusive", 2026-12-09): a point the detector cannot judge is left out when Monc/Monp doubts it.
+exclusive", 2026-12-09): a point the detector cannot judge is left out when Monc/Monp doubts it. It was the
+default until 2026-12-15, when the owner chose level 1 for 2.1.8 (menu, #601): on 43 private files level 2 left
+out the first point of one rod scan in five, where Monc read about 5 % above Monp and the detector could not
+judge, and the overlaps with the scan before showed Monc right there (721 points: -0.4 % divided by Monc,
++3.7 % by Monp; `docs/notes/2026-12-15-monitor-rule-level-1.md`).
 
 **Settings** (``Settings``): the level, the tests used and every threshold, from the preference ``monitor_doubt``
 (``Settings.from_prefs``; ``lss_core.preferences``). Scripts pass them explicitly.
@@ -77,7 +81,7 @@ from dataclasses import dataclass
 import numpy as np
 
 LEVELS = {0: 'none', 1: 'steps', 2: 'drifts', 3: 'strict'}
-LEVEL = 2
+LEVEL = 1                       # the owner, 2026-12-15 (level 2 until then)
 # the tests, in the order a point's reason is given when several would leave it out
 TESTS = ('off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift')
 NOTE_ORDER = ('empty', 'step', 'drift', 'drop', 'off', 'ratio', 'ratio drift', 'beam', 'glitch', 'spike')  # #559's first

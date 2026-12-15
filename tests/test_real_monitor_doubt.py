@@ -8,10 +8,12 @@ file:
 - give every point it leaves out a reason its own number bears out ('ratio': Monc/Monp 3 % and 4 sigma off its
   neighbours' line; 'beam': Monp 10 % off; 'off': Monc below 2000 counts/s), and leave out at level 1 no more than
   at level 2 and at level 2 no more than at level 3;
-- leave out every point where the beam itself fell by half or more mid-count (a dump: Monc's amplifier and the
-  detector's gate part there; one real point read Monc/Monp 10 % high);
-- leave out few of the points with the beam on: at most 1 % of the rod, reflectivity and XFNTR scans' (measured
-  0.04 to 0.3 % on the files at hand, 2026-12-12) and 0.5 % of the GID scans' (0.02 %);
+- leave out at level 2 every point where the beam itself fell by half or more mid-count (a dump: Monc's amplifier
+  and the detector's gate part there; one real point read Monc/Monp 10 % high);
+- leave out few of the points with the beam on, at the default level (1 since 2026-12-15, the owner's): at most 1 %
+  of the rod, reflectivity and XFNTR scans' and 0.5 % of the GID scans' (level 2 measured 0.04 to 0.3 % and 0.02 %
+  on the files at hand on 2026-12-12, but 1.2 to 3.8 % on 43 other private files: the first point of many rod
+  scans, where the overlaps showed Monc right, ``docs/notes/2026-12-15-monitor-rule-level-1.md``);
 - and, run through the reductions with the preference's settings (``monitor_doubt={}``), leave out of the result
   exactly the points its report names, and none through the legacy patch.
 
@@ -87,7 +89,7 @@ def _check(d, settings):
     assert sets[1] <= sets[2] <= sets[3]
     dumps = np.flatnonzero(np.isfinite(d.d_beam) & (np.abs(np.where(np.isfinite(d.d_beam), d.d_beam, 0)) >= np.log(2)))
     assert set(dumps) <= sets[2], dumps
-    return len(sets[2] - set(np.flatnonzero(d.off))), int(np.sum(~d.off))
+    return len(sets[settings.level] - set(np.flatnonzero(d.off))), int(np.sum(~d.off))     # at the default level
 
 
 @pytest.mark.skipif(not FILES, reason='the private SPEC files are not here')
@@ -141,6 +143,16 @@ def _with_frames(exp, kind, limit):
     return out
 
 
+def _reducible(exp, scans):
+    """The reflectivity of ``scans`` reduces and holds a positive point (#674: frames with no reflection end in an
+    error)."""
+    try:
+        r = exp.reflectivity(scans, step_error='sandwich', output='points')
+    except ValueError:
+        return False
+    return any(np.any(np.asarray(v)[:, 1] > 0) for v in r.per_scan.values())
+
+
 @pytest.mark.skipif(not FILES, reason='the private SPEC files are not here')
 def test_the_reductions_leave_out_what_the_report_names():
     """Reflectivity (the joint patch, not the legacy one), XFNTR (fluorescence) and GID, each through
@@ -151,7 +163,11 @@ def test_the_reductions_leave_out_what_the_report_names():
         exp = Experiment(path)
         if 'refl' not in done:
             scans = _with_frames(exp, 'rod', 4)
-            if scans:
+            # one series: consecutive scans only, which the reduction can reduce (a real series whose frames hold no
+            # reflection ends in an error, #674, the clear refusal it should give)
+            cut = next((i + 1 for i in range(len(scans) - 1) if scans[i + 1] != scans[i] + 1), len(scans))
+            scans = scans[:cut]
+            if len(scans) >= 2 and _reducible(exp, scans):
                 r0 = exp.reflectivity(scans, step_error='sandwich', output='points')
                 r = exp.reflectivity(scans, step_error='sandwich', output='points', monitor_doubt={})
                 gone = set(r.doubt.left_out())
@@ -167,13 +183,20 @@ def test_the_reductions_leave_out_what_the_report_names():
         if 'xfntr' not in done:
             mca = [n for n, sc in sorted(exp.scans.items()) if _kind(sc) == 'rod' and 'Monp' in sc.columns
                    and os.path.isfile(os.path.join(exp.mca_folder, '%s_%d_mca' % (os.path.basename(exp.specfile), n)))]
-            if mca:
-                for n in mca[:6]:
+            judged = 0
+            for n in mca:
+                if judged >= 6:
+                    break
+                try:
                     a = exp.fluorescence([n])
-                    b = exp.fluorescence([n], monitor_doubt={})
-                    gone = b.doubt.left_out()
-                    assert len(b.rows) == len(a.rows) - len(gone)
-                    assert bool(gone) == bool(b.doubt_notes)
+                except ValueError:          # a scan the reduction refuses (an absorber of unknown factor)
+                    continue
+                b = exp.fluorescence([n], monitor_doubt={})
+                gone = b.doubt.left_out()
+                assert len(b.rows) == len(a.rows) - len(gone)
+                assert bool(gone) == bool(b.doubt_notes)
+                judged += 1
+            if judged:
                 done.add('xfntr')
         if 'gid' not in done:
             scans = _with_frames(exp, 'gid', 1)

@@ -144,7 +144,8 @@ GROUPS = (
           tip=('Which path an action takes where the program has a legacy one and a new one (owner, 2026-11-23, '
                'Q13: nothing is removed). Ctrl+click on Ref Patch or on Fit lines runs the other path once and '
                'says so in the Messages pane (F86).')),
-    # #601 (owner, 2026-12-12: "level 2 as default, with global preference settable (thresholds, thresholds used)")
+    # #601 (owner, 2026-12-12: "level 2 as default, with global preference settable (thresholds, thresholds used)";
+    # level 1 the default since 2026-12-15, the owner's menu)
     Group('Monitor doubt', 0, 'grid', name='prefMonitorDoubtGroup',
           tip=('Points where the monitor or the detector misbehaved, left out of every reduction that applies the '
                'rule (lss_core.monitordoubt): Monc against Monp (Monp is upstream of S1), and the detector\'s own '
@@ -562,8 +563,8 @@ def _monitor_doubt(window, d, g, gl):
         combo.addItem('%d %s' % (level, name), level)
     combo.setCurrentIndex(max(0, combo.findData(s.level)))
     combo.setToolTip('0 none: nothing left out. 1 steps: the empty and beam-off points, a Monc drop the detector did '
-                     'not follow, and Monc against Monp where the detector confirms it. 2 drifts (the default, the '
-                     'owner\'s): also drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam '
+                     'not follow, and Monc against Monp where the detector confirms it (the default, the owner\'s since 2026-12-15). 2 drifts: also '
+                     'drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam '
                      'change over 10 % during a point, glitches, detector spikes. 3 strict: also every Monc drop and '
                      'every Monc/Monp flag, drifts over 5 %, beam changes over 2 %.')
     lab.setToolTip(combo.toolTip())

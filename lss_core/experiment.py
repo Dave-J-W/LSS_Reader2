@@ -1131,7 +1131,7 @@ class Experiment:
         time). The values never depend on it (#398).
 
         ``monitor_doubt`` (#601; None: not applied, nor ever with the legacy patch): the monitor rule's settings
-        (``monitordoubt.Settings`` or the preference's dict, ``{}`` the defaults, level 2): each scan's Monc against
+        (``monitordoubt.Settings`` or the preference's dict, ``{}`` the defaults, level 1): each scan's Monc against
         Monp and its background boxes over Monc (below 1.5 Qc, where the background changes for real, judged by the
         step test only). The points it leaves out are left out before the patch, as masked points are;
         ``res.doubt`` holds the rule's Report and the notes say which and why."""
@@ -2528,7 +2528,7 @@ class Experiment:
         (where they came from, or why there are none); None on a single-element file. For
         ``FluorescenceResult.fit_elements``; the sum's numbers are the same either way.
         ``monitor_doubt`` (#601; None: not applied): the monitor rule's settings (``monitordoubt.Settings`` or the
-        preference's dict, ``{}`` the defaults, level 2): each scan's Monc against Monp and the elastic of its spectra
+        preference's dict, ``{}`` the defaults, level 1): each scan's Monc against Monp and the elastic of its spectra
         (``Experiment.monitor_doubt``); the points it leaves out are taken out of ``spectra``, ``rows`` and
         ``elements`` (``select``), and ``result.doubt`` and ``result.doubt_notes`` say which and why.
         """
