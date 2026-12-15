@@ -30,6 +30,7 @@
      ]
     },
     "label": "Dynamics (F115), peak 1 at 1.523 1/A: area and height over time",
+    "recipe": "from lss_core.fitcore.peaks import FitOptions\nrun = exp.dynamics([1], fit=FitOptions(shape='gaussian', background='linear', n_peaks=0, max_peaks=3, min_prominence=5.0, window=0.0, x_range=None, centres=(), fix_centres=False, fwhm=0.0, scale_errors=False), dose='photons', errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})",
     "scans": [
      1
     ],
@@ -71,6 +72,7 @@
      ]
     },
     "label": "Dynamics (F115), peak 1 at 1.523 1/A: centre and fwhm over time",
+    "recipe": "from lss_core.fitcore.peaks import FitOptions\nrun = exp.dynamics([1], fit=FitOptions(shape='gaussian', background='linear', n_peaks=0, max_peaks=3, min_prominence=5.0, window=0.0, x_range=None, centres=(), fix_centres=False, fwhm=0.0, scale_errors=False), dose='photons', errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})",
     "scans": [
      1
     ],
