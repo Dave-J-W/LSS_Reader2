@@ -2723,6 +2723,16 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     fixed list; the rate laws ship but no count rates reach the fit from the window yet; at high rate the line moves
     by more than its errors whatever the preset (#631, the issue on the line's rate blur).
 
+- **GISAXS, Raw data (#399 part 5):** the frame the q map is made from, and the Geometry group the map takes.
+  - What it does: shows one frame of the series on show, or their sum, before it is regridded, on a log colour scale if ticked (display only), with each frame's Monc and absorber and the direct beam marked; per Monc unless the preference "GISAXS: raw counts" is ticked. The Input box takes a Background (frames subtracted per Monc; empty means none). The Geometry group: Distance (mm) and Direct beam ("column, row"), empty for the SPEC header's, typed with Return; Pinhole distance, ticked as the main window's GISAXS view has it.
+  - When to use it: to check the frame and the geometry before reading the map; type a distance or direct beam only when the header's is wrong.
+  - Caveat (tooltips): the pinhole box takes the S4-S5 distance at every Det_Th, unlike ordinary cuts above 1 degree, and the owner has not chosen which a GISAXS map should use; raw counts with a Background is refused, not subtracted; the page shows the geometry and does not judge it.
+
+- **GISAXS, Reduce & fit's Geometry group, Reduce, Stop, Save and Export (#399 part 5):** the same distance, direct beam and pinhole box as Raw data, here with "Use SPEC values" (ticked: the header's; unticked: the typed ones).
+  - What it does: Reduce makes the map and the cuts again with the settings on show; Stop ends them before the next frame is read; Save writes the map (kind "gisaxs map") and each cut made (kind "gisaxs cut") into the workbook once per settings and file; Export writes the window's `_gisaxs.txt` and each cut's file into the output folder, never beside the data. The log box puts the map's colours and the cuts' intensity axes on a log scale (display only).
+  - When to use it: Save once the bands are right, so Compare can overlay the cuts; Export for files outside the reader.
+  - Caveat (tooltips): as for Raw data, the pinhole choice is open.
+
 - **GISAXS, Reduce & fit (#399 part 5):** the q map with the qy cut (a Qz band) and the qz cut (a Qxy band).
   - What it does: each band is typed ("low, high", 1/Å) or dragged on the map (Drag sets: vertical for the qy cut, horizontal for the qz cut); both set the same setting; dragged edges are rounded to 4 decimals, and a drag narrower than 1e-4 1/Å counts as a click (type such a band). A double-click on the map clears the band that Drag sets has chosen. A band holding no bin, or reversed, is said on its cut's card. The Geometry group takes the SPEC header's distance and direct beam (Use SPEC values) or typed ones; Save and Export write the map and the cuts.
   - When to use it: GISAXS maps whose bands you choose yourself; the Yoneda-band finder, the DWBA correction and the beam-stop mask wait for a method (F104, #279).
