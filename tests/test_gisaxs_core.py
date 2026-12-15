@@ -9,9 +9,27 @@ np.savetxt writes on Windows, so the test turns any export to CRLF before it has
 one frame and Sum All over three frames, with the pinhole box ticked and unticked, with the SPEC geometry and a typed
 one (the beam left of, at and right of the image's centre). ``LSS_UPDATE_GISAXS_GOLDEN=1`` rewrote it once, on the
 code before the move; since then it rewrites the cut keys only (the cut's two deliberate changes: the band's last bin,
-the exact error), never the map or the export."""
+the exact error), never the map or the export.
+
+**Made on Windows, read anywhere** (the final review of #399 part 5, the GISAXS experiment of the experiment layout;
+the controller's ruling). The map is scipy's ``griddata`` on a Delaunay triangulation of the pixels' (Qxy, Qz); where
+four pixels make a near-degenerate quad, a one-ulp difference in sin or arctan on another platform can flip qhull's
+diagonal, and the cells inside that quad then interpolate other corners. So:
+
+- Qxy, Qz and the band ends are compared to 1e-12, every cell;
+- the data and error are compared to 1e-12 in every cell but at most ``FLIP_ALLOWANCE`` (0.5 %) of them, which may
+  differ where a diagonal flips; how many differ is said in the assert message, and on Windows, where the golden was
+  made, none may (``sys.platform == 'win32'``);
+- a cut point is compared to 1e-12 unless its band holds such a cell;
+- the export is compared by its numbers, parsed, at the precision it prints ('%.4e': 1e-4 relative plus one unit in
+  its last place), with the same cell allowance; its line count exactly; and on Windows its text exactly too (the
+  first lines and the hash of the CRLF text, as before).
+
+This is pre-emptive, for a risk of a new test on another platform, and nothing is looser on Windows."""
 import hashlib
+import io
 import os
+import sys
 import types
 
 import numpy as np
@@ -31,6 +49,8 @@ CASES = [
     ('sum3_pin_typed_right', [0, 1, 2], True, True, (600.0, 150.0, 90.0)),
 ]
 HEAD_LINES = 5
+FLIP_ALLOWANCE = 0.005           # the share of a map's cells that may differ where a triangulation diagonal flips
+WINDOWS = sys.platform == 'win32'                  # where the golden was made: no cell may differ there
 
 
 def _close(a, b):
@@ -38,8 +58,43 @@ def _close(a, b):
     return a.shape == b.shape and np.allclose(a, b, rtol=1e-12, atol=0, equal_nan=True)
 
 
+def _off(got, ref):
+    """The cells of ``got`` not equal to ``ref`` to 1e-12 (a boolean array of the map's shape)."""
+    got, ref = np.asarray(got, float), np.asarray(ref, float)
+    assert got.shape == ref.shape, (got.shape, ref.shape)
+    return ~np.isclose(got, ref, rtol=1e-12, atol=0, equal_nan=True)
+
+
+def _within_flips(off, what):
+    """At most FLIP_ALLOWANCE of the cells off, and none on Windows; the count is in the message."""
+    n, size = int(np.count_nonzero(off)), int(np.size(off))
+    say = '%s: %d of %d cells differ beyond 1e-12 (allowance %.1f %%)' % (what, n, size, 100 * FLIP_ALLOWANCE)
+    if WINDOWS:
+        assert n == 0, say + ', on Windows, where the golden was made'
+    assert n <= FLIP_ALLOWANCE * size, say
+
+
+def _printed(got, ref):
+    """Whether each of ``got`` (read back from a '%.4e' text) is ``ref`` as printed: within 1e-4 relative plus one unit
+    in the last of its five digits (both NaN counts as equal)."""
+    got, ref = np.asarray(got, float), np.asarray(ref, float)
+    scale = np.abs(np.where(np.isfinite(ref) & (ref != 0), ref, 1.0))
+    ulp = np.where(ref == 0, 0.0, 10.0 ** (np.floor(np.log10(scale)) - 4))
+    with np.errstate(invalid='ignore'):
+        ok = np.abs(got - ref) <= 1e-4 * np.abs(ref) + ulp
+    return ok | (np.isnan(got) & np.isnan(ref))
+
+
+def _cut_points_clear(off, qxy, qz, tag, band):
+    """Which points of the ``tag`` cut over ``band`` hold no cell of ``off`` in their band (lss_core.gisaxs._band of the
+    golden's axes)."""
+    _axis, cells = gisaxs._band(types.SimpleNamespace(qxy=np.asarray(qxy), qz=np.asarray(qz)), tag, band)
+    return ~np.any(off.ravel()[cells], axis=1)
+
+
 def _window_case(w, qapp, recorder, tmp_path, k, case):
-    """What the window shows and exports for one case: the map, an H and a V cut, the export text's summary."""
+    """What the window shows and exports for one case: the map, an H and a V cut, the export text's summary (the golden's
+    keys); and the export's numbers, parsed (rows × Qxy, Qz, I, dI)."""
     import sweep
     _name, frames, summed, pinhole, typed = case
     sweep._select_scans(w, qapp, [1])                  # row 1 of the scan list: scan 2, through one absorber foil
@@ -79,16 +134,19 @@ def _window_case(w, qapp, recorder, tmp_path, k, case):
     out['export_head'] = np.array(lines[:HEAD_LINES])
     out['export_lines'] = np.array(len(lines))
     out['export_sha'] = np.array(hashlib.sha256(raw).hexdigest())
-    return out
+    return out, np.loadtxt(io.BytesIO(raw), ndmin=2)
 
 
 def test_window_gisaxs_golden(loaded, qapp, recorder, tmp_path):
     """The window's GISAXS q map, its H and V cuts and its export equal the golden written before the map moved into
-    lss_core (1e-12 relative; the export text exactly)."""
+    lss_core: 1e-12 relative, but for the cells a flipped triangulation diagonal may change on another platform (the
+    module docstring: at most FLIP_ALLOWANCE of them, none on Windows); the export by its printed numbers, and on Windows
+    its text exactly."""
     w = loaded
-    got = {}
+    got, printed = {}, {}
     for k, case in enumerate(CASES):
-        for key, v in _window_case(w, qapp, recorder, tmp_path, k, case).items():
+        out, printed[case[0]] = _window_case(w, qapp, recorder, tmp_path, k, case)
+        for key, v in out.items():
             got['%s_%s' % (case[0], key)] = v
     assert recorder.exceptions == []
     if UPDATE:
@@ -101,11 +159,29 @@ def test_window_gisaxs_golden(loaded, qapp, recorder, tmp_path):
         np.savez_compressed(GOLDEN, **kept)
     with np.load(GOLDEN) as ref:
         assert sorted(ref.files) == sorted(got)
-        for key in got:
-            if key.endswith(('_export_head', '_export_lines', '_export_sha')):
-                assert np.array_equal(ref[key], got[key]), key
-            else:
-                assert _close(got[key], ref[key]), key
+        for name, *_rest in CASES:
+            g, r = (lambda key: got['%s_%s' % (name, key)]), (lambda key: ref['%s_%s' % (name, key)])
+            for key in ('qxy', 'qz', 'range_H', 'range_V'):
+                assert _close(g(key), r(key)), (name, key)
+            off = _off(g('data'), r('data')) | _off(g('error'), r('error'))
+            _within_flips(off, '%s map' % name)
+            for tag in ('H', 'V'):
+                cut, want = np.asarray(g('cut_' + tag), float), np.asarray(r('cut_' + tag), float)
+                assert cut.shape == want.shape and _close(cut[:, 0], want[:, 0]), (name, tag)
+                band = [float('%.6f' % v) for v in r('range_' + tag)]          # the band as the window typed it
+                clear = _cut_points_clear(off, r('qxy'), r('qz'), tag, band)
+                assert _close(cut[clear, 1:], want[clear, 1:]), (name, tag)
+            # the export: its line count exactly; its numbers as printed ('%.4e'); on Windows its text exactly
+            assert np.array_equal(g('export_lines'), r('export_lines')), name
+            rows = printed[name]
+            assert rows.shape == (r('data').size, 4), (name, rows.shape)
+            for j, key in ((0, 'qxy'), (1, 'qz')):
+                assert np.all(_printed(rows[:, j], r(key).ravel())), (name, key)
+            bad = ~(_printed(rows[:, 2], r('data').ravel()) & _printed(rows[:, 3], r('error').ravel()))
+            _within_flips(bad, '%s export' % name)
+            if WINDOWS:
+                for key in ('export_head', 'export_sha'):
+                    assert np.array_equal(g(key), r(key)), (name, key)
 
 
 # ---- the core --------------------------------------------------------------------------------------------------
@@ -344,14 +420,18 @@ def _experiment_case(exp, case, **kw):
 
 def test_experiment_gisaxs_is_the_windows_golden(beamtime):
     """Experiment.gisaxs on the set, read from disk, equals the window's map before the move (the golden) to 1e-12,
-    one frame and summed, pinhole ticked and unticked, SPEC and typed geometry."""
+    one frame and summed, pinhole ticked and unticked, SPEC and typed geometry: Qxy and Qz in every cell, the data and
+    error in every cell but those a flipped triangulation diagonal may change on another platform (the module
+    docstring: at most FLIP_ALLOWANCE, none on Windows), and each cut point whose band holds none of them."""
     _spec, exp = beamtime
     with np.load(GOLDEN) as ref:
         for case in CASES:
             m = _experiment_case(exp, case)
             k = case[0]
-            for key, got in (('data', m.data), ('error', m.error), ('qxy', m.qxy), ('qz', m.qz)):
+            for key, got in (('qxy', m.qxy), ('qz', m.qz)):
                 assert _close(got, ref['%s_%s' % (k, key)]), (k, key)
+            off = _off(m.data, ref[k + '_data']) | _off(m.error, ref[k + '_error'])
+            _within_flips(off, '%s map' % k)
             # the cuts' sums, of the golden's map and of this one, over a band between grid points (the golden's band
             # ends fall on grid points, where a 1e-16 difference can move a bin in or out); the error needs the weight
             # matrix, which the golden's map does not have (test_the_cut_error_is_the_dense_variance_formula)
@@ -361,7 +441,8 @@ def test_experiment_gisaxs_is_the_windows_golden(beamtime):
                 band = (0.5 * (axis[a] + axis[a + 1]), 0.5 * (axis[b] + axis[b + 1]))
                 rows = slice(a + 1, b + 1)
                 total = (np.sum(old.data[rows, :], axis=0) if tag == 'H' else np.sum(old.data[:, rows], axis=1))
-                assert _close(gisaxs.cut(m, tag, band)[:, 1], total), (k, tag)
+                clear = _cut_points_clear(off, m.qxy, m.qz, tag, band)
+                assert _close(gisaxs.cut(m, tag, band)[clear, 1], total[clear]), (k, tag)
             assert m.scans == [2] and m.labels == ['S# 2_F# %d' % j for j in case[1]]
             assert m.settings['summed'] == (len(case[1]) > 1) and m.settings['pinhole'] == case[3]
 
