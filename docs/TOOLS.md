@@ -96,6 +96,7 @@ container on 2026-11-23 with the defaults shown.
 | [Downstream fits with and without the covariance](#covariance-pulls) | data | Synthetic NX-like scans of a 25 Å film reduced by each patch method and fitted for thickness, density and roughness under four error treatments: pull SD is 1 only with the full covariance. | synthetic (public) | 3 s | `docs/comparisons_data/downstream_covariance` |
 | [Old and new methods as CSV (C2, C10, C11, ...)](#compare-methods) | data | Old and new methods side by side on the same data, as CSV files with a manifest: error models, legacy vs pinhole GID, pinhole distance, exact vs per-axis pinhole angles, the footprint window, absorber factors, "Sum All" as the counts over the monitors vs the mean of the normalised frames, each frame's true incidence (header In_Rot vs α from L). | NX school by default; any SPEC file | 39 s | `docs/comparisons_data/manifest.json`<br>`docs/comparisons_data/C2_*`<br>`docs/comparisons_data/C6_*`<br>`docs/comparisons_data/C10_*`<br>`docs/comparisons_data/C11_*`<br>`docs/comparisons_data/C21_*`<br>`docs/comparisons_data/C24_*`<br>`docs/comparisons_data/C41_*`<br>`docs/comparisons_data/C43_*` |
 | [Absorber steps measured between scans](#absorber-steps) | text | Measured absorber steps between overlapping reflectivity scans against the nominal absfac^-Δn, and the extra Al thickness each implies (P28). | NX school by default; any SPEC file | 1 s | — |
+| [Absorber transmission at a setting and an energy](#absorber-transmission) | text | What SPEC's abs n lets through at an energy: the calibrated foils in, their Al thickness, the transmission with its error, and the nominal 50 µm per unit beside it. Aluminium up to 15 keV. | synthetic (public) | < 1 s | — |
 | [reductus against the reader on NX scans 6-9 (#278)](#reductus-compare) | text | NIST's reductus (reflred 1.0.1) given the reader's counts, monitors and scales by hand (it has no SPEC or Pilatus loader): its normalisation, rescale and join (repeated Qz merged as ΣN/ΣM) against the reader's legacy and joint joins, point by point. Needs reductus, in its own environment. | public (NX school or committed tables) | 2 s | — |
 | [Foil thicknesses from the joins table](#foil-fit-from-joins) | text | Six binary foil thicknesses fitted to the owner's 963 measured joins (hand-off 03), and every join's residual: a foil effect separated from a monitor that missed a slit change. | public (NX school or committed tables) | < 1 s | — |
 | [The pieces of the puzzle: the edge, Qoff, the resolution, absorption](#qoff-edge-explainer) | figures | One calculated figure (bare water, 10 keV, no data) that shows what the Qoff and resolution studies mean: a whole reflectivity curve, a close-up of the critical edge shifted by the angle offset and blurred by the resolution, what absorption does to the edge, how a wrong offset tilts R/R_F, and a glossary. | public (NX school or committed tables) | 10 s | `docs/studies/qoff_resolution_real/Q0_the_pieces.png` |
@@ -158,6 +159,7 @@ container on 2026-11-23 with the defaults shown.
 | [When an XFNTR blank is needed: the lines and signals where a fit without a measured blank misses the curve's target sensitivity](#xrf-blank-need) | data | Fitbench design study 1 (#276): the shootout's XFNTR curve (23 Qz points) at a 10 keV beam under the hard excitation scatter, the line at every tabulated K or L family between 2.9 and 9.6 keV and at Gaussian lines of stated energy on a 0.25 keV grid between them, 100 to 100 000 photons at the curve's peak. The reader's p1p3 and p1p2p3, the Bayesian fit with the width fixed and PyMca fit it without a blank; the template fit and Sherpa's W with a clean-water Qz sweep (the same scatter, no line, an independent draw). Each curve is scored by its worst point after one free scale (the design's weights) against 0.5, 1 and 2 % of systematic error: a method without a blank by its noise-free fit (the expected counts as the data), checked by its repeats; the Bayesian sampler and the fits with a blank (never given an exact blank) by their repeats, scaled per curve with the blank's variance, a method still undecided at the cap left out and named. Every cell is decided on the methods that run on both kinds of line, PyMca shown apart; refusals are counted. --render writes the page with the answer per target (the energies and the signal below which a blank is needed, every undecided cell named) and its table. Every grid id of xrf_tune works; PyMca needs the shootout environment, Sherpa its own (a second part into the same folder). The full study takes about 5.75 h on 4 workers, most of it the Bayesian fit's repeats; Sherpa's part about 2.25 h more. | synthetic (public) |  | `docs/studies/fitbench/design/blank_need.md`<br>`docs/studies/fitbench/design/blank_need.csv` |
 | [EXAFS in fluorescence: the usable k range and where the excitation scatter crosses Kbeta](#xrf-exafs-range) | data | Fitbench design study (#276, task 2): xrf_exafs's synthetic energy scan, imported unchanged, for Fe, Ni, Cu, Zn, Ga and Br K, beams to 600 and to 1000 eV above the edge (k 12.6 and 16.2 /A, the same counts at the common points) and N0 1e3, 1e4, 1e5. Per method, k^2 chi(k)'s noise and bias in 1 /A bins against the truth's own RMS, the method's noise-free floor and the bench's floor; the usable k range is where the noise is below the truth's RMS and the bias below half of it. Also the incident energy where the Compton peak of the excitation scatter crosses the family's Kbeta and Kalpha, and the scatter under the line. --render writes docs/studies/fitbench/design/exafs_range.md, its CSV and figures from a run. The template fit is not run (no per-point blank). Needs the shootout environment; the full study takes about 3 h on 4 workers. | synthetic (public) |  | `docs/studies/fitbench/design/exafs_range.md`<br>`docs/studies/fitbench/design/exafs_range.csv`<br>`docs/studies/fitbench/design/exafs_range*.png` |
 | [EXAFS: fit every energy scan of a SPEC file and draw its reduced curves](#exafs-batch) | figures | The owner's check of 2026-12-08 ("confirm that we can fit all the exafs scans ... don't lose the capability"): every escan of the chosen SPEC file, its line the main line of the K or L3 edge nearest the scan's energy (lss_core.exafs.edge_line) or one you give, the window sum (lss_core.exafs.exafs) and the window's Fit lines with each background asked for (lss_core.exafs.fitted), all on one scale. Writes summary.csv (what each fit says, the fallback, points left out, the fit over the sum above the edge), an Athena column file per scan and fit, and pages of twelve scans each. The pages show the curves: run it on private data only into a folder outside the repository. | NX school by default; any SPEC file |  | — |
+| [MCA elements fitted one by one, beside Fit lines on the sum (#570)](#fit-elements-scan) | figures | The owner's way of 2026-12-10 ("fit the sum as best as we can (don't hold parameters fixed, such as location), then use that as a seed to fit the elements, but also don't hold the elements fixed"): at every point of a scan of the 7-element detector, the sum's line fitted with nothing held, then each element's from it, nothing held, the areas added (FluorescenceResult.fit_elements, lss_core.fitcore.elements), beside the window's Fit lines on the sum. Writes elements.csv and elements.png (both areas, their difference in errors, each element's centre and FWHM); without a scan, every escan of the file and summary.csv. With no SPEC file, a synthetic 7-element scan with a known truth. Run it on private data only into a folder outside the repository. | NX school by default; any SPEC file | 6 s | — |
 | [XFNTR: the bulk calibration, the surface excess and its detection limit](#xrf-surface-excess) | data | Fitbench design studies (task 3, #276): synthetic XFNTR curves of the surface + bulk model (synthetic.xfntr; Gamma in c x Angstrom) on the shootout's XFNTR series, a bulk-only calibration curve counted 0.25 to 4 x the sample's time and sample curves of known surface excess. Every spectrum is fitted by each method (xrf_tune.run_method); a weighted least squares of the two-term model takes the bulk's scale from the calibration and gives Gamma (bulk fixed or free, the calibration over every point or below the critical edge only). Scored by Gamma's bias and pull, the calibration's share of its variance, and the detection limit at 5 % false alarm on Gamma = 0 curves, for every pairing of calibration and sample methods. --render writes the page and its CSV. The libraries need the shootout environment. | synthetic (public) | 25 s | `docs/studies/fitbench/design/surface_excess.md`<br>`docs/studies/fitbench/design/surface_excess.csv` |
 | [XRF shootout on real blanks: synthetic lines in measured scatter](#xrf-blanks) | data | Synthetic fluorescence lines of known photons (Zn, Cu, Ni, Cr, Ti K and La L) injected into the 10 clean real scatter-only blanks the owner allowed (tests/reference/mca_scatter), each thinned to 1000 or 3000 background counts in the line box and given its own measured detector; every method of the shootout scored on them, and the false line each reports on the bare blank. Needs the shootout packages; about 50 minutes on 22 CPUs as committed. | public (NX school or committed tables) |  | `docs/studies/xrf_shootout/run_blanks`<br>`docs/studies/xrf_shootout/run_blanks_options`<br>`docs/studies/xrf_models/scatter/run_full`<br>`docs/studies/xrf_models/scatter/run_generator`<br>`docs/studies/xrf_models/scatter/run_gaussian`<br>`docs/studies/xrf_models/scatter/run_full_redraw`<br>`docs/studies/xrf_models/shape` |
 | [Fit lines: the Si escape fitted, and the upper limit where no line is credible](#xrf-escape-limits) | data | The reader's Fit lines on the ten public real blanks with synthetic lines of known photons (as xrf_blanks), with the Si escape stripped at Reed's place (the default), fitted on the sum where it matters ('auto'), or always fitted: the pulls of the series it fits, and the coverage of the 95 % Feldman-Cousins interval it gives where it refuses, and on every series (#261). About 30 minutes on 4 CPUs as committed. | public (NX school or committed tables) |  | `docs/studies/xrf_escape_limits` |
@@ -950,6 +952,24 @@ Measured absorber steps between overlapping reflectivity scans against the nomin
 
       python tests/tools/absorber_steps.py sample_data/NX_school/2026sep/20260923 6,7,8,9
 
+
+<a id="absorber-transmission"></a>
+
+### Absorber transmission at a setting and an energy
+
+What SPEC's abs n lets through at an energy: the calibrated foils in, their Al thickness, the transmission with its error, and the nominal 50 µm per unit beside it. Aluminium up to 15 keV.
+
+- Menu: Tools > Reflectivity patching; kind: text (a printed report (tables in the output pane)); script: `tests/tools/absorber_transmission.py`
+- Explained in: `docs/notes/2026-12-11-aluminium-to-15-kev.md`, `docs/SCRIPTING.md#Absorbers and the known ratio`
+- Run:
+
+      python tests/tools/absorber_transmission.py --energy 10 --abs 2,52
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| Every setting at 7.5 keV | All 64 settings at one energy. | `docs/notes/2026-12-11-aluminium-to-15-kev.md#Every setting at one energy` | `python tests/tools/absorber_transmission.py --energy 7.5 --abs all` |
 
 <a id="reductus-compare"></a>
 
@@ -1798,6 +1818,25 @@ The owner's check of 2026-12-08 ("confirm that we can fit all the exafs scans ..
 
       python tests/tools/exafs_batch.py --out '{out}'
 
+
+<a id="fit-elements-scan"></a>
+
+### MCA elements fitted one by one, beside Fit lines on the sum (#570)
+
+The owner's way of 2026-12-10 ("fit the sum as best as we can (don't hold parameters fixed, such as location), then use that as a seed to fit the elements, but also don't hold the elements fixed"): at every point of a scan of the 7-element detector, the sum's line fitted with nothing held, then each element's from it, nothing held, the areas added (FluorescenceResult.fit_elements, lss_core.fitcore.elements), beside the window's Fit lines on the sum. Writes elements.csv and elements.png (both areas, their difference in errors, each element's centre and FWHM); without a scan, every escan of the file and summary.csv. With no SPEC file, a synthetic 7-element scan with a known truth. Run it on private data only into a folder outside the repository.
+
+- Menu: Tools > Fluorescence (MCA); kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/fit_elements_scan.py`
+- Explained in: `docs/SCRIPTING.md### The MCA elements one by one`
+- Run:
+
+      python tests/tools/fit_elements_scan.py --out '{out}'
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| The sum's background, held | Each element's background the sum's times its share of the side bands, the sum's background error carried into the areas. | `docs/SCRIPTING.md### The MCA elements one by one` | `python tests/tools/fit_elements_scan.py --out '{out}' --background held` |
+| No pull | Nothing held at all: where the line is weak (below an edge) the centre and the width run to the window's ends. | `docs/SCRIPTING.md### The MCA elements one by one` | `python tests/tools/fit_elements_scan.py --out '{out}' --no-pull` |
 
 <a id="xrf-surface-excess"></a>
 
