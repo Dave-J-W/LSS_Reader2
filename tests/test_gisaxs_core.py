@@ -3,12 +3,13 @@ lss_core.gisaxs, ``Experiment.gisaxs`` reading the frames from disk, and the win
 
 The golden (``tests/reference/gisaxs_golden.npz``) holds the window's numbers before the move, on the synthetic
 beamtime (the window's scan list row 1, scan 2, taken through one absorber foil): its q map (Qxy and Qz axes, data
-and error), an H and a V cut of the map (the GISAXS view's cuts, as they were, ``exact=False``) and the exported
+and error), an H and a V cut of the map (the GISAXS view's cuts, as they were) and the exported
 ``_gisaxs.txt`` (its length, its first lines and a hash of the whole text; the golden is of the CRLF text that
 np.savetxt writes on Windows, so the test turns any export to CRLF before it hashes it) for
 one frame and Sum All over three frames, with the pinhole box ticked and unticked, with the SPEC geometry and a typed
 one (the beam left of, at and right of the image's centre). ``LSS_UPDATE_GISAXS_GOLDEN=1`` rewrote it once, on the
-code before the move; it is never rewritten after."""
+code before the move; since then it rewrites the cut keys only (the cut's two deliberate changes: the band's last bin,
+the exact error), never the map or the export."""
 import hashlib
 import os
 import types
@@ -91,8 +92,13 @@ def test_window_gisaxs_golden(loaded, qapp, recorder, tmp_path):
             got['%s_%s' % (case[0], key)] = v
     assert recorder.exceptions == []
     if UPDATE:
-        os.makedirs(os.path.dirname(GOLDEN), exist_ok=True)
-        np.savez_compressed(GOLDEN, **got)
+        # only the cuts are rewritten (a deliberate change of the cut, docs/OUTPUT_DECISIONS.md); the map, the band
+        # ends and the export stay what the window made before the move
+        with np.load(GOLDEN) as ref:
+            kept = {k: ref[k] for k in ref.files}
+        assert sorted(kept) == sorted(got)
+        kept.update({k: v for k, v in got.items() if '_cut_' in k})
+        np.savez_compressed(GOLDEN, **kept)
     with np.load(GOLDEN) as ref:
         assert sorted(ref.files) == sorted(got)
         for key in got:
@@ -209,18 +215,33 @@ def _old_window_cut(m, index, start, end):
                       np.sqrt(np.sum(m.error[:, ini:fin] ** 2, axis=1)))).transpose()
 
 
-def test_cut_is_the_windows_as_it_is():
+def test_cut_includes_both_ends_of_the_band():
+    """Defect A (#399 part 5, ruling 2): the window's cut summed [first bin at or above low : last bin at or below high],
+    leaving the last bin out; the cut sums every bin in [low, high] (as Experiment.cut does for pixels since #605,
+    the fix that made a cut include both ends of its band), ends falling exactly on bins included."""
     g = _geometry(8.5)
     m = gisaxs.qmap(*_frame(np.random.default_rng(4), g), g)
     for index, name, axis in ((0, 'H', m.qz[:, 0]), (1, 'V', m.qxy[0, :])):
-        lo, hi = np.quantile(axis, [0.25, 0.7])
-        c = gisaxs.cut(m, name, (lo, hi), exact=False)
-        assert c.shape[1] == 3 and np.array_equal(c, _old_window_cut(m, index, lo, hi))
-    assert gisaxs.cut(m, 'H', (lo, hi)).shape == (m.qxy.shape[1], 3)     # exact=False is the default of this task
+        i, j = len(axis) // 4, len(axis) // 2
+        lo, hi = axis[i], axis[j]                                   # the ends fall exactly on bins
+        c = gisaxs.cut(m, name, (lo, hi))
+        old = _old_window_cut(m, index, lo, hi)
+        assert c.shape == old.shape and c.shape[1] == 3
+        assert np.array_equal(c[:, 0], old[:, 0])
+        rows = m.data[i:j + 1, :] if index == 0 else m.data[:, i:j + 1]
+        sig = m.error[i:j + 1, :] if index == 0 else m.error[:, i:j + 1]
+        ax = 0 if index == 0 else 1
+        assert np.allclose(c[:, 1], rows.sum(axis=ax), rtol=1e-13, atol=0)
+        last = m.data[j, :] if index == 0 else m.data[:, j]
+        assert np.allclose(c[:, 1], old[:, 1] + last, rtol=1e-13, atol=0)         # the old sum lacked the last bin
+        assert np.allclose(c[:, 2], np.sqrt((sig ** 2).sum(axis=ax)), rtol=1e-13, atol=0)
+        one = gisaxs.cut(m, name, (lo, lo))                                       # a band of one bin is that bin
+        assert np.allclose(one[:, 1], (m.data[i, :] if index == 0 else m.data[:, i]), rtol=1e-13, atol=0)
+    assert gisaxs.cut(m, 'H', (lo, hi)).shape == (m.qxy.shape[1], 3)
     with pytest.raises(ValueError):
         gisaxs.cut(m, 'Q H', (lo, hi))
-    with pytest.raises(NotImplementedError):
-        gisaxs.cut(m, 'H', (lo, hi), exact=True)
+    with pytest.raises(ValueError):                                               # no bin between two neighbours
+        gisaxs.cut(m, 'H', (0.5 * (m.qz[3, 0] + m.qz[4, 0]),) * 2)
 
 
 def test_save_writes_the_windows_format(tmp_path):
@@ -272,7 +293,7 @@ def test_experiment_gisaxs_is_the_windows_golden(beamtime):
             for tag, axis in (('H', m.qz[:, 0]), ('V', m.qxy[0, :])):
                 a, b = len(axis) // 5, len(axis) // 2
                 band = (0.5 * (axis[a] + axis[a + 1]), 0.5 * (axis[b] + axis[b + 1]))
-                assert _close(gisaxs.cut(m, tag, band, exact=False), gisaxs.cut(old, tag, band, exact=False)), (k, tag)
+                assert _close(gisaxs.cut(m, tag, band), gisaxs.cut(old, tag, band)), (k, tag)
             assert m.scans == [2] and m.labels == ['S# 2_F# %d' % j for j in case[1]]
             assert m.settings['summed'] == (len(case[1]) > 1) and m.settings['pinhole'] == case[3]
 

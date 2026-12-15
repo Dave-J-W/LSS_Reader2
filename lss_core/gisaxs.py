@@ -30,9 +30,8 @@ frames it holds.
   takes it (the window's GISAXS code also has a line that says ``ncols`` − DBPos[1], but it fails on a list and its
   error is swallowed: what the window has always used is the other).
 
-**The cuts are the window's, as they are** (``exact=False``): the band's rows (or columns) are summed from the first
-bin at or above the lower limit up to, but not including, the last bin at or below the upper limit, and the error is
-the cells' σ added in quadrature."""
+**The cuts** sum every bin of the band, both ends included (as ``Experiment.cut`` does for pixels since #605;
+the window's cut summed up to, but not including, the last bin at or below the upper limit)."""
 import os
 from dataclasses import dataclass, field
 
@@ -190,27 +189,32 @@ def qmap(data, error, geometry):
     return GISAXSMap(qxy, qz, binned, binned_err, extent, g, _tri=held['tri'])
 
 
-def cut(m, direction, range, exact=False):
-    """(N, 3): the GISAXS view's cut of ``m`` (a ``GISAXSMap``): x, the band summed, its error. ``direction`` 'H': a
-    qy cut, along Qxy, the band a (low, high) range in Qz; 'V': a qz cut, along Qz, the band a range in Qxy. With
-    ``exact=False``, the window's sums, as they are: the band from the first bin at or above ``low`` up to, not
-    including, the last bin at or below ``high``, the error the cells' σ in quadrature."""
-    if exact:
-        raise NotImplementedError('the exact cut is not made yet')
+def _band(m, direction, range):
+    """(axis, cells): the cut's x axis and, for each of its N points, the grid cells of the band ((N, k) indices into the
+    flattened grid): every bin whose axis value lies in [low, high], both ends included (#605's rule for pixel cuts)."""
     if direction not in DIRECTIONS:
         raise ValueError('direction: one of %s, not %r' % (', '.join(DIRECTIONS), direction))
-    start, end = float(range[0]), float(range[1])
+    low, high = float(range[0]), float(range[1])
+    ncell = np.arange(m.qxy.size).reshape(m.qxy.shape)
     if direction == 'H':
-        ini = np.where(m.qz[:, 0] >= start)[0][0]
-        fin = np.where(m.qz[:, 0] <= end)[0][-1]
-        xaxis = m.qxy[0, :]
-        return np.vstack((xaxis, np.sum(m.data[ini:fin, :], axis=0),
-                          np.sqrt(np.sum(m.error[ini:fin, :] ** 2, axis=0)))).transpose()
-    ini = np.where(m.qxy[0, :] >= start)[0][0]
-    fin = np.where(m.qxy[0, :] <= end)[0][-1]
-    xaxis = m.qz[:, 0]
-    return np.vstack((xaxis, np.sum(m.data[:, ini:fin], axis=1),
-                      np.sqrt(np.sum(m.error[:, ini:fin] ** 2, axis=1)))).transpose()
+        inside = np.nonzero((m.qz[:, 0] >= low) & (m.qz[:, 0] <= high))[0]
+        if not len(inside):
+            raise ValueError('no Qz bin lies in the band %g to %g' % (low, high))
+        return m.qxy[0, :], ncell[inside, :].T
+    inside = np.nonzero((m.qxy[0, :] >= low) & (m.qxy[0, :] <= high))[0]
+    if not len(inside):
+        raise ValueError('no Qxy bin lies in the band %g to %g' % (low, high))
+    return m.qz[:, 0], ncell[:, inside]
+
+
+def cut(m, direction, range):
+    """(N, 3): the GISAXS view's cut of ``m`` (a ``GISAXSMap``): x, the band summed, its error. ``direction`` 'H': a
+    qy cut, along Qxy, the band a (low, high) range in Qz; 'V': a qz cut, along Qz, the band a range in Qxy. The band
+    is every bin whose axis value lies in [low, high], both ends included (as ``Experiment.cut`` does for pixels since
+    #605; the window's cut left the last bin out). The error is the cells' σ in quadrature, as the window's."""
+    axis, cells = _band(m, direction, range)
+    return np.column_stack((axis, np.sum(m.data.ravel()[cells], axis=1),
+                            np.sqrt(np.sum(m.error.ravel()[cells] ** 2, axis=1))))
 
 
 def save(path_prefix, m):
