@@ -34,15 +34,15 @@ def _reasons(d, level, settings=None):
 
 def test_settings_from_the_preference():
     """The preference ``monitor_doubt`` sets the level, the tests used and every threshold; a key that is unknown, or
-    whose value has the wrong type or is out of range, keeps the default; {} and None are the defaults (level 2)."""
+    whose value has the wrong type or is out of range, keeps the default; {} and None are the defaults (level 1 since 2026-12-15, the owner's)."""
     s = md.Settings.from_prefs({})
-    assert s == md.Settings() == md.as_settings(None) == md.as_settings({}) and s.level == 2 == md.LEVEL
+    assert s == md.Settings() == md.as_settings(None) == md.as_settings({}) and s.level == 1 == md.LEVEL
     s = md.Settings.from_prefs({'level': 3, 'tests': ['ratio', 'step', 'nonsense'], 'ratio_step': 0.05,
                                 'neighbours': 4, 'beam': -1, 'drift': 'x', 'unknown': 1})
     assert s.level == 3 and s.tests == ('step', 'ratio') and s.ratio_step == 0.05 and s.neighbours == 4
     assert s.beam == md.Settings().beam and s.drift == md.Settings().drift
-    assert md.Settings.from_prefs({'level': 7}).level == 2 and md.Settings.from_prefs({'level': True}).level == 2
-    assert md.Settings.from_prefs({'monitor_doubt': {'level': 1}, 'burn': {}}).level == 1     # the whole prefs dict
+    assert md.Settings.from_prefs({'level': 7}).level == 1 and md.Settings.from_prefs({'level': True}).level == 1
+    assert md.Settings.from_prefs({'monitor_doubt': {'level': 3}, 'burn': {}}).level == 3     # the whole prefs dict
     assert md.Settings.from_prefs(s.as_dict()) == s and md.as_settings(s) is s
     assert md.Settings().as_dict()['tests'] == list(md.TESTS)
 
@@ -264,7 +264,7 @@ def test_the_levels_of_559_are_kept():
 def test_the_notes_say_which_and_why():
     """The note names each reason with #559's words for its own tests, and the ratio flags the detector vetoed."""
     why = np.array(['', 'step', 'ratio', 'beam', 'drift', ''], dtype=object)
-    text = md.note('scan 4', why, witness='the elastic', drift_where=' on its side of the edge', kept=2)
+    text = md.note('scan 4', why, level=2, witness='the elastic', drift_where=' on its side of the edge', kept=2)
     assert text.startswith('scan 4: 4 points left out where Monc and the detector disagreed (level 2, drifts): '
                            '1 where Monc dropped and the elastic over it stood more than 4 sigma off its neighbours; '
                            '1 where the elastic over Monc drifted more than 10 % off its line on its side of the edge; '

@@ -546,18 +546,18 @@ def test_the_witness_rule_on_replicates():
 @pytest.mark.parametrize('noise', [False, True])
 def test_a_monc_drop_the_elastic_does_not_follow_is_left_out(tmp_path, noise):
     """At MONC_LOW the monitor reads 12 % low while the beam on the sample does not drop: mu would read 14 % high.
-    The window sum and the fit both leave those points out (the step test, at the default level 2) and say so;
+    The window sum and the fit both leave those points out (the step test, at the default level 1) and say so;
     the real flux dip (FLUX_DIP), and the elastic's step at the edge, stay; at ``monc_level=0`` every point
     stays."""
     exp = Experiment(_write_witness(str(tmp_path), noise=noise))
     kept = np.array([j for j in range(len(E)) if j not in MONC_LOW])
-    note = ('scan 1: 2 points left out where Monc and the detector disagreed (level 2, drifts): 2 where Monc '
+    note = ('scan 1: 2 points left out where Monc and the detector disagreed (level 1, steps): 2 where Monc '
             'dropped and the elastic over it stood more than 4 sigma off its neighbours')
     s = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False)
     allp = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False, monc_level=0)
     assert np.allclose(s.rows[:, 0], E[kept] * 1000) and len(allp.rows) == len(E)
     assert s.notes == [note], s.notes
-    assert allp.notes == [] and s.level == 2 and allp.level == 0
+    assert allp.notes == [] and s.level == 1 and allp.level == 0
     assert np.allclose(s.rows, allp.rows[kept])       # nothing else changes
     r = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
     assert np.allclose(r.rows[:, 0], E[kept] * 1000) and note in r.notes, r.notes
@@ -604,7 +604,7 @@ def test_the_levels_and_the_bar():
     assert list(np.flatnonzero(d.out(1, sigma=0)[0])) == []                    # the step test off
     with pytest.raises(ValueError):
         d.out(4)
-    assert exafs.MONC_LEVEL == 2 and sorted(exafs.MONC_LEVELS) == [0, 1, 2, 3]
+    assert exafs.MONC_LEVEL == 1 and sorted(exafs.MONC_LEVELS) == [0, 1, 2, 3]
 
 
 def test_the_drift_test_on_replicates():
@@ -632,7 +632,7 @@ def test_a_slow_monitor_drift_at_the_end_is_left_out_and_recut(tmp_path):
     says why; ``recut`` cuts the same result again at other levels and at the bar's cut without reading the scan,
     and gives what a fresh call gives."""
     exp = Experiment(_write_witness(str(tmp_path), drift=6))
-    r2 = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False)
+    r2 = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False, monc_level=2)   # not the default
     r1 = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False, monc_level=1)
     gone2 = set(np.round(E * 1000, 1)) - set(np.round(r2.rows[:, 0], 1))
     gone1 = set(np.round(E * 1000, 1)) - set(np.round(r1.rows[:, 0], 1))
@@ -647,6 +647,6 @@ def test_a_slow_monitor_drift_at_the_end_is_left_out_and_recut(tmp_path):
     assert len(r2.recut(0).rows) == len(E) and r2.recut(2, 0.03).drift_cut == 0.03
     with pytest.raises(ValueError):
         r2.merge().recut(1)
-    f2 = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
+    f2 = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False, monc_level=2)
     assert np.allclose(f2.rows[:, 0], r2.rows[:, 0]) and f2.recut(0).fits is f2.fits
     assert len(f2.recut(0).rows) == len(E)
