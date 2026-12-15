@@ -575,6 +575,10 @@ class ExperimentWindow(QMainWindow):
         would be dropped with its model anyway (M1 of part 2's Task 5 review)."""
         for model in self.models.values():
             model.stop()
+        for page in self.pages.values():           # Fluorescence's Compare presets (#636 §4): ended at once
+            stop = getattr(page, 'stop_compare', None)
+            if stop is not None:
+                stop()
         task = getattr(self, 'compressTask', None)
         if task is not None:                       # #581: the copy stops after the files under way; run it again to
             task.cancel()                          # carry on (its manifest)

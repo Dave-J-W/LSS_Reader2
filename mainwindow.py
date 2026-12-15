@@ -57,6 +57,7 @@ import mcaresults
 from lss_core import procjob
 from lss_core import fitlines
 from lss_core import mcapresets
+from lss_core import mcacompare
 import prefsdialog
 from prefsdialog import WrappingCheckBox, FittingScrollArea   # #479's classes, moved (#465 plan 3); still importable from here, where they were (a test imports WrappingCheckBox)
 from lss_core import trends as trendmod
@@ -2589,7 +2590,7 @@ class MainWindow (QMainWindow):
         self.mcaElementsMulti=False
         self.mcaElementsAvail=()
         self.mcaElementsData=None       # with the caches above: nothing of the last file's elements is kept
-        self.forgetMcaAlternatives()
+        self.forgetMcaCompare()
         self.mcaElementsSettled=False   # no state of this file's own yet (its saved Settings, a choice, a switch)
         self.updateMcaElementsRow()
 
@@ -2959,28 +2960,27 @@ class MainWindow (QMainWindow):
         # and shown exactly when it is
         meta=getattr(self,'mcaMetaPage',None)
         if on and meta is None:
+            from PyQt5.QtWidgets import QComboBox
             from views import mcameta as metaview
+            from views import mcacompare as cview
+            sel=self.mcaMetaPresetCombo=QComboBox()        # whose per-element fits the pages read (#636 §4)
+            sel.setObjectName('mcaMetaPresetComboBox')
+            sel.addItem(cview.SELECTOR_FIT_LINES,None)
+            sel.setToolTip(cview.SELECTOR_TIP)
+            sel.currentIndexChanged.connect(lambda _k:self.mcaCheckChanged())
             meta=self.mcaMetaPage=self.makeMcaCheckPage(tabs,metaview.ELEMENT_CHECKS[0],pages=metaview.ELEMENT_CHECKS,
                                                        name=metaview.NAME,tip=metaview.TIP,
-                                                       page_tip=metaview.PICK_TIP,point=False)
+                                                       page_tip=metaview.PICK_TIP,point=False,widgets=(sel,))
+            self.mcaCompareFillSelector()
         if meta is not None:
             tabs.setTabVisible(tabs.indexOf(meta['page']),on)
-        # the 'Alternative fits' sub-tab (#570): after Element checks, shown exactly when it is; its button fits
-        # fitbench's candidate shapes (mcaFitAlternatives)
-        alt=getattr(self,'mcaAltPage',None)
-        if on and alt is None:
-            from views import mcameta as metaview
-            btn=QPushButton('Fit alternatives')
-            btn.setObjectName('mcaFitAlternativesPushButton')
-            btn.clicked.connect(lambda _c=False:self.mcaFitAlternatives())
-            alt=self.mcaAltPage=self.makeMcaCheckPage(tabs,metaview.ALTERNATIVES[0],pages=metaview.ALTERNATIVES,
-                                                      name=metaview.ALT_NAME,tip=metaview.ALT_TIP,
-                                                      page_tip=metaview.ALT_PICK_TIP,widgets=(btn,))
-            alt['alt']=True
-            alt['button']=btn
-            self.mcaAltButtonState()
-        if alt is not None:
-            tabs.setTabVisible(tabs.indexOf(alt['page']),on)
+        # the 'Compare presets' sub-tab (#636 §4; it replaced #577's Alternative fits): after Element checks, shown
+        # exactly when it is; its list and reference pick what is compared, "Compare" runs fitbench's compare
+        cmp=getattr(self,'mcaComparePage',None)
+        if on and cmp is None:
+            cmp=self.mcaComparePage=self.makeMcaComparePage(tabs)
+        if cmp is not None:
+            tabs.setTabVisible(tabs.indexOf(cmp['page']),on)
 
     def mcaElementsPanelClicked(self,e,ev):
         """A click on one panel of the Elements page opens that element's spectrum in (b) of the Fit check (the sum's
@@ -3031,7 +3031,7 @@ class MainWindow (QMainWindow):
         elements is let go."""
         if not self.prefs.get('mca_elements',False):
             self.mcaElementsData=None
-            self.forgetMcaAlternatives()
+            self.forgetMcaCompare()
             self.mcaElementsCache={}        # every listed file's Data, Par and ElementSpectra
             self.mcaElementSpectra={}
             self.mcaElementsFiles=[]
@@ -3108,7 +3108,7 @@ class MainWindow (QMainWindow):
         same scans, the same elements in use, and spectrum ``n`` (None: every spectrum it was made of) the same values
         as when it was made, as mcaFitsCurrent asks of the sum's fits. Else why not, in words for a tooltip; None when
         no result is kept. ``kept``: another result keyed the same way (mcaElementsKeyOf), in place of
-        mcaElementsData: the alternative fits (#570)."""
+        mcaElementsData: the comparison of presets (#636, the MCA fit options as presets)."""
         d=kept if kept is not None else getattr(self,'mcaElementsData',None)
         if d is None:
             return None
@@ -3167,16 +3167,17 @@ class MainWindow (QMainWindow):
         return [int(c) for c in self.prefs.get('mca_channels',[]) if isinstance(c,int) and not isinstance(c,bool)]
 
     def forgetMcaElements(self):
-        """The per-element results no longer go with the integrals (a new sum, a merge, a deleted row); nor do the
-        alternative fits (#570), which are compared with those integrals."""
+        """The per-element results no longer go with the integrals (a new sum, a merge, a deleted row); nor does the
+        comparison of presets (#636, the MCA fit options as presets), which is compared with those integrals."""
         if self.prefs.get('mca_elements',False):
             self.mcaElementsData=None
-        self.forgetMcaAlternatives()
+        self.forgetMcaCompare()
 
-    def forgetMcaAlternatives(self):
-        """No alternative fits kept (#570): a new file, a new Fit lines or sum, or the preference off."""
-        self.mcaAlternativesData=None       # lss_core.mcameta.AlternativesData, kept in memory only
-        self.mcaAlternativesSpectra=None    # dict(x, ys, window) the fits were made of (the One point page)
+    def forgetMcaCompare(self):
+        """No comparison kept (#636 §4): a new file, a new Fit lines or sum, or the preference off."""
+        self.mcaCompareData=None            # lss_core.mcacompare.CompareData, kept in memory only
+        if getattr(self,'mcaMetaPresetCombo',None) is not None:
+            self.mcaCompareFillSelector()
 
     def mcaElementsPlan(self,nums):
         """(per spectrum (ElementSpectra, point), the elements to fit) for Fit lines of spectra ``nums``, or None
@@ -14677,9 +14678,9 @@ class MainWindow (QMainWindow):
             sp.setStretchFactor(k,f)
 
     def closeEvent(self,event):
-        task=(getattr(self,'backgroundTasks',None) or {}).get(self.ALT_LABEL)
-        if task is not None and not task.done:          # #570: the Alternative fits end at once, nothing kept
-            self.mcaAltClosing=True                     # its Cancelled then posts nothing to the closing window
+        task=(getattr(self,'backgroundTasks',None) or {}).get(self.COMPARE_LABEL)
+        if task is not None and not task.done:          # #636: Compare presets ends at once, nothing kept
+            self.mcaCompareClosing=True                 # its Cancelled then posts nothing to the closing window
             (task.kill if hasattr(task,'kill') else task.cancel)()
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
@@ -15623,6 +15624,20 @@ class MainWindow (QMainWindow):
         said,self.mcaWidthResult=fitlines.raw_width_check(datas,par)
         return said
 
+    def mcaLinesPlan(self,nums,data,width=('',None),pileup=None):
+        """Fit lines' plan (lss_core.fitlines.plan) of spectra ``nums`` (``data``: their mcaKeV) from the window's
+        settings now: Fit lines' own, and the compare view's (#636 §4), so that both fit the same way. ``width``: what
+        mcaWidthCheck said and its result (Fit lines'), or ('', None) for none. ``pileup``: the pile-up factors
+        (fitlines.pileup_for, #421, the pile-up correction of the Xspress3X) Fit lines passes; the compare view passes
+        none (the factor scales every preset alike). Raises fitlines.Refused (a ValueError) when the spectra do not
+        share one energy axis."""
+        return fitlines.plan(data,[self.mcaPar[n] for n in nums],self.mcaFitOptions,
+                             typed_range=self.ui.mcaRanLineEdit.text(),k=self.mcaTabScale(),unit=self.mcaUnitName(),
+                             line_opts=self.mcaLineOptions(),poisson=self.mcaFitPoisson(),
+                             beam=self.mcaBeamEnergy(nums),
+                             recommended=bool(self.prefs.get('mca_fit_recommended',False)),
+                             width=width,elements_extra=self.mcaPresetExtra(),preset=self.mcaPreset,pileup=pileup)
+
     def mcaFitLines(self):
         """Fit the selected spectra's line two ways (F110, owner 2026-11-26, revised the same day): the
         reader's Poisson fit (lss_core.fitcore.peaks.fit_series: the width from the sum, Si escapes stripped), the
@@ -15632,19 +15647,12 @@ class MainWindow (QMainWindow):
         if not nums or not all(n in self.nomMcaData for n in nums):
             self.messageBox('Select and plot MCA spectra first.')
             return
-        k=self.mcaTabScale()
         data=[self.mcaKeV(n) for n in nums]             # the fits count in keV
         width=self.mcaWidthCheck(nums)                  # #458: kept in mcaWidthResult, as before
         self.mcaPresetSync()                            # a script-set mcaFitOptions must not leave a stale preset name
         pu,pwords=fitlines.pileup_for(self.mcaPileupEnts(nums),self.mcaLineOptions(),list(self.mcaChannels()) or None)
         try:
-            plan=fitlines.plan(data,[self.mcaPar[n] for n in nums],self.mcaFitOptions,
-                               typed_range=self.ui.mcaRanLineEdit.text(),k=k,unit=self.mcaUnitName(),
-                               line_opts=self.mcaLineOptions(),poisson=self.mcaFitPoisson(),
-                               beam=self.mcaBeamEnergy(nums),
-                               recommended=bool(self.prefs.get('mca_fit_recommended',False)),
-                               width=(width,self.mcaWidthResult),elements_extra=self.mcaPresetExtra(),
-                               preset=self.mcaPreset,pileup=pu)
+            plan=self.mcaLinesPlan(nums,data,(width,self.mcaWidthResult),pileup=pu)
         except fitlines.Refused as e:
             self.messageBox(str(e))
             return
@@ -16000,7 +16008,7 @@ class MainWindow (QMainWindow):
         ``pages`` (#570 meta tabs): several layouts on one sub-tab, named ``name`` with tooltip ``tip``, picked in a
         page picker (tooltip ``page_tip``) that swaps the layout drawn on its canvas (``layout``: the first shown);
         ``point=False``: no spectrum spin box (pages along the scan, of no one spectrum); ``widgets``: more controls
-        at the end of the control row (the Alternative fits' button)."""
+        at the end of the control row (Compare presets' list, reference and buttons)."""
         import mcacheck
         from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QSpinBox, QDoubleSpinBox, QComboBox
         from mplwidget import MplCanvas
@@ -16100,7 +16108,7 @@ class MainWindow (QMainWindow):
         e['canvas'].ax=e['axes'].get('a') or fig.axes[0]
         e['state']=None
         e['dirty']=True
-        if e.get('pick') is not None:       # the spin box is the One point page's (the Alternative fits)
+        if e.get('pick') is not None:       # the spin box is D1's and D7's (Compare presets)
             e['pick'].setEnabled(bool(e['layout'].pick_tip))
         self.mcaCheckRefresh()
         e['canvas'].draw_idle()
@@ -16114,6 +16122,28 @@ class MainWindow (QMainWindow):
         from views import mcameta as metaview
         xkey=('frame','q','energy')[min(max(self.ui.mcaXAxisComboBox.currentIndex(),0),2)]
         on=self.mcaElementsViewOn()
+        sel=getattr(self,'mcaMetaPresetCombo',None)
+        chosen=sel.currentData() if sel is not None else None
+        if chosen is not None and on:       # a compared preset's per-element fits (#636 §4), display only
+            cst=self.mcaCompareState()
+            cd=cst.get('cmp')
+            if cd is None or chosen not in cd.names:     # the shared words, with mcaCompareState's reason if any
+                from views import mcacompare as cview
+                return dict(meta=None,xkey=xkey,xlabel=metaview.XLABELS[xkey],method='',
+                            why=cview.stale_why(cst.get('why') or ''))
+            d=mcacompare.elements_data_of(cd,chosen,cd.x.get('q'),cd.x.get('energy'),    # #421: as mcaIntData's
+                                          pileup=getattr(self,'mcaLinePileup',None))
+            if d is None:
+                return dict(meta=None,xkey=xkey,xlabel=metaview.XLABELS[xkey],method='',
+                            why='preset "%s" has no per-element fit in the comparison' % chosen)
+            try:
+                rows=np.asarray(getattr(self,'mcaIntData',None),float)
+            except (TypeError,ValueError):
+                rows=None
+            meta=mcameta.element_checks(d,rows)
+            xkey,xlabel=metaview.x_axis(meta,xkey)
+            return dict(meta=meta,xkey=xkey,xlabel=xlabel,
+                        method='preset "%s" (lss_core.fitcore.presets.compare)' % chosen,why='')
         d=self.mcaElementsPaired() if on else None
         why=''
         if d is None and on and getattr(self,'mcaElementsData',None) is not None:
@@ -16136,27 +16166,118 @@ class MainWindow (QMainWindow):
         tooltip (views.mcameta.point_words). QToolTip, not the canvas's tooltip, which says why a kept result is not
         drawn (mcaCheckElementsTip)."""
         from views import mcameta as metaview
+        from views import mcacompare as cview
         from PyQt5.QtWidgets import QToolTip
         from PyQt5.QtGui import QCursor
         text=''
         if e['layout'] is metaview.VS_SUM:
             text=metaview.point_words(e['axes'],e.get('state'),ev)
-        elif any(e['layout'] is p for p in metaview.ALT_HOVER):     # Alternative fits: a shape's words, bounds
-            text=metaview.alt_point_words(e['axes'],e.get('state'),ev)
+        elif any(e['layout'] is p for p in cview.HOVER):     # Compare presets: a preset's words, its bounds
+            text=cview.point_words(e['axes'],e.get('state'),ev)
         if text:
             QToolTip.showText(QCursor.pos(),text,e['canvas'])
         elif e.get('hoverTip'):
             QToolTip.hideText()
         e['hoverTip']=bool(text)
 
-    # ---- #570: the Alternative fits (fitbench's candidate shapes, views.mcameta.ALTERNATIVES) ----
+    # ---- #636 §4: Compare presets (fitbench's compare, views.mcacompare.COMPARE) ----
 
-    ALT_LABEL='Fit alternatives'        # the background task's label (runInBackground)
+    COMPARE_LABEL='Compare presets'        # the background task's label (runInBackground)
 
-    def mcaAlternativesTarget(self):
-        """(nums, plan) of the spectra the alternative fits would be made of: Fit lines' spectra while its result is
-        current (mcaFitsCurrent) and its rows are on show, with the per-element plan (mcaElementsPlan) and Fit lines'
-        window (mcaSumScript); else (None, why not)."""
+    def makeMcaComparePage(self,tabs):
+        """The 'Compare presets' sub-tab (#636 §4): the nine pages on one canvas with the page picker and the spin box
+        (D1, D7), and in the control row the presets' list, the reference, "Compare" and "To workbook"."""
+        from PyQt5.QtWidgets import QAbstractItemView,QComboBox,QListWidget
+        from views import mcacompare as cview
+        lst=QListWidget()
+        lst.setObjectName('mcaComparePresetsListWidget')
+        lst.setSelectionMode(QAbstractItemView.MultiSelection)
+        lst.setFixedHeight(4*lst.fontMetrics().height()+10)        # four rows in view, a fixed size
+        lst.setMinimumWidth(220)
+        lst.setToolTip(cview.LIST_TIP)
+        ref=QComboBox()
+        ref.setObjectName('mcaCompareReferenceComboBox')
+        ref.setToolTip(cview.REF_TIP)
+        btn=QPushButton('Compare')
+        btn.setObjectName('mcaComparePushButton')
+        btn.clicked.connect(lambda _c=False:self.mcaCompare())
+        exp=QPushButton('To workbook')
+        exp.setObjectName('mcaCompareExportPushButton')
+        exp.setToolTip(cview.EXPORT_TIP)
+        exp.clicked.connect(lambda _c=False:self.mcaCompareExport())
+        ent=self.makeMcaCheckPage(tabs,cview.COMPARE[0],pages=cview.COMPARE,name=cview.NAME,tip=cview.TIP,
+                                  page_tip=cview.PICK_TIP,widgets=(lst,ref,btn,exp))
+        ent.update(compare=True,list=lst,reference=ref,button=btn,export=exp)
+        self.mcaComparePage=ent
+        lst.itemSelectionChanged.connect(self.mcaCompareListChanged)
+        ref.currentIndexChanged.connect(lambda _k:self.mcaCompareButtonState())
+        self.mcaCompareFill()
+        self.mcaCompareButtonState()
+        return ent
+
+    def mcaCompareChoices(self):
+        """(the presets offered, the in-use one's name): lss_core.mcacompare.choices of the preset in force
+        (mcaPreset) and the user's presets (the preference 'mca_presets')."""
+        store={k:v for k,v in (self.prefs.get('mca_presets') or {}).items() if isinstance(v,dict)}
+        return mcacompare.choices(self.mcaPreset,store)
+
+    def mcaCompareFill(self):
+        """The list made again from mcaCompareChoices, the picks kept where their names still exist (else the
+        defaults: the one in use and built-ins 1, 3 and 5), then the reference. A list that already holds those
+        presets (the same names and tooltips) is left as it is, its items and ticks untouched."""
+        from PyQt5.QtWidgets import QListWidgetItem
+        ent=getattr(self,'mcaComparePage',None)
+        if ent is None:
+            return
+        choices,used=self.mcaCompareChoices()
+        names=[c.name for c in choices]
+        lst=ent['list']
+        if getattr(self,'mcaCompareUsed',None)==used and [(lst.item(k).text(),lst.item(k).toolTip())
+                                                          for k in range(lst.count())]==[(c.name,c.tip) for c in choices]:
+            return                              # the library as it was: nothing to make again
+        kept=[n for n in (getattr(self,'mcaComparePicks',None) or []) if n in names]
+        picks=kept or mcacompare.default_picks(choices,used)
+        lst.blockSignals(True)
+        lst.clear()
+        for c in choices:
+            it=QListWidgetItem(c.name)
+            it.setToolTip(c.tip)
+            lst.addItem(it)
+            it.setSelected(c.name in picks)
+        lst.blockSignals(False)
+        self.mcaComparePicks=[n for n in names if n in picks]
+        self.mcaCompareUsed=used
+        self.mcaCompareFillReference()
+
+    def mcaCompareListChanged(self):
+        """The ticks in the presets' list changed: the picks, the reference's choices and the button follow."""
+        ent=self.mcaComparePage
+        lst=ent['list']
+        self.mcaComparePicks=[lst.item(k).text() for k in range(lst.count()) if lst.item(k).isSelected()]
+        self.mcaCompareFillReference()
+        self.mcaCompareButtonState()
+
+    def mcaCompareFillReference(self):
+        """The reference combo: the presets picked; the one shown kept, else the one in use, else the first."""
+        ref=self.mcaComparePage['reference']
+        now=ref.currentText()
+        picks=list(getattr(self,'mcaComparePicks',None) or [])
+        ref.blockSignals(True)
+        ref.clear()
+        ref.addItems(picks)
+        want=now if now in picks else getattr(self,'mcaCompareUsed',None)
+        ref.setCurrentIndex(picks.index(want) if want in picks else 0)
+        ref.blockSignals(False)
+
+    def mcaCompareReference(self):
+        """The reference preset's name as the combo shows it, or None without the sub-tab."""
+        ent=getattr(self,'mcaComparePage',None)
+        return ent['reference'].currentText() if ent is not None else None
+
+    def mcaCompareTarget(self):
+        """(nums, plan) of the spectra compare would be given: Fit lines' spectra while its result is current
+        (mcaFitsCurrent) and its rows are on show, with the per-element plan (mcaElementsPlan) and Fit lines' window
+        (mcaSumScript); else (None, why not)."""
         cur=self.mcaFitsCurrent()
         if cur is None or not getattr(self,'mcaSumScript',None):
             return None,'no Fit lines of the spectra on show'
@@ -16168,189 +16289,224 @@ class MainWindow (QMainWindow):
             return None,'no per-element spectra (the preference off, or a file of one element)'
         return nums,plan
 
-    def mcaAltButtonState(self):
-        """The button "Fit alternatives": off, saying WAITS, without fitbench's function; "Stop" while it runs; on
-        after a Fit lines whose spectra are on show; else off, saying what it needs."""
-        from lss_core import mcameta
-        from views import mcameta as metaview
-        ent=getattr(self,'mcaAltPage',None)
+    def mcaCompareButtonState(self,running=None):
+        """"Compare": off, saying WAITS, without fitbench's compare; "Stop comparing" while it runs; on after a Fit
+        lines whose spectra are on show with 1 to MAX_PRESETS presets ticked; else off, saying what it needs. The
+        list and the reference are off while it runs; "To workbook" is on while a comparison of the spectra on show is
+        kept. ``running``: None, whether the task runs (backgroundTasks); True as mcaCompare starts it, before
+        runInBackground lists it."""
+        from views import mcacompare as cview
+        ent=getattr(self,'mcaComparePage',None)
         if ent is None:
             return
         b=ent['button']
-        task=(getattr(self,'backgroundTasks',None) or {}).get(self.ALT_LABEL)
-        if task is not None and not task.done:
-            b.setText('Stop')
+        if running is None:
+            task=(getattr(self,'backgroundTasks',None) or {}).get(self.COMPARE_LABEL)
+            running=task is not None and not task.done
+        ent['list'].setEnabled(not running)
+        ent['reference'].setEnabled(not running)
+        ent['export'].setEnabled(not running and self.mcaCompareState().get('cmp') is not None)
+        if running:
+            b.setText('Stop comparing')
             b.setEnabled(True)
-            b.setToolTip(metaview.ALT_BUTTON_STOP)
+            b.setToolTip(cview.BUTTON_STOP)
             return
-        b.setText('Fit alternatives')
-        if not mcameta.alternatives_available():
+        b.setText('Compare')
+        if not mcacompare.available():
             b.setEnabled(False)
-            b.setToolTip('Off: this tab '+mcameta.WAITS+'.'+(
-                ' The module did not import: %s.' % mcameta.import_error if mcameta.import_error else ''))
+            b.setToolTip('Off: this tab '+mcacompare.WAITS+'.'+(
+                ' The module did not import: %s.' % mcacompare.import_error if mcacompare.import_error else ''))
             return
-        nums,why=self.mcaAlternativesTarget()
-        b.setEnabled(nums is not None)
-        b.setToolTip(metaview.ALT_BUTTON_TIP if nums is not None else
-                     metaview.ALT_BUTTON_NEEDS+' Now: %s.' % why)
+        nums,why=self.mcaCompareTarget()
+        if nums is None:
+            b.setEnabled(False)
+            b.setToolTip(cview.BUTTON_NEEDS+' Now: %s.' % why)
+            return
+        picks=getattr(self,'mcaComparePicks',None) or []
+        if not 1<=len(picks)<=mcacompare.MAX_PRESETS:
+            b.setEnabled(False)
+            b.setToolTip(cview.BUTTON_PICKS % mcacompare.MAX_PRESETS)
+            return
+        b.setEnabled(True)
+        b.setToolTip(cview.BUTTON_TIP)
 
-    def mcaAlternativesState(self):
-        """The state the Alternative fits pages draw (views.mcameta): ``alt``, the kept AlternativesData while it is of
-        the spectra on show (mcaElementsStale with it, and Fit lines' rows the same frames), else None; ``why`` and
-        ``why_tip``, why a kept one is not drawn; ``waits``, fitbench's function not there; ``spectra``, what the fits
-        were made of; ``xkey``, ``xlabel``; ``method``; and the points for the spin box."""
-        from lss_core import mcameta
-        from views import mcameta as metaview
-        xkey=('frame','q','energy')[min(max(self.ui.mcaXAxisComboBox.currentIndex(),0),2)]
-        waits=not mcameta.alternatives_available()
-        a=getattr(self,'mcaAlternativesData',None)
-        why=''
-        if a is not None and not waits:
-            why=self.mcaElementsStale(kept=a) or ''
-            rows=getattr(self,'mcaIntData',None) or []
-            if not why:
-                try:
-                    same=len(rows)==a.P and np.allclose([float(r[0]) for r in rows],a.frame)
-                except (TypeError,ValueError,IndexError):
-                    same=False
-                if not same:
-                    why='the result rows on show were made anew since (a Sum All, a merge or an edit)'
-        drawn=a if (a is not None and not waits and not why) else None
-        xlabel=metaview.XLABELS[xkey]
-        if drawn is not None:
-            xkey,xlabel=metaview.x_axis(dict(x=drawn.x),xkey)
-        nums,_why=self.mcaAlternativesTarget()
-        n=drawn.P if drawn is not None else len(nums or [])
-        return dict(alt=drawn,waits=waits,why=why,
-                    why_tip=('The alternative fits kept are not of the spectra on show: %s. Press "Fit alternatives" '
-                             'again for these spectra.' % why) if why else '',
-                    spectra=list(range(n)),inputs=getattr(self,'mcaAlternativesSpectra',None) if drawn is not None
-                    else None,xkey=xkey,xlabel=xlabel,method=metaview.ALT_METHOD)
+    @staticmethod
+    def mcaSummedRates(ents,elements):
+        """D6's x: the summed rate of ``elements`` per spectrum (Mcps, dead-time factor taken out), or None when none
+        is known: lss_core.mcacompare.summed_rates of point_rates, the one implementation the layout uses too."""
+        return mcacompare.summed_rates(mcacompare.point_rates(ents,elements))
 
-    def mcaAlternativesInputs(self,nums,plan):
-        """What fitbench's fit_candidates_series is given for spectra ``nums`` (#570): ``x``, the keV of the first
-        spectrum as on show (mcaKeV); ``ys``, per point the raw summed counts of the elements in use
-        (ElementSpectra.sum); ``window``, Fit lines' (lo, hi) keV (mcaSumScript); ``rates``, per point the summed rate
-        of those elements (ElementSpectra.rate, Mcps; NaN where none is known; None when none is); ``norm``, per point
-        the median, over the window's channels with counts > 0, of the spectrum Fit lines fitted over the raw sum
-        (1.0 for raw counts; NaN where there are no such channels); ``step``, the median channel width (keV). Raises
-        ValueError where a spectrum's energies (mcaKeV) are not those of ``x`` (np.allclose, as Fit lines checks)
-        or its summed counts have another length."""
-        ents,elements=plan
-        x=np.asarray(self.mcaKeV(nums[0])[:,0],float)
-        for n in nums[1:]:
-            xn=np.asarray(self.mcaKeV(n)[:,0],float)
-            if len(xn)!=len(x) or not np.allclose(xn,x):
-                raise ValueError('spectrum %d has other energies than spectrum %d; fit them in groups with one '
-                                 'energy axis' % (n+1,nums[0]+1))
+    def mcaCompareInputs(self,nums,eplan):
+        """(lss_core.mcacompare.CompareInputs, the summed rates) for spectra ``nums`` with the per-element plan
+        ``eplan``: Fit lines' plan made again (mcaLinesPlan, without the pile-up factors, which scale every preset
+        alike) with Fit lines' window (mcaSumScript), the elements' series (mcaElementsSeries), dead-time factors and
+        beam energies as Fit lines' per-element fits get them, the presets picked (in the list's order) and the
+        reference. Raises ValueError (fitlines.Refused among them) where the spectra do not share one energy axis."""
+        data=[self.mcaKeV(n) for n in nums]
+        plan=self.mcaLinesPlan(nums,data)
         lo,hi=sorted(float(v) for v in self.mcaSumScript[1:3])
-        inw=(x>=lo)&(x<=hi)
-        ys,rates,norm=[],[],[]
-        for n,(es,p) in zip(nums,ents):
-            use=[e for e in elements if e in es.elements]
-            y=np.asarray(es.sum(use)[p],float)
-            if len(y)!=len(x):
-                raise ValueError('spectrum %d has %d channels, its energies %d' % (n+1,len(y),len(x)))
-            ys.append(y)
-            r=np.asarray(es.rate()[p,es.indices(use)],float)
-            r=r[np.isfinite(r)]
-            rates.append(float(r.sum())/1e6 if r.size else float('nan'))
-            fitted=np.asarray(self.mcaKeV(n)[:,1],float)
-            ok=inw&np.isfinite(y)&(y>0)&np.isfinite(fitted) if len(fitted)==len(y) else np.zeros(len(y),bool)
-            norm.append(float(np.median(fitted[ok]/y[ok])) if ok.any() else float('nan'))
-        step=float(np.median(np.diff(x))) if len(x)>1 else 1.0
-        rates=np.asarray(rates,float)
-        return dict(x=x,ys=ys,window=(lo,hi),rates=rates if np.isfinite(rates).any() else None,
-                    norm=np.asarray(norm,float),step=step)
+        plan.options=dataclasses.replace(plan.options,x_range=(lo,hi))
+        ents,elements=eplan
+        spectra=self.mcaElementsSeries(nums,ents,elements)
+        dt=fitlines.elements_dt_factors(ents,sorted(spectra))
+        choices,_used=self.mcaCompareChoices()
+        by={c.name:c.preset for c in choices}
+        picks=[n for n in (getattr(self,'mcaComparePicks',None) or []) if n in by]
+        inp=mcacompare.inputs([by[n] for n in picks],plan,spectra,dt,fitlines.elements_beams(ents),
+                              self.mcaCompareReference())
+        return inp,self.mcaSummedRates(ents,elements)
 
-    def mcaFitAlternatives(self):
-        """The button "Fit alternatives" (#570; owner, 2026-12-10: "Having alternative fits, as s42 compares, are
-        useful in reader"): fitbench's candidate shapes on each spectrum Fit lines fitted, in a worker process
-        (procjob.fit_alternatives_job), with the soft stop: pressed again ("Stop"), the points fitted so far are
-        kept. Fit lines' results are not touched. The result is kept in memory (mcaAlternativesData), keyed with
+    def mcaCompare(self):
+        """The button "Compare" (#636 §4; the owner, 2026-12-13: "compare fit models/presets on the scan, and view all
+        the diagnostic plots"): fitbench's compare of the presets picked on the spectra Fit lines fitted, in a worker
+        process (mcacompare.compare_job), with the soft stop: pressed again ("Stop comparing"), the presets finished
+        are kept. Fit lines' results are not touched. The result is kept in memory (mcaCompareData), keyed with
         mcaElementsKeyOf, and dropped if Fit lines' rows changed meanwhile."""
-        from lss_core import mcameta
-        from views import mcameta as metaview
-        task=(getattr(self,'backgroundTasks',None) or {}).get(self.ALT_LABEL)
+        task=(getattr(self,'backgroundTasks',None) or {}).get(self.COMPARE_LABEL)
         if task is not None and not task.done:
             task.cancel()
             return
-        if not mcameta.alternatives_available():
-            self.notify('Fit alternatives: this tab '+mcameta.WAITS+'.',title=self.ALT_LABEL,level='info')
+        if not mcacompare.available():
+            self.notify('Compare: this tab '+mcacompare.WAITS+'.',title=self.COMPARE_LABEL,level='info')
             return
-        nums,plan=self.mcaAlternativesTarget()
+        nums,eplan=self.mcaCompareTarget()
         if nums is None:
-            self.notify('Fit alternatives: Fit lines first, with the per-element fits on (%s).' % plan,
-                        title=self.ALT_LABEL,level='info')
+            self.notify('Compare: Fit lines first, with the per-element fits on (%s).' % eplan,
+                        title=self.COMPARE_LABEL,level='info')
+            return
+        picks=list(getattr(self,'mcaComparePicks',None) or [])
+        offered={c.name for c in self.mcaCompareChoices()[0]}
+        gone=[n for n in picks if n not in offered]
+        if gone:        # a preset ticked was edited or removed meanwhile: the list made again, never fewer silently
+            self.mcaCompareFill()
+            self.mcaCompareButtonState()
+            self.notify('Compare: no longer offered: %s (the preset in use or a saved one changed meanwhile). The '
+                        'list is made again: check the ticks and press "Compare" again.'
+                        % ', '.join('"%s"' % n for n in gone),title=self.COMPARE_LABEL,level='info')
+            return
+        if not 1<=len(picks)<=mcacompare.MAX_PRESETS:
+            self.notify('Compare: tick 1 to %d presets in the list.' % mcacompare.MAX_PRESETS,
+                        title=self.COMPARE_LABEL,level='info')
             return
         try:
-            inp=self.mcaAlternativesInputs(nums,plan)
+            inp,rates=self.mcaCompareInputs(nums,eplan)
         except (ValueError,IndexError) as e:
-            self.notify('Fit alternatives: the spectra cannot be fitted as one series (%s).' % e,title=self.ALT_LABEL)
+            self.notify('Compare: the spectra cannot be compared as one series (%s).' % e,title=self.COMPARE_LABEL)
             return
         rows=self.mcaIntData
         key=self.mcaElementsKeyOf(nums)
-        ent=getattr(self,'mcaAltPage',None)
-        if ent is not None:
-            ent['button'].setText('Stop')
-            ent['button'].setToolTip(metaview.ALT_BUTTON_STOP)
+        self.mcaCompareButtonState(running=True)     # "Stop comparing" while it runs
         t0=time.monotonic()
         try:
-            cs=self.runInBackground(self.ALT_LABEL,procjob.fit_alternatives_job,inp['x'],inp['ys'],inp['window'],
-                                    None if inp['rates'] is None else [float(r) for r in inp['rates']],
-                                    process=True,soft_stop_s=procjob.SOFT_STOP_S,keep_task=True)
+            cmp=self.runInBackground(self.COMPARE_LABEL,mcacompare.compare_job,inp,process=True,
+                                     soft_stop_s=procjob.SOFT_STOP_S,keep_task=True)
         except procjob.StopTimedOut:
-            self.notify('Fit alternatives: fitbench\'s fits did not come back within %g s of Stop; nothing is kept. '
-                        'Fit lines\' results are as they were.' % procjob.SOFT_STOP_S,title=self.ALT_LABEL,
+            self.notify('Compare: fitbench\'s compare did not come back within %g s of Stop; nothing is kept. Fit '
+                        'lines\' results are as they were.' % procjob.SOFT_STOP_S,title=self.COMPARE_LABEL,
                         level='info')
             return
         except progressmod.Cancelled:
-            if not getattr(self,'mcaAltClosing',False):
-                self.notify('Fit alternatives: stopped before any point was kept; Fit lines\' results are as they '
-                            'were.',title=self.ALT_LABEL,level='info')
+            if not getattr(self,'mcaCompareClosing',False):
+                self.notify('Compare: stopped before any preset was kept; Fit lines\' results are as they were.',
+                            title=self.COMPARE_LABEL,level='info')
             return
         except (procjob.JobFailed,ImportError,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError,
-                TypeError,AttributeError,KeyError) as e:        # the last three: fitbench's interface not as expected
-            self.log.exception('Fit alternatives failed')
-            self.notify('Fit alternatives: fitbench\'s fits failed (%s); Fit lines\' results are as they were.' % e,
-                        title=self.ALT_LABEL)
+                TypeError,AttributeError,KeyError) as e:        # the last three: compare's interface not as expected
+            self.log.exception('Compare failed')
+            self.notify('Compare: fitbench\'s compare failed (%s); Fit lines\' results are as they were.' % e,
+                        title=self.COMPARE_LABEL)
             return
         finally:
-            task=(getattr(self,'endedTasks',None) or {}).pop(self.ALT_LABEL,None)
-            self.mcaAltButtonState()
-        if cs is statusprogress.BUSY:
+            task=(getattr(self,'endedTasks',None) or {}).pop(self.COMPARE_LABEL,None)
+            self.mcaCompareButtonState()
+        if cmp is statusprogress.BUSY:
             return
         # Stop was pressed and the result came back (a process's ``stopped``; a thread shares its Progress)
         stopped=bool(getattr(task,'stopped',False) or getattr(getattr(task,'progress',None),'cancelled',False))
         seconds=time.monotonic()-t0
         if not self.prefs.get('mca_elements',False):      # turned off meanwhile: nothing is kept with it off
-            self.notify('Fit alternatives: the per-element fits were turned off while the shapes were fitted; the '
-                        'alternative fits are dropped.',title=self.ALT_LABEL,level='info')
+            self.notify('Compare: the per-element fits were turned off while the presets were compared; the '
+                        'comparison is dropped.',title=self.COMPARE_LABEL,level='info')
             return
         if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
-            self.notify('Fit alternatives: the result rows or the spectra changed while the shapes were fitted (a sum, '
-                        'a merge or another selection); the alternative fits are dropped. Press "Fit alternatives" '
-                        'again to make them.',title=self.ALT_LABEL,level='info')
+            self.notify('Compare: the result rows or the spectra changed while the presets were compared (a sum, a '
+                        'merge or another selection); the comparison is dropped. Press "Compare" again to make it.',
+                        title=self.COMPARE_LABEL,level='info')
             return
         r=np.asarray(rows,float)
         try:
-            a=mcameta.build_alternatives(cs,r[:,0],dict(frame=r[:,0],q=r[:,1],energy=r[:,2]),r[:,3],inp['rates'],
-                                         inp['norm'],inp['step'],stopped=stopped)
+            cd=mcacompare.build(cmp,inp,r[:,0],dict(frame=r[:,0],q=r[:,1],energy=r[:,2]),rates=rates,
+                                seconds=seconds,stopped=stopped,
+                                line_p=getattr(mcacompare.compare_function(),'LINE_P',None))
         except (ValueError,TypeError,AttributeError,KeyError) as e:
-            self.log.exception('Fit alternatives: the result was not read')
-            self.notify('Fit alternatives: fitbench\'s result is not of these spectra (%s); dropped.' % e,
-                        title=self.ALT_LABEL)
+            self.log.exception('Compare: the result was not read')
+            self.notify('Compare: fitbench\'s result is not of these spectra (%s); dropped.' % e,
+                        title=self.COMPARE_LABEL)
             return
-        a.key=key
-        self.mcaAlternativesData=a
-        self.mcaAlternativesSpectra=dict(x=inp['x'],ys=inp['ys'],window=inp['window'])
-        k=metaview.fitted_points(a)
-        self.notify('Fit alternatives: %d of %d points fitted%s, %d shapes, in %.1f s (%s). Diagnostics only: Fit '
-                    'lines\' results are unchanged, and nothing is saved.'
-                    % (k,a.P,' (stopped)' if a.partial else ' (%s)' % metaview.alt_gaps(a) if a.unfitted else '',
-                       len(a.kinds),seconds,metaview.ALT_METHOD),
-                    title=self.ALT_LABEL,level='info')
+        cd.key=key
+        self.mcaCompareData=cd
+        self.mcaCompareFillSelector()
+        self.notify(mcacompare.done_text(cd),title=self.COMPARE_LABEL,level='info')
+        self.mcaCompareButtonState()
         self.mcaCheckChanged()
+
+    def mcaCompareState(self):
+        """The state the Compare presets pages draw (views.mcacompare): ``cmp``, the kept CompareData while it is of
+        the spectra on show (mcaElementsStale with it, and Fit lines' rows the same frames), else None; ``why`` and
+        ``why_tip``, why a kept one is not drawn; ``waits``, compare not there; ``spectra``, the points for the spin
+        box; ``xkey``, ``xlabel``."""
+        from views import mcameta as metaview
+        xkey=('frame','q','energy')[min(max(self.ui.mcaXAxisComboBox.currentIndex(),0),2)]
+        waits=not mcacompare.available()
+        cd=getattr(self,'mcaCompareData',None)
+        why=''
+        if cd is not None and not waits:
+            why=self.mcaElementsStale(kept=cd) or ''
+            rows=getattr(self,'mcaIntData',None) or []
+            if not why:
+                try:
+                    same=len(rows)==cd.P and np.allclose([float(r[0]) for r in rows],cd.frame)
+                except (TypeError,ValueError,IndexError):
+                    same=False
+                if not same:
+                    why='the result rows on show were made anew since (a Sum All, a merge or an edit)'
+        drawn=cd if (cd is not None and not waits and not why) else None
+        xlabel=metaview.XLABELS[xkey]
+        if drawn is not None:
+            xkey,xlabel=metaview.x_axis(dict(x=drawn.x),xkey)
+        nums,_why=self.mcaCompareTarget()
+        n=drawn.P if drawn is not None else len(nums or [])
+        from views import mcacompare as cview
+        return dict(cmp=drawn,waits=waits,why=why,why_tip=cview.stale_tip(why) if why else '',
+                    spectra=list(range(n)),xkey=xkey,xlabel=xlabel)
+
+    def mcaCompareExport(self):
+        """"To workbook": D9's table as one saved result (lss_core.mcacompare.workbook_item, kind 'preset compare');
+        the ids saved."""
+        cd=self.mcaCompareState().get('cmp')
+        if cd is None:
+            self.notify('Compare: nothing to save: press "Compare" for the spectra on show first.',
+                        title=self.COMPARE_LABEL,level='info')
+            return []
+        return self.saveToWorkbook(mcacompare.KIND,[mcacompare.workbook_item(cd,self.selectedScanNums)])
+
+    def mcaCompareFillSelector(self):
+        """Element checks' preset selector (#636 §4): "Fit lines' fits", then each preset compared on the spectra on
+        show that has a per-element fit; the one chosen kept where it is still offered."""
+        from views import mcacompare as cview
+        sel=getattr(self,'mcaMetaPresetCombo',None)
+        if sel is None:
+            return
+        cd=self.mcaCompareState().get('cmp')
+        names=[n for n in (cd.drawn() if cd is not None else []) if getattr(cd.row(n),'fit',None) is not None]
+        now=sel.currentData()
+        sel.blockSignals(True)
+        sel.clear()
+        sel.addItem(cview.SELECTOR_FIT_LINES,None)
+        for n in names:
+            sel.addItem(n,n)
+        sel.setCurrentIndex(1+names.index(now) if now in names else 0)
+        sel.blockSignals(False)
 
     def mcaCheckShown(self):
         """The layout entry on show (the MCA tab and that sub-tab current), else None."""
@@ -16376,8 +16532,10 @@ class MainWindow (QMainWindow):
 
     def mcaCheckRefresh(self):
         e=self.mcaCheckShown()
-        if e is not None and e.get('alt'):
-            self.mcaAltButtonState()            # on show: the button says what it can do now
+        if e is not None and e.get('compare') and not (getattr(self,'backgroundTasks',None) or {}).get(
+                self.COMPARE_LABEL):
+            self.mcaCompareFill()               # on show: the presets as the library holds them now
+            self.mcaCompareButtonState()
         if e is None or not e['dirty']:
             return
         st=self.mcaCheckState(e)
@@ -16385,7 +16543,7 @@ class MainWindow (QMainWindow):
             n=len(st.get('spectra') or []) if st else 0
             e['pick'].blockSignals(True)
             e['pick'].setRange(1,max(n,1))
-            if n:                   # #570: a page with nothing to pick (no Alternative fits yet) keeps the shared pick
+            if n:                   # #570: a page with nothing to pick (no comparison yet) keeps the shared pick
                 self.mcaCheckPicked=min(self.mcaCheckPicked,n-1)
             e['pick'].setValue(min(self.mcaCheckPicked+1,max(n,1)))
             e['pick'].blockSignals(False)
@@ -16593,7 +16751,7 @@ class MainWindow (QMainWindow):
         Fit lines strips them), their sum, Fit lines' fits, the windows and markers, the result rows with XeRay and a
         side-band window sum beside them, and the partner line's ratio. None without spectra."""
         if e is not None and e.get('pages'):    # the meta pages draw a state of their own (#570)
-            return self.mcaAlternativesState() if e.get('alt') else self.mcaMetaState()
+            return self.mcaCompareState() if e.get('compare') else self.mcaMetaState()
         live=getattr(self,'mcaLive',None)      # Fit lines running: its fits so far, not the last run's
         cur=None if live else self.mcaFitsCurrent()
         nums=live['nums'] if live else cur['nums'] if cur else [

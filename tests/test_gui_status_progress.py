@@ -226,6 +226,9 @@ def test_a_soft_stop_task_says_cancel_keeps_the_points_finished(window, qapp, re
     assert w.runInBackground('Plain work', work) == 'ok'
     assert statusprogress.KEEPS_TIP in seen['soft'][0] and 'nothing it had not finished' not in seen['soft'][0]
     assert seen['soft'][1] == statusprogress.KEEPS_BUTTON_TIP and 'kept' in seen['soft'][1]
+    # Compare presets (#636) is the soft stop's user now, and it stops per preset, not per point
+    for tip in (statusprogress.KEEPS_TIP, statusprogress.KEEPS_BUTTON_TIP):
+        assert 'point' not in tip and 'Compare presets: the presets finished' in tip
     assert 'nothing it had not finished is kept' in seen['plain'][0] and statusprogress.KEEPS_TIP not in seen['plain'][0]
     assert seen['plain'][1] == 'Stop this task after the step under way (it cannot be resumed)'
     assert pg.tracked() == [] and not w.backgroundLabels
