@@ -50,7 +50,27 @@ a maximum of 16.4 min. In 49 runs it reached 10.5 min or more. Nearly all of a p
 
 The slowest part has stayed near 11 min since 12 December, so the quick suite runs in **four parts** from now on, as
 #516 set out (`tests.yml`, `LSS_SHARD=i/4`). The check of record is still the job `quick`, which is green only when
-every part is, so the branch rule and the merges are unchanged. A fourth part buys back about a quarter of the wall
-time. It doesn't touch the suite's own growth, which is #439's budget (the task on keeping the quick suite light).
+every part is, so the branch rule and the merges are unchanged. A fourth part was expected to cut a part's time by
+about a quarter. Its first run cut the mean part by 18 % but the slowest part by only 4 % (next section). It doesn't
+touch the suite's own growth, which is #439's budget (the task on keeping the quick suite light).
+
+## The first run in four parts
+
+This is #671's own run, the pull request that brings the four parts, against the last run in three parts, on #547's
+head f8cf3628. It is measured from each run's log: pytest's `--durations=40` and each job's `lscpu`. It is one run
+each, so it is a first look, not the week's figure.
+
+| run | the parts' suite time (min) | summed | mean | slowest |
+|---|---|---|---|---|
+| three parts, f8cf3628 | 8.0, 10.3, 8.4 (AMD EPYC 9V45, 9V74, 9V74) | 26.7 | 8.9 | 10.3 |
+| four parts, c9d68d24 | 7.2, 5.7, 9.9, 6.6 (AMD EPYC 9V74, Intel Xeon 6975P-C, AMD, Intel) | 29.3 | 7.3 | 9.9 |
+
+- **The slowest part is set by its runner and by where the slow tests fall.** In this run, part 3 had both an AMD
+  runner and the largest share of the GID and GUI tests that take 30–90 s each. The test calls among its 40 slowest
+  durations took 642 s, against 365–513 s in the other parts. `shard_of` places tests by position, not by time.
+- **The summed time rose by 10 %, or 2.6 min.** Every part that holds one of a file's tests builds that file's
+  module fixture. The GID error budget's took 26–47 s in each of three parts in both runs. The GID centres' took
+  15–22 s in two of the three parts, and 21–34 s in three of the four.
+- **Balancing the parts by measured test time is #673,** the task that would fix both.
 
 - **Numbers that changed:** none (CI only).
