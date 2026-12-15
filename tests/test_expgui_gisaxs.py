@@ -211,6 +211,32 @@ def test_the_result_is_saved_once_with_its_recipes(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
+def test_the_auto_save_of_a_reduction_is_small(qapp, recorder, tmp_path):
+    """A reduction's auto-save writes the map as its recipe and summary, with no grid (the final review of #399 part 5,
+    the GISAXS experiment of the experiment layout, measured 4 to 21 s and 6 MB per series with the grid, in the
+    window's thread): the map's row holds no Maps or Data rows, and the save of the map and both cuts takes well under
+    a second on the synthetic set (measured 0.07 s; before, 1.6 s for the map alone). The bound is generous, for
+    slow runners; the size asserts are the check."""
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy, qz_band=qz)
+    path = m.workbook_path()
+    os.remove(path)                                                # the auto-save once more, timed
+    m.saved_keys.clear()
+    t = time.perf_counter()
+    m.save(auto=True)
+    took = time.perf_counter() - t
+    wb = workbook.Workbook(path)
+    (row,) = wb.results('gisaxs map')
+    assert len(wb.results('gisaxs cut')) == 2
+    assert len(row['settings']) < 4000 and row['settings'].count('map_summary') == 1
+    assert not [r for r in wb.wb['Maps'].iter_rows(min_row=2, values_only=True) if r[0] == row['id']]
+    assert os.path.getsize(path) < 100_000, os.path.getsize(path)  # the grid alone made it 570 kB
+    assert took < 2.0, 'the auto-save took %.2f s' % took
+    assert recorder.exceptions == []
+
+
 # ---------------------------------------------------------------- Input: the selector and the Background field
 
 def test_the_selector_fills_scans_and_background_and_an_empty_one_subtracts_nothing(qapp, recorder, tmp_path):

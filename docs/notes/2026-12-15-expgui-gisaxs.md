@@ -56,7 +56,9 @@
     issue evaluating BornAgain, a scattering-simulation program, for GISAXS). Bands are typed or dragged, never chosen for the user.
   - **The pages** (`expgui/gisaxs.py`): Raw data (the frame, raw counts or per Monc, log colour, the direct beam,
     Monc and absorber per frame, the Geometry group), Reduce & fit (the map, a qy cut in a Qz band and a qz cut in a
-    Qxy band, Save as kinds `gisaxs map` and `gisaxs cut`, Export of `_gisaxs.txt` and each cut), Dynamics (the
+    Qxy band, Save as kinds `gisaxs map` and `gisaxs cut`, Export of `_gisaxs.txt` and each cut; the map is saved as
+    its recipe and a summary, with no grid, after the final review measured a whole grid taking seconds per save in
+    the window's thread: Export writes the cells and the recipe remakes them), Dynamics (the
     track, Clock or Exposure time, the trend verdict) and Compare (saved qy and qz cuts overlaid by direction with a
     linear ratio to the first ticked of that direction). The recipes of all three results are remade by
     `lss_core.live`. Nothing is computed in `expgui/`.

@@ -31,7 +31,7 @@ Dynamics) is ``track = exp.diffuse_track([...], (lo, hi), background=..., ...)``
 as kind 'other', one item with its trends (lss_core.gioxs.track_items).
 
 A GISAXS map (#399 part 5) is ``gisaxs = exp.gisaxs([...], raw_counts=..., pinhole=..., ...)`` (lss_core.gisaxs.script),
-saved as kind 'gisaxs map', one item with the map (lss_core.gisaxs.items). A cut of it is ``gisaxs_cut =
+saved as kind 'gisaxs map', one item with the map's summary and no grid (lss_core.gisaxs.items). A cut of it is ``gisaxs_cut =
 exp.gisaxs_cut([...], 'H', (lo, hi), ...)`` (lss_core.gisaxs.cut_script), saved as kind 'gisaxs cut', one item
 (lss_core.gisaxs.cut_items). A band's intensity and position per frame is ``gisaxs_track = exp.gisaxs_track([...],
 'H', (lo, hi), time=..., ...)`` (lss_core.gisaxs.track_script), saved as kind 'other', one item with its trend
@@ -342,7 +342,7 @@ def item_for(call, res, scans, label=''):
         from . import gioxs as gioxsmod
         return kind, [dict({k: v for k, v in it.items() if k != 'recipe'}, scans=list(scans))
                       for it in gioxsmod.items(res, '')]
-    if call.method == 'gisaxs':                           # the map, as lss_core.gisaxs.items (no recipe)
+    if call.method == 'gisaxs':                           # the map's summary, as lss_core.gisaxs.items (no recipe)
         from . import gisaxs as gisaxsmod
         return kind, [dict({k: v for k, v in it.items() if k != 'recipe'}, scans=list(scans))
                       for it in gisaxsmod.items(res, '')]

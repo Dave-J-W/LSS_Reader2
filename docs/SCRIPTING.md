@@ -1127,7 +1127,8 @@ checked before each frame. The map's `error` per cell is the pixels' sigma regri
 `gisaxs_cut` sums every bin of the band, both ends included (as `cut` since #605), with the exact error from the regridding's
 weight matrix: neighbouring cells share pixels, so their errors are not added in quadrature (the window's old cut did, and
 read too small for a qz cut and too large for a qy cut; `docs/UNCERTAINTY.md`). It returns a `GISAXSCut` with `.data`, `.recipe`
-and `.save(name)`; its items are of kind `gisaxs cut`, and a map's of kind `gisaxs map`. `gisaxs_frame` returns a `GISAXSFrame`
+and `.save(name)`; its items are of kind `gisaxs cut`, and a map's of kind `gisaxs map` (the recipe and `lss_core.gisaxs.summary`
+of the map, no grid: `.save(name)` writes the cells, and the recipe remakes them). `gisaxs_frame` returns a `GISAXSFrame`
 (`data`, `error`, `geometry`, `labels`, each frame's Monc and absorber). `gisaxs_track` makes the map of each frame alone
 and cuts it over the band: `y` the cut's points summed with `sigma` exact (from the cut's covariance), `position` the
 intensity-weighted centroid along the cut's axis with `position_sigma` (delta method; NaN where the band's sum is not above 0

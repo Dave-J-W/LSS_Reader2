@@ -478,17 +478,55 @@ def test_the_recipe_is_remade_to_the_same_arrays(beamtime, tmp_path):
     assert its[0]['scans'] == [2] and its[0]['settings']['pinhole'] is False
     kind, remade = live.item_for(call, again, used)
     assert kind == 'gisaxs map' and len(remade) == 1 and 'recipe' not in remade[0]
-    assert np.array_equal(remade[0]['map_xyz'][2], again.data)
+    assert 'map_xyz' not in remade[0] and remade[0]['settings']['map_summary'] == gisaxs.summary(again)
     assert timeline.RESULT_KINDS['gisaxs'][0] == 'gisaxs map'
     wb = workbook.Workbook(str(tmp_path / 'gisaxs.xlsx'))
-    rid = wb.add_result(kind, **its[0])
+    wb.add_result(kind, **its[0])
     assert wb.results(kind='gisaxs map')[0]['recipe'] == recipe
-    x, y, v, e = wb.map(rid)
-    assert np.allclose(v, m.data, rtol=1e-12, atol=0) and np.allclose(x, m.qxy[0], rtol=1e-12, atol=0)
     # a recipe from the window's defaults names none of the typed geometry
     default = gisaxs.script(spec, [2, 1], errors='legacy')
     assert default.startswith("gisaxs = exp.gisaxs([1, 2], raw_counts=False, distance=None, db_pos=None, pinhole=True, "
                               "errors='legacy', absfac=None, monitor_gain=True")
+
+
+def test_the_saved_map_item_holds_no_grid_and_its_recipe_remakes_the_map(beamtime, tmp_path):
+    """The 'gisaxs map' workbook item is the recipe and a small summary, never the grid (the final review of #399 part
+    5, the GISAXS experiment of the experiment layout, found a whole grid taking seconds per save in the window's
+    thread): no Maps rows, no Data rows, a few hundred bytes of settings. The recipe read back from the workbook remakes
+    the whole map (lss_core.live) to 1e-12, and the summary says what the map is."""
+    import json
+
+    from lss_core import live, workbook
+    spec, exp = beamtime
+    m = exp.gisaxs([2])                                            # every frame, as the page reduces a series
+    its = gisaxs.items(m, m.recipe)
+    assert len(its) == 1 and 'map_xyz' not in its[0] and 'data' not in its[0]
+    s = its[0]['settings']['map_summary']
+    assert s == gisaxs.summary(m)
+    assert s['shape'] == list(m.data.shape) and s['cells'] == m.data.size
+    assert s['finite_cells'] == int(np.count_nonzero(np.isfinite(m.data) & np.isfinite(m.error)))
+    assert s['total'] == pytest.approx(float(np.sum(m.data[np.isfinite(m.data)])), rel=1e-12)
+    assert s['extent'] == [float(v) for v in m.extent]
+    assert s['qxy_range'] == [float(m.qxy.min()), float(m.qxy.max())]
+    assert s['qz_range'] == [float(m.qz.min()), float(m.qz.max())]
+    assert s['geometry']['distance'] == m.geometry.distance and s['geometry']['ncols'] == m.geometry.ncols
+    wb_path = str(tmp_path / 'gisaxs.xlsx')
+    wb = workbook.Workbook(wb_path)
+    it = dict(its[0])
+    rid = wb.add_result('gisaxs map', recipe=it.pop('recipe'), **it)
+    wb.save()
+    wb = workbook.Workbook(wb_path)
+    row = wb.results(kind='gisaxs map')[0]
+    assert row['id'] == rid and row['points'] in (0, None)
+    text = row['settings']
+    assert len(text) < 4000, len(text)                             # the summary, not 95 000 cells
+    assert json.loads(text)['map_summary']['shape'] == list(m.data.shape)
+    assert not [r for r in wb.wb['Maps'].iter_rows(min_row=2, values_only=True) if r[0] == rid]
+    assert not [r for r in wb.wb['Data'].iter_rows(min_row=2, values_only=True) if r[0] == rid]
+    _call, again, _used, _pts = live.remake(row['recipe'], [2], exp)
+    assert again.labels == m.labels
+    for key in ('qxy', 'qz', 'data', 'error'):
+        assert _close(getattr(again, key), getattr(m, key)), key
 
 
 # ---- Experiment.gisaxs_cut -------------------------------------------------------------------------------------

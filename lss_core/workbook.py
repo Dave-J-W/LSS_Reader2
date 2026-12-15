@@ -100,7 +100,7 @@ KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'fluo
 #                                         'fluorescence elements': the seven MCA elements' results in long form (#570)
 #                                         'exafs': an EXAFS curve, energy_eV, I0, IF, mu, mu_err (lss_core.exafs, #399)
 #                                         'gioxs': a GIOXS profile, Qz, I, dI, one per group of frames (lss_core.gioxs, #399)
-#                                         'gisaxs map': a GISAXS q map, Qxy, Qz, I, dI on a grid (lss_core.gisaxs, #399 part 5);
+#                                         'gisaxs map': a GISAXS q map's recipe and summary, no grid (lss_core.gisaxs, #399 part 5);
 #                                         'gisaxs cut': a cut of that map (the same part's next step)
 #                                         'preset compare': the MCA tab's Compare presets' summary table (D9), one Data
 #                                         row per preset (lss_core.mcacompare.workbook_item, #636 §4)

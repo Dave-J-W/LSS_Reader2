@@ -214,7 +214,8 @@ class GISAXSModel(ExperimentModel):
     # ---- saving
     def items(self, st=None):
         """(workbook kind, item with its 'recipe') of the result on show (ruling 6): the map as kind 'gisaxs map'
-        (lss_core.gisaxs.items, with the recipe the core wrote) and each cut that was made as kind 'gisaxs cut'
+        (lss_core.gisaxs.items, with the recipe the core wrote: its summary, no grid, which Export writes and the
+        recipe remakes) and each cut that was made as kind 'gisaxs cut'
         (lss_core.gisaxs.cut_items, with its own recipe). base.ExperimentModel.save writes them, once per scans and
         settings with ``auto``. Every number comes from the result, which carries what it was made with."""
         from lss_core import gisaxs as gisaxsmod
@@ -849,7 +850,9 @@ class ReducePage(QWidget):
         self.saveButton.setObjectName('gisaxsReduceSavePushButton')
         self.saveButton.setToolTip('Save the map (kind gisaxs map) and each cut that was made (kind gisaxs cut) into '
                                    'the workbook in the output folder again, as your own copy (each result is saved '
-                                   'by itself once per series, settings and file already), each with its recipe')
+                                   'by itself once per series, settings and file already), each with its recipe. The '
+                                   'map is saved as its recipe and a summary (its shape, Q ranges, total, geometry), '
+                                   'not cell by cell: Export writes its cells, and the recipe remakes them')
         self.exportButton = QPushButton('Export…')
         self.exportButton.setObjectName('gisaxsReduceExportPushButton')
         self.exportButton.setToolTip('Write the map as the window\'s Export GISAXS (_gisaxs.txt) and each cut as the '

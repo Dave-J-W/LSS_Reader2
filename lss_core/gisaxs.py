@@ -14,7 +14,7 @@ experiment of the experiment layout) so that the window and the layout make one 
 - ``cut``, ``cut_covariance``: the GISAXS view's two cuts, a band summed and its exact error, and the cut points' covariance.
 - ``save``: the window's Export (``_gisaxs.txt``).
 - ``script`` and ``items``: the recipe ``exp.gisaxs(...)`` that lss_core.live remakes, and the workbook item (kind
-  'gisaxs map').
+  'gisaxs map': the recipe and a small ``summary``, no grid; the grid is written only by ``save``).
 
 ``Experiment.gisaxs`` reads and normalises the frames from disk and calls ``qmap``; the window calls ``qmap`` with the
 frames it holds.
@@ -332,11 +332,32 @@ def cut_script(spec, scans, direction, range, **settings):
         sorted(int(s) for s in scans), str(direction), float(range[0]), float(range[1]), ', '.join(kw), name)
 
 
+def summary(m):
+    """What the workbook keeps of the map ``m`` in place of its grid (``items``): ``shape`` [Qz rows, Qxy columns],
+    ``extent`` (the map's: Qxy first, Qxy last, Qz first, Qz last), ``qxy_range`` and ``qz_range`` [min, max] (1/Å),
+    ``cells`` (all of them) and ``finite_cells`` (I and σ both finite), ``total`` (Σ I over the finite cells, the 1e-10
+    fill of the cells outside the data included) and the ``geometry`` the map was made with (``Geometry``'s fields).
+    Plain Python numbers, so that it is written as JSON."""
+    from dataclasses import asdict
+    data, error = np.asarray(m.data, float), np.asarray(m.error, float)
+    finite = np.isfinite(data) & np.isfinite(error)
+    qxy, qz = np.asarray(m.qxy, float), np.asarray(m.qz, float)
+    geometry = {k: (int(v) if isinstance(v, (int, np.integer)) else float(v)) for k, v in asdict(m.geometry).items()}
+    return dict(shape=[int(n) for n in data.shape], extent=[float(v) for v in m.extent],
+                qxy_range=[float(np.nanmin(qxy)), float(np.nanmax(qxy))],
+                qz_range=[float(np.nanmin(qz)), float(np.nanmax(qz))],
+                cells=int(data.size), finite_cells=int(np.count_nonzero(finite)), total=float(np.sum(data[finite])),
+                geometry=geometry)
+
+
 def items(m, recipe):
-    """The workbook items of the map ``m`` (kind 'gisaxs map', one): label 'GISAXS map', the map (Qxy, Qz, I, σ, as a
-    grid), the settings and the ``recipe`` (``script``)."""
-    return [dict(scans=list(m.scans), map_xyz=(m.qxy, m.qz, m.data, m.error), label='GISAXS map',
-                 settings=dict(m.settings), recipe=recipe)]
+    """The workbook items of the map ``m`` (kind 'gisaxs map', one): label 'GISAXS map', the settings with the map's
+    ``summary`` under 'map_summary', and the ``recipe`` (``script``). **No grid:** the map (Qxy, Qz, I, σ per cell) is
+    written only by Export (``save``, ``_gisaxs.txt``), and the recipe remakes it (lss_core.live). A whole grid in
+    the workbook took seconds per save in the window's thread and megabytes per series (the final review of #399
+    part 5, the GISAXS experiment of the experiment layout; the controller's ruling)."""
+    return [dict(scans=list(m.scans), label='GISAXS map', settings=dict(m.settings, map_summary=summary(m)),
+                 recipe=recipe)]
 
 
 CUT_COLUMNS = {'H': ['Qxy', 'I', 'dI'], 'V': ['Qz', 'I', 'dI']}
