@@ -348,7 +348,7 @@ def test_per_element_fits_on_the_page_equal_the_core(qapp, recorder, tmp_path):
             assert page.figM.axes
         wb = workbook.Workbook(m.workbook_path())
         assert len(wb.results('fluorescence elements')) == 1 and len(wb.results('fluorescence')) == 1
-        assert page.altLabel.text() and page.altLabel.isVisibleTo(page.tabs.widget(page.tabs.indexOf(page.altTab)))
+        assert page.tabs.indexOf(page.compareTab) >= 0 and page.compareButton.objectName() == 'fluoComparePushButton'
     finally:
         w.close()
     assert recorder.exceptions == []

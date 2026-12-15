@@ -33,7 +33,7 @@
    - #640, the default line model, which merged first;
    - #547, the perf session's open pull request with the monitor rule.
 
-   As the numbering rule says, the later one moved: the monitor rule's row became C141, and C143 on 15 December, when the pile-up correction and the presets' comparison took C141 and C142 on main first.
+   As the numbering rule says, the later one moved: the monitor rule's row became C141, then C144 on 15 December, when the pile-up correction, the presets' comparison on one scan and the MCA tab's comparison of line models took C141 to C143 on main first.
 
 **Rule 18** (no bare numbers, in force since 13 December): the descriptions written since name each number with
 a sentence. Those of #638, #640 and #643 were read in full; #643 is the fit presets' pull request.

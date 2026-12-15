@@ -4,7 +4,8 @@
 
 - an XFNTR series: ``Experiment.fluorescence``, then, once the line's range is typed, Fit lines as the main window
   runs it (lss_core.fitlines: the same decisions, the fit in a process of its own that Stop ends at once, the same
-  rows, command and notices) and the per-element fits after the sum (#570);
+  rows, command and notices) and the per-element fits after the sum (#570); its Compare presets tab (#636 §4, the
+  MCA fit options as presets) compares presets on the spectra Fit lines fitted, by lss_core.mcacompare;
 - energy scans: ``Experiment.exafs`` (the edge's line ± 0.275 keV unless a box is typed);
 - Dynamics: ``Experiment.burn_fluorescence`` (the line against time, analysed as every burn test is);
 - Compare: the workbook's saved 'fluorescence' and 'exafs' items.
@@ -12,14 +13,16 @@
 Results are saved once per series and settings into the workbook in the output folder (never beside the data), each
 with a recipe lss_core.live remakes. Nothing is fitted or reduced here."""
 import dataclasses
+import functools
 import glob
 import os
+import time
 
 import numpy as np
-from PyQt5.QtCore import Qt, QTimer
-from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
-                             QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QStackedWidget,
-                             QTabWidget, QVBoxLayout, QWidget)
+from PyQt5.QtCore import Qt, QTimer, pyqtSlot
+from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox,
+                             QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox,
+                             QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
 
 from expgui import base
 from expgui.base import ExperimentModel, figure_card, left_column, message_on, series_label
@@ -98,6 +101,7 @@ class FluoResult:
     check_strip: bool = False
     elements: object = None       # mcaelements_store.ElementsData
     element_spectra: dict = None  # {element: [spectrum per point]} the per-element fits were made of
+    element_dt: dict = None       # {element: [dead-time factor per point]} the per-element fits had
     element_points: list = None   # per spectrum, what the Elements page shows (fitlines.elements_point)
     meta: object = None           # the Element checks' numbers (lss_core.mcameta.element_checks)
     exafs: object = None          # lss_core.exafs.ExafsResult
@@ -107,6 +111,20 @@ class FluoResult:
     waiting: str = ''             # why no fit was made ('' when it was)
     recipe: str = ''
     stopped: bool = False         # the per-element fits were stopped (ELEMENTS_STOPPED): the sum shown, not auto-saved
+
+
+def compare_wait(task, flu, dt):
+    """Compare presets' Worker job (#636 §4): (compare's result, D6's summed rates). The rates are read from the MCA
+    files while compare runs in its process (lss_core.mcacompare.result_rates and summed_rates, the window's
+    convention: the dead-time factor taken out; None where they cannot be read); then compare's result is waited for
+    (procjob's ``task.get``, which raises Cancelled or StopTimedOut as the window's does)."""
+    from lss_core import mcacompare
+    try:        # D6's axis only: a fault reading the rates never loses the comparison, D6 then says "no summed rate"
+        rates, factors = mcacompare.result_rates(flu, dt)
+        summed = None if rates is None else mcacompare.summed_rates(rates, factors)
+    except Exception:
+        summed = None
+    return task.get(), summed
 
 
 def pileup_note(exp, scans, channels=None):
@@ -231,6 +249,7 @@ def fluo_job(exp, scans, st, progress=None):
     if d is not None:
         d.key = fitlines.elements_key(exp.specfile, scans, flu)
         out.elements, out.element_spectra = d, inputs[0]
+        out.element_dt = inputs[1]
         out.element_points = [fitlines.elements_point(d, i, {e: sp[i] for e, sp in inputs[0].items()
                                                              if sp[i] is not None}, out.check_strip)
                               for i in range(len(frames))]
@@ -608,6 +627,8 @@ class ReducePage(QWidget):
         self.prov.setTextInteractionFlags(Qt.TextSelectableByMouse)
         lv.addWidget(self.prov)
         lv.addStretch(1)
+        self.compare = self.compareFor = self.compareRun = None    # Compare presets (#636 §4): kept in memory only
+        self.comparePicks = []
         h.addWidget(scroll)
         self.stack = QStackedWidget()
         self.stack.setObjectName('fluoReduceStack')
@@ -713,8 +734,8 @@ class ReducePage(QWidget):
         top.addWidget(QLabel('Spectrum'))
         self.pick = QSpinBox()
         self.pick.setObjectName('fluoCheckSpinBox')
-        self.pick.setToolTip('The spectrum the Fit check\'s (b) and the Elements page show, counted from 0 in the '
-                             'order of the series')
+        self.pick.setToolTip('The spectrum the Fit check\'s (b), the Elements page and Compare presets\' D1 and D7 '
+                             'show, counted from 0 in the order of the series')
         top.addWidget(self.pick)
         top.addStretch(1)
         v.addLayout(top)
@@ -742,28 +763,60 @@ class ReducePage(QWidget):
             self.metaCombo.addItem(p.name)
         self.metaCombo.setToolTip(metaview.PICK_TIP)
         mv.addWidget(self.metaCombo)
+        from views import mcacompare as cview
+        self.metaPreset = QComboBox()
+        self.metaPreset.setObjectName('fluoMetaPresetComboBox')
+        self.metaPreset.addItem(cview.SELECTOR_FIT_LINES, None)
+        self.metaPreset.setToolTip(cview.SELECTOR_TIP)
+        mv.addWidget(self.metaPreset)
         c3, self.figM, self.canM = figure_card(metaview.NAME, height=380)
         c3.setObjectName('fluoMetaCard')
         c3.setToolTip(metaview.TIP)
         mv.addWidget(c3, 1)
         self.tabs.addTab(self.metaTab, metaview.NAME)
-        self.altTab = QWidget()
-        av = QVBoxLayout(self.altTab)
-        self.altLabel = QLabel(metaview.ALT_WAITS)
-        self.altLabel.setObjectName('fluoAltLabel')
-        self.altLabel.setWordWrap(True)
-        self.altLabel.setToolTip(metaview.ALT_TIP)
-        av.addWidget(self.altLabel)
-        av.addStretch(1)
-        self.tabs.addTab(self.altTab, metaview.ALT_NAME)
+        self.compareTab = QWidget()
+        xv = QVBoxLayout(self.compareTab)
+        xv.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
+        self.comparePages = QComboBox()
+        self.comparePages.setObjectName('fluoComparePageComboBox')
+        for k, p in enumerate(cview.COMPARE):
+            self.comparePages.addItem(p.name)
+            self.comparePages.setItemData(k, p.tip, Qt.ToolTipRole)
+        self.comparePages.setToolTip(cview.PICK_TIP)
+        self.compareList = QListWidget()
+        self.compareList.setObjectName('fluoComparePresetsListWidget')
+        self.compareList.setSelectionMode(QAbstractItemView.MultiSelection)
+        self.compareList.setFixedHeight(4 * self.compareList.fontMetrics().height() + 10)   # four rows, a fixed size
+        self.compareList.setToolTip(cview.LIST_TIP)
+        self.compareRef = QComboBox()
+        self.compareRef.setObjectName('fluoCompareReferenceComboBox')
+        self.compareRef.setToolTip(cview.REF_TIP)
+        self.compareButton = QPushButton('Compare')
+        self.compareButton.setObjectName('fluoComparePushButton')
+        for wdg in (self.comparePages, self.compareList, self.compareRef, self.compareButton):
+            row.addWidget(wdg)
+        row.addStretch(1)
+        xv.addLayout(row)
+        c4, self.figX, self.canX = figure_card(cview.NAME, height=420)
+        c4.setObjectName('fluoCompareCard')
+        c4.setToolTip(cview.TIP_LAYOUT)                 # no "To workbook" here
+        xv.addWidget(c4, 1)
+        self.tabs.addTab(self.compareTab, cview.NAME)
         v.addWidget(self.tabs, 1)
-        # what draws each tab, in the tabs' order (Alternative fits draws nothing); ``stale``: tabs not drawn since
-        # the result or a choice changed
-        self.tab_draws = (self.draw_curve, self.draw_check, self.draw_elements, self.draw_meta)
+        # what draws each tab, in the tabs' order; ``stale``: tabs not drawn since the result or a choice changed
+        self.tab_draws = (self.draw_curve, self.draw_check, self.draw_elements, self.draw_meta, self.draw_compare)
         self.stale = set(range(len(self.tab_draws)))
         self.pick.valueChanged.connect(self.draw_xfntr)
         self.metaCombo.currentIndexChanged.connect(self.draw_meta)
         self.tabs.currentChanged.connect(self.draw_tab)
+        self.comparePages.currentIndexChanged.connect(lambda _k: self.redraw_tab(4))
+        self.compareList.itemSelectionChanged.connect(self.compare_picked)
+        self.compareRef.currentIndexChanged.connect(lambda _k: self.compare_state())
+        self.compareButton.clicked.connect(self.compare_clicked)
+        self.metaPreset.currentIndexChanged.connect(lambda _k: self.redraw_tab(3))
+        self.canX.mpl_connect('motion_notify_event', self.compare_hover)
+        self.fill_compare()
         return w
 
     def _exafs_view(self):
@@ -825,6 +878,7 @@ class ReducePage(QWidget):
             wdg.blockSignals(True)
             setter(value)
             wdg.blockSignals(False)
+        self.fill_compare()                # the preset in force may have changed (another file): the list follows
         self.show_result()
 
     def range_typed(self):
@@ -896,6 +950,8 @@ class ReducePage(QWidget):
             it = QListWidgetItem(text)
             it.setToolTip(note.tooltip if note is not None and text == note.text else text)   # #656: its why
             self.notices.addItem(it)
+        self.compare_state()               # a new result: Compare presets' button and Element checks' selector follow
+        self.fill_meta_presets()
         if exafs:
             self.draw_exafs()
         else:
@@ -985,24 +1041,300 @@ class ReducePage(QWidget):
             mcacheck.ELEMENTS.draw(mcacheck.ELEMENTS.build(self.figE), st)
         self.canE.draw_idle()
 
-    def draw_meta(self, *_a):
+    def meta_state(self):
+        """Element checks' state: of Fit lines' per-element fits (made in the job), or of the preset chosen in the
+        selector (lss_core.mcacompare.elements_data_of) while its comparison is of the result on show."""
+        from lss_core import mcacompare, mcameta
         from views import mcameta as metaview
         r = self.model.result
-        self.figM.clf()
-        layout = metaview.ELEMENT_CHECKS[max(self.metaCombo.currentIndex(), 0)]
         xkey = {'frame': 'frame', 'qz': 'q', 'energy': 'energy'}[self.model.settings.get('x', 'qz')]
+        xlabel = metaview.XLABELS[xkey]
+        chosen = self.metaPreset.currentData()
+        if chosen is not None:              # a compared preset's per-element fits (#636 §4), display only
+            cd = self.compare if (self.compare is not None and self.compareFor is r) else None
+            if cd is None or chosen not in cd.names:      # the window's words (views.mcacompare.stale_why)
+                from views import mcacompare as cview
+                other = self.compare is not None and self.compareFor is not r
+                return dict(meta=None, xkey=xkey, xlabel=xlabel, method='',
+                            why=cview.stale_why(cview.OTHER_RESULT if other else ''))
+            d = mcacompare.elements_data_of(cd, chosen, cd.x.get('q'), cd.x.get('energy'),
+                                            pileup=getattr(r.plan, 'pileup', None))     # #421: as r.flu.rows'
+            if d is None:
+                return dict(meta=None, xkey=xkey, xlabel=xlabel, method='',
+                            why='preset "%s" has no per-element fit in the comparison' % chosen)
+            meta = mcameta.element_checks(d, np.asarray(r.flu.rows, float))
+            xkey, xlabel = metaview.x_axis(meta, xkey)
+            return dict(meta=meta, xkey=xkey, xlabel=xlabel, why='',
+                        method='preset "%s" (lss_core.fitcore.presets.compare)' % chosen)
         d = r.elements if r is not None else None
         meta = r.meta if d is not None else None          # lss_core.mcameta.element_checks, made in the job
-        xlabel = metaview.XLABELS[xkey]
         if meta is not None:
             xkey, xlabel = metaview.x_axis(meta, xkey)
-        st = dict(meta=meta, xkey=xkey, xlabel=xlabel, method=d.method if d is not None else '', why='')
+        return dict(meta=meta, xkey=xkey, xlabel=xlabel, method=d.method if d is not None else '', why='')
+
+    def draw_meta(self, *_a):
+        from views import mcameta as metaview
+        self.figM.clf()
+        layout = metaview.ELEMENT_CHECKS[max(self.metaCombo.currentIndex(), 0)]
+        st = self.meta_state()
         text = metaview.message(st)
         if text:
             message_on(self.figM.add_subplot(111), text)
         else:
             layout.draw(layout.build(self.figM), st)
         self.canM.draw_idle()
+
+    def redraw_tab(self, k):
+        """Tab ``k`` to be drawn again: now if on show, else when it is shown."""
+        self.stale.add(k)
+        self.draw_tab()
+
+    # ---- Compare presets (#636 §4: the MCA tab's sub-tab, MainWindow.makeMcaComparePage, on this page)
+    def compare_choices(self):
+        """(the presets offered, the in-use one's name): lss_core.mcacompare.choices of the preset in force (the
+        settings' 'preset', else the built-in the window starts with) and the user's presets (the preference
+        'mca_presets')."""
+        from lss_core import mcacompare, mcapresets, preferences
+        p = self.model.settings.get('preset') or mcapresets.built_in(mcapresets.start_id())
+        return mcacompare.choices(p, preferences.load().get('mca_presets') or {})
+
+    def fill_compare(self):
+        """The presets list (the picks kept where their names still exist, else the defaults: the one in use and
+        built-ins 1, 3 and 5) and the reference. A list that already holds those presets (the same names and
+        tooltips, the same one in use) is left as it is, its ticks untouched (as MainWindow.mcaCompareFill)."""
+        from lss_core import mcacompare
+        choices, used = self.compare_choices()
+        names = [c.name for c in choices]
+        lst = self.compareList
+        if getattr(self, 'compareUsed', None) == used and [(lst.item(k).text(), lst.item(k).toolTip())
+                                                           for k in range(lst.count())] == [(c.name, c.tip)
+                                                                                            for c in choices]:
+            self.compare_state()
+            return                          # the library as it was: nothing to make again
+        picks = [n for n in self.comparePicks if n in names] or mcacompare.default_picks(choices, used)
+        lst.blockSignals(True)
+        lst.clear()
+        for c in choices:
+            it = QListWidgetItem(c.name)
+            it.setToolTip(c.tip)
+            lst.addItem(it)
+            it.setSelected(c.name in picks)
+        lst.blockSignals(False)
+        self.comparePicks = [n for n in names if n in picks]
+        self.compareUsed = used
+        self.fill_reference()
+        self.compare_state()
+
+    def fill_reference(self):
+        """The reference combo: the presets picked; the one shown kept, else the one in use, else the first."""
+        now = self.compareRef.currentText()
+        self.compareRef.blockSignals(True)
+        self.compareRef.clear()
+        self.compareRef.addItems(self.comparePicks)
+        want = now if now in self.comparePicks else getattr(self, 'compareUsed', None)
+        self.compareRef.setCurrentIndex(self.comparePicks.index(want) if want in self.comparePicks else 0)
+        self.compareRef.blockSignals(False)
+
+    def compare_picked(self):
+        """The ticks in the presets' list changed: the picks, the reference's choices and the button follow."""
+        lst = self.compareList
+        self.comparePicks = [lst.item(k).text() for k in range(lst.count()) if lst.item(k).isSelected()]
+        self.fill_reference()
+        self.compare_state()
+
+    @staticmethod
+    def compare_elements(r):
+        """(the per-element series {element: [spectrum per point]}, their dead-time factors {element: [f per point]})
+        compare is given for result ``r``: those the per-element fits had, or, where they were stopped or failed, the
+        same read from the result (fitlines.elements_inputs); (None, None) without per-element spectra."""
+        from lss_core import fitlines
+        if r is None:
+            return None, None
+        if r.element_spectra:
+            return r.element_spectra, r.element_dt
+        got = fitlines.elements_inputs(r.flu) if r.flu is not None else None
+        return got if got is not None else (None, None)
+
+    @classmethod
+    def compare_target_why(cls, r):
+        """'' when result ``r`` can be compared, else why not: the window's rule (views.mcacompare.BUTTON_NEEDS,
+        MainWindow.mcaCompareTarget), Fit lines made with per-element spectra; the per-element fits need not have
+        finished (compare fits the elements itself)."""
+        if r is None or r.mode != 'xfntr' or r.plan is None or r.outcome is None or r.outcome.empty:
+            return 'no Fit lines of the spectra on show (a range typed)'
+        if not cls.compare_elements(r)[0]:
+            return 'no per-element spectra ("Per element" off, or a file of one element)'
+        return ''
+
+    def compare_state(self):
+        """"Compare" as the window's (MainWindow.mcaCompareButtonState): off and saying WAITS before the sync; "Stop
+        comparing" while it runs; on with a result to compare and 1 to MAX_PRESETS presets ticked. The list and the
+        reference are off while it runs."""
+        from lss_core import mcacompare
+        from views import mcacompare as cview
+        b = self.compareButton
+        running = self.compareRun is not None
+        self.compareList.setEnabled(not running)
+        self.compareRef.setEnabled(not running)
+        if running:
+            b.setText('Stop comparing')
+            b.setEnabled(True)
+            b.setToolTip(cview.BUTTON_STOP)
+            return
+        b.setText('Compare')
+        if not mcacompare.available():
+            b.setEnabled(False)
+            b.setToolTip('Off: this tab ' + mcacompare.WAITS + '.' + (
+                ' The module did not import: %s.' % mcacompare.import_error if mcacompare.import_error else ''))
+            return
+        why = self.compare_target_why(self.model.result)
+        if why:
+            b.setEnabled(False)
+            b.setToolTip(cview.BUTTON_NEEDS + ' Now: %s.' % why)
+            return
+        if not 1 <= len(self.comparePicks) <= mcacompare.MAX_PRESETS:
+            b.setEnabled(False)
+            b.setToolTip(cview.BUTTON_PICKS % mcacompare.MAX_PRESETS)
+            return
+        b.setEnabled(True)
+        b.setToolTip(cview.BUTTON_TIP_LAYOUT)
+
+    def compare_clicked(self):
+        """"Compare": fitbench's compare of the presets ticked on the result on show, in a worker (procjob.start with
+        the soft stop, waited for in an expgui Worker thread); pressed again ("Stop comparing"), the presets finished
+        are kept. Compare is given Fit lines' plan and the per-element series as the per-element fits had them,
+        without the pile-up correction (#421), which scales every preset alike: its numbers are Fit lines' before it."""
+        from lss_core import fitlines, mcacompare, procjob
+        from lss_core import progress as progressmod
+        if self.compareRun is not None:
+            self.compareRun['task'].cancel()
+            return
+        r = self.model.result
+        why = self.compare_target_why(r)
+        if why or not mcacompare.available():
+            self.status.setText('Compare: ' + (why or 'this tab ' + mcacompare.WAITS))
+            return
+        choices, _used = self.compare_choices()
+        by = {c.name: c.preset for c in choices}
+        picks = [n for n in self.comparePicks if n in by]
+        if not 1 <= len(picks) <= mcacompare.MAX_PRESETS:
+            self.status.setText('Compare: tick 1 to %d presets in the list' % mcacompare.MAX_PRESETS)
+            return
+        spectra, dt = self.compare_elements(r)
+        try:
+            inp = mcacompare.inputs([by[n] for n in picks], r.plan, spectra, dt,
+                                    fitlines.pars_beams(r.pars), self.compareRef.currentText())
+        except (ValueError, IndexError) as e:
+            self.status.setText('Compare: the spectra cannot be compared as one series (%s)' % e)
+            return
+        progress = progressmod.Progress('Compare presets', track=False)
+        task = procjob.start(mcacompare.compare_job, (inp,), label='Compare presets',
+                             soft_stop_s=procjob.SOFT_STOP_S, progress=progress)
+        w = base.Worker(functools.partial(compare_wait, task, r.flu, dt))
+        w.inp, w.of, w.t0 = inp, r, time.monotonic()
+        w.done.connect(self.compare_landed)     # a slot, not a lambda: the page may go first
+        self.compareRun = dict(worker=w, task=task)
+        w.start()
+        self.compare_state()
+        self.status.setText('Comparing %d presets…' % len(picks))
+
+    def stop_compare(self):
+        """The window closes: a comparison in flight is ended at once (a process killed, a thread cancelled)."""
+        run = self.compareRun
+        if run is not None:
+            task = run['task']
+            (getattr(task, 'kill', None) or task.cancel)()
+
+    @pyqtSlot(object)
+    def compare_landed(self, out):
+        """A comparison landed: kept with the result it is of, or said why not."""
+        from lss_core import mcacompare, procjob
+        from lss_core import progress as progressmod
+        w = self.sender()
+        run, self.compareRun = self.compareRun, None
+        task = run['task'] if run else None
+        if isinstance(out, procjob.StopTimedOut):
+            self.status.setText('Compare: fitbench\'s compare did not come back within %g s of Stop; nothing is kept'
+                                % procjob.SOFT_STOP_S)
+        elif isinstance(out, progressmod.Cancelled):
+            self.status.setText('Compare: stopped before any preset was kept')
+        elif isinstance(out, Exception):
+            self.status.setText("Compare: fitbench's compare failed (%s); Fit lines' results are as they were" % out)
+        elif w is None or getattr(w, 'of', None) is not self.model.result:
+            self.status.setText('Compare: the result on show changed meanwhile; the comparison is dropped')
+        else:
+            out, rates = out                    # compare_wait's: compare's result, D6's summed rates
+            rows = np.asarray(w.of.flu.rows, float)
+            stopped = bool(getattr(task, 'stopped', False) or getattr(getattr(task, 'progress', None), 'cancelled',
+                                                                      False))
+            try:
+                cd = mcacompare.build(out, w.inp, rows[:, 0], dict(frame=rows[:, 0], q=rows[:, 1], energy=rows[:, 2]),
+                                      rates=rates, seconds=time.monotonic() - w.t0, stopped=stopped,
+                                      line_p=getattr(mcacompare.compare_function(), 'LINE_P', None))
+            except (ValueError, TypeError, AttributeError, KeyError, IndexError) as e:
+                self.status.setText("Compare: fitbench's result is not of these spectra (%s); dropped" % e)
+            else:
+                self.compare, self.compareFor = cd, w.of
+                self.status.setText(mcacompare.done_text(cd, workbook=False))
+                self.fill_meta_presets()
+        self.compare_state()
+        self.stale.update({3, 4})
+        self.draw_tab()
+
+    def compare_st(self):
+        """The pages' state (views.mcacompare's module docs) of the comparison kept, if it is of the result on show."""
+        from lss_core import mcacompare
+        from views import mcacompare as cview
+        from views import mcameta as metaview
+        r = self.model.result
+        waits = not mcacompare.available()
+        kept = self.compare is not None
+        cd = self.compare if (kept and self.compareFor is r and not waits) else None
+        why = cview.OTHER_RESULT if (kept and not waits and cd is None) else ''
+        xkey = {'frame': 'frame', 'qz': 'q', 'energy': 'energy'}[self.model.settings.get('x', 'qz')]
+        xlabel = metaview.XLABELS[xkey]
+        if cd is not None:
+            xkey, xlabel = metaview.x_axis(dict(x=cd.x), xkey)
+        n = cd.P if cd is not None else 0
+        return dict(cmp=cd, waits=waits, why=why, why_tip=cview.stale_tip(why) if why else '',
+                    picked=min(self.pick.value(), max(n - 1, 0)), spectra=list(range(n)), xkey=xkey, xlabel=xlabel)
+
+    def draw_compare(self):
+        from views import mcacompare as cview
+        self.figX.clf()
+        layout = cview.COMPARE[max(self.comparePages.currentIndex(), 0)]
+        self.compareAxes = layout.build(self.figX)
+        self.compareState = self.compare_st()
+        layout.draw(self.compareAxes, self.compareState)
+        self.canX.setToolTip(self.compareState['why_tip'])
+        self.canX.draw_idle()
+
+    def compare_hover(self, ev):
+        """The mouse over a page whose points speak (views.mcacompare.HOVER): compare's words for the point near it."""
+        from PyQt5.QtGui import QCursor
+        from PyQt5.QtWidgets import QToolTip
+        from views import mcacompare as cview
+        layout = cview.COMPARE[max(self.comparePages.currentIndex(), 0)]
+        if not any(layout is p for p in cview.HOVER) or not hasattr(self, 'compareAxes'):
+            return
+        text = cview.point_words(self.compareAxes, self.compareState, ev)
+        if text:
+            QToolTip.showText(QCursor.pos(), text, self.canX)
+
+    def fill_meta_presets(self):
+        """Element checks' preset selector: "Fit lines' fits", then each preset compared on the result on show with a
+        per-element fit; the one chosen kept where it is still offered."""
+        from views import mcacompare as cview
+        cd = self.compare if (self.compare is not None and self.compareFor is self.model.result) else None
+        names = [n for n in (cd.drawn() if cd is not None else []) if getattr(cd.row(n), 'fit', None) is not None]
+        now = self.metaPreset.currentData()
+        self.metaPreset.blockSignals(True)
+        self.metaPreset.clear()
+        self.metaPreset.addItem(cview.SELECTOR_FIT_LINES, None)
+        for n in names:
+            self.metaPreset.addItem(n, n)
+        self.metaPreset.setCurrentIndex(1 + names.index(now) if now in names else 0)
+        self.metaPreset.blockSignals(False)
 
     def draw_exafs(self):
         from views.plot import SCAN_COLOURS
