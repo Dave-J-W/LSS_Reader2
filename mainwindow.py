@@ -3961,8 +3961,11 @@ class MainWindow (QMainWindow):
         if getattr(self,'mcaFitCurves',None):
             self.mcaFitCurves=None      # window sums: Fit lines' curves no longer go with the list
             self.redrawMcaKeepingView()
+        gone=self.mcaDoubtApply('Sum All')      # #621: the spectra the monitor rule leaves out
         try:
             for i in range(len(self.selectedMcaScanNums)):
+                if self.selectedMcaScanNums[i] in gone:
+                    continue
                 data=self.mcaKeV(self.selectedMcaScanNums[i])     # the core's keV: the sum the script makes
                 k=self.mcaTabScale()
                 u=None
@@ -3991,6 +3994,7 @@ class MainWindow (QMainWindow):
             k=self.mcaTabScale()               # the recipe's window in the core's keV
             self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(rng[0])/k,float(rng[1])/k,
                                len(self.selectedMcaScanNums)==self.ui.imageListWidget.count())
+            self.mcaDoubtUsed=self.mcaDoubtJudged     # #621: the rule these rows were made with, for the recipe
             self.mcaLinesFit=None   # window sums, not Fit lines (#145)
             self.mcaMerges=[]       # Merge actions since this Sum All, for the Script pane
             self.command='Flu Sum, scans=['+listText(np.sort(self.selectedScanNums))+'], energy range=['+str(ini)+':'+str(fin)+']'
@@ -4341,7 +4345,8 @@ class MainWindow (QMainWindow):
                                                                 for i in self.selectedMcaScanNums) else None
         kw=fitlines.fluorescence_keywords((lo,hi),monitor=None if mon=='None' else mon,calibration=calib,
                                           errors=self.errorModel,absfac=absfac,
-                                          gain=getattr(self,'mcaGainUsed',False) or None,channels=chans)
+                                          gain=getattr(self,'mcaGainUsed',False) or None,channels=chans,
+                                          monitor_doubt=getattr(self,'mcaDoubtUsed',None))    # #621
         x=['frame','qz','energy'][self.ui.mcaXAxisComboBox.currentIndex()]
         head='from lss_core import absorbers\n' if isinstance(getattr(self,'mcaAbsfacUsed',None),absorbers.Foils) else ''
         lf=getattr(self,'mcaLinesFit',None)
@@ -7902,6 +7907,30 @@ class MainWindow (QMainWindow):
         self._specExperiment=experimentNow(self.specFileName,getattr(self,'_specExperiment',None))
         return self._specExperiment[1]
 
+    # ---- #621: the monitor rule (#601) in every reduction of the window ----
+
+    def monitorDoubt(self):
+        """The monitor rule's settings every reduction of the window takes and writes into its recipe (#621): the
+        preference 'monitor_doubt' less its defaults (lss_core.preferences.monitor_doubt; {} is the default,
+        level 2; {'level': 0} leaves nothing out)."""
+        return prefs_store.monitor_doubt(self.prefs)
+
+    def monitorDoubtNotes(self,title,report,once=False):
+        """The rule's notes of one reduction (a monitordoubt.Report) in the Messages pane, one message: a warning
+        where it left points out, else (the detector kept some) an info; nothing when it has nothing to say.
+        ``once``: a message said before is not said again (the burn test redraws its trends often)."""
+        notes=report.notes() if report is not None else []
+        if not notes:
+            return
+        text='%s, the monitor rule (Preferences > Monitor doubt, level %d): %s' % (title,report.settings.level,
+                                                                                   ' '.join(notes))
+        if once:
+            said=self.__dict__.setdefault('_monitorDoubtSaid',set())
+            if text in said:
+                return
+            said.add(text)
+        self.notify(text,title=title,level='warning' if report.left_out() else 'info')
+
     def burnScans(self):
         """The burn scans of the selected frames, in order (F98: several at once)."""
         return sorted({int(self.pilScanNum[i]) for i in self.selectedPilFramesNums})
@@ -7913,6 +7942,7 @@ class MainWindow (QMainWindow):
         scan=int(self.pilScanNum[self.selectedPilFramesNums[0]]) if scan is None else int(scan)
         kw=dict(points=[int(self.pilFrameNum[i]) for i in self.selectedPilFramesNums if int(self.pilScanNum[i])==scan],
                 time=o['time'],models=tuple(o['models']),threshold=o['threshold']/100.0,estimator=o['estimator'])
+        kw['monitor_doubt']=self.monitorDoubt()    # #621: the monitor rule, run and written into the recipe
         if o['axis']=='dose':                      # F98: the trends against the dose
             kw['axis']='dose'
         if o['dose_unit']!='photons':
@@ -7999,6 +8029,8 @@ class MainWindow (QMainWindow):
             self.burnVerdict()
             return
         self.burnResults,self.burnKeywords,self.burnFailed=results,allkw,failed
+        for n in sorted(results):                     # #621: the frames the monitor rule left out, and why
+            self.monitorDoubtNotes('Burn test S# %d' % n,getattr(results[n],'doubt',None),once=True)
         shown=getattr(self,'burnShownScan',None)
         shown=shown if shown in results else min(results)
         box=u.burnScanComboBox
@@ -9323,7 +9355,7 @@ class MainWindow (QMainWindow):
         self.gidJoinLog=[]
         self.gidLevels=[]
         try:
-            frames=self.gidFrames()
+            frames=self.gidPatchFrames()        # #621: less the frames the monitor rule leaves out
         except ValueError as e:     # before any map was made: nothing to draw again; the callers say why
             self.gidPatchRefused(before,snap,str(e),redraw=False)
             raise
@@ -9338,7 +9370,7 @@ class MainWindow (QMainWindow):
             if job is not self.gidJobFor(self.selectedPilFramesNums,gp):
                 job=None                                      # the selection changed meanwhile: patched here
                 try:
-                    frames=self.gidFrames()
+                    frames=self.gidPatchFrames()
                 except ValueError as e:
                     self.gidPatchRefused(before,snap,str(e),redraw=False)
                     raise
@@ -9364,6 +9396,9 @@ class MainWindow (QMainWindow):
             self.gidPatchRefused(before,snap,str(e),say=True)   # the callers say why (gidPatch, gidWorksheetPatch)
             raise
         self.pilPatchData=patch
+        s,rep=self.gidDoubt()                      # #621: the rule the map was made with, for its recipe, and its notes
+        self.gidDoubtUsed=s if rep is not None else None
+        self.monitorDoubtNotes('GID Patch',rep)
         self.gidPinholeMap=bool(gp.pinhole)        # the map's error parts are the pinhole joins' (#245)
         note=gidmod.seam_note(self.gidJoinInfo) if gp.pinhole else ''
         if note:
@@ -9387,7 +9422,42 @@ class MainWindow (QMainWindow):
         """What a background patch was started for: the frames (and the arrays read for them), the settings, the
         incidence angle and the wavelength of the first frame."""
         return (tuple((int(i),id(self.pilData.get(i))) for i in self.selectedPilFramesNums),repr(gp),
-                float(np.ravel(self.truealpha)[0]),float(np.ravel(self.wavelength)[0]))
+                float(np.ravel(self.truealpha)[0]),float(np.ravel(self.wavelength)[0]),
+                repr(self.monitorDoubt()))        # #621: another rule leaves out other frames
+
+    def gidDoubt(self):
+        """#621: (settings, Report) of the monitor rule (#601, the preference's settings) on the selected frames'
+        scans, as Experiment.gid(monitor_doubt=) judges them: each scan's Monc against Monp, no detector witness
+        yet. (settings, None) where it cannot be judged (said once in the log); held per file, scans and settings."""
+        s=self.monitorDoubt()
+        scans=sorted(set(int(self.pilScanNum[i]) for i in self.selectedPilFramesNums))
+        try:
+            exp=self.specExperiment()
+        except Exception:        # noqa: BLE001 (no rule rather than no map)
+            self.log.info('GID Patch: the monitor rule not judged',exc_info=True)
+            return s,None
+        key=(id(exp),tuple(scans),repr(s))
+        held=getattr(self,'_gidDoubtHeld',None)
+        if held is not None and held[0]==key:
+            return held[1]
+        try:
+            out=(s,exp.monitor_doubt(scans,s,witness=None))
+        except Exception:        # noqa: BLE001
+            self.log.info('GID Patch: the monitor rule not judged',exc_info=True)
+            out=(s,None)
+        self._gidDoubtHeld=(key,out)
+        return out
+
+    def gidPatchFrames(self):
+        """#621: gidFrames less the frames whose points the monitor rule leaves out (gidDoubt), as Experiment.gid
+        leaves them out; the GID patch and its background job are made of these."""
+        frames=self.gidFrames()
+        rep=self.gidDoubt()[1]
+        gone=set(rep.left_out()) if rep is not None else set()
+        if not gone:
+            return frames
+        return [f for f,i in zip(frames,self.selectedPilFramesNums)
+                if (int(self.pilScanNum[i]),int(self.pilFrameNum[i])) not in gone]
 
     def gidBackgroundStart(self):
         """A patchable GID series selected (pinhole geometry, two Qz levels or more, at most as many as a patch
@@ -9406,7 +9476,7 @@ class MainWindow (QMainWindow):
         if not gp.pinhole:
             return                                  # the legacy patch reads the window's detector: in the window only
         try:
-            gframes=self.gidFrames()
+            gframes=self.gidPatchFrames()
         except ValueError:
             return
         key=self.gidPatchKey(frames,gp)
@@ -9857,6 +9927,8 @@ class MainWindow (QMainWindow):
         if int(self.ui.pilBPCiteSpinBox.value())!=0:
             more.append('bad_pixel_iterations=%d, bad_pixel_factor=%d' % (int(self.ui.pilBPCiteSpinBox.value()),
                                                                          int(self.ui.pilBPCfacSpinBox.value())))
+        if getattr(self,'gidDoubtUsed',None) is not None:   # #621: the monitor rule the map was made with
+            more.append('monitor_doubt=%r' % (self.gidDoubtUsed,))
         return gidmod.script(scans,axes,gp,self.pilShape(),relax=bool(getattr(self,'pilGIDRelax',0)),
                              points=points,more=more,more_head=more_head,name=name)
 
@@ -10405,6 +10477,7 @@ class MainWindow (QMainWindow):
             self.scanqzmon.setdefault(qkey,[]).append(float(self.pilMonc[i]))
             self.refRowPoints.setdefault(qkey,[]).append(int(self.pilFrameNum[i]))
             self.refQzOf[(int(qkey),int(self.pilFrameNum[i]))]=float(np.atleast_1d(row)[0])
+        self.refDoubtFor()          # #621: the monitor rule on the frames read, before repeats are merged
         try:
             self.pilrefsort=list(self.sortedScans(self.scanqzframe, mtype='qz'))
         except:
@@ -10614,7 +10687,7 @@ class MainWindow (QMainWindow):
                       'refMaskUsed','refMaskedRows',
                       'refRepeatsUsed','refDroppedScans','refScanList','refPoints','slit','dir','command',
                       'refErrorModel','refPatchInput','refPatchOrder','refScale','refResultJoins','refAbsorberUsed',
-                      'refRoiFactorUsed','refOutputUsed','refOutputCD')
+                      'refRoiFactorUsed','refOutputUsed','refOutputCD','refDoubtUsed','refDoubtLeftOut','refDoubtGone')
 
     def initRefPatchSteps(self,Dialog):
         """Back, Cancel and the join table of the patch window. Every Drop
@@ -11873,43 +11946,73 @@ class MainWindow (QMainWindow):
             self.log.info('mask not read: %s',e,exc_info=True)
             return masks.Mask()
 
+    def refDoubtFor(self):
+        """#621: the monitor rule (#601, the preference's settings) on the frames just read, before repeats are
+        merged, judged as Experiment.reflectivity(monitor_doubt=) judges them (its _reflectivity_doubt: each scan's
+        Monc against Monp, its background boxes over Monc the witness, below 1.5 Qc judged by the step test only);
+        refApplyMask leaves its points out with the masked ones, as the core does. The legacy patch never takes
+        the rule. Sets refDoubtUsed (the settings the recipe writes; None: not applied) and refDoubtLeftOut."""
+        self.refDoubtUsed,self.refDoubtLeftOut,self.refDoubtGone=None,[],[]
+        if getattr(self,'refMethodUsed','joint')=='legacy':
+            return
+        s=self.monitorDoubt()
+        try:
+            rep=self.specExperiment()._reflectivity_doubt(
+                {int(k):np.atleast_2d(v) for k,v in self.scanqzframe.items()},
+                {int(k):[int(p_) for p_ in v] for k,v in self.refRowPoints.items()},s,float(self.ui.refQcLineEdit.text()))
+        except Exception as e:      # noqa: BLE001 (the patch goes on without the rule, and its recipe says so)
+            self.log.info('monitor rule not applied to the Ref Patch',exc_info=True)
+            self.notify('Ref Patch: the monitor rule was not applied (%s).' % e,title='Ref Patch')
+            return
+        self.refDoubtUsed=s
+        self.refDoubtLeftOut=[(int(a),int(b)) for a,b in rep.left_out()]
+        self.monitorDoubtNotes('Ref Patch',rep)
+
     def refApplyMask(self):
         """Leave the masked points out of the scans about to be patched, after
         repeats are merged, as exp.reflectivity(mask=) does: a point of a repeat
         merged away masks the same position of the scan it went into. A scan
         whose every selected point is masked is kept whole, with a message
-        (left out, Restore all would be out of reach)."""
-        self.refMaskUsed,self.refMaskedRows=[],{}
+        (left out, Restore all would be out of reach). The points the monitor
+        rule leaves out (refDoubtFor, #621) go the same way, kept apart from the
+        mask in refDoubtGone (the recipe's monitor_doubt= leaves them out again)."""
+        self.refMaskUsed,self.refMaskedRows,self.refDoubtGone=[],{},[]
         mask=self.refMask()
         full=[(s_,p_) for s_,p_,_,_ in getattr(self,'refSaturated',[])]
         if full and not self.prefs.get('ref_keep_saturated',False):    # lower bounds: left out (#388)
             mask=type(mask)(list(mask.pairs())+full)
-        if not mask.pairs():
+        doubt=[tuple(sp) for sp in getattr(self,'refDoubtLeftOut',None) or []]
+        if not mask.pairs() and not doubt:
             return
         alias={}
         for group in getattr(self,'refMerged',[]):
             for m in group[1:]:
                 alias[int(m)]=group[0]
         pts={int(k):v for k,v in getattr(self,'refRowPoints',{}).items()}
-        want={}
-        for s_,p_ in mask.pairs():
-            tgt=s_
-            while tgt in alias:
-                tgt=int(alias[tgt])
-            if tgt!=s_:
-                if s_ not in pts or p_ not in pts[s_] or tgt not in pts:
-                    continue
-                p_=pts[tgt][pts[s_].index(p_)]
-            want.setdefault(tgt,set()).add(p_)
+
+        def wanted(pairs):
+            want={}
+            for s_,p_ in pairs:
+                tgt=s_
+                while tgt in alias:
+                    tgt=int(alias[tgt])
+                if tgt!=s_:
+                    if s_ not in pts or p_ not in pts[s_] or tgt not in pts:
+                        continue
+                    p_=pts[tgt][pts[s_].index(p_)]
+                want.setdefault(tgt,set()).add(p_)
+            return want
+        want,rule=wanted(mask.pairs()),wanted(doubt)
         for k in list(self.scanqzframe):
             n=int(k)
-            if n not in want or n not in pts:
+            mine,ruled=want.get(n,set()),rule.get(n,set())
+            if not (mine or ruled) or n not in pts:
                 continue
             rows=np.atleast_2d(self.scanqzframe[k])
             if len(pts[n])!=len(rows):
                 continue
-            keep=[i for i,p_ in enumerate(pts[n]) if p_ not in want[n]]
-            gone=[i for i,p_ in enumerate(pts[n]) if p_ in want[n]]
+            keep=[i for i,p_ in enumerate(pts[n]) if p_ not in mine and p_ not in ruled]
+            gone=[i for i,p_ in enumerate(pts[n]) if p_ in mine or p_ in ruled]
             if not gone:
                 continue
             if not keep:
@@ -11917,7 +12020,8 @@ class MainWindow (QMainWindow):
                             'patch window clears its mask.' % n,title='Ref Patch')
                 continue
             self.refMaskedRows[n]=rows[gone].copy()
-            self.refMaskUsed+=[(n,pts[n][i]) for i in gone]
+            self.refMaskUsed+=[(n,pts[n][i]) for i in gone if pts[n][i] in mine]
+            self.refDoubtGone+=[(n,pts[n][i]) for i in gone if pts[n][i] not in mine]
             self.scanqzframe[k]=rows[keep]
             self.refRowPoints[k]=[pts[n][i] for i in keep]
             if k in getattr(self,'scanqzmon',{}) and len(self.scanqzmon[k])==len(rows):
@@ -12501,6 +12605,8 @@ class MainWindow (QMainWindow):
             mode=(getattr(cd,'provenance',None) or {}).get('step_error') if cd is not None else None
             from lss_core import patching as _patching
             kw.append('step_error=%r' % (mode or _patching.step_error_mode()))
+        if getattr(self,'refDoubtUsed',None) is not None:   # #621: the monitor rule, so a remake leaves out the same points
+            kw.append('monitor_doubt=%r' % (self.refDoubtUsed,))
         cov=getattr(self,'refCovarianceCheckBox',None)   # the sidecars too, as Export wrote them
         save=('ref.save(%r, covariance=%r)' % (name,'sidecar')) if (cov is not None and cov.isChecked()) else ('ref.save(%r)' % name)
         lines=['ref = exp.reflectivity(%r, %s)' % (scans,', '.join(kw)),save]
@@ -15653,6 +15759,13 @@ class MainWindow (QMainWindow):
         if not nums or not all(n in self.nomMcaData for n in nums):
             self.messageBox('Select and plot MCA spectra first.')
             return
+        listed=len(nums)                                # the selection, for the recipe's "every spectrum" (#145)
+        gone=self.mcaDoubtApply('Fit lines')            # #621: the spectra the monitor rule leaves out
+        nums=[n for n in nums if n not in gone]
+        if not nums:
+            self.notify('Fit lines: the monitor rule left out every selected spectrum (Preferences > Monitor doubt).',
+                        title='Fit lines')
+            return
         data=[self.mcaKeV(n) for n in nums]             # the fits count in keV
         width=self.mcaWidthCheck(nums)                  # #458: kept in mcaWidthResult, as before
         self.mcaPresetSync()                            # a script-set mcaFitOptions must not leave a stale preset name
@@ -15713,7 +15826,8 @@ class MainWindow (QMainWindow):
         lo,hi=plan.options.x_range if plan.options.x_range is not None else (float(data[0][:,0].min()),
                                                                              float(data[0][:,0].max()))
         self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(lo),float(hi),
-                           len(nums)==self.ui.imageListWidget.count())      # a recipe: remade live (#145)
+                           listed==self.ui.imageListWidget.count())         # a recipe: remade live (#145)
+        self.mcaDoubtUsed=self.mcaDoubtJudged     # #621: the rule these rows were made with, for the recipe
         self.mcaLinesFit=out.lines_fit
         self.mcaLineLimits=out.limits
         self.mcaLineWidthErr=out.width_err
@@ -15838,6 +15952,45 @@ class MainWindow (QMainWindow):
     def mcaUnitName(self):
         """The MCA tab's energy unit, as its axis: eV, or channels with the calibration off."""
         return 'eV' if self.mcaTabScale()==1000.0 else 'channels'
+
+    def mcaDoubtApply(self,title):
+        """#621: the spectra (their numbers in the list) the monitor rule (#601, the preference's settings) leaves
+        out of a Sum All or Fit lines, judged as Experiment.fluorescence(monitor_doubt=) judges them: each scan's
+        Monc against Monp, and the elastic of its spectra as on show (normalised: Experiment._elastic_witness) the
+        detector's witness where every spectrum of the scan is on show (else Monc against Monp alone). Its notes go
+        to Messages; ``mcaDoubtJudged`` holds the settings for the recipe (None: the rule failed). Where the
+        spectra are not one per point of their scans nothing is judged, as the core then judges nothing either (its
+        doubt_notes say so): the recipe still names the rule, and a remake leaves out nothing, as here."""
+        self.mcaDoubtJudged=None
+        s=self.monitorDoubt()
+        by={}
+        for i in sorted(getattr(self,'mcaScanOf',{}) or {}):
+            by.setdefault(int(self.mcaScanOf[i]),[]).append(i)
+        if not by:
+            return set()
+        try:
+            exp=self.specExperiment()
+            if any(len(exp.scans[n].columns.get('Monc',()))!=len(ii) for n,ii in by.items()):
+                self.log.info('%s: the monitor rule judges nothing: the spectra are not one per point of their '
+                              'scans',title)
+                self.mcaDoubtJudged=s
+                return set()
+            shown=getattr(self,'mcaKeVData',None) or {}
+            wit={}
+            for n,ii in by.items():
+                if all(i in shown for i in ii):
+                    w=exp._elastic_witness(n,([self.mcaKeV(i) for i in ii],[self.mcaPar[i] for i in ii]))
+                    if w is not None:
+                        wit[n]=w
+            rep=exp.monitor_doubt(sorted(by),s,wit)
+        except Exception as e:      # noqa: BLE001 (the sums go on without the rule, and the recipe says so)
+            self.log.info('%s: the monitor rule not applied',title,exc_info=True)
+            self.notify('%s: the monitor rule was not applied (%s).' % (title,e),title=title)
+            return set()
+        self.mcaDoubtJudged=s
+        self.monitorDoubtNotes(title,rep)
+        out=set(rep.left_out())
+        return {i for n,ii in by.items() for j,i in enumerate(ii) if (n,j) in out}
 
     def mcaKeV(self,n):
         """Spectrum ``n`` as on show, with its energies in the core's keV (energy, value, error)."""

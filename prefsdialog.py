@@ -411,7 +411,10 @@ ROWS = (
              'LSS_READER_PROCESSES sets another number (0: none). Off: these fits run one by one in the '
              'window\'s own process and the worker processes are stopped.')),
     Row('monitor_doubt', 'custom', 'Monitor doubt', build='monitor_doubt',
-        tip='The monitor rule (#601): its level, tests and thresholds, kept as the preference monitor_doubt'),
+        tip='The monitor rule (#601): its level, tests and thresholds, kept as the preference monitor_doubt. Every '
+            'reduction of the window and the Experiment layout takes it (Ref Patch, Fit lines and Sum All, GID '
+            'Patch, burn tests, EXAFS; not the legacy patch) and writes it into its recipe, so a remake leaves out '
+            'the same points; which points were left out, and why, is said in Messages (#621)'),
 )
 
 # the preferences the window sets elsewhere: key -> where (tests/test_prefsdialog.py)

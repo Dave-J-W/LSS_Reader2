@@ -1,4 +1,4 @@
 {
- "gid": "burn = exp.burn(1, estimator='separated', beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())",
- "reflectivity": "burn = exp.burn(1, estimator='separated', beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())"
+ "gid": "burn = exp.burn(1, estimator='separated', monitor_doubt={}, beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())",
+ "reflectivity": "burn = exp.burn(1, estimator='separated', monitor_doubt={}, beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())"
 }

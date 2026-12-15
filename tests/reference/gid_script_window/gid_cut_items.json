@@ -50,7 +50,7 @@
       ]
      ],
      "label": "GID cut, Q H Cut [Qz_min : Qz_max] 0.2154754327969717:0.733491136788028",
-     "recipe": "from lss_core.fitcore import peaks\nfrom lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'))\ngid.save('result')\ncut = gid.cut('Q H', (0.2154754327969717, 0.733491136788028))\nfits = gid.fit_cut('Q H', (0.2154754327969717, 0.733491136788028), peaks.FitOptions(shape='gaussian', background='linear', n_peaks=0, max_peaks=3, min_prominence=5.0, window=0.0, x_range=None, centres=(), fix_centres=False, fwhm=0.0, scale_errors=False))",
+     "recipe": "from lss_core.fitcore import peaks\nfrom lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), monitor_doubt={})\ngid.save('result')\ncut = gid.cut('Q H', (0.2154754327969717, 0.733491136788028))\nfits = gid.fit_cut('Q H', (0.2154754327969717, 0.733491136788028), peaks.FitOptions(shape='gaussian', background='linear', n_peaks=0, max_peaks=3, min_prominence=5.0, window=0.0, x_range=None, centres=(), fix_centres=False, fwhm=0.0, scale_errors=False))",
      "scans": [
       1,
       2
@@ -87,7 +87,7 @@
      },
      "fits": [],
      "label": "GID cut, Q V Cut [Qxy_min : Qxy_max] 1.3238920272707126:1.5531187160116775",
-     "recipe": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'))\ngid.save('result')\ncut = gid.cut('Q V', (1.3238920272707126, 1.5531187160116775))",
+     "recipe": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), monitor_doubt={})\ngid.save('result')\ncut = gid.cut('Q V', (1.3238920272707126, 1.5531187160116775))",
      "scans": [
       1,
       2

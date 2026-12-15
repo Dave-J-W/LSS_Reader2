@@ -200,6 +200,19 @@ def load():
     return prefs
 
 
+def monitor_doubt(prefs=None):
+    """The monitor rule's settings as the window and the Experiment layout pass them to every reduction and write
+    them into its recipe (#621, the rule of #601): the preference 'monitor_doubt' (``prefs``: the whole
+    preferences, or None to read them) less every key at its default (``lss_core.monitordoubt.Settings``). The
+    default is ``{}``, level 2; level 0 is ``{'level': 0}``, which leaves nothing out. A recipe written before #621
+    has no ``monitor_doubt=`` and is remade without the rule, as it was made."""
+    from . import monitordoubt as md
+    p = load() if prefs is None else prefs
+    have = md.Settings.from_prefs(p.get('monitor_doubt') or {}).as_dict()
+    base = md.Settings().as_dict()
+    return {k: v for k, v in have.items() if v != base[k]}
+
+
 def save(prefs):
     """Write ``prefs``; returns the error text, or None."""
     p = path()
