@@ -4,7 +4,6 @@ import numpy as np
 import pytest
 from matplotlib.backend_bases import MouseEvent
 from matplotlib.figure import Figure
-from scipy import stats
 
 import fake_compare as FC
 from lss_core import mcacompare as MC
@@ -139,7 +138,8 @@ def test_d4_draws_the_likelihood_ratio_line_only_for_a_nested_pair(monkeypatch):
     fig, axes = _draw(CV.WARRANTED, _st(cd))
     lines = [l for l in axes['dchi2'].lines if l.get_gid() == 'lr line']
     assert len(lines) == 1 and lines[0].get_color() == cd.colour('Tail free')
-    assert np.allclose(lines[0].get_ydata(), -stats.chi2.ppf(0.95, 1))
+    assert np.allclose(lines[0].get_ydata(), MC.lr_line(cd, 'Tail free')[0])      # per point: compare's F test
+    assert lines[0].get_drawstyle() == 'steps-mid' and 'F test 95 %' in lines[0].get_label()
     d, k = MC.delta(cd, 'T')
     assert np.allclose(_line(axes['dchi2'], 'T').get_ydata(), d) and np.allclose(_line(axes['dk'], 'T').get_ydata(), k)
     assert 'G' not in [l.get_label() for l in axes['dchi2'].lines]         # the reference against itself: not drawn
@@ -181,13 +181,15 @@ def test_each_later_page_waits_says_none_yet_or_again(layout):
         assert text in _texts(fig) and not _labelled(fig) and not [ax.tables for ax in fig.axes if ax.tables]
 
 
-def test_d6_draws_the_tail_against_the_summed_rate_and_says_no_law_ships(cd):
+def test_d6_draws_the_tail_against_the_summed_rate_and_says_no_law_is_used(cd):
     fig, axes = _draw(CV.VS_RATE, _st(cd))
     l = _line(axes['tail'], cd.names[1])
     order = np.argsort(cd.rates)
     assert np.allclose(l.get_xdata(), cd.rates[order]) and np.allclose(l.get_ydata(), MC.stat(cd, cd.names[1], 'tail'))
     assert cd.names[0] not in [x.get_label() for x in axes['tail'].lines]        # gauss has no tail
-    assert CV.NO_LAW in [t.get_text() for t in axes['law'].texts] and 'no rate law ships' in CV.VS_RATE.tip.lower()
+    # the laws ship since the sync (fitbench #60), but no count rates reach the fit from the window: none is used
+    assert CV.NO_LAW in [t.get_text() for t in axes['law'].texts]
+    assert 'laws ship' in CV.VS_RATE.tip and 'no input count rates reach' in CV.VS_RATE.tip
     assert axes['tail'].get_xlabel() == 'summed rate (Mcps)'
 
 
@@ -197,12 +199,14 @@ def test_d6_says_no_rate_is_known(monkeypatch):
     assert CV.NO_RATE in _texts(fig) and not _labelled(fig)
 
 
-def test_d7_draws_the_source_the_point_and_the_sizing_numbers(cd):
+def test_d7_gives_the_source_in_words_the_point_and_the_sizing_numbers(cd):
     fig, axes = _draw(CV.SCATTER, _st(cd, picked=1))
     ts = cd.names[2]
     s = MC.source(cd, ts)
-    assert np.allclose(_line(axes['source'], ts + ': shape fit').get_ydata(), s['model'])
-    assert np.allclose(axes['sresid'].lines[-1].get_ydata(), s['resid'])
+    # compare keeps no source sum (fitcore's ScatterShape has no x, data or model): no curve, the words instead
+    assert CV.NO_SOURCE in [t.get_text() for t in axes['source'].texts] and not axes['sresid'].lines
+    assert axes['source'].get_title(loc='left') == CV.source_words(ts, s)
+    assert 'deviance/dof 1.1' in CV.source_words(ts, s) and 'fake shape words' in CV.source_words(ts, s)
     c = MC.curves(cd, ts, 1)
     assert np.allclose(_line(axes['window'], ts + ': scatter held').get_ydata(), c['held'])
     assert np.allclose(_line(axes['fitdev'], ts).get_ydata(), MC.stat(cd, ts, 'fitdev'))
@@ -256,7 +260,7 @@ def test_the_nine_pages_and_the_tooltips():
     assert all(p.tip for p in CV.COMPARE) and [p for p in CV.COMPARE if p.pick_tip] == [CV.ONE_POINT, CV.SCATTER]
     assert CV.HOVER == (CV.ALONG, CV.PARAMS, CV.VS_COUNTS, CV.VS_RATE)
     assert CV.NAME == 'Compare presets'
-    for words in ('compare areas, not centres', 'beam energies', 'below the edge', 'family', 'No measured rate law',
+    for words in ('compare areas, not centres', 'beam energies', 'below the edge', 'family', 'count-rate laws ship',
                   '#631', MC.WAITS, 'kept in memory'):
         assert words in CV.TIP, words
     for tip in (CV.PICK_TIP, CV.LIST_TIP, CV.REF_TIP, CV.BUTTON_TIP, CV.BUTTON_NEEDS, CV.BUTTON_STOP, CV.EXPORT_TIP,

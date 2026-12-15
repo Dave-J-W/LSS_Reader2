@@ -1,7 +1,8 @@
 """The MCA tab's "Compare presets" (#636 §4, the spec of the MCA fit options as presets): the presets the user picks,
 fitted on the spectra Fit lines fitted by fitbench's ``fitcore.presets.compare`` (gidder's), for the pages D1 to D9
 (views/mcacompare.py). GUI-free. No fit and no statistic of a fit is made here: every number is compare's, and the
-pages' series are read from its Comparison (the one quantile here is the likelihood-ratio line's reference value).
+pages' series are read from its Comparison (the one quantile here is D4's line, compare's own F test's 95 % point
+put as a drop in χ²).
 
 - ``available()``: whether ``lss_core.fitcore.presets`` has ``compare`` yet; it comes with gidder's sync, and until
   then the view says ``WAITS``.
@@ -61,6 +62,27 @@ def compare_function():
 
 def available():
     return compare_function() is not None
+
+
+COMPARE_MODULE = 'lss_core.fitcore.compare'
+
+
+def compare_line_p():
+    """D4's line's p: the ``LINE_P`` of compare (an attribute of the function, as the test double has it, else of
+    its module ``lss_core.fitcore.compare``, where the real one keeps it: ``presets.compare`` is a plain wrapper),
+    else this module's ``LINE_P``."""
+    fn = compare_function()
+    v = getattr(fn, 'LINE_P', None)
+    if v is None and fn is not None:
+        try:
+            v = getattr(importlib.import_module(COMPARE_MODULE), 'LINE_P', None)
+        except Exception:                        # a broken sync: the default, as compare_function stays up
+            v = None
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return LINE_P
+    return v if 0.0 < v < 1.0 else LINE_P
 
 
 # ---- the presets offered --------------------------------------------------------------------------------------------
@@ -232,7 +254,8 @@ class CompareData:
 
 def build(cmp, inp, frame, x, rates=None, seconds=float('nan'), stopped=False, line_p=None):
     """A CompareData of compare's result ``cmp`` for ``inp`` (CompareInputs) on the points ``frame`` with their x axes
-    ``x``. ``rates``: the summed rate per point (Mcps) or None; ``stopped``: Stop was pressed (or compare says so).
+    ``x``. ``rates``: the summed rate per point (Mcps) or None; ``stopped``: Stop was pressed (or compare says so);
+    ``line_p``: D4's line's p (None: compare's, ``compare_line_p``).
     Rows not one per preset, or spectra not one per frame, raise ValueError (the window passed other spectra)."""
     rows = list(getattr(cmp, 'rows', None) or [])
     names = tuple(p['meta']['name'] for p in inp.presets)
@@ -250,7 +273,7 @@ def build(cmp, inp, frame, x, rates=None, seconds=float('nan'), stopped=False, l
                        row_names=row_names, reference=reference, frame=frame, x=dict(x or {}),
                        numbers=tuple(inp.numbers), steps=steps,
                        sum_step=mcaelements_fit._step(inp.spectra[0]) if inp.spectra else float('nan'),
-                       rates=None if rates is None else _arr(rates, P), line_p=float(line_p or LINE_P),
+                       rates=None if rates is None else _arr(rates, P), line_p=float(line_p or compare_line_p()),
                        notes=list(inp.notes), seconds=float(seconds),
                        stopped=bool(stopped or getattr(cmp, 'stopped', False)))
 
@@ -327,13 +350,7 @@ def _points(cd, name):
 def stat(cd, name, key, element=None):
     """compare's per-point statistic ``key`` of preset ``name``, of the sum (``element`` None) or of element index
     ``element``: (P,) float, NaN where there is none."""
-    pts = _points(cd, name)
-    if element is None:
-        g = pts.get('total')
-    else:
-        el = list(pts.get('elements') or [])
-        g = el[element] if 0 <= element < len(el) else None
-    return _arr((g or {}).get(key), cd.P)
+    return _arr(_group(cd, name, element).get(key), cd.P)
 
 
 def row_series(cd, name, field):
@@ -357,9 +374,21 @@ def along(cd, name):
     return out
 
 
-def point_lists(cd, name, key):
-    """compare's per-point lists ``key`` ('words' or 'at_bound') of ``name``: P lists of str."""
-    v = list(_points(cd, name).get(key) or [])[:cd.P]
+def _group(cd, name, element=None):
+    """compare's per-point statistics of ``name``: the sum's fit's (``points[name]['total']``, ``element`` None) or
+    element index ``element``'s; {} where there are none."""
+    pts = _points(cd, name)
+    if element is None:
+        return pts.get('total') or {}
+    el = list(pts.get('elements') or [])
+    return (el[element] if 0 <= element < len(el) else None) or {}
+
+
+def point_lists(cd, name, key, element=None):
+    """compare's per-point lists ``key`` ('words' or 'at_bound') of ``name``, of the sum's fit (``element`` None) or of
+    element index ``element``, as ``stat`` reads its numbers (compare keeps them with each fit's statistics,
+    ``points[name]['total']``): P lists of str."""
+    v = list(_group(cd, name, element).get(key) or [])[:cd.P]
     out = [[str(w) for w in (x or [])] for x in v]
     return out + [[] for _ in range(cd.P - len(out))]
 
@@ -406,29 +435,57 @@ def nested_pairs(cd):
     return [(by[p.a], by[p.b], p) for p in getattr(cd.comparison, 'pairs', None) or [] if p.a in by and p.b in by]
 
 
+def _added(cd, name, key):
+    """compare's per-point statistic ``key`` of ``name`` added over the elements, as compare adds them for its tests
+    (``fitcore.compare.Comparison``: NaN where no element was fitted at a point); the sum's fit's where compare fitted
+    the sum as one element."""
+    els = list(_points(cd, name).get('elements') or [])
+    if not els:
+        return np.full(cd.P, np.nan)
+    v = np.array([_arr(g.get(key), cd.P) for g in els], float)
+    ok = np.isfinite(np.array([_arr(g.get('chi2'), cd.P) for g in els], float)).any(axis=0)
+    return np.where(ok, np.nansum(np.where(np.isfinite(v), v, 0.0), axis=0), np.nan)
+
+
 def lr_line(cd, name):
-    """(y, Pair) of D4's likelihood-ratio line for ``name`` against the reference, or None where the two are not a
-    nested pair. y is the χ² quantile at 1 − ``line_p`` with the pair's extra parameters, on the side the Δχ² of
-    ``name`` − reference falls when the extra is warranted: below 0 where the reference is nested in ``name``, above
-    where ``name`` is nested in the reference."""
+    """(y, Pair) of D4's line for ``name`` against the reference, or None where the two are not a nested pair: per
+    point (P,), the drop in χ² at which compare's own test of the pair (``fitcore.compare``'s quasi-likelihood F test,
+    whose median p the Pair carries) crosses its 1 − ``line_p`` point:
+
+        y = F⁻¹(1 − line_p; k, dof_b) · k · X2_b / dof_b
+
+    with k the pair's extra fitted parameters at that point (``Pair.extra``, the elements added) and X2_b, dof_b the
+    larger model's Pearson χ² and dof, the elements added (``_added``). Dividing by X2_b / dof_b allows for the scatter
+    beyond Poisson that both models share, as compare's test does; a plain χ² reference would call nearly every term
+    warranted on real scans (χ²/dof 1.2 to 4). compare's F takes the drop in deviance; the trace D4 draws is the drop in
+    Pearson χ² (``delta``), close to it where the counts are many. y is on the side the Δχ² of ``name`` − reference
+    falls when the extra is warranted: below 0 where the reference is nested in ``name``, above where ``name`` is
+    nested in the reference. NaN at a point where k is not above 0 or a number is missing."""
     from scipy import stats
     for a, b, p in nested_pairs(cd):
-        k = int(abs(getattr(p, 'extra', 0) or 0))
-        if k <= 0:
-            continue
-        q = float(stats.chi2.ppf(1.0 - cd.line_p, k))
         if (a, b) == (cd.reference, name):
-            return -q, p
-        if (a, b) == (name, cd.reference):
-            return q, p
+            sign = -1.0
+        elif (a, b) == (name, cd.reference):
+            sign = 1.0
+        else:
+            continue
+        k = np.abs(_arr(getattr(p, 'extra', None), cd.P))
+        x2, dof = _added(cd, b, 'chi2'), _added(cd, b, 'dof')
+        with np.errstate(all='ignore'):
+            ok = np.isfinite(k) & (k > 0) & np.isfinite(x2) & np.isfinite(dof) & (dof > 0)
+            f = stats.f.ppf(1.0 - cd.line_p, np.where(ok, k, 1.0), np.where(ok, dof, 1.0))
+            y = np.where(ok, sign * f * k * x2 / np.where(ok, dof, 1.0), np.nan)
+        return y, p
     return None
 
 
 def source(cd, name):
-    """D7's below-edge source of ``name`` (compare's ``scatter_source``): dict(x, data, model, resid, words,
-    fitted_by), the arrays None where compare's ScatterShape does not carry them (its field names ``x``, ``data``,
-    ``model`` are to be confirmed at the sync); ``resid`` = (data − model)/√model. None for a preset without the
-    scatter."""
+    """D7's below-edge source of ``name`` (compare's ``scatter_source``, the sum's): dict(x, data, model, resid,
+    words, fitted_by, dev_dof, shape_words); ``resid`` = (data − model)/√model. The arrays are None where the shape does
+    not carry them, as fitcore's ``scatter.ScatterShape`` does not (since the sync: its fields are e0, params, errors,
+    dev, dof, lines, ok and words; the source sum it was fitted on is not kept), so D7 says ``NO_SOURCE`` and gives the
+    words. ``dev_dof``: the shape fit's deviance per dof (NaN where not given); ``shape_words``: the shape's own words,
+    with 'not a usable source fit' where its ``ok`` is False. None for a preset without the scatter."""
     try:
         s = cd.comparison.scatter_source(cd.rname(name))
     except (KeyError, ValueError, AttributeError):
@@ -442,9 +499,17 @@ def source(cd, name):
         d, m = np.asarray(d, float), np.asarray(m, float)
         with np.errstate(all='ignore'):
             resid = (d - m) / np.sqrt(np.maximum(m, 1e-12))
+    try:
+        dev_dof = float(sh.dev) / float(sh.dof) if float(getattr(sh, 'dof', 0) or 0) > 0 else float('nan')
+    except (AttributeError, TypeError, ValueError):
+        dev_dof = float('nan')
+    said = [str(w) for w in (getattr(sh, 'words', None) or [])]
+    if getattr(sh, 'ok', True) is False:
+        said.insert(0, 'not a usable source fit')
     return dict(x=None if x is None else np.asarray(x, float), data=d, model=m, resid=resid,
                 words=str(s.get('source') or ''), fitted_by=dict(zip(cd.row_names, cd.names)).get(s.get('fitted_by'),
-                                                                                                  s.get('fitted_by')))
+                                                                                                  s.get('fitted_by')),
+                dev_dof=dev_dof, shape_words=said)
 
 
 # ---- D8 and D9 ------------------------------------------------------------------------------------------------------

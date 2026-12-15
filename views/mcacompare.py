@@ -407,11 +407,11 @@ def draw_warranted(axes, st, part=None):
         _trace(axes['dchi2'], x, d, None, c, n)
         axes['dk'].plot(x, k, '-', color=c, lw=S.LINE_LW, drawstyle='steps-mid', label=n)
         line = MC.lr_line(cd, n)
-        if line is not None:
+        if line is not None and np.isfinite(line[0]).any():
             y, pair = line
-            axes['dchi2'].axhline(y, color=c, ls='--', lw=S.FIT_LW, gid='lr line',
-                                  label="%s: LR %g %% (median p %s)"
-                                        % (n, 100.0 * (1.0 - cd.line_p), _fmt(getattr(pair, 'median_p', np.nan), '%.2g')))
+            axes['dchi2'].plot(x, y, ls='--', color=c, lw=S.FIT_LW, drawstyle='steps-mid', gid='lr line',
+                               label="%s: F test %g %% (median p %s)"
+                                     % (n, 100.0 * (1.0 - cd.line_p), _fmt(getattr(pair, 'median_p', np.nan), '%.2g')))
     axes['dchi2'].set_ylabel('Δχ² against %s' % ref, fontsize='x-small')
     axes['dk'].set_ylabel('Δ fitted parameters against %s' % ref, fontsize='xx-small')
     axes['dk'].set_xlabel(st['xlabel'], fontsize='x-small')
@@ -509,13 +509,18 @@ PARAMS = mcacheck.Layout(
 WARRANTED = mcacheck.Layout(
     'D4 Is the extra component warranted?', build_warranted, draw_warranted,
     'Per point, Δχ² of each preset against the reference (top) and the difference in fitted parameters (bottom), '
-    'compare\'s, the elements added. A dashed line in a preset\'s colour is the likelihood-ratio 95 % line, drawn only '
-    'where compare says the two are nested (one\'s model is the other\'s with parameters fixed); beyond it the extra '
-    'parameters are warranted at that point; its legend entry ("LR 95 %") gives compare\'s median p over the points. '
-    'Caveat: a held component (the scatter, a held shape) adds no fitted '
-    'parameter, so a preset that differs there is not nested and gets no line; where a component is freed from 0 the '
-    'plain χ² reference of the test does not hold exactly (fitcore.presets.nested\'s docs). NaN where a preset was '
-    'fitted to other channels than the reference (another window or escape strip).', controls=False)
+    'compare\'s, the elements added. A dashed line in a preset\'s colour, drawn only where compare says the two are '
+    'nested (one\'s model is the other\'s with parameters fixed), is where compare\'s own test of the pair crosses its '
+    '95 % point at each point: its quasi-likelihood F test, F⁻¹(95 %; k, dof) · k · χ²/dof of the larger model (k the '
+    'extra fitted parameters, the elements added), which allows for the scatter beyond Poisson both models share (real '
+    'scans\' χ²/dof runs 1.2 to 4, and a plain χ² line would call nearly every term warranted). Beyond the line the '
+    'extra parameters are warranted at that point; its legend entry ("F test 95 %") gives compare\'s median p over the '
+    'points. Caveats: compare\'s F takes the drop in deviance and the trace is the drop in Pearson χ², close where the '
+    'counts are many; a held component (the scatter, a held shape) adds no fitted parameter, so a preset that differs '
+    'there is not nested and gets no line; where a component bounded at 0 is freed (the step, the tail\'s share) the F '
+    'reference overstates p, so the test errs toward the simpler model (fitcore.compare\'s docs); at 5 % about one '
+    'point in 20 crosses by chance. NaN where a preset was fitted to other channels than the reference (another window '
+    'or escape strip).', controls=False)
 
 VS_COUNTS = mcacheck.Layout(
     'D5 Misfit against counts', build_vs_counts, draw_vs_counts,
@@ -528,7 +533,7 @@ VS_COUNTS = mcacheck.Layout(
 # ---- D6 Shape against rate ----------------------------------------------------------------------------------------------
 
 NO_RATE = 'no summed rate is known for these spectra'
-NO_LAW = 'rate law: none ships'                    #: on the canvas; the why in the tooltip
+NO_LAW = 'rate law: not used (no count rates reach the fit yet)'    #: on the canvas; the why in the tooltip
 RATE_LABELS = dict(tail="tail's share", tail_kev='tail length (keV)')
 
 
@@ -581,6 +586,17 @@ NO_SCATTER = 'no preset compared holds the scatter'
 NO_SOURCE = "the source sum is not in compare's result"
 
 
+def source_words(name, s):
+    """D7's words for preset ``name``'s source ``s`` (``MC.source``): where compare sized the scatter's shape, the shape
+    fit's deviance per dof and the shape's own words."""
+    out = '%s: %s' % (name, s['words'])
+    if np.isfinite(s.get('dev_dof', np.nan)):
+        out += '; shape fit deviance/dof %s' % _fmt(s['dev_dof'])
+    if s.get('shape_words'):
+        out += '; ' + '; '.join(s['shape_words'])
+    return out
+
+
 def build_scatter(fig):
     """The below-edge source sum with its shape fit, 'source', and its residuals, 'sresid'; at the point picked the
     fit window, 'window'; along the scan the sizing fit's deviance per dof, 'fitdev', and the shift, 'shift'; 'key'."""
@@ -623,7 +639,8 @@ def draw_scatter(axes, st, part=None):
                 V.ref_line(axes['sresid'], y=0.0, colour_='0.4', ls='-')     # before the residuals: they stay last
             axes['source'].plot(s['x'], s['model'], '-', color=c, lw=S.FIT_LW, label=n + ': shape fit')
             axes['sresid'].plot(s['x'], s['resid'], '-', color=c, lw=S.LINE_LW, drawstyle='steps-mid')
-            said.append('%s: %s' % (n, s['words']))
+        if s is not None:
+            said.append(source_words(n, s))
         cv = MC.curves(cd, n, i)
         if cv is not None:
             if not window_drawn:
@@ -637,8 +654,8 @@ def draw_scatter(axes, st, part=None):
             _trace(axes[key], x, y, None, c, n)
     if not data_drawn:
         mcacheck._empty(axes['source'], NO_SOURCE)
-    else:
-        axes['source'].set_title('; '.join(said), fontsize='xx-small', loc='left', wrap=True)
+    if said:
+        axes['source'].set_title('\n'.join(said), fontsize='xx-small', loc='left', wrap=True)
     axes['source'].set_ylabel('counts', fontsize='x-small')
     axes['sresid'].set_ylabel('(d−m)/√m', fontsize='xx-small')
     axes['sresid'].set_xlabel('Energy (keV)', fontsize='x-small')
@@ -721,14 +738,19 @@ VS_RATE = mcacheck.Layout(
     'The tail\'s share and length of each preset that has a tail, against the summed rate of the elements fitted '
     '(Mcps: the counts per second of preset time of the elements in use, dead time taken out). A shape that grows '
     'with the rate is pile-up or the detector\'s response, not the sample. An open marker: the parameter sat at a '
-    'bound. The rate law\'s curve is not drawn: no rate law ships with the code yet (#632, the ladder of line models, has the caveats), so no '
-    'preset can use one in the reader (its rate blur is fitted without and said). Hover over a point for compare\'s '
-    'words.', controls=False)
+    'bound. No rate law\'s curve is drawn. The seven-element detector\'s two count-rate laws ship with the code '
+    '(fitbench #60, the change that ships them, synced with the compare; built-in "Tail, scatter held with the rate '
+    'blur" names the one fitted below the edge), but no input count rates reach the per-element fit from the window '
+    'or the layout yet, so no preset uses its law in the reader: the rate blur is left out, the scatter held without it, and the words say so. A law is '
+    'the scatter peak\'s blur at a rate, not a curve of the tail drawn here (#632, the ladder of line models, has the '
+    'caveats). Hover over a point for compare\'s words.', controls=False)
 
 SCATTER = mcacheck.Layout(
     'D7 The scatter held', build_scatter, draw_scatter,
     'For the presets that hold the scatter peak under the line: (left, top) the source compare sized the scatter\'s '
-    'shape on, the sum of the points below the edge, with each preset\'s shape fit and (under it) its residuals; '
+    'shape on (the sum of the points below the edge, or the series\' own sum above the line), in compare\'s words, '
+    'with the shape fit\'s deviance per degree of freedom and its own words; compare keeps the shape\'s parameters but '
+    'not the source sum, so the sum, the shape fit over it and its residuals are not drawn, and the panel says so; '
     '(right) at the point picked, the fit window\'s data with each preset\'s held scatter (dashed, elastic and Compton '
     'together) and model. Compare does not give the scatter\'s sizing window itself, nor the other lines fitted beside '
     'it there, yet, so the fit window stands in for it. Along the scan: the sizing fit\'s deviance per degree of '
@@ -774,11 +796,13 @@ def _compare_tip(saves, shown):
             'Fit lines\' numbers are unchanged; ' + saves + '. Caveats: the tail shape\'s stated errors are too large '
             'and its centre is the core\'s, so compare areas, not centres; the scatter held needs the points\' beam '
             'energies, and points below the edge; the other lines in the scatter\'s sizing window are the line\'s '
-            'family\'s fixed list; No measured rate law ships with the code (rung 5); at high rate the line moves by '
+            'family\'s fixed list; the seven-element detector\'s count-rate laws ship (rung 5), but no input count '
+            'rates reach the fit from the window yet, so no preset uses one; at high rate the line moves by '
             'more than its errors whatever the preset (#631, the issue on the line\'s rate blur and live-time '
             'correction). Drawn only for the spectra compared; after other scans, elements or values the pages say \''
-            + AGAIN + '\' and their tooltip says why. ' + shown + '. Until compare is synced the pages say only "'
-            + WAITS_TEXT + '" and the button is off: this tab ' + MC.WAITS + '.')
+            + AGAIN + '\' and their tooltip says why. ' + shown + '. compare is synced since 2026-12-14; were it '
+            'missing (a broken install), the pages would say only "' + WAITS_TEXT + '" and the button would be off: '
+            'this tab ' + MC.WAITS + '.')
 
 
 TIP = _compare_tip('"To workbook" saves D9\'s table',

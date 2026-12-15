@@ -1,14 +1,18 @@
-"""A test double of fitbench's ``lss_core.fitcore.presets.compare`` (#636 §4, the MCA tab's Compare presets; gidder's
-settled API of 2026-12-14), used until gidder's sync brings the real one into ``lss_core/fitcore/presets.py``.
+"""A test double of fitbench's ``lss_core.fitcore.presets.compare`` (#636 §4, the MCA tab's Compare presets), the
+unit tests' input. Since gidder's sync (2026-12-14) the real one is there; the double stays so that the tests' numbers
+can be checked by hand, and it keeps to the real interface: its rows are the real ``fitcore.compare.Row``, its pairs
+the real ``Pair``, its scatter shapes the real ``scatter.ScatterShape``, and ``points``, ``delta``, ``unranked`` and
+``scatter_source`` are laid out as the real ``Comparison``'s (tests/test_mcacompare_real.py runs the real one).
 Nothing under ``lss_core/fitcore/`` is edited: ``install(monkeypatch)`` sets ``presets.compare`` for one test and
 ``remove(monkeypatch)`` takes it away (the view then waits).
 
 Its numbers are synthetic and simple, made from the spectra it is given, so that the pages have something to draw and
 the tests can check them by hand: preset k's area at point i is the counts in Fit lines' window times the channel width
 times (1 + 0.01 k); its chi2/dof 1 + 0.1 k + 0.01 i; its lag-1 correlation 0.05 k and runs z 0.2 k; 5 + k fitted
-parameters. A preset with the tail on has its tail at its bound at point 0; preset 1 is pulled at point 1; preset 2 has
-no area error at point 2. Every class is module-level, so that the result pickles as the real one must."""
-import collections
+parameters. Each element's statistics are the sum's (so the elements added are E times them, as compare adds them for
+``delta`` and the pairs). A preset with the tail on has its tail at its bound at point 0; preset 1 is pulled at point
+1; preset 2 has no area error at point 2. Every class is module-level, so that the result pickles as the real one
+must."""
 import dataclasses
 import functools
 import time
@@ -17,41 +21,18 @@ import numpy as np
 
 from lss_core import fitlines
 from lss_core import progress as progressmod
-from lss_core.fitcore import peaks
+from lss_core.fitcore import compare as fcompare
+from lss_core.fitcore import fluorescence, peaks
 from lss_core.fitcore import presets as fp
+from lss_core.fitcore import scatter as fscatter
 
-Pair = collections.namedtuple('Pair', 'a b extra F p median_p')
-LINE_P = 0.05
-STAT_KEYS = ('chi2', 'dof', 'n_params', 'chi2_dof', 'n', 'r1', 'runs_z', 'area', 'area_err', 'centre', 'centre_err',
-             'fwhm', 'fwhm_err', 'tail', 'tail_kev', 'step', 'bg_at_centre', 'elastic', 'compton', 'shift_kev',
-             'fitdev')
+Row = fcompare.Row
+Pair = fcompare.Pair
+LINE_P = fcompare.LINE_P
+STAT_KEYS = ('chi2', 'deviance', 'dof', 'n_params', 'chi2_dof', 'n', 'r1', 'runs_z', 'area', 'area_err', 'centre',
+             'centre_err', 'fwhm', 'fwhm_err', 'tail', 'tail_kev', 'step', 'bg_at_centre', 'elastic', 'compton',
+             'shift_kev', 'fitdev')
 ROW_KEYS = ('areas', 'errors', 'chi2_dof', 'centres', 'centre_errs', 'fwhms', 'fwhm_errs')
-
-
-@dataclasses.dataclass
-class FakeShape:
-    """A stand-in for fitcore's ScatterShape: the below-edge source's energies, its counts and its shape fit."""
-    x: np.ndarray
-    data: np.ndarray
-    model: np.ndarray
-
-
-@dataclasses.dataclass
-class FakeRow:
-    name: str
-    preset: dict
-    words: list
-    failed: str
-    seconds: float
-    fit: object
-    areas: np.ndarray
-    errors: np.ndarray
-    chi2_dof: np.ndarray
-    centres: np.ndarray
-    centre_errs: np.ndarray
-    fwhms: np.ndarray
-    fwhm_errs: np.ndarray
-    elements: list
 
 
 @dataclasses.dataclass
@@ -78,9 +59,13 @@ class FakeComparison:
         return {r.name: r.seconds for r in self.rows}
 
     def row(self, name):
-        return next(r for r in self.rows if r.name == name)
+        for r in self.rows:
+            if r.name == name:
+                return r
+        raise KeyError(name)
 
     def curves(self, name, point, element=None):
+        self.row(name)                      # KeyError for a name that is no preset, as the real one
         c = self.store.get((name, int(point)))
         return None if c is None else {k: np.array(v, copy=True) for k, v in c.items()}
 
@@ -88,14 +73,22 @@ class FakeComparison:
         c = self.curves(getattr(row_or_name, 'name', row_or_name), point, element)
         return None if c is None else (c['x'], c['model'], c['background'])
 
+    def _added(self, name):
+        st = self.points.get(name)
+        if not st:
+            return None
+        return tuple(np.sum([s[k] for s in st['elements']], axis=0) for k in ('chi2', 'n_params'))
+
     def delta(self, name):
-        a, r = self.points.get(name), self.points.get(self.reference)
+        """As the real one: the elements' Pearson chi2 and fitted parameters added, less the reference's."""
+        a, r = self._added(name), self._added(self.reference)
         if a is None or r is None:
             P = len(self.rows[0].areas) if self.rows else 0
             return np.full(P, np.nan), np.full(P, np.nan)
-        return (a['total']['chi2'] - r['total']['chi2'], a['total']['n_params'] - r['total']['n_params'])
+        return a[0] - r[0], a[1] - r[1]
 
     def scatter_source(self, name, element=None):
+        self.row(name)
         return self.sources.get(name)
 
 
@@ -110,10 +103,10 @@ def _preset(p):
     return fp.validate(p if isinstance(p, dict) else (fp.built_in(p) or {}))[0]
 
 
-def _empty_row(name, pre, failed, P, E):
+def _empty_row(name, pre, failed, P):
+    """A failed or stopped row, as the real one: NaN arrays, no elements, no fit."""
     nan = np.full(P, np.nan)
-    return FakeRow(name, pre, [], failed, 0.0, None, *(nan.copy() for _ in ROW_KEYS),
-                   elements=[{k: nan.copy() for k in ROW_KEYS + ('dof',)} for _ in range(E)])
+    return Row(name, pre, [], failed, 0.0, *(nan.copy() for _ in ROW_KEYS), elements=[], fit=None)
 
 
 def fake_compare(presets, spectra, total=None, *, elements=None, line_options=None, beam_kev=None, edge_kev=None,
@@ -147,10 +140,10 @@ def fake_compare(presets, spectra, total=None, *, elements=None, line_options=No
             except progressmod.Cancelled:
                 stopped = True
         if stopped:
-            rows.append(_empty_row(name, pre, 'stopped', P, E))
+            rows.append(_empty_row(name, pre, 'stopped', P))
             continue
         if name in fail:
-            rows.append(_empty_row(name, pre, 'ValueError: a test failure', P, E))
+            rows.append(_empty_row(name, pre, 'ValueError: a test failure', P))
             continue
         t0 = time.perf_counter()
         tail_on, step_on = pre['line']['tail']['on'], pre['line']['step']['on']
@@ -176,6 +169,7 @@ def fake_compare(presets, spectra, total=None, *, elements=None, line_options=No
             c = 1.0 + 0.1 * k + 0.01 * i
             st['n'][i], st['n_params'][i], st['dof'][i] = n, npar, n - npar
             st['chi2_dof'][i], st['chi2'][i] = c, c * (n - npar)
+            st['deviance'][i] = c * (n - npar)
             st['r1'][i], st['runs_z'][i] = 0.05 * k, 0.2 * k
             st['area'][i] = float(y.sum() * step * f)
             st['area_err'][i] = np.nan if (k == 2 and i == 2) else float(np.sqrt(y.sum()) * step)
@@ -191,22 +185,26 @@ def fake_compare(presets, spectra, total=None, *, elements=None, line_options=No
                 st['shift_kev'][i], st['fitdev'][i] = 0.001 * i, 1.1
             bound.append(['tail'] if (tail_on and i == 0) else [])
             words.append(['fake words %s %d' % (name, i + 1)] + (['pulled: centre'] if (k == 1 and i == 1) else []))
-        points[name] = dict(total=st, elements=[{kk: v.copy() for kk, v in st.items()} for _ in range(E)],
-                            at_bound=bound, words=words, deviance=st['chi2'].copy())
+        st['at_bound'], st['words'] = bound, words         # kept with each fit's statistics, as the real point_stats
+
+        def copied():
+            return {kk: (v.copy() if isinstance(v, np.ndarray) else [list(w) for w in v]) for kk, v in st.items()}
+        points[name] = dict(total=copied(), elements=[copied() for _ in range(E)])
         el = dict(areas=st['area'] / E, errors=st['area_err'] / np.sqrt(E), chi2_dof=st['chi2_dof'].copy(),
                   dof=st['dof'].copy(), centres=st['centre'].copy(), centre_errs=st['centre_err'].copy(),
                   fwhms=st['fwhm'].copy(), fwhm_errs=st['fwhm_err'].copy())
         fit = fit_factory(pre, spectra, elements, line_options) if fit_factory is not None else None
-        rows.append(FakeRow(name, pre, ['fake row words'], '', time.perf_counter() - t0, fit, st['area'].copy(),
-                            st['area_err'].copy(), st['chi2_dof'].copy(), st['centre'].copy(),
-                            st['centre_err'].copy(), st['fwhm'].copy(), st['fwhm_err'].copy(),
-                            [dict(el) for _ in range(E)]))
+        rows.append(Row(name, pre, ['fake row words'], '', time.perf_counter() - t0, st['area'].copy(),
+                        st['area_err'].copy(), st['chi2_dof'].copy(), st['centre'].copy(), st['centre_err'].copy(),
+                        st['fwhm'].copy(), st['fwhm_err'].copy(), elements=[dict(el) for _ in range(E)], fit=fit))
         if held:
-            sx = np.linspace(lo, hi, 50)
-            sd = 100.0 + 10.0 * np.exp(-0.5 * ((sx - hi) / 0.1) ** 2)
             first = next(nm for nm, q in zip(names, valid) if q['background']['scatter']['on'])
-            sources[name] = dict(source='the below-edge sum of 2 points (test double)',
-                                 shape=FakeShape(sx, sd, sd * 0.99), fitted_by=first)
+            src = 'the sum: the below-edge sum of 2 points (test double)'
+            if first != name:
+                src += ' (fitted once, by %s)' % first
+            shape = fscatter.ScatterShape(e0=hi + 1.0, params={}, errors={}, dev=55.0, dof=50,
+                                          words=['fake shape words'])
+            sources[name] = dict(source=src, shape=shape, fitted_by=first)
         else:
             sources[name] = None
         try:
@@ -224,12 +222,12 @@ def fake_compare(presets, spectra, total=None, *, elements=None, line_options=No
     for a, pa in zip(names, valid):
         for b, pb in zip(names, valid):
             if a != b and a in ok and b in ok and fp.nested(pa, pb):
-                pairs.append(Pair(a, b, int(points[b]['total']['n_params'][0] - points[a]['total']['n_params'][0]),
-                                  1.5, 0.2, 0.3))
+                extra = E * (points[b]['total']['n_params'] - points[a]['total']['n_params'])  # per point, as real
+                pairs.append(Pair(a, b, extra, np.full(P, 1.5), np.full(P, 0.3), 0.3))
     return FakeComparison(rows=rows, points=points, reference=ref, words=said, stopped=stopped, pairs=pairs,
                           recommended=ref, reason='the test double recommends the reference',
                           qaic={nm: 100.0 + k for k, nm in enumerate(names) if nm in ok},
-                          unranked={r.name: r.failed for r in rows if r.failed}, store=store, sources=sources)
+                          unranked={}, store=store, sources=sources)
 
 
 fake_compare.LINE_P = LINE_P
@@ -258,16 +256,16 @@ def real_fit(preset, spectra, elements, line_options):
 
 
 def synthetic_plan(P=4):
-    """(a fitlines.Plan of P synthetic spectra, a line at 5 keV over a flat 25, the window 4.6-5.4 keV; {element:
-    [its half of each spectrum]} for elements 1 and 2)."""
+    """(a fitlines.Plan of P synthetic spectra, a line at 5 keV over a flat 25, the window 4.6-5.4 keV, the detector
+    noise the window's default; {element: [its half of each spectrum]} for elements 1 and 2)."""
     x = np.linspace(4.0, 6.0, 200)
     data = []
     for i in range(P):
         y = np.round(1000.0 * (i + 1) * np.exp(-0.5 * ((x - 5.0) / 0.06) ** 2) + 25.0)
         data.append(np.column_stack([x, y, np.sqrt(np.maximum(y, 1.0))]))
     plan = fitlines.Plan(data=data, options=peaks.FitOptions(x_range=(4.6, 5.4)), fit={},
-                         line_opts={'noise_kev': None}, noise_set=False, beam_kev=None, beam_from='',
-                         recommended=False)
+                         line_opts={'noise_kev': fluorescence.NOISE_KEV_DEFAULT}, noise_set=False, beam_kev=None,
+                         beam_from='', recommended=False)
     halves = {e: [np.column_stack([d[:, 0], d[:, 1] / 2.0, d[:, 2] / np.sqrt(2.0)]) for d in data] for e in (1, 2)}
     return plan, halves
 

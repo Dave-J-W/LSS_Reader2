@@ -193,8 +193,8 @@ def test_stats_lists_bounds_and_curves(monkeypatch):
     assert np.allclose(c['background'] + c['core'] + c['tail'] + c['step'] + c['held'], c['model'])
     top = MC.tops(cd, g)
     assert np.allclose(top, [np.nanmax(MC.curves(cd, g, i)['model']) for i in range(4)])
-    d, k = MC.delta(cd, t)
-    assert np.allclose(k, 1.0) and np.isfinite(d).all()
+    d, k = MC.delta(cd, t)                     # the two elements added, as the real compare adds them
+    assert np.allclose(k, 2.0) and np.isfinite(d).all()
 
 
 def test_the_likelihood_ratio_line_only_on_nested_pairs(monkeypatch):
@@ -204,15 +204,22 @@ def test_the_likelihood_ratio_line_only_on_nested_pairs(monkeypatch):
                                                ('T', mcapresets.built_in('tail'))])
     assert [(a, b) for a, b, _p in MC.nested_pairs(cd)] == [('G', 'Tail free')]
     y, pair = MC.lr_line(cd, 'Tail free')        # the reference G is nested in it: Δχ² below 0 is the extra's gain
-    assert y == pytest.approx(-stats.chi2.ppf(0.95, 1)) and pair.median_p == 0.3
+    # compare's F test's 95 % point per point, as a drop in χ²: F⁻¹(0.95; k, dof_b) k X2_b / dof_b, the two
+    # elements added (the double: one extra parameter per element, each element's χ²/dof the sum's, 1 + 0.1 + 0.01 i)
+    n_b = MC.stat(cd, 'Tail free', 'dof')
+    c_b = 1.1 + 0.01 * np.arange(4)
+    assert np.allclose(pair.extra, 2.0)
+    assert np.allclose(y, -stats.f.ppf(0.95, 2, 2 * n_b) * 2 * c_b) and pair.median_p == 0.3
     assert MC.lr_line(cd, 'T') is None and MC.lr_line(cd, 'G') is None
 
 
 def test_the_scatter_source(monkeypatch):
     cd = FC.compare_data(monkeypatch)
     s = MC.source(cd, cd.names[2])
-    assert s['words'].startswith('the below-edge sum') and s['fitted_by'] == cd.names[2]
-    assert np.allclose(s['resid'], (s['data'] - s['model']) / np.sqrt(s['model']))
+    assert s['words'].startswith('the sum: the below-edge sum') and s['fitted_by'] == cd.names[2]
+    # fitcore's ScatterShape keeps no source sum (no x, data or model): the arrays are None, the fit's numbers words
+    assert s['x'] is None and s['data'] is None and s['model'] is None and s['resid'] is None
+    assert s['dev_dof'] == pytest.approx(1.1) and s['shape_words'] == ['fake shape words']
     assert MC.source(cd, cd.names[0]) is None
 
 
