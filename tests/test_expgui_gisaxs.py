@@ -142,7 +142,8 @@ def test_other_settings_reach_the_core_call(qapp, recorder, tmp_path):
     _same_map(m.result.map, want)
     g = m.result.map.geometry
     assert g.distance == 600.0 and (g.xcenter, g.ycenter) == (60.0, 90.0) and g.h_distance == g.distance
-    assert 'distance 600.0 mm (typed)' in X.provenance(m) and 'horizontal angle at the same distance' in X.provenance(m)
+    assert 'distance 600.0 mm (typed)' in X.provenance(m)
+    assert 'horizontal angle at the sample–detector distance' in X.provenance(m)           # its reference named
     assert 'distance=600.0, db_pos=(60.0, 90.0), pinhole=False' in m.result.map.recipe
     assert recorder.exceptions == []
 

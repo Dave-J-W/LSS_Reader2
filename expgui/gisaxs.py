@@ -313,7 +313,7 @@ def geometry_text(g, st):
     typed_d = st.get('distance') is not None
     typed_b = st.get('db_pos') is not None
     hd = ('pinhole distance %.1f mm' % g.h_distance) if abs(g.h_distance - g.distance) > 1e-9 else (
-        'horizontal angle at the same distance')
+        'horizontal angle at the sample–detector distance')
     return ('distance %.1f mm (%s), direct beam column %.1f, row %.1f (%s), %s, α %.4f°, %.3f keV'
             % (g.distance, 'typed' if typed_d else 'SPEC header', g.xcenter, g.ycenter,
                'typed' if typed_b else 'SPEC header', hd, math.degrees(g.alpha), EV_ANGSTROM / g.wavelength))
