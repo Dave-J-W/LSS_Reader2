@@ -33,7 +33,9 @@ as kind 'other', one item with its trends (lss_core.gioxs.track_items).
 A GISAXS map (#399 part 5) is ``gisaxs = exp.gisaxs([...], raw_counts=..., pinhole=..., ...)`` (lss_core.gisaxs.script),
 saved as kind 'gisaxs map', one item with the map (lss_core.gisaxs.items). A cut of it is ``gisaxs_cut =
 exp.gisaxs_cut([...], 'H', (lo, hi), ...)`` (lss_core.gisaxs.cut_script), saved as kind 'gisaxs cut', one item
-(lss_core.gisaxs.cut_items).
+(lss_core.gisaxs.cut_items). A band's intensity and position per frame is ``gisaxs_track = exp.gisaxs_track([...],
+'H', (lo, hi), time=..., ...)`` (lss_core.gisaxs.track_script), saved as kind 'other', one item with its trend
+(lss_core.gisaxs.track_items).
 
 A run of Dynamics (#399 part 3) is ``run = exp.dynamics([...], fit=FitOptions(...), dose=...)``, saved as kind
 'other', one item per peak quantity pair (lss_core.dynamics.workbook_items).
@@ -47,14 +49,14 @@ from dataclasses import dataclass
 import numpy as np
 
 METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'curve', 'exafs', 'burn_fluorescence', 'dynamics',
-           'gioxs', 'diffuse_track', 'gisaxs', 'gisaxs_cut')
+           'gioxs', 'diffuse_track', 'gisaxs', 'gisaxs_cut', 'gisaxs_track')
 KINDS = {'reflectivity': 'reflectivity', 'fluorescence': 'fluorescence', 'gid': 'gid map', 'burn': 'burn test',
          'cut': 'line cut', 'curve': 'scan', 'exafs': 'exafs',
          'burn_fluorescence': 'burn test', 'dynamics': 'other', 'gioxs': 'gioxs', 'diffuse_track': 'other',
-         'gisaxs': 'gisaxs map', 'gisaxs_cut': 'gisaxs cut'}
+         'gisaxs': 'gisaxs map', 'gisaxs_cut': 'gisaxs cut', 'gisaxs_track': 'other'}
 # methods that take errors=; since 2026-11-28 a recipe always says which, so one without it is older (legacy)
 ERRORS_METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'gioxs', 'diffuse_track', 'gisaxs',
-                 'gisaxs_cut')
+                 'gisaxs_cut', 'gisaxs_track')
 ONE_SCAN = ('burn', 'curve')     # their first argument is one scan, not a list (a burn test, a SpecPlot curve)
 
 
@@ -348,7 +350,10 @@ def item_for(call, res, scans, label=''):
         from . import gisaxs as gisaxsmod
         return kind, [dict({k: v for k, v in it.items() if k != 'recipe'}, scans=list(scans))
                       for it in gisaxsmod.cut_items(res, '')]
-    if call.method == 'diffuse_track':                    # one item with its trends, as lss_core.gioxs.track_items
+    if call.method == 'gisaxs_track':                     # one item with its trend, as lss_core.gisaxs.track_items
+        from . import gisaxs as gisaxsmod
+        return kind, [dict(it, scans=list(scans)) for _k, it, _r in gisaxsmod.track_items(res, '')]
+    if call.method == 'diffuse_track':                   # one item with its trends, as lss_core.gioxs.track_items
         from . import gioxs as gioxsmod
         return kind, [dict(it, scans=list(scans)) for _k, it, _r in gioxsmod.track_items(res, '')]
     if call.method == 'curve':

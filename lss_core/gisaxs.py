@@ -46,7 +46,7 @@ term would need it added linearly, which this cut does not do. ``cut_covariance`
 points from the same W. The map's own σ per cell stays the window's (the σ regridded linearly)."""
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy import sparse
@@ -396,3 +396,143 @@ def make_cut(m, direction, range, spec, scans, **settings):
                      settings=dict(m.settings), map_recipe=m.recipe,
                      recipe=cut_script(spec, scans, direction, band, **settings), map=m,
                      summed_label='S# %d' % min(int(s) for s in scans) if len(m.labels) > 1 else None)
+
+
+# ---------------------------------------------------------------- the band against time (Dynamics)
+TRACK_TIMES = ('clock', 'exposure')       # as Experiment.burn's time=
+TRACK_KIND = 'other'                      # the workbook kind: a time series with its trends, as the GIXOS track's
+TRACK_COLUMNS = ['t', 'I', 'dI', 'dI_frame', 'position', 'dposition']
+
+
+def remap(m, data, error):
+    """The map of another frame of the geometry ``m`` was made at: ``data`` and ``error`` (the frame's rows × columns, as
+    ``qmap`` takes them) regridded with ``m``'s triangulation and weight matrix, which depend on the geometry alone, so a
+    series of frames taken at one geometry builds them once. The numbers are ``qmap``'s to rounding (``W @ values``
+    is scipy's ``griddata``, 1e-12). The frame's labels, scans, settings and recipe are not carried over: the caller
+    names them."""
+    g = m.geometry
+    data, error = np.asarray(data, float), np.asarray(error, float)
+    if data.shape != (g.nrows, g.ncols) or error.shape != data.shape:
+        raise ValueError('the frame is %s (σ %s), the geometry says %d rows × %d columns'
+                         % (data.shape, error.shape, g.nrows, g.ncols))
+    m.W                                                    # made here, so every map made from this one shares it
+    return replace(m, data=m.apply(data), error=m.apply(error), labels=[], scans=[], settings={}, recipe='',
+                   pixel_data=data.ravel().copy(), pixel_error=error.ravel().copy())
+
+
+@dataclass
+class BandMoments:
+    """What one frame's cut band gives (``band_moments``): ``y`` the cut's points summed and ``var_y`` its variance,
+    ``position`` the intensity-weighted centroid of the points along the cut's axis (NaN where their sum is not
+    above 0) and ``var_position`` its variance, and ``shared_y`` and ``shared_position`` the parts of the two
+    variances that come from the ``shared`` pixel variance asked for (0 without one)."""
+    y: float
+    var_y: float
+    position: float
+    var_position: float
+    shared_y: float = 0.0
+    shared_position: float = 0.0
+
+
+def band_moments(m, direction, range, shared=None):
+    """The band's intensity and position in one frame's map ``m`` (a ``GISAXSMap`` with its pixel σ), as ``cut`` takes
+    the band (``direction``, ``range``: every bin whose axis value lies in it, both ends included).
+
+    **Intensity** y = Σ_i I_i, the cut's N points summed, so the band summed over the cut's axis too. Its variance is
+    exact, from the cut's covariance C (``cut_covariance``): σ_y² = 1ᵀ C 1, which is not Σ σ_i²: the points share
+    pixels. Written through A (point i of the cut is Σ_p A_ip d_p) it is Σ_p (Σ_i A_ip)² σ_p², which needs no N × N
+    matrix.
+
+    **Position** x̄ = Σ x_i I_i / Σ I_i, the intensity-weighted centroid along the cut's axis (Qxy for 'H', Qz for
+    'V'), a moment of the points, so model-free: no fit, no threshold, and it moves with whatever lies under the
+    band, the background included. Its variance is the delta method on the cut's full covariance, gᵀ C g with
+    g_i = (x_i − x̄) / Σ I, again through A: Σ_p (Σ_i A_ip g_i)² σ_p². Where Σ I is not above 0 the centroid is not
+    defined: ``position`` and ``var_position`` are NaN (a ratio of sums that may have either sign has no meaning
+    as a position).
+
+    ``shared``: the variance (per pixel, flat, as ``m.pixel_error ** 2``) of a part of the frame's error that other
+    frames share (the background subtracted from every frame), pushed through the same weights; its parts of the two
+    variances are returned beside them."""
+    axis, cells = _band(m, direction, range)
+    a = _band_weights(m, cells)
+    var_pix = np.asarray(m.pixel_error, float) ** 2
+    shared = None if shared is None else np.asarray(shared, float).ravel()
+    intensity = np.sum(m.data.ravel()[cells], axis=1)
+    y = float(np.sum(intensity))
+    u = np.asarray(a.sum(axis=0)).ravel()                  # Σ_i A_ip: the pixel's weight in the sum
+    var_y = float(np.sum(u ** 2 * var_pix))
+    shared_y = 0.0 if shared is None else float(np.sum(u ** 2 * shared))
+    position = var_x = shared_x = np.nan
+    if np.isfinite(y) and y > 0:
+        position = float(np.sum(axis * intensity) / y)
+        v = a.T @ ((axis - position) / y)                  # Σ_i A_ip g_i
+        var_x = float(np.sum(v ** 2 * var_pix))
+        shared_x = 0.0 if shared is None else float(np.sum(v ** 2 * shared))
+    return BandMoments(y, var_y, position, var_x, shared_y, shared_x)
+
+
+@dataclass
+class Track:
+    """A GISAXS band's intensity and position frame by frame (``Experiment.gisaxs_track``): per frame (``frames``,
+    (scan, point); ``labels`` 'S# 1_F# 0'), ``t`` (s, on the axis ``time``: 'clock' or 'exposure'), ``y`` the band
+    summed over the frame's cut with ``sigma`` its whole exact error, ``sigma_frame`` its part independent from frame to
+    frame and ``shared`` the part the one background subtracted gives it (σ² = σ_frame² + shared²; an array, one value
+    per frame, the same in every frame when the frames share a geometry, 0 without a background), and ``position``
+    the intensity-weighted centroid of the cut's points along its axis (Qxy for 'H', Qz for 'V'; NaN where the band's
+    sum is not above 0, the ``notes`` say so) with ``position_sigma`` its whole error. ``direction`` and ``band``
+    (low, high) as ``cut``; the ``background`` ({scan: [points]}, None: none) and its factor; ``settings`` the map's;
+    ``compare`` lss_core.trends.compare(t, y, sigma_frame) with its defaults; ``recipe`` the call that lss_core.live
+    remakes; ``notes`` how the times were read and what was left out."""
+    scans: list
+    t: np.ndarray
+    y: np.ndarray
+    sigma: np.ndarray
+    sigma_frame: np.ndarray
+    shared: np.ndarray
+    position: np.ndarray
+    position_sigma: np.ndarray
+    labels: list
+    frames: list
+    band: tuple
+    direction: str
+    time: str
+    background: object
+    background_factor: float
+    compare: object
+    settings: dict = field(default_factory=dict)
+    recipe: str = ''
+    notes: list = field(default_factory=list)
+
+
+def track_script(spec, scans, direction, range, time='clock', **settings):
+    """The recipe of a GISAXS track, which lss_core.live remakes: ``gisaxs_track = exp.gisaxs_track(scans, direction,
+    (low, high), time=..., <the map's keywords as ``script`` writes them>)``. Every keyword the call reads but ``points``
+    and ``progress`` is named, ``background=None`` for none, so that a default changed later does not change a
+    remake. ``settings``: the keywords of ``script`` (the map's), with its defaults."""
+    if direction not in DIRECTIONS:
+        raise ValueError('direction: one of %s, not %r' % (', '.join(DIRECTIONS), direction))
+    if time not in TRACK_TIMES:
+        raise ValueError('time: one of %s, not %r' % (', '.join(TRACK_TIMES), time))
+    kw = _map_kw(*[settings.pop(k, d) for k, d in MAP_DEFAULTS])
+    if settings:
+        raise TypeError('unknown map keywords: %s' % ', '.join(sorted(settings)))
+    return 'gisaxs_track = exp.gisaxs_track(%r, %r, (%r, %r), time=%r, %s)' % (
+        sorted(int(s) for s in scans), str(direction), float(range[0]), float(range[1]), str(time), ', '.join(kw))
+
+
+def track_label(track):
+    """'GISAXS track, H 0.1:0.2': the workbook item's label, the cut's direction and band as the cut's own label has them."""
+    return 'GISAXS track, %s %g:%g' % (track.direction, track.band[0], track.band[1])
+
+
+def track_items(track, recipe=None):
+    """[(kind, item, recipe)] of ``track``: one item of kind TRACK_KIND, columns t, I, dI, dI_frame, position and
+    dposition, labelled by ``track_label``, with its settings, its trend comparison (the workbook's Trends sheet,
+    quantity 'intensity', over the track's time axis) and the ``recipe`` (default the track's own)."""
+    rec = track.recipe if recipe is None else recipe
+    settings = dict(track.settings, band=[float(v) for v in track.band], direction=track.direction, time=track.time,
+                    background=track.background is not None, background_factor=float(track.background_factor))
+    data = np.column_stack([track.t, track.y, track.sigma, track.sigma_frame, track.position, track.position_sigma])
+    item = dict(scans=list(track.scans), data=data, columns=list(TRACK_COLUMNS), label=track_label(track),
+                settings=settings, trends=[('intensity', track.compare)], time_axis=track.time)
+    return [(TRACK_KIND, item, rec)]

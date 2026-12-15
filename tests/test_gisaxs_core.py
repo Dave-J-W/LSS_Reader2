@@ -600,3 +600,227 @@ def test_gisaxs_frame_is_what_gisaxs_regrids_and_make_cut_is_gisaxs_cut(beamtime
     assert np.array_equal(again.data, c.data) and again.recipe == c.recipe and again.map_recipe == c.map_recipe
     assert again.summed_label == c.summed_label == 'S# 2' and again.labels == c.labels
     assert exp.gisaxs_frame([2], points={2: [0]}, progress=None).geometry == exp.gisaxs([2], points={2: [0]}).geometry
+
+
+# ---- Experiment.gisaxs_track: the band's intensity and centroid per frame (#399 part 5, Task 5) --------------------
+
+TRACK_POINTS = {2: [0, 1, 2, 3]}
+TRACK_BANDS = {'H': (0.02, 0.1), 'V': (0.09, 0.16)}
+
+
+def _by_hand(exp, direction, band, i, **kw):
+    """Frame ``i``'s numbers from the cut of that frame alone (``gisaxs_cut``), its covariance and the centroid's
+    gradient, written out as a dense computation."""
+    c = exp.gisaxs_cut([2], direction, band, points={2: [i]}, **kw)
+    x, intensity = c.data[:, 0], c.data[:, 1]
+    cov = c.covariance
+    one = np.ones(len(x))
+    y = float(intensity.sum())
+    out = dict(y=y, sigma=float(np.sqrt(one @ cov @ one)))
+    if y > 0:
+        xbar = float(np.sum(x * intensity) / y)
+        g = (x - xbar) / y
+        out.update(position=xbar, position_sigma=float(np.sqrt(g @ cov @ g)))
+    else:
+        out.update(position=np.nan, position_sigma=np.nan)
+    return out
+
+
+@pytest.mark.parametrize('direction', ['H', 'V'])
+@pytest.mark.parametrize('background', [None, {1: [0]}], ids=['no background', 'background'])
+def test_the_track_is_the_cut_of_each_frame_summed_by_hand(beamtime, direction, background):
+    """Per frame: y is the frame's cut summed, sigma is sqrt(1' C 1) of the cut's covariance (not the points added in
+    quadrature), the position the intensity-weighted centroid and its sigma the delta method on C, each against a
+    dense computation made from ``gisaxs_cut`` of that frame alone; the times and frames are ``_track_times``'
+    and ``trends.compare`` is given y and the frame-independent part of sigma."""
+    from lss_core import trends
+    _spec, exp = beamtime
+    band = TRACK_BANDS[direction]
+    kw = dict(absfac=1.0, background=background, background_factor=0.5)
+    tr = exp.gisaxs_track([2], direction, band, points=TRACK_POINTS, **kw)
+    assert isinstance(tr, gisaxs.Track) and tr.direction == direction and tr.band == band
+    n = len(TRACK_POINTS[2])
+    assert tr.frames == [(2, i) for i in TRACK_POINTS[2]] and tr.labels == ['S# 2_F# %d' % i for i in TRACK_POINTS[2]]
+    for i in range(n):
+        want = _by_hand(exp, direction, band, i, **kw)
+        for name in ('y', 'sigma', 'position', 'position_sigma'):
+            assert np.allclose(getattr(tr, name)[i], want[name], rtol=1e-9, atol=0, equal_nan=True), (i, name)
+    quad = [np.sqrt(np.sum(exp.gisaxs_cut([2], direction, band, points={2: [i]}, **kw).data[:, 2] ** 2))
+            for i in range(n)]
+    if direction == 'H':                        # summed along the cut's own axis the points share pixels
+        assert not np.allclose(tr.sigma, quad, rtol=1e-3)           # so: not added in quadrature
+    frames = [f for f in exp.frames([2]) if f.index in TRACK_POINTS[2]]
+    t, used, _notes = exp._track_times(frames, 'clock')
+    assert np.array_equal(tr.t, t) and tr.time == used
+    assert np.allclose(tr.sigma ** 2, tr.sigma_frame ** 2 + tr.shared ** 2, rtol=1e-9)
+    if background is None:
+        assert np.all(tr.shared == 0) and np.array_equal(tr.sigma, tr.sigma_frame) and tr.background is None
+    else:
+        assert np.all(tr.shared > 0) and tr.background == background
+    ref = trends.compare(tr.t, tr.y, tr.sigma_frame)
+    assert tr.compare.best == ref.best and tr.compare.summary('s') == ref.summary('s')
+    assert exp.gisaxs_track([2], direction, band, time='exposure', points=TRACK_POINTS, **kw).time == 'exposure'
+
+
+def test_the_backgrounds_part_is_what_it_adds_to_the_variance(beamtime):
+    """One background is subtracted from every frame: its part of a frame's variance is the difference between the
+    track with it and without (the map's pixel sigma adds f^2 sigma_B^2 and nothing else), and no part of it is
+    left in sigma_frame."""
+    _spec, exp = beamtime
+    kw = dict(absfac=1.0, points=TRACK_POINTS, background_factor=0.5)
+    plain = exp.gisaxs_track([2], 'V', TRACK_BANDS['V'], **kw)
+    sub = exp.gisaxs_track([2], 'V', TRACK_BANDS['V'], background={1: [0]}, **kw)
+    assert np.allclose(sub.sigma ** 2 - plain.sigma ** 2, sub.shared ** 2, rtol=1e-8)
+    assert np.allclose(sub.sigma_frame, plain.sigma, rtol=1e-8)
+    assert not np.allclose(sub.y, plain.y)
+
+
+def test_a_frame_regridded_with_a_held_map_is_the_map_of_its_own():
+    """``remap`` gives what ``qmap`` does for another frame of the same geometry (the triangulation and weights are
+    the geometry's), data and error."""
+    g = _geometry(8.5)
+    rng = np.random.default_rng(3)
+    first = gisaxs.qmap(*_frame(rng, g), g)
+    data, err = _frame(rng, g)
+    mine = gisaxs.remap(first, data, err)
+    own = gisaxs.qmap(data, err, g)
+    assert np.allclose(mine.data, own.data, rtol=1e-12, atol=0) and np.allclose(mine.error, own.error, rtol=1e-12, atol=0)
+    assert np.array_equal(mine.pixel_data, own.pixel_data) and mine.geometry == g
+    for direction, band in (('H', (own.qz[10, 0], own.qz[40, 0])), ('V', (own.qxy[0, 8], own.qxy[0, 30]))):
+        assert np.allclose(gisaxs.cut(mine, direction, band), gisaxs.cut(own, direction, band), rtol=1e-10, atol=1e-14)
+    with pytest.raises(ValueError):
+        gisaxs.remap(first, data[:-1], err[:-1])
+
+
+def test_a_series_at_one_geometry_reuses_its_map_and_a_changed_geometry_makes_its_own(beamtime, monkeypatch):
+    """Frames of one geometry share a triangulation (``remap``), and the track's numbers are the same as with a map made
+    for each; a frame whose header gives another geometry (the synthetic beamtime's incidence changes from frame to
+    frame) gets its own, and its numbers are those of ``gisaxs_cut`` of that frame alone."""
+    from lss_core.experiment import Experiment
+    _spec, exp = beamtime
+    pts = TRACK_POINTS
+    own = exp.gisaxs_track([2], 'H', TRACK_BANDS['H'], points=pts)
+    for i in pts[2]:
+        want = exp.gisaxs_cut([2], 'H', TRACK_BANDS['H'], points={2: [i]})
+        assert np.allclose(own.y[i], want.data[:, 1].sum(), rtol=1e-10, atol=0)
+    first = exp.gisaxs_frame([2], points={2: [0]}).geometry
+    real = Experiment.gisaxs_frame
+
+    def one_geometry(self, *a, **kw):
+        fr = real(self, *a, **kw)
+        fr.geometry = first
+        return fr
+    monkeypatch.setattr(Experiment, 'gisaxs_frame', one_geometry)
+    calls = []
+    real_remap = gisaxs.remap
+    monkeypatch.setattr(gisaxs, 'remap', lambda m, d, e: calls.append(1) or real_remap(m, d, e))
+    reused = exp.gisaxs_track([2], 'H', TRACK_BANDS['H'], points=pts)
+    assert len(calls) == len(pts[2]) - 1                                  # the first map is made, the rest remapped
+    monkeypatch.setattr(gisaxs, 'remap', lambda m, d, e: gisaxs.qmap(d, e, m.geometry))      # a map made for each
+    fresh = exp.gisaxs_track([2], 'H', TRACK_BANDS['H'], points=pts)
+    for name in ('y', 'sigma', 'position', 'position_sigma'):
+        assert np.allclose(getattr(reused, name), getattr(fresh, name), rtol=1e-10, atol=0), name
+
+
+def _bump_map(seed=5):
+    g = _geometry(8.5)
+    xx, yy = np.meshgrid(np.arange(g.ncols), np.arange(g.nrows))
+    lam = 30.0 + 400.0 * np.exp(-((xx - 22.0) ** 2) / 30.0 - ((yy - 30.0) ** 2) / 80.0)
+    return gisaxs.qmap(lam, np.sqrt(lam), g), lam
+
+
+@pytest.mark.parametrize('direction, band_of', [('H', lambda m: (m.qz[12, 0], m.qz[48, 0])),
+                                                ('V', lambda m: (m.qxy[0, 5], m.qxy[0, 40]))])
+def test_the_centroid_and_its_sigma_match_a_monte_carlo_of_poisson_frames(direction, band_of):
+    """The delta-method sigma of the intensity and the centroid, against the spread of MC_DRAWS Poisson frames
+    (the same map regridded each time, the band summed and its centroid taken): within MC_SIGMAS sampling errors of a
+    sample SD. A bump makes the centroid a real moment, and the sums' exact variance is the same MC's."""
+    rng = np.random.default_rng(20261216)
+    m, lam = _bump_map()
+    band = band_of(m)
+    mom = gisaxs.band_moments(m, direction, band)
+    axis, cells = gisaxs._band(m, direction, band)
+    n = MC_DRAWS
+    ys, xs = np.empty(n), np.empty(n)
+    for j in range(n):
+        frame = rng.poisson(lam).astype(float)
+        mj = gisaxs.remap(m, frame, np.sqrt(lam))
+        mm = gisaxs.band_moments(mj, direction, band)
+        ys[j], xs[j] = mm.y, mm.position
+    tol = MC_SIGMAS / np.sqrt(2.0 * (n - 1))
+    assert abs(ys.std(ddof=1) / np.sqrt(mom.var_y) - 1.0) < tol
+    assert abs(xs.std(ddof=1) / np.sqrt(mom.var_position) - 1.0) < tol
+    assert abs(xs.mean() - mom.position) < MC_SIGMAS * np.sqrt(mom.var_position / n)
+    cov = gisaxs.cut_covariance(m, direction, band)
+    c = gisaxs.cut(m, direction, band)
+    g = (c[:, 0] - mom.position) / c[:, 1].sum()
+    assert np.isclose(mom.var_position, g @ cov @ g, rtol=1e-10, atol=0)
+    assert np.isclose(mom.var_y, np.ones(len(c)) @ cov @ np.ones(len(c)), rtol=1e-10, atol=0)
+    assert np.isclose(mom.y, c[:, 1].sum(), rtol=1e-12, atol=0)
+
+
+def test_a_band_that_sums_to_nothing_has_no_position_and_the_notes_say_why(beamtime):
+    """Where the band's sum is not above 0 the centroid is NaN, never a number from a ratio of sums of either sign,
+    and no frame is refused; the notes name the frames. A background taken off too hard makes such frames."""
+    g = _geometry(8.5)
+    for level in (-5.0,):
+        m = gisaxs.qmap(np.full((g.nrows, g.ncols), level), np.ones((g.nrows, g.ncols)), g)
+        mom = gisaxs.band_moments(m, 'H', (m.qz[10, 0], m.qz[40, 0]))
+        assert np.isnan(mom.position) and np.isnan(mom.var_position) and np.isfinite(mom.var_y)
+    _spec, exp = beamtime
+    tr = exp.gisaxs_track([2], 'H', TRACK_BANDS['H'], points=TRACK_POINTS, absfac=1.0, background={1: [0]},
+                          background_factor=50.0)
+    assert np.array_equal(np.isnan(tr.position), ~(tr.y > 0)) and np.array_equal(np.isnan(tr.position_sigma),
+                                                                              np.isnan(tr.position))
+    assert (any('no position for' in n for n in tr.notes)) == bool(np.any(np.isnan(tr.position)))
+    assert np.all(np.isfinite(tr.sigma))
+
+
+def test_the_tracks_refusals(beamtime):
+    _spec, exp = beamtime
+    with pytest.raises(ValueError, match='direction'):
+        exp.gisaxs_track([2], 'X', (0.0, 0.1))
+    with pytest.raises(ValueError, match='time'):
+        exp.gisaxs_track([2], 'H', (0.02, 0.1), time='weekly')
+    with pytest.raises(TypeError):
+        exp.gisaxs_track([2], 'H', (0.02, 0.1), colour='red')
+    with pytest.raises(ValueError, match='raw_counts'):
+        exp.gisaxs_track([2], 'H', (0.02, 0.1), raw_counts=True, background={1: [0]})
+    with pytest.raises(ValueError, match='no Qz bin'):
+        exp.gisaxs_track([2], 'H', (50.0, 60.0), points=TRACK_POINTS)
+    with pytest.raises(ValueError, match='no frames'):
+        exp.gisaxs_track([2], 'H', (0.02, 0.1), points={2: []})
+    with pytest.raises(ValueError):
+        gisaxs.track_script('x', [2], 'X', (0, 1))
+    with pytest.raises(ValueError):
+        gisaxs.track_script('x', [2], 'H', (0, 1), time='weekly')
+    with pytest.raises(TypeError):
+        gisaxs.track_script('x', [2], 'H', (0, 1), colour='red')
+
+
+def test_the_track_recipe_is_remade_and_saved_as_kind_other(beamtime, tmp_path):
+    """The recipe names every keyword, remakes the same track through lss_core.live (kind 'other', one item with its
+    intensity trend) and goes into the workbook with the recipe."""
+    from lss_core import live, workbook
+    spec, exp = beamtime
+    kw = dict(absfac=1.0, background={1: [0]}, background_factor=0.5)
+    tr = exp.gisaxs_track([2], 'V', TRACK_BANDS['V'], time='exposure', points=TRACK_POINTS, **kw)
+    recipe = tr.recipe
+    assert recipe.startswith("gisaxs_track = exp.gisaxs_track([2], 'V', (0.09, 0.16), time='exposure', raw_counts=False, ")
+    assert 'points' not in recipe and 'progress' not in recipe and 'background={1: [0]}' in recipe
+    assert recipe == gisaxs.track_script(spec, [2], 'V', TRACK_BANDS['V'], 'exposure', **kw)
+    call, again, used, _pts = live.remake(live.with_scans(recipe, [2], TRACK_POINTS), [2], exp)
+    assert call.method == 'gisaxs_track' and used == [2] and live.KINDS['gisaxs_track'] == 'other'
+    assert 'gisaxs_track' in live.METHODS and 'gisaxs_track' in live.ERRORS_METHODS
+    for name in ('t', 'y', 'sigma', 'sigma_frame', 'shared', 'position', 'position_sigma'):
+        assert np.array_equal(getattr(again, name), getattr(tr, name), equal_nan=True), name
+    kind, remade = live.item_for(call, again, used)
+    assert kind == 'other' and len(remade) == 1 and 'recipe' not in remade[0] and remade[0]['trends'][0][0] == 'intensity'
+    (kind2, item, rec), = gisaxs.track_items(tr)
+    assert kind2 == gisaxs.TRACK_KIND == 'other' and rec == recipe and item['label'] == 'GISAXS track, V 0.09:0.16'
+    assert item['columns'] == gisaxs.TRACK_COLUMNS and item['data'].shape == (4, 6) and item['time_axis'] == 'exposure'
+    assert item['settings']['band'] == [0.09, 0.16] and item['settings']['background'] is True
+    wb = workbook.Workbook(str(tmp_path / 'track.xlsx'))
+    rid = wb.add_result(kind2, recipe=rec, **item)
+    got = wb.results(kind='other')
+    assert len(got) == 1 and got[0]['recipe'] == recipe and [t['quantity'] for t in wb.trends(rid)][:1] == ['intensity']
