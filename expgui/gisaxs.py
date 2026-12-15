@@ -1,7 +1,8 @@
 """The experiment layout's GISAXS experiment, functional (#399, part 5; the owner, 2026-12-10: every experiment of the
 layout functional, GISAXS fifth). Its pages share one model (``GISAXSModel``) whose every number is an lss_core call
-made in a worker thread (expgui/base.py's Worker). This module holds what Task 3 of the part builds, the model, the
-Input box with its Background and the Raw data page; Reduce & fit, Dynamics and Compare follow.
+made in a worker thread (expgui/base.py's Worker). This module holds the model, the Input box with its Background, the
+Raw data page and Reduce & fit (the q map, the qy and qz cuts with their bands typed or dragged, the Geometry, Save,
+Export and the card of what waits for a method); Dynamics and Compare follow.
 
 - Input: the GISAXS series the identification found (lss_core.series kind 'gisaxs') are routed here, and the
   every-scan list follows View > Every scan in Input, as for the other routed experiments. The Background field is
@@ -17,11 +18,12 @@ a Qz range; the qz cut: a Qxy range; ruling 4) as Experiment.gisaxs_cut makes it
 Reduce & fit page; with none set, no cut is made. Nothing is fitted or reduced here."""
 import dataclasses
 import math
+import os
 
 import numpy as np
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
-from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout,
-                             QWidget)
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+                             QLineEdit, QPushButton, QVBoxLayout, QWidget)
 
 from expgui import base
 from expgui.base import ExperimentModel, Worker, figure_card, left_column, message_on, series_label
@@ -221,6 +223,30 @@ class GISAXSModel(ExperimentModel):
                 out += [('gisaxs cut', it) for it in gisaxsmod.cut_items(c)]
         return out
 
+    def export_stem(self):
+        """The stem Export offers: '<SPEC name>_S<scans>' in the output folder (never beside the data, nor in the
+        working directory): ``out_dir``, else the layout's own folder for the file (base.default_out_dir).
+        ValueError, with a sentence, with no file open."""
+        if not self.spec:
+            raise ValueError('open a SPEC file first: there is no output folder')
+        folder = self.out_dir or base.default_out_dir(self.spec)
+        scans = base.scans_text(self.scans).replace(', ', '_')
+        return os.path.join(folder, '%s_S%s' % (os.path.basename(self.spec), scans))
+
+    def export(self, stem):
+        """The result on show as files: the map as the window's GISAXS Export (lss_core.gisaxs.save:
+        ``<stem>_gisaxs.txt``) and each cut that was made as the other cuts are written (GISAXSCut.save, through
+        lss_core.cuts.save: ``<stem>_qy_S# …_cut.txt`` and ``<stem>_qz_S# …_cut.txt``). Returns the paths written."""
+        from lss_core import gisaxs as gisaxsmod
+        r = self.result
+        if r is None:
+            raise ValueError('reduce first: there is nothing to export')
+        paths = [gisaxsmod.save(stem, r.map)]
+        for c, tag in ((r.qy_cut, '_qy_'), (r.qz_cut, '_qz_')):
+            if c is not None:
+                paths += c.save(stem + tag)
+        return paths
+
     # ---- what a page asks
     def frame_key(self):
         """What the frame the Raw page shows depends on, besides the series: the geometry, raw counts or per Monc,
@@ -242,6 +268,31 @@ def status_text(m):
     if m.error is not None:
         return str(m.error)
     return ''
+
+
+def parse_band(text):
+    """The typed band (1/Å): None for an empty field (no band: no cut), else (low, high); ValueError with a short
+    sentence for anything that is not two numbers, low first."""
+    t = str(text or '').strip()
+    if not t:
+        return None
+    parts = [p for p in t.replace(',', ' ').replace(';', ' ').replace(':', ' ').split() if p]
+    try:
+        if len(parts) != 2:
+            raise ValueError
+        lo, hi = float(parts[0]), float(parts[1])
+        if not (math.isfinite(lo) and math.isfinite(hi)):
+            raise ValueError
+    except ValueError:
+        raise ValueError('type the band as "low, high" (1/Å), not %r' % t) from None
+    if hi < lo:
+        raise ValueError('the band is empty: the low end %g is above the high end %g' % (lo, hi))
+    return (lo, hi)
+
+
+def band_field_text(band):
+    """The typed field's text for a band: 'low, high', every digit it holds (a drag sets 4 decimals)."""
+    return '' if band is None else '%s, %s' % (repr(float(band[0])), repr(float(band[1])))
 
 
 def band_text(band):
@@ -657,5 +708,498 @@ class RawPage(QWidget):
         self.canM.draw_idle()
 
 
-PAGES = {'raw': RawPage}
+# ---------------------------------------------------------------- Reduce & fit
+CUT_BAND = ('A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: '
+            'the sum of the map\'s cells, with its exact error); a band holding no bin makes no cut')
+BAND_TIP = {'H': ('The qy cut\'s band: a range of Qz in 1/Å, typed as "low, high" (Return). The cut along Qxy sums the '
+                  'map\'s bins between the two Qz values. Empty: no qy cut. Dragging vertically on the map sets the '
+                  'same band (to 4 decimals), and a double-click on the map clears it. No default is given: which '
+                  'band to cut is for you to say. ' + CUT_BAND),
+            'V': ('The qz cut\'s band: a range of Qxy in 1/Å, typed as "low, high" (Return). The cut along Qz sums '
+                  'the map\'s bins between the two Qxy values. Empty: no qz cut. Dragging horizontally on the map '
+                  'sets the same band (to 4 decimals), and a double-click on the map clears it. No default is '
+                  'given: which band to cut is for you to say. ' + CUT_BAND)}
+NO_BAND = {'H': 'No band: type a Qz band (1/Å) beside this card, or drag vertically on the map',
+           'V': 'No band: type a Qxy band (1/Å) beside this card, or drag horizontally on the map'}
+CUT_NAME = {'H': 'qy cut', 'V': 'qz cut'}
+BAND_KEY = {'H': 'qy_band', 'V': 'qz_band'}
+BAND_AXIS = {'H': 'Qz', 'V': 'Qxy'}
+BAND_COLOUR = {'H': 'w', 'V': 'tab:orange'}
+# what the plan's Ruling 1 left open: said where the box is
+PINHOLE_TIP = ('Ticked (the main window\'s default): the horizontal angle (2θ) takes the S4–S5 pinhole distance at '
+               'every Det_Th, as the window\'s GISAXS view does. Ordinary cuts (GID) take it only above Det_Th 1°, '
+               'and a GISAXS map\'s Det_Th is under 1°, so the two give different Qxy. Unticked: the header\'s '
+               'sample-detector distance. Which one a GISAXS map should use has not been chosen by the owner yet, '
+               'so the window\'s is kept')
+# what F104 asks of GISAXS that no method has been chosen for yet: said on Reduce & fit, nothing drawn for it
+WAITING = ('the Yoneda-band finder', 'the DWBA refraction correction', 'the beam-stop mask')
+WAITING_TIP = ('The owner\'s GISAXS feature request (F104, issue #279) asks for these, and no method has been chosen '
+               'for them yet, so the page draws nothing for them rather than a guess. The Yoneda-band finder: how the '
+               'band is found and how wide it is are not given, so a band is typed or dragged by hand. The DWBA '
+               'refraction correction: the map\'s Qz is the geometric one, with no refraction at the surface; which '
+               'model and which refractive index to correct with are not given. The beam-stop mask: which pixels a '
+               'beam stop hides is not recorded in the SPEC file, and no mask has been given')
+DRAG = (('qy cut (Qz band)', 'H'), ('qz cut (Qxy band)', 'V'))
+
+
+class ReducePage(QWidget):
+    """GISAXS › Reduce & fit: the q map (Experiment.gisaxs) on a log colour scale with the two bands drawn, the qy cut
+    (a Qz band, summed along Qxy) and the qz cut (a Qxy band, summed along Qz), each band typed in a field or dragged
+    on the map (the same setting), the Geometry the map is made with, Reduce and Stop, Save and Export, and a card
+    naming what waits for a method (F104). Saved by itself once per series, settings and file. Nothing is computed
+    here: the map and the cuts are the model's job (``gisaxs_job``)."""
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+        self.setObjectName('gisaxsReducePage')
+        self.history = None
+        self.band_msg = {'H': '', 'V': ''}            # what a typed band that cannot be read says, on its card
+        self.target = 'H'                             # the cut a drag on the map sets
+        self.selector = None
+        self._shown = None                            # the selector's extents as show_band set them
+        self._patches = []                            # the other cut's band, drawn static
+        self._manual = False                          # "Use SPEC values" unticked (the fields may still be empty)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        scroll, lv = left_column('GISAXS · Reduce & fit', 'The q map and the qy and qz cuts of it, each band typed or '
+                                 'dragged by hand (Experiment.gisaxs, Experiment.gisaxs_cut)')
+        self.series = SeriesBox(model)
+        lv.addWidget(self.series)
+        self.edits = {}
+        for d in DIRECTIONS:
+            box = QGroupBox('%s' % CUT_NAME[d])
+            box.setToolTip(BAND_TIP[d])
+            f = QFormLayout(box)
+            e = QLineEdit()
+            e.setObjectName('gisaxsReduce%sBandLineEdit' % ('Qy' if d == 'H' else 'Qz'))
+            e.setPlaceholderText('low, high')
+            e.setToolTip(BAND_TIP[d])
+            f.addRow('%s band (1/Å)' % BAND_AXIS[d], e)
+            lv.addWidget(box)
+            self.edits[d] = e
+            e.editingFinished.connect(lambda d=d: self.band_typed(d))
+        box = QGroupBox('Map')
+        f = QFormLayout(box)
+        self.dragCombo = QComboBox()
+        self.dragCombo.setObjectName('gisaxsReduceDragComboBox')
+        for label, d in DRAG:
+            self.dragCombo.addItem(label, d)
+        self.dragCombo.setToolTip('Which band a drag on the map sets: the qy cut\'s Qz band (dragged vertically) or '
+                                  'the qz cut\'s Qxy band (dragged horizontally). The other band stays drawn, '
+                                  'dashed. The two cannot be dragged at once: one drag, one band')
+        f.addRow('Drag sets', self.dragCombo)
+        self.log = QCheckBox('Log scale')
+        self.log.setObjectName('gisaxsReduceLogCheckBox')
+        self.log.setToolTip('The map\'s colours and the cuts\' intensity axes on a log scale (display only; points at '
+                            'or below zero are not drawn)')
+        f.addRow(self.log)
+        lv.addWidget(box)
+        box = QGroupBox('Geometry')
+        box.setToolTip('What the q map is made from (Experiment.gisaxs): the SPEC header\'s sample-detector distance '
+                       'and direct beam (DBPos), unless typed here, as the main window\'s GISAXS controls')
+        f = QFormLayout(box)
+        self.useSpec = QCheckBox('Use SPEC values')
+        self.useSpec.setObjectName('gisaxsReduceUseSpecCheckBox')
+        self.useSpec.setToolTip('Ticked (the default): the distance and the direct beam come from the SPEC header. '
+                                'Unticked: type them below (Return); an empty field keeps the header\'s value. The '
+                                'page does not judge which is right')
+        f.addRow(self.useSpec)
+        self.distanceEdit = QLineEdit()
+        self.distanceEdit.setObjectName('gisaxsReduceDistanceLineEdit')
+        self.distanceEdit.setToolTip('The sample-detector distance in mm, typed (Return). Empty: the SPEC header\'s '
+                                     'S2D_Dist (shown in grey). Offered when Use SPEC values is unticked')
+        f.addRow('Distance (mm)', self.distanceEdit)
+        self.dbEdit = QLineEdit()
+        self.dbEdit.setObjectName('gisaxsReduceDBPosLineEdit')
+        self.dbEdit.setToolTip('The direct beam\'s column and row in pixels, typed as "column, row" (Return). Empty: '
+                               'the SPEC header\'s DBPos (shown in grey). Offered when Use SPEC values is unticked')
+        f.addRow('DBPos (col, row)', self.dbEdit)
+        self.pinholeCheck = QCheckBox('Pinhole distance')
+        self.pinholeCheck.setObjectName('gisaxsReducePinholeCheckBox')
+        self.pinholeCheck.setToolTip(PINHOLE_TIP)
+        f.addRow(self.pinholeCheck)
+        lv.addWidget(box)
+        box = QGroupBox('Reduce')
+        f = QFormLayout(box)
+        row = QHBoxLayout()
+        self.reduceButton = QPushButton('Reduce')
+        self.reduceButton.setObjectName('gisaxsReduceReducePushButton')
+        self.reduceButton.setToolTip('Make the map and the cuts again with the settings on show (a page put on show '
+                                     'does it by itself)')
+        self.stopButton = QPushButton('Stop')
+        self.stopButton.setObjectName('gisaxsReduceStopPushButton')
+        self.stopButton.setToolTip('End the map and cuts being made: they stop before the next frame is read; the map '
+                                   'and plots on show stay')
+        row.addWidget(self.reduceButton)
+        row.addWidget(self.stopButton)
+        f.addRow(row)
+        lv.addWidget(box)
+        box = QGroupBox('Save')
+        f = QFormLayout(box)
+        self.saveButton = QPushButton('Save')
+        self.saveButton.setObjectName('gisaxsReduceSavePushButton')
+        self.saveButton.setToolTip('Save the map (kind gisaxs map) and each cut that was made (kind gisaxs cut) into '
+                                   'the workbook in the output folder again, as your own copy (each result is saved '
+                                   'by itself once per series, settings and file already), each with its recipe')
+        self.exportButton = QPushButton('Export…')
+        self.exportButton.setObjectName('gisaxsReduceExportPushButton')
+        self.exportButton.setToolTip('Write the map as the window\'s Export GISAXS (_gisaxs.txt) and each cut as the '
+                                     'other cuts are written (_qy_…_cut.txt, _qz_…_cut.txt); offered in the output '
+                                     'folder, never beside the data')
+        f.addRow(self.saveButton)
+        f.addRow(self.exportButton)
+        lv.addWidget(box)
+        self.provenance = QLabel('')
+        self.provenance.setObjectName('gisaxsReduceProvenanceLabel')
+        self.provenance.setWordWrap(True)
+        self.provenance.setToolTip('The series, the call and settings the result on show was made with (raw counts or '
+                                   'per Monc, the geometry, the background, or none: nothing subtracted, and the '
+                                   'bands of its cuts, Qz or Qxy in 1/Å), and its workbook id once saved')
+        lv.addWidget(self.provenance)
+        self.status = QLabel('')
+        self.status.setObjectName('gisaxsReduceStatusLabel')
+        self.status.setWordWrap(True)
+        lv.addWidget(self.status)
+        lv.addStretch(1)
+        h.addWidget(scroll)
+        right = QWidget()
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        c1, self.figQ, self.canQ = figure_card('The q map', height=300)
+        c1.setObjectName('gisaxsReduceMapCard')
+        c1.setToolTip('The GISAXS q map (Experiment.gisaxs: the frame regridded onto Qxy and Qz in 1/Å) on a log '
+                      'colour scale; bins outside the data are not drawn. The qy cut\'s Qz band (white) and the qz '
+                      'cut\'s Qxy band (orange) are drawn: drag on the map to set the band chosen under Drag sets '
+                      '(drag an edge to resize it, a drag inside the band makes a new band), double-click to clear '
+                      'it. With the toolbar\'s zoom or pan on, a drag zooms or pans instead')
+        rv.addWidget(c1, 3)
+        row2 = QHBoxLayout()
+        self.cards, self.figs, self.cans = {}, {}, {}
+        for d in DIRECTIONS:
+            c, fig, can = figure_card('The %s' % CUT_NAME[d], height=200)
+            c.setObjectName('gisaxsReduce%sCutCard' % ('Qy' if d == 'H' else 'Qz'))
+            c.setToolTip('The %s ± its exact error (Experiment.gisaxs_cut of the map above): the map\'s bins in the '
+                         '%s band summed, along %s. %s' % (CUT_NAME[d], BAND_AXIS[d], 'Qxy' if d == 'H' else 'Qz',
+                                                           CUT_BAND))
+            self.cards[d], self.figs[d], self.cans[d] = c, fig, can
+            row2.addWidget(c)
+        rv.addLayout(row2, 2)
+        self.waiting = QGroupBox('Waiting for a method (F104, #279)')
+        self.waiting.setObjectName('gisaxsReduceWaitingCard')
+        self.waiting.setToolTip(WAITING_TIP)
+        wv = QVBoxLayout(self.waiting)
+        self.waitingLabel = QLabel('\n'.join('• %s' % w for w in WAITING))
+        self.waitingLabel.setObjectName('gisaxsReduceWaitingLabel')
+        self.waitingLabel.setToolTip(WAITING_TIP)
+        wv.addWidget(self.waitingLabel)
+        rv.addWidget(self.waiting)
+        h.addWidget(right, 1)
+        self.dragCombo.currentIndexChanged.connect(self.target_changed)
+        self.log.toggled.connect(self.log_changed)
+        self.useSpec.toggled.connect(self.use_spec_changed)
+        self.distanceEdit.returnPressed.connect(self.distance_typed)
+        self.dbEdit.returnPressed.connect(self.db_typed)
+        self.pinholeCheck.toggled.connect(self.pinhole_changed)
+        self.reduceButton.clicked.connect(model.reduce)
+        self.stopButton.clicked.connect(model.stop_clicked)
+        self.saveButton.clicked.connect(self.save)
+        self.exportButton.clicked.connect(self.export)
+        self._dbl = self.canQ.mpl_connect('button_press_event', self.map_double_clicked)
+        model.reduced.connect(self.show_result)
+        model.busy.connect(self.show_state)
+        model.saved.connect(self.show_provenance)
+        model.seriesChanged.connect(self.series_changed)
+        model.settingsChanged.connect(self.sync)
+        self.sync()
+        self.show_result()
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.model.ensure()
+
+    def series_changed(self):
+        self.show_result()
+        if self.isVisible():
+            QTimer.singleShot(0, self.model.ensure)     # after a chooser's own reduce: once, not twice
+
+    # ---- the settings
+    def sync(self):
+        """The controls follow the settings (changed here or on another page); the bands drawn on the map follow
+        them at once, before the run they start has landed."""
+        st = self.model.settings
+        for d in DIRECTIONS:
+            if not self.edits[d].hasFocus() and not self.band_msg[d]:
+                self.edits[d].setText(band_field_text(st.get(BAND_KEY[d])))
+        on = bool(st.get('log', True))
+        pin = bool(st.get('pinhole', True))
+        for box, v in ((self.log, on), (self.pinholeCheck, pin)):
+            if box.isChecked() != v:
+                box.blockSignals(True)
+                box.setChecked(v)
+                box.blockSignals(False)
+        typed = st.get('distance') is not None or st.get('db_pos') is not None
+        use = not (typed or self._manual)
+        if self.useSpec.isChecked() != use:
+            self.useSpec.blockSignals(True)
+            self.useSpec.setChecked(use)
+            self.useSpec.blockSignals(False)
+        self.distanceEdit.setEnabled(not use)
+        self.dbEdit.setEnabled(not use)
+        g = self.model.result.map.geometry if self.model.result is not None else None
+        self.distanceEdit.setPlaceholderText('the SPEC header\'s' if g is None else 'SPEC header: %g' % g.distance)
+        self.dbEdit.setPlaceholderText('the SPEC header\'s' if g is None else 'SPEC header: %g, %g'
+                                       % (g.xcenter, g.ycenter))
+        if not self.distanceEdit.hasFocus():
+            d = st.get('distance')
+            self.distanceEdit.setText('' if d is None else '%g' % d)
+        if not self.dbEdit.hasFocus():
+            b = st.get('db_pos')
+            self.dbEdit.setText('' if b is None else '%g, %g' % (b[0], b[1]))
+        self.show_band()
+        if self.model.result is not None:
+            self.draw_bands()
+
+    def target_changed(self, *_a):
+        self.target = self.dragCombo.currentData() or 'H'
+        if self.model.result is not None:
+            self.draw_map()                       # the selector of the other direction
+
+    def log_changed(self, on):
+        self.model.change(log=bool(on))
+        if self.model.result is not None:
+            self.draw_map()
+            self.draw_cuts()
+
+    def use_spec_changed(self, on):
+        """Ticked: the header's values (typed ones cleared); unticked: the fields are offered."""
+        self._manual = not on
+        if on:
+            self.model.change(distance=None, db_pos=None)
+        self.sync()
+
+    def distance_typed(self):
+        try:
+            v = parse_distance(self.distanceEdit.text())
+        except ValueError as e:
+            self.status.setText('Distance: %s' % e)
+            return
+        self.model.change(distance=v)
+
+    def db_typed(self):
+        try:
+            v = parse_db_pos(self.dbEdit.text())
+        except ValueError as e:
+            self.status.setText('DBPos: %s' % e)
+            return
+        self.model.change(db_pos=v)
+
+    def pinhole_changed(self, on):
+        self.model.change(pinhole=bool(on))
+
+    def band_typed(self, d):
+        """A band typed (Return, or the field left): empty clears it; a reading that fails is said on the cut's card
+        and the setting stays; else the model's band, which reduces again."""
+        try:
+            band = parse_band(self.edits[d].text())
+        except ValueError as e:
+            self.band_msg[d] = str(e)
+            self.draw_cut(d)
+            return
+        self.band_msg[d] = ''
+        self.model.change(**{BAND_KEY[d]: band})
+        self.edits[d].setText(band_field_text(band))
+        self.draw_cut(d)
+
+    # ---- dragging a band
+    def band_on_show(self, d=None):
+        return self.model.settings.get(BAND_KEY[d or self.target])
+
+    def make_selector(self, ax):
+        """The target cut's band as a span on the map's axes (base.band_selector: GID's settings), made again with
+        the axes: vertical for the qy cut (a Qz range), horizontal for the qz cut (a Qxy range)."""
+        # a matplotlib callback, not a slot connected to a worker's signal (the @pyqtSlot rule is about those)
+        self.selector = base.band_selector(ax, self.span_selected, 'vertical' if self.target == 'H' else 'horizontal',
+                                           dict(facecolor=BAND_COLOUR[self.target], alpha=0.25))
+        self.show_band()
+
+    def show_band(self):
+        """The selector shows the target's band on show; hidden while there is none, so that a press anywhere starts
+        one."""
+        s = self.selector
+        if s is None:
+            return
+        band = self.band_on_show()
+        if band is not None:
+            s.extents = (float(band[0]), float(band[1]))
+            self._shown = tuple(float(v) for v in s.extents)
+        else:
+            self._shown = None
+        s.set_visible(band is not None)
+        self.canQ.draw_idle()
+
+    def draw_bands(self):
+        """The band of the cut a drag does not set, drawn static and dashed; redrawn as the settings change."""
+        ax = self.figQ.axes[0] if self.figQ.axes and self.model.result is not None else None
+        for p in self._patches:
+            try:
+                p.remove()
+            except (ValueError, NotImplementedError):
+                pass
+        self._patches = []
+        if ax is None:
+            return
+        other = 'V' if self.target == 'H' else 'H'
+        band = self.band_on_show(other)
+        if band is not None:
+            span = ax.axhspan if other == 'H' else ax.axvspan
+            self._patches.append(span(float(band[0]), float(band[1]), facecolor=BAND_COLOUR[other], alpha=0.2,
+                                      edgecolor=BAND_COLOUR[other], ls='--', lw=0.8))
+        self.canQ.draw_idle()
+
+    def span_selected(self, lo, hi):
+        """A drag ended: the target's band, rounded to 4 decimals (what a field shows), into the model's setting, which
+        reduces again; a drag that rounds to no width, or a release on the band as shown (a press on an edge let go
+        without a move), is a click, nothing changes, and the band on show is shown again after the selector's own
+        release is done (QTimer, 0 ms: on a zero span matplotlib hides the selector after calling this)."""
+        lo, hi = sorted((round(float(lo), 4), round(float(hi), 4)))
+        if hi <= lo or (float(lo), float(hi)) == self._shown:
+            QTimer.singleShot(0, self.show_band)
+            return
+        d = self.target
+        self.band_msg[d] = ''
+        self.model.change(**{BAND_KEY[d]: (lo, hi)})
+        QTimer.singleShot(0, self.show_band)
+
+    def map_double_clicked(self, event):
+        """A left double-click on the map clears the target's band (so its cut): not while the toolbar's zoom or pan
+        holds the canvas's widget lock (the mouse is theirs then)."""
+        if not base.band_double_click(event, self.canQ) or self.model.result is None:
+            return
+        self.band_msg[self.target] = ''
+        self.model.change(**{BAND_KEY[self.target]: None})
+
+    # ---- Save and Export
+    def save(self):
+        try:
+            self.model.save(auto=False)
+        except Exception as e:                     # noqa: BLE001 (said)
+            self.status.setText('Not saved: %s' % e)
+
+    def export(self):
+        try:
+            start = self.model.export_stem()
+        except ValueError as e:
+            self.status.setText('Not exported: %s' % e)
+            return
+        stem = QFileDialog.getSaveFileName(self, 'Export the map and the cuts (a stem)', start)[0]
+        if stem:
+            self.export_to(stem)
+
+    def export_to(self, stem):
+        try:
+            os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
+            paths = self.model.export(stem)
+        except Exception as e:                     # noqa: BLE001 (said)
+            self.status.setText('Not exported: %s' % e)
+            return []
+        self.status.setText('Exported %d file%s: %s' % (len(paths), '' if len(paths) == 1 else 's',
+                                                        ', '.join(os.path.basename(p) for p in paths)))
+        return paths
+
+    # ---- the state and the drawing
+    def show_provenance(self, *_a):
+        """A save: the provenance line names its id."""
+        self.provenance.setText(provenance(self.model) if self.model.scans else '')
+
+    def show_state(self, *_a):
+        """A run started, queued or stopping (``busy``): the status, buttons and provenance only; the cards are drawn
+        when a result lands (``reduced``). With no result on show the cards' message follows."""
+        m = self.model
+        r = m.result
+        self.status.setText(status_text(m))
+        self.stopButton.setEnabled(bool(m.running) and not m.stopping())
+        self.reduceButton.setEnabled(m.exp is not None and bool(m.scans))
+        self.saveButton.setEnabled(r is not None)
+        self.exportButton.setEnabled(r is not None)
+        self.show_provenance()
+        if r is None:
+            self.draw_map()
+            self.draw_cuts()
+
+    def show_result(self, *_a):
+        """A result landed (or an error, ``reduced``), or another series: everything drawn once. After a Stop or
+        settings that cannot be read the result on show stays, and so do its plots."""
+        self.show_state()
+        if self.model.result is not None:          # show_state drew the cards' message already
+            self.sync()
+            self.draw_map()
+            self.draw_cuts()
+
+    def draw_map(self):
+        from matplotlib.colors import LogNorm
+        from lss_core import gisaxs as gisaxsmod
+        if self.selector is not None:              # its axes go with clf: its canvas events go with them
+            self.selector.disconnect_events()
+            self.selector, self._shown = None, None
+        self._patches = []
+        self.figQ.clf()
+        ax = self.figQ.add_subplot(111)
+        r = self.model.result
+        if r is None:
+            message_on(ax, self.status.text() or 'Choose scans')
+            self.canQ.draw_idle()
+            return
+        m = r.map
+        data = np.asarray(m.data, float)
+        shown = np.where(np.isfinite(data) & (data != gisaxsmod.FILL), data, np.nan)    # outside the data: not drawn
+        pos = shown[np.isfinite(shown) & (shown > 0)]
+        norm = LogNorm(vmin=float(pos.min()), vmax=float(pos.max())) if (
+            self.model.settings.get('log', True) and pos.size and pos.max() > pos.min()) else None
+        if norm is not None:
+            shown = np.where(shown > 0, shown, np.nan)
+        ax.pcolormesh(m.qxy, m.qz, np.ma.masked_invalid(shown), norm=norm, cmap='viridis', shading='nearest',
+                      rasterized=True)
+        ax.set_xlabel('Qxy (1/Å)')
+        ax.set_ylabel('Qz (1/Å)')
+        n = len(m.labels)
+        ax.set_title('%s · %s' % (m.labels[0] if n == 1 else 'sum of %d frames' % n,
+                                  'raw counts' if m.settings.get('raw_counts') else 'per Monc'), fontsize=8)
+        self.make_selector(ax)
+        self.draw_bands()
+        self.canQ.draw_idle()
+
+    def draw_cuts(self):
+        for d in DIRECTIONS:
+            self.draw_cut(d)
+
+    def draw_cut(self, d):
+        from views import plot as V
+        fig = self.figs[d]
+        fig.clf()
+        ax = fig.add_subplot(111)
+        r = self.model.result
+        cut = None if r is None else (r.qy_cut if d == 'H' else r.qz_cut)
+        err = None if r is None else (r.qy_error if d == 'H' else r.qz_error)
+        if self.band_msg[d]:
+            message_on(ax, self.band_msg[d])
+        elif r is None:
+            message_on(ax, self.status.text() or 'Choose scans')
+        elif cut is None and err is not None:
+            message_on(ax, 'No cut: %s' % err)
+        elif cut is None:
+            message_on(ax, NO_BAND[d])
+        else:
+            c = np.asarray(cut.data, float)
+            log = bool(self.model.settings.get('log', True))
+            V.points(ax, c[:, 0], c[:, 1], c[:, 2], k=0 if d == 'H' else 1, joined=True, log=log,
+                     label=CUT_NAME[d])
+            if log:
+                ax.set_yscale('log', nonpositive='mask')
+            ax.set_xlabel('%s (1/Å)' % ('Qxy' if d == 'H' else 'Qz'))
+            ax.set_ylabel('I, %s %s 1/Å' % (BAND_AXIS[d], band_text(cut.range)))
+        self.cans[d].draw_idle()
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage}
 Model = GISAXSModel                   # expgui/window.py's registry asks every experiment module for Model and PAGES

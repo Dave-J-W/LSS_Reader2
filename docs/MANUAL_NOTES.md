@@ -2722,3 +2722,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     scatter held needs the beam energies and points below the edge; the sizing window's other lines are the family's
     fixed list; the rate laws ship but no count rates reach the fit from the window yet; at high rate the line moves
     by more than its errors whatever the preset (#631, the issue on the line's rate blur).
+
+- **GISAXS, Reduce & fit (#399 part 5):** the q map with the qy cut (a Qz band) and the qz cut (a Qxy band).
+  - What it does: each band is typed ("low, high", 1/Å) or dragged on the map (Drag sets: vertical for the qy cut, horizontal for the qz cut); both set the same setting. A double-click on the map clears the band. A band holding no bin, or reversed, is said on its cut's card. The Geometry group takes the SPEC header's distance and direct beam (Use SPEC values) or typed ones; Save and Export write the map and the cuts.
+  - When to use it: GISAXS maps whose bands you choose yourself; the Yoneda-band finder, the DWBA correction and the beam-stop mask wait for a method (F104, #279).
+  - Caveat (tooltips): the pinhole box takes the pinhole distance at every Det_Th, unlike ordinary cuts above 1°; which one a GISAXS map should use is not yet chosen by the owner.

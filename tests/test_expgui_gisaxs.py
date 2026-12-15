@@ -573,3 +573,351 @@ def test_a_preference_change_is_announced_and_starts_no_second_reduction(qapp, r
     m.follow_preference()                                          # no change: nothing announced
     assert heard == [True]
     assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- Reduce & fit (Task 4)
+
+def _reduce_page(qapp, m):
+    page = X.ReducePage(m)
+    page.resize(1100, 1000)
+    page.show()
+    _settle(qapp, m)
+    qapp.processEvents()
+    return page
+
+
+def _drag(canvas, ax, xy0, xy1, button=1, dbl=False):
+    """Through matplotlib's own event path on ``ax``: a press at data point xy0, two moves and a release at xy1 (a
+    drag); with xy1 None a press and a release at xy0 (a click; ``dbl``: the press of a double-click's second click)."""
+    from matplotlib.backend_bases import MouseEvent
+    canvas.draw()
+    x0, y0 = ax.transData.transform(xy0)
+    MouseEvent('button_press_event', canvas, x0, y0, button=button, dblclick=dbl)._process()
+    if xy1 is None:
+        MouseEvent('button_release_event', canvas, x0, y0, button=button)._process()
+        return
+    x1, y1 = ax.transData.transform(xy1)
+    MouseEvent('motion_notify_event', canvas, (x0 + x1) / 2, (y0 + y1) / 2, button=button,
+               buttons={button})._process()
+    MouseEvent('motion_notify_event', canvas, x1, y1, button=button, buttons={button})._process()
+    MouseEvent('button_release_event', canvas, x1, y1, button=button)._process()
+    qapp_events()
+
+
+def qapp_events():
+    from PyQt5.QtWidgets import QApplication
+    QApplication.processEvents()                                   # the deferred redraws (QTimer, 0 ms)
+
+
+def _curve(ax):
+    """(x, y) of the one curve V.points drew on ``ax``."""
+    c = ax.containers[0]
+    return np.asarray(c.lines[0].get_xdata(), float), np.asarray(c.lines[0].get_ydata(), float)
+
+
+def _saved(m, kind):
+    path = m.workbook_path()
+    return workbook.Workbook(path).results(kind) if os.path.exists(path) else []
+
+
+def _rounded(band):
+    return (round(band[0], 4), round(band[1], 4))
+
+
+def test_the_reduce_page_cards_equal_the_core(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    exp = Experiment(spec)
+    plain = exp.gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy, qz_band=qz)
+    page = _reduce_page(qapp, m)
+    for d, band, fig in (('H', qy, page.figs['H']), ('V', qz, page.figs['V'])):
+        want = exp.gisaxs_cut(list(SAMPLE), d, band).data
+        x, y = _curve(fig.axes[0])
+        assert np.array_equal(x, want[:, 0]) and np.array_equal(y, want[:, 1])
+    ax = page.figQ.axes[0]
+    drawn = np.ma.getdata(ax.collections[0].get_array()).ravel()
+    mask = np.ma.getmaskarray(ax.collections[0].get_array()).ravel()
+    assert np.array_equal(drawn[~mask], plain.data.ravel()[plain.data.ravel() != gisaxsmod.FILL])
+    assert 'qy cut, Qz' in page.provenance.text() and 'qz cut, Qxy' in page.provenance.text()
+    assert page.edits['H'].text() == X.band_field_text(qy) and page.edits['V'].text() == X.band_field_text(qz)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_dragged_band_and_a_typed_band_give_the_same_cut(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = (_rounded(b) for b in _bands(plain))
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    page = _reduce_page(qapp, m)
+    ax = page.figQ.axes[0]
+    xmid, zmid = float(np.median(plain.qxy[0, :])), float(np.median(plain.qz[:, 0]))
+    assert page.target == 'H'
+    _drag(page.canQ, ax, (xmid, qy[0]), (xmid, qy[1]))               # vertically: the qy cut's Qz band
+    _settle(qapp, m)
+    assert m.settings['qy_band'] == qy and m.settings['qz_band'] is None
+    dragged = m.result.qy_cut.data.copy()
+    assert page.edits['H'].text() == X.band_field_text(qy)           # the field follows the drag
+    page.dragCombo.setCurrentIndex(1)                                # the qz cut: a Qxy band, dragged horizontally
+    assert page.target == 'V'
+    _drag(page.canQ, page.figQ.axes[0], (qz[0], zmid), (qz[1], zmid))
+    _settle(qapp, m)
+    assert m.settings['qz_band'] == qz and m.settings['qy_band'] == qy
+    dragged_qz = m.result.qz_cut.data.copy()
+    # typed: the same text gives the same settings and cuts
+    typed = _model(qapp, spec, str(tmp_path / 'out2'))
+    tp = _reduce_page(qapp, typed)
+    tp.edits['H'].setText(page.edits['H'].text())
+    tp.edits['H'].editingFinished.emit()
+    _settle(qapp, typed)
+    tp.edits['V'].setText(page.edits['V'].text())
+    tp.edits['V'].editingFinished.emit()
+    _settle(qapp, typed)
+    assert typed.settings['qy_band'] == m.settings['qy_band'] and typed.settings['qz_band'] == m.settings['qz_band']
+    assert np.array_equal(typed.result.qy_cut.data, dragged) and np.array_equal(typed.result.qz_cut.data, dragged_qz)
+    assert np.array_equal(dragged, Experiment(spec).gisaxs_cut(list(SAMPLE), 'H', qy).data)
+    _drag(page.canQ, page.figQ.axes[0], (qz[0] + 0.0001, zmid), None)  # a click: nothing changes
+    _settle(qapp, m)
+    assert m.settings['qz_band'] == qz
+    page.close()
+    tp.close()
+    assert recorder.exceptions == []
+
+
+def test_a_double_click_clears_a_band_and_its_card_says_how_to_set_one(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy, qz_band=qz)
+    page = _reduce_page(qapp, m)
+    xmid, zmid = float(np.median(plain.qxy[0, :])), float(np.median(plain.qz[:, 0]))
+    where = (xmid, zmid)
+    _drag(page.canQ, page.figQ.axes[0], where, None, button=3, dbl=True)     # the right button: kept
+    _settle(qapp, m)
+    assert m.settings['qy_band'] == qy
+    bar = page.canQ.toolbar
+    bar.zoom()                                                               # the toolbar's zoom holds the mouse
+    _drag(page.canQ, page.figQ.axes[0], where, None, dbl=True)
+    _settle(qapp, m)
+    bar.zoom()
+    assert m.settings['qy_band'] == qy
+    _drag(page.canQ, page.figQ.axes[0], where, None, dbl=True)               # a left double-click: the target's band
+    _settle(qapp, m)
+    assert m.settings['qy_band'] is None and m.settings['qz_band'] == qz and m.result.qy_cut is None
+    assert page.edits['H'].text() == ''
+    assert not page.figs['H'].axes[0].containers and 'No band' in page.figs['H'].axes[0].texts[0].get_text()
+    assert 'drag' in page.figs['H'].axes[0].texts[0].get_text() and page.figs['V'].axes[0].containers
+    assert m.error is None and [k for k, _it in m.items()] == ['gisaxs map', 'gisaxs cut']
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_band_that_cannot_be_cut_is_said_on_its_card_not_raised(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, _qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy)
+    page = _reduce_page(qapp, m)
+    ed = page.edits['H']
+
+    def card():
+        return page.figs['H'].axes[0].texts[0].get_text()
+    ed.setText('0.2, 0.1')                                                   # reversed: said, the setting stays
+    ed.editingFinished.emit()
+    _settle(qapp, m)
+    assert 'empty' in card() and m.settings['qy_band'] == qy and ed.text() == '0.2, 0.1'
+    ed.setText('0.2')
+    ed.editingFinished.emit()
+    assert 'low, high' in card() and m.settings['qy_band'] == qy
+    q0 = float(plain.qz[10, 0])
+    ed.setText('%.12g, %.12g' % (q0 + 1e-9, q0 + 2e-9))                      # holds no bin: the core's own text
+    ed.editingFinished.emit()
+    _settle(qapp, m)
+    assert m.error is None and m.result.qy_cut is None
+    assert 'no Qz bin lies in the band' in card() and str(m.result.qy_error) in card()
+    ed.setText('')                                                           # empty: no band, how to set one
+    ed.editingFinished.emit()
+    _settle(qapp, m)
+    assert m.settings['qy_band'] is None and 'No band' in card()
+    for tip in (page.edits['H'].toolTip(), page.edits['V'].toolTip()):
+        assert '1/Å' in tip and 'sums' in tip
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_geometry_group_and_the_waiting_card(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    page = _reduce_page(qapp, m)
+    assert page.useSpec.isChecked() and not page.distanceEdit.isEnabled() and not page.dbEdit.isEnabled()
+    assert page.pinholeCheck.isChecked() and 'every Det_Th' in page.pinholeCheck.toolTip()
+    assert 'not been chosen' in page.pinholeCheck.toolTip() and 'above Det_Th 1°' in page.pinholeCheck.toolTip()
+    page.useSpec.setChecked(False)
+    assert page.distanceEdit.isEnabled() and page.dbEdit.isEnabled() and m.settings['distance'] is None
+    page.distanceEdit.setText('600')
+    page.distanceEdit.returnPressed.emit()
+    _settle(qapp, m)
+    page.dbEdit.setText('60, 90')
+    page.dbEdit.returnPressed.emit()
+    _settle(qapp, m)
+    assert m.settings['distance'] == 600.0 and m.settings['db_pos'] == (60.0, 90.0)
+    _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE), distance=600.0, db_pos=(60.0, 90.0)))
+    page.pinholeCheck.setChecked(False)
+    _settle(qapp, m)
+    assert m.settings['pinhole'] is False and m.result.map.recipe.count('pinhole=False') == 1
+    page.useSpec.setChecked(True)                                            # the header's values again
+    _settle(qapp, m)
+    assert m.settings['distance'] is None and m.settings['db_pos'] is None and not page.distanceEdit.isEnabled()
+    card, lab = page.waiting, page.waitingLabel
+    assert card.objectName() == 'gisaxsReduceWaitingCard' and 'F104' in card.title()
+    for what in ('the Yoneda-band finder', 'the DWBA refraction correction', 'the beam-stop mask'):
+        assert what in lab.text()
+    assert len(lab.text()) < 120                                             # short on screen; the why in the tooltip
+    assert 'F104' in card.toolTip() and 'no method' in card.toolTip() and lab.toolTip() == card.toolTip()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_saved_once_per_settings_and_file(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy, qz_band=qz)
+    assert len(_saved(m, 'gisaxs map')) == 1 and len(_saved(m, 'gisaxs cut')) == 2
+    m.reduce()                                                               # the same again: not saved again
+    _settle(qapp, m)
+    m.change(log=False)                                                      # display only: neither reduced nor saved
+    _settle(qapp, m)
+    assert len(_saved(m, 'gisaxs map')) == 1 and len(_saved(m, 'gisaxs cut')) == 2
+    m.change(qz_band=None)                                                   # one cut fewer: the map and qy cut stand
+    _settle(qapp, m)
+    assert len(_saved(m, 'gisaxs map')) == 1 and len(_saved(m, 'gisaxs cut')) == 2
+    m.change(pinhole=False)                                                  # another map and its cuts
+    _settle(qapp, m)
+    assert len(_saved(m, 'gisaxs map')) == 2 and len(_saved(m, 'gisaxs cut')) == 3
+    m.change(pinhole=True, qz_band=qz)                                       # back: already saved
+    _settle(qapp, m)
+    assert len(_saved(m, 'gisaxs map')) == 2 and len(_saved(m, 'gisaxs cut')) == 3
+    other = _set(tmp_path, 'other')                                          # another file: saved in its own workbook
+    m.open(other, str(tmp_path / 'out2'), [])
+    m.select(list(SAMPLE))
+    m.settings.update(qy_band=qy)
+    assert m.reduce()
+    _settle(qapp, m)
+    assert len(_saved(m, 'gisaxs map')) == 1 and len(_saved(m, 'gisaxs cut')) == 1
+    page = _reduce_page(qapp, m)                                             # Save: the user's own copy, again
+    page.saveButton.click()
+    assert len(_saved(m, 'gisaxs map')) == 2 and len(_saved(m, 'gisaxs cut')) == 2
+    assert 'saved' in page.provenance.text()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_exported_into_the_output_folder_never_beside_the_data(qapp, recorder, tmp_path, monkeypatch):
+    spec = _set(tmp_path)
+    out = str(tmp_path / 'out')
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, out, qy_band=qy, qz_band=qz)
+    page = _reduce_page(qapp, m)
+    offered = []
+
+    def save_name(parent, caption, start, *a, **k):
+        offered.append(start)
+        return start, ''
+    monkeypatch.setattr(X.QFileDialog, 'getSaveFileName', staticmethod(save_name))
+    beside = set(os.listdir(os.path.dirname(spec)))
+    page.exportButton.click()
+    assert offered == [m.export_stem()] and os.path.dirname(offered[0]) == out
+    stem = offered[0]
+    names = sorted(p for p in os.listdir(out) if p.startswith(os.path.basename(stem)))
+    r = m.result
+    want = sorted(os.path.basename(p) for p in
+                  [stem + '_gisaxs.txt'] + r.qy_cut.save(stem + '_qy_') + r.qz_cut.save(stem + '_qz_'))
+    assert names == want and len(names) == 3 and any('_qy_' in n for n in names) and any('_qz_' in n for n in names)
+    assert set(os.listdir(os.path.dirname(spec))) == beside                  # nothing written beside the data
+    assert 'Exported 3 files' in page.status.text()
+    got = np.loadtxt(stem + '_gisaxs.txt')
+    assert got.shape == (r.map.data.size, 4) and np.allclose(got[:, 2], r.map.data.ravel(), rtol=5.1e-5)
+    cut = np.loadtxt([p for p in (os.path.join(out, n) for n in names) if '_qy_' in p][0])
+    assert np.allclose(cut[:, 1], r.qy_cut.data[:, 1], rtol=5.1e-5)
+    monkeypatch.setenv('LSS_READER_LAYOUT_OUT', str(tmp_path / 'layout_out'))
+    m.out_dir = None                                                         # no folder set: the layout's own
+    assert os.path.dirname(m.export_stem()) == base.default_out_dir(spec)
+    empty = X.GISAXSModel()
+    with pytest.raises(ValueError, match='open a SPEC file'):
+        empty.export_stem()
+    ep = X.ReducePage(empty)
+    ep.export()
+    assert ep.status.text().startswith('Not exported: open a SPEC file')
+    page.close()
+    ep.close()
+    assert recorder.exceptions == []
+
+
+def test_a_settings_change_while_a_job_runs_reduces_once_more_afterwards(qapp, recorder, tmp_path, monkeypatch):
+    gate = threading.Event()
+    real = X.gisaxs_job
+    calls = []
+
+    def held(exp, scans, st, progress=None, **kw):
+        calls.append(dict(st))
+        if len(calls) == 1:
+            gate.wait(30)
+        return real(exp, scans, st, progress, **kw)
+    monkeypatch.setattr(X, 'gisaxs_job', held)
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = X.GISAXSModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    page = _reduce_page(qapp, m)
+    m.select(list(SAMPLE))
+    assert m.reduce() and m.running
+    page.edits['H'].setText(X.band_field_text(qy))
+    page.edits['H'].editingFinished.emit()                                   # while it runs: queued
+    page.edits['V'].setText(X.band_field_text(qz))
+    page.edits['V'].editingFinished.emit()                                   # a second change: one more run, not two
+    assert m.pending
+    gate.set()
+    _settle(qapp, m)
+    assert len(calls) == 2 and calls[1]['qy_band'] == qy and calls[1]['qz_band'] == qz
+    assert m.error is None and m.made_settings['qy_band'] == qy and m.result.qy_cut is not None
+    assert np.array_equal(m.result.qz_cut.data, Experiment(spec).gisaxs_cut(list(SAMPLE), 'V', qz).data)
+    assert len(_saved(m, 'gisaxs cut')) == 2                                 # only the last result is saved
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_stop_leaves_the_previous_plots(qapp, recorder, tmp_path, monkeypatch):
+    from lss_core import progress as progressmod
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy)
+    page = _reduce_page(qapp, m)
+    before, shown = _curve(page.figs['H'].axes[0]), m.result
+    n = len(_saved(m, 'gisaxs cut'))
+    gate = threading.Event()
+    real = X.gisaxs_job
+
+    def held(exp, scans, st, progress=None, **kw):
+        gate.wait(30)
+        return real(exp, scans, st, progress, **kw)
+    monkeypatch.setattr(X, 'gisaxs_job', held)
+    page.edits['V'].setText(X.band_field_text(qz))
+    page.edits['V'].editingFinished.emit()                                   # reduces again: held
+    qapp.processEvents()
+    assert m.running and page.stopButton.isEnabled()
+    page.stopButton.click()
+    assert page.status.text() == X.STOPPING and not page.stopButton.isEnabled()
+    gate.set()
+    _settle(qapp, m)
+    assert isinstance(m.error, progressmod.Cancelled) and page.status.text() == X.STOPPED
+    assert m.result is shown and m.made_settings['qz_band'] is None          # the result on show stays
+    after = _curve(page.figs['H'].axes[0])
+    assert np.array_equal(after[0], before[0]) and np.array_equal(after[1], before[1])
+    assert len(_saved(m, 'gisaxs cut')) == n                                 # nothing saved
+    page.close()
+    assert recorder.exceptions == []
