@@ -104,9 +104,10 @@ taken. Parts 1–4's plans and final reviews show the patterns to follow and the
    - First moved as they are (`gisaxs.cut`, the golden of Task 1 covers it).
    - **Defect A, the band's last row or column left out:** the window sums `[ini:fin]`, where `fin` is the last bin
      inside the band, so that bin is dropped. Fixed to include both ends, as `Experiment.cut` does since #605.
-   - **Defect B, the cut's error too small:** the window adds the regridded σ of the cells in quadrature, as if the
+   - **Defect B, the cut's error wrong:** the window adds the regridded σ of the cells in quadrature, as if the
      cells were independent. Neighbouring cells interpolate the same pixels, so they are correlated. Fixed with
-     the exact error. `gisaxs.qmap` keeps the linear interpolation as a sparse weight matrix W (cells × pixels,
+     the exact error. (Found when it was built: the old σ is too small for the qz cut but too large for the qy cut,
+     where interpolating σ linearly along a pixel row overestimates it; the plan first said "too small".) `gisaxs.qmap` keeps the linear interpolation as a sparse weight matrix W (cells × pixels,
      from the Delaunay barycentric coordinates); W·d equals `griddata(..., 'linear', fill_value=1e-10)` to 1e-12.
      A band's sum is (Σ_band W)·d, and its variance is Σ_p (Σ_band W_cp)² σ_p², exact for independent pixels.
    - The window's GISAXS-view cut calls `gisaxs.cut` too, so both windows change together. Each fix has its
@@ -240,7 +241,7 @@ GISAXS-view cut), `tests/test_gisaxs_core.py`, `tests/reference/gisaxs_golden.np
   as `Experiment.cut` (#605); the window's GISAXS-view cut changes with it. OUTPUT_DECISIONS row with the before
   and after values on the synthetic set. The golden's cut key is rewritten in this commit, said in its message.
 - [ ] **Commit B, the exact error:** tests: a Monte Carlo of Poisson frames regridded and cut (≥ 2000 draws) whose
-  spread matches the exact σ within its own sampling error, while the old quadrature σ is below it; the variance
+  spread matches the exact σ within its own sampling error, and the old quadrature σ off from it in the direction found for each cut; the variance
   formula against a dense-matrix computation on a small frame. The window's GISAXS-view cut changes with it.
   OUTPUT_DECISIONS row with the before and after σ.
 - [ ] **Commit C, `Experiment.gisaxs_cut`** and its live recipe, with round-trip and save tests.
