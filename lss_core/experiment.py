@@ -1009,6 +1009,12 @@ class Experiment:
         files = listing.files(self.image_folder(n), os.path.basename(self.specfile), n)
         return {j: files[j] for j in range(len(scan.columns['L'])) if j in files}
 
+    def every_frame(self, scans):
+        """{scan: [points]} of every frame of ``scans`` on disk, in ascending order (``frame_files``): what a
+        background given as scans means to ``gioxs``, ``gisaxs``, ``gisaxs_frame``, ``gisaxs_track`` and
+        ``diffuse_track``, and what the experiment layout's pages pass for one (expgui.base.background_points)."""
+        return {int(s): sorted(self.frame_files(int(s))) for s in scans}
+
     def _no_frames(self, scans):
         """Which of ``scans`` have no frame, and where they were looked for (#461)."""
         name = os.path.basename(self.specfile)
@@ -1711,7 +1717,7 @@ class Experiment:
             if isinstance(background, dict):
                 want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
             else:
-                want = {int(s): sorted(self.frame_files(int(s))) for s in background}
+                want = self.every_frame(background)
             bg, bg_error = self.gid_background(want, errors, absfac, monitor_gain, per_photon, progress=progress)
             if progress is not None:
                 progress.check()
@@ -1854,7 +1860,7 @@ class Experiment:
         """{scan: [points]} of ``background`` ({scan: [points]} or [scans], all their frames), as ``gisaxs_frame`` reads it."""
         if isinstance(background, dict):
             return {int(s): [int(p) for p in pts] for s, pts in background.items()}
-        return {int(s): sorted(self.frame_files(int(s))) for s in background}
+        return self.every_frame(background)
 
     def gisaxs_track(self, scans, direction, range, time='clock', **map_kw):
         """A GISAXS band's intensity and position frame by frame against time (#399 part 5, the experiment layout's GISAXS
@@ -2024,7 +2030,7 @@ class Experiment:
         bg = None
         if background:
             bg = ({int(s): sorted(int(p) for p in pts) for s, pts in background.items()} if isinstance(background, dict)
-                  else {int(s): sorted(self.frame_files(int(s))) for s in background})
+                  else self.every_frame(background))
         fac = float(background_factor)
         c = self.cut(list(scans), direction, band, axes='Pixels', summed=False, points=points, absfac=absfac,
                      errors=errors, monitor_gain=monitor_gain, per_photon=per_photon, db_pos=db_pos, background=bg,

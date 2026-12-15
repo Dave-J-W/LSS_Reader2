@@ -30,7 +30,8 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
                              QLineEdit, QPushButton, QVBoxLayout, QWidget)
 
 from expgui import base
-from expgui.base import ExperimentModel, Worker, figure_card, left_column, message_on, series_label
+from expgui.base import (ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
+                         message_on, series_label)
 
 KINDS = ('gisaxs',)               # the series kind lss_core.series gives a GISAXS series: routed here
 DIRECTIONS = ('H', 'V')           # lss_core.gisaxs.DIRECTIONS: H the qy cut (band in Qz), V the qz cut (band in Qxy)
@@ -46,14 +47,6 @@ NO_BACKGROUND = 'no background: nothing subtracted'
 RAW_BACKGROUND = ('A Background is subtracted per Monc, so not from raw counts: clear the Background, or untick '
                   'Preferences > Reduction options > GISAXS: raw counts')
 EV_ANGSTROM = 12.398419843320026      # keV·Å: the photon energy of a wavelength, for the geometry line only
-
-
-def background_points(exp, scans):
-    """{scan: [points]} of every frame of the background ``scans`` on disk (Experiment.frame_files), what
-    Experiment.gisaxs takes; None for no background."""
-    if not scans:
-        return None
-    return {int(s): sorted(int(p) for p in exp.frame_files(int(s))) for s in scans}
 
 
 def map_kwargs(exp, st):
@@ -730,6 +723,8 @@ NO_BAND = {'H': 'No band: type a Qz band (1/Å) beside this card, or drag vertic
 CUT_NAME = {'H': 'qy cut', 'V': 'qz cut'}
 BAND_KEY = {'H': 'qy_band', 'V': 'qz_band'}
 BAND_AXIS = {'H': 'Qz', 'V': 'Qxy'}
+# the cut a choice names, (label, direction): what a drag on the map sets (Reduce & fit) and which band Dynamics tracks
+CUT_CHOICES = tuple(('%s (%s band)' % (CUT_NAME[d], BAND_AXIS[d]), d) for d in DIRECTIONS)
 BAND_COLOUR = {'H': 'w', 'V': 'tab:orange'}
 # what the plan's Ruling 1 left open: said where the box is
 PINHOLE_TIP = ('Ticked (the main window\'s default): the horizontal angle (2θ) takes the S4–S5 pinhole distance at '
@@ -747,7 +742,6 @@ WAITING_TIP = ('The owner\'s GISAXS feature request (F104, issue #279) asks for 
                'beam stop hides is not recorded in the SPEC file, and no mask has been given')
 # what Export adds, taken off a chosen name: the map's, a summed cut's (several frames: GISAXSCut.save) and a cut's
 EXPORT_ENDINGS = ('_gisaxs.txt', '_sumcut.txt', '_cut.txt')
-DRAG = (('qy cut (Qz band)', 'H'), ('qz cut (Qxy band)', 'V'))
 
 
 class ReducePage(QWidget):
@@ -791,7 +785,7 @@ class ReducePage(QWidget):
         f = QFormLayout(box)
         self.dragCombo = QComboBox()
         self.dragCombo.setObjectName('gisaxsReduceDragComboBox')
-        for label, d in DRAG:
+        for label, d in CUT_CHOICES:
             self.dragCombo.addItem(label, d)
         self.dragCombo.setToolTip('Which band a drag on the map sets: the qy cut\'s Qz band (dragged vertically) or '
                                   'the qz cut\'s Qxy band (dragged horizontally). The other band stays drawn, '
@@ -1216,7 +1210,6 @@ class ReducePage(QWidget):
 
 # ---------------------------------------------------------------- Dynamics
 TIMES = (('Clock', 'clock'), ('Exposure', 'exposure'))       # Experiment.gisaxs_track's time= (as burn's)
-DYNAMICS_DIRECTIONS = (('qy cut (Qz band)', 'H'), ('qz cut (Qxy band)', 'V'))
 NO_TRACK_BAND = {'H': 'No qy cut band: set a Qz band on Reduce & fit (typed, or dragged on the map), then Run',
                  'V': 'No qz cut band: set a Qxy band on Reduce & fit (typed, or dragged on the map), then Run'}
 SUMMARY_TIP = ('The trend comparison\'s summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % '
@@ -1224,14 +1217,6 @@ SUMMARY_TIP = ('The trend comparison\'s summary (lss_core.trends.compare with it
                'background\'s part, which every frame shares; below, once a track is on show, how the times were read '
                'and which frames have no position')
 POSITION_AXIS = {'H': 'Qxy', 'V': 'Qz'}
-
-
-@dataclasses.dataclass
-class TrackOut:
-    """A Dynamics run: the scans and keywords it was made with, and its lss_core.gisaxs.Track."""
-    scans: list
-    kw: dict
-    track: object
 
 
 def track_job(exp, scans, kw):
@@ -1276,7 +1261,7 @@ class DynamicsPage(base.DynamicsBase):
         f = QFormLayout(box)
         self.directionCombo = QComboBox()
         self.directionCombo.setObjectName('gisaxsDynamicsDirectionComboBox')
-        for text, key in DYNAMICS_DIRECTIONS:
+        for text, key in CUT_CHOICES:
             self.directionCombo.addItem(text, key)
         self.directionCombo.setToolTip('Which cut\'s band is tracked: the qy cut\'s (a Qz band, the cut along Qxy) or '
                                        'the qz cut\'s (a Qxy band, the cut along Qz), as set on Reduce & fit. The '

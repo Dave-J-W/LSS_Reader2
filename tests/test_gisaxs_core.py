@@ -492,6 +492,14 @@ def test_a_background_is_subtracted_before_the_regridding_as_cut_does(beamtime):
     assert not np.allclose(sub.error, plain.error)
     scans = exp.gisaxs([2], points=frames, absfac=1.0, background=[1], background_factor=0.5)
     assert scans.settings['background']
+    # a background given as scans is every frame of theirs (Experiment.every_frame, which the pages' background_points
+    # pass too): the same map as those frames named
+    from expgui import base
+    every = exp.every_frame([1])
+    assert every == {1: sorted(exp.frame_files(1))} and base.background_points(exp, (1,)) == every
+    assert base.background_points(exp, ()) is None and base.background_points(exp, None) is None
+    named = exp.gisaxs([2], points=frames, absfac=1.0, background=every, background_factor=0.5)
+    assert np.array_equal(named.data, scans.data) and np.array_equal(named.error, scans.error)
     big = dict(points=frames, absfac=1.0, background={1: [0]}, background_factor=50.0)
     assert exp.gisaxs([2], **big).data.min() < 0.0
     assert exp.gisaxs([2], ignore_negative=True, **big).data.min() >= 0.0

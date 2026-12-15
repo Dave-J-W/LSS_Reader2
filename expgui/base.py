@@ -7,6 +7,7 @@ settings are (``DEFAULTS``), how settings are checked (``check``), and which ``l
 (``job``). No number is computed here: ``job`` hands the series to the core, in a ``Worker`` thread, and the page
 draws what comes back. Reflectivity (``expgui/refl.py``) was the first; its model is ``ReflModel``.
 """
+import dataclasses
 import os
 
 import numpy as np
@@ -100,6 +101,24 @@ def export_stem(name, endings=()):
         if end and name.endswith(end):
             return name[:-len(end)]
     return name
+
+
+def background_points(exp, scans):
+    """{scan: [points]} of every frame of the background ``scans`` on disk (Experiment.every_frame), what
+    Experiment.gioxs, gisaxs, diffuse_track, gisaxs_track and cut take; None for no background. GIXOS's and GISAXS's
+    pages and their Dynamics jobs pass it."""
+    if not scans:
+        return None
+    return exp.every_frame(scans)
+
+
+@dataclasses.dataclass
+class TrackOut:
+    """A Dynamics run of GIXOS or GISAXS: the scans and keywords it was made with, and its track (lss_core.gioxs.Track,
+    lss_core.gisaxs.Track)."""
+    scans: list
+    kw: dict
+    track: object
 
 
 def default_out_dir(spec):

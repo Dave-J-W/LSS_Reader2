@@ -33,7 +33,8 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
                              QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from expgui import base
-from expgui.base import ExperimentModel, Worker, figure_card, left_column, message_on, series_label
+from expgui.base import (ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
+                         message_on, series_label)
 from lss_core import cuts      # Qt-free and light: the Compare page's axis labels
 
 KINDS = ()                        # no routing: the scans are chosen in the selector (the owner, question G3)
@@ -81,14 +82,6 @@ def parse_range(text):
     if not hi >= lo:
         raise ValueError('the range\'s hi must not be below its lo (%r)' % t)
     return (lo, hi)
-
-
-def background_points(exp, scans):
-    """{scan: [points]} of every frame of the background ``scans`` on disk (Experiment.frame_files), what
-    Experiment.gioxs and Experiment.cut both take; None for no background."""
-    if not scans:
-        return None
-    return {int(s): sorted(int(p) for p in exp.frame_files(int(s))) for s in scans}
 
 
 @dataclasses.dataclass
@@ -941,14 +934,6 @@ TIMES = (('Clock', 'clock'), ('Exposure', 'exposure'))       # Experiment.diffus
 SUMMARY_TIP = ('The trend comparison\'s summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % '
                'change at 95 % confidence), fitted with the frames\' own errors without the background\'s part, which '
                'every frame shares; below, once a track is on show, how the times were read')
-
-
-@dataclasses.dataclass
-class TrackOut:
-    """A Dynamics run: the scans and keywords it was made with, and its lss_core.gioxs.Track."""
-    scans: list
-    kw: dict
-    track: object
 
 
 def track_job(exp, scans, kw):
