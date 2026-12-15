@@ -2663,9 +2663,9 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - **The page box** picks D1 One point (the spin box's spectrum with every preset's model, the reference's parts, a
     residual panel per preset with χ²/dof, lag-1, runs z and the area against the reference; the held scatter drawn as
     one, elastic and Compton not split yet), D2 Along the scan, D3 Parameters along the scan, D4 Is the extra
-    component warranted? (Δχ² against the reference; a dashed line per point where compare's own test of a nested
-    pair, its quasi-likelihood F test, crosses 95 %, only on pairs compare says are nested), D5 Misfit against
-    counts, D6 Shape against rate (no rate law's curve: the seven-element detector's two laws ship, but no count
+    component warranted? (the deviance against the reference, what compare's test uses; a dashed line per point where
+    compare's own test of a nested pair, its quasi-likelihood F test, crosses 95 %, only on pairs compare says are
+    nested, so a point beyond it is one compare's p calls warranted), D5 Misfit against counts, D6 Shape against rate (no rate law's curve: the seven-element detector's two laws ship, but no count
     rates reach the fit from the window yet, so no preset uses one), D7 The scatter held (where compare sized the
     scatter's shape, in words, with the shape fit's deviance per dof: compare does not keep the source sum, so it is
     not drawn; at the point the fit window stands in for the sizing window, which compare does not give yet), D8 Fit

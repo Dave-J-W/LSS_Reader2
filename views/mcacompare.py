@@ -412,7 +412,7 @@ def draw_warranted(axes, st, part=None):
             axes['dchi2'].plot(x, y, ls='--', color=c, lw=S.FIT_LW, drawstyle='steps-mid', gid='lr line',
                                label="%s: F test %g %% (median p %s)"
                                      % (n, 100.0 * (1.0 - cd.line_p), _fmt(getattr(pair, 'median_p', np.nan), '%.2g')))
-    axes['dchi2'].set_ylabel('Δχ² against %s' % ref, fontsize='x-small')
+    axes['dchi2'].set_ylabel('Δ deviance against %s' % ref, fontsize='x-small')
     axes['dk'].set_ylabel('Δ fitted parameters against %s' % ref, fontsize='xx-small')
     axes['dk'].set_xlabel(st['xlabel'], fontsize='x-small')
     axes['dchi2'].tick_params(labelbottom=False)
@@ -508,19 +508,19 @@ PARAMS = mcacheck.Layout(
 
 WARRANTED = mcacheck.Layout(
     'D4 Is the extra component warranted?', build_warranted, draw_warranted,
-    'Per point, Δχ² of each preset against the reference (top) and the difference in fitted parameters (bottom), '
-    'compare\'s, the elements added. A dashed line in a preset\'s colour, drawn only where compare says the two are '
-    'nested (one\'s model is the other\'s with parameters fixed), is where compare\'s own test of the pair crosses its '
-    '95 % point at each point: its quasi-likelihood F test, F⁻¹(95 %; k, dof) · k · χ²/dof of the larger model (k the '
-    'extra fitted parameters, the elements added), which allows for the scatter beyond Poisson both models share (real '
-    'scans\' χ²/dof runs 1.2 to 4, and a plain χ² line would call nearly every term warranted). Beyond the line the '
-    'extra parameters are warranted at that point; its legend entry ("F test 95 %") gives compare\'s median p over the '
-    'points. Caveats: compare\'s F takes the drop in deviance and the trace is the drop in Pearson χ², close where the '
-    'counts are many; a held component (the scatter, a held shape) adds no fitted parameter, so a preset that differs '
-    'there is not nested and gets no line; where a component bounded at 0 is freed (the step, the tail\'s share) the F '
-    'reference overstates p, so the test errs toward the simpler model (fitcore.compare\'s docs); at 5 % about one '
-    'point in 20 crosses by chance. NaN where a preset was fitted to other channels than the reference (another window '
-    'or escape strip).', controls=False)
+    'Per point, the deviance of each preset less the reference\'s (top) and the difference in fitted parameters '
+    '(bottom), compare\'s, the elements added: the deviance is what compare\'s test between two presets uses. A dashed '
+    'line in a preset\'s colour, drawn only where compare says the two are nested (one\'s model is the other\'s with '
+    'parameters fixed), is where compare\'s own test of the pair crosses its 95 % point at each point: its '
+    'quasi-likelihood F test, F⁻¹(95 %; k, dof) · k · χ²/dof of the larger model (k the extra fitted parameters, the '
+    'elements added), which allows for the scatter beyond Poisson both models share (real scans\' χ²/dof runs 1.2 to '
+    '4, and a plain χ² line would call nearly every term warranted). A point beyond the line is one where compare\'s p '
+    'is below 5 %: the extra parameters are warranted there; the legend entry ("F test 95 %") gives compare\'s median '
+    'p over the points. Caveats: a held component (the scatter, a held shape) adds no fitted parameter, so a preset '
+    'that differs there is not nested and gets no line; where a component bounded at 0 is freed (the step, the tail\'s '
+    'share) the F reference overstates p, so the test errs toward the simpler model (fitcore.compare\'s docs); at 5 % '
+    'about one point in 20 crosses by chance. NaN where a preset was fitted to other channels than the reference '
+    '(another window or escape strip).', controls=False)
 
 VS_COUNTS = mcacheck.Layout(
     'D5 Misfit against counts', build_vs_counts, draw_vs_counts,

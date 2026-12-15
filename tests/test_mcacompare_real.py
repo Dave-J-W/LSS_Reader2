@@ -80,27 +80,47 @@ def _free_tail():
     return free
 
 
+def _d4_against_compare(cd):
+    """D4 as drawn for 'Tail free' against the reference G, checked against compare's own numbers: the plotted trace
+    is the elements' added deviance less G's (read straight from compare's points), the plotted line is compare's F
+    test's 95 % point in deviance (F.isf(line_p; k, dof_b) k X2_b / dof_b from compare's points and Pair), and at
+    every point the trace lies beyond the line exactly where compare's Pair.p is below line_p. Returns (p, ok)."""
+    from scipy import stats
+    cmp = cd.comparison
+    fig = Figure(figsize=(8, 8))
+    axes = CV.WARRANTED.build(fig)
+    CV.WARRANTED.draw(axes, dict(waits=False, cmp=cd, why='', picked=0, xkey='frame', xlabel='frame'))
+    trace = np.asarray(next(l for l in axes['dchi2'].lines if l.get_label() == 'Tail free').get_ydata(), float)
+    line = np.asarray(next(l for l in axes['dchi2'].lines if l.get_gid() == 'lr line').get_ydata(), float)
+    assert 'deviance' in axes['dchi2'].get_ylabel()
+    pair = next(q for a, b, q in MC.nested_pairs(cd) if (a, b) == ('G', 'Tail free'))
+
+    def added(name, key):
+        return np.nansum([np.asarray(s[key], float) for s in cmp.points[name]['elements']], axis=0)
+    np.testing.assert_allclose(trace, added('Tail free', 'deviance') - added('G', 'deviance'), rtol=1e-12)
+    k = np.asarray(pair.extra, float)
+    p = np.asarray(pair.p, float)
+    assert k.shape == (P,) and p.shape == (P,)
+    ok = (k > 0) & np.isfinite(p)
+    assert ok.any()
+    x2, dof = added('Tail free', 'chi2'), added('Tail free', 'dof')
+    want = -stats.f.isf(cd.line_p, k, dof) * k * x2 / dof          # below 0: the reference is nested
+    np.testing.assert_allclose(line[ok], want[ok], rtol=1e-12)
+    beyond = trace < line                                           # the side the extra's gain falls on
+    assert np.array_equal(beyond[ok], (p < cd.line_p)[ok]), (trace, line, p)
+    return p, ok
+
+
 def test_the_real_nested_pair_bounds_words_and_scatter_source():
     named = [MC.named(mcapresets.built_in('gauss'), 'G'), MC.named(_free_tail(), 'Tail free'),
              MC.named(mcapresets.built_in('tail-scatter'), 'TS')]
     _plan, _sp, cd = _compared_named(named)
     cmp = cd.comparison
     assert cd.drawn() == ['G', 'Tail free', 'TS'] and cd.reference == 'G'
-    # D4: compare pairs G (nested) with the free tail; the line is per point and is compare's own decision
+    # D4: compare pairs G (nested) with the free tail; trace and line are compare's own test, per point
     assert [(a, b) for a, b, _p in MC.nested_pairs(cd)] == [('G', 'Tail free')]
-    y, pair = MC.lr_line(cd, 'Tail free')
-    extra = np.asarray(pair.extra, float)
-    assert extra.shape == (P,) and np.asarray(pair.p).shape == (P,)
-    on = extra > 0
-    assert on.any() and np.isfinite(y[on]).all() and (y[on] < 0).all()     # below 0: the reference is nested
-
-    def dev(name):        # the elements' deviance added per point, read straight from compare's points
-        return np.nansum([np.asarray(s['deviance'], float) for s in cmp.points[name]['elements']], axis=0)
-    drop = dev('G') - dev('Tail free')
-    p = np.asarray(pair.p, float)
-    ok = on & np.isfinite(p)
-    assert ok.any()
-    assert np.array_equal((drop > np.abs(y))[ok], (p < cd.line_p)[ok]), (drop, y, p)
+    p, ok = _d4_against_compare(cd)
+    assert not (p[ok] < cd.line_p).any()        # on these Gaussian lines the free tail is warranted nowhere
     # the words and bounds: read from each fit's statistics, where compare keeps them
     for n in cd.drawn():
         tot = cmp.points[n]['total']
@@ -114,21 +134,12 @@ def test_the_real_nested_pair_bounds_words_and_scatter_source():
     CV.SCATTER.draw(axes, dict(waits=False, cmp=cd, why='', picked=0, xkey='frame', xlabel='frame'))
     assert CV.NO_HELD in [t.get_text() for t in axes['source'].texts]
     assert [t.get_text() for t in axes['sresid'].texts] == [CV.NO_RESID]
-    # on these Gaussian lines the free tail is not warranted: every point on the near side of the line
-    assert not (p[ok] < cd.line_p).any()
 
 
 def test_the_real_nested_pair_line_where_the_tail_is_warranted():
     """The other side of D4's line: on lines drawn with a low tail, compare's F test calls the free tail warranted,
-    and the drop in deviance lies beyond the line at the same points."""
+    and the plotted trace lies beyond the plotted line at the same points."""
     named = [MC.named(mcapresets.built_in('gauss'), 'G'), MC.named(_free_tail(), 'Tail free')]
     _plan, _sp, cd = _compared_named(named, tail=0.05)
-    cmp = cd.comparison
-    y, pair = MC.lr_line(cd, 'Tail free')
-    p = np.asarray(pair.p, float)
-    ok = (np.asarray(pair.extra, float) > 0) & np.isfinite(p) & np.isfinite(y)
-    dev = {n: np.nansum([np.asarray(s['deviance'], float) for s in cmp.points[n]['elements']], axis=0)
-           for n in ('G', 'Tail free')}
-    drop = dev['G'] - dev['Tail free']
-    assert ok.any() and (p[ok] < cd.line_p).all(), p
-    assert np.array_equal((drop > np.abs(y))[ok], (p < cd.line_p)[ok]), (drop, y, p)
+    p, ok = _d4_against_compare(cd)
+    assert (p[ok] < cd.line_p).all(), p

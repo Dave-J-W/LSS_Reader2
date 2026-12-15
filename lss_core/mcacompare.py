@@ -2,7 +2,7 @@
 fitted on the spectra Fit lines fitted by fitbench's ``fitcore.presets.compare`` (gidder's), for the pages D1 to D9
 (views/mcacompare.py). GUI-free. No fit and no statistic of a fit is made here: every number is compare's, and the
 pages' series are read from its Comparison (the one quantile here is D4's line, compare's own F test's 95 % point
-put as a drop in χ²).
+put as a drop in deviance; D4's trace adds compare's per-element deviances).
 
 - ``available()``: whether ``lss_core.fitcore.presets`` has ``compare`` yet; it comes with gidder's sync, and until
   then the view says ``WAITS``.
@@ -421,12 +421,20 @@ def tops(cd, name):
 
 
 def delta(cd, name):
-    """(Δχ², Δ fitted parameters) of ``name`` against the reference per point (compare's ``delta``), NaN where none."""
+    """(ΔD, Δ fitted parameters) of ``name`` against the reference per point, D4's trace: ΔD = D_name − D_reference,
+    the deviance of each added over the elements (``_added`` of compare's per-element 'deviance', NaN where no element
+    was fitted), which is what compare's F test of a nested pair uses, so the trace and the line (``lr_line``) cannot
+    disagree; Δ fitted parameters is compare's ``delta``'s. NaN where either has no fit, and everywhere compare's
+    ``delta`` is NaN (the two fitted to other channels: another window or escape strip)."""
+    nan = np.full(cd.P, np.nan)
     try:
         d, k = cd.comparison.delta(cd.rname(name))
     except (KeyError, ValueError, TypeError, AttributeError):
-        return np.full(cd.P, np.nan), np.full(cd.P, np.nan)
-    return _arr(d, cd.P), _arr(k, cd.P)
+        return nan, nan.copy()
+    d, k = _arr(d, cd.P), _arr(k, cd.P)
+    with np.errstate(all='ignore'):
+        dd = _added(cd, name, 'deviance') - _added(cd, cd.reference, 'deviance')
+    return np.where(np.isfinite(d), dd, np.nan), k
 
 
 def nested_pairs(cd):
@@ -449,18 +457,18 @@ def _added(cd, name, key):
 
 def lr_line(cd, name):
     """(y, Pair) of D4's line for ``name`` against the reference, or None where the two are not a nested pair: per
-    point (P,), the drop in χ² at which compare's own test of the pair (``fitcore.compare``'s quasi-likelihood F test,
-    whose median p the Pair carries) crosses its 1 − ``line_p`` point:
+    point (P,), the drop in deviance at which compare's own test of the pair (``fitcore.compare``'s quasi-likelihood F
+    test, whose median p the Pair carries) crosses its 1 − ``line_p`` point:
 
-        y = F⁻¹(1 − line_p; k, dof_b) · k · X2_b / dof_b
+        ΔD_crit = F_crit · k · X2_b / dof_b,    F_crit = F.isf(line_p; k, dof_b)
 
     with k the pair's extra fitted parameters at that point (``Pair.extra``, the elements added) and X2_b, dof_b the
     larger model's Pearson χ² and dof, the elements added (``_added``). Dividing by X2_b / dof_b allows for the scatter
     beyond Poisson that both models share, as compare's test does; a plain χ² reference would call nearly every term
-    warranted on real scans (χ²/dof 1.2 to 4). compare's F takes the drop in deviance; the trace D4 draws is the drop in
-    Pearson χ² (``delta``), close to it where the counts are many. y is on the side the Δχ² of ``name`` − reference
-    falls when the extra is warranted: below 0 where the reference is nested in ``name``, above where ``name`` is
-    nested in the reference. NaN at a point where k is not above 0 or a number is missing."""
+    warranted on real scans (χ²/dof 1.2 to 4). D4's trace is the deviance's ΔD (``delta``), so a point lies beyond the
+    line exactly where compare's p is below ``line_p``. y is on the side the ΔD of ``name`` − reference falls when the
+    extra is warranted: below 0 where the reference is nested in ``name``, above where ``name`` is nested in the
+    reference. NaN at a point where k is not above 0 or a number is missing."""
     from scipy import stats
     for a, b, p in nested_pairs(cd):
         if (a, b) == (cd.reference, name):
@@ -473,7 +481,7 @@ def lr_line(cd, name):
         x2, dof = _added(cd, b, 'chi2'), _added(cd, b, 'dof')
         with np.errstate(all='ignore'):
             ok = np.isfinite(k) & (k > 0) & np.isfinite(x2) & np.isfinite(dof) & (dof > 0)
-            f = stats.f.ppf(1.0 - cd.line_p, np.where(ok, k, 1.0), np.where(ok, dof, 1.0))
+            f = stats.f.isf(cd.line_p, np.where(ok, k, 1.0), np.where(ok, dof, 1.0))
             y = np.where(ok, sign * f * k * x2 / np.where(ok, dof, 1.0), np.nan)
         return y, p
     return None

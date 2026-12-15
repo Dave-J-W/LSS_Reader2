@@ -12,8 +12,11 @@
     (`mcacompare.lr_line`) is now per point and is compare's own test: the drop in χ² at which its quasi-likelihood F
     test crosses 95 %, F⁻¹(0.95; k, dof_b) · k · X2_b / dof_b, with X2_b and dof_b the larger model's, the elements
     added. The old line, the plain χ² quantile, ignored the scatter beyond Poisson (real χ²/dof 1.2 to 4) that compare
-    allows for, and would have called nearly every term warranted. Caveat (in D4's tooltip): compare's F uses the
-    drop in deviance, and D4's trace is the drop in Pearson χ² (`delta`), close where the counts are many.
+    allows for, and would have called nearly every term warranted. D4's trace is the deviance's ΔD (each preset's
+    per-element deviances from compare's points, added; gidder's answer on D4: plot what the F test uses), so a point
+    lies beyond the line exactly where compare's p is below 0.05 (tests/test_mcacompare_real.py checks it on the
+    plotted page, on both sides). compare's own `delta` is the Pearson χ²; the view keeps only its Δ fitted
+    parameters and its NaN for presets fitted to other channels.
   - **`delta` adds the elements** (and is NaN where the two presets were fitted to other channels); the double's did
     the sum alone. Its Δ fitted parameters on the double's two elements is now 2, not 1.
   - **`LINE_P`** is in the module `fitcore.compare`, not on the `presets.compare` function. `mcacompare.compare_line_p`
@@ -52,4 +55,4 @@
   `tests/test_views_mcacompare.py`, `tests/test_gui_mca_compare.py` and `tests/test_expgui_fluo_compare.py` (the
   double, now faithful); reading of `lss_core/fitcore/compare.py` and `scatter.py` for the interface.
 - **Numbers that changed:** none of the reader's outputs. On D4 the line moved from the plain χ² quantile to compare's
-  F test (display only).
+  F test, and the trace from Δχ² (Pearson) to Δ deviance (display only).
