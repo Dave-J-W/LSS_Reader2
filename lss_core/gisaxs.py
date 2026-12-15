@@ -81,6 +81,22 @@ class Geometry:
 
 
 @dataclass
+class GISAXSFrame:
+    """The frame a GISAXS map is made from, before it is regridded (``Experiment.gisaxs_frame``): ``data`` and ``error``
+    (rows × columns, per Monc or raw counts, the background subtracted, several frames summed as the map takes
+    them), the ``geometry`` of the first frame, the frames' ``labels`` ('S# 1_F# 0'), the ``scans``, the ``settings``
+    and each frame's ``monitor`` (Monc) and ``absorber`` number."""
+    data: np.ndarray
+    error: np.ndarray
+    geometry: Geometry
+    labels: list
+    scans: list
+    settings: dict
+    monitor: list = field(default_factory=list)
+    absorber: list = field(default_factory=list)
+
+
+@dataclass
 class GISAXSMap:
     """A GISAXS q map (``qmap``): ``qxy`` and ``qz`` the 2-D meshes of the grid's cells (Å⁻¹; Qz down the rows, Qxy
     across the columns), ``data`` and ``error`` the regridded intensity and σ (1e-10 outside the data), ``extent``
@@ -366,3 +382,17 @@ def cut_items(c, recipe=None):
     return [dict(scans=list(c.scans), data=np.asarray(c.data, float), columns=list(CUT_COLUMNS[c.direction]),
                  label='GISAXS cut, %s %g:%g' % (c.direction, c.range[0], c.range[1]), settings=settings,
                  recipe=rec)]
+
+
+def make_cut(m, direction, range, spec, scans, **settings):
+    """The ``GISAXSCut`` of the map ``m`` over ``range`` in ``direction`` (``cut``), with the recipe that remakes it
+    (``cut_script`` of the SPEC file ``spec``, the ``scans`` and the map's keywords ``settings``) and the map's own
+    labels, scans, settings and recipe: the one place a cut is assembled, for ``Experiment.gisaxs_cut`` and for a page
+    that makes the cuts of a map it already holds. ``summed_label`` is 'S# <first scan>' when several frames were summed
+    (the file is then ``_sumcut.txt``)."""
+    data = cut(m, direction, range)
+    band = (float(range[0]), float(range[1]))
+    return GISAXSCut(data=data, direction=direction, range=band, scans=list(m.scans), labels=list(m.labels),
+                     settings=dict(m.settings), map_recipe=m.recipe,
+                     recipe=cut_script(spec, scans, direction, band, **settings), map=m,
+                     summed_label='S# %d' % min(int(s) for s in scans) if len(m.labels) > 1 else None)

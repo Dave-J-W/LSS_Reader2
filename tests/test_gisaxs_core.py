@@ -577,3 +577,26 @@ def test_the_windows_gisaxs_cut_reports_a_band_between_two_bins(loaded, qapp, re
     w.ui.pilIntRangeLineEdit.setText('%.8f:%.8f' % (qz[3], qz[8]))
     w.updateCutData()
     assert recorder.exceptions == [] and recorder.messages == [] and w.cutData.shape[1] == 3
+
+
+def test_gisaxs_frame_is_what_gisaxs_regrids_and_make_cut_is_gisaxs_cut(beamtime):
+    """Experiment.gisaxs_frame (the normalised frame, no regridding) is the frame Experiment.gisaxs hands to qmap, and
+    gisaxs.make_cut on a held map is Experiment.gisaxs_cut (#399 part 5: the Raw page reads the frame without the q
+    map; a page that holds a map makes its cuts through make_cut)."""
+    _spec, exp = beamtime
+    for kw in (dict(points={2: [0]}), dict(points={2: [0, 1, 2]}), dict(points={2: [0, 1]}, raw_counts=True),
+               dict(points={2: [0, 1]}, background={1: [0]}, distance=600.0, db_pos=(60.0, 90.0), pinhole=False)):
+        fr = exp.gisaxs_frame([2], **kw)
+        m = exp.gisaxs([2], **kw)
+        assert isinstance(fr, gisaxs.GISAXSFrame)
+        assert np.array_equal(fr.data.ravel(), m.pixel_data) and np.array_equal(fr.error.ravel(), m.pixel_error)
+        assert fr.geometry == m.geometry and fr.labels == m.labels and fr.scans == m.scans
+        assert fr.settings == m.settings
+        assert len(fr.monitor) == len(fr.absorber) == len(fr.labels) and all(x > 0 for x in fr.monitor)
+    cut_kw = dict(points={2: [0, 1]}, background={1: [0]})
+    c = exp.gisaxs_cut([2], 'H', (0.02, 0.1), **cut_kw)
+    m = exp.gisaxs([2], **cut_kw)
+    again = gisaxs.make_cut(m, 'H', (0.02, 0.1), exp.specfile, [2], background={1: [0]})
+    assert np.array_equal(again.data, c.data) and again.recipe == c.recipe and again.map_recipe == c.map_recipe
+    assert again.summed_label == c.summed_label == 'S# 2' and again.labels == c.labels
+    assert exp.gisaxs_frame([2], points={2: [0]}, progress=None).geometry == exp.gisaxs([2], points={2: [0]}).geometry
