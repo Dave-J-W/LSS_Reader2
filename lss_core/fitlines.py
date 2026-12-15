@@ -600,8 +600,8 @@ def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None,
     (monitor_gain=True), or False/None (monitor_gain=False written where the monitor is Monc, the script default
     being True since #333); ``channels``: the elements summed, or None. ``every``: also the keywords at their
     defaults (monitor=, absfac=None, monitor_gain=False), as the experiment layout writes them. ``monitor_doubt``:
-    the monitor rule's settings the points were judged with (#621, lss_core.preferences.monitor_doubt; ``{}`` the
-    defaults), written last; None writes nothing: not applied, as every recipe before #621."""
+    the monitor rule's settings the points were judged with (#621, lss_core.preferences.monitor_doubt: every key),
+    written last; None writes nothing: not applied, as every recipe before #621."""
     from .errors import as_model, script_kw
     kw = ['window=(%r, %r)' % (window[0], window[1])]
     if every or monitor != 'Monc':

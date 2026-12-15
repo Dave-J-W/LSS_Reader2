@@ -904,7 +904,9 @@ def test_dynamics_equals_the_core_and_saves_once(qapp, recorder, tmp_path):
         assert np.allclose(a.centre, b.centre, rtol=1e-6, equal_nan=True)
         assert np.allclose(a.value('d')[0], b.value('d')[0], rtol=1e-6, equal_nan=True)
     beam = G.burn_beam(exp, 1)                                 # the window's automatic beam size (or None)
-    assert out.burn_kw == dict(estimator=burn.DEFAULT_ESTIMATOR, monitor_doubt={},       # the rule's default (#621)
+    from lss_core import preferences
+    assert out.burn_kw == dict(estimator=burn.DEFAULT_ESTIMATOR,                # the rule's default, in full (#621)
+                               monitor_doubt=preferences.monitor_doubt({}),
                                **({} if beam is None else dict(beam_mm=beam)))
     assert out.burn.summary() == exp.burn(1, **out.burn_kw).summary()
     assert page.summary.text() == out.burn.summary()

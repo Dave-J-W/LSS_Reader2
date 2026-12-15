@@ -352,8 +352,8 @@ class ExperimentModel(QObject):
 
     def follow_monitor_doubt(self):
         """#621: in a model whose reductions take the monitor rule (``MONITOR_DOUBT``), ``settings['monitor_doubt']``
-        set from the preference now (lss_core.preferences.monitor_doubt: its settings less the defaults, ``{}`` the
-        default, level 2), so that a change in File > Preferences > Monitor doubt reaches the next reduction, its
+        set from the preference now (lss_core.preferences.monitor_doubt: its settings in full, the level, the tests
+        and every threshold), so that a change in File > Preferences > Monitor doubt reaches the next reduction, its
         settings key and its recipe. Called as a reduction starts, in the GUI thread."""
         if self.MONITOR_DOUBT:
             from lss_core import preferences

@@ -7911,8 +7911,9 @@ class MainWindow (QMainWindow):
 
     def monitorDoubt(self):
         """The monitor rule's settings every reduction of the window takes and writes into its recipe (#621): the
-        preference 'monitor_doubt' less its defaults (lss_core.preferences.monitor_doubt; {} is the default,
-        level 2; {'level': 0} leaves nothing out)."""
+        preference 'monitor_doubt' in full (lss_core.preferences.monitor_doubt: the level, the tests and every
+        threshold, so a later change of a default cannot change how a saved result remakes; level 0 leaves nothing
+        out)."""
         return prefs_store.monitor_doubt(self.prefs)
 
     def monitorDoubtNotes(self,title,report,once=False):
@@ -9359,6 +9360,8 @@ class MainWindow (QMainWindow):
         except ValueError as e:     # before any map was made: nothing to draw again; the callers say why
             self.gidPatchRefused(before,snap,str(e),redraw=False)
             raise
+        if self.gidNoFramesLeft(frames,before,snap):
+            return
         note=gidmod.absorber_note(frames,gp.normalise)
         seen=self.__dict__.setdefault('_gidAbsorberNotes',set())
         if note and note not in seen:                  # owner, 2026-11-29: "for now only warn on mixed settings"
@@ -9374,6 +9377,8 @@ class MainWindow (QMainWindow):
                 except ValueError as e:
                     self.gidPatchRefused(before,snap,str(e),redraw=False)
                     raise
+                if self.gidNoFramesLeft(frames,before,snap):
+                    return
         try:
             if job is not None and job.result is not None:   # #303: patched in the background already
                 r=job.result
@@ -9428,7 +9433,8 @@ class MainWindow (QMainWindow):
     def gidDoubt(self):
         """#621: (settings, Report) of the monitor rule (#601, the preference's settings) on the selected frames'
         scans, as Experiment.gid(monitor_doubt=) judges them: each scan's Monc against Monp, no detector witness
-        yet. (settings, None) where it cannot be judged (said once in the log); held per file, scans and settings."""
+        yet. (settings, None) where it cannot be judged (said in the log). Judged afresh on each call: a scan's
+        Monc and Monp are read from the file held, so it is quick."""
         s=self.monitorDoubt()
         scans=sorted(set(int(self.pilScanNum[i]) for i in self.selectedPilFramesNums))
         try:
@@ -9436,17 +9442,23 @@ class MainWindow (QMainWindow):
         except Exception:        # noqa: BLE001 (no rule rather than no map)
             self.log.info('GID Patch: the monitor rule not judged',exc_info=True)
             return s,None
-        key=(id(exp),tuple(scans),repr(s))
-        held=getattr(self,'_gidDoubtHeld',None)
-        if held is not None and held[0]==key:
-            return held[1]
         try:
-            out=(s,exp.monitor_doubt(scans,s,witness=None))
+            return s,exp.monitor_doubt(scans,s,witness=None)
         except Exception:        # noqa: BLE001
             self.log.info('GID Patch: the monitor rule not judged',exc_info=True)
-            out=(s,None)
-        self._gidDoubtHeld=(key,out)
-        return out
+            return s,None
+
+    def gidNoFramesLeft(self,frames,before,snap):
+        """#621: True, with the patch refused and a message, when the monitor rule left out every selected frame
+        (gidPatchFrames empty): no map is made of none."""
+        if len(frames) or not len(self.selectedPilFramesNums):
+            return False
+        self.gidPatchRefused(before,snap,'the monitor rule left out every selected frame',redraw=False)
+        rep=self.gidDoubt()[1]
+        why='; '.join(rep.notes()) if rep is not None else ''
+        self.notify('GID Patch: the monitor rule (Preferences > Monitor doubt) left out every selected frame; no map '
+                    'was made.%s' % (' '+why if why else ''),title='GID Patch')
+        return True
 
     def gidPatchFrames(self):
         """#621: gidFrames less the frames whose points the monitor rule leaves out (gidDoubt), as Experiment.gid
@@ -9478,6 +9490,8 @@ class MainWindow (QMainWindow):
         try:
             gframes=self.gidPatchFrames()
         except ValueError:
+            return
+        if not len(gframes):                        # #621: the monitor rule left out every frame
             return
         key=self.gidPatchKey(frames,gp)
         job=getattr(self,'gidJob',None)
@@ -10687,7 +10701,8 @@ class MainWindow (QMainWindow):
                       'refMaskUsed','refMaskedRows',
                       'refRepeatsUsed','refDroppedScans','refScanList','refPoints','slit','dir','command',
                       'refErrorModel','refPatchInput','refPatchOrder','refScale','refResultJoins','refAbsorberUsed',
-                      'refRoiFactorUsed','refOutputUsed','refOutputCD','refDoubtUsed','refDoubtLeftOut','refDoubtGone')
+                      'refRoiFactorUsed','refOutputUsed','refOutputCD','refDoubtUsed','refDoubtLeftOut','refDoubtGone',
+                      'refDoubtInput','refDoubtJudged','refDoubtStale')
 
     def initRefPatchSteps(self,Dialog):
         """Back, Cancel and the join table of the patch window. Every Drop
@@ -11588,6 +11603,7 @@ class MainWindow (QMainWindow):
 
         
     def updateRefPlotData(self):
+        self.refDoubtQcCheck()          # #621: a Qc changed after the patch is judged again by the monitor rule
         self.ui.refRefDataPlotwidget.canvas.ax.clear()
         self.ui.refNormRefListWidget.clear()
         self.ui.refRefDataPlotwidget.canvas.ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
@@ -11953,20 +11969,52 @@ class MainWindow (QMainWindow):
         refApplyMask leaves its points out with the masked ones, as the core does. The legacy patch never takes
         the rule. Sets refDoubtUsed (the settings the recipe writes; None: not applied) and refDoubtLeftOut."""
         self.refDoubtUsed,self.refDoubtLeftOut,self.refDoubtGone=None,[],[]
+        self.refDoubtInput,self.refDoubtJudged,self.refDoubtStale=None,{},False
         if getattr(self,'refMethodUsed','joint')=='legacy':
             return
         s=self.monitorDoubt()
+        rows={int(k):np.array(np.atleast_2d(v),float) for k,v in self.scanqzframe.items()}   # copies: the joins scale
+        pts={int(k):[int(p_) for p_ in v] for k,v in self.refRowPoints.items()}                # the scans in place (T3)
         try:
-            rep=self.specExperiment()._reflectivity_doubt(
-                {int(k):np.atleast_2d(v) for k,v in self.scanqzframe.items()},
-                {int(k):[int(p_) for p_ in v] for k,v in self.refRowPoints.items()},s,float(self.ui.refQcLineEdit.text()))
+            qc=float(self.ui.refQcLineEdit.text())
+            rep=self.specExperiment()._reflectivity_doubt(rows,pts,s,qc)
         except Exception as e:      # noqa: BLE001 (the patch goes on without the rule, and its recipe says so)
             self.log.info('monitor rule not applied to the Ref Patch',exc_info=True)
             self.notify('Ref Patch: the monitor rule was not applied (%s).' % e,title='Ref Patch')
             return
         self.refDoubtUsed=s
         self.refDoubtLeftOut=[(int(a),int(b)) for a,b in rep.left_out()]
+        self.refDoubtInput=(rows,pts)               # judged again if Qc changes after the patch (refDoubtQcCheck)
+        self.refDoubtJudged={qc:sorted(self.refDoubtLeftOut)}
         self.monitorDoubtNotes('Ref Patch',rep)
+
+    def refDoubtQcCheck(self):
+        """#621: the rule judges the points below 1.5 Qc by its step test only, and the recipe writes the Qc in the
+        field when it is written; so a Qc changed after the patch (the Subphase menu, Enter in the field) is judged
+        again on the frames the patch read. Where the rule then leaves out other points, the reflectivity on show
+        is no longer what its recipe remakes: said once in Messages, not saved automatically, and its recipe a
+        note, until Ref Patch is pressed again or Qc set back (refDoubtStale)."""
+        if getattr(self,'refDoubtUsed',None) is None or getattr(self,'refDoubtInput',None) is None:
+            return
+        try:
+            qc=float(self.ui.refQcLineEdit.text())
+        except ValueError:
+            return
+        judged=self.refDoubtJudged
+        if qc not in judged:
+            try:
+                rep=self.specExperiment()._reflectivity_doubt(*self.refDoubtInput,self.refDoubtUsed,qc)
+                judged[qc]=sorted((int(a),int(b)) for a,b in rep.left_out())
+            except Exception:       # noqa: BLE001 (not judged: taken as changed, the safe side)
+                self.log.info('monitor rule not judged again at Qc %g',qc,exc_info=True)
+                judged[qc]=None
+        stale=judged[qc]!=sorted(self.refDoubtLeftOut)
+        if stale and not self.refDoubtStale:
+            self.notify('Ref Patch: at Qc %.5f the monitor rule leaves out other points than the patch did (%d then, '
+                        '%s now); press Ref Patch again. The reflectivity on show is not saved until then.'
+                        % (qc,len(self.refDoubtLeftOut),'?' if judged[qc] is None else len(judged[qc])),
+                        title='Ref Patch')
+        self.refDoubtStale=stale
 
     def refApplyMask(self):
         """Leave the masked points out of the scans about to be patched, after
@@ -12019,7 +12067,9 @@ class MainWindow (QMainWindow):
                 self.notify('Every selected point of scan %d is masked; the scan is used whole. Restore all in the '
                             'patch window clears its mask.' % n,title='Ref Patch')
                 continue
-            self.refMaskedRows[n]=rows[gone].copy()
+            masked=[i for i in gone if pts[n][i] in mine]     # drawn as masked; the rule's points are not (#621)
+            if masked:
+                self.refMaskedRows[n]=rows[masked].copy()
             self.refMaskUsed+=[(n,pts[n][i]) for i in gone if pts[n][i] in mine]
             self.refDoubtGone+=[(n,pts[n][i]) for i in gone if pts[n][i] not in mine]
             self.scanqzframe[k]=rows[keep]
@@ -12560,6 +12610,9 @@ class MainWindow (QMainWindow):
         """The lss_core call that reproduces the last patched reflectivity."""
         if self.refpatchindex==0 or not hasattr(self,'refScanList'):
             return '# this reflectivity was made with "Analyze"; that path is not scriptable yet'
+        if getattr(self,'refDoubtStale',False):          # #621: refDoubtQcCheck
+            return ('# the monitor rule leaves out other points at the Qc in the field than this patch did; press '
+                    'Ref Patch again for a script')
         scans=[n for n in self.refScanList if n not in self.refDroppedScans]
         kw=['slit=(%s)' % self.ui.refSlitLineEdit.text().strip(),
             'bg_offset=%r' % float(self.ui.refBGOffLineEdit.text()),
@@ -14424,6 +14477,8 @@ class MainWindow (QMainWindow):
     def scheduleAutoSave(self,which):
         if not bool(self.prefs.get('auto_save',True)) or getattr(self,'suppressAutoSave',False):
             return
+        if which=='ref' and getattr(self,'refDoubtStale',False):
+            return                  # #621: its recipe would remake other points (refDoubtQcCheck); Ref Patch again
         if which=='ref' and getattr(self,'refBoot',None) is not None:
             self.refBoot['save']=True                        # #374: saved once the bootstrap is done
             return
