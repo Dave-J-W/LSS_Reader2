@@ -584,6 +584,8 @@ def draw_vs_rate(axes, st, part=None):
 
 NO_SCATTER = 'no preset compared holds the scatter'
 NO_SOURCE = "the source sum is not in compare's result"
+NO_HELD = 'no scatter held on this scan (see the messages)'     #: a scatter preset, but compare held none
+NO_RESID = 'no source sum, so no residuals'
 
 
 def source_words(name, s):
@@ -653,12 +655,15 @@ def draw_scatter(axes, st, part=None):
             y = MC.stat(cd, n, 'fitdev' if key == 'fitdev' else 'shift_kev')
             _trace(axes[key], x, y, None, c, n)
     if not data_drawn:
-        mcacheck._empty(axes['source'], NO_SOURCE)
+        mcacheck._empty(axes['source'], NO_SOURCE if said else NO_HELD)
+        mcacheck._empty(axes['sresid'], NO_RESID)       # no labels on a panel with nothing in it
+        axes['sresid'].set_yticks([])
+    else:
+        axes['sresid'].set_ylabel('(d−m)/√m', fontsize='xx-small')
+        axes['sresid'].set_xlabel('Energy (keV)', fontsize='x-small')
     if said:
         axes['source'].set_title('\n'.join(said), fontsize='xx-small', loc='left', wrap=True)
     axes['source'].set_ylabel('counts', fontsize='x-small')
-    axes['sresid'].set_ylabel('(d−m)/√m', fontsize='xx-small')
-    axes['sresid'].set_xlabel('Energy (keV)', fontsize='x-small')
     axes['window'].set_title('spectrum %d of %d: the fit window' % (i + 1, cd.P), fontsize='x-small', loc='left')
     axes['window'].set_xlabel('Energy (keV)', fontsize='x-small')
     axes['fitdev'].set_ylabel('sizing deviance / dof', fontsize='x-small')
@@ -750,7 +755,8 @@ SCATTER = mcacheck.Layout(
     'For the presets that hold the scatter peak under the line: (left, top) the source compare sized the scatter\'s '
     'shape on (the sum of the points below the edge, or the series\' own sum above the line), in compare\'s words, '
     'with the shape fit\'s deviance per degree of freedom and its own words; compare keeps the shape\'s parameters but '
-    'not the source sum, so the sum, the shape fit over it and its residuals are not drawn, and the panel says so; '
+    'not the source sum, so the sum, the shape fit over it and its residuals are not drawn, and the panel says so '
+    '(where compare held no scatter on the scan at all, it says that, and the messages say why); '
     '(right) at the point picked, the fit window\'s data with each preset\'s held scatter (dashed, elastic and Compton '
     'together) and model. Compare does not give the scatter\'s sizing window itself, nor the other lines fitted beside '
     'it there, yet, so the fit window stands in for it. Along the scan: the sizing fit\'s deviance per degree of '

@@ -205,6 +205,9 @@ def test_d7_gives_the_source_in_words_the_point_and_the_sizing_numbers(cd):
     s = MC.source(cd, ts)
     # compare keeps no source sum (fitcore's ScatterShape has no x, data or model): no curve, the words instead
     assert CV.NO_SOURCE in [t.get_text() for t in axes['source'].texts] and not axes['sresid'].lines
+    # the empty residual panel says why, with no axis labels over nothing
+    assert [t.get_text() for t in axes['sresid'].texts] == [CV.NO_RESID]
+    assert axes['sresid'].get_ylabel() == '' and axes['sresid'].get_xlabel() == ''
     assert axes['source'].get_title(loc='left') == CV.source_words(ts, s)
     assert 'deviance/dof 1.1' in CV.source_words(ts, s) and 'fake shape words' in CV.source_words(ts, s)
     c = MC.curves(cd, ts, 1)

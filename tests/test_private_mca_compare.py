@@ -1,6 +1,7 @@
-"""#636 §4 on the owner's real seven-element scans (private data, not in the repository; AGENTS.md rule 16): the
-window's Compare presets with the real fitcore.presets.compare, the default picks, on the first listed scan
-(tests/test_private_mca_elements.py's list). Skipped where the data are absent (CI).
+"""#636 §4 (the compare view of #636, the task that puts the MCA fit options into presets) on the owner's real
+seven-element scans (private data, not in the repository; AGENTS.md rule 16): the window's Compare presets with the
+real fitcore.presets.compare, the default picks, on the first listed scan (tests/test_private_mca_elements.py's list).
+Skipped where the data are absent (CI).
 
 The preset in use, compared, must give Fit lines' own combined areas where the line stands. Fit lines' rows carry the
 pile-up correction (#421, the high-rate correction, on by default for the seven-element Xspress3X's files) and
