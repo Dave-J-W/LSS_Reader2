@@ -244,6 +244,14 @@ def _temp_dir(prefix):
     return path
 
 
+def numbered_name_in(cid, code):
+    """True when ``cid`` ends in a number and ``code`` builds such names from a pattern, 'name%d' % n: the controls
+    of pages made one per item with data, as the MCA check pages' spin boxes (mcaCheckSpectrumSpinBox1, the
+    Elements page's, #570). The literal name is never in the code, so the plain text search cannot find it."""
+    m = re.match(r'(.*?\D)\d+$', cid)
+    return bool(m) and re.search(r"['\"]%s%%d['\"]" % re.escape(m.group(1)), code) is not None
+
+
 def check_window(entries, report):
     """Resolve every inventory id in a live offscreen MainWindow or a .ui file."""
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -302,7 +310,8 @@ def check_window(entries, report):
               or (cid.endswith('_toggleViewAction') and cid[:-len('_toggleViewAction')] in names))
         if ok:
             found += 1
-        elif re.search(r"setObjectName\(['\"]%s['\"]\)|self\.%s\s*=" % (re.escape(tail or cid), re.escape(tail or cid)), code):
+        elif (re.search(r"setObjectName\(['\"]%s['\"]\)|self\.%s\s*=" % (re.escape(tail or cid), re.escape(tail or cid)), code)
+              or numbered_name_in(tail or cid, code)):
             code_only += 1
             report.warn('--window: %s found only in mainwindow.py text (built later, e.g. with data)' % cid)
         else:
