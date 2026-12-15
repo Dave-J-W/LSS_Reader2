@@ -197,16 +197,33 @@ def _first_in_window(window, qapp, tmp_path):
 @pytest.mark.skipif(not SCANS, reason=NO_LIST)
 def test_the_window_on_the_first_listed_scan(window, qapp, recorder, tmp_path):
     w, fit_lines = _first_in_window(window, qapp, tmp_path)
+    # The fits themselves first, without the pile-up correction (#421, the high-rate correction, on by default for
+    # the seven-element Xspress3X's files), which scales the elements and the sum by different factors (below).
+    w.mcaSetPileup(mode=False)
     off = fit_lines(False)
     assert getattr(w, 'mcaElementsData', None) is None
     on = fit_lines(True)
     assert on == off                                         # the sum bit for bit
-    d = w.mcaElementsData
-    assert d is not None and len(d.elements) == 7 and len(d.frame) == len(w.mcaIntData)
-    strong = np.isfinite(d.total_I) & np.isfinite(d.total_dI) & (d.total_I > 20 * d.total_dI)
+    raw = w.mcaElementsData
+    assert raw is not None and len(raw.elements) == 7 and len(raw.frame) == len(w.mcaIntData)
+    strong = np.isfinite(raw.total_I) & np.isfinite(raw.total_dI) & (raw.total_I > 20 * raw.total_dI)
     assert strong.sum() >= 3
-    rel = d.combined_I[strong] / d.total_I[strong] - 1
+    rel = raw.combined_I[strong] / raw.total_I[strong] - 1
     assert np.all(np.abs(rel) < 0.01), (np.min(rel), np.max(rel))
+    # With the correction (the default): each element's line times its own factor, fitbench's free fit of the sum
+    # times the sum's factor (the elements' factors weighted by their rates), the fits otherwise unchanged
+    # (lss_core.pileup.correct_elements_fit). The combined and the sum then differ by more than the fits do on a
+    # busy scan, since the rates' weights are not the line's; that gap is the sum factor's, reported on #421.
+    w.mcaSetPileup(mode='auto')
+    fit_lines(True)
+    d, corr = w.mcaElementsData, w.mcaLinePileup
+    assert d is not None and corr is not None
+    P = len(d.frame)
+    col = {e: j for j, e in enumerate(corr.elements)}
+    for e in d.elements:
+        F = corr.factor[:P, col[e]] if e in col else np.ones(P)
+        np.testing.assert_allclose(d.each[e]['I'], raw.each[e]['I'] * F, rtol=1e-9, equal_nan=True)
+    np.testing.assert_allclose(d.total_I, raw.total_I * corr.sum_factor[:P], rtol=1e-9, equal_nan=True)
     assert recorder.exceptions == []
 
 
