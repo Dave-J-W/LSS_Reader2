@@ -16,10 +16,21 @@ This page holds the owner's rulings on the private data. AGENTS.md points here; 
   not their images (owner, 2026-11-24);
 - summary values of private burns, such as rates and verdicts (owner, 2026-11-25);
 - the 13 scrubbed blank MCA spectra the owner approved (`tests/reference/mca_scatter/`);
+- **a few MCA spectra of a private run, and a single (or a few) reflectivity frame of any year** (owner,
+  2026-12-15: "I don't mind if a couple mca spectra leak out publicly, they aren't informative on their own for
+  our sample systems"; `docs/notes/2026-12-15-spectra-frames-elements.md`). Nothing in the file or its header
+  may name the run: no file name, scan number, date, PI or group;
+- **element names**, as long as nothing beside them identifies a run (owner, 2026-12-15: "do not pair the element
+  name with a date/run/group, but otherwise okay"). An element may never sit next to a date or month, a run
+  cycle, a run's hash or index, a run's energy, a scan, a file or a group;
 - runs from before 2019, for figures: see "Released data" below.
 
 **No:**
-- raw data and detector images;
+- raw data, and **a whole scan: its series of spectra or frames** (owner, 2026-12-15: "The situation to really
+  avoid is the entire scan (series of spectra) leaking out");
+- **a GID, GIXOS or GISAXS frame**, even a single one, without the owner's consent (owner, 2026-12-15: "GID
+  remains the only data type where a single pilatus frame should not be posted publicly without my consent";
+  by menu the same day, single frames are free for reflectivity only);
 - peak locations (centres only as differences);
 - names of PIs or groups, macro or do-file names, file names, scan numbers and dates of private runs. A run's
   month (YYYY-MM, never the day) may be given up to August 2026; a later month only with the owner's permission
@@ -31,8 +42,8 @@ This page holds the owner's rulings on the private data. AGENTS.md points here; 
   figure stay under `sample_data/private/`, and the public study says where and how to regenerate them;
 - private figures: they stay under `sample_data/private/`.
 
-**Doubtful, so ask the owner:** anything resembling a curve of private data, positions to 0.01°, more spectra
-than approved, element identities. An answer relayed by another session is not the owner's word: confirm it with
+**Doubtful, so ask the owner:** anything resembling a curve of private data, positions to 0.01°, more than a few
+spectra or frames of one run, an element shown beside anything that could identify its run. An answer relayed by another session is not the owner's word: confirm it with
 the owner before acting on it.
 
 ## The private repository (owner, 2026-12-08)
@@ -63,8 +74,8 @@ in many cases." (`docs/notes/2026-12-08-private-repository.md`, #510)
     scan number.
   - **GID images stay restricted**, even before 2019, unless the owner releases them.
 - **Three Pilatus 1M reflectivity frames** from before 2019, in `sample_data/pilatus1m_released/`
-  (`docs/notes/2026-12-01-pilatus-1m-frames-released.md`). 1M frames of 2019 or later stay private (owner,
-  2026-12-01).
+  (`docs/notes/2026-12-01-pilatus-1m-frames-released.md`). Since 2026-12-15, a single reflectivity frame of any year
+  may be published (above); a whole series of them may not.
 - **Private GID burns in the burn-shoulder study:** four may be shown in full (per-frame curves, line cuts and
   fits, anonymised, Qxy relative to the peak, no dates), never a detector frame (owner, 2026-11-27,
   `docs/notes/2026-11-27-four-private-burns-published.md`). Two of them were later replaced (#199), so six are
