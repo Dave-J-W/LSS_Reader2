@@ -417,6 +417,8 @@ class FluorescenceResult:
                            # calib_mismatch (#570); None otherwise
     window: tuple = None   # the window (keV) the rows were summed over
     elements_fit: object = None   # after fit_elements: lss_core.fitcore.elements.ElementsFit
+    doubt: object = None   # fluorescence(monitor_doubt=...): the monitor rule's Report (#601, lss_core.monitordoubt)
+    doubt_notes: list = None      # its notes: the points left out, and why
     preset: dict = None    # the MCA fit preset (lss_core.mcapresets) the fit lines were made under, set by the layout
                            # that fits in a process of its own (#636); None: none recorded
     rate_source: object = None   # () -> ((P, E) each element's rate, the element numbers, the detector tau was
@@ -1037,7 +1039,8 @@ class Experiment:
                      drops=None, merge_repeats=False, merge=None, repeats='monitors', low_qz_slit=False, points=None,
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
                      method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None,
-                     foil_prior=True, workers=None, saturated='exclude', output=None, step_error=None):
+                     foil_prior=True, workers=None, saturated='exclude', output=None, step_error=None,
+                     monitor_doubt=None):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -1125,7 +1128,13 @@ class Experiment:
         small on series like NX's). ``settings['step_error']`` says which.
 
         ``workers``: threads that read the frames beforehand (None: lss_core.progress.workers(); 1: one at a
-        time). The values never depend on it (#398)."""
+        time). The values never depend on it (#398).
+
+        ``monitor_doubt`` (#601; None: not applied, nor ever with the legacy patch): the monitor rule's settings
+        (``monitordoubt.Settings`` or the preference's dict, ``{}`` the defaults, level 2): each scan's Monc against
+        Monp and its background boxes over Monc (below 1.5 Qc, where the background changes for real, judged by the
+        step test only). The points it leaves out are left out before the patch, as masked points are;
+        ``res.doubt`` holds the rule's Report and the notes say which and why."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
@@ -1183,6 +1192,9 @@ class Experiment:
             if abs(off[0]) > 2 or abs(off[1]) > 2:
                 offsets.append((f.scan, f.index, off[0], off[1]))
         per_scan = {k: np.atleast_2d(v) for k, v in per_scan.items()}
+        doubt = None
+        if monitor_doubt is not None and method != 'legacy':     # #601: before repeats are merged
+            doubt = self._reflectivity_doubt(per_scan, pts, monitor_doubt, qc)
         if repeats not in ('monitors', 'mean'):
             raise ValueError("repeats: 'monitors' or 'mean'")
         weights = mons if repeats == 'monitors' else None
@@ -1195,10 +1207,12 @@ class Experiment:
         masked = self._apply_mask(per_scan, pts, alias, mask) if mask else []
         if full and saturated == 'exclude':          # lower bounds: out of the patch and the fits (#388)
             self._apply_mask(per_scan, pts, alias, [(s_, p_) for s_, p_, _, _ in full])
+        if doubt is not None and doubt.left_out():    # #601: the monitor rule's points, as masked ones
+            self._apply_mask(per_scan, pts, alias, doubt.left_out())
         if not per_scan:
             raise ValueError('points= leaves no frame of scans %s' % ', '.join(str(n) for n in sorted(scans)))
         order = refl.order_scans(per_scan)
-        notes = []
+        notes = [] if doubt is None else [(None, t) for t in doubt.notes()]
         if no_frame:
             notes.append((None, self._no_frames(no_frame) + ': left out'))
         nb = sum(1 for r in band if r[3] >= refl.ROW_BAND_WARN)
@@ -1259,7 +1273,32 @@ class Experiment:
         res.roi_offsets = roi_offsets
         res.masked_boxes = lost
         res.row_band = band
+        res.doubt = doubt
         return res
+
+    def _reflectivity_doubt(self, per_scan, pts, settings, qc):
+        """``reflectivity(monitor_doubt=)``: the rule's Report on the frames read, each scan's background boxes over
+        Monc (its rows' last two columns) the witness, below 1.5 ``qc`` (and where ``real_change`` finds it) taken
+        as changing for real."""
+        from . import monitordoubt as md
+        s = md.as_settings(settings)
+        doubts = {}
+        for n, rows in per_scan.items():
+            sc = self.scans[n]
+            npts = len(sc.columns.get('Monc', ()))
+            w, q = np.full(npts, np.nan), np.full(npts, np.nan)
+            for i, p_ in enumerate(pts.get(n, [])):
+                if 0 <= p_ < npts:
+                    w[p_], q[p_] = rows[i, 5] + rows[i, 6], rows[i, 0]
+            x = md.scan_axis(sc)[1]
+            real = (np.isfinite(q) & (q < 1.5 * qc)) | md.real_change(x, w)
+            d = md.scan_doubt(sc, witness=w, real=real, settings=s)
+            if d is not None:
+                read = np.zeros(npts, bool)
+                read[[p_ for p_ in pts.get(n, []) if 0 <= p_ < npts]] = True
+                d.off = d.off & read            # only the frames read are reported
+                doubts[n] = d
+        return md.Report(doubts, s, witness='the background')
 
     def _energy_kev(self, order):
         """The first scan's energy (keV) from its wavelength, or None."""
@@ -1922,7 +1961,7 @@ class Experiment:
 
     def gid(self, scans, params=None, axes='Q', relax=False, points=None, db_pos=None, errors=None,
             bad_pixel_iterations=0, bad_pixel_factor=1, background=None, background_factor=1.0, absfac=None,
-            monitor_gain=True, per_photon=False, progress=None):
+            monitor_gain=True, per_photon=False, progress=None, monitor_doubt=None):
         """GID map of the frames of ``scans``, as the window's "GID Patch"
         (``relax``: "GID Patch Relax") with the GID worksheet's settings
         ``params`` (lss_core.gid.GIDParams; default: pinhole geometry, as
@@ -1938,11 +1977,18 @@ class Experiment:
         stops. ``progress``: an lss_core.progress.Progress checked before the patch, as each Qz level is mapped,
         after the join and before returning; once cancelled the call raises Cancelled (#399 part 3, the page's
         Stop); without it nothing changes. The per-level check is the pinhole patch's; the legacy patch is checked
-        only before and after."""
+        only before and after. ``monitor_doubt`` (#601; None: not applied): the monitor rule's settings
+        (``monitordoubt.Settings`` or the preference's dict, ``{}`` the defaults): each scan's Monc against Monp (no
+        detector witness yet); the frames of the points it leaves out are not used, and ``res.doubt`` and
+        ``res.doubt_notes`` say which and why."""
         import dataclasses
         from . import gid as gidmod
         if progress is not None:
             progress.check()
+        doubt = None
+        if monitor_doubt is not None:
+            doubt = self.monitor_doubt(scans, monitor_doubt, witness=None)
+            points = self._doubt_points(scans, points, doubt)
         frames, det = self.gid_frames(scans, points, db_pos, bad_pixel_iterations, bad_pixel_factor, errors)
         if background:
             B, eB = self.gid_background(background, errors, absfac, monitor_gain, per_photon, bad_pixel_iterations,
@@ -1978,7 +2024,88 @@ class Experiment:
                         frame_shape=tuple(int(n) for n in np.shape(frames[0].data)))
         res.axes = axes
         res.warnings = warnings
+        res.doubt = doubt
+        res.doubt_notes = doubt.notes() if doubt is not None else None
         return res
+
+    def monitor_doubt(self, scans, monitor_doubt=None, witness='auto'):
+        """The monitor rule (#601, ``lss_core.monitordoubt``) on ``scans``, reporting only: each scan of three points
+        or more judged on its own (an alignment scan of a beam-path motor is not), scans of one or two points
+        (single spectra) as one series. ``monitor_doubt``: the settings (a ``monitordoubt.Settings``, the
+        preference's dict, or None: the defaults). ``witness``: 'auto' (the elastic in a fluorescence scan's MCA
+        spectra, the beam energy +- 0.15 keV, normalised as its spectra: over Monc, x real/live time and the
+        absorber factor), None (Monc/Monp alone) or {scan: one value per point}. Returns a ``monitordoubt.Report``,
+        whose ``left_out``, ``keep`` and ``notes`` give the points and the words at a level."""
+        from . import monitordoubt as md
+        s = md.as_settings(monitor_doubt)
+        doubts, singles, single_w = {}, [], []
+        for n in sorted(int(k) for k in scans):
+            sc = self.scans[n]
+            npts = len(sc.columns.get('Monc', ()))
+            w = witness.get(n) if isinstance(witness, dict) else (self._elastic_witness(n) if witness == 'auto'
+                                                                  else None)
+            if npts >= 3:
+                d = md.scan_doubt(sc, witness=w, settings=s)
+                if d is not None:
+                    doubts[n] = d
+            elif npts:
+                singles.append(sc)
+                single_w += list(w) if w is not None and len(w) == npts else [np.nan] * npts
+        if singles:
+            d = md.series_doubt(singles, witness=None if np.all(np.isnan(single_w)) else single_w, settings=s)
+            if d is not None:
+                doubts['series'] = d
+        return md.Report(doubts, s, witness='the elastic' if witness == 'auto' else 'the witness')
+
+    def _doubt_points(self, scans, points, doubt):
+        """``points`` ({scan: [point indices]}, None: every point) less those ``doubt`` (a ``monitordoubt.Report``)
+        leaves out."""
+        gone = set(doubt.left_out())
+        out = {}
+        for n in scans:
+            n = int(n)
+            have = points[n] if points and n in points else range(len(self.scans[n].columns.get('Monc', ())))
+            out[n] = [int(k) for k in have if (n, int(k)) not in gone]
+        if points:
+            out.update({k: v for k, v in points.items() if int(k) not in out})
+        return out
+
+    def _elastic_witness(self, scan, spectra=None):
+        """The elastic of each of ``scan``'s MCA spectra (the beam energy +- 0.15 keV, the spectrum's #Energy, else
+        the scan's wavelength), on the normalised spectra (``fluorescence``'s, or ``spectra`` given), one value per
+        SPEC point; None for a scan without MCA spectra, or whose spectra do not match its points."""
+        from . import absorbers as absmod
+        from .exafs import WITNESS_HALF_KEV
+        if spectra is None:
+            if not os.path.isfile(os.path.join(self.mca_folder, '%s_%d_mca' % (os.path.basename(self.specfile),
+                                                                               scan))):
+                return None
+            try:
+                flu = self.fluorescence([scan])
+            except (OSError, KeyError, ValueError, IndexError):
+                return None
+            spectra, pars = flu.spectra, [None] * len(flu.spectra)
+            try:
+                pars = [p for _s, _n, _d, p in self.spectra([scan])]
+            except (OSError, KeyError, ValueError, IndexError):
+                pass
+        else:
+            spectra, pars = spectra
+        n = len(self.scans[scan].columns.get('Monc', ()))
+        if len(spectra) != n:
+            return None
+        wl = self.scans[scan].parameters.get('Wavelength')
+        e_scan = absmod.energy_kev(wl) if isinstance(wl, (int, float)) and wl > 0 else None
+        out = []
+        for sp, par in zip(spectra, pars):
+            e = par.get('Energy') if isinstance(par, dict) else None
+            e = float(e) if isinstance(e, (int, float)) and e > 0 else e_scan
+            sp = np.asarray(sp, float)
+            if e is None or e - WITNESS_HALF_KEV < sp[0, 0] or e + WITNESS_HALF_KEV > sp[-1, 0]:
+                out.append(np.nan)
+            else:
+                out.append(float(fluo.window_sum(sp, e - WITNESS_HALF_KEV, e + WITNESS_HALF_KEV)[0]))
+        return np.array(out, float)
 
     def curve(self, scan, x, y, monitor=None, monitor_gain=True, per_photon=False, fit=False):
         """Column ``y`` of ``scan`` against column ``x``, as the window's SpecPlot plots and saves it (#145):
@@ -2015,7 +2142,8 @@ class Experiment:
              models=None, threshold=0.05, confidence=0.95, slit=(21, 11), bg_offset=0.5, direction='H',
              errors=None, db_pos=None, bad_pixel_iterations=0, bad_pixel_factor=1, overdispersion=True,
              estimator=burnmod.DEFAULT_ESTIMATOR, trend_errors=None, limit=('intensity', 'fwhm'), axis='time',
-             dose_unit='photons', beam_mm=None, shutter='closed', companion=True, choose=None, progress=None):
+             dose_unit='photons', beam_mm=None, shutter='closed', companion=True, choose=None, progress=None,
+             monitor_doubt=None):
         """Burn test of one Pilatus scan (lss_core.burn): per frame the
         reflected intensity (Det_Th 0; ``slit``, ``bg_offset``,
         ``direction`` as Ref Patch) or the strongest GID peak's intensity,
@@ -2033,7 +2161,10 @@ class Experiment:
         all per monitor count; then each quantity over
         ``time`` ('clock', default, the wall time; or 'exposure') compared by AICc over ``models``
         (lss_core.trends.MODELS), with the time until a ``threshold``
-        change at ``confidence``. ``points``: point numbers to use.
+        change at ``confidence``. ``points``: point numbers to use. ``monitor_doubt`` (#601;
+        None: not applied): the monitor rule's settings (``{}`` the defaults): the points whose Monc moved against
+        Monp, or whose beam changed mid-count, are left out (a flux change read as burn, P30); ``res.doubt`` says
+        which.
         ``trend_errors``: 'scatter' (default for GID: the frames' errors
         only as relative weights, their scale from the scatter, since a
         relative change is what matters; owner, 2026-11-21) or 'given'
@@ -2056,6 +2187,10 @@ class Experiment:
         from . import burn as burnmod
         from . import trends
         sc = self.scans[scan]
+        doubt = None
+        if monitor_doubt is not None:      # #601: the frames whose Monc or beam misbehaved are not used (P30)
+            doubt = self.monitor_doubt([scan], monitor_doubt, witness=None)
+            points = self._doubt_points([scan], None if points is None else {scan: list(points)}, doubt)[scan]
         frames = [f for f in self.frames([scan]) if points is None or f.index in points]
         if len(frames) < 3:
             raise ValueError('scan %d: a burn test needs at least 3 frames with images (%d)' % (scan, len(frames)))
@@ -2139,6 +2274,7 @@ class Experiment:
             res.companion = dict(estimator=other, values=vals, reference=ref2,
                                  trends=burnmod.analyse(res.x, vals, models or trends.MODELS, threshold, confidence,
                                                         overdispersion, errors=te))
+        res.doubt = doubt
         return res
 
     def dynamics(self, scans, **kw):
@@ -2352,7 +2488,7 @@ class Experiment:
 
     def fluorescence(self, scans, window=(1, 1000), monitor='Monc',
                      calibration=None, errors=None, absfac=None, monitor_gain=True,
-                     per_photon=False, channels=None, elements=False):
+                     per_photon=False, channels=None, elements=False, monitor_doubt=None):
         """Fluorescence intensity per spectrum, as the window's "Sum All".
 
         ``window``: energy range (keV with the file's calibration);
@@ -2384,6 +2520,10 @@ class Experiment:
         ``#@DCT`` lines, lss_core.mcaelements; None where they cannot be matched to the points) and ``dt_source``
         (where they came from, or why there are none); None on a single-element file. For
         ``FluorescenceResult.fit_elements``; the sum's numbers are the same either way.
+        ``monitor_doubt`` (#601; None: not applied): the monitor rule's settings (``monitordoubt.Settings`` or the
+        preference's dict, ``{}`` the defaults, level 2): each scan's Monc against Monp and the elastic of its spectra
+        (``Experiment.monitor_doubt``); the points it leaves out are taken out of ``spectra``, ``rows`` and
+        ``elements`` (``select``), and ``result.doubt`` and ``result.doubt_notes`` say which and why.
         """
         model = as_model(errors)
         spectra, rows, unknown, pars, raws, ini, fin = self._normalised(
@@ -2407,7 +2547,31 @@ class Experiment:
             dt, why = self._dt_factors(scans, nums, len(spectra))
             result.elements = dict(numbers=nums, spectra=per, calib_mismatch=any(p.get('CalibMismatch') for p in pars),
                                    dt_factors=dt, dt_source=why)
+        if monitor_doubt is not None:
+            self._fluorescence_doubt(result, scans, pars, monitor_doubt)
         return result
+
+    def _fluorescence_doubt(self, result, scans, pars, settings):
+        """``fluorescence(monitor_doubt=)``: the rule on ``result``'s spectra (their elastic the witness), the points
+        it leaves out taken out of ``result``."""
+        idx, by = [], {}
+        for n in scans:                                   # the spectra's order (``spectra``)
+            n = int(n)
+            k0 = len(idx)
+            m = sum(1 for _ in range(len(self.scans[n].columns.get('Monc', ()))))
+            idx += [(n, j) for j in range(m)]
+            by[n] = (k0, m)
+        if len(idx) != len(result.spectra):               # spectra and points do not match: nothing to judge
+            result.doubt_notes = ['monitor doubt: the spectra do not match the scans\' points, not judged']
+            return
+        wit = {n: self._elastic_witness(n, (result.spectra[k0:k0 + m], pars[k0:k0 + m]))
+               for n, (k0, m) in by.items()}
+        rep = self.monitor_doubt(list(by), settings, {n: w for n, w in wit.items() if w is not None})
+        gone = set(rep.left_out())
+        keep = [k for k, p in enumerate(idx) if p not in gone]
+        if len(keep) < len(idx):
+            result.select(keep)
+        result.doubt, result.doubt_notes = rep, rep.notes()
 
     def _element_rates(self, scans, channels):
         """((P, E) each element's rate, counts already times the dead-time factor over the preset count time, NaN

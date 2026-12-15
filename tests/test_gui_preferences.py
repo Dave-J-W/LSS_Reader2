@@ -76,6 +76,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'ref_keep_saturated': False,                          # saturated points out of Ref Patch (#388)
                       # fitting options and saving (owner, 2026-11-21)
                       'peak_fit': {}, 'mca_fit': {'background': 'quadratic', 'n_peaks': 1}, 'save_asks_note': True, 'auto_save': True, 'live_interval_s': 5.0, 'burn': {},
+                      'monitor_doubt': {},                                  # the monitor rule's settings, the defaults (#601)
                       'restore_workbook_settings': True,                   # #145: reopening restores a file's settings (2026-11-27)
                       'export_orso': True, 'orso_owner_name': '', 'orso_owner_affiliation': '',   # F25, #148 (2026-11-27)
                       'select_whole_series': True,
@@ -148,7 +149,7 @@ def test_the_dialog_is_three_columns_wide_rather_than_tall(window, qapp, recorde
     for name in PREF_CONTROLS:                                  # none renamed or lost
         assert d.findChild(QWidget, name) is not None, name
     groups = {g.title(): g for g in d.findChildren(QGroupBox)}
-    assert len(groups) == 9
+    assert len(groups) == 10                                    # Monitor doubt (#601)
     xs = sorted({g.mapTo(d.prefContent, g.rect().topLeft()).x() for g in groups.values()})
     assert len(xs) == 3                                         # three columns
     close = d.findChild(QWidget, 'prefClosePushButton')
@@ -284,3 +285,26 @@ def test_what_acts_at_once_is_in_two_tables():
                                             'burn_legacy_tab'}
     assert set(prefsdialog.AFTER_SAVE) == {'calibrated_foils', 'mca_channels', 'mca_elements', 'plot_line_weight'}
     assert set(prefsdialog.BEFORE_SAVE) | set(prefsdialog.AFTER_SAVE) <= set(preferences.DEFAULTS)
+
+
+def test_the_monitor_doubt_preference(window, qapp, recorder):
+    """#601 (owner, 2026-12-12: "level 2 as default, with global preference settable (thresholds, thresholds used)"):
+    the Level combo shows level 2 and writes the preference monitor_doubt; the small dialog's tests and thresholds
+    (per cent) are written on OK; lss_core.monitordoubt.Settings reads what is stored."""
+    from lss_core import monitordoubt as md
+    d = _prefs_dialog(window, qapp)
+    combo = d.prefMonitorDoubtLevelComboBox
+    assert combo.currentData() == 2 and combo.toolTip() and d.prefMonitorDoubtTestsPushButton.toolTip()
+    combo.setCurrentIndex(combo.findData(3))
+    with open(os.environ[preferences.ENV]) as f:
+        stored = json.load(f)['monitor_doubt']
+    assert md.Settings.from_prefs(stored).level == 3 and md.as_settings(window.prefs['monitor_doubt']).level == 3
+    import prefsdialog
+    written = {}
+    dlg = prefsdialog._monitor_doubt_dialog(window, d, lambda **kw: written.update(kw))   # returns at once in tests
+    dlg.boxes['spike'].setChecked(False)
+    dlg.spins['ratio_step'].setValue(5.0)
+    dlg.accept()
+    assert 'spike' not in written['tests'] and written['ratio_step'] == pytest.approx(0.05)
+    assert all(b.toolTip() for b in dlg.boxes.values()) and all(s.toolTip() for s in dlg.spins.values())
+    assert recorder.exceptions == []

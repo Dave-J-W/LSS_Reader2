@@ -94,7 +94,7 @@ def test_the_command_draws_the_flowchart_and_the_readme(tmp_path, capsys):
     png = mpimg.imread(str(folder / trail.FLOWCHART))
     assert png.shape[0] > 900 and png.shape[1] > 600          # five cards in four rows, two side by side
     text = (folder / trail.README).read_text(encoding='utf-8')
-    assert text.startswith('# study: the trail\n') and '![The trail as a flowchart](flowchart.png)' in text
+    assert text.startswith('# study: step cards\n') and '![The cards as a flowchart](flowchart.png)' in text
     assert '**Checks:** 0 failed, 1 to note.' in text and '- note s10: open: no decision yet' in text
     for q in ('Does one real scan fit?', 'Is it the count rate?', 'A grid over every option?'):
         assert '· %s' % q in text
@@ -120,7 +120,40 @@ def test_the_command_fails_on_a_bad_trail_and_checks_without_drawing(tmp_path):
     assert trail.main([str(folder), '--check']) == 1
     assert sorted(os.listdir(str(folder))) == ['s1-x.md']
     (tmp_path / 'empty').mkdir()
-    assert trail.main([str(tmp_path / 'empty')]) == 1          # no cards
+    assert trail.main([str(tmp_path / 'empty')]) == 2          # no cards
+
+
+def test_without_matplotlib_the_readme_carries_a_mermaid_chart(tmp_path, monkeypatch):
+    folder = _good(tmp_path / 'trail')
+
+    def no_matplotlib(*args, **kwargs):
+        raise ImportError('No module named matplotlib')
+
+    monkeypatch.setattr(trail, 'render_png', no_matplotlib)
+    assert trail.main([str(folder)]) == 0
+    text = (folder / trail.README).read_text(encoding='utf-8')
+    assert '```mermaid\nflowchart TD\n  s1["s1: Does one real scan fit? → next"]:::real\n' in text
+    assert '  s1 --> s2\n' in text and '](flowchart.png)' not in text and not (folder / trail.FLOWCHART).exists()
+
+
+def test_the_cardfile_skill_carries_this_tool_and_runs_on_its_own(tmp_path):
+    """The cardfile skill (.claude/skills/cardfile) ships this module as scripts/cardfile.py, byte for byte, and it
+    runs with nothing of LSS_Reader2 on its path."""
+    import subprocess
+    import sys
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    skill = os.path.join(root, '.claude', 'skills', 'cardfile')
+    with open(os.path.join(root, 'lss_toolbox', 'trail.py'), 'rb') as a, \
+            open(os.path.join(skill, 'scripts', 'cardfile.py'), 'rb') as b:
+        assert a.read() == b.read(), 'copy lss_toolbox/trail.py to .claude/skills/cardfile/scripts/cardfile.py'
+    folder = _good(tmp_path / 'trail')
+    run = subprocess.run([sys.executable, '-I', os.path.join(skill, 'scripts', 'cardfile.py'), str(folder), '--check'],
+                         cwd=str(tmp_path), capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.splitlines()[-1] == '5 cards; 0 failed checks, 1 notes'
+    with open(os.path.join(skill, 'SKILL.md'), encoding='utf-8') as f:
+        head = f.read().split('---')[1]
+    assert 'name: cardfile' in head and 'description: ' in head
 
 
 def test_the_studies_window_shows_a_studys_trail(tmp_path, qapp, recorder, monkeypatch):

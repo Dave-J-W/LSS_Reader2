@@ -358,8 +358,10 @@ def test_a_slow_monitor_is_left_out(tmp_path):
 
 
 def test_a_scan_of_empty_points_only_still_gets_numbers(tmp_path):
-    """An aborted scan of three points, none with a count in the box (a real one): every point 0 with one
-    count's error, no fit, and the notes say so."""
+    """An aborted scan whose spectra hold no count while the beam was on (a real one): with the monitor rule off
+    (``monc_level=0``), every point 0 with one count's error, no fit, and the notes say so (#531). At the default
+    level the detector recorded nothing where the monitor counted, a fault of the detector's (#601's ``empty``): the
+    points are left out and the notes say why (before #601 they were kept as 0)."""
     path = _write_line(str(tmp_path))
     mca = os.path.join(os.path.dirname(path), 'vortex', '%s_1_mca' % NAME)
     text = open(mca, encoding='utf-8').read()
@@ -367,9 +369,16 @@ def test_a_scan_of_empty_points_only_still_gets_numbers(tmp_path):
     text = re.sub(r'@A [^#]*', lambda m: re.sub(r'\d+', '0', m.group(0)), text)      # every count 0
     with open(mca, 'w', newline='\n', encoding='utf-8') as f:
         f.write(text)
-    r = exafs.fitted(Experiment(path), [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
+    r = exafs.fitted(Experiment(path), [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False,
+                     monc_level=0)
     assert len(r.rows) == len(E) and np.all(r.rows[:, 3] == 0) and np.all(r.rows[:, 4] > 0)
     assert r.fits == {1: None} and any("they are 0 with one count's error" in n for n in r.notes)
+    d = exafs.fitted(Experiment(path), [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
+    assert len(d.rows) == 0 and d.recut(0).rows.shape == r.rows.shape
+    assert any(n.startswith('scan 1: %d points left out' % len(E)) and '%d where the detector recorded nothing'
+               % len(E) in n for n in d.notes), d.notes
+    s = exafs.exafs(Experiment(path), [1], window=BOX, errors='legacy', monitor_gain=False)
+    assert len(s.rows) == 0 and len(s.recut(0).rows) == len(E)
     # the batch tool's page says there is nothing to draw, instead of drawing the one-count bands
     import importlib.util
     spec = importlib.util.spec_from_file_location(
