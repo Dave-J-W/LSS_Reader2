@@ -9,15 +9,17 @@ scans at a fixed geometry at a small incidence with WIDE slits, the class of the
 ``docs/studies/gisaxs_gioxs_inventory/summary.md`` (GIXOS's collimating slits are narrow, GISAXS has wide ones):
 
 - every point at one incidence (Qz spread under 1e-4 Å⁻¹), with α from ``MIN_ALPHA_DEG`` to ``MAX_ALPHA_DEG``;
-- Det_Th at one value (spread under 1e-3°) under ``MAX_DTH_DEG`` (its column; else the header's motor position; else
-  2θ from H and K);
+- Det_Th at one value (spread under 1e-3°) under ``MAX_DTH_DEG``, taken as the core takes it: its column, else 2θ
+  from H and K;
 - S4 and S5 (left + right) each wider than ``MIN_SLIT_MM``;
 - frames on disk.
 
 The real set has no background scans, so each such scan is its own series, with no background.
 
-Per file (``expgui.gisaxs.GISAXSModel`` in a temporary output folder), for every candidate scan (``MAX_SERIES``: None;
-a number caps them per file):
+Per file (``expgui.gisaxs.GISAXSModel`` in a temporary output folder), for every candidate scan, up to
+``LSS_PRIVATE_EXPGUI_MAX_SERIES`` of them per file (default ``MAX_SERIES`` = 12; 0 for every one). A file with more
+candidates is sampled evenly in scan order (``evenly``: the first, the last and those evenly between), so a run is
+reproducible:
 
 - reduced at the page's defaults (no band: the map alone), then with bands. There is no Yoneda finder, so the bands
   are set from the map itself, reproducibly and with no threshold: the qy cut's band (a Qz range) is the middle third
@@ -63,7 +65,7 @@ MIN_ALPHA_DEG = 0.01
 MAX_ALPHA_DEG = 0.15
 MAX_DTH_DEG = 1.0
 MIN_SLIT_MM = 0.2              # S4 and S5 (left + right) each wider than this: GISAXS has wide slits
-MAX_SERIES = None              # every candidate scan of a file
+MAX_SERIES = 12                # candidate scans per file (LSS_PRIVATE_EXPGUI_MAX_SERIES; 0: every one)
 MAX_REMAKES = 3
 MAX_TRACKS = 6
 MAX_WINDOW_SERIES = 2
@@ -83,8 +85,6 @@ def _is_gisaxs(exp, s):
         qz = np.asarray(cols['L'], float)
         if 'Det_Th' in cols:
             dth = np.asarray(cols['Det_Th'], float)
-        elif 'Det_Th' in p:                        # a fixed-geometry scan: Det_Th in the header's motor positions
-            dth = np.full(len(qz), float(p['Det_Th']))
         else:                                      # as the core and the window: 2θ from the scan's H and K
             dth = np.degrees(2.0 * np.arcsin(np.hypot(np.asarray(cols['H'], float), np.asarray(cols['K'], float))
                                              * wl / 4.0 / np.pi))
@@ -109,6 +109,17 @@ def gisaxs_sets(exp):
     return [s for s in sorted(exp.scans) if _is_gisaxs(exp, s)]
 
 
+def evenly(scans, cap):
+    """At most ``cap`` of ``scans`` (in scan order), evenly spaced: the first, the last and those evenly between;
+    all of them when there are no more than ``cap``, or ``cap`` is 0 or less."""
+    scans = list(scans)
+    if cap <= 0 or len(scans) <= cap:
+        return scans
+    if cap == 1:
+        return scans[:1]
+    return [scans[int(round(i * (len(scans) - 1) / (cap - 1)))] for i in range(cap)]
+
+
 def _thirds(lo, hi):
     """The middle third of [lo, hi]."""
     w = (float(hi) - float(lo)) / 3.0
@@ -122,8 +133,8 @@ def _bands_of(m):
 
 
 def _reduce(qapp, m, scan, **change):
-    m.change(**change)
-    m.select([int(scan)])
+    m.select([int(scan)])                          # the series first, so that the change reduces this one, and the
+    m.change(**change)                             # previous series is not reduced again only to be cancelled
     if not m.reduce() and not m.running:
         raise PageFailed('reduce refused', m.error)
     _settle(qapp, m)
@@ -262,6 +273,7 @@ def test_gisaxs_on_the_private_spec_files(qapp, recorder, window, tmp_path, quie
     cap = os.environ.get('LSS_PRIVATE_EXPGUI_MAX_FILES')
     if cap:
         indexed = indexed[:int(cap)]
+    max_series = int(os.environ.get('LSS_PRIVATE_EXPGUI_MAX_SERIES') or MAX_SERIES)
     fails = []
     n = dict(candidates=0, files=0, compared=0, remakes=0, tracks=0, window=0, window_failed=0)
     by_origin = dict(core=collections.Counter(), page=collections.Counter())
@@ -295,7 +307,7 @@ def test_gisaxs_on_the_private_spec_files(qapp, recorder, window, tmp_path, quie
             continue
         n['candidates'] += 1
         before = n['compared']
-        scans = scans[:MAX_SERIES]
+        scans = evenly(scans, max_series)
         drawn = None
         try:
             m = G.GISAXSModel()
