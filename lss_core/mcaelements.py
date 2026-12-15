@@ -59,9 +59,32 @@ def is_multi_element(path_or_data):
     return not _single(_as_pairs(path_or_data))
 
 
+def _number(word):
+    try:
+        return float(word)
+    except ValueError:
+        return None
+
+
+def _parse_dct(text):
+    """(good, all, factor, flag, text) of one ``#@DCT`` line's text after the keyword (#658). Only the seven-element
+    Xspress3X's shape, ``a b f flag`` (three numbers and a word), gives a factor. The earlier one-channel set-up's
+    ``a b x`` (three numbers, no flag) gives its two event counts; x is a dead-time percentage or fraction there (0
+    in some files), never a factor. Any other shape (two numbers, eight numbers) gives no number. The text is kept as
+    written."""
+    w = text.split()
+    nums = [_number(x) for x in w]
+    nan = float('nan')
+    if len(w) >= 4 and None not in nums[:3] and nums[3] is None:
+        return nums[0], nums[1], nums[2], w[3], ' '.join(w)
+    if len(w) == 3 and None not in nums:
+        return nums[0], nums[1], nan, '', ' '.join(w)
+    return nan, nan, nan, '', ' '.join(w)
+
+
 def _dct_by_block(path, data):
-    """``#@DCT`` of each ``#S`` block, in block order: (good, all, factor, flag) or None. Keyed by block, by the
-    file's own ``#S`` lines, which must be the parser's."""
+    """``#@DCT`` of each ``#S`` block, in block order: ``_parse_dct``'s (good, all, factor, flag, text), or None.
+    Keyed by block, by the file's own ``#S`` lines, which must be the parser's."""
     with open(path) as fh:
         lines = fh.readlines()
     starts = [i for i, ln in enumerate(lines) if ln[:2] == '#S']
@@ -74,11 +97,7 @@ def _dct_by_block(path, data):
             if ln[:2] == '@A' or ln[:2] == '#S':
                 break
             if ln[:6] == '#@DCT ':
-                w = ln[6:].split()
-                try:
-                    found = (float(w[0]), float(w[1]), float(w[2]), w[3] if len(w) > 3 else '')
-                except (ValueError, IndexError):
-                    found = None
+                found = _parse_dct(ln[6:])
         out.append(found)
     return out
 
@@ -98,8 +117,10 @@ class ElementSpectra:
     ctime: np.ndarray           #: (P, E) ``#@CTIME`` first value: the preset count time, not a live time
     good_events_cps: np.ndarray  #: (P, E) ``#@DCT`` a: good events, a one-second sample, not the point's rate
     all_events_cps: np.ndarray  #: (P, E) ``#@DCT`` b: all events; NaN where the file wrote 0 (not recorded)
-    dt_factor: np.ndarray       #: (P, E) ``#@DCT`` f: dead-time factor, 1.0 when there is no ``#@DCT``
+    dt_factor: np.ndarray       #: (P, E) the factor the counts were multiplied by: ``#@DCT`` f where its flag is
+    #                             'Enable', else 1.0 (no ``#@DCT``, another flag, or an older shape with no flag, #658)
     dtc: np.ndarray             #: (P, E) str, ``#@DCT`` flag (e.g. 'Enable'; '' when there is no ``#@DCT``)
+    dct_raw: np.ndarray         #: (P, E) str, the ``#@DCT`` line's numbers as written ('' when there is none, #658)
     monc: np.ndarray            #: (P,) ``#Monc`` first number (first present element's)
     monp: np.ndarray            #: (P,) ``#Monc`` second number, the parser's 'Monb'
     q: np.ndarray               #: (P,) Qz, the third ``#Q`` number
@@ -213,6 +234,7 @@ def read(path, scan=None):
     allev = np.full((P, E), np.nan)
     fac = np.full((P, E), np.nan)
     dtc = np.full((P, E), '', dtype='<U16')
+    raw = np.full((P, E), '', dtype=object)
     monc, monp, q, energy = (np.full(P, np.nan) for _ in range(4))
     for p, g in enumerate(groups):
         first = True
@@ -231,8 +253,10 @@ def read(path, scan=None):
             if rec is not None:
                 good[p, e] = rec[0]
                 allev[p, e] = rec[1] if rec[1] != 0 else np.nan
-                fac[p, e] = rec[2]
+                if rec[3] == 'Enable' and rec[2] > 0:       # the counts were multiplied by f only then (#658)
+                    fac[p, e] = rec[2]
                 dtc[p, e] = rec[3]
+                raw[p, e] = rec[4]
             if first:
                 first = False
                 monc[p] = d.get('Monc', np.nan)
@@ -242,7 +266,7 @@ def read(path, scan=None):
                 energy[p] = pr.get('Energy', np.nan)
     return ElementSpectra(elements=elements, counts=counts, present=present, calib=calib, ctime=ctime,
                           good_events_cps=good, all_events_cps=allev, dt_factor=_fill_factor(fac, present),
-                          dtc=dtc, monc=monc, monp=monp, q=q, energy=energy,
+                          dtc=dtc, dct_raw=raw.astype(str), monc=monc, monp=monp, q=q, energy=energy,
                           mca_point=np.arange(P), frame=np.arange(P) + 1)
 
 

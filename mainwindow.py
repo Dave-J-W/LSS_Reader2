@@ -13139,12 +13139,29 @@ class MainWindow (QMainWindow):
     def mcaBeamEnergy(self,nums=None):
         """The beam energy (keV) for the MCA line markers and for Fit lines (#459: the detector's width
         measured from the run's elastic peak), and where it was read: the first of ``nums`` (default: the
-        selected spectra) with an #Energy, else its scan's wavelength; (None, '') when neither is known."""
+        selected spectra) with an #Energy, else its scan's wavelength; (None, '') when neither is known. Where that
+        #Energy and its scan's wavelength disagree, the spectrum's scatter peak decides (fitlines.beam_of, #658: a
+        stale #Energy in some files; in an energy scan, whose #Energy moves, the #Energy)."""
         sel=list(nums if nums is not None else (getattr(self,'selectedMcaScanNums',[]) or []))
         par=getattr(self,'mcaPar',{})
         sof=getattr(self,'mcaScanOf',{})
+        data=getattr(self,'mcaData',{})
+
+        def parts(k):
+            n=sel[k]
+            ok=isinstance(data.get(n),dict) and isinstance(par.get(n),dict)
+            return [fitlines.spectrum_part(data[n],par[n])] if ok else []
+        moves={s:fitlines.energy_moves([p.get('Energy') for n,p in par.items() if sof.get(n)==s and isinstance(p,dict)])
+               for s in {sof.get(i) for i in sel}}
         return fitlines.beam_energy([par.get(i,{}).get('Energy') if isinstance(par.get(i),dict) else None for i in sel],
-                                    [(sof.get(i),self.specPar.get(sof.get(i),{}).get('Wavelength')) for i in sel])
+                                    self.mcaWavelengths(sel,with_scans=True),parts,
+                                    [moves.get(sof.get(i),False) for i in sel])
+
+    def mcaWavelengths(self,nums,with_scans=False):
+        """The SPEC ``#W`` wavelength (Å, or None) of each spectrum's scan, as (scan, Å) pairs ``with_scans``."""
+        sof=getattr(self,'mcaScanOf',{})
+        wl=[self.specPar.get(sof.get(i),{}).get('Wavelength') for i in nums]
+        return [(sof.get(i),w) for i,w in zip(nums,wl)] if with_scans else wl
 
     @staticmethod
     def mcaRunWidthWhy(meas,beam,energies):
@@ -15847,7 +15864,8 @@ class MainWindow (QMainWindow):
         fl=getattr(self,'mcaFitLinesPushButton',None)
         if fl is not None:
             fl.setText('Stop fitting')            # mcaFitAction stops it (owner, 2026-12-08)
-        eopts=fitlines.elements_options(plan,dt,fitlines.elements_beams(eplan[0])) if eplan is not None else None
+        eopts=(fitlines.elements_options(plan,dt,fitlines.elements_beams(eplan[0],self.mcaWavelengths(nums)))
+               if eplan is not None else None)
         try:
             if not plan.recommended:
                 self.mcaLiveStart(nums)        # each fit drawn in the Fit check as it comes (owner, 2026-12-08)
@@ -16566,8 +16584,8 @@ class MainWindow (QMainWindow):
         choices,_used=self.mcaCompareChoices()
         by={c.name:c.preset for c in choices}
         picks=[n for n in (getattr(self,'mcaComparePicks',None) or []) if n in by]
-        inp=mcacompare.inputs([by[n] for n in picks],plan,spectra,dt,fitlines.elements_beams(ents),
-                              self.mcaCompareReference())
+        inp=mcacompare.inputs([by[n] for n in picks],plan,spectra,dt,
+                              fitlines.elements_beams(ents,self.mcaWavelengths(nums)),self.mcaCompareReference())
         return inp,self.mcaSummedRates(ents,elements)
 
     def mcaCompare(self):
