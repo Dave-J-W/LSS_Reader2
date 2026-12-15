@@ -1360,7 +1360,7 @@ stable (burn tests), the confident 5 % time.
       preferences when a file opens; a change fits again. Caveat: the rule table is not yet tuned at 10 keV (#488).
     - Tabs: I(Qz) (the reader's fit and XeRay's), Fit check, Elements, Element checks (with the preset selector) and
       Compare presets (#636 §4, the MCA fit options as presets; the MCA tab's: the same list, reference, Compare/Stop
-      and nine pages; it waits for fitbench's `compare` until gidder's sync; no "To workbook" here: Save saves the
+      and nine pages; compare is the real one since gidder's sync, 2026-12-14; no "To workbook" here: Save saves the
       fit). On Element checks the picker above the figure chooses which check is drawn (display only), and the
       **preset selector** below it whose per-element fits it reads: Fit lines' own, or a preset compared on the result
       on show. On Compare presets, **Compare** fits the presets ticked on the spectra Fit lines fitted (with "Per
@@ -2643,10 +2643,10 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   after it. It fits the presets ticked in its list on the spectra Fit lines fitted, with fitbench's compare
   (`lss_core.fitcore.presets.compare`), on the elements, dead-time factors and beam energies Fit lines used, so a
   preset gives the numbers Fit lines would give with it, before the pile-up correction. Diagnostics only: kept in
-  memory, Fit lines' numbers are unchanged. Until gidder's sync brings `compare`, the button is off and every page
-  says it waits. The window's Compare rebuilds Fit lines' plan from the settings as they are now (Fit options edited
-  since the last Fit lines are compared with Fit lines' old window), while the experiment layout's reuses the plan of
-  the result on show (plan decision 4 of the compare view's plan): the two differ only after such an edit.
+  memory, Fit lines' numbers are unchanged. Since gidder's sync (2026-12-14) compare is the real one. The window's
+  Compare rebuilds Fit lines' plan from the settings as they are now (Fit options edited since the last Fit lines are
+  compared with Fit lines' old window), while the experiment layout's reuses the plan of the result on show (plan
+  decision 4 of the compare view's plan): the two differ only after such an edit.
   - **The presets list** (`mcaComparePresetsListWidget`): tick 1 to 8 (one colour each). At first the one in use and
     built-ins 1, 3 and 5 (Gaussian; Tail; Tail, scatter held). An edited preset in use not saved is an item of its
     own, "In use: … (modified)". Caveat: only the per-element fit is compared; presets that differ only in the sum
@@ -2662,11 +2662,14 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - **The page box** picks D1 One point (the spin box's spectrum with every preset's model, the reference's parts, a
     residual panel per preset with χ²/dof, lag-1, runs z and the area against the reference; the held scatter drawn as
     one, elastic and Compton not split yet), D2 Along the scan, D3 Parameters along the scan, D4 Is the extra
-    component warranted? (Δχ² against the reference; the likelihood-ratio 95 % line only on pairs compare says are
-    nested), D5 Misfit against counts, D6 Shape against rate (no rate law's curve: none ships), D7 The scatter held
-    (the below-edge source and its shape fit; at the point the fit window stands in for the sizing window, which
-    compare does not give yet), D8 Fit health and D9 Summary table (compare's QAIC and advice, not applied). Hover
-    over a point on D2, D3, D5 and D6 for compare's words.
+    component warranted? (Δχ² against the reference; a dashed line per point where compare's own test of a nested
+    pair, its quasi-likelihood F test, crosses 95 %, only on pairs compare says are nested), D5 Misfit against
+    counts, D6 Shape against rate (no rate law's curve: the seven-element detector's two laws ship, but no count
+    rates reach the fit from the window yet, so no preset uses one), D7 The scatter held (where compare sized the
+    scatter's shape, in words, with the shape fit's deviance per dof: compare does not keep the source sum, so it is
+    not drawn; at the point the fit window stands in for the sizing window, which compare does not give yet), D8 Fit
+    health and D9 Summary table (compare's QAIC and advice, not applied). Hover over a point on D2, D3, D5 and D6
+    for compare's words.
   - **To workbook** (`mcaCompareExportPushButton`): D9's table as one saved result of kind "preset compare", label
     "Compare" (a Data row per preset; the presets, the reference and the advice in its settings). The workbook keeps
     its seven sheets (the owner's limit), so there is no "Compare" sheet; filter Saved or Data by the kind or label.
@@ -2678,5 +2681,5 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     so. Display only: Fit lines' results and what is saved do not change.
   - Caveats (tooltips): compare areas, not centres (the tail's stated errors run large, its centre is the core's); the
     scatter held needs the beam energies and points below the edge; the sizing window's other lines are the family's
-    fixed list; no measured rate law ships; at high rate the line moves by more than its errors whatever the preset
-    (#631, the issue on the line's rate blur).
+    fixed list; the rate laws ship but no count rates reach the fit from the window yet; at high rate the line moves
+    by more than its errors whatever the preset (#631, the issue on the line's rate blur).
