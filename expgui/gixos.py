@@ -54,6 +54,7 @@ CUT_LABEL = 'summed cuts'         # the summed cut's label, as the window and ls
 CUT_BAND = ('A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS '
             'profiles do (Experiment.cut, as the window\'s Line/Area Cuts)')
 # what F104 asks of GIXOS that no method has been chosen for yet: said on Reduce & fit, nothing drawn for it
+EXPORT_ENDINGS = ('_bg_gio.txt', '_gio.txt', '_sumcut.txt', '_cut.txt')   # what Export adds, taken off a chosen name
 WAITING = ('diffuse against Qz at a fixed offset', 'the Yoneda wings', 'the beam-stop mask')
 WAITING_TIP = ('The owner\'s feature request F104 (2026-11-23) asks for these, and no method has been chosen for '
                'them yet, so the page draws nothing for them rather than a guess. Diffuse against Qz at a fixed '
@@ -241,6 +242,7 @@ class GIXOSModel(ExperimentModel):
         r = self.result
         if r is None:
             raise ValueError('reduce first: there is nothing to export')
+        stem = base.export_stem(stem, EXPORT_ENDINGS)               # 'x_gio.txt' chosen: not 'x_gio.txt_frame…_gio.txt'
         paths = gioxsmod.save(stem, r.gioxs)
         if r.cut is not None:
             paths += cuts.save(stem + '_', r.cut.cuts, r.cut.labels, r.cut.summed_label)

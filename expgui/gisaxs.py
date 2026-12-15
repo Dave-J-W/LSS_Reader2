@@ -241,6 +241,7 @@ class GISAXSModel(ExperimentModel):
         r = self.result
         if r is None:
             raise ValueError('reduce first: there is nothing to export')
+        stem = base.export_stem(stem, EXPORT_ENDINGS)               # 'x_gisaxs.txt' chosen: not 'x_gisaxs.txt_gisaxs.txt'
         paths = [gisaxsmod.save(stem, r.map)]
         for c, tag in ((r.qy_cut, '_qy_'), (r.qz_cut, '_qz_')):
             if c is not None:
@@ -739,6 +740,7 @@ WAITING_TIP = ('The owner\'s GISAXS feature request (F104, issue #279) asks for 
                'refraction correction: the map\'s Qz is the geometric one, with no refraction at the surface; which '
                'model and which refractive index to correct with are not given. The beam-stop mask: which pixels a '
                'beam stop hides is not recorded in the SPEC file, and no mask has been given')
+EXPORT_ENDINGS = ('_gisaxs.txt', '_cut.txt')            # what Export adds, taken off a chosen name
 DRAG = (('qy cut (Qz band)', 'H'), ('qz cut (Qxy band)', 'V'))
 
 

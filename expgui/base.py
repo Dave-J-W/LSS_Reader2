@@ -91,6 +91,17 @@ def series_label(scans):
     return 'S# %s' % scans_text(scans)
 
 
+def export_stem(name, endings=()):
+    """The stem an Export adds its own endings to: a typed or proposed name given with one of ``endings`` or '.txt' loses it,
+    so that 'run_gisaxs.txt' does not become 'run_gisaxs.txt_gisaxs.txt' (as MainWindow.exportStem does for the window).
+    The first ending that fits is taken off, so list the longer ones first."""
+    name = str(name)
+    for end in tuple(endings) + ('.txt',):
+        if end and name.endswith(end):
+            return name[:-len(end)]
+    return name
+
+
 def default_out_dir(spec):
     """The output folder when none is chosen: beside the user's other reader output, never beside the data
     (AGENTS.md rule 7): ~/.lss_reader/experiment_layout/<SPEC file name>, or under $LSS_READER_LAYOUT_OUT when

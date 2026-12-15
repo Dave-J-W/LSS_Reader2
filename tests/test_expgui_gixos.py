@@ -1258,3 +1258,13 @@ def test_the_status_bar_clears_the_making_message_when_the_job_ends(qapp, record
     finally:
         w.close()
     assert recorder.exceptions == []
+
+
+def test_a_name_chosen_with_the_ending_is_not_doubled(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), background=tuple(BACKGROUND), aveframe=4)
+    out = tmp_path / 'out'
+    for chosen in ('pick_bg_gio.txt', 'pick_gio.txt', 'pick.txt', 'pick'):
+        names = sorted(os.path.basename(p) for p in m.export(str(out / chosen)))
+        assert 'pick_bg_gio.txt' in names and not any('.txt_' in n or '_bg_bg' in n for n in names), (chosen, names)
+    assert recorder.exceptions == []

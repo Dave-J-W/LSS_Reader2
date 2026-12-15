@@ -921,3 +921,18 @@ def test_stop_leaves_the_previous_plots(qapp, recorder, tmp_path, monkeypatch):
     assert len(_saved(m, 'gisaxs cut')) == n                                 # nothing saved
     page.close()
     assert recorder.exceptions == []
+
+
+def test_a_name_chosen_with_the_ending_is_not_doubled(qapp, recorder, tmp_path):
+    assert base.export_stem('run_gisaxs.txt', ('_gisaxs.txt',)) == 'run' and base.export_stem('run.txt') == 'run'
+    assert base.export_stem('run', ('_gisaxs.txt',)) == 'run'
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, _qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy)
+    out = tmp_path / 'out'
+    for chosen in ('pick_gisaxs.txt', 'pick.txt', 'pick'):
+        paths = m.export(str(out / chosen))
+        names = sorted(os.path.basename(p) for p in paths)
+        assert 'pick_gisaxs.txt' in names and not any('.txt_' in n for n in names), (chosen, names)
+    assert recorder.exceptions == []
