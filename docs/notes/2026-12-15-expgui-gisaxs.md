@@ -4,13 +4,17 @@
   the order Alignment, Fluorescence, GID, GIXOS, GISAXS; this is part 5, GISAXS, built locally and reaching `main`
   only after the v2.1.8 tag (the release of the reader that holds the previous parts), as the owner decided on 2026-12-14
   by a menu)
-- **Answer:** part 5 is built: GISAXS's four pages work on a real file, over `lss_core`.
+- **Answer:** part 5 is built: GISAXS's four pages work over `lss_core`, so far on synthetic data only (the synthetic
+  beamtime of the test suite); the private test on real GISAXS files (rule 16) has not been run yet.
   - **The q map moved unchanged.** The main window's "Show GISAXS" arithmetic (`MainWindow.showPilGISAXS`) now lives
     in `lss_core.gisaxs` (`qmap`), with the frames read by `Experiment.gisaxs` (and `Experiment.gisaxs_frame`, the
     frame before it is regridded, which a page that only shows the frame calls). The window calls the same
     functions. A golden of the window's map, the exported `_gisaxs.txt` and its cuts, written before the move on the
-    synthetic beamtime, still passes to 1e-12 (the export text exactly), and `Experiment.gisaxs` equals it bit for
-    bit. The map's defaults are the window's: per Monc, ΣN/ΣM when frames are summed, the raw mean with the
+    synthetic beamtime, still passes, and `Experiment.gisaxs` is checked against the same golden in the same way:
+    Qxy and Qz to 1e-12 in every cell; the data and error to 1e-12 in every cell but at most 0.5 % of them, which a
+    flipped triangulation diagonal may change on another platform (none may differ on Windows, where the golden was
+    made, and none does); the export by its numbers at the precision it prints, and on Windows by its text exactly.
+    The map's defaults are the window's: per Monc, ΣN/ΣM when frames are summed, the raw mean with the
     preference `gisaxs_raw_counts`, the geometry from the SPEC header unless typed, the pinhole box ticked.
   - **The map's own error per cell is left as it is** (ruling 2 of this part's plan, the plan's own decision that the map's σ stays the window's). The map still carries the pixels' σ
     regridded linearly, as the window has always drawn and exported it. Changing it is not part of this part; the
@@ -75,7 +79,8 @@
     exported into the output folder, raw counts with a background refused, both hierarchies, a closed window).
     All on the synthetic beamtime of the test suite.
   - run: the ratios above were measured on the synthetic set by the tests' own numbers (the OUTPUT_DECISIONS
-    rows give the before and after values); the golden compares the window with the core at 1e-12. The track's
+    rows give the before and after values); the golden compares the window and the core with the window before the move (1e-12, with the cell allowance
+    above, none used on Windows). The track's
     numbers are in the `docs/UNCERTAINTY.md` row for it: the exact σ of the summed band is 1.61–1.67 × the points
     added in quadrature for a qy cut and 1.00 × for a qz cut, and the centroid's σ is 0.47–0.87 % of its value.
   - reading only: that the window's NCOLS − DBPos[1] line is dead and always raises (#676); that the pinhole box's
