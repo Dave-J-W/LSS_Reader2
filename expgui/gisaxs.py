@@ -2,7 +2,8 @@
 layout functional, GISAXS fifth). Its pages share one model (``GISAXSModel``) whose every number is an lss_core call
 made in a worker thread (expgui/base.py's Worker). This module holds the model, the Input box with its Background, the
 Raw data page and Reduce & fit (the q map, the qy and qz cuts with their bands typed or dragged, the Geometry, Save,
-Export and the card of what waits for a method); Dynamics and Compare follow.
+Export and the card of what waits for a method), and Dynamics (the band's intensity and position per frame
+against time); Compare follows.
 
 - Input: the GISAXS series the identification found (lss_core.series kind 'gisaxs') are routed here, and the
   every-scan list follows View > Every scan in Input, as for the other routed experiments. The Background field is
@@ -1206,5 +1207,228 @@ class ReducePage(QWidget):
         self.cans[d].draw_idle()
 
 
-PAGES = {'raw': RawPage, 'reduce': ReducePage}
+# ---------------------------------------------------------------- Dynamics
+TIMES = (('Clock', 'clock'), ('Exposure', 'exposure'))       # Experiment.gisaxs_track's time= (as burn's)
+DYNAMICS_DIRECTIONS = (('qy cut (Qz band)', 'H'), ('qz cut (Qxy band)', 'V'))
+NO_TRACK_BAND = {'H': 'No qy cut band: set a Qz band on Reduce & fit (typed, or dragged on the map), then Run',
+                 'V': 'No qz cut band: set a Qxy band on Reduce & fit (typed, or dragged on the map), then Run'}
+SUMMARY_TIP = ('The trend comparison\'s summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % '
+               'change at 95 % confidence), of the band\'s intensity, fitted with the frames\' own errors without the '
+               'background\'s part, which every frame shares; below, once a track is on show, how the times were read '
+               'and which frames have no position')
+POSITION_AXIS = {'H': 'Qxy', 'V': 'Qz'}
+
+
+@dataclasses.dataclass
+class TrackOut:
+    """A Dynamics run: the scans and keywords it was made with, and its lss_core.gisaxs.Track."""
+    scans: list
+    kw: dict
+    track: object
+
+
+def track_job(exp, scans, kw):
+    """Experiment.gisaxs_track of ``scans`` with the keywords ``kw`` (the direction, band, time axis, background scans
+    and the map's settings the page read in the GUI thread), in the page's worker thread (only the arguments are
+    read): the map's keywords are made as the model makes them (``map_kwargs``), the background scans becoming every
+    frame of theirs on disk."""
+    mk = map_kwargs(exp, dict(kw))
+    return TrackOut(list(scans), dict(kw), exp.gisaxs_track(list(scans), kw['direction'], kw['band'],
+                                                            time=kw['time'], **mk))
+
+
+class DynamicsPage(base.DynamicsBase):
+    """GISAXS › Dynamics: the band's intensity and its position (the intensity-weighted centroid along the cut's axis)
+    frame by frame against time (Experiment.gisaxs_track: each frame's map cut over the band, its points summed), the
+    trend models of lss_core.trends.compare at its own defaults on the intensity (no verdict of the page's own). The
+    series, geometry and background are those on show (the model's); the band is the model's qy band (a Qz range) or
+    qz band (a Qxy range), by the direction here, and the time axis is the page's. Run runs it in the page's own
+    worker; it is saved once per series and recipe (kind 'other', with its trend, lss_core.gisaxs.track_items). The
+    run, its queue and the save once are base.DynamicsBase's."""
+
+    WHAT = 'The track'
+    CHOOSE = 'Choose scans: select them in the list and press Use selected'
+    BUSY = 'Making the maps of %s frame by frame…'
+    KW_ERROR = '%s'
+
+    def __init__(self, model):
+        super().__init__()
+        self.init_runs(model)
+        self.setObjectName('gisaxsDynamicsPage')
+        self._picked = None               # (Experiment, scans) of the series the result drawn is of
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        scroll, lv = left_column('GISAXS · Dynamics', 'The band\'s intensity and position frame by frame against '
+                                 'time (Experiment.gisaxs_track)')
+        self.series = SeriesBox(model)
+        lv.addWidget(self.series)
+        box = QGroupBox('Track')
+        box.setToolTip('Each frame of the scans on show made into a map of its own and cut over the band set on '
+                       'Reduce & fit, the points of the cut summed (the band\'s intensity) and their centroid taken '
+                       '(its position), with the background subtracted (Experiment.gisaxs_track). ' + CUT_BAND)
+        f = QFormLayout(box)
+        self.directionCombo = QComboBox()
+        self.directionCombo.setObjectName('gisaxsDynamicsDirectionComboBox')
+        for text, key in DYNAMICS_DIRECTIONS:
+            self.directionCombo.addItem(text, key)
+        self.directionCombo.setToolTip('Which cut\'s band is tracked: the qy cut\'s (a Qz band, the cut along Qxy) or '
+                                       'the qz cut\'s (a Qxy band, the cut along Qz), as set on Reduce & fit. The '
+                                       'position is the centroid along the cut\'s axis (Qxy for the qy cut, Qz for the '
+                                       'qz cut). With no band set there, Run says how to set one; none is chosen for you')
+        f.addRow('Cut', self.directionCombo)
+        self.timeCombo = QComboBox()
+        self.timeCombo.setObjectName('gisaxsDynamicsTimeComboBox')
+        for text, key in TIMES:
+            self.timeCombo.addItem(text, key)
+        self.timeCombo.setToolTip('Clock: the wall time at the middle of each frame, from the scans\' point times '
+                                  '(or each scan\'s #D and the counts before), in seconds since the first frame '
+                                  'began. Exposure: the counting time accumulated over the frames, at the middle of '
+                                  'each, as the burn test\'s. Where the clock cannot be read, the counting time is '
+                                  'used, and the notes say so')
+        f.addRow('Time', self.timeCombo)
+        self.bandLabel = QLabel('')
+        self.bandLabel.setObjectName('gisaxsDynamicsBandLabel')
+        self.bandLabel.setWordWrap(True)
+        f.addRow('Band', self.bandLabel)
+        self.runButton = QPushButton('Run')
+        self.runButton.setObjectName('gisaxsDynamicsRunPushButton')
+        self.runButton.setToolTip('Make the map of every frame of the scans on show, sum the band of its cut and take '
+                                  'the band\'s centroid, and fit the trend models to the intensity '
+                                  '(lss_core.trends.compare, with its own defaults); saved by itself once per series '
+                                  'and settings')
+        f.addRow(self.runButton)
+        lv.addWidget(box)
+        self.summary = QLabel('')
+        self.summary.setObjectName('gisaxsDynamicsSummaryLabel')
+        self.summary.setWordWrap(True)
+        self.summary.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.summary.setToolTip(SUMMARY_TIP)
+        lv.addWidget(self.summary)
+        self.status = QLabel('')
+        self.status.setObjectName('gisaxsDynamicsStatusLabel')
+        self.status.setWordWrap(True)
+        lv.addWidget(self.status)
+        lv.addStretch(1)
+        h.addWidget(scroll)
+        c, self.fig, self.can = figure_card('The band\'s intensity and position against time, with the intensity\'s '
+                                            'trends', height=420)
+        c.setObjectName('gisaxsDynamicsCard')
+        c.setToolTip('Above, each frame\'s band summed over its cut, the background subtracted, ± its exact error '
+                     '(the cut\'s points share pixels, so it is not their errors added in quadrature), against '
+                     'time; the trend models fitted (the best thick). The background\'s part of the error is the '
+                     'same in every frame (one background is subtracted from all), so the trends are fitted without '
+                     'it. Below, the intensity-weighted centroid of the cut\'s points along its axis, ± its error '
+                     'from the full covariance. The centroid is model-free: no fit, no threshold, and it moves with '
+                     'the background under the band. A frame whose band sums to 0 or less has no position, and the '
+                     'notes say which. ' + CUT_BAND)
+        h.addWidget(c, 1)
+        self.runButton.clicked.connect(self.run)
+        self.timeCombo.currentIndexChanged.connect(self.settings_changed)
+        self.directionCombo.currentIndexChanged.connect(self.settings_changed)
+        model.seriesChanged.connect(self.series_changed)
+        model.settingsChanged.connect(self.settings_changed)
+        self.series_changed()
+        self.show_band()
+
+    def scans(self):
+        """The series on show (the model's): GISAXS has no routed series to pick from here."""
+        return list(self.model.scans)
+
+    def series_changed(self):
+        """Another series on show (or another file): the result drawn goes, unless it is of this series still; a run
+        in flight lands saved, not drawn (base.DynamicsBase._done)."""
+        if self._picked != (self.model.exp, self.scans()):
+            self.series_picked()
+
+    def series_picked(self, *_a):
+        self._picked = (self.model.exp, self.scans())
+        super().series_picked()
+
+    def settings_changed(self, *_a):
+        """Another band, direction, geometry, background or time axis: the band on show is said, and a result drawn with
+        others goes."""
+        self.show_band()
+        if self.result is None:
+            return
+        try:
+            same = self.result.kw == self.kwargs()
+        except ValueError:
+            same = False
+        if not same:
+            self.series_picked()
+
+    def show_band(self):
+        """The band on show for the chosen cut, or how to set one."""
+        d = self.directionCombo.currentData()
+        band = self.model.settings.get(BAND_KEY[d])
+        self.bandLabel.setText('%s %s 1/Å' % (BAND_AXIS[d], band_text(band)) if band is not None else
+                               'none set: ' + NO_TRACK_BAND[d].split(': ', 1)[1])
+        self.bandLabel.setToolTip('The model\'s %s band, the one Reduce & fit types or drags. ' % CUT_NAME[d] + CUT_BAND)
+
+    def kwargs(self):
+        """The run's keywords from what is on show: the cut's direction and its band (the model's), the time axis here,
+        the background scans and the map's settings (raw counts, typed distance and direct beam, the pinhole box),
+        checked as Reduce & fit checks them. ValueError, with how to set a band, where none is set."""
+        m = self.model
+        st = m.settings
+        m.check(st, self.scans())
+        d = self.directionCombo.currentData()
+        band = st.get(BAND_KEY[d])
+        if band is None:
+            raise ValueError(NO_TRACK_BAND[d])
+        bg = st.get('background')
+        db = st.get('db_pos')
+        dist = st.get('distance')
+        return dict(direction=d, band=(float(band[0]), float(band[1])), time=self.timeCombo.currentData(),
+                    background=tuple(sorted(int(s) for s in bg)) if bg else None,
+                    raw_counts=bool(st.get('raw_counts')), distance=None if dist is None else float(dist),
+                    db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)))
+
+    def job(self):
+        return track_job
+
+    def save(self, out, scans, kw):
+        """The track ``out`` into the workbook in the output folder, once per series and recipe (kind 'other', with its
+        trend: lss_core.gisaxs.track_items); the window marks the Data dock's rows of the scans (``savedOf``).
+        Returns its id."""
+        from lss_core import gisaxs as gisaxsmod
+        tr = out.track
+        return self.save_once((tuple(scans), tr.recipe), scans, lambda: gisaxsmod.track_items(tr))
+
+    def draw_result(self, r):
+        from lss_core import burn
+        from lss_core import gisaxs as gisaxsmod
+        tr = r.track
+        axi = self.fig.add_subplot(211)
+        axp = self.fig.add_subplot(212, sharex=axi)
+        col = burn.COLOURS['intensity']
+        axi.errorbar(tr.t, tr.y, tr.sigma, fmt='o', color=col, ms=3, elinewidth=0.8, capsize=0, label='frames')
+        c = tr.compare
+        ok = np.isfinite(tr.t)
+        if np.any(ok):
+            tt = np.linspace(float(np.min(tr.t[ok])), float(np.max(tr.t[ok])), 300)
+            for name, fit in c.fits.items():
+                if fit.ok:
+                    best = name == c.best
+                    axi.plot(tt, fit(tt), burn.STYLES[name], color=col, lw=1.8 if best else 0.9,
+                             alpha=1.0 if best else 0.45, label=name)
+        axi.set_ylabel('I, the band summed')
+        axi.set_title('%s · %s' % (gisaxsmod.track_label(tr).split(', ', 1)[1],
+                                   'background S# %s' % base.scans_text(sorted(tr.background)) if tr.background
+                                   else NO_BACKGROUND), fontsize=8)
+        axi.legend(fontsize=7, frameon=False)
+        axp.errorbar(tr.t, tr.position, tr.position_sigma, fmt='o', color=burn.COLOURS['centre'], ms=3,
+                     elinewidth=0.8, capsize=0)
+        axp.set_xlabel('Time %s (s)' % ('by the clock' if tr.time == 'clock' else 'under the beam'))
+        axp.set_ylabel('%s centroid (1/Å)' % POSITION_AXIS[tr.direction])
+        self.summary.setText(c.summary('s'))
+        self.summary.setToolTip(SUMMARY_TIP + '\n\n' + '\n'.join(tr.notes + c.notes))
+
+    def draw_message(self, text):
+        """No result on show: the summary's tooltip loses the notes of the run that went."""
+        self.summary.setToolTip(SUMMARY_TIP)
+        super().draw_message(text)
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage}
 Model = GISAXSModel                   # expgui/window.py's registry asks every experiment module for Model and PAGES

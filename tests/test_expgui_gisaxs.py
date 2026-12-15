@@ -936,3 +936,192 @@ def test_a_name_chosen_with_the_ending_is_not_doubled(qapp, recorder, tmp_path):
         names = sorted(os.path.basename(p) for p in paths)
         assert 'pick_gisaxs.txt' in names and not any('.txt_' in n for n in names), (chosen, names)
     assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- Dynamics (Task 5)
+QY_BAND = (0.02, 0.1)               # a Qz band and a Qxy band that hold bins in every frame of scan 2's maps
+QZ_BAND = (0.09, 0.16)
+TRACK_ARRAYS = ('t', 'y', 'sigma', 'sigma_frame', 'shared', 'position', 'position_sigma')
+
+
+def _dyn_page(qapp, m):
+    page = X.DynamicsPage(m)
+    page.resize(1000, 900)
+    page.show()
+    qapp.processEvents()
+    return page
+
+
+def _run(qapp, page):
+    page.run()
+    _settle(qapp, page)
+
+
+def _tracks(m):
+    return _saved(m, gisaxsmod.TRACK_KIND)
+
+
+def _same_track(a, b):
+    for name in TRACK_ARRAYS:
+        assert np.array_equal(getattr(a, name), getattr(b, name), equal_nan=True), name
+    assert a.band == b.band and a.direction == b.direction and a.time == b.time and a.recipe == b.recipe
+    assert a.labels == b.labels and a.frames == b.frames
+
+
+def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=QY_BAND, qz_band=QZ_BAND, background=tuple(BACKGROUND))
+    marked = []
+    m.savedOf.connect(lambda rid, scans: marked.append((rid, list(scans))))
+    page = _dyn_page(qapp, m)
+    assert page.objectName() == 'gisaxsDynamicsPage' and X.PAGES['dynamics'] is X.DynamicsPage
+    assert page.timeCombo.currentData() == 'clock' and page.directionCombo.currentData() == 'H' and page.result is None
+    assert 'Qz' in page.bandLabel.text() and '0.0200–0.1000' in page.bandLabel.text()
+    _run(qapp, page)
+    out = page.result
+    assert out is not None and page.error is None and out.scans == list(SAMPLE)
+    assert out.kw == dict(direction='H', band=QY_BAND, time='clock', background=tuple(BACKGROUND), raw_counts=False,
+                          distance=None, db_pos=None, pinhole=True)
+    want = Experiment(spec).gisaxs_track(list(SAMPLE), 'H', QY_BAND, background=BG_POINTS)   # the model's: the core's
+    _same_track(out.track, want)
+    top, bottom = page.fig.axes
+    pts = top.containers[0]
+    assert np.array_equal(pts.lines[0].get_ydata(), want.y) and np.array_equal(pts.lines[0].get_xdata(), want.t)
+    assert np.array_equal(bottom.containers[0].lines[0].get_ydata(), want.position, equal_nan=True)
+    assert 'no position for' in page.summary.toolTip()              # this background is taken off too hard to have one
+    fitted = [ln.get_label() for ln in top.lines if ln.get_label() in want.compare.fits]
+    assert fitted == [k for k, f in want.compare.fits.items() if f.ok] and fitted
+    assert page.summary.text() == want.compare.summary('s')
+    assert 'by the clock' in bottom.get_xlabel() and 'Qxy centroid' in bottom.get_ylabel()
+    assert 'background S# 1' in top.get_title() and 'H 0.02:0.1' in top.get_title()
+    rows = _tracks(m)
+    assert len(rows) == 1 and rows[0]['recipe'] == want.recipe and rows[0]['label'] == 'GISAXS track, H 0.02:0.1'
+    assert page.status.text() == 'saved %s' % rows[0]['id'] and marked == [(str(rows[0]['id']), list(SAMPLE))]
+    from lss_core import live
+    call, again, used, _p = live.remake(rows[0]['recipe'], list(SAMPLE), Experiment(spec))   # remade: not stale
+    kind, its = live.item_for(call, again, used)
+    wb = workbook.Workbook(m.workbook_path())
+    assert kind == 'other' and str(wb.find_content(workbook.content_key(kind, **its[0]))) == str(rows[0]['id'])
+    assert [t['quantity'] for t in wb.trends(rows[0]['id'])][:1] == ['intensity']
+    _run(qapp, page)                                                # the same again: not saved twice
+    assert len(_tracks(m)) == 1 and len(marked) == 1
+    page.timeCombo.setCurrentIndex(page.timeCombo.findData('exposure'))     # another time axis: the result goes
+    assert page.result is None
+    _run(qapp, page)
+    assert page.result.track.time == 'exposure' and len(_tracks(m)) == 2
+    assert 'under the beam' in page.fig.axes[1].get_xlabel()
+    page.directionCombo.setCurrentIndex(page.directionCombo.findData('V'))   # the other cut: its band, its axis
+    assert page.result is None and '0.0900–0.1600' in page.bandLabel.text() and 'Qxy' in page.bandLabel.text()
+    _run(qapp, page)
+    tr = page.result.track
+    assert tr.direction == 'V' and tr.band == QZ_BAND and len(_tracks(m)) == 3
+    assert 'Qz centroid' in page.fig.axes[1].get_ylabel()
+    _same_track(tr, Experiment(spec).gisaxs_track(list(SAMPLE), 'V', QZ_BAND, time='exposure', background=BG_POINTS))
+    m.change(qz_band=(0.1, 0.15))                                   # a band moved on Reduce & fit: the result goes
+    _settle(qapp, m)
+    assert page.result is None and '0.1000–0.1500' in page.bandLabel.text()
+    _run(qapp, page)
+    assert page.result.track.band == (0.1, 0.15) and len(_tracks(m)) == 4
+    m.change(log=False)                                             # display only: the result stays
+    _settle(qapp, m)
+    assert page.result is not None
+    other = _set(tmp_path, 'other')                                 # another file: saved into its own workbook
+    m.open(other, str(tmp_path / 'out2'), [])
+    m.select(list(SAMPLE))
+    _settle(qapp, m)
+    assert page.result is None
+    m.change(qy_band=QY_BAND)
+    _settle(qapp, m)
+    page.directionCombo.setCurrentIndex(page.directionCombo.findData('H'))
+    _run(qapp, page)
+    assert page.result is not None and len(_tracks(m)) == 1 and m.workbook_path() != wb.path
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_dynamics_follows_the_series(qapp, recorder, tmp_path, monkeypatch):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=QY_BAND)
+    page = _dyn_page(qapp, m)
+    _run(qapp, page)
+    assert page.result is not None and page.result.scans == list(SAMPLE)
+    assert np.all(np.isfinite(page.result.track.position)) and 'no position for' not in page.summary.toolTip()
+    tip = page.summary.toolTip()
+    assert tip.startswith(X.SUMMARY_TIP) and all(n in tip for n in page.result.track.notes)    # the run's notes
+    m.select([1])                                                   # another series on show: the result drawn goes
+    assert page.result is None and page.scans() == [1]
+    assert page.summary.text() == '' and page.summary.toolTip() == X.SUMMARY_TIP              # and its notes too
+    gate = threading.Event()
+    real = X.track_job
+
+    def slow(exp, scans, kw):
+        gate.wait(30)
+        return real(exp, scans, kw)
+    monkeypatch.setattr(X, 'track_job', slow)
+    page.run()                                                      # S# 1 runs, and the series changes meanwhile
+    assert page.running
+    m.select(list(SAMPLE))
+    gate.set()
+    _settle(qapp, page)
+    assert page.result is None and 'S# 1 landed after another series or settings were put on show: saved' in \
+        page.notice and page.status.text() == page.notice
+    assert [r['scans'] for r in _tracks(m)] == ['2', '1']            # saved, with its own recipe, not drawn
+    page.run()                                                      # run asked for while one runs: once after it
+    page.run()
+    assert page.pending
+    _settle(qapp, page)
+    assert page.result is not None and page.result.scans == list(SAMPLE) and not page.pending
+    assert len(_tracks(m)) == 2                                     # S# 1-2 was saved already
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_dynamics_says_how_to_set_a_band_and_what_cannot_be_run(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))                   # no band set: none is chosen
+    page = _dyn_page(qapp, m)
+    assert page.bandLabel.text().startswith('none set: set a Qz band on Reduce & fit')
+    page.run()
+    assert not page.running and page.status.text() == X.NO_TRACK_BAND['H'] and 'typed, or dragged' in page.status.text()
+    assert _tracks(m) == []
+    page.directionCombo.setCurrentIndex(page.directionCombo.findData('V'))
+    page.run()
+    assert page.status.text() == X.NO_TRACK_BAND['V'] and 'Qxy band' in page.status.text()
+    m.change(qy_band=(10.0, 11.0))                                  # a band holding no bin: the job's error, said
+    _settle(qapp, m)
+    page.directionCombo.setCurrentIndex(page.directionCombo.findData('H'))
+    _run(qapp, page)
+    assert page.result is None and 'no Qz bin lies in the band' in page.status.text()
+    empty = X.GISAXSModel()                                         # no file: said, not run
+    p2 = X.DynamicsPage(empty)
+    p2.run()
+    assert not p2.running and p2.status.text() == X.DynamicsPage.CHOOSE
+    p2.close()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_background_with_raw_counts_is_refused_on_dynamics_too(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=QY_BAND)
+    page = _dyn_page(qapp, m)
+    m.settings.update(raw_counts=True, background=tuple(BACKGROUND))
+    page.run()
+    assert not page.running and page.status.text() == X.RAW_BACKGROUND
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_dynamics_tooltips_say_what_the_numbers_are(qapp, recorder, tmp_path):
+    """Rule 9: the labels stay short, the why is in the tooltips: the card says what the position is and that it has no
+    threshold, the band control says where the band comes from."""
+    from PyQt5.QtWidgets import QFrame, QGroupBox
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    page = _dyn_page(qapp, m)
+    card = page.findChild(QFrame, 'gisaxsDynamicsCard').toolTip()
+    box = next(g for g in page.findChildren(QGroupBox) if g.title() == 'Track').toolTip()
+    assert X.CUT_BAND in card and X.CUT_BAND in box and 'centroid' in card and 'no threshold' in card
+    assert 'Reduce & fit' in page.directionCombo.toolTip() and 'none is chosen for you' in page.directionCombo.toolTip()
+    page.close()
+    assert recorder.exceptions == []
