@@ -69,8 +69,9 @@ class Geometry:
 class GISAXSMap:
     """A GISAXS q map (``qmap``): ``qxy`` and ``qz`` the 2-D meshes of the grid's cells (Å⁻¹; Qz down the rows, Qxy
     across the columns), ``data`` and ``error`` the regridded intensity and σ (1e-10 outside the data), ``extent``
-    [Qxy first, Qxy last, Qz first, Qz last], ``W`` the weight matrix (scipy.sparse CSR, cells × pixels: a frame's
-    ``values.ravel()`` regridded is ``W @ values.ravel()`` in the cells ``inside`` the data, ``apply`` fills the rest),
+    [Qxy first, Qxy last, Qz first, Qz last], ``W`` the weight matrix (scipy.sparse CSR, cells × pixels, made on first
+    use: a frame's ``values.ravel()`` regridded is ``W @ values.ravel()`` in the cells ``inside`` the data, ``apply``
+    fills the rest),
     ``geometry`` what it was made from, and, when ``Experiment.gisaxs`` made it, the frames' ``labels`` ('S# 1_F# 0'),
     the ``scans``, the ``settings`` and the ``recipe`` that lss_core.live remakes."""
     qxy: np.ndarray
@@ -78,13 +79,33 @@ class GISAXSMap:
     data: np.ndarray
     error: np.ndarray
     extent: list
-    W: object
-    inside: np.ndarray
     geometry: Geometry
     labels: list = field(default_factory=list)
     scans: list = field(default_factory=list)
     settings: dict = field(default_factory=dict)
     recipe: str = ''
+    _tri: object = field(default=None, repr=False)          # the pixels' Delaunay triangulation, kept by qmap
+    _weights: object = field(default=None, repr=False)      # (W, inside), made on first use
+
+    def _made(self):
+        if self._weights is None:
+            if self._tri is None:
+                raise ValueError('this map holds no triangulation: it was not made by qmap')
+            cells = np.column_stack((self.qxy.ravel(), self.qz.ravel()))
+            W, inside = weights(self._tri, cells)
+            self._weights = (W, inside.reshape(self.qxy.shape))
+        return self._weights
+
+    @property
+    def W(self):
+        """The weight matrix (scipy.sparse CSR, cells × pixels), made on first use from the triangulation ``qmap``
+        kept (the map itself is made without it)."""
+        return self._made()[0]
+
+    @property
+    def inside(self):
+        """Which cells lie inside the data's hull (the others take ``FILL``), shaped as the grid."""
+        return self._made()[1]
 
     def apply(self, values):
         """``values`` (a frame's pixels, any shape of the frame's size) regridded to the map's cells, as scipy's
@@ -165,9 +186,8 @@ def qmap(data, error, geometry):
     held = {}                                       # the triangulation, made once for the data, σ and W
     binned = gid.griddata(points, data.ravel(), (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
     binned_err = gid.griddata(points, error.ravel(), (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
-    W, inside = weights(held['tri'], np.column_stack((qxy.ravel(), qz.ravel())))
     extent = [qxy[0][0], qxy[0][-1], qz[0][0], qz[-1][0]]
-    return GISAXSMap(qxy, qz, binned, binned_err, extent, W, inside.reshape(qxy.shape), g)
+    return GISAXSMap(qxy, qz, binned, binned_err, extent, g, _tri=held['tri'])
 
 
 def cut(m, direction, range, exact=False):

@@ -95,11 +95,13 @@ HEADERS = {
     'Settings': ['section', 'key', 'value', 'updated'],
 }
 KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'fluorescence elements', 'exafs', 'gioxs', 'scan', 'peak fit', 'burn test',
-         'preset compare', 'note', 'export', 'other')     # 'note': a timeline note or a "new sample?" answer (lss_core.timeline, F83);
+         'preset compare', 'gisaxs map', 'gisaxs cut', 'note', 'export', 'other')     # 'note': a timeline note or a "new sample?" answer (lss_core.timeline, F83);
 #                                         'export': the record of an export of a result (lss_core.export, #286);
 #                                         'fluorescence elements': the seven MCA elements' results in long form (#570)
 #                                         'exafs': an EXAFS curve, energy_eV, I0, IF, mu, mu_err (lss_core.exafs, #399)
 #                                         'gioxs': a GIOXS profile, Qz, I, dI, one per group of frames (lss_core.gioxs, #399)
+#                                         'gisaxs map': a GISAXS q map, Qxy, Qz, I, dI on a grid (lss_core.gisaxs, #399 part 5);
+#                                         'gisaxs cut': a cut of that map (the same part's next step)
 #                                         'preset compare': the MCA tab's Compare presets' summary table (D9), one Data
 #                                         row per preset (lss_core.mcacompare.workbook_item, #636 §4)
 MAX_VALUES = 10     # 8 until 2026-12-10 (#570): the 'fluorescence elements' long form keeps centre, fwhm, chi2_dof

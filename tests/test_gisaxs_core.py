@@ -2,8 +2,10 @@
 lss_core.gisaxs, ``Experiment.gisaxs`` reading the frames from disk, and the window calling the core.
 
 The golden (``tests/reference/gisaxs_golden.npz``) holds the window's numbers before the move, on the synthetic
-beamtime (the window's scan list row 1, scan 2, taken through one absorber foil): its q map (Qxy and Qz axes, data and error), an H and a V cut of the map (the GISAXS view's cuts, as they
-were, ``exact=False``) and the exported ``_gisaxs.txt`` (its length, its first lines and a hash of the whole text) for
+beamtime (the window's scan list row 1, scan 2, taken through one absorber foil): its q map (Qxy and Qz axes, data
+and error), an H and a V cut of the map (the GISAXS view's cuts, as they were, ``exact=False``) and the exported
+``_gisaxs.txt`` (its length, its first lines and a hash of the whole text; the golden is of the CRLF text that
+np.savetxt writes on Windows, so the test turns any export to CRLF before it hashes it) for
 one frame and Sum All over three frames, with the pinhole box ticked and unticked, with the SPEC geometry and a typed
 one (the beam left of, at and right of the image's centre). ``LSS_UPDATE_GISAXS_GOLDEN=1`` rewrote it once, on the
 code before the move; it is never rewritten after."""
@@ -71,6 +73,7 @@ def _window_case(w, qapp, recorder, tmp_path, k, case):
     w.savePilGISAXS()
     with open(str(tmp_path / ('export_%d_gisaxs.txt' % k)), 'rb') as f:
         raw = f.read()
+    raw = raw.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')       # the golden is of the CRLF text (Windows)
     lines = raw.decode().split('\n')
     out['export_head'] = np.array(lines[:HEAD_LINES])
     out['export_lines'] = np.array(len(lines))
@@ -311,7 +314,7 @@ def test_a_background_is_subtracted_before_the_regridding_as_cut_does(beamtime):
     B, eB = exp.gid_background({1: [0]}, absfac=1.0)
     sub = exp.gisaxs([2], points=frames, absfac=1.0, background={1: [0]}, background_factor=0.5)
     assert sub.settings['background'] and sub.settings['background_factor'] == 0.5
-    ins = plain.inside                                                   # the fill outside the data is not subtracted from
+    ins = plain.inside                                       # the fill outside the data is not subtracted from
     assert np.allclose(sub.data[ins], (plain.data - 0.5 * plain.apply(B))[ins], rtol=1e-9,
                        atol=1e-12 * float(np.abs(B).max()))
     assert np.all(sub.data[~ins] == gisaxs.FILL)
