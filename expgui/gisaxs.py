@@ -3,7 +3,8 @@ layout functional, GISAXS fifth). Its pages share one model (``GISAXSModel``) wh
 made in a worker thread (expgui/base.py's Worker). This module holds the model, the Input box with its Background, the
 Raw data page and Reduce & fit (the q map, the qy and qz cuts with their bands typed or dragged, the Geometry, Save,
 Export and the card of what waits for a method), and Dynamics (the band's intensity and position per frame
-against time); Compare follows.
+against time), and Compare (the saved cuts overlaid, qy and qz cuts on axes of their own, with a ratio to the first
+ticked of each direction).
 
 - Input: the GISAXS series the identification found (lss_core.series kind 'gisaxs') are routed here, and the
   every-scan list follows View > Every scan in Input, as for the other routed experiments. The Background field is
@@ -18,8 +19,10 @@ The model's job makes the q map (Experiment.gisaxs) and, for each band that is s
 a Qz range; the qz cut: a Qxy range; ruling 4) as Experiment.gisaxs_cut makes it. A band is typed or dragged by the
 Reduce & fit page; with none set, no cut is made. Nothing is fitted or reduced here."""
 import dataclasses
+import json
 import math
 import os
+import re
 
 import numpy as np
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
@@ -1430,5 +1433,126 @@ class DynamicsPage(base.DynamicsBase):
         super().draw_message(text)
 
 
-PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage}
+# ---------------------------------------------------------------- Compare
+CUT_KIND = 'gisaxs cut'
+CUT_AXIS = {'H': 'Qxy (1/Å)', 'V': 'Qz (1/Å)'}        # a qy cut ('H') is drawn against Qxy, a qz cut ('V') against Qz
+CUT_NAME = {'H': 'qy cuts (against Qxy)', 'V': 'qz cuts (against Qz)'}
+_RECIPE_DIRECTION = re.compile(r"gisaxs_cut\(\s*\[[^\]]*\]\s*,\s*'([HV])'")
+
+
+def cut_direction(row):
+    """'H' or 'V' for a saved 'gisaxs cut' row: the direction in its settings, else the one its recipe names
+    (``exp.gisaxs_cut(scans, 'H', ...)``), else the one its x column names (Qxy: 'H'; Qz: 'V'); None when it names none."""
+    try:
+        st = json.loads(row.get('settings') or '{}')
+        if isinstance(st, dict) and st.get('direction') in DIRECTIONS:
+            return st['direction']
+    except (TypeError, ValueError):
+        pass
+    found = _RECIPE_DIRECTION.search(str(row.get('recipe') or ''))
+    if found:
+        return found.group(1)
+    return {'qxy': 'H', 'qz': 'V'}.get(base.item_columns(row)[0].lower())
+
+
+class ComparePage(base.ComparePage):
+    """GISAXS › Compare: the workbook's saved 'gisaxs cut' items (made on Reduce & fit or by the main window's recipes),
+    ticked to overlay. A qy cut (direction H) is against Qxy and a qz cut (V) against Qz, so the two directions are
+    drawn on axes of their own, side by side, and the ratio (linear, base.ComparePage) is to the first ticked cut of
+    the same direction, never across directions. Maps ('gisaxs map') and the time tracks are not overlaid here."""
+
+    def __init__(self, model):
+        self.directions = {}              # rid -> 'H', 'V' or None (``cut_direction``)
+        super().__init__(model, CUT_KIND, label=None, x_label='Q (1/Å)', ratio='linear', prefix='gisaxs',
+                         title='GISAXS · Compare')
+        self.ratioCheck.setToolTip(
+            'Each ticked cut after the first of its direction, over that first, on its x points, interpolated '
+            'linearly (compare.linear_ratio); none outside the x range both cover. A qy cut is never divided by a qz '
+            'cut: each direction has its own axes and its own first ticked')
+
+    def item_axes(self, row):
+        """A cut that names its direction is ('Q', 'I') whichever it is, so that a qy cut and a qz cut saved together
+        both come ticked (their x axes are told apart by ``groups``, not by the columns); a row that names none keeps
+        its own columns."""
+        d = cut_direction(row)
+        self.directions[str(row['id'])] = d
+        return base.item_columns(row) if d is None else ('Q (1/Å)', 'I')
+
+    def _tip(self, e, cols):
+        d = self.directions.get(e.rid)
+        return super()._tip(e, cols) + ('' if d is None else ' · %s' % CUT_NAME[d])
+
+    def groups(self, shown):
+        """The shown entries by direction, H first: a list of (direction, [entries]); rows naming none are one group
+        of their own (None)."""
+        out = []
+        for d in ('H', 'V', None):
+            mine = [e for e in shown if self.directions.get(e.rid) == d]
+            if mine:
+                out.append((d, mine))
+        return out
+
+    def ratios(self):
+        """(entry, x, ratio, σ) of every ticked cut after the first of its direction that has that first's columns,
+        over it; the others of a group go to ``not_ratioed``."""
+        from lss_core import compare
+        self.not_ratioed = []
+        out = []
+        for _d, mine in self.groups(self.shown()):
+            if len(mine) < 2:
+                continue
+            ref, want = self.curve(mine[0]), self.columns.get(mine[0].rid)
+            for e in mine[1:]:
+                if self.columns.get(e.rid) != want:
+                    self.not_ratioed.append(e)
+                    continue
+                out.append((e,) + tuple(compare.linear_ratio(ref, self.curve(e))))
+        return out
+
+    def draw(self, *_a):
+        from views.plot import SCAN_COLOURS
+        shown = self.shown()
+        self.figO.clf()
+        if not shown:
+            self.not_ratioed = []
+            self.note.setText('')
+            message_on(self.figO.add_subplot(111), 'Tick saved cuts to overlay them' if self.entries else
+                       self.status.text())
+            self.canO.draw_idle()
+            return
+        groups = self.groups(shown)
+        ratios = self.ratios()
+        ratio = self.ratioCheck.isChecked() and any(len(mine) > 1 for _d, mine in groups)
+        colour = {e.rid: SCAN_COLOURS[k % len(SCAN_COLOURS)] for k, e in enumerate(shown)}
+        gs = self.figO.add_gridspec(2 if ratio else 1, len(groups), **({'height_ratios': [3, 1]} if ratio else {}))
+        for col, (d, mine) in enumerate(groups):
+            ax = self.figO.add_subplot(gs[0, col])
+            rax = self.figO.add_subplot(gs[1, col], sharex=ax) if ratio else None
+            for e in mine:
+                c = self.curve(e)
+                ax.errorbar(c[:, 0], c[:, 1], c[:, 2] if c.shape[1] > 2 else None, fmt='o-', ms=3, lw=0.8,
+                            elinewidth=0.6, color=colour[e.rid], label=e.title())
+            x0, y0 = self.columns.get(mine[0].rid, ('', ''))
+            x0 = CUT_AXIS.get(d) or x0
+            ax.set_ylabel(y0 or mine[0].label)
+            ax.set_title(CUT_NAME.get(d, 'cuts of no named direction'), fontsize=8)
+            ax.legend(fontsize=6, frameon=False)
+            if rax is None:
+                ax.set_xlabel(x0 or self.x_label)
+                continue
+            rax.set_xlabel(x0 or self.x_label)
+            rax.axhline(1.0, color='0.5', lw=0.8)
+            rax.set_ylabel('ratio to %s' % mine[0].rid, fontsize=7)
+            for e, x, r, s in ratios:
+                if e.rid in {m.rid for m in mine}:
+                    rax.errorbar(x, r, None if not len(s) or np.all(np.isnan(s)) else s, fmt='o-', ms=2, lw=0.8,
+                                 color=colour[e.rid])
+        self.note.setText('' if not (ratio and self.not_ratioed) else 'Not in the ratio (other columns than the first '
+                          'of their direction): %s' % '; '.join(
+                              '%s (%s)' % (e.rid, ', '.join(c for c in self.columns.get(e.rid, ()) if c) or 'none named')
+                              for e in self.not_ratioed))
+        self.canO.draw_idle()
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
 Model = GISAXSModel                   # expgui/window.py's registry asks every experiment module for Model and PAGES

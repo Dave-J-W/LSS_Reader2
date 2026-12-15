@@ -471,12 +471,11 @@ def test_the_gisaxs_raw_page_in_both_hierarchies(qapp, recorder, tmp_path, hiera
         assert 'GISAXS' in W.functional_names(w.modules)
         m = w.models['gisaxs']
         assert isinstance(m, X.GISAXSModel) and m.scans == []
-        assert set(X.PAGES) <= set(L.STAGE_IDS)                    # Reduce & fit, Dynamics and Compare stay as before
+        assert set(X.PAGES) == set(L.STAGE_IDS)                    # Task 6: Compare was the last mock stage
         raw = w.pages[('gisaxs', 'raw')]
         assert isinstance(raw, X.RawPage) and raw.objectName() == 'gisaxsRawPage'
-        for st in L.STAGE_IDS:                                     # the others are still mock pages, and show
-            if st not in X.PAGES:
-                assert not isinstance(w.pages[('gisaxs', st)], (X.RawPage,))
+        for st in L.STAGE_IDS:                                     # no mock page is left, and every one shows
+            assert isinstance(w.pages[('gisaxs', st)], X.PAGES[st])
             w.goto('gisaxs', st)
             qapp.processEvents()
             assert w.pages[('gisaxs', st)].isVisible()
@@ -1124,4 +1123,136 @@ def test_dynamics_tooltips_say_what_the_numbers_are(qapp, recorder, tmp_path):
     assert X.CUT_BAND in card and X.CUT_BAND in box and 'centroid' in card and 'no threshold' in card
     assert 'Reduce & fit' in page.directionCombo.toolTip() and 'none is chosen for you' in page.directionCombo.toolTip()
     page.close()
+    assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- Compare
+
+def _compare_page(qapp, m):
+    page = X.ComparePage(m)
+    page.resize(1000, 900)
+    page.show()
+    qapp.processEvents()
+    return page
+
+
+def _two_qy_cuts_and_a_qz_cut(qapp, tmp_path):
+    """Three saved cuts: two qy cuts (bands of the same width a little apart) and one qz cut."""
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy, qz_band=qz)
+    wide = (qy[0], qy[1] + 0.5 * (qy[1] - qy[0]))
+    m.change(qy_band=wide)                                                   # another qy cut, the qz cut stands
+    _settle(qapp, m)
+    return m
+
+
+def test_compare_lists_the_saved_cuts_on_axes_by_direction(qapp, recorder, tmp_path):
+    m = _two_qy_cuts_and_a_qz_cut(qapp, tmp_path)
+    page = _compare_page(qapp, m)
+    assert page.kind == 'gisaxs cut' and page.objectName() == 'gisaxsComparePage' and X.PAGES['compare'] is X.ComparePage
+    assert len(page.entries) == 3 and len(page.ticked_ids()) == 3            # a qy and a qz cut both come ticked
+    assert sorted(d for d in page.directions.values()) == ['H', 'H', 'V']
+    assert all('qy cuts' in page.list.item(k).toolTip() or 'qz cuts' in page.list.item(k).toolTip()
+               for k in range(page.list.count()))
+    axes = page.figO.axes
+    assert len(axes) == 4                                                    # two directions, each overlay + ratio
+    qy_ax, qz_ax = axes[0], axes[2]
+    assert len(qy_ax.containers) == 2 and len(qz_ax.containers) == 1
+    assert axes[1].get_xlabel() == 'Qxy (1/Å)' and axes[3].get_xlabel() == 'Qz (1/Å)'
+    assert qy_ax.get_ylabel() == 'I' and 'qy cuts' in qy_ax.get_title() and 'qz cuts' in qz_ax.get_title()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_divides_cuts_of_one_direction_by_the_first_and_never_across(qapp, recorder, tmp_path):
+    from lss_core import compare
+    m = _two_qy_cuts_and_a_qz_cut(qapp, tmp_path)
+    page = _compare_page(qapp, m)
+    shown = page.shown()
+    qy = [e for e in shown if page.directions[e.rid] == 'H']
+    qz = [e for e in shown if page.directions[e.rid] == 'V']
+    ratios = page.ratios()
+    assert len(ratios) == 1 and page.not_ratioed == []                       # the lone qz cut has nothing to divide
+    e, x, r, s = ratios[0]
+    x2, r2, s2 = compare.linear_ratio(np.asarray(qy[0].data, float), np.asarray(qy[1].data, float))
+    assert e.rid == qy[1].rid and len(x) and np.array_equal(x, x2) and np.array_equal(r, r2, equal_nan=True)
+    assert np.array_equal(s, s2, equal_nan=True)
+    assert e.rid not in {q.rid for q in qz}
+    rax = page.figO.axes[1]
+    assert len(rax.containers) == 1 and rax.get_ylabel() == 'ratio to %s' % qy[0].rid
+    assert page.figO.axes[3].containers == []                                # no ratio for the lone qz cut
+    page.ratioCheck.setChecked(False)
+    qapp.processEvents()
+    assert len(page.figO.axes) == 2 and page.figO.axes[0].get_xlabel() == 'Qxy (1/Å)'
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_each_direction_has_its_own_first(qapp, recorder, tmp_path):
+    """Unticking the first qy cut moves the qy reference to the next one; the qz cut is unaffected."""
+    m = _two_qy_cuts_and_a_qz_cut(qapp, tmp_path)
+    page = _compare_page(qapp, m)
+    first_qy = next(e for e in page.shown() if page.directions[e.rid] == 'H')
+    for k in range(page.list.count()):
+        if page.list.item(k).data(base.Qt.UserRole) == first_qy.rid:
+            page.list.item(k).setCheckState(base.Qt.Unchecked)
+    qapp.processEvents()
+    assert len(page.shown()) == 2 and page.ratios() == []
+    assert len(page.figO.axes[0].containers) == 1
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_reads_the_direction_from_odd_rows(qapp, recorder, tmp_path):
+    """Direction from the settings, else the recipe, else the x column; a row that names none is listed under its own
+    columns, drawn in a group of its own and never divided by a qy or qz cut."""
+    m = _two_qy_cuts_and_a_qz_cut(qapp, tmp_path)
+    wb = workbook.Workbook(m.workbook_path())
+    data = np.column_stack([np.linspace(0, 1, 9), np.linspace(1, 2, 9), np.full(9, 0.1)])
+    wb.add_result('gisaxs cut', [2], data, ['x', 'I', 'dI'], 'by recipe', settings=None,
+                  recipe="gisaxs_cut = exp.gisaxs_cut([2], 'V', (0.1, 0.2))")
+    wb.add_result('gisaxs cut', [2], data, ['Qxy', 'I', 'dI'], 'by column', settings='garbage')
+    wb.add_result('gisaxs cut', [2], data, ['Pix', 'I', 'dI'], 'none', settings=[1, 2])
+    wb.save()
+    page = _compare_page(qapp, m)
+    by = {e.label: page.directions[e.rid] for e in page.entries}
+    assert by['by recipe'] == 'V' and by['by column'] == 'H' and by['none'] is None
+    none = next(e for e in page.entries if e.label == 'none')
+    assert page.columns[none.rid] == ('Pix', 'I') and none.rid not in page.ticked_ids()   # not the reference's columns
+    for k in range(page.list.count()):
+        page.list.item(k).setCheckState(base.Qt.Checked)
+    assert len(page.shown()) == len(page.entries)
+    page.draw()
+    assert len(page.figO.axes) == 6                                          # H, V and the unnamed group
+    assert none.rid not in {e.rid for e, *_ in page.ratios()}
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_with_nothing_saved_says_so_and_follows_a_save_in_both_hierarchies(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = X.GISAXSModel()
+    page = _compare_page(qapp, m)
+    assert page.entries == [] and 'Open a SPEC file' in page.status.text()
+    page.close()
+    for hierarchy in ('experiment', 'stage'):
+        w = _window(qapp, spec, str(tmp_path / ('out_' + hierarchy)), hierarchy)
+        try:
+            wm = w.models['gisaxs']
+            cp = w.pages[('gisaxs', 'compare')]
+            assert isinstance(cp, X.ComparePage) and cp.entries == []
+            plain = Experiment(spec).gisaxs(list(SAMPLE))
+            qy, qz = _bands(plain)
+            w.goto('gisaxs', 'raw')
+            _rows(w.pages[('gisaxs', 'raw')].series, SAMPLE)
+            wm.settings.update(qy_band=qy, qz_band=qz)
+            w.pages[('gisaxs', 'raw')].series.useButton.click()
+            _settle(qapp, wm)
+            w.goto('gisaxs', 'compare')
+            qapp.processEvents()
+            assert cp.isVisible() and len(cp.entries) == 2 and len(cp.ticked_ids()) == 2
+        finally:
+            w.close()
     assert recorder.exceptions == []
