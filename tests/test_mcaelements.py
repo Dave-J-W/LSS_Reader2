@@ -157,6 +157,107 @@ def test_scan_selects_blocks_by_the_scan_number(tmp_path):
         E.read(p, scan=5)
 
 
+def _with_dct(path, text):
+    """Every ``#@DCT`` line of the file at ``path`` replaced by ``#@DCT <text>`` (#658: the older formats' lines)."""
+    with open(path) as fh:
+        lines = fh.read().split('\n')
+    with open(path, 'w') as fh:
+        fh.write('\n'.join('#@DCT ' + text if ln.startswith('#@DCT ') else ln for ln in lines))
+
+
+@pytest.mark.parametrize('third', ['1.6', '0', '0.016'])
+def test_a_dct_line_with_no_flag_is_not_taken_as_a_factor(tmp_path, third):
+    """#658 part 1: the earlier one-channel Xspress3 writes ``#@DCT a b x``, three numbers and no flag; x is a
+    dead-time percentage or fraction (0 in some files), not a factor, and the counts were not multiplied by it. The
+    factor is 1, the events are kept, and the line is kept as written."""
+    p = str(tmp_path / 's_1_mca')
+    me.write_mca_elements(p, nchan=1, channel_lines=False, dt_factors=[1.0])
+    _with_dct(p, '250000 249800 ' + third)
+    es = E.read(p)
+    assert (es.dt_factor == 1.0).all() and (es.dtc == '').all()
+    assert (es.good_events_cps == 250000).all() and (es.all_events_cps == 249800).all()
+    assert (es.dct_raw == '250000 249800 ' + third).all()
+    S = es.counts.sum(axis=2)
+    assert np.array_equal(es.rate(), S / es.ctime) and np.isfinite(es.rate()).all()
+    assert np.array_equal(es.counts_raw(), es.counts)
+
+
+def test_a_flag_other_than_enable_leaves_the_counts_as_they_are(tmp_path):
+    """#658 part 1: only 'Enable' means the counts were multiplied by f (as Experiment._dt_factors already reads it);
+    with another flag the factor is 1 and the flag and the line are kept."""
+    p, t = _file(tmp_path, flag='Disable')
+    es = E.read(p)
+    assert (es.dtc == 'Disable').all() and (es.dt_factor == 1.0).all()
+    assert np.array_equal(es.good_events_cps, t['good'])
+    assert np.array_equal(es.rate(), es.counts.sum(axis=2) / es.ctime)
+    assert es.dct_raw[0, 3] == '1300 0 %.3f Disable' % DTF[3]
+    on = E.read(_file(tmp_path, name='b_1_mca')[0])                 # 'Enable': the factor as written, as before
+    assert np.allclose(on.dt_factor, np.tile(DTF, (on.counts.shape[0], 1))) and (on.dct_raw != '').all()
+
+
+def test_a_dct_line_of_another_shape_is_kept_but_not_read(tmp_path):
+    """#658 part 1: some later one-channel files write eight numbers (four pairs); before, the third was taken as the
+    factor (a count) and another count as the flag. Now no number is read from a shape the reader does not know."""
+    eight = '40000 1.00080 35000 1.00060 50000 1.00070 20000 1.00050'
+    p = str(tmp_path / 's_1_mca')
+    me.write_mca_elements(p, nchan=1, channel_lines=False, dt_factors=[1.0])
+    _with_dct(p, eight)
+    es = E.read(p)
+    assert (es.dt_factor == 1.0).all() and (es.dtc == '').all()
+    assert np.isnan(es.good_events_cps).all() and np.isnan(es.all_events_cps).all()
+    assert (es.dct_raw == eight).all()
+
+
+def test_no_dct_lines_keep_no_text(tmp_path):
+    p, _ = _file(tmp_path, dct=False)
+    assert (E.read(p).dct_raw == '').all()
+
+
+DANTE_LINS = [0.0115, 0.0112, 0.0109, 0.0106]   # keV per channel, one per element: gains a few % apart, as such files'
+DANTE_OFFS = [-0.64, -0.60, -0.62, -0.58]
+
+
+def test_a_four_element_file_with_no_channel_lines_is_read_as_four_elements(tmp_path):
+    """#658 part 2: a four-element Dante writes each point's elements as consecutive blocks of one ``Point:`` with their
+    own ``#@CALIB`` and no ``#@CHANNEL``; it was read as one element with four times the points. Both the
+    per-element read and the window's sum (combine_channels on the parser's blocks) now see four elements."""
+    p = str(tmp_path / 'd_12_mca')
+    t = me.write_mca_elements(p, npts=3, nchan=4, channel_lines=False, dct=False, energy=30.0,
+                              calib_lins=DANTE_LINS, calib_offsets=DANTE_OFFS)
+    assert E.is_multi_element(p) is True
+    es = E.read(p)
+    assert es.elements == (1, 2, 3, 4) and es.counts.shape == (3, 4, t['nbins']) and es.present.all()
+    assert np.array_equal(es.counts, t['counts'])
+    assert np.allclose(es.calib[:, :, 1], np.tile(DANTE_LINS, (3, 1)))
+    assert es.calib_differs().tolist() == [False, True, True, True]
+    assert np.allclose(es.monc, t['monc'])
+    data, par = read_mca(p)
+    spectra = combine_channels([(data[j], par[j]) for j in range(data['NumOfScans'])], None)
+    assert len(spectra) == 3 and all(q.get('CalibMismatch') for _, q in spectra)
+    assert np.array_equal(es.sum(), np.asarray([d['Vortex'] for d, _ in spectra]))
+    assert all(par[j].get('ChannelFrom') == 'Point' for j in range(data['NumOfScans']))
+
+
+def test_repeated_points_with_one_calibration_stay_points(tmp_path):
+    """#658 part 2's limit: older single-element files repeat a ``Point:`` with the same calibration (a point saved
+    twice, or not known to be another element). They read as before: every block a point, one element."""
+    p = str(tmp_path / 'v_82_mca')
+    me.write_mca_elements(p, npts=3, nchan=2, channel_lines=False, dct=False)
+    assert E.is_multi_element(p) is False
+    es = E.read(p)
+    assert es.elements == (1,) and es.counts.shape[:2] == (6, 1)
+    data, par = read_mca(p)
+    assert not any('Channel' in par[j] or 'ChannelFrom' in par[j] for j in range(data['NumOfScans']))
+
+
+def test_channel_lines_win_over_points(tmp_path):
+    """Files with ``#@CHANNEL`` (the seven-element Xspress3X) are grouped by it, never by ``Point:``."""
+    p, _ = _file(tmp_path, calib_offsets=[0, 0.001, 0.002, 0, 0, 0, 0])
+    data, par = read_mca(p)
+    assert not any('ChannelFrom' in par[j] for j in range(data['NumOfScans']))
+    assert E.read(p).elements == (1, 2, 3, 4, 5, 6, 7)
+
+
 def test_a_file_that_is_not_a_spec_file_raises(tmp_path):
     p = tmp_path / 'bad_mca'
     p.write_text('not a spec file\n')
