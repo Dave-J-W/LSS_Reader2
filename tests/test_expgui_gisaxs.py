@@ -670,6 +670,32 @@ def test_the_reduce_page_cards_equal_the_core(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
+def test_the_cut_names_are_reduce_and_fits_not_compares(qapp, recorder, tmp_path):
+    """A cut card's title, its tooltip, its curve's label and the Dynamics band tooltip name one cut ('qy cut'), not
+    Compare's panel titles ('qy cuts (against Qxy)'), which had shadowed them under the same module-level name."""
+    from PyQt5.QtWidgets import QLabel
+    assert X.CUT_NAME == {'H': 'qy cut', 'V': 'qz cut'}
+    assert X.COMPARE_TITLE == {'H': 'qy cuts (against Qxy)', 'V': 'qz cuts (against Qz)'}
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy, qz_band=qz)
+    page = _reduce_page(qapp, m)
+    for d, name in (('H', 'qy cut'), ('V', 'qz cut')):
+        card = page.cards[d]
+        assert card.findChildren(QLabel)[0].text() == 'The %s' % name
+        assert card.toolTip().startswith('The %s ± its exact error' % name) and 'against' not in card.toolTip()
+        assert page.figs[d].axes[0].containers[0].get_label() == name
+    page.close()
+    dyn = _dyn_page(qapp, m)
+    for d, name in (('H', 'qy cut'), ('V', 'qz cut')):
+        dyn.directionCombo.setCurrentIndex(dyn.directionCombo.findData(d))
+        dyn.show_band()
+        assert dyn.bandLabel.toolTip().startswith('The model\'s %s band, the one Reduce & fit' % name)
+    dyn.close()
+    assert recorder.exceptions == []
+
+
 def test_a_dragged_band_and_a_typed_band_give_the_same_cut(qapp, recorder, tmp_path):
     spec = _set(tmp_path)
     plain = Experiment(spec).gisaxs(list(SAMPLE))

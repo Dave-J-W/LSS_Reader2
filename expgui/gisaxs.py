@@ -1439,7 +1439,7 @@ class DynamicsPage(base.DynamicsBase):
 # ---------------------------------------------------------------- Compare
 CUT_KIND = 'gisaxs cut'
 CUT_AXIS = {'H': 'Qxy (1/Å)', 'V': 'Qz (1/Å)'}        # a qy cut ('H') is drawn against Qxy, a qz cut ('V') against Qz
-CUT_NAME = {'H': 'qy cuts (against Qxy)', 'V': 'qz cuts (against Qz)'}
+COMPARE_TITLE = {'H': 'qy cuts (against Qxy)', 'V': 'qz cuts (against Qz)'}   # Compare's panel titles (not CUT_NAME)
 _RECIPE_DIRECTION = re.compile(r"gisaxs_cut\(\s*\[[^\]]*\]\s*,\s*'([HV])'")
 
 
@@ -1484,7 +1484,7 @@ class ComparePage(base.ComparePage):
 
     def _tip(self, e, cols):
         d = self.directions.get(e.rid)
-        return super()._tip(e, cols) + ('' if d is None else ' · %s' % CUT_NAME[d])
+        return super()._tip(e, cols) + ('' if d is None else ' · %s' % COMPARE_TITLE[d])
 
     def groups(self, shown):
         """The shown entries by direction, H first: a list of (direction, [entries]); rows naming none are one group
@@ -1544,7 +1544,7 @@ class ComparePage(base.ComparePage):
             x0, y0 = self.columns.get(mine[0].rid, ('', ''))
             x0 = CUT_AXIS.get(d) or x0
             ax.set_ylabel(y0 or mine[0].label)
-            ax.set_title(CUT_NAME.get(d, 'cuts of no named direction'), fontsize=8)
+            ax.set_title(COMPARE_TITLE.get(d, 'cuts of no named direction'), fontsize=8)
             ax.legend(fontsize=6, frameon=False)
             if rax is None:
                 ax.set_xlabel(x0 or self.x_label)
