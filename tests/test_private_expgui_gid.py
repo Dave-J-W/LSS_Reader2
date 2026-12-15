@@ -179,7 +179,7 @@ def _check_map(r, st, exp, k, fails, fi, remake):
     """The page's result ``r`` (made with ``st``) against the core; returns whether the recipe was remade."""
     from lss_core import gidpeaks, live
     res = exp.gid(r.scans, params=dict(response=st['response'], distance=st['distance']), axes='Q',
-                  relax=bool(st.get('relax')))
+                  relax=bool(st.get('relax')), monitor_doubt=st.get('monitor_doubt'))     # #621: the page's rule
     if not _same(r.gid.data, res.data):
         fails.append((fi, k, 'the map differs from Experiment.gid'))
     if not _same(r.cut, res.cut('Q H', r.band), RTOL):

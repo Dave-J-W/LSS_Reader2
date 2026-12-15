@@ -298,7 +298,9 @@ def test_a_save_while_a_change_waits_writes_the_result_on_show_with_its_own_sett
     assert 'bg_offset=0.5' in row['recipe']
     # the recipe is the made settings' call, and live remakes the data saved from it (task 4b: it names every
     # keyword that changes the result, so live's fills for older recipes never apply)
-    assert row['recipe'] == R.script_line([1, 2], R.DEFAULTS)
+    from lss_core import preferences
+    assert row['recipe'] == R.script_line([1, 2], dict(R.DEFAULTS, monitor_doubt=preferences.monitor_doubt({})))
+    assert "monitor_doubt={'level': 2, 'tests': [" in row['recipe']       # the rule's default, in full (#621)
     _c, again, used, _p = live.remake(row['recipe'], [1, 2], Experiment(dataset))
     saved = np.asarray(wb.data(rid), float)
     ref = np.asarray(again.ref, float)[:, :saved.shape[1]]
