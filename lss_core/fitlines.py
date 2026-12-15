@@ -138,16 +138,117 @@ def experiment_type(pars):
         ', '.join('%.4g' % v for v in levels), fluorescence.QZ_LEVEL_STEP)
 
 
-def beam_energy(energies, wavelengths):
+BEAM_AGREE_KEV = 0.05      #: an #Energy and its scan's wavelength this close agree, and nothing is checked (#658)
+BEAM_MOVES_KEV = 1e-3      #: an #Energy spanning more than this (1 eV) over its scan follows the beam: an energy scan
+SCATTER_HALF_KEV = 0.15    #: scatter_seen's window, either side of a candidate beam energy
+SCATTER_GAP_KEV = 0.35     #: where scatter_seen's band above the candidate starts (it is 2 SCATTER_HALF_KEV wide)
+SCATTER_RATIO = 5.0        #: the window's counts per channel over the band's, above which the peak is seen
+SCATTER_MIN_COUNTS = 25.0  #: and the fewest counts in the window
+
+
+def _positive(v):
+    """``v`` as a float where it is a positive number, else None."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return v if v > 0 else None
+
+
+def energy_moves(energies):
+    """Whether a scan's #Energy values (keV; None, 0 or NaN where not known) span more than BEAM_MOVES_KEV: an energy
+    scan, whose #Energy follows the beam point by point (#658: its SPEC ``#W`` is the energy before the scan)."""
+    es = [v for v in (_positive(e) for e in energies) if v is not None]
+    return bool(es) and max(es) - min(es) > BEAM_MOVES_KEV
+
+
+def spectrum_part(data, par):
+    """One spectrum as scatter_seen takes it, from the parser's (Data, Par): (its counts, its ``#@CALIB`` as the file
+    gives it, its first channel)."""
+    return data.get('Vortex', ()), par.get('Calib', (0.0, 1.0, 0.0)), fluorescence.first_channel(par)
+
+
+def scatter_seen(parts, kev):
+    """Whether the scatter (elastic) peak is seen at ``kev`` (#658): over ``parts``, at least SCATTER_MIN_COUNTS
+    counts within ±SCATTER_HALF_KEV of it, and their mean per channel more than SCATTER_RATIO times that of the band
+    from SCATTER_GAP_KEV to SCATTER_GAP_KEV + 2 SCATTER_HALF_KEV above it. The scatter peak is the highest-energy peak
+    the beam makes: nothing but pile-up sits above it, so the band above a true beam energy is nearly empty, while at
+    a wrong one the window sits on the background, or on a line with more below and beside it. ``parts``: (counts,
+    calibration as the file gives it, eV or keV, first channel) of one spectrum, or of each element of one point (the
+    windows taken on each element's own axis, the counts added)."""
+    win = nwin = up = nup = 0.0
+    for counts, cal, first in parts:
+        y = np.asarray(counts, float)
+        if y.size == 0:
+            continue
+        try:
+            a, b, c = fluorescence.kev_calibration(cal)
+        except (TypeError, ValueError):
+            continue
+        ch = np.arange(y.size, dtype=float) + first
+        x = a + b * ch + c * ch * ch
+        w = np.abs(x - kev) <= SCATTER_HALF_KEV
+        u = (x >= kev + SCATTER_GAP_KEV) & (x <= kev + SCATTER_GAP_KEV + 2 * SCATTER_HALF_KEV)
+        win, nwin, up, nup = win + y[w].sum(), nwin + w.sum(), up + y[u].sum(), nup + u.sum()
+    if nwin == 0 or nup == 0 or win < SCATTER_MIN_COUNTS:
+        return False
+    return bool(win / nwin > SCATTER_RATIO * up / nup)
+
+
+def beam_of(energy, wavelength, parts=None, moving=False):
+    """One spectrum's beam energy (keV, or None) and how it was decided (#658), from its file's ``#Energy``
+    ``energy`` (keV) and its scan's ``wavelength`` (Å), each None (or not positive) where not known. Neither source
+    is always right: in an energy scan the #Energy follows the beam and the wavelength is the energy before the scan,
+    while some files write a stale #Energy (the same wrong value at every point) in a scan at one energy. So:
+
+    - one of them known: that one ('energy', 'wavelength');
+    - the two within BEAM_AGREE_KEV, or the #Energy ``moving`` over the scan (energy_moves), or no ``parts`` to look
+      at: the #Energy ('energy'), as before #658;
+    - else the higher of the two at which the spectrum's scatter peak is seen (scatter_seen; a lower one where both
+      are seen sits on a line below the beam): the #Energy ('energy') or the wavelength's ('scatter');
+    - seen at neither: the #Energy, kept ('neither').
+
+    ``parts``: scatter_seen's, or a function of no arguments that returns them (called only when needed)."""
+    from .absorbers import energy_kev
+    m = _positive(energy)
+    wl = _positive(wavelength)
+    w = energy_kev(wl) if wl is not None else None
+    if m is None:
+        return (w, 'wavelength') if w is not None else (None, '')
+    if w is None or abs(m - w) <= BEAM_AGREE_KEV or moving or parts is None:
+        return m, 'energy'
+    got = parts() if callable(parts) else parts
+    seen = [v for v in (m, w) if scatter_seen(got, v)]
+    if not seen:
+        return m, 'neither'
+    return (m, 'energy') if max(seen) == m else (w, 'scatter')
+
+
+def beam_energy(energies, wavelengths, parts=None, moving=None):
     """The beam energy (keV) for the line markers and for Fit lines (#459: the detector's width measured from the
     run's elastic peak), and where it was read: ``energies``, each selected spectrum's #Energy (None where it has
     none), the first positive one; else ``wavelengths``, (scan, Å or None) of the selected spectra's scans in order,
-    the first positive one; (None, '') when neither is known."""
+    the first positive one; (None, '') when neither is known. With ``parts`` (a function of the selected spectrum's
+    index that returns scatter_seen's parts) the first spectrum with an #Energy is decided by beam_of, with its scan's
+    wavelength and ``moving`` (per selected spectrum, energy_moves of its scan; default False), so that a stale
+    #Energy gives way to the wavelength where the scatter peak says so (#658)."""
     from .absorbers import energy_kev
-    es = [float(e) for e in energies if isinstance(e, (int, float)) and e > 0]
+    es = [(i, float(e)) for i, e in enumerate(energies) if isinstance(e, (int, float)) and e > 0]
     if es:
-        spread = (', the selection spans %.3f-%.3f keV' % (min(es), max(es)) if max(es) - min(es) > 1e-3 else '')
-        return es[0], '#Energy of the first selected spectrum' + spread
+        vals = [e for _i, e in es]
+        spread = (', the selection spans %.3f-%.3f keV' % (min(vals), max(vals))
+                  if max(vals) - min(vals) > 1e-3 else '')
+        i, e0 = es[0]
+        if parts is not None and i < len(wavelengths):
+            scan, wl = wavelengths[i]
+            kev, how = beam_of(e0, wl, lambda: parts(i), bool(moving[i]) if moving is not None else False)
+            if how == 'scatter':
+                return kev, ('from the wavelength of scan %s: the scatter peak is there, not at the #Energy of the '
+                             'first selected spectrum (%.4g keV)' % (scan, e0))
+            if how == 'neither':
+                return e0, ('#Energy of the first selected spectrum (scan %s\'s wavelength gives %.4g keV; the '
+                            'scatter peak is seen at neither)' % (scan, energy_kev(float(wl)))) + spread
+        return e0, '#Energy of the first selected spectrum' + spread
     for scan, wl in wavelengths:
         if isinstance(wl, (int, float)) and wl > 0:
             return energy_kev(wl), 'from the wavelength of scan %s' % scan
@@ -696,30 +797,58 @@ def elements_dt_factors(ents, elements):
     return out
 
 
-def elements_beams(ents):
+def _element_parts(es, p):
+    """scatter_seen's parts of point ``p`` of ElementSpectra ``es``: each present element's counts and calibration.
+    The files' first channel is not kept there, so 1 is taken: one channel (at most 0.02 keV) moves no window much."""
+    return [(es.counts[p, i], tuple(es.calib[p, i]), 1) for i in range(len(es.elements)) if es.present[p, i]]
+
+
+def elements_beams(ents, wavelengths=None):
     """Each spectrum's beam energy (keV; NaN where not known), for the per-element fits' scatter held (#632):
-    ElementSpectra.energy at its point (the files' ``#Energy``). ``ents``: (ElementSpectra, point) per spectrum."""
+    ElementSpectra.energy at its point (the files' ``#Energy``). ``ents``: (ElementSpectra, point) per spectrum. With
+    ``wavelengths`` (its scan's ``#W`` in Å, or None, per spectrum) each is beam_of's (#658): the file's #Energy unless
+    it is stale and the scatter peak sits at the wavelength's energy (the elements' counts looked at), the wavelength's
+    where the file gives none; ``moving`` is the file's #Energy over all its points."""
     out = []
-    for es, p in ents:
+    for k, (es, p) in enumerate(ents):
         e = getattr(es, 'energy', None)
         v = float(e[p]) if e is not None and p < len(e) else float('nan')
-        out.append(v if v > 0 else float('nan'))
+        if wavelengths is None:
+            out.append(v if v > 0 else float('nan'))
+            continue
+        kev, _how = beam_of(v, wavelengths[k], lambda es=es, p=p: _element_parts(es, p),
+                            energy_moves(e) if e is not None else False)
+        out.append(kev if kev is not None else float('nan'))
     return out
 
 
-def pars_beams(pars):
+def pars_beams(pars, wavelengths=None, data=None, scans=None):
     """Each spectrum's beam energy (keV; NaN where not known) from its header parameters ``pars`` (each a dict with
     the file's ``#Energy`` as 'Energy'), by elements_beams' rule: the experiment layout's (#642), which reads the
     elements through Experiment.fluorescence, not ElementSpectra, so that its per-element fits hold the scatter as the
-    window's do."""
+    window's do. With ``wavelengths`` (Å or None per spectrum), ``data`` (the parser's Data per spectrum, its summed
+    counts) and ``scans`` (the scan of each spectrum, so that an energy scan's moving #Energy is seen), beam_of's
+    (#658), as elements_beams with wavelengths."""
     out = []
-    for p in pars:
+    moves = {}
+    if wavelengths is not None and scans is not None:
+        for s in set(scans):
+            moves[s] = energy_moves([p.get('Energy') if isinstance(p, dict) else None
+                                     for p, t in zip(pars, scans) if t == s])
+    for k, p in enumerate(pars):
         e = p.get('Energy') if isinstance(p, dict) else None
         try:
             v = float(e)
         except (TypeError, ValueError):
             v = float('nan')
-        out.append(v if v > 0 else float('nan'))
+        if wavelengths is None:
+            out.append(v if v > 0 else float('nan'))
+            continue
+        parts = None
+        if data is not None and isinstance(p, dict) and isinstance(data[k], dict):
+            parts = (lambda d=data[k], q=p: [spectrum_part(d, q)])
+        kev, _how = beam_of(v, wavelengths[k], parts, moves.get(scans[k], False) if scans is not None else False)
+        out.append(kev if kev is not None else float('nan'))
     return out
 
 

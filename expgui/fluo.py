@@ -94,6 +94,7 @@ class FluoResult:
     ids: list = None              # (scan, spectrum number, 1-based) of each spectrum
     monc: list = None             # each spectrum's own #Monc (its MCA block's, Data['Monc']; NaN where none)
     beam: tuple = (None, '')      # (keV, whence): fitlines.beam_energy
+    beams: list = None            # each spectrum's beam energy for the per-element fits (fitlines.pars_beams, #658)
     plan: object = None           # fitlines.Plan
     outcome: object = None        # fitlines.Outcome
     check: dict = None            # the Fit check's state (fitlines.check_base / check_fits)
@@ -162,8 +163,15 @@ def fluo_job(exp, scans, st, progress=None):
     out.pileup_note = pileup_note(exp, scans, st.get('channels'))
     if out.pileup_note is not None:
         out.notices.append((out.pileup_note.text, 'warning'))
-    out.beam = fitlines.beam_energy([p.get('Energy') if isinstance(p, dict) else None for p in pars],
-                                    [(s, exp.scans[s].parameters.get('Wavelength')) for s, _n, _d, _p in sp])
+    wls = [(s, exp.scans[s].parameters.get('Wavelength')) for s, _n, _d, _p in sp]
+    ofs = [s for s, _n, _d, _p in sp]
+    datas = [d for _s, _n, d, _p in sp]
+    moves = {s: fitlines.energy_moves([p.get('Energy') if isinstance(p, dict) else None
+                                       for p, t in zip(pars, ofs) if t == s]) for s in set(ofs)}
+    out.beam = fitlines.beam_energy([p.get('Energy') if isinstance(p, dict) else None for p in pars], wls,
+                                    lambda k: [fitlines.spectrum_part(datas[k], pars[k])],
+                                    [moves[s] for s in ofs])               # #658: a stale #Energy, as the window
+    out.beams = fitlines.pars_beams(pars, [w for _s, w in wls], datas, ofs)   # #642, #658: the per-element fits'
     frames = list(range(len(flu.spectra)))
     qz = [_qz(p) for p in pars]
     if mode == 'exafs':
@@ -234,7 +242,7 @@ def fluo_job(exp, scans, st, progress=None):
         return out
     out.notices.append((fitlines.ELEMENTS_START % len(inputs[0]), 'info'))
     try:
-        eopts = fitlines.elements_options(plan, inputs[1], fitlines.pars_beams(pars))   # #642: the beams, as the window
+        eopts = fitlines.elements_options(plan, inputs[1], out.beams)   # #642, #658: the beams, as the window
         efit = fitlines.run_elements(inputs[0], plan.data, eopts, both, progress)
     except progressmod.Cancelled:
         out.notices.append((fitlines.ELEMENTS_STOPPED, 'info'))
@@ -1223,7 +1231,8 @@ class ReducePage(QWidget):
         spectra, dt = self.compare_elements(r)
         try:
             inp = mcacompare.inputs([by[n] for n in picks], r.plan, spectra, dt,
-                                    fitlines.pars_beams(r.pars), self.compareRef.currentText())
+                                    r.beams if r.beams is not None else fitlines.pars_beams(r.pars),
+                                    self.compareRef.currentText())
         except (ValueError, IndexError) as e:
             self.status.setText('Compare: the spectra cannot be compared as one series (%s)' % e)
             return
