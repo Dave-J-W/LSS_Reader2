@@ -989,6 +989,24 @@ def test_a_name_chosen_with_the_ending_is_not_doubled(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
+def test_a_name_chosen_with_the_summed_cut_ending_is_not_doubled(qapp, recorder, tmp_path):
+    """The cuts of a series of several frames are written as summed cuts ('_sumcut.txt', GISAXSCut.save), so a name
+    chosen from such a file loses that ending too, as on GIXOS: 'pick_sumcut.txt' gives 'pick_gisaxs.txt', never
+    'pick_sumcut_gisaxs.txt'."""
+    assert '_sumcut.txt' in X.EXPORT_ENDINGS
+    assert X.EXPORT_ENDINGS.index('_sumcut.txt') < X.EXPORT_ENDINGS.index('_cut.txt')    # the longer one first
+    assert base.export_stem('pick_sumcut.txt', X.EXPORT_ENDINGS) == 'pick'
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy, qz_band=qz)
+    names = sorted(os.path.basename(p) for p in m.export(str(tmp_path / 'out' / 'pick_sumcut.txt')))
+    assert 'pick_gisaxs.txt' in names, names
+    assert [n for n in names if n.endswith('_sumcut.txt')], names                 # seven frames: summed cuts
+    assert not any(n.startswith('pick_sumcut') for n in names), names
+    assert recorder.exceptions == []
+
+
 # ---------------------------------------------------------------- Dynamics (Task 5)
 QY_BAND = (0.02, 0.1)               # a Qz band and a Qxy band that hold bins in every frame of scan 2's maps
 QZ_BAND = (0.09, 0.16)

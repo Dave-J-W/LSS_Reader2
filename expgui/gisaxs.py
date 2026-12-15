@@ -745,7 +745,8 @@ WAITING_TIP = ('The owner\'s GISAXS feature request (F104, issue #279) asks for 
                'refraction correction: the map\'s Qz is the geometric one, with no refraction at the surface; which '
                'model and which refractive index to correct with are not given. The beam-stop mask: which pixels a '
                'beam stop hides is not recorded in the SPEC file, and no mask has been given')
-EXPORT_ENDINGS = ('_gisaxs.txt', '_cut.txt')            # what Export adds, taken off a chosen name
+# what Export adds, taken off a chosen name: the map's, a summed cut's (several frames: GISAXSCut.save) and a cut's
+EXPORT_ENDINGS = ('_gisaxs.txt', '_sumcut.txt', '_cut.txt')
 DRAG = (('qy cut (Qz band)', 'H'), ('qz cut (Qxy band)', 'V'))
 
 
