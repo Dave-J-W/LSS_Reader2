@@ -27,19 +27,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # #511: the quick suite as three jobs side by side, each with every third test (LSS_SHARD, tests/conftest.py):
-  # about 6-7 min a run instead of 17-20. The job "quick" at the end is green only when all three are, under the
-  # check name that the skills and merges wait on.
+  # #511: the quick suite as four jobs side by side, each with every fourth test (LSS_SHARD, tests/conftest.py).
+  # Three parts at first took a run from 17-20 min to 6-7 min; by 2026-12-15 the slowest had grown to a median of
+  # 11 min (8.4 min on 12-08; #516, docs/notes/2026-12-15-ci-week-after-the-gate.md), hence four. The job "quick" at
+  # the end is green only when every part is, under the check name that the skills and merges wait on.
   shard:
-    name: quick ${{ matrix.shard }}/3
+    name: quick ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false             # every part runs to the end, so one run lists all of its failures
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
-      LSS_SHARD: ${{ matrix.shard }}/3
+      LSS_SHARD: ${{ matrix.shard }}/4
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: '1'
@@ -98,5 +99,5 @@ jobs:
     steps:
       - name: Every part of the quick suite passed
         run: |
-          echo "the three parts: ${{ needs.shard.result }}"
+          echo "the four parts: ${{ needs.shard.result }}"
           test "${{ needs.shard.result }}" = success
