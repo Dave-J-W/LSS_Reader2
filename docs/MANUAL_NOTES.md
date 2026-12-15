@@ -2416,8 +2416,12 @@ before. A row of small controls above or below a plot stays where it is.
 - **Where:** File > Preferences, group **Monitor doubt**: **Level** (0 none, 1 steps, 2 drifts the default, 3 strict)
   and **Tests and thresholds...** (which tests are used, and their cuts in per cent). The tooltips say what each
   level and test leaves out.
-- **Default:** level 2, every test (the owner, 2026-12-12: "level 2 as default, with global preference settable
-  (thresholds, thresholds used)").
+- **Default:** level 1, every test (the owner, 2026-12-15, by menu, for every technique, EXAFS too; level 2 from
+  2026-12-12, "level 2 as default, with global preference settable (thresholds, thresholds used)"). Why: level 2
+  left out the first point of one rod scan in five on some files, where Monc read about 5 % above Monp and the
+  detector could not judge, and the overlaps with the scan before showed Monc right there
+  (`docs/notes/2026-12-15-monitor-rule-level-1.md`). When to use level 2: where you distrust Monc and the detector
+  cannot judge; caveat, it leaves out good points where the beam really moved on S1.
 - **Script:** `monitor_doubt=` on `exafs`, `fluorescence`, `reflectivity`, `gid` and `burn`
   (`docs/SCRIPTING.md`, "The monitor rule for every technique"). `exp.monitor_doubt(scans)` reports without
   leaving anything out.

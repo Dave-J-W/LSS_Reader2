@@ -237,7 +237,7 @@ MONC_LEVELS = {
     2: dict(name='drifts', step=True, drift=0.10, every_drop=False),    # and a drift over 10 %
     3: dict(name='strict', step=True, drift=0.05, every_drop=True),     # every monc drop, and a drift over 5 %
 }
-MONC_LEVEL = md.LEVEL       # the default: more exclusive than the steps alone, as the owner expected
+MONC_LEVEL = md.LEVEL       # the default, level 1 since 2026-12-15 (the owner: one default for every technique)
 _theil_sen = md.theil_sen
 
 

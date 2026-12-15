@@ -4,7 +4,7 @@ repository (AGENTS.md rule 16). Skipped where they are absent.
 #621 passes the preference ``monitor_doubt`` (File > Preferences > Monitor doubt, the rule of #601) to the window's
 reductions. The window's Ref Patch reads its frames in its own loop and judges them with the core's own function
 (``Experiment._reflectivity_doubt``), so on the first private file with a reflectivity series whose frames are all
-here (``test_real_monitor_doubt._with_frames``), at the default (``{}``, level 2):
+here (``test_real_monitor_doubt._with_frames``), at the default (``{}``, level 1 since 2026-12-15):
 
 - the points the window leaves out are those ``Experiment.reflectivity(..., monitor_doubt={})`` leaves out;
 - where the patch window opens (no repeats to merge), the points it patches per scan are the core's kept points;

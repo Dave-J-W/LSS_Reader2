@@ -8,7 +8,8 @@ Messages (the layout: its notices) which points were left out and why.
 
 Known truth: a synthetic reflectivity set (``synthetic.xrr_images``) whose second scan has one point where Monc read
 10 % low and Monp did not (the frames hold the counts of the true beam): Monc/Monp steps there and the detector over
-Monc rises the other way, which the rule leaves out at its default level 2 and keeps at level 0. Elsewhere a
+Monc rises the other way, which the rule leaves out at level 2 and keeps at level 0. (The default is level 1 since
+2026-12-15, the owner's; the frames' boxes do not decide this dip, so level 1 keeps it: these tests set level 2.) Elsewhere a
 substituted rule (``_Stub``, in place of ``Experiment.monitor_doubt`` or ``Experiment._reflectivity_doubt``, so the
 window and the core's remake both take it) leaves one known point out at every level but 0. The recipe-text goldens
 of the other reductions are tests/test_fitlines_window.py and tests/test_gid_script_window.py.
@@ -104,16 +105,19 @@ def test_the_preference_as_reductions_take_it():
 
 
 def test_the_core_and_old_recipes_on_the_dip(tmp_path):
-    """The rule leaves the dip out at the default and keeps it at level 0; a recipe without monitor_doubt= (written
-    before #621) is remade without the rule, as it was made."""
+    """The rule leaves the dip out at level 2 and keeps it at level 0, and at the default, level 1, which the detector
+    does not confirm it to; a recipe without monitor_doubt= (written before #621) is remade without the rule, as it
+    was made."""
     from lss_core import live
     from lss_core.experiment import Experiment
     spec, scans, dip = _dip_set(tmp_path / 'data')
     exp = Experiment(spec)
-    r2 = exp.reflectivity(scans, monitor_doubt=_full({}))
+    r2 = exp.reflectivity(scans, monitor_doubt=_full({'level': 2}))
     r0 = exp.reflectivity(scans, monitor_doubt=_full({'level': 0}))
     assert dip in r2.doubt.left_out() and r0.doubt.left_out() == []
-    assert r2.doubt.left_out() == exp.reflectivity(scans, monitor_doubt={}).doubt.left_out()
+    assert r2.doubt.left_out() == exp.reflectivity(scans, monitor_doubt={'level': 2}).doubt.left_out()
+    r1 = exp.reflectivity(scans, monitor_doubt={})
+    assert r1.doubt.settings.level == 1 and dip not in r1.doubt.left_out()
     assert len(r0.ref) - len(r2.ref) == len(r2.doubt.left_out())
     old = 'ref = exp.reflectivity(%r, errors=None, between_scans=True, step_error=None)' % scans
     _c, res, _u, _p = live.remake(old, scans, exp)
@@ -160,7 +164,7 @@ def test_the_window_ref_patch_takes_the_preference(window, qapp, recorder, tmp_p
     w.prefs['auto_save'] = False
     qapp.processEvents()
     got = {}
-    for name, pref in (('default', {}), ('none', {'level': 0})):
+    for name, pref in (('default', {'level': 2}), ('none', {'level': 0})):     # level 2: it leaves the dip out
         w.setPreference('monitor_doubt', pref)
         before = len(recorder.messages)
         _patch(w, qapp, scans)
@@ -447,7 +451,7 @@ def test_the_layout_reflectivity_takes_the_preference(qapp, tmp_path):
     m.open(spec, str(tmp_path / 'out'), [('S# 1-3', scans, 'reflectivity')])
     exp = Experiment(spec)
     sizes = {}
-    for pref in ({}, {'level': 0}):
+    for pref in ({'level': 2}, {'level': 0}):
         _set_pref(pref)
         m.follow_monitor_doubt()
         st = dict(m.settings)
@@ -457,11 +461,11 @@ def test_the_layout_reflectivity_takes_the_preference(qapp, tmp_path):
         assert 'monitor_doubt=%r' % (_full(pref),) in recipe
         _c, res, _u, _p = live.remake(recipe, scans, exp)
         assert np.array_equal(np.asarray(res.ref, float), np.asarray(r.ref, float), equal_nan=True)
-        assert (dip in r.doubt.left_out()) == (pref == {})
+        assert (dip in r.doubt.left_out()) == (pref == {'level': 2})
         notices = R.base.ExperimentModel.doubt_notices(r.doubt)
-        assert bool(notices) == (pref == {}) and (not notices or notices[0][1] == 'warning')
+        assert bool(notices) == (pref == {'level': 2}) and (not notices or notices[0][1] == 'warning')
         sizes[repr(pref)] = len(r.ref)
-    assert sizes["{'level': 0}"] - sizes['{}'] == 1
+    assert sizes["{'level': 0}"] - sizes["{'level': 2}"] == 1
     assert 'monitor_doubt' not in R.reflectivity_kwargs(dict(st, method='legacy'))
 
 

@@ -288,13 +288,14 @@ def test_what_acts_at_once_is_in_two_tables():
 
 
 def test_the_monitor_doubt_preference(window, qapp, recorder):
-    """#601 (owner, 2026-12-12: "level 2 as default, with global preference settable (thresholds, thresholds used)"):
-    the Level combo shows level 2 and writes the preference monitor_doubt; the small dialog's tests and thresholds
+    """#601 (owner, 2026-12-12: "level 2 as default, with global preference settable (thresholds, thresholds used)";
+    level 1 the default since 2026-12-15, the owner's menu): the Level combo shows level 1 and writes the preference
+    monitor_doubt; the small dialog's tests and thresholds
     (per cent) are written on OK; lss_core.monitordoubt.Settings reads what is stored."""
     from lss_core import monitordoubt as md
     d = _prefs_dialog(window, qapp)
     combo = d.prefMonitorDoubtLevelComboBox
-    assert combo.currentData() == 2 and combo.toolTip() and d.prefMonitorDoubtTestsPushButton.toolTip()
+    assert combo.currentData() == 1 and combo.toolTip() and d.prefMonitorDoubtTestsPushButton.toolTip()
     combo.setCurrentIndex(combo.findData(3))
     with open(os.environ[preferences.ENV]) as f:
         stored = json.load(f)['monitor_doubt']
