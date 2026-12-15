@@ -982,6 +982,52 @@ flowchart TD
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `exportAllDialog` Export all |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
 
+### Fit options (MCA)
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `mcaPreset_sum_terms_constant` constant |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_sum_terms_slope` slope |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_sum_terms_curvature` curvature |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_sum_terms_cubic` cubic |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPileupCheckBox` Pile-up |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPileupTauSpinBox` tau |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPileupSigmaSpinBox` ± |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPileupAutoPushButton` Automatic |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_line_tail_on` Tail |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_line_tail_held`  |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_line_step_on` Step |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_line_step_held`  |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_line_pull_centre_ev` Pull on centre |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_line_pull_fwhm_ev` Pull on FWHM |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_line_fwhm_bounds_kev_lo` FWHM bounds |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_line_fwhm_bounds_kev_hi` to |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_background_source` Source |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_background_terms_constant` constant |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_background_terms_slope` slope |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_background_terms_curvature` curvature |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_background_terms_cubic` cubic |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_background_scatter_on` Scatter held |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_background_scatter_elastic` elastic |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_background_scatter_compton` Compton |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_background_scatter_rate_blur` rate blur |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPresetDetectorComboBox` Detector |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPreset_background_scatter_other_lines` Other lines |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+
+### Fit options (MCA), top
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `mcaPresetComboBox` Preset |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+
+### Fit options (MCA), under the preset
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `mcaPresetSavePushButton` Save... |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPresetRenamePushButton` Rename... |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaPresetDeletePushButton` Delete |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+
 ### Fluorescence line fit options
 
 | Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
@@ -1149,6 +1195,20 @@ flowchart TD
 | `mcaCheckSpectrumSpinBox` spectrum |  |  |  |  |  | i |  |  |  |  |  |  |  |  |
 | `mcaCheckPlayPushButton` Play |  |  |  |  |  | i |  |  |  |  |  |  |  |  |
 | `mcaCheckPartnerSpinBox` partner ± |  |  |  |  |  | i |  |  |  |  |  |  |  |  |
+| `mcaElement1CheckBox` 1 |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaElement2CheckBox` 2 |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaElement3CheckBox` 3 |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaElement4CheckBox` 4 |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaElement5CheckBox` 5 |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaElement6CheckBox` 6 |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaElement7CheckBox` 7 |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaElementsAllPushButton` All |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaElementsCentrePushButton` Centre |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaShowElementsCheckBox` Elements |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaShowSumCheckBox` Sum |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaShowCombinedCheckBox` Combined |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaShowRatioCheckBox` Ratio |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `mcaCheckSpectrumSpinBox1` spectrum |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
 
 ### Main tab area, after GID
 
@@ -1487,12 +1547,16 @@ flowchart TD
 | `prefLowBackgroundSpinBox` One count more per box below … background counts per box |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `prefMapDisplayComboBox`  |  |  |  |  | i |  |  | i |  |  |  |  |  |  |
 | `prefMapExportComboBox`  |  |  |  |  | i |  |  | i |  |  |  |  |  |  |
+| `prefPlotLineWeightComboBox`  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | `prefPilatusFfLegacyCheckBox` PILATUS3: as camserver stored, sqrt errors (legacy) |  |  |  | i | i |  |  |  |  |  |  |  |  |  |
 | `prefRefKeepSaturatedCheckBox` Ref Patch: keep points with saturated pixels |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `prefWorkerProcessesCheckBox` Fits on worker processes |  | i |  |  |  |  |  |  |  |  |  |  |  | i |
 | `prefOrsoNameLineEdit` ORSO header: Name |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `prefOrsoAffiliationLineEdit` ORSO header: Affiliation |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `prefClosePushButton` Close |  |  |  |  |  |  |  |  |  |  |  |  | B |  |
+| `prefMcaElementsCheckBox` Per-element fits |  |  |  |  |  | i | i |  |  |  |  |  |  |  |
+| `prefMonitorDoubtLevelComboBox` Level |  | i |  | i | i | i | i |  |  |  |  |  |  |  |
+| `prefMonitorDoubtTestsPushButton` Tests and thresholds... |  | i |  | i | i | i | i |  |  |  |  |  |  |  |
 
 ### Reflectivity
 

@@ -880,7 +880,7 @@ the elastic scatter over the monitor, which stays level where the sample saw wha
 | 2, the default | 1, and a witness more than 10 % off a line through its side of the edge (a slow drift, often at a scan's end) |
 | 3 | every monc drop, and a witness more than 5 % off that line |
 
-    r = exafs.exafs(exp, [12], window=(6.2, 6.6))        # level 2
+    r = exafs.exafs(exp, [12], window=(6.2, 6.6))        # level 1, the default
     d = r.doubt[12]                                      # per point: energy_kev, d_monc, step (sigma), drift (ln)
     r1 = r.recut(1)                                      # another level, without reading the scan again
     r7 = r.recut(2, drift_cut=0.07)                      # the drift's cut at 7 % instead: the bar
@@ -929,7 +929,7 @@ the beam path upstream of Monc (a slit, the deflector, a mirror, the energy) is 
 
     from lss_core import monitordoubt as md
     rep = exp.monitor_doubt([31, 32, 33])                # report only: each scan's Doubt
-    rep.left_out()                                       # [(scan, point index), ...] at level 2
+    rep.left_out()                                       # [(scan, point index), ...] at the level set
     rep.reasons(3)                                       # {(scan, point): 'ratio' | 'beam' | ...} at level 3
     rep.notes()                                          # one sentence per scan
     s = md.Settings.from_prefs({'level': 1, 'tests': ['step', 'ratio', 'beam'], 'ratio_step': 0.05})
@@ -940,7 +940,7 @@ the beam path upstream of Monc (a slit, the deflector, a mirror, the energy) is 
     b = exp.burn(12, monitor_doubt={})                   # a flux change is not read as burn (P30)
     r = exafs.exafs(exp, [12], window=(6.2, 6.6))        # EXAFS: on by default, as since #559; Monp from the SPEC file
 
-`monitor_doubt` takes the preference's dict (`{}`: the defaults, level 2) or a `monitordoubt.Settings`. In the
+`monitor_doubt` takes the preference's dict (`{}`: the defaults, level 1 since 2026-12-15, level 2 before) or a `monitordoubt.Settings`. In the
 reflectivity, fluorescence, GID and burn reductions `None` (the default) does not apply the rule, so a recipe written
 before keeps its result; the window passes the preference `monitor_doubt`. EXAFS applies it by default (#559).
 
