@@ -1,6 +1,6 @@
 """The experiment layout's GISAXS experiment, functional (#399, part 5, Task 3): the model, the Input box with its
 Background and the Raw data page (expgui/gisaxs.py). What a page shows must be what a script gets: the model's result
-is Experiment.gisaxs and Experiment.gisaxs_cut, and the Raw page's frame is the core's ``pixel_data``. Data: the
+is Experiment.gisaxs and Experiment.gisaxs_cut, and the Raw page's frame is the core's ``gisaxs_frame``. Data: the
 synthetic beamtime of tests/synth.py, made in tmp_path (scan 2: seven Pilatus frames through one absorber foil; scan 1:
 nine frames, used here as a background, since the set has no scan taken for the purpose)."""
 import os
@@ -278,7 +278,7 @@ def test_the_raw_page_shows_the_cores_frame_before_regridding(qapp, recorder, tm
     exp = Experiment(spec)
     want = exp.gisaxs(list(SAMPLE))
     g = want.geometry
-    assert page.frame is not None and np.array_equal(page.frame.pixel_data, want.pixel_data)
+    assert page.frame is not None and np.array_equal(page.frame.data.ravel(), want.pixel_data)
     ax = page.figF.axes[0]
     assert np.allclose(ax.images[0].get_extent(), (-0.5, g.ncols - 0.5, g.nrows - 0.5, -0.5))
     assert type(ax.images[0].norm).__name__ == 'LogNorm'           # log colour by default
@@ -295,9 +295,9 @@ def test_the_raw_page_shows_the_cores_frame_before_regridding(qapp, recorder, tm
     page.frame_chosen()
     _settle(qapp, page)
     one = exp.gisaxs(list(SAMPLE), points={2: [2]})
-    assert np.array_equal(page.frame.pixel_data, one.pixel_data) and page.frame.labels == ['S# 2_F# 2']
+    assert np.array_equal(page.frame.data.ravel(), one.pixel_data) and page.frame.labels == ['S# 2_F# 2']
     assert 'Frame S# 2_F# 2' in page.geometry.text()
-    assert not np.array_equal(page.frame.pixel_data, want.pixel_data)
+    assert not np.array_equal(page.frame.data.ravel(), want.pixel_data)
     page.close()
     assert recorder.exceptions == []
 
@@ -312,8 +312,8 @@ def test_the_raw_frame_follows_raw_counts_background_and_geometry(qapp, recorder
     m.change(background=tuple(BACKGROUND))
     _settle(qapp, m)
     _settle(qapp, page)
-    assert np.array_equal(page.frame.pixel_data, exp.gisaxs(list(SAMPLE), background=BG_POINTS).pixel_data)
-    assert not np.array_equal(page.frame.pixel_data, per_monc.pixel_data)
+    assert np.array_equal(page.frame.data.ravel(), exp.gisaxs(list(SAMPLE), background=BG_POINTS).pixel_data)
+    assert not np.array_equal(page.frame.data.ravel(), per_monc.data.ravel())
     m.change(background=None)
     _settle(qapp, m)
     _settle(qapp, page)
@@ -339,7 +339,7 @@ def test_the_raw_frame_follows_raw_counts_background_and_geometry(qapp, recorder
     page.series_changed()
     _settle(qapp, page)
     raw = Experiment(spec).gisaxs(list(SAMPLE), distance=600.0, db_pos=(60.0, 90.0), pinhole=False, raw_counts=True)
-    assert np.array_equal(page.frame.pixel_data, raw.pixel_data) and 'raw counts' in page.counts.text()
+    assert np.array_equal(page.frame.data.ravel(), raw.pixel_data) and 'raw counts' in page.counts.text()
     m.change(background=tuple(BACKGROUND))
     _settle(qapp, m)
     _settle(qapp, page)
@@ -402,10 +402,10 @@ def test_a_raw_frame_after_its_window_closed_is_dropped_quietly(qapp, recorder, 
     real = X.frame_job
     landed = []
 
-    def held(exp, scans, point, st):
+    def held(exp, scans, point, st, progress=None):
         started.set()
         gate.wait(30)
-        out = real(exp, scans, point, st)
+        out = real(exp, scans, point, st, progress=progress)
         landed.append(out)
         return out
     monkeypatch.setattr(X, 'frame_job', held)
@@ -490,4 +490,86 @@ def test_the_gisaxs_raw_page_in_both_hierarchies(qapp, recorder, tmp_path, hiera
         _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE)))
     finally:
         w.close()
+    assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- Raw data: reads, errors and redraws
+
+def test_the_sum_comes_from_the_result_and_one_frame_is_read_without_the_q_map(qapp, recorder, tmp_path, monkeypatch):
+    """No second read for the sum of a series whose map is on show (the map holds the frame it was regridded from);
+    one frame is read by Experiment.gisaxs_frame, which makes no q map (Experiment.gisaxs is not called)."""
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    reads, maps = [], []
+    real_job, real_gisaxs = X.frame_job, Experiment.gisaxs
+    monkeypatch.setattr(X, 'frame_job', lambda *a, **k: reads.append(a[2]) or real_job(*a, **k))
+    monkeypatch.setattr(Experiment, 'gisaxs', lambda self, *a, **k: maps.append(1) or real_gisaxs(self, *a, **k))
+    page = _raw(qapp, m)
+    assert reads == [] and page.frame is not None                  # the sum: the result's frame, no read
+    want = Experiment(spec).gisaxs_frame(list(SAMPLE))
+    assert np.array_equal(page.frame.data, want.data) and np.array_equal(page.frame.error, want.error)
+    page.frameCombo.setCurrentIndex(2)
+    page.frame_chosen()
+    _settle(qapp, page)
+    assert reads == [(2, 1)] and maps == []                        # one frame read, no q map made for it
+    assert np.array_equal(page.frame.data, Experiment(spec).gisaxs_frame(list(SAMPLE), points={2: [1]}).data)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_frame_error_is_read_again_once_the_setting_is_corrected(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    page = _raw(qapp, m)
+    prefs = preferences.load()
+    prefs['gisaxs_raw_counts'] = True
+    preferences.save(prefs)
+    m.follow_preference()                                          # raw counts, as the window would on its next run
+    m.change(background=tuple(BACKGROUND))                         # refused: the frame cannot be made
+    _settle(qapp, m)
+    _settle(qapp, page)
+    assert page.frame is None and page.frame_error is not None and 'raw_counts=True' in page.status.text()
+    m.change(background=None)                                      # corrected: a frame is shown again
+    _settle(qapp, m)
+    _settle(qapp, page)
+    assert page.frame is not None and page.frame_error is None
+    assert np.array_equal(page.frame.data, Experiment(spec).gisaxs_frame(list(SAMPLE), raw_counts=True).data)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_frame_is_redrawn_only_when_it_depends_on_what_changed(qapp, recorder, tmp_path, monkeypatch):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / "out"))
+    page = _raw(qapp, m)
+    draws = []
+    real = X.RawPage.draw_frame
+    monkeypatch.setattr(X.RawPage, 'draw_frame', lambda self: draws.append(1) or real(self))
+    m.change(qy_band=(0.01, 0.02))                                 # a band: not what the frame depends on
+    _settle(qapp, m)
+    qapp.processEvents()
+    assert draws == []
+    page.log.setChecked(False)                                     # the log box is
+    qapp.processEvents()
+    assert len(draws) == 1
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_preference_change_is_announced_and_starts_no_second_reduction(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = X.GISAXSModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    m.select(list(SAMPLE))
+    heard, runs = [], []
+    m.settingsChanged.connect(lambda: heard.append(m.settings['raw_counts']))
+    m.busy.connect(runs.append)
+    prefs = preferences.load()
+    prefs['gisaxs_raw_counts'] = True
+    preferences.save(prefs)
+    assert m.reduce()
+    _settle(qapp, m)
+    assert heard == [True] and len(runs) == 1 and m.error is None
+    m.follow_preference()                                          # no change: nothing announced
+    assert heard == [True]
     assert recorder.exceptions == []

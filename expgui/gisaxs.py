@@ -7,7 +7,7 @@ Input box with its Background and the Raw data page; Reduce & fit, Dynamics and 
   every-scan list follows View > Every scan in Input, as for the other routed experiments. The Background field is
   filled from the list ("Use selected as background") or typed; an empty one means no subtraction (ruling 3 of the
   plan: GISAXS-1 has no background, the field is offered all the same, as GIXOS does);
-- Raw data: the frame as Experiment.gisaxs takes it, before it is regridded (``GISAXSMap.pixel_data``): one frame
+- Raw data: the frame as Experiment.gisaxs takes it, before it is regridded (``Experiment.gisaxs_frame``): one frame
   or the sum of the series on show, per Monc or raw counts (the preference ``gisaxs_raw_counts``), the background
   subtracted when there is one; log colour, the direct beam marked, the geometry the map is made with (typed distance
   and DBPos, the pinhole box: ruling 1) and Monc and the absorber per frame.
@@ -110,24 +110,23 @@ class GISAXSOut:
     qz_error: object = None
 
 
-def gisaxs_job(exp, scans, st, progress=None, spec=None):
+def gisaxs_job(exp, scans, st, progress=None):
     """The GISAXS q map of ``scans`` with the settings ``st`` (a copy) and the cut of each band that is set, in the
     model's worker thread; only the arguments are read (base.ExperimentModel.job). ``progress``: the Stop, checked
     before each frame the map and its background read and between the steps (a Stop raises Cancelled, never kept as
-    a cut's error). ``spec``: the SPEC file the recipes name (taken in the GUI thread by job_kwargs).
+    a cut's error).
 
     The map is Experiment.gisaxs (its defaults for the absorbers, the Monc gain and the errors, which the recipe
-    names); a cut is the map's lss_core.gisaxs.cut over the band, assembled as Experiment.gisaxs_cut does, from this
-    one map (reading the frames again for each cut would give the same numbers, more slowly): the qy cut ('H') over
-    the band ``st['qy_band']`` in Qz, the qz cut ('V') over ``st['qz_band']`` in Qxy. A cut that fails (a band
-    holding no bin) leaves the map, with its error kept."""
+    names); a cut is lss_core.gisaxs.make_cut of this one map (what Experiment.gisaxs_cut calls: reading the frames
+    again for each cut would give the same numbers, more slowly), its recipe naming the experiment's SPEC file: the
+    qy cut ('H') over the band ``st['qy_band']`` in Qz, the qz cut ('V') over ``st['qz_band']`` in Qxy. A cut that
+    fails (a band holding no bin) leaves the map, with its error kept."""
     from lss_core import gisaxs as gisaxsmod
     from lss_core.progress import Cancelled
     if progress is not None:
         progress.check()
     kw = map_kwargs(exp, st)
     m = exp.gisaxs(list(scans), progress=progress, **kw)
-    name = spec or getattr(exp, 'specfile', '')
     cuts, errors = {}, {}
     for direction, key in (('H', 'qy_band'), ('V', 'qz_band')):
         band = st.get(key)
@@ -136,11 +135,7 @@ def gisaxs_job(exp, scans, st, progress=None, spec=None):
         if progress is not None:
             progress.check()
         try:
-            band = (float(band[0]), float(band[1]))
-            cuts[direction] = gisaxsmod.GISAXSCut(
-                gisaxsmod.cut(m, direction, band), direction, band, list(m.scans), list(m.labels), dict(m.settings),
-                m.recipe, gisaxsmod.cut_script(name, scans, direction, band, **kw), m,
-                'S# %d' % min(int(s) for s in scans) if len(m.labels) > 1 else None)
+            cuts[direction] = gisaxsmod.make_cut(m, direction, band, exp.specfile, scans, **kw)
         except Cancelled:
             raise                              # a Stop: the run ends, the result on show stays
         except Exception as e:                 # noqa: BLE001 (kept and said; the map stands)
@@ -167,9 +162,14 @@ class GISAXSModel(ExperimentModel):
     def follow_preference(self):
         """``settings['raw_counts']`` set from the preference ``gisaxs_raw_counts`` (the window's: Preferences >
         Reduction options > GISAXS: raw counts) now, so that a change there reaches the next reduction, its settings
-        key and its recipe. Called as a reduction or a frame read starts, in the GUI thread."""
+        key and its recipe. Called as a reduction or a frame read starts, in the GUI thread. A change is announced
+        (``settingsChanged``) so that the pages' controls and a frame on show follow; that starts no reduction (only
+        ``change`` does), so a reduction the caller starts is the one and only."""
         from lss_core import preferences
-        self.settings['raw_counts'] = bool(preferences.load().get('gisaxs_raw_counts', False))
+        on = bool(preferences.load().get('gisaxs_raw_counts', False))
+        if self.settings.get('raw_counts') != on:
+            self.settings['raw_counts'] = on
+            self.settingsChanged.emit()
 
     def reduce(self):
         self.follow_preference()
@@ -202,13 +202,8 @@ class GISAXSModel(ExperimentModel):
         return 'Making the GISAXS map of %s (%d scan%s)…' % (series_label(scans), len(scans),
                                                              '' if len(scans) == 1 else 's')
 
-    def job_kwargs(self):
-        """The SPEC file the recipes name, taken in the GUI thread when the reduction starts
-        (base.ExperimentModel.reduce): the job reads only its arguments."""
-        return dict(spec=self.spec)
-
-    def job(self, exp, scans, settings, progress=None, spec=None):
-        return gisaxs_job(exp, scans, settings, progress, spec=spec)
+    def job(self, exp, scans, settings, progress=None):
+        return gisaxs_job(exp, scans, settings, progress)
 
     # ---- saving
     def items(self, st=None):
@@ -283,7 +278,7 @@ def provenance(model):
         bits.append('background S# %s' % base.scans_text(sorted(r.background)) if r.background else NO_BACKGROUND)
         for c, name in ((r.qy_cut, 'qy cut, Qz'), (r.qz_cut, 'qz cut, Qxy')):
             if c is not None:
-                bits.append('%s %s' % (name, band_text(c.range)))
+                bits.append('%s %s 1/Å' % (name, band_text(c.range)))
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
@@ -298,13 +293,14 @@ class SeriesBox(base.SeriesBox):
 
 
 # ---------------------------------------------------------------- Raw data
-def frame_job(exp, scans, point, st):
-    """The frame of ``scans`` as Experiment.gisaxs takes it, in the page's worker thread (only the arguments are
-    read): ``point`` (scan, point) for one frame, None for the series summed; ``st`` a copy of the settings. Returns
-    the lss_core.gisaxs.GISAXSMap, whose ``pixel_data`` is the frame before it is regridded (raw counts or per Monc,
-    the background subtracted)."""
+def frame_job(exp, scans, point, st, progress=None):
+    """The frame of ``scans`` as Experiment.gisaxs takes it, without the q map (Experiment.gisaxs_frame), in the page's
+    worker thread (only the arguments are read): ``point`` (scan, point) for one frame, None for the series summed;
+    ``st`` a copy of the settings; ``progress`` the read's Stop, which a page cancels when what it shows has moved
+    on. Returns the lss_core.gisaxs.GISAXSFrame: the frame before it is regridded (raw counts or per Monc, the
+    background subtracted), the geometry, and each frame's Monc and absorber."""
     points = None if point is None else {int(point[0]): [int(point[1])]}
-    return exp.gisaxs(list(scans), points=points, **map_kwargs(exp, st))
+    return exp.gisaxs_frame(list(scans), points=points, progress=progress, **map_kwargs(exp, st))
 
 
 class RawPage(QWidget):
@@ -320,8 +316,10 @@ class RawPage(QWidget):
         self.setObjectName('gisaxsRawPage')
         self.history = None               # no session history list here (the window's load_session reads it)
         self.frame, self.frame_for, self.frame_error = None, None, None
-        self.running = False              # exp.gisaxs in flight
+        self.running = False              # exp.gisaxs_frame in flight
         self.running_for = None
+        self.progress = None              # its Progress: cancelled when what it reads is no longer on show
+        self._drawn = None                # (frame_for, log) the frame was drawn with
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GISAXS · Raw data', 'The Pilatus frame of the series on show before it is regridded, '
@@ -385,7 +383,7 @@ class RawPage(QWidget):
         self.provenance.setWordWrap(True)
         self.provenance.setToolTip('The series, the call and settings the result on show was made with (raw counts or '
                                    'per Monc, the geometry, the background, or none: nothing subtracted, and the '
-                                   'bands of its cuts)')
+                                   'bands of its cuts, Qz or Qxy in 1/Å)')
         lv.addWidget(self.provenance)
         self.status = QLabel('')
         self.status.setObjectName('gisaxsRawStatusLabel')
@@ -398,7 +396,7 @@ class RawPage(QWidget):
         rv.setContentsMargins(0, 0, 0, 0)
         c1, self.figF, self.canF = figure_card('The frame', height=300)
         c1.setObjectName('gisaxsRawFrameCard')
-        c1.setToolTip('The frame as Experiment.gisaxs reads it before it is regridded (GISAXSMap.pixel_data), in '
+        c1.setToolTip('The frame as Experiment.gisaxs reads it before it is regridded (Experiment.gisaxs_frame), in '
                       'pixels; dashed, the direct beam\'s column and row (the geometry on the left). One frame or the '
                       'sum of the series, as chosen')
         rv.addWidget(c1, 3)
@@ -447,13 +445,6 @@ class RawPage(QWidget):
         self.load()
         self.draw_all()
 
-    def series_changed(self):
-        self.frame, self.frame_for, self.frame_error = None, None, None
-        self.fill_frames()
-        self.draw_all()
-        if self.isVisible():
-            self.load()
-
     def sync(self):
         """The controls follow the settings (changed here or on another page); a frame whose settings changed is read
         again when the page is on show."""
@@ -475,10 +466,10 @@ class RawPage(QWidget):
             self.pinholeCheck.setChecked(pin)
             self.pinholeCheck.blockSignals(False)
         self.show_counts()
-        if self.frame is not None and self._key() != self.frame_for:
-            if self.isVisible():
-                QTimer.singleShot(0, self.load)
-        elif self.frame is not None:
+        key = self._key()
+        if self.isVisible() and key is not None and key != self.frame_for:      # also after an error: corrected, read
+            QTimer.singleShot(0, self.load)
+        elif self.frame is not None and self._drawn != (self.frame_for, on):    # only what the frame depends on
             QTimer.singleShot(0, self.draw_frame)
 
     def show_counts(self):
@@ -514,30 +505,72 @@ class RawPage(QWidget):
         return (m.exp, tuple(m.scans), self.point(), m.frame_key())
 
     def load(self):
-        """Read the frame of the series on show (frame_job) unless it is read or being read; while another is read,
-        this one is read once it lands. Returns whether a read started."""
+        """Read the frame of the series on show (frame_job) unless it is read or being read; one being read for
+        something no longer on show is cancelled and this one is read once it has landed. The sum is taken from the
+        model's result when that is of the series and settings on show (no second read). Returns whether a read
+        started."""
         self.model.follow_preference()
         self.show_counts()
         key = self._key()
         if key is None or (self.frame_for == key and (self.frame is not None or self.frame_error is not None)):
             return False
         if self.running:
+            if self.running_for != key and self.progress is not None:
+                self.progress.cancel()
             return False
+        held = self.held_frame(key)
+        if held is not None:
+            self.frame, self.frame_error, self.frame_for = held, None, key
+            self.draw_all()
+            return False
+        from lss_core import progress as progressmod
         self.running, self.running_for = True, key
+        self.progress = p = progressmod.Progress('Reading the GISAXS frame', track=False)
         exp, scans, point, _fk = key
         st = dict(self.model.settings)
-        w = Worker(lambda: frame_job(exp, list(scans), point, st))
+        w = Worker(lambda: frame_job(exp, list(scans), point, st, progress=p))
         w.key = key
         w.done.connect(self._frame_done)        # a slot, not a lambda: the page may go first
         w.start()
         self.draw_all()
         return True
 
+    def held_frame(self, key):
+        """The frame of the sum as a GISAXSFrame from the model's result, when that was made from the series and
+        settings on show: the map holds the frame it was regridded from (``pixel_data``), so no second read is made.
+        None otherwise (a single frame, or no current result)."""
+        m = self.model
+        r = m.result
+        if key[2] is not None or r is None or not m.current():
+            return None
+        from lss_core import gisaxs as gisaxsmod
+        g = r.map.geometry
+        shape = (g.nrows, g.ncols)
+        return gisaxsmod.GISAXSFrame(np.asarray(r.map.pixel_data, float).reshape(shape),
+                                     np.asarray(r.map.pixel_error, float).reshape(shape), g, list(r.map.labels),
+                                     list(r.map.scans), dict(r.map.settings))
+
+    def closeEvent(self, ev):
+        if self.progress is not None and self.running:
+            self.progress.cancel()
+        super().closeEvent(ev)
+
+    def series_changed(self):
+        if self.progress is not None and self.running:
+            self.progress.cancel()                # the read is of the series before
+        self.frame, self.frame_for, self.frame_error = None, None, None
+        self.fill_frames()
+        self.draw_all()
+        if self.isVisible():
+            self.load()
+
     @pyqtSlot(object)
     def _frame_done(self, out):
+        from lss_core import progress as progressmod
         w = self.sender()
-        self.running = False
-        if w is None or w.key != self._key():           # another series, file or setting meanwhile: dropped
+        self.running, self.progress = False, None
+        if w is None or w.key != self._key() or isinstance(out, progressmod.Cancelled):
+            # another series, file or setting meanwhile, or the read was cancelled: dropped, the one on show read next
             if self.isVisible():
                 self.load()
             self.draw_all()
@@ -578,10 +611,11 @@ class RawPage(QWidget):
         if m is None:
             message_on(ax, self.status_line() or 'Reading the frame…')
             self.geometry.setText('')
+            self._drawn = None
             self.canF.draw_idle()
             return
         g = m.geometry
-        img = np.asarray(m.pixel_data, float).reshape(g.nrows, g.ncols)
+        img = np.asarray(m.data, float)
         pos = img[np.isfinite(img) & (img > 0)]
         norm = LogNorm(vmin=float(pos.min()), vmax=float(pos.max())) if (
             self.model.settings.get('log', True) and pos.size and pos.max() > pos.min()) else None
@@ -594,6 +628,7 @@ class RawPage(QWidget):
         ax.set_ylim(g.nrows - 0.5, -0.5)
         ax.set_xlabel('column (pixel)')
         ax.set_ylabel('row (pixel)')
+        self._drawn = (self.frame_for, bool(self.model.settings.get('log', True)))
         n = len(m.labels)
         ax.set_title('%s · %s' % (m.labels[0] if n == 1 else 'sum of %d frames' % n,
                                   'raw counts' if m.settings.get('raw_counts') else 'per Monc'), fontsize=8)
