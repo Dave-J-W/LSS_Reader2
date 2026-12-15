@@ -2900,3 +2900,366 @@
   shown: always
   tooltip: true
   notes: "#570. Off: nothing changes, the sum's numbers are the same with it on."
+- id: mcaPresetComboBox
+  kind: combo
+  label: "Preset"
+  where: "Fit options (MCA), top"
+  handler: _chosen
+  does: "Chooses the named preset whose choices fill the panel: the sum fit's shape, background, width and escapes, the per-element line and background; the built-ins and the user's own"
+  workflows: [xfntr, exafs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#636 (named MCA fit presets). Choosing the same item again goes back to the saved preset (activated)."
+- id: mcaPresetSavePushButton
+  kind: button
+  label: "Save..."
+  where: "Fit options (MCA), under the preset"
+  handler: _save
+  does: "Keeps the options as they are now as a preset of the user's own, under a name typed in"
+  workflows: [xfntr, exafs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPresetRenamePushButton
+  kind: button
+  label: "Rename..."
+  where: "Fit options (MCA), under the preset"
+  handler: _rename
+  does: "Renames the user's own preset that is chosen"
+  workflows: [xfntr, exafs]
+  needs: "a preset of the user's own chosen (built-ins keep their names)"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPresetDeletePushButton
+  kind: button
+  label: "Delete"
+  where: "Fit options (MCA), under the preset"
+  handler: _delete
+  does: "Deletes the user's own preset that is chosen, after asking; the options go back to the window's preset"
+  workflows: [xfntr, exafs]
+  needs: "a preset of the user's own chosen"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_sum_terms_constant
+  kind: checkbox
+  label: "constant"
+  where: "Fit options (MCA) > Sum fit (Fit lines) > Terms"
+  handler: _termsTicked
+  does: "The sum fit's background polynomial has a constant term"
+  workflows: [xfntr, exafs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#636. The four terms' ticks also set the Background field; a set that is none of its names shows 'custom terms'."
+- id: mcaPreset_sum_terms_slope
+  kind: checkbox
+  label: "slope"
+  where: "Fit options (MCA) > Sum fit (Fit lines) > Terms"
+  handler: _termsTicked
+  does: "The sum fit's background polynomial has a slope term"
+  workflows: [xfntr, exafs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_sum_terms_curvature
+  kind: checkbox
+  label: "curvature"
+  where: "Fit options (MCA) > Sum fit (Fit lines) > Terms"
+  handler: _termsTicked
+  does: "The sum fit's background polynomial has a curvature (quadratic) term"
+  workflows: [xfntr, exafs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_sum_terms_cubic
+  kind: checkbox
+  label: "cubic"
+  where: "Fit options (MCA) > Sum fit (Fit lines) > Terms"
+  handler: _termsTicked
+  does: "The sum fit's background polynomial has a cubic term"
+  workflows: [xfntr, exafs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPileupCheckBox
+  kind: checkbox
+  label: "Pile-up"
+  where: "Fit options (MCA) > Sum fit (Fit lines), the pile-up row"
+  handler: _pileupSet(mode)
+  does: "Corrects every fitted line for pile-up after the fits: multiplied by e^(tau r) per detector element, r its input count rate"
+  workflows: [xfntr, exafs]
+  needs: "input count rates in the MCA file"
+  shown: always
+  tooltip: true
+  notes: "#421 (pile-up). By default on for the seven-element Xspress3X's files, off for others; a click sets it by hand."
+- id: mcaPileupTauSpinBox
+  kind: spin
+  label: "tau"
+  where: "Fit options (MCA) > Sum fit (Fit lines), the pile-up row"
+  handler: _pileupSet(tau)
+  does: "tau, the loss per event in microseconds; 'measured' is the seven-element Xspress3X's measured value"
+  workflows: [xfntr, exafs]
+  needs: "Pile-up ticked"
+  shown: always
+  tooltip: true
+  notes: "#421, #631 (the measured tau)."
+- id: mcaPileupSigmaSpinBox
+  kind: spin
+  label: "±"
+  where: "Fit options (MCA) > Sum fit (Fit lines), the pile-up row"
+  handler: _pileupSet(sigma)
+  does: "The error of tau in microseconds, carried into each line's error"
+  workflows: [xfntr, exafs]
+  needs: "Pile-up ticked"
+  shown: always
+  tooltip: true
+  notes: "#421"
+- id: mcaPileupAutoPushButton
+  kind: button
+  label: "Automatic"
+  where: "Fit options (MCA) > Sum fit (Fit lines), the pile-up row"
+  handler: _pileupSet(mode='auto')
+  does: "Puts the pile-up correction back to the default: on for the seven-element Xspress3X's files, off for any other"
+  workflows: [xfntr, exafs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#421"
+- id: mcaPreset_line_tail_on
+  kind: checkbox
+  label: "Tail"
+  where: "Fit options (MCA) > Line (per-element fits)"
+  handler: _edited
+  does: "Each element's line model has a low-energy tail"
+  workflows: [xfntr, exafs]
+  needs: "the preference Per-element fits on"
+  shown: always
+  tooltip: true
+  notes: "#636; the ladder of line models, #632."
+- id: mcaPreset_line_tail_held
+  kind: combo
+  label: ""
+  where: "Fit options (MCA) > Line (per-element fits), beside Tail"
+  handler: _edited
+  does: "Held: the tail's size is fitted once on the sums, then held in proportion to the line at each point; or free at each point"
+  workflows: [xfntr, exafs]
+  needs: "Tail ticked"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_line_step_on
+  kind: checkbox
+  label: "Step"
+  where: "Fit options (MCA) > Line (per-element fits)"
+  handler: _edited
+  does: "Each element's line model has a step below the line"
+  workflows: [xfntr, exafs]
+  needs: "the preference Per-element fits on"
+  shown: always
+  tooltip: true
+  notes: "#636; the ladder of line models, #632."
+- id: mcaPreset_line_step_held
+  kind: combo
+  label: ""
+  where: "Fit options (MCA) > Line (per-element fits), beside Step"
+  handler: _edited
+  does: "Held: the step's size is fitted once on the sums, then held in proportion to the line at each point; or free at each point"
+  workflows: [xfntr, exafs]
+  needs: "Step ticked"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_line_pull_centre_ev
+  kind: spin
+  label: "Pull on centre"
+  where: "Fit options (MCA) > Line (per-element fits)"
+  handler: _edited
+  does: "The width (eV) of the prior that pulls each element's line centre towards its tabulated energy"
+  workflows: [xfntr, exafs]
+  needs: "the preference Per-element fits on"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_line_pull_fwhm_ev
+  kind: spin
+  label: "Pull on FWHM"
+  where: "Fit options (MCA) > Line (per-element fits)"
+  handler: _edited
+  does: "The width (eV) of the prior that pulls each element's line FWHM towards the detector's"
+  workflows: [xfntr, exafs]
+  needs: "the preference Per-element fits on"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_line_fwhm_bounds_kev_lo
+  kind: spin
+  label: "FWHM bounds"
+  where: "Fit options (MCA) > Line (per-element fits), FWHM bounds, low"
+  handler: _edited
+  does: "The lowest FWHM (keV) an element's line may take in its fit"
+  workflows: [xfntr, exafs]
+  needs: "the preference Per-element fits on"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_line_fwhm_bounds_kev_hi
+  kind: spin
+  label: "to"
+  where: "Fit options (MCA) > Line (per-element fits), FWHM bounds, high"
+  handler: _edited
+  does: "The highest FWHM (keV) an element's line may take in its fit"
+  workflows: [xfntr, exafs]
+  needs: "the preference Per-element fits on"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_background_source
+  kind: combo
+  label: "Source"
+  where: "Fit options (MCA) > Background (per-element fits)"
+  handler: _edited
+  does: "Where each element's fit gets its background: own (a polynomial of its own), scale (the sum fit's, scaled) or held (the sum fit's, held)"
+  workflows: [xfntr, exafs]
+  needs: "the preference Per-element fits on"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_background_terms_constant
+  kind: checkbox
+  label: "constant"
+  where: "Fit options (MCA) > Background (per-element fits) > Terms"
+  handler: _edited
+  does: "Each element's own background polynomial has a constant term"
+  workflows: [xfntr, exafs]
+  needs: "Source: own"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_background_terms_slope
+  kind: checkbox
+  label: "slope"
+  where: "Fit options (MCA) > Background (per-element fits) > Terms"
+  handler: _edited
+  does: "Each element's own background polynomial has a slope term"
+  workflows: [xfntr, exafs]
+  needs: "Source: own"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_background_terms_curvature
+  kind: checkbox
+  label: "curvature"
+  where: "Fit options (MCA) > Background (per-element fits) > Terms"
+  handler: _edited
+  does: "Each element's own background polynomial has a curvature (quadratic) term"
+  workflows: [xfntr, exafs]
+  needs: "Source: own"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_background_terms_cubic
+  kind: checkbox
+  label: "cubic"
+  where: "Fit options (MCA) > Background (per-element fits) > Terms"
+  handler: _edited
+  does: "Each element's own background polynomial has a cubic term"
+  workflows: [xfntr, exafs]
+  needs: "Source: own"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_background_scatter_on
+  kind: checkbox
+  label: "Scatter held"
+  where: "Fit options (MCA) > Background (per-element fits)"
+  handler: _edited
+  does: "Holds the scatter peak's model under each element's line instead of leaving it to the fit"
+  workflows: [xfntr, exafs]
+  needs: "the preference Per-element fits on"
+  shown: always
+  tooltip: true
+  notes: "#636; the scatter held under the line, fitbench PR 55 (#632)."
+- id: mcaPreset_background_scatter_elastic
+  kind: checkbox
+  label: "elastic"
+  where: "Fit options (MCA) > Background (per-element fits), under Scatter held"
+  handler: _edited
+  does: "The held scatter includes the elastic scatter peak"
+  workflows: [xfntr, exafs]
+  needs: "Scatter held ticked"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_background_scatter_compton
+  kind: checkbox
+  label: "Compton"
+  where: "Fit options (MCA) > Background (per-element fits), under Scatter held"
+  handler: _edited
+  does: "The held scatter includes the Compton scatter peak"
+  workflows: [xfntr, exafs]
+  needs: "Scatter held ticked"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: mcaPreset_background_scatter_rate_blur
+  kind: checkbox
+  label: "rate blur"
+  where: "Fit options (MCA) > Background (per-element fits), under Scatter held"
+  handler: _edited
+  does: "Blurs the held scatter by the detector's count-rate law"
+  workflows: [xfntr, exafs]
+  needs: "Scatter held ticked, a rate law (Detector) and input count rates"
+  shown: always
+  tooltip: true
+  notes: "#636. Without count rates it is fitted without, and the panel says so (mcaPresetFallbackLabel)."
+- id: mcaPresetDetectorComboBox
+  kind: combo
+  label: "Detector"
+  where: "Fit options (MCA) > Background (per-element fits), under Scatter held"
+  handler: _edited
+  does: "The detector whose count-rate law blurs the scatter: none (no rate law, or a law file) or a shipped law"
+  workflows: [xfntr, exafs]
+  needs: "rate blur ticked"
+  shown: always
+  tooltip: true
+  notes: "#636; the shipped laws come from fitbench (its #60)."
+- id: mcaPreset_background_scatter_other_lines
+  kind: combo
+  label: "Other lines"
+  where: "Fit options (MCA) > Background (per-element fits)"
+  handler: _edited
+  does: "family: the other lines of the element's family held with the scatter; none: left to the fit"
+  workflows: [xfntr, exafs]
+  needs: "Scatter held ticked"
+  shown: always
+  tooltip: true
+  notes: "#636"
+- id: prefMonitorDoubtLevelComboBox
+  kind: combo
+  label: "Level"
+  where: "Preferences > Monitor doubt"
+  handler: setPreference('monitor_doubt')
+  does: "The monitor rule's level for every reduction: 0 none, 1 steps, 2 drifts, 3 strict; points the rule doubts are left out (preference monitor_doubt; lss_core.monitordoubt)"
+  workflows: [reflectivity, gid, xfntr, exafs, burn-gid]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#601 (the monitor rule for every technique), #621 (applied in both windows). The default level is lss_core.monitordoubt.LEVEL; recipes write the full settings."
+- id: prefMonitorDoubtTestsPushButton
+  kind: button
+  label: "Tests and thresholds..."
+  where: "Preferences > Monitor doubt"
+  handler: _monitor_doubt_dialog
+  does: "Opens the monitor rule's tests and their thresholds (per cent of the rate or ratio), which override the level's"
+  workflows: [reflectivity, gid, xfntr, exafs, burn-gid]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#601"
