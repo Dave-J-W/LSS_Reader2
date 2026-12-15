@@ -237,6 +237,39 @@ def test_the_dynamics_items_are_as_before(window, qapp, recorder, tmp_path, monk
     assert recorder.exceptions == []
 
 
+def test_a_window_save_of_dynamics_has_a_recipe_that_remakes_it(window, qapp, recorder, tmp_path, monkeypatch):
+    """#600: the window's Dynamics save carries the run's recipe with the error model it ran with (as the Experiment
+    layout's Dynamics page does), and live.remake gives the same items from it."""
+    import warnings
+    from lss_core import dynamics, live
+    from lss_core.experiment import Experiment
+    spec = synth.make_gid_burn_dataset(tmp_path / 'gid')
+    window.prefs['auto_save'] = False
+    window.openSpecFile(fname=spec)
+    window.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(window, qapp, [0])
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        window.dynamicsTab.usePushButton.click()
+    qapp.processEvents()
+    got = []
+    monkeypatch.setattr(window, 'saveToWorkbook', lambda kind, items, auto=False: got.append(items))
+    window.saveDynamicsToWorkbook()
+    items = got[0]
+    assert items and all('errors=' in it['recipe'] for it in items)
+    assert len({it['recipe'] for it in items}) == 1
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        call, res, used, _pts = live.remake(items[0]['recipe'], items[0]['scans'], Experiment(spec))
+    _kind, again = live.item_for(call, res, used)
+    assert len(again) == len(items)
+    for a, b in zip(again, items):
+        assert a['columns'] == b['columns'] and a['label'] == b['label']
+        assert np.allclose(np.asarray(a['data'], float), np.asarray(b['data'], float), equal_nan=True)
+    assert recorder.exceptions == []
+
+
 # ---------------------------------------------------------------- the final fix round of #399 part 3
 def test_the_window_takes_the_pinhole_distance_by_the_cores_rule(window, qapp, recorder, tmp_path, monkeypatch):
     """One distance rule: the window's frame list takes each frame's S4 (pinhole) distance from

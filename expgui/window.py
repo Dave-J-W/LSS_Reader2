@@ -282,7 +282,7 @@ class ExperimentWindow(QMainWindow):
         for exp, model in self.models.items():
             model.saved.connect(lambda rid, e=exp: self.result_saved(rid, e))
             model.savedOf.connect(lambda rid, scans, e=exp: self.result_saved(rid, e, scans))
-            model.busy.connect(lambda text: self.statusBar().showMessage(text))
+            model.busy.connect(self.job_busy)
             model.reduced.connect(self.result_made)
         self.build_menus()
         self.hierarchy = None
@@ -575,6 +575,10 @@ class ExperimentWindow(QMainWindow):
         would be dropped with its model anyway (M1 of part 2's Task 5 review)."""
         for model in self.models.values():
             model.stop()
+        for page in self.pages.values():           # Fluorescence's Compare presets (#636 §4): ended at once
+            stop = getattr(page, 'stop_compare', None)
+            if stop is not None:
+                stop()
         task = getattr(self, 'compressTask', None)
         if task is not None:                       # #581: the copy stops after the files under way; run it again to
             task.cancel()                          # carry on (its manifest)
@@ -584,7 +588,17 @@ class ExperimentWindow(QMainWindow):
                               'files under way; run it again on the same folders to carry on.' % self.compressFolders)
         super().closeEvent(ev)
 
+    def job_busy(self, text):
+        """A job started (or a Stop is taken): its text in the status bar, remembered to clear when the job ends."""
+        self.busy_message = text
+        self.statusBar().showMessage(text)
+
     def result_made(self):
+        """A job ended (result, error or dropped): the status bar's "Making …" goes (#639; the pages say the rest),
+        unless something else has been said there since."""
+        if getattr(self, 'busy_message', None) is not None and self.statusBar().currentMessage() == self.busy_message:
+            self.statusBar().clearMessage()
+        self.busy_message = None
         self.refresh_tree()
 
     def result_saved(self, rid, exp='reflectivity', scans=None):

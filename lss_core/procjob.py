@@ -13,8 +13,8 @@ Windows, against tens of seconds of fitting).
 ``done``, ``result``, ``error``, ``seconds``, ``cancelled``, ``wait``, ``cancel``, ``get``). ``fn(progress, *args,
 **kwargs)`` runs in a spawned process with a Progress of its own, whose fraction and text are sent back about every
 0.15 s and copied into ``progress``. Cancel (``cancel()`` or the status bar's Cancel on ``progress``) ends the process;
-``error`` is then ``Cancelled``. With ``soft_stop_s`` (a soft stop, opt-in: the Alternative fits, whose Stop keeps the
-points finished) the cancel is passed to the child's Progress instead, and the job's own result comes back
+``error`` is then ``Cancelled``. With ``soft_stop_s`` (a soft stop, opt-in: Compare presets, whose Stop keeps the
+presets finished) the cancel is passed to the child's Progress instead, and the job's own result comes back
 (``stopped``), within that bound or the process is ended (``StopTimedOut``); ``kill()`` ends it at once (the
 window's close). ``fn``, the arguments and the result must pickle, and ``fn`` must be a module-level function of a
 module that does not import Qt (the child never imports the window).
@@ -45,7 +45,7 @@ import time
 from . import progress as progressmod
 
 SEND_EVERY = 0.15        # s between the child's progress messages
-SOFT_STOP_S = 10.0       # s a soft stop waits for the job's partial result (the Alternative fits) before ending it
+SOFT_STOP_S = 10.0       # s a soft stop waits for the job's partial result (Compare presets) before ending it
 _SCALE = 1000.0          # the parent's Progress counts the child's fraction in thousandths
 WARM = ('numpy', 'scipy.optimize', 'lss_core.fitcore.fluorescence', 'lss_core.fitcore.peaks')
 
@@ -179,7 +179,7 @@ class ProcessTask:
     """``fn(progress, *args, **kwargs)`` in a process of its own; see the module's docstring.
 
     ``soft_stop_s``: None (the default, Fit lines' jobs) ends the process at once on cancel. A number (a soft stop,
-    ``SOFT_STOP_S`` for the Alternative fits) asks the child's job to stop instead: its Progress is cancelled, a job
+    ``SOFT_STOP_S`` for Compare presets) asks the child's job to stop instead: its Progress is cancelled, a job
     that catches that returns what it finished, and that result is ``result`` (``stopped`` True, ``error`` None); a
     job that does not ends with its own Cancelled. Without a result within ``soft_stop_s`` seconds of the cancel, the
     process is ended and ``error`` is StopTimedOut (a Cancelled). ``kill()`` ends it at once in either mode (the
@@ -187,7 +187,7 @@ class ProcessTask:
 
     ``stopped`` says only that Stop was pressed and the job's result then came back: it can be True on a complete
     result, when Stop came just as the job finished. Whether points are missing is the result's to say (the
-    window passes ``stopped`` to ``mcameta.build_alternatives``, whose ``partial`` is stopped with points missing).
+    window passes ``stopped`` to ``mcacompare.build``).
     ``progress.keeps_partial`` is True for a soft stop, so that the status bar's Cancel says it keeps the points
     finished."""
 
@@ -198,7 +198,7 @@ class ProcessTask:
         self.label = label or self.progress.label
         self.soft_stop_s = None if soft_stop_s is None else float(soft_stop_s)
         if self.soft_stop_s is not None:
-            self.progress.keeps_partial = True   # the status bar's Cancel says Stop keeps the points finished
+            self.progress.keeps_partial = True   # the status bar's Cancel says Stop keeps the parts finished
         self.result = None
         self.error = None
         self.seconds = None
@@ -344,7 +344,7 @@ def start(fn, args=(), kwargs=None, label='', soft_stop_s=None, progress=None):
     """A ProcessTask for ``fn``, or a BackgroundTask (a thread) when worker processes are off or a process cannot be
     started; see the module's docstring. ``soft_stop_s``: ProcessTask's; a thread ignores it, as it already stops
     softly (the job and the window share one Progress). With ``soft_stop_s``, either task's ``progress.keeps_partial``
-    is True (the status bar's Cancel then says Stop keeps the points finished). ``progress``: the caller's
+    is True (the status bar's Cancel then says Stop keeps the parts finished). ``progress``: the caller's
     lss_core.progress.Progress (the experiment layout's Stop, #399): cancelling it stops the job, a process at once;
     None makes one, tracked for the status bar, as before."""
     from . import procpool
@@ -388,42 +388,3 @@ def fit_elements_job(progress, spectra, total, options, sum_result=None):
     ``sum_result``: the sum's fit already made and drawn (Fit lines, owner 2026-12-10): only fitbench's stage runs."""
     from . import mcaelements_fit
     return mcaelements_fit.fit_elements(spectra, total, options, progress=progress, sum_result=sum_result)
-
-
-def fit_alternatives_job(progress, x, ys, window, rates):
-    """fitbench's candidate shapes on each point (#570, the MCA tab's Alternative fits):
-    ``lss_core.fitcore.shapes.fit_candidates_series(x, ys, window=window, rates_mcps=rates, progress=..., stop=...)``.
-    ``x``: the full energy axis (keV); ``ys``: the raw summed counts of the chosen elements, one whole spectrum per
-    point; ``window``: Fit lines' (lo, hi) keV; ``rates``: the summed rate per point (Mcps), or None.
-
-    fitbench's ``progress(i, n)`` (gidder: ``i`` the points done, 1..n, after each point, and once ``progress(0, n)``
-    after the sum is fitted, before the first point: no step) sets the job's progress; its ``stop()``, checked
-    between points, is True once the job is cancelled, and fitbench then returns the points it finished: so a cancel
-    caught here (``Cancelled`` from ``check``) does not raise, and the job returns that partial ``CandidateSeries``
-    (it pickles: it crosses the process boundary; in a worker process, ``soft_stop_s`` brings it back). The module is imported here only; without it
-    (before gidder's sync) the job raises ImportError, and the window does not offer it
-    (``mcameta.alternatives_available``). No stand-in numbers are made."""
-    import importlib
-    shapes = importlib.import_module('lss_core.fitcore.shapes')
-    fit = getattr(shapes, 'fit_candidates_series', None)
-    if fit is None:
-        raise ImportError("lss_core.fitcore.shapes has no fit_candidates_series yet (fitbench, gidder's sync)")
-    p = progressmod.ensure(progress)
-    n = len(ys)
-    p.start(total=n, text='Fitting the alternative shapes')
-
-    def on_point(i, total):
-        if i <= 0:                               # the sum is fitted, no point yet: nothing to step
-            return
-        try:
-            p.update(done=min(float(i), float(total)), total=float(total))
-        except progressmod.Cancelled:
-            pass                                 # stop() says so at fitbench's next check
-
-    def stop():
-        try:
-            p.check()
-        except progressmod.Cancelled:
-            return True
-        return False
-    return fit(x, ys, window=window, rates_mcps=rates, progress=on_point, stop=stop)

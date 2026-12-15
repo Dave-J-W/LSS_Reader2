@@ -1121,6 +1121,9 @@ COMPARE_KIND_TIP = ('Which saved results are listed, one kind at a time because 
                     'x range both cover')
 
 
+PROFILE_AXES = ('Qz (1/Å)', 'Intensity')       # the GIOXS profiles' axes, as the Reduce & fit page labels them
+
+
 class ComparePage(base.ComparePage):
     """GIXOS & diffuse › Compare: the workbook's saved GIOXS profiles ('gioxs') or diffuse cuts ('line cut'), one kind
     at a time (a switch, as Fluorescence's XFNTR and EXAFS), ticked to overlay, with a linear ratio to the first ticked
@@ -1173,6 +1176,8 @@ class ComparePage(base.ComparePage):
                     return (cuts.axis_label(str(st.get('direction') or ''), str(st['axes'])), 'I')
             except (TypeError, ValueError):
                 pass
+        if self.kind == 'gioxs':                    # #639: named with its unit, as the Reduce & fit page does
+            return PROFILE_AXES
         return base.item_columns(row)
 
 
