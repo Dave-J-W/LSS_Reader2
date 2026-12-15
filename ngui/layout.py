@@ -861,7 +861,42 @@ EXPORT = [
 
 Q14 = 'dead today; retired pending owner question 14'
 INLINE = 'nothing to close: the window\'s contents are now inline'
+_NO_NEW_WORK = ("Not carried into ngui: added to the main window for 2.1.8 (the MCA presets #636, the pile-up row #421, Monitor doubt #601), after the owner's 2026-12-15 word that ngui gets no new work until #679 decides what of it to keep")
+
 RETIRED = {
+    'mcaPileupAutoPushButton': _NO_NEW_WORK,
+    'mcaPileupCheckBox': _NO_NEW_WORK,
+    'mcaPileupSigmaSpinBox': _NO_NEW_WORK,
+    'mcaPileupTauSpinBox': _NO_NEW_WORK,
+    'mcaPresetComboBox': _NO_NEW_WORK,
+    'mcaPresetDeletePushButton': _NO_NEW_WORK,
+    'mcaPresetDetectorComboBox': _NO_NEW_WORK,
+    'mcaPresetRenamePushButton': _NO_NEW_WORK,
+    'mcaPresetSavePushButton': _NO_NEW_WORK,
+    'mcaPreset_background_scatter_compton': _NO_NEW_WORK,
+    'mcaPreset_background_scatter_elastic': _NO_NEW_WORK,
+    'mcaPreset_background_scatter_on': _NO_NEW_WORK,
+    'mcaPreset_background_scatter_other_lines': _NO_NEW_WORK,
+    'mcaPreset_background_scatter_rate_blur': _NO_NEW_WORK,
+    'mcaPreset_background_source': _NO_NEW_WORK,
+    'mcaPreset_background_terms_constant': _NO_NEW_WORK,
+    'mcaPreset_background_terms_cubic': _NO_NEW_WORK,
+    'mcaPreset_background_terms_curvature': _NO_NEW_WORK,
+    'mcaPreset_background_terms_slope': _NO_NEW_WORK,
+    'mcaPreset_line_fwhm_bounds_kev_hi': _NO_NEW_WORK,
+    'mcaPreset_line_fwhm_bounds_kev_lo': _NO_NEW_WORK,
+    'mcaPreset_line_pull_centre_ev': _NO_NEW_WORK,
+    'mcaPreset_line_pull_fwhm_ev': _NO_NEW_WORK,
+    'mcaPreset_line_step_held': _NO_NEW_WORK,
+    'mcaPreset_line_step_on': _NO_NEW_WORK,
+    'mcaPreset_line_tail_held': _NO_NEW_WORK,
+    'mcaPreset_line_tail_on': _NO_NEW_WORK,
+    'mcaPreset_sum_terms_constant': _NO_NEW_WORK,
+    'mcaPreset_sum_terms_cubic': _NO_NEW_WORK,
+    'mcaPreset_sum_terms_curvature': _NO_NEW_WORK,
+    'mcaPreset_sum_terms_slope': _NO_NEW_WORK,
+    'prefMonitorDoubtLevelComboBox': _NO_NEW_WORK,
+    'prefMonitorDoubtTestsPushButton': _NO_NEW_WORK,
     'excessFractionLineEdit': "The Errors pane's second within-scan term (#457, 2026-12-08); this layout's Errors "
                               "group shows the counting scale, which stands for both",
     'pilSaveImagePushButton': "The main window's Save image… below the Pilatus view (#465); this layout has no save buttons in a tab (D61)",
