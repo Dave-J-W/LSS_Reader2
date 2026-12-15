@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 import sys
 import os
+import re
 import numpy as np
 from lss_core.numbers import spec_number, spec_numbers
 
@@ -100,3 +101,35 @@ class mcaread:
                     line=fdata[start]
                 if len(self.Par[i])==0:
                     self.Par[i]['Message']='No parameters!!'
+            channels_from_points(self.Data, self.Par)
+
+
+def channels_from_points(data, par):
+    """#658: a four-element Dante writes each point's elements as consecutive ``#S`` blocks of one ``Point:`` (and
+    ``Scan:``), each with its own ``#@CALIB``, and no ``#@CHANNEL``. Where no block of the file has ``#@CHANNEL`` and
+    the blocks of some point differ in ``#@CALIB``, every point's blocks are numbered 1, 2, ... as 'Channel' (with
+    'ChannelFrom': 'Point'), so that combine_channels and lss_core.mcaelements group them as elements. A point
+    repeated with one calibration (a point saved twice in older single-element files, or not known to be another
+    element) is left as it was read: each block a point."""
+    n = data.get('NumOfScans', 0)
+    if n < 2 or any('Channel' in par[i] for i in range(n)):
+        return
+    scans = []
+    for line in data['ScanLines']:
+        m = re.search(r'Scan:(\S+)', line)
+        scans.append(m.group(1) if m else None)
+    runs, cur = [], [0]
+    for i in range(1, n):
+        point = par[i].get('Point')
+        if point is not None and point == par[i - 1].get('Point') and scans[i] == scans[i - 1]:
+            cur.append(i)
+        else:
+            runs.append(cur)
+            cur = [i]
+    runs.append(cur)
+    if not any(len(r) > 1 and any(par[j].get('Calib') != par[r[0]].get('Calib') for j in r) for r in runs):
+        return
+    for r in runs:
+        for k, j in enumerate(r, 1):
+            par[j]['Channel'] = k
+            par[j]['ChannelFrom'] = 'Point'

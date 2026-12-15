@@ -488,7 +488,8 @@ Each line: feature — where — default — script — notes entry (date).
     purple, and their Si escape peaks 1.740 keV lower, dotted.
   - **"Scatter only", and with any element once the beam energy is known:** the elastic line at the beam
     energy and the Compton line at 90°, dash-dot, with their escapes. The beam energy is the MCA file's
-    `#Energy`, else the scan's wavelength.
+    `#Energy`, else the scan's wavelength. Where the two disagree, it is the one at which the spectrum's scatter
+    peak is seen (#658: some older files write a stale `#Energy`); an energy scan keeps its moving `#Energy`.
   - **Hover over a line** for its energies and their source (xraylib 4.3.0), whether the beam excites the
     family, and the escape's expected size.
   - Labels that would overlap are hidden, element lines keeping theirs first; zoom in to see the others.
@@ -1746,7 +1747,8 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
 
 ## Fit lines: the detector's width measured from the run (#459, 2026-12-05)
 
-- **What it does:** when the beam energy is known (the spectra's #Energy, else the scan's wavelength) and you have
+- **What it does:** when the beam energy is known (the spectra's #Energy, else the scan's wavelength, or the
+  wavelength where the scatter peak shows the #Energy stale, #658) and you have
   not set the Detector noise in the Fit options, Fit lines measures the noise from the elastic peak's width on the
   series' sum and uses it in place of the assumed 0.12 keV. It matters wherever the line is read at the detector's
   width: the fallback and its 95 % limits, the "Detector" line width, the line check, the Si escape's fit. A width
