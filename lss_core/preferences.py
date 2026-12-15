@@ -73,8 +73,9 @@ DEFAULTS = {
     # the change that matters (%), automatic peak
     'burn': {},
     # the monitor rule for every technique (#601, lss_core.monitordoubt.Settings: 'level' 0-3, 'tests' used, and the
-    # thresholds by name); {} is the defaults, level 2 (owner, 2026-12-12: "level 2 as default, with global
-    # preference settable (thresholds, thresholds used)"). Passed to every reduction as monitor_doubt=
+    # thresholds by name); {} is the defaults, level 1 (owner, 2026-12-15, menu; level 2 from 2026-12-12: "level 2
+    # as default, with global preference settable (thresholds, thresholds used)"). Passed to every reduction as
+    # monitor_doubt=
     'monitor_doubt': {},
     # the scan list: clicking a scan selects its whole series (owner, 2026-11-21)
     'select_whole_series': True,
@@ -204,7 +205,7 @@ def monitor_doubt(prefs=None):
     """The monitor rule's settings as the window and the Experiment layout pass them to every reduction and write
     them into its recipe (#621, the rule of #601): the preference 'monitor_doubt' (``prefs``: the whole
     preferences, or None to read them) resolved in full, ``lss_core.monitordoubt.Settings.as_dict()``: the level,
-    the tests used and every threshold at today's values (the preference ``{}``: the defaults, level 2). A recipe
+    the tests used and every threshold at today's values (the preference ``{}``: the defaults, level 1). A recipe
     names them all, so that a later change of a default cannot change how a saved result remakes. A recipe written
     before #621 has no ``monitor_doubt=`` and is remade without the rule, as it was made."""
     from . import monitordoubt as md
