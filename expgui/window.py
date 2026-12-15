@@ -282,7 +282,7 @@ class ExperimentWindow(QMainWindow):
         for exp, model in self.models.items():
             model.saved.connect(lambda rid, e=exp: self.result_saved(rid, e))
             model.savedOf.connect(lambda rid, scans, e=exp: self.result_saved(rid, e, scans))
-            model.busy.connect(lambda text: self.statusBar().showMessage(text))
+            model.busy.connect(self.job_busy)
             model.reduced.connect(self.result_made)
         self.build_menus()
         self.hierarchy = None
@@ -588,7 +588,17 @@ class ExperimentWindow(QMainWindow):
                               'files under way; run it again on the same folders to carry on.' % self.compressFolders)
         super().closeEvent(ev)
 
+    def job_busy(self, text):
+        """A job started (or a Stop is taken): its text in the status bar, remembered to clear when the job ends."""
+        self.busy_message = text
+        self.statusBar().showMessage(text)
+
     def result_made(self):
+        """A job ended (result, error or dropped): the status bar's "Making …" goes (#639; the pages say the rest),
+        unless something else has been said there since."""
+        if getattr(self, 'busy_message', None) is not None and self.statusBar().currentMessage() == self.busy_message:
+            self.statusBar().clearMessage()
+        self.busy_message = None
         self.refresh_tree()
 
     def result_saved(self, rid, exp='reflectivity', scans=None):
