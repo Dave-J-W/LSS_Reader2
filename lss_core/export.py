@@ -252,7 +252,9 @@ def _rrf(rec):
 def _write_txt(rec, path):
     d = np.asarray(rec.data, float)
     if d.ndim != 2 or not d.size:
-        raise ValueError('result %s holds no data columns (a map is kept on the Maps sheet)' % rec.rid)
+        why = ('a GISAXS map is saved as its recipe only: remake it and use Export on the GISAXS page'
+               if rec.kind == 'gisaxs map' else 'a map is kept on the Maps sheet')
+        raise ValueError('result %s holds no data columns (%s)' % (rec.rid, why))
     names = list(rec.columns)[:d.shape[1]] + ['v%d' % (k + 1) for k in range(len(rec.columns), d.shape[1])]
     head = '%s %s v%d, scans %s: %s' % (rec.rid or '-', rec.kind, rec.version, ','.join(str(s) for s in rec.scans),
                                         '\t'.join(names))
