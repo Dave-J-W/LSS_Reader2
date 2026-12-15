@@ -1,0 +1,493 @@
+"""The experiment layout's GISAXS experiment, functional (#399, part 5, Task 3): the model, the Input box with its
+Background and the Raw data page (expgui/gisaxs.py). What a page shows must be what a script gets: the model's result
+is Experiment.gisaxs and Experiment.gisaxs_cut, and the Raw page's frame is the core's ``pixel_data``. Data: the
+synthetic beamtime of tests/synth.py, made in tmp_path (scan 2: seven Pilatus frames through one absorber foil; scan 1:
+nine frames, used here as a background, since the set has no scan taken for the purpose)."""
+import os
+import threading
+import time
+
+import numpy as np
+import pytest
+
+import synth
+from expgui import base
+from expgui import gisaxs as X
+from lss_core import gisaxs as gisaxsmod
+from lss_core import preferences, workbook
+from lss_core.experiment import Experiment
+
+SAMPLE = [2]
+BACKGROUND = [1]
+POINTS = 7                                  # the frames of scan 2
+BG_POINTS = {1: list(range(9))}             # the background scan's every frame, as the model takes it
+
+
+def _settle(qapp, busy=None, t=180):
+    end = time.time() + t
+    while time.time() < end:
+        qapp.processEvents()
+        base.wait_workers(200)
+        qapp.processEvents()
+        if (busy is None or not busy.running) and not base._LIVE:
+            break
+    qapp.processEvents()
+
+
+def _set(tmp_path, name='set'):
+    return synth.make_dataset(tmp_path / name)
+
+
+def _model(qapp, spec, out, scans=SAMPLE, **settings):
+    m = X.GISAXSModel()
+    m.open(spec, out, [])
+    m.select(list(scans))
+    m.settings.update(settings)
+    assert m.reduce()
+    _settle(qapp, m)
+    assert m.error is None, m.error
+    return m
+
+
+def _window(qapp, spec, out_dir, hierarchy='experiment'):
+    from expgui.window import ExperimentWindow
+    w = ExperimentWindow(None, spec, hierarchy, out_dir)
+    w.timer.stop()
+    w.show()
+    _settle(qapp)
+    return w
+
+
+def _raw(qapp, m):
+    page = X.RawPage(m)
+    page.resize(900, 900)
+    page.show()
+    _settle(qapp, m)
+    _settle(qapp, page)
+    qapp.processEvents()
+    return page
+
+
+def _rows(box, scans):
+    """Select the selector's rows of ``scans`` (only those), as one action."""
+    lst = box.scanList
+    lst.blockSignals(True)
+    lst.clearSelection()
+    for k in range(lst.count()):
+        it = lst.item(k)
+        it.setSelected(int(it.data(base.Qt.UserRole)) in scans)
+    lst.blockSignals(False)
+
+
+def _same_map(a, b):
+    assert np.array_equal(a.data, b.data) and np.array_equal(a.error, b.error)
+    assert np.array_equal(a.qxy, b.qxy) and np.array_equal(a.qz, b.qz)
+    assert a.geometry == b.geometry and a.labels == b.labels and a.recipe == b.recipe
+
+
+def _bands(m):
+    """A Qz band and a Qxy band between grid points of the map ``m``, the middle half of each axis."""
+    qz, qxy = m.qz[:, 0], m.qxy[0, :]
+    a, b = len(qz) // 4, 3 * len(qz) // 4
+    c, d = len(qxy) // 4, 3 * len(qxy) // 4
+    return ((float(0.5 * (qz[a] + qz[a + 1])), float(0.5 * (qz[b] + qz[b + 1]))),
+            (float(0.5 * (qxy[c] + qxy[c + 1])), float(0.5 * (qxy[d] + qxy[d + 1]))))
+
+
+# ---------------------------------------------------------------- the model
+
+def test_the_model_reduces_the_scans_and_equals_the_core(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    exp = Experiment(spec)
+    plain = exp.gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy, qz_band=qz, background=tuple(BACKGROUND))
+    r = m.result
+    want = exp.gisaxs(list(SAMPLE), background=BG_POINTS)
+    _same_map(r.map, want)
+    assert r.background == BG_POINTS and r.key == ((2,), want.recipe) and r.qy_error is None and r.qz_error is None
+    assert 'background={1: [0, 1, 2, 3, 4, 5, 6, 7, 8]}' in r.map.recipe
+    for tag, cut, band in (('H', r.qy_cut, qy), ('V', r.qz_cut, qz)):
+        ref = exp.gisaxs_cut(list(SAMPLE), tag, band, background=BG_POINTS)
+        assert np.array_equal(cut.data, ref.data) and cut.recipe == ref.recipe and cut.range == ref.range
+        assert cut.labels == ref.labels and cut.settings == ref.settings and cut.summed_label == ref.summed_label
+        assert np.array_equal(cut.covariance, ref.covariance)
+    assert [k for k, _it in m.items()] == ['gisaxs map', 'gisaxs cut', 'gisaxs cut']
+    text = X.provenance(m)
+    assert 'Experiment.gisaxs, per Monc, ΣN/ΣM of %d frames' % POINTS in text and 'background S# 1' in text
+    assert 'qy cut, Qz' in text and 'qz cut, Qxy' in text and 'SPEC header' in text and 'keV' in text
+    assert recorder.exceptions == []
+
+
+def test_no_band_makes_no_cut_and_a_band_between_two_bins_leaves_the_map(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    r = m.result
+    _same_map(r.map, Experiment(spec).gisaxs(list(SAMPLE)))
+    assert r.qy_cut is None and r.qz_cut is None and r.qy_error is None
+    assert [k for k, _it in m.items()] == ['gisaxs map']
+    assert X.DEFAULTS['qy_band'] is None and X.DEFAULTS['qz_band'] is None and X.DEFAULTS['pinhole'] is True
+    qz0 = r.map.qz[10, 0]
+    m.change(qy_band=(qz0 + 1e-9, qz0 + 2e-9))                     # holds no bin: the core refuses it
+    _settle(qapp, m)
+    assert m.error is None and m.result.qy_cut is None and isinstance(m.result.qy_error, ValueError)
+    assert [k for k, _it in m.items()] == ['gisaxs map']           # the map stands
+    assert recorder.exceptions == []
+
+
+def test_other_settings_reach_the_core_call(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), distance=600.0, db_pos=(60.0, 90.0), pinhole=False)
+    want = Experiment(spec).gisaxs(list(SAMPLE), distance=600.0, db_pos=(60.0, 90.0), pinhole=False)
+    _same_map(m.result.map, want)
+    g = m.result.map.geometry
+    assert g.distance == 600.0 and (g.xcenter, g.ycenter) == (60.0, 90.0) and g.h_distance == g.distance
+    assert 'distance 600.0 mm (typed)' in X.provenance(m) and 'horizontal angle at the same distance' in X.provenance(m)
+    assert 'distance=600.0, db_pos=(60.0, 90.0), pinhole=False' in m.result.map.recipe
+    assert recorder.exceptions == []
+
+
+def test_raw_counts_follow_the_preference_and_a_background_with_them_is_refused(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = X.GISAXSModel()
+    assert m.settings['raw_counts'] is False
+    prefs = preferences.load()
+    prefs['gisaxs_raw_counts'] = True
+    preferences.save(prefs)
+    m.open(spec, str(tmp_path / 'out'), [])
+    m.select(list(SAMPLE))
+    assert m.reduce() and m.settings['raw_counts'] is True        # taken as the reduction starts, in the GUI thread
+    _settle(qapp, m)
+    assert m.error is None
+    _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE), raw_counts=True))
+    assert 'raw counts, their mean' in X.provenance(m) and 'raw_counts=True' in m.result.map.recipe
+    m.change(background=tuple(BACKGROUND))                        # refused with a message, not an exception
+    _settle(qapp, m)
+    assert isinstance(m.error, ValueError) and 'raw counts' in X.status_text(m) and 'Background' in X.status_text(m)
+    prefs['gisaxs_raw_counts'] = False                            # the preference unticked: per Monc, the next run
+    preferences.save(prefs)
+    assert m.reduce()
+    _settle(qapp, m)
+    assert m.error is None and m.settings['raw_counts'] is False
+    _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE), background=BG_POINTS))
+    assert recorder.exceptions == []
+
+
+def test_settings_that_cannot_be_read_are_said(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    for kw, said in ((dict(qy_band=(0.5, 0.1)), 'qy cut'), (dict(qz_band=(1.0,)), 'qz cut'),
+                     (dict(distance=-5.0), 'distance'), (dict(db_pos=(1.0,)), 'direct beam'),
+                     (dict(background=(99,)), 'S# 99 is not in this file')):
+        m.settings.update(X.DEFAULTS)
+        m.change(**kw)
+        _settle(qapp, m)
+        assert isinstance(m.error, ValueError) and said in X.status_text(m), (kw, m.error)
+    for text, ok in (('', None), ('650', 650.0)):
+        assert X.parse_distance(text) == ok
+    for bad in ('x', '0', '-3', 'inf'):
+        with pytest.raises(ValueError):
+            X.parse_distance(bad)
+    assert X.parse_db_pos('') is None and X.parse_db_pos('97, 100') == (97.0, 100.0)
+    for bad in ('97', '1, 2, 3', 'a, b', 'nan, 1'):
+        with pytest.raises(ValueError):
+            X.parse_db_pos(bad)
+    assert recorder.exceptions == []
+
+
+def test_the_result_is_saved_once_with_its_recipes(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    plain = Experiment(spec).gisaxs(list(SAMPLE))
+    qy, qz = _bands(plain)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=qy, qz_band=qz)
+    wb = workbook.Workbook(m.workbook_path())
+    maps, cuts = wb.results('gisaxs map'), wb.results('gisaxs cut')
+    assert len(maps) == 1 and len(cuts) == 2
+    assert 'exp.gisaxs(' in maps[0]['recipe'] and all('exp.gisaxs_cut(' in c['recipe'] for c in cuts)
+    n = len(wb.results('gisaxs map'))
+    m.reduce()                                                     # the same series and settings: not saved again
+    _settle(qapp, m)
+    assert len(workbook.Workbook(m.workbook_path()).results('gisaxs map')) == n
+    assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- Input: the selector and the Background field
+
+def test_the_selector_fills_scans_and_background_and_an_empty_one_subtracts_nothing(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = X.GISAXSModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    page = _raw(qapp, m)
+    box = page.series
+    assert box.kinds == ('gisaxs',) and not box.selector_always     # routed series; the list follows the preference
+    assert box.backgroundEdit.placeholderText() == 'none: nothing subtracted'
+    assert 'nothing subtracted' in box.backgroundEdit.toolTip() and 'background=None' in box.backgroundEdit.toolTip()
+    assert [box.scanList.item(k).data(base.Qt.UserRole) for k in range(box.scanList.count())] == [1, 2, 3, 4]
+    _rows(box, SAMPLE)
+    box.useButton.click()                                          # Scans: the sample scan on show, reduced
+    _settle(qapp, m)
+    _settle(qapp, page)
+    assert m.scans == list(SAMPLE) and box.scansEdit.text() == '2'
+    assert m.error is None and m.result.background is None and m.settings['background'] is None
+    assert 'background=None' in m.result.map.recipe and X.NO_BACKGROUND in page.provenance.text()
+    _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE)))
+    _rows(box, BACKGROUND)
+    box.backgroundButton.click()                                   # Background: scan 1, reduced again
+    _settle(qapp, m)
+    assert m.scans == list(SAMPLE) and m.settings['background'] == tuple(BACKGROUND)
+    assert box.backgroundEdit.text() == '1' and m.result.background == BG_POINTS
+    assert 'background S# 1' in page.provenance.text()
+    _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE), background=BG_POINTS))
+    box.backgroundEdit.setText('')                                 # emptied: no background, nothing subtracted
+    box.backgroundEdit.returnPressed.emit()
+    _settle(qapp, m)
+    assert m.settings['background'] is None and m.result.background is None
+    _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE)))
+    box.backgroundEdit.setFocus()
+    box.backgroundEdit.setText('1, 4')                             # typed (4 has no frames: its list is empty)
+    box.backgroundEdit.returnPressed.emit()
+    _settle(qapp, m)
+    assert m.settings['background'] == (1, 4) and box.backgroundEdit.text() == '1, 4'
+    m.open(spec, str(tmp_path / 'out'), [])                        # another opening: no background, no bands
+    assert m.settings['background'] is None and box.backgroundEdit.text() == ''
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_a_routed_gisaxs_series_is_offered_and_chosen(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = X.GISAXSModel()
+    m.open(spec, str(tmp_path / 'out'), [('S# 2', [2], 'gisaxs'), ('S# 1', [1], 'reflectivity')])
+    assert [s['kind'] for s in m.series] == ['gisaxs']             # other kinds are not kept
+    box = X.SeriesBox(m)
+    assert box.combo.count() == 1 and 'gisaxs' in box.combo.itemText(0)
+    box.combo.setCurrentIndex(0)
+    box.chosen(0)
+    _settle(qapp, m)
+    assert m.scans == [2] and m.error is None and m.result is not None
+    box.close()
+    assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- Raw data: the frame
+
+def test_the_raw_page_shows_the_cores_frame_before_regridding(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    page = _raw(qapp, m)
+    exp = Experiment(spec)
+    want = exp.gisaxs(list(SAMPLE))
+    g = want.geometry
+    assert page.frame is not None and np.array_equal(page.frame.pixel_data, want.pixel_data)
+    ax = page.figF.axes[0]
+    assert np.allclose(ax.images[0].get_extent(), (-0.5, g.ncols - 0.5, g.nrows - 0.5, -0.5))
+    assert type(ax.images[0].norm).__name__ == 'LogNorm'           # log colour by default
+    assert any(np.allclose(line.get_xdata(), [g.xcenter] * 2) for line in ax.lines)      # the direct beam
+    assert any(np.allclose(line.get_ydata(), [g.ycenter] * 2) for line in ax.lines)
+    assert 'Sum of %d frames' % POINTS in page.geometry.text() and 'SPEC header' in page.geometry.text()
+    assert page.frameCombo.count() == POINTS + 1 and page.frameCombo.itemText(1) == 'S# 2 · F# 0'
+    am = page.figM.axes[0]
+    frames = exp.frames(list(SAMPLE))
+    assert np.array_equal(am.lines[0].get_ydata(), [f.monitor for f in frames])
+    assert np.array_equal(page.figM.axes[1].lines[0].get_ydata(), [f.absorber for f in frames])
+    # one frame: the core's frame of that one, not a slice of the sum
+    page.frameCombo.setCurrentIndex(3)
+    page.frame_chosen()
+    _settle(qapp, page)
+    one = exp.gisaxs(list(SAMPLE), points={2: [2]})
+    assert np.array_equal(page.frame.pixel_data, one.pixel_data) and page.frame.labels == ['S# 2_F# 2']
+    assert 'Frame S# 2_F# 2' in page.geometry.text()
+    assert not np.array_equal(page.frame.pixel_data, want.pixel_data)
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_raw_frame_follows_raw_counts_background_and_geometry(qapp, recorder, tmp_path):
+    spec = _set(tmp_path)
+    exp = Experiment(spec)
+    m = _model(qapp, spec, str(tmp_path / 'out'))
+    page = _raw(qapp, m)
+    per_monc = page.frame
+    # a background is subtracted before the regridding: the page shows the core's frame with it
+    m.change(background=tuple(BACKGROUND))
+    _settle(qapp, m)
+    _settle(qapp, page)
+    assert np.array_equal(page.frame.pixel_data, exp.gisaxs(list(SAMPLE), background=BG_POINTS).pixel_data)
+    assert not np.array_equal(page.frame.pixel_data, per_monc.pixel_data)
+    m.change(background=None)
+    _settle(qapp, m)
+    _settle(qapp, page)
+    # a typed geometry: the direct beam marked where it was typed
+    page.dbEdit.setText('60, 90')
+    page.db_typed()
+    page.distanceEdit.setText('600')
+    page.distance_typed()
+    page.pinholeCheck.setChecked(False)
+    _settle(qapp, m)
+    _settle(qapp, page)
+    want = exp.gisaxs(list(SAMPLE), distance=600.0, db_pos=(60.0, 90.0), pinhole=False)
+    assert page.frame.geometry == want.geometry and 'direct beam column 60.0, row 90.0 (typed)' in page.geometry.text()
+    ax = page.figF.axes[0]
+    assert any(np.allclose(line.get_xdata(), [60.0] * 2) for line in ax.lines)
+    page.dbEdit.setText('97')                                      # unreadable: said, nothing changes
+    page.db_typed()
+    assert 'column, row' in page.status.text() and m.settings['db_pos'] == (60.0, 90.0)
+    # raw counts (the preference): the raw frame, and a background with it is refused with a message
+    prefs = preferences.load()
+    prefs['gisaxs_raw_counts'] = True
+    preferences.save(prefs)
+    page.series_changed()
+    _settle(qapp, page)
+    raw = Experiment(spec).gisaxs(list(SAMPLE), distance=600.0, db_pos=(60.0, 90.0), pinhole=False, raw_counts=True)
+    assert np.array_equal(page.frame.pixel_data, raw.pixel_data) and 'raw counts' in page.counts.text()
+    m.change(background=tuple(BACKGROUND))
+    _settle(qapp, m)
+    _settle(qapp, page)
+    assert page.frame is None and 'raw_counts=True' in page.status.text()
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_the_making_status_is_cleared_when_the_result_lands(qapp, recorder, tmp_path):
+    """#639 (the bug report that a "Making …" status stayed after its run was over): the page's status reads the
+    model, so it says what runs while it runs and nothing once the map is on show."""
+    spec = _set(tmp_path)
+    m = X.GISAXSModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    page = _raw(qapp, m)
+    m.select(list(SAMPLE))
+    assert m.reduce()
+    assert 'Making the GISAXS map' in X.status_text(m)
+    _settle(qapp, m)
+    _settle(qapp, page)
+    assert m.error is None and X.status_text(m) == '' and page.status.text() == ''
+    page.close()
+    assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- the window
+
+def test_a_result_after_its_window_closed_is_dropped_quietly(qapp, recorder, tmp_path, monkeypatch):
+    from PyQt5 import sip
+    gate = threading.Event()
+    real = X.gisaxs_job
+
+    def held(exp, scans, st, progress=None, **kw):
+        gate.wait(30)
+        return real(exp, scans, st, progress, **kw)
+    monkeypatch.setattr(X, 'gisaxs_job', held)
+    spec = _set(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    m = w.models['gisaxs']
+    m.select(list(SAMPLE))
+    assert m.reduce() and m.running
+    p = m.job_progress
+    w.close()
+    assert p is not None and p.cancelled                           # closing stopped the run
+    sip.delete(w)
+    assert sip.isdeleted(m)
+    gate.set()
+    base.wait_workers()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    path = workbook.path_for(spec, str(tmp_path / 'out'))
+    assert not os.path.exists(path) or not workbook.Workbook(path).results('gisaxs map')
+
+
+def test_a_raw_frame_after_its_window_closed_is_dropped_quietly(qapp, recorder, tmp_path, monkeypatch):
+    """The Raw page's own worker (frame_job) landing after its window was closed and deleted: its slot is gone with
+    the page, so nothing is drawn on a deleted canvas and nothing is raised."""
+    from PyQt5 import sip
+    gate, started = threading.Event(), threading.Event()
+    real = X.frame_job
+    landed = []
+
+    def held(exp, scans, point, st):
+        started.set()
+        gate.wait(30)
+        out = real(exp, scans, point, st)
+        landed.append(out)
+        return out
+    monkeypatch.setattr(X, 'frame_job', held)
+    spec = _set(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    m = w.models['gisaxs']
+    m.auto_save = False
+    w.goto('gisaxs', 'raw')
+    raw = w.pages[('gisaxs', 'raw')]
+    m.select(list(SAMPLE))                                         # the page on show reads the frame: held
+    qapp.processEvents()
+    assert started.wait(30) and raw.running
+    drawn = []
+    monkeypatch.setattr(X.RawPage, 'draw_all', lambda self: drawn.append(self))
+    w.close()
+    sip.delete(w)
+    assert sip.isdeleted(raw) and sip.isdeleted(m)
+    gate.set()
+    base.wait_workers()
+    qapp.processEvents()
+    assert landed and landed[0] is not None                        # the read finished, after the window went
+    assert drawn == []                                             # and was dropped: nothing drawn
+    assert recorder.exceptions == []
+
+
+def test_a_file_without_scans_opens_every_gisaxs_page_empty(qapp, recorder, tmp_path):
+    spec = tmp_path / 'run'
+    spec.write_text('#F run\n#E 1765000000\n#D Thu Dec 10 00:00:00 2026\n#S')   # no complete #S line
+    w = _window(qapp, str(spec), str(tmp_path / 'out'))
+    try:
+        m = w.models['gisaxs']
+        assert m.exp is not None and m.series == [] and m.scans == [] and m.result is None
+        assert not m.ensure() and not m.reduce()
+        for st in X.PAGES:
+            w.goto('gisaxs', st)
+            qapp.processEvents()
+            assert w.pages[('gisaxs', st)].isVisible()
+        assert X.status_text(m).startswith('Choose scans')
+        raw = w.pages[('gisaxs', 'raw')]
+        assert raw.series.scanList.count() == 0 and raw.frameCombo.count() == 1 and raw.frame is None
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_the_output_folder_is_never_beside_the_data(qapp, recorder, tmp_path, monkeypatch):
+    monkeypatch.setenv('LSS_READER_LAYOUT_OUT', str(tmp_path / 'layout_out'))
+    spec = _set(tmp_path)
+    m = X.GISAXSModel()
+    m.open(spec)
+    assert os.path.dirname(os.path.abspath(m.workbook_path())) != os.path.dirname(os.path.abspath(spec))
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
+def test_the_gisaxs_raw_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
+    from expgui import layout as L
+    from expgui import window as W
+    assert W.EXPERIMENT_MODULES['gisaxs'] == 'expgui.gisaxs'
+    spec = _set(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'), hierarchy)
+    try:
+        assert 'GISAXS' in W.functional_names(w.modules)
+        m = w.models['gisaxs']
+        assert isinstance(m, X.GISAXSModel) and m.scans == []
+        assert set(X.PAGES) <= set(L.STAGE_IDS)                    # Reduce & fit, Dynamics and Compare stay as before
+        raw = w.pages[('gisaxs', 'raw')]
+        assert isinstance(raw, X.RawPage) and raw.objectName() == 'gisaxsRawPage'
+        for st in L.STAGE_IDS:                                     # the others are still mock pages, and show
+            if st not in X.PAGES:
+                assert not isinstance(w.pages[('gisaxs', st)], (X.RawPage,))
+            w.goto('gisaxs', st)
+            qapp.processEvents()
+            assert w.pages[('gisaxs', st)].isVisible()
+        w.goto('gisaxs', 'raw')
+        _rows(raw.series, SAMPLE)
+        raw.series.useButton.click()
+        _settle(qapp, m)
+        _settle(qapp, raw)
+        assert m.scans == list(SAMPLE) and m.error is None and m.result is not None
+        assert raw.frame is not None
+        _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE)))
+    finally:
+        w.close()
+    assert recorder.exceptions == []
