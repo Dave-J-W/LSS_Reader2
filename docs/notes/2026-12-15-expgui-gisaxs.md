@@ -2,7 +2,8 @@
 
 - **Date, who:** 2026-12-15, GUI manager (issue #399, the experiment layout in full: every experiment functional, in
   the order Alignment, Fluorescence, GID, GIXOS, GISAXS; this is part 5, GISAXS, built locally and reaching `main`
-  only after the v2.1.8 tag, as the owner decided on 2026-12-14)
+  only after the v2.1.8 tag (the release of the reader that holds the previous parts), as the owner decided on 2026-12-14
+  by a menu)
 - **Answer:** part 5 is built: GISAXS's four pages work on a real file, over `lss_core`.
   - **The q map moved unchanged.** The main window's "Show GISAXS" arithmetic (`MainWindow.showPilGISAXS`) now lives
     in `lss_core.gisaxs` (`qmap`), with the frames read by `Experiment.gisaxs` (and `Experiment.gisaxs_frame`, the
@@ -11,7 +12,7 @@
     synthetic beamtime, still passes to 1e-12 (the export text exactly), and `Experiment.gisaxs` equals it bit for
     bit. The map's defaults are the window's: per Monc, ΣN/ΣM when frames are summed, the raw mean with the
     preference `gisaxs_raw_counts`, the geometry from the SPEC header unless typed, the pinhole box ticked.
-  - **The map's own error per cell is left as it is** (ruling 2 of the plan). The map still carries the pixels' σ
+  - **The map's own error per cell is left as it is** (ruling 2 of this part's plan, the plan's own decision that the map's σ stays the window's). The map still carries the pixels' σ
     regridded linearly, as the window has always drawn and exported it. Changing it is not part of this part; the
     exact error is given where it matters, for a band's sum (next point).
   - **Two defects of the window's GISAXS-view cuts were found while reading, and fixed in two commits.**
@@ -25,9 +26,9 @@
       down Qz, whose grid rows match the pixel rows, so each cell averages the noise of two neighbouring pixels of
       its row). The plan first said "too small" for both; the direction was found when the exact error was built. The
       exact σ comes from the regridding's weight matrix W (cells × pixels): a band's variance is Σ_p a_p² σ_p², a_p
-      the band's summed weights. On the synthetic set the old σ's ratio to the exact one is about 0.79–0.81 for the
-      median point of a qy cut (the new σ is the smaller: ×0.81) and the exact σ of a qz cut is about 1.35–1.61 × the
-      old (one frame: ×1.41). Single points at the map's edges range wider (qz up to ×1.8).
+      the band's summed weights. On the synthetic set the exact σ is about 0.79–0.81 × the old for the
+      median point of a qy cut (the old was too large) and about 1.35–1.61 × the old for a qz cut (the old was too
+      small; one frame: ×1.41). Single points at the map's edges range wider (qz up to ×1.8).
   - **Dynamics** (`Experiment.gisaxs_track`): per frame the map of that frame alone and its cut over a band set by
     hand; the intensity is the cut's points summed with the exact σ, and the position is the intensity-weighted
     centroid along the cut's axis, with its σ from the delta method on the cut's full covariance. The position has no
@@ -52,7 +53,7 @@
   - **What waits for a method** (a card on Reduce & fit says so; the why is in its tooltip): the Yoneda-band finder,
     the DWBA refraction correction (the distorted-wave Born approximation, which would correct the angles for
     refraction at the surface) and the beam-stop mask (F104, the owner's GISAXS feature request; #279, the
-    BornAgain issue). Bands are typed or dragged, never chosen for the user.
+    issue evaluating BornAgain, a scattering-simulation program, for GISAXS). Bands are typed or dragged, never chosen for the user.
   - **The pages** (`expgui/gisaxs.py`): Raw data (the frame, raw counts or per Monc, log colour, the direct beam,
     Monc and absorber per frame, the Geometry group), Reduce & fit (the map, a qy cut in a Qz band and a qz cut in a
     Qxy band, Save as kinds `gisaxs map` and `gisaxs cut`, Export of `_gisaxs.txt` and each cut), Dynamics (the
@@ -71,8 +72,10 @@
     `tests/test_expgui_gisaxs.py` (each page equals the core, a dragged and a typed band give one cut, saved once,
     exported into the output folder, raw counts with a background refused, both hierarchies, a closed window).
     All on the synthetic beamtime of the test suite.
-  - run: the two ratios above were measured on the synthetic set by the tests' own numbers (the OUTPUT_DECISIONS
-    rows give the before and after values); the golden compares the window with the core at 1e-12.
+  - run: the ratios above were measured on the synthetic set by the tests' own numbers (the OUTPUT_DECISIONS
+    rows give the before and after values); the golden compares the window with the core at 1e-12. The track's
+    numbers are in the `docs/UNCERTAINTY.md` row for it: the exact σ of the summed band is 1.61–1.67 × the points
+    added in quadrature for a qy cut and 1.00 × for a qz cut, and the centroid's σ is 0.47–0.87 % of its value.
   - reading only: that the window's NCOLS − DBPos[1] line is dead and always raises (#676); that the pinhole box's
     effect on real GISAXS maps is as the tooltip says (see Open); that the mock-page code left behind in
     `expgui/figures.py` and `expgui/window.py` (the mock figures and the label, reachable now only when a module
@@ -91,12 +94,13 @@
     meaning: ticked, the horizontal angle uses the S4–S5 pinhole distance **at every Det_Th**, whereas
     `Experiment.cut` takes it only above Det_Th 1°. GISAXS's Det_Th is under 1°, so the two rules differ there. The
     page keeps the window's default (ticked) so that one map gives one number; which distance a GISAXS map at Det_Th
-    under 1° should use is the owner's to say. It is asked in a follow-up issue (opened by the controller) with the
-    sizes on the synthetic set, and the tooltip of the box says the owner has not yet chosen.
+    under 1° should use is the owner's to say. It is asked as #682, the question to the owner: below Det_Th 1°, should a GISAXS map's Qxy use the pinhole distance or the sample–detector distance?, waiting on the owner, with
+    the sizes on the synthetic set; the tooltip of the box says the owner has not yet chosen.
   - **#681, mock-page code left behind.** With GISAXS functional, every stage of all five experiments has a real
     page. The mock figures (`expgui/figures.py`) and parts of the mock-page paths in `expgui/window.py` remain and
     are not removed here; #681 is the issue that removes the code no experiment uses now.
   - **GISAXS-1 has no background** (the class named by `docs/studies/gisaxs_gioxs_inventory/summary.md`: single
     exposures at α below the critical angle, Det_Th under 1°, wide S4 and S5), so the Background field was tested on
-    synthetic frames only, and the study found that class's DBPos about five columns off; the page offers typed
+    synthetic frames only, and the study (reading headers only) saw the brightest column about five columns from where the header's DBPos and
+    distance predict it, and could not say whether the header's DBPos or its distance is wrong; the page offers typed
     geometry and does not say which is right.
