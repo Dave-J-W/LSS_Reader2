@@ -19,7 +19,6 @@ from scipy.optimize import leastsq
 from scipy.optimize import curve_fit
 from scipy.interpolate import interp1d
 from interp_compat import interp2d_linear   # scipy's interp2d was removed in SciPy 1.14
-from scipy.interpolate import griddata
 import scipy as sy
 import pylab as pl
 import numpy as np
@@ -8707,39 +8706,25 @@ class MainWindow (QMainWindow):
             cmap = str(self.ui.pilCMapComboBox.currentText())
             vmax = float(self.ui.pilMaxLineEdit.text())
             vmin = float(self.ui.pilMinLineEdit.text())
-            pilX = np.arange(0, self.pilatus.NCOLS)
-            pilY = np.arange(0, self.pilatus.NROWS)
             aspect = str(self.ui.pilAspectComboBox.currentText())
             xlabel = r'$Q_{xy}$' + ' ' + r'$[\AA^{-1}]$'
             ylabel = r'$Q_z$' + ' ' + r'$[\AA^{-1}]$'
-            pilY_deg = np.arctan(-(self.ycenter[0] - pilY) * self.pilatus.pix_size / self.distance[0]) + np.arcsin(2 * np.sin(self.alpha[0]) - np.sin(self.truealpha[0]))  # beta in rad
-            if self.ui.pilPinholeCheckBox.checkState()!= 0:
-                self.distance = np.array(self.pilSelected_PDist)  # distance between S4 & S5 for pinhole setup
-            pilX_deg = self.dth[0] + np.arctan(-(self.xcenter[0] - pilX) * self.pilatus.pix_size / self.distance[0])  # dth in rad
-            pilX_deg, pilY_deg = np.meshgrid(pilX_deg, pilY_deg)  # mesh x-y corrdinates
-            self.pilXbin = 2.0 * np.pi / self.wavelength[0] * np.sqrt(np.cos(self.truealpha[0]) ** 2 + np.cos(pilY_deg) ** 2 - 2 * np.cos(self.truealpha[0]) * np.cos(pilY_deg) * np.cos(pilX_deg))
-            self.pilYbin = 2.0 * np.pi / self.wavelength[0] * (np.sin(self.truealpha[0]) + np.sin(pilY_deg))
-            # as many Qxy bins as columns, scaled by the whole image's Qxy span over the first
-            # row's (last column - first). |Qxy| folds at the direct beam: with the beam centred
-            # the two ends have the same Qxy (zero: OverflowError), right of the centre the last
-            # the smaller (a negative count: ValueError). Now the size of that difference, and
-            # the row's full span (max - min) when it is zero; unchanged left of the centre
-            row = self.pilXbin[0]
-            row_span = abs(row[-1] - row[0])
-            if not (row_span > 0 and np.isfinite(row_span)):
-                row_span = np.ptp(row)
-            nqxy = len(row)
-            if row_span > 0 and np.isfinite(row_span):
-                nqxy = max(2, int(nqxy * (np.max(self.pilXbin) - np.min(self.pilXbin)) / row_span))
-            qxyrange = np.linspace(np.min(self.pilXbin), np.max(self.pilXbin), nqxy)
-            qxy, qz = np.meshgrid(qxyrange, self.pilYbin[:, 0])
             if len(self.selectedPilFramesNums)==1:
                  self.sumData, self.sumErrData = self.gisaxsData([self.selectedPilFramesNums[0]])   # per Monc (owner, 2026-11-23)
-            self.pilDataBin = griddata((self.pilXbin.ravel(), self.pilYbin.ravel()), self.sumData.ravel(), (qxy, qz), method='linear', fill_value=1e-10)
-            self.pilErrorDataBin = griddata((self.pilXbin.ravel(), self.pilYbin.ravel()), self.sumErrData.ravel(), (qxy, qz), method='linear', fill_value=1e-10)
-            self.pilXbin=qxy
-            self.pilYbin=qz
-            self.extent=[self.pilXbin[0][0],self.pilXbin[0][-1],self.pilYbin[0][0],self.pilYbin[-1][0]]
+            # the map is lss_core.gisaxs's (#399 part 5), one number for this window and the experiment layout; the
+            # first frame's geometry; the pinhole box: the horizontal angle takes the distance between S4 & S5 (the
+            # pinhole setup) at every Det_Th, the sample-detector distance otherwise
+            from lss_core import gisaxs as gisaxsmod
+            distance = self.distance[0]
+            if self.ui.pilPinholeCheckBox.checkState()!= 0:
+                self.distance = np.array(self.pilSelected_PDist)  # distance between S4 & S5 for pinhole setup
+            geometry = gisaxsmod.Geometry(distance, self.xcenter[0], self.ycenter[0], self.distance[0], self.alpha[0],
+                                          self.truealpha[0], self.dth[0], self.wavelength[0], self.pilatus.pix_size,
+                                          self.pilatus.NCOLS, self.pilatus.NROWS)
+            self.pilGisaxsMap = gisaxsmod.qmap(self.sumData, self.sumErrData, geometry)
+            self.pilDataBin, self.pilErrorDataBin = self.pilGisaxsMap.data, self.pilGisaxsMap.error
+            self.pilXbin, self.pilYbin = self.pilGisaxsMap.qxy, self.pilGisaxsMap.qz
+            self.extent = self.pilGisaxsMap.extent
             log = self.ui.pilLogIntCheckBox.checkState() != 0
             P = self.pilGisaxs
             unit = 'counts' if self.gisaxsRawCounts() else display.units(False, self.pilPer())
@@ -8758,12 +8743,8 @@ class MainWindow (QMainWindow):
             if self.saveFileName=='':   # dialog cancelled: write nothing
                 return
             self.saveFileName=self.exportStem(self.saveFileName,('_gisaxs.txt',))
-            data2d = []
-            fname_2d = self.saveFileName + '_gisaxs.txt'
-            for i in range(len(self.pilDataBin)):
-                for j in range(len(self.pilDataBin[0])):
-                    data2d.append([self.pilXbin[i][j], self.pilYbin[i][j], self.pilDataBin[i][j], self.pilErrorDataBin[i][j]])
-            np.savetxt(fname_2d, np.array(data2d), fmt='%.4e\t%.4e\t%.4e\t%.4e')
+            from lss_core import gisaxs as gisaxsmod      # the one export of this window and the experiment layout
+            gisaxsmod.save(self.saveFileName,self.pilGisaxsMap)
         except:
             self.messageBox("Warning: No GISAXS data available!")
 
@@ -13015,16 +12996,11 @@ class MainWindow (QMainWindow):
                 blk=gidmod.cut_parts(ep,np.s_[:,ini:fin])
                 self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[:,ini:fin],axis=1),gidmod.summed_error(self.pilGIDDataErr_Q[:,ini:fin],blk,1))).transpose()
         else:
+            from lss_core import gisaxs as gisaxsmod      # the GISAXS view's cuts, moved (#399 part 5): as they were
             if self.ui.pilCutDirComboBox.currentIndex()==0:
-                ini=np.where(self.pilYbin[:,0]>=start)[0][0]
-                fin=np.where(self.pilYbin[:,0]<=end)[0][-1]
-                xaxis=self.pilXbin[0,:]
-                self.cutData=np.vstack((xaxis,np.sum(self.pilDataBin[ini:fin,:],axis=0),np.sqrt(np.sum(self.pilErrorDataBin[ini:fin,:]**2,axis=0)))).transpose()
+                self.cutData=gisaxsmod.cut(self.pilGisaxsMap,'H',(start,end),exact=False)
             elif self.ui.pilCutDirComboBox.currentIndex()==1:
-                ini=np.where(self.pilXbin[0,:]>=start)[0][0]
-                fin=np.where(self.pilXbin[0,:]<=end)[0][-1]
-                xaxis=self.pilYbin[:,0]
-                self.cutData=np.vstack((xaxis,np.sum(self.pilDataBin[:,ini:fin],axis=1),np.sqrt(np.sum(self.pilErrorDataBin[:,ini:fin]**2,axis=1)))).transpose()
+                self.cutData=gisaxsmod.cut(self.pilGisaxsMap,'V',(start,end),exact=False)
         cerr=self.ui.cutErrorbarCheckBox.checkState()!=0
         V.points(self.ui.cutPlotMplWidget.canvas.ax,self.cutData[:,0],self.cutData[:,1],self.cutData[:,2] if cerr else None,colour_='b',joined=True,markers=False,log=self.ui.cutLogYCheckBox.checkState()!=0,label='GID Cut')
         self.updateCutPlotData()

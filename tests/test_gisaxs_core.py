@@ -2,13 +2,14 @@
 lss_core.gisaxs, ``Experiment.gisaxs`` reading the frames from disk, and the window calling the core.
 
 The golden (``tests/reference/gisaxs_golden.npz``) holds the window's numbers before the move, on the synthetic
-beamtime: its q map (Qxy and Qz axes, data and error), an H and a V cut of the map (the GISAXS view's cuts, as they
+beamtime (the window's scan list row 1, scan 2, taken through one absorber foil): its q map (Qxy and Qz axes, data and error), an H and a V cut of the map (the GISAXS view's cuts, as they
 were, ``exact=False``) and the exported ``_gisaxs.txt`` (its length, its first lines and a hash of the whole text) for
 one frame and Sum All over three frames, with the pinhole box ticked and unticked, with the SPEC geometry and a typed
 one (the beam left of, at and right of the image's centre). ``LSS_UPDATE_GISAXS_GOLDEN=1`` rewrote it once, on the
 code before the move; it is never rewritten after."""
 import hashlib
 import os
+import types
 
 import numpy as np
 import pytest
@@ -38,7 +39,7 @@ def _window_case(w, qapp, recorder, tmp_path, k, case):
     """What the window shows and exports for one case: the map, an H and a V cut, the export text's summary."""
     import sweep
     _name, frames, summed, pinhole, typed = case
-    sweep._select_scans(w, qapp, [1])
+    sweep._select_scans(w, qapp, [1])                  # row 1 of the scan list: scan 2, through one absorber foil
     sweep._select_images(w, qapp, frames)
     w.flushPendingSelection()
     w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)
@@ -96,3 +97,303 @@ def test_window_gisaxs_golden(loaded, qapp, recorder, tmp_path):
                 assert np.array_equal(ref[key], got[key]), key
             else:
                 assert _close(got[key], ref[key]), key
+
+
+# ---- the core --------------------------------------------------------------------------------------------------
+
+from scipy.interpolate import griddata                           # noqa: E402
+
+from lss_core import gisaxs                                      # noqa: E402
+
+
+def _old_window_map(data, error, g):
+    """The window's arithmetic as MainWindow.showPilGISAXS had it before the move (a copy, for the comparison):
+    (Qxy, Qz meshes, data, error) of the regridded map."""
+    pil_x = np.arange(0, g.ncols)
+    pil_y = np.arange(0, g.nrows)
+    pil_y_deg = np.arctan(-(g.ycenter - pil_y) * g.pix_size / g.distance) + np.arcsin(
+        2 * np.sin(g.alpha) - np.sin(g.truealpha))
+    pil_x_deg = g.dth + np.arctan(-(g.xcenter - pil_x) * g.pix_size / g.h_distance)
+    pil_x_deg, pil_y_deg = np.meshgrid(pil_x_deg, pil_y_deg)
+    xbin = 2.0 * np.pi / g.wavelength * np.sqrt(np.cos(g.truealpha) ** 2 + np.cos(pil_y_deg) ** 2 - 2 * np.cos(
+        g.truealpha) * np.cos(pil_y_deg) * np.cos(pil_x_deg))
+    ybin = 2.0 * np.pi / g.wavelength * (np.sin(g.truealpha) + np.sin(pil_y_deg))
+    row = xbin[0]
+    row_span = abs(row[-1] - row[0])
+    if not (row_span > 0 and np.isfinite(row_span)):
+        row_span = np.ptp(row)
+    nqxy = len(row)
+    if row_span > 0 and np.isfinite(row_span):
+        nqxy = max(2, int(nqxy * (np.max(xbin) - np.min(xbin)) / row_span))
+    qxyrange = np.linspace(np.min(xbin), np.max(xbin), nqxy)
+    qxy, qz = np.meshgrid(qxyrange, ybin[:, 0])
+    pts = (xbin.ravel(), ybin.ravel())
+    return (qxy, qz, griddata(pts, data.ravel(), (qxy, qz), method='linear', fill_value=1e-10),
+            griddata(pts, error.ravel(), (qxy, qz), method='linear', fill_value=1e-10))
+
+
+def _geometry(xcenter, ncols=41, nrows=60, distance=1000.0, h_distance=800.0, dth=0.0):
+    return gisaxs.Geometry(distance, xcenter, 30.5, h_distance, 0.0024, 0.0021, dth, 1.2, 0.172, ncols, nrows)
+
+
+def _frame(rng, g):
+    data = rng.poisson(30.0, (g.nrows, g.ncols)).astype(float)
+    return data, np.sqrt(data + 1.0)
+
+
+# the beam left of, at (symmetric ends: the fold's zero span) and right of the centre of 41 columns (20)
+BEAMS = (('left', 8.5), ('centre', 20.0), ('right', 33.0))
+
+
+@pytest.mark.parametrize('h_distance', [800.0, 1000.0], ids=['pinhole', 'header'])
+@pytest.mark.parametrize('xcenter', [b[1] for b in BEAMS], ids=[b[0] for b in BEAMS])
+def test_qmap_is_the_windows_arithmetic(xcenter, h_distance):
+    g = _geometry(xcenter, h_distance=h_distance)
+    d, e = _frame(np.random.default_rng(1), g)
+    m = gisaxs.qmap(d, e, g)
+    qxy, qz, data, err = _old_window_map(d, e, g)
+    assert np.array_equal(m.qxy, qxy) and np.array_equal(m.qz, qz)
+    assert np.array_equal(m.data, data) and np.array_equal(m.error, err)
+    assert m.extent == [qxy[0][0], qxy[0][-1], qz[0][0], qz[-1][0]]
+    assert m.geometry is g and m.qxy.shape == m.data.shape == m.error.shape == m.inside.shape
+
+
+def test_the_geometry_is_frozen_and_the_frame_must_fit_it():
+    g = _geometry(20.0)
+    with pytest.raises(Exception):
+        g.distance = 1.0
+    d, e = _frame(np.random.default_rng(2), g)
+    with pytest.raises(ValueError):
+        gisaxs.qmap(d[:, :-1], e[:, :-1], g)
+
+
+@pytest.mark.parametrize('xcenter', [b[1] for b in BEAMS], ids=[b[0] for b in BEAMS])
+def test_the_weight_matrix_is_the_linear_regridding(xcenter):
+    """W @ values.ravel() equals scipy's griddata (linear, 1e-10 outside) to 1e-12 for any frame: in the cells inside
+    the hull of the pixels, and outside it (no weights there: ``apply`` gives the fill value)."""
+    from scipy import sparse
+    g = _geometry(xcenter)
+    rng = np.random.default_rng(3)
+    d, e = _frame(rng, g)
+    m = gisaxs.qmap(d, e, g)
+    assert sparse.isspmatrix_csr(m.W) and m.W.shape == (m.qxy.size, g.nrows * g.ncols)
+    assert (~m.inside).any() and m.inside.any()                          # the grid is wider than the data's hull
+    qxy_pix, qz_pix = gisaxs.pixel_q(g)
+    pts = (qxy_pix.ravel(), qz_pix.ravel())
+    for values in (d, e, rng.normal(size=d.shape) * 5.0 - 2.0):
+        ref = griddata(pts, values.ravel(), (m.qxy, m.qz), method='linear', fill_value=gisaxs.FILL)
+        atol = 1e-12 * float(np.max(np.abs(values)))
+        raw = (m.W @ values.ravel()).reshape(m.qxy.shape)
+        assert np.allclose(raw[m.inside], ref[m.inside], rtol=1e-12, atol=atol)
+        assert np.all(raw[~m.inside] == 0.0)
+        out = m.apply(values)
+        assert np.allclose(out, ref, rtol=1e-12, atol=atol)
+        assert np.all(out[~m.inside] == gisaxs.FILL) and np.all(ref[~m.inside] == gisaxs.FILL)
+    assert np.allclose(np.asarray(m.W.sum(axis=1)).ravel()[m.inside.ravel()], 1.0, rtol=0, atol=1e-12)
+    assert np.allclose(m.apply(d), m.data, rtol=1e-12, atol=1e-12 * float(np.max(d)))
+
+
+def _old_window_cut(m, index, start, end):
+    """The window's GISAXS-view cut as it was (a copy)."""
+    if index == 0:
+        ini = np.where(m.qz[:, 0] >= start)[0][0]
+        fin = np.where(m.qz[:, 0] <= end)[0][-1]
+        return np.vstack((m.qxy[0, :], np.sum(m.data[ini:fin, :], axis=0),
+                          np.sqrt(np.sum(m.error[ini:fin, :] ** 2, axis=0)))).transpose()
+    ini = np.where(m.qxy[0, :] >= start)[0][0]
+    fin = np.where(m.qxy[0, :] <= end)[0][-1]
+    return np.vstack((m.qz[:, 0], np.sum(m.data[:, ini:fin], axis=1),
+                      np.sqrt(np.sum(m.error[:, ini:fin] ** 2, axis=1)))).transpose()
+
+
+def test_cut_is_the_windows_as_it_is():
+    g = _geometry(8.5)
+    m = gisaxs.qmap(*_frame(np.random.default_rng(4), g), g)
+    for index, name, axis in ((0, 'H', m.qz[:, 0]), (1, 'V', m.qxy[0, :])):
+        lo, hi = np.quantile(axis, [0.25, 0.7])
+        c = gisaxs.cut(m, name, (lo, hi), exact=False)
+        assert c.shape[1] == 3 and np.array_equal(c, _old_window_cut(m, index, lo, hi))
+    assert gisaxs.cut(m, 'H', (lo, hi)).shape == (m.qxy.shape[1], 3)     # exact=False is the default of this task
+    with pytest.raises(ValueError):
+        gisaxs.cut(m, 'Q H', (lo, hi))
+    with pytest.raises(NotImplementedError):
+        gisaxs.cut(m, 'H', (lo, hi), exact=True)
+
+
+def test_save_writes_the_windows_format(tmp_path):
+    g = _geometry(33.0)
+    m = gisaxs.qmap(*_frame(np.random.default_rng(5), g), g)
+    path = gisaxs.save(str(tmp_path / 'map'), m)
+    assert path == str(tmp_path / 'map') + '_gisaxs.txt' and m.save(str(tmp_path / 'again')).endswith('_gisaxs.txt')
+    rows = []
+    for i in range(len(m.data)):                                         # the window's loop
+        for j in range(len(m.data[0])):
+            rows.append([m.qxy[i][j], m.qz[i][j], m.data[i][j], m.error[i][j]])
+    old = tmp_path / 'old.txt'
+    np.savetxt(str(old), np.array(rows), fmt='%.4e\t%.4e\t%.4e\t%.4e')
+    assert open(path, 'rb').read() == old.read_bytes()
+    assert open(path).readline().count('\t') == 3
+
+
+# ---- Experiment.gisaxs on the synthetic beamtime ----------------------------------------------------------------
+
+@pytest.fixture(scope='module')
+def beamtime(tmp_path_factory):
+    import synth
+    from lss_core.experiment import Experiment
+    spec = synth.make_dataset(tmp_path_factory.mktemp('gisaxs'))
+    return spec, Experiment(spec)
+
+
+def _experiment_case(exp, case, **kw):
+    _name, frames, _summed, pinhole, typed = case
+    if typed is not None:
+        kw.update(distance=typed[0], db_pos=(typed[1], typed[2]))
+    return exp.gisaxs([2], points={2: list(frames)}, pinhole=pinhole, **kw)
+
+
+def test_experiment_gisaxs_is_the_windows_golden(beamtime):
+    """Experiment.gisaxs on the set, read from disk, equals the window's map before the move (the golden) to 1e-12,
+    one frame and summed, pinhole ticked and unticked, SPEC and typed geometry."""
+    _spec, exp = beamtime
+    with np.load(GOLDEN) as ref:
+        for case in CASES:
+            m = _experiment_case(exp, case)
+            k = case[0]
+            for key, got in (('data', m.data), ('error', m.error), ('qxy', m.qxy), ('qz', m.qz)):
+                assert _close(got, ref['%s_%s' % (k, key)]), (k, key)
+            # the cuts, of the golden's map and of this one, over a band between grid points (the golden's band ends
+            # fall on grid points, where a 1e-16 difference can move a bin in or out)
+            old = types.SimpleNamespace(qxy=ref[k + '_qxy'], qz=ref[k + '_qz'], data=ref[k + '_data'],
+                                        error=ref[k + '_error'])
+            for tag, axis in (('H', m.qz[:, 0]), ('V', m.qxy[0, :])):
+                a, b = len(axis) // 5, len(axis) // 2
+                band = (0.5 * (axis[a] + axis[a + 1]), 0.5 * (axis[b] + axis[b + 1]))
+                assert _close(gisaxs.cut(m, tag, band, exact=False), gisaxs.cut(old, tag, band, exact=False)), (k, tag)
+            assert m.scans == [2] and m.labels == ['S# 2_F# %d' % j for j in case[1]]
+            assert m.settings['summed'] == (len(case[1]) > 1) and m.settings['pinhole'] == case[3]
+
+
+def test_experiment_gisaxs_raw_counts_is_the_windows_preference(beamtime, window, qapp, recorder, tmp_path):
+    """raw_counts=True is the window's 'gisaxs_raw_counts': the raw counts, their mean when summed."""
+    import sweep
+    spec, exp = beamtime
+    w = window
+    w.prefs['gisaxs_raw_counts'] = True
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    for frames, summed in (([0], False), ([0, 1, 2], True)):
+        sweep._select_scans(w, qapp, [w.scanRow(2)])
+        sweep._select_images(w, qapp, frames)
+        w.flushPendingSelection()
+        w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)
+        w.ui.gixSumCheckBox.setChecked(summed)
+        qapp.processEvents()
+        i = w.ui.gisaxsComboBox.findText('Show GISAXS')
+        w.ui.gisaxsComboBox.setCurrentIndex(i)
+        w.ui.gisaxsComboBox.activated.emit(i)
+        qapp.processEvents()
+        m = exp.gisaxs([2], points={2: frames}, raw_counts=True)
+        assert _close(m.data, w.pilDataBin) and _close(m.error, w.pilErrorDataBin)
+        assert _close(m.qxy, w.pilXbin) and _close(m.qz, w.pilYbin)
+        per_monc = exp.gisaxs([2], points={2: frames})
+        assert not _close(per_monc.data, m.data)
+    assert recorder.exceptions == []
+
+
+def test_a_background_is_subtracted_before_the_regridding_as_cut_does(beamtime):
+    """background= takes factor x B off each normalised frame (the regridding is linear: map(d - f B) = map(d) -
+    f map(B)); an empty background means none."""
+    _spec, exp = beamtime
+    frames = {2: [0, 1]}
+    plain = exp.gisaxs([2], points=frames, absfac=1.0)
+    B, eB = exp.gid_background({1: [0]}, absfac=1.0)
+    sub = exp.gisaxs([2], points=frames, absfac=1.0, background={1: [0]}, background_factor=0.5)
+    assert sub.settings['background'] and sub.settings['background_factor'] == 0.5
+    ins = plain.inside                                                   # the fill outside the data is not subtracted from
+    assert np.allclose(sub.data[ins], (plain.data - 0.5 * plain.apply(B))[ins], rtol=1e-9,
+                       atol=1e-12 * float(np.abs(B).max()))
+    assert np.all(sub.data[~ins] == gisaxs.FILL)
+    assert np.all(sub.error[plain.inside] >= plain.error[plain.inside] - 1e-12)      # the background's σ is added
+    assert not np.allclose(sub.error, plain.error)
+    scans = exp.gisaxs([2], points=frames, absfac=1.0, background=[1], background_factor=0.5)
+    assert scans.settings['background']
+    big = dict(points=frames, absfac=1.0, background={1: [0]}, background_factor=50.0)
+    assert exp.gisaxs([2], **big).data.min() < 0.0
+    assert exp.gisaxs([2], ignore_negative=True, **big).data.min() >= 0.0
+    for empty in (None, {}, []):
+        none = exp.gisaxs([2], points=frames, absfac=1.0, background=empty, background_factor=0.5)
+        assert np.array_equal(none.data, plain.data) and np.array_equal(none.error, plain.error)
+        assert not none.settings['background']
+    with pytest.raises(ValueError):
+        exp.gisaxs([2], raw_counts=True, background={1: [0]})
+
+
+def test_progress_stops_it_between_frames(beamtime):
+    from lss_core.progress import Cancelled, Progress
+    _spec, exp = beamtime
+    seen = []
+
+    class StopAfterTwo(Progress):
+        def update(self, done=None, total=None, text=None):
+            seen.append(done)
+            if done is not None and done >= 2:
+                self.cancel()
+            super().update(done, total, text)
+
+    with pytest.raises(Cancelled):
+        exp.gisaxs([2], points={2: [0, 1, 2, 3]}, progress=StopAfterTwo())
+    assert seen == [0, 1, 2]                                             # stopped before the third frame was read
+    p = Progress()
+    exp.gisaxs([2], points={2: [0, 1]}, progress=p)
+    assert p.fraction == 1.0
+
+
+def test_no_frames_is_refused(beamtime):
+    _spec, exp = beamtime
+    with pytest.raises(ValueError):
+        exp.gisaxs([2], points={2: []})
+
+
+def test_the_recipe_is_remade_to_the_same_arrays(beamtime, tmp_path):
+    """The map's recipe (gisaxs.script, set by Experiment.gisaxs), remade by lss_core.live, gives the same arrays; its
+    workbook item (kind 'gisaxs map') is what live.item_for makes of the remade result, and saves into the workbook."""
+    from lss_core import live, timeline, workbook
+    spec, exp = beamtime
+    kw = dict(pinhole=False, absfac=1.5, monitor_gain=False, distance=600.0, db_pos=(60.0, 90.0))
+    m = exp.gisaxs([2], points={2: [0, 1]}, **kw)
+    recipe = gisaxs.script(spec, [2], **kw)
+    assert recipe == gisaxs.script(spec, [2], raw_counts=False, distance=600.0, db_pos=(60.0, 90.0), pinhole=False,
+                                   absfac=1.5, monitor_gain=False)
+    assert recipe.startswith('gisaxs = exp.gisaxs([2], raw_counts=False, distance=600.0, db_pos=(60.0, 90.0), '
+                             'pinhole=False, errors=')
+    assert recipe.endswith("\ngisaxs.save('sample')")
+    for word in ('absfac=1.5', 'monitor_gain=False', 'per_photon=False', 'background=None', 'background_factor=1.0',
+                 'ignore_negative=False'):
+        assert word in recipe, word
+    assert 'points' not in recipe and 'progress' not in recipe
+    assert exp.gisaxs([2], **kw).recipe == recipe
+    call, again, used, _pts = live.remake(recipe, [2], exp, then={2: 0}, now={2: 4})
+    assert call.method == 'gisaxs' and used == [2]
+    plain = exp.gisaxs([2], **kw)
+    assert np.array_equal(again.data, plain.data) and np.array_equal(again.error, plain.error)
+    # a point selection carried over, as every other recipe's
+    _, picked, _, _ = live.remake(live.with_scans(recipe, [2], {2: [0, 1]}), [2], exp)
+    assert np.array_equal(picked.data, m.data)
+    its = gisaxs.items(m, recipe)
+    assert len(its) == 1 and its[0]['label'] == 'GISAXS map' and its[0]['recipe'] == recipe
+    assert its[0]['scans'] == [2] and its[0]['settings']['pinhole'] is False
+    kind, remade = live.item_for(call, again, used)
+    assert kind == 'gisaxs map' and len(remade) == 1 and 'recipe' not in remade[0]
+    assert np.array_equal(remade[0]['map_xyz'][2], again.data)
+    assert timeline.RESULT_KINDS['gisaxs'][0] == 'gisaxs map'
+    wb = workbook.Workbook(str(tmp_path / 'gisaxs.xlsx'))
+    rid = wb.add_result(kind, **its[0])
+    assert wb.results(kind='gisaxs map')[0]['recipe'] == recipe
+    x, y, v, e = wb.map(rid)
+    assert np.allclose(v, m.data, rtol=1e-12, atol=0) and np.allclose(x, m.qxy[0], rtol=1e-12, atol=0)
+    # a recipe from the window's defaults names none of the typed geometry
+    default = gisaxs.script(spec, [2, 1], errors='legacy')
+    assert default.startswith("gisaxs = exp.gisaxs([1, 2], raw_counts=False, distance=None, db_pos=None, pinhole=True, "
+                              "errors='legacy', absfac=None, monitor_gain=True")

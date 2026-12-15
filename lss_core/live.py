@@ -30,6 +30,9 @@ saved as kind 'gioxs', one item per group of frames (lss_core.gioxs.items). A di
 Dynamics) is ``track = exp.diffuse_track([...], (lo, hi), background=..., ...)`` (lss_core.gioxs.track_script), saved
 as kind 'other', one item with its trends (lss_core.gioxs.track_items).
 
+A GISAXS map (#399 part 5) is ``gisaxs = exp.gisaxs([...], raw_counts=..., pinhole=..., ...)`` (lss_core.gisaxs.script),
+saved as kind 'gisaxs map', one item with the map (lss_core.gisaxs.items).
+
 A run of Dynamics (#399 part 3) is ``run = exp.dynamics([...], fit=FitOptions(...), dose=...)``, saved as kind
 'other', one item per peak quantity pair (lss_core.dynamics.workbook_items).
 
@@ -42,12 +45,13 @@ from dataclasses import dataclass
 import numpy as np
 
 METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'curve', 'exafs', 'burn_fluorescence', 'dynamics',
-           'gioxs', 'diffuse_track')
+           'gioxs', 'diffuse_track', 'gisaxs')
 KINDS = {'reflectivity': 'reflectivity', 'fluorescence': 'fluorescence', 'gid': 'gid map', 'burn': 'burn test',
          'cut': 'line cut', 'curve': 'scan', 'exafs': 'exafs',
-         'burn_fluorescence': 'burn test', 'dynamics': 'other', 'gioxs': 'gioxs', 'diffuse_track': 'other'}
+         'burn_fluorescence': 'burn test', 'dynamics': 'other', 'gioxs': 'gioxs', 'diffuse_track': 'other',
+         'gisaxs': 'gisaxs map'}
 # methods that take errors=; since 2026-11-28 a recipe always says which, so one without it is older (legacy)
-ERRORS_METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'gioxs', 'diffuse_track')
+ERRORS_METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'gioxs', 'diffuse_track', 'gisaxs')
 ONE_SCAN = ('burn', 'curve')     # their first argument is one scan, not a list (a burn test, a SpecPlot curve)
 
 
@@ -333,6 +337,10 @@ def item_for(call, res, scans, label=''):
         from . import gioxs as gioxsmod
         return kind, [dict({k: v for k, v in it.items() if k != 'recipe'}, scans=list(scans))
                       for it in gioxsmod.items(res, '')]
+    if call.method == 'gisaxs':                           # the map, as lss_core.gisaxs.items (no recipe)
+        from . import gisaxs as gisaxsmod
+        return kind, [dict({k: v for k, v in it.items() if k != 'recipe'}, scans=list(scans))
+                      for it in gisaxsmod.items(res, '')]
     if call.method == 'diffuse_track':                    # one item with its trends, as lss_core.gioxs.track_items
         from . import gioxs as gioxsmod
         return kind, [dict(it, scans=list(scans)) for _k, it, _r in gioxsmod.track_items(res, '')]

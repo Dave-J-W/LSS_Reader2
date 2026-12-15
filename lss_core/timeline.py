@@ -700,7 +700,7 @@ def dose_colour(fraction):
 
 # the workbook kinds a series kind's results are saved as, and the label drawn (one per result)
 RESULT_KINDS = {'reflectivity': ('reflectivity',), 'gid': ('gid map', 'gid cut'), 'burn': ('burn test',),
-                'xfntr': ('fluorescence',), 'gisaxs': ('other',)}
+                'xfntr': ('fluorescence',), 'gisaxs': ('gisaxs map', 'gisaxs cut')}
 REDUCIBLE = ('reflectivity', 'gid', 'burn', 'xfntr')      # a series of these kinds without a result: "not reduced"
 
 

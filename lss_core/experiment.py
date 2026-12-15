@@ -1722,6 +1722,100 @@ class Experiment:
             progress.update(len(chosen), len(chosen), 'GIOXS: done')
         return res
 
+    def gisaxs(self, scans, points=None, raw_counts=False, distance=None, db_pos=None, pinhole=True, errors=None,
+               absfac=None, monitor_gain=True, per_photon=False, background=None, background_factor=1.0,
+               ignore_negative=False, progress=None):
+        """The GISAXS q map of the frames of ``scans``, as the main window's "Show GISAXS" makes it (lss_core.gisaxs,
+        moved from MainWindow.showPilGISAXS; #399 part 5): each frame read and normalised as ``cut`` normalises it
+        (per Monc, times the absorber factor ``absfac`` and the Monc gain ``monitor_gain`` / ``per_photon``, σ in the
+        model ``errors``); several frames are summed as the window's Sum All, the frames' counts and monitors summed
+        and normalised once, ΣN/ΣM (cuts.sum_frames). ``raw_counts`` (the window's preference ``gisaxs_raw_counts``): the
+        raw counts instead, their mean when several; no background then. The map is made at the first frame's geometry
+        and regridded linearly onto a (Qxy, Qz) grid (``gisaxs.qmap``).
+
+        The geometry is the window's (lss_core.gisaxs): the header's sample-detector distance S2D_Dist and DBPos, or
+        ``distance`` (mm) and ``db_pos`` (column, row of the direct beam) as the window's typed ones; ``pinhole``
+        (True, as the window's box): the horizontal angle takes the S4–S5 pinhole distance, at every Det_Th, the header
+        distance otherwise. ``points``: {scan: [point numbers]} to use only some frames.
+
+        ``background``: {scan: [points]} or [scans] (all their frames), the Background frames, made into the image B
+        (``gid_background``) and subtracted from each normalised frame, before any summing, at ``background_factor``
+        (σ² + factor² σ_B²; ``ignore_negative`` then sets negative pixels to 0), as ``cut`` does; None or empty:
+        nothing subtracted. ``progress``: an lss_core.progress.Progress checked before the background and each frame
+        (a call that is cancelled raises Cancelled). Returns a lss_core.gisaxs.GISAXSMap with its ``recipe``."""
+        from TwoDDetector import TwoDDetector
+        from . import gisaxs as gisaxsmod
+        det = TwoDDetector('Pilatus')
+        det.errors = model = as_model(errors)
+        chosen = [f for f in self.frames(scans)
+                  if points is None or f.scan not in points or f.index in points[f.scan]]
+        if not chosen:
+            raise ValueError('no frames with images in scans %s' % list(scans))
+        if raw_counts and background:
+            raise ValueError('background= is subtracted from the frames per Monc: not with raw_counts=True')
+        if progress is not None:
+            progress.check()
+        self._prefetch(chosen)
+        bg = None
+        if background:
+            if isinstance(background, dict):
+                want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
+            else:
+                want = {int(s): sorted(self.frame_files(int(s))) for s in background}
+            bg = self._background_image(want, errors, absfac, monitor_gain, per_photon, 0, 1, progress)
+        fac = float(background_factor)
+        data, errs, norms = [], [], []
+        for i, f in enumerate(chosen):
+            if progress is not None:
+                progress.update(i, len(chosen), 'GISAXS: frame %d of %d' % (i + 1, len(chosen)))
+            det.openFile(f.path)
+            if raw_counts:
+                d, e = np.array(det.imageData, float), np.array(det.errorData, float)
+            else:
+                d, e, af, g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
+                norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
+                if bg is not None:
+                    d, e, _t = norm.subtract_background(d, e, bg[0], bg[1], fac, ignore_negative)
+            data.append(d)
+            errs.append(e)
+        if progress is not None:
+            progress.check()
+        if len(data) == 1:
+            d, e = data[0], errs[0]
+        elif raw_counts:
+            d, e = cutmod.mean_frame(data, errs)
+        else:
+            d, e = cutmod.sum_frames(data, errs, norms)
+        f = chosen[0]
+        p = self.scans[f.scan].parameters
+        cols = self.scans[f.scan].columns
+        wl = p['Wavelength']
+        alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
+        if 'Det_Th' in cols:
+            dth = cols['Det_Th'][f.index] * np.pi / 180.0
+        else:
+            dth = 2.0 * np.arcsin(np.sqrt(cols['H'][f.index] ** 2 + cols['K'][f.index] ** 2) * wl / 4.0 / np.pi)
+        dist = p['S2D_Dist'] if distance is None else float(distance)
+        if db_pos is None:
+            xc, yc = float(det.NCOLS) - 1 - p['DBPos'][1], p['DBPos'][0]
+        else:
+            xc, yc = float(db_pos[0]), float(db_pos[1])
+        geometry = gisaxsmod.Geometry(dist, xc, yc, pinhole_distance(p) if pinhole else dist, alpha,
+                                      cutmod.true_incidence(cols, f.index, wl, p['In_Rot']), dth, wl, det.pix_size,
+                                      int(det.NCOLS), int(det.NROWS))
+        m = gisaxsmod.qmap(d, e, geometry)
+        m.labels = ['S# %d_F# %d' % (g.scan, g.index) for g in chosen]
+        m.scans = sorted(int(s) for s in scans)
+        m.settings = dict(raw_counts=bool(raw_counts), distance=None if distance is None else float(distance),
+                          db_pos=None if db_pos is None else [float(db_pos[0]), float(db_pos[1])], pinhole=bool(pinhole),
+                          summed=len(chosen) > 1, background=bg is not None, background_factor=fac,
+                          ignore_negative=bool(ignore_negative))
+        m.recipe = gisaxsmod.script(self.specfile, scans, raw_counts, distance, db_pos, pinhole, errors, absfac,
+                                    monitor_gain, per_photon, background, background_factor, ignore_negative)
+        if progress is not None:
+            progress.update(len(chosen), len(chosen), 'GISAXS: done')
+        return m
+
     def diffuse_track(self, scans, band=None, background=None, direction='Pix V', time='clock', errors=None,
                       absfac=None, monitor_gain=True, per_photon=False, background_factor=1.0, ignore_negative=False,
                       db_pos=None, points=None):
