@@ -1816,6 +1816,25 @@ class Experiment:
             progress.update(len(chosen), len(chosen), 'GISAXS: done')
         return m
 
+    def gisaxs_cut(self, scans, direction, range, **map_kw):
+        """A cut of the GISAXS q map of ``scans``, as the main window's GISAXS view cuts it (lss_core.gisaxs.cut; #399
+        part 5): ``direction`` 'H' (a qy cut, along Qxy, the band a (low, high) range in Qz) or 'V' (a qz cut, along Qz,
+        the band a range in Qxy), every bin of the band summed, both ends included, with the exact error of the
+        regridding. ``map_kw``: what ``gisaxs`` takes (``points``, ``raw_counts``, ``distance``, ``db_pos``,
+        ``pinhole``, ``errors``, ``absfac``, ``monitor_gain``, ``per_photon``, ``background``, ``background_factor``,
+        ``ignore_negative``, ``progress``). Returns a lss_core.gisaxs.GISAXSCut with its ``recipe`` and the map's."""
+        from . import gisaxs as gisaxsmod
+        if direction not in gisaxsmod.DIRECTIONS:
+            raise ValueError('direction: one of %s, not %r' % (', '.join(gisaxsmod.DIRECTIONS), direction))
+        recipe_kw = {k: map_kw[k] for k, _d in gisaxsmod.MAP_DEFAULTS if k in map_kw}
+        m = self.gisaxs(scans, **map_kw)
+        data = gisaxsmod.cut(m, direction, range)
+        summed = len(m.labels) > 1
+        return gisaxsmod.GISAXSCut(data, direction, (float(range[0]), float(range[1])), list(m.scans), list(m.labels),
+                                   dict(m.settings), m.recipe,
+                                   gisaxsmod.cut_script(self.specfile, scans, direction, range, **recipe_kw), m,
+                                   'S# %d' % min(int(s) for s in scans) if summed else None)
+
     def diffuse_track(self, scans, band=None, background=None, direction='Pix V', time='clock', errors=None,
                       absfac=None, monitor_gain=True, per_photon=False, background_factor=1.0, ignore_negative=False,
                       db_pos=None, points=None):

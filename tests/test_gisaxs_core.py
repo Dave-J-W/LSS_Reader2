@@ -488,3 +488,62 @@ def test_the_recipe_is_remade_to_the_same_arrays(beamtime, tmp_path):
     default = gisaxs.script(spec, [2, 1], errors='legacy')
     assert default.startswith("gisaxs = exp.gisaxs([1, 2], raw_counts=False, distance=None, db_pos=None, pinhole=True, "
                               "errors='legacy', absfac=None, monitor_gain=True")
+
+
+# ---- Experiment.gisaxs_cut -------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize('direction, frames', [('H', [0]), ('V', [0, 1])])
+def test_experiment_gisaxs_cut_is_the_cut_of_its_map(beamtime, tmp_path, direction, frames):
+    """gisaxs_cut(scans, direction, range, **map_kw) is gisaxs.cut of the map gisaxs(scans, **map_kw) makes, with the
+    map's and its own recipe, the covariance of its points, and a save through lss_core.cuts (one frame: the frame's
+    '_cut.txt'; summed frames: '_sumcut.txt')."""
+    _spec, exp = beamtime
+    kw = dict(pinhole=False, absfac=1.5, monitor_gain=False, distance=600.0, db_pos=(60.0, 90.0))
+    m = exp.gisaxs([2], points={2: frames}, **kw)
+    axis = m.qz[:, 0] if direction == 'H' else m.qxy[0, :]
+    band = (float(axis[len(axis) // 5]), float(axis[len(axis) // 2]))
+    c = exp.gisaxs_cut([2], direction, band, points={2: frames}, **kw)
+    assert isinstance(c, gisaxs.GISAXSCut) and c.direction == direction and c.range == band
+    assert np.array_equal(c.data, gisaxs.cut(m, direction, band))
+    assert c.map_recipe == m.recipe and c.scans == [2] and c.labels == m.labels
+    assert c.recipe == gisaxs.cut_script(exp.specfile, [2], direction, band, **kw)
+    assert np.allclose(np.diag(c.covariance), c.data[:, 2] ** 2, rtol=1e-12, atol=0)
+    paths = c.save(str(tmp_path / 'out'))
+    if len(frames) == 1:
+        assert paths == [str(tmp_path / 'out') + 'S# 2_F# 0_cut.txt']
+    else:
+        assert paths == [str(tmp_path / 'out') + 'S# 2_sumcut.txt']
+    back = np.loadtxt(paths[0])                                                   # the format of cuts.save: x '%.4f'
+    assert np.allclose(back[:, 0], c.data[:, 0], rtol=0, atol=1e-4) and np.allclose(back[:, 1:], c.data[:, 1:], rtol=1e-3, atol=0)
+    with pytest.raises(ValueError):
+        exp.gisaxs_cut([2], 'Q H', band)
+
+
+def test_the_cut_recipe_is_remade_and_saved_as_a_gisaxs_cut(beamtime, tmp_path):
+    """The cut's recipe, remade by lss_core.live, gives the same cut and the same arrays; its item is of kind
+    'gisaxs cut' and goes into the workbook with the recipe."""
+    from lss_core import live, workbook
+    spec, exp = beamtime
+    kw = dict(pinhole=True, absfac=None, monitor_gain=True)
+    band = (0.09, 0.16)
+    c = exp.gisaxs_cut([2], 'V', band, points={2: [0, 1]}, **kw)
+    recipe = gisaxs.cut_script(spec, [2], 'V', band, **kw)
+    assert recipe.startswith("gisaxs_cut = exp.gisaxs_cut([2], 'V', (0.09, 0.16), raw_counts=False, distance=None, ")
+    assert recipe.endswith("\ngisaxs_cut.save('sample')") and 'points' not in recipe and 'progress' not in recipe
+    assert exp.gisaxs_cut([2], 'V', band, **kw).recipe == recipe
+    with pytest.raises(ValueError):
+        gisaxs.cut_script(spec, [2], 'X', band)
+    with pytest.raises(TypeError):
+        gisaxs.cut_script(spec, [2], 'V', band, colour='red')
+    call, again, used, _pts = live.remake(live.with_scans(recipe, [2], {2: [0, 1]}), [2], exp)
+    assert call.method == 'gisaxs_cut' and used == [2] and live.KINDS['gisaxs_cut'] == 'gisaxs cut'
+    assert np.array_equal(again.data, c.data)
+    kind, remade = live.item_for(call, again, used)
+    assert kind == 'gisaxs cut' and len(remade) == 1 and 'recipe' not in remade[0]
+    its = gisaxs.cut_items(c)
+    assert its[0]['recipe'] == c.recipe and its[0]['columns'] == ['Qz', 'I', 'dI'] and its[0]['label'].startswith('GISAXS cut, V')
+    wb = workbook.Workbook(str(tmp_path / 'gisaxs_cut.xlsx'))
+    wb.add_result(kind, **its[0])
+    got = wb.results(kind='gisaxs cut')
+    assert len(got) == 1 and got[0]['recipe'] == c.recipe
+

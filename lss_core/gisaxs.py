@@ -52,6 +52,9 @@ from scipy import sparse
 COLUMNS = ['Qxy', 'Qz', 'I', 'dI']
 FORMAT = '%.4e\t%.4e\t%.4e\t%.4e'          # the window's Export
 FILL = 1e-10                                 # what the regridding gives outside the data
+MAP_DEFAULTS = (('raw_counts', False), ('distance', None), ('db_pos', None), ('pinhole', True), ('errors', None),
+                ('absfac', None), ('monitor_gain', True), ('per_photon', False), ('background', None),
+                ('background_factor', 1.0), ('ignore_negative', False))      # ``script``'s keywords, in its order
 DIRECTIONS = ('H', 'V')                      # H: a qy cut (a band in Qz); V: a qz cut (a band in Qxy)
 
 
@@ -270,6 +273,19 @@ def _plain_background(background):
     return sorted(int(s) for s in background)
 
 
+def _map_kw(raw_counts, distance, db_pos, pinhole, errors, absfac, monitor_gain, per_photon, background,
+            background_factor, ignore_negative):
+    """The keywords of ``exp.gisaxs(...)`` as a recipe writes them, a list of 'name=value' texts."""
+    from .errors import as_model, script_kw
+    return ['raw_counts=%r' % bool(raw_counts),
+            'distance=%r' % (None if distance is None else float(distance),),
+            'db_pos=%r' % (None if db_pos is None else (float(db_pos[0]), float(db_pos[1])),),
+            'pinhole=%r' % bool(pinhole), script_kw(as_model(errors)), 'absfac=%r' % (absfac,),
+            'monitor_gain=%r' % bool(monitor_gain), 'per_photon=%r' % bool(per_photon),
+            'background=%r' % (_plain_background(background),),
+            'background_factor=%r' % float(background_factor), 'ignore_negative=%r' % bool(ignore_negative)]
+
+
 def script(spec, scans, raw_counts=False, distance=None, db_pos=None, pinhole=True, errors=None, absfac=None,
            monitor_gain=True, per_photon=False, background=None, background_factor=1.0, ignore_negative=False):
     """The recipe of a GISAXS map, which lss_core.live remakes: ``gisaxs = exp.gisaxs(scans, raw_counts=...,
@@ -278,16 +294,24 @@ def script(spec, scans, raw_counts=False, distance=None, db_pos=None, pinhole=Tr
     ``Experiment.gisaxs`` reads is named, always, but ``points`` and ``progress`` (live carries a series that grows,
     and a remake is not stopped), ``background=None`` for none, so that a default changed later does not change a
     remake; ``errors`` as lss_core.errors.script_kw writes it (None: today's default model, named)."""
-    from .errors import as_model, script_kw
-    kw = ['raw_counts=%r' % bool(raw_counts),
-          'distance=%r' % (None if distance is None else float(distance),),
-          'db_pos=%r' % (None if db_pos is None else (float(db_pos[0]), float(db_pos[1])),),
-          'pinhole=%r' % bool(pinhole), script_kw(as_model(errors)), 'absfac=%r' % (absfac,),
-          'monitor_gain=%r' % bool(monitor_gain), 'per_photon=%r' % bool(per_photon),
-          'background=%r' % (_plain_background(background),),
-          'background_factor=%r' % float(background_factor), 'ignore_negative=%r' % bool(ignore_negative)]
+    kw = _map_kw(raw_counts, distance, db_pos, pinhole, errors, absfac, monitor_gain, per_photon, background,
+                 background_factor, ignore_negative)
     name = os.path.basename(str(spec)) if spec else 'result'
     return 'gisaxs = exp.gisaxs(%r, %s)\ngisaxs.save(%r)' % (sorted(int(s) for s in scans), ', '.join(kw), name)
+
+
+def cut_script(spec, scans, direction, range, **settings):
+    """The recipe of a cut of the map, which lss_core.live remakes: ``gisaxs_cut = exp.gisaxs_cut(scans, direction,
+    (low, high), <the map's keywords as ``script`` writes them>)`` and ``gisaxs_cut.save('<SPEC name>')``.
+    ``settings``: the keywords of ``script`` (the map's), with its defaults."""
+    if direction not in DIRECTIONS:
+        raise ValueError('direction: one of %s, not %r' % (', '.join(DIRECTIONS), direction))
+    kw = _map_kw(*[settings.pop(k, d) for k, d in MAP_DEFAULTS])
+    if settings:
+        raise TypeError('unknown map keywords: %s' % ', '.join(sorted(settings)))
+    name = os.path.basename(str(spec)) if spec else 'result'
+    return 'gisaxs_cut = exp.gisaxs_cut(%r, %r, (%r, %r), %s)\ngisaxs_cut.save(%r)' % (
+        sorted(int(s) for s in scans), str(direction), float(range[0]), float(range[1]), ', '.join(kw), name)
 
 
 def items(m, recipe):
@@ -295,3 +319,45 @@ def items(m, recipe):
     grid), the settings and the ``recipe`` (``script``)."""
     return [dict(scans=list(m.scans), map_xyz=(m.qxy, m.qz, m.data, m.error), label='GISAXS map',
                  settings=dict(m.settings), recipe=recipe)]
+
+
+CUT_COLUMNS = {'H': ['Qxy', 'I', 'dI'], 'V': ['Qz', 'I', 'dI']}
+
+
+@dataclass
+class GISAXSCut:
+    """A cut of a GISAXS q map (``Experiment.gisaxs_cut``): ``data`` (N, 3) x (Qxy for 'H', Qz for 'V'), the band summed
+    and its exact error (``cut``), the ``direction`` and ``range`` (low, high) of the band, the ``scans`` and frame
+    ``labels``, the map's ``settings``, ``map_recipe`` (what remakes the map) and ``recipe`` (what remakes this cut,
+    ``cut_script``). ``map`` is the ``GISAXSMap`` it was cut from; ``covariance`` the (N, N) covariance of its points."""
+    data: np.ndarray
+    direction: str
+    range: tuple
+    scans: list
+    labels: list
+    settings: dict
+    map_recipe: str
+    recipe: str
+    map: object = field(default=None, repr=False)
+    summed_label: str = None        # 'S# 2' when several frames were summed (the file is then ``_sumcut.txt``)
+
+    @property
+    def covariance(self):
+        """The covariance of the cut's points (``cut_covariance``), made on first use."""
+        return cut_covariance(self.map, self.direction, self.range)
+
+    def save(self, name):
+        """Write the cut as the other cuts are written (``lss_core.cuts.save``): ``name + 'S# 2_F# 0' + '_cut.txt'``, or
+        ``name + 'S# 2' + '_sumcut.txt'`` for summed frames. Returns the paths."""
+        from . import cuts
+        return cuts.save(name, [self.data], self.labels, self.summed_label)
+
+
+def cut_items(c, recipe=None):
+    """The workbook items of the cut ``c`` (kind 'gisaxs cut', one): label 'GISAXS cut, <direction> <low>:<high>' as the
+    window labels its cuts, columns x (Qxy or Qz), I, dI, the settings and the ``recipe`` (default the cut's own)."""
+    rec = c.recipe if recipe is None else recipe
+    settings = dict(c.settings, direction=c.direction, range=[float(c.range[0]), float(c.range[1])])
+    return [dict(scans=list(c.scans), data=np.asarray(c.data, float), columns=list(CUT_COLUMNS[c.direction]),
+                 label='GISAXS cut, %s %g:%g' % (c.direction, c.range[0], c.range[1]), settings=settings,
+                 recipe=rec)]
