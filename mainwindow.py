@@ -16381,7 +16381,8 @@ class MainWindow (QMainWindow):
                         title=self.COMPARE_LABEL,level='info')
             return
         picks=list(getattr(self,'mcaComparePicks',None) or [])
-        gone=[n for n in picks if n not in {c.name for c in self.mcaCompareChoices()[0]}]
+        offered={c.name for c in self.mcaCompareChoices()[0]}
+        gone=[n for n in picks if n not in offered]
         if gone:        # a preset ticked was edited or removed meanwhile: the list made again, never fewer silently
             self.mcaCompareFill()
             self.mcaCompareButtonState()

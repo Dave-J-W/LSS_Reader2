@@ -265,3 +265,19 @@ def test_the_element_checks_preset_selector_on_the_layout(qapp, recorder, tmp_pa
     finally:
         w.close()
     assert recorder.exceptions == []
+
+
+def test_a_fault_reading_the_rates_never_loses_the_comparison():
+    """compare_wait reads D6's summed rates while compare runs: any fault there (not only a file error) gives no
+    rates, and compare's result still comes back (the rates are D6's axis only)."""
+    from expgui import fluo
+
+    class Task:
+        def get(self):
+            return 'the comparison'
+
+    class Flu:
+        def rate_source(self):
+            raise RuntimeError('an unexpected fault')
+
+    assert fluo.compare_wait(Task(), Flu(), {}) == ('the comparison', None)

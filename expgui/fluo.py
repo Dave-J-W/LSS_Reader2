@@ -119,8 +119,11 @@ def compare_wait(task, flu, dt):
     convention: the dead-time factor taken out; None where they cannot be read); then compare's result is waited for
     (procjob's ``task.get``, which raises Cancelled or StopTimedOut as the window's does)."""
     from lss_core import mcacompare
-    rates, factors = mcacompare.result_rates(flu, dt)
-    summed = None if rates is None else mcacompare.summed_rates(rates, factors)
+    try:        # D6's axis only: a fault reading the rates never loses the comparison, D6 then says "no summed rate"
+        rates, factors = mcacompare.result_rates(flu, dt)
+        summed = None if rates is None else mcacompare.summed_rates(rates, factors)
+    except Exception:
+        summed = None
     return task.get(), summed
 
 
