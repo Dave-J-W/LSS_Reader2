@@ -15,6 +15,7 @@ with a recipe lss_core.live remakes. Nothing is fitted or reduced here."""
 import dataclasses
 import functools
 import glob
+import logging
 import os
 import time
 
@@ -27,6 +28,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialo
 from expgui import base
 from expgui.base import ExperimentModel, figure_card, left_column, message_on, series_label
 from views import addendumtip
+from views.mcapresettips import SCAN_TAU_TIP, show_scan_tau
 
 # the short tooltips of the Compare presets button's states (#647); the explanation is in its entry
 COMPARE_KEY = 'exp.fluo.presets-compare'
@@ -117,6 +119,7 @@ class FluoResult:
     exafs_window: tuple = None    # the box it was summed over (keV)
     notices: list = dataclasses.field(default_factory=list)     # (text, level)
     pileup_note: object = None    # lss_core.pileup.RateNote of a busy series (#656), its text among the notices
+    scan_tau: object = None       # lss_core.pileup.ScanTau: the scan's own tau (#421), where the correction applied
     waiting: str = ''             # why no fit was made ('' when it was)
     recipe: str = ''
     stopped: bool = False         # the per-element fits were stopped (ELEMENTS_STOPPED): the sum shown, not auto-saved
@@ -146,6 +149,20 @@ def pileup_note(exp, scans, channels=None):
         many = [mcaelements.read(os.path.join(exp.mca_folder, '%s_%d_mca' % (name, n))) for n in scans]
         return pileup.note_for_spectra(many, elements=list(channels) if channels else None)
     except (OSError, ValueError, IndexError, KeyError):
+        return None
+
+
+def scan_tau_of(efit, pu):
+    """The scan's own pile-up tau (lss_core.pileup.scan_tau_for_fit, #421's per-scan check) from the per-element fit
+    ``efit`` as the fit code made it and the correction ``pu`` (its rates, the detector elements of their columns,
+    its tau and error), as the main window's Fit lines reads it (MainWindow.mcaScanTauRead); None where it cannot
+    be read. The same words in both windows: ``ScanTau.text``."""
+    from lss_core import pileup as pileup_mod
+    try:
+        return pileup_mod.scan_tau_for_fit(efit, pu.rates, list(pu.elements), tau_s=pu.tau_s,
+                                           sigma_tau_s=pu.sigma_tau_s)
+    except (ValueError, IndexError, KeyError, TypeError):
+        logging.getLogger(__name__).info("Fluorescence: the scan's own pile-up tau was not read", exc_info=True)
         return None
 
 
@@ -271,6 +288,10 @@ def fluo_job(exp, scans, st, progress=None):
     _total, d, notice = fitlines.elements_rows(efit, frames, pars, pileup=plan.pileup)
     if notice:
         out.notices.append((notice, 'warning'))
+    if d is not None and plan.pileup is not None:
+        out.scan_tau = scan_tau_of(efit, plan.pileup)         # #421: before the correction's factors, as the fit made it
+        if out.scan_tau is not None and out.scan_tau.flagged:
+            out.notices.append(('Fit lines, pile-up: ' + out.scan_tau.text, 'warning'))
     if d is not None:
         d.key = fitlines.elements_key(exp.specfile, scans, flu)
         out.elements, out.element_spectra = d, inputs[0]
@@ -681,6 +702,12 @@ class ReducePage(QWidget):
         addendumtip.tip(self.elementsCheck, 'After the sum, each detector element\'s line fitted on its own, on a '
                         'file of several elements.', 'prefs.per-element-fits')
         f.addRow(self.elementsCheck)
+        self.scanTauLabel = QLabel('')          # #421: the scan's own pile-up tau, beside the correction (hidden until read)
+        self.scanTauLabel.setObjectName('fluoPileupScanTauLabel')
+        self.scanTauLabel.setWordWrap(True)
+        addendumtip.tip(self.scanTauLabel, *SCAN_TAU_TIP)
+        self.scanTauLabel.hide()
+        f.addRow(self.scanTauLabel)
         self.xCombo = QComboBox()
         self.xCombo.setObjectName('fluoXComboBox')
         for text, key in (('Frame', 'frame'), ('Qz', 'qz'), ('Energy', 'energy')):
@@ -963,6 +990,7 @@ class ReducePage(QWidget):
         self.exportButton.setEnabled(r is not None)
         self.status.setText(self.typed_error or status_text(m))
         self.prov.setText(provenance(m))
+        show_scan_tau(self.scanTauLabel, getattr(r, 'scan_tau', None))
         self.notices.clear()
         note = getattr(r, 'pileup_note', None)
         for text, _level in (r.notices if r is not None else []):

@@ -24,7 +24,7 @@ from views.mcapresettips import (BACKGROUND_GROUP_TIP, BACKGROUND_TERMS_TIP, COM
                                  LINE_GROUP_TIP, MCA_ESCAPE_TEXT, MCA_WIDTH_TEXT, NO_DETECTOR, NO_LAW, NOISE_TIP,
                                  PRESET_TIPS, SAVE_TIP, SUM_GROUP_TIP, SUM_TERMS_TIP, THIS_GROUP_TIP, TITLE, WIDTH_TIP)
 from views.mcapresettips import (PILEUP_AUTO, PILEUP_AUTO_TIP, PILEUP_SIGMA_TIP, PILEUP_TAU_TIP, PILEUP_TEXT,
-                                 PILEUP_TIP)
+                                 PILEUP_TIP, SCAN_TAU_TIP, show_scan_tau)
 
 def _legacy(terms):
     """The old background name of a set of terms, or None."""
@@ -132,14 +132,16 @@ class McaPresetPanel(QWidget):
     base=None, store=None, this_fit=None, noise_set=None, own_edit=False)``; ``notify(text)``; ``scale()``,
     ``unit()``; ``fitNow()``, ``saveToWorkbook()``; ``multiElement()`` (the per-element groups unfold when True);
     ``summary()`` (the result); ``pileup()`` -> dict(mode, wanted, tau, sigma) and ``setPileup(**changes)`` (#421:
-    the pile-up correction, the detector's setting, not a preset's; both None: no such row)."""
+    the pile-up correction, the detector's setting, not a preset's; both None: no such row); ``scanTau()`` -> the
+    ``lss_core.pileup.ScanTau`` of the last per-element Fit lines, or None (#421's per-scan check, shown under the
+    row; None: no such label)."""
 
     finished = pyqtSignal(int)          # as a dialog's: the window's dock hides on it
 
     def __init__(self, parent, state, apply, notify, scale, unit, fitNow, saveToWorkbook, multiElement, summary,
-                 pileup=None, setPileup=None):
+                 pileup=None, setPileup=None, scanTau=None):
         super().__init__(parent)
-        self._pileup, self._setPileup = pileup, setPileup
+        self._pileup, self._setPileup, self._scanTau = pileup, setPileup, scanTau
         self._state, self._apply, self._notify = state, apply, notify
         self._scale, self._unit, self._multiElement, self._summary = scale, unit, multiElement, summary
         self.setObjectName('mcaFitDialog')
@@ -358,8 +360,18 @@ class McaPresetPanel(QWidget):
         self.pileupAuto = QPushButton(PILEUP_AUTO, g.content)
         self.pileupAuto.setObjectName('mcaPileupAutoPushButton')
         addendumtip.tip(self.pileupAuto, *PILEUP_AUTO_TIP)
-        g.form.addRow('Pile-up correction', _row(g.content, self.pileupBox, QLabel('tau', g.content), self.pileupTau,
-                                                  QLabel('+-', g.content), self.pileupSigma, self.pileupAuto))
+        row = _row(g.content, self.pileupBox, QLabel('tau', g.content), self.pileupTau,
+                   QLabel('+-', g.content), self.pileupSigma, self.pileupAuto)
+        self.pileupScanTau = QLabel('', g.content)       # the scan's own tau, one line under the row (hidden until read)
+        self.pileupScanTau.setObjectName('mcaPileupScanTauLabel')
+        self.pileupScanTau.setWordWrap(True)
+        addendumtip.tip(self.pileupScanTau, *SCAN_TAU_TIP)
+        both = QWidget(g.content)
+        v = QVBoxLayout(both)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.addWidget(row)
+        v.addWidget(self.pileupScanTau)
+        g.form.addRow('Pile-up correction', both)
         self.refreshPileup()
         self.pileupBox.clicked.connect(lambda on: self._pileupSet(mode=bool(on)))     # the user's click only
         self.pileupTau.valueChanged.connect(lambda v: self._pileupSet(tau=v))
@@ -388,6 +400,8 @@ class McaPresetPanel(QWidget):
                 w.blockSignals(False)
         self.pileupSigma.setEnabled(st['tau'] is not None)
         self.pileupAuto.setEnabled(st['mode'] != 'auto')
+        # the per-scan check: shown only while the correction is on (its box ticked) and a result is on show
+        show_scan_tau(self.pileupScanTau, self._scanTau() if self._scanTau is not None and st['wanted'] else None)
 
     def refreshFields(self, own_edit=False):
         """Show the window's preset and options, in the tab's units now, and what can be fitted. After the panel's
