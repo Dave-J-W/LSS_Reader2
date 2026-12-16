@@ -1,4 +1,4 @@
-"""The per-element fits of a multi-element MCA scan (#570): fitbench's method, ``lss_core.fitcore.elements.fit_elements``
+"""The per-element fits of a multi-element MCA scan (#570): the fit code's method, ``lss_core.fitcore.elements.fit_elements``
 (xrf-fitbench#50), beside the window's sum, which is unchanged. GUI-free.
 
 ``fit_elements(spectra, total, options, progress)`` does three things:
@@ -6,16 +6,16 @@
 1. **The sum, as the window always fitted it:** ``fluorescence.fit_line_series`` on the sum's series, with the same
    options. ``ElementsFit.total`` is that result, so ``mcaIntData``, the 'fluorescence' workbook rows and ``_flu.txt``
    are the same numbers as with the per-element fits off.
-2. **Fitbench's fit** (``elements.fit_elements``, its module docs): the sum fitted free at every point, then each
+2. **The fit code's fit** (``elements.fit_elements``, its module docs): the sum fitted free at every point, then each
    element started from it, free too. Its line options are the window's ``FitOptions``; the Xspress3's dead-time
    factors weight the elements (``dt_factors_of``: 1.0 where an element is absent or its factor is not known). Its
    line model is rung 3 + 4 of #632's ladder by default (``line_model``; the owner, 2026-12-13): the tail shape,
    with the scatter peak held under the line where the scan crosses the edge. With the window's preset (#636, the
    MCA fit options as presets) every part of the fit comes from ``fitcore.presets.to_options``, behind the reader's
    gate on the held scatter (``preset_options``).
-3. **The conversion** (``from_fitcore``, gidder's rules, fitbench PR #51): an element's intensity is its line's area
+3. **The conversion** (``from_fitcore``, gidder's rules, xrf-fitbench PR #51): an element's intensity is its line's area
    over *its own* channel width at that point; the combined intensity is the elements' intensities added, the error
-   their statistical errors in quadrature plus the held background's correlated part; fitbench's free fit of the sum,
+   their statistical errors in quadrature plus the held background's correlated part; the fit code's free fit of the sum,
    its area over the sum's channel width, is ``total_I``, the ratio's denominator.
 
 ``series_of`` makes the series from an ``ElementSpectra`` the way the window makes one spectrum's
@@ -23,19 +23,19 @@
 
 What one element's numbers are (``each[e]``; NaN where the element is absent at a point or has no fit there):
 
-- ``centre``, ``fwhm``, ``height``, ``height_err``, ``area``, ``area_err``: its line's, as fitbench fitted it (area in
+- ``centre``, ``fwhm``, ``height``, ``height_err``, ``area``, ``area_err``: its line's, as the fit code fitted it (area in
   x units times y units);
 - ``I``, ``dI``: the area and its error over the element's own channel width;
 - ``chi2_dof``: the fit's; ``dof``: points in the window minus the parameters fitted (5 with the background 'own':
   height, centre, FWHM and two background terms; 4 'scale'; 3 'held');
 - ``background``: the fitted background at the line's centre, in the series' y units;
-- ``results``: fitbench's ``peaks.FitResult`` per point (None where absent), kept in memory for the views.
+- ``results``: the fit code's ``peaks.FitResult`` per point (None where absent), kept in memory for the views.
 
 ``flags[e]``: ``centre_offset`` (keV, the element's centre minus the sum's free centre), ``summing_cost`` (gidder's
 reduced chi2 difference: the reduced chi2 excess of the sum minus the elements' excesses summed over the
 elements, ``excess_total - excess_elements``, with ``excess_elements`` the sum over the elements of each one's reduced
-chi2 minus 1; the same array for every element), ``words`` (fitbench's words per point: 'absent', 'at its
-bound: ...', 'pulled: ...', 'not converged') and ``notes`` (fitbench's notes and a count of the words).
+chi2 minus 1; the same array for every element), ``words`` (the fit code's words per point: 'absent', 'at its
+bound: ...', 'pulled: ...', 'not converged') and ``notes`` (the fit code's notes and a count of the words).
 """
 from dataclasses import dataclass, replace
 
@@ -45,11 +45,11 @@ from .fitcore import elements, fluorescence, presets
 from .progress import Cancelled, ensure
 
 _KEYS = ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background')
-_PARAMETERS = {'own': 5, 'scale': 4, 'held': 3}       # fitted per element and point, by fitbench's background mode
+_PARAMETERS = {'own': 5, 'scale': 4, 'held': 3}       # fitted per element and point, by the fit code's background mode
 _PER_ELEMENT = ('dt_factors', 'shifts', 'rate', 'method', 'beams', 'preset', 'shape', 'scatter', 'background',
                 'prior_kev', 'fwhm_bounds')
 
-# The per-element fits' line model: #632's ladder of line models (fitbench PRs #54 and #55). The owner, 2026-12-13,
+# The per-element fits' line model: #632's ladder of line models (xrf-fitbench PRs #54 and #55). The owner, 2026-12-13,
 # by menu: the default is "Tail + scatter (3+4)", rung 3 with rung 4:
 # - rung 3, the line's tail shape: a Gaussian core, a low-side tail and a step, fitted on the series' sums and held at
 #   each point (fitcore.elements' module docs; its stated errors run large, and its centre is the core's);
@@ -105,15 +105,15 @@ def edge_crossed(beams, centre=None, window=None):
 
 
 def stage_label(scatter):
-    """The status bar's words for fitbench's stage of the per-element fit. ``scatter`` is the scatter model the fit was
+    """The status bar's words for the fit code's stage of the per-element fit. ``scatter`` is the scatter model the fit was
     given ('none' or 'model', after ``line_model``). With the scatter peak held, the stage took 47 and 56 s on the
     owner's two real seven-element energy scans (#640's timings; under 3 s without it); xrf-fitbench #56, the pull
     request that made the scatter's fits faster with the same numbers, brought it to about half a minute. The bar
     steps through the stage's parts (fitcore's ``fit_elements`` takes the progress since #56), and the words say how
     long to expect."""
     if scatter not in (None, 'none'):        # 'model', or 'model_rate' (rung 5)
-        return 'Fitting the elements (fitbench, about half a minute)'
-    return 'Fitting the elements (fitbench)'
+        return 'Fitting the elements (about half a minute)'
+    return 'Fitting the elements'
 
 
 def line_model(shape, scatter, beams, centre, window=None):
@@ -127,13 +127,13 @@ def line_model(shape, scatter, beams, centre, window=None):
     - a beam energy for every point;
     - an edge the scan crosses, with its main line in the window (``edge_crossed``): points below the edge, where the
       scatter's shape is fitted with no line there, and points above it, where the line is. The scan with no point
-      below the edge (a fixed beam above it) takes its shape from its own points above the line in fitbench, a path
+      below the edge (a fixed beam above it) takes its shape from its own points above the line in the fit code (``fitcore.elements``), a path
       checked on synthetic scans only, so the reader does not hold it there yet (rule 16: no fit ships without real
       data).
     ``scatter_lines`` is the family's own lines under the highest beam (``fluorescence.family_rows``), one group with
     the family's edge, so that its Kbeta or L lines in the scatter's sizing window are fitted beside the scatter, not
     read as scatter. Where the line table has no such rows (an L family near its edge, whose shares change between
-    its L3 and L1 edges; a lanthanide the table lacks), none are given and a note says so: in fitbench's study on
+    its L3 and L1 edges; a lanthanide the table lacks), none are given and a note says so: in xrf-fitbench's study on
     real scans the held scatter's share of the line's window then moved by up to 0.11 % of its counts (95 %;
     fitcore.scatter's caveats)."""
     notes = []
@@ -180,17 +180,17 @@ def centre_of(fo):
 
 @dataclass
 class ElementsFit:
-    method: str            #: fitbench's ``fc.method``
+    method: str            #: the fit code's ``fc.method``
     total: dict            #: what ``fit_line_series`` returns for the sum's series (the window's sum, unchanged)
     each: dict             #: element number -> {field: (P,) array}, the fields of ``_KEYS``, 'I', 'dI', 'results'
     combined: dict         #: 'I', 'dI' (P,): the elements' intensities added (see ``from_fitcore``); 'method'
     flags: dict            #: element number -> {'centre_offset', 'summing_cost' (P,), 'words' [[str] per point],
     #:                        'notes' [str]}
-    total_results: list = None   #: fitbench's free fit of the sum per point (``peaks.FitResult``), in memory only
+    total_results: list = None   #: the fit code's free fit of the sum per point (``peaks.FitResult``), in memory only
     total_I: np.ndarray = None   #: (P,) that fit's area over the sum's channel width: the ratio's denominator
     total_dI: np.ndarray = None  #: (P,) its error
-    point_words: list = None     #: fitbench's words of the sum's fit, per point (``fc.point_flags``)
-    failed: str = None           #: why fitbench's stage failed (``each`` is then empty; ``total`` stands)
+    point_words: list = None     #: the fit code's words of the sum's fit, per point (``fc.point_flags``)
+    failed: str = None           #: why the fit code's stage failed (``each`` is then empty; ``total`` stands)
 
 
 def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gain=1.0, errors=None, first_channel=1):
@@ -265,9 +265,9 @@ def _per_element_array(values, elements, P):
 
 
 def dt_factors_of(dt, elements, spectra, P):
-    """The (E, P) dead-time factors fitbench takes, from the window's ``dt`` ({element: (P,)} or (E, P) in
+    """The (E, P) dead-time factors the fit code takes, from the window's ``dt`` ({element: (P,)} or (E, P) in
     ``elements``' order; None: none, and None is returned). 1.0 where the element is absent at a point (its weight
-    there is 0, and a NaN would poison fitbench's weighted mean of the factors), where the factor is NaN or not
+    there is 0, and a NaN would poison the fit code's weighted mean of the factors), where the factor is NaN or not
     positive, and for an element not given."""
     arr = _per_element_array(dt, elements, P)
     if arr is None:
@@ -289,39 +289,39 @@ def _step(d):
 
 
 def short_word(word):
-    """The kind of one of fitbench's words: 'at its bound: fwhm' stays, 'pulled: ... (...)' is 'pulled'."""
+    """The kind of one of the fit code's words: 'at its bound: fwhm' stays, 'pulled: ... (...)' is 'pulled'."""
     return word if len(word) <= 30 else word.split(':')[0].strip()
 
 
 def _word_summary(words, P):
-    """'fitbench flagged: absent at 1 of 3 points, at its bound at 2 of 3 points', or None."""
+    """'the fit code flagged: absent at 1 of 3 points, at its bound at 2 of 3 points', or None."""
     count = {}
     for w in words:
         for kind in {x.split(':')[0].strip() for x in w}:
             count[kind] = count.get(kind, 0) + 1
     if not count:
         return None
-    return 'fitbench flagged: ' + ', '.join('%s at %d of %d points' % (k, n, P) for k, n in sorted(count.items()))
+    return 'the fit code flagged: ' + ', '.join('%s at %d of %d points' % (k, n, P) for k, n in sorted(count.items()))
 
 
 def from_fitcore(fc, elements, steps, sum_result):
-    """The reader's ``ElementsFit`` from fitbench's (``lss_core.fitcore.elements.ElementsFit`` ``fc``), by gidder's
-    rules (fitbench PR #51). ``elements``: the detector element numbers of ``fc.each``, in its order; ``steps``:
+    """The reader's ``ElementsFit`` from the fit code's (``lss_core.fitcore.elements.ElementsFit`` ``fc``), by gidder's
+    rules (xrf-fitbench PR #51). ``elements``: the detector element numbers of ``fc.each``, in its order; ``steps``:
     {element: (P,) its own channel width (keV) per point, NaN where absent}; ``sum_result``: ``fit_line_series``'
-    result for the sum, kept as ``total`` (its 'step', the sum's channel width, divides fitbench's free sum).
+    result for the sum, kept as ``total`` (its 'step', the sum's channel width, divides the fit code's free sum).
 
     - each element: I = ``peaks[0].area / step_e``, dI = ``peaks[0].area_err / step_e`` (its own width at that point);
       NaN where ``fc.each[i][k]`` is None;
     - combined: I = the elements' I added over those present; dI = the statistical part of their errors in quadrature
-      plus fitbench's ``bg_err`` (the held background's correlated part, 0 unless the background is 'held') over the
+      plus the fit code's ``bg_err`` (the held background's correlated part, 0 unless the background is 'held') over the
       elements' mean step. In 'held' an element's ``area_err`` already holds its own share of the background's error,
-      which ``bg_err`` carries for all of them together, so the statistical part is taken as fitbench's combined has
+      which ``bg_err`` carries for all of them together, so the statistical part is taken as the fit code's combined has
       it (the combined ``area_err**2 - bg_err**2``, shared out in proportion to the elements' ``area_err**2``): with
-      one channel width for all, this is fitbench's own combined error over that width; where the elements' channel
+      one channel width for all, this is the fit code's own combined error over that width; where the elements' channel
       widths differ it is approximate (the shares are of areas, the errors of intensities over each element's own
       width, and ``bg_err`` is taken over their mean). Not ``combined['area']`` itself: it is in x times y units;
-    - centre_offset: the element's centre minus fitbench's free sum's at the point (keV);
-    - summing_cost: ``excess_total - excess_elements`` of fitbench's combined (gidder's reduced chi2 difference: the
+    - centre_offset: the element's centre minus the fit code's free sum's at the point (keV);
+    - summing_cost: ``excess_total - excess_elements`` of the fit code's combined (gidder's reduced chi2 difference: the
       sum's reduced chi2 minus 1, less the elements' reduced chi2 minus 1 summed over the elements);
     - words: ``fc.flags`` ('absent' where there is no fit); notes: ``fc.notes`` and a count of the words;
       point_words: ``fc.point_flags``; method: ``fc.method``."""
@@ -431,7 +431,7 @@ def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, ra
 
 
 def fit_elements(spectra, total, options, progress=None, sum_result=None):
-    """The sum fitted as the window fits it (``fluorescence.fit_line_series``, unchanged), then fitbench's
+    """The sum fitted as the window fits it (``fluorescence.fit_line_series``, unchanged), then the fit code's
     ``elements.fit_elements`` on the elements and the sum, converted by ``from_fitcore`` (module docs).
 
     ``sum_result``: the sum's fit already made (what ``fit_line_series`` returned for ``total``, or the method chosen
@@ -442,14 +442,14 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     ``spectra``: {element number: [(N,3) energy/y/sigma per point, or None where the element is absent]}; ``total``:
     [(N,3) per point], the points of the result (P = len(total)); ``options``: see ``_split_options``. The
     per-element options: 'dt_factors' ({element: (P,)} or (E, P) in sorted element order; ``dt_factors_of``),
-    'shifts' and 'rate' ({element: (P,)}: fitbench records them; the rate blur, rung 5, uses the rates);
+    'shifts' and 'rate' ({element: (P,)}: the fit code records them; the rate blur, rung 5, uses the rates);
     'beams' (each point's beam energy, keV, which the scatter held needs); 'preset' (#636, the window's: every part
     of the per-element fit from ``fitcore.presets.to_options``, behind the reader's gate on the held scatter,
     ``preset_options``); without one, a script's line model (``line_model``, #632): 'shape' (default
     ``DEFAULT_SHAPE``, 'tail') and 'scatter' (default ``DEFAULT_SCATTER``, 'model').
-    ``progress``: two stages (one with ``sum_result``), the sum and fitbench's fit, which steps the bar through its
+    ``progress``: two stages (one with ``sum_result``), the sum and the fit code's fit, which steps the bar through its
     parts (the series' sum, the scatter's shapes and sizing, the line's shapes, each point; xrf-fitbench #56) and stops
-    between them on Cancel (``Cancelled`` is raised). A failure of fitbench's stage (or of the conversion) does not take the sum with it: the
+    between them on Cancel (``Cancelled`` is raised). A failure of the fit code's stage (or of the conversion) does not take the sum with it: the
     result is the sum's ``total`` with no elements (``each`` and ``flags`` empty) and ``failed`` saying why."""
     fo, kw, extra = _split_options(options)
     prog = ensure(progress)
@@ -466,7 +466,7 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     mode = fluorescence.escape_mode(kw.get('strip_escapes', True))
     notes = []
     if mode in ('auto', 'fit'):
-        notes.append("the Si escape is stripped (Reed's fraction) for fitbench's fits of the elements and the sum: "
+        notes.append("the Si escape is stripped (Reed's fraction) for the fit code's fits of the elements and the sum: "
                      "the method does not fit it (Fit lines' escape setting: %s)" % mode)
     dt = dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P)
     shifts = _per_element_array(extra.get('shifts'), els, P)
@@ -491,7 +491,7 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
         out = from_fitcore(fc, els, steps, tres)
     except Cancelled:
         raise
-    except Exception as e:      # fitbench's stage alone failed: the sum stands, as with the per-element fits off
+    except Exception as e:      # the fit code's stage alone failed: the sum stands, as with the per-element fits off
         why = '%s: %s' % (type(e).__name__, str(e).split('\n')[0][:120])
         nan = np.full(P, np.nan)
         return ElementsFit('', tres, {}, dict(I=nan, dI=nan.copy(), method=''), {}, failed=why)

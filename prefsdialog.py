@@ -714,7 +714,7 @@ def _mca_channels_changed(window, value):
 
 
 def _mca_elements_changed(window, value):
-    window.notify('Fluorescence detector: per-element fits ' + ("on (fitbench's method)" if value else 'off'),
+    window.notify('Fluorescence detector: per-element fits ' + ("on (the fit code's method)" if value else 'off'),
                   title='Fluorescence detector', level='info')
     window.mcaElementsPreferenceChanged()
 

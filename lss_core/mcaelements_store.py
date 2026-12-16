@@ -3,12 +3,12 @@
 ``ElementsData`` is ``MainWindow.mcaElementsData``: per point (the window's Fit lines points, in their order) the frame
 (the reader's 1-based spectrum number, as ``mcaIntData``'s first column), Qz and energy, the combined I and dI, and per
 element a dict with I, dI (NaN where the element is absent or has no line), ``flag`` (0: a value; 1: none) and the
-numbers fitbench's interface calls flags: ``centre_offset`` (keV), ``summing_cost`` and fitbench's ``words`` per point
+numbers the fit code's interface calls flags: ``centre_offset`` (keV), ``summing_cost`` and the fit code's ``words`` per point
 (after a reopen ``summing_cost`` is NaN and the words none: the workbook keeps the columns of ``long_rows``), and the
 element's fitted ``centre``, ``fwhm`` (keV) and ``chi2_dof`` (NaN where absent). ``total_centre``, ``total_fwhm`` and
-``total_chi2`` are the same three of fitbench's free fit of the sum (``total_results``). ``method`` names the method
-(fitbench's, ``lss_core.fitcore.elements``) and ``notes`` holds each element's notes of the fit. ``total_I`` and
-``total_dI`` are fitbench's free fit of the sum, its area over the sum's channel width: the ratio's denominator, so
+``total_chi2`` are the same three of the fit code's free fit of the sum (``total_results``). ``method`` names the method
+(the fit code's, ``lss_core.fitcore.elements``) and ``notes`` holds each element's notes of the fit. ``total_I`` and
+``total_dI`` are the fit code's free fit of the sum, its area over the sum's channel width: the ratio's denominator, so
 that the elements are divided by a sum fitted the same way (their shares add to about 1). The sum's own result
 (Fit lines', ``mcaIntData``) is not here: it is unchanged by the per-element fits.
 
@@ -40,10 +40,10 @@ class ElementsData:
     each: dict                  #: element -> {'I', 'dI', 'flag', 'centre_offset', 'summing_cost', 'centre', 'fwhm',
     #:                             'chi2_dof'}, (P,) arrays (centre and fwhm in keV)
     notes: dict = field(default_factory=dict)   #: element -> [str]
-    total_results: list = None   #: fitbench's free fit of the sum, FitResult per point; in memory only
+    total_results: list = None   #: the fit code's free fit of the sum, FitResult per point; in memory only
     total_I: np.ndarray = None   #: (P,) that fit's area over the sum's channel width: the ratio's denominator
     total_dI: np.ndarray = None  #: (P,) its error
-    point_words: list = None     #: fitbench's words of the sum's fit per point; in memory only
+    point_words: list = None     #: the fit code's words of the sum's fit per point; in memory only
     #: what the result was made of (``make_key``): the window draws, exports and saves it only while this matches
     #: what is selected now; kept in the Settings of the saved result, so that a reopened one is checked the same way
     key: dict = None
@@ -127,7 +127,7 @@ def _arr(v, P):
 
 
 def _total_kept(results, P):
-    """(centre, fwhm, chi2_dof), each (P,), of fitbench's free fits of the sum (``peaks[0]``, as
+    """(centre, fwhm, chi2_dof), each (P,), of the fit code's free fits of the sum (``peaks[0]``, as
     ``mcaelements_fit.from_fitcore`` takes the sum's centre); NaN where a point has no result or no peak."""
     out = np.full((3, P), np.nan)
     for k, r in enumerate(list(results or [])[:P]):

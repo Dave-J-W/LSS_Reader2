@@ -2512,14 +2512,14 @@ class MainWindow (QMainWindow):
                             'Show the sum\'s result, as Sum All and Fit lines give it (on). Saved with this SPEC file.'),
                            ('show_combined','mcaShowCombinedCheckBox','Combined',
                             'Show the combined result (on): the elements\' intensities added, each its line\'s area '
-                            'over its own channel width, by fitbench\'s per-element method (lss_core.fitcore.elements, '
+                            'over its own channel width, by the fit code\'s per-element method (lss_core.fitcore.elements, '
                             'xrf-fitbench#50: the sum fitted free, then each element from it, free too). The error: '
                             'the elements\' errors in quadrature, plus the held background\'s correlated part where '
                             'the background is held. Saved with this SPEC file.'),
                            ('show_ratio','mcaShowRatioCheckBox','Ratio',
                             'Show each element\'s result divided by the sum\'s (off by default): an element that '
                             'drifts, saturates or dies stands out from its share of the sum. The sum here is fitted the '
-                            'same way as the elements, by fitbench\'s method (lss_core.fitcore.elements: the sum\'s '
+                            'same way as the elements, by the fit code\'s method (lss_core.fitcore.elements: the sum\'s '
                             'line fitted free at each point, its area over the sum\'s channel width), not Fit lines\' '
                             'own sum, so the shares add to about 1. The error bars add the element\'s and the sum\'s '
                             'errors in quadrature, as if independent; the element is part of the sum, so they run high '
@@ -2795,7 +2795,7 @@ class MainWindow (QMainWindow):
         return out,extra
 
     def mcaElementsMethodText(self):
-        """The method of the per-element results kept (fitbench's, as it names itself), or ''."""
+        """The method of the per-element results kept (the fit code's, as it names itself), or ''."""
         d=getattr(self,'mcaElementsData',None)
         return d.method if (d is not None and self.mcaElementsViewOn()) else ''
 
@@ -2814,7 +2814,7 @@ class MainWindow (QMainWindow):
         return fitlines.elements_point(d,n,series,strip)
 
     def mcaElementsTip(self,i):
-        """Row ``i``'s per-element words for the result list's tooltip: fitbench's flags of each element at that point
+        """Row ``i``'s per-element words for the result list's tooltip: the fit code's flags of each element at that point
         and the summing cost, or '' where there are no per-element results for the row."""
         d=self.mcaElementsPaired() if self.mcaElementsViewOn() else None
         if d is None or i>=len(d.frame):
@@ -2827,7 +2827,7 @@ class MainWindow (QMainWindow):
                 lines.append('element %d: %s' % (e,'; '.join(w)))
         pw=getattr(d,'point_words',None)
         if pw is not None and i<len(pw) and pw[i]:
-            lines.append('the sum (fitbench\'s free fit): %s' % '; '.join(pw[i]))
+            lines.append('the sum (the fit code\'s free fit): %s' % '; '.join(pw[i]))
         if len(lines)==1:
             lines.append('no element flagged')
         cost=d.each[d.elements[0]]['summing_cost'][i] if d.elements else np.nan
@@ -2864,7 +2864,7 @@ class MainWindow (QMainWindow):
                              lw=plotstyle.CURVE_LW,label='element %d' % e)
         if low is None:
             return
-        # over the sum fitted the same way as the elements (fitbench's free fit of the sum); Fit lines' sum only for
+        # over the sum fitted the same way as the elements (the fit code's free fit of the sum); Fit lines' sum only for
         # a result saved without it
         S,dS=d.total_I,d.total_dI
         title=d.method
@@ -2921,7 +2921,7 @@ class MainWindow (QMainWindow):
         if meta is not None:
             tabs.setTabVisible(tabs.indexOf(meta['page']),on)
         # the 'Compare presets' sub-tab (#636 §4; it replaced #577's Alternative fits): after Element checks, shown
-        # exactly when it is; its list and reference pick what is compared, "Compare" runs fitbench's compare
+        # exactly when it is; its list and reference pick what is compared, "Compare" runs the fit code's compare
         cmp=getattr(self,'mcaComparePage',None)
         if on and cmp is None:
             cmp=self.mcaComparePage=self.makeMcaComparePage(tabs)
@@ -3175,7 +3175,7 @@ class MainWindow (QMainWindow):
 
     def mcaElementsRows(self,fit,nums,pileup=None):
         """(the sum's fit as Fit lines uses it, mcaElementsData) from the per-element fit fit of spectra
-        nums. The only place the window reads an ElementsFit (lss_core.mcaelements_fit, fitbench's method): storage,
+        nums. The only place the window reads an ElementsFit (lss_core.mcaelements_fit, the fit code's method): storage,
         exports and views read mcaElementsData (lss_core.mcaelements_store.ElementsData). Moved to
         lss_core.fitlines.elements_rows (#399)."""
         total,data,notice=fitlines.elements_rows(fit,nums,[self.mcaPar[n] for n in nums],pileup=pileup)   # #421
@@ -4045,7 +4045,7 @@ class MainWindow (QMainWindow):
         if self.mcaElementsMethodText() and self.mcaElementsPaired() is not None and any(
                 l.startswith('combined') or l.startswith('element') for l in
                 [c.get_label() for c in self.ui.mcaIntPlotMplWidget.canvas.ax.containers]):
-            leg.set_title('per-element method: %s' % self.mcaElementsMethodText())      # fitbench's, named
+            leg.set_title('per-element method: %s' % self.mcaElementsMethodText())      # the fit code's, named
         self.ui.mcaIntPlotMplWidget.canvas.draw()
         if getattr(self,'mcaCheckPages',None):
             self.mcaCheckChanged()      # #354: the result panel follows the integrals
@@ -4156,7 +4156,7 @@ class MainWindow (QMainWindow):
                     tip=self.mcaLimitTip(lim) if lim is not None else self.mcaFallbackTip(fb)
                 elif wid is not None:
                     tip=self.MCA_WIDTH_TIP
-                etip=self.mcaElementsTip(i)        # #570: fitbench's words per element at this point
+                etip=self.mcaElementsTip(i)        # #570: the fit code's words per element at this point
                 if etip:
                     tip=tip+'\n\n'+etip if tip else etip
                 if tip:
@@ -4316,7 +4316,7 @@ class MainWindow (QMainWindow):
         merges=''.join('flu.merge(%r, x=%r)\n' % m for m in getattr(self,'mcaMerges',[]))
         elements=''
         if export and self.prefs.get('mca_elements',False) and self.mcaElementsPaired() is not None:     # #570
-            elements=('\n# the per-element results (_flu_combined.txt and _flu_elements.txt, fitbench\'s method) '
+            elements=('\n# the per-element results (_flu_combined.txt and _flu_elements.txt, the fit code\'s method) '
                       'are not scripted yet')
         return head+'flu = exp.fluorescence(%r, %s)\n%s%sflu.save(%r, x=%r)%s' % (scans,', '.join(kw),lines,merges,name,
                                                                                   x,elements)
@@ -15845,7 +15845,7 @@ class MainWindow (QMainWindow):
 
     def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False,pileup=None):
         """Fit lines' second job (#570; owner, 2026-12-10: "do the individual fits after the sum and sum fit results
-        plotting"): fitbench's per-element fits of spectra ``nums``, run once the sum is fitted and drawn, from the
+        plotting"): the fit code's per-element fits of spectra ``nums``, run once the sum is fitted and drawn, from the
         sum's own result ``both`` (the sum is not fitted again). The button reads "Stop fitting" again and stops only
         this stage: the sum stays. Its results are drawn when they come, and only if the rows they go with are still
         the ones on show (another Sum All or a merge meanwhile: they are dropped, and said). Fit lines' automatic
@@ -15880,7 +15880,7 @@ class MainWindow (QMainWindow):
             self.notify(fitlines.ELEMENTS_RECOMMENDED,title='Fit lines',level='info')
         edata.key=key               # what they are of: drawn, saved and exported only while current
         self.mcaElementsData=edata
-        self.updateMcaInt()         # the list's tooltips (fitbench's words per point) and the result pane
+        self.updateMcaInt()         # the list's tooltips (the fit code's words per point) and the result pane
         if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',None):
             self.mcaPlotSettings(view='keep')       # the picked point's elements on the spectra panel
         self.mcaCheckChanged()      # the Fit check's Elements page
@@ -16309,7 +16309,7 @@ class MainWindow (QMainWindow):
                     method=self.mcaElementsMethodText() if d is not None else '',why=why)
 
     def mcaMetaHover(self,e,ev):
-        """The mouse over a meta page (#570): near a point of 'Elements against the sum', fitbench's words for it in a
+        """The mouse over a meta page (#570): near a point of 'Elements against the sum', the fit code's words for it in a
         tooltip (views.mcameta.point_words). QToolTip, not the canvas's tooltip, which says why a kept result is not
         drawn (mcaCheckElementsTip)."""
         from views import mcameta as metaview
@@ -16327,7 +16327,7 @@ class MainWindow (QMainWindow):
             QToolTip.hideText()
         e['hoverTip']=bool(text)
 
-    # ---- #636 §4: Compare presets (fitbench's compare, views.mcacompare.COMPARE) ----
+    # ---- #636 §4: Compare presets (the fit code's compare, views.mcacompare.COMPARE) ----
 
     COMPARE_LABEL='Compare presets'        # the background task's label (runInBackground)
 
@@ -16437,7 +16437,7 @@ class MainWindow (QMainWindow):
         return nums,plan
 
     def mcaCompareButtonState(self,running=None):
-        """"Compare": off, saying WAITS, without fitbench's compare; "Stop comparing" while it runs; on after a Fit
+        """"Compare": off, saying WAITS, without the fit code's compare; "Stop comparing" while it runs; on after a Fit
         lines whose spectra are on show with 1 to MAX_PRESETS presets ticked; else off, saying what it needs. The
         list and the reference are off while it runs; "To workbook" is on while a comparison of the spectra on show is
         kept. ``running``: None, whether the task runs (backgroundTasks); True as mcaCompare starts it, before
@@ -16505,7 +16505,7 @@ class MainWindow (QMainWindow):
 
     def mcaCompare(self):
         """The button "Compare" (#636 §4; the owner, 2026-12-13: "compare fit models/presets on the scan, and view all
-        the diagnostic plots"): fitbench's compare of the presets picked on the spectra Fit lines fitted, in a worker
+        the diagnostic plots"): the fit code's compare of the presets picked on the spectra Fit lines fitted, in a worker
         process (mcacompare.compare_job), with the soft stop: pressed again ("Stop comparing"), the presets finished
         are kept. Fit lines' results are not touched. The result is kept in memory (mcaCompareData), keyed with
         mcaElementsKeyOf, and dropped if Fit lines' rows changed meanwhile."""
@@ -16548,7 +16548,7 @@ class MainWindow (QMainWindow):
             cmp=self.runInBackground(self.COMPARE_LABEL,mcacompare.compare_job,inp,process=True,
                                      soft_stop_s=procjob.SOFT_STOP_S,keep_task=True)
         except procjob.StopTimedOut:
-            self.notify('Compare: fitbench\'s compare did not come back within %g s of Stop; nothing is kept. Fit '
+            self.notify('Compare: the fit code\'s compare did not come back within %g s of Stop; nothing is kept. Fit '
                         'lines\' results are as they were.' % procjob.SOFT_STOP_S,title=self.COMPARE_LABEL,
                         level='info')
             return
@@ -16560,7 +16560,7 @@ class MainWindow (QMainWindow):
         except (procjob.JobFailed,ImportError,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError,
                 TypeError,AttributeError,KeyError) as e:        # the last three: compare's interface not as expected
             self.log.exception('Compare failed')
-            self.notify('Compare: fitbench\'s compare failed (%s); Fit lines\' results are as they were.' % e,
+            self.notify('Compare: the fit code\'s compare failed (%s); Fit lines\' results are as they were.' % e,
                         title=self.COMPARE_LABEL)
             return
         finally:
@@ -16587,7 +16587,7 @@ class MainWindow (QMainWindow):
                                 line_p=getattr(mcacompare.compare_function(),'LINE_P',None))
         except (ValueError,TypeError,AttributeError,KeyError) as e:
             self.log.exception('Compare: the result was not read')
-            self.notify('Compare: fitbench\'s result is not of these spectra (%s); dropped.' % e,
+            self.notify('Compare: the fit code\'s result is not of these spectra (%s); dropped.' % e,
                         title=self.COMPARE_LABEL)
             return
         cd.key=key

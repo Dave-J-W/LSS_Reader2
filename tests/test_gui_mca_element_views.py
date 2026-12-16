@@ -412,8 +412,8 @@ def test_no_view_names_the_stand_in_and_every_one_names_fitbenchs_method(window,
     for t in texts:
         assert m in t and 'stand-in' not in t, t
     tips = [_checkbox(w, n).toolTip() for n in ('mcaShowCombinedCheckBox', 'mcaShowRatioCheckBox')]
-    assert all('stand-in' not in t and 'fitbench' in t for t in tips)
-    assert 'fitbench' in e['axes']['s'].get_title()                 # the sum's panel: fitbench's free fit of it
+    assert all('stand-in' not in t and 'the fit code' in t for t in tips)
+    assert 'the fit code' in e['axes']['s'].get_title()                 # the sum's panel: fitbench's free fit of it
     assert all('stand-in' not in m_ for m_ in recorder.messages)
     assert recorder.exceptions == []
 
@@ -436,7 +436,11 @@ def test_the_preference_row_names_fitbenchs_method(window, qapp, recorder):
     d = window.buildPreferences()
     b = d.findChild(QCheckBox, 'prefMcaElementsCheckBox')
     assert b.text() == 'Per-element fits'
-    assert 'lss_core.fitcore.elements' in b.toolTip() and 'stand-in' not in b.toolTip()
+    # #647 (the manual's Addendum): the explanation moved from the tooltip to the control's entry
+    from lss_core import addendum
+    text = addendum.cached().entries['prefs.per-element-fits'].text
+    assert 'lss_core.fitcore.elements' in text and 'stand-in' not in text
+    assert b.property('addendum') == 'prefs.per-element-fits'
     assert recorder.exceptions == []
 
 
