@@ -147,7 +147,7 @@ Use the measured foil thicknesses below instead of 50 um Al per unit, at 2.00-15
 <!-- key: prefs.foil-table; controls: prefFoilTable; also: 4 -->
 *Preferences › Absorber foils (the table)*
 
-The foils' units, nominal and calibrated thicknesses and run-to-run spread (read-only). Where the numbers come from: measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28). Hover a column heading or a calibrated value for its meaning and its fit error.
+The foils' units, nominal and calibrated thicknesses and run-to-run spread (read-only). Where the numbers come from: Measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28). Hover a column heading or a calibrated value for its meaning and its fit error.
 
 <a id="main.absorber-from-e"></a>
 ### from E
@@ -257,7 +257,7 @@ Legacy: per-pixel monitor term summed in quadrature, the numbers the program alw
 <!-- key: main.error-badge; controls: errorsBadgeLabel -->
 *Main window › status bar, right (the first badge: "budget errors" or "legacy errors")*
 
-Error model: the badge says which is in use. Budget applies the monitor's scatter once to each sum and scales the counting part (by 1.08, with an excess of 0.135 % of the net per point, since 2026-12-08, #457; 1.12 alone before); legacy gives the numbers the program always gave. Applies to what is computed from now on. Default: budget (the owner, 2026-11-28). Click: the Errors pane, where the monitor model and the values in use are (the tooltip used to spell them out, for example "Monc Gaussian, sigma 0.04 %"). The badge is drawn amber when the model differs from the default. See [Error model](#main.error-model).
+Error model: the badge says which is in use. Budget applies the monitor's scatter once to each sum and scales the counting part (by 1.08, with an excess of 0.135 % of the net per point, since 2026-12-08, #457; 1.12 alone before); legacy gives the numbers the program always gave. Applies to what is computed from now on. Default: budget (the owner, 2026-11-28). Click: the Errors pane, where the monitor model and the values in use are (the tooltip gives the main ones, for example "budget, Monc Gaussian sigma 0.04 %, counting x 1.08, + 0.135 %"; the full description names the electronics too). The badge is drawn amber when the model differs from the default. See [Error model](#main.error-model).
 
 <a id="main.excess-fraction"></a>
 ### Excess fraction (%)

@@ -3372,16 +3372,35 @@ class MainWindow (QMainWindow):
         patch=str(self.prefs.get('ref_patch_method',reflectivity.DEFAULT_PATCH_METHOD))
         return {
             'errors':('budget errors' if budget else 'legacy errors',default_errors,
-                      'Error model in use: %s (click for the Errors pane).' % ('budget' if budget else 'legacy')),
+                      'Error model: %s (click for the Errors pane).' % self.errorModelShort()),
             'norm':({'photons':'/ Monc Photons','gain':'/ Monc / gain'}.get(mode,'/ Monc'),mode=='gain',
-                    'Monitor normalisation for every tab: %s%s.'
+                    'Monitor normalisation for every tab: %s (click for the monitor menu)%s.'
                     % ({'photons':'per incident photon (Monc Photons, gain included)',
-                        'gain':'Monc counts with the gain correction (M x S / 5 uA/V)'}.get(mode,'Monc counts, no gain correction'),
-                       '; this file records no Monc gain, so none applies' if mode and getattr(self,'specFileName',None)
+                        'gain':'Monc counts with the gain correction'}.get(mode,'Monc counts, no gain correction'),
+                       '; this file records no Monc gain' if mode and getattr(self,'specFileName',None)
                        and not self.fileRecordsGain() else '')),
             'patch':('%s patch' % patch,patch==reflectivity.DEFAULT_PATCH_METHOD,
                      'Reflectivity patch method in use: %s fit (click for Preferences).' % patch),
         }
+
+    def errorModelShort(self):
+        """The error model in use, compact: what ``ErrorModel.describe()`` says, without the electronics' name."""
+        m=self.errorModel
+        if not m.budget:
+            return 'legacy'
+        mon=m.monitor
+        if mon.kind=='gaussian':
+            kind='Monc Gaussian sigma %.4g %%' % (100*mon.sigma)
+        elif mon.kind=='student_t':
+            kind='Monc Student t scale %.4g %%' % (100*mon.scale)
+        else:
+            kind='Monc counting'
+        out='budget, %s' % kind
+        if m.counting_scale!=1.0:
+            out+=', counting x %g' % m.counting_scale
+        if m.excess_fraction:
+            out+=', + %g %%' % (100.0*m.excess_fraction)
+        return out
 
     BADGE_ENTRIES={'errors':'main.error-badge','norm':'main.norm-badge','patch':'main.patch-badge'}
 

@@ -399,7 +399,7 @@
               5
              ],
              "text": "Level",
-             "tooltip": "How strict the monitor rule is: 0 none, 1 steps, 2 drifts, 3 strict.\n\nMore in the Addendum (F1): 'Level (Monitor doubt)', Reflectivity reduction.",
+             "tooltip": "Monitor doubt level: 0 off, 1 flags steps, 2 also drifts, 3 strict.\n\nMore in the Addendum (F1): 'Level (Monitor doubt)', Reflectivity reduction.",
              "wrap": false
             },
             {
@@ -437,7 +437,7 @@
               5,
               0
              ],
-             "tooltip": "How strict the monitor rule is: 0 none, 1 steps, 2 drifts, 3 strict.\n\nMore in the Addendum (F1): 'Level (Monitor doubt)', Reflectivity reduction."
+             "tooltip": "Monitor doubt level: 0 off, 1 flags steps, 2 also drifts, 3 strict.\n\nMore in the Addendum (F1): 'Level (Monitor doubt)', Reflectivity reduction."
             },
             {
              "cell": [

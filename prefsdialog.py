@@ -415,7 +415,7 @@ def _monitor_doubt(window, d, g, gl):
     for level, name in md.LEVELS.items():
         combo.addItem('%d %s' % (level, name), level)
     combo.setCurrentIndex(max(0, combo.findData(s.level)))
-    level_tip = 'How strict the monitor rule is: 0 none, 1 steps, 2 drifts, 3 strict.'
+    level_tip = 'Monitor doubt level: 0 off, 1 flags steps, 2 also drifts, 3 strict.'
     addendumtip.tip(combo, level_tip, 'prefs.monitor-doubt-level')
     addendumtip.tip(lab, level_tip, 'prefs.monitor-doubt-level')
     btn = QPushButton('Tests and thresholds...', g)

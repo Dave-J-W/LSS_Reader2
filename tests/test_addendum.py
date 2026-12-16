@@ -360,3 +360,15 @@ def test_the_manual_and_the_addendum_link_each_other_rightly():
             if not os.path.exists(os.path.join(folder, m)):
                 bad.append('section %d names %s, which is not in docs/manual' % (s.number, m))
     assert bad == [] and book.problems == []
+
+
+def test_entries_formatted_from_constants_hold_the_constants_current_values():
+    """Tooltips once built these from constants (M1 of the tranche 1a review); the entries repeat them, so a changed
+    constant fails here until the entry is updated."""
+    from lss_core import absorbers, errors
+    book = A.cached()
+    assert '%.2f-%.2f keV' % absorbers.CAL_RANGE_KEV in book.entries['prefs.calibrated-foils'].text
+    assert absorbers.CAL_PROVENANCE in book.entries['prefs.calibrated-foils'].text
+    assert absorbers.CAL_PROVENANCE in book.entries['prefs.foil-table'].text
+    assert '= %s ' % absorbers.ABSFAC_10KEV in book.entries['main.absorber-ratio'].text
+    assert errors.ELECTRONICS in book.entries['main.monitor-model'].text
