@@ -7,7 +7,7 @@ spectrum is made, fitted and scored.
 
 Every figure and number comes from:
 
-    python tests/tools/xrf_walkthrough.py --part models        # about a minute
+    python -m fitstudies.xrf_walkthrough --part models        # about a minute
 
 The numbers are in `walkthrough/numbers.json`. **Measured** on public data: the 6.1 keV blank a (the 7-element detector,
 6.1 keV beam), the committed fits and twins (`scatter/`), and synthetic lines. The real lines'

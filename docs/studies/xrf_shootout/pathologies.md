@@ -5,7 +5,7 @@ shows what a bad fit looks like on one spectrum, why XeRay's error bars mislead,
 on the fit would have warned. Synthetic spectra only: the committed run's own spectra, redrawn from its
 seeds.
 
-    python tests/tools/xrf_pathologies.py --out docs/studies/xrf_shootout/pathologies
+    python -m engines.xrf_pathologies --out docs/studies/xrf_shootout/pathologies    # in xrf-fitbench
 
 It runs in the shootout's environment (`README.md`), about 2 minutes on 28 workers, with
 `--parts check,xeray,gallery,chi2`. **Check** (measured): the redrawn spectra reproduce the committed

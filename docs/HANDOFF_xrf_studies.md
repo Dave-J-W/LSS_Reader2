@@ -34,7 +34,7 @@ other work, and the merge 324ff84 renumbered ours (its message has the mapping).
 ## The walkthroughs (the owner: "upgrade the docs to make your findings better explained")
 
 Committed together with this hand-off, after main's 13 commits of the pause were brought in:
-- `tests/tools/xrf_walkthrough.py`: figures W1–W5 and `numbers.json` for each walkthrough
+- `fitstudies/xrf_walkthrough.py`: figures W1–W5 and `numbers.json` for each walkthrough
   (`--part shootout,models`, about a minute). The shootout part reuses the C66 run's own seeds and asserts
   that its bias equals the committed `run_blanks/scores.csv`.
 - `docs/studies/xrf_shootout/walkthrough.md` and `walkthrough/`: the 9.2 keV blank a → a test spectrum with a Ni K
@@ -57,7 +57,7 @@ Committed together with this hand-off, after main's 13 commits of the pause were
 - **Plain names, not codes** (the owner: "rename things with names like 'P1' and 'p1 + p2' and anything
   else written in cryptic fashion"). The figures, tables and docs say *Poisson fit*, *+ escapes removed*,
   *+ fixed width* (F90's P1, P3, P2), single-element and 7-element detector (not readout A/B), "9.2 keV blank
-  a" (not E9.2-a), and conditions in words. One label table in `tests/tools/xrf_shootout_figures.py` (`SHORT`,
+  a" (not E9.2-a), and conditions in words. One label table in `fitstudies/xrf_shootout_figures.py` (`SHORT`,
   `LABEL`, `READOUT`, `blank_name`, `cond_name`, `SERIES`) feeds all three figure tools. Two tests in
   `tests/test_xrf_walkthrough.py` fail if a code comes back. The run files keep their ids.
 - **F110 changed the reader's default** (2026-11-26, the owner): Fit lines is now this study's *Poisson fit +

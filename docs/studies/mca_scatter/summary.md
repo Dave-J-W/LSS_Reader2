@@ -17,7 +17,7 @@ Every number below is a derived number, except for the 13 scrubbed blanks in
 
 **Regenerate** the figures from the public tables (a few seconds):
 
-    python tests/tools/mca_scatter.py --out docs/studies/mca_scatter
+    python -m fitstudies.mca_scatter --out docs/studies/mca_scatter
 
 Tools menu: Fluorescence (MCA), "Scatter in real MCA spectra against the generator".
 
@@ -343,7 +343,7 @@ Their fitted numbers are the rows with the same ids in `scatter_fits.csv` and `q
 `tests/test_mca_scatter.py` loads every file and checks the header and the elastic line's position.
 They are the real blanks DATA_NEEDS row 3 asked for, for the gauntlet and for S1:
 
-    python tests/tools/mca_scatter.py --out <folder> --only S1 --fixtures tests/reference/mca_scatter
+    python -m fitstudies.mca_scatter --out <folder> --only S1 --fixtures tests/reference/mca_scatter
 
 Refitted from these files alone (S1, about a minute on 8 processes, beam energy taken from the header
 to 0.1 keV), they give the study's numbers back. Measured, 2026-11-24:
