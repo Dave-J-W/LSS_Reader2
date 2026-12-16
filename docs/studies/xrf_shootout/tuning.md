@@ -14,14 +14,14 @@ Every pick, and the untuned setting, is then scored on both benches with the com
 scatter they are also scored with the real line shape (C69) and for the false signal on the bare blanks.
 Synthetic lines only; the blanks are the committed public ones.
 
-    python tests/tools/xrf_tune.py --out docs/studies/xrf_shootout/tune --stage tune,test,cross --jobs 28
-    python tests/tools/xrf_tune.py --bench blanks --out docs/studies/xrf_shootout/tune --stage tune,test,line --jobs 28
+    python -m engines.xrf_tune --out docs/studies/xrf_shootout/tune --stage tune,test,cross --jobs 28    # in xrf-fitbench
+    python -m engines.xrf_tune --bench blanks --out docs/studies/xrf_shootout/tune --stage tune,test,line --jobs 28    # in xrf-fitbench
 
 Each run is about 1.5 and 3 hours on 28 workers, in the shootout's environment (`README.md`).
 
 ## How the picks were made (fixed before any test ran)
 
-- **The grids** (38 settings, the docstring of `tests/tools/xrf_tune.py`):
+- **The grids** (38 settings, the docstring of xrf-fitbench's `engines/xrf_tune.py`):
   - XeRay: window ± 1.5, 2 (its own) or 3 FWHM, unweighted or Poisson-weighted, with the fit's own error.
   - PyMca: Gaussian or Hypermet peaks; SNIP of 15, 30 (its setting in the shootout), 60 or 100 channels, or
     no strip and a linear or polynomial continuum.

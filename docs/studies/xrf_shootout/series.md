@@ -11,9 +11,9 @@ In the shootout so far:
 `fairness.md` measured what that is worth to the reader: 5 conditions. Here XeRay and PyMca get the same step,
 and every method is scored like for like. Synthetic lines only; the blanks are the committed public ones.
 
-    python tests/tools/xrf_tune.py --out docs/studies/xrf_shootout/tune --stage series --jobs 28
-    python tests/tools/xrf_tune.py --bench blanks --out docs/studies/xrf_shootout/tune --stage series,series_line --jobs 28
-    python tests/tools/xrf_replicates.py --out docs/studies/xrf_shootout/replicates --mode series
+    python -m engines.xrf_tune --out docs/studies/xrf_shootout/tune --stage series --jobs 28    # in xrf-fitbench
+    python -m engines.xrf_tune --bench blanks --out docs/studies/xrf_shootout/tune --stage series,series_line --jobs 28    # in xrf-fitbench
+    python -m engines.xrf_replicates --out docs/studies/xrf_shootout/replicates --mode series    # in xrf-fitbench
 
 ## The series step for XeRay and PyMca (`xrf_tune.xeray_series`, `pymca_series`)
 

@@ -16,7 +16,7 @@ run where no spectrum exists to check it) or **reasoned**.
 
 **Regenerate** (private: it reads the owner's spectra bundle; about 15 minutes on 8 processes):
 
-    python tests/tools/xrf_scatter_energy.py --out sample_data/private/xrf_models
+    python -m fitstudies.xrf_scatter_energy --out sample_data/private/xrf_models
 
 Its tables (`loo.csv`, `loo_summary.txt`, `fits.csv`, `readout_a_summary.txt`) and its figures
 (`sample_data/private/figures/xrf_models/`) stay private, because they show the private spectra
@@ -398,7 +398,7 @@ are only labels.
 
 | Step | Time |
 |---|---|
-| Move the fit's physics (shells Compton with core and Doppler scales, the high-energy tail) from `tests/tools/mca_scatter.py` into the module, so that the bank is used with the model it was fitted with | ¼ day |
+| Move the fit's physics (shells Compton with core and Doppler scales, the high-energy tail) from `fitstudies/mca_scatter.py` into the module, so that the bank is used with the model it was fitted with | ¼ day |
 | Add an `--export` to this tool that writes the bank's JSON (no counts, no peak positions) | ¼ day |
 | Tests: each set at its own energy reproduces its free-fit model to rounding; `choose` and `set_distance`; the warnings; the ensemble | ¼ day |
 | `docs/SYNTHETIC_DATA.md` entry and a Tools catalogue item | ¼ day |
@@ -411,6 +411,6 @@ should keep one Compton model throughout (+ ½ day, rerunning these fits).
 
 | File | What |
 |---|---|
-| `tests/tools/xrf_scatter_energy.py` | The prototype and the validation (CLI, `--out` must be private) |
+| `fitstudies/xrf_scatter_energy.py` | The prototype and the validation (CLI, `--out` must be private) |
 | `sample_data/private/xrf_models/` | `cases.csv`, `fits.csv`, `loo.csv`, `loo_summary.txt`, `readout_a.csv`, `readout_a_summary.txt` (private) |
 | `sample_data/private/figures/xrf_models/` | `loo_<E>keV_private.png` (predicted against real per held-out case), `loo_error_vs_dE_private.png` (private) |

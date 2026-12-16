@@ -91,7 +91,7 @@ resolution differs between them (part 2). The public blanks give one of each:
 
 Every public blank is fitted over its whole range (E0 − 2.5 to E0 + 0.7 keV) by Poisson maximum
 likelihood. Three models are used, all built on the scatter study's `ScatterModel`
-(`tests/tools/mca_scatter.py`):
+(`fitstudies/mca_scatter.py`):
 
 - **generator defaults:** the scatter the synthetic shootout used: study B's hard case (noise 0.12 keV at
   Fano 0.115, a 1 % tail over 0.15 keV, a 0.2 % shelf, escape 1 × Reed, water's O 1s wing and
@@ -202,7 +202,7 @@ Conditions where *Poisson fit + fixed width + escapes removed* (the reader's opt
 
 ### 2a. Probes and shapes
 
-`tests/tools/xrf_lineshape.py`, on the private bundle. The probes are:
+`fitstudies/xrf_lineshape.py`, on the private bundle. The probes are:
 - **L files 1…5:** the single-element detector, an L family (Ll, Lα, Lβ, Lγ) at 1.5·10⁶ counts, 5 files of 16 spectra at
   10 keV. L file 2 is in 10 keV blank f's setup, the other four in 10 keV blank k's.
 - **the burn series' K line:** the single-element detector, the burn series' K line near 8 keV, the nine strongest series summed
@@ -333,7 +333,7 @@ figure M5).** The blanks, thinnings and seeds are C66's; only the injected line'
 
 ## 3. Scatter at beam energies with no data
 
-`tests/tools/xrf_scatter_energy.py` and its design memo, `scatter_energy.md` (a subagent of this
+`fitstudies/xrf_scatter_energy.py` and its design memo, `scatter_energy.md` (a subagent of this
 session, 2026-11-25). The method was tested by leaving one energy out on the 7-element detector: each of 24
 pre-edge sums at 6.1–9.2 keV was predicted from the other energies' sums. Only a scale and the
 offset were fitted to it. The table gives the error of the counts in ±2 FWHM windows 0.6–2.0 keV
@@ -402,20 +402,20 @@ For tests of line fitting (the shootout and its successors). Measured above unle
 
 From the repository root, in the shootout's environment (`docs/studies/xrf_shootout/README.md`):
 
-    python tests/tools/xrf_models.py scatter --out docs/studies/xrf_models/scatter          # 4 min, 13 CPUs
-    python tests/tools/xrf_blanks.py --blank-dir docs/studies/xrf_models/scatter/twins_full \
+    python -m fitstudies.xrf_models scatter --out docs/studies/xrf_models/scatter          # 4 min, 13 CPUs
+    python -m fitstudies.xrf_blanks --blank-dir docs/studies/xrf_models/scatter/twins_full \
         --out docs/studies/xrf_models/scatter/run_full \
         --methods window,fit_data,p1,p1p3,p1p2p3,xeray,pymca,pyxrf --jobs 12             # also _generator, _gaussian
-    python tests/tools/xrf_models.py scatter --out docs/studies/xrf_models/scatter --models full --redraw
-    python tests/tools/xrf_blanks.py --blank-dir docs/studies/xrf_models/scatter/twins_full_redraw \
+    python -m fitstudies.xrf_models scatter --out docs/studies/xrf_models/scatter --models full --redraw
+    python -m fitstudies.xrf_blanks --blank-dir docs/studies/xrf_models/scatter/twins_full_redraw \
         --out docs/studies/xrf_models/scatter/run_full_redraw \
         --methods window,fit_data,p1,p1p3,p1p2p3,xeray,pymca,pyxrf --jobs 28             # the floor
-    python tests/tools/xrf_models.py compare --out docs/studies/xrf_models/scatter
-    python tests/tools/xrf_blanks.py --line-shape line --out docs/studies/xrf_models/shape/run_line \
+    python -m fitstudies.xrf_models compare --out docs/studies/xrf_models/scatter
+    python -m fitstudies.xrf_blanks --line-shape line --out docs/studies/xrf_models/shape/run_line \
         --methods window,fit_data,p1,p1p3,p1p2p3,xeray,pymca,pyxrf --jobs 12             # also gaussian
-    python tests/tools/xrf_lineshape.py --out sample_data/private/xrf_models/lines \
+    python -m fitstudies.xrf_lineshape --out sample_data/private/xrf_models/lines \
         --public docs/studies/xrf_models/lines                                           # private bundle, 1 min
-    python tests/tools/xrf_models_figures.py --out docs/studies/xrf_models
+    python -m fitstudies.xrf_models_figures --out docs/studies/xrf_models
 
 Each shootout run takes 45–80 minutes on 8–12 CPUs, 20 minutes on 28 (PyMca is most of it). The line fits need the
 decrypted private bundle (`docs/studies/xrf_shootout/README.md`, step 2f), and so does part 3. The list
@@ -438,9 +438,9 @@ detectors" and "Models study figures (M1-M5)".
 | `scatter/compare*.csv` | twin against real, per condition × method, and summaries |
 | `shape/run_<shape>/` | the C66 shootout with Gaussian and real-shaped lines |
 | `lines/line_shapes.csv` | the shape ladder on the real lines: derived numbers only |
-| `M1`…`M5` | figures (`tests/tools/xrf_models_figures.py`) |
-| `walkthrough.md`, `walkthrough/` | one blank through every step, with each statistic explained (`tests/tools/xrf_walkthrough.py`) |
-| `scatter_energy.md` | part 3: scatter at beam energies with no data (`tests/tools/xrf_scatter_energy.py`) |
+| `M1`…`M5` | figures (`fitstudies/xrf_models_figures.py`) |
+| `walkthrough.md`, `walkthrough/` | one blank through every step, with each statistic explained (`fitstudies/xrf_walkthrough.py`) |
+| `scatter_energy.md` | part 3: scatter at beam energies with no data (`fitstudies/xrf_scatter_energy.py`) |
 
 ## Limits
 

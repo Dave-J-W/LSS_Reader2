@@ -1,5 +1,5 @@
 # MCA spectrum, real, anonymised, published with the owner approval. Scatter only: no sample line fitted above 1 % of the region.
-# twin: one Poisson draw of the scatter (elastic, Compton, background; no fitted line) of the generator model fitted to this blank (tests/tools/xrf_models.py)
+# twin: one Poisson draw of the scatter (elastic, Compton, background; no fitted line) of the generator model fitted to this blank (fitstudies/xrf_models.py)
 # beam_keV: 9.2
 # readout: B
 # kind: pre-edge points aligned on the elastic line and summed (rebinned, counts rounded)
