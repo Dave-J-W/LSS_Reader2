@@ -395,6 +395,69 @@ class _Scatter:
     def resid(self, p):
         return _devres(self.n, self.mu(p))
 
+    def dmu(self, p):
+        """The model's total before its floor at 1e-9, and its derivative with respect to every parameter it is
+        linear in or a plain exponential of (#641, the task on the scatter fit's Jacobian): (total, {name: column}).
+        The names are the sizes logA and logR, each line's amplitude, the Compton core's weight, the escape, tail,
+        shelf and high-tail fractions, and bg0 and bg1; ``JAC_BY_STEPS`` lists the rest (stepped in ``fit``).
+
+        Each part's photons are spread by ``_unit_rows``: the unit responses of each kind, before their fractions.
+        A column is then a sum over rows of the part's photons times a row's derivative, so a fraction at 0 needs no
+        division by it. A line at amplitude 0 (its lower bound, drawn as absent) takes the derivative from above,
+        and so does the flat background at 0 and a peak share at the edge of its clip."""
+        P = dict(zip(self.names, p))
+        P.update(self.fix)
+        edges = self.edges0 + P['offset']
+        rt = P['rtail']
+        nb = len(self.x)
+        tot = np.zeros(nb)
+        acc = {k: np.zeros(nb) for k in ('tail', 'shelf', 'escape', 'rtail')}
+
+        def rows(e):
+            G, T, Sh, X, Rt, pk, inside, reed = _unit_rows(edges, e, P)
+            g = ((1.0 - rt) * inside) * G
+            U = ((1.0 - rt) * pk) * G + P['tail'] * T + P['shelf'] * Sh + (P['escape'] * reed) * X + rt * Rt
+            return U, {'tail': T - g, 'shelf': Sh - g, 'escape': reed * (X - g), 'rtail': Rt - pk * G}
+
+        def add(n, dU):
+            for k in acc:
+                acc[k] += n @ dU[k]
+        cols = {}
+        A = math.exp(P['logA'])
+        U, dU = rows([self.e0])
+        el = A * U[0]
+        add(np.array([A]), dU)
+        ec = compton_energy(self.e0, P['angle'])
+        e1 = np.arange(ec - 3.0, min(ec + 1.0, self.e0), self.de)
+        val, core = shell_compton(self.e0, P['angle'], P['doppler'], e1)
+        nc = A * math.exp(P['logR'])
+        U, dU = rows(e1)
+        n = nc * (val + P['core'] * core) * self.de
+        co = n @ U
+        add(n, dU)
+        cols['core'] = (nc * core * self.de) @ U
+        cols['logA'] = el + co
+        cols['logR'] = co.copy()
+        tot += el
+        tot += co
+        unit = np.array([1.0, KB_KA])
+        for (name, ka, kb) in self.lines:
+            U, dU = rows([ka, kb])
+            col = unit @ U
+            cols['line_' + name] = col
+            amp = P['line_' + name]
+            if amp > 0:
+                tot += amp * col
+                add(amp * unit, dU)
+        mid = 0.5 * (edges[:-1] + edges[1:])
+        flat = P['bg0'] + P['bg1'] * (mid - self.e0)
+        tot += np.clip(flat, 0, None)
+        on = (flat >= 0).astype(float)
+        cols['bg0'] = on
+        cols['bg1'] = on * (mid - self.e0)
+        cols.update(acc)
+        return tot, cols
+
     def start(self):
         n, e = self.n, self.x
         top = (e > self.e0 - 0.15) & (e < self.e0 + 0.15)
@@ -409,7 +472,10 @@ class _Scatter:
         return np.array(p, float), np.array(lo, float), np.array(hi, float)
 
     def fit(self, p0=None, angles=(70.0, 95.0, 120.0)):
-        """Poisson maximum likelihood from each starting angle, the best kept: (p, errors, deviance, dof)."""
+        """Poisson maximum likelihood from each starting angle, the best kept: (p, errors, deviance, dof). The
+        Jacobian is in closed form where the model is linear or exponential in a parameter (``dmu``), and stepped for
+        ``JAC_BY_STEPS`` (LSS_Reader2 #641: about 2.5 times fewer model evaluations than stepping every parameter;
+        the numbers moved far inside their errors, ``docs/OUTPUT_DECISIONS.md``)."""
         p, lo, hi = self.start()
         if p0 is not None:
             p = np.clip(p0, lo, hi)
@@ -418,18 +484,25 @@ class _Scatter:
                 p[self.names.index(k)] = v
         free = [i for i, k in enumerate(self.names) if k not in self.fix]
         pf = p.copy()
-
-        def r(xv):
-            q = pf.copy()
-            q[free] = xv
-            return self.resid(q)
         ia = self.names.index('angle')
+        lo_f, hi_f = lo[free], hi[free]
 
         def one(angle0):
+            last = {}           # this start's last residuals, for its Jacobian's steps (each start on its own thread)
+
+            def r(xv):
+                q = pf.copy()
+                q[free] = xv
+                out = self.resid(q)
+                last['x'], last['r'] = np.array(xv, float), out
+                return out
+
+            def jac(xv):
+                return self._jacobian(np.asarray(xv, float), pf, free, lo_f, hi_f, last)
             x0 = p[free].copy()
             if 'angle' not in self.fix:
                 x0[free.index(ia)] = angle0
-            return least_squares(r, x0, bounds=(lo[free], hi[free]), x_scale='jac', max_nfev=400)
+            return least_squares(r, x0, jac=jac, bounds=(lo_f, hi_f), x_scale='jac', max_nfev=400)
         # the starts run side by side on threads (each its own fit, the same numbers), the best taken in start order
         best = None
         for sol in parallel_map(one, angles if 'angle' not in self.fix else (p[ia],)):
@@ -445,6 +518,68 @@ class _Scatter:
         dev = float(np.sum(self.resid(pf) ** 2))
         return pf, perr, dev, len(self.n) - len(free)
 
+    def _jacobian(self, xv, pf, free, lo_f, hi_f, last):
+        """The deviance residuals' Jacobian at the free parameters ``xv`` (#641): the closed-form columns of ``dmu``
+        through d(residual)/d(mu), and a forward step for each of ``JAC_BY_STEPS``, as scipy's '2-point' steps them
+        (sqrt(eps) x max(1, |x|), turned back inside a bound). ``last``: the residuals ``least_squares`` asked for
+        last, used where they were taken at ``xv``."""
+        q = pf.copy()
+        q[free] = xv
+        if 'x' in last and np.array_equal(last['x'], xv):
+            r0 = last['r']
+        else:
+            r0 = self.resid(q)
+        tot, cols = self.dmu(q)
+        dr = _ddevres(self.n, tot)
+        J = np.empty((len(self.n), len(free)))
+        for j, i in enumerate(free):
+            name = self.names[i]
+            if name in cols:
+                J[:, j] = dr * cols[name]
+                continue
+            x0 = xv[j]
+            h = _STEP * (1.0 if x0 >= 0 else -1.0) * max(1.0, abs(x0))
+            if not lo_f[j] <= x0 + h <= hi_f[j]:
+                h = -h
+            qq = q.copy()
+            qq[i] = x0 + h
+            J[:, j] = (self.resid(qq) - r0) / (qq[i] - x0)
+        return J
+
+
+JAC_BY_STEPS = ('angle', 'doppler', 'noise', 'tail_slope', 'offset', 'rtail_slope')   # #641: not in closed form
+_STEP = float(np.finfo(float).eps ** 0.5)          # scipy's '2-point' relative step
+
+
+def _unit_rows(edges, e, P):
+    """The detector's unit responses to one photon at each energy of ``e`` on bins ``edges`` (#641), each kind
+    before its fraction, rows x bins: (G the photopeak's Gaussian, T the low tail, S the shelf, X the escape peak's
+    Gaussian, R the high tail, the rows' peak share before the high tail, where that share lies inside its clip, and
+    each row's Reed's fraction). The expressions of ``_response``, whose sum over kinds with their fractions they
+    give, made dense (every bin of every row) for ``_Scatter.dmu``."""
+    e = np.atleast_1d(np.asarray(e, float))[:, None]
+    lo, hi = edges[None, :-1], edges[None, 1:]
+    mid, width = 0.5 * (lo + hi), hi - lo
+    sig = _sigmas(e, P['noise'])
+    reed = np.array([reed_escape(v) for v in e[:, 0]])[:, None]
+    share = 1.0 - P['tail'] - P['shelf'] - P['escape'] * reed
+    p_peak = np.clip(share, 0.0, 1.0)
+    inside = ((share > 0.0) & (share < 1.0)).astype(float)
+    r2 = math.sqrt(2.0)
+    G = 0.5 * np.diff(erf((edges[None, :] - e) / (r2 * sig)), axis=1)
+    ee = e - SI_KA_KEV
+    X = 0.5 * np.diff(erf((edges[None, :] - ee) / (r2 * _sigmas(ee, P['noise']))), axis=1)
+    d = mid - e
+    q = d / sig
+    b = P['tail_slope']
+    T = _exp_erfc((q + sig / b) / r2, d / b + sig ** 2 / (2 * b ** 2)) / (2 * b) * width
+    S = erfc(d / (r2 * sig)) / (2.0 * e) * width
+    if not np.all(mid > 0):
+        S = np.where(mid > 0, S, 0.0)
+    b = P['rtail_slope']
+    R = _exp_erfc((sig / b - q) / r2, sig ** 2 / (2 * b ** 2) - d / b) / (2 * b) * width
+    return G, T, S, X, R, p_peak, inside, reed
+
 
 def _devres(y, mu):
     """Deviance residuals of counts ``y`` against ``mu`` (Poisson)."""
@@ -452,6 +587,21 @@ def _devres(y, mu):
     with np.errstate(divide='ignore', invalid='ignore'):
         t = np.where(y > 0, y * np.log(np.maximum(y, 1e-300) / mu), 0.0)
     return np.sign(y - mu) * np.sqrt(np.maximum(2 * (mu - y + t), 0))
+
+
+def _ddevres(y, tot):
+    """d(``_devres``)/d(model) for counts ``y`` at the model's total ``tot`` before its floor (#641): 0 where the
+    floor at 1e-9 holds; else -(1 - y/mu) sign(mu - y) / sqrt(D) with D the unit deviance, which near y = mu is
+    -(1 + (y/mu - 1)/6) / sqrt(mu) to second order (used within 1e-3, where D loses its digits)."""
+    mu = np.maximum(tot, 1e-9)
+    u = y / mu
+    with np.errstate(divide='ignore', invalid='ignore'):
+        t = np.where(y > 0, y * np.log(np.maximum(y, 1e-300) / mu), 0.0)
+        D = np.maximum(2 * (mu - y + t), 0)
+        full = -np.abs(1.0 - u) / np.sqrt(D)
+    near = -(1.0 + (u - 1.0) / 6.0) / np.sqrt(mu)
+    out = np.where(np.abs(u - 1.0) < 1e-3, near, full)
+    return np.where(tot > 1e-9, out, 0.0)
 
 
 # ------------------------------------------------------------------------------------------------ the shape
