@@ -1,6 +1,6 @@
 """The MCA tab's "Compare presets" sub-tab (#636 §4, the spec of the MCA fit options as presets; it replaced #577's
 Alternative fits): nine pages, D1 to D9, picked in the sub-tab's page picker and drawn from the kept comparison
-(lss_core.mcacompare.CompareData) that fitbench's ``fitcore.presets.compare`` made (gidder's). No fit and no statistic
+(lss_core.mcacompare.CompareData) that the fit code's ``fitcore.presets.compare`` made (gidder's). No fit and no statistic
 is made here: every number is compare's, read through lss_core.mcacompare.
 
 Each page is a ``mcacheck.Layout`` (``build(fig)`` -> axes, ``draw(axes, st, part=None)``); the state ``st`` is the
@@ -23,7 +23,7 @@ from lss_core import mcacompare as MC
 from lss_core import plotstyle as S
 from views import plot as V
 
-WAITS_TEXT = "waits for fitbench's compare"   #: on the canvas (rule 9); the why (MC.WAITS) is in the tooltips
+WAITS_TEXT = "waits for the fit code's compare"   #: on the canvas (rule 9); the why (MC.WAITS) is in the tooltips
 NONE_YET = 'press "Compare" after Fit lines'
 AGAIN = 'compare again for these spectra'     #: a comparison kept of other spectra; the why in the tooltip
 NO_FIT = 'no preset gave a fit'
@@ -744,7 +744,7 @@ VS_RATE = mcacheck.Layout(
     '(Mcps: the counts per second of preset time of the elements in use, dead time taken out). A shape that grows '
     'with the rate is pile-up or the detector\'s response, not the sample. An open marker: the parameter sat at a '
     'bound. No rate law\'s curve is drawn. The seven-element detector\'s two count-rate laws ship with the code '
-    '(fitbench #60, the change that ships them, synced with the compare; built-in "Tail, scatter held with the rate '
+    '(xrf-fitbench #60, the change that ships them, synced with the compare; built-in "Tail, scatter held with the rate '
     'blur" names the one fitted below the edge), but no input count rates reach the per-element fit from the window '
     'or the layout yet, so no preset uses its law in the reader: the rate blur is left out, the scatter held without it, and the words say so. A law is '
     'the scatter peak\'s blur at a rate, not a curve of the tail drawn here (#632, the ladder of line models, has the '
@@ -794,7 +794,7 @@ def _compare_tip(saves, shown):
     (TIP) and the experiment layout's (TIP_LAYOUT), which has no "To workbook"."""
     return ('Nine pages that compare the presets picked in the list on the spectra Fit lines fitted, each preset in '
             'one colour on every page, picked in the page box (D1 to D9; each item\'s tooltip says what its page '
-            'shows). "Compare" fits each preset\'s per-element fit with fitbench\'s compare '
+            'shows). "Compare" fits each preset\'s per-element fit with the fit code\'s compare '
             '(lss_core.fitcore.presets.compare) in a worker process, on the spectra, elements, dead-time factors and '
             'beam energies Fit lines used, so a preset gives the numbers Fit lines would give with it, before the '
             'pile-up correction; Stop keeps the presets finished. Only the per-element fit is compared: two presets '
@@ -824,7 +824,7 @@ LIST_TIP = ('The presets to compare (tick several; at most %d, one colour each):
 REF_TIP = ('The reference preset: the one the others are measured against (D1, D2, D4, D9; every such axis names it). '
            'At first the preset in use. compare replaces a reference that fails with the first preset that gave a '
            'fit, and says so.')
-_BUTTON_TIP = ('Compare the presets ticked on the spectra Fit lines fitted, with fitbench\'s compare in a worker '
+_BUTTON_TIP = ('Compare the presets ticked on the spectra Fit lines fitted, with the fit code\'s compare in a worker '
                'process, %s; while it runs this button reads "Stop comparing", which keeps the presets finished. Fit '
                'lines\' results are not changed, and nothing is saved.')
 BUTTON_TIP = _BUTTON_TIP % 'the progress in the status bar'

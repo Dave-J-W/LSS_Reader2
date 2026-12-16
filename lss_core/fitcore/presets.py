@@ -115,7 +115,7 @@ BUILT_IN_TIPS = {
     'gauss': ("Rung 1 of LSS_Reader2 #632's ladder of line models, the fit before it: Gaussian peaks on a quadratic "
               "background in the sum fit, and in the per-element fit a Gaussian on a straight background, with no "
               "tail, step or scatter held. On the known-truth study's synthetic scans its area read 1.45 % low with "
-              "the scatter left to the background (median; xrf-fitbench docs/studies/scatter_ladder/)."),
+              "the scatter left to the background (median; docs/studies/scatter_ladder/)."),
     'gauss-step': ("Rung 2: a Gaussian with a step on its low side (a photon absorbed in the detector's front layer "
                    "loses a random part of its charge; the step is not in the area), fitted on the series' sums and "
                    "held at each point. On strong lines in the per-element study (gidder's private cards s45 to s49, "

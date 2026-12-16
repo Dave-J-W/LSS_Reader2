@@ -626,8 +626,8 @@ def test_without_beams_the_notes_say_the_scatter_is_not_held(fit):
 def test_the_stage_label_says_a_held_scatter_takes_about_half_a_minute():
     # gidder on #636: with the scatter peak held, fitbench's stage took ~50 s; xrf-fitbench #56 (the scatter's fits
     # made faster with the same numbers, and the progress passed in) brought it to about half a minute
-    assert F.stage_label('model') == 'Fitting the elements (fitbench, about half a minute)'
-    assert F.stage_label('none') == 'Fitting the elements (fitbench)'
+    assert F.stage_label('model') == 'Fitting the elements (about half a minute)'
+    assert F.stage_label('none') == 'Fitting the elements'
 
 
 def _watch_steps(monkeypatch, on_step=None):

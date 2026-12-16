@@ -8,12 +8,12 @@ window's ``mcaMetaState``:
 
 - ``meta``: the ``element_checks`` dict of the kept result when it pairs with the rows on show, else None;
 - ``xkey``: 'frame', 'q' or 'energy' (the MCA tab's x axis), ``xlabel`` its label;
-- ``method``: the method that made the numbers (fitbench's, as it names itself);
+- ``method``: the method that made the numbers (the fit code's, as it names itself);
 - ``why``: why the kept result is not drawn (it is of other spectra), '' when it is drawn or none is kept.
 
 1. ``VS_SUM``, "Elements against the sum": three panels sharing x, one trace per element (``ELEMENT_COLOURS``):
    its centre less the sum's free centre (eV), its FWHM (eV) with the sum's free FWHM black, its reduced chi2 (log
-   y) with the sum's black and a line at 1. A point whose fitbench words say 'at its bound' or 'pulled' is drawn
+   y) with the sum's black and a line at 1. A point whose fit code's words say 'at its bound' or 'pulled' is drawn
    open.
 2. ``SUM_LOSS``, "Does the sum lose anything?": (the 7 added - the sum's free fit) in the free fit's error, and (the
    sum's free fit - Fit lines' sum) in Fit lines' error, with +-1 and +-2 bands; the summing cost (the reduced chi2
@@ -50,7 +50,7 @@ def _x(st):
 
 
 def _title(fig, st, name, drawn):
-    """The page's name and, wrapped under it, the method (fitbench's names are long)."""
+    """The page's name and, wrapped under it, the method (the fit code's names are long)."""
     text = ''
     if drawn and st.get('method'):
         text = name + '\n' + 'method: ' + st['method']
@@ -74,7 +74,7 @@ def _trace(ax, x, y, marked, colour, label):
 
 def _sum(ax, x, y):
     ax.plot(x, np.asarray(y, float), '-s', color='k', lw=S.FIT_LW, ms=S.MARKER_MS, mew=S.MARKER_MEW,
-            label='the sum (fitbench\'s free fit)')
+            label='the sum (the fit code\'s free fit)')
 
 
 # ---- 1. Elements against the sum ---------------------------------------------------------------------------------
@@ -99,7 +99,7 @@ def build_vs_sum(fig):
 
 
 def point_words(axes, st, ev, tol_px=6.0):
-    """The hover text of page 1 at mouse event ``ev``: 'element e, <x> <value>: <fitbench's words>' for the element
+    """The hover text of page 1 at mouse event ``ev``: 'element e, <x> <value>: <the fit code's words>' for the element
     point drawn nearest ``ev`` in its panel, within ``tol_px`` pixels on screen (as a click finds a point in the Fit
     check's (c)); '' far from every point, off page 1's panels, or with nothing drawn."""
     if not st or st.get('meta') is None or st['meta'].get('missing') or ev is None or ev.inaxes is None:
@@ -127,7 +127,7 @@ def point_words(axes, st, ev, tol_px=6.0):
     per_point = meta['words'].get(e) or []
     words = [str(w) for w in (per_point[i] if i < len(per_point) else None) or ()]
     return 'element %d, %s %.6g: %s' % (e, XNAMES.get(st.get('xkey'), 'x'), x[i],
-                                        '; '.join(words) if words else 'no words from fitbench (none kept after a '
+                                        '; '.join(words) if words else 'no words from the fit code (none kept after a '
                                                                        'reopen)')
 
 
@@ -214,14 +214,14 @@ def draw_sum_loss(axes, st, part=None):
 
 VS_SUM = mcacheck.Layout(
     'Elements against the sum', build_vs_sum, draw_vs_sum,
-    'Each detector element against fitbench\'s free fit of the sum, along the scan: (top) its fitted centre less '
+    'Each detector element against the fit code\'s free fit of the sum, along the scan: (top) its fitted centre less '
     'the sum\'s, in eV; (middle) its fitted FWHM, the sum\'s black; (bottom) its reduced χ², the sum\'s '
-    'black, log y, with a dotted line at 1. An open marker: fitbench\'s words for that point say a parameter sat at '
+    'black, log y, with a dotted line at 1. An open marker: the fit code\'s words for that point say a parameter sat at '
     'its bound or was pulled; hover over a point for its words.', controls=False)
 
 SUM_LOSS = mcacheck.Layout(
     'Does the sum lose anything?', build_sum_loss, draw_sum_loss,
-    'Along the scan, with ±1 and ±2 bands: (the 7 elements\' intensities added − fitbench\'s free fit '
+    'Along the scan, with ±1 and ±2 bands: (the 7 elements\' intensities added − the fit code\'s free fit '
     'of the sum) in the free fit\'s error, and (the free fit − Fit lines\' sum) in Fit lines\' error; on the '
     'right axis the summing cost, the reduced χ² excess of the sum minus that of the elements.',
     controls=False)
@@ -233,9 +233,9 @@ TIP = ('Two pages that check the per-element fits against the sum, along the sca
        'from what Fit lines kept (no fit is run here), with the method named in the title. '
        '"Elements against the sum": each element\'s centre less the sum\'s, its FWHM and its reduced χ² '
        '(the sum\'s black). An element whose centre wanders along the scan has its own gain or offset; widths that '
-       'rise with the count rate are pile-up; an open marker is a point where fitbench\'s words say a parameter sat '
+       'rise with the count rate are pile-up; an open marker is a point where the fit code\'s words say a parameter sat '
        'at its bound or was pulled (hover over a point for its words). '
-       '"Does the sum lose anything?": the 7 elements added against fitbench\'s free fit of the sum, and that free '
+       '"Does the sum lose anything?": the 7 elements added against the fit code\'s free fit of the sum, and that free '
        'fit against Fit lines\' sum, each in its error. Points beyond the ±2 band: the sum loses or gains area '
        'against the elements (first trace), or the free fit against Fit lines (second). The summing cost, on the '
        'right axis, is what summing costs in fit quality. '

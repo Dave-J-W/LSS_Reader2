@@ -916,7 +916,7 @@ RETIRED = {
         'mcaSpectraSaveImagePushButton')},
     # per-element MCA fits (#570), behind a preference that is off; not placed until it passes a real-data test
     **{cid: 'The element row of the MCA tab (#570): behind the preference Per-element fits, off by default; not placed '
-            'until fitbench\'s method passes its test on a real seven-element run (rule 16)' for cid in (
+            'until the fit code\'s method passes its test on a real seven-element run (rule 16)' for cid in (
         'mcaElement1CheckBox', 'mcaElement2CheckBox', 'mcaElement3CheckBox', 'mcaElement4CheckBox', 'mcaElement5CheckBox', 'mcaElement6CheckBox', 'mcaElement7CheckBox',
         'mcaElementsAllPushButton', 'mcaElementsCentrePushButton', 'mcaShowElementsCheckBox', 'mcaShowSumCheckBox', 'mcaShowCombinedCheckBox', 'mcaShowRatioCheckBox', 'prefMcaElementsCheckBox',
         'mcaCheckSpectrumSpinBox1')},

@@ -52,7 +52,7 @@ DEFAULTS = {
     # multi-element fluorescence detector: elements to sum (empty: all). EXAFS sums
     # all seven; XFNTR uses the central one (owner, 2026-11-19)
     'mca_channels': [],
-    # per-element MCA fits (#570): the selector, the view switches and Fit lines per element, fitbench's method
+    # per-element MCA fits (#570): the selector, the view switches and Fit lines per element, the fit code's method
     # (lss_core.fitcore.elements); on by default since it passed the test on the owner's real seven-element runs
     # (owner, 2026-12-10: "Turn it on, but do the individual fits after the sum and sum fit results plotting")
     'mca_elements': True,

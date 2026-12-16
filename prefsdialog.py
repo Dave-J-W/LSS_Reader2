@@ -242,7 +242,7 @@ ROWS = (
              'workbook, with the Preferences elements above as the default) and four view switches, and Fit lines '
              'fits the sum first and draws it, then each chosen element. Single-element files are not affected. The numbers of the sum, the "fluorescence" workbook rows and '
              '_flu.txt are the same as with this off; the elements add the workbook kind "fluorescence elements" and '
-             'the export files _flu_combined.txt and _flu_elements.txt. The method is fitbench\'s '
+             'the export files _flu_combined.txt and _flu_elements.txt. The method is the fit code\'s '
              '(lss_core.fitcore.elements, xrf-fitbench#50): at every point the sum\'s line is fitted with nothing '
              'held, then each element\'s line is started from it and fitted free too, weighted by the files\' '
              'dead-time factors. An element\'s intensity is its line\'s area over its own channel width; the combined '
@@ -850,7 +850,7 @@ def _mca_channels_changed(window, value):
 
 
 def _mca_elements_changed(window, value):
-    window.notify('Fluorescence detector: per-element fits ' + ("on (fitbench's method)" if value else 'off'),
+    window.notify('Fluorescence detector: per-element fits ' + ("on (the fit code's method)" if value else 'off'),
                   title='Fluorescence detector', level='info')
     window.mcaElementsPreferenceChanged()
 
