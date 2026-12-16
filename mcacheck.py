@@ -267,7 +267,7 @@ def _window(st, d):
 
 def _flag_text(g):
     """An element's flags, for a title: the flag of the fit (0 a value, 1 none) and, where known, the centre offset
-    (eV, against the sum's free centre), fitbench's words (short: 'pulled', 'at its bound: fwhm') and, on a line of
+    (eV, against the sum's free centre), the fit code's words (short: 'pulled', 'at its bound: fwhm') and, on a line of
     its own, the summing cost (the reduced chi2 excess of the sum minus that of the elements)."""
     from lss_core.mcaelements_fit import short_word
     out = ['value' if g.get('flag', 1) == 0 else 'no value']
@@ -355,7 +355,7 @@ def draw_elements(axes, st, part=None):
     ax.text(0.97, 0.95, 'combined I = %.4g ± %.2g' % (comb['I'], comb['dI']) if np.isfinite(comb['I'])
             else 'combined: no value', transform=ax.transAxes, ha='right', va='top', fontsize='x-small')
     free = point.get('sum_result') is not None
-    ax.set_title('sum: %s' % (('fitbench\'s free fit' if free else 'the reader\'s fit') if fitted else 'no fit shown'),
+    ax.set_title('sum: %s' % (('the fit code\'s free fit' if free else 'the reader\'s fit') if fitted else 'no fit shown'),
                  fontsize='x-small')
     ax.tick_params(labelbottom=False, labelsize='x-small')
     rax.tick_params(labelsize='x-small')
@@ -370,10 +370,10 @@ ELEMENTS = Layout(
     'The seven detector elements and the sum at the spectrum picked in the spin box (#570): each one\'s own '
     'spectrum over its fit window with its fit and pulls (the fit kept in memory from Fit lines; none after the '
     'file is opened again), its fitted intensity I and dI as text, and its flags in the title (a value or none, the '
-    'centre offset against the sum\'s free centre, fitbench\'s words: absent, at its bound, pulled, not converged; '
+    'centre offset against the sum\'s free centre, the fit code\'s words: absent, at its bound, pulled, not converged; '
     'and the summing cost, the reduced \u03c7\u00b2 excess of the sum minus that of the elements). The sum\'s panel '
-    'shows fitbench\'s free fit of the sum, the one the elements start from. The figure title names the method '
-    '(fitbench\'s, lss_core.fitcore.elements). '
+    'shows the fit code\'s free fit of the sum, the one the elements start from. The figure title names the method '
+    '(the fit code\'s, lss_core.fitcore.elements). '
     'The fits are drawn only over the spectra they were made of (the same SPEC file, scans, elements and values); '
     'after Centre, All, other scans or another monitor the panels say \'' + AGAIN + '\' and the page\'s tooltip '
     'says why. '

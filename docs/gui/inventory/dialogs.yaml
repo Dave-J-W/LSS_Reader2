@@ -2894,7 +2894,7 @@
   label: "Per-element fits"
   where: "Preferences > Fluorescence detector"
   handler: setPreference('mca_elements')
-  does: "Turns on the element selector, the view switches and Fit lines per element on the MCA tab (fitbench's method, lss_core.fitcore.elements); off by default"
+  does: "Turns on the element selector, the view switches and Fit lines per element on the MCA tab (the fit code's method, lss_core.fitcore.elements); off by default"
   workflows: [xfntr, exafs]
   needs: ""
   shown: always
@@ -3185,7 +3185,7 @@
   needs: "the preference Per-element fits on"
   shown: always
   tooltip: true
-  notes: "#636; the scatter held under the line, fitbench PR 55 (#632)."
+  notes: "#636; the scatter held under the line, xrf-fitbench PR 55 (#632)."
 - id: mcaPreset_background_scatter_elastic
   kind: checkbox
   label: "elastic"
@@ -3229,7 +3229,7 @@
   needs: "rate blur ticked"
   shown: always
   tooltip: true
-  notes: "#636; the shipped laws come from fitbench (its #60)."
+  notes: "#636; the shipped laws come from xrf-fitbench (its #60)."
 - id: mcaPreset_background_scatter_other_lines
   kind: combo
   label: "Other lines"

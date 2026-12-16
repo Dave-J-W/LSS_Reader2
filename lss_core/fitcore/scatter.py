@@ -9,8 +9,8 @@ takes it only roughly. This module predicts it from the physics, sizes it away f
 
 1. **The scatter's shape, where there is no line** (``fit_scatter_shape``). The spectra of the points below the
    line's absorption edge (``below_edge_sum``: moved to their mean beam energy by cumulative-count interpolation, and
-   added) are fitted with xrf-fitbench's scatter model, F90 (``engines/mca_scatter.py`` with the physics of
-   ``synthetic/mca.py``, ported here; ``tests/test_scatter.py`` checks the port against them):
+   added) are fitted with F90's scatter model (``fitstudies/mca_scatter.py``, from xrf-fitbench, with the physics of
+   ``tests/synthetic/mca.py``, ported here; ``tests/test_scatter.py`` checks the port against them):
    - A elastic photons at E0, and R A Compton photons from water's electron shells (the impulse approximation,
      hydrogenic profiles) at a free scattering angle, the O 1s part x ``core`` and every momentum width x
      ``doppler``;
@@ -346,7 +346,7 @@ def candidate_lines(e0, lo_kev, hi_kev):
 
 
 class _Scatter:
-    """xrf-fitbench's scatter model (``engines/mca_scatter.ScatterModel``) on the channels of ``x`` within
+    """F90's scatter model (``fitstudies.mca_scatter.ScatterModel``) on the channels of ``x`` within
     e0 - lo to e0 + hi keV, the bins halfway between the channels. ``fix``: parameters held (name: value)."""
 
     def __init__(self, x, counts, e0, lo=2.4, hi=0.6, lines=None, de=0.01, fix=None):
