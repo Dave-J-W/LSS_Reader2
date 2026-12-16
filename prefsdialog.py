@@ -122,7 +122,7 @@ class Row:
 GROUPS = (
     Group('Absorber foils', 1, 'vbox'),
     Group('Ref Patch', 1, 'grid'),           # two rows: a column of the dialog is not as wide as the row of four was
-    Group('Reflectivity errors', 2, 'vbox'),    # #597: in column 2 the dialog was 3 px too tall on the portrait monitor
+    Group('Reflectivity errors', 2, 'vbox'),    # #597: in the middle column (1) the dialog was too tall on the portrait monitor
     Group('Fluorescence detector', 1, 'grid',
           tip=('Multi-element detector (7-element Xspress3): the elements summed into one spectrum per '
                'point, for plotting and reduction. EXAFS sums all seven; XFNTR uses the central one. '
