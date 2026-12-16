@@ -131,6 +131,20 @@ class GISAXSMap:
         return self._weights
 
     @property
+    def ready(self):
+        """True once the regridding weights are made (a cut or ``apply`` then starts at once)."""
+        return self._weights is not None
+
+    def prepare(self, progress=None):
+        """Make the regridding weights now (the work of the first cut or ``apply``: ``find_simplex`` over every cell)
+        and return this map, so that a worker can do it off the window's thread. ``progress`` (lss_core.progress): checked
+        once before the build, so that Cancel stops it before it starts."""
+        if progress is not None:
+            progress.check()
+        self._made()
+        return self
+
+    @property
     def W(self):
         """The weight matrix (scipy.sparse CSR, cells × pixels), made on first use from the triangulation ``qmap``
         kept (the map itself is made without it)."""
