@@ -1053,3 +1053,25 @@ def test_the_tracks_progress_counts_up_and_stop_works_between_frames_and_the_fol
             super().update(done, total, text)
     with pytest.raises(Cancelled):
         exp.gisaxs_track([2], 'H', TRACK_BANDS['H'], points=TRACK_POINTS, progress=StopAfterTwo())
+
+
+def test_frame_angles_is_what_the_four_products_carry(beamtime):
+    """Invariant (#684, the task to share the frame geometry of cut, GIOXS, GID and GISAXS): ``Experiment._frame_angles``
+    is the one place a frame's wavelength, α, true incidence, 2θ and direct-beam centre are taken, so the GISAXS frame,
+    the GID frame, the GIOXS geometry and a cut's geometry carry exactly its values, for the header's direct beam and a
+    typed one."""
+    _spec, exp = beamtime
+    f = exp.frames([2])[0]
+    for db_pos in (None, (61.5, 88.0)):
+        a = exp._frame_angles(f, 195, db_pos)
+        g = exp.gisaxs_frame([2], points={2: [f.index]}, db_pos=db_pos).geometry
+        assert (g.wavelength, g.alpha, g.truealpha, g.dth) == (a.wavelength, a.alpha, a.incidence, a.two_theta)
+        assert (g.xcenter, g.ycenter) == a.centre
+        gid, det = exp.gid_frames([2], points={2: [f.index]}, db_pos=db_pos)
+        a = exp._frame_angles(f, det.NCOLS, db_pos)
+        q = gid[0]
+        assert (q.wavelength, q.alpha, q.true_alpha, q.dth, q.centre) == (a.wavelength, a.alpha, a.incidence, a.two_theta,
+                                                                 a.centre)
+        gx = exp._gioxs_geometry(f, det.NCOLS, db_pos)
+        assert gx.cen == a.centre and gx.alpha == a.alpha and gx.wavelength == a.wavelength and gx.truealpha == a.incidence
+        assert exp._frame_angles(f, det.NCOLS, db_pos, two_theta=False).two_theta is None
