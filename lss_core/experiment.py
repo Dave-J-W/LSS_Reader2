@@ -15,6 +15,7 @@ import functools
 import hashlib
 import math
 import os
+from collections import namedtuple
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -830,6 +831,9 @@ def _digest(text):
     return hashlib.blake2b(text.encode('utf-8', 'surrogatepass'), digest_size=16).digest()
 
 
+FrameAngles = namedtuple('FrameAngles', 'wavelength alpha incidence two_theta centre')
+
+
 class Experiment:
     def __init__(self, specfile, image_folder='pilatus', mca_folder='vortex'):
         from spec_routines import specread          # no Qt is needed
@@ -1547,7 +1551,6 @@ class Experiment:
             if reject:
                 counts.append(np.array(det.imageData, float))
             p = self.scans[f.scan].parameters
-            cols = self.scans[f.scan].columns
             d, e, af, g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
             afs.append(af)
             norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
@@ -1557,20 +1560,11 @@ class Experiment:
             data.append(d)
             errs.append(e)
             terms.append(t_k)
-            wl = p['Wavelength']
-            alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
-            if 'Det_Th' in cols:
-                dth = cols['Det_Th'][f.index] * np.pi / 180.0
-            else:
-                dth = 2.0 * np.arcsin(np.sqrt(cols['H'][f.index] ** 2 + cols['K'][f.index] ** 2) * wl / 4.0 / np.pi)
+            wl, alpha, incidence, dth, (xc, yc) = self._frame_angles(f, det.NCOLS, db_pos)
             dist = p['S2D_Dist'] if distance is None else float(distance)
             if pinhole and axes in ('Angles', 'Q') + cutmod.DIFFUSE_AXES and np.degrees(dth) > 1.0:
                 dist = pinhole_distance(p)
-            if db_pos is None:
-                xc, yc = float(det.NCOLS) - 1 - p['DBPos'][1], p['DBPos'][0]
-            else:
-                xc, yc = float(db_pos[0]), float(db_pos[1])
-            geoms.append(cutmod.Geometry(wl, alpha, cutmod.true_incidence(cols, f.index, wl, p['In_Rot']), dth,
+            geoms.append(cutmod.Geometry(wl, alpha, incidence, dth,
                                          -p['g_l2'] * np.tan(alpha), dist, p['S2D_Dist'], xc, yc))
             labels.append('S# %d_F# %d' % (f.scan, f.index))
         if summed:
@@ -1634,13 +1628,28 @@ class Experiment:
         direct beam (column, row) from DBPos (column ``ncols`` − 1 − DBPos[1], row DBPos[0]) or ``db_pos``."""
         from . import gioxs as gioxsmod
         p = self.scans[f.scan].parameters
+        wl, alpha, incidence, _tth, centre = self._frame_angles(f, ncols, db_pos, two_theta=False)
+        return gioxsmod.Geometry(wl, p['S2D_Dist'], alpha, incidence, centre)
+
+    def _frame_angles(self, f, ncols, db_pos=None, two_theta=True):
+        """FrameAngles of frame ``f`` (a Frame of ``frames``): the header's wavelength (Å); α from the frame's Qz
+        (arcsin(Qz λ / 4π), rad); the true incidence (cuts.true_incidence); 2θ (rad) from the Det_Th column, else from H
+        and K (None when ``two_theta`` is False); the direct beam's (column, row): column ``ncols`` − 1 − DBPos[1], row
+        DBPos[0], or ``db_pos`` (column, row) where given. The one place ``cut``, GIOXS, GISAXS and GID take a
+        frame's geometry (#684)."""
+        p = self.scans[f.scan].parameters
         cols = self.scans[f.scan].columns
         wl = p['Wavelength']
         alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
+        dth = None
+        if two_theta:
+            if 'Det_Th' in cols:
+                dth = cols['Det_Th'][f.index] * np.pi / 180.0
+            else:
+                dth = 2.0 * np.arcsin(np.sqrt(cols['H'][f.index] ** 2 + cols['K'][f.index] ** 2) * wl / 4.0 / np.pi)
         centre = ((float(ncols) - 1 - p['DBPos'][1], p['DBPos'][0]) if db_pos is None
                   else (float(db_pos[0]), float(db_pos[1])))
-        return gioxsmod.Geometry(wl, p['S2D_Dist'], alpha, cutmod.true_incidence(cols, f.index, wl, p['In_Rot']),
-                                 centre)
+        return FrameAngles(wl, alpha, cutmod.true_incidence(cols, f.index, wl, p['In_Rot']), dth, centre)
 
     def _gioxs_frames(self, scans, points, errors, absfac, monitor_gain, per_photon, progress):
         """([(place, Frame)], normalised frames, their σ, the detector's columns) of the frames of ``scans`` (only
@@ -1787,20 +1796,10 @@ class Experiment:
             d, e = cutmod.sum_frames(data, errs, norms)
         f = chosen[0]
         p = self.scans[f.scan].parameters
-        cols = self.scans[f.scan].columns
-        wl = p['Wavelength']
-        alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
-        if 'Det_Th' in cols:
-            dth = cols['Det_Th'][f.index] * np.pi / 180.0
-        else:
-            dth = 2.0 * np.arcsin(np.sqrt(cols['H'][f.index] ** 2 + cols['K'][f.index] ** 2) * wl / 4.0 / np.pi)
+        wl, alpha, incidence, dth, (xc, yc) = self._frame_angles(f, det.NCOLS, db_pos)
         dist = p['S2D_Dist'] if distance is None else float(distance)
-        if db_pos is None:
-            xc, yc = float(det.NCOLS) - 1 - p['DBPos'][1], p['DBPos'][0]
-        else:
-            xc, yc = float(db_pos[0]), float(db_pos[1])
         geometry = gisaxsmod.Geometry(dist, xc, yc, pinhole_distance(p) if pinhole else dist, alpha,
-                                      cutmod.true_incidence(cols, f.index, wl, p['In_Rot']), dth, wl, det.pix_size,
+                                      incidence, dth, wl, det.pix_size,
                                       int(det.NCOLS), int(det.NROWS))
         settings = dict(raw_counts=bool(raw_counts), distance=None if distance is None else float(distance),
                         db_pos=None if db_pos is None else [float(db_pos[0]), float(db_pos[1])], pinhole=bool(pinhole),
@@ -2110,19 +2109,9 @@ class Experiment:
         for f in frames:
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             p = self.scans[f.scan].parameters
-            cols = self.scans[f.scan].columns
-            wl = p['Wavelength']
-            if 'Det_Th' in cols:
-                dth = cols['Det_Th'][f.index] * np.pi / 180.0
-            else:
-                dth = 2.0 * np.arcsin(np.sqrt(cols['H'][f.index] ** 2 + cols['K'][f.index] ** 2) * wl / 4.0 / np.pi)
-            if db_pos is None:
-                centre = (float(det.NCOLS) - 1 - p['DBPos'][1], p['DBPos'][0])
-            else:
-                centre = (float(db_pos[0]), float(db_pos[1]))
+            wl, alpha, incidence, dth, centre = self._frame_angles(f, det.NCOLS, db_pos)
             out.append(gidmod.GIDFrame(np.array(det.imageData), np.array(det.errorData), f.monitor, f.absorber,
-                                       f.scan, f.qz, np.arcsin(f.qz * wl / 4.0 / np.pi),
-                                       cutmod.true_incidence(cols, f.index, wl, p['In_Rot']),
+                                       f.scan, f.qz, alpha, incidence,
                                        dth, wl, centre, p['S2D_Dist'], pinhole_distance(p), p['Sample_H'],
                                        (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], p['S5L'] + p['S5R']),
                                        p))
