@@ -408,7 +408,7 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
         assert 'both ends included: columns a–b sum a to b' in book.entries[key].text
     # tranche 5a: the MCA tab's and the MCA Fit options' tooltips built these from constants or from fitcore's
     # component texts; the entries are the single source, so each must say them
-    from lss_core import fitcore, pileup
+    from lss_core import pileup
     from lss_core.fitcore import fluorescence, presets
     from views import mcapresettips, spectra
     assert 'Up to %d spectra it lists every spectrum' % spectra.DETAIL_MAX in book.entries['mca.legend'].text
@@ -425,7 +425,9 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
                       ('mca.preset-step-on', 'line.step'), ('mca.preset-pull-centre', 'line.pull'),
                       ('mca.preset-background-terms-constant', 'background')):
         assert comp[name] in book.entries[key].text, key
-    assert fitcore.presets.COMPONENTS is presets.COMPONENTS
+    for c in presets.COMPONENTS:                 # each need fitcore names is in the entry the panel's note moved to
+        for need in c.get('needs') or ():
+            assert 'Needs %s' % need in book.entries['mca.preset-scatter-on'].text, (c['name'], need)
     scatter = comp['background.scatter']
     assert scatter.split(' The rate blur')[0].split(' Other lines')[0] in book.entries['mca.preset-scatter-on'].text
     assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in scatter
