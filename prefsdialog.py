@@ -122,7 +122,7 @@ class Row:
 GROUPS = (
     Group('Absorber foils', 1, 'vbox'),
     Group('Ref Patch', 1, 'grid'),           # two rows: a column of the dialog is not as wide as the row of four was
-    Group('Reflectivity errors', 1, 'vbox'),
+    Group('Reflectivity errors', 2, 'vbox'),    # #597: in column 2 the dialog was 3 px too tall on the portrait monitor
     Group('Fluorescence detector', 1, 'grid',
           tip=('Multi-element detector (7-element Xspress3): the elements summed into one spectrum per '
                'point, for plotting and reduction. EXAFS sums all seven; XFNTR uses the central one. '
@@ -737,11 +737,13 @@ def build(window):
     d.setWindowTitle('Preferences')
     # #479 (owner, 2026-12-06: "too tall, make 3 column layout"): three columns of about equal height, Close
     # below them. Column 1: the reduction options (the page that comes first); 2: the reflectivity groups and the
-    # detector; 3: saving, layout and plotting. Only the places of the groups changed.
+    # detector; 3: reflectivity errors, saving, layout and plotting. Only the places of the groups changed (#597: and the spacing).
     lay=QVBoxLayout(d)
+    lay.setContentsMargins(11,6,11,8)
     content=QWidget(d)
     content.setObjectName('prefContent')
     body=QHBoxLayout(content)
+    body.setContentsMargins(11,4,11,4)    # #597: the 175 % portrait monitor's fonts made the dialog taller than 1000 px
     scroll=FittingScrollArea(d)        # the guard: a screen smaller than the content scrolls it, never clips
     scroll.setObjectName('prefScrollArea')
     scroll.setWidgetResizable(True)
@@ -751,6 +753,7 @@ def build(window):
     cols=[]
     for _k in range(3):
         col=QVBoxLayout()
+        col.setSpacing(6)
         body.addLayout(col,1)
         cols.append(col)
     boxes, made = {}, {}
