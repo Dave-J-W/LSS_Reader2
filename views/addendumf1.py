@@ -1,8 +1,12 @@
 """F1 over a control opens its Addendum entry (the spec of 2026-12-14): the widget under the mouse first, else the one
 that has the key press; the nearest parent with an entry; with none, the Addendum at its top."""
+import logging
+
 from PyQt5.QtCore import QEvent, QObject, Qt
 from PyQt5.QtGui import QCursor
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtWidgets import QApplication, QMenu
+
+log = logging.getLogger(__name__)
 
 
 def key_for(w):
@@ -14,14 +18,29 @@ def key_for(w):
     return None
 
 
+def _menu_key(w):
+    """The key of the highlighted item of an open menu (``w`` a QMenu), else None."""
+    if isinstance(w, QMenu):
+        a = w.activeAction()
+        k = a.property('addendum') if a is not None else None
+        return str(k) if k else None
+    return None
+
+
 class _F1(QObject):
     def eventFilter(self, obj, ev):
-        if ev.type() == QEvent.KeyPress and ev.key() == Qt.Key_F1 and ev.modifiers() == Qt.NoModifier:
+        if not (ev.type() == QEvent.KeyPress and ev.key() == Qt.Key_F1 and ev.modifiers() == Qt.NoModifier):
+            return False
+        try:
             from views import addendumwindow
             hovered = QApplication.widgetAt(QCursor.pos())
-            addendumwindow.open_addendum(key_for(hovered) or key_for(obj if hasattr(obj, 'parentWidget') else None))
+            key = (_menu_key(obj) or _menu_key(hovered) or key_for(hovered)
+                   or key_for(obj if hasattr(obj, 'parentWidget') else None))
+            addendumwindow.open_addendum(key)
             return True
-        return False
+        except Exception:                      # an application-wide filter must never raise
+            log.exception('Addendum: F1 could not open the Addendum')
+            return False
 
 
 def install(app):

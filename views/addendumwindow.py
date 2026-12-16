@@ -1,18 +1,21 @@
 """Help › Addendum…: the manual's Addendum in the reader, one window per application (the spec of 2026-12-14). A tree
 of the 14 sections with their entries, a search, the entry's text; links move between entries, or open a manual
 chapter."""
+import logging
 import os
 
 from PyQt5 import sip
 from PyQt5.QtCore import Qt, QUrl
 from PyQt5.QtGui import QDesktopServices
-from PyQt5.QtWidgets import QLineEdit, QSplitter, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import (QApplication, QLineEdit, QSplitter, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+                             QWidget)
 
 from lss_core import addendum
 
 MANUAL_URL = 'https://github.com/Dave-J-W/LSS_Reader2/blob/main/docs/manual/'
 KEY, SECTION = Qt.UserRole, Qt.UserRole + 1
 _win = None
+log = logging.getLogger(__name__)
 
 
 class AddendumWindow(QWidget):
@@ -87,9 +90,13 @@ class AddendumWindow(QWidget):
         it = self._items.get(key)
         if it is None:
             return False
+        if it.isHidden() or it.parent().isHidden():
+            self.search.clear()                      # the filter must not hide the entry being shown
         it.parent().setExpanded(True)
-        self.tree.setCurrentItem(it)
-        self._chosen(it)
+        if self.tree.currentItem() is it:
+            self._chosen(it)
+        else:
+            self.tree.setCurrentItem(it)             # currentItemChanged renders it, once
         return True
 
     def show_section(self, number):
@@ -103,10 +110,10 @@ class AddendumWindow(QWidget):
 
     def _link(self, url):
         s = url.toString()
-        if s.startswith('#'):
-            self.show_entry(s[1:])
-        elif s.startswith('addendum.md#'):
-            self.show_entry(s.split('#', 1)[1])
+        if s.startswith('#') or s.startswith('addendum.md#'):
+            key = s.split('#', 1)[1]
+            if not self.show_entry(key):
+                log.warning('Addendum: a link to the unknown entry %r', key)
         elif '.md' in s and '://' not in s:
             open_manual(s)
         else:
@@ -118,6 +125,12 @@ def open_addendum(key=None):
     global _win
     if _win is None or sip.isdeleted(_win):
         _win = AddendumWindow()
+    # a modal dialog blocks every window outside its own tree: while one is open, the Addendum is its child window
+    modal = QApplication.activeModalWidget()
+    if modal is not None and _win.parentWidget() is not modal:
+        _win.setParent(modal, Qt.Window)
+    elif modal is None and _win.parentWidget() is not None:
+        _win.setParent(None, Qt.Window)
     _win.show()
     _win.raise_()
     _win.activateWindow()
