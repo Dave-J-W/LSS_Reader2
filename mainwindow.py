@@ -563,17 +563,9 @@ class MainWindow (QMainWindow):
         self.ui.refDelPushButton.clicked.connect(self.delRefDataList)
         self.ui.refSeaWinLineEdit.returnPressed.connect(self.refAnalyzeFromField)
         self.ui.refExportPushButton.clicked.connect(self.saveRefData)
-        self.ui.refRRFCheckBox.setToolTip(
-            'Plot R divided by the Fresnel reflectivity R_F(Qz + Qoff) of the Qc in the field (on by default, owner '
-            '2026-12-03, #429). A display choice: '
-            'Export always writes both _ref.txt and _rrf.txt (owner, 2026-11-26); Save stores R/RF in the workbook '
-            'while this is ticked')
-        self.ui.refExportPushButton.setToolTip(
-            'Write the reflectivity as <name>_ref.txt (Qz, R, dR) and <name>_rrf.txt (R/R_F with the Qc and Qoff in '
-            'the fields, whether or not R/RF is ticked), the files XModFit '
-            'reads; with "+ covariance", the sidecar XModFit fits with. The name is proposed from the SPEC file, the '
-            'sample (the macro that ran the series, when the file records it) and the scans; the folder is the one '
-            'of the last Export (F105)')
+        addendumtip.tip(self.ui.refRRFCheckBox,'Plot R divided by the Fresnel reflectivity of the Qc in the field.','ref.rrf')
+        addendumtip.tip(self.ui.refExportPushButton,'Write the reflectivity as <name>_ref.txt and <name>_rrf.txt, the files XModFit reads.',
+                        'ref.export')
         self.ui.refAddFilePushButton.clicked.connect(self.addRefFiles)
         self.ui.refRemoveFilePushButton.clicked.connect(self.removeRefFiles)
         self.ui.refRefFileListWidget.itemSelectionChanged.connect(self.updateSelectedRefFiles)
@@ -689,16 +681,8 @@ class MainWindow (QMainWindow):
         self.ui.refBPCFacLineEdit.setText('10')
         self.ui.refBPCFacLineEdit.setPlaceholderText('10')
         self.setupRefBadPixelBox()
-        self.ui.refBPCFacLineEdit.setToolTip(
-            'A bad-pixel pass over the ROI\'s three boxes, signal and backgrounds (owner, Q-UI-B3: "a separate '
-            'threshold for the ROI"), on the frame\'s counts before the sums: a pixel above 4 × this factor × the '
-            'mean of its four neighbours, and above the frame\'s noise floor, takes the neighbours\' mean; the '
-            'pixels corrected are listed with the result. Used only when the "on" box beside it is ticked; off (the '
-            'default, the owner, 2026-12-02): no pass, the numbers as before. Prefilled with 10, the factor to use '
-            '(the owner: "off by default; when it is used, use the recommended factor"): main man\'s study (C62, '
-            '2026-11-25) found factor 10 removes 90 % of hot pixels on sparse synthetic frames and never touched a '
-            'clean frame, while factor 3 can take half of a real sparse point. Used by Ref Patch and Analyze; '
-            'scripted as exp.reflectivity(..., roi_bad_pixel_factor=)')
+        addendumtip.tip(self.ui.refBPCFacLineEdit,'The factor of the ROI\'s own bad-pixel pass, used only when the box '
+                        'beside it is ticked.','ref.bad-pixel-roi-factor')
         self.ui.refNormLineEdit.setValidator(qdoublevalidator0)
         self.ui.refQcLineEdit.setValidator(qdoublevalidator0)
         self.ui.refQoffLineEdit.setValidator(QDoubleValidator())
@@ -6536,16 +6520,6 @@ class MainWindow (QMainWindow):
     # Display only: the sums shown are the reduction's own (sumROI, netROI), made on a detector of the
     # display's (self._roiDetector), so the window's own detector state is never touched.
 
-    ROI_PANEL_TIP=('The ROI close-up (F71): the frame zoomed to the signal box (white), both background boxes '
-                   '(cyan) and a margin of diffuse scattering around them, on its own colour scale (the top at the '
-                   '99.9th percentile of the signal box). The boxes are drawn from sumROI\'s own arithmetic '
-                   '(lss_core.display.roi_boxes): the pixels outlined are the pixels summed. Dashed: the boxes '
-                   'before the peak search (owner, Q-IMG-16). Tinted as on the frames: pixels above the count-rate '
-                   'limits; ×: the direct beam. The whole frame is there: the wheel zooms, a drag pans (kept for '
-                   'the next frame while its region is the same), Fit shows the region again. The profiles: each '
-                   'column summed over the signal box\'s rows and each row over its columns, the boxes shaded and '
-                   'the background level subtracted dotted')
-
     def initRoiPanels(self):
         from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox, QSplitter, QSizePolicy,
                                      QPushButton)
@@ -6553,21 +6527,14 @@ class MainWindow (QMainWindow):
         from views.image import ImagePanel
         self._roiDetector=TwoDDetector('Pilatus')
 
-        def tipped(prefix,w,long,short,key):
-            """The Pilatus tab's panel has its short tooltip and Addendum entry (tranche 1b); the Reflectivity
-            tab's panel, built by the same code, keeps its long tooltip until its own tranche."""
-            if prefix=='pil':
-                addendumtip.tip(w,short,key)
-            else:
-                w.setToolTip(long)
+        def tipped(prefix,w,short,key):
+            """Each tab's panel, built by the same code, has the short tooltip and an Addendum entry of its own:
+            ``key`` is the Pilatus tab's (pilatus.roi-…), the Reflectivity tab's is ref.roi-… (tranche 2)."""
+            addendumtip.tip(w,short,key if prefix=='pil' else key.replace('pilatus.','ref.',1))
 
         def parts(prefix,host):
             log=QCheckBox('Log',host)
-            tipped(prefix,log,'Log colour scale of the close-up and log profiles (the default: the reflected beam and '
-                           'the diffuse scattering around it both show, owner F71). The close-up has its own scale, '
-                           'from its signal box; the frame\'s Log Int is not changed. One setting for both tabs, '
-                           'kept until another SPEC file is opened',
-                   'Log colour scale of the ROI close-up and its profiles.','pilatus.roi-log')
+            tipped(prefix,log,'Log colour scale of the ROI close-up and its profiles.','pilatus.roi-log')
             numbers=QLabel('',host)
             cues=QLabel('',host)
             cues.setWordWrap(True)
@@ -6575,17 +6542,9 @@ class MainWindow (QMainWindow):
             cursor.setToolTip('The pixel under the cursor on the close-up (column, row: value, in the units of its '
                               'colour bar), or the profile value under it')
             pers=QCheckBox('per s',host)
-            tipped(prefix,pers,'Show the numbers (signal S, backgrounds B, net) as raw counts per second: the counts in '
-                            'each box divided by the counting time (SPEC Seconds; summed over the frames when there '
-                            'are several). No monitor and no absorber factor, with the raw counts\' own relative '
-                            'errors. That is what saturation and absorber choices are judged by (F20, #192). The '
-                            'close-up and its colour bar stay per Monc, and nothing exported changes. One setting '
-                            'for both tabs',
-                   'Show the ROI numbers as raw counts per second.','pilatus.roi-per-second')
+            tipped(prefix,pers,'Show the ROI numbers as raw counts per second.','pilatus.roi-per-second')
             fit=QPushButton('Fit',host)
-            tipped(prefix,fit,'Show the close-up\'s region again (the boxes and their margin), after a wheel zoom or '
-                           'a drag. A zoom is otherwise kept for the next frame while the region is the same',
-                   'Show the close-up\'s region again after a zoom or a drag.','pilatus.roi-fit')
+            tipped(prefix,fit,'Show the close-up\'s region again after a zoom or a drag.','pilatus.roi-fit')
             fit.setSizePolicy(QSizePolicy.Fixed,QSizePolicy.Fixed)
             for name,w in (('RoiLogCheckBox',log),('RoiNumbersLabel',numbers),('RoiCuesLabel',cues),
                            ('RoiCursorLabel',cursor),('RoiPerSecondCheckBox',pers),('RoiFitPushButton',fit)):
@@ -6600,12 +6559,11 @@ class MainWindow (QMainWindow):
             """The close-up's frame (an image panel, one tile) and its profiles' canvas (#465 plan 2)."""
             image=ImagePanel(host)
             image.setObjectName(prefix+'RoiImage')
-            tipped(prefix,image,self.ROI_PANEL_TIP,'The frame zoomed to the signal box and both background boxes.',
-                   'pilatus.roi-closeup')
+            tipped(prefix,image,'The frame zoomed to the signal box and both background boxes.','pilatus.roi-closeup')
             setattr(self.ui,prefix+'RoiImage',image)
             canvas=MplCanvas()
             canvas.setObjectName(prefix+'RoiCanvas')
-            tipped(prefix,canvas,self.ROI_PANEL_TIP,'The profiles of the close-up: columns and rows summed over the signal box.',
+            tipped(prefix,canvas,'The profiles of the close-up: columns and rows summed over the signal box.',
                    'pilatus.roi-profiles')
             setattr(self.ui,prefix+'RoiCanvas',canvas)
             return image,canvas
@@ -6972,8 +6930,8 @@ class MainWindow (QMainWindow):
                                                       (u.splitter_2,self.refProvenanceLabel)],V,'refSplitter',
                                 minimum=[200,120])
         self.keepSplitter(split,[2830,600],
-                          'Drag to share the height between the frame\'s close-up with its settings (above) and the '
-                          'reflectivity data, curve and files (below); kept between sessions')
+                          'Drag to share the height between the close-up with its settings (above) and the '
+                          'reflectivity data (below); kept between sessions')
         u.refSplitter=split
         u.splitter_2.setObjectName('refDataSplitter')      # the .ui's splitter named as the others; still ui.splitter_2
         u.refDataSplitter=u.splitter_2
@@ -8733,39 +8691,39 @@ class MainWindow (QMainWindow):
         form=QFormLayout(g)
         gp=self.gidParams
 
-        def spin(name,lo,hi,val,tip,dbl=False):
+        def spin(name,lo,hi,val,tip,dbl=False,key=None):
             w=(QDoubleSpinBox if dbl else QSpinBox)(g)
             w.setObjectName(name)
             w.setRange(lo,hi)
             if dbl:
                 w.setDecimals(1)
             w.setValue(val)
-            w.setToolTip(tip)
+            if key:
+                addendumtip.tip(w,tip,key)
+            else:
+                w.setToolTip(tip)
             return w
         nrows,ncols=self.pilShape()
         cols=spin('gidColumnsSpinBox',1,ncols,int(float(self.ui.pilHSlitLineEdit.text() or 3)),
-                  'Pixels summed across each frame, centred on the direct-beam column; the sum is one profile placed at '
-                  'the frame\'s detector angle (the H slit field of the GID tab). More columns: more counts, coarser 2theta '
-                  'resolution (the pinhole correction, F45, is to lift that limit). At most the frames\' columns '
-                  '(195 on the Pilatus 100K).')
+                  'The pixels summed across each frame, centred on the direct-beam column.',key='gid.columns')
         rows=QHBoxLayout()
-        rmin=spin('gidRowMinSpinBox',0,4000,gp.row_min,'First detector row used (beta range). Default 15.')
+        rmin=spin('gidRowMinSpinBox',0,4000,gp.row_min,'The first detector row used, the start of the beta range.',
+                  key='gid.row-min')
         rmax=spin('gidRowMaxSpinBox',0,4000,self.gidEffectiveParams().row_max,
-                  'Last detector row used (beta range), included. Default: the frames\' last row (486 on the Pilatus '
-                  '100K, rows 0-486), and it follows the frames until another row is typed.')
+                  'The last detector row used, the end of the beta range.',key='gid.row-max')
         rows.addWidget(rmin)
         rows.addWidget(rmax)
-        qzd=spin('gidQzDecimalsSpinBox',1,6,gp.qz_decimals,'Frames are grouped into Qz levels by their Qz rounded to this many '
-                 'decimals (at most three levels: low, middle, high; more go into high). Default 3.')
-        dthd=spin('gidDthDecimalsSpinBox',1,6,gp.dth_decimals,'The detector angle (degrees) is rounded to this many decimals '
-                  'before frames are ordered and joined. Default 3.')
+        qzd=spin('gidQzDecimalsSpinBox',1,6,gp.qz_decimals,'Frames are grouped into Qz levels by their Qz rounded to '
+                 'this many decimals.',key='gid.qz-decimals')
+        dthd=spin('gidDthDecimalsSpinBox',1,6,gp.dth_decimals,'The detector angle is rounded to this many decimals '
+                  'before frames are ordered and joined.',key='gid.dth-decimals')
         area=QCheckBox('Area correction',g)
         area.setObjectName('gidAreaCheckBox')
         area.setChecked(gp.area_correction)
         area.setToolTip('Divide by the fraction of the footprint seen through the detector slits at each detector angle '
                         '(S1, S4, S5 and the distances from the SPEC header).')
-        hard=spin('gidHardSlitSpinBox',0,500,gp.hard_slit_offset_mm,'mm by which the sample-detector distance is shortened '
-                  'in the area correction when hard slits are used. Default 32.', dbl=True)
+        hard=spin('gidHardSlitSpinBox',0,500,gp.hard_slit_offset_mm,'The mm by which hard slits shorten the '
+                  'sample-detector distance in the area correction.', dbl=True,key='gid.hard-slit')
         pol=QCheckBox('Polarisation',g)
         pol.setObjectName('gidPolCheckBox')
         pol.setChecked(gp.polarisation)
@@ -8774,30 +8732,21 @@ class MainWindow (QMainWindow):
         kind.setObjectName('gidVJoinKindComboBox')
         kind.addItems(['cubic','linear'])
         kind.setCurrentText(gp.vjoin_kind)
-        kind.setToolTip('Interpolation of the beta-integrated profiles when two Qz levels are joined. Default cubic. '
-                        'Horizontal joins use linear interpolation and average the two scans in the overlap.')
+        addendumtip.tip(kind,'The interpolation of the beta-integrated profiles when two Qz levels are joined.',
+                        'gid.vjoin')
         dist=QLabel('sample-detector',g)
         dist.setObjectName('gidDistanceLabel')
-        dist.setToolTip('Distance used to turn columns and rows into angles in the 3-column patch (pinhole off). '
-                        'With the pinhole on, every pixel gets its own 2theta and beta through S4 (below).')
+        addendumtip.tip(dist,'The distance that turns columns and rows into angles when the pinhole is off.',
+                        'gid.distance-label')
         norm=QComboBox(g)
         norm.setObjectName('gidNormaliseComboBox')
         norm.addItems([gidmod.NORMALISE_LABELS[k] for k in gidmod.NORMALISE])
         norm.setCurrentIndex(gidmod.NORMALISE.index(gp.normalise))
-        norm.setToolTip('How each frame is normalised before patching (owner, 2026-11-29). "per monitor" (the '
-                        'default): counts per Monc count, the absorber factor not applied, as GID Patch has always '
-                        'done: the map\'s shape is right when every frame shares one absorber setting, its scale '
-                        'is low by that setting\'s factor A(n), and frames at different settings are combined '
-                        'without it (a warning says so). "absorbers out": each frame times A(n), from the Absorber '
-                        'factor (the calibrated foils at 10 keV with "from E"). "per incident photon": photons out '
-                        'per photon onto the sample, A(n) times the monitor\'s counts-to-photons factor (flux route '
-                        'D, from the Monc gain and the energy; its +/-3.6 % uncertainty is a common scale). '
-                        'lss_core.gid.frame_scale.')
+        addendumtip.tip(norm,'How each frame is normalised before patching.','gid.normalise')
         absl=QLabel('not applied',g)
         absl.setObjectName('gidAbsorberLabel')
-        absl.setToolTip('Whether the absorber factor A(n) is applied to the frames: with "per monitor" it is not '
-                        '(GID scans are usually at one absorber setting; joins absorb a difference between scans); '
-                        'with "absorbers out" or "per incident photon" it is.')
+        addendumtip.tip(absl,'Whether the absorber factor is applied to the frames, which follows Normalise.',
+                        'gid.absorber-label')
 
         def normalise_label():
             absl.setText('not applied' if norm.currentIndex()==0 else 'applied')
@@ -8815,116 +8764,65 @@ class MainWindow (QMainWindow):
         pin=QCheckBox('Pinhole: angle per column',g)
         pin.setObjectName('gidPinholeCheckBox')
         pin.setChecked(gp.pinhole)
-        pin.setToolTip('Give every pixel its own 2theta and beta through the pinhole (S4), exactly as Mati Meron\'s '
-                       'IMG_COO_CONV (beta depends on the column: each column sees another part of the footprint), and '
-                       'use all columns the S5 slits and the footprint allow, binned in (2theta, beta) as counts over '
-                       'normalisation (F45; lss_core/pinhole.py). Off: the patch above, columns summed at the frame '
-                       'angle. The settings above that apply: rows, Qz grouping, area correction, polarisation.')
-        pdist=spin('gidPinholeDistSpinBox',0,2000,gp.pinhole_distance_mm,'S4 (pinhole) to detector distance, mm. '
-                   '0: as the choice beside it says (by default calibrated for the frames selected, else the header '
-                   'value: #B1 4th number, 271 on NX). A value typed here, or filled in by "Fit", is used for every '
-                   'frame instead.',dbl=True)
+        addendumtip.tip(pin,'Gives every pixel its own 2theta and beta through the pinhole S4, and uses all the columns the slits allow.',
+                        'gid.pinhole')
+        pdist=spin('gidPinholeDistSpinBox',0,2000,gp.pinhole_distance_mm,'The S4 (pinhole) to detector distance in mm; '
+                   '0 takes the choice beside it.',dbl=True,key='gid.pinhole-distance')
         dmode=QComboBox(g)
         dmode.setObjectName('gidDistanceComboBox')
         dmode.addItems([gidmod.DISTANCE_WORDS[k] for k in gidmod.DISTANCES])
         dmode.setCurrentIndex(gidmod.DISTANCES.index(gp.distance) if gp.distance in gidmod.DISTANCES else 0)
-        dmode.setToolTip('The S4-detector distance when none is typed (0 beside it). "Calibrated per set" (the default '
-                         'since 2026-12-06, the owner, #483): before each patch the distance is calibrated from single '
-                         'frames as "Fit" does (the beam\'s light divided out), on the first Qz level that calibrates '
-                         'reliably (enough frames hold the '
-                         'peak, they agree, no drift with Det_Th is left, the best distance is inside the range tried '
-                         'and known to 5 mm); where no level does, the header value. Before #483, with the frames as '
-                         'they are (no light divided out), the GID method survey found it '
-                         'reliable on 30 % of 286 private levels; there the patched peak\'s centre agreed with the '
-                         'single frames within 2 sigma in 91 % of sets, against 65 % at the header value '
-                         '(docs/studies/gid_method_survey, C60). The distance used and why are shown under Levels '
-                         'after the patch. It takes about 10 s for a new selection the first time (kept after). '
-                         '"The header value": the distance in the scan header, as before 2026-12-06. '
-                         'lss_core.gid.set_distance.')
+        addendumtip.tip(dmode,'The S4-detector distance used when none is typed: calibrated per set, or the header value.',
+                        'gid.distance-mode')
         resp=QComboBox(g)
         resp.setObjectName('gidResponseComboBox')
         resp.addItems(['fit','beam','physical','physical+fit','none'])
         resp.setCurrentText(gp.response)
-        resp.setToolTip('Column response ("beam" is the default since 2026-12-06, the owner, #483; "fit" before: on '
-                        '194 private sets "beam" was within 1.40 x the best frames-agree chi2/dof on 90 % of levels, '
-                        'worst 2.85 x, and "fit" worst 14 x, docs/studies/gid_method_survey, C59): '
-                        '"fit" estimates each column\'s relative sensitivity from the data (the '
-                        'same 2theta is seen by many columns in different frames); "beam" estimates one profile '
-                        'along the beam axis instead, shared by all frames: through S4 each column sees one point '
-                        'of the lit strip, and that point moves with Det_Th, so a narrow (Gaussian) beam lights a '
-                        'column differently from frame to frame, which one factor per column cannot follow; it '
-                        'also gives the beam\'s position and width on the sample; "physical" computes it from the '
-                        'geometry and the beam instead of fitting a factor per column: rays through each column\'s '
-                        'pixel and the S4 opening to the footprint, lit by a Gaussian beam (its centre and vertical '
-                        'FWHM fitted unless typed below, e.g. from a half-cut), clipped by S1; it includes the area '
-                        'correction and keeps each level\'s absolute scale; "physical+fit" adds to it one factor per '
-                        'column (mean 1) for what physics misses, keeping the physical scale; "none" takes it as flat. '
-                        'Every kind fits each scan\'s scale with it, so a scale between scans is not absorbed (P42). '
-                        'Default "fit": the frames of a level agree best with it on all the data measured '
-                        '(2026-11-20; the consistency chi2 is shown with the levels).')
+        addendumtip.tip(resp,'How the relative sensitivity of the columns is modelled: fit, beam, physical, physical+fit or none.',
+                        'gid.response')
         bfw=spin('gidBeamFwhmSpinBox',0,5000,gp.beam_fwhm_um,'Response "physical": the beam\'s vertical FWHM in '
                  'micrometres, e.g. from a half-cut (sh) scan. 0: fitted to the data of each Qz level.',dbl=True)
         bcf=QCheckBox('fit',g)
         bcf.setObjectName('gidBeamCentreFitCheckBox')
         bcf.setChecked(gp.beam_centre_mm is None)
-        bcf.setToolTip('Response "physical": fit the beam centre to the data of each Qz level (the sample height '
-                       'drifts, so it can differ between levels). Untick to type it.')
+        addendumtip.tip(bcf,'Response "physical": fits the beam centre to the data of each Qz level.',
+                        'gid.beam-centre-fit')
         bce=spin('gidBeamCentreSpinBox',-200,200,0.0 if gp.beam_centre_mm is None else gp.beam_centre_mm,
-                 'Response "physical": where the beam\'s centre meets the surface, mm along the beam from the sample '
-                 'centre, positive downstream. A height offset dz moves it by dz / sin(alpha).',dbl=True)
-        bhw=spin('gidBeamHFwhmSpinBox',0,20,gp.beam_h_fwhm_mm,'Response "physical": the beam\'s horizontal FWHM, mm '
-                 '(about 1 mm: owner\'s estimate). A column\'s line of sight crosses the beam\'s width at 2theta, '
-                 'which spreads the part of the footprint it sees and makes the footprint\'s ends ramps.',dbl=True)
+                 'Response "physical": where the beam\'s centre meets the surface, in mm along the beam from the '
+                 'sample centre.',dbl=True,key='gid.beam-centre')
+        bhw=spin('gidBeamHFwhmSpinBox',0,20,gp.beam_h_fwhm_mm,'Response "physical": the beam\'s horizontal FWHM in mm.',
+                 dbl=True,key='gid.beam-hfwhm')
         joins=QCheckBox('Apply join factors',g)
         joins.setObjectName('gidApplyJoinsCheckBox')
         joins.setChecked(gp.apply_joins)
-        joins.setToolTip('On: the scans of a level and the Qz levels are scaled by the factors fitted in their '
-                         'overlaps. Off: the factors are fitted and shown in the table (marked "not applied") but the '
-                         'data stay as collected, normalised as "Normalise" says only, so any disagreement '
-                         'stays visible. Pinhole geometry only.')
+        addendumtip.tip(joins,'Scales the scans of a level and the Qz levels by the factors fitted in their overlaps.',
+                        'gid.apply-joins')
         unm=QCheckBox('Join levels without overlap (unscaled)',g)
         unm.setObjectName('gidUnmatchedLevelsCheckBox')
         unm.setChecked(gp.unmatched_levels=='unscaled')
-        unm.setToolTip('Stopgap (off by default). A Qz level whose rows share no beta with the level below has no '
-                       'overlap to fit its join factor on, so the patch stops. On: such a level is added as '
-                       'collected, normalised as "Normalise" says only, with no factor and no check of its '
-                       'scale. Any offset between the levels (monitor, absorber, sample height, response) shows as '
-                       'a step at the seam, and the errors are counting only. The seam is marked in the table '
-                       '("UNSCALED") and in the saved files. Pinhole geometry only.')
+        addendumtip.tip(unm,'Adds a Qz level that shares no beta with the level below, as collected and without a factor.',
+                        'gid.unmatched-levels')
         foot=QComboBox(g)
         foot.setObjectName('gidFootprintComboBox')
         foot.addItems(['exact','IDL'])
         foot.setCurrentIndex(0 if gp.footprint=='exact' else 1)
-        foot.setToolTip('Which columns of each frame see the lit strip of sample (the footprint) through the S4 '
-                        'pinhole. "exact": traced ray by ray, only columns that see it through the whole S4 opening '
-                        '(partly lit columns at the edges change with Det_Th, which a column response cannot follow); '
-                        '"IDL": the window of the IDL code (PD_PIN_RANGE), the right width but centred on the '
-                        'direct-beam column, which drops a few lit columns at the high-2theta edge (P39). '
-                        'The S5 slits limit the columns too.')
+        addendumtip.tip(foot,'Which columns of each frame see the lit strip of sample through the S4 pinhole: exact or IDL.',
+                        'gid.footprint')
         trans=QComboBox(g)
         trans.setObjectName('gidTransverseComboBox')
         trans.addItems(['common','all'])
         trans.setCurrentIndex(0 if gp.transverse=='intersection' else 1)
-        trans.setToolTip('2theta range of a map joined from several Qz levels: "common", the range every level '
-                         'covers (as IDL IMG_JOIN); "all", every level\'s range, empty where a level has no data. '
-                         'The join factor always uses the common range only.')
+        addendumtip.tip(trans,'The 2theta range of a map joined from several Qz levels: common or all.','gid.transverse')
         minf=spin('gidMinFramesSpinBox',1,50,gp.min_frames,'2theta bins seen by fewer frames than this are left out: '
                   'at the map edges a bin is seen only through the weakest columns of one or two frames.')
         arm=QCheckBox('Arm correction',g)
         arm.setObjectName('gidArmCheckBox')
         arm.setChecked(gp.arm_correction)
-        arm.setToolTip('Vertical distance = sample-detector + g_l3 (1/cos beta0 - 1): the horizontal arm distance as '
-                       'a path when the arm is raised (IDL). Pinhole mode only.')
+        addendumtip.tip(arm,'Adds the path of the raised arm to the vertical distance (pinhole mode).','gid.arm')
         fit=QPushButton('Fit',g)
         fit.setObjectName('gidFitDistancePushButton')
-        fit.setToolTip('Calibrate the S4-detector distance from single frames (owner, 2026-11-21): the strongest peak '
-                       'of the first Qz level is fitted in every frame that holds it, without patching; a wrong distance '
-                       'makes it drift with the column that sees it, so the distance where the frames agree best is '
-                       'the calibrated one. The light each column received (response "beam" fitted on the level) is '
-                       'divided out of the frames first (#483): with a narrow beam the frames as they are calibrate '
-                       'a few mm short (3 mm on a synthetic NX-like beam, docs/studies/gid_defaults_483). Filled in '
-                       'above when reliable (enough frames, they agree, no drift left); otherwise only shown, with '
-                       'the reason. lss_core.gid.calibrate_level.')
+        addendumtip.tip(fit,'Calibrates the S4-detector distance from the peak\'s drift across single frames.',
+                        'gid.fit-distance')
         fitl=QLabel('',g)
         fitl.setObjectName('gidFitLabel')
         prow=QHBoxLayout()
@@ -8966,9 +8864,7 @@ class MainWindow (QMainWindow):
         live=QCheckBox('Update the map on every change',d)
         live.setObjectName('gidLiveCheckBox')
         live.setChecked(True)
-        live.setToolTip('On: every change of a setting above patches the selected frames again (after a short pause), '
-                        'so the effect of each method shows at once in the map and in the join table. Off: press '
-                        'Patch.')
+        addendumtip.tip(live,'Patches the selected frames again after every change of a setting.','gid.live')
         timer=QTimer(d)
         timer.setSingleShot(True)
         timer.setInterval(400)
@@ -10117,9 +10013,7 @@ class MainWindow (QMainWindow):
         box=QCheckBox('on',self)
         box.setObjectName('refBPCCheckBox')
         box.setChecked(False)
-        box.setToolTip('The ROI\'s own bad-pixel pass at the factor beside it (10, the recommended factor, C62). '
-                       'Off by default (the owner, 2026-12-02, #395): the ROI then stays as the frame\'s correction '
-                       'left it. The pass is recorded in the recipe as roi_bad_pixel_factor=.')
+        addendumtip.tip(box,'Switches the ROI\'s own bad-pixel pass on, at the factor beside it.','ref.bad-pixel-roi-on')
         field=self.ui.refBPCFacLineEdit
         parent=field.parentWidget()
         lay=parent.layout() if parent is not None else None
@@ -11663,9 +11557,7 @@ class MainWindow (QMainWindow):
         qc.setObjectName('refQcSubphaseToolButton')
         qc.setText('Subphase')
         qc.setPopupMode(QToolButton.InstantPopup)
-        qc.setToolTip('Set Qc from the subphase: its tabulated density gives the electron density and so '
-                      'Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Set Qc before proposing Qoff: a wrong Qc moves '
-                      'Qoff one for one. The densities are from memory (each entry says its source)')
+        addendumtip.tip(qc,'Sets Qc from the tabulated density of the subphase you pick.','ref.subphase')
         menu=QMenu(qc)
         for sp in fresnel.SUBPHASES:
             act=menu.addAction('%s  (Qc %.5f)' % (sp.name,sp.qc))
@@ -11681,15 +11573,7 @@ class MainWindow (QMainWindow):
         self.refQcMenu=menu
         qoff=QPushButton('Propose',self)
         qoff.setObjectName('refQoffProposePushButton')
-        qoff.setToolTip('Propose Qoff from the reflectivity on show at the Qc in the field (lss_core.fresnel.'
-                        'propose_qoff: a fit of the plateau and the edge, its error by bootstrap over the counting '
-                        'errors; the roughness of ln R/R_F, the by-eye criterion, as a second opinion). A menu '
-                        'offers the values; the field changes only when one is picked. Set Qc first: Qc and Qoff '
-                        'correlate at +0.9 to +1.0, so a wrong Qc moves Qoff with it. The Qz resolution near the '
-                        'edge reads as a slightly negative Qoff (about half of the NX file\'s -0.00028; the rest is '
-                        'an angle offset or a Qc above water\'s, which these data cannot tell apart): the proposal '
-                        'makes R/R_F continuous, but it is an angle offset only once R_F is convolved with the '
-                        'resolution, which the reader does not do yet (docs/studies/qoff/summary.md)')
+        addendumtip.tip(qoff,'Offers Qoff values fitted to the reflectivity on show, at the Qc in the field.','ref.qoff-propose')
         qoff.clicked.connect(self.proposeRefQoff)
         from PyQt5.QtWidgets import QComboBox
         mode=QComboBox(self)
@@ -11697,13 +11581,7 @@ class MainWindow (QMainWindow):
         for key,text in self.REF_QOFF_MODES:
             mode.addItem(text,key)
         mode.setCurrentIndex(max(0,mode.findData(self.refQoffMode())))
-        mode.setToolTip("How Qoff is proposed by itself when a Ref Patch result appears (owner, 2026-12-03, #429). "
-                        "Edge fit (default): a model fit of the plateau and the drop, its error by bootstrap. "
-                        "Roughness: the smoothness of ln R/R_F near the edge, the by-eye criterion. Edge fit + SPEC "
-                        "file: an edge fit helped by the file's other data (the sh scans, the sample height, the "
-                        "energy, the neighbouring series); not built yet, so the edge fit is used. Manual: nothing is "
-                        "proposed by itself; Propose still offers the values. A Qoff typed into the field is kept; "
-                        "changing the mode proposes again. The value set and its error are in the Messages pane.")
+        addendumtip.tip(mode,'How Qoff is proposed by itself when a Ref Patch result appears.','ref.qoff-mode')
         mode.currentIndexChanged.connect(lambda i:self.refQoffModeChanged(str(mode.itemData(i))))
         if lay is not None:
             lay.insertWidget(lay.indexOf(self.ui.refQcLineEdit)+1,qc)
@@ -12202,17 +12080,8 @@ class MainWindow (QMainWindow):
         box=QCheckBox('+ covariance',self)
         box.setObjectName('refCovarianceCheckBox')
         box.setChecked(True)        # owner, 2026-12-01 (#142 B2, #340): on by default
-        box.setToolTip('On by default (owner, 2026-12-01; the sidecar\'s step error reads about 10 % small, '
-                       'accepted). Export also writes <name>_ref.cov.json '
-                       'and <name>_rrf.cov.json beside the text files, for XModFit or any fitter that can use a '
-                       'covariance (format: docs/handoff/19, schema v1). The text files do not change. Each sidecar '
-                       'holds, point for point, the counting-only error, which scan(s) each point came from, and the '
-                       'covariance of the scans\' scale factors: a factor\'s error is shared by every point of its '
-                       'scan and of every later scan, so the errors are correlated, and a fit that treats them as '
-                       'independent is overconfident (synthetic film fits: parameter pull SDs up to 4 instead of 1). The factors '
-                       'are those of the patch (joint or legacy, Preferences); their errors are recomputed from counting '
-                       'errors, inflated when the overlap scatters. Only for a Ref Patch reduction; nothing is written if the patch cannot be '
-                       'replayed exactly (a message says why).')
+        addendumtip.tip(box,'Export also writes the covariance sidecars of the points, for fits that can use them.',
+                        'ref.covariance')
         exp=self.ui.refExportPushButton
         save=self.saveButtons.get('ref')
         anchor=save if save is not None else exp
@@ -12235,16 +12104,7 @@ class MainWindow (QMainWindow):
         orso=QCheckBox('+ ORSO',self)       # F25, #148 (owner, 2026-11-27: a checkbox, on by default)
         orso.setObjectName('refOrsoCheckBox')
         orso.setChecked(bool(self.prefs.get('export_orso',True)))
-        orso.setToolTip('On by default (owner, 2026-11-27). Export also writes <name>.ort, the ORSO reflectivity '
-                        'format (version 1.2, written by orsopy; reflectometry.org). Its header records the owner '
-                        '(Preferences > ORSO header), the sample (from the series macro), the beamline, the date of '
-                        'the first scan, the incident-angle range, the wavelength, the SPEC file and scans, and the '
-                        'reduction: the corrections in words and the lss_core script that reproduces the curve. '
-                        'Its columns are Qz, R, sR as in _ref.txt, and sQz: the Qz resolution fitted at the curve\'s '
-                        'own critical edge with the Qc above (owner, 2026-11-28, #168), one value for the curve; '
-                        'the wavelength spread\'s part, which grows with Qz, is not in it. Where that fit is '
-                        'flagged (resolution at its bound, too few points beside the edge) there is no sQz column '
-                        'and the header says why. The text files do not change.')
+        addendumtip.tip(orso,'Export also writes <name>.ort, the ORSO reflectivity file.','ref.orso')
         orso.toggled.connect(lambda on:self.setPreference('export_orso',bool(on)))
         if found:
             found[0].insertWidget(found[1]+2,orso)
@@ -12252,14 +12112,8 @@ class MainWindow (QMainWindow):
         legacy=QCheckBox('+ legacy',self)   # #372 (owner, 2026-12-07: a tick box, off by default)
         legacy.setObjectName('refLegacyCheckBox')
         legacy.setChecked(bool(self.prefs.get('export_legacy',False)))
-        legacy.setToolTip('Off by default (owner, 2026-12-07). Export also writes <name>_ref_legacy.txt and '
-                          '<name>_rrf_legacy.txt: the same scans, drops and known ratios patched by the legacy '
-                          'method (the original oneDjoin: each scan scaled in turn, the error of its factor folded into '
-                          'its points), the files the reader wrote before the joint patch (byte for byte with the legacy error model and flat field, the settings they were written with). They are for '
-                          'regression checks and comparisons (covariance contract, docs/handoff/19 section 2.5), not '
-                          'for fitting: their error column leaves out how the errors of the factors carry from scan to scan. '
-                          '_ref.txt and _rrf.txt do not change. Only for a Ref Patch; a message says why when they '
-                          'cannot be made.')
+        addendumtip.tip(legacy,'Export also writes the same scans patched by the legacy method, as _ref_legacy.txt and _rrf_legacy.txt.',
+                        'ref.legacy')
         legacy.toggled.connect(lambda on:self.setPreference('export_legacy',bool(on)))
         if found:
             found[0].insertWidget(found[1]+3,legacy)
@@ -12954,15 +12808,11 @@ class MainWindow (QMainWindow):
         self.mcaXeRayFits=None
         b=QPushButton('Fit peaks',self)
         b.setObjectName('cutFitPushButton')
-        b.setToolTip('Find and fit the peaks of every plotted cut at once (lss_core.fitcore.peaks): peaks standing out of a '
-                     'running-median background by the chosen number of sigma, each fitted with its neighbours and a '
-                     'polynomial background, weighted by the error bars. The fits are drawn dashed over the cuts and '
-                     'listed in the Messages pane (centre, FWHM, area with errors, chi2/dof). "Fit options..." sets '
-                     'the shape, background, number of peaks, range and sensitivity.')
+        addendumtip.tip(b,'Finds and fits the peaks of every plotted cut at once.','cuts.fit')
         o=QPushButton('Fit options...',self)
         o.setObjectName('cutFitOptionsPushButton')
-        o.setToolTip('Shape (Gaussian, Lorentzian, pseudo-Voigt), background (none to cubic), number of peaks '
-                     '(0: automatic), range, given centres, sensitivity; save the results as a table.')
+        addendumtip.tip(o,'Opens the options of the peak fit: shape, background, number of peaks, range and sensitivity.',
+                        'cuts.fit-options')
         self.ui.horizontalLayout_18.addWidget(b)
         self.ui.horizontalLayout_18.addWidget(o)
         b.clicked.connect(self.fitCuts)
@@ -13011,7 +12861,8 @@ class MainWindow (QMainWindow):
                                     ('mca',self.ui.mcaExportIntPushButton,self.saveMcaToWorkbook),
                                     ('mcaSpectra',self.ui.mcaExportPushButton,self.saveMcaSpectraToWorkbook),   # F95 B9
                                     ('plot',self.ui.savegraPushButton,self.savePlotToWorkbook)):
-            self.saveButtons[name]=self.addSaveButton(export,handler,name,{'spec':'specplot.save'}.get(name))
+            self.saveButtons[name]=self.addSaveButton(export,handler,name,{'spec':'specplot.save','ref':'ref.save',
+                                                                      'cut':'cuts.save'}.get(name))
         self.setupRefCovarianceBox()
         self.setupMcaLineMarkers()
         self.setupMcaElementsRow()
@@ -14190,24 +14041,19 @@ class MainWindow (QMainWindow):
         for n in fitfields.NAMES[:-1]:
             form.addRow(fitfields.LABELS[n],f[n])
         form.addRow(fix)
+        for n,(short,key) in fitfields.CUT_ENTRIES.items():     # the MCA preset panel keeps its own tooltips
+            addendumtip.tip(f[n],short,key)
         lay.addLayout(form)
         res=QLabel(self.cutFitSummary(),d)
         res.setObjectName('%sFitResultLabel' % which); res.setWordWrap(True)
         from PyQt5.QtCore import Qt as QtC
         res.setTextInteractionFlags(QtC.TextSelectableByMouse)
-        res.setToolTip('The last fit of every cut; also in the Messages pane.'
-            ' A GID cut along Qxy of a pinhole map made at a calibrated S4-detector distance: the centre\'s +/- '
-            'adds, in quadrature, how far the distance\'s own error moves it (|d2theta/dD| x the distance\'s '
-            'sigma, #498); "fit" and "S4 distance" are the two parts. The map\'s cells leave it out: it moves every '
-            'feature together. Not added for a typed or the header\'s distance (their error is not known), nor '
-            'along Qz (the distance moves beta by under 0.005 deg per mm).')
+        addendumtip.tip(res,'The last fit of every cut; also in the Messages pane.','cuts.fit-result')
         lay.addWidget(res)
         buttons=QHBoxLayout()
         go=QPushButton('Fit now',d); go.setObjectName('cutFitNowPushButton'); go.setToolTip('Fit the plotted cuts with these options')
         save=QPushButton('Export results...',d); save.setObjectName('cutFitSavePushButton')
-        save.setToolTip('Write the last fits as a tab-separated table (cut, peak, centre, FWHM, height, area with errors, chi2/dof)'
-            '; then the S4-detector distance\'s part of the centre\'s error and the total (#498; centre_err is the '
-            'fit\'s, the total the two in quadrature; empty and the fit\'s where the distance\'s error is not known).')
+        addendumtip.tip(save,'Writes the last fits as a tab-separated table.','cuts.fit-export')
         close=QPushButton('Close',d)
         for w in (go,save,close):
             buttons.addWidget(w)
@@ -15325,14 +15171,12 @@ class MainWindow (QMainWindow):
         lab=QLabel('',self.ui.refTab)
         lab.setObjectName('refProvenanceLabel')
         lab.setStyleSheet('color: #555; font-size: 9pt;')
-        lab.setToolTip('How the reflectivity on show was made. Nothing to show yet.')
+        addendumtip.tip(lab,'How the reflectivity on show was made: nothing to show yet.','ref.provenance')
         lay=self._layoutHolding(self.ui.splitter_2)      # under the result plot (#585: in the lower pane later)
         lay.insertWidget(lay.indexOf(self.ui.splitter_2)+1,lab)
         self.refProvenanceLabel=lab
-        self.ui.refBadPixListWidget.setToolTip(
-            'Bad pixels corrected inside the signal box of each frame of the Ref Patch on show, by Qz: '
-            'scan, frame and the pixels (x, y). The correction is the Pilatus tab\'s (Bad pixel: iterations, '
-            'factor). Those points are marked with a cross on the plot below (F95).')
+        addendumtip.tip(self.ui.refBadPixListWidget,'The bad pixels corrected in the signal box of each frame of the Ref Patch on show.',
+                        'ref.bad-pixel-list')
 
     def refSavedState(self):
         """(short text, sentence) on whether the result on show is in the
@@ -15357,7 +15201,7 @@ class MainWindow (QMainWindow):
         """(line, tooltip) for the reflectivity on show: method, error model,
         absorber model, scans, dropped points, saved version (Q-UI-B5)."""
         if len(getattr(self,'refData',[]))==0:
-            return '','How the reflectivity on show was made. Nothing to show yet.'
+            return '','How the reflectivity on show was made: nothing to show yet.'
         parts,tip=[],['How the reflectivity on show was made:']
         patched=getattr(self,'refpatchindex',0)==1 and hasattr(self,'refScanList')
         if patched:
@@ -15429,7 +15273,7 @@ class MainWindow (QMainWindow):
             self.log.info('provenance line: %s',e,exc_info=True)
             line,tip='','How the reflectivity on show was made: not known (%s).' % e
         lab.setText(line)
-        lab.setToolTip(tip)
+        addendumtip.tip(lab,tip,'ref.provenance')
 
     def saveCutsToWorkbook(self):
         curves=self.cutCurves()

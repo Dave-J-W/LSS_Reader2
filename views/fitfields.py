@@ -15,6 +15,17 @@ LABELS = {'shape': 'Shape', 'bg': 'Background', 'npk': 'Peaks per cut (0 = autom
           'rng': 'x range (min:max)', 'cen': 'Centres'}
 
 
+# The cut-fit dialog's short tooltips and their Addendum entries (the explanations are there); the dialog sets them
+# over the fields' own tooltips, which the MCA preset panel still uses (its tranche moves those).
+CUT_ENTRIES = {
+    'shape': ('The shape of each fitted peak: Gaussian, Lorentzian or pseudo-Voigt.', 'cuts.fit-shape'),
+    'bg': ('The polynomial background under the peaks, over each fit window.', 'cuts.fit-background'),
+    'prom': ('How many sigma a peak must stand above the running-median background to be found.',
+             'cuts.fit-prominence'),
+    'win': ('Half width of each peak\'s fit window, in the cut\'s x units; 0 is automatic.', 'cuts.fit-window'),
+}
+
+
 def fields(parent, o):
     """{name: widget} for ``NAMES``, showing FitOptions ``o`` as typed (no unit factor)."""
     f = {}

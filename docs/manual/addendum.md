@@ -926,63 +926,63 @@ A window with every contribution to the error bars and example figures, one tab 
 <!-- key: ref.subphase-cacl2-10; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-cacl2-5"></a>
 ### CaCl2 5 % (0.47 M) (Subphase menu)
 <!-- key: ref.subphase-cacl2-5; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-d2o"></a>
 ### D2O (Subphase menu)
 <!-- key: ref.subphase-d2o; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook, density of heavy water at 25 °C (from memory; not opened). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook, density of heavy water at 25 °C (from memory; not opened). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-kcl-7"></a>
 ### KCl 7 % (0.98 M) (Subphase menu)
 <!-- key: ref.subphase-kcl-7; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-nacl-1"></a>
 ### NaCl 1 % (0.17 M) (Subphase menu)
 <!-- key: ref.subphase-nacl-1; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-nacl-10"></a>
 ### NaCl 10 % (1.81 M) (Subphase menu)
 <!-- key: ref.subphase-nacl-10; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-nacl-3"></a>
 ### NaCl 3 % (0.52 M) (Subphase menu)
 <!-- key: ref.subphase-nacl-3; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-nacl-6"></a>
 ### NaCl 6 % (1.07 M) (Subphase menu)
 <!-- key: ref.subphase-nacl-6; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-water"></a>
 ### water (Subphase menu)
 <!-- key: ref.subphase-water; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook, density of water at 25 °C (from memory; not opened). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook, density of water at 25 °C (from memory; not opened). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="tools.absorber-answer-figures"></a>
 ### Absorber steps and foils (hand-off 03 answer)
@@ -1046,6 +1046,132 @@ C107 on C63's 384 private series (18 runs, pooled): the lag pattern of 6-point d
 *Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
 
 The excess per-point scatter of 384 real reflectivity series (DATA_NEEDS row 15): the core excess, the scale on σ and the outlier share within a scan, overall and by Qz, counts, background and monitor (between-scan numbers set aside, owner 2026-11-25). Made by the non-cloud agent's private generator (sample_data/private/xr/); not regenerable here; the numbers are the real_*.csv beside the study, and the walkthrough draws them (W4).
+
+<a id="ref.bad-pixel-list"></a>
+### Bad Pixels (Reflectivity list)
+<!-- key: ref.bad-pixel-list; controls: refBadPixListWidget; also: 3 -->
+*Main window › Reflectivity tab, the Bad Pixels list, right of the frame's close-up*
+
+Bad pixels corrected inside the signal box of each frame of the Ref Patch on show, by Qz: scan, frame and the pixels (x, y). The correction is the Pilatus tab's ([Bad pixel: iterations](#pilatus.bad-pixel-iterations), [factor](#pilatus.bad-pixel-factor)). Those points are marked with a cross on the plot below (F95).
+
+<a id="ref.bad-pixel-roi-factor"></a>
+### Bad Pixel Correction fac (the ROI's pass)
+<!-- key: ref.bad-pixel-roi-factor; controls: refBPCFacLineEdit; also: 3 -->
+*Main window › Reflectivity tab, the settings under the Qz list, the field after "Bad Pixel Correction fac:"*
+
+A bad-pixel pass over the ROI's three boxes, signal and backgrounds (owner, Q-UI-B3: "a separate threshold for the ROI"), on the frame's counts before the sums: a pixel above 4 × this factor × the mean of its four neighbours, and above the frame's noise floor, takes the neighbours' mean; the pixels corrected are listed with the result. Used only when the [on](#ref.bad-pixel-roi-on) box beside it is ticked; off (the default, the owner, 2026-12-02): no pass, the numbers as before. Prefilled with 10, the factor to use (the owner: "off by default; when it is used, use the recommended factor"): main man's study (C62, 2026-11-25) found factor 10 removes 90 % of hot pixels on sparse synthetic frames and never touched a clean frame, while factor 3 can take half of a real sparse point. Used by Ref Patch and Analyze; scripted as exp.reflectivity(..., roi_bad_pixel_factor=).
+
+<a id="ref.bad-pixel-roi-on"></a>
+### on (the ROI's bad-pixel pass)
+<!-- key: ref.bad-pixel-roi-on; controls: refBPCCheckBox; also: 3 -->
+*Main window › Reflectivity tab, the box right of the Bad Pixel Correction field*
+
+The ROI's own bad-pixel pass at the factor beside it (10, the recommended factor, C62). Off by default (the owner, 2026-12-02, #395): the ROI then stays as the frame's correction left it. The pass is recorded in the recipe as roi_bad_pixel_factor=. See [Bad Pixel Correction fac](#ref.bad-pixel-roi-factor).
+
+<a id="ref.covariance"></a>
+### + covariance
+<!-- key: ref.covariance; controls: refCovarianceCheckBox -->
+*Main window › Reflectivity tab, beside Save*
+
+On by default (owner, 2026-12-01; the sidecar's step error reads about 10 % small, accepted). [Export](#ref.export) also writes <name>_ref.cov.json and <name>_rrf.cov.json beside the text files, for XModFit or any fitter that can use a covariance (format: docs/handoff/19, schema v1). The text files do not change. Each sidecar holds, point for point, the counting-only error, which scan(s) each point came from, and the covariance of the scans' scale factors: a factor's error is shared by every point of its scan and of every later scan, so the errors are correlated, and a fit that treats them as independent is overconfident (synthetic film fits: parameter pull SDs up to 4 instead of 1). The factors are those of the patch (joint or legacy, Preferences); their errors are recomputed from counting errors, inflated when the overlap scatters. Only for a Ref Patch reduction; nothing is written if the patch cannot be replayed exactly (a message says why).
+
+<a id="ref.export"></a>
+### Export (Reflectivity)
+<!-- key: ref.export; controls: refExportPushButton -->
+*Main window › Reflectivity tab, the row under the result*
+
+Write the reflectivity as <name>_ref.txt (Qz, R, dR) and <name>_rrf.txt (R/R_F with the Qc and Qoff in the fields, whether or not R/RF is ticked), the files XModFit reads; with [+ covariance](#ref.covariance), the sidecar XModFit fits with. The name is proposed from the SPEC file, the sample (the macro that ran the series, when the file records it) and the scans; the folder is the one of the last Export (F105). Beside it: [+ ORSO](#ref.orso) and [+ legacy](#ref.legacy) add files, and [Save](#ref.save) keeps the result in the workbook.
+
+<a id="ref.legacy"></a>
+### + legacy
+<!-- key: ref.legacy; controls: refLegacyCheckBox -->
+*Main window › Reflectivity tab, beside Save, after + ORSO*
+
+Off by default (owner, 2026-12-07). [Export](#ref.export) also writes <name>_ref_legacy.txt and <name>_rrf_legacy.txt: the same scans, drops and known ratios patched by the legacy method (the original oneDjoin: each scan scaled in turn, the error of its factor folded into its points), the files the reader wrote before the joint patch (byte for byte with the legacy error model and flat field, the settings they were written with). They are for regression checks and comparisons (covariance contract, docs/handoff/19 section 2.5), not for fitting: their error column leaves out how the errors of the factors carry from scan to scan. _ref.txt and _rrf.txt do not change. Only for a Ref Patch; a message says why when they cannot be made.
+
+<a id="ref.orso"></a>
+### + ORSO
+<!-- key: ref.orso; controls: refOrsoCheckBox -->
+*Main window › Reflectivity tab, beside Save, after + covariance*
+
+On by default (owner, 2026-11-27). [Export](#ref.export) also writes <name>.ort, the ORSO reflectivity format (version 1.2, written by orsopy; reflectometry.org). Its header records the owner (Preferences > ORSO header), the sample (from the series macro), the beamline, the date of the first scan, the incident-angle range, the wavelength, the SPEC file and scans, and the reduction: the corrections in words and the lss_core script that reproduces the curve. Its columns are Qz, R, sR as in _ref.txt, and sQz: the Qz resolution fitted at the curve's own critical edge with the Qc above (owner, 2026-11-28, #168), one value for the curve; the wavelength spread's part, which grows with Qz, is not in it. Where that fit is flagged (resolution at its bound, too few points beside the edge) there is no sQz column and the header says why. The text files do not change.
+
+<a id="ref.provenance"></a>
+### The provenance line (Reflectivity)
+<!-- key: ref.provenance; controls: refProvenanceLabel -->
+*Main window › Reflectivity tab, under the result plot*
+
+How the reflectivity on show was made, in one line: the method (Analyze point by point, or the Ref Patch method with its known ratios), the error model (budget or legacy), the absorber model (calibrated foils or the absorber factor), the scans, the points dropped or masked, and the saved version (F96, owner, 2026-11-23, Q-UI-B5). Its tooltip says the same in full: for a Ref Patch the fit at each join and its factors, the errors and absorbers as in use when the patch was made, the scans with any dropped in the identical-scans window or merged as repeats, the checks (beam centre more than 2 px off: open squares; corrected bad pixels in the signal box: crosses; half or more of the box a band along the row: open circles, #506, kept as measured), the points masked from the start, and whether the result is in the workbook. Before there is a result the tooltip reads "How the reflectivity on show was made: nothing to show yet." The tooltip is long on purpose: it is this result's own record, not an explanation, so its text changes with the result and the pointer below it names this entry.
+
+<a id="ref.qoff-mode"></a>
+### Qoff proposed by (mode)
+<!-- key: ref.qoff-mode; controls: refQoffModeComboBox -->
+*Main window › Reflectivity tab, right of Propose*
+
+How Qoff is proposed by itself when a Ref Patch result appears (owner, 2026-12-03, #429). Edge fit (default): a model fit of the plateau and the drop, its error by bootstrap. Roughness: the smoothness of ln R/R_F near the edge, the by-eye criterion. Edge fit + SPEC file: an edge fit helped by the file's other data (the sh scans, the sample height, the energy, the neighbouring series); not built yet, so the edge fit is used. Manual: nothing is proposed by itself; [Propose](#ref.qoff-propose) still offers the values. A Qoff typed into the field is kept; changing the mode proposes again. The value set and its error are in the Messages pane.
+
+<a id="ref.qoff-propose"></a>
+### Propose
+<!-- key: ref.qoff-propose; controls: refQoffProposePushButton -->
+*Main window › Reflectivity tab, right of Qoff*
+
+Propose Qoff from the reflectivity on show at the Qc in the field (lss_core.fresnel.propose_qoff: a fit of the plateau and the edge, its error by bootstrap over the counting errors; the roughness of ln R/R_F, the by-eye criterion, as a second opinion). A menu offers the values; the field changes only when one is picked. Set Qc first ([Subphase](#ref.subphase) sets it from a density): Qc and Qoff correlate at +0.9 to +1.0, so a wrong Qc moves Qoff with it. The Qz resolution near the edge reads as a slightly negative Qoff (about half of the NX file's -0.00028; the rest is an angle offset or a Qc above water's, which these data cannot tell apart): the proposal makes R/R_F continuous, but it is an angle offset only once R_F is convolved with the resolution, which the reader does not do yet (docs/studies/qoff/summary.md). [Qoff proposed by](#ref.qoff-mode) chooses what is proposed by itself.
+
+<a id="ref.roi-closeup"></a>
+### ROI close-up (Reflectivity)
+<!-- key: ref.roi-closeup; controls: refRoiImage; also: 3 -->
+*Main window › Reflectivity tab, the frame's close-up, between the Qz list and the bad pixels*
+
+The same panel as the Pilatus tab's [ROI close-up](#pilatus.roi-closeup), drawn for the frames of the Reflectivity tab; what it shows and how to zoom it are there. Its [profiles](#ref.roi-profiles) are beside it, and its settings under it are [Log](#ref.roi-log), [per s](#ref.roi-per-second) and [Fit](#ref.roi-fit).
+
+<a id="ref.roi-fit"></a>
+### Fit (ROI close-up, Reflectivity)
+<!-- key: ref.roi-fit; controls: refRoiFitPushButton; also: 3 -->
+*Main window › Reflectivity tab, under the ROI close-up*
+
+Show the close-up's region again (the boxes and their margin), after a wheel zoom or a drag. A zoom is otherwise kept for the next frame while the region is the same. The twin of [Fit on the Pilatus tab](#pilatus.roi-fit); see [ROI close-up](#ref.roi-closeup).
+
+<a id="ref.roi-log"></a>
+### Log (ROI close-up, Reflectivity)
+<!-- key: ref.roi-log; controls: refRoiLogCheckBox; also: 3 -->
+*Main window › Reflectivity tab, under the ROI close-up*
+
+Log colour scale of the close-up and log profiles (the default: the reflected beam and the diffuse scattering around it both show, owner F71). The close-up has its own scale, from its signal box; the frame's Log Int is not changed. One setting for both tabs, kept until another SPEC file is opened: it is the same setting as [Log on the Pilatus tab](#pilatus.roi-log). See [ROI close-up](#ref.roi-closeup).
+
+<a id="ref.roi-per-second"></a>
+### per s (ROI close-up, Reflectivity)
+<!-- key: ref.roi-per-second; controls: refRoiPerSecondCheckBox; also: 3 -->
+*Main window › Reflectivity tab, under the ROI close-up*
+
+Show the numbers (signal S, backgrounds B, net) as raw counts per second: the counts in each box divided by the counting time (SPEC Seconds; summed over the frames when there are several). No monitor and no absorber factor, with the raw counts' own relative errors. That is what saturation and absorber choices are judged by (F20, #192). The close-up and its colour bar stay per Monc, and nothing exported changes. One setting for both tabs: it is the same setting as [per s on the Pilatus tab](#pilatus.roi-per-second).
+
+<a id="ref.roi-profiles"></a>
+### ROI profiles (Reflectivity)
+<!-- key: ref.roi-profiles; controls: refRoiCanvas; also: 3 -->
+*Main window › Reflectivity tab, right of the ROI close-up*
+
+The profiles of the [ROI close-up](#ref.roi-closeup): each column summed over the signal box's rows and each row over its columns, the boxes shaded and the background level subtracted dotted. The twin of the Pilatus tab's [ROI profiles](#pilatus.roi-profiles).
+
+<a id="ref.rrf"></a>
+### R/RF
+<!-- key: ref.rrf; controls: refRRFCheckBox -->
+*Main window › Reflectivity tab, the result plot's options*
+
+Plot R divided by the Fresnel reflectivity R_F(Qz + Qoff) of the Qc in the field (on by default, owner 2026-12-03, #429). A display choice: Export always writes both _ref.txt and _rrf.txt (owner, 2026-11-26); Save stores R/RF in the workbook while this is ticked.
+
+<a id="ref.save"></a>
+### Save (Reflectivity)
+<!-- key: ref.save; controls: refSaveWorkbookPushButton -->
+*Main window › Reflectivity tab, beside Export*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
+
+<a id="ref.subphase"></a>
+### Subphase
+<!-- key: ref.subphase; controls: refQcSubphaseToolButton -->
+*Main window › Reflectivity tab, right of Qc*
+
+Set Qc from the subphase: its tabulated density gives the electron density and so Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Set Qc before proposing Qoff: a wrong Qc moves Qoff one for one. The densities are from memory (each entry says its source). The menu offers [water](#ref.subphase-water), [D2O](#ref.subphase-d2o), [NaCl 1 %](#ref.subphase-nacl-1), [3 %](#ref.subphase-nacl-3), [6 %](#ref.subphase-nacl-6) and [10 %](#ref.subphase-nacl-10), [KCl 7 %](#ref.subphase-kcl-7), [CaCl2 5 %](#ref.subphase-cacl2-5) and [10 %](#ref.subphase-cacl2-10), and "From an electron density..." for a value of your own. Nothing is applied by itself: the Qc field changes only when one is picked. Then [Propose](#ref.qoff-propose) offers Qoff.
 
 ## 5. GID reduction
 <!-- section: 5; manual: 06_gid.md, gid_patching.md -->
@@ -1169,6 +1295,195 @@ Hand-off 06 on every private GID set (DATA_NEEDS row 12): the S4-detector distan
 
 P40 on every private GID set (DATA_NEEDS row 10): light past S5 and beyond the footprint at both arm heights, per beamtime, and the beam-path background from frames with the sample lowered. Made by the non-cloud agent's private generator (sample_data/private/gid/); not regenerable here; the numbers behind the figures are the CSVs beside them.
 
+<a id="gid.absorber-label"></a>
+### Absorber factor (GID worksheet)
+<!-- key: gid.absorber-label; controls: gidAbsorberLabel; also: 3 -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the line under Normalise*
+
+Whether the absorber factor A(n) is applied to the frames: with "per monitor" it is not (GID scans are usually at one absorber setting; joins absorb a difference between scans); with "absorbers out" or "per incident photon" it is. It follows [Normalise](#gid.normalise).
+
+<a id="gid.apply-joins"></a>
+### Apply join factors
+<!-- key: gid.apply-joins; controls: gidApplyJoinsCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+On: the scans of a level and the Qz levels are scaled by the factors fitted in their overlaps. Off: the factors are fitted and shown in the table (marked "not applied") but the data stay as collected, normalised as "Normalise" says only, so any disagreement stays visible. Pinhole geometry only.
+
+<a id="gid.arm"></a>
+### Arm correction
+<!-- key: gid.arm; controls: gidArmCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Vertical distance = sample-detector + g_l3 (1/cos beta0 - 1): the horizontal arm distance as a path when the arm is raised (IDL). Pinhole mode only.
+
+<a id="gid.beam-centre"></a>
+### centre mm (Beam, physical)
+<!-- key: gid.beam-centre; controls: gidBeamCentreSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Beam (physical) row*
+
+Response "physical": where the beam's centre meets the surface, mm along the beam from the sample centre, positive downstream. A height offset dz moves it by dz / sin(alpha). Typed only when [fit](#gid.beam-centre-fit) is unticked.
+
+<a id="gid.beam-centre-fit"></a>
+### fit (Beam centre)
+<!-- key: gid.beam-centre-fit; controls: gidBeamCentreFitCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Beam (physical) row, beside the centre*
+
+Response "physical": fit the beam centre to the data of each Qz level (the sample height drifts, so it can differ between levels). Untick to type it in [centre mm](#gid.beam-centre).
+
+<a id="gid.beam-hfwhm"></a>
+### horizontal mm (Beam, physical)
+<!-- key: gid.beam-hfwhm; controls: gidBeamHFwhmSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Beam (physical) row*
+
+Response "physical": the beam's horizontal FWHM, mm (about 1 mm: owner's estimate). A column's line of sight crosses the beam's width at 2theta, which spreads the part of the footprint it sees and makes the footprint's ends ramps.
+
+<a id="gid.columns"></a>
+### Columns per frame
+<!-- key: gid.columns; controls: gidColumnsSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Pixels summed across each frame, centred on the direct-beam column; the sum is one profile placed at the frame's detector angle (the H slit field of the GID tab). More columns: more counts, coarser 2theta resolution (the pinhole correction, F45, is to lift that limit). At most the frames' columns (195 on the Pilatus 100K).
+
+<a id="gid.distance-label"></a>
+### Distance for angles
+<!-- key: gid.distance-label; controls: gidDistanceLabel -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Distance for angles row (it shows the sample-detector distance in use)*
+
+Distance used to turn columns and rows into angles in the 3-column patch (pinhole off). With the pinhole on, every pixel gets its own 2theta and beta through S4 ([Pinhole: angle per column](#gid.pinhole)).
+
+<a id="gid.distance-mode"></a>
+### S4-detector distance when none is typed
+<!-- key: gid.distance-mode; controls: gidDistanceComboBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the S4-detector row, left of the distance*
+
+The S4-detector distance when none is typed (0 beside it). "Calibrated per set" (the default since 2026-12-06, the owner, #483): before each patch the distance is calibrated from single frames as "Fit" does (the beam's light divided out), on the first Qz level that calibrates reliably (enough frames hold the peak, they agree, no drift with Det_Th is left, the best distance is inside the range tried and known to 5 mm); where no level does, the header value. Before #483, with the frames as they are (no light divided out), the GID method survey found it reliable on 30 % of 286 private levels; there the patched peak's centre agreed with the single frames within 2 sigma in 91 % of sets, against 65 % at the header value (docs/studies/gid_method_survey, C60). The distance used and why are shown under Levels after the patch. It takes about 10 s for a new selection the first time (kept after). "The header value": the distance in the scan header, as before 2026-12-06. lss_core.gid.set_distance. See [Fit](#gid.fit-distance) and [S4-detector (mm)](#gid.pinhole-distance).
+
+<a id="gid.dth-decimals"></a>
+### Angle rounding, decimals
+<!-- key: gid.dth-decimals; controls: gidDthDecimalsSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+The detector angle (degrees) is rounded to this many decimals before frames are ordered and joined. Default 3.
+
+<a id="gid.fit-distance"></a>
+### Fit (S4-detector distance)
+<!-- key: gid.fit-distance; controls: gidFitDistancePushButton -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the S4-detector row*
+
+Calibrate the S4-detector distance from single frames (owner, 2026-11-21): the strongest peak of the first Qz level is fitted in every frame that holds it, without patching; a wrong distance makes it drift with the column that sees it, so the distance where the frames agree best is the calibrated one. The light each column received (response "beam" fitted on the level) is divided out of the frames first (#483): with a narrow beam the frames as they are calibrate a few mm short (3 mm on a synthetic NX-like beam, docs/studies/gid_defaults_483). Filled in above when reliable (enough frames, they agree, no drift left); otherwise only shown, with the reason. lss_core.gid.calibrate_level.
+
+<a id="gid.footprint"></a>
+### Footprint window
+<!-- key: gid.footprint; controls: gidFootprintComboBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Which columns of each frame see the lit strip of sample (the footprint) through the S4 pinhole. "exact": traced ray by ray, only columns that see it through the whole S4 opening (partly lit columns at the edges change with Det_Th, which a column response cannot follow); "IDL": the window of the IDL code (PD_PIN_RANGE), the right width but centred on the direct-beam column, which drops a few lit columns at the high-2theta edge (P39). The S5 slits limit the columns too.
+
+<a id="gid.hard-slit"></a>
+### Hard slit (mm, beside Area correction)
+<!-- key: gid.hard-slit; controls: gidHardSlitSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, right of Area correction*
+
+mm by which the sample-detector distance is shortened in the area correction when hard slits are used. Default 32.
+
+<a id="gid.live"></a>
+### Update the map on every change
+<!-- key: gid.live; controls: gidLiveCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), the row under the join table*
+
+On: every change of a setting above patches the selected frames again (after a short pause), so the effect of each method shows at once in the map and in the join table. Off: press Patch.
+
+<a id="gid.normalise"></a>
+### Normalise
+<!-- key: gid.normalise; controls: gidNormaliseComboBox; also: 3 -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+How each frame is normalised before patching (owner, 2026-11-29). "per monitor" (the default): counts per Monc count, the absorber factor not applied, as GID Patch has always done: the map's shape is right when every frame shares one absorber setting, its scale is low by that setting's factor A(n), and frames at different settings are combined without it (a warning says so). "absorbers out": each frame times A(n), from the Absorber factor (the calibrated foils at 10 keV with "from E"). "per incident photon": photons out per photon onto the sample, A(n) times the monitor's counts-to-photons factor (flux route D, from the Monc gain and the energy; its +/-3.6 % uncertainty is a common scale). lss_core.gid.frame_scale. [Absorber factor](#gid.absorber-label) shows which of these applies.
+
+<a id="gid.pinhole"></a>
+### Pinhole: angle per column
+<!-- key: gid.pinhole; controls: gidPinholeCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Give every pixel its own 2theta and beta through the pinhole (S4), exactly as Mati Meron's IMG_COO_CONV (beta depends on the column: each column sees another part of the footprint), and use all columns the S5 slits and the footprint allow, binned in (2theta, beta) as counts over normalisation (F45; lss_core/pinhole.py). Off: the patch above, columns summed at the frame angle. The settings above that apply: rows, Qz grouping, area correction, polarisation.
+
+<a id="gid.pinhole-distance"></a>
+### S4-detector (mm)
+<!-- key: gid.pinhole-distance; controls: gidPinholeDistSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the S4-detector row*
+
+S4 (pinhole) to detector distance, mm. 0: as the [choice beside it](#gid.distance-mode) says (by default calibrated for the frames selected, else the header value: #B1 4th number, 271 on NX). A value typed here, or filled in by [Fit](#gid.fit-distance), is used for every frame instead.
+
+<a id="gid.qz-auto"></a>
+### From the mean frame
+<!-- key: gid.qz-auto; controls: gidQzAutoCheckBox; also: 10 -->
+*Main window › GID tab, the top row, right of the Qz band*
+
+The band where the mean frame's signal is: the rows where the peak's row profile is above 10 % of its maximum, two rows added on each side (Q-BURN-6, the burn test's default). Untick, or set the band, to choose it yourself. See [Qz summed](#gid.qz-low).
+
+<a id="gid.qz-decimals"></a>
+### Qz grouping, decimals
+<!-- key: gid.qz-decimals; controls: gidQzDecimalsSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Frames are grouped into Qz levels by their Qz rounded to this many decimals (at most three levels: low, middle, high; more go into high). Default 3.
+
+<a id="gid.qz-high"></a>
+### to (top of the Qz band)
+<!-- key: gid.qz-high; controls: gidQzHighSpinBox; also: 10 -->
+*Main window › GID tab, the top row, after Qz summed*
+
+The top of the band of Qz summed into each frame's line cut (the burn test sums these detector rows). Type it, or drag the band on either frame; the fits are redone at once. "From the mean frame" goes back to the burn test's own choice. See [Qz summed](#gid.qz-low).
+
+<a id="gid.qz-low"></a>
+### Qz summed (bottom of the band)
+<!-- key: gid.qz-low; controls: gidQzLowSpinBox; also: 10 -->
+*Main window › GID tab, the top row*
+
+The bottom of the band of Qz summed into each frame's line cut (the burn test sums these detector rows). Type it, or drag the band on either frame; the fits are redone at once. [From the mean frame](#gid.qz-auto) goes back to the burn test's own choice. The top is [to](#gid.qz-high).
+
+<a id="gid.response"></a>
+### Column response
+<!-- key: gid.response; controls: gidResponseComboBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Column response ("beam" is the default since 2026-12-06, the owner, #483; "fit" before: on 194 private sets "beam" was within 1.40 x the best frames-agree chi2/dof on 90 % of levels, worst 2.85 x, and "fit" worst 14 x, docs/studies/gid_method_survey, C59): "fit" estimates each column's relative sensitivity from the data (the same 2theta is seen by many columns in different frames); "beam" estimates one profile along the beam axis instead, shared by all frames: through S4 each column sees one point of the lit strip, and that point moves with Det_Th, so a narrow (Gaussian) beam lights a column differently from frame to frame, which one factor per column cannot follow; it also gives the beam's position and width on the sample; "physical" computes it from the geometry and the beam instead of fitting a factor per column: rays through each column's pixel and the S4 opening to the footprint, lit by a Gaussian beam (its centre and vertical FWHM fitted unless typed in the Beam (physical) row, e.g. from a half-cut), clipped by S1; it includes the area correction and keeps each level's absolute scale; "physical+fit" adds to it one factor per column (mean 1) for what physics misses, keeping the physical scale; "none" takes it as flat. Every kind fits each scan's scale with it, so a scale between scans is not absorbed (P42).
+
+<a id="gid.row-max"></a>
+### Rows: last
+<!-- key: gid.row-max; controls: gidRowMaxSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Rows row (right box)*
+
+Last detector row used (beta range), included. Default: the frames' last row (486 on the Pilatus 100K, rows 0-486), and it follows the frames until another row is typed.
+
+<a id="gid.row-min"></a>
+### Rows: first
+<!-- key: gid.row-min; controls: gidRowMinSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Rows row (left box)*
+
+First detector row used (beta range). Default 15.
+
+<a id="gid.transverse"></a>
+### 2theta range across levels
+<!-- key: gid.transverse; controls: gidTransverseComboBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+2theta range of a map joined from several Qz levels: "common", the range every level covers (as IDL IMG_JOIN); "all", every level's range, empty where a level has no data. The join factor always uses the common range only.
+
+<a id="gid.unmatched-levels"></a>
+### Join levels without overlap (unscaled)
+<!-- key: gid.unmatched-levels; controls: gidUnmatchedLevelsCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Stopgap (off by default). A Qz level whose rows share no beta with the level below has no overlap to fit its join factor on, so the patch stops. On: such a level is added as collected, normalised as "Normalise" says only, with no factor and no check of its scale. Any offset between the levels (monitor, absorber, sample height, response) shows as a step at the seam, and the errors are counting only. The seam is marked in the table ("UNSCALED") and in the saved files. Pinhole geometry only.
+
+<a id="gid.vjoin"></a>
+### Vertical join
+<!-- key: gid.vjoin; controls: gidVJoinKindComboBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Interpolation of the beta-integrated profiles when two Qz levels are joined. Default cubic. Horizontal joins use linear interpolation and average the two scans in the overlap.
+
 ## 6. Line and area cuts
 <!-- section: 6; manual: 07_cuts.md -->
 
@@ -1185,6 +1500,69 @@ Choosing a direction puts its default range in the box: Q H 0:1 (Qz), Q V 1:2 (Q
 *Main window › Pilatus tab, Line/Area Cuts, right of the cut direction*
 
 The x axis of the cuts of frames (not of a GID patch): as the image, or the diffuse-scattering axes β, β − α (α from Qz), Qz (vertical cuts) and Qxy (horizontal cuts). The intensities are the same; only x is converted from the pixels (lss_core.cuts; owner, Q-IMG-12). Hover an entry for its formula.
+
+<a id="cuts.fit"></a>
+### Fit peaks
+<!-- key: cuts.fit; controls: cutFitPushButton -->
+*Main window › Pilatus tab, Line/Area Cuts, beside Fit options...*
+
+Find and fit the peaks of every plotted cut at once (lss_core.fitcore.peaks): peaks standing out of a running-median background by the chosen number of sigma, each fitted with its neighbours and a polynomial background, weighted by the error bars. The fits are drawn dashed over the cuts and listed in the Messages pane (centre, FWHM, area with errors, chi2/dof). [Fit options...](#cuts.fit-options) sets the shape, background, number of peaks, range and sensitivity.
+
+<a id="cuts.fit-background"></a>
+### Background (Peak fit options)
+<!-- key: cuts.fit-background; controls: cutFitBackgroundComboBox; also: 9 -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), the form*
+
+Background under the peaks, a polynomial over each fit window: linear for most cuts; quadratic or cubic where a slope bends (e.g. the Rayleigh spillover under a fluorescence line). The MCA tab's Fit options has the same field.
+
+<a id="cuts.fit-export"></a>
+### Export results... (Peak fit options)
+<!-- key: cuts.fit-export; controls: cutFitSavePushButton -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), the buttons at the bottom*
+
+Write the last fits as a tab-separated table (cut, peak, centre, FWHM, height, area with errors, chi2/dof); then the S4-detector distance's part of the centre's error and the total (#498; centre_err is the fit's, the total the two in quadrature; empty and the fit's where the distance's error is not known).
+
+<a id="cuts.fit-options"></a>
+### Fit options...
+<!-- key: cuts.fit-options; controls: cutFitOptionsPushButton -->
+*Main window › Pilatus tab, Line/Area Cuts, right of Fit peaks*
+
+Opens the dialog of the options of [Fit peaks](#cuts.fit): the shape (Gaussian, Lorentzian, pseudo-Voigt), the background (none to cubic), the number of peaks (0: automatic), the range, given centres and the sensitivity; its Export results... button saves the results as a table.
+
+<a id="cuts.fit-prominence"></a>
+### Sensitivity (sigma) (Peak fit options)
+<!-- key: cuts.fit-prominence; controls: cutFitProminenceSpinBox; also: 9 -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), the form*
+
+Sensitivity: a peak must stand this many sigma above the running-median background (its three central points together) to be found. Lower finds weaker peaks and more noise. The MCA tab's Fit options has the same field.
+
+<a id="cuts.fit-result"></a>
+### Result line (Peak fit options)
+<!-- key: cuts.fit-result; controls: cutFitResultLabel -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), under the form*
+
+The last fit of every cut; also in the Messages pane. A GID cut along Qxy of a pinhole map made at a calibrated S4-detector distance: the centre's +/- adds, in quadrature, how far the distance's own error moves it (|d2theta/dD| x the distance's sigma, #498); "fit" and "S4 distance" are the two parts. The map's cells leave it out: it moves every feature together. Not added for a typed or the header's distance (their error is not known), nor along Qz (the distance moves beta by under 0.005 deg per mm).
+
+<a id="cuts.fit-shape"></a>
+### Shape (Peak fit options)
+<!-- key: cuts.fit-shape; controls: cutFitShapeComboBox; also: 9 -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), the form*
+
+Peak shape: Gaussian (instrument-limited peaks, most GID and fluorescence lines), Lorentzian (lifetime or domain-size broadening), pseudo-Voigt (a fitted mix of the two, eta 0 = Gaussian). The MCA tab's Fit options has the same field.
+
+<a id="cuts.fit-window"></a>
+### Window half width (0 = automatic) (Peak fit options)
+<!-- key: cuts.fit-window; controls: cutFitWindowSpinBox; also: 9 -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), the form*
+
+Half width of each peak's fit window, in the cut's x units; 0: three times the peak's estimated FWHM (at least 6 points). Peaks whose windows overlap are fitted together. The MCA tab's Fit options has the same field, in its own units.
+
+<a id="cuts.save"></a>
+### Save (Line/Area Cuts)
+<!-- key: cuts.save; controls: cutSaveWorkbookPushButton -->
+*Main window › Pilatus tab, Line/Area Cuts, beside Export*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
 
 ## 7. GISAXS, GIXOS and diffuse scattering
 <!-- section: 7; manual: 07_cuts.md, 04_frames.md -->

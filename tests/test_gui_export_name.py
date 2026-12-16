@@ -39,7 +39,10 @@ def test_export_proposes_the_name_and_remembers_the_folder(loaded, qapp, recorde
     loaded.ui.refExportPushButton.click()                                 # the next Export opens in that folder
     qapp.processEvents()
     assert asked[1] == os.path.join(str(out), 'sample_S1-2')
-    assert 'XModFit' in loaded.ui.refExportPushButton.toolTip()
+    from lss_core import addendum
+    button = loaded.ui.refExportPushButton                 # the words moved to its Addendum entry (#647)
+    assert 'XModFit' in button.toolTip() and button.property('addendum') == 'ref.export'
+    assert 'the folder is the one of the last Export' in addendum.cached().entries['ref.export'].text
     assert recorder.exceptions == []
 
 
