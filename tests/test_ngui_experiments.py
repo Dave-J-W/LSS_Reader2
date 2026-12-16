@@ -23,7 +23,7 @@ def test_every_cell_has_its_figures_and_its_controls_say_where_they_are_today():
         for kind, caption in cell['figures']:
             assert kind in expfigures.DRAW and caption, (key, kind)
         assert cell['groups'] and all(items and all(was for _c, was in items) for _t, items in cell['groups']), key
-        assert bool(cell.get('history')) == (key[1] == 'compare'), key                # every Compare: its history
+        assert 'history' not in cell, key                # the mock History list is gone (#681)
 
 
 def test_todays_main_tabs_all_have_a_home(window, qapp, recorder):
@@ -119,13 +119,9 @@ def test_the_nx_file_is_routed_by_the_scan_identification(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
-def test_reduce_on_arrival_reaches_reduced_and_no_page_keeps_a_history(qapp, recorder):
+def test_simulated_reduce_on_arrival_reaches_reduced(qapp, recorder):
     w = _window(qapp)
     try:
-        assert w.pages[('gid', 'compare')].history is None   # GID's Compare is functional (#399 part 3)
-        # GISAXS's Compare is functional too (#399 part 5): no experiment has a mock Compare page, so none keeps the
-        # simulated history, and the pipeline itself is checked on its sessions' statuses
-        assert all(p.history is None for p in w.pages.values())
         assert all(s['status'] == 'queued' for s in w.session)
         for _ in range(3 * len(w.session)):
             w.advance()

@@ -323,7 +323,6 @@ class RawPage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('gixosRawPage')
-        self.history = None               # no session history list here (the window's load_session reads it)
         self.frame, self.frame_for, self.frame_error = None, None, None
         self.running = False              # gioxs_frame in flight
         self.running_for = None
@@ -615,7 +614,6 @@ class ReducePage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('gixosReducePage')
-        self.history = None
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GIXOS & diffuse · Reduce & fit', 'The GIOXS profiles against Qz and the diffuse '

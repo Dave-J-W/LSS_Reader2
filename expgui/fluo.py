@@ -486,7 +486,6 @@ class RawPage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('fluoRawPage')
-        self.history = None               # no session history list here (the window's load_session reads it)
         self.shown = 0
         self.markers = []
         h = QHBoxLayout(self)
@@ -606,7 +605,6 @@ class ReducePage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('fluoReducePage')
-        self.history = None               # no session history list here (the window's load_session reads it)
         self.typed_error = ''          # a Range or Box typed that could not be read: said until one is read
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)

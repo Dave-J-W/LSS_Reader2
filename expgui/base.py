@@ -921,7 +921,6 @@ class DynamicsBase(QWidget):
 
     def init_runs(self, model):
         self.model = model
-        self.history = None               # no session history list here (the window's load_session reads it)
         self.result = None
         self.error = None
         self.running = False
@@ -1087,7 +1086,6 @@ class ComparePage(QWidget):
         self.model, self.kind, self.label, self.x_label, self.ratio_kind = model, kind, label, x_label, ratio
         prefix = prefix or model.NAME
         self.setObjectName('%sComparePage' % prefix)
-        self.history = None
         self.entries = []                 # lss_core.compare.Entry of the workbook's items of ``kind``
         self.columns = {}                 # rid -> (x, y) of the item (``item_axes``)
         self.rows = []                    # the workbook's 'Saved' rows of ``kind``, as last read

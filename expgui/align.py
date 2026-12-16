@@ -561,7 +561,6 @@ class RawPage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('alignRawPage')
-        self.history = None
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Alignment & beam · Raw data', 'Any scan, as measured: one column against another, '
@@ -682,7 +681,6 @@ class ReducePage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('alignReducePage')
-        self.history = None
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Alignment & beam · Reduce & fit',
@@ -1019,7 +1017,6 @@ class DynamicsPage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('alignDynamicsPage')
-        self.history = None
         self.timeline = None              # (Timeline, Monc per second) of ``drawn_for``
         self.drawn_for = None             # the Experiment the timeline is of
         self.running = False

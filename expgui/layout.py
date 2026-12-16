@@ -81,7 +81,6 @@ def route(kind):
 
 # ---- the pages ---------------------------------------------------------------------------------------------------
 # A page: 'groups': [(title, [(control, today's place)])]; 'figures': [(figure kind, caption)];
-# 'history': True for the auto-populated list of reduced data of this experiment (Compare stages).
 
 def _g(title, *items):
     return (title, list(items))
@@ -129,7 +128,6 @@ CELLS = {
                  ('fixedq_time', 'R at a few Qz against time (repeats over the run)'),
                  ('verdict', 'Verdict')]),
     ('reflectivity', 'compare'): dict(
-        history=True,
         groups=[_g('Sources', ('Every saved R of the workbook, newest first', 'Compare tab (F80)'),
                    ('Order: series, time, sx; Follow new', 'Compare tab'),
                    ('Files from disk', 'Plot tab')),
@@ -172,7 +170,6 @@ CELLS = {
                  ('peak_vs_time', 'Each peak\'s area, centre (d) and FWHM (coherence) against time'),
                  ('burn_trend', 'Burn: the peak area against time, the models\' fits')]),
     ('gid', 'compare'): dict(
-        history=True,
         groups=[_g('Sources', ('Every saved GID cut and rod', 'Workbook (Timeline results)')),
                 _g('Display', ('Linear ratio to the first ticked; Qxy cuts and Qz rods apart',
                                'Experiment layout, GID › Compare'))],
@@ -201,7 +198,6 @@ CELLS = {
         figures=[('line_vs_time', 'The line\'s intensity against time or dose'),
                  ('burn_trend', 'Burn: models\' fits and verdict')]),
     ('fluorescence', 'compare'): dict(
-        history=True,
         groups=[_g('Sources', ('Every saved fluorescence result', 'Workbook (Timeline results)')),
                 _g('Display', ('Normalise at Qc, by series or time', 'new'))],
         figures=[('overlay_xfntr', 'Saved XFNTR curves overlaid'),
@@ -223,7 +219,6 @@ CELLS = {
         groups=[_g('Input', ('Repeats over time', 'new')), _g('Model', ('Time axis, threshold', 'Burn test'))],
         figures=[('line_vs_time', 'Diffuse intensity in the band against time')]),
     ('gixos', 'compare'): dict(
-        history=True,
         groups=[_g('Sources', ('Saved diffuse cuts', 'Workbook'))],
         figures=[('overlay_cuts', 'Saved cuts overlaid')]),
     # ---------------- GISAXS
@@ -243,7 +238,6 @@ CELLS = {
         groups=[_g('Input', ('Repeats over time', 'new'))],
         figures=[('line_vs_time', 'Yoneda peak intensity and position against time')]),
     ('gisaxs', 'compare'): dict(
-        history=True,
         groups=[_g('Sources', ('Saved qy and qz cuts', 'Workbook'))],
         figures=[('overlay_cuts', 'Saved qy cuts overlaid')]),
     # ---------------- Alignment & beam
@@ -264,7 +258,6 @@ CELLS = {
         figures=[('sh_drift', 'Sample height over the session; resets marked'),
                  ('line_vs_time', 'Monc per second over the session')]),
     ('alignment', 'compare'): dict(
-        history=True,
         groups=[_g('Sources', ('Saved scan fits', 'Workbook'))],
         figures=[('overlay_scans', 'sh scans of this sample overlaid')]),
 }

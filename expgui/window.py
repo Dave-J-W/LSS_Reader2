@@ -30,9 +30,9 @@ import re
 
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
 from PyQt5.QtGui import QBrush, QColor
-from PyQt5.QtWidgets import (QAbstractItemView, QAction, QButtonGroup, QCheckBox, QDockWidget, QFileDialog, QFrame,
+from PyQt5.QtWidgets import (QAction, QButtonGroup, QCheckBox, QDockWidget, QFileDialog, QFrame,
                              QGridLayout,
-                             QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QPushButton,
+                             QGroupBox, QHBoxLayout, QLabel, QMainWindow, QPushButton,
                              QRadioButton, QScrollArea, QSizePolicy, QTabWidget, QTreeWidget, QTreeWidgetItem,
                              QVBoxLayout, QWidget)
 
@@ -118,8 +118,8 @@ def session_from_spec(path, exp=None):
 
 
 class Page(QWidget):
-    """One cell of the table: its left column (groups of controls, each with where it lives today; the history
-    list on a Compare page) and its figures, drawn on first show."""
+    """One cell of the table: its left column (groups of controls, each with where it lives today) and
+    its figures, drawn on first show."""
 
     def __init__(self, key, cell, window):
         super().__init__()
@@ -147,19 +147,6 @@ class Page(QWidget):
                             'labels, its figures illustrative curves. Only the experiments named reduce real '
                             'data in this build (#399)')
             lv.addWidget(mock)
-        self.history = None
-        if cell.get('history'):
-            box = QGroupBox('History (auto-populated)')
-            bv = QVBoxLayout(box)
-            self.history = QListWidget()
-            self.history.setObjectName('expHistory_%s' % exp)
-            self.history.setSelectionMode(QAbstractItemView.NoSelection)
-            self.history.setToolTip('Every reduced %s result of the session, newest first, ticked to overlay. It '
-                                    'fills by itself as results are made (reduce on arrival) or saved; nothing to '
-                                    'load. Today: the Compare tab, for reflectivity only' % L.EXP_NAME[exp])
-            self.history.setMinimumHeight(120)
-            bv.addWidget(self.history)
-            lv.addWidget(box)
         for gtitle, items in cell.get('groups', []):
             box = QGroupBox(gtitle)
             bv = QVBoxLayout(box)
@@ -681,9 +668,6 @@ class ExperimentWindow(QMainWindow):
     def load_session(self, series, source):
         self.session = []
         self.counter = {}
-        for p in self.pages.values():
-            if p.history is not None:
-                p.history.clear()
         for label, scans, kind in series:
             self.add_series(label, scans, kind, quiet=True)
         self.setWindowTitle('LSS Reader — experiment layouts (%s functional) — %s' % (
@@ -724,14 +708,13 @@ class ExperimentWindow(QMainWindow):
 
     def advance(self):
         """One step of the simulated pipeline: a queued series starts reducing, a reducing one is reduced and its
-        result goes into the history of its experiment."""
+        result is noted in the data dock."""
         busy = False
         for s in self.session:
             if s['status'] == 'reducing':
                 letter = RESULT_LETTER.get(s['exp'], 'X')
                 self.counter[letter] = self.counter.get(letter, 0) + 1
                 s['status'], s['result'] = 'reduced', '%s%04d v1' % (letter, self.counter[letter])
-                self.add_history(s)
                 busy = True
                 break
         for s in self.session:
@@ -745,16 +728,6 @@ class ExperimentWindow(QMainWindow):
             if self.banner.isVisible() and self.session and self.session[-1]['status'] == 'reduced':
                 self.banner.setText(re.sub(r'\((queued|new|reducing)\)$', '(reduced: %s)' % self.session[-1]['result'],
                                            self.banner.text()))
-
-    def add_history(self, s):
-        page = self.pages.get((s['exp'], 'compare'))
-        if page is None or page.history is None:
-            return
-        it = QListWidgetItem('%s · %s · %s' % (s['result'], s['label'], s['kind']))
-        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
-        it.setCheckState(Qt.Checked if page.history.count() < 3 else Qt.Unchecked)
-        it.setToolTip('Made on arrival by: %s' % L.AUTO_REDUCTION.get(s['kind'], 'its pipeline'))
-        page.history.insertItem(0, it)
 
     def refresh_tree(self):
         self.tree.clear()
