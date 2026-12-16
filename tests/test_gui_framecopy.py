@@ -7,6 +7,7 @@ import numpy as np
 
 import framecopy
 from lss_core import progress as progressmod
+from views import addendumtip
 from lss_core import tiffpack
 from tests.test_tiffpack import tiff_bytes
 
@@ -38,7 +39,8 @@ def test_the_tooltip_says_what_the_brief_asks():
 def test_the_main_window_compresses_a_copy_and_says_so(window, recorder, qapp, tmp_path):
     act = window.ui.actionCompressFrames
     assert act in window.ui.menuTools.actions()
-    assert act.text() == 'Compress frames to a copy…' and act.toolTip().startswith(framecopy.TIP)
+    assert act.text() == 'Compress frames to a copy…' and act.toolTip().startswith(framecopy.TIP + addendumtip.SEP)
+    assert act.property('addendum') == 'main.compress-frames'          # the tooltip points to its Addendum entry
     src, dst = _folder(tmp_path), tmp_path / 'copy'
     before = _snapshot(src)
     s = window.compressFramesToCopy(str(src), str(dst))
@@ -112,7 +114,8 @@ def _wait(qapp, w, t=60):
 def test_the_experiment_layout_has_the_same_action_and_reports_to_messages(window, recorder, qapp, tmp_path):
     w = _experiment_window(qapp, window)
     act = w.compressAction
-    assert act.objectName() == 'actionCompressFrames' and act.toolTip().startswith(framecopy.TIP)
+    assert act.objectName() == 'actionCompressFrames' and act.toolTip().startswith(framecopy.TIP + addendumtip.SEP)
+    assert act.property('addendum') == 'main.compress-frames'
     assert act in w.findChild(type(window.ui.menuTools), 'expToolsMenu').actions()
     src, dst = _folder(tmp_path), tmp_path / 'copy'
     assert w.compress_frames(str(src), str(dst)) is not None
