@@ -397,7 +397,7 @@ _SAID_BY_THE_GATE = ("the scatter: the points' beam energies are not known",
 _SAID_ESCAPE = "the per-element fits strip the Si escape"
 
 
-def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, rates=None):
+def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, rates=None, escape_scale=1.0):
     """(the per-element fit's ``ElementsOptions``, notes) for a preset (#636; ``mcapresets.to_legacy``'s extras) on a
     scan, from ``fitcore.presets.to_options``:
 
@@ -422,7 +422,8 @@ def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, ra
     # holding one there even if that ever changed
     po = presets.to_options(p, fo, beam_kev=beam_kev if held != 'none' else None, edge_kev=edge_kev, rates=rates,
                             scatter_lines=lines, dt_factors=dt_factors, shifts_kev=shifts_kev)
-    eo = replace(po.elements, line_options=fo, strip_escapes=mode != 'none').check()
+    eo = replace(po.elements, line_options=fo, strip_escapes=mode != 'none',
+                 escape_scale=float(escape_scale) if mode != 'none' else 1.0).check()
     gate = asked != 'none' and (held == 'none' or lines is None)
     words = [w for w in po.words
              if not (w.startswith(_SAID_ESCAPE) or (gate and w.startswith(_SAID_BY_THE_GATE)))]
@@ -465,17 +466,19 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
         tres = sum_result
     lists = [(list(spectra[e]) + [None] * P)[:P] for e in els]
     mode = fluorescence.escape_mode(kw.get('strip_escapes', True))
+    esc = float(kw.get('escape_scale', 1.0)) if mode != 'none' else 1.0     # #548: the scan's own, as the sum's strip
     notes = []
     if mode in ('auto', 'fit'):
-        notes.append("the Si escape is stripped (Reed's fraction) for the fit code's fits of the elements and the sum: "
-                     "the method does not fit it (Fit lines' escape setting: %s)" % mode)
+        notes.append("the Si escape is stripped (Reed's fraction%s) for the fit code's fits of the elements and the "
+                     "sum: the method does not fit it (Fit lines' escape setting: %s)"
+                     % (" x %.2f, the scan's own" % esc if esc != 1.0 else '', mode))
     dt = dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P)
     shifts = _per_element_array(extra.get('shifts'), els, P)
     rates = _per_element_array(extra.get('rate'), els, P)
     pre = extra.get('preset')
     try:
         if pre is not None:      # inside the try: options fitcore refuses fail this stage alone, the sum stands
-            eo, said = preset_options(pre, fo, extra.get('beams'), mode, dt, shifts, rates)
+            eo, said = preset_options(pre, fo, extra.get('beams'), mode, dt, shifts, rates, esc)
             notes += said
         else:
             shape, scatter, beam_kev, edge_kev, lines, why = line_model(
@@ -483,7 +486,8 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
                 centre_of(fo), getattr(fo, 'x_range', None))
             notes += why
             kept = {k: extra[k] for k in ('background', 'prior_kev', 'fwhm_bounds') if k in extra}
-            eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', **kept, dt_factors=dt,
+            eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', escape_scale=esc, **kept,
+                                          dt_factors=dt,
                                           shifts_kev=shifts, rates=rates, shape=shape, scatter=scatter,
                                           beam_kev=beam_kev, edge_kev=edge_kev, scatter_lines=lines)
         with prog.stage(1, None, stage_label(eo.scatter)) as st:

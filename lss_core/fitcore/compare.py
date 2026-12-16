@@ -180,12 +180,18 @@ def lag1(r):
     return float(np.sum(r[1:] * r[:-1]) / d) if d > 0 else math.nan
 
 
+def _strip_of(fit):
+    """How a fit's spectra were prepared: 0.0 where the escape was not stripped, else the factor on Reed's fraction
+    it was stripped at (``ElementsOptions.escape_scale``, #548; 1.0 before)."""
+    return float(getattr(fit.options, 'escape_scale', 1.0)) if fit.options.strip_escapes else 0.0
+
+
 def _window_data(d, window, strip):
     """(x, y, sigma) of spectrum ``d`` in ``window``, prepared as ``fit_elements`` prepared it (the escape stripped
-    where it stripped)."""
+    where it stripped, at its scale: ``strip`` is ``_strip_of``'s number, 0 for none)."""
     if d is None:
         return None
-    a = strip_escape(np.asarray(d, float)) if strip else np.asarray(d, float)
+    a = strip_escape(np.asarray(d, float), float(strip)) if strip else np.asarray(d, float)
     m = (a[:, 0] >= window[0]) & (a[:, 0] <= window[1])
     return a[m, 0], a[m, 1], a[m, 2]
 
@@ -289,9 +295,9 @@ def _background_extra(opt):
 
 
 def _counts_key(fit):
-    """What a fit's counts are: its window and whether the escape was stripped."""
+    """What a fit's counts are: its window and the escape's strip (``_strip_of``: 0 for none)."""
     lo, hi = fit.window
-    return (round(float(lo), 6), round(float(hi), 6), bool(fit.options.strip_escapes))
+    return (round(float(lo), 6), round(float(hi), 6), round(_strip_of(fit), 6))
 
 
 class Comparison:
@@ -385,7 +391,8 @@ class Comparison:
                 lo, hi, strip = _counts_key(r.fit)
                 unranked[r.name] = ('fitted to other channels than %s (window %.4g to %.4g keV, the escape %s), so its '
                                     'chi2 and deviance are not comparable' %
-                                    (ref, lo, hi, 'stripped' if strip else 'not stripped'))
+                                    (ref, lo, hi, 'not stripped' if not strip else 'stripped' if strip == 1.0 else
+                                     'stripped at %.2f x Reed\'s fraction' % strip))
                 continue
             x2, dv, d, kp = self._combined(r.name)
             st = self.points[r.name]['elements']
@@ -426,7 +433,7 @@ class Comparison:
         if r.fit is None:
             return None
         total, els, _ = self._data
-        strip = r.fit.options.strip_escapes
+        strip = _strip_of(r.fit)
         res = r.fit.total[point] if element is None else r.fit.each[element][point]
         src = total[point] if element is None else els[element][point]
         if res is None or src is None:
@@ -505,7 +512,7 @@ def _row_arrays(fit, n_pt):
 
 
 def _points_of(fit, total, elements, n_pt):
-    strip = fit.options.strip_escapes
+    strip = _strip_of(fit)
     sc, nf, dof = fit.scale or {}, fit.fitted or {}, fit.dof or {}
     n_el = len(fit.each)
     none_e = [[None] * n_pt] * n_el
@@ -640,7 +647,7 @@ def compare(presets, spectra, total=None, *, elements=None, line_options=None, b
             words.append('the reference %r %s: %s taken' % (
                 reference, 'gave no fit' if reference in seen else 'is not among the presets', first))
         reference = first
-    strip = fitted[0].fit.options.strip_escapes if fitted else True
+    strip = _strip_of(fitted[0].fit) if fitted else 1.0
     for g in _same_here(items):
         words.append('%s fit the same here: they differ at most in the sum fit\'s width or noise, which only Fit '
                      'lines\' sum fit uses (not run here)' % ', '.join(g))
