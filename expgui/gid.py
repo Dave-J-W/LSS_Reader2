@@ -366,7 +366,6 @@ class RawPage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('gidRawPage')
-        self.history = None               # no session history list here (the window's load_session reads it)
         self.views, self.views_for, self.views_error = None, None, None
         self.running = False              # gid_views in flight
         self.running_for = None
@@ -665,7 +664,6 @@ class ReducePage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('gidReducePage')
-        self.history = None
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GID · Reduce & fit', 'The pinhole map, its Qxy cut with the peaks fitted, a Qz rod, '

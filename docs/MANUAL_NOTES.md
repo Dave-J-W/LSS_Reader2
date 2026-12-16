@@ -2685,7 +2685,7 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   At about 1 Mcps per element the factor reaches 2, and its error from tau about 10 %.
 - **MCA sub-tab 'Compare presets' (#636 §4, 2026-12-14; owner, 2026-12-13: "compare fit models/presets on the scan,
   and view all the diagnostic plots"; it replaced #577's 'Alternative fits'):** shown exactly when 'Element checks' is,
-  after it. It fits the presets ticked in its list on the spectra Fit lines fitted, with fitbench's compare
+  after it. It fits the presets ticked in its list on the spectra Fit lines fitted, with the fit code's compare
   (`lss_core.fitcore.presets.compare`), on the elements, dead-time factors and beam energies Fit lines used, so a
   preset gives the numbers Fit lines would give with it, before the pile-up correction. Diagnostics only: kept in
   memory, Fit lines' numbers are unchanged. Since gidder's sync (2026-12-14) compare is the real one. The window's
@@ -2753,3 +2753,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - What it does: lists every saved "gisaxs cut" (the qy and qz cuts Reduce & fit saves), ticked to overlay. A qy cut is against Qxy and a qz cut against Qz, so each direction has axes of its own, side by side; below each, the ratio (linear) of every other ticked cut of that direction to the first ticked one of it, on the first's points, interpolated linearly, empty outside the range both cover.
   - When to use it: to see how a band's cut changes between maps made with other settings, backgrounds or scans.
   - Caveat (tooltips): a qy cut is never divided by a qz cut, and each direction has its own first ticked; maps and the Dynamics tracks are not overlaid here.
+
+- **Reduce on arrival, in the Experiment layout (#681):** a series that arrives is reduced by itself.
+  - What it does: with a real SPEC file open and "Reduce on arrival" ticked, a series that arrives (the window's `add_series`) and is routed to an experiment is queued, then reduced one at a time by that experiment's own reduction, as if you had put it on show and reduced it. Its status in the Data dock goes queued, reducing, then reduced with the id it was saved under (for example `R0003 v1`), or failed with the reason in the tooltip and the status bar. The saved result appears on that experiment's Compare page by itself. A series routed to an experiment that did not load stays "mock". In the mock session the same checkbox runs the simulated pipeline, as before.
+  - When to use it: to have each new series reduced and saved without choosing it in the Data dock.
+  - Caveat (tooltips): the series being reduced is put on show, so the Reduce & fit pages follow it and your own series loses the show (a series you choose meanwhile ends the arrival as failed, not retried). Unticking takes series still queued back to new; ticking queues none already listed. Series arrive only through `add_series`; the layout does not yet watch the SPEC file for new scans (File > Reload reads it again). A refusal (frames missing, a series of the wrong kind) is a failed status, not a crash. The old mock History list on Compare pages is gone: Compare lists the workbook's saved items.

@@ -22,7 +22,6 @@ class FakePage(QWidget):
     def __init__(self, model):
         super().__init__()
         self.model = model
-        self.history = None
         self.setObjectName('fakeGidPage')
 
 
