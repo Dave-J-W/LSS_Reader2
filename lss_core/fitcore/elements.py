@@ -103,7 +103,8 @@ cards' numbers, not this code's):
   in the window (contaminants: LSS_Reader2 #615, the issue on peaks beside the line), the window's width (LSS_Reader2
   #567, the issue on the fit window), the escape fitted rather than stripped at Reed's fraction (LSS_Reader2 #548, the
   issue on missing L lines and Reed's escape fraction, found that fraction about 1.3 to 1.6 times low, with its later
-  comment), and the scatter peak's low side under the line (rungs 4 and 5, below).
+  comment; since its part 2 an energy scan across an edge is stripped at its own factor, fitted below the edge:
+  ``escape_scale``), and the scatter peak's low side under the line (rungs 4 and 5, below).
 
 **The scatter peak held under the line** (``ElementsOptions.scatter``; rungs 4 and 5 of LSS_Reader2 #632's
 ladder, ``scatter.py``'s module docs for the physics, the study and the caveats). With ``'model'`` the scatter's
@@ -235,12 +236,14 @@ class ElementsOptions:
     fit's ``ElementsFit.scatter['shapes']``), so that they are not fitted again (None: fitted here);
     ``scatter_lines``: more lines in the scatter's sizing window, [(edge keV or None, [(keV, relative intensity),
     ...]), ...], each group one column at the points whose beam is above its edge (e.g. the line's own family, subshell
-    by subshell: ``scatter.py``'s caveats)."""
+    by subshell: ``scatter.py``'s caveats); ``escape_scale``: the factor on Reed's fraction that the escape strip
+    (``strip_escapes``) takes, the scan's own from ``fluorescence.escape_scale`` (#548; 1: Reed's)."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
     fwhm_bounds: tuple = (0.03, 0.5)
     strip_escapes: bool = True
+    escape_scale: float = 1.0
     dt_factors: object = None
     shifts_kev: object = None
     rates: object = None
@@ -257,6 +260,8 @@ class ElementsOptions:
     scatter_parts: tuple = SCATTER_PARTS
 
     def check(self):
+        if not (np.isfinite(self.escape_scale) and self.escape_scale > 0):
+            raise ValueError('escape_scale %r: a factor on Reed\'s fraction above 0' % (self.escape_scale,))
         if self.background not in BACKGROUNDS:
             raise ValueError('background %r: use one of %s' % (self.background, ', '.join(BACKGROUNDS)))
         if self.shape not in LINE_SHAPES:
@@ -1048,7 +1053,7 @@ def _fit_elements(spectra, total, opt, series, prog):
     w_shapes = 5 if opt.shape != 'gauss' else 0
     prog.start(5 + w_scatter + w_shapes + 10, 'Fitting the elements')
     o = opt.line_options or peaks.FitOptions(n_peaks=1)
-    prep = (lambda d: strip_escape(d)) if opt.strip_escapes else (lambda d: np.asarray(d, float))
+    prep = (lambda d: strip_escape(d, opt.escape_scale)) if opt.strip_escapes else (lambda d: np.asarray(d, float))
     tot = [prep(np.asarray(d, float)) for d in total]
     els = [[None if d is None else prep(np.asarray(d, float)) for d in sp] for sp in spectra]
     with prog.stage(5, text="the series' sum"):

@@ -564,7 +564,8 @@ def line_delta_chi2(x, fdata, templates, scale, ref, j, at=None):
 
 def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                     credible=True, limits_when_refused=True, progress=None, fallback=True, noise_set=None,
-                    family=None, beam_kev=None, width_from_run=True, measured_noise=None, on_fit=None, on_xeray=None):
+                    family=None, beam_kev=None, width_from_run=True, measured_noise=None, on_fit=None, on_xeray=None,
+                    escape_scale=1.0):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -573,7 +574,9 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
 
     - **The reader's fit** (``peaks.fit_series``): Poisson likelihood
       (``poisson``), the Si escape spectrum stripped first
-      (``strip_escapes``), the line's position and width fitted on the sum
+      (``strip_escapes``; at Reed's fraction times ``escape_scale``, the
+      scan's own scale from ``escape_scale()`` on an energy scan, #548),
+      the line's position and width fitted on the sum
       of the series and held for every spectrum, which then gets its height
       and background. On the owner's real data this is the most accurate:
       49 of 192 conditions on real blanks (C66, pull SD 1.08) and 34 of 160
@@ -661,7 +664,9 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     (keV; None when the width was left free), refused ('' or why there is no
     number), fallback ('' or why the fallback ran and how), fallback_kind
     ('' or 'asked', 'centre', 'scaled'), escape (``fit_escape``'s
-    result, or None when not tried), escape_mode, limits ([] unless the sum's
+    result, or None when not tried), escape_mode, escape_scale (#548: the
+    factor on Reed's fraction the strip used, ``escape_scale``' argument;
+    1.0 where nothing was stripped or the escape was fitted), limits ([] unless the sum's
     line was not used, or where the line asked for is outside the box;
     ``line_limits``' rows), width_err (#420: per spectrum, the area's error
     from the uncertainty of the sum's width, ``width_errors``, in the units
@@ -757,7 +762,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     elif mode == 'none':
         fdata = list(data)
     else:                                             # 'strip', or 'auto' where the escape needs no fit
-        fdata = [strip_escape(d) for d in data]
+        fdata = [strip_escape(d, escape_scale) for d in data]
     o, width_at = options, None
     if detector_width is None:                        # #334: the detector's width for one spectrum
         detector_width = len(data) == 1
@@ -814,7 +819,8 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     if (not each or why_fallback) and limits_when_refused and asked:     # refused, fallen back, or no line found
         with prog.stage(limit_weight, text='Limits') as sp:
             limits = line_limits(data, centre, detector_fwhm(centre, noise_kev), box,
-                                 escape if escape is not None and escape['used'] else None, progress=sp)
+                                 escape if escape is not None and escape['used'] else None, progress=sp,
+                                 escape_scale=escape_scale)
     width_err = None
     if each and j is not None and not why_fallback and not o.fwhm:    # #420: the sum's width, fitted, has an error
         width_err = width_errors(x, fdata, templates, scale, o, ref, j, poisson)
@@ -827,6 +833,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     prog.finish()
     return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused,
                 fallback=why_fallback, fallback_kind=fallback_kind, escape=escape, escape_mode=mode, limits=limits,
+                escape_scale=float(escape_scale) if mode in ('strip', 'auto') else 1.0,
                 width_err=width_err, edge_lines=edges, delta_chi2=delta_chi2,
                 noise=dict(kev=float(noise_kev), source=noise_source, measured=noise_measured))
 
@@ -1281,7 +1288,7 @@ def _level_words(rules, axis, level):
 
 def fit_line_series_recommended(data, options, poisson=True, detector_width=False, noise_kev=0.12,
                                 strip_escapes=True, credible=True, beam_kev=None, experiment_type=None,
-                                rules=None, angle_deg=90.0, noise_set=False, progress=None):
+                                rules=None, angle_deg=90.0, noise_set=False, progress=None, escape_scale=1.0):
     """``fit_line_series`` with its method chosen from the conditions (on by default in the window since
     2026-12-06, the owner, LSS_Reader2 #485: the preference 'mca_fit_recommended'; fitbench phase 6, task 4). The
     inputs are
@@ -1357,7 +1364,8 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
     def as_set_fit():
         if not first:                         # the fit as set runs once at most (also for the line's energy)
             first.append(fit_line_series(data, options, noise_kev=noise_kev, progress=progress, noise_set=noise_set,
-                                         beam_kev=beam_kev, measured_noise=run_width(), **as_set))
+                                         beam_kev=beam_kev, measured_noise=run_width(), escape_scale=escape_scale,
+                                         **as_set))
         return dict(first[0])
 
     def default(why):
@@ -1467,7 +1475,8 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
                 continue
             try:
                 both = fit_line_series(data, options, noise_kev=noise_kev, progress=progress, noise_set=noise_set,
-                                       beam_kev=beam_kev, measured_noise=run_width(), **fit)
+                                       beam_kev=beam_kev, measured_noise=run_width(), escape_scale=escape_scale,
+                                       **fit)
             except Cancelled:
                 raise
             except Exception as exc:          # this fit alone: the next one is tried
@@ -1921,6 +1930,99 @@ def strip_escape(data, scale=1.0):
     return d
 
 
+# #548 part 2, the owner's rule (2026-12-09, by menu on the private card s29): one escape scale per energy scan,
+# fitted where the escape is alone, below the edge, and held along the scan
+ESCAPE_SCALE_BELOW_KEV = 0.020   # a point is below the edge when its beam is this far under it (s29, study K3)
+ESCAPE_SCALE_WINDOW = (0.25, 0.15)   # keV below and above the elastic's escape (beam - 1.740 keV) fitted at a point
+ESCAPE_SCALE_MIN_POINTS = 3      # points below the edge needed for a scale
+ESCAPE_SCALE_MAX_ERROR = 0.10    # a scale less sure than this keeps Reed's fraction (study K3 kept scans to +-0.10)
+
+
+def escape_scale(data, beams, edge_kev, below_kev=ESCAPE_SCALE_BELOW_KEV, window=ESCAPE_SCALE_WINDOW,
+                 min_points=ESCAPE_SCALE_MIN_POINTS, max_error=ESCAPE_SCALE_MAX_ERROR):
+    """One Si escape scale for an energy scan (#548 part 2; the owner's rule of 2026-12-09): the factor on Reed's
+    fraction (``si_escape_fraction``) that ``strip_escape``'s ``scale`` takes, fitted where the escape is alone.
+
+    ``data``: the scan's spectra (arrays of energy, y, σ), ``beams``: each one's beam energy (keV), ``edge_kev``: the
+    edge the scan crosses. At the points whose beam is ``below_kev`` or more under the edge, the line is not excited,
+    and the elastic's escape (beam − 1.740 keV) stands alone. There one weighted least-squares fit is made: the strip's
+    own template (``escape_template`` at Reed's place, shift 0, so that the scale is the one that strips best) times
+    a scale shared by those points, on a straight background of each point's own, over ``window`` keV below and above
+    the escape. Its error is the fit's, scaled by sqrt(chi2/dof) where that is over 1.
+
+    Returns dict(used, scale, error, points, chi2_dof, why). ``scale`` is 1.0 (Reed's fraction, as before) and
+    ``used`` False where there is no edge or no beam for every point, fewer than ``min_points`` points below the edge,
+    or an error over ``max_error`` or a scale not above 0; ``why`` says which. On the private card s29 the fit read
+    1.32, 1.34 and 1.32 (± 0.01) on three real L-edge scans; study K3, 1.08 to 1.54 (10 to 90 %) on 96 real scans."""
+    from . import peaks
+    out = dict(used=False, scale=1.0, error=float('nan'), points=0, chi2_dof=float('nan'), why='')
+    b = None if beams is None else np.asarray(beams, float).reshape(-1)
+    if edge_kev is None or b is None or len(b) != len(data) or not np.all(np.isfinite(b)):
+        out['why'] = 'no edge, or no beam energy for every spectrum'
+        return out
+    lo_w, hi_w = window
+    pts = []                                          # (template, y, background columns, variance per unit, σ)
+    for d, beam in zip(data, b):
+        if not beam < float(edge_kev) - below_kev:
+            continue
+        d = np.asarray(d, float)
+        esc = beam - SI_KA_KEV
+        w = (d[:, 0] >= esc - lo_w) & (d[:, 0] <= esc + hi_w)
+        if w.sum() < 12:
+            continue
+        t = escape_template(d)[w]
+        if not np.any(t > 0):
+            continue
+        y = d[w, 1]
+        s = d[w, 2] if d.shape[1] > 2 else np.sqrt(np.maximum(y, 0.0))
+        pos = (y > 0) & (s > 0)
+        k = float(np.median(s[pos] ** 2 / y[pos])) if pos.any() else 1.0    # the variance of one unit: a count's
+        pts.append((t, y, np.column_stack([np.ones(w.sum()), d[w, 0] - esc]), k, peaks.noise_sigma(y, s)))
+    out['points'] = len(pts)
+    if len(pts) < min_points:
+        out['why'] = ('%d point%s below the edge with the escape in the spectrum (%d needed): Reed\'s fraction kept'
+                      % (len(pts), '' if len(pts) == 1 else 's', min_points))
+        return out
+    # weighted least squares, each point's straight background profiled out; first with the data's own errors, then
+    # three passes weighted by the model's Poisson variance (weights from the counts read a scale low where the counts
+    # are few: 0.7 to 1.2 on single elements of a quiet real scan whose sum reads 1.37)
+    sig = [p[4] for p in pts]
+    scale, stt, rows = None, 0.0, []
+    for _ in range(4):
+        stt = sty = 0.0
+        rows = []
+        for (t, y, X, k, _s), sg in zip(pts, sig):
+            q, _ = np.linalg.qr(X / sg[:, None])
+            tt, yy = t / sg, y / sg
+            tt, yy = tt - q @ (q.T @ tt), yy - q @ (q.T @ yy)
+            stt += float(tt @ tt)
+            sty += float(tt @ yy)
+            rows.append((tt, yy, q, t, y, k, sg))
+        if not stt > 0:
+            break
+        scale = sty / stt
+        sig = []
+        for tt, yy, q, t, y, k, sg in rows:
+            model = scale * t + (q @ (q.T @ ((y - scale * t) / sg))) * sg     # the escape on its background
+            sig.append(np.sqrt(k * np.maximum(model, k)))                     # at least one count's variance
+    if scale is None or not stt > 0:
+        out['why'] = 'the escape template is flat below the edge: Reed\'s fraction kept'
+        return out
+    chi2 = sum(float(np.sum((yy - scale * tt) ** 2)) for tt, yy, *_ in rows)
+    dof = sum(len(yy) - 2 for _, yy, *_ in rows) - 1
+    chi2_dof = chi2 / dof if dof > 0 else float('nan')
+    error = float(np.sqrt(1.0 / stt) * np.sqrt(max(chi2_dof, 1.0) if np.isfinite(chi2_dof) else 1.0))
+    out.update(scale=float(scale), error=error, chi2_dof=float(chi2_dof))
+    if not scale > 0 or not error <= max_error:
+        out.update(scale=1.0, why="the escape below the edge reads %.2f ± %.2f × Reed's fraction on %d points, too "
+                   "unsure (over ± %.2f or not above 0): Reed's fraction kept" % (scale, error, len(rows), max_error))
+        out['fitted'] = float(scale)
+        return out
+    out.update(used=True, why="fitted below the edge on %d points: %.2f ± %.2f × Reed's fraction, held along the scan"
+               % (len(rows), scale, error))
+    return out
+
+
 # ---- the Si escape fitted, and an upper limit where Fit lines gives no number (#261) ----------------------------
 
 ESCAPE_MODES = ('none', 'strip', 'auto', 'fit')
@@ -2053,7 +2155,8 @@ def fit_escape(data, centre, fwhm, x_range, force=False, shifts=ESCAPE_SHIFTS):
     return out
 
 
-def line_limits(data, centre, fwhm, x_range, escape=None, cl=LIMIT_CL, background='quadratic', progress=None):
+def line_limits(data, centre, fwhm, x_range, escape=None, cl=LIMIT_CL, background='quadratic', progress=None,
+                escape_scale=1.0):
     """Each spectrum's line area with its error and its unified (Feldman–Cousins) interval at ``cl`` (#261), for
     a line whose shape the sum cannot give: the area of a Gaussian of ``fwhm`` (the detector's) at ``centre``
     (the line asked for), with the box's background and, when ``escape`` (a ``fit_escape`` result) was used,
@@ -2072,7 +2175,7 @@ def line_limits(data, centre, fwhm, x_range, escape=None, cl=LIMIT_CL, backgroun
         prog.step()                                   # (Cancelled between spectra)
         d = np.asarray(d, float)
         use = escape is not None and escape.get('used')
-        dd = d if use else strip_escape(d)
+        dd = d if use else strip_escape(d, escape_scale)
         e, y = dd[:, 0], dd[:, 1]
         s = dd[:, 2] if dd.shape[1] > 2 else None
         m = (e >= x_range[0]) & (e <= x_range[1])
