@@ -23,7 +23,7 @@ from lss_core import mcacompare as MC
 from lss_core import plotstyle as S
 from views import plot as V
 
-WAITS_TEXT = "waits for the fit code's compare"   #: on the canvas (rule 9); the why (MC.WAITS) is in the tooltips
+WAITS_TEXT = "waits for fitcore's compare"   #: on the canvas (rule 9); the why (MC.WAITS) is in the tooltips
 NONE_YET = 'press "Compare" after Fit lines'
 AGAIN = 'compare again for these spectra'     #: a comparison kept of other spectra; the why in the tooltip
 NO_FIT = 'no preset gave a fit'
