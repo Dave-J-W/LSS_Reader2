@@ -238,6 +238,19 @@ def _pilatus_reading_restored():
     images.FLAT_FIELD_EXACT = True
 
 
+@pytest.fixture(autouse=True)
+def _fit_code_restored():
+    """Every test ends with fitcore's ``xeray_fit`` and ``LINE_DELTA_CHI2`` as it started. The studies' engines
+    (``fitstudies``) set them in their pool's workers, which end with the pool; run in-process by a test
+    (``width_pattern_fit.run_rep``, before its fix), the stub that runs no XeRay fit stayed for the rest of the worker,
+    and the GUI tests that pytest-xdist's work stealing gave it later saw every XeRay fit 'not run' (CI, 2026-12-16,
+    #694)."""
+    from lss_core.fitcore import fluorescence as fluo
+    kept = fluo.xeray_fit, fluo.LINE_DELTA_CHI2
+    yield
+    fluo.xeray_fit, fluo.LINE_DELTA_CHI2 = kept
+
+
 _NUMPY_ERR = np.geterr()        # numpy's floating-point error mode as the test session started
 
 
