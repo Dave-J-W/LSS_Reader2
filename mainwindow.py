@@ -7551,7 +7551,7 @@ class MainWindow (QMainWindow):
         time with constant, linear, exponential and double-exponential fits
         compared by AICc; the legacy plot moves to its own tab."""
         from PyQt5.QtWidgets import (QTabWidget, QWidget, QVBoxLayout, QHBoxLayout, QCheckBox, QComboBox,
-                                     QDoubleSpinBox, QPushButton, QLabel, QLineEdit)
+                                     QDoubleSpinBox, QPushButton, QLabel, QLineEdit, QSplitter)
         u=self.uipdburn
         o=self.burnOptions()
         tabs=QTabWidget(u)
@@ -7641,7 +7641,30 @@ class MainWindow (QMainWindow):
         lay.addLayout(row)
         canvas=MplWidget(page)
         canvas.setObjectName('burnTrendPlotWidget')
-        lay.addWidget(canvas)
+        split=QSplitter(_QtNS.Vertical,page)             # #716: the trends above, the scatter against counting below
+        split.setObjectName('burnTrendSplitter')
+        split.addWidget(canvas)
+        lower=QWidget()
+        low=QVBoxLayout(lower)
+        low.setContentsMargins(0,0,0,0)
+        srow=QHBoxLayout()
+        sq=QComboBox(lower)
+        sq.setObjectName('burnScatterQuantityComboBox')
+        addendumtip.tip(sq,'Whose scatter against its counting errors the panel below shows.','burn.scatter')
+        sq.activated.connect(lambda *_: self.burnScatterChosen())
+        srow.addWidget(QLabel('Scatter of',lower))
+        srow.addWidget(sq)
+        srow.addStretch(1)
+        low.addLayout(srow)
+        scatter=MplWidget(lower)
+        scatter.setObjectName('burnScatterPlotWidget')
+        addendumtip.tip(scatter,'Residuals of lines through every 6 frames, with the counting errors.','burn.scatter')
+        low.addWidget(scatter)
+        split.addWidget(lower)
+        lay.addWidget(split)
+        self.keepSplitter(split,[520,260],'Drag to share the height between the trends (above) and the scatter '
+                                          'against counting (below); kept between sessions',least=80)
+        u.burnScatterQuantityComboBox,u.burnScatterPlotWidget=sq,scatter
         res=QLabel(page)
         res.setObjectName('burnResultLabel')
         res.setWordWrap(True)
@@ -7866,6 +7889,9 @@ class MainWindow (QMainWindow):
         canvas=u.burnTrendPlotWidget.canvas
         live=burnview.LiveTrends(canvas.fig,fontsize=mpl.rcParams['font.size'])
         self.burnLive=live
+        if getattr(u,'burnScatterPlotWidget',None) is not None:     # #716: drawn when the trends are done
+            u.burnScatterPlotWidget.canvas.fig.clf()
+            u.burnScatterPlotWidget.canvas.draw_idle()
         last=[0.0]
         self.finishProgress(getattr(self,'burnProgress',None))
         prog=self.burnProgress=self.startProgress('Burn test S# %d' % scan)     # #398: frames fitted, in the status bar
@@ -8275,6 +8301,48 @@ class MainWindow (QMainWindow):
         with warnings.catch_warnings():   # a canvas not laid out yet is too small for the layout: it is redone on show
             warnings.filterwarnings('ignore',message='constrained_layout not applied')
             canvas.draw()
+        self.plotBurnScatter(res)
+
+    def plotBurnScatter(self,res):
+        """#716: the Trends tab's lower panel, the chosen quantity's residuals from sliding 6-frame lines with their
+        counting errors (burnview.draw_scatter). The choice is kept (preference 'burn_scatter_quantity'); a burn
+        without it shows its first quantity."""
+        import burnview
+        u=self.uipdburn
+        box=getattr(u,'burnScatterQuantityComboBox',None)
+        if box is None:
+            return
+        qs=burnview.scatter_quantities(res)
+        want=self.prefs.get('burn_scatter_quantity') or 'intensity'
+        box.blockSignals(True)
+        box.clear()
+        for q in qs:
+            box.addItem(burnmod.LABELS.get(q,q),q)
+        box.setCurrentIndex(max(0,box.findData(want)))
+        box.blockSignals(False)
+        canvas=u.burnScatterPlotWidget.canvas
+        try:
+            burnview.draw_scatter(canvas.fig,res,box.currentData(),fontsize=mpl.rcParams['font.size'])
+        except ValueError as e:                       # too few frames for a line: said on the panel, not raised
+            canvas.fig.clf()
+            canvas.fig.text(0.5,0.5,'No scatter: %s' % e,ha='center',va='center')
+        import warnings
+        with warnings.catch_warnings():
+            warnings.filterwarnings('ignore',message='constrained_layout not applied')
+            try:
+                canvas.fig.set_layout_engine('constrained')
+            except Exception:
+                pass
+            canvas.draw()
+
+    def burnScatterChosen(self):
+        """The 'Scatter of' choice: kept, and the panel redrawn for the burn on show."""
+        q=self.uipdburn.burnScatterQuantityComboBox.currentData()
+        if q:
+            self.setPreference('burn_scatter_quantity',str(q))
+        res=getattr(self,'burnResult',None)
+        if res is not None:
+            self.plotBurnScatter(res)
 
     def exportBurn(self):
         """The burn test on show as two text files (F95 B9)."""

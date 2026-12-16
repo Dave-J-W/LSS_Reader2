@@ -3371,6 +3371,17 @@ GID: the detector rows summed are those where the mean of the frames has its sig
 
 Save the values over time and the trend table (every model: chi2/dof, AICc, weight, parameters; the change time) into this SPEC file's workbook (Data and Trends sheets).
 
+<a id="burn.scatter"></a>
+### Scatter against counting (Burn test)
+<!-- key: burn.scatter; controls: burnScatterQuantityComboBox, burnScatterPlotWidget -->
+*Burn test › Trends tab, the panel under the trends and its "Scatter of" choice*
+
+How much the frames change compared with their counting uncertainty (#716, the owner's request of 2026-12-16: "the residuals of every 6-point linear fit plotted, with the counting uncertainty as an error bar on each point"). A straight line is fitted, weighted by the counting errors, through every 6 consecutive frames in time order, sliding by one frame (the owner's choice), so each frame is in up to 6 lines and has a residual from each (frame − that line). Short lines follow slow trends; what is left is the frame-to-frame scatter. Each residual is drawn at its frame's time, the residuals of one frame side by side in the order of their windows and coloured by window, each with the frame's counting σ as its error bar, and a zero line.
+
+The legend gives the pooled χ²/dof over all the lines (Σχ² / Σ(m − 2), two parameters per line) and its 95 % range for counting alone. Overlapping windows make the lines' χ² correlated, so that range comes from the exact law of the sum, which is wider than the plain χ² law. Near 1, inside the range: the frames scatter as counting predicts. Above it: extra scatter, given as a factor (√ of the ratio: how many times the counting error would have to be larger). The panel shows the quantity chosen under "Scatter of", which is kept between sessions. The time axis is the trends' clock or exposure time, even when the trends are fitted against dose.
+
+A residual scatters less than its frame does, by √(1 − h) for the frame's leverage h in its line (`sigma_residual` in `lss_core.trends.block_residuals`). The error bar shows the counting σ, as the owner asked; the χ² sum already allows for the two fitted parameters. On the public NX school GID burn (scan 14, 21 frames, the default options) the FWHM scatters ×1.81 its counting error (χ²/dof 3.29, against 0.41–1.88 for counting alone) and the intensity ×1.12 (χ²/dof 1.26, inside the range).
+
 <a id="burn.strip-scatter"></a>
 ### Strip scatter (Burn test, Dose or time)
 <!-- key: burn.strip-scatter; controls: burnStripSpinBox -->

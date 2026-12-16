@@ -2786,3 +2786,17 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     long one, and `tests/addendum_long_tooltips.json` lists those (it only shrinks). Menu items have the pointer in
     their tooltip only, because F1 can't tell which menu item is pointed at (it does use the highlighted one while a
     menu is open).
+
+## Burn test: the scatter against counting (2026-12-16)
+
+- **Burn test › Trends, the panel under the trends (#716, the owner's request to see how much the frames change
+  against their counting uncertainty):** one quantity's residuals from straight lines through every 6 consecutive
+  frames, sliding by one, each with its counting error bar, and the pooled χ²/dof in the legend.
+  - What it does: each frame is in up to 6 lines, so it has up to 6 residuals, drawn side by side at its time and
+    coloured by line. The legend gives χ²/dof over all the lines, its 95 % range for counting alone, and the factor
+    by which the scatter exceeds the counting error. "Scatter of" picks the quantity and is kept between sessions.
+  - When to use it: to see whether a burn's frames scatter more than counting explains (a χ²/dof above its range),
+    the same question as the extra-scatter and noise work, asked on the burn itself.
+  - Caveat: the error bar is the frame's counting σ, as the owner asked; a residual's own expected spread is smaller
+    (its leverage in a 6-point line), which the χ² allows for. The axis is time even when the trends are fitted
+    against dose.
