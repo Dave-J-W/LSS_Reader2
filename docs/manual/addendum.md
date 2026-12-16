@@ -164,7 +164,7 @@ The whole-frame bad-pixel pass, run on every frame as it is read, in every workf
 Use the measured foil thicknesses below instead of 50 um Al per unit, at 2.00-15.00 keV, when "from E" is ticked. Measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28). Elsewhere, or unticked: 50 um Al per unit (NIST SRD 126).
 
 <a id="pilatus.colour-map"></a>
-### Colour map
+### CMap (colour map)
 <!-- key: pilatus.colour-map; controls: pilCMapComboBox -->
 *Main window › Pilatus tab, above the frames*
 
@@ -201,7 +201,7 @@ The whole-frame bad-pixel pass, run on every frame as it is read, in every workf
 <a id="pilatus.roi-fit"></a>
 ### Fit (ROI close-up)
 <!-- key: pilatus.roi-fit; controls: pilRoiFitPushButton -->
-*Main window › Pilatus tab, under the ROI close-up*
+*Main window › Pilatus tab, under the ROI panel*
 
 Show the close-up's region again (the boxes and their margin), after a wheel zoom or a drag. A zoom is otherwise kept for the next frame while the region is the same. See [ROI close-up](#pilatus.roi-closeup).
 
@@ -243,14 +243,14 @@ Back to the remembered zoom: the last box drawn with the right mouse button (the
 <a id="pilatus.roi-log"></a>
 ### Log (ROI close-up)
 <!-- key: pilatus.roi-log; controls: pilRoiLogCheckBox -->
-*Main window › Pilatus tab, under the ROI close-up*
+*Main window › Pilatus tab, under the ROI panel*
 
 Log colour scale of the close-up and log profiles (the default: the reflected beam and the diffuse scattering around it both show, owner F71). The close-up has its own scale, from its signal box; the frame's Log Int is not changed. One setting for both tabs, kept until another SPEC file is opened. See [ROI close-up](#pilatus.roi-closeup).
 
 <a id="pilatus.log-int"></a>
 ### Log Int
 <!-- key: pilatus.log-int; controls: pilLogIntCheckBox -->
-*Main window › Pilatus tab, above the frames*
+*Main window › Pilatus tab, below the frames, beside the colour scale*
 
 Log scale. The default depends on the kind of frame: log for reflectivity, GID and GISAXS frames, linear for the direct beam and dark frames (owner, 2026-11-23, Q8). Your choice is kept per kind, between sessions, until another SPEC file is opened.
 
@@ -306,7 +306,7 @@ Frames per second of the movie. A step draws only the frame, its boxes and its t
 <a id="pilatus.roi-per-second"></a>
 ### per s (ROI close-up)
 <!-- key: pilatus.roi-per-second; controls: pilRoiPerSecondCheckBox; also: 4 -->
-*Main window › Pilatus tab, under the ROI close-up*
+*Main window › Pilatus tab, under the ROI panel*
 
 Show the numbers (signal S, backgrounds B, net) as raw counts per second: the counts in each box divided by the counting time (SPEC Seconds; summed over the frames when there are several). No monitor and no absorber factor, with the raw counts' own relative errors. That is what saturation and absorber choices are judged by (F20, #192). The close-up and its colour bar stay per Monc, and nothing exported changes. One setting for both tabs.
 
@@ -320,7 +320,7 @@ Off (default since 2026-12-03, #390, #388): frames of a PILATUS3 whose camserver
 <a id="pilatus.pinhole"></a>
 ### Pinhole
 <!-- key: pilatus.pinhole; controls: pilPinholeCheckBox; also: 5, 6, 7 -->
-*Main window › Pilatus tab, above the frames*
+*Main window › Pilatus tab, below the frames, beside the colour scale*
 
 Pinhole geometry (the default; owner, 2026-11-18): frames at Det_Th > 1 deg get their horizontal angle from the S4-detector distance (#B1 4th number), each column through the pinhole; the vertical angle always uses the sample-detector distance. Untick for the sample-detector distance everywhere.
 
