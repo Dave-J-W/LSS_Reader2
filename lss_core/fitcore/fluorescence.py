@@ -1092,10 +1092,10 @@ READER_FITS = {
     'p1p2p3': dict(poisson=True, detector_width=True, strip_escapes=True),
 }
 _ENGINE_WORDS = {
-    'bayes': 'the Bayesian fit, which lives in the fit bench (tests/tools/xrf_bayes.py) and is not ported to the '
-             'reader',
-    'template': 'the template fit, which lives in the fit bench (tests/tools/xrf_template.py) and is not ported to '
-                'the reader',
+    'bayes': "the Bayesian fit, which lives in the fit bench (xrf-fitbench's engines/xrf_bayes.py) and is not "
+             'ported to the reader',
+    'template': "the template fit, which lives in the fit bench (xrf-fitbench's engines/xrf_template.py) and is not "
+                'ported to the reader',
     'sherpa': 'Sherpa, which is not part of the reader',
     'pymca': 'a tuned PyMca fit of the bench, which the reader does not run (its PyMca beside is another fit)',
     'pyxrf': 'PyXRF, which is not part of the reader',

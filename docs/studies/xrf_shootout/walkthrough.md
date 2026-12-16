@@ -8,7 +8,7 @@ verdicts for every method are in `QUESTIONS.md`.
 
 Every figure and number comes from:
 
-    python tests/tools/xrf_walkthrough.py --part shootout        # about a minute
+    python -m fitstudies.xrf_walkthrough --part shootout        # about a minute
 
 The numbers are in `walkthrough/numbers.json`. **Measured** throughout, on public data: the 9.2 keV blank a
 (`tests/reference/mca_scatter/`) and the committed blank shootout (`run_blanks/`, C66). The draws
@@ -206,7 +206,7 @@ strengths) gets one verdict per method, as in step 4. Over the 192:
 | XeRay | 6 |
 
 **On the real burn series (C67)** there is no injected truth, so the answer comes from the data
-themselves. `tests/tools/xrf_real_series.py` makes resampled twins: Poisson draws from a series' own
+themselves. xrf-fitbench's `engines/xrf_real_series.py` makes resampled twins: Poisson draws from a series' own
 sum, so the line and scatter are real and the answer is known. Only summary values are public, not
 spectra or frame-by-frame curves (owner, 2026-11-25). At 27–58 line counts per spectrum, *Poisson fit + fixed width + escapes removed* is
 the least biased (−2 to −7.5 %, against −6 to −25 % for *Poisson fit*), and its pull SD is 0.95–1.11 in every

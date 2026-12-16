@@ -11,9 +11,9 @@ So:
 Synthetic lines only; the blanks are the committed public ones. Scores count accurate conditions
 (|bias| < 2 %): of 43 on synthetic spectra, of 96 on the five real blanks the tuning never saw.
 
-    python tests/tools/xrf_tune.py --out docs/studies/xrf_shootout/tune --stage probe,probe2 --jobs 28
-    python tests/tools/xrf_tune.py --bench blanks --out docs/studies/xrf_shootout/tune --stage probe,probe2 --jobs 28
-    python tests/tools/xrf_replicates.py --out docs/studies/xrf_shootout/replicates
+    python -m engines.xrf_tune --out docs/studies/xrf_shootout/tune --stage probe,probe2 --jobs 28    # in xrf-fitbench
+    python -m engines.xrf_tune --bench blanks --out docs/studies/xrf_shootout/tune --stage probe,probe2 --jobs 28    # in xrf-fitbench
+    python -m engines.xrf_replicates --out docs/studies/xrf_shootout/replicates    # in xrf-fitbench
 
 ## The same for everyone
 

@@ -2,7 +2,7 @@
 
 The study is in `summary.md`, the questions and their answers in
 `QUESTIONS.md`, a step-by-step walkthrough of one test in `walkthrough.md`
-(`tests/tools/xrf_walkthrough.py`), and the survey of other packages in `survey.md`. This page
+(`fitstudies/xrf_walkthrough.py`), and the survey of other packages in `survey.md`. This page
 says how to reproduce it.
 
 ## Environment
@@ -26,7 +26,7 @@ needs the other packages, so it ran in its own conda environment
 | numpy / scipy | 2.5.5 / 1.18.1 |
 
 XeRay is MATLAB, so it was ported rather than installed. The port is
-`xeray()` in `tests/tools/xrf_shootout.py`, from `functions/fluoCurveFit.m`
+`xeray()` in `fitstudies/xrf_shootout.py`, from `functions/fluoCurveFit.m`
 and `XeLineshape.m` of github.com/ZhiliangGong/xeray as of 2026-11-25.
 
 ## Commands (from the repository root)
@@ -35,29 +35,29 @@ and `XeLineshape.m` of github.com/ZhiliangGong/xeray as of 2026-11-25.
     python tests/tools/xrf_tables.py --check docs/studies/xrf_shootout
 
     # 2. the shootout: 40 conditions x 100 series of 10 spectra, 7 XFNTR curves x 40 (about an hour, 30 workers)
-    python tests/tools/xrf_shootout.py --out docs/studies/xrf_shootout/run --replicates 100 \
+    python -m fitstudies.xrf_shootout --out docs/studies/xrf_shootout/run --replicates 100 \
         --series-replicates 40 --chunk 5 --jobs 30
     # 2b. the measured-detector conditions, added after the main run
-    python tests/tools/xrf_shootout.py --out docs/studies/xrf_shootout/run_measured --replicates 100 \
+    python -m fitstudies.xrf_shootout --out docs/studies/xrf_shootout/run_measured --replicates 100 \
         --series-replicates 40 --chunk 5 --jobs 30 \
         --conditions measured,measured_strong,measured_12keV,xfntr_measured
 
     # 2c. PyMca with other background settings (to give it its best chance), every condition
-    python tests/tools/xrf_shootout.py --out docs/studies/xrf_shootout/run_pymca --replicates 100 \
+    python -m fitstudies.xrf_shootout --out docs/studies/xrf_shootout/run_pymca --replicates 100 \
         --series-replicates 40 --chunk 5 --jobs 30 --methods pymca_snip60,pymca_snip100,pymca_poly
 
     # 2d. lines injected into the real blanks (tests/reference/mca_scatter): 240 conditions x 50 series of 10
     #     (about 50 minutes, 22 workers)
-    python tests/tools/xrf_blanks.py --out docs/studies/xrf_shootout/run_blanks --replicates 50 --chunk 5 --jobs 22
+    python -m fitstudies.xrf_blanks --out docs/studies/xrf_shootout/run_blanks --replicates 50 --chunk 5 --jobs 22
     # 2e. the reader's single options (*Poisson fit + fixed width*, *Poisson fit + escapes removed*) on the same spectra (a minute)
-    python tests/tools/xrf_blanks.py --out docs/studies/xrf_shootout/run_blanks_options --replicates 50 --chunk 5 \
+    python -m fitstudies.xrf_blanks --out docs/studies/xrf_shootout/run_blanks_options --replicates 50 --chunk 5 \
         --jobs 24 --methods p1p2,p1p3
     # 2f. real lines in real scatter: the 19 private burn series (needs the decrypted bundle; a few minutes)
-    python tests/tools/xrf_real_series.py --out docs/studies/xrf_shootout/run_real --twins 20 --jobs 19
+    python -m engines.xrf_real_series --out docs/studies/xrf_shootout/run_real --twins 20 --jobs 19    # in xrf-fitbench
 
     # 3. figures, tables.md and wins.csv (and X9-X11, blanks_tables.md from run_blanks, X12, real_tables.md
     #    from run_real)
-    python tests/tools/xrf_shootout_figures.py --out docs/studies/xrf_shootout \
+    python -m fitstudies.xrf_shootout_figures --out docs/studies/xrf_shootout \
         --run docs/studies/xrf_shootout/run,docs/studies/xrf_shootout/run_measured,docs/studies/xrf_shootout/run_pymca
 
 All of them are in the Tools menu under Fluorescence (MCA). `--rows` makes

@@ -268,7 +268,7 @@ The owner asked (2026-11-25) whether the methods had been tested on real
 blanks, which capture the beam's scatter exactly, combined with
 synthetic fluorescence lines. Sections 1–9 had not: their scatter is the
 generator's, with settings fitted to the blanks. This section is that
-test (`tests/tools/xrf_blanks.py`; tables in `blanks_tables.md`).
+test (`fitstudies/xrf_blanks.py`; tables in `blanks_tables.md`).
 
 **How.** These are the 10 committed real blanks with no line in their
 region (`tests/reference/mca_scatter/`):
@@ -367,7 +367,7 @@ lines on real scatter:
 - 21 spectra of 15 s each at one spot;
 - 27 to 4500 line counts per spectrum (median 220).
 
-They have no known truth, so `tests/tools/xrf_real_series.py` uses three
+They have no known truth, so xrf-fitbench's `engines/xrf_real_series.py` uses three
 checks that need none. Only summary values per series are published
 (`real_tables.md`), not spectra or frame-by-frame curves.
 
@@ -534,7 +534,7 @@ from the raw counts, without the division. It made the series path collapse unde
 
 **Run** (measured): Larch alone, both modes, every condition and series, 100 replicates (40 per series), in
 `run_larch_kev/`. The run of the sections above, in `run/`, is left as it was.
-`python tests/tools/xrf_shootout.py --out docs/studies/xrf_shootout/run_larch_kev --methods larch,larch_each`
+`python -m fitstudies.xrf_shootout --out docs/studies/xrf_shootout/run_larch_kev --methods larch,larch_each`
 regenerates it, in the environment of `README.md`.
 
 **What it shows** (34 conditions with scatter, neighbours or detector faults; the count series and the

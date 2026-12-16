@@ -12,7 +12,7 @@ options in the reader, waiting for the owner's decision.
 
 **Regenerate:**
 
-    python tests/tools/mca_fit_gauntlet.py --out docs/studies/mca_fit/gauntlet \
+    python -m fitstudies.mca_fit_gauntlet --out docs/studies/mca_fit/gauntlet \
         --design all,robust,counts --methods study --compton shells --replicates 200   # ~15 min, 4 CPUs
     python tests/tools/mca_study.py --gauntlet docs/studies/mca_fit/gauntlet --out docs/studies/mca_fit
 
