@@ -2,6 +2,7 @@
 customized to each experiment type ... two designs hierarchies ... I want to see and try both"; plan:
 docs/gui/experiment_layout.md). One table (expgui/layout.py) fills both hierarchies; the scan identification
 routes each series to its experiment; nothing of today's main tabs is left without a home."""
+import glob
 import os
 import shutil
 
@@ -151,4 +152,93 @@ def test_the_view_menu_opens_it_on_the_open_file(loaded, qapp, recorder):
     e.timer.stop()
     assert e.isVisible() and e.session and str(w.specFileName) in e.windowTitle()
     assert w.showExperimentLayouts() is e                                              # once
+    assert recorder.exceptions == []
+
+
+def _wait_until(qapp, cond, t=120):
+    """Handle events until ``cond()`` (the window's own timer steps reduce on arrival), for at most ``t`` seconds."""
+    import time
+    end = time.time() + t
+    while time.time() < end and not cond():
+        qapp.processEvents()
+        base.wait_workers(100)
+        qapp.processEvents()
+    qapp.processEvents()
+    return cond()
+
+
+@needs_nx
+def test_real_reduce_on_arrival_reduces_a_series_and_its_compare_page_lists_it(qapp, recorder, tmp_path):
+    """#681: with a real SPEC file open and Reduce on arrival ticked, a series that arrives is reduced by its
+    experiment's model, ends 'reduced' with the id it was saved under, and the Compare page lists that item."""
+    from expgui.window import ExperimentWindow
+    spec = str(tmp_path / '20260923')
+    shutil.copy(NX, spec)                             # never read sample_data in place from a window (rule 7)
+    os.makedirs(str(tmp_path / 'pilatus'))
+    for n in (6, 7, 8, 9):                            # the frames of the reflectivity series (public data), beside the copy
+        for f in glob.glob(os.path.join(os.path.dirname(NX), 'pilatus', '20260923_SCAN-%d_*' % n)):
+            shutil.copy(f, str(tmp_path / 'pilatus'))
+    w = ExperimentWindow(None, spec, 'experiment', str(tmp_path / 'out'))
+    w.timer.stop()
+    try:
+        w.show()
+        assert _wait_until(qapp, lambda: not w.refl.running and not base._LIVE)        # the first series, on open
+        w.auto.setChecked(True)
+        s = w.add_series('S# 6–8', [6, 7, 8], 'reflectivity', quiet=False)
+        assert s['status'] == 'queued'
+        assert _wait_until(qapp, lambda: s['status'] in ('reduced', 'failed'))
+        assert s['status'] == 'reduced', s['note']
+        assert s['result'] and s['result'] == w.refl.saved_keys[((6, 7, 8), w.refl.settings_key())]
+        page = w.pages[('reflectivity', 'compare')]
+        assert any(e.rid == s['result'].split()[0] for e in page.tab.entries), [e.rid for e in page.tab.entries]
+        shown = {w.tree.topLevelItem(i).child(j).text(1) for i in range(w.tree.topLevelItemCount())
+                 for j in range(w.tree.topLevelItem(i).childCount())}
+        assert s['result'] in shown                                                   # the Data dock says it too
+        assert not w.arrivalTimer.isActive()                                          # nothing left queued
+    finally:
+        base.wait_workers()
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('how', ['raises', 'refuses'])
+def test_a_reduce_on_arrival_that_cannot_run_ends_failed_not_a_crash(qapp, recorder, how):
+    w = _window(qapp)
+    try:
+        w.real = True                                  # as with a file open; the model's reduce_series is the stand-in
+        model = w.models['reflectivity']
+
+        def boom(scans, label=None):
+            raise RuntimeError('no such frames')
+
+        def refuse(scans, label=None):
+            model.error = ValueError('not a reflectivity series')
+            return False
+
+        model.reduce_series = boom if how == 'raises' else refuse
+        w.auto.setChecked(True)
+        s = w.add_series('S# 90', [90], 'reflectivity', quiet=False)
+        other = w.add_series('S# 91', [91], 'gid', quiet=False)        # queued behind it, and still gets its turn
+        assert _wait_until(qapp, lambda: s['status'] == 'failed' and other['status'] != 'queued', 20)
+        assert s['note'] and ('no such frames' if how == 'raises' else 'not a reflectivity series') in s['note']
+        assert 'failed' in w.statusBar().currentMessage()
+    finally:
+        base.wait_workers()
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_a_series_of_an_experiment_without_a_model_stays_mock_with_a_real_file(qapp, recorder):
+    w = _window(qapp)
+    try:
+        w.real = True
+        del w.models['fluorescence']
+        w.auto.setChecked(True)
+        s = w.add_series('S# 80', [80], 'xfntr', quiet=False)
+        assert s['status'] == 'mock' and not w.arrivalTimer.isActive()
+    finally:
+        w.close()
+        w.deleteLater()
     assert recorder.exceptions == []
