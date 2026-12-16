@@ -2769,3 +2769,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - What it does: the field showed (columns − DBPos), one column right of the one the map used; unticking the box with that value moved the map by a column. Now the value shown is the one used, so unticking with it keeps the map where it was.
   - When to use it: untick the box to type a direct beam of your own; the value shown is the SPEC header's.
   - Caveat: the map's numbers are unchanged; only the field's value is one column lower than before.
+
+## Help › Addendum… and F1 (2026-12-14)
+
+- **Help › Addendum… (#647, the issue for the manual's Addendum):** opens one window beside the work, in the main window
+  and in the Experiment layout.
+  - What it does: it holds `docs/manual/addendum.md` and the glossary: a search box, a tree of the 14 sections with
+    their entries alphabetical inside, and the chosen entry's text with its place in the window and the other
+    sections that use it. Links between entries open the linked entry; a section page names its manual chapters.
+  - F1 over a control (or with it focused) opens that control's entry; a control without one opens its nearest
+    parent's, else the top.
+  - When to use it: when a tooltip's short sentence ends with its pointer to an entry, or to read the explanations
+    away from the controls.
+  - Caveat: tooltips are being shortened tranche by tranche; until a control's turn comes its tooltip is still the
+    long one, and `tests/addendum_long_tooltips.json` lists those (it only shrinks). Menu items have the pointer in
+    their tooltip only, because F1 can't tell which menu item is pointed at (it does use the highlighted one while a
+    menu is open).

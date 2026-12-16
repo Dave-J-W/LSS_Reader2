@@ -102,7 +102,8 @@ def test_the_button_still_goes_to_the_tab_and_starts_a_new_list(loaded, qapp, re
     assert w.ui.PlotWidget.currentWidget() is w.ui.refTab
     assert w.refpatchindex == 0 and w.ui.refDataListWidget.count() == 0
     assert len(_rows(w)) == len(w.selectedPilFramesNums) and _picked(w) == [_rows(w)[0]]
-    assert 'already follows' in w.ui.pilRefPushButton.toolTip()
+    from lss_core import addendum                   # the words moved to the button's Addendum entry (#647)
+    assert 'already follows' in addendum.cached().entries['pilatus.to-reflectivity'].text
     _select(w, qapp, None)                          # the same frames: the button's first Qz stays chosen
     assert _picked(w) == [_rows(w)[0]]
     assert recorder.exceptions == []

@@ -229,6 +229,8 @@ def main(argv=None):
     from PyQt5 import QtWidgets
     from . import window
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    from views import addendumf1
+    addendumf1.install(app)
     w = window.ToolsWindow()
     w.show_item(a.item or catalog.TOOLS[0].id)
     w.resize(1400, 900)

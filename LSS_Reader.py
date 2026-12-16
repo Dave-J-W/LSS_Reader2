@@ -19,6 +19,8 @@ def create_app(argv=None):
     reader_log.start_session()
     app = QApplication.instance() or QApplication(sys.argv if argv is None else argv)
     app.setApplicationName('LSS-Reader')
+    from views import addendumf1
+    addendumf1.install(app)
     reader_log.install_qt_message_handler()
     from mainwindow import MainWindow        # needs the QApplication
     w = MainWindow()

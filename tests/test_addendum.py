@@ -1,0 +1,389 @@
+"""The Addendum in the reader: the window, F1, Help › Addendum…, and (Task 3) coverage and the baseline (the spec:
+docs/superpowers/specs/2026-12-14-tooltip-addendum-design.md)."""
+import pytest
+from PyQt5.QtCore import Qt, QUrl
+from PyQt5.QtTest import QTest
+from PyQt5.QtWidgets import QAction, QApplication, QDialog, QLabel, QMenu, QPushButton, QWidget
+
+from lss_core import addendum as A
+from views import addendumf1, addendumtip, addendumwindow
+
+BOOK = A.parse('''## 9. Fluorescence line fits
+<!-- section: 9; manual: 08_fluorescence.md -->
+
+<a id="t.one"></a>
+### One
+<!-- key: t.one; controls: oneButton -->
+*Test › here*
+
+The first. See [Two](#t.two).
+
+<a id="t.two"></a>
+### Two
+<!-- key: t.two; controls: twoButton -->
+
+The second, about calibration.
+''')
+
+
+@pytest.fixture
+def book(monkeypatch):
+    monkeypatch.setattr(A, 'cached', lambda: BOOK)
+    monkeypatch.setattr(addendumwindow, '_win', None)
+    return BOOK
+
+
+@pytest.fixture
+def f1(qapp):
+    """The F1 filter, installed for one test and removed after it."""
+    f = addendumf1.install(qapp)
+    try:
+        yield f
+    finally:
+        addendumf1.uninstall(qapp)
+
+
+def test_tip_sets_the_short_text_the_pointer_and_the_key(qapp, book, recorder):
+    b = QPushButton('One')
+    addendumtip.tip(b, 'Does the first thing.', 't.one')
+    assert b.toolTip().startswith('Does the first thing.' + addendumtip.SEP)
+    assert "'One'" in b.toolTip() and b.property('addendum') == 't.one'
+    assert addendumtip.short_part(b.toolTip(), True) == 'Does the first thing.'
+    addendumtip.tip(b, 'Short.', 't.one', more='See One.')
+    assert b.toolTip() == 'Short.' + addendumtip.SEP + 'See One.'
+    assert recorder.exceptions == []
+
+
+def test_tip_with_an_unknown_key_raises_in_tests_and_keeps_the_short_text_otherwise(qapp, book, recorder, monkeypatch):
+    b = QPushButton('X')
+    with pytest.raises(KeyError):
+        addendumtip.tip(b, 'Short.', 'no.such')                          # under pytest: the spec says it raises
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    addendumtip.tip(b, 'Short.', 'no.such')
+    assert b.toolTip() == 'Short.' and b.property('addendum') == 'no.such'   # the coverage test reports the key
+    assert recorder.exceptions == []
+
+
+def test_the_action_tip_is_one_constant():
+    assert addendumtip.ACTION_TIP == ('The explanations behind the tooltips, with the glossary; F1 over a control '
+                                      'opens its entry.')
+
+
+def test_the_window_lists_sections_shows_entries_follows_links_and_searches(qapp, book, recorder):
+    w = addendumwindow.open_addendum('t.one')
+    assert w.isVisible() and w.objectName() == 'addendumWindow'
+    assert 'The first.' in w.text.toPlainText()
+    w._link(QUrl('#t.two'))
+    assert 'The second' in w.text.toPlainText()
+    w.search.setText('calibration')
+    shown = [w.tree.topLevelItem(i) for i in range(w.tree.topLevelItemCount())
+             if not w.tree.topLevelItem(i).isHidden()]
+    kids = [s.child(j).text(0) for s in shown for j in range(s.childCount()) if not s.child(j).isHidden()]
+    assert kids == ['Two']
+    assert addendumwindow.open_addendum() is w                        # one window per application
+    w.close()
+    assert recorder.exceptions == []
+
+
+def test_a_section_page_links_its_manual_chapters(qapp, book, recorder):
+    w = addendumwindow.open_addendum()
+    w.show_section(9)
+    assert '08_fluorescence.md' in w.text.toPlainText() or '08_fluorescence.md' in w.text.toMarkdown()
+    w.close()
+    assert recorder.exceptions == []
+
+
+def test_f1_opens_the_entry_of_the_control_or_its_parent(qapp, book, recorder, monkeypatch, f1):
+    opened = []
+    monkeypatch.setattr(addendumwindow, 'open_addendum', lambda key=None: opened.append(key))
+    assert addendumf1.install(qapp) is f1                              # idempotent
+    b = QPushButton('One')
+    addendumtip.tip(b, 'Does the first thing.', 't.one')
+    plain = QPushButton('Plain')
+    parent = QWidget()
+    addendumtip.tip(parent, 'Does the second thing.', 't.two')
+    child = QLabel('child', parent)                                    # no property of its own
+    for w in (b, plain, parent, child):
+        w.show()
+    under = {'w': b}                                                   # the widget under the mouse, whatever the cursor
+    monkeypatch.setattr(QApplication, 'widgetAt', staticmethod(lambda pos: under['w']))
+    QTest.keyClick(b, Qt.Key_F1)                                       # the hovered control
+    under['w'] = child
+    QTest.keyClick(plain, Qt.Key_F1)                                   # hovered child: the parent's key
+    under['w'] = None
+    QTest.keyClick(child, Qt.Key_F1)                                   # nothing hovered: the focus receiver's parent
+    QTest.keyClick(plain, Qt.Key_F1)                                   # no key anywhere: the top
+    QTest.keyClick(b, Qt.Key_F2)                                       # other keys pass through
+    QTest.keyClick(b, Qt.Key_F1, Qt.ShiftModifier)
+    assert opened == ['t.one', 't.two', 't.two', None]
+    assert addendumf1.key_for(None) is None
+    assert recorder.exceptions == []
+
+
+def test_f1_never_lets_an_exception_escape(qapp, book, recorder, monkeypatch, f1):
+    def boom(key=None):
+        raise RuntimeError('no addendum.md')
+    monkeypatch.setattr(addendumwindow, 'open_addendum', boom)
+    monkeypatch.setattr(QApplication, 'widgetAt', staticmethod(lambda pos: None))
+    b = QPushButton('One')
+    b.show()
+    QTest.keyClick(b, Qt.Key_F1)
+    assert recorder.exceptions == []
+
+
+def test_f1_over_an_open_menu_uses_the_highlighted_action(qapp, book, recorder, monkeypatch, f1):
+    opened = []
+    monkeypatch.setattr(addendumwindow, 'open_addendum', lambda key=None: opened.append(key))
+    monkeypatch.setattr(QApplication, 'widgetAt', staticmethod(lambda pos: None))
+    menu = QMenu()
+    act = menu.addAction('Item')
+    addendumtip.tip(act, 'Does the first thing.', 't.one')
+    other = menu.addAction('Other')
+    menu.show()
+    menu.setActiveAction(act)
+    QTest.keyClick(menu, Qt.Key_F1)
+    menu.setActiveAction(other)
+    QTest.keyClick(menu, Qt.Key_F1)
+    menu.hide()
+    assert opened == ['t.one', None]
+    assert recorder.exceptions == []
+
+
+def test_the_window_opens_as_a_child_of_a_modal_dialog_and_leaves_it_afterwards(qapp, book, recorder, monkeypatch):
+    d = QDialog()
+    d.setModal(True)
+    d.show()
+    monkeypatch.setattr(QApplication, 'activeModalWidget', staticmethod(lambda: d))
+    w = addendumwindow.open_addendum('t.one')
+    assert w.parentWidget() is d and w.isWindow() and w.isVisible()
+    monkeypatch.setattr(QApplication, 'activeModalWidget', staticmethod(lambda: None))
+    assert addendumwindow.open_addendum() is w and w.parentWidget() is None and w.isVisible()
+    w.close()
+    d.close()
+    assert recorder.exceptions == []
+
+
+def test_showing_an_entry_clears_a_search_that_hides_it_and_a_bad_link_is_logged(qapp, book, recorder, caplog):
+    w = addendumwindow.open_addendum('t.two')
+    w.search.setText('calibration')                                   # shows Two only
+    w.show_entry('t.one')                                              # hidden by the search: the filter is cleared
+    assert w.search.text() == '' and not w._items['t.one'].isHidden()
+    assert w.tree.currentItem() is w._items['t.one'] and 'The first.' in w.text.toPlainText()
+    with caplog.at_level('WARNING'):
+        w._link(QUrl('#no.such'))
+    assert 'no.such' in caplog.text
+    w.close()
+    assert recorder.exceptions == []
+
+
+def test_help_addendum_in_both_windows(window, qapp, recorder, monkeypatch, tmp_path):
+    opened = []
+    monkeypatch.setattr(addendumwindow, 'open_addendum', lambda key=None: opened.append(key))
+    acts = window.ui.menuHelp.actions()
+    i = acts.index(window.ui.actionDocumentation)
+    assert acts[i + 1].objectName() == 'actionAddendum'
+    assert acts[i + 1].toolTip() == addendumtip.ACTION_TIP
+    acts[i + 1].trigger()
+    from expgui.window import ExperimentWindow
+    e = ExperimentWindow(None, None, 'experiment', str(tmp_path))
+    a = e.findChild(QAction, 'expAddendumAction')
+    assert a.toolTip() == addendumtip.ACTION_TIP
+    a.trigger()
+    assert opened == [None, None]
+    assert recorder.exceptions == []
+
+
+# ---- Task 3: coverage, the baseline of long tooltips (it only shrinks), the manual's links ----
+import json
+import os
+import re
+import warnings
+
+from views.addendumtip import short_part
+
+BASELINE = os.path.join(os.path.dirname(__file__), 'addendum_long_tooltips.json')
+SKIPPED = []            # windows collect() could not build offscreen without data, by name (filled by every collect)
+BUILT = []              # and the ones it did build
+
+
+def _dump():
+    """tests/tools/dump_tooltips.py as a module, without putting tests/tools on sys.path (its import has no side
+    effects: it changes the working directory, the path and the environment only in _setup(), from main())."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(__file__), 'tools', 'dump_tooltips.py')
+    spec = importlib.util.spec_from_file_location('dump_tooltips', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _stable_label(w, D):
+    """A label that does not change from run to run: empty when the control has an objectName (the key is then the
+    name); else its fixed text. Never a QLineEdit's or QComboBox's current text, a spin box's value or a text box's
+    contents: the placeholder or accessible name, else the class name."""
+    from PyQt5.QtWidgets import QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QTextEdit
+    if w.objectName():
+        return ''
+    if isinstance(w, (QLineEdit, QComboBox, QAbstractSpinBox, QTextEdit, QPlainTextEdit)):
+        return (getattr(w, 'placeholderText', lambda: '')() or w.accessibleName() or type(w).__name__)
+    return D._label(w) or type(w).__name__
+
+
+def collect(window, qapp, tmp_path, names=None):
+    """Every control's (window, where, objectName, label, tooltip, key), as tests/tools/dump_tooltips.py lists them:
+    the main window, the dialogs and panels built from it that need no data, the Experiment layout window and the
+    menus' QActions. ``names`` (a set), if given, receives every objectName seen, with or without a tooltip. The
+    windows that could not be built are named in SKIPPED, the built ones in BUILT."""
+    from PyQt5.QtWidgets import QAction, QWidget
+    import sweep
+    D = _dump()
+    out = []
+    SKIPPED.clear()
+    BUILT.clear()
+
+    def add(top, title):
+        for w in [top] + top.findChildren(QWidget):
+            if names is not None and w.objectName():
+                names.add(w.objectName())
+            tip = w.toolTip()
+            if tip:
+                k = w.property('addendum')
+                out.append((title, D._where(w, top), w.objectName(), _stable_label(w, D), tip, str(k) if k else None))
+        for a in top.findChildren(QAction):
+            if names is not None and a.objectName():
+                names.add(a.objectName())
+            if a.toolTip() and a.toolTip().replace('&', '') != a.text().replace('&', ''):
+                k = a.property('addendum')
+                out.append((title, 'menus', a.objectName(), '' if a.objectName() else a.text().replace('&', ''),
+                            a.toolTip(), str(k) if k else None))
+
+    def built(title, make, free=True):
+        """Build one window in its own try/except, list it, free it. None from make, or an exception: skipped."""
+        try:
+            d = make()
+        except Exception:
+            d = None
+        if d is None:
+            SKIPPED.append(title)
+            return
+        BUILT.append(title)
+        add(d, title)
+        if free:
+            sweep.dispose(d, qapp)
+
+    add(window, 'Main window')
+    BUILT.append('Main window')
+    for title, build in (('Preferences', window.buildPreferences), ('GID worksheet', window.buildGIDWorksheet),
+                         ('Burn test', window.buildBurnDialog), ('Plot options', window.showPlotOptions)):
+        built(title, build)
+    built('MCA Fit options', window.buildMcaPresetPanel)
+    built('Cut fit options', lambda: window.buildCutFitDialog('cut'))
+
+    def monitor_doubt():
+        import prefsdialog
+        return prefsdialog._monitor_doubt_dialog(window, window, lambda **kw: None)     # exec_ returns at once
+    built('Monitor doubt', monitor_doubt)
+
+    def error_window():
+        from errorwindow import ErrorContributionsWindow
+        return ErrorContributionsWindow(window)
+    built('Error contributions', error_window)
+
+    def from_ui(method, attr):
+        def make():
+            getattr(window, method)()
+            return getattr(window, attr, None)
+        return make
+    built('MCA merge window', from_ui('mcaIntMergeDia', 'uimcamerge'))
+    # the Ref Patch window needs the sorted scans of a loaded reflectivity run: without data it half-builds and raises
+    built('Ref Patch', from_ui('pilRefPatch', 'uirefpatch') if getattr(window, 'pilrefsort', None) else (lambda: None))
+    built('GIOXS display', from_ui('gioxsDisplay', 'uipdgioxs'))
+    built('GID form factor', from_ui('setGIDFormFactor', 'uipdformfac'))
+    from expgui.window import ExperimentWindow
+    built('Experiment layout', lambda: ExperimentWindow(None, None, 'experiment', str(tmp_path)))
+    return out
+
+
+def _long(rows):
+    found = set()
+    for title, where, name, label, tooltip, key in rows:
+        if tooltip and A.too_long(short_part(tooltip, bool(key))):
+            found.add('%s | %s | %s | %s' % (title, where, name, label))
+    return sorted(found)
+
+
+def test_every_key_exists_and_every_long_tooltip_is_in_the_baseline(window, qapp, recorder, tmp_path):
+    A.cached.cache_clear()
+    book = A.cached()
+    names = set()
+    rows = collect(window, qapp, tmp_path, names)
+    print('\nbuilt: %s\nskipped (not buildable offscreen without data): %s' % (BUILT, SKIPPED))
+    missing = sorted({r[5] for r in rows if r[5] and r[5] not in book.entries})
+    assert missing == [], 'tooltips point at entries the Addendum lacks: %s' % missing
+    orphans = {e.key: sorted(set(e.controls) - names) for e in book.entries.values()
+               if e.section != A.GLOSSARY_SECTION and e.controls and set(e.controls) - names}
+    assert orphans == {}, 'entries whose controls are not found (entry: missing names): %s' % orphans
+    now = _long(rows)
+    if os.environ.get('LSS_UPDATE_ADDENDUM') == '1':
+        with open(BASELINE, 'w', encoding='utf-8') as f:
+            json.dump(now, f, indent=0, ensure_ascii=False)
+            f.write('\n')
+    with open(BASELINE, encoding='utf-8') as f:
+        base = json.load(f)
+    new = sorted(set(now) - set(base))
+    assert new == [], 'tooltips over one sentence that are not in the baseline (shorten them): %s' % new[:20]
+    fixed = sorted(set(base) - set(now))
+    if fixed:                                  # not a failure: another lane's pull request may shorten a tooltip
+        warnings.warn('%d baseline rows are now short or gone; regenerate with LSS_UPDATE_ADDENDUM=1: %s'
+                      % (len(fixed), fixed[:20]))
+    assert recorder.exceptions == []
+
+
+def test_the_manual_and_the_addendum_link_each_other_rightly():
+    A.cached.cache_clear()
+    book = A.cached()
+    folder = A.manual_dir()
+    bad = []
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith('.md'):
+            continue
+        with open(os.path.join(folder, name), encoding='utf-8') as f:
+            text = f.read()
+        # inside addendum.md a link to an entry is (#key); elsewhere (addendum.md#key). Keys hold a dot, a chapter's
+        # own heading anchors do not, so only links to entries are checked.
+        pat = r'\]\(#([a-z0-9][a-z0-9.\-]*)\)' if name == 'addendum.md' else r'\]\(addendum\.md#([a-z0-9.\-]+)\)'
+        for key in re.findall(pat, text):
+            if '.' in key and key not in book.entries:
+                bad.append('%s -> %s' % (name, key))
+    for s in book.sections.values():
+        for m in s.manual:
+            if not os.path.exists(os.path.join(folder, m)):
+                bad.append('section %d names %s, which is not in docs/manual' % (s.number, m))
+    assert bad == [] and book.problems == []
+
+
+def test_entries_formatted_from_constants_hold_the_constants_current_values():
+    """Tooltips once built these from constants (M1 of the tranche 1a review); the entries repeat them, so a changed
+    constant fails here until the entry is updated."""
+    from lss_core import absorbers, errors
+    book = A.cached()
+    assert '%.2f-%.2f keV' % absorbers.CAL_RANGE_KEV in book.entries['prefs.calibrated-foils'].text
+    assert absorbers.CAL_PROVENANCE in book.entries['prefs.calibrated-foils'].text
+    assert absorbers.CAL_PROVENANCE in book.entries['prefs.foil-table'].text
+    assert '= %s ' % absorbers.ABSFAC_10KEV in book.entries['main.absorber-ratio'].text
+    assert errors.ELECTRONICS in book.entries['main.monitor-model'].text
+    # tranche 1b: the Axes tooltip built the pixel size in, and Save image its dpi
+    from lss_core import images
+    from mainwindow import MainWindow
+    assert '(%g mm)' % images.PIXEL_MM in book.entries['pilatus.axes'].text
+    assert 'at %d dpi' % MainWindow.PIL_SAVE_DPI in book.entries['pilatus.save-image'].text
+
+
+def test_a_list_items_tooltip_names_its_entry(window, qapp, recorder):
+    # tranche 1c2 review: the Monc Photons item of the MCA monitor list shares the badge menu's short text, and a
+    # list item cannot take tip() or F1, so its tooltip carries the pointer that names the entry
+    c = window.ui.mcaNormComboBox
+    item = c.itemData(c.findText(window.MONC_PHOTONS), Qt.ToolTipRole)
+    assert item == addendumtip.text(window.PHOTON_TIP, 'main.norm-photons')
+    assert item.startswith(window.PHOTON_TIP + addendumtip.SEP) and "'" in item.split(addendumtip.SEP, 1)[1]
+    assert recorder.exceptions == []
