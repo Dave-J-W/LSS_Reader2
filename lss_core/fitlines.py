@@ -586,6 +586,8 @@ def outcome(plan, both, frames, pars, scans):
         out.lines_fit['pileup'] = pu.settings()
     o_used = both['options']
     bad = sum(not f.ok for f in xr)
+    # the first failure's reason in the notice: #694, where every XeRay fit failed in CI and the log could not say why
+    why_bad = next((f.message for f in xr if not f.ok), '')
     line = 'line at %.4g' % ref.peaks[j].centre if each and j is not None else 'line'
     # what ran: the reader's fit (default), or, chosen from the conditions, the method that ran in plain words
     ran = None if both.get('method', 'default') == 'default' else (both.get('label') or both['method'])
@@ -660,7 +662,7 @@ def outcome(plan, both, frames, pars, scans):
            "methods; plotted, merged and exported)" if ran is None else
            '%s (chosen from the conditions; plotted, merged and exported)' % ran,
            ' (sum: %s)' % ref.summary() if each else ' failed (%s)' % (ref.message or 'no line'),
-           ', %d of its fits failed' % bad if bad else ''), 'info'))
+           ', %d of its fits failed (the first: %s)' % (bad, why_bad) if bad else ''), 'info'))
     return out
 
 
