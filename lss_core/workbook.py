@@ -171,6 +171,20 @@ class WorkbookReadOnly(PermissionError):
     (D1, ``lss_core.readerlock``)."""
 
 
+MISSING_OPENPYXL = ('the workbook needs the package openpyxl, which this Python lacks: results and settings are '
+                    'neither saved nor restored. Install with: python -m pip install -r requirements.txt')
+
+
+def _openpyxl():
+    """openpyxl, or an ImportError that says what it is for and how to install it (#713: a bare "No module named
+    'openpyxl'" was all the owner saw)."""
+    try:
+        import openpyxl
+    except ImportError as e:
+        raise ImportError(MISSING_OPENPYXL) from e
+    return openpyxl
+
+
 class Workbook:
     """One SPEC file's workbook. Opens the file when it exists, otherwise
     starts the sheets (an older workbook gains any sheet or column it lacks); ``save`` writes it (atomically: a temporary file
@@ -179,7 +193,7 @@ class Workbook:
     raises ``WorkbookReadOnly`` and writes nothing."""
 
     def __init__(self, path, read_only=False):
-        import openpyxl
+        openpyxl = _openpyxl()
         self.path = path
         self.read_only = bool(read_only)
         if os.path.exists(path):
@@ -616,11 +630,14 @@ def read_settings(path):
     """The Settings sheet of the workbook at ``path`` as {section: {key:
     value}}, JSON values decoded as ``Workbook.settings`` does, read without
     loading the other sheets (a workbook with GID maps takes seconds to load
-    whole). {} when there is no workbook, it cannot be read, or it has no
-    Settings sheet. Reopening a SPEC file restores these (issue #145)."""
+    whole). {} when there is no workbook, it cannot be read (openpyxl
+    missing, #713, included), or it has no Settings sheet. Reopening a SPEC file restores these (issue #145)."""
     if not path or not os.path.exists(path):
         return {}
-    from openpyxl import load_workbook
+    try:
+        load_workbook = _openpyxl().load_workbook
+    except ImportError:           # #713: start-up's Messages line already says openpyxl is missing, and why
+        return {}
     try:
         wb = load_workbook(path, read_only=True, data_only=True)
     except Exception:
