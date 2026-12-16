@@ -430,7 +430,9 @@ def test_the_elements_page_titles_show_fitbenchs_words_and_name_the_summing_cost
     assert 'centre +3 eV' in t and 'at its bound: fwhm' in t and 'pulled' in t
     assert 'summing cost 0.12' in t and 'reduced \u03c7\u00b2 excess' in t
     assert 'information' not in t                         # the long words short in a panel's title
-    assert 'reduced \u03c7\u00b2 excess of the sum minus that of the elements' in mcacheck.ELEMENTS.tip
+    from lss_core import addendum
+    assert 'reduced \u03c7\u00b2 excess of the sum minus that of the elements' in \
+        addendum.cached().entries[mcacheck.ELEMENTS.key].text
     assert mcacheck._flag_text(dict(flag=1)) == 'no value'
 
 

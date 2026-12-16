@@ -2880,11 +2880,12 @@ class MainWindow (QMainWindow):
             sel=self.mcaMetaPresetCombo=QComboBox()        # whose per-element fits the pages read (#636 §4)
             sel.setObjectName('mcaMetaPresetComboBox')
             sel.addItem(cview.SELECTOR_FIT_LINES,None)
-            sel.setToolTip(cview.SELECTOR_TIP)
+            addendumtip.tip(sel,cview.SELECTOR_TIP,'exp.fluo.meta-preset')
             sel.currentIndexChanged.connect(lambda _k:self.mcaCheckChanged())
             meta=self.mcaMetaPage=self.makeMcaCheckPage(tabs,metaview.ELEMENT_CHECKS[0],pages=metaview.ELEMENT_CHECKS,
                                                        name=metaview.NAME,tip=metaview.TIP,
-                                                       page_tip=metaview.PICK_TIP,point=False,widgets=(sel,))
+                                                       page_tip=metaview.PICK_TIP,point=False,widgets=(sel,),
+                                                       key=metaview.TIP_KEY,page_key='exp.fluo.meta-page')
             self.mcaCompareFillSelector()
         if meta is not None:
             tabs.setTabVisible(tabs.indexOf(meta['page']),on)
@@ -15874,12 +15875,14 @@ class MainWindow (QMainWindow):
         tabs.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
         self.ui.PlotWidget.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
 
-    def makeMcaCheckPage(self,tabs,layout,pages=None,name=None,tip=None,page_tip=None,point=True,widgets=()):
+    def makeMcaCheckPage(self,tabs,layout,pages=None,name=None,tip=None,page_tip=None,point=True,widgets=(),key=None,
+                         page_key=None):
         """One sub-tab of ``layout`` (mcacheck) at the end of ``tabs``; its entry (also appended to mcaCheckPages).
         ``pages`` (#570 meta tabs): several layouts on one sub-tab, named ``name`` with tooltip ``tip``, picked in a
         page picker (tooltip ``page_tip``) that swaps the layout drawn on its canvas (``layout``: the first shown);
         ``point=False``: no spectrum spin box (pages along the scan, of no one spectrum); ``widgets``: more controls
-        at the end of the control row (Compare presets' list, reference and buttons)."""
+        at the end of the control row (Compare presets' list, reference and buttons). ``key``, ``page_key``: the
+        Addendum entries of the sub-tab's tooltip and of the page picker's (``layout.key`` by default for the first)."""
         import mcacheck
         from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QSpinBox, QDoubleSpinBox, QComboBox
         from mplwidget import MplCanvas
@@ -15897,7 +15900,10 @@ class MainWindow (QMainWindow):
             picker.addItems([p.name for p in pages])
             for k,p in enumerate(pages):
                 picker.setItemData(k,p.tip,_QtNS.ToolTipRole)      # each page says what it shows
-            picker.setToolTip(page_tip or '')
+            if page_key:
+                addendumtip.tip(picker,page_tip or '',page_key)
+            else:
+                picker.setToolTip(page_tip or '')
             row.addWidget(picker)
         pick=None
         if point:
@@ -15905,8 +15911,12 @@ class MainWindow (QMainWindow):
             pick.setObjectName('mcaCheckSpectrumSpinBox' if n==0 else 'mcaCheckSpectrumSpinBox%d' % n)
             pick.setRange(1,1)
             pick.setPrefix('spectrum ')
-            pick.setToolTip(layout.pick_tip or 'The spectrum shown in the single-fit panel, counted in the order of the '
-                            'selection; clicking a point of the result panel picks it too')
+            short=layout.pick_tip or ('The spectrum shown in the single-fit panel, counted in the order of the '
+                                      'selection; clicking a point of the result panel picks it too')
+            if layout.pick_key:
+                addendumtip.tip(pick,short,layout.pick_key)
+            else:
+                pick.setToolTip(short)
         play=half=None
         if layout.controls:             # Play and the partner window belong to the Fit check only
           play=QPushButton('Play',page)
@@ -15948,7 +15958,13 @@ class MainWindow (QMainWindow):
                    pages=list(pages) if pages else None,index=0,picker=picker)
         self.mcaCheckPages.append(entry)
         i=tabs.addTab(page,name or layout.name)
-        tabs.setTabToolTip(i,tip if tip is not None else layout.tip)
+        key=key or layout.key
+        short=tip if tip is not None else layout.tip
+        if key:             # a tab's tooltip: the short text and the pointer (F1 cannot reach a tab, its page carries the key)
+            tabs.setTabToolTip(i,addendumtip.text(short,key))
+            page.setProperty('addendum',key)
+        else:
+            tabs.setTabToolTip(i,short)
         if pick is not None:
             pick.valueChanged.connect(lambda v_,e=entry:self.mcaCheckPick(e,v_-1))
         if picker is not None:
@@ -16048,6 +16064,7 @@ class MainWindow (QMainWindow):
     # ---- #636 §4: Compare presets (the fit code's compare, views.mcacompare.COMPARE) ----
 
     COMPARE_LABEL='Compare presets'        # the background task's label (runInBackground)
+    COMPARE_KEY='exp.fluo.presets-compare'   # the Compare button's Addendum entry, in every state of its tooltip
 
     def makeMcaComparePage(self,tabs):
         """The 'Compare presets' sub-tab (#636 §4): the nine pages on one canvas with the page picker and the spin box
@@ -16059,19 +16076,20 @@ class MainWindow (QMainWindow):
         lst.setSelectionMode(QAbstractItemView.MultiSelection)
         lst.setFixedHeight(4*lst.fontMetrics().height()+10)        # four rows in view, a fixed size
         lst.setMinimumWidth(220)
-        lst.setToolTip(cview.LIST_TIP)
+        addendumtip.tip(lst,cview.LIST_TIP,'exp.fluo.presets-list')
         ref=QComboBox()
         ref.setObjectName('mcaCompareReferenceComboBox')
-        ref.setToolTip(cview.REF_TIP)
+        addendumtip.tip(ref,cview.REF_TIP,'exp.fluo.presets-reference')
         btn=QPushButton('Compare')
         btn.setObjectName('mcaComparePushButton')
         btn.clicked.connect(lambda _c=False:self.mcaCompare())
         exp=QPushButton('To workbook')
         exp.setObjectName('mcaCompareExportPushButton')
-        exp.setToolTip(cview.EXPORT_TIP)
+        addendumtip.tip(exp,cview.EXPORT_TIP,'mca.compare-export')
         exp.clicked.connect(lambda _c=False:self.mcaCompareExport())
-        ent=self.makeMcaCheckPage(tabs,cview.COMPARE[0],pages=cview.COMPARE,name=cview.NAME,tip=cview.TIP,
-                                  page_tip=cview.PICK_TIP,widgets=(lst,ref,btn,exp))
+        ent=self.makeMcaCheckPage(tabs,cview.COMPARE[0],pages=cview.COMPARE,name=cview.NAME,tip=cview.TAB_TIP,
+                                  page_tip=cview.PICK_TIP,widgets=(lst,ref,btn,exp),key=cview.TAB_KEY,
+                                  page_key='exp.fluo.presets-page')
         ent.update(compare=True,list=lst,reference=ref,button=btn,export=exp)
         self.mcaComparePage=ent
         lst.itemSelectionChanged.connect(self.mcaCompareListChanged)
@@ -16174,26 +16192,27 @@ class MainWindow (QMainWindow):
         if running:
             b.setText('Stop comparing')
             b.setEnabled(True)
-            b.setToolTip(cview.BUTTON_STOP)
+            addendumtip.tip(b,cview.BUTTON_STOP,self.COMPARE_KEY)
             return
         b.setText('Compare')
         if not mcacompare.available():
             b.setEnabled(False)
-            b.setToolTip('Off: this tab '+mcacompare.WAITS+'.'+(
-                ' The module did not import: %s.' % mcacompare.import_error if mcacompare.import_error else ''))
+            addendumtip.tip(b,'Off: this tab '+mcacompare.WAITS+'.'+(
+                ' The module did not import: %s.' % mcacompare.import_error if mcacompare.import_error else ''),
+                            self.COMPARE_KEY)
             return
         nums,why=self.mcaCompareTarget()
         if nums is None:
             b.setEnabled(False)
-            b.setToolTip(cview.BUTTON_NEEDS+' Now: %s.' % why)
+            addendumtip.tip(b,cview.BUTTON_NEEDS % why,self.COMPARE_KEY)
             return
         picks=getattr(self,'mcaComparePicks',None) or []
         if not 1<=len(picks)<=mcacompare.MAX_PRESETS:
             b.setEnabled(False)
-            b.setToolTip(cview.BUTTON_PICKS % mcacompare.MAX_PRESETS)
+            addendumtip.tip(b,cview.BUTTON_PICKS % mcacompare.MAX_PRESETS,self.COMPARE_KEY)
             return
         b.setEnabled(True)
-        b.setToolTip(cview.BUTTON_TIP)
+        addendumtip.tip(b,cview.BUTTON_TIP,self.COMPARE_KEY)
 
     @staticmethod
     def mcaSummedRates(ents,elements):

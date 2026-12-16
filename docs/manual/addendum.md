@@ -3044,75 +3044,91 @@ Write the result as the main window's Export writes it: _flu.txt and its compani
 
 <a id="exp.fluo.check-card"></a>
 ### The fit, checked four ways (Fluorescence)
-<!-- key: exp.fluo.check-card; controls: fluoCheckCard -->
-*Experiment layout › Fluorescence › Reduce & fit, the Fit check tab*
+<!-- key: exp.fluo.check-card; controls: fluoCheckCard, mcaCheckPage0 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Fit check tab; Main window › MCA tab › the Fit check sub-tab (its tooltip)*
 
 The fit, checked four ways (#354): (a) the sum of the selected spectra as fitted, log y, the fit windows shaded and the line, its partner, the elastic and their Si escapes marked; (b) one fit with its pulls, (data − model)/σ (pick it with the spin box or by clicking a point in (c); after Fit lines it steps through every fit as they come in); (c) the result, the line's intensity, with XeRay (×) and a window sum minus side bands (+) as independent checks, repeats in their own colours and Qc dotted; (d) the partner line's ratio (Kβ/Kα, Lβ1/Lα) with the tabulated ratio. Drawn only while shown.
 
 <a id="exp.fluo.elements-card"></a>
 ### Each element at the spectrum picked (Fluorescence)
-<!-- key: exp.fluo.elements-card; controls: fluoElementsCard -->
-*Experiment layout › Fluorescence › Reduce & fit, the Elements tab*
+<!-- key: exp.fluo.elements-card; controls: fluoElementsCard, mcaCheckPage1 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Elements tab; Main window › MCA tab › the Elements sub-tab (its tooltip)*
 
 The seven detector elements and the sum at the spectrum picked in the spin box (#570): each one's own spectrum over its fit window with its fit and pulls (the fit kept in memory from Fit lines; none after the file is opened again), its fitted intensity I and dI as text, and its flags in the title (a value or none, the centre offset against the sum's free centre, the fit code's words: absent, at its bound, pulled, not converged; and the summing cost, the reduced χ² excess of the sum minus that of the elements). The sum's panel shows the fit code's free fit of the sum, the one the elements start from. The figure title names the method (the fit code's, lss_core.fitcore.elements). The fits are drawn only over the spectra they were made of (the same SPEC file, scans, elements and values); after Centre, All, other scans or another monitor the panels say 'fit lines again for these spectra' and the page's tooltip says why. Click a panel to open that spectrum in (b) of Fit check. Shown only with the Preferences' per-element fits on and a file of several elements.
 
 <a id="exp.fluo.meta-page"></a>
 ### The page drawn (Fluorescence Element checks)
-<!-- key: exp.fluo.meta-page; controls: fluoMetaComboBox -->
-*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, the box above the figure*
+<!-- key: exp.fluo.meta-page; controls: fluoMetaComboBox, mcaMetaPagePicker0 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, the box above the figure; Main window › MCA tab › Element checks sub-tab, the page box*
 
 The page drawn: "Elements against the sum"; "Does the sum lose anything?". Both are along the scan; each item's tooltip says what its page shows.
 
 <a id="exp.fluo.meta-preset"></a>
 ### Whose fits the pages read (Fluorescence Element checks)
-<!-- key: exp.fluo.meta-preset; controls: fluoMetaPresetComboBox -->
-*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, under the page box*
+<!-- key: exp.fluo.meta-preset; controls: fluoMetaPresetComboBox, mcaMetaPresetComboBox -->
+*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, under the page box; Main window › MCA tab › Element checks sub-tab, the row of controls*
 
 Whose per-element fits the Element checks pages read: Fit lines' own (the preset Fit lines used), or one of the presets compared on the Compare presets sub-tab (its fit by compare, converted as Fit lines converts its own, with the pile-up correction Fit lines applied, #421, so that it is set against Fit lines' rows like with like). A preset appears here once it was compared on the spectra on show.
 
 <a id="exp.fluo.meta-card"></a>
 ### Element checks (Fluorescence)
-<!-- key: exp.fluo.meta-card; controls: fluoMetaCard -->
-*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, the figure*
+<!-- key: exp.fluo.meta-card; controls: fluoMetaCard, mcaCheckPage2 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, the figure; Main window › MCA tab › the Element checks sub-tab (its tooltip)*
 
 Two pages that check the per-element fits against the sum, along the scan, picked in the page box; drawn from what Fit lines kept (no fit is run here), with the method named in the title. "Elements against the sum": each element's centre less the sum's, its FWHM and its reduced χ² (the sum's black). An element whose centre wanders along the scan has its own gain or offset; widths that rise with the count rate are pile-up; an open marker is a point where the fit code's words say a parameter sat at its bound or was pulled (hover over a point for its words). "Does the sum lose anything?": the 7 elements added against the fit code's free fit of the sum, and that free fit against Fit lines' sum, each in its error. Points beyond the ±2 band: the sum loses or gains area against the elements (first trace), or the free fit against Fit lines (second). The summing cost, on the right axis, is what summing costs in fit quality. Drawn only for the spectra the per-element fits were made of; after Centre, All, other scans or another monitor the pages say 'fit lines again for these spectra' and their tooltip says why. Shown only with the Preferences' per-element fits on and a file of several elements. The x axis is the MCA tab's; where the energy or Qz chosen does not vary (a series at one energy or one Qz), the pages are drawn against the frame instead, and their axis label says so.
 
 <a id="exp.fluo.presets-page"></a>
 ### The page drawn (Fluorescence Compare presets)
-<!-- key: exp.fluo.presets-page; controls: fluoComparePageComboBox -->
-*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the first box of the row above the figure*
+<!-- key: exp.fluo.presets-page; controls: fluoComparePageComboBox, mcaMetaPagePicker1 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the first box of the row above the figure; Main window › MCA tab › Compare presets sub-tab, the page box*
 
 The page drawn: "D1 One point"; "D2 Along the scan"; "D3 Parameters along the scan"; "D4 Is the extra component warranted?"; "D5 Misfit against counts"; "D6 Shape against rate"; "D7 The scatter held"; "D8 Fit health"; "D9 Summary table". Each item's tooltip says what its page shows.
 
 <a id="exp.fluo.presets-list"></a>
 ### The presets to compare (Fluorescence Compare presets)
-<!-- key: exp.fluo.presets-list; controls: fluoComparePresetsListWidget -->
-*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list in the row above the figure*
+<!-- key: exp.fluo.presets-list; controls: fluoComparePresetsListWidget, mcaComparePresetsListWidget -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list in the row above the figure; Main window › MCA tab › Compare presets sub-tab, the list*
 
 The presets to compare (tick several; at most 8, one colour each): the built-ins, then your saved presets, and the preset in use as an item of its own when it is edited and not saved. At first: the one in use and built-ins 1, 3 and 5 (Gaussian; Tail; Tail, scatter held). Each item's tooltip says what it is.
 
 <a id="exp.fluo.presets-reference"></a>
 ### The reference preset (Fluorescence Compare presets)
-<!-- key: exp.fluo.presets-reference; controls: fluoCompareReferenceComboBox -->
-*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the row above the figure*
+<!-- key: exp.fluo.presets-reference; controls: fluoCompareReferenceComboBox, mcaCompareReferenceComboBox -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the row above the figure; Main window › MCA tab › Compare presets sub-tab, the reference box*
 
 The reference preset: the one the others are measured against (D1, D2, D4, D9; every such axis names it). At first the preset in use. compare replaces a reference that fails with the first preset that gave a fit, and says so.
 
 <a id="exp.fluo.presets-compare"></a>
 ### Compare (Fluorescence Compare presets)
-<!-- key: exp.fluo.presets-compare; controls: fluoComparePushButton -->
-*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the row above the figure*
+<!-- key: exp.fluo.presets-compare; controls: fluoComparePushButton, mcaComparePushButton -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the row above the figure; Main window › MCA tab › Compare presets sub-tab, the row of controls*
 
-Compare the presets ticked on the spectra Fit lines fitted, with the fit code's compare in a worker process, the page's status line saying when it lands; while it runs this button reads "Stop comparing", which keeps the presets finished. Fit lines' results are not changed, and nothing is saved.
+Compare the presets ticked on the spectra Fit lines fitted, with the fit code's compare in a worker process, the page's status line saying when it lands; while it runs this button reads "Stop comparing", which keeps the presets finished. Fit lines' results are not changed, and nothing is saved. In the main window the progress is in the status bar (the experiment layout has no progress bar), and "To workbook" ([To workbook](#mca.compare-export)) saves D9's table.
 
 Off, the tooltip says why ("now:" and the reason). Fit lines first, on a file of several elements with the per-element fits on (the Preferences' in the main window, "Per element" in the experiment layout): the presets are compared on the spectra Fit lines fitted, over its window. The per-element fits need not have finished: compare fits each preset's elements itself, so Compare may start after a Stop during them. The reason is one of: no Fit lines of the spectra on show (a range typed); no per-element spectra ("Per element" off, or a file of one element). Off too until 1 to 8 presets are ticked in the list (the tooltip then says "Tick 1 to 8 presets in the list to compare them (one colour each)."). While it runs the tooltip reads "Stop comparing: the presets finished are kept and drawn; the rest are listed as stopped." Were the fit code's compare missing (a broken install), the tooltip would say "Off: this tab waits for the fit code's presets.compare (lss_core.fitcore.presets)", and the reason the module did not import.
 
 <a id="exp.fluo.presets-card"></a>
 ### Compare presets (Fluorescence)
-<!-- key: exp.fluo.presets-card; controls: -->
-*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the figure*
+<!-- key: exp.fluo.presets-card; controls: mcaCheckPage3 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the figure; Main window › MCA tab › the Compare presets sub-tab (its tooltip)*
 
 Nine pages that compare the presets picked in the list on the spectra Fit lines fitted, each preset in one colour on every page, picked in the page box (D1 to D9; each item's tooltip says what its page shows). "Compare" fits each preset's per-element fit with the fit code's compare (lss_core.fitcore.presets.compare) in a worker process, on the spectra, elements, dead-time factors and beam energies Fit lines used, so a preset gives the numbers Fit lines would give with it, before the pile-up correction; Stop keeps the presets finished. Only the per-element fit is compared: two presets that differ only in the sum fit's width or noise compare equal. Diagnostics: kept in memory only, and Fit lines' numbers are unchanged; nothing of the comparison is saved (Save saves the fit). Caveats: the tail shape's stated errors are too large and its centre is the core's, so compare areas, not centres; the scatter held needs the points' beam energies, and points below the edge; the other lines in the scatter's sizing window are the line's family's fixed list; the seven-element detector's count-rate laws ship (rung 5), but no input count rates reach the fit from the window yet, so no preset uses one; at high rate the line moves by more than its errors whatever the preset (#631, the issue on the line's rate blur and live-time correction). Drawn only for the spectra compared; after other scans, elements or values the pages say 'compare again for these spectra' and their tooltip says why. Compare needs "Per element" ticked and a file of several elements. compare is synced since 2026-12-14; were it missing (a broken install), the pages would say only "waits for fitcore's compare" and the button would be off: this tab waits for the fit code's presets.compare (lss_core.fitcore.presets).
+
+In the main window the sub-tab's tooltip said, in place of the words about saving ("nothing of the comparison is saved (Save saves the fit)"): "To workbook" saves D9's table; and, in place of the words about when the tab is shown ("Compare needs Per element ticked and a file of several elements"): shown only with the Preferences' per-element fits on and a file of several elements. The tab's own tooltip names its entry; so do the page box, the list, the reference box and the buttons of the row.
+
+<a id="mca.compare-export"></a>
+### To workbook (MCA Compare presets)
+<!-- key: mca.compare-export; controls: mcaCompareExportPushButton -->
+*Main window › MCA tab › Compare presets sub-tab, the row of controls*
+
+Save D9's summary table into the workbook: one result of kind "preset compare", label "Compare", a row per preset (the medians, the bounds, the time), the presets in full, the reference and compare's advice in its settings. The workbook keeps its seven sheets: filter Saved or Data by the kind or the label to see it. The button is on while a comparison of the spectra on show is kept; the Compare presets sub-tab is described under [Compare presets](#exp.fluo.presets-card).
+
+<a id="mca.compare-point"></a>
+### Point picked (MCA Compare presets)
+<!-- key: mca.compare-point; controls: mcaCheckSpectrumSpinBox3 -->
+*Main window › MCA tab › Compare presets sub-tab, the row of controls*
+
+The point shown on D1 and D7, counted in the order of the selection (the spectra Fit lines fitted). The pick is shared with the Fit check's spectrum box.
 
 ## 10. Burn tests, dynamics and dose
 <!-- section: 10; manual: 09_burn_tests.md -->
@@ -3784,6 +3800,125 @@ Frame-to-frame deviations of Monc pooled over the sample SPEC files: Gaussian, S
 *Tools menu*
 
 The results and figures of the studies: those of docs/studies and, once you have downloaded it, those of the private repository LSS_Reader2-private (by invitation of the owner). The menu item opens the Studies window.
+
+<a id="tools.window-compare-with"></a>
+### Compare with (Tools window)
+<!-- key: tools.window-compare-with; controls: toolsCompareCombo -->
+*Tools window › an item's page, under the shown set (developer controls)*
+
+Show a second set beside the first: the committed products or an earlier run. Images with the same name are compared pixel by pixel.
+
+<a id="tools.window-data"></a>
+### Data (Tools window)
+<!-- key: tools.window-data; controls: toolsNeedLabel -->
+*Tools window › an item's page, above the form*
+
+What data the run reads (lss_toolbox.sources, read from the catalogue and the script's own parser). The tooltip itself says which of its five cases applies to the item: the run makes its own data; it reads the public NX school data or committed tables; the shipped NX school file by default with another SPEC file to choose; the same with several SPEC files or a top-level folder; or the owner's private data, which is not distributed.
+
+<a id="tools.window-data-source"></a>
+### Where the data comes from (Tools window)
+<!-- key: tools.window-data-source; controls: toolsSourceButtons -->
+*Tools window › an item's page, above the form*
+
+Where the data comes from: the sample shipped with the reader (the default), a SPEC file you choose, a top-level folder whose SPEC files are all used (an archive of a whole run), or the SPEC file open in the reader. The choice fills the form. Each button's tooltip says what the item's data is, as [Data](#tools.window-data) does.
+
+<a id="tools.window-developer"></a>
+### Developer (Tools window)
+<!-- key: tools.window-developer; controls: toolsDeveloperCheck -->
+*Tools window › the bottom of an item's page*
+
+Show the developer's controls: the committed products, their staleness, replacing them, and the comparison of runs. Hidden in the packaged build, which carries no committed products and no git (#384).
+
+<a id="tools.window-items"></a>
+### Items (Tools window)
+<!-- key: tools.window-items; controls: toolsTree -->
+*Tools window › the tree on the left*
+
+Every demonstration and figure generator of the repository, by menu. The same list is the reader's Tools menu and docs/TOOLS.md (lss_toolbox/catalog.py). Each item's tooltip says what it demonstrates; the Tools menu's tooltips say the same, and each has an entry here (tools.<item>).
+
+<a id="tools.window-options"></a>
+### Options (Tools window)
+<!-- key: tools.window-options; controls: toolsForm -->
+*Tools window › an item's page, the form*
+
+The script's own options, read from its argparse parser each time the page opens (never copied, so they cannot go out of date). An empty field uses the script's default (shown greyed). {out} stands for this run's folder. Each field's tooltip adds the option's own help and its default.
+
+<a id="tools.window-replace-products"></a>
+### Replace the committed products (Tools window)
+<!-- key: tools.window-replace-products; controls: toolsRepoCheck -->
+*Tools window › an item's page, beside Run (developer controls)*
+
+Write into the repository folders that hold this item's committed products instead of a run folder. Only with the settings that made them (the defaults, or the variation "As committed") and public data. Commit them with the change that made them stale (AGENTS.md rule 11).
+
+<a id="tools.window-run"></a>
+### Run (Tools window)
+<!-- key: tools.window-run; controls: toolsRunButton -->
+*Tools window › an item's page*
+
+Run the script as it is in the repository now, in its own process, into a new folder (~/.lss_reader/tools/<item>/<date-time>, or $LSS_READER_TOOLS_DIR). The reader stays usable while it runs. When the button is off its tooltip says why.
+
+<a id="tools.window-settings"></a>
+### Settings (Tools window)
+<!-- key: tools.window-settings; controls: toolsVariationCombo -->
+*Tools window › an item's page, above the form*
+
+Defaults, or a variation the documents describe ("change this parameter and regenerate to see that"). Choosing one fills the form; the tooltip of each says what it shows and where the documents say so.
+
+<a id="tools.window-status"></a>
+### Are the committed products stale? (Tools window)
+<!-- key: tools.window-status; controls: toolsStatusLabel -->
+*Tools window › an item's page, under its title*
+
+Whether the committed products are older than the code that makes them. First from the verified record (lss_toolbox/verified.json, written by python -m lss_toolbox --audit --record): a rerun matched the committed products, and nothing it imported or read has changed since. Otherwise from git history: the script, the repository files it imports and its named inputs. Changes to comments and docstrings do not count. "May be stale" is a hint; Run with the defaults and compare with the committed products to know. The tooltip adds the details of this item's check.
+
+<a id="tools.window-time"></a>
+### How long a run takes (Tools window)
+<!-- key: tools.window-time; controls: toolsTimeLabel -->
+*Tools window › an item's page, beside Run*
+
+How long a run with these settings took when it was measured (catalogue times; the smoke run of 2026-12-02, #383). While it runs: the time so far. The output streams below.
+
+<a id="studies.choose-folder"></a>
+### Choose folder… (Studies window)
+<!-- key: studies.choose-folder; controls: studiesChooseButton -->
+*Studies window › the top row*
+
+Choose the folder of your clone of LSS_Reader2-private. It is remembered in the preferences. LSS_PRIVATE_STUDIES, when set, wins over it.
+
+<a id="studies.figures"></a>
+### Figures (Studies window)
+<!-- key: studies.figures; controls: studiesFigureList -->
+*Studies window › the Figures tab*
+
+Every image of the study, in subfolders too. The image is fitted to the width of the pane.
+
+<a id="studies.files"></a>
+### Files (Studies window)
+<!-- key: studies.files; controls: studiesFileList -->
+*Studies window › the Files tab*
+
+Every file of the study. A double click opens it with the system's program for it.
+
+<a id="studies.private-repository"></a>
+### Private studies (Studies window)
+<!-- key: studies.private-repository; controls: studiesWhereLabel -->
+*Studies window › the label at the top left*
+
+Where the private studies were found, with the reason when they were not (live in the tooltip). With the repository found: its folder, "the private repository", how it was found, and "Reload reads it again after a git pull." Without it: how to get it. The private studies are in the repository LSS_Reader2-private, which the owner and the collaborators the owner invites can read. Clone it beside LSS_Reader2, or into Documents/GitHub with GitHub Desktop, and press Reload; or choose its folder; or set LSS_PRIVATE_STUDIES to it. See also [Studies](#tools.studies).
+
+<a id="studies.public"></a>
+### Public studies (Studies window)
+<!-- key: studies.public; controls: studiesPublicBox -->
+*Studies window › the top row*
+
+Also list the public studies of this checkout (docs/studies). The packaged program carries no documents: it links to them on GitHub instead.
+
+<a id="studies.trail"></a>
+### Trail (Studies window)
+<!-- key: studies.trail; controls: studiesTrailView -->
+*Studies window › the Trail tab*
+
+The study's step cards as a flowchart, with a figure at each step, then every card: what was asked, the smallest real check, what was found and what was decided (AGENTS.md rule 17, a trial). It is drawn by python -m lss_toolbox.trail <study>/trail, which also checks it: real data first, forks to the owner, no loose figures.
 
 ## 14. Glossary
 <!-- section: 14; manual: glossary.md -->

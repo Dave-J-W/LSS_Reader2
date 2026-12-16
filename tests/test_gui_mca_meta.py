@@ -83,12 +83,18 @@ def test_the_sub_tab_shows_exactly_with_the_elements_page_after_the_others(windo
     assert names == ['Spectra'] + [l.name for l in mcacheck.LAYOUTS] + ['Elements', NAME, ALT]
     i = names.index(NAME)
     assert tabs.isTabVisible(i) and tabs.isTabVisible(names.index('Elements'))
-    tip = tabs.tabToolTip(i)
+    from lss_core import addendum
+    from views import addendumtip
+    assert tabs.tabToolTip(i).startswith(MV.TIP + addendumtip.SEP) and w.mcaMetaPage['page'].property('addendum') == \
+        MV.TIP_KEY                                           # the long words moved to the entry
+    tip = addendum.cached().entries[MV.TIP_KEY].text
     assert 'pile-up' in tip and '±2' in tip and 'gain or offset' in tip
     p = _picker(w)
     assert p is not None and [p.itemText(k) for k in range(p.count())] == [
         'Elements against the sum', 'Does the sum lose anything?']
-    assert all(n in p.toolTip() for n in ('Elements against the sum', 'Does the sum lose anything?'))
+    assert p.toolTip().startswith(MV.PICK_TIP + addendumtip.SEP)
+    assert all(n in addendum.cached().entries['exp.fluo.meta-page'].text
+               for n in ('Elements against the sum', 'Does the sum lose anything?'))
     from PyQt5.QtCore import Qt
     assert [p.itemData(k, Qt.ToolTipRole) for k in range(2)] == [MV.VS_SUM.tip, MV.SUM_LOSS.tip]   # each page's why
     assert 'does not vary' in tip and 'toward' not in tip + MV.VS_SUM.tip

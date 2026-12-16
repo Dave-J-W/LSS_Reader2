@@ -204,6 +204,8 @@ from views.addendumtip import short_part
 BASELINE = os.path.join(os.path.dirname(__file__), 'addendum_long_tooltips.json')
 SKIPPED = []            # windows collect() could not build offscreen without data, by name (filled by every collect)
 BUILT = []              # and the ones it did build
+DOCSTRING_TIPS = ('toolsTitleLabel', 'toolsWhatLabel', 'toolsFactsLabel')   # a Tools page's title, summary and facts:
+#   their tooltip is the chosen script's own docstring (a readout of the script), not text written for the control
 TAB_WIDGETS = ('mcaSubTabWidget',)    # the tab widgets whose tab tooltips collect lists (task 9: the MCA sub-tabs)
 
 
@@ -247,9 +249,10 @@ def collect(window, qapp, tmp_path, names=None):
             if names is not None and w.objectName():
                 names.add(w.objectName())
             tip = w.toolTip()
-            if tip:
+            if tip and w.objectName() not in DOCSTRING_TIPS:
                 k = w.property('addendum')
-                out.append((title, D._where(w, top), w.objectName(), _stable_label(w, D), tip, str(k) if k else None))
+                where = re.sub(r' \(\d+\)', '', D._where(w, top))      # 'Figures (5)': the count is data
+                out.append((title, where, w.objectName(), _stable_label(w, D), tip, str(k) if k else None))
         for a in top.findChildren(QAction):
             if names is not None and a.objectName():
                 names.add(a.objectName())
@@ -328,6 +331,8 @@ def collect(window, qapp, tmp_path, names=None):
     def tools_window():          # as tests/test_toolbox_gui.py builds it: the catalogue's runs go to a folder of ours
         from lss_toolbox import window as tw
         w = tw.ToolsWindow(host=tw.Host(spec_file=lambda: None, open_spec=lambda p: None, notify=lambda m: None))
+        from lss_toolbox import catalog
+        w.show_item(next(t.id for t in catalog.TOOLS if not t.runnable))     # a page without a form: made when first shown
         w.wait_parsers(120)
         return w
 
@@ -482,23 +487,29 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in scatter
     assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.preset-scatter-rate-blur'].text
     assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.preset-detector'].text
-    # tranche 6b: the Experiment layout's Fluorescence pages took these texts from modules shared with the main
-    # window's MCA sub-tabs; their entries repeat them whole, so a changed constant fails here until the entry follows
+    # tranche 6b and task 9: the Fluorescence pages and the main window's MCA sub-tabs say the short text of each and
+    # point at these entries (the long texts are the entries', no constant repeats them); an entry must still name
+    # what the picker lists and what the layouts say
     import mcacheck
     from expgui import fluo
-    from lss_core import mcacompare as MC
     from views import mcacompare as cview
     from views import mcameta
-    for key, words in (('exp.fluo.check-card', mcacheck.FIT_CHECK.tip), ('exp.fluo.elements-card', mcacheck.ELEMENTS.tip),
-                       ('exp.fluo.meta-card', mcameta.TIP), ('exp.fluo.meta-page', mcameta.PICK_TIP),
-                       ('exp.fluo.meta-preset', cview.SELECTOR_TIP), ('exp.fluo.presets-page', cview.PICK_TIP),
-                       ('exp.fluo.presets-list', cview.LIST_TIP), ('exp.fluo.presets-reference', cview.REF_TIP),
-                       ('exp.fluo.presets-card', cview.TIP_LAYOUT),
-                       ('exp.fluo.presets-compare', cview.BUTTON_TIP_LAYOUT),
-                       ('exp.fluo.presets-compare', cview.BUTTON_NEEDS),
-                       ('exp.fluo.presets-compare', cview.BUTTON_STOP),
-                       ('exp.fluo.presets-compare', cview.BUTTON_PICKS % MC.MAX_PRESETS)):
-        assert words in book.entries[key].text, key
+    for p in cview.COMPARE:
+        assert p.name in book.entries['exp.fluo.presets-page'].text, p.name
+    for p in mcameta.ELEMENT_CHECKS:
+        assert p.name in book.entries['exp.fluo.meta-page'].text, p.name
+    assert mcacheck.AGAIN in book.entries['exp.fluo.elements-card'].text
+    assert mcacheck.AGAIN in book.entries['exp.fluo.meta-card'].text
+    from lss_core import mcacompare as MC
+    assert 'at most %d, one colour each' % MC.MAX_PRESETS in book.entries['exp.fluo.presets-list'].text
+    assert cview.BUTTON_STOP in book.entries['exp.fluo.presets-compare'].text
+    assert cview.BUTTON_PICKS % MC.MAX_PRESETS in book.entries['exp.fluo.presets-compare'].text
+    assert cview.WAITS_TEXT in book.entries['exp.fluo.presets-card'].text
+    # task 9: the Studies window's explanation names the repository and the variable it reads
+    from lss_toolbox import studies
+    assert studies.REPO_NAME in book.entries['studies.private-repository'].text
+    assert studies.ENV in book.entries['studies.private-repository'].text
+    assert studies.ENV in book.entries['studies.choose-folder'].text
     assert 'the first %d spectra' % fluo.RAW_SHOWN in book.entries['exp.fluo.raw-facts'].text
 
 
