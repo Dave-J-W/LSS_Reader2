@@ -12997,6 +12997,16 @@ class MainWindow (QMainWindow):
                 self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[:,ini:fin],axis=1),gidmod.summed_error(self.pilGIDDataErr_Q[:,ini:fin],blk,1))).transpose()
         else:
             from lss_core import gisaxs as gisaxsmod      # the GISAXS view's cuts, moved (#399 part 5), both band ends included
+            if not self.pilGisaxsMap.ready:                # #684: the first cut builds the regridding weights, in a worker
+                try:
+                    built=self.runInBackground('GISAXS cut weights',lambda progress,m:m.prepare(progress),self.pilGisaxsMap)
+                except progressmod.Cancelled:
+                    return
+                except ValueError as e:                    # a map not made by qmap, as the cut would have said
+                    self.messageBox(str(e))
+                    return
+                if built is statusprogress.BUSY:
+                    return
             try:
                 if self.ui.pilCutDirComboBox.currentIndex()==0:
                     self.cutData=gisaxsmod.cut(self.pilGisaxsMap,'H',(start,end))
