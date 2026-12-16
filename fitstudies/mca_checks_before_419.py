@@ -1,7 +1,7 @@
 """FROZEN: ``lss_core/fitcore/mca_checks.py`` as it was at ad0c255, before #419, kept unchanged but for this
 paragraph so that ``tests/test_mca_widths.py`` can show the old width test failing on ``synthetic.mca_widths`` the
-way it failed on the real spectrum, and ``scripts/mca_width_study.py`` measure it beside the new one. Imported by
-nothing else; do not fix it.
+way it failed on the real spectrum, and ``fitstudies.mca_width_study`` measure it beside the new one (both moved
+here from xrf-fitbench and ``tests/`` on 2026-12-16, #648). Imported by nothing else; do not fix it.
 
 Checks of an MCA spectrum that the fits do not make (#408). GUI-free; each returns a plain message, '' when
 all is well, for Fit lines to report.

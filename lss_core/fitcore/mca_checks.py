@@ -80,7 +80,7 @@ Poisson's scatter: 0.3 % of 1e5 counts is 300, Poisson's 316. The method:
    spectrum at 25 to 100 channels and the random widths raised to 3 to 900 times Poisson's on
    ``synthetic.mca_widths`` with the narrow mask off, so raw counts were refused.
 
-Measured (``scripts/mca_width_study.py``, 200 seeds of ``synthetic.mca_widths`` at each of 1e7, 1e8 and 1e9
+Measured (``python -m fitstudies.mca_width_study``, 200 seeds of ``synthetic.mca_widths`` at each of 1e7, 1e8 and 1e9
 counts: a period-4 pattern of +2, -1, -2, +1 % drifting by +-30 %, random widths of 0.3 %): period 4 found in
 200 of 200 at each level, never 8, none refused, largest class error 0.0025, 0.0011 and 0.0008; on the
 pattern-free twins, with and without the random widths, no false alarm in 200 at any level (95 % upper bound
