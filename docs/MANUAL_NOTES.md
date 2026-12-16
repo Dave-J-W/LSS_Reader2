@@ -484,7 +484,8 @@ Each line: feature — where — default — script — notes entry (date).
 
 - **Lines** (MCA tab, beside the legend's place; #170, 2026-11-28): marks where lines fall on the spectrum,
   to read it by eye before choosing the window or Fit lines' energies. "No lines" by default.
-  - **An element** (Ca K … Y K, La L … Pb L): its Kα and Kβ lines (Lα, Lβ1, Lβ2, Lγ1 for the L family), in
+  - **An element** (Ca K … Y K, La L … Pb L; since #548 also Nd, Sm, Eu, Tb and Dy L, the lanthanide L3 edges the
+    EXAFS view knows): its Kα and Kβ lines (Lα, Lβ1, Lβ2, Lγ1 for the L family), in
     purple, and their Si escape peaks 1.740 keV lower, dotted.
   - **"Scatter only", and with any element once the beam energy is known:** the elastic line at the beam
     energy and the Compton line at 90°, dash-dot, with their escapes. The beam energy is the MCA file's
@@ -2591,9 +2592,10 @@ than the range typed), it summed a to b + 1.
     view, C143).
 - **Fit lines: pile-up correction (#421, 2026-12-14; on by default for the seven-element Xspress3X's files, off for others):** multiplies every line by e^(τ r) per detector element and spectrum, r the element's own count rate, after the fits. On a busy multi-element scan a line reads low by about 1 − e^(−τ r): 8 % at 0.1 Mcps per element, 23 % at 0.3 Mcps, on the beamline's seven-element Xspress3X, where τ = 0.85 ± 0.10 µs was measured on real scans (#631). The per-element fits take each element's own factor; the sum's rows take the elements' factors weighted by their rates.
   - **Where:** in scripts, `flu.fit_lines(..., pileup=True)` (the measured τ) or `pileup={'tau_us': ..., 'sigma_tau_us': ...}`, and the same for `flu.fit_elements`. In the window, the Fit options' preference `mca_line_options['pileup']` (with `pileup_tau_us`, `pileup_sigma_tau_us`); its check box and tooltip come with gui man's part.
-  - **What records it:** the command text and the `_flu.txt` header ("pile-up corrected (tau 0.85 +- 0.1 us, factors ...)"), the recipe (`pileup={...}`), and `_flu_pileup.txt` beside `_flu.txt`, with each spectrum's factor, its error and the intensity's error from τ.
+  - **What records it:** the command text and the `_flu.txt` header ("pile-up corrected (tau 0.85 +- 0.12 us, factors ...)"; +- 0.1 until 2026-12-16), the recipe (`pileup={...}`), and `_flu_pileup.txt` beside `_flu.txt`, with each spectrum's factor, its error and the intensity's error from τ.
   - **When:** scans above about 0.1 Mcps per element, where the loss is several per cent and changes along the scan, bending its trend (the window's high-rate note, #656, says when).
   - **On by default for the seven-element Xspress3X's files** (the owner's answer on #421, 2026-12-14): the switch `mca_line_options['pileup']` is 'auto' unless set, which corrects that detector's files and leaves any other's uncorrected without a message unless a τ is typed; True corrects every file (another detector's only with a typed τ, else a message says so); False corrects none. The check box shows `lss_core.fitlines.pileup_wanted` (ticked for those files). Scripts stay off unless `pileup=True`, `'auto'` or a dict is given, so a saved recipe remakes as it was.
+  - **Each busy scan's own τ (2026-12-16, the owner's answer on #421: "0.12 + per-scan check"):** `flu.fit_elements()` then `flu.scan_tau()` (`lss_core.pileup.scan_tau`) reads the scan's own τ from how its elements' lines part as their rates differ, each element's share held only within blocks of 3 consecutive busy points (0.1 Mcps per element or more), and says whether the correction's 0.85 ± 0.12 µs holds for it (flagged beyond 2 of their errors combined). A check, not the correction; the window shows it with gui man's part. A quiet scan reads nothing and says why. Its error is the larger of the slope's and a jackknife over the blocks: about right on synthetic scans with a known loss (pulls' spread 0.94 to 1.06), where the slope's alone was 10 to 22 % small.
   - **Caveats:** the measured τ goes only to files from the seven-element Xspress3X (seven elements, every `#@DCT` flag `Enable`); other detectors are left uncorrected unless a τ is typed (with a message only when the switch is True). The factor's error (from τ's) is the same for every spectrum at once and is not in the error bars. Above 1.3 Mcps per element τ was not measured, and the message says the factor is extrapolated there.
 
 ## MCA presets: every part now fitted (2026-12-14, #636)
@@ -2676,7 +2678,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   from the elements' own rates. The command says "pile-up corrected (tau ..., factors a to b)", and the export writes
   the factors and the error they carry from tau apart, in `<name>_flu_pileup.txt` (that error is the same for every
   spectrum at once, so it is not in dI).
-- **The default:** "Automatic" ticks the box for files of the seven-element Xspress3X (tau 0.85 +- 0.10 us) and leaves
+- **The default:** "Automatic" ticks the box for files of the seven-element Xspress3X (tau 0.85 +- 0.12 us since the owner's answer on #421 of
+  2026-12-16; +- 0.10 before) and leaves
   other detectors uncorrected. Unticking is kept; "Automatic" goes back to the default. A typed tau (and its error)
   corrects any detector with it; 0 reads "measured".
 - **Where:** the main window's MCA tab (the Fit options panel); the Experiment layout's Fluorescence page uses the same

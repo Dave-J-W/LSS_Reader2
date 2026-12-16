@@ -132,10 +132,11 @@ def line_model(shape, scatter, beams, centre, window=None):
       data).
     ``scatter_lines`` is the family's own lines under the highest beam (``fluorescence.family_rows``), one group with
     the family's edge, so that its Kbeta or L lines in the scatter's sizing window are fitted beside the scatter, not
-    read as scatter. Where the line table has no such rows (an L family near its edge, whose shares change between
-    its L3 and L1 edges; a lanthanide the table lacks), none are given and a note says so: in xrf-fitbench's study on
-    real scans the held scatter's share of the line's window then moved by up to 0.11 % of its counts (95 %;
-    fitcore.scatter's caveats)."""
+    read as scatter. Since #548 every family of ``exafs.edge_table`` has rows from just above its edge (an L family
+    also between its L3 and L1 edges, its L3-M1 line among them). Where the line table has no rows for a family
+    (none the EXAFS view knows today), none are given and a note says so: in xrf-fitbench's study on real scans the
+    held scatter's share of the line's window then moved by up to 0.11 % of its counts (95 %; fitcore.scatter's
+    caveats)."""
     notes = []
     if scatter == 'none':
         return shape, 'none', None, None, None, notes
