@@ -8,6 +8,8 @@ not acceptable) ... show the graph and draw the points as the fits come in."
 - ``draw_frame_fit``: one frame's line cut with the fit the burn test made of it (the peak, the shoulder and
   the straight background of the 'separated' reading, or the stretched shape), the window fitted shaded.
 - ``FrameFitsPage``: the burn tab's "Frame fits" page: any frame of the burn, with a slider, and its values.
+- ``draw_scatter``: the Trends tab's lower panel (#716): one quantity's residuals from sliding 6-frame lines, with
+  their counting errors, and the pooled χ²/dof against counting.
 """
 import numpy as np
 from PyQt5.QtCore import Qt
@@ -149,6 +151,57 @@ class LiveTrends:
             return
         tt = np.linspace(0, float(np.nanmax(self.x)), 200)
         V.fit_line(ax, tt, f(tt), colour_=burnmod.COLOURS[quantity], ls='-')
+
+
+SCATTER_COLOURS = ('#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b')   # neighbouring windows differ
+SCATTER_SPREAD = 0.5      # the entries of one frame side by side over this fraction of the frame spacing
+
+
+def scatter_quantities(res):
+    """The quantities of a burn whose scatter can be drawn, in the trend panels' order, then the rest."""
+    first = [q for q in ('intensity', 'centre', 'fwhm', 'shoulder') if q in res.values]
+    return first + [q for q in res.values if q not in first]
+
+
+def draw_scatter(fig, res, quantity, fontsize=None):
+    """#716 (the owner, 2026-12-16: "the residuals of every 6-point linear fit plotted, with the counting uncertainty
+    as an error bar on each point"): ``res.block_residuals(quantity)`` drawn on ``fig``, one panel. Every
+    (window, frame) entry at its frame's time, the entries of one frame side by side in the order of their windows
+    and coloured by window; each with its counting σ as the error bar; a zero line; the pooled χ²/dof against what
+    counting alone gives, in the legend. Returns (axes, BlockResiduals), or (None, None) when the burn has no
+    values of ``quantity``."""
+    from matplotlib.colors import to_rgba
+    from matplotlib.lines import Line2D
+    from lss_core import plotstyle as S
+    fig.clf()
+    if quantity not in res.values:
+        return None, None
+    br = res.block_residuals(quantity)
+    fs = burnmod._sizes(fontsize)
+    ax = fig.add_subplot(111)
+    ax.axhline(0.0, color='0.4', lw=S.REF_LW)
+    if br.t.size:
+        start = {w: br.index[br.window == w].min() for w in np.unique(br.window)}
+        pos = br.index - np.array([start[w] for w in br.window])          # the frame's place in its window
+        dt = np.diff(np.unique(br.t))
+        step = float(np.median(dt)) if dt.size else 1.0
+        x = br.t + (pos - (br.n - 1) / 2.0) * SCATTER_SPREAD * step / max(br.n, 1)
+        for w in np.unique(br.window):
+            k = br.window == w
+            col = SCATTER_COLOURS[int(w) % len(SCATTER_COLOURS)]
+            ax.errorbar(x[k], br.residual[k], br.sigma[k], fmt='o', color=col, mfc=col, mec=col, ms=0.8 * S.MARKER_MS,
+                        mew=S.MARKER_MEW, elinewidth=S.ERROR_LW, ecolor=to_rgba(col, 0.5 * S.ERROR_ALPHA), capsize=0)
+    label = burnmod.LABELS.get(quantity, quantity)
+    ax.set_ylabel('%s − its line' % burnmod.UNITS.get(res.kind, {}).get(quantity, label), fontsize=fs['axis'])
+    ax.set_xlabel('Time %s (s)' % ('under the beam' if res.time == 'exposure' else 'by the clock'), fontsize=fs['axis'])
+    ax.tick_params(labelsize=fs['tick'])
+    text = '%s: %s' % (label, br.summary())
+    if br.notes:
+        text += '\n' + '; '.join(br.notes)
+    handle = Line2D([], [], color='0.3', marker='o', ls='', ms=0.8 * S.MARKER_MS)
+    ax.legend(handles=[handle], labels=[text], fontsize=fs['legend'], frameon=False, loc='lower left',
+              bbox_to_anchor=(0.0, 1.0), handletextpad=0.3)
+    return ax, br
 
 
 def draw_frame_fit(ax, profile, reference, detail, title='', fontsize=None, legend=True):
