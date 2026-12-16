@@ -2,14 +2,14 @@
 lines of sigma 15 to 25 channels with low-energy tails, a Compton hump with an edge, 1e7 to 1e9 counts, a period-4
 width pattern whose size drifts, and a random width scatter of 0.3 % beside it.
 
-Before: ``tests/mca_checks_before_419.py``, the check as it was at ad0c255, fails on them as it failed on the
+Before: ``fitstudies/mca_checks_before_419.py``, the check as it was at ad0c255, fails on them as it failed on the
 real spectrum. Its curvature-significance mask eats more channels the more counts there are; with that mask off,
 its dispersion check refuses the raw counts; with the refusal bypassed as well, it reports period 8 for the
 period-4 pattern and finds periods 2 and 3 significant.
 
 After: ``lss_core.fitcore.mca_checks`` finds period 4 with the right amplitude at 1e7 to 1e9 counts, never 8, refuses
-none, and reports nothing on the pattern-free twins. ``scripts/mca_width_study.py`` measures it on 200 seeds per
-count level; the slow test here repeats its false-alarm count.
+none, and reports nothing on the pattern-free twins. ``python -m fitstudies.mca_width_study`` measures it on 200
+seeds per count level; the slow test here repeats its false-alarm count.
 """
 import os
 import re
@@ -17,7 +17,7 @@ import re
 import numpy as np
 import pytest
 
-import mca_checks_before_419 as old
+from fitstudies import mca_checks_before_419 as old
 from lss_core.fitcore import mca_checks as mc
 from synthetic import mca_widths as mw
 
@@ -143,7 +143,7 @@ def test_fit_lines_does_not_call_the_width_test():
 @pytest.mark.slow
 @pytest.mark.parametrize('j', range(3))
 def test_false_alarms_on_200_twins(j):
-    """200 twins at each level (with the random widths; scripts/mca_width_study.py: 0 of 200 at each): at most 2,
+    """200 twins at each level (with the random widths; fitstudies.mca_width_study: 0 of 200 at each): at most 2,
     so that a rate of 1e-3 (the test's nominal level) passes 99.9 % of the time."""
     found = 0
     for s in range(200):
