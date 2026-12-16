@@ -5,7 +5,8 @@ picked."""
 import numpy as np
 import pytest
 
-from lss_core import fresnel
+from lss_core import addendum, fresnel
+from views import addendumtip
 
 pytestmark = pytest.mark.gui
 
@@ -43,7 +44,11 @@ def test_the_subphase_menu_sets_qc_from_the_tabulated_density(window, recorder):
     acts = [a for a in w.refQcMenu.actions() if not a.isSeparator()]
     assert len(acts) == len(fresnel.SUBPHASES) + 1
     for act, sp in zip(acts, fresnel.SUBPHASES):
-        assert act.text().startswith(sp.name) and sp.source in act.toolTip()
+        # the source moved to the item's Addendum entry (#647); the tooltip keeps the density and the pointer
+        key = act.property('addendum')
+        assert act.text().startswith(sp.name) and act.toolTip().startswith('%s: %.4f g/cm3' % (sp.name, sp.mass_density))
+        assert act.toolTip().count(addendumtip.SEP) == 1 and key.startswith('ref.subphase-')
+        assert sp.source in addendum.cached().entries[key].text
     nacl = next(sp for sp in fresnel.SUBPHASES if sp.name.startswith('NaCl'))
     acts[fresnel.SUBPHASES.index(nacl)].trigger()
     assert w.ui.refQcLineEdit.text() == '%.5f' % nacl.qc

@@ -436,7 +436,11 @@ def test_the_preference_row_names_fitbenchs_method(window, qapp, recorder):
     d = window.buildPreferences()
     b = d.findChild(QCheckBox, 'prefMcaElementsCheckBox')
     assert b.text() == 'Per-element fits'
-    assert 'lss_core.fitcore.elements' in b.toolTip() and 'stand-in' not in b.toolTip()
+    # #647 (the manual's Addendum): the explanation moved from the tooltip to the control's entry
+    from lss_core import addendum
+    text = addendum.cached().entries['prefs.per-element-fits'].text
+    assert 'lss_core.fitcore.elements' in text and 'stand-in' not in text
+    assert b.property('addendum') == 'prefs.per-element-fits'
     assert recorder.exceptions == []
 
 

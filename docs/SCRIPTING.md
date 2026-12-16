@@ -956,6 +956,8 @@ fit with the per element and consider holding that."
     fit.total[k], fit.each[e][k]                # the sum's fit and each element's at point k (peaks.FitResult)
     fit.flags[e][k], fit.point_flags[k]         # where a number leans on the pull or ends at a bound
     flu.fit_elements(background='held')         # 'own' (default), 'scale', 'held'; prior_kev=None: no pull
+    tau = flu.scan_tau()                        # after fit_elements: the scan's own pile-up tau (#421), a check
+    tau.tau_s, tau.sigma_tau_s, tau.flagged     # read from the elements' shares; flagged where 0.85 +- 0.12 us fails
 
 At every point: the sum's line, one Gaussian on a straight background, with its height, centre, FWHM and
 background all fitted (Poisson maximum likelihood, started from the series fit that Fit lines makes); then each

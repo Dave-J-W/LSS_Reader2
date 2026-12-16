@@ -29,7 +29,8 @@ def test_dialog_shows_the_foils_with_tooltips(window, qapp, recorder):
     assert 'Qz >= 0.25' in t.horizontalHeaderItem(3).toolTip()
     for widget in (d.prefCalibratedCheckBox, t, d.prefPatchAutoCheckBox, d.prefPatchThresholdSpinBox):
         assert widget.toolTip()
-    assert 'physics_notes' in t.toolTip()                  # where the numbers come from
+    from lss_core import addendum
+    assert 'physics_notes' in addendum.cached().entries['prefs.foil-table'].text     # where the numbers come from
     assert d.prefCalibratedCheckBox.isChecked() and d.prefPatchAutoCheckBox.isChecked()
     assert d.prefPatchThresholdSpinBox.value() == 3.0
     assert recorder.exceptions == []

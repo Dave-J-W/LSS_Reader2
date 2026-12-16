@@ -17,6 +17,9 @@ datas += [(os.path.join(ROOT, name), '.') for name in ('logo.png', 'stop.png', '
 # (fit_rules.json), the line families (family_lines.json), and whatever else fitcore/data holds
 for p in sorted(glob.glob(os.path.join(ROOT, 'lss_core', 'fitcore', 'data', '*.json'))):
     datas += [(p, os.path.join('lss_core', 'fitcore', 'data'))]
+# the Addendum and the glossary: Help > Addendum... and F1 read them at run time (lss_core/addendum.py)
+datas += [(os.path.join(ROOT, 'docs', 'manual', name), os.path.join('docs', 'manual'))
+          for name in ('addendum.md', 'glossary.md')]
 # the commit Help > About shows (lss_core/buildinfo.py), written by the build workflow just before
 if os.path.exists(os.path.join(ROOT, 'lss_core', '_commit.txt')):
     datas += [(os.path.join(ROOT, 'lss_core', '_commit.txt'), 'lss_core')]
