@@ -1426,11 +1426,13 @@ TOOLS = (
          'tests/tools/xrf_tables.py',
          'Line energies and relative intensities (K and L families, at each beam energy) and water\'s Hartree-Fock '
          'Compton profiles, from xraylib, written as the JSON the extended generator reads '
-         '(tests/synthetic/mca_more.py); and every constant the generator took from memory against xraylib. '
+         '(tests/synthetic/mca_more.py), with the fit code\'s copy of the lines (an L family also just above each '
+         'of its edges, #548); and every constant the generator took from memory against xraylib. '
          'Needs xraylib.',
-         committed=('tests/synthetic/data/xrf_tables.json', 'docs/studies/xrf_shootout/physics_check.csv'),
+         committed=('tests/synthetic/data/xrf_tables.json', 'lss_core/fitcore/data/family_lines.json',
+                    'docs/studies/xrf_shootout/physics_check.csv'),
          docs=('docs/studies/xrf_shootout/summary.md', 'docs/studies/xrf_shootout/QUESTIONS.md'),
-         defaults={'--out': OUT + '/xrf_tables.json', '--check': OUT},
+         defaults={'--out': OUT + '/xrf_tables.json', '--fitcore': OUT + '/family_lines.json', '--check': OUT},
          repo_ok=False, seconds=None),
     Tool('xrf_shootout', 'XRF shootout: the reader against PyMca, PyXRF, Larch and XeRay', 'fluo', 'data',
          'fitstudies/xrf_shootout.py',

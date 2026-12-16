@@ -484,7 +484,8 @@ Each line: feature — where — default — script — notes entry (date).
 
 - **Lines** (MCA tab, beside the legend's place; #170, 2026-11-28): marks where lines fall on the spectrum,
   to read it by eye before choosing the window or Fit lines' energies. "No lines" by default.
-  - **An element** (Ca K … Y K, La L … Pb L): its Kα and Kβ lines (Lα, Lβ1, Lβ2, Lγ1 for the L family), in
+  - **An element** (Ca K … Y K, La L … Pb L; since #548 also Nd, Sm, Eu, Tb and Dy L, the lanthanide L3 edges the
+    EXAFS view knows): its Kα and Kβ lines (Lα, Lβ1, Lβ2, Lγ1 for the L family), in
     purple, and their Si escape peaks 1.740 keV lower, dotted.
   - **"Scatter only", and with any element once the beam energy is known:** the elastic line at the beam
     energy and the Compton line at 90°, dash-dot, with their escapes. The beam energy is the MCA file's

@@ -480,8 +480,10 @@ def family_lines(key, beam_kev):
     """[(line, keV, relative intensity)] of the line family ``key`` ('La L', 'Zn K') under a beam of
     ``beam_kev`` keV, at the tabulated beam energy nearest below it (``data/family_lines.json``: xraylib's
     energies and intensities, photo-ionisation, yields, radiative rates and Coster–Kronig cascades; the
-    synthetic spectra's own table). [] where the family is not in the table, or the beam is below its edge or
-    below every tabulated beam energy."""
+    synthetic spectra's own table, written by ``tests/tools/xrf_tables.py``). An L family is tabulated 0.1 eV
+    above each of its L3, L2 and L1 edges and every 0.05 keV or less between L2 and L1 (#548), so the row taken
+    never lies across an edge from the beam. [] where the family is not in the table, or the beam is below its
+    edge or below every tabulated beam energy."""
     with _FAMILY_LINES_LOCK:
         if not _FAMILY_LINES:
             import json
@@ -836,7 +838,7 @@ def family_rows(key, beam_kev):
     """``family_lines`` of ``key`` under a ``beam_kev`` beam; for a K family whose edge the beam is above but whose
     lowest tabulated beam it is below (Zn K: its edge at 9.659 keV, its first beam 9.8 keV; Fe K: 7.112 and 8.5
     keV), the lines at that lowest beam: a K line's energy and share of its family do not depend on the beam above
-    the K edge. An L family there stays [] (between its L3 and L1 edges its shares do change). #459."""
+    the K edge. #459. An L family needs no such step: its rows begin 0.1 eV above its L3 edge (#548)."""
     rows = family_lines(key, beam_kev)
     if rows or not key or not str(key).endswith(' K') or not beam_kev:
         return rows
