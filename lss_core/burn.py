@@ -138,6 +138,15 @@ class BurnResult:
         """{quantity: model} the user chose."""
         return {q: c.chosen for q, c in self.trends.items() if getattr(c, 'chosen', '')}
 
+    def block_residuals(self, quantity, n=None, step=None):
+        """``trends.block_residuals`` of one quantity against this burn's times (#716): the residuals of straight
+        lines through windows of ``n`` frames (default trends.BLOCK_POINTS, 6) sliding by ``step`` (default
+        trends.BLOCK_STEP, 1: the owner's sliding windows; ``step=n`` for back-to-back blocks) with their counting
+        errors, and the pooled χ²/dof against counting. KeyError for a quantity the burn has no values of."""
+        y, s = self.values[quantity]
+        return trends.block_residuals(self.t, y, s, n=trends.BLOCK_POINTS if n is None else n,
+                                      step=trends.BLOCK_STEP if step is None else step)
+
     def limit_trends(self):
         """The trends the limit (``safe_time``) comes from: the headline's
         (since 2026-11-29, the owner); with LIMIT_FROM set, that reading's
