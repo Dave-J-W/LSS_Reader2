@@ -107,7 +107,7 @@ cards' numbers, not this code's):
 
 **The scatter peak held under the line** (``ElementsOptions.scatter``; rungs 4 and 5 of LSS_Reader2 #632's
 ladder, ``scatter.py``'s module docs for the physics, the study and the caveats). With ``'model'`` the scatter's
-elastic and Compton parts, predicted by xrf-fitbench's scatter model from a shape fitted where there is no line and
+elastic and Compton parts, predicted by F90's scatter model (``scatter.py``) from a shape fitted where there is no line and
 sized at each point away from the line, are added to every rung's model in the line's window and not fitted there
 (rung 4: with the tail shape, the study's best). ``'model_rate'`` blurs them first by the count rate's law
 (``rate_law``, a ``scatter.RateLaw``; ``rates`` the elements' input count rates, counts per second): rung 5. It

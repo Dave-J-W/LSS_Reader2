@@ -241,7 +241,7 @@ class McaPresetPanel(QWidget):
         self.detector = QComboBox(g.content)
         self.detector.setObjectName('mcaPresetDetectorComboBox')
         # 'none' first and always: a preset naming no detector (every built-in but tail-scatter-rate) reads back as
-        # it was; the shipped laws after it (fitbench #60: the seven-element detector's two)
+        # it was; the shipped laws after it (xrf-fitbench #60: the seven-element detector's two)
         self.detector.addItem(NO_DETECTOR, None)
         for d in mcapresets.DETECTORS or ():
             self.detector.addItem(str(d), d)

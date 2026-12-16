@@ -24,11 +24,11 @@ def test_off_without_compare_and_on_with_it(monkeypatch):
     assert MC.available() is False and MC.compare_function() is None
     plan, sp = FC.synthetic_plan(2)
     inp = MC.inputs([MC.named(mcapresets.built_in('gauss'), 'g')], plan, sp)
-    with pytest.raises(ImportError, match='gidder'):
+    with pytest.raises(ImportError, match=r'lss_core\.fitcore\.presets'):
         MC.compare_job(pg.Progress('t'), inp)
     fn = FC.install(monkeypatch)
     assert MC.available() is True and MC.compare_function() is fn
-    assert MC.WAITS == "waits for fitbench's presets.compare (xrf-fitbench, gidder's sync)"
+    assert MC.WAITS == "waits for the fit code's presets.compare (lss_core.fitcore.presets)"
 
 
 def test_a_presets_module_that_fails_to_import_is_off_and_says_why(monkeypatch):

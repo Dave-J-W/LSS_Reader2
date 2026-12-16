@@ -1,5 +1,5 @@
 """MCA fit presets (#636: the spec of the MCA fit options as presets), without Qt: the reader's facade on
-``lss_core.fitcore.presets`` (fitbench's module, synced into the reader by #649, gidder's pull request that brought it).
+``lss_core.fitcore.presets`` (the fit code's module, synced into the reader by #649, gidder's pull request that brought it).
 
 A preset is one dict (``SCHEMA_VERSION`` 1) that holds every choice of an MCA fit that the Fit options panel
 offers: the sum fit's shape, background and escape handling (``sum``), the line model's tail, step and pulls
@@ -18,7 +18,7 @@ reader's own: the user-preset store, ``from_legacy`` (the options kept before pr
 (None) or why not (``WAITS``). Since the sync every part is fitted as asked (any background terms, the tail without
 its step, shapes free at each point, a single scatter part, other lines 'none'), except the rate blur: no input
 count rates reach the per-element fit from the window or the layout yet, so in the reader it always waits, whatever
-law the preset names (the seven-element detector's two laws ship since fitbench #60, ``DETECTORS``; built-in
+law the preset names (the seven-element detector's two laws ship since xrf-fitbench #60, ``DETECTORS``; built-in
 tail-scatter-rate names the one fitted below the edge). It is then left out, the scatter held
 without it, and the words say so, so that a fit never refuses. What a scan lacks (the beam energies, an edge crossed)
 is not a wait of the preset: the fit's notes say it. ``edits(preset)`` names the per-element parts in which a preset
@@ -61,7 +61,7 @@ FIT_FIELDS = ('shape', 'background', 'terms', 'n_peaks', 'max_peaks', 'min_promi
 
 
 def source():
-    """fitbench's presets module (``lss_core.fitcore.presets``), which this module is built on."""
+    """the fit code's presets module (``lss_core.fitcore.presets``), which this module is built on."""
     return _fp
 
 
@@ -195,7 +195,7 @@ def _strip_unread(p):
 def same(a, b):
     """True when two presets are equal, ignoring ``meta``, ``sum.noise_kev`` (the detector's noise stays the
     window's when a preset is chosen) and the rate law (detector, law file) where the rate blur is off: nothing
-    reads it there (``edits`` leaves it out there too). Since fitbench #60 built-in tail-scatter-rate names the
+    reads it there (``edits`` leaves it out there too). Since xrf-fitbench #60 built-in tail-scatter-rate names the
     seven-element detector's shipped law, so the blur unticked on it is tail-scatter."""
     return _strip_unread(validate(a)[0]) == _strip_unread(validate(b)[0])
 

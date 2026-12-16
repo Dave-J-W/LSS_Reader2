@@ -791,7 +791,7 @@ def elements_series(ents, elements, pars, norm, typed=None):
 
 def elements_dt_factors(ents, elements):
     """{element: [the Xspress3's dead-time factor f per spectrum, NaN where the element is absent]} for the elements'
-    own fits (ElementSpectra.dt_factor, 1.0 where the file has no #@DCT); fitbench weights the elements by them (the
+    own fits (ElementSpectra.dt_factor, 1.0 where the file has no #@DCT); the fit code weights the elements by them (the
     counts are already times f). ``ents``: (ElementSpectra, point) per spectrum. NaN goes in as 1.0, with no weight
     (mcaelements_fit.dt_factors_of)."""
     out = {}
@@ -876,7 +876,7 @@ ELEMENTS_START = ('Fit lines: the sum is fitted and drawn; now the %d elements (
 ELEMENTS_STOPPED = 'Fit lines: the per-element fits were stopped; the sum is as it was fitted.'
 ELEMENTS_DROPPED = ('Fit lines: the result rows changed while the elements were fitted (a sum, a merge or another '
                     'selection); the per-element fits are dropped. Fit lines again to make them.')
-ELEMENTS_RECOMMENDED = ('Fit lines: the per-element fits are fitbench\'s method (lss_core.fitcore.elements); the sum '
+ELEMENTS_RECOMMENDED = ('Fit lines: the per-element fits are the fit code\'s method (lss_core.fitcore.elements); the sum '
                         'is the method chosen from the conditions, so the combined result and the sum differ in '
                         'method.')
 
@@ -887,7 +887,7 @@ def elements_failed_text(exc):
 
 
 def run_elements(spectra, data, options, both, progress=None):
-    """fitbench's per-element fits of ``spectra`` ({element: [spectrum per point]}) after the sum ``data``, from the
+    """the fit code's per-element fits of ``spectra`` ({element: [spectrum per point]}) after the sum ``data``, from the
     sum's own result ``both`` (not fitted again), in a process of its own (procjob.fit_elements_job, as the window
     runs it). ``options``: elements_options(...). Returns the ElementsFit (lss_core.mcaelements_fit)."""
     task = procjob.start(procjob.fit_elements_job, (spectra, data, options), dict(sum_result=both),
@@ -902,8 +902,8 @@ def elements_rows(fit, frames, pars, pileup=None):
     each element's line times its own factor (lss_core.pileup.correct_elements_fit), or None."""
     from . import mcaelements_store
     total = fit.total
-    if getattr(fit, 'failed', None):      # fitbench's stage failed: the sum stands, the elements are skipped
-        return total, None, ('Fit lines: fitbench\'s per-element fits failed (%s) and are skipped; the sum is as it '
+    if getattr(fit, 'failed', None):      # the fit code's stage failed: the sum stands, the elements are skipped
+        return total, None, ('Fit lines: the fit code\'s per-element fits failed (%s) and are skipped; the sum is as it '
                              'was fitted.' % fit.failed)
     if pileup is not None:
         from . import pileup as pileup_mod
@@ -935,7 +935,7 @@ def elements_extra_words(extra):
 
 
 def elements_command(command, d, extra=None):
-    """The command of the per-element result ``d``: the sum's ``command``, its elements and fitbench's method, and
+    """The command of the per-element result ``d``: the sum's ``command``, its elements and the fit code's method, and
     the per-element options (``extra``) where they differ (``elements_extra_words``)."""
     from . import mcaelements_store
     words = elements_extra_words(extra)
@@ -1009,7 +1009,7 @@ def elements_point(d, frame, series, strip=False):
     for e, g in each.items():            # the fits themselves, kept in memory by Fit lines (None after a reopen)
         res = d.each[e].get('results')
         g['result'] = res[j] if res is not None and j < len(res) else None
-        words = d.each[e].get('words')      # fitbench's words for this point (none after a reopen)
+        words = d.each[e].get('words')      # the fit code's words for this point (none after a reopen)
         g['words'] = list(words[j]) if words is not None and j < len(words) else []
     tot = getattr(d, 'total_results', None)
     return dict(series=series, each=each, combined=dict(I=d.combined_I[j], dI=d.combined_dI[j]),

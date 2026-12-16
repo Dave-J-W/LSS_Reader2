@@ -931,7 +931,7 @@ def correct_elements_fit(fit, corr):
       exactly with it); the centre, the width and chi2 stay;
     - the combined I is the corrected elements' I added; its error the old one times the elements' factors' rms
       weighted by their errors squared;
-    - fitbench's free fit of the sum (``total_I``, ``total_dI``, the ratio's denominator) times the sum's factor;
+    - the fit code's free fit of the sum (``total_I``, ``total_dI``, the ratio's denominator) times the sum's factor;
     - each element's notes gain one saying so. ``fit.total`` (the window's sum, whose rows ``correct_rows``
       corrects) and the fit results kept for the views are left as they are."""
     import copy
@@ -970,7 +970,7 @@ def correct_elements_fit(fit, corr):
 
 
 def correct_combined_areas(each, combined, corr):
-    """The per-point combined area and its error of fitbench's own per-element fit (``fitcore.elements.ElementsFit``:
+    """The per-point combined area and its error of the fit code's own per-element fit (``fitcore.elements.ElementsFit``:
     ``each`` [element][point] fit results or None, in ``corr.elements``' order; ``combined`` [point] dicts with 'area'
     and 'area_err'), with each element's line times its own factor: [(area, area_err)] per point. The error is the
     old one times the factors' rms weighted by the elements' errors squared, as ``correct_elements_fit``'s."""

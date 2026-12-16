@@ -380,11 +380,11 @@ def fit_line_series_recommended(progress, data, options, live=False, **kwargs):
 
 def fit_elements_job(progress, spectra, total, options, sum_result=None):
     """``mcaelements_fit.fit_elements(spectra, total, options, progress=progress)``: the seven MCA elements and their
-    sum (#570). Two stages: the sum, as Fit lines fits it (stepped per spectrum), then fitbench's per-element fit
+    sum (#570). Two stages: the sum, as Fit lines fits it (stepped per spectrum), then the fit code's per-element fit
     (``lss_core.fitcore.elements``), stepped through its parts since xrf-fitbench #56 (the pull request that made the
     scatter's fits faster and passed them the progress): Cancel stops the job between any of them (a job in a process
     of its own is ended at once all the same). A failure of
-    fitbench's stage returns the sum with no elements and ``failed`` saying why (``mcaelements_fit.fit_elements``).
-    ``sum_result``: the sum's fit already made and drawn (Fit lines, owner 2026-12-10): only fitbench's stage runs."""
+    the fit code's stage returns the sum with no elements and ``failed`` saying why (``mcaelements_fit.fit_elements``).
+    ``sum_result``: the sum's fit already made and drawn (Fit lines, owner 2026-12-10): only the fit code's stage runs."""
     from . import mcaelements_fit
     return mcaelements_fit.fit_elements(spectra, total, options, progress=progress, sum_result=sum_result)

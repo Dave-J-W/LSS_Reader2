@@ -4,17 +4,17 @@
 ``element_checks(d, rows)`` returns, per point (the result's points, in order):
 
 - ``x``: the three x axes, ``frame``, ``q`` (Qz) and ``energy``;
-- ``offset_ev``: per element, its fitted centre minus the sum's free centre (fitbench's ``centre_offset``), in eV;
+- ``offset_ev``: per element, its fitted centre minus the sum's free centre (the fit code's ``centre_offset``), in eV;
 - ``fwhm_ev``, ``chi2``: per element, its fitted FWHM (eV) and reduced chi2;
-- ``sum_fwhm_ev``, ``sum_chi2``: the same two of fitbench's free fit of the sum;
-- ``marked``: per element, True where fitbench's words for the point say a parameter sat at its bound or was pulled
+- ``sum_fwhm_ev``, ``sum_chi2``: the same two of the fit code's free fit of the sum;
+- ``marked``: per element, True where the fit code's words for the point say a parameter sat at its bound or was pulled
   (words that begin 'at its bound' or 'pulled', e.g. 'at its bound: fwhm');
-- ``words``: per element, fitbench's words per point (empty lists after a reopen: the workbook does not keep them);
+- ``words``: per element, the fit code's words per point (empty lists after a reopen: the workbook does not keep them);
 - ``loss_elements``: (combined I - the sum's free I) / the sum's free dI: what fitting the elements one by one changes,
   in the sum's errors;
 - ``loss_sum``: (the sum's free I - Fit lines' I) / Fit lines' dI, with Fit lines' I and dI the columns 3 and 4 of
   ``rows`` (the window's ``mcaIntData``); NaN when ``rows`` is None or not of the result's points;
-- ``summing_cost``: fitbench's summing cost (one array, the same for every element);
+- ``summing_cost``: the fit code's summing cost (one array, the same for every element);
 - ``missing``: True when the kept centre, FWHM and chi2 are NaN everywhere (a result saved before they were kept):
   the pages then ask for Fit lines again.
 
@@ -26,7 +26,7 @@ import numpy as np
 
 from .mcaelements_store import _arr
 
-MARK_WORDS = ('at its bound', 'pulled')   #: the beginnings of fitbench's words that mark a point
+MARK_WORDS = ('at its bound', 'pulled')   #: the beginnings of the fit code's words that mark a point
 
 
 def _get(g, key, P):
