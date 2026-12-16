@@ -1373,6 +1373,55 @@ TOOLS = (
                        fixtures='tests/reference/mca_scatter')),
          inputs=('docs/studies/mca_scatter/scatter_fits.csv', 'docs/studies/mca_scatter/quantities.csv'),
          repo_out='docs/studies/mca_scatter', seconds=8.0),
+    # the measurement studies that came from xrf-fitbench with the fit code (#648): each item remakes the step that
+    # needs no uncommitted run; the page gives every command
+    Tool('run_width', "Fit lines' detector width measured from the run (#459)", 'fluo', 'data',
+         'fitstudies/run_width.py',
+         "The detector's width measured from the run (measure_noise on the elastic peak of a series' sum) on "
+         "synthetic spectra, the committed public blanks and Compton profiles, and the held sum-fit rule (#441, "
+         "#446) judged again with it on 2760 synthetic series (fig1-3). This item remakes Part A, the measurement "
+         "tables, into the study's folder (minutes on 8 CPUs); the five runs and the figures are remade by the "
+         "commands on the page.",
+         committed=('docs/studies/run_width',),
+         docs=('docs/studies/run_width/summary.md',), data='public', subcommand='measure',
+         inputs=('tests/reference/mca_scatter',), repo_ok=False, seconds=None),
+    Tool('scatter_ladder', 'The scatter peak held under the line: rungs 4 and 5 (#632)', 'fluo', 'figures',
+         'fitstudies/scatter_ladder.py',
+         "Rungs 4 and 5 of the ladder of line models (the scatter peak fitted below the edge and held under the "
+         "line, with and without its rate blur), measured against a known truth on synthetic edge scans: the held "
+         "scatter in the line's window, the line's area by rung, and a made-up rate law. This item remakes the "
+         "figures, numbers.csv and the page from the committed tables (seconds); `run` remakes the tables (about "
+         "5 minutes on 9 CPUs).",
+         committed=('docs/studies/scatter_ladder',),
+         docs=('docs/studies/scatter_ladder/summary.md',), data='synthetic', subcommand='figures',
+         defaults={'--out': OUT},
+         inputs=('docs/studies/scatter_ladder/held.csv', 'docs/studies/scatter_ladder/ladder.csv',
+                 'docs/studies/scatter_ladder/rate.csv', 'docs/studies/scatter_ladder/example.csv',
+                 'docs/studies/scatter_ladder/shapes.csv', 'docs/studies/scatter_ladder/run.txt'),
+         repo_out='docs/studies/scatter_ladder', repo_ok=False, seconds=None),
+    Tool('sum_fit_choice', "Fit lines' sum fit: the grid and the line test (#441, #446)", 'fluo', 'figures',
+         'fitstudies/sum_fit_choice.py',
+         "Which fit of a series' sum Fit lines uses, measured before and after the owner's rule of 2026-12-04 (a "
+         "fixed grid of starts, the sum's own line only where it beats a line at the detector's width), and the "
+         "grid alone beside, on synthetic series and the committed public blanks. This item remakes the three "
+         "figures and numbers.csv from the committed series (seconds; the numbers bit for bit in the environment "
+         "that made them, kernels.csv); the runs are remade by the commands on the page.",
+         committed=('docs/studies/sum_fit_choice',),
+         docs=('docs/studies/sum_fit_choice/summary.md',), data='public', subcommand='figures',
+         inputs=('docs/studies/sum_fit_choice/series.csv', 'docs/studies/sum_fit_choice/kernels.csv',
+                 'tests/reference/mca_scatter'),
+         repo_ok=False, seconds=None),
+    Tool('width_pattern_fit', 'A periodic pattern in the channel widths and Fit lines (#458)', 'fluo', 'figures',
+         'fitstudies/width_pattern_fit.py',
+         "Does a periodic pattern in the channel widths need to change Fit lines? Synthetic spectra whose channel "
+         "widths carry a known pattern, beside their pattern-free twins, read as they are and by three codes. This "
+         "item remakes the figure and numbers.csv from the committed tables (seconds); `run` and `report` remake "
+         "the tables (about 25 minutes on 16 CPUs).",
+         committed=('docs/studies/width_pattern',),
+         docs=('docs/studies/width_pattern/summary.md',), data='synthetic', subcommand='figures',
+         inputs=('docs/studies/width_pattern/table.csv', 'docs/studies/width_pattern/clean.csv',
+                 'docs/studies/width_pattern/spectra.csv', 'docs/studies/width_pattern/log.txt'),
+         repo_ok=False, seconds=None),
     Tool('xrf_tables', 'X-ray tables from xraylib for the synthetic spectra', 'fluo', 'data',
          'tests/tools/xrf_tables.py',
          'Line energies and relative intensities (K and L families, at each beam energy) and water\'s Hartree-Fock '

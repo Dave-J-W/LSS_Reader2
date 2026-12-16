@@ -1,0 +1,139 @@
+name,value,unit,what
+seeds,6.0,,replicate scans per part
+held_n,54.0,points,"points above the edge, all seeds (part held)"
+held_med,-0.35783870896904935,%,"held/drawn - 1 in the line window, median"
+held_lo,-2.5557700698716324,%,"held/drawn - 1 in the line window, lowest"
+held_hi,1.049320364787154,%,"held/drawn - 1 in the line window, highest"
+held_abs95,1.5861013223006941,%,"|held/drawn - 1| in the line window, 95th percentile"
+held_fit_med,-0.07685938662279623,%,"held/drawn - 1 in the fit window, median"
+held_fit_abs95,1.1661133763127058,%,"|held/drawn - 1| in the fit window, 95th percentile"
+held_line_abs95,0.027485275308515918,% of the line,"|held - drawn| in the line window as a share of the line, 95th percentile"
+held_line_max,0.0446853143931719,% of the line,"|held - drawn| as a share of the line, largest"
+held_shift_abs_max,0.6417215214898395,eV,largest |shift| fitted (none drawn)
+held_fitdev_med,1.052410610069829,,"sizing fit deviance per degree of freedom, median"
+held_flagged,0.0,points,points with words from held_scatter
+held_shape_fits,6.0,fits,shape fits behind the held points (one per seed)
+held_worst3_lo,-2.5557700698716324,%,"the three worst points: held/drawn - 1, lowest"
+held_worst3_hi,-1.9891500110274962,%,"the three worst points: held/drawn - 1, highest"
+held_worst3_de,0.15,keV,"beam - edge of the three worst points, when they share one (else nan)"
+held_worst3_dev_max,1.103507835920528,,"the three worst points: the sizing fit deviance per degree of freedom, largest"
+held_rest_absmax,1.3690751052939598,%,the other points: largest |held/drawn - 1|
+held_seed_med_lo,-0.8808000572195218,%,"held/drawn - 1, one seed's median, lowest"
+held_seed_med_hi,0.6883907214539464,%,"held/drawn - 1, one seed's median, highest"
+shape_ok,6.0,seeds,shape fits ok
+shape_angle_dev,0.09817978009080264,deg,largest |angle - 95|
+shape_noise_dev,0.6532281959576447,eV,largest |noise - 0.12 keV|
+shape_fit_s,26.162866950035095,s,"shape fit time, median"
+rate4_abs95,15.975612746079756,%,"rung 4 on a blurred scatter: |held/drawn - 1| in the line window, 95th percentile, every rate"
+rate4_top_med,-9.948442500439642,%,"rung 4 at the highest rate: held/drawn - 1, median"
+rate4_top_line,-0.1647331763630584,% of the line,"rung 4 at the highest rate: (held - drawn) / line, median"
+rate4_shift_med_top,26.861347197452794,eV,"rung 4 at the highest rate: the shift fitted, median"
+rate4_top_de100_med,-16.080349975556768,%,"rung 4 at the highest rate, beam = edge + 0.10 keV: held/drawn - 1, median"
+rate4_top_de100_line,-0.33140508673506397,% of the line,"rung 4 at the highest rate, beam = edge + 0.10 keV: (held - drawn) / line, median"
+rate4_top_de300_med,-7.722097361786118,%,"rung 4 at the highest rate, beam = edge + 0.30 keV: held/drawn - 1, median"
+rate4_top_de300_line,-0.07962565487551201,% of the line,"rung 4 at the highest rate, beam = edge + 0.30 keV: (held - drawn) / line, median"
+rate5_abs95,0.7002944787769493,%,"rung 5 on a blurred scatter: |held/drawn - 1| in the line window, 95th percentile, every rate"
+rate5_top_med,-0.10666050093844914,%,"rung 5 at the highest rate: held/drawn - 1, median"
+rate5_top_line,-0.0010998193675467566,% of the line,"rung 5 at the highest rate: (held - drawn) / line, median"
+rate5_shift_med_top,0.05831636708421169,eV,"rung 5 at the highest rate: the shift fitted, median"
+rate5_top_de100_med,0.20251188442474977,%,"rung 5 at the highest rate, beam = edge + 0.10 keV: held/drawn - 1, median"
+rate5_top_de100_line,0.004173632335408252,% of the line,"rung 5 at the highest rate, beam = edge + 0.10 keV: (held - drawn) / line, median"
+rate5_top_de300_med,-0.12167336168016352,%,"rung 5 at the highest rate, beam = edge + 0.30 keV: held/drawn - 1, median"
+rate5_top_de300_line,-0.00125462301895237,% of the line,"rung 5 at the highest rate, beam = edge + 0.30 keV: (held - drawn) / line, median"
+plain_gauss_none_med,-1.4508422567786006,%,"plain scan, gauss, scatter none: area/truth - 1, median"
+plain_gauss_none_lo,-3.0558233094717724,%,... lowest
+plain_gauss_none_hi,0.04625316484203612,%,... highest
+plain_gauss_none_pull,-7.166142532234399,,... mean pull (area - truth) / error
+plain_gauss_none_pullsd,4.0570266110409525,,... pull SD
+plain_gauss_none_sec,0.6599937677383423,s,"... fit time per scan, median"
+plain_gstep_none_med,-1.4508420844752679,%,"plain scan, gstep, scatter none: area/truth - 1, median"
+plain_gstep_none_lo,-3.0558235595613548,%,... lowest
+plain_gstep_none_hi,0.04625357781409267,%,... highest
+plain_gstep_none_pull,-7.166142416723629,,... mean pull (area - truth) / error
+plain_gstep_none_pullsd,4.057026859149529,,... pull SD
+plain_gstep_none_sec,0.17202258110046387,s,"... fit time per scan, median"
+plain_tail_none_med,-2.439785901606051,%,"plain scan, tail, scatter none: area/truth - 1, median"
+plain_tail_none_lo,-4.028661102101772,%,... lowest
+plain_tail_none_hi,-0.95771426362109,%,... highest
+plain_tail_none_pull,-12.125154046213453,,... mean pull (area - truth) / error
+plain_tail_none_pullsd,3.9926713390761726,,... pull SD
+plain_tail_none_sec,0.5140669345855713,s,"... fit time per scan, median"
+plain_gauss_model_med,0.5485221656597594,%,"plain scan, gauss, scatter model: area/truth - 1, median"
+plain_gauss_model_lo,0.255344113726963,%,... lowest
+plain_gauss_model_hi,1.0547561489556045,%,... highest
+plain_gauss_model_pull,2.8844236007324264,,... mean pull (area - truth) / error
+plain_gauss_model_pullsd,1.0919954857917378,,... pull SD
+plain_gauss_model_sec,39.823991656303406,s,"... fit time per scan, median"
+plain_gstep_model_med,0.5049771766856281,%,"plain scan, gstep, scatter model: area/truth - 1, median"
+plain_gstep_model_lo,0.219664310017742,%,... lowest
+plain_gstep_model_hi,1.0153951284170848,%,... highest
+plain_gstep_model_pull,2.7207204468689254,,... mean pull (area - truth) / error
+plain_gstep_model_pullsd,1.085443386506986,,... pull SD
+plain_gstep_model_sec,1.2660844326019287,s,"... fit time per scan, median"
+plain_tail_model_med,-0.09797670775378853,%,"plain scan, tail, scatter model: area/truth - 1, median"
+plain_tail_model_lo,-0.5459389486779265,%,... lowest
+plain_tail_model_hi,0.43714394920137956,%,... highest
+plain_tail_model_pull,-0.3769247668717549,,... mean pull (area - truth) / error
+plain_tail_model_pullsd,1.187302868339187,,... pull SD
+plain_tail_model_sec,1.962881088256836,s,"... fit time per scan, median"
+blurred_gauss_none_med,-1.478260886296362,%,"blurred scan, gauss, scatter none: area/truth - 1, median"
+blurred_gauss_none_lo,-3.057063549565342,%,... lowest
+blurred_gauss_none_hi,0.016526948530781738,%,... highest
+blurred_gauss_none_pull,-7.12510320928625,,... mean pull (area - truth) / error
+blurred_gauss_none_pullsd,4.075793017362291,,... pull SD
+blurred_gauss_none_sec,0.14609789848327637,s,"... fit time per scan, median"
+blurred_gauss_model_med,0.4128107800378755,%,"blurred scan, gauss, scatter model: area/truth - 1, median"
+blurred_gauss_model_lo,-0.10193055814932128,%,... lowest
+blurred_gauss_model_hi,1.137380985273384,%,... highest
+blurred_gauss_model_pull,2.1548711632813973,,... mean pull (area - truth) / error
+blurred_gauss_model_pullsd,1.292322028261274,,... pull SD
+blurred_gauss_model_sec,32.91146945953369,s,"... fit time per scan, median"
+blurred_gauss_model_rate_med,0.5661960591218818,%,"blurred scan, gauss, scatter model_rate: area/truth - 1, median"
+blurred_gauss_model_rate_lo,0.1768834538616204,%,... lowest
+blurred_gauss_model_rate_hi,1.1826995987646916,%,... highest
+blurred_gauss_model_rate_pull,2.8501157850024788,,... mean pull (area - truth) / error
+blurred_gauss_model_rate_pullsd,1.1647284663554722,,... pull SD
+blurred_gauss_model_rate_sec,0.8956820964813232,s,"... fit time per scan, median"
+tail_share,1.0136752742314403,%,the line's own low tail as a share of its photopeak
+gstep_none_step_max,1.326e-15,,"rung 2, scatter none: the step fitted on the sums, largest"
+gstep_none_vs_gauss,4.1278114260023813e-07,%,"rung 2, scatter none: |area / rung 1's - 1|, largest"
+gstep_model_step_max,0.0462,,"rung 2, scatter model: the step fitted on the sums, largest"
+gstep_model_vs_gauss,0.04719925729010921,%,"rung 2, scatter model: |area / rung 1's - 1|, largest"
+pair4_med,-0.10002287618275899,%,"rung 4 on the blurred scan less rung 4 on the plain scan (the same line and background drawn), as a share of the truth, median"
+pair4_lo,-0.5576650658339118,%,... lowest
+pair4_hi,0.12624408220936056,%,... highest
+pair4_dr100_med,-0.0978518206363597,%,"... at 0.10 Mcps added (every point above the edge once), median"
+pair4_dr150_med,-0.01915563851019196,%,"... at 0.15 Mcps added (every point above the edge once), median"
+pair4_dr200_med,-0.0726081603133366,%,"... at 0.20 Mcps added (every point above the edge once), median"
+pair4_dr250_med,-0.1089944851086728,%,"... at 0.25 Mcps added (every point above the edge once), median"
+pair4_dr300_med,-0.1924306736961976,%,"... at 0.30 Mcps added (every point above the edge once), median"
+pair4_dr400_med,-0.11984338640414763,%,"... at 0.40 Mcps added (every point above the edge once), median"
+pair4_de050_med,-0.3144009132853025,%,"... at beam = edge + 0.05 keV (every rate once), median"
+pair4_de100_med,-0.3181137234658008,%,"... at beam = edge + 0.10 keV (every rate once), median"
+pair4_de150_med,-0.07500504833026278,%,"... at beam = edge + 0.15 keV (every rate once), median"
+pair4_de200_med,-0.027895690076518806,%,"... at beam = edge + 0.20 keV (every rate once), median"
+pair4_de300_med,-0.090521056551226,%,"... at beam = edge + 0.30 keV (every rate once), median"
+pair4_de400_med,-0.07399100417529367,%,"... at beam = edge + 0.40 keV (every rate once), median"
+pair4_worst_de,0.1,keV,... the beam - edge whose median is farthest from 0
+pair5_med,-0.02366557763329545,%,"rung 5 on the blurred scan less rung 4 on the plain scan, median"
+pair5_lo,-0.16729621981078832,%,... lowest
+pair5_hi,0.24576194494162534,%,... highest
+pair1_med,-0.0004876946459942519,%,"rung 1 (no scatter held) on the blurred scan less rung 1 on the plain scan: the two scans' scatter draws apart, the pairing's own spread, median"
+pair1_lo,-0.1258170257535666,%,... lowest
+pair1_hi,0.1613558991943455,%,... highest
+d54_med,0.0698468751793564,%,"rung 5 less rung 4, both on the blurred scan (the same data), median"
+d54_lo,0.001495590373001904,%,... lowest
+d54_hi,0.5811768523644831,%,... highest
+d54_dr100_med,0.031693228492883516,%,"... at 0.10 Mcps added (every point above the edge once), median"
+d54_dr150_med,0.03796732136065534,%,"... at 0.15 Mcps added (every point above the edge once), median"
+d54_dr200_med,0.04560387150112115,%,"... at 0.20 Mcps added (every point above the edge once), median"
+d54_dr250_med,0.05680967006015545,%,"... at 0.25 Mcps added (every point above the edge once), median"
+d54_dr300_med,0.07848366201758605,%,"... at 0.30 Mcps added (every point above the edge once), median"
+d54_dr400_med,0.1154783939814554,%,"... at 0.40 Mcps added (every point above the edge once), median"
+d54_de050_med,0.3379343817281736,%,"... at beam = edge + 0.05 keV (every rate once), median"
+d54_de100_med,0.3163722728134424,%,"... at beam = edge + 0.10 keV (every rate once), median"
+d54_de150_med,0.020138697748335866,%,"... at beam = edge + 0.15 keV (every rate once), median"
+d54_de200_med,0.04154559828082651,%,"... at beam = edge + 0.20 keV (every rate once), median"
+d54_de300_med,0.054939722077510834,%,"... at beam = edge + 0.30 keV (every rate once), median"
+d54_de400_med,0.047473819483765764,%,"... at beam = edge + 0.40 keV (every rate once), median"
+d54_worst_de,0.05,keV,... the beam - edge whose median is farthest from 0

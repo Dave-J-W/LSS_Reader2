@@ -5,7 +5,7 @@ edge scans (``tests/synthetic/mca.py``). The page is ``docs/studies/scatter_ladd
     python -m fitstudies.scatter_ladder run [--out DIR] [--seeds 6] [--jobs 9]
     python -m fitstudies.scatter_ladder figures [--out DIR]
 
-Run from the repository root, in the fitting environment, with ``PYTHONPATH=.``. ``run`` takes about 5 minutes on 9
+Run from the repository root, in the fitting environment. ``run`` takes about 5 minutes on 9
 processes and writes the tables; ``figures`` remakes the figures, ``numbers.csv`` and the page from those tables
 alone, in a few seconds.
 
