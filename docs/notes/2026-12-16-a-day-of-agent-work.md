@@ -101,7 +101,8 @@
   - The issues got 46 comments, about 45,000 characters. Seven of them relay the owner's menu answers from main man
     to a lane.
   - The five step cards were written in one batch at the end of the day, three of them after their pull requests
-    had merged. Those record rather than steer: rule 17 asks for a card when the decision is made.
+    had merged. Those record rather than steer: rule 17 asks for a card when the decision is made. Why:
+    `2026-12-16-why-gidder-wrote-cards-late.md`.
   - Two xrf-fitbench commits only write merge SHAs into its AGENTS.md.
 - **Against 6 December:**
   - Docs-only commits fell from 30 % of non-merge commits to 9 % (6 of 68). 51 of the 68 touch code.
@@ -117,7 +118,9 @@ This is a judgement: GitHub doesn't show the sessions' token use.
   - a plan comment of 6,000 characters for the move;
   - cards written after the fact.
 - A move that a coverage test guards could skip the reviewer for each tranche.
-- A change the owner has already decided by menu could skip its card, since the menu answer records the decision.
+- Cards cost least when written at the time, as the work's own record. The ones written at the end of the day
+  restated their pull requests. The owner wants a card for each real-data change, so skipping a card because the
+  owner chose the change by menu is no saving (`2026-12-16-why-gidder-wrote-cards-late.md`).
 
 ## The finding that was dropped
 
