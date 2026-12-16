@@ -404,6 +404,15 @@ class ExperimentWindow(QMainWindow):
         t.setToolTipsVisible(True)
         self.compressAction = framecopy.make_action(self, self.compress_frames)
         t.addAction(self.compressAction)
+        from views import addendumtip
+        h = self.menuBar().addMenu('&Help')
+        h.setObjectName('expHelpMenu')
+        h.setToolTipsVisible(True)
+        ad = QAction('&Addendum…', self)
+        ad.setObjectName('expAddendumAction')
+        ad.setToolTip(addendumtip.ACTION_TIP)
+        ad.triggered.connect(lambda: __import__('views.addendumwindow', fromlist=['x']).open_addendum())
+        h.addAction(ad)
 
     # ---- View > Every scan in Input (#595) ----
 
@@ -885,6 +894,8 @@ def main(argv=None):
     a = p.parse_args(argv[1:])
     os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))    # .ui files and icons, as the reader
     app = QApplication.instance() or QApplication(argv[:1])
+    from views import addendumf1
+    addendumf1.install(app)
     w = ExperimentWindow(None, a.spec, a.hierarchy, a.out)
     w.show()
     return app.exec_()

@@ -2593,9 +2593,10 @@ than the range typed), it summed a to b + 1.
     view, C143).
 - **Fit lines: pile-up correction (#421, 2026-12-14; on by default for the seven-element Xspress3X's files, off for others):** multiplies every line by e^(τ r) per detector element and spectrum, r the element's own count rate, after the fits. On a busy multi-element scan a line reads low by about 1 − e^(−τ r): 8 % at 0.1 Mcps per element, 23 % at 0.3 Mcps, on the beamline's seven-element Xspress3X, where τ = 0.85 ± 0.10 µs was measured on real scans (#631). The per-element fits take each element's own factor; the sum's rows take the elements' factors weighted by their rates.
   - **Where:** in scripts, `flu.fit_lines(..., pileup=True)` (the measured τ) or `pileup={'tau_us': ..., 'sigma_tau_us': ...}`, and the same for `flu.fit_elements`. In the window, the Fit options' preference `mca_line_options['pileup']` (with `pileup_tau_us`, `pileup_sigma_tau_us`); its check box and tooltip come with gui man's part.
-  - **What records it:** the command text and the `_flu.txt` header ("pile-up corrected (tau 0.85 +- 0.1 us, factors ...)"), the recipe (`pileup={...}`), and `_flu_pileup.txt` beside `_flu.txt`, with each spectrum's factor, its error and the intensity's error from τ.
+  - **What records it:** the command text and the `_flu.txt` header ("pile-up corrected (tau 0.85 +- 0.12 us, factors ...)"; +- 0.1 until 2026-12-16), the recipe (`pileup={...}`), and `_flu_pileup.txt` beside `_flu.txt`, with each spectrum's factor, its error and the intensity's error from τ.
   - **When:** scans above about 0.1 Mcps per element, where the loss is several per cent and changes along the scan, bending its trend (the window's high-rate note, #656, says when).
   - **On by default for the seven-element Xspress3X's files** (the owner's answer on #421, 2026-12-14): the switch `mca_line_options['pileup']` is 'auto' unless set, which corrects that detector's files and leaves any other's uncorrected without a message unless a τ is typed; True corrects every file (another detector's only with a typed τ, else a message says so); False corrects none. The check box shows `lss_core.fitlines.pileup_wanted` (ticked for those files). Scripts stay off unless `pileup=True`, `'auto'` or a dict is given, so a saved recipe remakes as it was.
+  - **Each busy scan's own τ (2026-12-16, the owner's answer on #421: "0.12 + per-scan check"):** `flu.fit_elements()` then `flu.scan_tau()` (`lss_core.pileup.scan_tau`) reads the scan's own τ from how its elements' lines part as their rates differ, each element's share held only within blocks of 3 consecutive busy points (0.1 Mcps per element or more), and says whether the correction's 0.85 ± 0.12 µs holds for it (flagged beyond 2 of their errors combined). A check, not the correction; the window shows it with gui man's part. A quiet scan reads nothing and says why. Its error is the larger of the slope's and a jackknife over the blocks: about right on synthetic scans with a known loss (pulls' spread 0.94 to 1.06), where the slope's alone was 10 to 22 % small.
   - **Caveats:** the measured τ goes only to files from the seven-element Xspress3X (seven elements, every `#@DCT` flag `Enable`); other detectors are left uncorrected unless a τ is typed (with a message only when the switch is True). The factor's error (from τ's) is the same for every spectrum at once and is not in the error bars. Above 1.3 Mcps per element τ was not measured, and the message says the factor is extrapolated there.
 
 ## MCA presets: every part now fitted (2026-12-14, #636)
@@ -2678,7 +2679,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   from the elements' own rates. The command says "pile-up corrected (tau ..., factors a to b)", and the export writes
   the factors and the error they carry from tau apart, in `<name>_flu_pileup.txt` (that error is the same for every
   spectrum at once, so it is not in dI).
-- **The default:** "Automatic" ticks the box for files of the seven-element Xspress3X (tau 0.85 +- 0.10 us) and leaves
+- **The default:** "Automatic" ticks the box for files of the seven-element Xspress3X (tau 0.85 +- 0.12 us since the owner's answer on #421 of
+  2026-12-16; +- 0.10 before) and leaves
   other detectors uncorrected. Unticking is kept; "Automatic" goes back to the default. A typed tau (and its error)
   corrects any detector with it; 0 reads "measured".
 - **Where:** the main window's MCA tab (the Fit options panel); the Experiment layout's Fluorescence page uses the same
@@ -2769,3 +2771,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - What it does: the field showed (columns − DBPos), one column right of the one the map used; unticking the box with that value moved the map by a column. Now the value shown is the one used, so unticking with it keeps the map where it was.
   - When to use it: untick the box to type a direct beam of your own; the value shown is the SPEC header's.
   - Caveat: the map's numbers are unchanged; only the field's value is one column lower than before.
+
+## Help › Addendum… and F1 (2026-12-14)
+
+- **Help › Addendum… (#647, the issue for the manual's Addendum):** opens one window beside the work, in the main window
+  and in the Experiment layout.
+  - What it does: it holds `docs/manual/addendum.md` and the glossary: a search box, a tree of the 14 sections with
+    their entries alphabetical inside, and the chosen entry's text with its place in the window and the other
+    sections that use it. Links between entries open the linked entry; a section page names its manual chapters.
+  - F1 over a control (or with it focused) opens that control's entry; a control without one opens its nearest
+    parent's, else the top.
+  - When to use it: when a tooltip's short sentence ends with its pointer to an entry, or to read the explanations
+    away from the controls.
+  - Caveat: tooltips are being shortened tranche by tranche; until a control's turn comes its tooltip is still the
+    long one, and `tests/addendum_long_tooltips.json` lists those (it only shrinks). Menu items have the pointer in
+    their tooltip only, because F1 can't tell which menu item is pointed at (it does use the highlighted one while a
+    menu is open).

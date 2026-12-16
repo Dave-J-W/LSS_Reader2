@@ -561,6 +561,23 @@ class FluorescenceResult:
         return pileup_mod.correction(rates, float(d['tau_us']) * 1e-6, None if sig is None else float(sig) * 1e-6,
                                      elements=numbers)
 
+    def scan_tau(self, **kw):
+        """This scan's own pile-up loss tau, read from how its elements' lines part as their rates differ (#421's
+        per-scan check, the owner's answer of 2026-12-16; ``lss_core.pileup.scan_tau``): from the per-element fits
+        ``fit_elements`` made and each element's rate in the MCA files. A check beside the correction, not the
+        correction: the result (``pileup.ScanTau``) compares it with the correction's tau and says where they
+        differ beyond their errors. ``kw`` go to ``pileup.scan_tau`` (``block``, ``rate_min_cps``, a typed
+        ``tau_s`` and ``sigma_tau_s``). ValueError before ``fit_elements`` or without per-element rates."""
+        from . import pileup as pileup_mod
+        if self.elements_fit is None:
+            raise ValueError('scan_tau: run fit_elements first')
+        if self.rate_source is None:
+            raise ValueError('scan_tau: no per-element rates; make the result with Experiment.fluorescence')
+        rates, numbers, _measured = self.rate_source()
+        if len(rates) != len(self.spectra):
+            raise ValueError("scan_tau: the MCA files' %d points are not the %d spectra" % (len(rates), len(self.spectra)))
+        return pileup_mod.scan_tau_for_fit(self.elements_fit, rates, [int(n) for n in numbers], **kw)
+
     def apply_pileup(self, pileup=True):
         """After ``fit_lines`` (or ``take_lines``): every intensity of the rows (the reader's fit and XeRay's), the
         limits and the width's error times the spectrum's pile-up factor (``pileup_correction``; the elements'

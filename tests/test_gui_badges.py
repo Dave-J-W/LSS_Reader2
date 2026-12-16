@@ -99,3 +99,22 @@ def test_a_file_without_a_monc_gain_says_so_in_the_badge_only(window, qapp, reco
     assert not any('Monc gain' in m for m in recorder.messages)
     assert 'records no Monc gain' in w.badges['norm'].toolTip()
     assert recorder.exceptions == []
+
+
+def test_the_error_badge_tooltip_carries_the_models_current_numbers(window, qapp, recorder):
+    """The hover shows the live model (sigma, counting scale, excess), not only its name; the pointer stays."""
+    tip = window.badges['errors'].toolTip()
+    short = tip.split('\n\n')[0]
+    assert 'budget' in short and 'sigma 0.04 %' in short and 'x 1.08' in short and '0.135 %' in short
+    assert len(short) < 150 and 'More in the Addendum' in tip
+    window.countingScaleLineEdit.setText('1.2')
+    window.excessFractionLineEdit.setText('0.5')
+    window.setErrorModel()
+    qapp.processEvents()
+    short = window.badges['errors'].toolTip().split('\n\n')[0]
+    assert 'x 1.2' in short and '+ 0.5 %' in short
+    window.errorModeComboBox.setCurrentIndex(0)
+    window.setErrorModel()
+    assert 'legacy' in window.badges['errors'].toolTip().split('\n\n')[0]
+    assert 'click for the monitor menu' in window.badges['norm'].toolTip()
+    assert recorder.exceptions == []

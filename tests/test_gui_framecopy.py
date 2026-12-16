@@ -7,6 +7,7 @@ import numpy as np
 
 import framecopy
 from lss_core import progress as progressmod
+from views import addendumtip
 from lss_core import tiffpack
 from tests.test_tiffpack import tiff_bytes
 
@@ -27,15 +28,19 @@ def _snapshot(folder):
 
 
 def test_the_tooltip_says_what_the_brief_asks():
+    from lss_core import addendum
+    text = addendum.cached().entries[framecopy.KEY].text       # the long text moved to the Addendum (#647)
+    assert 'originals stay' in framecopy.TIP
     for words in ('originals stay', 'delete them yourself', 'MCA spectra', 'SPEC files', 'not compressed',
                   'tiffpack_manifest.csv', 'run it again'):
-        assert words in framecopy.TIP, words
+        assert words in text, words
 
 
 def test_the_main_window_compresses_a_copy_and_says_so(window, recorder, qapp, tmp_path):
     act = window.ui.actionCompressFrames
     assert act in window.ui.menuTools.actions()
-    assert act.text() == 'Compress frames to a copy…' and act.toolTip() == framecopy.TIP
+    assert act.text() == 'Compress frames to a copy…' and act.toolTip().startswith(framecopy.TIP + addendumtip.SEP)
+    assert act.property('addendum') == 'main.compress-frames'          # the tooltip points to its Addendum entry
     src, dst = _folder(tmp_path), tmp_path / 'copy'
     before = _snapshot(src)
     s = window.compressFramesToCopy(str(src), str(dst))
@@ -109,7 +114,8 @@ def _wait(qapp, w, t=60):
 def test_the_experiment_layout_has_the_same_action_and_reports_to_messages(window, recorder, qapp, tmp_path):
     w = _experiment_window(qapp, window)
     act = w.compressAction
-    assert act.objectName() == 'actionCompressFrames' and act.toolTip() == framecopy.TIP
+    assert act.objectName() == 'actionCompressFrames' and act.toolTip().startswith(framecopy.TIP + addendumtip.SEP)
+    assert act.property('addendum') == 'main.compress-frames'
     assert act in w.findChild(type(window.ui.menuTools), 'expToolsMenu').actions()
     src, dst = _folder(tmp_path), tmp_path / 'copy'
     assert w.compress_frames(str(src), str(dst)) is not None

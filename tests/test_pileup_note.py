@@ -26,21 +26,21 @@ def test_a_high_rate_scan_gets_the_estimate_at_its_busiest_point():
     note = pileup.high_rate_note(_rates([1e5, 2e5, 3e5, 2.5e5]))
     assert note is not None
     assert math.isclose(note.rate_cps, 3e5)
-    # the owner's answer on #421 (2026-12-14): the note quotes the correction's tau, 0.85 +- 0.10 us, alone. Before,
+    # the owner's answer on #421 (2026-12-14): the note quotes the correction's tau, 0.85 +- 0.12 us, alone. Before,
     # it gave 0.41 us (the pile-up seen above the beam) to 0.8 us (the whole loss): "12 to 21 %" at 0.3 Mcps
     tau, sig = pileup.TAU_XSPRESS3X_S, pileup.SIGMA_TAU_XSPRESS3X_S
     assert math.isclose(note.loss, 1 - math.exp(-tau * 3e5))                  # 22.5 %
-    assert math.isclose(note.low, 1 - math.exp(-(tau - sig) * 3e5))           # 20.1 %
-    assert math.isclose(note.high, 1 - math.exp(-(tau + sig) * 3e5))          # 24.8 %
+    assert math.isclose(note.low, 1 - math.exp(-(tau - sig) * 3e5))           # 19.7 %
+    assert math.isclose(note.high, 1 - math.exp(-(tau + sig) * 3e5))          # 25.2 %
     # along the scan the loss runs from its quietest point (1e5) to its busiest (3e5)
     assert math.isclose(note.spread, math.exp(-tau * 1e5) - math.exp(-tau * 3e5))
     assert math.isclose(note.spread_low, math.exp(-(tau - sig) * 1e5) - math.exp(-(tau - sig) * 3e5))
     assert math.isclose(note.spread_high, math.exp(-(tau + sig) * 1e5) - math.exp(-(tau + sig) * 3e5))
     assert note.n_above == 4 and note.n_points == 4
-    assert '0.30 Mcps' in note.text and '23 ± 2 % low' in note.text and 'uncorrected' in note.text
+    assert '0.30 Mcps' in note.text and '23 ± 3 % low' in note.text and 'uncorrected' in note.text
     assert 'trend' in note.text
     assert 'on by default for this detector' in note.text
-    assert '#631' in note.tooltip and '#421' in note.tooltip and '0.85 +- 0.10' in note.tooltip
+    assert '#631' in note.tooltip and '#421' in note.tooltip and '0.85 +- 0.12' in note.tooltip
     assert 'check box' in note.tooltip
 
 

@@ -35,7 +35,9 @@ def test_the_worker_processes_switch_is_on_and_starts_or_stops_the_pool(window, 
     monkeypatch.setattr(procpool, 'stop', lambda: calls.append('stop'))
     d = window.buildPreferences()
     box = d.prefWorkerProcessesCheckBox
-    assert box.isChecked() and box.parentWidget() is d.prefReductionGroup and 'LSS_READER_PROCESSES' in box.toolTip()
+    from lss_core import addendum
+    assert box.isChecked() and box.parentWidget() is d.prefReductionGroup
+    assert 'LSS_READER_PROCESSES' in addendum.cached().entries['prefs.worker-processes'].text   # moved from the tooltip
     box.setChecked(False)
     assert window.prefs['worker_processes'] is False
     box.setChecked(True)

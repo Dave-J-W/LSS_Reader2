@@ -48,16 +48,22 @@ on private data are in `docs/PRIVACY.md`.
    `window.directory = str(tmp_path)` after opening a SPEC file (the `window` and `loaded` fixtures show how).
 8. **Commit small and push often** ("Where to commit"). Open a pull request only to merge a branch, or when
    asked.
-9. **Explain in tooltips, not on screen.** Labels, group titles and messages stay short; the why, the
-   provenance of numbers and the caveats go in tooltips.
+9. **Explain in the Addendum, point to it from a short tooltip** (owner, 2026-12-14, #647). Labels, group titles
+   and messages stay short.
+   - A tooltip is one short sentence or less, set with `views.addendumtip.tip(widget, short, key)`, which adds a
+     pointer to the control's entry in the manual's Addendum (`docs/manual/addendum.md`; Help › Addendum…, or F1
+     over the control).
+   - The why, the provenance of numbers and the caveats go in that entry, one per control.
+   - `tests/test_addendum.py` fails on a new tooltip of more than one sentence or 150 characters. The list of the older
+     long ones, `tests/addendum_long_tooltips.json`, only shrinks, as their text moves to the Addendum.
 10. **Work in larger tranches, then test:** write a whole feature (code, tests, docs) before running the tests,
     not after each small edit.
 11. **Leave a short trail, not bookkeeping.** In the commit that makes the change, write down what only its
     author knows:
     - a choice that changes an output number, however small: a row in `docs/OUTPUT_DECISIONS.md`, with its
       rationale and evidence (owner, test, measurement, literature, or marked as an assumption);
-    - a user-visible control: a tooltip (rule 9) and a line in `docs/MANUAL_NOTES.md` (what it does, when to
-      use it, the caveat);
+    - a user-visible control: a short tooltip and its Addendum entry (rule 9), and a line in
+      `docs/MANUAL_NOTES.md` (what it does, when to use it, the caveat);
     - a new or changed method: a row in `docs/COMPARISONS.md` (old against new, data, result, evidence, how to
       regenerate);
     - a new script in `tests/tools/`: its item in `lss_toolbox/catalog.py` (the quick suite checks this).
@@ -290,7 +296,7 @@ up after themselves; `-n0` runs in one process, for a debugger. On the owner's W
 | `.github/workflows/` | `tests.yml` (CI, rule 14), `nightly.yml` (slow, sweep), `build.yml` (builds on version tags; `packaging/`, `docs/PACKAGING.md`) |
 | `lss_core/` | The GUI-free core: readers, cache, reduction, the scripting API (`docs/SCRIPTING.md`) |
 | `lss_core/fitcore/` | **The fit code** (#447, #648): `peaks` (also used by the burn, GID and dynamics), `fluorescence` (Fit lines), `mca_checks`, `data/fit_rules.json` and the rest. **Mastered here since 2026-12-15** (owner, #648: "Everything belongs in reader except large benchmarks"): edited and reviewed here like the rest of `lss_core`. xrf-fitbench installs the reader at a pinned commit (its `READER_REF`, bumped by pull request) and scores these fits; a change that moves output numbers brings its `OUTPUT_DECISIONS` row and its real-data test (rule 16). It stays a closed package: only the standard library, numpy, scipy and `_deps.py` (`tests/test_fitcore.py`). Import `lss_core.fitcore.<module>`: `lss_core/peaks.py` and the like are only aliases for saved recipes and scripts |
-| `fitstudies/` | **The fit studies' engines** (#648; until 2026-12-15 xrf-fitbench's `engines/`): what each measurement study of Fit lines runs (`mca_scatter`, `run_width`, `sum_fit_choice`, `scatter_ladder`, `width_pattern_fit`, `edge_lines_check`, `mca_fit_gauntlet`, `xrf_models`) and the shootout's shared parts (`xrf_shootout`, `xrf_blanks`). Run from the root as `python -m fitstudies.<module>`; the Tools window runs them so too. The tuned drivers of the other fitting codes and the large benchmarks stay in xrf-fitbench |
+| `fitstudies/` | **The fit studies' engines** (#648; until 2026-12-15 xrf-fitbench's `engines/`): what each measurement study of Fit lines runs (`mca_scatter`, `run_width`, `sum_fit_choice`, `scatter_ladder`, `width_pattern_fit`, `mca_width_study`, `edge_lines_check`, `mca_fit_gauntlet`, `xrf_models`) and the shootout's shared parts (`xrf_shootout`, `xrf_blanks`). Run from the root as `python -m fitstudies.<module>`; the Tools window runs them so too. The tuned drivers of the other fitting codes and the large benchmarks stay in xrf-fitbench |
 | `pyproject.toml` | Settings of pytest, and the reader as a package (`pip install`, #648): `lss_core` with its fit code, `fitstudies` and `synthetic` (the folder `tests/synthetic`), for xrf-fitbench; `tests/test_reader_package.py` keeps it in step |
 | `lss_core/progress.py`, `statusprogress.py`, `procpool.py`, `procjob.py` | Progress, Cancel, threads and worker processes (#398, #424; the `progress-and-threads` skill); `procjob`: one long job (Fit lines) in a process of its own, stopped at once. `LSS_READER_WORKERS` sets the number of threads |
 | `lss_core/series.py`, `timing.py`, `trends.py`, `burn.py` | Scan series (lines and guesses) and per-point times; trends over time; burn tests |

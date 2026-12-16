@@ -29,6 +29,7 @@ defined in the [glossary](glossary.md).
 | 12 | [Plots from files and plot options](12_plots.md) | The Plot and 2D_Plot tabs; fonts, ticks, legends, labels and ranges for every tab |
 | 13 | [Scripts and the Tools menu](13_scripts_tools.md) | Repeating a reduction in Python; the demonstrations and figures |
 | 14 | [Troubleshooting and known limits](14_troubleshooting.md) | When something looks wrong, and what the reader does not do yet |
+| | [Addendum](addendum.md) | The explanations behind the tooltips, by control and section (Help › Addendum…, or F1 over a control) |
 | | [Glossary](glossary.md) | Monc, Qz, β, join, footprint, workbook, … |
 
 Two reference documents sit beside the chapters:
