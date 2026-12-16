@@ -56,10 +56,10 @@ def test_the_factors():
     assert c.sum_factor[0] == pytest.approx(want, rel=1e-14) and c.sum_factor[1] == 1.0
     assert c.sum_factor[2] == pytest.approx(math.exp(tau * 2e6), rel=1e-14)   # a quiet element weighs nothing
     assert c.n_unknown == 1 and c.n_beyond == 1 and c.elements == [1, 2]
-    assert c.settings() == dict(tau_us=0.85, sigma_tau_us=0.1)
+    assert c.settings() == dict(tau_us=0.85, sigma_tau_us=0.12)
     lo, hi = c.span()
     assert lo == 1.0 and hi == pytest.approx(math.exp(tau * 2e6))
-    assert c.words().startswith(', pile-up corrected (tau 0.85 +- 0.1 us, factors 1.000 to ')
+    assert c.words().startswith(', pile-up corrected (tau 0.85 +- 0.12 us, factors 1.000 to ')
     note = c.notice()
     assert 'not in the error bars' in note and '1 of 3 spectra have none' in note and 'extrapolated' in note
     typed = pileup.correction(r[:1], 2e-6, elements=[4, 7])

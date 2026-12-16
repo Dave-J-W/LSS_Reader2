@@ -1,5 +1,5 @@
 {
- "command": "Flu Fit lines, scans=[1], the reader's fit (default) of the line at 5.015 (FWHM 0.0943), gaussian on quadratic background, Poisson weights, width from the sum, detector noise 0.12 keV assumed (not measured from the run), Si escapes stripped, and XeRay beside it, preset 'tail-scatter', pile-up corrected (tau 0.85 +- 0.1 us, factors 1.005 to 1.009)",
+ "command": "Flu Fit lines, scans=[1], the reader's fit (default) of the line at 5.015 (FWHM 0.0943), gaussian on quadratic background, Poisson weights, width from the sum, detector noise 0.12 keV assumed (not measured from the run), Si escapes stripped, and XeRay beside it, preset 'tail-scatter', pile-up corrected (tau 0.85 +- 0.12 us, factors 1.005 to 1.009)",
  "elements": {
   "cols": [
    "frame",
@@ -13,7 +13,7 @@
    "fwhm",
    "chi2_dof"
   ],
-  "command": "Flu Fit lines, scans=[1], the reader's fit (default) of the line at 5.015 (FWHM 0.0943), gaussian on quadratic background, Poisson weights, width from the sum, detector noise 0.12 keV assumed (not measured from the run), Si escapes stripped, and XeRay beside it, preset 'tail-scatter', pile-up corrected (tau 0.85 +- 0.1 us, factors 1.005 to 1.009) -- per-element fits of elements 1,2,3,4,5,6,7 (method: the sum free, then each element from it, free (the owner, 2026-12-10); background: own (each element its own straight background); pull: 15 eV on the centre, 15 eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's))",
+  "command": "Flu Fit lines, scans=[1], the reader's fit (default) of the line at 5.015 (FWHM 0.0943), gaussian on quadratic background, Poisson weights, width from the sum, detector noise 0.12 keV assumed (not measured from the run), Si escapes stripped, and XeRay beside it, preset 'tail-scatter', pile-up corrected (tau 0.85 +- 0.12 us, factors 1.005 to 1.009) -- per-element fits of elements 1,2,3,4,5,6,7 (method: the sum free, then each element from it, free (the owner, 2026-12-10); background: own (each element its own straight background); pull: 15 eV on the centre, 15 eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's))",
   "rows": [
    [
     1.0,
@@ -318,7 +318,7 @@
   "noise_used": 0.12,
   "options": "FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(4.6, 5.4), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False)",
   "pileup": {
-   "sigma_tau_us": 0.1,
+   "sigma_tau_us": 0.12,
    "tau_us": 0.85
   },
   "poisson": true,
@@ -384,7 +384,7 @@
   "strip_escapes": true
  },
  "messages": [
-  "Fit lines, pile-up: every line multiplied by e^(tau r) per element, tau 0.85 +- 0.1 us (measured on the beamline's seven-element Xspress3X, #631): factors 1.005 to 1.009 over the spectra. The factor's own error (0.1 to 0.1 %, from tau's, the same for every spectrum) is not in the error bars; _flu_pileup.txt gives it per spectrum.",
+  "Fit lines, pile-up: every line multiplied by e^(tau r) per element, tau 0.85 +- 0.12 us (measured on the beamline's seven-element Xspress3X, #631): factors 1.005 to 1.009 over the spectra. The factor's own error (0.1 to 0.1 %, from tau's, the same for every spectrum) is not in the error bars; _flu_pileup.txt gives it per spectrum.",
   "Fit lines: the detector's width was not measured from the run (the spectra do not reach the elastic peak (9.4 to 10.4 keV about the 10 keV beam)); the fit used 0.12 keV.",
   "Fit lines, 3 spectra: the reader's fit (the default; plotted, merged and exported) (sum: peak 1: centre 5.015 \u00b1 0.00012, FWHM 0.094286 \u00b1 0.00021, area 0.012155 \u00b1 5.1e-05; chi2/dof 0.98); XeRay beside it. XeRay's error is sqrt(counts in the window), too small where the background is large.",
   "Fit lines: the sum is fitted and drawn; now the 7 elements (Stop fitting stops them; the sum stays)."
@@ -708,7 +708,7 @@
    0.0023310896290051303
   ]
  ],
- "script": "from lss_core import absorbers\nfrom lss_core.fitcore import peaks\nflu = exp.fluorescence([1], window=(4.6, 5.4), calibration=(0.0, 0.01001, 0.0), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135}, monitor_gain=True, monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5})\n# preset: {\"background\":{\"scatter\":{\"compton\":true,\"detector\":null,\"elastic\":true,\"law_file\":null,\"on\":true,\"other_lines\":\"family\",\"rate_blur\":false},\"source\":\"own\",\"terms\":[\"constant\",\"slope\"]},\"line\":{\"fwhm_bounds_kev\":[0.03,0.5],\"pull_centre_ev\":15.0,\"pull_fwhm_ev\":15.0,\"step\":{\"held\":true,\"on\":true},\"tail\":{\"held\":true,\"on\":true}},\"meta\":{\"fitcore\":\"\",\"id\":\"tail-scatter\",\"kind\":\"built-in\",\"name\":\"tail-scatter\",\"note\":\"\",\"version\":1},\"sum\":{\"escape\":\"strip\",\"fix_centres\":false,\"fixed_fwhm_kev\":0.0,\"half_width_kev\":0.0,\"max_peaks\":3,\"min_prominence\":5.0,\"n_peaks\":1,\"noise_kev\":0.12,\"shape\":\"gaussian\",\"terms\":[\"constant\",\"slope\",\"curvature\"],\"width\":\"auto\"}}\nflu.fit_lines(peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(4.6, 5.4), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False), poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True, beam_kev=10.0, pileup={'tau_us': 0.85, 'sigma_tau_us': 0.1})\nflu.save('golden', x='energy')",
+ "script": "from lss_core import absorbers\nfrom lss_core.fitcore import peaks\nflu = exp.fluorescence([1], window=(4.6, 5.4), calibration=(0.0, 0.01001, 0.0), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135}, monitor_gain=True, monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5})\n# preset: {\"background\":{\"scatter\":{\"compton\":true,\"detector\":null,\"elastic\":true,\"law_file\":null,\"on\":true,\"other_lines\":\"family\",\"rate_blur\":false},\"source\":\"own\",\"terms\":[\"constant\",\"slope\"]},\"line\":{\"fwhm_bounds_kev\":[0.03,0.5],\"pull_centre_ev\":15.0,\"pull_fwhm_ev\":15.0,\"step\":{\"held\":true,\"on\":true},\"tail\":{\"held\":true,\"on\":true}},\"meta\":{\"fitcore\":\"\",\"id\":\"tail-scatter\",\"kind\":\"built-in\",\"name\":\"tail-scatter\",\"note\":\"\",\"version\":1},\"sum\":{\"escape\":\"strip\",\"fix_centres\":false,\"fixed_fwhm_kev\":0.0,\"half_width_kev\":0.0,\"max_peaks\":3,\"min_prominence\":5.0,\"n_peaks\":1,\"noise_kev\":0.12,\"shape\":\"gaussian\",\"terms\":[\"constant\",\"slope\",\"curvature\"],\"width\":\"auto\"}}\nflu.fit_lines(peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(4.6, 5.4), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False), poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True, beam_kev=10.0, pileup={'tau_us': 0.85, 'sigma_tau_us': 0.12})\nflu.save('golden', x='energy')",
  "tooltip": "",
  "width_err": [
   [
