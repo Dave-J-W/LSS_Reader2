@@ -968,7 +968,7 @@ def _times_sqrt_chi2(r):
 
 def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, progress=None, found_at=None,
                    noise_set=None, measured=None, on_fit=None):
-    """Fit lines' fallback (#407; fitbench's never-refuse rung, xrf-fitbench PR #4, in its simplest form), where
+    """Fit lines' fallback (#407; xrf-fitbench's never-refuse rung, its PR #4, in its simplest form), where
     the sum's line is not credible (#259) or the sum shows none: every spectrum fitted with the shape fixed, a
     Gaussian of the detector's width (``detector_fwhm`` at ``noise_kev``) at each asked line, the element's
     (``centre``) first and any other ``options.centres`` inside the box, over the whole box ``options.x_range``,

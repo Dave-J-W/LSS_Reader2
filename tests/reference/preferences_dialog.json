@@ -825,55 +825,6 @@
           "class": "QGroupBox",
           "enabled": true,
           "layout": {
-           "class": "QVBoxLayout",
-           "items": [
-            {
-             "class": "QLabel",
-             "enabled": true,
-             "name": "",
-             "policy": [
-              5,
-              5
-             ],
-             "stretch": 0,
-             "text": "One count more per box below",
-             "tooltip": "",
-             "wrap": true
-            },
-            {
-             "class": "QDoubleSpinBox",
-             "decimals": 1,
-             "enabled": true,
-             "name": "prefLowBackgroundSpinBox",
-             "policy": [
-              1,
-              0
-             ],
-             "range": [
-              0.0,
-              100.0
-             ],
-             "step": 0.5,
-             "stretch": 0,
-             "suffix": " background counts per box",
-             "tooltip": "Budget errors (#448, 2026-12-04): when a reflectivity point's two background boxes hold fewer than this many counts each on average, each of its three boxes gets one count more in its counting error, sqrt(S+1 + (L+1 + R+1)/4). Today's error bar alone covers the truth 30-60 % of the time below 1 count per box and 64 % at 3 (aim 68 %), and is 0 when all three boxes are empty; with the count added it covers 65-69 %. Default 3.5: a mean of 3 counts is in, 3.5 is out. 0 turns it off. Values never change, only errors; the legacy model ignores it. Tools, Reflectivity patching, \"ref_low_counts\" makes the figures (docs/studies/ref_low_counts).",
-             "value": 3.5
-            }
-           ]
-          },
-          "name": "",
-          "policy": [
-           5,
-           5
-          ],
-          "stretch": 0,
-          "title": "Reflectivity errors",
-          "tooltip": ""
-         },
-         {
-          "class": "QGroupBox",
-          "enabled": true,
-          "layout": {
            "class": "QGridLayout",
            "items": [
             {
@@ -1064,7 +1015,7 @@
               0
              ],
              "text": "Per-element fits",
-             "tooltip": "On (default): the MCA tab gets a row to choose the detector elements for this SPEC file (saved in its workbook, with the Preferences elements above as the default) and four view switches, and Fit lines fits the sum first and draws it, then each chosen element. Single-element files are not affected. The numbers of the sum, the \"fluorescence\" workbook rows and _flu.txt are the same as with this off; the elements add the workbook kind \"fluorescence elements\" and the export files _flu_combined.txt and _flu_elements.txt. The method is fitbench's (lss_core.fitcore.elements, xrf-fitbench#50): at every point the sum's line is fitted with nothing held, then each element's line is started from it and fitted free too, weighted by the files' dead-time factors. An element's intensity is its line's area over its own channel width; the combined result is the elements' intensities added, errors in quadrature. The method is named in every view and file. Stop fitting while the elements are fitted stops only them: the sum stays. On by default since it passed the test on real seven-element runs (owner, 2026-12-10)."
+             "tooltip": "On (default): the MCA tab gets a row to choose the detector elements for this SPEC file (saved in its workbook, with the Preferences elements above as the default) and four view switches, and Fit lines fits the sum first and draws it, then each chosen element. Single-element files are not affected. The numbers of the sum, the \"fluorescence\" workbook rows and _flu.txt are the same as with this off; the elements add the workbook kind \"fluorescence elements\" and the export files _flu_combined.txt and _flu_elements.txt. The method is the fit code's (lss_core.fitcore.elements, xrf-fitbench#50): at every point the sum's line is fitted with nothing held, then each element's line is started from it and fitted free too, weighted by the files' dead-time factors. An element's intensity is its line's area over its own channel width; the combined result is the elements' intensities added, errors in quadrature. The method is named in every view and file. Stop fitting while the elements are fitted stops only them: the sum stays. On by default since it passed the test on real seven-element runs (owner, 2026-12-10)."
             }
            ]
           },
@@ -1087,6 +1038,55 @@
        {
         "class": "QVBoxLayout",
         "items": [
+         {
+          "class": "QGroupBox",
+          "enabled": true,
+          "layout": {
+           "class": "QVBoxLayout",
+           "items": [
+            {
+             "class": "QLabel",
+             "enabled": true,
+             "name": "",
+             "policy": [
+              5,
+              5
+             ],
+             "stretch": 0,
+             "text": "One count more per box below",
+             "tooltip": "",
+             "wrap": true
+            },
+            {
+             "class": "QDoubleSpinBox",
+             "decimals": 1,
+             "enabled": true,
+             "name": "prefLowBackgroundSpinBox",
+             "policy": [
+              1,
+              0
+             ],
+             "range": [
+              0.0,
+              100.0
+             ],
+             "step": 0.5,
+             "stretch": 0,
+             "suffix": " background counts per box",
+             "tooltip": "Budget errors (#448, 2026-12-04): when a reflectivity point's two background boxes hold fewer than this many counts each on average, each of its three boxes gets one count more in its counting error, sqrt(S+1 + (L+1 + R+1)/4). Today's error bar alone covers the truth 30-60 % of the time below 1 count per box and 64 % at 3 (aim 68 %), and is 0 when all three boxes are empty; with the count added it covers 65-69 %. Default 3.5: a mean of 3 counts is in, 3.5 is out. 0 turns it off. Values never change, only errors; the legacy model ignores it. Tools, Reflectivity patching, \"ref_low_counts\" makes the figures (docs/studies/ref_low_counts).",
+             "value": 3.5
+            }
+           ]
+          },
+          "name": "",
+          "policy": [
+           5,
+           5
+          ],
+          "stretch": 0,
+          "title": "Reflectivity errors",
+          "tooltip": ""
+         },
          {
           "class": "QGroupBox",
           "enabled": true,

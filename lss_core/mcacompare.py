@@ -1,5 +1,5 @@
 """The MCA tab's "Compare presets" (#636 §4, the spec of the MCA fit options as presets): the presets the user picks,
-fitted on the spectra Fit lines fitted by fitbench's ``fitcore.presets.compare`` (gidder's), for the pages D1 to D9
+fitted on the spectra Fit lines fitted by the fit code's ``fitcore.presets.compare`` (gidder's), for the pages D1 to D9
 (views/mcacompare.py). GUI-free. No fit and no statistic of a fit is made here: every number is compare's, and the
 pages' series are read from its Comparison (the one quantile here is D4's line, compare's own F test's 95 % point
 put as a drop in deviance; D4's trace adds compare's per-element deviances).
@@ -32,7 +32,7 @@ from . import mcaelements_fit, mcaelements_store, mcapresets, plotstyle
 from .mcaelements_store import _arr
 
 PRESETS_MODULE = 'lss_core.fitcore.presets'
-WAITS = "waits for fitbench's presets.compare (xrf-fitbench, gidder's sync)"
+WAITS = "waits for the fit code's presets.compare (lss_core.fitcore.presets)"
 DEFAULT_IDS = ('gauss', 'tail', 'tail-scatter')     # built-ins 1, 3 and 5 of fitcore.presets.BUILT_IN (spec §4)
 MAX_PRESETS = len(plotstyle.PRESET_COLOURS)         # one colour each
 LINE_P = 0.05                                       # D4's line where compare gives no LINE_P
@@ -43,7 +43,7 @@ import_error = None   #: why the last import of the presets module failed otherw
 
 
 def compare_function():
-    """fitbench's ``compare`` (``lss_core.fitcore.presets.compare``), or None while it is not there. A module that
+    """the fit code's ``compare`` (``lss_core.fitcore.presets.compare``), or None while it is not there. A module that
     raises anything but ImportError is taken as not there, so the window stays up and says ``WAITS``; the error is
     kept in ``import_error``, which says what the last attempt gave (None after a success or a plain ImportError)."""
     global import_error
@@ -188,7 +188,7 @@ def inputs(presets, plan, spectra, dt=None, beams=None, reference=None):
 
 
 def compare_job(progress, inp):
-    """fitbench's ``fitcore.presets.compare`` on ``inp`` (CompareInputs): the job of "Compare" (procjob). Its
+    """the fit code's ``fitcore.presets.compare`` on ``inp`` (CompareInputs): the job of "Compare" (procjob). Its
     ``progress`` has one stage per preset; a cancel is compare's to catch (it keeps the presets finished, the rest
     failed 'stopped', ``stopped`` True), so a soft stop (procjob's ``soft_stop_s``) brings back what was done. Raises
     ImportError before gidder's sync (the window does not offer it then: ``available``)."""
@@ -541,7 +541,7 @@ def _seconds(r):
 
 
 def health_rows(cd):
-    """D8, one dict per preset in order: ``preset``; the points with a parameter at a bound, not converged (fitbench's
+    """D8, one dict per preset in order: ``preset``; the points with a parameter at a bound, not converged (the fit code's
     words say 'not converged'), with an area but no area error, pulled (words beginning 'pulled'); ``seconds``;
     ``failed`` (compare's, '' when ok)."""
     out = []
