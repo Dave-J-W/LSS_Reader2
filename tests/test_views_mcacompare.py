@@ -263,19 +263,24 @@ def test_the_nine_pages_and_the_tooltips():
     assert all(p.tip for p in CV.COMPARE) and [p for p in CV.COMPARE if p.pick_tip] == [CV.ONE_POINT, CV.SCATTER]
     assert CV.HOVER == (CV.ALONG, CV.PARAMS, CV.VS_COUNTS, CV.VS_RATE)
     assert CV.NAME == 'Compare presets'
+    from lss_core import addendum
+    card = addendum.cached().entries[CV.TAB_KEY].text         # the long tab tooltip moved to its entry
     for words in ('compare areas, not centres', 'beam energies', 'below the edge', 'family', 'count-rate laws ship',
                   '#631', MC.WAITS, 'kept in memory'):
-        assert words in CV.TIP, words
+        assert words in card, words
     for tip in (CV.PICK_TIP, CV.LIST_TIP, CV.REF_TIP, CV.BUTTON_TIP, CV.BUTTON_NEEDS, CV.BUTTON_STOP, CV.EXPORT_TIP,
                 CV.SELECTOR_TIP):
-        assert tip and len(tip) > 40
-    assert '%d' in CV.BUTTON_PICKS and 'preset compare' in CV.EXPORT_TIP
-    # the experiment layout's tooltips: the same caveats, no "To workbook" and no status bar (it has neither)
-    assert '"To workbook" saves' in CV.TIP and 'status bar' in CV.BUTTON_TIP
-    assert 'To workbook' not in CV.TIP_LAYOUT and 'status bar' not in CV.BUTTON_TIP_LAYOUT
-    for words in ('compare areas, not centres', '#631', MC.WAITS, 'kept in memory', 'Per element'):
-        assert words in CV.TIP_LAYOUT, words
-    assert 'Stop comparing' in CV.BUTTON_TIP_LAYOUT
+        assert tip and not addendum.too_long(tip), tip
+    assert '%d' in CV.BUTTON_PICKS and 'preset compare' in addendum.cached().entries['mca.compare-export'].text
+    # the card's entry says both views' words: the main window's "To workbook" and status bar, the layout's neither
+    assert 'To workbook" saves D9\'s table' in card and 'nothing of the comparison is saved' in card
+    compare_entry = addendum.cached().entries['exp.fluo.presets-compare'].text
+    assert 'the progress is in the status bar' in compare_entry and 'status line saying when it lands' in compare_entry
+    # the layout's own short texts promise neither (it has no "To workbook" and no status bar)
+    from expgui import fluo
+    for short in (fluo.COMPARE_ON, fluo.COMPARE_NEEDS):
+        assert 'To workbook' not in short and 'status bar' not in short, short
+    assert 'Per element' in card and 'Stop comparing' in CV.BUTTON_TIP
     # the stale words both views use
     assert CV.stale_why() == CV.STALE and CV.stale_why('x') == CV.STALE + ': x'
     assert CV.stale_tip('x') == 'The comparison kept is not of the spectra on show: x. Press "Compare" again for ' \

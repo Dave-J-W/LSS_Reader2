@@ -16,6 +16,7 @@ import test_gui_mca_elements as T
 from lss_core import fitlines, mcaelements_fit, mcapresets
 from lss_core import mcacompare as MC
 from lss_core import workbook as workbookmod
+from views import addendumtip
 from views import mcacompare as CV
 
 NAME = 'Compare presets'
@@ -148,7 +149,8 @@ def test_the_sub_tab_replaces_the_alternative_fits_and_shows_with_element_checks
     tabs, names = _names(w)
     assert names == ['Spectra'] + [l.name for l in mcacheck.LAYOUTS] + ['Elements', 'Element checks', NAME]
     i = names.index(NAME)
-    assert tabs.isTabVisible(i) and tabs.tabToolTip(i) == CV.TIP
+    assert tabs.isTabVisible(i) and tabs.tabToolTip(i).startswith(CV.TAB_TIP + addendumtip.SEP)
+    assert w.mcaComparePage['page'].property('addendum') == CV.TAB_KEY
     assert w.mcaComparePage is w.mcaCheckPages[-1] and w.mcaComparePage['compare']
     p = _picker(w)
     assert [p.itemText(k) for k in range(p.count())] == [l.name for l in CV.COMPARE]
@@ -160,7 +162,7 @@ def test_the_sub_tab_replaces_the_alternative_fits_and_shows_with_element_checks
     r = _ref(w)
     assert [r.itemText(k) for k in range(r.count())] == picked and r.currentText() == used
     for wdg, tip in ((lst, CV.LIST_TIP), (r, CV.REF_TIP), (_export(w), CV.EXPORT_TIP)):
-        assert wdg.toolTip() == tip
+        assert wdg.toolTip().startswith(tip + addendumtip.SEP) and wdg.property('addendum')
     assert lst.item(0).toolTip() == mcapresets.BUILT_IN_TIPS['gauss']
     w.setPreference('mca_elements', False)
     qapp.processEvents()
@@ -188,7 +190,9 @@ def test_compare_runs_the_job_on_fit_lines_spectra_with_the_presets_picked(windo
     w = _fitted(window, qapp, tmp_path)
     rows, elements = w.mcaIntData, w.mcaElementsData
     e = _show(w, qapp)
-    assert _button(w).isEnabled() and _button(w).toolTip() == CV.BUTTON_TIP and CV.NONE_YET in _texts(e)
+    assert _button(w).isEnabled() and _button(w).toolTip().startswith(CV.BUTTON_TIP + addendumtip.SEP) \
+        and CV.NONE_YET in _texts(e)
+    assert _button(w).property('addendum') == w.COMPARE_KEY
     nums = w.mcaFitsCurrent()['nums']
     calls = _run(w, qapp)
     assert [c[0] for c in calls] == [w.COMPARE_LABEL] and calls[0][1] is MC.compare_job
@@ -225,7 +229,7 @@ def test_compare_starts_without_the_per_element_fits(window, qapp, tmp_path, com
     w = _fitted(window, qapp, tmp_path)
     w.mcaElementsData = None                       # as after a Stop during the per-element fits: the sum stands
     _show(w, qapp)
-    assert _button(w).isEnabled() and _button(w).toolTip() == CV.BUTTON_TIP
+    assert _button(w).isEnabled() and _button(w).toolTip().startswith(CV.BUTTON_TIP + addendumtip.SEP)
     _run(w, qapp)
     assert w.mcaCompareData is not None and w.mcaElementsData is None
     assert recorder.exceptions == []
@@ -273,7 +277,7 @@ def test_the_picks_and_the_reference_follow_the_list(window, qapp, tmp_path, com
     for it in first[1:]:
         it.setSelected(False)
     qapp.processEvents()
-    assert not _button(w).isEnabled() and _button(w).toolTip() == CV.BUTTON_PICKS % MC.MAX_PRESETS
+    assert not _button(w).isEnabled() and _button(w).toolTip().startswith(CV.BUTTON_PICKS % MC.MAX_PRESETS + addendumtip.SEP)
     assert recorder.exceptions == []
 
 
@@ -292,7 +296,7 @@ def test_more_presets_than_colours_are_refused(window, qapp, tmp_path, compare, 
         lst.item(k).setSelected(True)
     qapp.processEvents()
     assert len(w.mcaComparePicks) == 9 > MC.MAX_PRESETS
-    assert not _button(w).isEnabled() and _button(w).toolTip() == CV.BUTTON_PICKS % MC.MAX_PRESETS
+    assert not _button(w).isEnabled() and _button(w).toolTip().startswith(CV.BUTTON_PICKS % MC.MAX_PRESETS + addendumtip.SEP)
     assert recorder.exceptions == []
 
 
@@ -406,7 +410,7 @@ def test_a_stale_selection_says_compare_again_and_a_new_fit_lines_clears(window,
         e = _page(w, qapp, k)
         assert CV.AGAIN in _texts(e) and not _labelled(e)
         assert 'comparison kept is not of the spectra on show' in e['canvas'].toolTip()
-    assert not _button(w).isEnabled() and _button(w).toolTip().startswith(CV.BUTTON_NEEDS)
+    assert not _button(w).isEnabled() and _button(w).toolTip().startswith(CV.BUTTON_NEEDS.split('%s')[0])
     assert not _export(w).isEnabled()
     w.findChild(QPushButton, 'mcaElementsAllPushButton').click()
     qapp.processEvents()
@@ -542,7 +546,8 @@ def test_the_selector_reads_fit_lines_fits_until_a_preset_is_compared(window, qa
     w = _fitted(window, qapp, tmp_path)
     s = _selector(w)
     assert s is not None and s.count() == 1 and s.itemText(0) == CV.SELECTOR_FIT_LINES and s.itemData(0) is None
-    assert s.toolTip() == CV.SELECTOR_TIP
+    assert s.toolTip().startswith(CV.SELECTOR_TIP + addendumtip.SEP)
+    assert s.property('addendum') == 'exp.fluo.meta-preset'
     e = _meta_show(w, qapp)
     assert e['pages'] == MV.ELEMENT_CHECKS and e['state']['meta'] is not None
     _show(w, qapp)

@@ -651,6 +651,14 @@ flagged, not left out (#188): `burn.first_frame` holds `{quantity: {'ratio', 'z'
 the last two the linear change over the burn (change, σ) with every frame and without the first, and
 `burn.notes` says it. `lss_core.burn.first_frame_check(x, y, sigma, span)` checks any series.
 
+**The scatter against counting** (#716, the owner, 2026-12-16): `burn.block_residuals('intensity')` fits straight
+lines through windows of 6 frames sliding by one (`n=`, `step=`; the owner's choice; `step=6` gives back-to-back
+blocks) and returns, per (window, frame), the `residual` with the frame's counting error `sigma` (and
+`sigma_residual`, the residual's own error after the fit; `index` gathers one frame's entries), the pooled
+`ratio` = χ²/dof with its `range` for counting alone (for overlapping windows the exact law of the correlated
+sum, not the plain χ² law), and `factor` = √ratio (`summary()` gives one line).
+`lss_core.trends.block_residuals(t, y, sigma)` does any series.
+
 ## Reflectivity patching and uncertainty (2026-11-22)
 
 ```python

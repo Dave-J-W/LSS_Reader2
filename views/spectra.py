@@ -41,6 +41,7 @@ import matplotlib
 from matplotlib import colors as mcolors
 
 import mplwidget
+from views import addendumtip
 from views.image import WHEEL_SETTLE_MS, _TileBox
 
 PT_PX = 100.0 / 72.0      # the canvas drew at figure.dpi 100 (MEASURED): one point was 1.39 pixels
@@ -464,17 +465,15 @@ class SpectraPanel(QtWidgets.QWidget):
         bar = QtWidgets.QHBoxLayout()
         bar.setContentsMargins(4, 0, 4, 0)
         self.home_button = self._button(name + 'HomePushButton', 'Home', self.home,
-                                        'The plot as drawn: every point, or the fixed ranges set in Plot options. '
-                                        'The wheel zooms, a left-drag pans, a right-drag zooms to a box.')
+                                        'The plot as drawn: every point, or the fixed ranges of Plot options.',
+                                        'mca.spectra-home')
         self.back_button = self._button(name + 'BackPushButton', 'Back', self.back,
                                         'The view before your last zoom, pan, Home or Show all')
         self.all_button = self._button(name + 'ShowAllPushButton', 'Show all', self.show_all,
                                        'Every point drawn, whatever the fixed ranges of Plot options (the image '
                                        'panel\'s Fit all; named apart from the Fit All fit)')
         self.save_button = self._button(name + 'SaveImagePushButton', 'Save image…', self.save_requested.emit,
-                                        'Save the plot as drawn (PNG, PDF or SVG): matplotlib draws the file from what '
-                                        'is shown, with the view, the legend and Plot options as on screen. The '
-                                        'readout is not in the file.')
+                                        'Saves the plot as drawn to PNG, PDF or SVG.', 'mca.spectra-save-image')
         for b in (self.home_button, self.back_button, self.all_button, self.save_button):
             bar.addWidget(b)
         self.readout = QtWidgets.QLabel('')
@@ -492,10 +491,14 @@ class SpectraPanel(QtWidgets.QWidget):
         self.vb.sigRangeChanged.connect(self._place_markers)
         self._apply()
 
-    def _button(self, name, text, slot, tip):
+    def _button(self, name, text, slot, tip, key=None):
+        """A bar button; ``key``: its Addendum entry, with ``tip`` the short tooltip (else ``tip`` as it is)."""
         b = QtWidgets.QPushButton(text)
         b.setObjectName(name)
-        b.setToolTip(tip)
+        if key:
+            addendumtip.tip(b, tip, key)
+        else:
+            b.setToolTip(tip)
         b.clicked.connect(lambda _c=False: slot())
         return b
 

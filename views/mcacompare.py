@@ -26,6 +26,7 @@ from views import plot as V
 WAITS_TEXT = "waits for fitcore's compare"   #: on the canvas (rule 9); the why (MC.WAITS) is in the tooltips
 NONE_YET = 'press "Compare" after Fit lines'
 AGAIN = 'compare again for these spectra'     #: a comparison kept of other spectra; the why in the tooltip
+POINT_TIP = 'The point shown on D1 and D7, counted in the order of the selection.'
 NO_FIT = 'no preset gave a fit'
 NO_PARAM = 'no preset compared has this parameter'
 MAX_PANELS = MC.MAX_PRESETS                   #: D1's residual panels, one per preset
@@ -486,8 +487,7 @@ ONE_POINT = mcacheck.Layout(
     'Pearson residuals (data − model)/√model with a ±1 band, titled with χ²/dof and its noise band 1 ± √(2/dof), the '
     'lag-1 correlation of the residuals (0 ± 1/√n), the runs test\'s z (0 ± 1), the area against the reference\'s (%) '
     'and its stated error (%). A preset outside its bands misfits this spectrum. ' + AREAS_NOT_CENTRES,
-    pick_tip='The point shown on D1 and D7, counted in the order of the selection (the spectra Fit lines fitted). The '
-             'pick is shared with the Fit check\'s spectrum box', controls=False)
+    pick_tip=POINT_TIP, pick_key='mca.compare-point', controls=False)
 
 ALONG = mcacheck.Layout(
     'D2 Along the scan', build_along, draw_along,
@@ -763,8 +763,7 @@ SCATTER = mcacheck.Layout(
     'freedom and the fitted shift. The scatter held needs the points\' beam energies and points below the edge (or the '
     'series\' own sum above the line is used); the other lines in the sizing window are the fixed list of the line\'s '
     'family: name the family, or a missing line is read as scatter.',
-    pick_tip='The point shown on D1 and D7, counted in the order of the selection (the spectra Fit lines fitted). The '
-             'pick is shared with the Fit check\'s spectrum box', controls=False)
+    pick_tip=POINT_TIP, pick_key='mca.compare-point', controls=False)
 
 HEALTH = mcacheck.Layout(
     'D8 Fit health', build_table, draw_health,
@@ -789,59 +788,15 @@ HOVER = (ALONG, PARAMS, VS_COUNTS, VS_RATE)        #: the pages whose points giv
 NAME = 'Compare presets'
 
 
-def _compare_tip(saves, shown):
-    """The tab's tooltip, with what the view saves (``saves``) and when it is shown (``shown``): the main window's
-    (TIP) and the experiment layout's (TIP_LAYOUT), which has no "To workbook"."""
-    return ('Nine pages that compare the presets picked in the list on the spectra Fit lines fitted, each preset in '
-            'one colour on every page, picked in the page box (D1 to D9; each item\'s tooltip says what its page '
-            'shows). "Compare" fits each preset\'s per-element fit with the fit code\'s compare '
-            '(lss_core.fitcore.presets.compare) in a worker process, on the spectra, elements, dead-time factors and '
-            'beam energies Fit lines used, so a preset gives the numbers Fit lines would give with it, before the '
-            'pile-up correction; Stop keeps the presets finished. Only the per-element fit is compared: two presets '
-            'that differ only in the sum fit\'s width or noise compare equal. Diagnostics: kept in memory only, and '
-            'Fit lines\' numbers are unchanged; ' + saves + '. Caveats: the tail shape\'s stated errors are too large '
-            'and its centre is the core\'s, so compare areas, not centres; the scatter held needs the points\' beam '
-            'energies, and points below the edge; the other lines in the scatter\'s sizing window are the line\'s '
-            'family\'s fixed list; the seven-element detector\'s count-rate laws ship (rung 5), but no input count '
-            'rates reach the fit from the window yet, so no preset uses one; at high rate the line moves by '
-            'more than its errors whatever the preset (#631, the issue on the line\'s rate blur and live-time '
-            'correction). Drawn only for the spectra compared; after other scans, elements or values the pages say \''
-            + AGAIN + '\' and their tooltip says why. ' + shown + '. compare is synced since 2026-12-14; were it '
-            'missing (a broken install), the pages would say only "' + WAITS_TEXT + '" and the button would be off: '
-            'this tab ' + MC.WAITS + '.')
-
-
-TIP = _compare_tip('"To workbook" saves D9\'s table',
-                   'Shown only with the Preferences\' per-element fits on and a file of several elements')
-TIP_LAYOUT = _compare_tip('nothing of the comparison is saved (Save saves the fit)',
-                          'Compare needs "Per element" ticked and a file of several elements')
-PICK_TIP = ('The page drawn: ' + '; '.join('"%s"' % p.name for p in COMPARE) + '. Each item\'s tooltip says what its '
-            'page shows.')
-LIST_TIP = ('The presets to compare (tick several; at most %d, one colour each): the built-ins, then your saved '
-            'presets, and the preset in use as an item of its own when it is edited and not saved. At first: the one '
-            'in use and built-ins 1, 3 and 5 (Gaussian; Tail; Tail, scatter held). Each item\'s tooltip says what it '
-            'is.' % MC.MAX_PRESETS)
-REF_TIP = ('The reference preset: the one the others are measured against (D1, D2, D4, D9; every such axis names it). '
-           'At first the preset in use. compare replaces a reference that fails with the first preset that gave a '
-           'fit, and says so.')
-_BUTTON_TIP = ('Compare the presets ticked on the spectra Fit lines fitted, with the fit code\'s compare in a worker '
-               'process, %s; while it runs this button reads "Stop comparing", which keeps the presets finished. Fit '
-               'lines\' results are not changed, and nothing is saved.')
-BUTTON_TIP = _BUTTON_TIP % 'the progress in the status bar'
-BUTTON_TIP_LAYOUT = _BUTTON_TIP % 'the page\'s status line saying when it lands'     #: the layout has no progress bar
-BUTTON_NEEDS = ('Fit lines first, on a file of several elements with the per-element fits on (the Preferences\' in '
-                'the main window, "Per element" in the experiment layout): the presets are compared on the spectra '
-                'Fit lines fitted, over its window. The per-element fits need not have finished: compare fits each '
-                'preset\'s elements itself, so Compare may start after a Stop during them.')
+TAB_TIP = 'Nine pages that compare the presets picked in the list on the spectra Fit lines fitted, one colour each.'
+TAB_KEY = 'exp.fluo.presets-card'
+PICK_TIP = 'The Compare presets page drawn, D1 to D9; each item\'s tooltip says what it shows.'
+LIST_TIP = 'The presets to compare: tick several, one colour each; each item\'s tooltip says what it is.'
+REF_TIP = 'The preset the others are measured against; at first the one in use.'
+BUTTON_TIP = 'Compare the presets ticked on the spectra Fit lines fitted; while it runs it reads "Stop comparing".'
+BUTTON_NEEDS = 'Off: Fit lines first, on a file of several elements with the per-element fits on; now: %s.'
 BUTTON_STOP = 'Stop comparing: the presets finished are kept and drawn; the rest are listed as stopped.'
 BUTTON_PICKS = 'Tick 1 to %d presets in the list to compare them (one colour each).'
-EXPORT_TIP = ('Save D9\'s summary table into the workbook: one result of kind "preset compare", label "Compare", a '
-              'row per preset (the medians, the bounds, the time), the presets in full, the reference and compare\'s '
-              'advice in its settings. The workbook keeps its seven sheets: filter Saved or Data by the kind or the '
-              'label to see it.')
+EXPORT_TIP = 'Saves D9\'s summary table into the workbook.'
 SELECTOR_FIT_LINES = "Fit lines' fits"
-SELECTOR_TIP = ('Whose per-element fits the Element checks pages read: Fit lines\' own (the preset Fit lines used), or '
-                'one of the presets compared on the Compare presets sub-tab (its fit by compare, converted as Fit '
-                'lines converts its own, with the pile-up correction Fit lines applied, #421, so that it is set '
-                'against Fit lines\' rows like with like). A preset appears here once it was compared on the spectra '
-                'on show.')
+SELECTOR_TIP = 'Whose per-element fits the Element checks pages read: Fit lines\' own, or a compared preset\'s.'

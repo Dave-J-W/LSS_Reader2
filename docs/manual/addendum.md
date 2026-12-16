@@ -143,6 +143,108 @@ Show or hide the Messages pane, under the tabs. Hidden by default; the choice is
 
 Show or hide the Script pane, under the tabs. Hidden by default; the choice is kept between sessions. Messages never opens by itself: the latest warning stands in the status bar's message row, and Messages ▴ there opens the pane.
 
+<a id="exp.placeholder"></a>
+### A placeholder control (Experiment layout)
+<!-- key: exp.placeholder; controls: -->
+*Experiment layout › a page whose experiment has no model, the bulleted labels of its left column*
+
+A label standing for a control of the planned layout (docs/gui/experiment_layout.md): nothing is built behind it. Prototype: a placeholder for the control. The line under it, "today:", says where its function lives now in the main window.
+
+<a id="exp.session.data-tree"></a>
+### Data: series, routed by kind
+<!-- key: exp.session.data-tree; controls: expDataTree -->
+*Experiment layout › the Data dock, left of the pages*
+
+The scans of the session as the scan identification sees them (lss_core.series), each under the experiment it goes to. Double-click: its page. Status: new, queued, reducing, reduced (result and version), failed (the reason in its tooltip), mock (its experiment has no model: a mock page, nothing is reduced).
+
+<a id="exp.session.placeholder-saved-results"></a>
+### Every saved result, by experiment
+<!-- key: exp.session.placeholder-saved-results; controls: -->
+*Experiment layout › Session page › Session*
+
+A placeholder for a control of the planned Session page. Today: Workbook, Compare tab. Prototype: a placeholder for the control.
+
+<a id="exp.session.scan-selector-action"></a>
+### Every scan in Input (View menu)
+<!-- key: exp.session.scan-selector-action; controls: expScanSelectorAction -->
+*Experiment layout › View menu*
+
+Show the list of every scan of the file, with Use selected, in each experiment's Input box, to put on show scans the identification missed or split. Off by default; kept between sessions. GIXOS & diffuse shows it always: its scans are chosen there. The list is [Every scan of the file](#exp.scan-selector).
+
+<a id="exp.scan-selector"></a>
+### Every scan of the file (Input list)
+<!-- key: exp.scan-selector; controls: alignScanSelector, fluoScanSelector, gidScanSelector, gisaxsScanSelector, gixosScanSelector -->
+*Experiment layout › each experiment's Input box, under Scans (shown by View › Every scan in Input)*
+
+Every scan of the open SPEC file, whatever the identification made of it: select one or several (Ctrl, Shift) and press Use selected to put them on show on every page of the experiment. A row's tooltip holds its whole command.
+
+GIXOS & diffuse: the list is always shown, whatever View › Every scan in Input says, because GIXOS has no routed series: select the sample scans and press Use selected (Scans), or the background scans and press Use selected as background (Background).
+
+<a id="exp.session.placeholder-export-all"></a>
+### File > Export all…
+<!-- key: exp.session.placeholder-export-all; controls: -->
+*Experiment layout › Session page › Session*
+
+A placeholder for a control of the planned Session page. Today: File menu (#287). Prototype: a placeholder for the control.
+
+<a id="exp.session.hierarchy"></a>
+### Hierarchy: by experiment or by stage
+<!-- key: exp.session.hierarchy; controls: expHierarchyExperimentRadio, expHierarchyStageRadio -->
+*Experiment layout › the bar above the pages, left*
+
+Design A, "By experiment": Reflectivity, GID, Fluorescence, GIXOS & diffuse, GISAXS, Alignment & beam on the main tabs; Raw data, Reduce & fit, Dynamics & burn, Compare inside each. Design B, "By stage": Raw data, Reduce & fit, Dynamics & burn, Compare on the main tabs; the experiments inside each. The same pages fill both; switching keeps the page on show. The owner (2026-12-01) asked to see and try both.
+
+<a id="exp.session.placeholder-reduce-new"></a>
+### Reduce new data automatically
+<!-- key: exp.session.placeholder-reduce-new; controls: -->
+*Experiment layout › Session page › Reduce on arrival*
+
+A placeholder for a control of the planned Session page. Today: Live updates (#145), extended. Prototype: a placeholder for the control.
+
+<a id="exp.session.auto-reduce"></a>
+### Reduce on arrival
+<!-- key: exp.session.auto-reduce; controls: expAutoReduceCheckBox -->
+*Experiment layout › the bar above the pages, right*
+
+Every new series is reduced by its experiment's pipeline as soon as its data are on disk, and its result fills the figures it belongs to. Mock session: simulated, no reduction runs. With a real file: the experiment's own reduction runs, one series at a time.
+
+<a id="exp.session.placeholder-remake-stale"></a>
+### Remake stale results
+<!-- key: exp.session.placeholder-remake-stale; controls: -->
+*Experiment layout › Session page › Reduce on arrival*
+
+A placeholder for a control of the planned Session page. Today: Live remakes. Prototype: a placeholder for the control.
+
+<a id="exp.series"></a>
+### Series (Experiment layout Input)
+<!-- key: exp.series; controls: alignSeriesComboBox_alignment, fluoSeriesComboBox_xfntr, gidSeriesComboBox_gid, gisaxsSeriesComboBox_gisaxs, gixosSeriesComboBox, reflSeriesComboBox_reflectivity -->
+*Experiment layout › each experiment's Input box, the Series row*
+
+The series of this experiment in the open SPEC file, as the scan identification (lss_core.series) found them; the Data dock shows the same, routed. Choosing one puts it on show on every page of the experiment. The main window's twin is [Series](#main.series).
+
+Alignment & beam: the alignment and direct-beam series; most alignment scans belong to none, so pick them in the list below ([Every scan of the file](#exp.scan-selector)). GID: the Det_Th scans at one or more Qz levels; burns are on Dynamics. Fluorescence: the XFNTR, energy-scan and fluorescence burn series, then the runs of consecutive MCA scans no series took (most XFNTR runs: one getandsave_mca scan per Qz); a series of energy scans only is reduced as EXAFS.
+
+<a id="exp.session.placeholder-text-files"></a>
+### Text files from disk: 1-D plots, 2-D maps
+<!-- key: exp.session.placeholder-text-files; controls: -->
+*Experiment layout › Session page › Files*
+
+A placeholder for a control of the planned Session page. Today: Plot and 2D_Plot tabs. Prototype: a placeholder for the control.
+
+<a id="exp.session.placeholder-timeline"></a>
+### Timeline: scans, results, notes, resets
+<!-- key: exp.session.placeholder-timeline; controls: -->
+*Experiment layout › Session page › Session*
+
+A placeholder for a control of the planned Session page. Today: Timeline tab (F83). Prototype: a placeholder for the control.
+
+<a id="exp.background"></a>
+### Background (Experiment layout Input)
+<!-- key: exp.background; controls: gisaxsBackgroundLineEdit, gixosBackgroundLineEdit; also: 7 -->
+*Experiment layout › GISAXS and GIXOS & diffuse, the Input box, the Background row*
+
+The background scans (taken with the sample lowered, say), whose frames are averaged into one background image and subtracted. Filled by Use selected as background, or typed ("12, 13") and Return. Empty: no background, nothing subtracted (the saved recipe records background=None).
+
 ## 2. SPEC scan plots and alignment
 <!-- section: 2; manual: 03_specplot.md -->
 
@@ -176,10 +278,12 @@ Label each point of the SPEC plot with its index in the scan (0, 1, 2, ...). Whe
 
 <a id="specplot.save"></a>
 ### Save (SpecPlot)
-<!-- key: specplot.save; controls: specSaveWorkbookPushButton -->
-*Main window › SpecPlot tab, beside Export*
+<!-- key: specplot.save; controls: specSaveWorkbookPushButton, alignSaveButton -->
+*Main window › SpecPlot tab, beside Export; also Experiment layout › Alignment & beam › Reduce & fit › Result*
 
 Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
+
+In the Experiment layout (Alignment & beam › Reduce & fit › Result) Save writes each curve on show to the workbook as a "scan" item with its fit and recipe, as a new version, as the SpecPlot's Save does; each result is also saved by itself when made. While a change waits to be reduced the button is off and says: "The result on show was made with other settings; it saves once it is reduced again."
 
 <a id="tools.fit-scan-survey"></a>
 ### Scan-shape fits of every column (survey)
@@ -194,6 +298,69 @@ The scan-shape fit the SpecPlot shows (peak, edge, box, flat, weak) on every sca
 *Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
 
 The beam's vertical profile at the sample from the rising edge of every height scan and the direct beam in their Pilatus images (DATA_NEEDS row 9, OQ-2): sigma against the S1 gap, the core + tail profile, the factor to the dose height, a liquid half-cut; single height scans with their fits, the guards, rise against fall and what the meniscus does. Made by the non-cloud agent's private generator (sample_data/private/sh_beam/); not regenerable here; the numbers behind the figures are the CSVs beside them.
+
+<a id="exp.align.absorber"></a>
+### Absorber ratio…
+<!-- key: exp.align.absorber; controls: alignAbsorberButton -->
+*Experiment layout › Alignment & beam › Reduce & fit › Calibrations*
+
+Fit the absorber ratio, the source rate and the dead time of an absorber scan (its first column Absorber; the y column on show as the counts, with Monc and Seconds; lss_core.alignment.fit_absorber_ratio, the Calculations menu's dialog).
+
+<a id="exp.align.reduce-page"></a>
+### Alignment & beam · Reduce & fit
+<!-- key: exp.align.reduce-page; controls: -->
+*Experiment layout › Alignment & beam › Reduce & fit, the title of the left column*
+
+Each scan's shape fitted (peaks.fit_scan: a peak, an edge, a box, or none), the beam's size, and the g_l2, g_l3 and absorber-ratio calibrations: the SpecPlot's fit and the Calculations menu's dialogs, through lss_core.
+
+<a id="exp.align.fit-table"></a>
+### Each scan's shape (Alignment & beam fit table)
+<!-- key: exp.align.fit-table; controls: alignFitTable -->
+*Experiment layout › Alignment & beam › Reduce & fit, the table at the top right*
+
+Each scan's shape (peaks.fit_scan, the SpecPlot's fit): a peak (Gaussian), an edge (its width is the beam's, for a half-cut) or a box, whichever the data support by AIC; "flat", "weak" or "no range" when there is no shape to fit. centre and FWHM in x units, ± 1σ. A row's tooltip has the whole fit.
+
+<a id="exp.align.g-l2"></a>
+### g_l2…
+<!-- key: exp.align.g-l2; controls: alignG_l2Button -->
+*Experiment layout › Alignment & beam › Reduce & fit › Calibrations*
+
+Fit the scans' centres against their incidence: centre = offset − g_l2 sin α (lss_core.alignment.fit_g_l2, the Calculations menu's g_l2 dialog). Needs two or more scans at different angles, each with a fitted centre.
+
+<a id="exp.align.tool-card"></a>
+### g_l2, g_l3 or the absorber ratio
+<!-- key: exp.align.tool-card; controls: alignToolCard -->
+*Experiment layout › Alignment & beam › Reduce & fit, the lower left figure*
+
+The last calibration, drawn as the Calculations menu's dialog draws it: g_l2 or g_l3, the fitted centres against the incidence and the line offset − length·sin α (lss_core.alignment.fit_g_l2 / fit_g_l3); the absorber ratio, the intensity per absorber and the fitted model (fit_absorber_ratio).
+
+<a id="exp.align.residual-card"></a>
+### Residuals (y − fit)/σ
+<!-- key: exp.align.residual-card; controls: alignResidualCard -->
+*Experiment layout › Alignment & beam › Reduce & fit, the lower middle figure*
+
+Each curve's residuals from its shape fit at the measured points, (y − fit)/σ (lss_core.residuals.draw; y − fit where an error is not positive). For a good fit with right errors they scatter about 0 with a spread of about 1.
+
+<a id="exp.align.height-label"></a>
+### Sample-height line (Alignment & beam)
+<!-- key: exp.align.height-label; controls: alignHeightLabel -->
+*Experiment layout › Alignment & beam › Reduce & fit, under the fit table*
+
+A sample-height scan against sh: the super-Gaussian A exp(−|(h−h0)/w|^p) + b (peaks.fit_super_gaussian, as the SpecPlot's F78 line): its FWHM, the flatness p (2 is a Gaussian), its χ²/dof and the Gaussian's.
+
+<a id="exp.align.fit-card"></a>
+### The data and each fit (the super-Gaussian dashed)
+<!-- key: exp.align.fit-card; controls: alignFitCard -->
+*Experiment layout › Alignment & beam › Reduce & fit, the upper left figure*
+
+Each curve on show (Experiment.curve) ± its error, with its shape fit's model (peaks.fit_scan's FitResult.model on 400 points, χ²/dof in the legend), and a sample-height scan's super-Gaussian (peaks.fit_super_gaussian) dashed.
+
+<a id="exp.align.columns-x"></a>
+### X (Alignment & beam columns)
+<!-- key: exp.align.columns-x; controls: alignXComboBox -->
+*Experiment layout › Alignment & beam › Raw data and Reduce & fit, the Columns box*
+
+The x column of every curve. "default": each scan's own, as the SpecPlot chooses it (the first column; the index an hklscan moves). A sample-height scan is fitted with the height-scan options only against its own motor.
 
 ## 3. Pilatus image viewing
 <!-- section: 3; manual: 04_frames.md, 02_normalisation.md -->
@@ -417,10 +584,12 @@ Off (default since 2026-12-03, #390, #388): frames of a PILATUS3 whose camserver
 
 <a id="pilatus.pinhole"></a>
 ### Pinhole
-<!-- key: pilatus.pinhole; controls: pilPinholeCheckBox; also: 5, 6, 7 -->
-*Main window › Pilatus tab, below the frames, beside the colour scale*
+<!-- key: pilatus.pinhole; controls: pilPinholeCheckBox, gisaxsRawPinholeCheckBox, gisaxsReducePinholeCheckBox; also: 5, 6, 7 -->
+*Main window › Pilatus tab, below the frames, beside the colour scale; also Experiment layout › GISAXS › Raw data and Reduce & fit, Geometry, "Pinhole distance"*
 
-Pinhole geometry (the default; owner, 2026-11-18): frames at Det_Th > 1 deg get their horizontal angle from the S4-detector distance (#B1 4th number), each column through the pinhole; the vertical angle always uses the sample-detector distance. Untick for the sample-detector distance everywhere.
+Pinhole geometry (the default; owner, 2026-11-18). In the main window's GID cuts, frames at Det_Th > 1 deg get their horizontal angle from the S4-detector distance (#B1 4th number), each column through the pinhole; the vertical angle always uses the sample-detector distance. Untick for the sample-detector distance everywhere.
+
+In the Experiment layout (GISAXS › Raw data and Reduce & fit, Geometry), ticked (the Experiment layout's default): the horizontal angle (2θ) takes the S4–S5 pinhole distance at every Det_Th, as the main window's GISAXS view does. The GID cuts above take it only above Det_Th 1°, and a GISAXS map's Det_Th is under 1°, so the two give different Qxy. Unticked: the header's sample-detector distance. Which one a GISAXS map should use has not been chosen by the owner yet, so the window's is kept.
 
 <a id="pilatus.movie-play"></a>
 ### Play or pause (movie)
@@ -485,6 +654,13 @@ Sum the selected frames (same Qz): counts and monitors summed, then normalised o
 
 Off (default): Sum All adds the counts and the monitors, then normalises once, Sigma N / Sigma M (owner, 2026-11-23; F91). On: the mean of the frames each normalised alone, as before.
 
+<a id="exp.ref.raw-frame"></a>
+### The frame (Reflectivity Raw data)
+<!-- key: exp.ref.raw-frame; controls: reflRawFramePanel; also: 4 -->
+*Experiment layout › Reflectivity › Raw data, the frame*
+
+The frame in counts per Monc (counts when the monitor is not positive), row 0 at the bottom, with the boxes Ref Patch sums. The wheel zooms and a drag pans; the zoom is kept while the frames play.
+
 ## 4. Reflectivity reduction
 <!-- section: 4; manual: 05_reflectivity.md -->
 
@@ -525,10 +701,12 @@ Calculated, no data: a focused beam in phase space (height, angle), what a sampl
 
 <a id="prefs.patch-between-scans"></a>
 ### Between-scan error
-<!-- key: prefs.patch-between-scans; controls: prefPatchBetweenScansCheckBox -->
-*Preferences › Ref Patch*
+<!-- key: prefs.patch-between-scans; controls: prefPatchBetweenScansCheckBox, reflBetweenScansCheckBox -->
+*Preferences › Ref Patch; also Experiment layout › Reflectivity › Reduce & fit › ROI and patch*
 
 Joint fit: add to each join's factor error the step that real joins show between two scans and that the overlap fit cannot see (DATA_NEEDS 17c, docs/studies/excess_remedy_real/joins). It is a step from one spot to another, so it depends on whether the sample moved between the scans (Sample_X or Tilt, #375), and on whether the slope changed across the join (the join table's "slope changes"): moved with a changed slope, 3.3 % at Qz 0.05-0.25 1/A when the overlap points are a minute or more apart and 12 % above 0.25; moved otherwise, 0.80 % and 5.6 %; not moved, none below 0.25 and 5.6 % above; none below 0.05 either way. The errors grow; the values barely change (about 1e-4 of R after a second stepped join, whose overlap fit is weighted by the wider errors). The script line says between_scans=True; Help, Error contributions, "Between scans" explains it. On by default since 2026-12-08 (#520; off before). Either way the covariance sidecar gives this step as its optional term "between_scan" (in the patch when this is on, offered when off) so a fit can switch it on or off (#375); its tails are heavier than a Gaussian's.
+
+In the Experiment layout (Reflectivity › Reduce & fit › ROI and patch, "between-scan step error (joint fit)") the box adds an extra step error at each join for what changes on the sample or beam between the two scans (the measured table, patching.BETWEEN_SCANS_SPLIT, #375; DATA_NEEDS 17c). It is on by default for the joint patch (patching.DEFAULT_BETWEEN_SCANS, #520). The errors grow; the values barely move (about 1e-4 of R after a second stepped join). The legacy patch never takes it.
 
 <a id="tools.within-scan-correlation"></a>
 ### Correlated error within a scan: what 6-point differences can see (#380, C107)
@@ -567,12 +745,14 @@ The witness this far off a line through its segment (an EXAFS scan's side of the
 
 <a id="main.error-model"></a>
 ### Error model
-<!-- key: main.error-model; controls: errorModeComboBox; also: 5 -->
-*Main window › Errors pane*
+<!-- key: main.error-model; controls: errorModeComboBox, reflErrorsComboBox; also: 5 -->
+*Main window › Errors pane; also Experiment layout › Reflectivity › Reduce & fit › ROI and patch, Errors*
 
 Budget (the default since 2026-11-28): the monitor term is applied once to each whole sum, and the counting part is scaled ([Counting scale](#main.counting-scale), [Excess fraction](#main.excess-fraction)).
 
 Legacy: per-pixel monitor term summed in quadrature, the numbers the program always gave (the legacy export files).
+
+In the Experiment layout (Reflectivity › Reduce & fit › ROI and patch, Errors) the choices are: Default: the budget with its counting part × 1.08 and an excess X of 0.135 % of each point's net (lss_core.errors.DEFAULT: DEFAULT_COUNTING_SCALE and DEFAULT_EXCESS_FRACTION, #457, C112; budget errors the default since 2026-11-28). Budget: counting × 1, no X. Legacy: the legacy files' errors.
 
 <a id="main.error-badge"></a>
 ### Error model badge
@@ -804,10 +984,12 @@ The curve Ref Patch gives, for the plot, the workbook and Export (the data files
 
 <a id="prefs.patch-method"></a>
 ### Reflectivity patch
-<!-- key: prefs.patch-method; controls: prefPatchMethodComboBox -->
-*Preferences › Reduction options*
+<!-- key: prefs.patch-method; controls: prefPatchMethodComboBox, reflMethodComboBox -->
+*Preferences › Reduction options; also Experiment layout › Reflectivity › Reduce & fit › ROI and patch, Patch*
 
 How the scale factor at a join is fitted. Joint fit (default since 2026-11-22): one smooth curve in ln(R/R_F) through both scans, the factor fitted with it, from the overlap and up to 2 points either side; where its chi-squared is poor (p < 0.7) the window shrinks and the order rises until it fits, otherwise its error is inflated. Unbiased where the legacy fit is not (+5.5 % on a thick film's fringes, P1) and with honest errors (the legacy ones are 1.1-4.8 times too small), measured on synthetic scans (tests/tools/ref_patch_gauntlet.py). Legacy fit: scan b interpolated at the overlap points and one ratio fitted, as before; it reproduces older files exactly. Ctrl+click on Ref Patch uses the other fit once.
+
+In the Experiment layout (Reflectivity › Reduce & fit › ROI and patch, Patch) the choice is made for that page: the joint fit of both scans in the overlap (lss_core.patching, the default since 2026-11-22, with the foil prior), or the legacy interpolated ratio, byte for byte the old files.
 
 <a id="tools.excess-scatter"></a>
 ### Scatter beyond counting statistics: the estimators on known truth (DATA_NEEDS row 15)
@@ -926,63 +1108,63 @@ A window with every contribution to the error bars and example figures, one tab 
 <!-- key: ref.subphase-cacl2-10; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-cacl2-5"></a>
 ### CaCl2 5 % (0.47 M) (Subphase menu)
 <!-- key: ref.subphase-cacl2-5; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-d2o"></a>
 ### D2O (Subphase menu)
 <!-- key: ref.subphase-d2o; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook, density of heavy water at 25 °C (from memory; not opened). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook, density of heavy water at 25 °C (from memory; not opened). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-kcl-7"></a>
 ### KCl 7 % (0.98 M) (Subphase menu)
 <!-- key: ref.subphase-kcl-7; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-nacl-1"></a>
 ### NaCl 1 % (0.17 M) (Subphase menu)
 <!-- key: ref.subphase-nacl-1; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-nacl-10"></a>
 ### NaCl 10 % (1.81 M) (Subphase menu)
 <!-- key: ref.subphase-nacl-10; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-nacl-3"></a>
 ### NaCl 3 % (0.52 M) (Subphase menu)
 <!-- key: ref.subphase-nacl-3; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-nacl-6"></a>
 ### NaCl 6 % (1.07 M) (Subphase menu)
 <!-- key: ref.subphase-nacl-6; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="ref.subphase-water"></a>
 ### water (Subphase menu)
 <!-- key: ref.subphase-water; controls: -->
 *Main window › Reflectivity tab, the Subphase menu beside Qc*
 
-Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook, density of water at 25 °C (from memory; not opened). Nothing is applied by itself: the Qc field changes only when this item is picked.
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook, density of water at 25 °C (from memory; not opened). Nothing is applied by itself: the Qc field changes only when this item is picked. See [Subphase](#ref.subphase).
 
 <a id="tools.absorber-answer-figures"></a>
 ### Absorber steps and foils (hand-off 03 answer)
@@ -1046,6 +1228,288 @@ C107 on C63's 384 private series (18 runs, pooled): the lag pattern of 6-point d
 *Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
 
 The excess per-point scatter of 384 real reflectivity series (DATA_NEEDS row 15): the core excess, the scale on σ and the outlier share within a scan, overall and by Qz, counts, background and monitor (between-scan numbers set aside, owner 2026-11-25). Made by the non-cloud agent's private generator (sample_data/private/xr/); not regenerable here; the numbers are the real_*.csv beside the study, and the walkthrough draws them (W4).
+
+<a id="ref.bad-pixel-list"></a>
+### Bad Pixels (Reflectivity list)
+<!-- key: ref.bad-pixel-list; controls: refBadPixListWidget; also: 3 -->
+*Main window › Reflectivity tab, the Bad Pixels list, right of the frame's close-up*
+
+Bad pixels corrected inside the signal box of each frame of the Ref Patch on show, by Qz: scan, frame and the pixels (x, y). The correction is the Pilatus tab's ([Bad pixel: iterations](#pilatus.bad-pixel-iterations), [factor](#pilatus.bad-pixel-factor)). Those points are marked with a cross on the plot below (F95).
+
+<a id="ref.bad-pixel-roi-factor"></a>
+### Bad Pixel Correction fac (the ROI's pass)
+<!-- key: ref.bad-pixel-roi-factor; controls: refBPCFacLineEdit; also: 3 -->
+*Main window › Reflectivity tab, the settings under the Qz list, the field after "Bad Pixel Correction fac:"*
+
+A bad-pixel pass over the ROI's three boxes, signal and backgrounds (owner, Q-UI-B3: "a separate threshold for the ROI"), on the frame's counts before the sums: a pixel above 4 × this factor × the mean of its four neighbours, and above the frame's noise floor, takes the neighbours' mean; the pixels corrected are listed with the result. Used only when the [on](#ref.bad-pixel-roi-on) box beside it is ticked; off (the default, the owner, 2026-12-02): no pass, the numbers as before. Prefilled with 10, the factor to use (the owner: "off by default; when it is used, use the recommended factor"): main man's study (C62, 2026-11-25) found factor 10 removes 90 % of hot pixels on sparse synthetic frames and never touched a clean frame, while factor 3 can take half of a real sparse point. Used by Ref Patch and Analyze; scripted as exp.reflectivity(..., roi_bad_pixel_factor=).
+
+<a id="ref.bad-pixel-roi-on"></a>
+### on (the ROI's bad-pixel pass)
+<!-- key: ref.bad-pixel-roi-on; controls: refBPCCheckBox; also: 3 -->
+*Main window › Reflectivity tab, the box right of the Bad Pixel Correction field*
+
+The ROI's own bad-pixel pass at the factor beside it (10, the recommended factor, C62). Off by default (the owner, 2026-12-02, #395): the ROI then stays as the frame's correction left it. The pass is recorded in the recipe as roi_bad_pixel_factor=. See [Bad Pixel Correction fac](#ref.bad-pixel-roi-factor).
+
+<a id="ref.covariance"></a>
+### + covariance
+<!-- key: ref.covariance; controls: refCovarianceCheckBox -->
+*Main window › Reflectivity tab, beside Save*
+
+On by default (owner, 2026-12-01; the sidecar's step error reads about 10 % small, accepted). [Export](#ref.export) also writes <name>_ref.cov.json and <name>_rrf.cov.json beside the text files, for XModFit or any fitter that can use a covariance (format: docs/handoff/19, schema v1). The text files do not change. Each sidecar holds, point for point, the counting-only error, which scan(s) each point came from, and the covariance of the scans' scale factors: a factor's error is shared by every point of its scan and of every later scan, so the errors are correlated, and a fit that treats them as independent is overconfident (synthetic film fits: parameter pull SDs up to 4 instead of 1). The factors are those of the patch (joint or legacy, Preferences); their errors are recomputed from counting errors, inflated when the overlap scatters. Only for a Ref Patch reduction; nothing is written if the patch cannot be replayed exactly (a message says why).
+
+<a id="ref.export"></a>
+### Export (Reflectivity)
+<!-- key: ref.export; controls: refExportPushButton -->
+*Main window › Reflectivity tab, the row under the result*
+
+Write the reflectivity as <name>_ref.txt (Qz, R, dR) and <name>_rrf.txt (R/R_F with the Qc and Qoff in the fields, whether or not R/RF is ticked), the files XModFit reads; with [+ covariance](#ref.covariance), the sidecar XModFit fits with. The name is proposed from the SPEC file, the sample (the macro that ran the series, when the file records it) and the scans; the folder is the one of the last Export (F105). Beside it: [+ ORSO](#ref.orso) and [+ legacy](#ref.legacy) add files, and [Save](#ref.save) keeps the result in the workbook.
+
+<a id="ref.legacy"></a>
+### + legacy
+<!-- key: ref.legacy; controls: refLegacyCheckBox -->
+*Main window › Reflectivity tab, beside Save, after + ORSO*
+
+Off by default (owner, 2026-12-07). [Export](#ref.export) also writes <name>_ref_legacy.txt and <name>_rrf_legacy.txt: the same scans, drops and known ratios patched by the legacy method (the original oneDjoin: each scan scaled in turn, the error of its factor folded into its points), the files the reader wrote before the joint patch (byte for byte with the legacy error model and flat field, the settings they were written with). They are for regression checks and comparisons (covariance contract, docs/handoff/19 section 2.5), not for fitting: their error column leaves out how the errors of the factors carry from scan to scan. _ref.txt and _rrf.txt do not change. Only for a Ref Patch; a message says why when they cannot be made.
+
+<a id="ref.orso"></a>
+### + ORSO
+<!-- key: ref.orso; controls: refOrsoCheckBox -->
+*Main window › Reflectivity tab, beside Save, after + covariance*
+
+On by default (owner, 2026-11-27). [Export](#ref.export) also writes <name>.ort, the ORSO reflectivity format (version 1.2, written by orsopy; reflectometry.org). Its header records the owner (Preferences > ORSO header), the sample (from the series macro), the beamline, the date of the first scan, the incident-angle range, the wavelength, the SPEC file and scans, and the reduction: the corrections in words and the lss_core script that reproduces the curve. Its columns are Qz, R, sR as in _ref.txt, and sQz: the Qz resolution fitted at the curve's own critical edge with the Qc above (owner, 2026-11-28, #168), one value for the curve; the wavelength spread's part, which grows with Qz, is not in it. Where that fit is flagged (resolution at its bound, too few points beside the edge) there is no sQz column and the header says why. The text files do not change.
+
+<a id="ref.provenance"></a>
+### The provenance line (Reflectivity)
+<!-- key: ref.provenance; controls: refProvenanceLabel, reflProvenanceLabel -->
+*Main window › Reflectivity tab, under the result plot; also Experiment layout › Reflectivity › Reduce & fit, under the atlas*
+
+In the main window, how the reflectivity on show was made, in one line: the method (Analyze point by point, or the Ref Patch method with its known ratios), the error model (budget or legacy), the absorber model (calibrated foils or the absorber factor), the scans, the points dropped or masked, and the saved version (F96, owner, 2026-11-23, Q-UI-B5). Its tooltip says the same in full: for a Ref Patch the fit at each join and its factors, the errors and absorbers as in use when the patch was made, the scans with any dropped in the identical-scans window or merged as repeats, the checks (beam centre more than 2 px off: open squares; corrected bad pixels in the signal box: crosses; half or more of the box a band along the row: open circles, #506, kept as measured), the points masked from the start, and whether the result is in the workbook. Before there is a result the tooltip reads "How the reflectivity on show was made: nothing to show yet." The tooltip is long on purpose: it is this result's own record, not an explanation, so its text changes with the result and the pointer below it names this entry.
+
+In the Experiment layout (Reflectivity › Reduce & fit, under the atlas) the line says where the result on show came from (ngui principle 5): the series, the patch method, the error model, the normalisation, the ROI and the saved version. The recipe that remakes it is in the workbook (Saved sheet).
+
+<a id="ref.qoff-mode"></a>
+### Qoff proposed by (mode)
+<!-- key: ref.qoff-mode; controls: refQoffModeComboBox -->
+*Main window › Reflectivity tab, right of Propose*
+
+How Qoff is proposed by itself when a Ref Patch result appears (owner, 2026-12-03, #429). Edge fit (default): a model fit of the plateau and the drop, its error by bootstrap. Roughness: the smoothness of ln R/R_F near the edge, the by-eye criterion. Edge fit + SPEC file: an edge fit helped by the file's other data (the sh scans, the sample height, the energy, the neighbouring series); not built yet, so the edge fit is used. Manual: nothing is proposed by itself; [Propose](#ref.qoff-propose) still offers the values. A Qoff typed into the field is kept; changing the mode proposes again. The value set and its error are in the Messages pane.
+
+<a id="ref.qoff-propose"></a>
+### Propose
+<!-- key: ref.qoff-propose; controls: refQoffProposePushButton -->
+*Main window › Reflectivity tab, right of Qoff*
+
+Propose Qoff from the reflectivity on show at the Qc in the field (lss_core.fresnel.propose_qoff: a fit of the plateau and the edge, its error by bootstrap over the counting errors; the roughness of ln R/R_F, the by-eye criterion, as a second opinion). A menu offers the values; the field changes only when one is picked. Set Qc first ([Subphase](#ref.subphase) sets it from a density): Qc and Qoff correlate at +0.9 to +1.0, so a wrong Qc moves Qoff with it. The Qz resolution near the edge reads as a slightly negative Qoff (about half of the NX file's -0.00028; the rest is an angle offset or a Qc above water's, which these data cannot tell apart): the proposal makes R/R_F continuous, but it is an angle offset only once R_F is convolved with the resolution, which the reader does not do yet (docs/studies/qoff/summary.md). [Qoff proposed by](#ref.qoff-mode) chooses what is proposed by itself.
+
+<a id="ref.roi-closeup"></a>
+### ROI close-up (Reflectivity)
+<!-- key: ref.roi-closeup; controls: refRoiImage, reflAtlasRoiImage; also: 3 -->
+*Main window › Reflectivity tab, the frame's close-up, between the Qz list and the bad pixels; also Experiment layout › Reflectivity › Reduce & fit, right of the atlas*
+
+The same panel as the Pilatus tab's [ROI close-up](#pilatus.roi-closeup), drawn for the frames of the Reflectivity tab; what it shows and how to zoom it are there. Its [profiles](#ref.roi-profiles) are beside it, and its settings under it are [Log](#ref.roi-log), [per s](#ref.roi-per-second) and [Fit](#ref.roi-fit).
+
+In the Experiment layout the atlas's close-up (Reflectivity › Reduce & fit, right of the atlas) shows the point clicked: the point's frame, zoomed to its boxes (white: signal, cyan: background; the pixels outlined are the pixels summed). The whole frame is there: the wheel zooms, a drag pans. See [The point's frame](#exp.ref.roi-title).
+
+<a id="ref.roi-fit"></a>
+### Fit (ROI close-up, Reflectivity)
+<!-- key: ref.roi-fit; controls: refRoiFitPushButton; also: 3 -->
+*Main window › Reflectivity tab, under the ROI close-up*
+
+Show the close-up's region again (the boxes and their margin), after a wheel zoom or a drag. A zoom is otherwise kept for the next frame while the region is the same. The twin of [Fit on the Pilatus tab](#pilatus.roi-fit); see [ROI close-up](#ref.roi-closeup).
+
+<a id="ref.roi-log"></a>
+### Log (ROI close-up, Reflectivity)
+<!-- key: ref.roi-log; controls: refRoiLogCheckBox; also: 3 -->
+*Main window › Reflectivity tab, under the ROI close-up*
+
+Log colour scale of the close-up and log profiles (the default: the reflected beam and the diffuse scattering around it both show, owner F71). The close-up has its own scale, from its signal box; the frame's Log Int is not changed. One setting for both tabs, kept until another SPEC file is opened: it is the same setting as [Log on the Pilatus tab](#pilatus.roi-log). See [ROI close-up](#ref.roi-closeup).
+
+<a id="ref.roi-per-second"></a>
+### per s (ROI close-up, Reflectivity)
+<!-- key: ref.roi-per-second; controls: refRoiPerSecondCheckBox; also: 3 -->
+*Main window › Reflectivity tab, under the ROI close-up*
+
+Show the numbers (signal S, backgrounds B, net) as raw counts per second: the counts in each box divided by the counting time (SPEC Seconds; summed over the frames when there are several). No monitor and no absorber factor, with the raw counts' own relative errors. That is what saturation and absorber choices are judged by (F20, #192). The close-up and its colour bar stay per Monc, and nothing exported changes. One setting for both tabs: it is the same setting as [per s on the Pilatus tab](#pilatus.roi-per-second).
+
+<a id="ref.roi-profiles"></a>
+### ROI profiles (Reflectivity)
+<!-- key: ref.roi-profiles; controls: refRoiCanvas; also: 3 -->
+*Main window › Reflectivity tab, right of the ROI close-up*
+
+The profiles of the [ROI close-up](#ref.roi-closeup): each column summed over the signal box's rows and each row over its columns, the boxes shaded and the background level subtracted dotted. The twin of the Pilatus tab's [ROI profiles](#pilatus.roi-profiles).
+
+<a id="ref.rrf"></a>
+### R/RF
+<!-- key: ref.rrf; controls: refRRFCheckBox -->
+*Main window › Reflectivity tab, the result plot's options*
+
+Plot R divided by the Fresnel reflectivity R_F(Qz + Qoff) of the Qc in the field (on by default, owner 2026-12-03, #429). A display choice: Export always writes both _ref.txt and _rrf.txt (owner, 2026-11-26); Save stores R/RF in the workbook while this is ticked.
+
+<a id="ref.save"></a>
+### Save (Reflectivity)
+<!-- key: ref.save; controls: refSaveWorkbookPushButton, reflSavePushButton -->
+*Main window › Reflectivity tab, beside Export; also Experiment layout › Reflectivity › Reduce & fit › Result*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
+
+In the Experiment layout each result is also saved by itself when made; a Save adds a version you chose. While a change waits to be reduced the button is off and says: "The result on show was made with other settings; it saves once it is reduced again."
+
+<a id="ref.subphase"></a>
+### Subphase
+<!-- key: ref.subphase; controls: refQcSubphaseToolButton -->
+*Main window › Reflectivity tab, right of Qc*
+
+Set Qc from the subphase: its tabulated density gives the electron density and so Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Set Qc before proposing Qoff: a wrong Qc moves Qoff one for one. The densities are from memory (each entry says its source). The menu offers [water](#ref.subphase-water), [D2O](#ref.subphase-d2o), [NaCl 1 %](#ref.subphase-nacl-1), [3 %](#ref.subphase-nacl-3), [6 %](#ref.subphase-nacl-6) and [10 %](#ref.subphase-nacl-10), [KCl 7 %](#ref.subphase-kcl-7), [CaCl2 5 %](#ref.subphase-cacl2-5) and [10 %](#ref.subphase-cacl2-10), and "From an electron density..." for a value of your own. Nothing is applied by itself: the Qc field changes only when one is picked. Then [Propose](#ref.qoff-propose) offers Qoff.
+
+<a id="errors.bs-coverage"></a>
+### How much extra error makes the error bars honest? (Error contributions, Between scans)
+<!-- key: errors.bs-coverage -->
+*Error contributions window › Between scans tab, the middle figure (the plot has no name of its own)*
+
+X is the extra error at which 68.3 % of the joins fall inside 1 error bar, |fitted − true| < √(σ² + σ_true² + X²) (the dot on each curve), read off per class; these are the step table's values (patching.BETWEEN_SCANS_SPLIT). The 95 % companions, inside 2 error bars, are larger (13 % and 23 % where the slope changed, 4.8 % and 9.2 % otherwise): the tails are heavier than a Gaussian's. Above Qz 0.25 the 8 unmoved joins (one run) are too few for a curve; they get 5.6 %, the X of all 168 steady joins there. Between 0.05 and 0.25 the unmoved joins reach 68 % at 0.48 % (0–1.2 % by run) but get none (the owner: moved joins only). History: 5.6 % for every join above 0.25 until 2026-12-03; then 6.9 % for all moved joins; since the slope class, 12 % and 5.6 %. Pooled curves: docs/studies/excess_remedy_real/slopes/coverage_slope.csv.
+
+<a id="errors.bs-matrix"></a>
+### Who shares whose doubt: the covariance of the scan levels (Error contributions, Between scans)
+<!-- key: errors.bs-matrix -->
+*Error contributions window › Between scans tab, the right figure (the plot has no name of its own)*
+
+A synthetic reflectivity of four scans (known truth; tests/tools/between_scans_example.py), patched with between_scans=True. The sample stayed for S2; it moved 2 mm before S3, onto a spot whose curve has another slope (the slope check flags that join), and 2 mm more before S4, on a spot like S3's. Σ is in (ln units)², shown × 10⁴ so a cell reads in %²: √ of a diagonal cell is that scan's level error in %. S1 is the anchor (0). A scan glued onto another inherits its doubt, so the numbers grow down the diagonal and a row shares its cells with the scans after it. The cell shade is the total; the legend tells the two parts apart. The covariance sidecar (.cov.json) keeps them apart too: "stitch" (blue) and the optional term "between_scan" (green), which a fit may switch on (lss_core.gls.load(optional=...)).
+
+<a id="errors.bs-misses"></a>
+### When the sample moves, the scans stop lining up (Error contributions, Between scans)
+<!-- key: errors.bs-misses -->
+*Error contributions window › Between scans tab, the left figure (the plot has no name of its own)*
+
+The 825 steady real joins at 10 keV of 14 later beamtimes (private data, pooled numbers only: docs/studies/excess_remedy_real/slopes/step_term_slope.csv), in the classes the step table uses. Miss: |fitted − true| > 3 √(σ² + σ_true²). Whiskers: 95 % from resampling whole runs. "Moved": Sample_X (or Tilt) changed by more than 0.001 between the two scans' headers; Sample_H is not counted, it follows the angle at every join. "Slope changed": the slope check flagged the join (|z_slope| ≥ 3); a moved join it cannot judge (fewer than 3 overlap points a side: 20 above 0.25) counts with "slope unchanged", as the reader does. Below Qz 0.05, and between 0.05 and 0.25 less than a minute apart, the sample never moved. Above 0.25, 160 of 168 joins moved; the 8 that did not (one run) all hit.
+
+<a id="errors.bs-steady"></a>
+### What to expect at a join (Error contributions, Between scans)
+<!-- key: errors.bs-steady; controls: errBsExpectLabel -->
+*Error contributions window › Between scans tab, the title of the table at the bottom*
+
+Steady: no slit blade (S0–S4) moved between the two scans' headers, Monc/Monp across the join within 3 %, and the same monitor gain. An absorber change is allowed: such a join is scored against the calibrated foils instead of exactly 1. Steady says the beam and its monitor behaved; it says nothing about the sample, which is what "moved" and the slope check look at.
+
+<a id="errors.bs-table"></a>
+### Situation at the join (Error contributions, Between scans table)
+<!-- key: errors.bs-table; controls: errBsExpectTable -->
+*Error contributions window › Between scans tab, the table at the bottom*
+
+Which joins need which extra error, from the real joins of the later beamtimes at 10 keV (pooled, private data): docs/studies/excess_remedy_real/joins (the move) and .../slopes (the slope check). Miss: the fitted factor more than 3 error bars from the true one. Extra error needed: the X for which 68 % of the joins fall inside 1 error bar (95 % inside 2), σ_new = √(σ² + X²). "…" rows split the row above by the slope check (|z_slope| ≥ 3: the curve's slope differs across the join), on the joins with 3 or more overlap points a side. Steady: no slit blade (S0–S4) moved between the two scans' headers, Monc/Monp across the join within 3 %, and the same monitor gain. An absorber change is allowed: such a join is scored against the calibrated foils instead of exactly 1. Steady says the beam and its monitor behaved; it says nothing about the sample, which is what "moved" and the slope check look at.
+
+<a id="errors.bs-terms"></a>
+### Between scans: the step error that the overlap fit cannot see (Error contributions)
+<!-- key: errors.bs-terms; controls: errBsHeadLabel -->
+*Error contributions window › Between scans tab, the heading*
+
+What this tab explains, in words used throughout:
+
+- join: where two scans are glued: the later scan is scaled by a factor fitted where they overlap
+- scale factor (level): the number a scan is multiplied by so that it lines up with the scan before
+- true factor: known for these real joins: exactly 1 when both scans used the same absorber, else the step the calibrated foils predict
+- overlap: the Qz range both scans measured: where the factor is fitted
+- error bar σ (of a factor): how sure the overlap fit is of the factor; 3 σ is the miss threshold
+- hit: a join whose fitted factor is within 3 error bars of the true factor
+- miss: a join whose fitted factor is more than 3 error bars from the true factor
+- step d: ln(fitted / true factor): how far off a join is, in % (the Joins and misses tab)
+- steady: no slit blade moved, Monc/Monp within 3 % and the same monitor gain across the join: the beam and its monitor behaved. An absorber change is allowed (scored against the foils)
+- moved: Sample_X or Tilt changed by more than 0.001 between the two scans (the beam is on another spot)
+- slope changed: the slope check: the curve's slope differs across the join by 3 or more of its errors (|z_slope| ≥ 3; the join table's "slope changes"); not judged with fewer than 3 overlap points a side
+- X: the extra step error between scans, added in quadrature to the factor's own error: σ_new = √(σ² + X²)
+- Σ (covariance): the table of how unsure each scan's level is (diagonal) and how much of that doubt two scans share (off the diagonal); in (%)² of the level
+- stitch / between_scan: the sidecar's two terms: the overlap fits' own Σ, and the step error's Σ, kept apart so a fit can switch the second on or off
+
+Where it is set: Preferences, Reduction options, "Between-scan error" (on by default since 2026-12-08, #520), or Experiment.reflectivity(between_scans=True). The study: docs/studies/excess_remedy_real/joins/summary.md.
+
+<a id="errors.joins"></a>
+### Joins and misses (Error contributions)
+<!-- key: errors.joins -->
+*Error contributions window › Joins and misses tab, the figure (the plot has no name of its own)*
+
+Made-up data (a fixed seed), not a measurement: one earlier scan and three versions of the later one. The join's fit is the reader's: the weighted mean of ln(earlier / later) over the shared points, its error inflated by √max(1, χ²/dof) when the points scatter more than their errors say (C). "Miss" is the study's word (docs/studies/excess_remedy_real/joins): |fitted − true| > 3 σ. X is the reader's value for each case (patching.BETWEEN_SCANS_SPLIT, above Qz 0.25): 5.6 % for a moved join whose slope did not change (B), 12 % for one whose slope changed (C); a hit (A) is drawn without it. The real joins: the Between scans tab.
+
+<a id="errors.ref-example"></a>
+### Example (Error contributions, Reflectivity)
+<!-- key: errors.ref-example; controls: errExampleComboBox -->
+*Error contributions window › Reflectivity tab, top row*
+
+The data the figures and the table's sizes come from: the public NX school file (scans 6–9 with the default patch and errors: budget, counting × 1.08, + 0.135 %), or the loaded file's Ref Patch, rebuilt from its recipe (lss_core.live.remake) with the settings it was made with, or a real run released for figures (before 2019, anonymous: Reflection guy's series A, docs/studies/error_contributions_real/breakdown_A.csv; no frame is shown).
+
+<a id="errors.ref-frame"></a>
+### The frame the counting error comes from (Error contributions, Reflectivity)
+<!-- key: errors.ref-frame; controls: errFramePlotWidget -->
+*Error contributions window › Reflectivity tab, the frame at the right of the figure*
+
+Where the counting error comes from: one frame (log colour scale, per Monc) with the signal box (white) and the two background boxes (cyan) that Ref Patch sums, and the raw counts in each. The net signal is S − (L + R)/2, and its variance N_S + (N_L + N_R)/4, before the monitor and the counting scale.
+
+<a id="errors.ref-parts"></a>
+### Each part of the error bar (Error contributions, Reflectivity)
+<!-- key: errors.ref-parts -->
+*Error contributions window › Reflectivity tab, the figure at the left (the plot has no name of its own)*
+
+Above: each part of the error bar as a % of R against Qz (lss_core.error_budget), each with its own colour, line style and marker (the legend on the right). The thick black line is the total (√diag C); the dashed grey line is the _ref.txt error column (the patch's folded column). Below: each part's share of the point's total variance, in the same colours with a texture each; the bands add up to 100 %. The shaded bands and S6, S7, ... mark which scan each point comes from; a dotted line marks a join, where the next scan's scale factor (and so the patch's error) begins. Hover over either panel for every part's value at that Qz. The measurement parts add in quadrature to the measurement error exactly; with the patch they add to the total.
+
+<a id="errors.ref-table"></a>
+### Contributions table (Error contributions, Reflectivity)
+<!-- key: errors.ref-table; controls: errContributionsTable -->
+*Error contributions window › Reflectivity tab, the table under the figures*
+
+Every contribution to a reflectivity point's uncertainty: those in the error bar and those that are not (misses between scans, the Qz offset and resolution). Double-click a study to open it.
+
+<a id="exp.ref.roi-checks"></a>
+### Checks of the boxes (atlas close-up)
+<!-- key: exp.ref.roi-checks; controls: -->
+*Experiment layout › Reflectivity › Reduce & fit, the atlas's close-up, the line under the sums*
+
+Checks of the boxes on this frame, display only (owner, Q-IMG-7, 2026-11-23): the peak off centre by more than 25 % of the half-width; more than 1 % of the net intensity on or beyond the box edge (clipped); a background box 2 px or less from the signal box; pixels above the count-rate limits (F97); the direct beam inside a box; a box that runs off the frame. Position and clipping are judged only when the net signal is above 3 σ. When a check fires, its tooltip starts with the reason. It is the same line as under the close-up of the Pilatus and Reflectivity tabs; see [ROI close-up](#ref.roi-closeup).
+
+<a id="exp.ref.atlas-errors"></a>
+### Errors (atlas)
+<!-- key: exp.ref.atlas-errors; controls: reflAtlasErrorsComboBox -->
+*Experiment layout › Reflectivity › Reduce & fit, above the atlas*
+
+How each point's error is drawn: 1σ bars of the total (default) or of the measurement alone (counting, excess, monitor), 2σ bars, a ±1σ or ±2σ band, violins (a Gaussian of σ in the plotted axis), or the error budget's parts in Help › Error contributions' colours: stacked by their shares of the variance (the segments add to σ), or each part's own σ side by side (they do not add). The Errors track shows σ/R in % stacked the same way.
+
+<a id="exp.ref.slit"></a>
+### Slit (H,V) px
+<!-- key: exp.ref.slit; controls: reflSlitLineEdit -->
+*Experiment layout › Reflectivity › Reduce & fit › ROI and patch*
+
+The ROI box, horizontal and vertical pixels ("H,V"), as the Reflectivity tab's Slit(H,V); the reader sums slit − 2 (PHYSICS_ISSUES P12). On the Pilatus 1M the box turns with the frame (#238).
+
+<a id="exp.ref.join-table"></a>
+### The join table
+<!-- key: exp.ref.join-table; controls: reflJoinTableWidget -->
+*Experiment layout › Reflectivity › Reduce & fit, under the atlas*
+
+Every join of the patch, checked (Experiment.join_checks, the reader's join checks): the factor scan b is multiplied by and its error; against the calibrated foils where the absorbers differ (the step in % and its pull z); the flags (slit blades moved, Monc/Monp jump, a slope change, P29). Select a row for its close-up.
+
+<a id="exp.ref.roi-title"></a>
+### The point's frame
+<!-- key: exp.ref.roi-title; controls: -->
+*Experiment layout › Reflectivity › Reduce & fit, the atlas's close-up, its title*
+
+The ROI close-up of the Pilatus tab (roipanel.RoiPanel), for the point clicked on the atlas: the frame of the point, the signal box and both background boxes as Ref Patch sums them, the profiles and the sums. Its parts are [the frame](#ref.roi-closeup), [the sums of the boxes](#exp.ref.roi-sums) and [the checks](#exp.ref.roi-checks).
+
+<a id="exp.ref.atlas"></a>
+### The reflectivity atlas
+<!-- key: exp.ref.atlas; controls: reflAtlasCanvas -->
+*Experiment layout › Reflectivity › Reduce & fit, the large figure*
+
+The reflectivity atlas (#449): everything that goes into the curve. Points coloured by the scan they came from (half and half where two scans share a Qz); the joins as bands coloured by their worst flag (red: inspect, possible damage: a poor joint fit or a slope change across the join); the joint fits; the edge with the Qoff fits; the tracks under the curve. Click a point: its frame in the close-up on the right. Click a join: its dialog (the overlap's points, the factor).
+
+<a id="exp.ref.roi-sums"></a>
+### The sums of the boxes (atlas close-up)
+<!-- key: exp.ref.roi-sums; controls: -->
+*Experiment layout › Reflectivity › Reduce & fit, the atlas's close-up, under the profiles*
+
+The sums of the boxes outlined, as the reduction makes them (TwoDDetector.sumROI, netROI): S, the signal box ± its error; B, the two background boxes; net = S − (B1 + B2)/2 ± its error, and the error in per cent. The atlas's close-up shows them frame by frame as Ref Patch sums it (lss_core.reflectivity.frame_row), in counts per Monc, before the absorber and join factors. The tooltip of the label itself gives the live values of the frame on show: its centre and offset in pixels from the beam pixel (on a Pilatus 1M, whether the spot was found there or not and the prediction used), the slit used and the background offset.
+
+<a id="exp.ref.atlas-view"></a>
+### View (atlas)
+<!-- key: exp.ref.atlas-view; controls: reflAtlasPresetComboBox -->
+*Experiment layout › Reflectivity › Reduce & fit, above the atlas*
+
+Two sets of defaults (the owner, 2026-12-03): Detail shows every layer; Comparison turns the tracks, joins, inset and parts off and draws a 1σ band. Any layer can be ticked on in either.
 
 ## 5. GID reduction
 <!-- section: 5; manual: 06_gid.md, gid_patching.md -->
@@ -1169,6 +1633,304 @@ Hand-off 06 on every private GID set (DATA_NEEDS row 12): the S4-detector distan
 
 P40 on every private GID set (DATA_NEEDS row 10): light past S5 and beyond the footprint at both arm heights, per beamtime, and the beam-path background from frames with the sample lowered. Made by the non-cloud agent's private generator (sample_data/private/gid/); not regenerable here; the numbers behind the figures are the CSVs beside them.
 
+<a id="gid.absorber-label"></a>
+### Absorber factor (GID worksheet)
+<!-- key: gid.absorber-label; controls: gidAbsorberLabel; also: 3 -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the line under Normalise*
+
+Whether the absorber factor A(n) is applied to the frames: with "per monitor" it is not (GID scans are usually at one absorber setting; joins absorb a difference between scans); with "absorbers out" or "per incident photon" it is. It follows [Normalise](#gid.normalise).
+
+<a id="gid.apply-joins"></a>
+### Apply join factors
+<!-- key: gid.apply-joins; controls: gidApplyJoinsCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+On: the scans of a level and the Qz levels are scaled by the factors fitted in their overlaps. Off: the factors are fitted and shown in the table (marked "not applied") but the data stay as collected, normalised as "Normalise" says only, so any disagreement stays visible. Pinhole geometry only.
+
+<a id="gid.arm"></a>
+### Arm correction
+<!-- key: gid.arm; controls: gidArmCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Vertical distance = sample-detector + g_l3 (1/cos beta0 - 1): the horizontal arm distance as a path when the arm is raised (IDL). Pinhole mode only.
+
+<a id="gid.beam-centre"></a>
+### centre mm (Beam, physical)
+<!-- key: gid.beam-centre; controls: gidBeamCentreSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Beam (physical) row*
+
+Response "physical": where the beam's centre meets the surface, mm along the beam from the sample centre, positive downstream. A height offset dz moves it by dz / sin(alpha). Typed only when [fit](#gid.beam-centre-fit) is unticked.
+
+<a id="gid.beam-centre-fit"></a>
+### fit (Beam centre)
+<!-- key: gid.beam-centre-fit; controls: gidBeamCentreFitCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Beam (physical) row, beside the centre*
+
+Response "physical": fit the beam centre to the data of each Qz level (the sample height drifts, so it can differ between levels). Untick to type it in [centre mm](#gid.beam-centre).
+
+<a id="gid.beam-hfwhm"></a>
+### horizontal mm (Beam, physical)
+<!-- key: gid.beam-hfwhm; controls: gidBeamHFwhmSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Beam (physical) row*
+
+Response "physical": the beam's horizontal FWHM, mm (about 1 mm: owner's estimate). A column's line of sight crosses the beam's width at 2theta, which spreads the part of the footprint it sees and makes the footprint's ends ramps.
+
+<a id="gid.columns"></a>
+### Columns per frame
+<!-- key: gid.columns; controls: gidColumnsSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Pixels summed across each frame, centred on the direct-beam column; the sum is one profile placed at the frame's detector angle (the H slit field of the GID tab). More columns: more counts, coarser 2theta resolution (the pinhole correction, F45, is to lift that limit). At most the frames' columns (195 on the Pilatus 100K).
+
+<a id="gid.distance-label"></a>
+### Distance for angles
+<!-- key: gid.distance-label; controls: gidDistanceLabel -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Distance for angles row (it shows the sample-detector distance in use)*
+
+Distance used to turn columns and rows into angles in the 3-column patch (pinhole off). With the pinhole on, every pixel gets its own 2theta and beta through S4 ([Pinhole: angle per column](#gid.pinhole)).
+
+<a id="gid.distance-mode"></a>
+### S4-detector distance when none is typed
+<!-- key: gid.distance-mode; controls: gidDistanceComboBox, gidReduceDistanceComboBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the S4-detector row, left of the distance; also Experiment layout › GID › Reduce & fit › Map, Distance*
+
+The S4-detector distance when none is typed (0 beside it). "Calibrated per set" (the default since 2026-12-06, the owner, #483): before each patch the distance is calibrated from single frames as "Fit" does (the beam's light divided out), on the first Qz level that calibrates reliably (enough frames hold the peak, they agree, no drift with Det_Th is left, the best distance is inside the range tried and known to 5 mm); where no level does, the header value. Before #483, with the frames as they are (no light divided out), the GID method survey found it reliable on 30 % of 286 private levels; there the patched peak's centre agreed with the single frames within 2 sigma in 91 % of sets, against 65 % at the header value (docs/studies/gid_method_survey, C60). The distance used and why are shown under Levels after the patch. It takes about 10 s for a new selection the first time (kept after). "The header value": the distance in the scan header, as before 2026-12-06. lss_core.gid.set_distance. See [Fit](#gid.fit-distance) and [S4-detector (mm)](#gid.pinhole-distance).
+
+In the Experiment layout (GID › Reduce & fit › Map, Distance) it is the distance the map is made at, as the worksheet's Distance: "calibrate" from single frames (the default since #483, with its error, which the peak centres carry) or the "header" value.
+
+<a id="gid.dth-decimals"></a>
+### Angle rounding, decimals
+<!-- key: gid.dth-decimals; controls: gidDthDecimalsSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+The detector angle (degrees) is rounded to this many decimals before frames are ordered and joined. Default 3.
+
+<a id="gid.fit-distance"></a>
+### Fit (S4-detector distance)
+<!-- key: gid.fit-distance; controls: gidFitDistancePushButton -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the S4-detector row*
+
+Calibrate the S4-detector distance from single frames (owner, 2026-11-21): the strongest peak of the first Qz level is fitted in every frame that holds it, without patching; a wrong distance makes it drift with the column that sees it, so the distance where the frames agree best is the calibrated one. The light each column received (response "beam" fitted on the level) is divided out of the frames first (#483): with a narrow beam the frames as they are calibrate a few mm short (3 mm on a synthetic NX-like beam, docs/studies/gid_defaults_483). Filled in above when reliable (enough frames, they agree, no drift left); otherwise only shown, with the reason. lss_core.gid.calibrate_level.
+
+<a id="gid.footprint"></a>
+### Footprint window
+<!-- key: gid.footprint; controls: gidFootprintComboBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Which columns of each frame see the lit strip of sample (the footprint) through the S4 pinhole. "exact": traced ray by ray, only columns that see it through the whole S4 opening (partly lit columns at the edges change with Det_Th, which a column response cannot follow); "IDL": the window of the IDL code (PD_PIN_RANGE), the right width but centred on the direct-beam column, which drops a few lit columns at the high-2theta edge (P39). The S5 slits limit the columns too.
+
+<a id="gid.hard-slit"></a>
+### Hard slit (mm, beside Area correction)
+<!-- key: gid.hard-slit; controls: gidHardSlitSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, right of Area correction*
+
+mm by which the sample-detector distance is shortened in the area correction when hard slits are used. Default 32.
+
+<a id="gid.live"></a>
+### Update the map on every change
+<!-- key: gid.live; controls: gidLiveCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), the row under the join table*
+
+On: every change of a setting above patches the selected frames again (after a short pause), so the effect of each method shows at once in the map and in the join table. Off: press Patch.
+
+<a id="gid.normalise"></a>
+### Normalise
+<!-- key: gid.normalise; controls: gidNormaliseComboBox; also: 3 -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+How each frame is normalised before patching (owner, 2026-11-29). "per monitor" (the default): counts per Monc count, the absorber factor not applied, as GID Patch has always done: the map's shape is right when every frame shares one absorber setting, its scale is low by that setting's factor A(n), and frames at different settings are combined without it (a warning says so). "absorbers out": each frame times A(n), from the Absorber factor (the calibrated foils at 10 keV with "from E"). "per incident photon": photons out per photon onto the sample, A(n) times the monitor's counts-to-photons factor (flux route D, from the Monc gain and the energy; its +/-3.6 % uncertainty is a common scale). lss_core.gid.frame_scale. [Absorber factor](#gid.absorber-label) shows which of these applies.
+
+<a id="gid.pinhole"></a>
+### Pinhole: angle per column
+<!-- key: gid.pinhole; controls: gidPinholeCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Give every pixel its own 2theta and beta through the pinhole (S4), exactly as Mati Meron's IMG_COO_CONV (beta depends on the column: each column sees another part of the footprint), and use all columns the S5 slits and the footprint allow, binned in (2theta, beta) as counts over normalisation (F45; lss_core/pinhole.py). Off: the patch above, columns summed at the frame angle. The settings above that apply: rows, Qz grouping, area correction, polarisation.
+
+<a id="gid.pinhole-distance"></a>
+### S4-detector (mm)
+<!-- key: gid.pinhole-distance; controls: gidPinholeDistSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the S4-detector row*
+
+S4 (pinhole) to detector distance, mm. 0: as the [choice beside it](#gid.distance-mode) says (by default calibrated for the frames selected, else the header value: #B1 4th number, 271 on NX). A value typed here, or filled in by [Fit](#gid.fit-distance), is used for every frame instead.
+
+<a id="gid.qz-auto"></a>
+### From the mean frame
+<!-- key: gid.qz-auto; controls: gidQzAutoCheckBox; also: 10 -->
+*Main window › GID tab, the top row, right of the Qz band*
+
+The band where the mean frame's signal is: the rows where the peak's row profile is above 10 % of its maximum, two rows added on each side (Q-BURN-6, the burn test's default). Untick, or set the band, to choose it yourself. See [Qz summed](#gid.qz-low).
+
+<a id="gid.qz-decimals"></a>
+### Qz grouping, decimals
+<!-- key: gid.qz-decimals; controls: gidQzDecimalsSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Frames are grouped into Qz levels by their Qz rounded to this many decimals (at most three levels: low, middle, high; more go into high). Default 3.
+
+<a id="gid.qz-high"></a>
+### to (top of the Qz band)
+<!-- key: gid.qz-high; controls: gidQzHighSpinBox; also: 10 -->
+*Main window › GID tab, the top row, after Qz summed*
+
+The top of the band of Qz summed into each frame's line cut (the burn test sums these detector rows). Type it, or drag the band on either frame; the fits are redone at once. "From the mean frame" goes back to the burn test's own choice. See [Qz summed](#gid.qz-low).
+
+<a id="gid.qz-low"></a>
+### Qz summed (bottom of the band)
+<!-- key: gid.qz-low; controls: gidQzLowSpinBox; also: 10 -->
+*Main window › GID tab, the top row*
+
+The bottom of the band of Qz summed into each frame's line cut (the burn test sums these detector rows). Type it, or drag the band on either frame; the fits are redone at once. [From the mean frame](#gid.qz-auto) goes back to the burn test's own choice. The top is [to](#gid.qz-high).
+
+<a id="gid.response"></a>
+### Column response
+<!-- key: gid.response; controls: gidResponseComboBox, gidReduceResponseComboBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings; also Experiment layout › GID › Reduce & fit › Map, Response*
+
+Column response ("beam" is the default since 2026-12-06, the owner, #483; "fit" before: on 194 private sets "beam" was within 1.40 x the best frames-agree chi2/dof on 90 % of levels, worst 2.85 x, and "fit" worst 14 x, docs/studies/gid_method_survey, C59): "fit" estimates each column's relative sensitivity from the data (the same 2theta is seen by many columns in different frames); "beam" estimates one profile along the beam axis instead, shared by all frames: through S4 each column sees one point of the lit strip, and that point moves with Det_Th, so a narrow (Gaussian) beam lights a column differently from frame to frame, which one factor per column cannot follow; it also gives the beam's position and width on the sample; "physical" computes it from the geometry and the beam instead of fitting a factor per column: rays through each column's pixel and the S4 opening to the footprint, lit by a Gaussian beam (its centre and vertical FWHM fitted unless typed in the Beam (physical) row, e.g. from a half-cut), clipped by S1; it includes the area correction and keeps each level's absolute scale; "physical+fit" adds to it one factor per column (mean 1) for what physics misses, keeping the physical scale; "none" takes it as flat. Every kind fits each scan's scale with it, so a scale between scans is not absorbed (P42).
+
+In the Experiment layout (GID › Reduce & fit › Map, Response) it is the column response the patch divides out, as the worksheet's Response: "beam" (the default since #483, one light for the set), "fit", "physical", "physical+fit" or "none"; every other worksheet setting stays at its default (GIDParams.for_detector).
+
+<a id="gid.row-max"></a>
+### Rows: last
+<!-- key: gid.row-max; controls: gidRowMaxSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Rows row (right box)*
+
+Last detector row used (beta range), included. Default: the frames' last row (486 on the Pilatus 100K, rows 0-486), and it follows the frames until another row is typed.
+
+<a id="gid.row-min"></a>
+### Rows: first
+<!-- key: gid.row-min; controls: gidRowMinSpinBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings, the Rows row (left box)*
+
+First detector row used (beta range). Default 15.
+
+<a id="gid.transverse"></a>
+### 2theta range across levels
+<!-- key: gid.transverse; controls: gidTransverseComboBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+2theta range of a map joined from several Qz levels: "common", the range every level covers (as IDL IMG_JOIN); "all", every level's range, empty where a level has no data. The join factor always uses the common range only.
+
+<a id="gid.unmatched-levels"></a>
+### Join levels without overlap (unscaled)
+<!-- key: gid.unmatched-levels; controls: gidUnmatchedLevelsCheckBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Stopgap (off by default). A Qz level whose rows share no beta with the level below has no overlap to fit its join factor on, so the patch stops. On: such a level is added as collected, normalised as "Normalise" says only, with no factor and no check of its scale. Any offset between the levels (monitor, absorber, sample height, response) shows as a step at the seam, and the errors are counting only. The seam is marked in the table ("UNSCALED") and in the saved files. Pinhole geometry only.
+
+<a id="gid.vjoin"></a>
+### Vertical join
+<!-- key: gid.vjoin; controls: gidVJoinKindComboBox -->
+*GID patching worksheet (Worksheet... beside GID Patch), Settings*
+
+Interpolation of the beta-integrated profiles when two Qz levels are joined. Default cubic. Horizontal joins use linear interpolation and average the two scans in the overlap.
+
+<a id="errors.gid-example"></a>
+### Example (Error contributions, GID)
+<!-- key: errors.gid-example; controls: errGidExampleComboBox -->
+*Error contributions window › GID tab, top row*
+
+The public NX school GID scans 11 and 12: two Qz levels and one join, made with the default pinhole patch. Or the loaded file's GID map, rebuilt from its recipe. No private GID image is ever shown (owner).
+
+<a id="errors.gid-integral"></a>
+### The map integrated over β (Error contributions, GID)
+<!-- key: errors.gid-integral -->
+*Error contributions window › GID tab, the figure at the left (the plot has no name of its own)*
+
+The map integrated over β at each 2θ (Qxy on the top axis). Top: the integral, with its error bar shaded. Middle: each part of the error as a % of the integral: counting (blue, solid), the Qz-level join factors added linearly as they should be (pink, dashed; common to a level), and the same added in quadrature (grey dotted, what the integral's σ held before #245). Bottom: each part's share of the integral's variance. The levels' overlap (in β) is outlined on the maps beside.
+
+<a id="errors.gid-map"></a>
+### The map's bins (Error contributions, GID)
+<!-- key: errors.gid-map -->
+*Error contributions window › GID tab, the figure at the right (the plot has no name of its own)*
+
+Per bin of the (2θ, β) map: left, the counting error as a % of the bin's intensity (log colour); right, the Qz-level joins' share of the bin's variance. The dashed box is the levels' overlap in β, where the join factor was measured. Per bin the counting dominates; the join error matters once bins are summed, because it is common to a whole level.
+
+<a id="errors.gid-table"></a>
+### Contributions table (Error contributions, GID)
+<!-- key: errors.gid-table; controls: errGidContributionsTable -->
+*Error contributions window › GID tab, the table under the figures*
+
+Every contribution to a GID map bin's uncertainty, those not in its σ too (Reflection guy, docs/notes/2026-11-29-error-contributions-gid-tab.md). The legacy patch (pinhole off) has its own: counting N/M², the monitor, the h/v join factors. Double-click a study to open it.
+
+<a id="exp.gid.drag"></a>
+### Drag sets (GID map)
+<!-- key: exp.gid.drag; controls: gidReduceDragComboBox -->
+*Experiment layout › GID › Reduce & fit, under the map*
+
+What a drag on the map sets: the Qz band summed into the Qxy cut (drag up or down) or the Qxy band summed into the rod (drag left or right). A drag anywhere, inside the band too, makes a new band; drag a shown band's edge to resize it. A drag narrower than one row of the map is a click and changes nothing; a double-click on the map clears the band (its default again). With the toolbar's zoom or pan on, a drag zooms or pans instead.
+
+<a id="exp.gid.peak-table"></a>
+### Each fitted peak (GID peak table)
+<!-- key: exp.gid.peak-table; controls: gidReducePeakTable -->
+*Experiment layout › GID › Reduce & fit, the table under the figures*
+
+Each fitted peak (lss_core.gidpeaks): its centre ± the fit's and the S4–detector distance's σ in quadrature, FWHM, area, d = 2π / centre (its σ from the centre's), and the coherence length L = 0.9 × 2π / FWHM (apparent: the resolution is not taken out).
+
+<a id="exp.gid.export"></a>
+### Export… (GID Reduce & fit)
+<!-- key: exp.gid.export; controls: gidReduceExportPushButton -->
+*Experiment layout › GID › Reduce & fit › Save*
+
+Write the window's three GID files (GIDResult.save), the Qxy cut and the rod (_qxy_cut.txt, _qz_cut.txt, as the window's cuts) and the peak table (_peaks.txt: the fits, d and the coherence length).
+
+<a id="exp.gid.map"></a>
+### Map (GID Reduce & fit)
+<!-- key: exp.gid.map; controls: -->
+*Experiment layout › GID › Reduce & fit, the Map box (its group title)*
+
+The map is made by Experiment.gid with these settings and every other GID worksheet setting at its default (GIDParams.for_detector). Background frames, a typed direct beam, bad pixels and a subset of frames stay in the main window's GID tab. The box holds [Response](#gid.response) and [Distance](#gid.distance-mode).
+
+<a id="exp.gid.qxy-band"></a>
+### Qxy band
+<!-- key: exp.gid.qxy-band; controls: gidReduceQxyLineEdit -->
+*Experiment layout › GID › Reduce & fit › Cuts*
+
+The Qxy band (lo:hi, 1/Å) summed into the Qz rod. Empty: the strongest fitted peak's centre ± FWHM/2 (the owner's choice, 2026-12-12), kept inside the map; the whole map when no peak was fitted, or when that band lies wholly off the map (said in the notes). The rod is drawn, not fitted.
+
+<a id="exp.gid.qz-band"></a>
+### Qz band
+<!-- key: exp.gid.qz-band; controls: gidReduceQzLineEdit -->
+*Experiment layout › GID › Reduce & fit › Cuts*
+
+The Qz band (lo:hi, 1/Å) summed into the Qxy cut. Empty: the whole map (the layout's own reduction; the window's cut takes 0:1). As the window's cut, the last row inside the band is not summed.
+
+<a id="exp.gid.save"></a>
+### Save (GID Reduce & fit)
+<!-- key: exp.gid.save; controls: gidReduceSavePushButton -->
+*Experiment layout › GID › Reduce & fit › Save*
+
+Save the map, the Qxy cut with its fits and the rod into the workbook in the output folder again, as your own copy (each result is saved by itself once per series and settings already), each with its recipe.
+
+<a id="exp.gid.raw-frame"></a>
+### The frame, fixed in 2θ
+<!-- key: exp.gid.raw-frame; controls: gidRawFrameCard -->
+*Experiment layout › GID › Raw data, the upper figure*
+
+The frame's counts per Monc on its pixels' exact 2θ and β (lss_core.pinhole.pixel_angles: the pinhole geometry, not a grid), every frame on the same limits; dotted, the edges of the usable columns.
+
+<a id="exp.gid.raw-geometry"></a>
+### The frame on show (GID Raw data)
+<!-- key: exp.gid.raw-geometry; controls: gidRawGeometryLabel -->
+*Experiment layout › GID › Raw data, under the frame's controls*
+
+The frame on show: its scan and point, Det_Th, Qz, the S4–detector distance its angles are drawn at (the header's: the calibrated one is a product of the map, on Reduce & fit) and its usable columns with their 2θ (lss_core.pinhole.frame_columns).
+
+<a id="exp.gid.map-card"></a>
+### The map in Qxy × Qz
+<!-- key: exp.gid.map-card; controls: gidReduceMapCard -->
+*Experiment layout › GID › Reduce & fit, the upper figure*
+
+Experiment.gid's map on its Q grid (GIDResult.products), the Qz band of the cut and the Qxy band of the rod marked; a drag on it sets the band that [Drag sets](#exp.gid.drag) names.
+
+<a id="exp.gid.raw-pinhole"></a>
+### The pinhole's usable columns, frame by frame
+<!-- key: exp.gid.raw-pinhole; controls: gidRawPinholeCard -->
+*Experiment layout › GID › Raw data, the middle figure*
+
+Each frame's usable columns, lowest to highest (lss_core.pinhole.frame_columns: inside the S5 window and the footprint seen through S4), and the direct beam's column; the frame on show marked.
+
 ## 6. Line and area cuts
 <!-- section: 6; manual: 07_cuts.md -->
 
@@ -1186,6 +1948,69 @@ Choosing a direction puts its default range in the box: Q H 0:1 (Qz), Q V 1:2 (Q
 
 The x axis of the cuts of frames (not of a GID patch): as the image, or the diffuse-scattering axes β, β − α (α from Qz), Qz (vertical cuts) and Qxy (horizontal cuts). The intensities are the same; only x is converted from the pixels (lss_core.cuts; owner, Q-IMG-12). Hover an entry for its formula.
 
+<a id="cuts.fit"></a>
+### Fit peaks
+<!-- key: cuts.fit; controls: cutFitPushButton -->
+*Main window › Pilatus tab, Line/Area Cuts, beside Fit options...*
+
+Find and fit the peaks of every plotted cut at once (lss_core.fitcore.peaks): peaks standing out of a running-median background by the chosen number of sigma, each fitted with its neighbours and a polynomial background, weighted by the error bars. The fits are drawn dashed over the cuts and listed in the Messages pane (centre, FWHM, area with errors, chi2/dof). [Fit options...](#cuts.fit-options) sets the shape, background, number of peaks, range and sensitivity.
+
+<a id="cuts.fit-background"></a>
+### Background (Peak fit options)
+<!-- key: cuts.fit-background; controls: cutFitBackgroundComboBox; also: 9 -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), the form*
+
+Background under the peaks, a polynomial over each fit window: linear for most cuts; quadratic or cubic where a slope bends (e.g. the Rayleigh spillover under a fluorescence line). The MCA tab's Fit options has the same field.
+
+<a id="cuts.fit-export"></a>
+### Export results... (Peak fit options)
+<!-- key: cuts.fit-export; controls: cutFitSavePushButton -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), the buttons at the bottom*
+
+Write the last fits as a tab-separated table (cut, peak, centre, FWHM, height, area with errors, chi2/dof); then the S4-detector distance's part of the centre's error and the total (#498; centre_err is the fit's, the total the two in quadrature; empty and the fit's where the distance's error is not known).
+
+<a id="cuts.fit-options"></a>
+### Fit options...
+<!-- key: cuts.fit-options; controls: cutFitOptionsPushButton -->
+*Main window › Pilatus tab, Line/Area Cuts, right of Fit peaks*
+
+Opens the dialog of the options of [Fit peaks](#cuts.fit): the shape (Gaussian, Lorentzian, pseudo-Voigt), the background (none to cubic), the number of peaks (0: automatic), the range, given centres and the sensitivity; its Export results... button saves the results as a table.
+
+<a id="cuts.fit-prominence"></a>
+### Sensitivity (sigma) (Peak fit options)
+<!-- key: cuts.fit-prominence; controls: cutFitProminenceSpinBox; also: 9 -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), the form*
+
+Sensitivity: a peak must stand this many sigma above the running-median background (its three central points together) to be found. Lower finds weaker peaks and more noise. The MCA tab's Fit options has the same field.
+
+<a id="cuts.fit-result"></a>
+### Result line (Peak fit options)
+<!-- key: cuts.fit-result; controls: cutFitResultLabel -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), under the form*
+
+The last fit of every cut; also in the Messages pane. A GID cut along Qxy of a pinhole map made at a calibrated S4-detector distance: the centre's +/- adds, in quadrature, how far the distance's own error moves it (|d2theta/dD| x the distance's sigma, #498); "fit" and "S4 distance" are the two parts. The map's cells leave it out: it moves every feature together. Not added for a typed or the header's distance (their error is not known), nor along Qz (the distance moves beta by under 0.005 deg per mm).
+
+<a id="cuts.fit-shape"></a>
+### Shape (Peak fit options)
+<!-- key: cuts.fit-shape; controls: cutFitShapeComboBox; also: 9 -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), the form*
+
+Peak shape: Gaussian (instrument-limited peaks, most GID and fluorescence lines), Lorentzian (lifetime or domain-size broadening), pseudo-Voigt (a fitted mix of the two, eta 0 = Gaussian). The MCA tab's Fit options has the same field.
+
+<a id="cuts.fit-window"></a>
+### Window half width (0 = automatic) (Peak fit options)
+<!-- key: cuts.fit-window; controls: cutFitWindowSpinBox; also: 9 -->
+*Peak fit options dialog (Fit options... in Line/Area Cuts), the form*
+
+Half width of each peak's fit window, in the cut's x units; 0: three times the peak's estimated FWHM (at least 6 points). Peaks whose windows overlap are fitted together. The MCA tab's Fit options has the same field, in its own units.
+
+<a id="cuts.save"></a>
+### Save (Line/Area Cuts)
+<!-- key: cuts.save; controls: cutSaveWorkbookPushButton -->
+*Main window › Pilatus tab, Line/Area Cuts, beside Export*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
+
 ## 7. GISAXS, GIXOS and diffuse scattering
 <!-- section: 7; manual: 07_cuts.md, 04_frames.md -->
 
@@ -1195,6 +2020,230 @@ The x axis of the cuts of frames (not of a GID patch): as the image, or the diff
 *Preferences › Reduction options*
 
 Off (default): GISAXS sums frames per Monc (Sigma N / Sigma M, F91). On: the raw counts, as before.
+
+<a id="exp.gisaxs.counts"></a>
+### Counts or per Monc (GISAXS Raw data)
+<!-- key: exp.gisaxs.counts; controls: gisaxsRawCountsLabel -->
+*Experiment layout › GISAXS › Raw data, Frame, the line under Log scale*
+
+Per Monc (each frame divided by its monitor, times its absorber factor) unless the preference Reduction options > GISAXS: raw counts is ticked, which shows the counts as the detector gave them, as the main window's GISAXS view does. See [GISAXS: raw counts (legacy)](#prefs.gisaxs-raw).
+
+<a id="exp.gisaxs.dbpos"></a>
+### Direct beam (GISAXS)
+<!-- key: exp.gisaxs.dbpos; controls: gisaxsRawDBPosLineEdit, gisaxsReduceDBPosLineEdit -->
+*Experiment layout › GISAXS › Raw data (Direct beam) and Reduce & fit (DBPos), Geometry*
+
+The direct beam's column and row in pixels, typed as "column, row" (Return). Empty: the SPEC header's DBPos (shown in grey). The page does not judge which is right. On Reduce & fit the field is offered when [Use SPEC values](#exp.gisaxs.use-spec) is unticked.
+
+<a id="exp.gisaxs.distance"></a>
+### Distance (mm) (GISAXS)
+<!-- key: exp.gisaxs.distance; controls: gisaxsRawDistanceLineEdit, gisaxsReduceDistanceLineEdit -->
+*Experiment layout › GISAXS › Raw data and Reduce & fit, Geometry*
+
+The sample-detector distance in mm, typed (Return). Empty: the SPEC header's S2D_Dist (shown in grey). No default is given here: which distance is right is for the experiment to say. On Reduce & fit the field is offered when [Use SPEC values](#exp.gisaxs.use-spec) is unticked.
+
+<a id="exp.gisaxs.export"></a>
+### Export… (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.export; controls: gisaxsReduceExportPushButton -->
+*Experiment layout › GISAXS › Reduce & fit › Save*
+
+Write the map as the window's Export GISAXS (_gisaxs.txt) and each cut as the other cuts are written (_qy_…_cut.txt, _qz_…_cut.txt); offered in the output folder, never beside the data.
+
+<a id="exp.gisaxs.frame"></a>
+### Frame (GISAXS Raw data)
+<!-- key: exp.gisaxs.frame; controls: gisaxsRawFrameComboBox -->
+*Experiment layout › GISAXS › Raw data, Frame*
+
+The frame shown: one frame of the series on show, or the sum of them all, as Experiment.gisaxs takes them (several frames: the counts and monitors summed and normalised once, ΣN/ΣM; with raw counts, their mean).
+
+<a id="exp.gisaxs.geometry"></a>
+### Geometry (GISAXS)
+<!-- key: exp.gisaxs.geometry; controls: -->
+*Experiment layout › GISAXS › Raw data and Reduce & fit, the Geometry box (its group title)*
+
+What the q map is made from (Experiment.gisaxs): the SPEC header's sample-detector distance and direct beam (DBPos), unless typed here, as the main window's GISAXS controls. The box holds [Distance](#exp.gisaxs.distance), [Direct beam](#exp.gisaxs.dbpos) and [Pinhole distance](#pilatus.pinhole); on Reduce & fit also [Use SPEC values](#exp.gisaxs.use-spec).
+
+<a id="exp.gisaxs.drag"></a>
+### Drag sets (GISAXS q map)
+<!-- key: exp.gisaxs.drag; controls: gisaxsReduceDragComboBox -->
+*Experiment layout › GISAXS › Reduce & fit, Map*
+
+Which band a drag on the map sets: the qy cut's Qz band (dragged vertically) or the qz cut's Qxy band (dragged horizontally). The other band stays drawn, dashed. The two cannot be dragged at once: one drag, one band. A dragged edge is rounded to 4 decimals (1/Å); a drag narrower than 1e-4 1/Å counts as a click and changes nothing, so a band that narrow is typed.
+
+<a id="exp.gisaxs.map-card"></a>
+### The q map (GISAXS)
+<!-- key: exp.gisaxs.map-card; controls: gisaxsReduceMapCard -->
+*Experiment layout › GISAXS › Reduce & fit, the upper figure*
+
+The GISAXS q map (Experiment.gisaxs: the frame regridded onto Qxy and Qz in 1/Å) on a log colour scale; bins outside the data are not drawn. The qy cut's Qz band (white) and the qz cut's Qxy band (orange) are drawn: drag on the map to set the band chosen under [Drag sets](#exp.gisaxs.drag) (drag an edge to resize it, a drag inside the band makes a new band), double-click to clear it. A drag narrower than 1e-4 1/Å counts as a click (type such a band). With the toolbar's zoom or pan on, a drag zooms or pans instead.
+
+<a id="exp.gisaxs.provenance"></a>
+### Provenance line (GISAXS)
+<!-- key: exp.gisaxs.provenance; controls: gisaxsRawProvenanceLabel, gisaxsReduceProvenanceLabel -->
+*Experiment layout › GISAXS › Raw data and Reduce & fit, the line under the controls*
+
+The series, the call and settings the result on show was made with (raw counts or per Monc, the geometry, the background, or none: nothing subtracted, and the bands of its cuts, Qz or Qxy in 1/Å). On Reduce & fit it also gives its workbook id once saved.
+
+<a id="exp.gisaxs.qy-band"></a>
+### qy cut (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.qy-band; controls: gisaxsReduceQyBandLineEdit -->
+*Experiment layout › GISAXS › Reduce & fit, the qy cut box (its group title and the Qz band field)*
+
+The qy cut's band: a range of Qz in 1/Å, typed as "low, high" (Return). The cut along Qxy sums the map's bins between the two Qz values. Empty: no qy cut. Dragging vertically on the map sets the same band (to 4 decimals), and a double-click on the map clears it. No default is given: which band to cut is for you to say. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut.
+
+<a id="exp.gisaxs.qy-cut-card"></a>
+### The qy cut (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.qy-cut-card; controls: gisaxsReduceQyCutCard -->
+*Experiment layout › GISAXS › Reduce & fit, the lower left figure*
+
+The qy cut ± its exact error (Experiment.gisaxs_cut of the map above): the map's bins in the Qz band summed, along Qxy. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut. See [qy cut](#exp.gisaxs.qy-band).
+
+<a id="exp.gisaxs.qz-band"></a>
+### qz cut (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.qz-band; controls: gisaxsReduceQzBandLineEdit -->
+*Experiment layout › GISAXS › Reduce & fit, the qz cut box (its group title and the Qxy band field)*
+
+The qz cut's band: a range of Qxy in 1/Å, typed as "low, high" (Return). The cut along Qz sums the map's bins between the two Qxy values. Empty: no qz cut. Dragging horizontally on the map sets the same band (to 4 decimals), and a double-click on the map clears it. No default is given: which band to cut is for you to say. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut.
+
+<a id="exp.gisaxs.qz-cut-card"></a>
+### The qz cut (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.qz-cut-card; controls: gisaxsReduceQzCutCard -->
+*Experiment layout › GISAXS › Reduce & fit, the lower right figure*
+
+The qz cut ± its exact error (Experiment.gisaxs_cut of the map above): the map's bins in the Qxy band summed, along Qz. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut. See [qz cut](#exp.gisaxs.qz-band).
+
+<a id="exp.gisaxs.raw-frame"></a>
+### The frame (GISAXS Raw data)
+<!-- key: exp.gisaxs.raw-frame; controls: gisaxsRawFrameCard -->
+*Experiment layout › GISAXS › Raw data, the upper figure*
+
+The frame as Experiment.gisaxs reads it before it is regridded (Experiment.gisaxs_frame), in pixels; dashed, the direct beam's column and row (the geometry on the left). One frame or the sum of the series, as chosen.
+
+<a id="exp.gisaxs.save"></a>
+### Save (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.save; controls: gisaxsReduceSavePushButton -->
+*Experiment layout › GISAXS › Reduce & fit › Save*
+
+Save the map (kind gisaxs map) and each cut that was made (kind gisaxs cut) into the workbook in the output folder again, as your own copy (each result is saved by itself once per series, settings and file already), each with its recipe. The map is saved as its recipe and a summary (its shape, Q ranges, total, geometry), not cell by cell: Export writes its cells, and the recipe remakes them.
+
+<a id="exp.gisaxs.use-spec"></a>
+### Use SPEC values (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.use-spec; controls: gisaxsReduceUseSpecCheckBox -->
+*Experiment layout › GISAXS › Reduce & fit, Geometry*
+
+Ticked (the default): the distance and the direct beam come from the SPEC header. Unticked: type them below (Return); an empty field keeps the header's value. The page does not judge which is right.
+
+<a id="exp.gisaxs.waiting"></a>
+### Waiting for a method (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.waiting; controls: gisaxsReduceWaitingCard, gisaxsReduceWaitingLabel -->
+*Experiment layout › GISAXS › Reduce & fit, the box under the cuts (F104, #279), and its list*
+
+The owner's GISAXS feature request (F104, issue #279) asks for these, and no method has been chosen for them yet, so the page draws nothing for them rather than a guess. The Yoneda-band finder: how the band is found and how wide it is are not given, so a band is typed or dragged by hand. The DWBA refraction correction: the map's Qz is the geometric one, with no refraction at the surface; which model and which refractive index to correct with are not given. The beam-stop mask: which pixels a beam stop hides is not recorded in the SPEC file, and no mask has been given.
+
+<a id="exp.gixos.ave-frames"></a>
+### Average frames (GIXOS Reduce & fit)
+<!-- key: exp.gixos.ave-frames; controls: gixosReduceAveFrameLineEdit -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the GIOXS box*
+
+Frames averaged into each profile, in order (the dialog's Average frames); the last group takes what is left. Empty: all the frames in one group, the dialog's default.
+
+<a id="exp.gixos.ave-points"></a>
+### Average points (GIXOS Reduce & fit)
+<!-- key: exp.gixos.ave-points; controls: gixosReduceAvePointSpinBox -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the GIOXS box*
+
+Neighbouring points averaged along Qz (the dialog's Average points). Their errors are carried exactly, the background's part included, as the window carries them since #448 (the fix that made the average's error exact). 1, the default: none averaged.
+
+<a id="exp.gixos.axis"></a>
+### Axis (GIXOS Reduce & fit)
+<!-- key: exp.gixos.axis; controls: gixosReduceAxisComboBox -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the Cut box*
+
+The cut's x axis, one of Experiment.cut's diffuse-scattering axes: β (the exit angle), β − α (α from Qz, so the specular row is at 0; the default, as the layout's "I against β − α") or Qz for a vertical cut, Qxy for a horizontal one. The axis changes x only, not the intensities.
+
+<a id="exp.gixos.cut"></a>
+### Cut (GIXOS Reduce & fit)
+<!-- key: exp.gixos.cut; controls: -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the Cut box (its group title)*
+
+Experiment.cut of the scans on show, the frames summed (the window's Sum), with the same background subtracted from each frame first. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts). The box holds Direction, [Axis](#exp.gixos.axis), [Range](#exp.gixos.range), Reduce and [Stop](#exp.gixos.stop).
+
+<a id="exp.gixos.cut-card"></a>
+### The diffuse cut (GIXOS Reduce & fit)
+<!-- key: exp.gixos.cut-card; controls: gixosReduceCutCard -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the lower figure*
+
+The cut ± its error (Experiment.cut, the frames summed, the background subtracted from each frame first): vertical in the column band, or horizontal in the rows typed, against the axis chosen. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.export"></a>
+### Export… (GIXOS Reduce & fit)
+<!-- key: exp.gixos.export; controls: gixosReduceExportPushButton -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit › Save*
+
+Write the profiles as the window's GIOXS Export (_frame<a>-<b>_gio.txt, _bg_gio.txt for the background) and the cut as its cut Export (_sumcut.txt); offered in the output folder, never beside the data.
+
+<a id="exp.gixos.gioxs"></a>
+### GIOXS (GIXOS Reduce & fit)
+<!-- key: exp.gixos.gioxs; controls: -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the GIOXS box (its group title)*
+
+Experiment.gioxs, as the main window's GIOXS dialog, with these settings; the column band is dragged on Raw data (the default: the direct beam's column ± 4). The box holds [Average frames](#exp.gixos.ave-frames) and [Average points](#exp.gixos.ave-points).
+
+<a id="exp.gixos.gioxs-card"></a>
+### The GIOXS profiles against Qz (GIXOS Reduce & fit)
+<!-- key: exp.gixos.gioxs-card; controls: gixosReduceGioxsCard -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the upper figure*
+
+Each group's profile ± its error (Experiment.gioxs: the mean frame of the group summed over the column band, minus the background's profile), labelled as the window's legend (F #first-last frame); the background's own profile when one is subtracted, summed on the same rows and drawn on the same Qz (the sample frames' geometry, whatever incidence the background records). Qz from the header distance, as the window. Log y: points at or below zero are not drawn.
+
+<a id="exp.gixos.provenance"></a>
+### Provenance line (GIXOS Reduce & fit)
+<!-- key: exp.gixos.provenance; controls: gixosReduceProvenanceLabel -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the line under the controls*
+
+The series, the call and settings the result on show was made with (its background, or none: nothing subtracted), the cut's band and x axis, and its workbook id once saved. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.range"></a>
+### Range (GIXOS Reduce & fit)
+<!-- key: exp.gixos.range; controls: gixosReduceRangeLineEdit -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the Cut box*
+
+The pixel rows (lo:hi) a horizontal cut sums. A vertical cut sums the column band of the profiles (dragged on Raw data), so this is off for it. No default: type the rows. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.raw-frame"></a>
+### The mean frame and the column band (GIXOS Raw data)
+<!-- key: exp.gixos.raw-frame; controls: gixosRawFrameCard -->
+*Experiment layout › GIXOS & diffuse › Raw data, the upper figure*
+
+The mean of the frames of the scans on show, each per Monc times its absorber factor and Monc gain (Experiment.gioxs_frame, as Experiment.gioxs reads them), in pixels; dashed, the direct beam's column (DBPos). The column band the profiles and the vertical cut sum: drag across the frame to set it (a drag inside the band makes a new band; drag an edge to resize it), double-click to put the default back (the direct beam ± 4 columns, dotted). A drag narrower than one column is a click and changes nothing. With the toolbar's zoom or pan on, a drag zooms or pans instead.
+
+<a id="exp.gixos.raw-provenance"></a>
+### Provenance line (GIXOS Raw data)
+<!-- key: exp.gixos.raw-provenance; controls: gixosRawProvenanceLabel -->
+*Experiment layout › GIXOS & diffuse › Raw data, the line under the controls*
+
+The series, the call and settings the result on show was made with (its background, or none: nothing subtracted), and the diffuse cut's band and x axis (Experiment.cut; β − α by default, as the layout's "I against β − α at each Qz"). A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.save"></a>
+### Save (GIXOS Reduce & fit)
+<!-- key: exp.gixos.save; controls: gixosReduceSavePushButton -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit › Save*
+
+Save the profiles (kind gioxs, one per group) and the cut (the window's cut item) into the workbook in the output folder again, as your own copy (each result is saved by itself once per series, settings and file already), each with its recipe. The cut's saved label names its band as typed. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.stop"></a>
+### Stop (GIXOS Reduce & fit)
+<!-- key: exp.gixos.stop; controls: gixosReduceStopPushButton -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the Cut box, beside Reduce*
+
+End the profiles and the cut being made: they stop before the next frame is read (a sample frame, a background frame or a frame of the cut); the profiles and plots on show stay.
+
+<a id="exp.gixos.waiting"></a>
+### Waiting for a method (GIXOS Reduce & fit)
+<!-- key: exp.gixos.waiting; controls: gixosReduceWaitingCard, gixosReduceWaitingLabel -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the box under the figures (F104), and its list*
+
+The owner's feature request F104 (2026-11-23) asks for these, and no method has been chosen for them yet, so the page draws nothing for them rather than a guess. Diffuse against Qz at a fixed offset: which offset from the specular rod and which band are not given (the layout's second figure). The Yoneda wings: how they are found and cut is not given. The beam-stop mask: which pixels a beam stop hides is not recorded in the SPEC file, and no mask has been given. What GIOXS exports for XModFit is still to be settled (F104).
 
 ## 8. MCA spectra viewing
 <!-- section: 8; manual: 08_fluorescence.md -->
@@ -1206,15 +2255,164 @@ Off (default): GISAXS sums frames per Monc (Sigma N / Sigma M, F91). On: the raw
 
 Multi-element detector (7-element Xspress3): the elements summed into one spectrum per point, for plotting and reduction. EXAFS sums all seven; XFNTR uses the central one. Single-element files are not affected. The 7-element detector corrects its own dead time; the 1-element one is corrected here by real/live time (#@CTIME). The "All" button sums all elements (EXAFS); "Centre" takes the central element only, element 1 (XFNTR; owner, 2026-11-19). The element boxes are the elements of the file (#@CHANNEL 1 to 7 in the MCA file). See also [Per-element fits](#prefs.per-element-fits).
 
+<a id="mca.show-combined"></a>
+### Combined (MCA)
+<!-- key: mca.show-combined; controls: mcaShowCombinedCheckBox -->
+*Main window › MCA tab, the row under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Show the combined result (on): the elements' intensities added, each its line's area over its own channel width, by the fit code's per-element method (lss_core.fitcore.elements, xrf-fitbench#50: the sum fitted free, then each element from it, free too). The error: the elements' errors in quadrature, plus the held background's correlated part where the background is held. Saved with this SPEC file.
+
+<a id="mca.element-1"></a>
+### 1 (MCA detector element)
+<!-- key: mca.element-1; controls: mcaElement1CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 1 (#@CHANNEL 1 in the MCA file; the central one): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-2"></a>
+### 2 (MCA detector element)
+<!-- key: mca.element-2; controls: mcaElement2CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 2 (#@CHANNEL 2 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-3"></a>
+### 3 (MCA detector element)
+<!-- key: mca.element-3; controls: mcaElement3CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 3 (#@CHANNEL 3 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-4"></a>
+### 4 (MCA detector element)
+<!-- key: mca.element-4; controls: mcaElement4CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 4 (#@CHANNEL 4 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-5"></a>
+### 5 (MCA detector element)
+<!-- key: mca.element-5; controls: mcaElement5CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 5 (#@CHANNEL 5 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-6"></a>
+### 6 (MCA detector element)
+<!-- key: mca.element-6; controls: mcaElement6CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 6 (#@CHANNEL 6 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-7"></a>
+### 7 (MCA detector element)
+<!-- key: mca.element-7; controls: mcaElement7CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 7 (#@CHANNEL 7 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.show-elements"></a>
+### Elements (MCA)
+<!-- key: mca.show-elements; controls: mcaShowElementsCheckBox -->
+*Main window › MCA tab, the row under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Show the chosen elements' own results beside the sum (off by default: the sum and the combined result only). Saved with this SPEC file.
+
+<a id="mca.legend"></a>
+### Legend (MCA)
+<!-- key: mca.legend; controls: mcaLegendCheckBox -->
+*Main window › MCA tab, right of the plot*
+
+The legend, at the place chosen beside it. Up to 20 spectra it lists every spectrum; above, the first, "… N more" and the last, and the spectra are drawn as thin lines without point markers, so that zooming stays quick (measured, #475: with markers 50 spectra took 0.10 s per zoom step, 20 took 0.04 s). Fit lines' fits are listed once per kind.
+
+<a id="mca.lines"></a>
+### Lines (MCA)
+<!-- key: mca.lines; controls: mcaLinesComboBox, fluoRawElementComboBox -->
+*Main window › MCA tab, right of the plot, after the legend's place (the box that reads "No lines" until you choose); also Experiment layout › Fluorescence › Raw data, Show, "Lines of"*
+
+Mark where lines fall on the spectrum, to read it by eye before choosing a window or Fit lines' energies. Display only: no number changes.
+
+- **An element**: its Kα and Kβ lines (or Lα, Lβ1, Lβ2 and Lγ1), with their Si escape peaks 1.740 keV lower (dotted).
+- **Always, once the beam energy is known** (the MCA file's #Energy, else the scan's wavelength): the elastic line at the beam energy and the Compton line at 90° (dash-dot), with their escapes. Below 10 keV the elastic's escape lies under Zn Kα.
+
+Hover over a line for its energies and their source (xraylib 4.3.0, the table of the XRF studies). Labels that would overlap are hidden and come back when you zoom in. The lines are drawn on the eV axis; they mean nothing on the channel axis ("Calib=" unticked, 0, 1, 0).
+
+In the Experiment layout (Fluorescence › Raw data, Show, "Lines of") the same marks (lss_core.fitcore.xrf_lines.markers, as the MCA tab's Lines box) are drawn on the Raw data page's spectra: Kα, Kβ or the L lines of the element chosen, with their Si escapes 1.740 keV lower, dotted, and, once the beam energy is known (#Energy, else the scan's wavelength), the elastic and Compton peaks with their escapes. "Scatter only" marks those peaks alone, and "No lines" none. Display only.
+
+<a id="mca.log-y"></a>
+### LogY (MCA)
+<!-- key: mca.log-y; controls: mcaLogYCheckBox -->
+*Main window › MCA tab, right of the plot*
+
+Intensity on a log scale. Zeros, and error bars that reach zero or below, are drawn down to the bottom of the plot as before, so an isolated channel between zeros shows as a spike.
+
+<a id="mca.normalize"></a>
+### Normalized by (MCA)
+<!-- key: mca.normalize; controls: mcaNormComboBox -->
+*Main window › MCA tab, right of the plot*
+
+The monitor the spectra are divided by: Monc, Monc Photons (per incident photon), Monb, Mond, or None for raw counts. Monc uses the gain correction of the status bar's monitor badge (click it to change); Monc Photons is one setting for the whole window. See [Monc Photons](#main.norm-photons) and [Monitor, on every tab](#main.monitor-header).
+
+<a id="mca.range"></a>
+### Range (MCA)
+<!-- key: mca.range; controls: mcaRanLineEdit; also: 9 -->
+*Main window › MCA tab, the Range field beside Sum All*
+
+The window, min:max in eV (the spectra are drawn in eV, whether the file calibrates in eV or keV; in channels when "Calib=" is unticked and the calibration is 0, 1, 0), for Sum All, Fit lines and the two range lines on the plot. Kept between SPEC files and sessions: one value for all files, not one per scan. Return draws the range lines.
+
+<a id="mca.show-ratio"></a>
+### Ratio (MCA)
+<!-- key: mca.show-ratio; controls: mcaShowRatioCheckBox -->
+*Main window › MCA tab, the row under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Show each element's result divided by the sum's (off by default): an element that drifts, saturates or dies stands out from its share of the sum. The sum here is fitted the same way as the elements, by the fit code's method (lss_core.fitcore.elements: the sum's line fitted free at each point, its area over the sum's channel width), not Fit lines' own sum, so the shares add to about 1. The error bars add the element's and the sum's errors in quadrature, as if independent; the element is part of the sum, so they run high (about 15 % for a share of 1/7). Saved with this SPEC file.
+
+<a id="mca.spectra-home"></a>
+### Home (the spectra panel)
+<!-- key: mca.spectra-home; controls: mcaSpectraHomePushButton, fluoRawSpectraHomePushButton -->
+*Main window › MCA tab › Spectra, the panel's bar; also Experiment layout › Fluorescence › Raw data, the same panel*
+
+The plot as drawn: every point, or the fixed ranges set in Plot options. The wheel zooms, a left-drag pans, a right-drag zooms to a box.
+
+<a id="mca.spectra-save-image"></a>
+### Save image… (the spectra panel)
+<!-- key: mca.spectra-save-image; controls: mcaSpectraSaveImagePushButton, fluoRawSpectraSaveImagePushButton -->
+*Main window › MCA tab › Spectra, the panel's bar; also Experiment layout › Fluorescence › Raw data, the same panel*
+
+Save the plot as drawn (PNG, PDF or SVG): matplotlib draws the file from what is shown, with the view, the legend and Plot options as on screen. The readout is not in the file.
+
+<a id="mca.spectra-save"></a>
+### Save (MCA spectra)
+<!-- key: mca.spectra-save; controls: mcaSpectraSaveWorkbookPushButton -->
+*Main window › MCA tab, beside Export Spectrum*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files. Here it saves each selected normalised spectrum (energy, I, dI) as a 'fluorescence' item labelled "spectrum" with its scan and frame.
+
+<a id="mca.show-sum"></a>
+### Sum (MCA)
+<!-- key: mca.show-sum; controls: mcaShowSumCheckBox -->
+*Main window › MCA tab, the row under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Show the sum's result, as Sum All and Fit lines give it (on). Saved with this SPEC file.
+
+<a id="exp.fluo.raw-facts"></a>
+### The spectra's header values (Fluorescence Raw data)
+<!-- key: exp.fluo.raw-facts; controls: fluoRawFactsLabel -->
+*Experiment layout › Fluorescence › Raw data, under Show*
+
+Each spectrum's header values as the MCA file and the SPEC file give them: Qz, the beam energy (#Energy), the MCA time, the monitor count, the calibration (#@CALIB) and the detector elements; the first 20 spectra.
+
 ## 9. Fluorescence line fits
 <!-- section: 9; manual: 08_fluorescence.md -->
 
 <a id="prefs.mca-fit-recommended"></a>
 ### Choose the fit method from the conditions
-<!-- key: prefs.mca-fit-recommended; controls: prefMcaFitRecommendedCheckBox -->
-*Preferences › Reduction options*
+<!-- key: prefs.mca-fit-recommended; controls: prefMcaFitRecommendedCheckBox, fluoRecommendedCheckBox -->
+*Preferences › Reduction options; also Experiment layout › Fluorescence › Reduce & fit, Fit lines, "From the conditions"*
 
 Off (default): Fit lines runs the reader's fit as set above. On: Fit lines first recognises the spectra's conditions (counts, distance from the excitation scatter, the detector, the energy scale, whether the series changes) from the data, the line, the noise setting, the beam energy and the escape setting, then looks up the fit bench's rule table (built from the bench's tuning half; docs/studies/fitbench/rules.md) for the experiment type (one spectrum: a single spectrum; spectra whose Qz varies: an XFNTR curve; else a series in time), and tries its choice, then its fallbacks in order, running the first that is one of the reader's own fits (width from the detector or the sum, escapes stripped or not, Poisson or data weights). A fit with the width from the detector is used only once you have set the detector noise in the Fit options (the default 0.12 keV is an assumption; until then the detector is not recognised either). The Bayesian and template fits, PyXRF and tuned PyMca are not in the reader (a template fit also needs a measured blank), so each cell of the table ends with the best of the reader's own fits by the same rule; only where that too fails does the reader's fit as set run. The type, the method, what was tried and why are in the fit list's tooltip; the Script recipe records the fit that ran, with the table's error scale where it is not 1. It is off by default (the owner, 2026-12-06, #485, after the comparison of #484: on the 10 keV water blanks its series read worse than the reader's fit, #488). The table is the one this version ships. Its score on the bench's held-out half is in docs/studies/fitbench/recommender.md, the row "the reader's option" (recommender:type=.../reader=1, which runs this same function); the row "the bench's recommender" runs methods the reader does not have.
+
+In the Experiment layout (Fluorescence › Reduce & fit, Fit lines, "From the conditions"): ticked, Fit lines uses the method the rule table chooses from the conditions (the preference "mca_fit_recommended", off by default, #485); unticked, the reader's fit. The box is read from the preferences when a file opens.
 
 <a id="prefs.mca-fit-data-weights"></a>
 ### Fit lines: data weights (legacy)
@@ -1239,10 +2437,12 @@ Off (default): the MCA tab's Fit lines runs the line fit (lss_core.fitcore.peaks
 
 <a id="prefs.per-element-fits"></a>
 ### Per-element fits
-<!-- key: prefs.per-element-fits; controls: prefMcaElementsCheckBox; also: 8 -->
-*Preferences › Fluorescence detector*
+<!-- key: prefs.per-element-fits; controls: prefMcaElementsCheckBox, fluoElementsCheckBox; also: 8 -->
+*Preferences › Fluorescence detector; also Experiment layout › Fluorescence › Reduce & fit, Fit lines, "Per element"*
 
 On (default): the MCA tab gets a row to choose the detector elements for this SPEC file (saved in its workbook, with the Preferences elements above as the default) and four view switches, and Fit lines fits the sum first and draws it, then each chosen element. Single-element files are not affected. The numbers of the sum, the "fluorescence" workbook rows and _flu.txt are the same as with this off; the elements add the workbook kind "fluorescence elements" and the export files _flu_combined.txt and _flu_elements.txt. The method is the fit code's (lss_core.fitcore.elements, xrf-fitbench#50): at every point the sum's line is fitted with nothing held, then each element's line is started from it and fitted free too, weighted by the files' dead-time factors. An element's intensity is its line's area over its own channel width; the combined result is the elements' intensities added, errors in quadrature. The method is named in every view and file. Stop fitting while the elements are fitted stops only them: the sum stays. On by default since it passed the test on real seven-element runs (owner, 2026-12-10).
+
+In the Experiment layout (Fluorescence › Reduce & fit, Fit lines, "Per element"): ticked, after the sum each detector element's line is fitted on its own (the fit code's per-element method, #570), on a file of several elements. The box is read from the preferences when a file opens. The Elements, Element checks and Compare presets pages show these fits and need it ticked.
 
 <a id="prefs.mca-pymca-each"></a>
 ### PyMca beside: each spectrum alone
@@ -1250,6 +2450,366 @@ On (default): the MCA tab gets a row to choose the detector elements for this SP
 *Preferences › Reduction options*
 
 Off (default): PyMca beside fits with the series step, as the reader does: its fit of the series' sum fixes the line shapes and the continuum, and each spectrum gets the amplitudes (the like-for-like shootout, C83: on real scatter 30 of 96 conditions accurate, honest error bars). On: each spectrum fitted alone (C78: 25 of 96). Use it for series where the line changes a lot, as an XFNTR curve, where the series step reads the worst point up to 27 % off against 9 % alone (owner, 2026-11-29: both offered, the series step the default).
+
+<a id="mca.check-partner"></a>
+### partner ± (MCA Fit check)
+<!-- key: mca.check-partner; controls: mcaCheckPartnerSpinBox -->
+*Main window › MCA tab › Fit check sub-tab, the row of controls at the top*
+
+Half the window in which the partner line (Kβ for Kα, Lβ1 for Lα) is fitted, about its tabulated energy, for the ratio panel. The fit is Fit lines' (shape, background, weights, escapes), its width held at the line's fitted width scaled to the partner's energy by the detector model. The line's own tail in this window adds a little: on the synthetic series, a line 1.65 x the detector's width, Kβ/Kα reads 0.005 with no Kβ, and about 0.136 for 0.12 (the scaled width and the tail). A check of the physics, not a measurement of the ratio. Default 300 eV.
+
+<a id="mca.check-play"></a>
+### Play (MCA Fit check)
+<!-- key: mca.check-play; controls: mcaCheckPlayPushButton -->
+*Main window › MCA tab › Fit check sub-tab, the row of controls at the top*
+
+Show every fit in the single-fit panel, one after another (250 ms each), as the legacy Fit All did; Fit lines does this by itself when this sub-tab is on show.
+
+<a id="mca.fit-fwhm"></a>
+### Fixed FWHM (MCA Fit options)
+<!-- key: mca.fit-fwhm; controls: cutFitFwhmSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+A fixed FWHM for every line (e.g. the detector's resolution, about 150 eV at 6 keV); 0: fitted, or as "Line width" below says. Typed in the MCA tab's units, eV as its axis and Range field (channels with the calibration off); the fit gets keV. The cut fit's dialog has a field of the same name, for peaks.
+
+<a id="mca.fit-lines"></a>
+### Fit lines (MCA)
+<!-- key: mca.fit-lines; controls: mcaFitLinesPushButton, fluoFitPushButton; also: 8 -->
+*Main window › MCA tab, right of the plot; also Experiment layout › Fluorescence › Reduce & fit, Fit lines, the "Fit lines" button*
+
+Fit the fluorescence line of all selected spectra two ways, within the range in the Sum All field (owner, 2026-11-26, F110). The reader's fit (the default: the value plotted as circles, merged and exported in _flu.txt; F22a): the Si escape peaks are stripped, the sum of the spectra is fitted for the line's position and width, then every spectrum for its height and background by Poisson maximum likelihood (F90 P1), a Gaussian on a quadratic background by default, for the Rayleigh spill-over. On the owner's real data the most accurate, with honest errors (C66: 49 of 192 conditions, pull SD 1.08; C69, real line shapes: 34 of 160). Beside it, XeRay (squares, "XeRay" in the list, _flu_xeray.txt): one Gaussian on a straight line, unweighted least squares, as the Lee group's XeRay; its error is sqrt(counts in the window), which leaves out the background and is too small where the background is large (pull SD 1.92, up to 11.7; accurate in 6 of 192 on real blanks). Both report the line asked for (the first energy given in Fit options, the element's; the strongest when none is given) as its area over the channel width (the same units as Sum All, background removed). "Fit options..." beside it sets the shape, background, lines.
+
+Before fitting it tests the sum of the spectra's raw counts for channel widths that repeat every 2, 3, 4 or 8 channels (#458) and says in the Messages pane what it finds (the period and how much each class of channels holds over the common level) or why it could not test; the fit is not changed. A box sum barely sees such a pattern; a per-channel fit sees it as structure. On synthetic spectra a pattern of ±2 % moved a line's area by at most 0.08 % (3 eV channels) to 0.29 % (20 eV), more than a series mean's counting error only from about 10^5 counts per spectrum, so the fit is left as it is (xrf-fitbench, docs/studies/width_pattern). The test may wrongly refuse raw counts as scaled: on synthetic spectra it did in up to 7 of 30 series of 1229 channels, and in 2 or 3 of 30 of 4096 channels at few counts (xrf-fitbench #44).
+
+In the Experiment layout (Fluorescence › Reduce & fit, Fit lines): the button fits the series again with the settings on show. While it runs it reads "Stop fitting", which ends the run at once (the fit runs in a process of its own) and leaves what was on show on show.
+
+<a id="mca.fit-this"></a>
+### This fit (MCA Fit options)
+<!-- key: mca.fit-this; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the last group*
+
+What this fit is of: the range and the line, which come from the scan, not from a preset; the last result. Click the title to fold or unfold the group.
+
+<a id="mca.fit-background"></a>
+### Background (MCA Fit options)
+<!-- key: mca.fit-background; controls: cutFitBackgroundComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+Background under the peaks, a polynomial over each fit window: linear for most cuts; quadratic or cubic where a slope bends (e.g. the Rayleigh spillover under a fluorescence line). The terms' ticks below set it too; a set that is none of these names shows "custom terms" (a choice the box shows but does not offer). The same field is in the cut fit's dialog: [Background (Peak fit options)](#cuts.fit-background).
+
+<a id="mca.fit-centres"></a>
+### Centres (MCA Fit options)
+<!-- key: mca.fit-centres; controls: cutFitCentresLineEdit -->
+*MCA Fit options panel (Fit options... in the MCA tab), the group "This fit"*
+
+Line energies to start from, comma-separated, e.g. 8047.8 for Cu Ka1; empty: found automatically. Fit lines then fits the first one (the element's line) and needs it inside the range. Typed in the MCA tab's units, eV as its axis and Range field (channels with the calibration off); the fit gets keV. Options saved before 2026-12-08 held the number as typed: an energy no line can have in keV (a centre of 100 or more) is read as eV.
+
+<a id="mca.fit-noise"></a>
+### Detector noise (FWHM) (MCA Fit options)
+<!-- key: mca.fit-noise; controls: mcaFitNoiseSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+The detector's electronic noise as a FWHM (keV): calibrate it on a strong peak, noise^2 = FWHM^2 - 8 ln2 x 3.65 eV x 0.115 x E (0.12 keV is typical of a Vortex; an assumption). Once you change it, the reader remembers that you set it: only then does the fit chosen from the conditions (Preferences) use a fit with the width from the detector. Until you set it, Fit lines measures the noise from the elastic peak's width on the series' sum wherever the beam energy is known (#Energy, else the scan's wavelength; #459), and uses that in place of 0.12 keV; the Messages pane says what it measured, or why it could not (the elastic outside the spectra, a line on it, a poor fit). The detector's noise is the detector's, not the method's: choosing a preset leaves it as it is.
+
+<a id="mca.fit-this-range"></a>
+### Energy range (MCA Fit options)
+<!-- key: mca.fit-this-range; controls: cutFitRangeLineEdit -->
+*MCA Fit options panel (Fit options... in the MCA tab), the group "This fit"*
+
+The energy range to fit, "min:max"; empty: the Range field's ([Range (MCA)](#mca.range)). Typed in the MCA tab's units, eV as its axis and Range field (channels with the calibration off); the fit gets keV.
+
+<a id="mca.fit-escape"></a>
+### Si escapes (MCA Fit options)
+<!-- key: mca.fit-escape; controls: mcaFitEscapeComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+The reader's fit (not XeRay's): the Si K escape peaks. "Strip", the default until the owner chooses (#261): before fitting, subtract each spectrum's escape spectrum, what was measured 1.740 keV higher times Reed's escape fraction (about 0.1 % at 10 keV; constants from memory). Under 10 keV the elastic's escape peak at 8.26 keV sits under Zn Ka (C42). "Auto": the escape's size and offset fitted on the series' sum, and then kept as a free term of each spectrum, only where it is large under the line's box and apart from the line (the gate, set on the ten public blanks); elsewhere the strip. On the 6.1 keV blanks it took the Ti K bias from -8 % to +1 % and the limits' coverage from 0.60 to 0.96; at 9.2 and 10 keV it never fits the escape (C92). "Fitted": always fitted (worse where the line sits on the escape, Ni K at 9.2 keV). "None": no escape treatment. What was done is said in the Messages pane.
+
+<a id="mca.fit-width"></a>
+### Line width (MCA Fit options)
+<!-- key: mca.fit-width; controls: mcaFitWidthComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+The reader's fit (not XeRay's): where the line width comes from. "From the detector" fixes it at the detector's resolution at the first centre (the element's line), or at the line XeRay found when no centre is given: FWHM = sqrt(noise^2 + 8 ln2 x 3.65 eV x 0.115 x E); the Fixed FWHM above is then ignored. "From the sum" fits it on the sum of the selected spectra and holds it for each. "Auto", the default (the owner, #308 item 2; #334): the detector for one spectrum, the sum for a series (on a public blank with a known line, one spectrum's bias went from -8 % to -2 % with honest errors; OUTPUT_DECISIONS 2026-12-01). The detector's width needs the detector's own noise (measured 0.065 and 0.105 keV on the owner's two readouts) and reads about 6 % low with real line shapes (C69), 32 % low where the line is 1.65 x the model's width. The Script pane writes detector_width=None, True or False to match.
+
+<a id="mca.fit-sensitivity"></a>
+### Sensitivity (sigma) (MCA Fit options)
+<!-- key: mca.fit-sensitivity; controls: cutFitProminenceSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+Sensitivity: a peak must stand this many sigma above the running-median background (its three central points together) to be found. Lower finds weaker peaks and more noise. The same field is in the cut fit's dialog: [Sensitivity (sigma) (Peak fit options)](#cuts.fit-prominence).
+
+<a id="mca.fit-shape"></a>
+### Shape (MCA Fit options)
+<!-- key: mca.fit-shape; controls: cutFitShapeComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+Peak shape: Gaussian (instrument-limited peaks, most GID and fluorescence lines), Lorentzian (lifetime or domain-size broadening), pseudo-Voigt (a fitted mix of the two, eta 0 = Gaussian). The same field is in the cut fit's dialog: [Shape (Peak fit options)](#cuts.fit-shape).
+
+<a id="mca.fit-sum-group"></a>
+### Sum fit (Fit lines) (MCA Fit options)
+<!-- key: mca.fit-sum-group; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the first group's title*
+
+How Fit lines fits the sum of the selected spectra and each spectrum. Click the title to fold or unfold the group.
+
+<a id="mca.fit-window"></a>
+### Window half width (MCA Fit options)
+<!-- key: mca.fit-window; controls: cutFitWindowSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+Half width of each line's fit window; 0: three times the line's estimated FWHM (at least 6 points). Lines whose windows overlap are fitted together. Typed in the MCA tab's units, eV as its axis and Range field (channels with the calibration off); the fit gets keV. The same field is in the cut fit's dialog, in the cut's x units: [Window half width (Peak fit options)](#cuts.fit-window).
+
+<a id="mca.merge-window"></a>
+### Merge window (MCA merge)
+<!-- key: mca.merge-window; controls: resLineEdit; also: 8 -->
+*MCA merge window (Merge in the MCA tab's integral list), the field under its title*
+
+Points closer than this on the x axis are merged, as one longer measurement: weights y/sigma^2, which for counting errors is total counts over total monitor. Default on the Qz axis: 0.1 x the Qz grid step (the tooltip gives the step, or "not known"), so only repeats of one target Qz merge (owner's XFNTR rule); on the frame and energy axes 0. On the Qz axis the Qz jitter, 3e-05 1/A, is added to the error bars: sigma(I)/I = |d ln I/dQz| x jitter, which matters only within a step or two of the edge. Choose scans of one run, wavelength, sample and signal shape: the reader does not check.
+
+<a id="mca.pileup-auto"></a>
+### Automatic (pile-up correction)
+<!-- key: mca.pileup-auto; controls: mcaPileupAutoPushButton -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Pile-up correction row*
+
+Back to the default: the correction on for the seven-element Xspress3X's files, off for any other detector's (unless a tau is typed). Greyed while it is the default. See [Pile-up correction](#mca.pileup).
+
+<a id="mca.pileup-sigma"></a>
+### Error of tau (pile-up correction)
+<!-- key: mca.pileup-sigma; controls: mcaPileupSigmaSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Pile-up correction row, after "+-"*
+
+The error of the typed tau (us); "measured" is 0.12 us with the measured tau (the spread of tau between scans and beamtimes beyond their own errors, the owner's answer on #421; 0.10 us before 2026-12-16), none with a typed one. It goes into the factor's error in _flu_pileup.txt, not into the error bars. See [Pile-up correction](#mca.pileup).
+
+<a id="mca.pileup"></a>
+### Pile-up correction (MCA Fit options)
+<!-- key: mca.pileup; controls: mcaPileupCheckBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Pile-up correction row (the box that reads "on")*
+
+Pile-up correction: after the fits, every line is multiplied by e^(tau r) per detector element and spectrum, r the element's own count rate (counts over the preset count time, as the dead-time factor leaves them). At high rates two photons within the pulse-pair time are counted as one, and the dead-time correction does not give them back: on the beamline's seven-element Xspress3X a line reads about 8 % low at 0.1 Mcps per element and 23 % at 0.3 Mcps (#631, the study of how a line's share falls with the element's rate; tau 0.85 +- 0.12 us measured on real 10 keV scans). The per-element fits take each element's own factor; the sum's rows take the elements' factors weighted by their rates.
+
+Ticked by default for the seven-element Xspress3X's files (the owner, 2026-12-14), unticked for any other detector, whose tau has not been measured: type one to correct those. Ticking or unticking it keeps your choice for every file; "Automatic" goes back to the default.
+
+The factor's error from tau is the same for every spectrum at once, so it is not in the error bars: Export writes it to _flu_pileup.txt beside _flu.txt. The command text and the recipe record the correction. It needs the files read per element (Preferences' per-element fits, on by default). It is the detector's setting: choosing a preset leaves it as it is.
+
+<a id="mca.pileup-tau"></a>
+### tau (pile-up correction)
+<!-- key: mca.pileup-tau; controls: mcaPileupTauSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Pile-up correction row, after "tau"*
+
+tau, the loss per event (us): "measured" is the seven-element Xspress3X's 0.85 us (#631). Type one for another detector, measured on its own busy scans; a typed tau corrects any detector's files. See [Pile-up correction](#mca.pileup).
+
+<a id="mca.preset-background-group"></a>
+### Background (per-element fits) (MCA Fit options)
+<!-- key: mca.preset-background-group; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the third group's title*
+
+Where each element's fit gets its background. Click the title to fold or unfold the group. After a control's own sentence its tooltip says, when it applies, why the control is greyed or what is not fitted as asked.
+
+<a id="mca.preset-background-terms-constant"></a>
+### constant (per-element background terms)
+<!-- key: mca.preset-background-terms-constant; controls: mcaPreset_background_terms_constant -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Terms row*
+
+The polynomial's constant term. The per-element background. Source: each element its own ('own'), the sum's times a fitted scale ('scale'), or the sum's times a held scale, the element's share of the side bands, with the sum's background error carried ('held'). Terms: any of constant, slope, curvature and cubic, in any combination, none included; the sum at each point is fitted with the same terms. With no term there is nothing to scale, and the words say so. With the source 'scale' or 'held' the terms are unused: the per-element fit takes the sum fit's background (the tooltip says so).
+
+<a id="mca.preset-background-terms-cubic"></a>
+### cubic (per-element background terms)
+<!-- key: mca.preset-background-terms-cubic; controls: mcaPreset_background_terms_cubic -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Terms row*
+
+The polynomial's cubic term. How the terms and the source work together: see [constant (per-element background terms)](#mca.preset-background-terms-constant).
+
+<a id="mca.preset-background-terms-curvature"></a>
+### curvature (per-element background terms)
+<!-- key: mca.preset-background-terms-curvature; controls: mcaPreset_background_terms_curvature -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Terms row*
+
+The polynomial's curvature term. How the terms and the source work together: see [constant (per-element background terms)](#mca.preset-background-terms-constant).
+
+<a id="mca.preset-background-terms-slope"></a>
+### slope (per-element background terms)
+<!-- key: mca.preset-background-terms-slope; controls: mcaPreset_background_terms_slope -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Terms row*
+
+The polynomial's slope term. How the terms and the source work together: see [constant (per-element background terms)](#mca.preset-background-terms-constant).
+
+<a id="mca.preset-bounds-hi"></a>
+### FWHM bounds, upper (MCA Fit options)
+<!-- key: mca.preset-bounds-hi; controls: mcaPreset_line_fwhm_bounds_kev_hi -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group, the FWHM bounds row, after "to"*
+
+The upper bound of the line's FWHM in the per-element fits, in the MCA tab's units (kept in keV). See [Pull on centre](#mca.preset-pull-centre) for the pulls and the bounds together.
+
+<a id="mca.preset-bounds-lo"></a>
+### FWHM bounds, lower (MCA Fit options)
+<!-- key: mca.preset-bounds-lo; controls: mcaPreset_line_fwhm_bounds_kev_lo -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group, the FWHM bounds row*
+
+The lower bound of the line's FWHM in the per-element fits, in the MCA tab's units (kept in keV). See [Pull on centre](#mca.preset-pull-centre) for the pulls and the bounds together.
+
+<a id="mca.preset-choose"></a>
+### Preset (MCA Fit options)
+<!-- key: mca.preset-choose; controls: mcaPresetComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), the drop-down at the top*
+
+A preset holds every choice of the MCA fit: the sum fit's shape, background, width and escapes, the line model of the per-element fits (tail, step, pulls) and their background. The line itself (its centres) and the energy range come from the scan and the Range field, below in "This fit", and are not part of a preset. The built-ins come first; your own, saved with "Save preset…", after the line. "(modified)": the options differ from the preset chosen. The detector's noise is the detector's, not the method's: choosing a preset leaves the window's noise as it is, and a preset saved with another noise is not "(modified)" for it.
+
+<a id="mca.preset-delete"></a>
+### Delete preset (MCA Fit options)
+<!-- key: mca.preset-delete; controls: mcaPresetDeletePushButton -->
+*MCA Fit options panel (Fit options... in the MCA tab), the buttons under the drop-down*
+
+Delete the preset of your own that is chosen (asked first); the options go back to the preset the window starts at (the default, "Tail, scatter held", since #640).
+
+<a id="mca.preset-detector"></a>
+### Detector (MCA Fit options: rate blur)
+<!-- key: mca.preset-detector; controls: mcaPresetDetectorComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Detector row*
+
+The detector whose count-rate law blurs the scatter. Two laws ship, both the 15-ID-C seven-element detector's: fitted below the edge (LSS_Reader2 #630; the default, rows to 0.42 Mcps added per element) and fitted on the model above the edge (LSS_Reader2 #565; the one before #630, rows to 1.19 Mcps). Where a law file and a detector are both given, the file's law is used. "none" names no detector: no rate law. Greyed while "rate blur" is not ticked. See [rate blur](#mca.preset-scatter-rate-blur).
+
+<a id="mca.preset-line-group"></a>
+### Line (per-element fits) (MCA Fit options)
+<!-- key: mca.preset-line-group; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the second group's title*
+
+The line model of each element's fits: a Gaussian core, always, with the tail and the step each on or off, and each held (fitted on the series' sums, then held at each point) or free at each point. Click the title to fold or unfold the group. After a control's own sentence its tooltip says, when it applies, why the control is greyed or what is not fitted as asked.
+
+<a id="mca.preset-pull-centre"></a>
+### Pull on centre (MCA Fit options)
+<!-- key: mca.preset-pull-centre; controls: mcaPreset_line_pull_centre_ev -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group*
+
+A soft pull of the line's centre and FWHM toward the series' sum's where the line is weak, in eV (each 0: no pull on it); the default 15 eV moves a strong line's area by far less than its error. And the FWHM's bounds in keV.
+
+<a id="mca.preset-pull-fwhm"></a>
+### Pull on FWHM (MCA Fit options)
+<!-- key: mca.preset-pull-fwhm; controls: mcaPreset_line_pull_fwhm_ev -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group*
+
+The soft pull of the line's FWHM toward the series' sum's where the line is weak, in eV; 0: no pull on it. The default 15 eV moves a strong line's area by far less than its error. See [Pull on centre](#mca.preset-pull-centre).
+
+<a id="mca.preset-save"></a>
+### Save preset… (MCA Fit options)
+<!-- key: mca.preset-save; controls: mcaPresetSavePushButton -->
+*MCA Fit options panel (Fit options... in the MCA tab), the buttons under the drop-down*
+
+Keep the options as they are now as a preset of your own, under a name you give (kept in the preferences). A built-in's name is refused.
+
+<a id="mca.preset-scatter-compton"></a>
+### Compton (MCA Fit options: scatter held)
+<!-- key: mca.preset-scatter-compton; controls: mcaPreset_background_scatter_compton -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, under "Scatter held"*
+
+Hold the Compton scatter peak under the line, so that it neither hides nor mimics it. Both scatter parts are always sized; the ticks choose which are held. Greyed while "Scatter held" is not ticked. See [Scatter held](#mca.preset-scatter-on).
+
+<a id="mca.preset-scatter-elastic"></a>
+### elastic (MCA Fit options: scatter held)
+<!-- key: mca.preset-scatter-elastic; controls: mcaPreset_background_scatter_elastic -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, under "Scatter held"*
+
+Hold the elastic scatter peak under the line, so that it neither hides nor mimics it. Both scatter parts are always sized; the ticks choose which are held. Greyed while "Scatter held" is not ticked. See [Scatter held](#mca.preset-scatter-on).
+
+<a id="mca.preset-scatter-on"></a>
+### Scatter held (MCA Fit options)
+<!-- key: mca.preset-scatter-on; controls: mcaPreset_background_scatter_on -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group*
+
+Hold the elastic and Compton scatter peaks under the line, so that they neither hide nor mimic it (rung 4 of LSS_Reader2 #632's ladder): the scatter's shape fitted where there is no line (the points more than 30 eV below the edge, else the series' own points above the line), sized at each point away from the line, and held as a fixed term; its own error is not in the line's. Both parts are always sized; the ticks choose which are held. Other lines 'family' sizes the line's family's other lines beside the scatter; 'none' leaves out those the scatter's built-in K and L lines lack, so they are read as scatter. About half a minute a scan.
+
+Needs the points' beam energies; without them the fit says so and leaves it out. The rate blur is [its own tick](#mca.preset-scatter-rate-blur).
+
+<a id="mca.preset-scatter-other-lines"></a>
+### Other lines (MCA Fit options: scatter held)
+<!-- key: mca.preset-scatter-other-lines; controls: mcaPreset_background_scatter_other_lines -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Other lines row*
+
+family: the other lines of the element's family held with the scatter; none: left to the fit. 'family' sizes the line's family's other lines beside the scatter; 'none' leaves out those the scatter's built-in K and L lines lack, so they are read as scatter. See [Scatter held](#mca.preset-scatter-on).
+
+<a id="mca.preset-scatter-rate-blur"></a>
+### rate blur (MCA Fit options: scatter held)
+<!-- key: mca.preset-scatter-rate-blur; controls: mcaPreset_background_scatter_rate_blur -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, under "Scatter held"*
+
+The rate blur (rung 5) blurs the held scatter by a count-rate law, a detector's shipped one or a file of your own, between the shape's points and each point; without a law or the rates it is left out, and the words say so. Two laws ship, both the 15-ID-C seven-element detector's: fitted below the edge (LSS_Reader2 #630; the default, rows to 0.42 Mcps added per element) and fitted on the model above the edge (LSS_Reader2 #565; the one before #630, rows to 1.19 Mcps). Where a law file and a detector are both given, the file's law is used. No input count rates reach the per-element fit from the window yet, so it is left out whatever the law ([Not fitted as asked](#mca.preset-fallback)). Greyed while "Scatter held" is not ticked. See [Scatter held](#mca.preset-scatter-on).
+
+<a id="mca.preset-source"></a>
+### Source (MCA Fit options: per-element background)
+<!-- key: mca.preset-source; controls: mcaPreset_background_source -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group*
+
+own: a polynomial of its own; scale: the sum fit's, scaled; held: the sum fit's, held. The per-element background. Source: each element its own ('own'), the sum's times a fitted scale ('scale'), or the sum's times a held scale, the element's share of the side bands, with the sum's background error carried ('held'). Terms: any of constant, slope, curvature and cubic, in any combination, none included; the sum at each point is fitted with the same terms. With no term there is nothing to scale, and the words say so.
+
+<a id="mca.preset-step-held"></a>
+### Step, held or free (MCA Fit options)
+<!-- key: mca.preset-step-held; controls: mcaPreset_line_step_held -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group, beside the Step tick*
+
+Whether the step is held (fitted once on the sums and then held in proportion to the line at each point, so that it adds no free number per point) or free at each point. See [Step](#mca.preset-step-on).
+
+<a id="mca.preset-step-on"></a>
+### Step (MCA Fit options)
+<!-- key: mca.preset-step-on; controls: mcaPreset_line_step_on -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group*
+
+A step under the line, not in the area (a photon absorbed in the detector's front layer loses a random part of its charge): its height per keV as a share of the line (0 to 1). Held or free as the tail. Where it fits to its bound of 0 the notes say "at its bound: step".
+
+<a id="mca.preset-sum-terms-constant"></a>
+### constant (sum fit background terms)
+<!-- key: mca.preset-sum-terms-constant; controls: mcaPreset_sum_terms_constant -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Terms row*
+
+The polynomial's constant term. How Fit lines fits the window's sum: the peaks' shape, the background's terms (any set of them: a curvature without the slope, say; the terms left out are held at 0), the window's half-width, a fixed FWHM, where the width comes from, the detector's noise, the Si escape, and how many peaks to look for.
+
+<a id="mca.preset-sum-terms-cubic"></a>
+### cubic (sum fit background terms)
+<!-- key: mca.preset-sum-terms-cubic; controls: mcaPreset_sum_terms_cubic -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Terms row*
+
+The polynomial's cubic term. How the terms set the sum fit: see [constant (sum fit background terms)](#mca.preset-sum-terms-constant).
+
+<a id="mca.preset-sum-terms-curvature"></a>
+### curvature (sum fit background terms)
+<!-- key: mca.preset-sum-terms-curvature; controls: mcaPreset_sum_terms_curvature -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Terms row*
+
+The polynomial's curvature term. How the terms set the sum fit: see [constant (sum fit background terms)](#mca.preset-sum-terms-constant).
+
+<a id="mca.preset-sum-terms-slope"></a>
+### slope (sum fit background terms)
+<!-- key: mca.preset-sum-terms-slope; controls: mcaPreset_sum_terms_slope -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Terms row*
+
+The polynomial's slope term. How the terms set the sum fit: see [constant (sum fit background terms)](#mca.preset-sum-terms-constant).
+
+<a id="mca.preset-tail-held"></a>
+### Tail, held or free (MCA Fit options)
+<!-- key: mca.preset-tail-held; controls: mcaPreset_line_tail_held -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group, beside the Tail tick*
+
+Whether the tail is held (fitted on the series' sums and held at each point; the owner's choice, 2026-12-11) or free (fitted at each point, where it trades with the background: in the per-element study, card s48, it ran to its limit in 30 to 62 % of free fits, by shape). See [Tail](#mca.preset-tail-on).
+
+<a id="mca.preset-tail-on"></a>
+### Tail (MCA Fit options)
+<!-- key: mca.preset-tail-on; controls: mcaPreset_line_tail_on -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group*
+
+A low-side tail on the line, from charge lost in the detector (rung 3 of LSS_Reader2 #632's ladder): its share of the line (0 to 0.8) and its length (5 to 500 eV), in the area; with or without the step. Held: fitted on the series' sums and held at each point (the owner's choice, 2026-12-11); free: fitted at each point, where it trades with the background (in the per-element study, card s48, it ran to its limit in 30 to 62 % of free fits, by shape). Its stated errors run large on real scans, and the line's centre is the core's: compare areas, not centres.
+
+<a id="mca.preset-fallback"></a>
+### Not fitted as asked (MCA Fit options)
+<!-- key: mca.preset-fallback; controls: mcaPresetFallbackLabel -->
+*MCA Fit options panel (Fit options... in the MCA tab), the line under the buttons (shown only when the preset asks for more than the window can give)*
+
+Every part of a preset is fitted as asked (lss_core.fitcore.presets.to_options, since 2026-12-14), except the rate blur: it needs each element's input count rates and a count-rate law, and no input count rates reach the per-element fit from the window or the Experiment layout yet (the seven-element detector's two laws ship since 2026-12-14). So the scatter is held without the blur, whatever law the preset names. Fit lines fits the rest, and its command says what it left out. The tooltip lists what was left out now.
+
+<a id="mca.save"></a>
+### Save (MCA)
+<!-- key: mca.save; controls: mcaSaveWorkbookPushButton; also: 8 -->
+*Main window › MCA tab, beside Export*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files. Here it saves the integral (all three x columns) and any line fits.
 
 <a id="tools.exafs-batch"></a>
 ### EXAFS: fit every energy scan of a SPEC file and draw its reduced curves
@@ -1461,6 +3021,115 @@ Made by xrf-fitbench's engines/xrf_surface_excess.py, a contender of the bench t
 
 Made by xrf-fitbench's engines/xrf_tune.py, a contender of the bench that stayed there when the fit code came to the reader (#648); its committed pages are shown here, not regenerated. The owner (2026-11-26): each library was not optimised enough (#144). Each library gets a small grid of its own settings (XeRay's window and weights, PyMca's peaks and background, PyXRF's SNIP width and weights, Larch's scatter model and series or each spectrum, the reader's options). The best fixed setting per library is picked on a draw the scores never see (seed 20261129), then scored on the committed run's seeds beside the committed methods; with --bench blanks the same on the real blanks with synthetic lines (tuned on five, scored on the five unseen, also with real line shapes and the false signal). Needs the shootout's environment.
 
+<a id="exp.fluo.exafs-box"></a>
+### Box (keV) (Fluorescence EXAFS)
+<!-- key: exp.fluo.exafs-box; controls: fluoExafsBoxLineEdit -->
+*Experiment layout › Fluorescence › Reduce & fit, the EXAFS box (energy scans)*
+
+The energies (keV, lo:hi) the line's counts are summed over at each point. Empty: the line of the edge nearest the scan's start energy ± 0.275 keV (lss_core.exafs.default_box, the batch tool's box); a scan with no edge of the table near its start needs one typed.
+
+<a id="exp.fluo.notices"></a>
+### What Fit lines said (Fluorescence Reduce & fit)
+<!-- key: exp.fluo.notices; controls: fluoNoticesList -->
+*Experiment layout › Fluorescence › Reduce & fit, the list under the Fit lines box*
+
+What Fit lines said of this series, in the order said, the words of the main window's Messages pane (lss_core.fitlines): checks of the headers, the detector noise, the Si escape, a fallback, the summary.
+
+<a id="exp.fluo.export"></a>
+### Export… (Fluorescence Reduce & fit)
+<!-- key: exp.fluo.export; controls: fluoExportPushButton -->
+*Experiment layout › Fluorescence › Reduce & fit, beside Save*
+
+Write the result as the main window's Export writes it: _flu.txt and its companions (and the per-element files), or the EXAFS curve for Athena and Larch.
+
+<a id="exp.fluo.check-card"></a>
+### The fit, checked four ways (Fluorescence)
+<!-- key: exp.fluo.check-card; controls: fluoCheckCard, mcaCheckPage0 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Fit check tab; Main window › MCA tab › the Fit check sub-tab (its tooltip)*
+
+The fit, checked four ways (#354): (a) the sum of the selected spectra as fitted, log y, the fit windows shaded and the line, its partner, the elastic and their Si escapes marked; (b) one fit with its pulls, (data − model)/σ (pick it with the spin box or by clicking a point in (c); after Fit lines it steps through every fit as they come in); (c) the result, the line's intensity, with XeRay (×) and a window sum minus side bands (+) as independent checks, repeats in their own colours and Qc dotted; (d) the partner line's ratio (Kβ/Kα, Lβ1/Lα) with the tabulated ratio. Drawn only while shown.
+
+<a id="exp.fluo.elements-card"></a>
+### Each element at the spectrum picked (Fluorescence)
+<!-- key: exp.fluo.elements-card; controls: fluoElementsCard, mcaCheckPage1 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Elements tab; Main window › MCA tab › the Elements sub-tab (its tooltip)*
+
+The seven detector elements and the sum at the spectrum picked in the spin box (#570): each one's own spectrum over its fit window with its fit and pulls (the fit kept in memory from Fit lines; none after the file is opened again), its fitted intensity I and dI as text, and its flags in the title (a value or none, the centre offset against the sum's free centre, the fit code's words: absent, at its bound, pulled, not converged; and the summing cost, the reduced χ² excess of the sum minus that of the elements). The sum's panel shows the fit code's free fit of the sum, the one the elements start from. The figure title names the method (the fit code's, lss_core.fitcore.elements). The fits are drawn only over the spectra they were made of (the same SPEC file, scans, elements and values); after Centre, All, other scans or another monitor the panels say 'fit lines again for these spectra' and the page's tooltip says why. Click a panel to open that spectrum in (b) of Fit check. Shown only with the Preferences' per-element fits on and a file of several elements.
+
+<a id="exp.fluo.meta-page"></a>
+### The page drawn (Fluorescence Element checks)
+<!-- key: exp.fluo.meta-page; controls: fluoMetaComboBox, mcaMetaPagePicker0 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, the box above the figure; Main window › MCA tab › Element checks sub-tab, the page box*
+
+The page drawn: "Elements against the sum"; "Does the sum lose anything?". Both are along the scan; each item's tooltip says what its page shows.
+
+<a id="exp.fluo.meta-preset"></a>
+### Whose fits the pages read (Fluorescence Element checks)
+<!-- key: exp.fluo.meta-preset; controls: fluoMetaPresetComboBox, mcaMetaPresetComboBox -->
+*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, under the page box; Main window › MCA tab › Element checks sub-tab, the row of controls*
+
+Whose per-element fits the Element checks pages read: Fit lines' own (the preset Fit lines used), or one of the presets compared on the Compare presets sub-tab (its fit by compare, converted as Fit lines converts its own, with the pile-up correction Fit lines applied, #421, so that it is set against Fit lines' rows like with like). A preset appears here once it was compared on the spectra on show.
+
+<a id="exp.fluo.meta-card"></a>
+### Element checks (Fluorescence)
+<!-- key: exp.fluo.meta-card; controls: fluoMetaCard, mcaCheckPage2 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, the figure; Main window › MCA tab › the Element checks sub-tab (its tooltip)*
+
+Two pages that check the per-element fits against the sum, along the scan, picked in the page box; drawn from what Fit lines kept (no fit is run here), with the method named in the title. "Elements against the sum": each element's centre less the sum's, its FWHM and its reduced χ² (the sum's black). An element whose centre wanders along the scan has its own gain or offset; widths that rise with the count rate are pile-up; an open marker is a point where the fit code's words say a parameter sat at its bound or was pulled (hover over a point for its words). "Does the sum lose anything?": the 7 elements added against the fit code's free fit of the sum, and that free fit against Fit lines' sum, each in its error. Points beyond the ±2 band: the sum loses or gains area against the elements (first trace), or the free fit against Fit lines (second). The summing cost, on the right axis, is what summing costs in fit quality. Drawn only for the spectra the per-element fits were made of; after Centre, All, other scans or another monitor the pages say 'fit lines again for these spectra' and their tooltip says why. Shown only with the Preferences' per-element fits on and a file of several elements. The x axis is the MCA tab's; where the energy or Qz chosen does not vary (a series at one energy or one Qz), the pages are drawn against the frame instead, and their axis label says so.
+
+<a id="exp.fluo.presets-page"></a>
+### The page drawn (Fluorescence Compare presets)
+<!-- key: exp.fluo.presets-page; controls: fluoComparePageComboBox, mcaMetaPagePicker1 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the first box of the row above the figure; Main window › MCA tab › Compare presets sub-tab, the page box*
+
+The page drawn: "D1 One point"; "D2 Along the scan"; "D3 Parameters along the scan"; "D4 Is the extra component warranted?"; "D5 Misfit against counts"; "D6 Shape against rate"; "D7 The scatter held"; "D8 Fit health"; "D9 Summary table". Each item's tooltip says what its page shows.
+
+<a id="exp.fluo.presets-list"></a>
+### The presets to compare (Fluorescence Compare presets)
+<!-- key: exp.fluo.presets-list; controls: fluoComparePresetsListWidget, mcaComparePresetsListWidget -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list in the row above the figure; Main window › MCA tab › Compare presets sub-tab, the list*
+
+The presets to compare (tick several; at most 8, one colour each): the built-ins, then your saved presets, and the preset in use as an item of its own when it is edited and not saved. At first: the one in use and built-ins 1, 3 and 5 (Gaussian; Tail; Tail, scatter held). Each item's tooltip says what it is.
+
+<a id="exp.fluo.presets-reference"></a>
+### The reference preset (Fluorescence Compare presets)
+<!-- key: exp.fluo.presets-reference; controls: fluoCompareReferenceComboBox, mcaCompareReferenceComboBox -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the row above the figure; Main window › MCA tab › Compare presets sub-tab, the reference box*
+
+The reference preset: the one the others are measured against (D1, D2, D4, D9; every such axis names it). At first the preset in use. compare replaces a reference that fails with the first preset that gave a fit, and says so.
+
+<a id="exp.fluo.presets-compare"></a>
+### Compare (Fluorescence Compare presets)
+<!-- key: exp.fluo.presets-compare; controls: fluoComparePushButton, mcaComparePushButton -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the row above the figure; Main window › MCA tab › Compare presets sub-tab, the row of controls*
+
+Compare the presets ticked on the spectra Fit lines fitted, with the fit code's compare in a worker process, the page's status line saying when it lands; while it runs this button reads "Stop comparing", which keeps the presets finished. Fit lines' results are not changed, and nothing is saved. In the main window the progress is in the status bar (the experiment layout has no progress bar), and "To workbook" ([To workbook](#mca.compare-export)) saves D9's table.
+
+Off, the tooltip says why ("now:" and the reason). Fit lines first, on a file of several elements with the per-element fits on (the Preferences' in the main window, "Per element" in the experiment layout): the presets are compared on the spectra Fit lines fitted, over its window. The per-element fits need not have finished: compare fits each preset's elements itself, so Compare may start after a Stop during them. The reason is one of: no Fit lines of the spectra on show (a range typed); no per-element spectra ("Per element" off, or a file of one element). Off too until 1 to 8 presets are ticked in the list (the tooltip then says "Tick 1 to 8 presets in the list to compare them (one colour each)."). While it runs the tooltip reads "Stop comparing: the presets finished are kept and drawn; the rest are listed as stopped." Were the fit code's compare missing (a broken install), the tooltip would say "Off: this tab waits for the fit code's presets.compare (lss_core.fitcore.presets)", and the reason the module did not import.
+
+<a id="exp.fluo.presets-card"></a>
+### Compare presets (Fluorescence)
+<!-- key: exp.fluo.presets-card; controls: mcaCheckPage3 -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the figure; Main window › MCA tab › the Compare presets sub-tab (its tooltip)*
+
+Nine pages that compare the presets picked in the list on the spectra Fit lines fitted, each preset in one colour on every page, picked in the page box (D1 to D9; each item's tooltip says what its page shows). "Compare" fits each preset's per-element fit with the fit code's compare (lss_core.fitcore.presets.compare) in a worker process, on the spectra, elements, dead-time factors and beam energies Fit lines used, so a preset gives the numbers Fit lines would give with it, before the pile-up correction; Stop keeps the presets finished. Only the per-element fit is compared: two presets that differ only in the sum fit's width or noise compare equal. Diagnostics: kept in memory only, and Fit lines' numbers are unchanged; nothing of the comparison is saved (Save saves the fit). Caveats: the tail shape's stated errors are too large and its centre is the core's, so compare areas, not centres; the scatter held needs the points' beam energies, and points below the edge; the other lines in the scatter's sizing window are the line's family's fixed list; the seven-element detector's count-rate laws ship (rung 5), but no input count rates reach the fit from the window yet, so no preset uses one; at high rate the line moves by more than its errors whatever the preset (#631, the issue on the line's rate blur and live-time correction). Drawn only for the spectra compared; after other scans, elements or values the pages say 'compare again for these spectra' and their tooltip says why. Compare needs "Per element" ticked and a file of several elements. compare is synced since 2026-12-14; were it missing (a broken install), the pages would say only "waits for fitcore's compare" and the button would be off: this tab waits for the fit code's presets.compare (lss_core.fitcore.presets).
+
+In the main window the sub-tab's tooltip said, in place of the words about saving ("nothing of the comparison is saved (Save saves the fit)"): "To workbook" saves D9's table; and, in place of the words about when the tab is shown ("Compare needs Per element ticked and a file of several elements"): shown only with the Preferences' per-element fits on and a file of several elements. The tab's own tooltip names its entry; so do the page box, the list, the reference box and the buttons of the row.
+
+<a id="mca.compare-export"></a>
+### To workbook (MCA Compare presets)
+<!-- key: mca.compare-export; controls: mcaCompareExportPushButton -->
+*Main window › MCA tab › Compare presets sub-tab, the row of controls*
+
+Save D9's summary table into the workbook: one result of kind "preset compare", label "Compare", a row per preset (the medians, the bounds, the time), the presets in full, the reference and compare's advice in its settings. The workbook keeps its seven sheets: filter Saved or Data by the kind or the label to see it. The button is on while a comparison of the spectra on show is kept; the Compare presets sub-tab is described under [Compare presets](#exp.fluo.presets-card).
+
+<a id="mca.compare-point"></a>
+### Point picked (MCA Compare presets)
+<!-- key: mca.compare-point; controls: mcaCheckSpectrumSpinBox3 -->
+*Main window › MCA tab › Compare presets sub-tab, the row of controls*
+
+The point shown on D1 and D7, counted in the order of the selection (the spectra Fit lines fitted). The pick is shared with the Fit check's spectrum box.
+
 ## 10. Burn tests, dynamics and dose
 <!-- section: 10; manual: 09_burn_tests.md -->
 
@@ -1555,6 +3224,339 @@ Finds the runs where GID scans and MCA scans alternate (F115), and writes their 
 
 The reader's burn test on 78 real reflectivity burns (DATA_NEEDS row 11, F76, F77): the drift rate against flux and the dose-or-time verdicts per series. Made by the non-cloud agent's private generator (sample_data/private/xr/); not regenerable here; the numbers are the CSVs beside them. The frame-by-frame curves (B1) are private (owner, 2026-11-25).
 
+<a id="burn.auto-peak"></a>
+### Auto peak (Burn test)
+<!-- key: burn.auto-peak; controls: burnAutoPeakCheckBox; also: 5 -->
+*Burn test › Trends tab*
+
+GID: the strongest peak of the mean of the frames, 3 FWHM either side, inside the lit columns. Off: the Qxy range typed below.
+
+<a id="burn.axis"></a>
+### Axis (Burn test)
+<!-- key: burn.axis; controls: burnAxisComboBox -->
+*Burn test › Trends tab, the row of the dose*
+
+What the trends are fitted against: time (default), or the dose received since the first frame began, at the middle of each frame (F98, lss_core.dose; the change limit is then a dose). The dose is worked out either way, for the Dose or time tab.
+
+<a id="burn.beam-height"></a>
+### Beam height (Burn test)
+<!-- key: burn.beam-height; controls: burnBeamHeightLineEdit -->
+*Burn test › Trends tab, the row of the dose, right of Beam (mm)*
+
+The beam's height at the sample (mm). Empty: from the sample-height scans nearest the burn with its S1 gap (exp.beam_height), shown greyed; type to override. Once a burn is on show, the tooltip adds the height found near its scan, with its source and uncertainty.
+
+<a id="burn.beam-width"></a>
+### Beam width (Burn test)
+<!-- key: burn.beam-width; controls: burnBeamWidthLineEdit -->
+*Burn test › Trends tab, the row of the dose, under Beam (mm)*
+
+The beam's width at the sample (mm), for the dose per mm² of footprint. Empty: from the S1 horizontal slit scans of the file when one is accepted, else the owner's 1 mm (exp.beam_width; F109), shown greyed; type to override. Once a burn is on show, the tooltip adds the width now in use and where it came from.
+
+<a id="burn.compare-plot"></a>
+### Models and residuals plot (Burn test, Compare models)
+<!-- key: burn.compare-plot -->
+*Burn test › Compare models tab, the plot above the table (the plot has no name of its own)*
+
+Left: the data (black, with errors) and every model fitted, one colour and line style per model, the same in every row (dotted constant, dashed linear, dash-dot exponential, solid double exponential); the legend gives each model's support. The model used for the limit is thick. Right: each model's residuals, (data − model) / error; the grey band is ±1. Scatter about 0 is a good fit, a wave or a trend is a model that misses. Each residual panel is scaled to the plausible models and the one in use; a model far off that scale is named at the bottom left.
+
+<a id="burn.compare-summary"></a>
+### How much the choice of model matters (Burn test, Compare models)
+<!-- key: burn.compare-summary; controls: burnCompareSummaryLabel -->
+*Burn test › Compare models tab, the line above the plot*
+
+How much the choice of model matters, per quantity: the change times of the plausible models (Akaike support ≥ 5 %, time constant not at its noise-sized bound), from the shortest to the longest. Close together: any of them will do. Far apart: look at the residuals on the right, where a model that misses shows a pattern rather than scatter.
+
+<a id="burn.compare-table"></a>
+### Models table (Burn test, Compare models)
+<!-- key: burn.compare-table; controls: burnCompareTable -->
+*Burn test › Compare models tab, under the plot*
+
+Every model of every quantity, side by side. Support: the Akaike weight, each model's share of the evidence (they add to 100 % per quantity). Change time: when that model reaches the change threshold, at the confidence the Trends tab uses. The limit uses the best-supported model by default; double-click a row to use that model for its quantity instead, and again to go back.
+
+<a id="burn.dose-summary"></a>
+### Dose (Burn test summary)
+<!-- key: burn.dose-summary; controls: burnDoseSummaryLabel -->
+*Burn test › Trends tab, the row of the dose, at its right end*
+
+The dose of the burn on show (lss_core.dose.dose_summary, F109): the peak, at the beam's centre, and the average over the area that receives most of it, with the most exposed 10 % of that area against the rest (owner, 2026-11-25: show both). The trends use the peak. With a burn on show, the tooltip adds the summary's full text and its notes, or why the dose is not known.
+
+<a id="burn.dose-unit"></a>
+### Dose in (Burn test)
+<!-- key: burn.dose-unit; controls: burnDoseUnitComboBox -->
+*Burn test › Trends tab, the row of the dose*
+
+The dose in photons at the Monc chamber's exit (5 uA/V; the absorbers taken out), or in monitor counts. Photons need the chamber's gain: when it is not known, monitor counts are used and the result says so.
+
+<a id="burn.errors"></a>
+### Errors (Burn test)
+<!-- key: burn.errors; controls: burnErrorsComboBox -->
+*Burn test › Trends tab*
+
+What sets the size of the error bars in the trend fits. scatter: the frames' errors only as relative weights, scaled to the frames' scatter about the most general model (a relative change is what matters). counting: the errors as computed (QAICc when the scatter exceeds them). auto (default): scatter for GID, counting for reflectivity.
+
+<a id="burn.estimator"></a>
+### Estimator (Burn test)
+<!-- key: burn.estimator; controls: burnEstimatorComboBox; also: 5 -->
+*Burn test › Trends tab*
+
+GID: how each frame's peak is measured, in the peak window (constrained as the legacy test needed). Shoulder separated (the default since 2026-11-28, the owner; script name 'separated'): a broad shoulder under the peak is fitted apart and the peak measured alone; with no shoulder found it is the next reading. The other of these two is measured too and reported beside it (the summary says where the verdicts differ). Shoulder stretched with the peak ("template" until 2026-11-27, script name 'stretched'): the mean of the frames, less the legacy straight background, is the peak's shape; each frame is fitted as that shape scaled, shifted and stretched, i.e. measured relative to the others. A broad shoulder under the peak is stretched with it, so a broadening peak can hide a fade (P44). moments (legacy arithmetic): straight line through the window's first and last three points removed, then sum, centroid, r.m.s. width; a steady shoulder under the peak dilutes its shift (synthetic: 0.004 read as 0.0023). fit: one peak of the line-cut Fit options' shape (a Gaussian does not describe a pinhole frame's peak).
+
+<a id="burn.export"></a>
+### Export (Burn test)
+<!-- key: burn.export; controls: burnExportPushButton -->
+*Burn test › Trends tab*
+
+Write the burn test on show as text files (F95, owner Q-UI-B9: Export writes text files, Save the workbook): <name>_burn.txt, the values over time (and dose) with their errors, and <name>_burn_trends.txt, every model's fit (chi2/dof, AICc, weight, parameters, the change time).
+
+<a id="burn.fast-mode"></a>
+### Fast mode (Burn test)
+<!-- key: burn.fast-mode; controls: burnFastModeCheckBox -->
+*Burn test › Trends tab, the row of the dose*
+
+The shutter stays open between frames (fast mode): the dose counts the wall time, not only the exposures. Off (default): the shutter closes between frames (owner, 2026-11-24). The file does not say which (OQ-4).
+
+<a id="burn.fit-constant"></a>
+### constant (Burn test model)
+<!-- key: burn.fit-constant; controls: burnConstantCheckBox -->
+*Burn test › Trends tab, the row of models*
+
+Fit constant. c: no change (the average). Models are compared by AICc (Akaike's criterion for small samples; QAICc when the scatter exceeds the errors); the lowest wins, and a difference below 2 means the data cannot tell them apart (Burnham & Anderson 2002).
+
+<a id="burn.fit-double-exponential"></a>
+### double exp. (Burn test model)
+<!-- key: burn.fit-double-exponential; controls: burnDoubleExponentialCheckBox -->
+*Burn test › Trends tab, the row of models*
+
+Fit double exponential. a1·exp(k1·t) + a2·exp(k2·t): a fast and a slow change. Models are compared by AICc (Akaike's criterion for small samples; QAICc when the scatter exceeds the errors); the lowest wins, and a difference below 2 means the data cannot tell them apart (Burnham & Anderson 2002).
+
+<a id="burn.fit-exponential"></a>
+### exponential (Burn test model)
+<!-- key: burn.fit-exponential; controls: burnExponentialCheckBox -->
+*Burn test › Trends tab, the row of models*
+
+Fit exponential. a·exp(k·t): a decay (k < 0) or growth with a time constant τ = −1/k. Models are compared by AICc (Akaike's criterion for small samples; QAICc when the scatter exceeds the errors); the lowest wins, and a difference below 2 means the data cannot tell them apart (Burnham & Anderson 2002).
+
+<a id="burn.fit-linear"></a>
+### linear (Burn test model)
+<!-- key: burn.fit-linear; controls: burnLinearCheckBox -->
+*Burn test › Trends tab, the row of models*
+
+Fit linear. c + s·t: a steady drift. Models are compared by AICc (Akaike's criterion for small samples; QAICc when the scatter exceeds the errors); the lowest wins, and a difference below 2 means the data cannot tell them apart (Burnham & Anderson 2002).
+
+<a id="burn.position-limit"></a>
+### Position in limit (Burn test)
+<!-- key: burn.position-limit; controls: burnPositionLimitCheckBox; also: 5 -->
+*Burn test › Trends tab*
+
+GID: let the position's change (in % of the FWHM) set the limit too. Off (default): the limit is the shortest 5 % time of intensity and width; whether a position change matters is your judgment (owner, 2026-11-21), so it is shown but not counted.
+
+<a id="burn.rows"></a>
+### Detector rows (Burn test)
+<!-- key: burn.rows; controls: burnRowsLineEdit; also: 5 -->
+*Burn test › Trends tab, right of Rows from frame*
+
+GID: the detector rows summed, first:last (both included). With "Rows from frame" on, the rows found are shown here after Analyse; off, type them and press Enter. Empty: all rows.
+
+<a id="burn.rows-auto"></a>
+### Rows from frame (Burn test)
+<!-- key: burn.rows-auto; controls: burnRowsAutoCheckBox; also: 5 -->
+*Burn test › Trends tab*
+
+GID: the detector rows summed are those where the mean of the frames has its signal (owner, 2026-11-23, Q-BURN-6): the strongest peak's columns, then the run of rows where their profile stays above 10 % of its maximum, 2 rows either side (lss_core.burn.signal_rows); all rows when no peak stands out. On NX scans 14 and 15: rows 46-486 (the shadow below the horizon left out). Off: the rows typed beside it; empty, all rows (as before 2026-11-24).
+
+<a id="burn.save"></a>
+### Save (Burn test)
+<!-- key: burn.save; controls: burnSavePushButton -->
+*Burn test › Trends tab*
+
+Save the values over time and the trend table (every model: chi2/dof, AICc, weight, parameters; the change time) into this SPEC file's workbook (Data and Trends sheets).
+
+<a id="burn.strip-scatter"></a>
+### Strip scatter (Burn test, Dose or time)
+<!-- key: burn.strip-scatter; controls: burnStripSpinBox -->
+*Burn test › Dose or time tab*
+
+Strip scatter ρ: how much the rate differs between two strips of one sample at one flux, beyond counting, as a fraction of the rate (lss_core.reciprocity, strip_relative). 0 (default): counting errors only. The study (docs/studies/reciprocity, C58): ignoring a real 20 % scatter drops the dose calls to 12 %; as ρ it restores 96 %. On real reflectivity burns (19 series, six repeat groups) ρ is about 1.13 (0.88-1.50): strips differ by about their own rate, so with ρ 0 a verdict on real data is overconfident, and even at ρ about 1 single verdicts are (the 95 % interval covers about 0.87). The default stays 0 until the owner decides (rule 12; asked through questor).
+
+<a id="burn.threshold"></a>
+### Change (Burn test threshold)
+<!-- key: burn.threshold; controls: burnThresholdSpinBox -->
+*Burn test › Trends tab*
+
+The change that matters: the time until intensity or width changes by this fraction (the position: by this fraction of the peak's FWHM). Given as a 95 % confident lower bound (parameters drawn from the fit's covariance), from the best model that can change.
+
+<a id="burn.time"></a>
+### Time (Burn test)
+<!-- key: burn.time; controls: burnTimeComboBox, gisaxsDynamicsTimeComboBox, gixosDynamicsTimeComboBox -->
+*Burn test › Trends tab; also Experiment layout › GISAXS and GIXOS & diffuse › Dynamics & burn, Track, Time*
+
+Time axis, from the start of the first frame's exposure, at the middle of each frame. clock (default; owner: the shutter closes between exposures, wall time is better): measured start times (Tstart, or Epoch steps in older files); a scan without them falls back to exposure and says so. exposure: the counting time accumulated.
+
+In the Experiment layout (GISAXS and GIXOS & diffuse › Dynamics & burn, Track), Clock: the wall time at the middle of each frame, from the scans' point times (or each scan's #D and the counts before), in seconds since the first frame began. Exposure: the counting time accumulated over the frames, at the middle of each, as the burn test's. Where the clock cannot be read, the counting time is used, and the notes say so.
+
+<a id="burn.verdict-quantity"></a>
+### Compare (Burn test, Dose or time)
+<!-- key: burn.verdict-quantity; controls: burnVerdictQuantityComboBox -->
+*Burn test › Dose or time tab*
+
+The quantity whose drift rate is compared: intensity (reflectivity and GID), or the GID peak's width or position. A rate is the slope of ln y (of y for the position).
+
+<a id="dynamics.all-cuts"></a>
+### All cuts (Dynamics)
+<!-- key: dynamics.all-cuts; controls: dynamicsAllCutsCheckBox -->
+*Main window › Dynamics tab, top row*
+
+Show every frame's line cut. Unticked: the frames selected in the list below the cuts, which starts with 5 spread across the run (owner, 2026-11-28).
+
+<a id="dynamics.axis"></a>
+### x (Dynamics axis)
+<!-- key: dynamics.axis; controls: dynamicsAxisComboBox -->
+*Main window › Dynamics tab, top row*
+
+The shared axis. Clock: minutes since the first exposure began, at the middle of each exposure (GID frames from their point times; MCA spectra from their block's #D, written after counting, owner 2026-11-28). Dose: received since the run began, every GID frame and MCA spectrum counted in time order (lss_core.dose; photons when the Monc gain and energy are known, else Monc counts). An MCA scan, whose header has none, uses the wavelength, gain and motors of the GID scan before it.
+
+<a id="dynamics.cuts"></a>
+### Line cuts plot (Dynamics)
+<!-- key: dynamics.cuts -->
+*Main window › Dynamics tab, the plot at the left (the plot has no name of its own)*
+
+GID line cuts: each frame's horizontal profile against Qxy, summed over the run's signal rows, per Monc. The colour follows time (dark: early, light: late).
+
+<a id="dynamics.export"></a>
+### Export (Dynamics)
+<!-- key: dynamics.export; controls: dynamicsExportPushButton -->
+*Main window › Dynamics tab, top row*
+
+Write <name>_dynamics.txt: one row per exposure in time order. GID frames carry each peak's area, height, centre, d-spacing, FWHM and coherence length with their errors; MCA spectra carry the line's area (the reader's fit and XeRay's) with errors. Times, the dose and the notes go in the header.
+
+<a id="dynamics.frames"></a>
+### Frame list (Dynamics)
+<!-- key: dynamics.frames; controls: dynamicsFrameListWidget -->
+*Main window › Dynamics tab, under the line cuts*
+
+The GID frames in time order. The cuts above show the frames selected here (Ctrl- and Shift-click to pick several), unless All cuts is ticked. It starts with 5 spread across the run.
+
+<a id="dynamics.panels"></a>
+### Run plot (Dynamics)
+<!-- key: dynamics.panels -->
+*Main window › Dynamics tab, the plot at the right (the plot has no name of its own)*
+
+On one axis: the line cuts as a map (Qxy against time); each peak's area (filled) and height (open, right axis); its centre with the d-spacing 2π/Qxy on the right; its FWHM with the coherence length 0.9 × 2π/FWHM on the right (apparent: the resolution is not taken out); and the fluorescence line's area (squares: the reader's fit; crosses: XeRay's). Per Monc. Gaps between steps stay empty in the map.
+
+<a id="dynamics.save-workbook"></a>
+### Save (Dynamics)
+<!-- key: dynamics.save-workbook; controls: dynamicsSaveWorkbookPushButton -->
+*Main window › Dynamics tab, beside Export*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
+
+<a id="dynamics.shape"></a>
+### Peak (Dynamics shape)
+<!-- key: dynamics.shape; controls: dynamicsShapeComboBox; also: 5 -->
+*Main window › Dynamics tab, top row*
+
+The shape fitted to each GID peak, on a linear background (lss_core.fitcore.peaks). Up to 3 peaks are found in the run's mean profile and followed in every frame from those centres. Changing it reduces the run again.
+
+<a id="dynamics.use"></a>
+### Use selected scans
+<!-- key: dynamics.use; controls: dynamicsUsePushButton; also: 5, 9 -->
+*Main window › Dynamics tab, top row; also Experiment layout › GID › Dynamics & burn, where it is named Run*
+
+Reduce the scans selected in the scan list as one run (lss_core.dynamics). GID steps are Pilatus scans at Det_Th above 2°, and MCA steps are scans with spectra. Scans that move Det_Th, H, K or L (Det_Th maps, XFNTR scans), alignment scans and the rest are left out and listed in the tooltip of the line on the right. Each GID frame's line cut is summed over the run's signal rows, per Monc. The peaks of the run's mean profile are followed frame by frame. Each spectrum's line is fitted as Fit lines does, with the MCA tab's Fit options when they name a line, else the strongest line ± 0.8 keV.
+
+In the Experiment layout (GID › Dynamics & burn) the button is named Run. It follows the peaks of the series frame by frame (lss_core.dynamics.run on its GID frames: each frame's line cut per Monc, the peaks of the mean profile followed, the dose in photons) and tests the first scan for a change in time (Experiment.burn).
+
+<a id="exp.gisaxs.track-band"></a>
+### Band (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track-band; controls: gisaxsDynamicsBandLabel; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, Track, the Band row*
+
+The model's qy cut or qz cut band (the tooltip names the one chosen under [Cut](#exp.gisaxs.track-direction)), the one Reduce & fit types or drags. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut.
+
+<a id="exp.gisaxs.track-card"></a>
+### The band's intensity and position against time (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track-card; controls: gisaxsDynamicsCard; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, the figure*
+
+Above, each frame's band summed over its cut, the background subtracted, ± its exact error (the cut's points share pixels, so it is not their errors added in quadrature), against time; the trend models fitted (the best thick). The background's part of the error is the same in every frame (one background is subtracted from all), so the trends are fitted without it. Below, the intensity-weighted centroid of the cut's points along its axis, ± its error from the full covariance. The centroid is model-free: no fit, no threshold, and it moves with the background under the band. A frame whose band sums to 0 or less has no position, and the notes say which. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut.
+
+<a id="exp.gisaxs.track-direction"></a>
+### Cut (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track-direction; controls: gisaxsDynamicsDirectionComboBox; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, Track*
+
+Which cut's band is tracked: the qy cut's (a Qz band, the cut along Qxy) or the qz cut's (a Qxy band, the cut along Qz), as set on Reduce & fit. The position is the centroid along the cut's axis (Qxy for the qy cut, Qz for the qz cut). With no band set there, Run says how to set one; none is chosen for you.
+
+<a id="exp.gisaxs.track"></a>
+### Track (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track; controls: ; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, the Track box (its group title)*
+
+Each frame of the scans on show made into a map of its own and cut over the band set on Reduce & fit, the points of the cut summed (the band's intensity) and their centroid taken (its position), with the background subtracted (Experiment.gisaxs_track). A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut. The box holds [Cut](#exp.gisaxs.track-direction), [Time](#burn.time), the [Band](#exp.gisaxs.track-band) and [Run](#exp.gisaxs.track-run).
+
+<a id="exp.gisaxs.track-run"></a>
+### Run (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track-run; controls: gisaxsDynamicsRunPushButton; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, Track*
+
+Make the map of every frame of the scans on show, sum the band of its cut and take the band's centroid, and fit the trend models to the intensity (lss_core.trends.compare, with its own defaults); saved by itself once per series and settings.
+
+<a id="exp.gisaxs.track-summary"></a>
+### The trend summary (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track-summary; controls: gisaxsDynamicsSummaryLabel; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, the lines under Track*
+
+The trend comparison's summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % change at 95 % confidence), of the band's intensity, fitted with the frames' own errors without the background's part, which every frame shares; below, once a track is on show, how the times were read and which frames have no position. Once a track is on show the tooltip lists these notes of the run under its pointer.
+
+<a id="exp.gixos.track-card"></a>
+### The band against time, with its trends (GIXOS Dynamics)
+<!-- key: exp.gixos.track-card; controls: gixosDynamicsCard; also: 7 -->
+*Experiment layout › GIXOS & diffuse › Dynamics & burn, the figure*
+
+Each frame's band, the background subtracted, ± its whole error (its counting and monitor parts, the background's included), against time; the trend models fitted (the best thick). The background's part of the error is the same in every frame (one background is subtracted from all), so the trends are fitted without it. The band is the cut's. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.track"></a>
+### Track (GIXOS Dynamics)
+<!-- key: exp.gixos.track; controls: ; also: 7 -->
+*Experiment layout › GIXOS & diffuse › Dynamics & burn, the Track box (its group title)*
+
+Each frame of the scans on show cut alone in the band of Reduce & fit (the column band dragged on Raw data for a vertical cut, the rows typed for a horizontal one), the background subtracted, and its points summed (Experiment.diffuse_track). A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts). The box holds [Time](#burn.time) and [Run](#exp.gixos.track-run).
+
+<a id="exp.gixos.track-run"></a>
+### Run (GIXOS Dynamics)
+<!-- key: exp.gixos.track-run; controls: gixosDynamicsRunPushButton; also: 7 -->
+*Experiment layout › GIXOS & diffuse › Dynamics & burn, Track*
+
+Sum the band of every frame of the scans on show and fit the trend models to it (lss_core.trends.compare, with its own defaults); saved by itself once per series and settings.
+
+<a id="exp.gixos.track-summary"></a>
+### The trend summary (GIXOS Dynamics)
+<!-- key: exp.gixos.track-summary; controls: gixosDynamicsSummaryLabel; also: 7 -->
+*Experiment layout › GIXOS & diffuse › Dynamics & burn, the lines under Track*
+
+The trend comparison's summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % change at 95 % confidence), fitted with the frames' own errors without the background's part, which every frame shares; below, once a track is on show, how the times were read. Once a track is on show the tooltip lists these notes of the run under its pointer.
+
+<a id="exp.fluo.burn-series"></a>
+### Series (Fluorescence Dynamics & burn)
+<!-- key: exp.fluo.burn-series; controls: fluoDynamicsComboBox; also: 9 -->
+*Experiment layout › Fluorescence › Dynamics & burn, Burn test*
+
+The fluorescence burn scans the open file has (an ascan ih of the Vortex alone, routed "burn-fluo"), then the series on show on the other Fluorescence pages.
+
+<a id="exp.fluo.burn-line"></a>
+### Line (keV) (Fluorescence Dynamics & burn)
+<!-- key: exp.fluo.burn-line; controls: fluoDynamicsWindowLineEdit; also: 9 -->
+*Experiment layout › Fluorescence › Dynamics & burn, Burn test*
+
+The line's range in keV for Fit lines on each spectrum. Empty: Reduce & fit's Range when one is typed, else the strongest line (lss_core.dynamics, said in the notes).
+
+<a id="exp.fluo.burn-run"></a>
+### Run (Fluorescence Dynamics & burn)
+<!-- key: exp.fluo.burn-run; controls: fluoDynamicsRunPushButton; also: 9 -->
+*Experiment layout › Fluorescence › Dynamics & burn, Burn test*
+
+Fit the line of every spectrum of the series and test it for a change in time, as every burn test is tested (lss_core.burn.analyse: the threshold 5 %, 95 % confidence).
+
 ## 11. Timeline and comparing results
 <!-- section: 11; manual: 10_timeline_compare.md -->
 
@@ -1564,6 +3566,108 @@ The reader's burn test on 78 real reflectivity burns (DATA_NEEDS row 11, F76, F7
 *Tools menu › Monitor, scans, SPEC files (its page: docs/TOOLS.md)*
 
 Counts only, safe for private files: scans and their kinds, sample-height scans, motor redefinitions, sx changes, sample-environment columns (research for the timeline tab, F83).
+
+<a id="compare.order"></a>
+### Order by (Compare)
+<!-- key: compare.order; controls: compareOrderComboBox -->
+*Main window › Compare tab, top row*
+
+The order of the list and of the colours: by series (then first scan and version), by the time the curve was saved, or by the sample position sx of its first scan (F80: "different sample areas or just as time goes by").
+
+<a id="compare.ratio"></a>
+### Ratio to the first (Compare)
+<!-- key: compare.ratio; controls: compareRatioCheckBox -->
+*Main window › Compare tab, top row*
+
+A panel below: each ticked curve divided by the first ticked one, on the first one's Qz inside the range both cover (the other interpolated in log R against log Qz); errors add in quadrature, neighbouring points are correlated by the interpolation (lss_core.compare.ratio).
+
+<a id="timeline.dose"></a>
+### Dose (Timeline)
+<!-- key: timeline.dose; controls: timelineDoseCheckBox; also: 10 -->
+*Main window › Timeline tab, top row*
+
+Colour the sx line by the dose each spot has received, as a fraction of the dose at which the burn test changes by 5 % (F107): teal none, yellow half, red the burn's dose, dark red twice it. The burn is the sample's own (between the same two "new sample?" guesses) or else the nearest in time. Assumptions: one beam for the file (then its size cancels), positions within half the beam's width are one spot, every scan counts in full. Analysing the burns takes a few seconds. Once the dose is worked out, the tooltip adds its scan count, unit, beam size and scales.
+
+<a id="timeline.environment"></a>
+### Environment column (Timeline)
+<!-- key: timeline.environment; controls: timelineEnvComboBox -->
+*Main window › Timeline tab, top row, right of Dose*
+
+The column drawn on the Environment lane, over every scan that has it, at the middle of each point's count. The tensiometer, barrier and O₂ readings will be columns once the macros write them (F75; units: mN/m, cm², %); names that look like them are listed first. Any other column works too, e.g. Monc to see the beam over the session.
+
+<a id="timeline.fit-all"></a>
+### Fit all (Timeline)
+<!-- key: timeline.fit-all; controls: timelineFitPushButton -->
+*Main window › Timeline tab, top row*
+
+Show the whole file. The wheel zooms the time axis about the cursor, a drag pans, a double-click fits too. A drag along the time axis selects the scans of that time range.
+
+<a id="exp.ref.compare-atlas"></a>
+### Atlas view (Compare)
+<!-- key: exp.ref.compare-atlas; controls: reflCompareAtlasCheckBox; also: 4 -->
+*Experiment layout › Reflectivity › Compare, among the options at the top*
+
+Draw the ticked curves as the reflectivity atlas's comparison view (#449, atlasplot.COMPARE): one colour and marker per dataset, a ±1σ band, the ratio to the first with its propagated 1σ band (when "Ratio to the first" is ticked); the clutter of the detail view off. Untick for the plain overlay.
+
+<a id="exp.align.height-card"></a>
+### Sample height over the session
+<!-- key: exp.align.height-card; controls: alignHeightCard; also: 2 -->
+*Experiment layout › Alignment & beam › Dynamics & burn, the upper figure*
+
+Each sample-height scan's centre ± 1σ (peaks.fit_super_gaussian, as the timeline fits it) at the scan's time; a red line at each "set sh 0" (a new sample, or the same re-referenced). Scans whose fit was refused are not drawn.
+
+<a id="exp.gid.compare-peaks"></a>
+### Each fitted peak against the sample position
+<!-- key: exp.gid.compare-peaks; controls: gidComparePeaksCard; also: 5 -->
+*Experiment layout › GID › Compare, the lower figure*
+
+The fitted peaks of the ticked cuts (the workbook's Fits sheet) ± their total σ (the fit's and the S4–detector distance's in quadrature where saved), against Sample_X of each cut's first scan (the SPEC header); d = 2π / centre on the right axis (lss_core.gidpeaks).
+
+<a id="exp.align.timeline-button"></a>
+### Make the session timeline
+<!-- key: exp.align.timeline-button; controls: alignTimelineButton; also: 2 -->
+*Experiment layout › Alignment & beam › Dynamics & burn › Session*
+
+Read the whole file's timeline (timeline.build: every sample-height scan with its super-Gaussian, every "set sh 0"), and Monc per second over every scan, in the background; a few seconds on a long file. It is the model of the Timeline tab (lss_core.timeline).
+
+<a id="exp.compare-ratio"></a>
+### Ratio to the first ticked (Experiment layout Compare)
+<!-- key: exp.compare-ratio; controls: alignCompareRatioCheckBox, fluoCompareRatioCheckBox, gidCompareRatioCheckBox, gisaxsCompareRatioCheckBox, gixosCompareRatioCheckBox -->
+*Experiment layout › each experiment's Compare page, under the saved list*
+
+Each ticked curve with the first's columns over the first, on the first's x points, interpolated linearly (compare.linear_ratio); none outside the x range both cover. A curve of other columns is never divided. The main window's twin is [Ratio to the first (Compare)](#compare.ratio).
+
+GISAXS: each ticked cut after the first of its direction is divided by that first, on its x points, interpolated linearly (compare.linear_ratio); none outside the x range both cover. A qy cut is never divided by a qz cut, and a cut that names no direction is never divided: each direction has its own axes and its own first ticked.
+
+<a id="exp.compare-list"></a>
+### Saved (Experiment layout Compare)
+<!-- key: exp.compare-list; controls: alignCompareList, fluoCompareList, gidCompareList, gisaxsCompareList, gixosCompareList -->
+*Experiment layout › each experiment's Compare page, the Saved box*
+
+The workbook's saved items of the page's kind (lss_core.compare.entries), in the order saved; tick to overlay. A new one comes ticked when its x and y columns are those of the first ticked (with none ticked, those most items share): curves of other columns are not compared. A row's tooltip names its columns.
+
+Alignment & beam: the "scan" items, made here or with the SpecPlot's Save; an sh scan is never overlaid on a slit scan by itself. GID: the "gid cut" items. The kinds of the other pages are named on them.
+
+<a id="exp.compare-card"></a>
+### The ticked curves overlaid, and their ratio to the first
+<!-- key: exp.compare-card; controls: alignCompareCard, fluoCompareCard, gidCompareCard, gisaxsCompareCard, gixosCompareCard -->
+*Experiment layout › each experiment's Compare page, the top figure*
+
+Each ticked saved curve (the workbook's data, compare.entries) ± its error; below, each one after the first with the first's columns over the first, on the first's x points (compare.linear_ratio: interpolated linearly), ± the two relative errors in quadrature.
+
+<a id="exp.gixos.compare-kind"></a>
+### Kind (GIXOS & diffuse Compare)
+<!-- key: exp.gixos.compare-kind; controls: gixosCompareKindComboBox -->
+*Experiment layout › GIXOS & diffuse › Compare, Results*
+
+Which saved results are listed, one kind at a time because a profile against Qz and a cut against β − α or Qxy do not share an x axis. GIOXS profiles: the workbook's "gioxs" items (made here or by the main window's GIOXS dialog). Diffuse cuts: every "line cut" item, those saved here and the main window's own Line and Area Cuts alike, since both are the same kind in the workbook and the workbook does not say which page made one; each is listed with the x axis it was saved with, and a cut is only ever divided by one of the same axis, so a cut against pixels never meets one against β − α. Items of the same axis whose x points differ are compared on the first ticked item's points: the others are interpolated onto them (linearly), and the ratio is empty (NaN) outside the x range both cover.
+
+<a id="exp.fluo.compare-qc"></a>
+### Normalise at Qc (Fluorescence Compare)
+<!-- key: exp.fluo.compare-qc; controls: fluoCompareQcCheckBox; also: 9 -->
+*Experiment layout › Fluorescence › Compare, Curves*
+
+Each XFNTR curve divided by its value at Qc (linear between the points around it; compare.normalise_at), so that only the shapes are compared; x must be Qz. The y axis then reads I / I(Qc), without a unit. The error of the value at Qc is included (interpolated like it, and counted at Qc itself too, where it is correlated: the errors err toward too large there).
 
 ## 12. Plots and plot options
 <!-- section: 12; manual: 12_plots.md -->
@@ -1588,6 +3692,76 @@ The plots of the tab on show: font size, major and minor ticks, tick direction, 
 *Main window › View menu*
 
 A small panel above each plot that shows a fit (SpecPlot scan fits, cut peak fits, burn trends, the Ref Patch join with its fitted curve, the Fit Peak dialog on the Plot and MCA tabs): the residuals (y - fit)/sigma of the fitted points, and chi2/dof in the legend. For a good fit with right errors they scatter within about +/-2. Hidden by default; kept between sessions (F74).
+
+<a id="plot.curve-match"></a>
+### Keep (Plot options, This plot)
+<!-- key: plot.curve-match; controls: plotOptCurveMatchComboBox -->
+*Plot options › This plot page, Curves*
+
+Keep the style for the curve of this name (a fit, a scan, whatever else is shown), or for the curve at this place in the drawing order (the first, the second...), whatever its name.
+
+<a id="plot.font-size"></a>
+### Font size (Plot options)
+<!-- key: plot.font-size; controls: plotOptFontSpinBox -->
+*Plot options › Text and ticks page*
+
+The size (pt) of the tick labels, axis labels and legends of this tab's plots; titles 1.2 x. "auto": the reader's size, at least that of the tab labels (F111).
+
+<a id="plot.grid"></a>
+### Grid (Plot options)
+<!-- key: plot.grid; controls: plotOptGridComboBox -->
+*Plot options › Text and ticks page*
+
+Grid lines at the major ticks, or at the major and minor ticks (minor ticks are then shown). This overrides a tab's own Grid box while it is not "as drawn".
+
+<a id="plot.index-numbers"></a>
+### Index numbers (Plot options)
+<!-- key: plot.index-numbers; controls: plotOptIndexCheckBox -->
+*Plot options › Text and ticks page*
+
+The points' index numbers (F113; the SpecPlot's Point # labels). Where they would overlap, the later ones are hidden; zoom in and they come back once they fit. Unticked: none on this tab's plots.
+
+<a id="plot.legend"></a>
+### Legend (Plot options)
+<!-- key: plot.legend; controls: plotOptLegendComboBox -->
+*Plot options › Legend and lines page*
+
+Show or hide the legend of each plot. "shown" makes one where the reader draws none (when the curves have names). This overrides a tab's own Legend box while it is not "as drawn".
+
+<a id="plot.axes-editor"></a>
+### One-off editor... (Plot options)
+<!-- key: plot.axes-editor; controls: plotOptAxesToolButton -->
+*Plot options › This plot page, bottom right*
+
+matplotlib's editor of one plot (what was the toolbar's "Customize" icon): anything it offers, for the plot as drawn now. One-off: gone when the tab redraws the plot, and not saved; the settings of this window stay.
+
+<a id="plot.save-workbook"></a>
+### Save (Plot)
+<!-- key: plot.save-workbook; controls: plotSaveWorkbookPushButton -->
+*Main window › Plot tab, beside Export*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
+
+<a id="plot.title"></a>
+### Title (Plot options)
+<!-- key: plot.title; controls: plotOptTitleLineEdit -->
+*Plot options › This plot page, Labels and ranges*
+
+Type a new text for this title; empty: the reader's, shown greyed. The new text is used whenever the reader draws the same text here again (a different column keeps its own name).
+
+<a id="plot.x-label"></a>
+### X label (Plot options)
+<!-- key: plot.x-label; controls: plotOptXLabelLineEdit -->
+*Plot options › This plot page, Labels and ranges*
+
+Type a new text for this x label; empty: the reader's, shown greyed. The new text is used whenever the reader draws the same text here again (a different column keeps its own name).
+
+<a id="plot.y-label"></a>
+### Y label (Plot options)
+<!-- key: plot.y-label; controls: plotOptYLabelLineEdit -->
+*Plot options › This plot page, Labels and ranges*
+
+Type a new text for this y label; empty: the reader's, shown greyed. The new text is used whenever the reader draws the same text here again (a different column keeps its own name).
 
 ## 13. Scripts, tools and studies
 <!-- section: 13; manual: 13_scripts_tools.md -->
@@ -1626,6 +3800,125 @@ Frame-to-frame deviations of Monc pooled over the sample SPEC files: Gaussian, S
 *Tools menu*
 
 The results and figures of the studies: those of docs/studies and, once you have downloaded it, those of the private repository LSS_Reader2-private (by invitation of the owner). The menu item opens the Studies window.
+
+<a id="tools.window-compare-with"></a>
+### Compare with (Tools window)
+<!-- key: tools.window-compare-with; controls: toolsCompareCombo -->
+*Tools window › an item's page, under the shown set (developer controls)*
+
+Show a second set beside the first: the committed products or an earlier run. Images with the same name are compared pixel by pixel.
+
+<a id="tools.window-data"></a>
+### Data (Tools window)
+<!-- key: tools.window-data; controls: toolsNeedLabel -->
+*Tools window › an item's page, above the form*
+
+What data the run reads (lss_toolbox.sources, read from the catalogue and the script's own parser). The tooltip itself says which of its five cases applies to the item: the run makes its own data; it reads the public NX school data or committed tables; the shipped NX school file by default with another SPEC file to choose; the same with several SPEC files or a top-level folder; or the owner's private data, which is not distributed.
+
+<a id="tools.window-data-source"></a>
+### Where the data comes from (Tools window)
+<!-- key: tools.window-data-source; controls: toolsSourceButtons -->
+*Tools window › an item's page, above the form*
+
+Where the data comes from: the sample shipped with the reader (the default), a SPEC file you choose, a top-level folder whose SPEC files are all used (an archive of a whole run), or the SPEC file open in the reader. The choice fills the form. Each button's tooltip says what the item's data is, as [Data](#tools.window-data) does.
+
+<a id="tools.window-developer"></a>
+### Developer (Tools window)
+<!-- key: tools.window-developer; controls: toolsDeveloperCheck -->
+*Tools window › the bottom of an item's page*
+
+Show the developer's controls: the committed products, their staleness, replacing them, and the comparison of runs. Hidden in the packaged build, which carries no committed products and no git (#384).
+
+<a id="tools.window-items"></a>
+### Items (Tools window)
+<!-- key: tools.window-items; controls: toolsTree -->
+*Tools window › the tree on the left*
+
+Every demonstration and figure generator of the repository, by menu. The same list is the reader's Tools menu and docs/TOOLS.md (lss_toolbox/catalog.py). Each item's tooltip says what it demonstrates; the Tools menu's tooltips say the same, and each has an entry here (tools.<item>).
+
+<a id="tools.window-options"></a>
+### Options (Tools window)
+<!-- key: tools.window-options; controls: toolsForm -->
+*Tools window › an item's page, the form*
+
+The script's own options, read from its argparse parser each time the page opens (never copied, so they cannot go out of date). An empty field uses the script's default (shown greyed). {out} stands for this run's folder. Each field's tooltip adds the option's own help and its default.
+
+<a id="tools.window-replace-products"></a>
+### Replace the committed products (Tools window)
+<!-- key: tools.window-replace-products; controls: toolsRepoCheck -->
+*Tools window › an item's page, beside Run (developer controls)*
+
+Write into the repository folders that hold this item's committed products instead of a run folder. Only with the settings that made them (the defaults, or the variation "As committed") and public data. Commit them with the change that made them stale (AGENTS.md rule 11).
+
+<a id="tools.window-run"></a>
+### Run (Tools window)
+<!-- key: tools.window-run; controls: toolsRunButton -->
+*Tools window › an item's page*
+
+Run the script as it is in the repository now, in its own process, into a new folder (~/.lss_reader/tools/<item>/<date-time>, or $LSS_READER_TOOLS_DIR). The reader stays usable while it runs. When the button is off its tooltip says why.
+
+<a id="tools.window-settings"></a>
+### Settings (Tools window)
+<!-- key: tools.window-settings; controls: toolsVariationCombo -->
+*Tools window › an item's page, above the form*
+
+Defaults, or a variation the documents describe ("change this parameter and regenerate to see that"). Choosing one fills the form; the tooltip of each says what it shows and where the documents say so.
+
+<a id="tools.window-status"></a>
+### Are the committed products stale? (Tools window)
+<!-- key: tools.window-status; controls: toolsStatusLabel -->
+*Tools window › an item's page, under its title*
+
+Whether the committed products are older than the code that makes them. First from the verified record (lss_toolbox/verified.json, written by python -m lss_toolbox --audit --record): a rerun matched the committed products, and nothing it imported or read has changed since. Otherwise from git history: the script, the repository files it imports and its named inputs. Changes to comments and docstrings do not count. "May be stale" is a hint; Run with the defaults and compare with the committed products to know. The tooltip adds the details of this item's check.
+
+<a id="tools.window-time"></a>
+### How long a run takes (Tools window)
+<!-- key: tools.window-time; controls: toolsTimeLabel -->
+*Tools window › an item's page, beside Run*
+
+How long a run with these settings took when it was measured (catalogue times; the smoke run of 2026-12-02, #383). While it runs: the time so far. The output streams below.
+
+<a id="studies.choose-folder"></a>
+### Choose folder… (Studies window)
+<!-- key: studies.choose-folder; controls: studiesChooseButton -->
+*Studies window › the top row*
+
+Choose the folder of your clone of LSS_Reader2-private. It is remembered in the preferences. LSS_PRIVATE_STUDIES, when set, wins over it.
+
+<a id="studies.figures"></a>
+### Figures (Studies window)
+<!-- key: studies.figures; controls: studiesFigureList -->
+*Studies window › the Figures tab*
+
+Every image of the study, in subfolders too. The image is fitted to the width of the pane.
+
+<a id="studies.files"></a>
+### Files (Studies window)
+<!-- key: studies.files; controls: studiesFileList -->
+*Studies window › the Files tab*
+
+Every file of the study. A double click opens it with the system's program for it.
+
+<a id="studies.private-repository"></a>
+### Private studies (Studies window)
+<!-- key: studies.private-repository; controls: studiesWhereLabel -->
+*Studies window › the label at the top left*
+
+Where the private studies were found, with the reason when they were not (live in the tooltip). With the repository found: its folder, "the private repository", how it was found, and "Reload reads it again after a git pull." Without it: how to get it. The private studies are in the repository LSS_Reader2-private, which the owner and the collaborators the owner invites can read. Clone it beside LSS_Reader2, or into Documents/GitHub with GitHub Desktop, and press Reload; or choose its folder; or set LSS_PRIVATE_STUDIES to it. See also [Studies](#tools.studies).
+
+<a id="studies.public"></a>
+### Public studies (Studies window)
+<!-- key: studies.public; controls: studiesPublicBox -->
+*Studies window › the top row*
+
+Also list the public studies of this checkout (docs/studies). The packaged program carries no documents: it links to them on GitHub instead.
+
+<a id="studies.trail"></a>
+### Trail (Studies window)
+<!-- key: studies.trail; controls: studiesTrailView -->
+*Studies window › the Trail tab*
+
+The study's step cards as a flowchart, with a figure at each step, then every card: what was asked, the smallest real check, what was found and what was decided (AGENTS.md rule 17, a trial). It is drawn by python -m lss_toolbox.trail <study>/trail, which also checks it: real data first, forks to the owner, no loose figures.
 
 ## 14. Glossary
 <!-- section: 14; manual: glossary.md -->

@@ -133,7 +133,12 @@ def test_the_window_off_by_default_and_the_script_follows(loaded, qapp, recorder
     # #395 (owner, 2026-12-02): off by default; the field prefilled with the recommended 10
     assert w.ui.refBPCFacLineEdit.text() == '10' and not w.refBPCCheckBox.isChecked()
     assert w.refRoiBadPixelFactor() is None and not w.ui.refBPCFacLineEdit.isEnabled()
-    assert 'Off by default' in w.refBPCCheckBox.toolTip() and 'Prefilled with 10' in w.ui.refBPCFacLineEdit.toolTip()
+    from lss_core import addendum        # the words moved to the two controls' Addendum entries (#647)
+    entries = addendum.cached().entries
+    assert w.refBPCCheckBox.property('addendum') == 'ref.bad-pixel-roi-on'
+    assert w.ui.refBPCFacLineEdit.property('addendum') == 'ref.bad-pixel-roi-factor'
+    assert 'Off by default' in entries['ref.bad-pixel-roi-on'].text
+    assert 'Prefilled with 10' in entries['ref.bad-pixel-roi-factor'].text
     sweep._select_scans(w, qapp, [0, 1])
     sweep._select_images(w, qapp)
     w.refBPCCheckBox.setChecked(True)

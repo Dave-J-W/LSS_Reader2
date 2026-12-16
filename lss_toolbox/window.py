@@ -215,8 +215,34 @@ def wait_workers(timeout_ms=30000, events=True):
         QtWidgets.QApplication.processEvents()
 
 
+def _pointed(widget, short, key):
+    """``short`` as the widget's tooltip with its pointer to the Addendum entry ``key`` (rule 9); the toolbox run
+    without the reader's views keeps the short text alone."""
+    try:
+        from views import addendumtip
+    except ImportError:
+        widget.setToolTip(short)
+    else:
+        addendumtip.tip(widget, short, key)
+
+
+def _pointed_text(short, key):
+    """``short`` with the pointer to the entry ``key``, for a tooltip no ``tip`` call reaches (a tree item's)."""
+    try:
+        from views import addendumtip
+    except ImportError:
+        return short
+    return addendumtip.text(short, key)
+
+
 def _tip(widget, name):
-    widget.setToolTip(texts.TIPS[name])
+    """The control's short tooltip from ``texts``, with its pointer when the control has an Addendum entry; the
+    object name (``tools`` + the name) is what the manual's entries and the coverage test call it."""
+    widget.setObjectName('tools' + name[0].upper() + name[1:])
+    if name in texts.KEYS:
+        _pointed(widget, texts.TIPS[name], texts.KEYS[name])
+    else:
+        widget.setToolTip(texts.TIPS[name])
     return widget
 
 
@@ -276,9 +302,11 @@ class ToolPage(QtWidgets.QWidget):
         title = QtWidgets.QLabel('<b>%s</b>' % it.title)
         title.setTextFormat(Qt.RichText)
         doc = introspect.docstring(os.path.join(ROOT, it.script)) if it.script else ''
+        title.setObjectName('toolsTitleLabel')         # its tooltip, and the next one's, are the script's own docstring
         title.setToolTip(doc or it.demonstrates)
         lay.addWidget(title)
         what = QtWidgets.QLabel(it.demonstrates)
+        what.setObjectName('toolsWhatLabel')
         what.setWordWrap(True)
         what.setToolTip(doc or it.demonstrates)
         lay.addWidget(what)
@@ -287,6 +315,7 @@ class ToolPage(QtWidgets.QWidget):
         if it.script:
             bits.append(it.script)
         self.factsLabel = QtWidgets.QLabel(' · '.join(bits))
+        self.factsLabel.setObjectName('toolsFactsLabel')
         self.factsLabel.setToolTip('%s\nKind: %s' % (it.script or 'no script', catalog.KINDS[it.kind]))
         facts.addWidget(self.factsLabel)
         facts.addStretch(1)
@@ -462,7 +491,7 @@ class ToolPage(QtWidgets.QWidget):
         ok, why = available()
         if not ok and it.runnable:
             self.runButton.setEnabled(False)
-            self.runButton.setToolTip(why)
+            _pointed(self.runButton, why, texts.KEYS['runButton'])
         self.specButton.setVisible(False)          # the open SPEC file is a data choice now (#384)
         self.developer = not packaged()
         self.set_developer(self.developer)
@@ -515,20 +544,20 @@ class ToolPage(QtWidgets.QWidget):
         if n in (sources.NONE, sources.SAMPLE):
             words += ': nothing to choose'
         self.needLabel.setText('%s: %s' % (texts.LABELS['needLabel'], words))
-        self.needLabel.setToolTip(texts.TIPS['needLabel'] + '\n' + sources.TIPS[n])
+        _pointed(self.needLabel, sources.TIPS[n], texts.KEYS['needLabel'])      # the state's own words stay live
         self.needLabel.setVisible(it.runnable or it.kind == 'external')
         offered = list(sources.choices(it, self.spec)) if it.runnable else []
         for c in offered:
             b = QtWidgets.QPushButton(sources.CHOICE_LABELS[c])
             b.setCheckable(True)
-            b.setToolTip(texts.TIPS['sourceButtons'] + '\n' + sources.TIPS[n])
+            _pointed(b, sources.TIPS[n], texts.KEYS['sourceButtons'])
             b.clicked.connect(lambda _=False, c=c: self.choose_source(c))
             self.sourceButtonsLayout.addWidget(b)
             self.choiceButtons[c] = b
         if offered and self.host.spec_file:
             b = QtWidgets.QPushButton('Open in the reader')
             b.setCheckable(True)
-            b.setToolTip(texts.TIPS['sourceButtons'] + '\n' + texts.TIPS['specButton'])
+            _pointed(b, texts.TIPS['specButton'], texts.KEYS['sourceButtons'])
             b.clicked.connect(lambda _=False: self.choose_source('reader'))
             self.sourceButtonsLayout.addWidget(b)
             self.choiceButtons['reader'] = b
@@ -693,7 +722,7 @@ class ToolPage(QtWidgets.QWidget):
             extra = ('default: %s' % (d if d != '' else 'none')) if a['kind'] not in ('flag', 'flag_false') else ''
             if a['required']:
                 extra = 'required'
-            w.setToolTip('\n'.join(x for x in (tip, extra, texts.TIPS['form']) if x))
+            _pointed(w, '\n'.join(x for x in (tip, extra, texts.TIPS['form']) if x), texts.KEYS['form'])
             self.fields[key] = w
             self.formLayout.addRow(label, w)
         self.freeRow.setVisible(not self.spec['actions'] or bool(self.item.free) or self.item.spec_option == 'free')
@@ -845,7 +874,7 @@ class ToolPage(QtWidgets.QWidget):
         self.status = st
         colour = {'stale': '#a05a00', 'current': '#2a6a2a'}.get(st.state, '#444444')
         self.statusLabel.setText('<span style="color:%s">%s</span>' % (colour, st.line()))
-        self.statusLabel.setToolTip(texts.TIPS['statusLabel'] + '\n\n' + st.details())
+        _pointed(self.statusLabel, texts.TIPS['statusLabel'] + '\n\n' + st.details(), texts.KEYS['statusLabel'])
 
     # ---- running
     def run(self):

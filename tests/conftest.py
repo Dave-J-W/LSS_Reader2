@@ -48,6 +48,9 @@ os.environ['LSS_READER_PROCESSES'] = '0'
 # measures every frame). The tests of those features turn them on with monkeypatch.setenv(..., '1').
 os.environ['LSS_READER_LIVE_AT_OPEN'] = '0'
 os.environ['LSS_READER_GID_AUTO_BURN'] = '0'
+# #713: start-up's check for missing required packages is off too, so a test's count of messages doesn't depend on
+# what this machine lacks (PyMca5, say); tests/test_requirements_check.py turns it on
+os.environ['LSS_READER_PACKAGE_CHECK'] = '0'
 # #374: the stitched output's bootstrap step error (the default, 150-1000 refits a join) would add about a second to
 # every Ref Patch of the suite: the fit's own error here; tests/test_step_bootstrap.py turns it on
 os.environ['LSS_READER_STEP_ERROR'] = 'sandwich'

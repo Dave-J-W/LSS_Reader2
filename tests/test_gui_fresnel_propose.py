@@ -34,8 +34,14 @@ def test_the_buttons_sit_beside_their_fields(window, recorder):
                           (w.ui.refQoffLineEdit, w.refQoffProposePushButton)):
         lay = w._layoutHolding(field)
         assert lay is not None and lay.indexOf(button) == lay.indexOf(field) + 1
-    assert 'from memory' in w.refQcSubphaseToolButton.toolTip()
-    assert 'only when one is picked' in w.refQoffProposePushButton.toolTip()
+    # the words moved to the two controls' Addendum entries (#647); each tooltip is short and names its entry
+    entries = addendum.cached().entries
+    assert w.refQcSubphaseToolButton.property('addendum') == 'ref.subphase'
+    assert w.refQoffProposePushButton.property('addendum') == 'ref.qoff-propose'
+    assert 'from memory' in entries['ref.subphase'].text
+    assert 'only when one is picked' in entries['ref.qoff-propose'].text
+    for b in (w.refQcSubphaseToolButton, w.refQoffProposePushButton):
+        assert b.toolTip().count(addendumtip.SEP) == 1
     assert recorder.exceptions == []
 
 

@@ -37,6 +37,7 @@ from .base import (MUTED, _LIVE, ExperimentModel, Worker, default_out_dir, figur
                    message_on, parse_scans, scans_text, series_label, wait_workers)
 
 from lss_core import errors as _errmod, patching as _patching
+from views import addendumtip
 
 # between_scans: the joint patch's default, as Experiment.reflectivity resolves None (on since 2026-12-08, #520)
 DEFAULTS = dict(slit='21,11', bg_offset=0.5, direction='H', method='joint', qc=0.0217, qoff=0.0, norm=None,
@@ -275,9 +276,6 @@ class SeriesBox(base.SeriesBox):
 
     def __init__(self, model, kinds=('reflectivity',), title='Input'):
         super().__init__(model, kinds, 'refl', title=title, reduce_on_choose=tuple(kinds) == ('reflectivity',))
-        self.combo.setToolTip('The series of this experiment in the open SPEC file, as the scan identification '
-                              '(lss_core.series) found them; the Data dock shows the same, routed. Choosing one puts '
-                              'it on show on every Reflectivity page')
 
     def shows(self):
         return self.kinds == ('reflectivity',)
@@ -325,10 +323,8 @@ class ReducePage(QWidget):
         self.joinTable.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.joinTable.setSelectionMode(QAbstractItemView.SingleSelection)
         self.joinTable.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.joinTable.setToolTip('Every join of the patch, checked (Experiment.join_checks, the reader\'s join '
-                                  'checks): the factor scan b is multiplied by and its error; against the calibrated '
-                                  'foils where the absorbers differ (the step in % and its pull z); the flags (slit '
-                                  'blades moved, Monc/Monp jump, a slope change, P29). Select a row for its close-up')
+        addendumtip.tip(self.joinTable, 'Every join of the patch, checked: its factor, its step against the foils '
+                                        'and its flags.', 'exp.ref.join-table')
         self.joinTable.setMaximumHeight(150)
         jv.addWidget(self.joinTable)
         c4, self.figC, self.canC = figure_card('The selected join: scan a and scan b × its factor in the overlap',
@@ -344,9 +340,8 @@ class ReducePage(QWidget):
         self.provenanceLabel = QLabel('')
         self.provenanceLabel.setObjectName('reflProvenanceLabel')
         self.provenanceLabel.setWordWrap(True)
-        self.provenanceLabel.setToolTip('Where the result on show came from (ngui principle 5): the series, the patch '
-                                        'method, the error model, the normalisation, the ROI, the saved version. The '
-                                        'recipe that remakes it is in the workbook (Saved sheet)')
+        addendumtip.tip(self.provenanceLabel, 'Where the result on show came from: the series, the patch method, the '
+                                              'error model, the ROI and the saved version.', 'ref.provenance')
         g.addWidget(self.provenanceLabel, 2, 0, 1, 2)
         h.addWidget(right, 1)
         self.joinTable.itemSelectionChanged.connect(self.draw_closeup)
@@ -367,9 +362,8 @@ class ReducePage(QWidget):
         st = self.model.settings
         self.slitEdit = QLineEdit(st['slit'])
         self.slitEdit.setObjectName('reflSlitLineEdit')
-        self.slitEdit.setToolTip('The ROI box, horizontal and vertical pixels ("H,V"), as the Reflectivity tab\'s '
-                                 'Slit(H,V); the reader sums slit − 2 (PHYSICS_ISSUES P12). On the Pilatus 1M the box '
-                                 'turns with the frame (#238)')
+        addendumtip.tip(self.slitEdit, 'The ROI box in pixels ("H,V"), as the Reflectivity tab\'s Slit(H,V).',
+                        'exp.ref.slit')
         f.addRow('Slit (H,V) px', self.slitEdit)
         self.bgSpin = QDoubleSpinBox()
         self.bgSpin.setObjectName('reflBgOffsetSpinBox')
@@ -392,9 +386,8 @@ class ReducePage(QWidget):
         self.methodCombo.setObjectName('reflMethodComboBox')
         self.methodCombo.addItem('joint fit (default)', 'joint')
         self.methodCombo.addItem('legacy (as before 2026-11-22)', 'legacy')
-        self.methodCombo.setToolTip('How each join\'s factor is fitted: the joint fit of both scans in the overlap '
-                                    '(lss_core.patching, the default since 2026-11-22, with the foil prior), or the '
-                                    'legacy interpolated ratio, byte for byte the old files')
+        addendumtip.tip(self.methodCombo, 'How each join\'s factor is fitted: the joint fit of both scans, or the '
+                                          'legacy interpolated ratio.', 'prefs.patch-method')
         f.addRow('Patch', self.methodCombo)
         self.qcSpin = QDoubleSpinBox()
         self.qcSpin.setObjectName('reflQcSpinBox')
@@ -431,12 +424,8 @@ class ReducePage(QWidget):
         self.errCombo.setObjectName('reflErrorsComboBox')
         for key, text in ERRORS:
             self.errCombo.addItem(text, key)
-        m = _errmod.DEFAULT
-        self.errCombo.setToolTip('The error model. Default: the budget with its counting part × %g and an excess X of '
-                                 '%g %% of each point\'s net (lss_core.errors.DEFAULT: DEFAULT_COUNTING_SCALE and '
-                                 'DEFAULT_EXCESS_FRACTION, #457, C112; budget errors the default since 2026-11-28). '
-                                 'Budget: counting × 1, no X. Legacy: the legacy files\' errors'
-                                 % (m.counting_scale, 100 * m.excess_fraction))
+        addendumtip.tip(self.errCombo, 'The error model: the default budget, the plain budget or the legacy files\' '
+                                       'errors.', 'main.error-model')
         f.addRow('Errors', self.errCombo)
         self.lowCheck = QCheckBox('low-Qz slit (height 5 at 0.02 < Qz < 0.03)')
         self.lowCheck.setObjectName('reflLowQzCheckBox')
@@ -451,12 +440,8 @@ class ReducePage(QWidget):
         self.betweenCheck = QCheckBox('between-scan step error (joint fit)')
         self.betweenCheck.setObjectName('reflBetweenScansCheckBox')
         self.betweenCheck.setChecked(bool(st['between_scans']))
-        self.betweenCheck.setToolTip('An extra step error at each join for what changes on the sample or beam between '
-                                     'the two scans (the measured table, patching.BETWEEN_SCANS_SPLIT, #375; DATA_NEEDS '
-                                     '17c); %s by default for the joint patch (patching.DEFAULT_BETWEEN_SCANS, #520). '
-                                     'The errors grow; the values barely move (about 1e-4 of R after a second stepped '
-                                     'join). The legacy patch never takes it'
-                                     % ('on' if _patching.DEFAULT_BETWEEN_SCANS else 'off'))
+        addendumtip.tip(self.betweenCheck, 'An extra step error at each join for what changes between the two scans.',
+                        'prefs.patch-between-scans')
         f.addRow(self.betweenCheck)
         for w in (self.slitEdit,):
             w.editingFinished.connect(self.changed)
@@ -485,9 +470,8 @@ class ReducePage(QWidget):
         self.reduceButton.clicked.connect(self.model.reduce)
         self.saveButton = QPushButton('Save')
         self.saveButton.setObjectName('reflSavePushButton')
-        self.saveTip = ('Save the result in this SPEC file\'s workbook in the output folder, as a new version (each '
-                        'result is also saved by itself when made; a Save adds a version you chose)')
-        self.saveButton.setToolTip(self.saveTip)
+        self.saveTip = 'Save the result in this SPEC file\'s workbook as a new version.'
+        addendumtip.tip(self.saveButton, self.saveTip, 'ref.save')
         self.saveButton.clicked.connect(lambda: self.model.save(auto=False))
         self.exportButton = QPushButton('Export…')
         self.exportButton.setObjectName('reflExportPushButton')
@@ -565,7 +549,7 @@ class ReducePage(QWidget):
         self.exportButton.setEnabled(r is not None)
         stale = r is not None and not m.current()   # a change waits to be reduced: Save would write the old one
         self.saveButton.setEnabled(r is not None and not stale)
-        self.saveButton.setToolTip(base.SAVE_STALE_TIP if stale else self.saveTip)
+        addendumtip.tip(self.saveButton, base.SAVE_STALE_TIP if stale else self.saveTip, 'ref.save')
         self.reduceButton.setEnabled(bool(m.scans))
         self.draw_curves()
         self.fill_joins()
@@ -740,9 +724,8 @@ class RawPage(QWidget):
         self.panel = ImagePanel(c1)
         self.panel.setObjectName('reflRawFramePanel')
         self.panel.setMinimumHeight(260)
-        self.panel.setToolTip('The frame in counts per Monc (counts when the monitor is not positive), row 0 at the '
-                              'bottom, with the boxes Ref Patch sums. The wheel zooms and a drag pans; the zoom is '
-                              'kept while the frames play')
+        addendumtip.tip(self.panel, 'The frame in counts per Monc, with the boxes Ref Patch sums; the wheel zooms and '
+                                    'a drag pans.', 'exp.ref.raw-frame')
         cv.addWidget(self.panel, 1)
         tv.addWidget(c1, 1)
         bar = QHBoxLayout()
@@ -1111,10 +1094,8 @@ class ComparePage(QWidget):
         self.atlasCheck = QCheckBox('Atlas view')
         self.atlasCheck.setObjectName('reflCompareAtlasCheckBox')
         self.atlasCheck.setChecked(True)
-        self.atlasCheck.setToolTip('Draw the ticked curves as the reflectivity atlas\'s comparison view (#449, '
-                                   'atlasplot.COMPARE): one colour and marker per dataset, a ±1σ band, the ratio to '
-                                   'the first with its propagated 1σ band (when "Ratio to the first" is ticked); the '
-                                   'clutter of the detail view off. Untick for the plain overlay')
+        addendumtip.tip(self.atlasCheck, 'Draw the ticked curves as the atlas\'s comparison view; untick for the '
+                                         'plain overlay.', 'exp.ref.compare-atlas')
         self.tab.layout().itemAt(0).layout().insertWidget(3, self.atlasCheck)
         self._plain_draw = self.tab.draw
         self.tab.draw = self.draw                     # the tab's own signals call it (relist, ticks, ratio)

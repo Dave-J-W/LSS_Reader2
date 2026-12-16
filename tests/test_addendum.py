@@ -197,13 +197,15 @@ def test_help_addendum_in_both_windows(window, qapp, recorder, monkeypatch, tmp_
 import json
 import os
 import re
-import warnings
 
 from views.addendumtip import short_part
 
 BASELINE = os.path.join(os.path.dirname(__file__), 'addendum_long_tooltips.json')
 SKIPPED = []            # windows collect() could not build offscreen without data, by name (filled by every collect)
 BUILT = []              # and the ones it did build
+DOCSTRING_TIPS = ('toolsTitleLabel', 'toolsWhatLabel', 'toolsFactsLabel')   # a Tools page's title, summary and facts:
+#   their tooltip is the chosen script's own docstring (a readout of the script), not text written for the control
+TAB_WIDGETS = ('mcaSubTabWidget',)    # the tab widgets whose tab tooltips collect lists (task 9: the MCA sub-tabs)
 
 
 def _dump():
@@ -234,7 +236,7 @@ def collect(window, qapp, tmp_path, names=None):
     the main window, the dialogs and panels built from it that need no data, the Experiment layout window and the
     menus' QActions. ``names`` (a set), if given, receives every objectName seen, with or without a tooltip. The
     windows that could not be built are named in SKIPPED, the built ones in BUILT."""
-    from PyQt5.QtWidgets import QAction, QWidget
+    from PyQt5.QtWidgets import QAction, QTabWidget, QWidget
     import sweep
     D = _dump()
     out = []
@@ -246,9 +248,10 @@ def collect(window, qapp, tmp_path, names=None):
             if names is not None and w.objectName():
                 names.add(w.objectName())
             tip = w.toolTip()
-            if tip:
+            if tip and w.objectName() not in DOCSTRING_TIPS:
                 k = w.property('addendum')
-                out.append((title, D._where(w, top), w.objectName(), _stable_label(w, D), tip, str(k) if k else None))
+                where = re.sub(r' \(\d+\)', '', D._where(w, top))      # 'Figures (5)': the count is data
+                out.append((title, where, w.objectName(), _stable_label(w, D), tip, str(k) if k else None))
         for a in top.findChildren(QAction):
             if names is not None and a.objectName():
                 names.add(a.objectName())
@@ -256,6 +259,16 @@ def collect(window, qapp, tmp_path, names=None):
                 k = a.property('addendum')
                 out.append((title, 'menus', a.objectName(), '' if a.objectName() else a.text().replace('&', ''),
                             a.toolTip(), str(k) if k else None))
+        # a tab's tooltip is not its page's: one row per tab of a QTabWidget, its key read from the page's property
+        for tabs in top.findChildren(QTabWidget) + ([top] if isinstance(top, QTabWidget) else []):
+            if tabs.objectName() not in TAB_WIDGETS:
+                continue
+            for i in range(tabs.count()):
+                tip = tabs.tabToolTip(i)
+                if tip:
+                    k = tabs.widget(i).property('addendum')
+                    out.append((title, 'tabs', tabs.objectName(), tabs.tabText(i).replace('&', ''), tip,
+                                str(k) if k else None))
 
     def built(title, make, free=True):
         """Build one window in its own try/except, list it, free it. None from make, or an exception: skipped."""
@@ -271,7 +284,19 @@ def collect(window, qapp, tmp_path, names=None):
         if free:
             sweep.dispose(d, qapp)
 
+    # the per-element sub-tabs (Elements, Element checks, Compare presets) are made only with the preference on and a
+    # several-element file; made here as the window itself makes them, then hidden again as it hides them
+    saved = (window.prefs.get('mca_elements', False), getattr(window, 'mcaElementsMulti', False))
+    try:
+        window.prefs['mca_elements'] = True
+        window.mcaElementsMulti = True
+        window.updateMcaElementsTab()
+        BUILT.append('MCA per-element sub-tabs')
+    except Exception:
+        SKIPPED.append('MCA per-element sub-tabs')
     add(window, 'Main window')
+    window.prefs['mca_elements'], window.mcaElementsMulti = saved
+    window.updateMcaElementsTab()
     BUILT.append('Main window')
     for title, build in (('Preferences', window.buildPreferences), ('GID worksheet', window.buildGIDWorksheet),
                          ('Burn test', window.buildBurnDialog), ('Plot options', window.showPlotOptions)):
@@ -301,6 +326,34 @@ def collect(window, qapp, tmp_path, names=None):
     built('GID form factor', from_ui('setGIDFormFactor', 'uipdformfac'))
     from expgui.window import ExperimentWindow
     built('Experiment layout', lambda: ExperimentWindow(None, None, 'experiment', str(tmp_path)))
+
+    def tools_window():          # as tests/test_toolbox_gui.py builds it: the catalogue's runs go to a folder of ours
+        from lss_toolbox import window as tw
+        w = tw.ToolsWindow(host=tw.Host(spec_file=lambda: None, open_spec=lambda p: None, notify=lambda m: None))
+        from lss_toolbox import catalog
+        w.show_item(next(t.id for t in catalog.TOOLS if not t.runnable))     # a page without a form: made when first shown
+        w.wait_parsers(120)
+        return w
+
+    def studies_window():        # as tests/test_studies.py builds it: no private clone is looked for or read
+        from lss_toolbox import studyview
+        return studyview.StudiesWindow(host=studyview.Host(chosen=lambda: None, choose=lambda p: None,
+                                                           notify=lambda m: None))
+    from lss_toolbox import studies
+    kept = (os.environ.get('LSS_READER_TOOLS_DIR'), os.environ.get(studies.ENV), studies.search_places)
+    os.environ['LSS_READER_TOOLS_DIR'] = str(tmp_path / 'toolruns')
+    os.environ.pop(studies.ENV, None)
+    studies.search_places = lambda home=None: []
+    try:
+        built('Tools window', tools_window)
+        built('Studies window', studies_window)
+    finally:
+        for name, v in (('LSS_READER_TOOLS_DIR', kept[0]), (studies.ENV, kept[1])):
+            if v is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = v
+        studies.search_places = kept[2]
     return out
 
 
@@ -332,10 +385,8 @@ def test_every_key_exists_and_every_long_tooltip_is_in_the_baseline(window, qapp
         base = json.load(f)
     new = sorted(set(now) - set(base))
     assert new == [], 'tooltips over one sentence that are not in the baseline (shorten them): %s' % new[:20]
-    fixed = sorted(set(base) - set(now))
-    if fixed:                                  # not a failure: another lane's pull request may shorten a tooltip
-        warnings.warn('%d baseline rows are now short or gone; regenerate with LSS_UPDATE_ADDENDUM=1: %s'
-                      % (len(fixed), fixed[:20]))
+    # the list only shrinks (rule 9), and the last tranche emptied it: a regenerated list with rows in it fails too
+    assert base == [], 'the list of long tooltips is empty since #647 moved them all; shorten these: %s' % base[:20]
     assert recorder.exceptions == []
 
 
@@ -377,6 +428,144 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     from mainwindow import MainWindow
     assert '(%g mm)' % images.PIXEL_MM in book.entries['pilatus.axes'].text
     assert 'at %d dpi' % MainWindow.PIL_SAVE_DPI in book.entries['pilatus.save-image'].text
+    # tranche 3: the Compare models line built the plausibility cut in; the error window's words are module constants
+    from lss_core import trends
+    import errorwindow
+    assert 'support ≥ %d %%' % round(100 * trends.PLAUSIBLE) in book.entries['burn.compare-summary'].text
+    assert errorwindow.STEADY in book.entries['errors.bs-steady'].text
+    assert errorwindow.STEADY in book.entries['errors.bs-table'].text
+    for term, meaning in errorwindow.TERMS:
+        assert '- %s: %s' % (term, meaning) in book.entries['errors.bs-terms'].text
+    # tranche 4a: the Experiment layout's tooltips built the error model's defaults, the between-scan default and the
+    # close-up's checks from constants; the entries repeat them
+    from lss_core import patching
+    import roipanel
+    d = errors.DEFAULT
+    assert 'counting part × %g and an excess X of %g %% of each point' % (
+        d.counting_scale, 100 * d.excess_fraction) in book.entries['main.error-model'].text
+    assert patching.DEFAULT_BETWEEN_SCANS and 'on by default for the joint patch' in \
+        book.entries['prefs.patch-between-scans'].text
+    assert roipanel.CHECKS_TIP in book.entries['exp.ref.roi-checks'].text
+    from expgui import base
+    for key in ('ref.save', 'specplot.save'):       # the Save buttons' stale words, quoted in both entries
+        assert '"%s."' % base.SAVE_STALE_TIP in book.entries[key].text
+    # tranche 4b: the GISAXS and GIXOS pages' tooltips once carried what a cut sums in every one; the entries are now
+    # the single source, so each entry of such a control must say it
+    for key in ('exp.gisaxs.qy-band', 'exp.gisaxs.qz-band', 'exp.gisaxs.qy-cut-card', 'exp.gisaxs.qz-cut-card',
+                'exp.gisaxs.track', 'exp.gisaxs.track-card', 'exp.gisaxs.track-band'):
+        assert 'lies in the band, both ends included (lss_core.gisaxs.cut' in book.entries[key].text
+    for key in ('exp.gixos.cut', 'exp.gixos.cut-card', 'exp.gixos.range', 'exp.gixos.save', 'exp.gixos.provenance',
+                'exp.gixos.raw-provenance', 'exp.gixos.track', 'exp.gixos.track-card'):
+        assert 'both ends included: columns a–b sum a to b' in book.entries[key].text
+    # tranche 5a: the MCA tab's and the MCA Fit options' tooltips built these from constants or from fitcore's
+    # component texts; the entries are the single source, so each must say them
+    from lss_core import pileup
+    from lss_core.fitcore import fluorescence, presets
+    from views import mcapresettips, spectra
+    assert 'Up to %d spectra it lists every spectrum' % spectra.DETAIL_MAX in book.entries['mca.legend'].text
+    assert '(%d ms each)' % MainWindow.MCA_CHECK_STEP_MS in book.entries['mca.check-play'].text
+    assert 'the Qz jitter, %.0e 1/A' % fluorescence.QZ_JITTER in book.entries['mca.merge-window'].text
+    for k in range(1, 8):
+        assert '#@CHANNEL %d in the MCA file' % k in book.entries['mca.element-%d' % k].text
+    assert '"%s"' % mcapresettips.CUSTOM_TERMS in book.entries['mca.fit-background'].text
+    assert '%.2f us' % (pileup.TAU_XSPRESS3X_S * 1e6) in book.entries['mca.pileup-tau'].text
+    assert '%.2f us' % (pileup.SIGMA_TAU_XSPRESS3X_S * 1e6) in book.entries['mca.pileup-sigma'].text
+    assert 'tau 0.85 +- %.2f us' % (pileup.SIGMA_TAU_XSPRESS3X_S * 1e6) in book.entries['mca.pileup'].text
+    comp = {c['name']: c['tooltip'] for c in presets.COMPONENTS}
+    for key, name in (('mca.preset-sum-terms-constant', 'sum'), ('mca.preset-tail-on', 'line.tail'),
+                      ('mca.preset-step-on', 'line.step'), ('mca.preset-pull-centre', 'line.pull'),
+                      ('mca.preset-background-terms-constant', 'background')):
+        assert comp[name] in book.entries[key].text, key
+    for c in presets.COMPONENTS:                 # each need fitcore names is in the entry the panel's note moved to
+        for need in c.get('needs') or ():
+            assert 'Needs %s' % need in book.entries['mca.preset-scatter-on'].text, (c['name'], need)
+    scatter = comp['background.scatter']
+    assert scatter.split(' The rate blur')[0].split(' Other lines')[0] in book.entries['mca.preset-scatter-on'].text
+    assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in scatter
+    assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.preset-scatter-rate-blur'].text
+    assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.preset-detector'].text
+    # tranche 6b and task 9: the Fluorescence pages and the main window's MCA sub-tabs say the short text of each and
+    # point at these entries (the long texts are the entries', no constant repeats them); an entry must still name
+    # what the picker lists and what the layouts say
+    import mcacheck
+    from expgui import fluo
+    from views import mcacompare as cview
+    from views import mcameta
+    for p in cview.COMPARE:
+        assert p.name in book.entries['exp.fluo.presets-page'].text, p.name
+    for p in mcameta.ELEMENT_CHECKS:
+        assert p.name in book.entries['exp.fluo.meta-page'].text, p.name
+    assert mcacheck.AGAIN in book.entries['exp.fluo.elements-card'].text
+    assert mcacheck.AGAIN in book.entries['exp.fluo.meta-card'].text
+    from lss_core import mcacompare as MC
+    assert 'at most %d, one colour each' % MC.MAX_PRESETS in book.entries['exp.fluo.presets-list'].text
+    assert cview.BUTTON_STOP in book.entries['exp.fluo.presets-compare'].text
+    assert cview.BUTTON_PICKS % MC.MAX_PRESETS in book.entries['exp.fluo.presets-compare'].text
+    assert cview.WAITS_TEXT in book.entries['exp.fluo.presets-card'].text
+    # task 9: the Studies window's explanation names the repository and the variable it reads
+    from lss_toolbox import studies
+    assert studies.REPO_NAME in book.entries['studies.private-repository'].text
+    assert studies.ENV in book.entries['studies.private-repository'].text
+    assert studies.ENV in book.entries['studies.choose-folder'].text
+    assert 'the first %d spectra' % fluo.RAW_SHOWN in book.entries['exp.fluo.raw-facts'].text
+
+
+def test_the_mca_merge_windows_tooltip_keeps_the_grid_step(window, qapp, recorder):
+    # tranche 5a: the default window's grid step is data, so it stays in the short tooltip; the rest is the entry's
+    from lss_core.fitcore import fluorescence
+    w = window
+    w.ui.mcaXAxisComboBox.setCurrentIndex(1)                              # the Qz axis
+    w.mcaIntData = [[i, 0.01 * i, 8.0, 1.0, 0.1] for i in range(1, 8)]
+    w.mcaIntMergeDia()
+    try:
+        field = w.uimcamerge.resLineEdit
+        step = fluorescence.default_merge_window(w.mcaIntData, 'qz') / 0.1
+        short = ('Points closer than this on the x axis are merged; on the Qz axis the default is 0.1 x the Qz grid '
+                 'step (%.4g 1/A).' % step)
+        assert 0.0099 < step < 0.0101
+        assert field.toolTip().startswith(short + addendumtip.SEP) and field.property('addendum') == 'mca.merge-window'
+        assert not A.too_long(addendumtip.short_part(field.toolTip(), True))
+    finally:
+        w.uimcamerge.close()
+    w.mcaIntData = []                                                      # no data: no step known
+    w.mcaIntMergeDia()
+    try:
+        assert w.uimcamerge.resLineEdit.toolTip().startswith(
+            'Points closer than this on the x axis are merged; on the Qz axis the default is 0.1 x the Qz grid step '
+            '(not known).' + addendumtip.SEP)
+    finally:
+        w.uimcamerge.close()
+    assert recorder.exceptions == []
+
+
+def test_the_mca_panels_live_notes_stay_in_the_short_tooltip(window, qapp, recorder):
+    # tranche 5a: the preset panel's tooltips say, after the control's sentence, why it is greyed or what is not
+    # fitted as asked; the explanation moved to the entries, the pointer follows
+    from PyQt5.QtWidgets import QCheckBox, QComboBox, QLabel
+    from lss_core import mcapresets
+    w = window
+    w.showMcaFitOptions()
+    d = w.mcaFitDialog
+    det = d.findChild(QComboBox, 'mcaPresetDetectorComboBox')
+    short = 'The detector whose count-rate law blurs the scatter; greyed: tick "rate blur" first.'
+    assert not det.isEnabled() and det.toolTip().startswith(short + addendumtip.SEP)
+    assert det.property('addendum') == 'mca.preset-detector'
+    assert not A.too_long(addendumtip.short_part(det.toolTip(), True))
+    p = mcapresets.built_in('tail-scatter-rate')
+    p['background']['scatter']['law_file'] = 'my_rate_law.json'
+    w.mcaPresetApply(p, base=('built-in', 'tail-scatter-rate'))
+    blur = d.findChild(QCheckBox, 'mcaPreset_background_scatter_rate_blur')
+    tip = blur.toolTip()
+    assert tip.startswith('Blurs the held scatter by a count-rate law.\n\n') and blur.property('addendum') == \
+        'mca.preset-scatter-rate-blur'
+    note = addendumtip.short_part(tip, True).split('\n\n', 1)[1]
+    assert mcapresets.WAITS in note and 'The rate law named: the file my_rate_law.json' in note
+    assert tip.endswith(A.pointer(A.cached().entries['mca.preset-scatter-rate-blur'], A.cached()))
+    lab = d.findChild(QLabel, 'mcaPresetFallbackLabel')
+    words = mcapresets.to_legacy(p)[3]
+    assert words and lab.toolTip().startswith('Fit lines leaves out: %s.' % '; '.join(words) + addendumtip.SEP)
+    assert lab.property('addendum') == 'mca.preset-fallback'
+    assert recorder.exceptions == []
 
 
 def test_a_list_items_tooltip_names_its_entry(window, qapp, recorder):

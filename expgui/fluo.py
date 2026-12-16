@@ -26,6 +26,12 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialo
 
 from expgui import base
 from expgui.base import ExperimentModel, figure_card, left_column, message_on, series_label
+from views import addendumtip
+
+# the short tooltips of the Compare presets button's states (#647); the explanation is in its entry
+COMPARE_KEY = 'exp.fluo.presets-compare'
+COMPARE_ON = 'Compare the presets ticked on the spectra Fit lines fitted; while it runs it reads "Stop comparing".'
+COMPARE_NEEDS = 'Off: Fit lines first, on a file of several elements with "Per element" on; now: %s.'
 
 KINDS = ('xfntr', 'energy', 'burn-fluo')
 MCA = 'mca'                       # a run of MCA scans no series took (mca_series): most XFNTR runs
@@ -458,10 +464,6 @@ class SeriesBox(base.SeriesBox):
 
     def __init__(self, model):
         super().__init__(model, KINDS + (MCA,), 'fluo', title='Input', selector=True)
-        self.combo.setToolTip('The XFNTR, energy-scan and fluorescence burn series lss_core.series found in the open '
-                              'SPEC file, then the runs of consecutive MCA scans no series took (most XFNTR runs: '
-                              'one getandsave_mca scan per Qz). Choosing one puts it on show on every Fluorescence '
-                              'page; a series of energy scans only is reduced as EXAFS')
 
 
 # ---------------------------------------------------------------- Raw data
@@ -503,10 +505,8 @@ class RawPage(QWidget):
         self.element.addItem('Scatter only', 'scatter')
         for name in xrf_lines.elements():
             self.element.addItem(name, name)
-        self.element.setToolTip('Mark where an element\'s lines fall (Kα, Kβ or the L lines, with their Si escapes '
-                                '1.740 keV lower, dotted), and, once the beam energy is known (#Energy, else the '
-                                'scan\'s wavelength), the elastic and Compton peaks with their escapes. Display only '
-                                '(lss_core.fitcore.xrf_lines.markers, as the MCA tab\'s Lines box)')
+        addendumtip.tip(self.element, 'Marks where an element\'s lines and the scatter peaks fall on the spectra; '
+                        'display only.', 'mca.lines')
         f.addRow('Lines of', self.element)
         self.log = QCheckBox('Log y')
         self.log.setObjectName('fluoRawLogCheckBox')
@@ -517,9 +517,8 @@ class RawPage(QWidget):
         self.facts.setObjectName('fluoRawFactsLabel')
         self.facts.setWordWrap(True)
         self.facts.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.facts.setToolTip('Each spectrum\'s header values as the MCA file and the SPEC file give them: Qz, the '
-                              'beam energy (#Energy), the MCA time, the monitor count, the calibration (#@CALIB) '
-                              'and the detector elements; the first %d spectra' % RAW_SHOWN)
+        addendumtip.tip(self.facts, 'Each spectrum\'s header values, as the MCA file and the SPEC file give them.',
+                        'exp.fluo.raw-facts')
         lv.addWidget(self.facts)
         self.status = QLabel('')
         self.status.setObjectName('fluoRawStatusLabel')
@@ -619,9 +618,7 @@ class ReducePage(QWidget):
         self.notices.setObjectName('fluoNoticesList')
         self.notices.setMinimumHeight(120)
         self.notices.setWordWrap(True)
-        self.notices.setToolTip('What Fit lines said of this series, in the order said, the words of the main '
-                                'window\'s Messages pane (lss_core.fitlines): checks of the headers, the detector '
-                                'noise, the Si escape, a fallback, the summary')
+        addendumtip.tip(self.notices, 'What Fit lines said of this series, in the order said.', 'exp.fluo.notices')
         lv.addWidget(self.notices)
         row = QHBoxLayout()
         self.saveButton = QPushButton('Save')
@@ -630,8 +627,8 @@ class ReducePage(QWidget):
                                    '(a fitted result is saved by itself once per series and settings)')
         self.exportButton = QPushButton('Export…')
         self.exportButton.setObjectName('fluoExportPushButton')
-        self.exportButton.setToolTip('Write the result as the main window\'s Export writes it: _flu.txt and its '
-                                     'companions (and the per-element files), or the EXAFS curve for Athena and Larch')
+        addendumtip.tip(self.exportButton, 'Write the result as the main window\'s Export writes it, or the EXAFS '
+                        'curve for Athena and Larch.', 'exp.fluo.export')
         row.addWidget(self.saveButton)
         row.addWidget(self.exportButton)
         lv.addLayout(row)
@@ -676,15 +673,13 @@ class ReducePage(QWidget):
         f.addRow('Range (eV)', self.rangeEdit)
         self.recommendedCheck = QCheckBox('From the conditions')
         self.recommendedCheck.setObjectName('fluoRecommendedCheckBox')
-        self.recommendedCheck.setToolTip('Fit lines with the method the rule table chooses from the conditions (the '
-                                         'preference "mca_fit_recommended", off by default, #485); off: the reader\'s '
-                                         'fit. Read from the preferences when a file opens')
+        addendumtip.tip(self.recommendedCheck, 'Fit lines with the method the rule table chooses from the '
+                        'conditions; off: the reader\'s fit.', 'prefs.mca-fit-recommended')
         f.addRow(self.recommendedCheck)
         self.elementsCheck = QCheckBox('Per element')
         self.elementsCheck.setObjectName('fluoElementsCheckBox')
-        self.elementsCheck.setToolTip('After the sum, each detector element\'s line fitted on its own (the fit '
-                                      'code\'s per-element method, #570), on a file of several elements. Read from '
-                                      'the preferences when a file opens')
+        addendumtip.tip(self.elementsCheck, 'After the sum, each detector element\'s line fitted on its own, on a '
+                        'file of several elements.', 'prefs.per-element-fits')
         f.addRow(self.elementsCheck)
         self.xCombo = QComboBox()
         self.xCombo.setObjectName('fluoXComboBox')
@@ -694,9 +689,8 @@ class ReducePage(QWidget):
         f.addRow('x', self.xCombo)
         self.fitButton = QPushButton('Fit lines')
         self.fitButton.setObjectName('fluoFitPushButton')
-        self.fitButton.setToolTip('Fit the series again with the settings on show; while it runs, "Stop fitting" '
-                                  'ends it at once (the fit runs in a process of its own) and what was on show '
-                                  'stays on show')
+        addendumtip.tip(self.fitButton, 'Fit the series again with the settings on show; while it runs it reads '
+                        '"Stop fitting".', 'mca.fit-lines')
         f.addRow(self.fitButton)
         self.rangeEdit.editingFinished.connect(self.range_typed)
         self.recommendedCheck.toggled.connect(lambda on: self.model.change(recommended=bool(on)))
@@ -712,10 +706,8 @@ class ReducePage(QWidget):
         self.boxEdit = QLineEdit()
         self.boxEdit.setObjectName('fluoExafsBoxLineEdit')
         self.boxEdit.setPlaceholderText('the edge\'s line ± 0.275')
-        self.boxEdit.setToolTip('The energies (keV, lo:hi) the line\'s counts are summed over at each point. Empty: '
-                                'the line of the edge nearest the scan\'s start energy ± 0.275 keV '
-                                '(lss_core.exafs.default_box, the batch tool\'s box); a scan with no edge of the '
-                                'table near its start needs one typed')
+        addendumtip.tip(self.boxEdit, 'The energies (keV, lo:hi) the line\'s counts are summed over; empty: the '
+                        'nearest edge\'s line ± 0.275 keV.', 'exp.fluo.exafs-box')
         f.addRow('Box (keV)', self.boxEdit)
         self.fittedCheck = QCheckBox('Fit each point')
         self.fittedCheck.setObjectName('fluoExafsFittedCheckBox')
@@ -766,11 +758,13 @@ class ReducePage(QWidget):
         self.tabs.addTab(c, 'I(Qz)')
         c2, self.figC, self.canC = figure_card('The fit, checked four ways', height=420)
         c2.setObjectName('fluoCheckCard')
-        c2.setToolTip(mcacheck.FIT_CHECK.tip)
+        addendumtip.tip(c2, 'The fit checked four ways: the summed fit, one fit with its pulls, the result, and the '
+                        'partner line\'s ratio.', 'exp.fluo.check-card')
         self.tabs.addTab(c2, 'Fit check')
         self.elementsTab, self.figE, self.canE = figure_card('Each element at the spectrum picked', height=420)
         self.elementsTab.setObjectName('fluoElementsCard')
-        self.elementsTab.setToolTip(mcacheck.ELEMENTS.tip)
+        addendumtip.tip(self.elementsTab, 'The seven detector elements and the sum at the spectrum picked, each '
+                        'with its fit and pulls.', 'exp.fluo.elements-card')
         self.tabs.addTab(self.elementsTab, 'Elements')
         self.metaTab = QWidget()
         mv = QVBoxLayout(self.metaTab)
@@ -779,17 +773,20 @@ class ReducePage(QWidget):
         self.metaCombo.setObjectName('fluoMetaComboBox')
         for p in metaview.ELEMENT_CHECKS:
             self.metaCombo.addItem(p.name)
-        self.metaCombo.setToolTip(metaview.PICK_TIP)
+        addendumtip.tip(self.metaCombo, 'The Element checks page drawn: the elements against the sum, or whether '
+                        'the sum loses anything.', 'exp.fluo.meta-page')
         mv.addWidget(self.metaCombo)
         from views import mcacompare as cview
         self.metaPreset = QComboBox()
         self.metaPreset.setObjectName('fluoMetaPresetComboBox')
         self.metaPreset.addItem(cview.SELECTOR_FIT_LINES, None)
-        self.metaPreset.setToolTip(cview.SELECTOR_TIP)
+        addendumtip.tip(self.metaPreset, 'Whose per-element fits the Element checks pages read: Fit lines\' own, or '
+                        'a compared preset\'s.', 'exp.fluo.meta-preset')
         mv.addWidget(self.metaPreset)
         c3, self.figM, self.canM = figure_card(metaview.NAME, height=380)
         c3.setObjectName('fluoMetaCard')
-        c3.setToolTip(metaview.TIP)
+        addendumtip.tip(c3, 'Two pages that check the per-element fits against the sum, along the scan.',
+                        'exp.fluo.meta-card')
         mv.addWidget(c3, 1)
         self.tabs.addTab(self.metaTab, metaview.NAME)
         self.compareTab = QWidget()
@@ -801,15 +798,18 @@ class ReducePage(QWidget):
         for k, p in enumerate(cview.COMPARE):
             self.comparePages.addItem(p.name)
             self.comparePages.setItemData(k, p.tip, Qt.ToolTipRole)
-        self.comparePages.setToolTip(cview.PICK_TIP)
+        addendumtip.tip(self.comparePages, 'The Compare presets page drawn, D1 to D9; each item\'s tooltip says what '
+                        'it shows.', 'exp.fluo.presets-page')
         self.compareList = QListWidget()
         self.compareList.setObjectName('fluoComparePresetsListWidget')
         self.compareList.setSelectionMode(QAbstractItemView.MultiSelection)
         self.compareList.setFixedHeight(4 * self.compareList.fontMetrics().height() + 10)   # four rows, a fixed size
-        self.compareList.setToolTip(cview.LIST_TIP)
+        addendumtip.tip(self.compareList, 'The presets to compare: tick several, one colour each; each item\'s '
+                        'tooltip says what it is.', 'exp.fluo.presets-list')
         self.compareRef = QComboBox()
         self.compareRef.setObjectName('fluoCompareReferenceComboBox')
-        self.compareRef.setToolTip(cview.REF_TIP)
+        addendumtip.tip(self.compareRef, 'The preset the others are measured against; at first the one in use.',
+                        'exp.fluo.presets-reference')
         self.compareButton = QPushButton('Compare')
         self.compareButton.setObjectName('fluoComparePushButton')
         for wdg in (self.comparePages, self.compareList, self.compareRef, self.compareButton):
@@ -818,7 +818,8 @@ class ReducePage(QWidget):
         xv.addLayout(row)
         c4, self.figX, self.canX = figure_card(cview.NAME, height=420)
         c4.setObjectName('fluoCompareCard')
-        c4.setToolTip(cview.TIP_LAYOUT)                 # no "To workbook" here
+        addendumtip.tip(c4, 'Nine pages that compare the presets picked, on the spectra Fit lines fitted, one '
+                        'colour each.', 'exp.fluo.presets-card')       # no "To workbook" here
         xv.addWidget(c4, 1)
         self.tabs.addTab(self.compareTab, cview.NAME)
         v.addWidget(self.tabs, 1)
@@ -1197,25 +1198,26 @@ class ReducePage(QWidget):
         if running:
             b.setText('Stop comparing')
             b.setEnabled(True)
-            b.setToolTip(cview.BUTTON_STOP)
+            addendumtip.tip(b, cview.BUTTON_STOP, COMPARE_KEY)
             return
         b.setText('Compare')
         if not mcacompare.available():
             b.setEnabled(False)
-            b.setToolTip('Off: this tab ' + mcacompare.WAITS + '.' + (
-                ' The module did not import: %s.' % mcacompare.import_error if mcacompare.import_error else ''))
+            addendumtip.tip(b, 'Off: this tab ' + mcacompare.WAITS + '.' + (
+                ' The module did not import: %s.' % mcacompare.import_error if mcacompare.import_error else ''),
+                COMPARE_KEY)
             return
         why = self.compare_target_why(self.model.result)
         if why:
             b.setEnabled(False)
-            b.setToolTip(cview.BUTTON_NEEDS + ' Now: %s.' % why)
+            addendumtip.tip(b, COMPARE_NEEDS % why, COMPARE_KEY)
             return
         if not 1 <= len(self.comparePicks) <= mcacompare.MAX_PRESETS:
             b.setEnabled(False)
-            b.setToolTip(cview.BUTTON_PICKS % mcacompare.MAX_PRESETS)
+            addendumtip.tip(b, cview.BUTTON_PICKS % mcacompare.MAX_PRESETS, COMPARE_KEY)
             return
         b.setEnabled(True)
-        b.setToolTip(cview.BUTTON_TIP_LAYOUT)
+        addendumtip.tip(b, COMPARE_ON, COMPARE_KEY)
 
     def compare_clicked(self):
         """"Compare": the fit code's compare (lss_core.fitcore.compare) of the presets ticked on the result on show,
@@ -1419,21 +1421,19 @@ class DynamicsPage(base.DynamicsBase):
         f = QFormLayout(box)
         self.combo = QComboBox()
         self.combo.setObjectName('fluoDynamicsComboBox')
-        self.combo.setToolTip('The fluorescence burn scans the open file has (an ascan ih of the Vortex alone, routed '
-                              '"burn-fluo"), then the series on show on the other Fluorescence pages')
+        addendumtip.tip(self.combo, 'The fluorescence burn scans the open file has, then the series on show on the '
+                        'other Fluorescence pages.', 'exp.fluo.burn-series')
         f.addRow('Series', self.combo)
         self.windowEdit = QLineEdit()
         self.windowEdit.setObjectName('fluoDynamicsWindowLineEdit')
         self.windowEdit.setPlaceholderText('lo:hi keV')
-        self.windowEdit.setToolTip('The line\'s range in keV for Fit lines on each spectrum. Empty: Reduce & fit\'s '
-                                   'Range when one is typed, else the strongest line (lss_core.dynamics, said in the '
-                                   'notes)')
+        addendumtip.tip(self.windowEdit, 'The line\'s range in keV for Fit lines; empty: Reduce & fit\'s Range, '
+                        'else the strongest line.', 'exp.fluo.burn-line')
         f.addRow('Line (keV)', self.windowEdit)
         self.runButton = QPushButton('Run')
         self.runButton.setObjectName('fluoDynamicsRunPushButton')
-        self.runButton.setToolTip('Fit the line of every spectrum of the series and test it for a change in time, as '
-                                  'every burn test is tested (lss_core.burn.analyse: the threshold 5 %, 95 % '
-                                  'confidence)')
+        addendumtip.tip(self.runButton, 'Fit the line of every spectrum and test it for a change in time, as every '
+                        'burn test is tested.', 'exp.fluo.burn-run')
         f.addRow(self.runButton)
         lv.addWidget(box)
         self.summary = QLabel('')
@@ -1555,11 +1555,8 @@ class ComparePage(base.ComparePage):
         f.addRow('y', self.yCombo)
         self.qcCheck = QCheckBox('Normalise at Qc')
         self.qcCheck.setObjectName('fluoCompareQcCheckBox')
-        self.qcCheck.setToolTip('Each XFNTR curve divided by its value at Qc (linear between the points around it; '
-                                'compare.normalise_at), so that only the shapes are compared; x must be Qz. The y '
-                                'axis then reads I / I(Qc), without a unit. The error of the value at Qc is '
-                                'included (interpolated like it, and counted at Qc itself too, where it is '
-                                'correlated: the errors err toward too large there)')
+        addendumtip.tip(self.qcCheck, 'Each XFNTR curve divided by its value at Qc, so that only the shapes are '
+                        'compared; x must be Qz.', 'exp.fluo.compare-qc')
         self.qcEdit = QLineEdit()
         self.qcEdit.setObjectName('fluoCompareQcLineEdit')
         self.qcEdit.setPlaceholderText('Qc (1/Å)')

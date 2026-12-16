@@ -290,7 +290,9 @@ def test_a_save_while_a_change_waits_writes_the_result_on_show_with_its_own_sett
     page.bgSpin.setValue(0.3)                                         # a change: reduced after the debounce
     page.timer.stop()
     assert not m.current() and not page.saveButton.isEnabled()
-    assert page.saveButton.toolTip() == base.SAVE_STALE_TIP
+    from views import addendumtip       # the stale words keep the pointer to the Save entry (tranche 4a)
+    assert page.saveButton.toolTip().startswith(base.SAVE_STALE_TIP + addendumtip.SEP)
+    assert page.saveButton.property('addendum') == 'ref.save'
     assert m.reduce()
     rid = m.save(auto=False)                                          # before the reduction lands
     wb = workbook.Workbook(m.workbook_path())
@@ -326,7 +328,9 @@ def test_the_between_scan_box_shows_the_default_and_unticked_reduces_without_the
     page = R.ReducePage(m)
     box = page.betweenCheck
     assert box.isChecked() is bool(patching.DEFAULT_BETWEEN_SCANS) and box.isChecked()
-    assert 'on by default' in box.toolTip() and '#520' in box.toolTip()
+    from lss_core import addendum       # the words moved to the Addendum entry (tranche 4a)
+    words = addendum.cached().entries['prefs.patch-between-scans'].text
+    assert 'on by default' in words and '#520' in words and box.property('addendum') == 'prefs.patch-between-scans'
     assert R.reflectivity_kwargs(m.settings)['between_scans'] is True and 'step_terms' in m.result.settings
     box.setChecked(False)
     page.timer.stop()
@@ -359,7 +363,10 @@ def test_the_errors_combo_names_the_current_default_model(qapp):
     page = R.ReducePage(m)
     combo = page.errCombo
     assert combo.itemData(0) == 'default' and combo.itemText(0) == text + ' (default)'
-    assert 'lss_core.errors.DEFAULT' in combo.toolTip() and ('× %g' % d.counting_scale) in combo.toolTip()
+    from lss_core import addendum       # the words moved to the Addendum entry (tranche 4a)
+    words = addendum.cached().entries['main.error-model'].text
+    assert 'lss_core.errors.DEFAULT' in words and ('× %g' % d.counting_scale) in words
+    assert combo.property('addendum') == 'main.error-model'
     assert text in R.provenance(m, dict(R.DEFAULTS, errors='default'))
 
 

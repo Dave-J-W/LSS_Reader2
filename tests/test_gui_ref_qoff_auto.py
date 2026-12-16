@@ -4,7 +4,7 @@ by the SPEC file, a stub that falls back to the edge fit; manual). A Qoff the us
 import numpy as np
 import pytest
 
-from lss_core import fresnel, qoff_informed
+from lss_core import addendum, fresnel, qoff_informed
 
 pytestmark = pytest.mark.gui
 
@@ -32,13 +32,14 @@ def _new_result(w, rows):
 def test_rrf_is_on_and_the_menu_sits_beside_propose(window, recorder):
     w = window
     assert w.ui.refRRFCheckBox.isChecked()
-    assert 'on by default' in w.ui.refRRFCheckBox.toolTip()
+    entries = addendum.cached().entries                  # the words moved to the Addendum entries (#647)
+    assert w.ui.refRRFCheckBox.property('addendum') == 'ref.rrf' and 'on by default' in entries['ref.rrf'].text
     lay = w._layoutHolding(w.ui.refQoffLineEdit)
     assert lay.indexOf(w.refQoffModeComboBox) == lay.indexOf(w.refQoffProposePushButton) + 1
     modes = [w.refQoffModeComboBox.itemData(i) for i in range(w.refQoffModeComboBox.count())]
     assert modes == ['edge', 'smooth', 'informed', 'manual']
     assert w.refQoffModeComboBox.currentData() == 'edge'
-    assert 'Manual' in w.refQoffModeComboBox.toolTip()
+    assert w.refQoffModeComboBox.property('addendum') == 'ref.qoff-mode' and 'Manual' in entries['ref.qoff-mode'].text
     assert recorder.exceptions == []
 
 

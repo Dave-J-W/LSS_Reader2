@@ -211,7 +211,9 @@ def test_fit_lines_escape_choice_and_its_recipe(loaded, qapp, dataset, recorder)
     sweep.state_mca_frames(loaded, qapp, dataset)
     loaded.showMcaFitOptions()
     box = loaded.mcaFitDialog.findChild(QComboBox, 'mcaFitEscapeComboBox')
-    assert box.currentData() == 'strip' and 'Auto' in box.toolTip()
+    from lss_core import addendum      # the tooltip is short now (rule 9); the words about "Auto" are the entry's
+    assert box.currentData() == 'strip' and '"Auto": the escape\'s size' in addendum.cached().entries[
+        'mca.fit-escape'].text and box.property('addendum') == 'mca.fit-escape'
     box.setCurrentIndex(box.findData('auto'))
     assert loaded.prefs['mca_line_options']['strip_escape'] == 'auto'
     loaded.mcaFitLinesPushButton.click()

@@ -32,6 +32,7 @@ from matplotlib.ticker import FormatStrFormatter, LogLocator, NullLocator
 
 from lss_core import display
 from lss_core import plotstyle as S
+from views import addendumtip
 from views import plot as V
 
 SIGNAL_COLOUR = 'white'
@@ -47,6 +48,9 @@ CHECKS_TIP = ('Checks of the boxes on this frame, display only (owner, Q-IMG-7, 
               'and clipping are judged only when the net signal is above %g σ.'
               % (round(100 * display.OFF_CENTRE_FRACTION), 100 * display.CLIPPED_FRACTION, display.BG_GAP_PX,
                  display.PEAK_SIGMAS))
+# the short words of the two labels, for a host that gives them Addendum entries (``numbers_key``, ``cues_key``)
+NUMBERS_SHORT = 'The sums of the boxes outlined, as the reduction makes them.'
+CHECKS_SHORT = 'Checks of the boxes on this frame, display only.'
 
 # the profiles' margins, in inches (their tick labels and axis names), whatever the canvas's size
 _LEFT, _RIGHT, _BOTTOM, _TOP, _GAP = 0.62, 0.12, 0.40, 0.12, 0.52
@@ -74,6 +78,8 @@ class RoiPanel:
         self.art = None
         self.view = None
         self.per_s = False         # #192: the numbers in raw counts per second (the view's 'rates')
+        self.numbers_key = None    # the Addendum entries of the sums and the checks labels, when the host has them:
+        self.cues_key = None       # then their tooltips are short, with the pointer (the entry holds CHECKS_TIP etc.)
         self._region = None        # the region of the view on show
         self._zoom = None          # (region, view range): the user's last zoom or pan, made on that region
         self._scale = None         # the scale given to the panel (log, vmin, vmax, cmap, units)
@@ -154,8 +160,10 @@ class RoiPanel:
         self._axes_visible(False)
         self.numbers.setText('')
         self.numbers.setToolTip(tip or self.numbers_tip(None))
+        self._numbers_keyed(None, tip)
         self.cues.setText('')
         self.cues.setToolTip(CHECKS_TIP)
+        self._cues_keyed([])
         self.cursor.setText('')
         self.canvas.draw_idle()
 
@@ -204,12 +212,27 @@ class RoiPanel:
         else:
             self.numbers.setText(display.roi_numbers_text(sums) if sums is not None else '')
         self.numbers.setToolTip(self.numbers_tip(view))
+        self._numbers_keyed(view, view.get('tip') or '')
         cues = view.get('cues') or []
         level = 'stop' if any(c['level'] == 'stop' for c in cues) else 'warn' if cues else None
         self.cues.setText(display.roi_cues_text(cues) if cues else 'no cue')
         self.cues.setStyleSheet('color: %s' % CUE_COLOURS[level])
         self.cues.setToolTip('\n\n'.join(c['reason'] for c in cues) + ('\n\n' if cues else '') + CHECKS_TIP)
+        self._cues_keyed(cues)
         self.canvas.draw_idle()
+
+    def _numbers_keyed(self, view, tip):
+        """With an Addendum entry for the sums label: its short tooltip and the pointer, in place of the long one. The
+        short text is the view's own ``tip`` (the live values of this frame: centre, slit, BG offset), else
+        NUMBERS_SHORT; the entry holds the constant words."""
+        if self.numbers_key:
+            addendumtip.tip(self.numbers, tip or NUMBERS_SHORT, self.numbers_key)
+
+    def _cues_keyed(self, cues):
+        """With an Addendum entry for the checks label: the reasons of the cues on this frame, then the short words
+        and the pointer, in place of CHECKS_TIP."""
+        if self.cues_key:
+            addendumtip.tip(self.cues, '\n\n'.join([c['reason'] for c in cues] + [CHECKS_SHORT]), self.cues_key)
 
     def fit(self):
         """Show the region of the close-up on show again (the Fit button), forgetting the user's zoom."""
