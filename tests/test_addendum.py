@@ -197,7 +197,6 @@ def test_help_addendum_in_both_windows(window, qapp, recorder, monkeypatch, tmp_
 import json
 import os
 import re
-import warnings
 
 from views.addendumtip import short_part
 
@@ -386,10 +385,8 @@ def test_every_key_exists_and_every_long_tooltip_is_in_the_baseline(window, qapp
         base = json.load(f)
     new = sorted(set(now) - set(base))
     assert new == [], 'tooltips over one sentence that are not in the baseline (shorten them): %s' % new[:20]
-    fixed = sorted(set(base) - set(now))
-    if fixed:                                  # not a failure: another lane's pull request may shorten a tooltip
-        warnings.warn('%d baseline rows are now short or gone; regenerate with LSS_UPDATE_ADDENDUM=1: %s'
-                      % (len(fixed), fixed[:20]))
+    # the list only shrinks (rule 9), and the last tranche emptied it: a regenerated list with rows in it fails too
+    assert base == [], 'the list of long tooltips is empty since #647 moved them all; shorten these: %s' % base[:20]
     assert recorder.exceptions == []
 
 
