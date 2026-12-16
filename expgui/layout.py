@@ -33,7 +33,7 @@ STAGES = [   # (id, name, what it is for)
     ('raw', 'Raw data', 'Look at what was measured, before any reduction: frames, spectra, monitors'),
     ('reduce', 'Reduce & fit', 'Configure the reduction, see it made at once, and see its fits'),
     ('dynamics', 'Dynamics & burn', 'How it changes with time or dose: burn tests and dynamics series'),
-    ('compare', 'Compare', 'The history of reduced data of this kind, overlaid: by series, time or sample position'),
+    ('compare', 'Compare', 'The saved reduced data of this kind, listed from the workbook and overlaid: by series, time or sample position'),
 ]
 EXP_IDS = [e[0] for e in EXPERIMENTS]
 STAGE_IDS = [s[0] for s in STAGES]
@@ -80,7 +80,7 @@ def route(kind):
 
 
 # ---- the pages ---------------------------------------------------------------------------------------------------
-# A page: 'groups': [(title, [(control, today's place)])]; 'figures': [(figure kind, caption)];
+# A page: 'groups': [(title, [(control, today's place)])]; 'figures': [(figure kind, caption)].
 
 def _g(title, *items):
     return (title, list(items))

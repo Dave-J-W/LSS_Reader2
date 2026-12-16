@@ -242,3 +242,72 @@ def test_a_series_of_an_experiment_without_a_model_stays_mock_with_a_real_file(q
         w.close()
         w.deleteLater()
     assert recorder.exceptions == []
+
+
+def test_a_series_that_saves_nothing_is_not_credited_with_the_previous_ones_id(qapp, recorder):
+    """#681 review: a run that saved nothing ends 'reduced' with an empty result, never the previous series' id."""
+    w = _window(qapp)
+    try:
+        w.real = True
+        for old in w.session:                          # the mock session's own series are not part of this
+            old['status'] = 'new'
+        model = w.models['reflectivity']
+        calls = []
+
+        def fake(scans, label=None):
+            calls.append(list(scans))
+            model.error = None
+            model.made_with = (tuple(sorted(scans)), model.settings_key())
+            if len(calls) == 1:                        # the first run saves an item, the second saves nothing
+                model.last_saved = 'R0007 v1'
+                model.saved_keys[model.made_with] = 'R0007 v1'
+            return True
+
+        model.reduce_series = fake
+        a = w.add_series('S# 90', [90], 'reflectivity', quiet=False)
+        b = w.add_series('S# 91', [91], 'reflectivity', quiet=False)
+        assert _wait_until(qapp, lambda: a['status'] == 'reduced' and b['status'] == 'reduced', 20)
+        assert a['result'] == 'R0007 v1'
+        assert b['result'] == '' and b['note']
+    finally:
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_the_mock_session_loaded_after_a_real_file_still_simulates(qapp, recorder):
+    from expgui import window as W
+    w = _window(qapp)
+    try:
+        w.real = True                                  # as after a real file was open
+        del w.models['fluorescence']                   # an experiment that failed to load: still simulated in the mock
+        w.auto.setChecked(True)
+        w.load_session(W.MOCK_SESSION, 'mock session')
+        w.timer.stop()
+        assert not w.real
+        xf = [s for s in w.session if s['exp'] == 'fluorescence']
+        assert xf and all(s['status'] == 'queued' for s in xf)
+    finally:
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_unticking_reduce_on_arrival_takes_queued_series_back_to_new(qapp, recorder):
+    w = _window(qapp)
+    try:
+        w.real = True
+        w.models['reflectivity'].running = True        # busy with something of the user's: nothing starts
+        w.auto.setChecked(True)
+        s = w.add_series('S# 92', [92], 'reflectivity', quiet=False)
+        assert s['status'] == 'queued'
+        w.auto.setChecked(False)
+        assert s['status'] == 'new'
+        w.auto.setChecked(True)
+        assert s['status'] == 'new'                    # ticking queues nothing already listed
+    finally:
+        w.models['reflectivity'].running = False
+        w.arrivalTimer.stop()
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []

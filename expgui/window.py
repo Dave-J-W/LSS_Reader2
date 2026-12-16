@@ -307,6 +307,7 @@ class ExperimentWindow(QMainWindow):
                              'disk, and its result fills the figures it belongs to. Mock session: simulated, '
                              'no reduction runs. With a real file: the experiment\'s own reduction runs, one '
                              'series at a time')
+        self.auto.toggled.connect(self.auto_toggled)
         bar.addWidget(self.auto)
         new = self.simulateButton = QPushButton('Simulate a new scan')
         new.setObjectName('expSimulatePushButton')
@@ -335,7 +336,8 @@ class ExperimentWindow(QMainWindow):
         self.tree.setColumnWidth(0, 170)
         self.tree.setToolTip('The scans of the session as the scan identification sees them (lss_core.series), each '
                              'under the experiment it goes to. Double-click: its page. Status: new, queued, '
-                             'reducing, reduced (result and version)')
+                             'reducing, reduced (result and version), failed (the reason in its tooltip), mock '
+                             '(its experiment has no model: a mock page, nothing is reduced)')
         self.tree.itemDoubleClicked.connect(self.tree_clicked)
         dock.setWidget(self.tree)
         self.addDockWidget(Qt.LeftDockWidgetArea, dock)
@@ -546,8 +548,10 @@ class ExperimentWindow(QMainWindow):
         self.auto.setToolTip('A series that arrives (add_series) is queued and reduced by its experiment, one at a '
                              'time, and its saved result shows on that experiment\'s Compare page. The first '
                              'reflectivity series is reduced when the file opens, and every series you choose. '
-                             'Series arrive only this way: the layout does not yet watch the file for new scans '
-                             '(Reload reads it again)')
+                             'The series being reduced is put on show, so the Reduce & fit pages follow it. '
+                             'Unticking takes series still queued back to new; ticking queues none already '
+                             'listed. Series arrive only through add_series: the layout does not yet watch the '
+                             'file for new scans (Reload reads it again)')
         first = sorted(self.refl.reflectivity_series(), key=lambda s: -len(s['scans']))   # the fullest first
         if first:
             self.refl.select(first[0]['scans'], first[0]['label'])
@@ -683,12 +687,12 @@ class ExperimentWindow(QMainWindow):
         self.counter = {}
         self.arriving = None
         self.arrivalTimer.stop()
+        real = source == self.spec_path
+        self.real = real                           # before the loop: add_series sets each status by it
         for label, scans, kind in series:
             self.add_series(label, scans, kind, quiet=True)
         self.setWindowTitle('LSS Reader — experiment layouts (%s functional) — %s' % (
             functional_names(self.modules).rsplit(' ', 1)[0], source))
-        real = source == self.spec_path
-        self.real = real
         if real:                                   # nothing simulated: Reflectivity's series are reduced for real
             for s in self.session:
                 s['status'] = 'new' if s['exp'] in self.models else 'mock'
@@ -748,17 +752,27 @@ class ExperimentWindow(QMainWindow):
                 self.banner.setText(re.sub(r'\((queued|new|reducing)\)$', '(reduced: %s)' % self.session[-1]['result'],
                                            self.banner.text()))
 
+    @pyqtSlot(bool)
+    def auto_toggled(self, on):
+        """With a real file, unticking Reduce on arrival takes the series still queued (not yet reducing) back to
+        'new'. Ticking it queues nothing already listed: only series that arrive afterwards."""
+        if self.real and not on:
+            for s in self.session:
+                if s['status'] == 'queued':
+                    s['status'] = 'new'
+            self.refresh_tree()
+
     def arrival_step(self):
         """One step of the real reduce on arrival (a SPEC file open), run by a timer so that the window stays alive:
         a series in flight is waited for (its model's worker), then judged; else the next queued series is handed to
         its experiment's model (``reduce_series``), one at a time. A series that cannot be reduced ends ``failed``
         with its reason in ``note`` (an honest refusal, not a crash)."""
         if self.arriving is not None:
-            s, model = self.arriving
+            s, model, key, before = self.arriving
             if model.running:
                 return
             self.arriving = None
-            self.finish_arrival(s, model)
+            self.finish_arrival(s, model, key, before)
         if not self.real:
             self.arrivalTimer.stop()
             return
@@ -778,21 +792,27 @@ class ExperimentWindow(QMainWindow):
             self.fail_arrival(s, e)
             return
         if started:
-            self.arriving = (s, model)
+            run = model.running_for                # what this run was started with: its own settings key
+            self.arriving = (s, model, (run[3] if run else model.settings_key()), model.last_saved)
         else:                                      # refused before it started: the model said why
             self.fail_arrival(s, model.error or 'the reduction did not start')
 
-    def finish_arrival(self, s, model):
-        key = (tuple(sorted(int(n) for n in s['scans'])), model.settings_key())
+    def finish_arrival(self, s, model, key, before):
+        """Judge a landed run. Its result is credited only with what its own run saved: the id under the settings key
+        the run was started with, or the model's ``last_saved`` if that changed during the run; never a previous
+        series' id. A run that saved nothing is 'reduced' with an empty result."""
+        scans = tuple(sorted(int(n) for n in s['scans']))
         if model.error is not None:
             self.fail_arrival(s, model.error)
-        elif model.made_with is None or model.made_with[0] != key[0]:
+        elif model.made_with is None or model.made_with[0] != scans:
             self.fail_arrival(s, 'another series was put on show meanwhile, so this result was dropped')
         else:
             s['status'] = 'reduced'
-            rid = model.saved_keys.get(key) or model.last_saved
+            rid = model.saved_keys.get((scans, key))
+            if not rid and model.last_saved != before:
+                rid = model.last_saved
             s['result'] = str(rid) if rid else ''
-            s['note'] = '' if rid else 'reduced, nothing to save for this kind of series'
+            s['note'] = '' if rid else 'reduced, nothing to save for this series'
             self.refresh_tree()
 
     def fail_arrival(self, s, why):
