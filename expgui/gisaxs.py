@@ -699,10 +699,7 @@ class RawPage(QWidget):
 
 
 # ---------------------------------------------------------------- Reduce & fit
-# the cut's words, now in the entries of the qy and qz bands, the cut cards and the Track group (tests/test_addendum.py
-# keeps them in step)
-CUT_BAND = ('A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: '
-            'the sum of the map\'s cells, with its exact error); a band holding no bin makes no cut')
+# what a cut sums is said in the entries of the qy and qz bands, the cut cards and the Track group (the Addendum)
 BAND_SHORT = {'H': 'The qy cut\'s band: a range of Qz in 1/Å, typed or dragged on the map; empty: no cut.',
               'V': 'The qz cut\'s band: a range of Qxy in 1/Å, typed or dragged on the map; empty: no cut.'}
 BAND_ENTRY = {'H': 'exp.gisaxs.qy-band', 'V': 'exp.gisaxs.qz-band'}
@@ -717,7 +714,7 @@ BAND_AXIS = {'H': 'Qz', 'V': 'Qxy'}
 CUT_CHOICES = tuple(('%s (%s band)' % (CUT_NAME[d], BAND_AXIS[d]), d) for d in DIRECTIONS)
 BAND_COLOUR = {'H': 'w', 'V': 'tab:orange'}
 # what the plan's Ruling 1 left open (which distance a GISAXS map should use) is said in the entry pilatus.pinhole
-PINHOLE_SHORT = 'Ticked: the horizontal angle takes the S4–S5 pinhole distance at every Det_Th.'
+PINHOLE_SHORT = 'In this layout, ticked: the horizontal angle takes the S4–S5 pinhole distance at every Det_Th.'
 # what F104 asks of GISAXS that no method has been chosen for yet: said on Reduce & fit, nothing drawn for it
 WAITING = ('the Yoneda-band finder', 'the DWBA refraction correction', 'the beam-stop mask')
 WAITING_SHORT = 'What the GISAXS feature request asks for and no method has been chosen for yet; nothing is drawn.'

@@ -1215,7 +1215,8 @@ def test_dynamics_tooltips_say_what_the_numbers_are(qapp, recorder, tmp_path):
     assert page.findChild(QFrame, 'gisaxsDynamicsCard').property('addendum') == 'exp.gisaxs.track-card'
     assert next(g for g in page.findChildren(QGroupBox) if g.title() == 'Track').property('addendum') == \
         'exp.gisaxs.track'
-    assert X.CUT_BAND in card and X.CUT_BAND in box and 'centroid' in card and 'no threshold' in card
+    sums = 'lies in the band, both ends included'
+    assert sums in card and sums in box and 'centroid' in card and 'no threshold' in card
     assert page.directionCombo.property('addendum') == 'exp.gisaxs.track-direction'
     assert 'Reduce & fit' in book['exp.gisaxs.track-direction'].text and \
         'none is chosen for you' in book['exp.gisaxs.track-direction'].text

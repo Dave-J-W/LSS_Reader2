@@ -51,10 +51,8 @@ STOPPING = base.STOPPING
 NO_BACKGROUND = 'no background: nothing subtracted'
 CUT_KIND = 'line cut'             # the workbook kind of the window's cut item (lss_core.live.KINDS['cut'], ruling 5)
 CUT_LABEL = 'summed cuts'         # the summed cut's label, as the window and lss_core.live.item_for give it
-# what a cut's band sums, said in every tooltip that names one: both ends included, as the GIOXS profiles (since the
-# fix of #605, the bug report that Experiment.cut and the window's Line/Area Cuts summed one more)
-CUT_BAND = ('A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS '
-            'profiles do (Experiment.cut, as the window\'s Line/Area Cuts)')
+# what a cut's band sums (both ends included, as the GIOXS profiles; since the fix of #605) is said in the entries of
+# every control that names one (the Addendum)
 # what F104 asks of GIXOS that no method has been chosen for yet: said on Reduce & fit, nothing drawn for it
 EXPORT_ENDINGS = ('_bg_gio.txt', '_gio.txt', '_sumcut.txt', '_cut.txt')   # what Export adds, taken off a chosen name
 WAITING = ('diffuse against Qz at a fixed offset', 'the Yoneda wings', 'the beam-stop mask')

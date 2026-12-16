@@ -398,15 +398,14 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     from expgui import base
     for key in ('ref.save', 'specplot.save'):       # the Save buttons' stale words, quoted in both entries
         assert '"%s."' % base.SAVE_STALE_TIP in book.entries[key].text
-    # tranche 4b: the GISAXS and GIXOS pages' tooltips named what a cut sums from a constant in every one; the
-    # entries of those controls repeat it
-    from expgui import gisaxs, gixos
+    # tranche 4b: the GISAXS and GIXOS pages' tooltips once carried what a cut sums in every one; the entries are now
+    # the single source, so each entry of such a control must say it
     for key in ('exp.gisaxs.qy-band', 'exp.gisaxs.qz-band', 'exp.gisaxs.qy-cut-card', 'exp.gisaxs.qz-cut-card',
                 'exp.gisaxs.track', 'exp.gisaxs.track-card', 'exp.gisaxs.track-band'):
-        assert gisaxs.CUT_BAND in book.entries[key].text
+        assert 'lies in the band, both ends included (lss_core.gisaxs.cut' in book.entries[key].text
     for key in ('exp.gixos.cut', 'exp.gixos.cut-card', 'exp.gixos.range', 'exp.gixos.save', 'exp.gixos.provenance',
                 'exp.gixos.raw-provenance', 'exp.gixos.track', 'exp.gixos.track-card'):
-        assert gixos.CUT_BAND in book.entries[key].text
+        assert 'both ends included: columns a–b sum a to b' in book.entries[key].text
 
 
 def test_a_list_items_tooltip_names_its_entry(window, qapp, recorder):

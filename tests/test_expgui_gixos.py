@@ -1050,7 +1050,8 @@ def test_every_tooltip_naming_a_cuts_band_says_what_it_sums(qapp, recorder, tmp_
     from PyQt5.QtWidgets import QFrame, QGroupBox
     spec = _set(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'))
-    assert 'a to b' in X.CUT_BAND and 'b + 1' not in X.CUT_BAND
+    sums = 'both ends included: columns a–b sum a to b'
+    assert 'a to b' in sums and 'b + 1' not in sums
     raw, red, dyn = X.RawPage(m), X.ReducePage(m), X.DynamicsPage(m)
 
     def group(page, title):
@@ -1059,7 +1060,7 @@ def test_every_tooltip_naming_a_cuts_band_says_what_it_sums(qapp, recorder, tmp_
     widgets = [raw.provenance, red.provenance, red.rangeEdit, red.saveButton,
                red.findChild(QFrame, 'gixosReduceCutCard'), group(red, 'Cut'),
                dyn.findChild(QFrame, 'gixosDynamicsCard'), group(dyn, 'Track')]
-    assert all(X.CUT_BAND in addendum.cached().entries[w.property('addendum')].text for w in widgets)
+    assert all(sums in addendum.cached().entries[w.property('addendum')].text for w in widgets)
     assert 'cut columns 43–51' in X.provenance(m)                   # the label as it was: short, the why in the tip
     for page in (raw, red, dyn):
         page.close()
