@@ -2685,7 +2685,7 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   At about 1 Mcps per element the factor reaches 2, and its error from tau about 10 %.
 - **MCA sub-tab 'Compare presets' (#636 §4, 2026-12-14; owner, 2026-12-13: "compare fit models/presets on the scan,
   and view all the diagnostic plots"; it replaced #577's 'Alternative fits'):** shown exactly when 'Element checks' is,
-  after it. It fits the presets ticked in its list on the spectra Fit lines fitted, with fitbench's compare
+  after it. It fits the presets ticked in its list on the spectra Fit lines fitted, with the fit code's compare
   (`lss_core.fitcore.presets.compare`), on the elements, dead-time factors and beam energies Fit lines used, so a
   preset gives the numbers Fit lines would give with it, before the pile-up correction. Diagnostics only: kept in
   memory, Fit lines' numbers are unchanged. Since gidder's sync (2026-12-14) compare is the real one. The window's

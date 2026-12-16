@@ -684,9 +684,9 @@ class ReducePage(QWidget):
         f.addRow(self.recommendedCheck)
         self.elementsCheck = QCheckBox('Per element')
         self.elementsCheck.setObjectName('fluoElementsCheckBox')
-        self.elementsCheck.setToolTip('After the sum, each detector element\'s line fitted on its own (fitbench\'s '
-                                      'method, #570), on a file of several elements. Read from the preferences when a '
-                                      'file opens')
+        self.elementsCheck.setToolTip('After the sum, each detector element\'s line fitted on its own (the fit '
+                                      'code\'s per-element method, #570), on a file of several elements. Read from '
+                                      'the preferences when a file opens')
         f.addRow(self.elementsCheck)
         self.xCombo = QComboBox()
         self.xCombo.setObjectName('fluoXComboBox')
@@ -1220,10 +1220,11 @@ class ReducePage(QWidget):
         b.setToolTip(cview.BUTTON_TIP_LAYOUT)
 
     def compare_clicked(self):
-        """"Compare": fitbench's compare of the presets ticked on the result on show, in a worker (procjob.start with
-        the soft stop, waited for in an expgui Worker thread); pressed again ("Stop comparing"), the presets finished
-        are kept. Compare is given Fit lines' plan and the per-element series as the per-element fits had them,
-        without the pile-up correction (#421), which scales every preset alike: its numbers are Fit lines' before it."""
+        """"Compare": the fit code's compare (lss_core.fitcore.compare) of the presets ticked on the result on show,
+        in a worker (procjob.start with the soft stop, waited for in an expgui Worker thread); pressed again ("Stop
+        comparing"), the presets finished are kept. Compare is given Fit lines' plan and the per-element series as the
+        per-element fits had them, without the pile-up correction (#421), which scales every preset alike: its numbers
+        are Fit lines' before it."""
         from lss_core import fitlines, mcacompare, procjob
         from lss_core import progress as progressmod
         if self.compareRun is not None:
@@ -1275,12 +1276,13 @@ class ReducePage(QWidget):
         run, self.compareRun = self.compareRun, None
         task = run['task'] if run else None
         if isinstance(out, procjob.StopTimedOut):
-            self.status.setText('Compare: fitbench\'s compare did not come back within %g s of Stop; nothing is kept'
-                                % procjob.SOFT_STOP_S)
+            self.status.setText('Compare: the fit code\'s compare did not come back within %g s of Stop; nothing is '
+                                'kept' % procjob.SOFT_STOP_S)
         elif isinstance(out, progressmod.Cancelled):
             self.status.setText('Compare: stopped before any preset was kept')
         elif isinstance(out, Exception):
-            self.status.setText("Compare: fitbench's compare failed (%s); Fit lines' results are as they were" % out)
+            self.status.setText("Compare: the fit code's compare failed (%s); Fit lines' results are as they were"
+                                % out)
         elif w is None or getattr(w, 'of', None) is not self.model.result:
             self.status.setText('Compare: the result on show changed meanwhile; the comparison is dropped')
         else:
@@ -1293,7 +1295,7 @@ class ReducePage(QWidget):
                                       rates=rates, seconds=time.monotonic() - w.t0, stopped=stopped,
                                       line_p=getattr(mcacompare.compare_function(), 'LINE_P', None))
             except (ValueError, TypeError, AttributeError, KeyError, IndexError) as e:
-                self.status.setText("Compare: fitbench's result is not of these spectra (%s); dropped" % e)
+                self.status.setText("Compare: the comparison is not of these spectra (%s); dropped" % e)
             else:
                 self.compare, self.compareFor = cd, w.of
                 self.status.setText(mcacompare.done_text(cd, workbook=False))
