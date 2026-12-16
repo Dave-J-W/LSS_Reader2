@@ -13,9 +13,9 @@ of none and a note:
   (gidder, 2026-12-16: under 0.17 of it, 95 % within 0.09; the elements' sum under 0.12 %), and below the edge,
   where the family is not excited, by under a tenth of the element's median error there (under 0.03 of it).
 
-#705 left out: at two points below the edge of one scan, the fit is degenerate with or without the family's rows
-(dI near 1e-9, about 2e4 times below its neighbours'; one element's area -2.4 there, -3.6 after). Points where either
-fit's dI is under 1e-3 of the element's median dI are left out of the comparison, at most two per element."""
+Until #705 (the per-element fits on the model's floor), two points below the edge of one scan were left out, their
+fits degenerate with or without the family's rows (dI near 1e-9). Since #705 no element's dI is under 1e-3 of its
+median dI, with the family's rows or without (``test_private_fit_floor.py``), and no point is left out."""
 import numpy as np
 import pytest
 
@@ -80,8 +80,8 @@ def test_the_family_s_lines_move_the_real_areas_well_inside_their_errors(k, monk
         I1, dI1 = np.asarray(after.each[el]['I'], float), np.asarray(after.each[el]['dI'], float)
         I0, dI0 = np.asarray(before.each[el]['I'], float), np.asarray(before.each[el]['dI'], float)
         assert np.all(np.isfinite(I1)) and np.all(dI1 > 0), el
-        sane = np.minimum(dI0, dI1) >= 1e-3 * np.median(dI0)    # #705's degenerate points left out
-        assert np.sum(~sane) <= 2, (el, np.flatnonzero(~sane))
+        sane = np.minimum(dI0, dI1) >= 1e-3 * np.median(dI0)    # none degenerate since #705
+        assert np.sum(~sane) == 0, (el, np.flatnonzero(~sane))
         up, down = above & sane, ~above & sane
         assert np.all(np.abs(I1 - I0)[up] < 0.5 * dI0[up]), (el, np.max(np.abs(I1 - I0)[up] / dI0[up]))
         below = np.median(dI0[down])

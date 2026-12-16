@@ -15,9 +15,9 @@ Jacobian):
   by under 0.05 of their error and none by more than 0.5 (measured: 95 % within 0.013, the largest 0.16 at one point);
 - neither fit refuses.
 
-#705 left out: at a few points below the edge of one scan, the per-element fit is degenerate either way (dI near
-1e-9; there an area moves with any change to the model). Points where either fit's dI is under 1e-3 of the element's
-median dI are left out, at most two per element."""
+Until #705 (the per-element fits on the model's floor), a few points below the edge of one scan were left out, their
+fits degenerate either way (dI near 1e-9). Since #705 no element's dI is under 1e-3 of its median dI
+(``test_private_fit_floor.py``), and no point is left out."""
 import numpy as np
 import pytest
 
@@ -51,7 +51,7 @@ def test_the_closed_form_jacobian_moves_the_real_areas_far_inside_their_errors(k
         I0, dI0 = np.asarray(before.each[el]['I'], float), np.asarray(before.each[el]['dI'], float)
         assert np.all(np.isfinite(I1)) and np.all(dI1 > 0)
         sane = (dI1 > 1e-3 * np.median(dI1)) & (dI0 > 1e-3 * np.median(dI0))
-        assert (~sane).sum() <= 2, (el, int((~sane).sum()))       # #705's degenerate points, no more
+        assert (~sane).sum() == 0, (el, int((~sane).sum()))       # none degenerate since #705
         up = sane & above
         assert np.max(np.abs(I1 - I0)[up] / dI0[up]) < 0.2, el
         assert np.max(np.abs(dI1 / dI0 - 1)[up]) < 1e-3, el

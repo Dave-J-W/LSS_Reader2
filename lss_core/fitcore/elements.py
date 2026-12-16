@@ -550,27 +550,50 @@ def _poisson_map(m, n, th0, lo, hi, prior):
     from scipy.optimize import least_squares
 
     def res(th):
-        mu = np.maximum(m.mu(th), _FLOOR)
+        raw = np.asarray(m.mu(th), float)
+        mu = np.maximum(raw, _FLOOR)
         t = np.where(n > 0, n * np.log(np.maximum(n, _FLOOR) / mu), 0.0)
-        r = np.sign(n - mu) * np.sqrt(np.maximum(2 * (mu - n + t), 0.0))
+        d = np.maximum(2 * (mu - n + t), 0.0)
+        r = np.sign(n - mu) * np.sqrt(d)
+        under = raw < _FLOOR                     # #705: below the floor, a model the data cannot have costs more
+        if under.any():                          # the further it goes (as above it), so the fit is pushed back
+            r = np.where(under, np.where(n > 0, 1.0, -1.0) * np.sqrt(d + 2 * np.maximum(_FLOOR - raw, 0.0)), r)
         if prior is not None:
             r = np.concatenate([r, [(th[1] - prior[0]) / prior[2], (th[2] - prior[1]) / prior[3]]])
         return r
 
     span = np.where(np.isfinite(hi - lo), hi - lo, 0.0)
-    th0 = np.clip(np.asarray(th0, float), lo + 1e-6 * span, hi - 1e-6 * span)
-    try:
-        r = least_squares(res, th0, bounds=(lo, hi), method='trf', x_scale='jac', max_nfev=4000)
-        th, ok = r.x, bool(r.success)
-    except (ValueError, np.linalg.LinAlgError):
-        th, ok = th0, False
-    mu = np.maximum(m.mu(th), _FLOOR)
+    inside = lambda t: np.clip(np.asarray(t, float), lo + 1e-6 * span, hi - 1e-6 * span)   # noqa: E731
+    th0 = inside(th0)
+    if _floored(m, n, th0, every=True):          # #705: a start on the floor's plateau never moves
+        th0 = inside(_data_start(m, n, th0))
+
+    def fit(t):
+        try:
+            r = least_squares(res, t, bounds=(lo, hi), method='trf', x_scale='jac', max_nfev=4000)
+            return r.x, bool(r.success)
+        except (ValueError, np.linalg.LinAlgError):
+            return t, False
+    th, ok = fit(th0)
+    if _floored(m, n, th):                       # #705: still on the floor where there are counts: from the data
+        th2, ok2 = fit(inside(_data_start(m, n, th)))
+        if not _floored(m, n, th2) or np.sum(res(th2) ** 2) < np.sum(res(th) ** 2):
+            th, ok = th2, ok2
+        ok = ok and not _floored(m, n, th)
+    raw = np.asarray(m.mu(th), float)
+    mu = np.maximum(raw, _FLOOR)
     J = m.jac(th)
-    info = J.T @ (J / mu[:, None])
+    live = _live(raw)
+    if live.all():
+        info = J.T @ (J / mu[:, None])
+    else:                                        # #705: a channel on the floor adds no curvature to the fit's objective
+        info = J[live].T @ (J[live] / mu[live, None])
     pinfo = np.zeros_like(info)
     if prior is not None:
         pinfo[1, 1], pinfo[2, 2] = 1 / prior[2] ** 2, 1 / prior[3] ** 2
     cov = np.linalg.pinv(info + pinfo)
+    if not live.all():
+        cov = _profiled(res, th, cov, lo, hi)
     share = (0.0, 0.0)
     if prior is not None:
         share = (float(pinfo[1, 1] / max(info[1, 1] + pinfo[1, 1], 1e-300)),
@@ -579,6 +602,91 @@ def _poisson_map(m, n, th0, lo, hi, prior):
     chi2 = float(np.sum((n - mu) ** 2 / mu) / dof)
     at = [i for i in range(len(th)) if span[i] > 0 and (th[i] - lo[i] < 1e-5 * span[i] or hi[i] - th[i] < 1e-5 * span[i])]
     return th, cov, chi2, dof, at, ok, share
+
+
+def _floored(m, n, th, every=False):
+    """#705 (the per-element fits' errors near 1e-9): whether the model at ``th`` is at its floor (``_FLOOR``) in the
+    channels with counts: in every one of them (``every``), or in any. On that floor the deviance residuals do not
+    change with theta, so a start there never moves (``least_squares`` stops at once, 'converged'), and the Fisher
+    information, divided by a model of 1e-9, makes the errors about 1e-5 of the honest ones."""
+    has = np.asarray(n) > 0
+    if not has.any():
+        return False
+    low = np.asarray(m.mu(th), float)[has] <= _FLOOR
+    return bool(low.all() if every else low.any())
+
+
+def _live(raw):
+    """#705: the channels where the model ``raw`` (before the floor) is above the floor. Only they give the fit's
+    objective curvature; one on the floor gave the Fisher information a term divided by 1e-9."""
+    return np.asarray(raw, float) > _FLOOR
+
+
+def _profiled(res, th, cov, lo, hi):
+    """#705: the covariance ``cov`` of the fit at ``th`` (residuals ``res``, bounds ``lo``, ``hi``) where the model
+    reached its floor somewhere. There the deviance is not quadratic in the line's height (a negative line dug into
+    channels with no counts at almost no cost), and the information's error was up to 11 times too small on a real
+    scan. The height's error becomes the larger of the information's and the profile likelihood's half-width (the
+    deviance up by 1, the other parameters refitted, the wider side: errors that err large, as the owner prefers), and
+    the covariance's row and column of the height are scaled to it, keeping its correlations."""
+    from scipy.optimize import brentq, least_squares
+    sd = math.sqrt(max(float(cov[0, 0]), 0.0))
+    step = sd if np.isfinite(sd) and sd > 0 else max(abs(float(th[0])), 1.0) * 1e-3
+    d0 = float(np.sum(res(th) ** 2))
+    span = np.where(np.isfinite(hi - lo), hi - lo, 0.0)
+    lo1, hi1 = np.asarray(lo, float)[1:], np.asarray(hi, float)[1:]
+    st = np.clip(np.asarray(th, float)[1:], lo1 + 1e-6 * span[1:], hi1 - 1e-6 * span[1:])
+
+    def height(sgn, f):
+        return min(max(float(th[0]) + sgn * f * step, float(lo[0])), float(hi[0]))
+
+    def excess(h):
+        try:
+            r = least_squares(lambda t: res(np.r_[h, t]), st, bounds=(lo1, hi1), method='trf', x_scale='jac',
+                              max_nfev=2000)
+            return float(np.sum(r.fun ** 2)) - d0 - 1.0
+        except (ValueError, np.linalg.LinAlgError):
+            return 1e300
+    half = 0.0
+    for sgn in (1.0, -1.0):
+        g = 1.0
+        while True:
+            h = height(sgn, g)
+            e = excess(h)
+            if e >= 0 or h in (float(lo[0]), float(hi[0])) or g >= 1e4:
+                break
+            g *= 2
+        if e >= 0:
+            f = brentq(lambda f: excess(height(sgn, f)), g / 2 if g > 1 else 0.0, g, xtol=0.05)
+            half = max(half, abs(height(sgn, f) - float(th[0])))
+        else:                                    # flat to a bound, or very far: as far as it was followed
+            half = max(half, abs(h - float(th[0])))
+    if half <= sd:
+        return cov
+    cov = np.array(cov, float)
+    if sd > 0:
+        cov[0, :] *= half / sd
+        cov[:, 0] *= half / sd
+    else:
+        cov[0, 0] = half ** 2
+    return cov
+
+
+def _data_start(m, n, th):
+    """#705: a start from the data where the seeded one lies on the model's floor, as the fits start without a seed:
+    the line's height at least 0, an own background's constant term at the median count less the held part (at
+    least a tenth of the mean count, so that the model is above 0 wherever there are counts) and its other terms at
+    0, a scaled background at a scale of at least 1."""
+    th = np.array(th, float)
+    n = np.asarray(n, float)
+    th[0] = max(th[0], 0.0)
+    if m.kind == 'own' and m.nb:
+        rest = n if m.fixed is None else n - m.fixed
+        b0 = max(float(np.median(rest)), 0.1 * float(np.mean(n)))
+        th[3:3 + m.nb] = [b0 if p == 0 else 0.0 for p in m.powers]
+    elif m.kind == 'scale':
+        th[3] = max(th[3], 1.0)
+    return th
 
 
 def _area_and_error(th, cov, k, m=None):

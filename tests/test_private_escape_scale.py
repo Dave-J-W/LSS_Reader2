@@ -17,9 +17,9 @@ per-element fits alike.
   more than 2.5 of it (one point of one element moves 1.6 of it: its fit's stated error falls ninefold after the
   change, the kind of fit #705 is about).
 
-#705 left out: at two points below the edge of one scan, the per-element fit is degenerate with or without the change
-(dI near 1e-9). Points where either fit's dI is under 1e-3 of the element's median dI are left out of the
-comparison, at most two per element."""
+Until #705 (the per-element fits on the model's floor), two points below the edge of one scan were left out, their
+fits degenerate with or without the change (dI near 1e-9). Since #705 no element's dI is under 1e-3 of its median
+dI (``test_private_fit_floor.py``), and no point is left out."""
 import numpy as np
 import pytest
 
@@ -83,7 +83,7 @@ def test_the_scan_s_own_escape_moves_the_real_areas_well_inside_their_errors(k):
         I0, dI0 = np.asarray(before.each[el]['I'], float), np.asarray(before.each[el]['dI'], float)
         assert np.all(np.isfinite(I1)) and np.all(dI1 > 0)
         sane = (dI1 > 1e-3 * np.median(dI1)) & (dI0 > 1e-3 * np.median(dI0))
-        assert (~sane).sum() <= 2, (el, int((~sane).sum()))       # #705's degenerate points, no more
+        assert (~sane).sum() == 0, (el, int((~sane).sum()))       # none degenerate since #705
         up = above & sane
         assert np.max(np.abs(I1 - I0)[up] / dI0[up]) < 1.5, el
         down = ~above & sane
