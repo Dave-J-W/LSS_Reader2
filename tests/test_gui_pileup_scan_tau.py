@@ -20,9 +20,14 @@ pytestmark = pytest.mark.gui
 RANGE = '4500:5500'          # eV: the synthetic line's window
 
 
-def _busy(root, tau_s, n=24, seed=3):
-    """The busy seven-element scan with a loss ``tau_s`` per event; its SPEC file."""
-    path, _truth = me.write(str(root), n=n, seed=seed, area=3e6, dt=[1.02] * 7, tau_s=tau_s)
+def _busy(root, tau_s, n=12, seed=3):
+    """The busy seven-element scan with a loss ``tau_s`` per event; its SPEC file. The generator draws each
+    element's whole spectrum times the survival at that element's own rate, so each element's line carries
+    e^(-tau r) at its own rate (checked against the truth: a per-element slope of ln(area) on rate gives tau back).
+    12 points, 4 blocks of 3, and a big line (about 0.2 to 0.4 Mcps per element) give the loss a signal within a
+    block well above the per-point wobble of a fitted area: with 24 points the wobble hid it (a 0.85 and a 2 us
+    scan both read about 0.5 us), with 12 they read 0.9 and 1.7 us."""
+    path, _truth = me.write(str(root), n=n, seed=seed, area=5e6, dt=[1.02] * 7, tau_s=tau_s)
     return path
 
 
@@ -47,17 +52,42 @@ def _fit(w, qapp):
     return w.mcaFitDialog
 
 
-def test_fit_lines_on_a_busy_scan_shows_the_cores_words(window, qapp, tmp_path, recorder):
-    """The whole path on a busy synthetic scan: the label reads ``ScanTau.text`` as the core made it, drawn as a
-    warning and said once exactly when the core flags it (what this scan's tau reads is the core's, #707)."""
-    w = _open(window, qapp, _busy(tmp_path, 0.85e-6), tmp_path)
+@pytest.mark.parametrize('tau_s, low, high, flagged', [(0.85e-6, 0.6e-6, 1.1e-6, False),
+                                                       (2.0e-6, 1.3e-6, 2.6e-6, True)])
+def test_fit_lines_on_a_busy_scan_reads_its_loss_and_shows_it(window, qapp, tmp_path, recorder, tau_s, low, high,
+                                                              flagged):
+    """The whole path on a busy synthetic file whose loss is put in per element at each element's own rate: the
+    label reads the core's text, its tau lands near the true one (so the rates and the fits' points line up), and it
+    is flagged, red and said once in the Messages pane exactly for the scan whose loss is far from 0.85 us."""
+    w = _open(window, qapp, _busy(tmp_path, tau_s), tmp_path)
     d = _fit(w, qapp)
     st = w.mcaScanTauNow()
     assert st is not None and st.tau_s is not None and st.n_blocks >= 3
+    assert low < st.tau_s < high, st.text
+    assert st.flagged is flagged
     assert not d.pileupScanTau.isHidden() and d.pileupScanTau.text() == st.text
-    assert d.pileupScanTau.property('flagged') is st.flagged and bool(d.pileupScanTau.styleSheet()) is st.flagged
-    assert len([m for m in recorder.messages if st.text in m]) == int(st.flagged)
+    assert d.pileupScanTau.property('flagged') is flagged and bool(d.pileupScanTau.styleSheet()) is flagged
+    assert len([m for m in recorder.messages if st.text in m]) == int(flagged)
+    assert len([m for m in recorder.messages if 'own tau' in m]) == int(flagged)      # none for the unflagged scan
     assert d.pileupScanTau.toolTip()                           # short, with the pointer; its why is in the Addendum
+    assert recorder.exceptions == []
+
+
+def test_the_rates_line_up_with_the_fits_points(window, qapp, tmp_path, recorder):
+    """The Correction Fit lines applied has one row per spectrum fitted, in the order of the result's frames, and each
+    row is that spectrum's own per-element count rate (lss_core.pileup.element_rates of the same MCA file)."""
+    w = _open(window, qapp, _busy(tmp_path, 0.85e-6), tmp_path)
+    _fit(w, qapp)
+    pu, d = w.mcaLinePileup, w.mcaElementsData
+    assert pu is not None and d is not None
+    assert pu.rates.shape == (len(d.frame), len(pu.elements)) and len(d.frame) == len(w.mcaIntData)
+    np.testing.assert_allclose(d.frame, [float(r[0]) for r in w.mcaIntData])
+    ents = w.mcaPileupEnts(sorted(w.mcaRateSpectra))
+    assert len(ents) == len(d.frame) and all(e is not None for e in ents)
+    for i, (es, p) in enumerate(ents):
+        own = pileup.element_rates(es)[p]
+        for j, e in enumerate(pu.elements):
+            assert pu.rates[i, j] == pytest.approx(own[es.elements.index(e)], rel=1e-12)
     assert recorder.exceptions == []
 
 
@@ -191,9 +221,7 @@ def test_the_layout_shows_the_same_words(qapp, recorder, tmp_path):
         flagged = [t for t, lv in r.notices if t == 'Fit lines, pile-up: ' + st.text and lv == 'warning']
         assert len(flagged) == int(st.flagged)
         assert st.text.startswith("This scan's own tau: ") and "the correction's 0.85 +- 0.12 us" in st.text
-        # the window's label for the same file reads the same sentence form (its numbers are the same core's)
-        from lss_core import fitlines
-        assert fitlines.pileup_for_result(r.flu, fitlines.line_options({}))[0] is not None
+        assert 0.6e-6 < st.tau_s < 1.1e-6, st.text         # the loss put in is 0.85 us: the layout's job lines up too
     finally:
         w.close()
     assert recorder.exceptions == []

@@ -15,6 +15,7 @@ with a recipe lss_core.live remakes. Nothing is fitted or reduced here."""
 import dataclasses
 import functools
 import glob
+import logging
 import os
 import time
 
@@ -161,6 +162,7 @@ def scan_tau_of(efit, pu):
         return pileup_mod.scan_tau_for_fit(efit, pu.rates, list(pu.elements), tau_s=pu.tau_s,
                                            sigma_tau_s=pu.sigma_tau_s)
     except (ValueError, IndexError, KeyError, TypeError):
+        logging.getLogger(__name__).info("Fluorescence: the scan's own pile-up tau was not read", exc_info=True)
         return None
 
 
