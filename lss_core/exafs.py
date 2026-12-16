@@ -496,8 +496,9 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
                        glitches=glitches).recut(monc_level, drift_cut, witness_sigma)
 
 
-# L3 edges the fitcore line table (xrf_lines.TABLE) does not hold, with their La1 (keV; X-ray data booklet,
-# tables 1-1 and 1-2): lanthanide L3 edges between the table's Gd and Lu and below them
+# Lanthanide L3 edges with their La1 (keV; X-ray data booklet, tables 1-1 and 1-2), the EXAFS view's own: edge_table
+# puts them over fitcore's line table (xrf_lines.TABLE), which holds these families too since #548 with xraylib's
+# values (the same edges within 0.1 eV, La1 within 0.3 eV)
 _MORE_L3 = {'Nd L': (6.208, 5.2302), 'Sm L': (6.7162, 5.6361), 'Eu L': (6.9769, 5.8457), 'Tb L': (7.514, 6.2728),
             'Dy L': (7.7901, 6.4952)}
 EDGE_TOLERANCE_KEV = 0.06

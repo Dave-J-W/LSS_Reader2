@@ -560,6 +560,21 @@ def test_the_family_is_the_edge_the_scan_crosses_with_its_line_in_the_window():
     assert F.edge_crossed(np.linspace(ZN_EDGE - 0.02, ZN_EDGE + 0.4, 9), ZN_KA1) is None   # none 30 eV below it
 
 
+def test_a_lanthanide_l3_edge_scan_holds_the_scatter_with_its_l3_lines_beside_it():
+    """#548: a lanthanide L3 edge the EXAFS view knows (Nd here, from ``exafs._MORE_L3``) has family rows between
+    its L3 and L1 edges, so the scatter is held with the family's lines beside it, its L3-M1 line (under the
+    escape's path on real scans) among them, and no note. Before, the table had no Nd and the note said so."""
+    from lss_core import exafs
+    edge, la1 = exafs.edge_table()['Nd L']
+    beams = np.linspace(edge - 0.15, edge + 0.4, 12)             # up to 6.608 keV: below Nd's L2 edge (6.72 keV)
+    shape, scatter, b, e, lines, notes = F.line_model('tail', 'model', beams, la1)
+    assert (scatter, e, notes) == ('model', edge, [])
+    keV = [x for x, _ in lines[0][1]]
+    assert any(abs(x - la1) < 1e-4 for x in keV)
+    assert any(abs(x - 4.6326) < 1e-4 for x in keV)                # L3-M1
+    assert not any(abs(x - 5.7216) < 1e-4 for x in keV)            # L2-M4 (Lβ1): the beam stays below L2
+
+
 def test_a_family_the_line_table_lacks_lines_for_is_held_without_them(monkeypatch):
     """An edge the EXAFS view knows (exafs.edge_table) with no family rows: the scatter is held, its family's other
     lines are not given, and a note says what that costs. The family here is made up."""
