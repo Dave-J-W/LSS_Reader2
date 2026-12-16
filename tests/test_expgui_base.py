@@ -337,7 +337,9 @@ def test_reflectivity_keeps_its_input_box_names_and_its_shared_names(qapp, recor
     try:
         assert box.combo.objectName() == 'reflSeriesComboBox_reflectivity'
         assert box.scansEdit.objectName() == 'reflScansLineEdit_reflectivity'
-        assert box.combo.toolTip().endswith('every Reflectivity page') and box.reduce_on_choose
+        from views import addendumtip   # the short words end the tooltip before its pointer (tranche 4a)
+        assert addendumtip.short_part(box.combo.toolTip(), True).endswith('every Reflectivity page.')
+        assert box.combo.property('addendum') == 'exp.series' and box.reduce_on_choose
         assert box.scanList is None
     finally:
         box.deleteLater()

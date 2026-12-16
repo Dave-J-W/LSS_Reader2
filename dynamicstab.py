@@ -25,6 +25,7 @@ from lss_core import dynamics
 
 from lss_core.fitcore import peaks
 from mplwidget import MplWidget, errorbars
+from views import addendumtip
 from views import plot as V
 
 INDEX_ROLE = Qt.UserRole + 30
@@ -88,47 +89,30 @@ class DynamicsTab(QWidget):
         top = QHBoxLayout()
         self.usePushButton = QPushButton('Use selected scans', self)
         self.usePushButton.setObjectName('dynamicsUsePushButton')
-        self.usePushButton.setToolTip(
-            'Reduce the scans selected in the scan list as one run (lss_core.dynamics). GID steps are Pilatus scans at '
-            'Det_Th above 2°, and MCA steps are scans with spectra. Scans that move Det_Th, H, K or L (Det_Th maps, '
-            'XFNTR scans), alignment scans and the rest are left out and listed in the tooltip of the line on the right. '
-            'Each GID frame\'s line cut is summed over the run\'s signal rows, per Monc. The peaks of the run\'s mean '
-            'profile are followed frame by frame. Each spectrum\'s line is fitted as Fit lines does, with the MCA '
-            'tab\'s Fit options when they name a line, else the strongest line ± 0.8 keV.')
+        addendumtip.tip(self.usePushButton, 'Reduce the scans selected in the scan list as one run.', 'dynamics.use')
         top.addWidget(self.usePushButton)
         top.addWidget(QLabel('x', self))
         self.axisComboBox = QComboBox(self)
         self.axisComboBox.setObjectName('dynamicsAxisComboBox')
         self.axisComboBox.addItem('clock (min)', 'clock')
         self.axisComboBox.addItem('dose', 'dose')
-        self.axisComboBox.setToolTip(
-            'The shared axis. Clock: minutes since the first exposure began, at the middle of each exposure (GID '
-            'frames from their point times; MCA spectra from their block\'s #D, written after counting, owner '
-            '2026-11-28). Dose: received since the run began, every GID frame and MCA spectrum counted in time order '
-            '(lss_core.dose; photons when the Monc gain and energy are known, else Monc counts). An MCA scan, whose '
-            'header has none, uses the wavelength, gain and motors of the GID scan before it.')
+        addendumtip.tip(self.axisComboBox, 'The axis shared by every panel: clock time or dose.', 'dynamics.axis')
         top.addWidget(self.axisComboBox)
         top.addWidget(QLabel('Peak', self))
         self.shapeComboBox = QComboBox(self)
         self.shapeComboBox.setObjectName('dynamicsShapeComboBox')
         for s in peaks.SHAPES:
             self.shapeComboBox.addItem(SHAPE_NAMES.get(s, s), s)
-        self.shapeComboBox.setToolTip(
-            'The shape fitted to each GID peak, on a linear background (lss_core.fitcore.peaks). Up to 3 peaks are found in '
-            'the run\'s mean profile and followed in every frame from those centres. Changing it reduces the run again.')
+        addendumtip.tip(self.shapeComboBox, 'The shape fitted to each GID peak.', 'dynamics.shape')
         top.addWidget(self.shapeComboBox)
         self.allCheckBox = QCheckBox('All cuts', self)
         self.allCheckBox.setObjectName('dynamicsAllCutsCheckBox')
-        self.allCheckBox.setToolTip(
-            'Show every frame\'s line cut. Unticked: the frames selected in the list below the cuts, which starts with '
-            '5 spread across the run (owner, 2026-11-28).')
+        addendumtip.tip(self.allCheckBox, 'Show every frame\'s line cut, not only the selected ones.',
+                        'dynamics.all-cuts')
         top.addWidget(self.allCheckBox)
         self.exportPushButton = QPushButton('Export', self)
         self.exportPushButton.setObjectName('dynamicsExportPushButton')
-        self.exportPushButton.setToolTip(
-            'Write <name>_dynamics.txt: one row per exposure in time order. GID frames carry each peak\'s area, height, '
-            'centre, d-spacing, FWHM and coherence length with their errors; MCA spectra carry the line\'s area '
-            '(the reader\'s fit and XeRay\'s) with errors. Times, the dose and the notes go in the header.')
+        addendumtip.tip(self.exportPushButton, 'Write the run as a text file, one row per exposure.', 'dynamics.export')
         top.addWidget(self.exportPushButton)
         self.infoLabel = QLabel('', self)
         self.infoLabel.setObjectName('dynamicsInfoLabel')
@@ -142,24 +126,18 @@ class DynamicsTab(QWidget):
         self.cutsSplitter = left
         self.cutsWidget = MplWidget(left)
         self.cutsWidget.setObjectName('dynamicsCutsPlotWidget')
-        self.cutsWidget.canvas.setToolTip(
-            'GID line cuts: each frame\'s horizontal profile against Qxy, summed over the run\'s signal rows, per '
-            'Monc. The colour follows time (dark: early, light: late).')
+        addendumtip.tip(self.cutsWidget.canvas, 'The GID line cuts, coloured by time.', 'dynamics.cuts')
         left.addWidget(self.cutsWidget)
         self.frameListWidget = QListWidget(left)
         self.frameListWidget.setObjectName('dynamicsFrameListWidget')
         self.frameListWidget.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        self.frameListWidget.setToolTip(
-            'The GID frames in time order. The cuts above show the frames selected here (Ctrl- and Shift-click to pick '
-            'several), unless All cuts is ticked. It starts with 5 spread across the run.')
+        addendumtip.tip(self.frameListWidget, 'The GID frames in time order; select the ones whose cuts to show.',
+                        'dynamics.frames')
         left.addWidget(self.frameListWidget)
         self.plotWidget = MplWidget(split)
         self.plotWidget.setObjectName('dynamicsPlotWidget')
-        self.plotWidget.canvas.setToolTip(
-            'On one axis: the line cuts as a map (Qxy against time); each peak\'s area (filled) and height (open, right '
-            'axis); its centre with the d-spacing 2π/Qxy on the right; its FWHM with the coherence length '
-            '0.9 × 2π/FWHM on the right (apparent: the resolution is not taken out); and the fluorescence line\'s area '
-            '(squares: the reader\'s fit; crosses: XeRay\'s). Per Monc. Gaps between steps stay empty in the map.')
+        addendumtip.tip(self.plotWidget.canvas, 'The run on one time axis: the cut map, each peak\'s fit and the line.',
+                        'dynamics.panels')
         split.addWidget(left)
         split.addWidget(self.plotWidget)
         split.setStretchFactor(0, 2)

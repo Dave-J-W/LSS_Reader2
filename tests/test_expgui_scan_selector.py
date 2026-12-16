@@ -45,7 +45,9 @@ def test_hidden_on_fresh_preferences_shown_and_hidden_at_once_and_kept(qapp, rec
     try:
         act = w.scanSelectorAction
         assert act.objectName() == 'expScanSelectorAction' and act.isCheckable() and not act.isChecked()
-        assert act.toolTip() and 'Off by default' in act.toolTip()
+        from lss_core import addendum   # the words moved to the Addendum entry (tranche 4a)
+        assert act.toolTip() and 'Off by default' in addendum.cached().entries['exp.session.scan-selector-action'].text
+        assert act.property('addendum') == 'exp.session.scan-selector-action'
         from PyQt5.QtWidgets import QMenu
         assert act in w.findChild(QMenu, 'expViewMenu').actions()
         boxes = _boxes(w)

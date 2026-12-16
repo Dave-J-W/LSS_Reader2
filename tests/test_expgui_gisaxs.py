@@ -13,9 +13,11 @@ import pytest
 import synth
 from expgui import base
 from expgui import gisaxs as X
+from lss_core import addendum
 from lss_core import gisaxs as gisaxsmod
 from lss_core import preferences, workbook
 from lss_core.experiment import Experiment
+from views import addendumtip
 
 SAMPLE = [2]
 BACKGROUND = [1]
@@ -248,7 +250,11 @@ def test_the_selector_fills_scans_and_background_and_an_empty_one_subtracts_noth
     box = page.series
     assert box.kinds == ('gisaxs',) and not box.selector_always     # routed series; the list follows the preference
     assert box.backgroundEdit.placeholderText() == 'none: nothing subtracted'
-    assert 'nothing subtracted' in box.backgroundEdit.toolTip() and 'background=None' in box.backgroundEdit.toolTip()
+    entry = addendum.cached().entries['exp.background'].text      # the explanation moved to the Addendum (#647)
+    assert 'nothing subtracted' in entry and 'background=None' in entry
+    assert box.backgroundEdit.property('addendum') == 'exp.background'
+    assert box.backgroundEdit.toolTip().endswith(addendumtip.SEP + addendum.pointer(
+        addendum.cached().entries['exp.background'], addendum.cached()))
     assert [box.scanList.item(k).data(base.Qt.UserRole) for k in range(box.scanList.count())] == [1, 2, 3, 4]
     _rows(box, SAMPLE)
     box.useButton.click()                                          # Scans: the sample scan on show, reduced
@@ -685,14 +691,20 @@ def test_the_cut_names_are_reduce_and_fits_not_compares(qapp, recorder, tmp_path
     for d, name in (('H', 'qy cut'), ('V', 'qz cut')):
         card = page.cards[d]
         assert card.findChildren(QLabel)[0].text() == 'The %s' % name
-        assert card.toolTip().startswith('The %s ± its exact error' % name) and 'against' not in card.toolTip()
+        short = addendumtip.short_part(card.toolTip(), True)
+        assert short.startswith('The %s ± its exact error' % name) and 'against' not in short
+        assert card.property('addendum') == X.CUT_CARD_ENTRY[d]
+        assert 'along %s' % ('Qxy' if d == 'H' else 'Qz') in addendum.cached().entries[X.CUT_CARD_ENTRY[d]].text
         assert page.figs[d].axes[0].containers[0].get_label() == name
     page.close()
     dyn = _dyn_page(qapp, m)
     for d, name in (('H', 'qy cut'), ('V', 'qz cut')):
         dyn.directionCombo.setCurrentIndex(dyn.directionCombo.findData(d))
         dyn.show_band()
-        assert dyn.bandLabel.toolTip().startswith('The model\'s %s band, the one Reduce & fit' % name)
+        # the varying part (which cut) stays in the short text, the pointer follows (ruling M11)
+        assert dyn.bandLabel.toolTip() == addendumtip.text(
+            'The model\'s %s band, the one Reduce & fit types or drags.' % name, 'exp.gisaxs.track-band')
+        assert dyn.bandLabel.property('addendum') == 'exp.gisaxs.track-band'
     dyn.close()
     assert recorder.exceptions == []
 
@@ -792,8 +804,9 @@ def test_a_band_that_cannot_be_cut_is_said_on_its_card_not_raised(qapp, recorder
     ed.editingFinished.emit()
     _settle(qapp, m)
     assert m.settings['qy_band'] is None and 'No band' in card()
-    for tip in (page.edits['H'].toolTip(), page.edits['V'].toolTip()):
-        assert '1/Å' in tip and 'sums' in tip
+    for d in ('H', 'V'):
+        assert '1/Å' in page.edits[d].toolTip() and page.edits[d].property('addendum') == X.BAND_ENTRY[d]
+        assert 'sums' in addendum.cached().entries[X.BAND_ENTRY[d]].text
     page.close()
     assert recorder.exceptions == []
 
@@ -803,8 +816,10 @@ def test_the_geometry_group_and_the_waiting_card(qapp, recorder, tmp_path):
     m = _model(qapp, spec, str(tmp_path / 'out'))
     page = _reduce_page(qapp, m)
     assert page.useSpec.isChecked() and not page.distanceEdit.isEnabled() and not page.dbEdit.isEnabled()
-    assert page.pinholeCheck.isChecked() and 'every Det_Th' in page.pinholeCheck.toolTip()
-    assert 'not been chosen' in page.pinholeCheck.toolTip() and 'above Det_Th 1°' in page.pinholeCheck.toolTip()
+    pin = addendum.cached().entries['pilatus.pinhole'].text         # the words moved to the Addendum (#647)
+    assert page.pinholeCheck.isChecked() and 'every Det_Th' in pin and page.pinholeCheck.property('addendum') == \
+        'pilatus.pinhole'
+    assert 'not been chosen' in pin and 'above Det_Th 1°' in pin
     page.useSpec.setChecked(False)
     assert page.distanceEdit.isEnabled() and page.dbEdit.isEnabled() and m.settings['distance'] is None
     page.distanceEdit.setText('600')
@@ -826,7 +841,9 @@ def test_the_geometry_group_and_the_waiting_card(qapp, recorder, tmp_path):
     for what in ('the Yoneda-band finder', 'the DWBA refraction correction', 'the beam-stop mask'):
         assert what in lab.text()
     assert len(lab.text()) < 120                                             # short on screen; the why in the tooltip
-    assert 'F104' in card.toolTip() and 'no method' in card.toolTip() and lab.toolTip() == card.toolTip()
+    why = addendum.cached().entries['exp.gisaxs.waiting'].text
+    assert 'F104' in why and 'no method' in why and lab.toolTip() == card.toolTip()
+    assert card.property('addendum') == lab.property('addendum') == 'exp.gisaxs.waiting'
     page.close()
     assert recorder.exceptions == []
 
@@ -1117,10 +1134,13 @@ def test_dynamics_follows_the_series(qapp, recorder, tmp_path, monkeypatch):
     assert page.result is not None and page.result.scans == list(SAMPLE)
     assert np.all(np.isfinite(page.result.track.position)) and 'no position for' not in page.summary.toolTip()
     tip = page.summary.toolTip()
-    assert tip.startswith(X.SUMMARY_TIP) and all(n in tip for n in page.result.track.notes)    # the run's notes
+    # the live notes stay in the tooltip, under the short sentence and its pointer (ruling M11)
+    assert tip.startswith(addendumtip.text(X.SUMMARY_TIP, X.SUMMARY_KEY) + '\n\n')
+    assert all(n in tip for n in page.result.track.notes)           # the run's notes
     m.select([1])                                                   # another series on show: the result drawn goes
     assert page.result is None and page.scans() == [1]
-    assert page.summary.text() == '' and page.summary.toolTip() == X.SUMMARY_TIP              # and its notes too
+    assert page.summary.text() == '' and page.summary.toolTip() == addendumtip.text(X.SUMMARY_TIP, X.SUMMARY_KEY)  # and its notes too
+    assert page.summary.property('addendum') == 'exp.gisaxs.track-summary'
     gate = threading.Event()
     real = X.track_job
 
@@ -1189,10 +1209,18 @@ def test_dynamics_tooltips_say_what_the_numbers_are(qapp, recorder, tmp_path):
     spec = _set(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'))
     page = _dyn_page(qapp, m)
-    card = page.findChild(QFrame, 'gisaxsDynamicsCard').toolTip()
-    box = next(g for g in page.findChildren(QGroupBox) if g.title() == 'Track').toolTip()
-    assert X.CUT_BAND in card and X.CUT_BAND in box and 'centroid' in card and 'no threshold' in card
-    assert 'Reduce & fit' in page.directionCombo.toolTip() and 'none is chosen for you' in page.directionCombo.toolTip()
+    book = addendum.cached().entries                               # the words moved to the Addendum (#647)
+    card = book['exp.gisaxs.track-card'].text
+    box = book['exp.gisaxs.track'].text
+    assert page.findChild(QFrame, 'gisaxsDynamicsCard').property('addendum') == 'exp.gisaxs.track-card'
+    assert next(g for g in page.findChildren(QGroupBox) if g.title() == 'Track').property('addendum') == \
+        'exp.gisaxs.track'
+    sums = 'lies in the band, both ends included'
+    assert sums in card and sums in box and 'centroid' in card and 'no threshold' in card
+    assert page.directionCombo.property('addendum') == 'exp.gisaxs.track-direction'
+    assert 'Reduce & fit' in book['exp.gisaxs.track-direction'].text and \
+        'none is chosen for you' in book['exp.gisaxs.track-direction'].text
+    assert page.timeCombo.property('addendum') == 'burn.time'
     page.close()
     assert recorder.exceptions == []
 

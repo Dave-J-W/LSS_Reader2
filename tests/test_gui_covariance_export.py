@@ -32,7 +32,12 @@ def _check(ref, rrf, case=None, rrf_written=True):
 
 def test_option_is_on_by_default_and_unticked_writes_nothing(loaded, qapp, recorder, tmp_path):
     assert loaded.refCovarianceCheckBox.isChecked()       # owner, 2026-12-01 (#340)
-    assert loaded.refCovarianceCheckBox.toolTip().startswith('On by default')
+    # the words moved to the control's Addendum entry (#647); the tooltip is short and names it
+    from lss_core import addendum
+    from views import addendumtip
+    box = loaded.refCovarianceCheckBox
+    assert box.toolTip().count(addendumtip.SEP) == 1 and box.property('addendum') == 'ref.covariance'
+    assert addendum.cached().entries['ref.covariance'].text.startswith('On by default')
     loaded.refCovarianceCheckBox.setChecked(False)
     ref, rrf = reduce_and_save(loaded, qapp, recorder, str(tmp_path / 'out'), [0, 1])
     assert not os.path.exists(ref[:-4] + '.cov.json') and not os.path.exists(rrf[:-4] + '.cov.json')

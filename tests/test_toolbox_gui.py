@@ -148,7 +148,16 @@ def test_the_documented_controls_are_the_window_s(tools, recorder):
     for name, label, tip in texts.CONTROLS:
         w = getattr(p, name, None) or getattr(tools, name, None)
         assert w is not None, name
-        assert w.toolTip().startswith(tip), name
+        if name in texts.KEYS:                   # the long words are the entry's; the pointer names it
+            assert w.property('addendum') == texts.KEYS[name], name
+        if name != 'needLabel':                  # its short text is the item's own case (sources.TIPS)
+            assert w.toolTip().startswith(tip), name
+    from lss_toolbox import sources
+    from lss_core import addendum
+    from views import addendumtip
+    assert p.needLabel.toolTip().startswith(sources.TIPS[p.need()] + addendumtip.SEP)
+    data = addendum.cached().entries[texts.KEYS['needLabel']].text
+    assert 'five cases' in data and len(sources.TIPS) == 5 and 'NX school' in data and 'private' in data
     assert recorder.exceptions == []
 
 
@@ -363,10 +372,12 @@ def test_staleness_is_shown(tools, qapp, recorder):
 
 def test_without_the_repository_nothing_runs(qapp, recorder, monkeypatch):
     from lss_toolbox import window
+    from views import addendumtip
     monkeypatch.setattr(window, 'available', lambda: (False, 'no tools here'))
     w = window.ToolsWindow()
     p = w.show_item('pinhole_figures')
-    assert not p.runButton.isEnabled() and p.runButton.toolTip() == 'no tools here'
+    assert not p.runButton.isEnabled() and p.runButton.toolTip().startswith('no tools here' + addendumtip.SEP)
+    assert p.runButton.property('addendum') == 'tools.window-run'
     assert w.statusBar().currentMessage() == 'no tools here'
     for t in catalog.TOOLS:                 # every page opens without its parser (as in a packaged build)
         w.show_item(t.id)

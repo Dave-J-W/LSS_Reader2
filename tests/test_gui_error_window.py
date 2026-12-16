@@ -7,6 +7,7 @@ import pytest
 
 import sweep
 import errorwindow
+from lss_core import addendum
 
 pytestmark = pytest.mark.gui
 
@@ -239,8 +240,10 @@ def test_between_scans_tab(window, qapp, recorder):
     ax = page.figures['errBsMatrixPlotWidget'].canvas.figure.axes[0]
     assert [t.get_text() for t in ax.get_legend().get_texts()] == ['stitch: the overlap fits',
                                                                   'between_scan: the step']
-    assert all(term in page.findChild(type(page.captions['errBsMissesPlotWidget']), 'errBsHeadLabel').toolTip()
-               for term, _ in errorwindow.TERMS)
+    head = page.findChild(type(page.captions['errBsMissesPlotWidget']), 'errBsHeadLabel')   # its words moved to the Addendum (#647)
+    entry = addendum.cached().entries['errors.bs-terms']
+    assert head.property('addendum') == 'errors.bs-terms'
+    assert all(term in entry.text for term, _ in errorwindow.TERMS)
     # the owner, 2026-12-03: which situation needs which error, as a table, with what "steady" means
     tab = page.expectTable
     assert tab.objectName() == 'errBsExpectTable'
@@ -262,8 +265,11 @@ def test_between_scans_tab(window, qapp, recorder):
         path = tab.item(i, 5).data(errorwindow.EVIDENCE_ROLE)
         assert path and os.path.exists(path), path
     label = page.findChild(type(page.captions['errBsMissesPlotWidget']), 'errBsExpectLabel')
-    assert 'absorber change is allowed' in label.toolTip() and 'Monc/Monp' in label.toolTip()
-    assert errorwindow.STEADY in tab.toolTip()
+    entries = addendum.cached().entries                       # the words moved to the Addendum entries (#647)
+    assert label.property('addendum') == 'errors.bs-steady' and tab.property('addendum') == 'errors.bs-table'
+    assert 'absorber change is allowed' in entries['errors.bs-steady'].text
+    assert 'Monc/Monp' in entries['errors.bs-steady'].text
+    assert errorwindow.STEADY in entries['errors.bs-steady'].text and errorwindow.STEADY in entries['errors.bs-table'].text
     assert recorder.exceptions == []
 
 

@@ -30,6 +30,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
                              QLineEdit, QPushButton, QVBoxLayout, QWidget)
 
 from expgui import base
+from views import addendumtip
 from expgui.base import (ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
 
@@ -379,9 +380,8 @@ class RawPage(QWidget):
         f = QFormLayout(box)
         self.frameCombo = QComboBox()
         self.frameCombo.setObjectName('gisaxsRawFrameComboBox')
-        self.frameCombo.setToolTip('The frame shown: one frame of the series on show, or the sum of them all, as '
-                                   'Experiment.gisaxs takes them (several frames: the counts and monitors summed '
-                                   'and normalised once, ΣN/ΣM; with raw counts, their mean)')
+        addendumtip.tip(self.frameCombo, 'The frame shown: one frame of the series on show, or the sum of them all.',
+                        'exp.gisaxs.frame')
         f.addRow('Frame', self.frameCombo)
         self.log = QCheckBox('Log scale')
         self.log.setObjectName('gisaxsRawLogCheckBox')
@@ -390,34 +390,29 @@ class RawPage(QWidget):
         self.counts = QLabel('')
         self.counts.setObjectName('gisaxsRawCountsLabel')
         self.counts.setWordWrap(True)
-        self.counts.setToolTip('Per Monc (each frame divided by its monitor, times its absorber factor) unless the '
-                               'preference Reduction options > GISAXS: raw counts is ticked, which shows the counts '
-                               'as the detector gave them, as the main window\'s GISAXS view does')
+        addendumtip.tip(self.counts, 'What the frame is in: counts per Monc, or the detector\'s raw counts.',
+                        'exp.gisaxs.counts')
         f.addRow(self.counts)
         lv.addWidget(box)
         box = QGroupBox('Geometry')
-        box.setToolTip('What the q map is made from (Experiment.gisaxs): the SPEC header\'s sample-detector distance '
-                       'and direct beam (DBPos), unless typed here, as the main window\'s GISAXS controls')
+        addendumtip.tip(box, 'What the q map is made from: the SPEC header\'s distance and direct beam, unless typed '
+                             'here.', 'exp.gisaxs.geometry')
         f = QFormLayout(box)
         self.distanceEdit = QLineEdit()
         self.distanceEdit.setObjectName('gisaxsRawDistanceLineEdit')
         self.distanceEdit.setPlaceholderText('the SPEC header\'s')
-        self.distanceEdit.setToolTip('The sample-detector distance in mm, typed (Return). Empty: the SPEC header\'s '
-                                     'S2D_Dist. No default is given here: which distance is right is for the '
-                                     'experiment to say')
+        addendumtip.tip(self.distanceEdit, 'The sample-detector distance in mm; empty: the SPEC header\'s.',
+                        'exp.gisaxs.distance')
         f.addRow('Distance (mm)', self.distanceEdit)
         self.dbEdit = QLineEdit()
         self.dbEdit.setObjectName('gisaxsRawDBPosLineEdit')
         self.dbEdit.setPlaceholderText('the SPEC header\'s')
-        self.dbEdit.setToolTip('The direct beam\'s column and row in pixels, typed as "column, row" (Return). '
-                               'Empty: the SPEC header\'s DBPos. The page does not judge which is right')
+        addendumtip.tip(self.dbEdit, 'The direct beam\'s column and row in pixels; empty: the SPEC header\'s.',
+                        'exp.gisaxs.dbpos')
         f.addRow('Direct beam', self.dbEdit)
         self.pinholeCheck = QCheckBox('Pinhole distance')
         self.pinholeCheck.setObjectName('gisaxsRawPinholeCheckBox')
-        self.pinholeCheck.setToolTip('Ticked (the window\'s default): the horizontal angle (2θ) takes the S4–S5 '
-                                     'pinhole distance at every Det_Th, as the main window\'s GISAXS view does. '
-                                     'Unticked: the header\'s sample-detector distance. They differ for GISAXS, whose '
-                                     'Det_Th is under 1°, where a GID cut would take the header\'s')
+        addendumtip.tip(self.pinholeCheck, PINHOLE_SHORT, 'pilatus.pinhole')
         f.addRow(self.pinholeCheck)
         lv.addWidget(box)
         self.geometry = QLabel('')
@@ -430,9 +425,7 @@ class RawPage(QWidget):
         self.provenance = QLabel('')
         self.provenance.setObjectName('gisaxsRawProvenanceLabel')
         self.provenance.setWordWrap(True)
-        self.provenance.setToolTip('The series, the call and settings the result on show was made with (raw counts or '
-                                   'per Monc, the geometry, the background, or none: nothing subtracted, and the '
-                                   'bands of its cuts, Qz or Qxy in 1/Å)')
+        addendumtip.tip(self.provenance, PROVENANCE_SHORT, 'exp.gisaxs.provenance')
         lv.addWidget(self.provenance)
         self.status = QLabel('')
         self.status.setObjectName('gisaxsRawStatusLabel')
@@ -445,9 +438,8 @@ class RawPage(QWidget):
         rv.setContentsMargins(0, 0, 0, 0)
         c1, self.figF, self.canF = figure_card('The frame', height=300)
         c1.setObjectName('gisaxsRawFrameCard')
-        c1.setToolTip('The frame as Experiment.gisaxs reads it before it is regridded (Experiment.gisaxs_frame), in '
-                      'pixels; dashed, the direct beam\'s column and row (the geometry on the left). One frame or the '
-                      'sum of the series, as chosen')
+        addendumtip.tip(c1, 'The frame before it is regridded, in pixels, with the direct beam dashed.',
+                        'exp.gisaxs.raw-frame')
         rv.addWidget(c1, 3)
         c2, self.figM, self.canM = figure_card('Monc and the absorber, frame by frame', height=140)
         c2.setObjectName('gisaxsRawMonitorCard')
@@ -707,16 +699,12 @@ class RawPage(QWidget):
 
 
 # ---------------------------------------------------------------- Reduce & fit
-CUT_BAND = ('A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: '
-            'the sum of the map\'s cells, with its exact error); a band holding no bin makes no cut')
-BAND_TIP = {'H': ('The qy cut\'s band: a range of Qz in 1/Å, typed as "low, high" (Return). The cut along Qxy sums the '
-                  'map\'s bins between the two Qz values. Empty: no qy cut. Dragging vertically on the map sets the '
-                  'same band (to 4 decimals), and a double-click on the map clears it. No default is given: which '
-                  'band to cut is for you to say. ' + CUT_BAND),
-            'V': ('The qz cut\'s band: a range of Qxy in 1/Å, typed as "low, high" (Return). The cut along Qz sums '
-                  'the map\'s bins between the two Qxy values. Empty: no qz cut. Dragging horizontally on the map '
-                  'sets the same band (to 4 decimals), and a double-click on the map clears it. No default is '
-                  'given: which band to cut is for you to say. ' + CUT_BAND)}
+# what a cut sums is said in the entries of the qy and qz bands, the cut cards and the Track group (the Addendum)
+BAND_SHORT = {'H': 'The qy cut\'s band: a range of Qz in 1/Å, typed or dragged on the map; empty: no cut.',
+              'V': 'The qz cut\'s band: a range of Qxy in 1/Å, typed or dragged on the map; empty: no cut.'}
+BAND_ENTRY = {'H': 'exp.gisaxs.qy-band', 'V': 'exp.gisaxs.qz-band'}
+CUT_CARD_ENTRY = {'H': 'exp.gisaxs.qy-cut-card', 'V': 'exp.gisaxs.qz-cut-card'}
+PROVENANCE_SHORT = 'The series, call and settings the result on show was made with.'
 NO_BAND = {'H': 'No band: type a Qz band (1/Å) beside this card, or drag vertically on the map',
            'V': 'No band: type a Qxy band (1/Å) beside this card, or drag horizontally on the map'}
 CUT_NAME = {'H': 'qy cut', 'V': 'qz cut'}
@@ -725,20 +713,11 @@ BAND_AXIS = {'H': 'Qz', 'V': 'Qxy'}
 # the cut a choice names, (label, direction): what a drag on the map sets (Reduce & fit) and which band Dynamics tracks
 CUT_CHOICES = tuple(('%s (%s band)' % (CUT_NAME[d], BAND_AXIS[d]), d) for d in DIRECTIONS)
 BAND_COLOUR = {'H': 'w', 'V': 'tab:orange'}
-# what the plan's Ruling 1 left open: said where the box is
-PINHOLE_TIP = ('Ticked (the main window\'s default): the horizontal angle (2θ) takes the S4–S5 pinhole distance at '
-               'every Det_Th, as the window\'s GISAXS view does. Ordinary cuts (GID) take it only above Det_Th 1°, '
-               'and a GISAXS map\'s Det_Th is under 1°, so the two give different Qxy. Unticked: the header\'s '
-               'sample-detector distance. Which one a GISAXS map should use has not been chosen by the owner yet, '
-               'so the window\'s is kept')
+# what the plan's Ruling 1 left open (which distance a GISAXS map should use) is said in the entry pilatus.pinhole
+PINHOLE_SHORT = 'In this layout, ticked: the horizontal angle takes the S4–S5 pinhole distance at every Det_Th.'
 # what F104 asks of GISAXS that no method has been chosen for yet: said on Reduce & fit, nothing drawn for it
 WAITING = ('the Yoneda-band finder', 'the DWBA refraction correction', 'the beam-stop mask')
-WAITING_TIP = ('The owner\'s GISAXS feature request (F104, issue #279) asks for these, and no method has been chosen '
-               'for them yet, so the page draws nothing for them rather than a guess. The Yoneda-band finder: how the '
-               'band is found and how wide it is are not given, so a band is typed or dragged by hand. The DWBA '
-               'refraction correction: the map\'s Qz is the geometric one, with no refraction at the surface; which '
-               'model and which refractive index to correct with are not given. The beam-stop mask: which pixels a '
-               'beam stop hides is not recorded in the SPEC file, and no mask has been given')
+WAITING_SHORT = 'What the GISAXS feature request asks for and no method has been chosen for yet; nothing is drawn.'
 # what Export adds, taken off a chosen name: the map's, a summed cut's (several frames: GISAXSCut.save) and a cut's
 EXPORT_ENDINGS = ('_gisaxs.txt', '_sumcut.txt', '_cut.txt')
 
@@ -769,12 +748,12 @@ class ReducePage(QWidget):
         self.edits = {}
         for d in DIRECTIONS:
             box = QGroupBox('%s' % CUT_NAME[d])
-            box.setToolTip(BAND_TIP[d])
+            addendumtip.tip(box, BAND_SHORT[d], BAND_ENTRY[d])
             f = QFormLayout(box)
             e = QLineEdit()
             e.setObjectName('gisaxsReduce%sBandLineEdit' % ('Qy' if d == 'H' else 'Qz'))
             e.setPlaceholderText('low, high')
-            e.setToolTip(BAND_TIP[d])
+            addendumtip.tip(e, BAND_SHORT[d], BAND_ENTRY[d])
             f.addRow('%s band (1/Å)' % BAND_AXIS[d], e)
             lv.addWidget(box)
             self.edits[d] = e
@@ -785,11 +764,8 @@ class ReducePage(QWidget):
         self.dragCombo.setObjectName('gisaxsReduceDragComboBox')
         for label, d in CUT_CHOICES:
             self.dragCombo.addItem(label, d)
-        self.dragCombo.setToolTip('Which band a drag on the map sets: the qy cut\'s Qz band (dragged vertically) or '
-                                  'the qz cut\'s Qxy band (dragged horizontally). The other band stays drawn, '
-                                  'dashed. The two cannot be dragged at once: one drag, one band. A dragged edge is '
-                                  'rounded to 4 decimals (1/Å); a drag narrower than 1e-4 1/Å counts as a click and '
-                                  'changes nothing, so a band that narrow is typed')
+        addendumtip.tip(self.dragCombo, 'Which band a drag on the map sets: the qy cut\'s or the qz cut\'s.',
+                        'exp.gisaxs.drag')
         f.addRow('Drag sets', self.dragCombo)
         self.log = QCheckBox('Log scale')
         self.log.setObjectName('gisaxsReduceLogCheckBox')
@@ -798,28 +774,27 @@ class ReducePage(QWidget):
         f.addRow(self.log)
         lv.addWidget(box)
         box = QGroupBox('Geometry')
-        box.setToolTip('What the q map is made from (Experiment.gisaxs): the SPEC header\'s sample-detector distance '
-                       'and direct beam (DBPos), unless typed here, as the main window\'s GISAXS controls')
+        addendumtip.tip(box, 'What the q map is made from: the SPEC header\'s distance and direct beam, unless typed '
+                             'here.', 'exp.gisaxs.geometry')
         f = QFormLayout(box)
         self.useSpec = QCheckBox('Use SPEC values')
         self.useSpec.setObjectName('gisaxsReduceUseSpecCheckBox')
-        self.useSpec.setToolTip('Ticked (the default): the distance and the direct beam come from the SPEC header. '
-                                'Unticked: type them below (Return); an empty field keeps the header\'s value. The '
-                                'page does not judge which is right')
+        addendumtip.tip(self.useSpec, 'Ticked: the distance and direct beam come from the SPEC header; unticked: type '
+                                      'them.', 'exp.gisaxs.use-spec')
         f.addRow(self.useSpec)
         self.distanceEdit = QLineEdit()
         self.distanceEdit.setObjectName('gisaxsReduceDistanceLineEdit')
-        self.distanceEdit.setToolTip('The sample-detector distance in mm, typed (Return). Empty: the SPEC header\'s '
-                                     'S2D_Dist (shown in grey). Offered when Use SPEC values is unticked')
+        addendumtip.tip(self.distanceEdit, 'The sample-detector distance in mm; empty: the SPEC header\'s.',
+                        'exp.gisaxs.distance')
         f.addRow('Distance (mm)', self.distanceEdit)
         self.dbEdit = QLineEdit()
         self.dbEdit.setObjectName('gisaxsReduceDBPosLineEdit')
-        self.dbEdit.setToolTip('The direct beam\'s column and row in pixels, typed as "column, row" (Return). Empty: '
-                               'the SPEC header\'s DBPos (shown in grey). Offered when Use SPEC values is unticked')
+        addendumtip.tip(self.dbEdit, 'The direct beam\'s column and row in pixels; empty: the SPEC header\'s.',
+                        'exp.gisaxs.dbpos')
         f.addRow('DBPos (col, row)', self.dbEdit)
         self.pinholeCheck = QCheckBox('Pinhole distance')
         self.pinholeCheck.setObjectName('gisaxsReducePinholeCheckBox')
-        self.pinholeCheck.setToolTip(PINHOLE_TIP)
+        addendumtip.tip(self.pinholeCheck, PINHOLE_SHORT, 'pilatus.pinhole')
         f.addRow(self.pinholeCheck)
         lv.addWidget(box)
         box = QGroupBox('Reduce')
@@ -841,25 +816,19 @@ class ReducePage(QWidget):
         f = QFormLayout(box)
         self.saveButton = QPushButton('Save')
         self.saveButton.setObjectName('gisaxsReduceSavePushButton')
-        self.saveButton.setToolTip('Save the map (kind gisaxs map) and each cut that was made (kind gisaxs cut) into '
-                                   'the workbook in the output folder again, as your own copy (each result is saved '
-                                   'by itself once per series, settings and file already), each with its recipe. The '
-                                   'map is saved as its recipe and a summary (its shape, Q ranges, total, geometry), '
-                                   'not cell by cell: Export writes its cells, and the recipe remakes them')
+        addendumtip.tip(self.saveButton, 'Save the map and each cut into the workbook as your own copy.',
+                        'exp.gisaxs.save')
         self.exportButton = QPushButton('Export…')
         self.exportButton.setObjectName('gisaxsReduceExportPushButton')
-        self.exportButton.setToolTip('Write the map as the window\'s Export GISAXS (_gisaxs.txt) and each cut as the '
-                                     'other cuts are written (_qy_…_cut.txt, _qz_…_cut.txt); offered in the output '
-                                     'folder, never beside the data')
+        addendumtip.tip(self.exportButton, 'Write the map and each cut as text files, in the output folder.',
+                        'exp.gisaxs.export')
         f.addRow(self.saveButton)
         f.addRow(self.exportButton)
         lv.addWidget(box)
         self.provenance = QLabel('')
         self.provenance.setObjectName('gisaxsReduceProvenanceLabel')
         self.provenance.setWordWrap(True)
-        self.provenance.setToolTip('The series, the call and settings the result on show was made with (raw counts or '
-                                   'per Monc, the geometry, the background, or none: nothing subtracted, and the '
-                                   'bands of its cuts, Qz or Qxy in 1/Å), and its workbook id once saved')
+        addendumtip.tip(self.provenance, PROVENANCE_SHORT, 'exp.gisaxs.provenance')
         lv.addWidget(self.provenance)
         self.status = QLabel('')
         self.status.setObjectName('gisaxsReduceStatusLabel')
@@ -872,31 +841,26 @@ class ReducePage(QWidget):
         rv.setContentsMargins(0, 0, 0, 0)
         c1, self.figQ, self.canQ = figure_card('The q map', height=300)
         c1.setObjectName('gisaxsReduceMapCard')
-        c1.setToolTip('The GISAXS q map (Experiment.gisaxs: the frame regridded onto Qxy and Qz in 1/Å) on a log '
-                      'colour scale; bins outside the data are not drawn. The qy cut\'s Qz band (white) and the qz '
-                      'cut\'s Qxy band (orange) are drawn: drag on the map to set the band chosen under Drag sets '
-                      '(drag an edge to resize it, a drag inside the band makes a new band), double-click to clear '
-                      'it. A drag narrower than 1e-4 1/Å counts as a click (type such a band). With the toolbar\'s '
-                      'zoom or pan on, a drag zooms or pans instead')
+        addendumtip.tip(c1, 'The GISAXS q map in Qxy and Qz, with the two cut bands drawn; a drag on it sets a band.',
+                        'exp.gisaxs.map-card')
         rv.addWidget(c1, 3)
         row2 = QHBoxLayout()
         self.cards, self.figs, self.cans = {}, {}, {}
         for d in DIRECTIONS:
             c, fig, can = figure_card('The %s' % CUT_NAME[d], height=200)
             c.setObjectName('gisaxsReduce%sCutCard' % ('Qy' if d == 'H' else 'Qz'))
-            c.setToolTip('The %s ± its exact error (Experiment.gisaxs_cut of the map above): the map\'s bins in the '
-                         '%s band summed, along %s. %s' % (CUT_NAME[d], BAND_AXIS[d], 'Qxy' if d == 'H' else 'Qz',
-                                                           CUT_BAND))
+            addendumtip.tip(c, 'The %s ± its exact error: the map\'s bins in the %s band, summed.' % (
+                CUT_NAME[d], BAND_AXIS[d]), CUT_CARD_ENTRY[d])
             self.cards[d], self.figs[d], self.cans[d] = c, fig, can
             row2.addWidget(c)
         rv.addLayout(row2, 2)
         self.waiting = QGroupBox('Waiting for a method (F104, #279)')
         self.waiting.setObjectName('gisaxsReduceWaitingCard')
-        self.waiting.setToolTip(WAITING_TIP)
+        addendumtip.tip(self.waiting, WAITING_SHORT, 'exp.gisaxs.waiting')
         wv = QVBoxLayout(self.waiting)
         self.waitingLabel = QLabel('\n'.join('• %s' % w for w in WAITING))
         self.waitingLabel.setObjectName('gisaxsReduceWaitingLabel')
-        self.waitingLabel.setToolTip(WAITING_TIP)
+        addendumtip.tip(self.waitingLabel, WAITING_SHORT, 'exp.gisaxs.waiting')
         wv.addWidget(self.waitingLabel)
         rv.addWidget(self.waiting)
         h.addWidget(right, 1)
@@ -1210,10 +1174,16 @@ class ReducePage(QWidget):
 TIMES = (('Clock', 'clock'), ('Exposure', 'exposure'))       # Experiment.gisaxs_track's time= (as burn's)
 NO_TRACK_BAND = {'H': 'No qy cut band: set a Qz band on Reduce & fit (typed, or dragged on the map), then Run',
                  'V': 'No qz cut band: set a Qxy band on Reduce & fit (typed, or dragged on the map), then Run'}
-SUMMARY_TIP = ('The trend comparison\'s summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % '
-               'change at 95 % confidence), of the band\'s intensity, fitted with the frames\' own errors without the '
-               'background\'s part, which every frame shares; below, once a track is on show, how the times were read '
-               'and which frames have no position')
+# the summary's tooltip: the short sentence and its pointer, and under them (once a track is on show) the run's notes:
+# how the times were read and which frames have no position (live text, kept; the constant words are in the entry)
+SUMMARY_TIP = 'The trend comparison of the band\'s intensity; once a track is on show, its notes follow.'
+SUMMARY_KEY = 'exp.gisaxs.track-summary'
+
+
+def summary_tooltip(notes=()):
+    """The summary label's tooltip: ``SUMMARY_TIP`` with its pointer, then the run's ``notes`` one to a line."""
+    t = addendumtip.text(SUMMARY_TIP, SUMMARY_KEY)
+    return t + '\n\n' + '\n'.join(notes) if notes else t
 POSITION_AXIS = {'H': 'Qxy', 'V': 'Qz'}
 
 
@@ -1253,28 +1223,21 @@ class DynamicsPage(base.DynamicsBase):
         self.series = SeriesBox(model)
         lv.addWidget(self.series)
         box = QGroupBox('Track')
-        box.setToolTip('Each frame of the scans on show made into a map of its own and cut over the band set on '
-                       'Reduce & fit, the points of the cut summed (the band\'s intensity) and their centroid taken '
-                       '(its position), with the background subtracted (Experiment.gisaxs_track). ' + CUT_BAND)
+        addendumtip.tip(box, 'Each frame made into a map and cut over the band set on Reduce & fit.',
+                        'exp.gisaxs.track')
         f = QFormLayout(box)
         self.directionCombo = QComboBox()
         self.directionCombo.setObjectName('gisaxsDynamicsDirectionComboBox')
         for text, key in CUT_CHOICES:
             self.directionCombo.addItem(text, key)
-        self.directionCombo.setToolTip('Which cut\'s band is tracked: the qy cut\'s (a Qz band, the cut along Qxy) or '
-                                       'the qz cut\'s (a Qxy band, the cut along Qz), as set on Reduce & fit. The '
-                                       'position is the centroid along the cut\'s axis (Qxy for the qy cut, Qz for the '
-                                       'qz cut). With no band set there, Run says how to set one; none is chosen for you')
+        addendumtip.tip(self.directionCombo, 'Which cut\'s band is tracked: the qy cut\'s or the qz cut\'s.',
+                        'exp.gisaxs.track-direction')
         f.addRow('Cut', self.directionCombo)
         self.timeCombo = QComboBox()
         self.timeCombo.setObjectName('gisaxsDynamicsTimeComboBox')
         for text, key in TIMES:
             self.timeCombo.addItem(text, key)
-        self.timeCombo.setToolTip('Clock: the wall time at the middle of each frame, from the scans\' point times '
-                                  '(or each scan\'s #D and the counts before), in seconds since the first frame '
-                                  'began. Exposure: the counting time accumulated over the frames, at the middle of '
-                                  'each, as the burn test\'s. Where the clock cannot be read, the counting time is '
-                                  'used, and the notes say so')
+        addendumtip.tip(self.timeCombo, 'The time axis: the wall clock, or the counting time accumulated.', 'burn.time')
         f.addRow('Time', self.timeCombo)
         self.bandLabel = QLabel('')
         self.bandLabel.setObjectName('gisaxsDynamicsBandLabel')
@@ -1282,17 +1245,16 @@ class DynamicsPage(base.DynamicsBase):
         f.addRow('Band', self.bandLabel)
         self.runButton = QPushButton('Run')
         self.runButton.setObjectName('gisaxsDynamicsRunPushButton')
-        self.runButton.setToolTip('Make the map of every frame of the scans on show, sum the band of its cut and take '
-                                  'the band\'s centroid, and fit the trend models to the intensity '
-                                  '(lss_core.trends.compare, with its own defaults); saved by itself once per series '
-                                  'and settings')
+        addendumtip.tip(self.runButton, 'Track the band\'s intensity and position frame by frame, and fit its trend.',
+                        'exp.gisaxs.track-run')
         f.addRow(self.runButton)
         lv.addWidget(box)
         self.summary = QLabel('')
         self.summary.setObjectName('gisaxsDynamicsSummaryLabel')
         self.summary.setWordWrap(True)
         self.summary.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.summary.setToolTip(SUMMARY_TIP)
+        self.summary.setToolTip(summary_tooltip())
+        self.summary.setProperty('addendum', SUMMARY_KEY)
         lv.addWidget(self.summary)
         self.status = QLabel('')
         self.status.setObjectName('gisaxsDynamicsStatusLabel')
@@ -1303,14 +1265,8 @@ class DynamicsPage(base.DynamicsBase):
         c, self.fig, self.can = figure_card('The band\'s intensity and position against time, with the intensity\'s '
                                             'trends', height=420)
         c.setObjectName('gisaxsDynamicsCard')
-        c.setToolTip('Above, each frame\'s band summed over its cut, the background subtracted, ± its exact error '
-                     '(the cut\'s points share pixels, so it is not their errors added in quadrature), against '
-                     'time; the trend models fitted (the best thick). The background\'s part of the error is the '
-                     'same in every frame (one background is subtracted from all), so the trends are fitted without '
-                     'it. Below, the intensity-weighted centroid of the cut\'s points along its axis, ± its error '
-                     'from the full covariance. The centroid is model-free: no fit, no threshold, and it moves with '
-                     'the background under the band. A frame whose band sums to 0 or less has no position, and the '
-                     'notes say which. ' + CUT_BAND)
+        addendumtip.tip(c, 'Above, each frame\'s band summed, with its trend fits; below, the band\'s centroid.',
+                        'exp.gisaxs.track-card')
         h.addWidget(c, 1)
         self.runButton.clicked.connect(self.run)
         self.timeCombo.currentIndexChanged.connect(self.settings_changed)
@@ -1353,7 +1309,8 @@ class DynamicsPage(base.DynamicsBase):
         band = self.model.settings.get(BAND_KEY[d])
         self.bandLabel.setText('%s %s 1/Å' % (BAND_AXIS[d], band_text(band)) if band is not None else
                                'none set: ' + NO_TRACK_BAND[d].split(': ', 1)[1])
-        self.bandLabel.setToolTip('The model\'s %s band, the one Reduce & fit types or drags. ' % CUT_NAME[d] + CUT_BAND)
+        addendumtip.tip(self.bandLabel, 'The model\'s %s band, the one Reduce & fit types or drags.' % CUT_NAME[d],
+                        'exp.gisaxs.track-band')
 
     def kwargs(self):
         """The run's keywords from what is on show: the cut's direction and its band (the model's), the time axis here,
@@ -1412,11 +1369,11 @@ class DynamicsPage(base.DynamicsBase):
         axp.set_xlabel('Time %s (s)' % ('by the clock' if tr.time == 'clock' else 'under the beam'))
         axp.set_ylabel('%s centroid (1/Å)' % POSITION_AXIS[tr.direction])
         self.summary.setText(c.summary('s'))
-        self.summary.setToolTip(SUMMARY_TIP + '\n\n' + '\n'.join(tr.notes + c.notes))
+        self.summary.setToolTip(summary_tooltip(tr.notes + c.notes))
 
     def draw_message(self, text):
         """No result on show: the summary's tooltip loses the notes of the run that went."""
-        self.summary.setToolTip(SUMMARY_TIP)
+        self.summary.setToolTip(summary_tooltip())
         super().draw_message(text)
 
 
@@ -1452,11 +1409,8 @@ class ComparePage(base.ComparePage):
         self.directions = {}              # rid -> 'H', 'V' or None (``cut_direction``)
         super().__init__(model, CUT_KIND, label=None, x_label='Q (1/Å)', ratio='linear', prefix='gisaxs',
                          title='GISAXS · Compare')
-        self.ratioCheck.setToolTip(
-            'Each ticked cut after the first of its direction, over that first, on its x points, interpolated '
-            'linearly (compare.linear_ratio); none outside the x range both cover. A qy cut is never divided by a qz '
-            'cut, and a cut that names no direction is never divided: each direction has its own axes and its own first '
-            'ticked')
+        addendumtip.tip(self.ratioCheck, 'Each ticked cut after the first of its direction over that first, on its x '
+                                         'points; a qy cut is never divided by a qz cut.', 'exp.compare-ratio')
 
     def item_axes(self, row):
         """A cut that names its direction is ('Q', 'I') whichever it is, so that a qy cut and a qz cut saved together

@@ -275,7 +275,9 @@ def test_the_split_and_the_range_are_kept(xf, qapp, recorder):
     w.ui.mcaRanLineEdit.setText('6000:7000')
     w.mcaFitLinesPushButton.click()                                            # what Fit lines used is kept too
     assert preferences.load()['mca_range'] == '6000:7000'
-    assert 'Kept between SPEC files' in w.ui.mcaRanLineEdit.toolTip()
+    from lss_core import addendum      # the tooltip is short now (rule 9); its words are the entry's
+    assert 'Kept between SPEC files' in addendum.cached().entries['mca.range'].text
+    assert w.ui.mcaRanLineEdit.property('addendum') == 'mca.range'
     assert recorder.exceptions == []
 
 

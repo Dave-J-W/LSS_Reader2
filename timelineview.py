@@ -43,6 +43,8 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QGraphicsItem, QGraphicsLineI
                              QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QMenu,
                              QPushButton, QToolTip, QVBoxLayout, QWidget)
 
+from views import addendumtip
+
 AXIS_H = 22                                   # px at the top for the time axis
 LANES = (('events', 'Events', 46), ('sx', 'sx (mm)', 46), ('height', 'Sample height', 64), ('scans', 'Scans', 34),
          ('reduced', 'Reduced', 48), ('env', 'Environment', 56), ('notes', 'Notes', 34))
@@ -1350,9 +1352,7 @@ class TimelineTab(QWidget):
         top = QHBoxLayout()
         self.fitButton = QPushButton('Fit all', self)
         self.fitButton.setObjectName('timelineFitPushButton')
-        self.fitButton.setToolTip('Show the whole file. The wheel zooms the time axis about the cursor, a drag pans, '
-                                  'a double-click fits too. A drag along the time axis selects the scans of that '
-                                  'time range.')
+        addendumtip.tip(self.fitButton, 'Show the whole file.', 'timeline.fit-all')
         self.infoLabel = QLabel('', self)
         self.infoLabel.setObjectName('timelineInfoLabel')
         self.cursorLabel = QLabel('', self)
@@ -1364,19 +1364,10 @@ class TimelineTab(QWidget):
                                     'the scan running then, or the scans either side')
         self.doseCheckBox = QCheckBox('Dose', self)
         self.doseCheckBox.setObjectName('timelineDoseCheckBox')
-        self.doseCheckBox.setToolTip(
-            'Colour the sx line by the dose each spot has received, as a fraction of the dose at which the burn '
-            'test changes by 5 % (F107): teal none, yellow half, red the burn\'s dose, dark red twice it. The '
-            'burn is the sample\'s own (between the same two "new sample?" guesses) or else the nearest in time. '
-            'Assumptions: one beam for the file (then its size cancels), positions within half the beam\'s width '
-            'are one spot, every scan counts in full. Analysing the burns takes a few seconds')
+        addendumtip.tip(self.doseCheckBox, 'Colour the sx line by the dose each spot has received.', 'timeline.dose')
         self.envComboBox = QComboBox(self)
         self.envComboBox.setObjectName('timelineEnvComboBox')
-        self.envComboBox.setToolTip(
-            'The column drawn on the Environment lane, over every scan that has it, at the middle of each point\'s '
-            'count. The tensiometer, barrier and O₂ readings will be columns once the macros write them (F75; '
-            'units: mN/m, cm², %); names that look like them are listed first. Any other column works too, e.g. '
-            'Monc to see the beam over the session')
+        addendumtip.tip(self.envComboBox, 'The column drawn on the Environment lane.', 'timeline.environment')
         top.addWidget(self.fitButton)
         top.addWidget(self.doseCheckBox)
         top.addWidget(self.envComboBox)

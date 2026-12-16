@@ -33,6 +33,8 @@ class Layout:
     tip: str = ''                   # the sub-tab's tooltip
     pick_tip: str = ''              # the tooltip of its spectrum spin box ('': the Fit check's)
     controls: bool = True           # with Play and the partner window (the Fit check's); False: the spin box only
+    key: str = ''                   # the Addendum entry of the sub-tab's tooltip (rule 9)
+    pick_key: str = ''              # and of its spin box's ('': none)
 
 
 AGAIN = 'fit lines again for these spectra'     # per-element fits kept for other spectra (#570); why: the tooltip
@@ -367,30 +369,16 @@ def draw_elements(axes, st, part=None):
 
 ELEMENTS = Layout(
     'Elements', build_elements, draw_elements,
-    'The seven detector elements and the sum at the spectrum picked in the spin box (#570): each one\'s own '
-    'spectrum over its fit window with its fit and pulls (the fit kept in memory from Fit lines; none after the '
-    'file is opened again), its fitted intensity I and dI as text, and its flags in the title (a value or none, the '
-    'centre offset against the sum\'s free centre, the fit code\'s words: absent, at its bound, pulled, not converged; '
-    'and the summing cost, the reduced \u03c7\u00b2 excess of the sum minus that of the elements). The sum\'s panel '
-    'shows the fit code\'s free fit of the sum, the one the elements start from. The figure title names the method '
-    '(the fit code\'s, lss_core.fitcore.elements). '
-    'The fits are drawn only over the spectra they were made of (the same SPEC file, scans, elements and values); '
-    'after Centre, All, other scans or another monitor the panels say \'' + AGAIN + '\' and the page\'s tooltip '
-    'says why. '
-    'Click a panel to open that spectrum in (b) of Fit check. Shown only with the Preferences\' per-element fits on '
-    'and a file of several elements.',
+    'The seven detector elements and the sum at the spectrum picked, each with its fit and pulls.',
     pick_tip='The spectrum whose elements and sum the eight panels show, counted in the order of the selection; the '
              'Fit check\'s spin box picks the same one',
-    controls=False)
+    controls=False, key='exp.fluo.elements-card')
 
 
 FIT_CHECK = Layout(
     'Fit check', build_fit_check, draw_fit_check,
-    'The fit, checked four ways (#354): (a) the sum of the selected spectra as fitted, log y, the fit windows shaded '
-    'and the line, its partner, the elastic and their Si escapes marked; (b) one fit with its pulls, (data − model)/σ '
-    '(pick it with the spin box or by clicking a point in (c); after Fit lines it steps through every fit as they '
-    'come in); (c) the result, the line\'s intensity, with XeRay (×) and a window sum minus side bands (+) as '
-    'independent checks, repeats in their own colours and Qc dotted; (d) the partner line\'s ratio (Kβ/Kα, Lβ1/Lα) '
-    'with the tabulated ratio. Drawn only while shown.')
+    'The fit checked four ways: the sum as fitted, one fit with its pulls, the result and the partner line\'s ratio.',
+    key='exp.fluo.check-card')
+
 
 LAYOUTS = [FIT_CHECK]

@@ -10,11 +10,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtCore import Qt
 
 from . import studies
-from .window import ImageView, open_path
-
-HOW_TO_GET = ("The private studies are in the repository %s, which the owner and the collaborators the owner "
-              "invites can read. Clone it beside LSS_Reader2, or into Documents/GitHub with GitHub Desktop, and "
-              "press Reload; or choose its folder; or set %s to it." % (studies.REPO_NAME, studies.ENV))
+from .window import ImageView, _pointed, _pointed_text, open_path
 
 STATUS_TIPS = {
     'private': 'Made from private data. It stays in the private repository until it is put in a release tranche.',
@@ -27,21 +23,21 @@ STATUS_TIPS = {
     'public': 'In the public repository, docs/studies.',
 }
 
+# the controls whose long explanation is an entry of the manual's Addendum
+KEYS = {'public': 'studies.public', 'choose': 'studies.choose-folder', 'where': 'studies.private-repository',
+        'figures': 'studies.figures', 'files': 'studies.files', 'trail': 'studies.trail'}
+
 TIPS = {
     'filter': 'Show only the studies whose title, folder, status, date or header fields contain this text '
               '(for example "candidate", or an issue number).',
-    'public': 'Also list the public studies of this checkout (docs/studies). The packaged program carries no '
-              'documents: it links to them on GitHub instead.',
-    'choose': 'Choose the folder of your clone of %s. It is remembered in the preferences. %s, when set, wins '
-              'over it.' % (studies.REPO_NAME, studies.ENV),
+    'public': 'Also lists the public studies of this checkout (docs/studies).',
+    'choose': 'Chooses the folder of your clone of %s.' % studies.REPO_NAME,
     'reload': 'Look for the private repository again and read every study afresh, for example after a git pull.',
     'folder': 'Open the study\'s folder in the system\'s file browser.',
-    'figures': 'Every image of the study, in subfolders too. The image is fitted to the width of the pane.',
-    'files': 'Every file of the study. A double click opens it with the system\'s program for it.',
-    'trail': 'The study\'s step cards as a flowchart, with a figure at each step, then every card: what was asked, '
-             'the smallest real check, what was found and what was decided (AGENTS.md rule 17, a trial). It is '
-             'drawn by python -m lss_toolbox.trail <study>/trail, which also checks it: real data first, forks to '
-             'the owner, no loose figures.',
+    'figures': 'Every image of the study, in subfolders too.',
+    'files': 'Every file of the study; a double click opens it.',
+    'trail': "The study's step cards as a flowchart, then every card.",
+    'where': 'The private studies are not downloaded.',
 }
 
 
@@ -159,17 +155,22 @@ class StudiesWindow(QtWidgets.QMainWindow):
         top = QtWidgets.QHBoxLayout()
         self.where = QtWidgets.QLabel()
         self.where.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.where.setObjectName('studiesWhereLabel')
         self.filterEdit = QtWidgets.QLineEdit()
         self.filterEdit.setPlaceholderText('Filter')
         self.filterEdit.setClearButtonEnabled(True)
         self.filterEdit.setMinimumWidth(220)
+        self.filterEdit.setObjectName('studiesFilterEdit')
         self.filterEdit.setToolTip(TIPS['filter'])
         self.publicBox = QtWidgets.QCheckBox('Public studies')
         self.publicBox.setChecked(True)
-        self.publicBox.setToolTip(TIPS['public'])
+        self.publicBox.setObjectName('studiesPublicBox')
+        _pointed(self.publicBox, TIPS['public'], KEYS['public'])
         self.chooseButton = QtWidgets.QPushButton('Choose folder…')
-        self.chooseButton.setToolTip(TIPS['choose'])
+        self.chooseButton.setObjectName('studiesChooseButton')
+        _pointed(self.chooseButton, TIPS['choose'], KEYS['choose'])
         self.reloadButton = QtWidgets.QPushButton('Reload')
+        self.reloadButton.setObjectName('studiesReloadButton')
         self.reloadButton.setToolTip(TIPS['reload'])
         top.addWidget(self.where, 1)
         top.addWidget(self.filterEdit)
@@ -180,6 +181,7 @@ class StudiesWindow(QtWidgets.QMainWindow):
 
         split = QtWidgets.QSplitter(Qt.Horizontal)
         self.tree = QtWidgets.QTreeWidget()
+        self.tree.setObjectName('studiesTree')
         self.tree.setHeaderLabels(['Study', 'Status', 'Date'])
         self.tree.setUniformRowHeights(True)
         self.tree.setSortingEnabled(True)
@@ -195,29 +197,35 @@ class StudiesWindow(QtWidgets.QMainWindow):
         rlay.setContentsMargins(0, 0, 0, 0)
         head = QtWidgets.QHBoxLayout()
         self.meta = QtWidgets.QLabel()
+        self.meta.setObjectName('studiesMetaLabel')
         self.meta.setWordWrap(True)
         self.meta.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.folderButton = QtWidgets.QPushButton('Open folder')
+        self.folderButton.setObjectName('studiesFolderButton')
         self.folderButton.setToolTip(TIPS['folder'])
         head.addWidget(self.meta, 1)
         head.addWidget(self.folderButton, 0, Qt.AlignTop)
         rlay.addLayout(head)
         self.tabs = QtWidgets.QTabWidget()
+        self.tabs.setObjectName('studiesTabs')
         self.summary = SummaryBrowser()
         self.tabs.addTab(self.summary, 'Summary')
         figs = QtWidgets.QSplitter(Qt.Horizontal)
         self.figureList = QtWidgets.QListWidget()
-        self.figureList.setToolTip(TIPS['figures'])
+        self.figureList.setObjectName('studiesFigureList')
+        _pointed(self.figureList, TIPS['figures'], KEYS['figures'])
         self.figure = ImageView()
         figs.addWidget(self.figureList)
         figs.addWidget(self.figure)
         figs.setSizes([260, 900])
         self.tabs.addTab(figs, 'Figures')
         self.fileList = QtWidgets.QListWidget()
-        self.fileList.setToolTip(TIPS['files'])
+        self.fileList.setObjectName('studiesFileList')
+        _pointed(self.fileList, TIPS['files'], KEYS['files'])
         self.tabs.addTab(self.fileList, 'Files')
         self.trailView = SummaryBrowser()
-        self.trailView.setToolTip(TIPS['trail'])
+        self.trailView.setObjectName('studiesTrailView')
+        _pointed(self.trailView, TIPS['trail'], KEYS['trail'])
         self.tabs.addTab(self.trailView, 'Trail')
         rlay.addWidget(self.tabs, 1)
         split.addWidget(right)
@@ -245,13 +253,13 @@ class StudiesWindow(QtWidgets.QMainWindow):
         if self.private_dir:
             short = os.path.join(os.path.basename(os.path.dirname(self.private_dir)), 'studies')
             self.where.setText('Private studies: %d, in %s' % (len(self.private), short))
-            self.where.setToolTip('%s: the private repository, %s. Reload reads it again after a git pull.'
-                                  % (self.private_dir, self.private_how))
+            _pointed(self.where, '%s: the private repository, %s.' % (self.private_dir, self.private_how),
+                     KEYS['where'])
         else:
             self.where.setText('Private studies: not downloaded' if self.private_how == 'not downloaded'
                                else 'Private studies: none found')
-            self.where.setToolTip(('%s. ' % self.private_how[0].upper() + self.private_how[1:]
-                                   if self.private_how != 'not downloaded' else '') + HOW_TO_GET)
+            _pointed(self.where, ('%s.' % (self.private_how[0].upper() + self.private_how[1:])
+                                  if self.private_how != 'not downloaded' else TIPS['where']), KEYS['where'])
         self.fill_tree()
 
     def all_studies(self):
@@ -290,7 +298,7 @@ class StudiesWindow(QtWidgets.QMainWindow):
                 if s.matches(text):
                     self._study_item(g, s)
         else:
-            self._group('Private: not downloaded', HOW_TO_GET)
+            self._group('Private: not downloaded', _pointed_text(TIPS['where'], KEYS['where']))
         if self.publicBox.isChecked():
             if studies.public_dir():
                 g = self._group('Public', 'This checkout\'s docs/studies')

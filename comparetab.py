@@ -19,6 +19,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QListWid
                              QSplitter, QVBoxLayout, QWidget)
 
 from lss_core import compare
+from views import addendumtip
 from views import plot as V
 from mplwidget import MplWidget
 
@@ -38,17 +39,13 @@ class CompareTab(QWidget):
         self.orderComboBox.setObjectName('compareOrderComboBox')
         for name in compare.ORDERS:
             self.orderComboBox.addItem({'series': 'series', 'time': 'time saved', 'sx': 'sx'}[name], name)
-        self.orderComboBox.setToolTip('The order of the list and of the colours: by series (then first scan and '
-                                      'version), by the time the curve was saved, or by the sample position sx of '
-                                      'its first scan (F80: "different sample areas or just as time goes by")')
+        addendumtip.tip(self.orderComboBox, 'The order of the list and of the colours.', 'compare.order')
         top.addWidget(self.orderComboBox)
         self.ratioCheckBox = QCheckBox('Ratio to the first', self)
         self.ratioCheckBox.setObjectName('compareRatioCheckBox')
         self.ratioCheckBox.setChecked(True)
-        self.ratioCheckBox.setToolTip('A panel below: each ticked curve divided by the first ticked one, on the '
-                                      'first one\'s Qz inside the range both cover (the other interpolated in log '
-                                      'R against log Qz); errors add in quadrature, neighbouring points are correlated by the '
-                                      'interpolation (lss_core.compare.ratio)')
+        addendumtip.tip(self.ratioCheckBox, 'A panel below with each ticked curve divided by the first ticked one.',
+                        'compare.ratio')
         top.addWidget(self.ratioCheckBox)
         self.rrfCheckBox = QCheckBox('R/R_F', self)
         self.rrfCheckBox.setObjectName('compareRrfCheckBox')
