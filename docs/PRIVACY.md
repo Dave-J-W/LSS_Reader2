@@ -15,7 +15,11 @@ This page holds the owner's rulings on the private data. AGENTS.md points here; 
 - sample-height scans from the ROI: their ROI counter, monitor and sh columns, and what is derived from them, but
   not their images (owner, 2026-11-24);
 - summary values of private burns, such as rates and verdicts (owner, 2026-11-25);
-- the 13 scrubbed blank MCA spectra the owner approved (`tests/reference/mca_scatter/`);
+- the 13 scrubbed blank MCA spectra the owner approved (`tests/reference/mca_scatter/`), and the blank spectra
+  of `tests/reference/mca_scatter_new_energies/` (released 2026-12-01). These sets and the study tables made from
+  them (`docs/studies/mca_scatter/`) name the elements in each spectrum beside its beam energy. They were approved
+  before the 2026-12-15 rule below, and the owner keeps them as they are (2026-12-16, asked by menu: "Leave
+  them"). The rule holds for everything new;
 - **a few MCA spectra of a private run, and a single (or a few) reflectivity frame of any year** (owner,
   2026-12-15: "I don't mind if a couple mca spectra leak out publicly, they aren't informative on their own for
   our sample systems"; `docs/notes/2026-12-15-spectra-frames-elements.md`). Nothing in the file or its header
