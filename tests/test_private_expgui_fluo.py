@@ -43,8 +43,11 @@ may have none). Failures are kept as (file index, series index, short reason) an
 number, a date or an element (a reason may name a module of this repository). One summary line of counts is printed
 at the end, and no log record is made while it runs (``quiet_logs``: the captured log a failure prints could hold an
 exception's text, which may carry a SPEC file's path; M13).
-``LSS_PRIVATE_EXPGUI_MAX_FILES`` caps the files (default: every one); ``LSS_PRIVATE_EXPGUI_SEED``, when set,
-shuffles the sorted list with that seed before the cap.
+By default it tests ``MAX_FILES`` (25) of the files, the sorted list shuffled with the fixed seed ``SEED``, so that
+``pytest -m private`` stays usable (#677: over every file it ran past 25 min, and its xdist worker died, taking the
+whole private run with it; capped at 25 it passed in 80 s). ``LSS_PRIVATE_EXPGUI_MAX_FILES`` sets the cap, ``all``
+(or 0) tests every file, for a run asked for on purpose (the nightly runner); ``LSS_PRIVATE_EXPGUI_SEED`` sets the
+seed, and set empty keeps the sorted order.
 """
 import collections
 import logging
@@ -67,6 +70,8 @@ RTOL = 1e-10                  # arithmetic: the EXAFS rows
 RTOL_FIT = 1e-6               # fitted numbers, on one machine (the golden test allows 1e-5 across CI's runners)
 MAX_SERIES = 2
 MAX_WINDOW_SERIES = 3
+MAX_FILES = 25                # the default cap on files (#677); LSS_PRIVATE_EXPGUI_MAX_FILES=all tests every one
+SEED = '677'                  # the default seed of the shuffle before the cap
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # this repository
 DEFECTS = (TypeError, AttributeError, NameError)                        # never an honest refusal, wherever raised
 
@@ -311,11 +316,11 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
     if not files:
         pytest.skip('no private SPEC files found')
     indexed = list(enumerate(files))
-    seed = os.environ.get('LSS_PRIVATE_EXPGUI_SEED')
+    seed = os.environ.get('LSS_PRIVATE_EXPGUI_SEED', SEED)
     if seed:
         random.Random(seed).shuffle(indexed)
-    cap = os.environ.get('LSS_PRIVATE_EXPGUI_MAX_FILES')
-    if cap:
+    cap = os.environ.get('LSS_PRIVATE_EXPGUI_MAX_FILES', '').strip().lower() or str(MAX_FILES)
+    if cap != 'all' and int(cap) > 0:
         indexed = indexed[:int(cap)]
     fails = []
     n = dict(candidates=0, files=0, compared=0, xfntr=0, xfntr_compared=0, empty=0, no_range=0, elements=0, window=0,
