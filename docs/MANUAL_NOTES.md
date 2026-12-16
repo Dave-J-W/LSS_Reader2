@@ -2782,8 +2782,9 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     parent's, else the top.
   - When to use it: when a tooltip's short sentence ends with its pointer to an entry, or to read the explanations
     away from the controls.
-  - Caveat: tooltips are being shortened tranche by tranche; until a control's turn comes its tooltip is still the
-    long one, and `tests/addendum_long_tooltips.json` lists those (it only shrinks). Menu items have the pointer in
+  - Caveat: every long tooltip has now moved to its entry (#720, the Addendum's second part), so
+    `tests/addendum_long_tooltips.json` is empty and the test keeps it so; a few places the test does not yet look
+    (#719) could still hold a long one. Menu items have the pointer in
     their tooltip only, because F1 can't tell which menu item is pointed at (it does use the highlighted one while a
     menu is open).
 
