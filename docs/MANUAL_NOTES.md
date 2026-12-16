@@ -2763,3 +2763,7 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - What it does: the weights that make the cut's exact error are built on the first cut of a map, with progress and Cancel in the status bar (Cancel leaves no cut); later cuts of the same map are immediate, and a new Show GISAXS starts fresh.
   - When to use it: nothing to do; the window no longer pauses on the first cut of a large Pilatus map.
   - Caveat: none.
+- **GISAXS "use SPEC values": the direct-beam column shown (#676):** with the box ticked, Show GISAXS writes the direct beam's column into the DBPos field as (columns − 1) − DBPos, the column the map uses, as the frames view always did.
+  - What it does: the field showed (columns − DBPos), one column right of the one the map used; unticking the box with that value moved the map by a column. Now the value shown is the one used, so unticking with it keeps the map where it was.
+  - When to use it: untick the box to type a direct beam of your own; the value shown is the SPEC header's.
+  - Caveat: the map's numbers are unchanged; only the field's value is one column lower than before.

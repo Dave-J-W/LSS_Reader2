@@ -8686,11 +8686,15 @@ class MainWindow (QMainWindow):
             if self.ui.pilSpecCheckBox.checkState() != 0:  # if this CB is checked, use spec value
                 if self.checkSameArrays(self.pilSelectedX) == False or self.checkSameArrays(self.pilSelectedY) == False or self.checkSameArrays(self.pilSelected_Dist) == False:
                     self.messageBox('Warning:: The selected frames have different Pilatus parameters; the parameters of the first frames are used here!!')
+                # the direct beam's column is (NCOLS - 1) - DBPos, as pilGeometry and the core take it (#676: this line
+                # read NCOLS - DBPos, subtracted a list from an int and always failed silently; the box showed that
+                # column, one off the one used)
+                xmax = np.float64(self.pilatus.NCOLS) - 1                  # the image was flipped left to right
                 try:
                     self.ui.pilSDDistLineEdit.setText(str(self.pilSelected_Dist[0]))
-                    self.ui.pilDBPosLineEdit.setText(str(int(self.pilatus.NCOLS-self.pilSelectedX[0])) + ',' + str(self.pilSelectedY[0]))
+                    self.ui.pilDBPosLineEdit.setText(str(int(xmax)-self.pilSelectedX[0]) + ',' + str(self.pilSelectedY[0]))
                     self.distance = np.array(self.pilSelected_Dist)
-                    self.xcenter = np.array(self.pilatus.NCOLS- self.pilSelectedX)  # image was flipped from left to right, i.e., x=194
+                    self.xcenter = np.array(xmax - np.asarray(self.pilSelectedX))
                     self.ycenter = np.array(self.pilSelectedY)
                 except:
                     pass
@@ -8698,9 +8702,9 @@ class MainWindow (QMainWindow):
                 typed = self.typedPilGeometry()
                 if typed is not None:
                     self.distance, self.xcenter, self.ycenter = typed
-                else:                                       # the SPEC values, as with the box ticked
-                    self.distance = np.array(self.pilSelected_Dist)
-                    self.xcenter = np.array(self.pilatus.NCOLS - self.pilSelectedX)
+                else:                                       # the SPEC values, as with the box ticked (#676: the column
+                    self.distance = np.array(self.pilSelected_Dist)       # as pilGeometry's, not the failing NCOLS - DBPos)
+                    self.xcenter = np.array(np.float64(self.pilatus.NCOLS) - 1 - np.asarray(self.pilSelectedX))
                     self.ycenter = np.array(self.pilSelectedY)
             self.pilShowPage(self.ui.pilGisaxsPanel)
             cmap = str(self.ui.pilCMapComboBox.currentText())
