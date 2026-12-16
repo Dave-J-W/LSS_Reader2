@@ -204,6 +204,7 @@ from views.addendumtip import short_part
 BASELINE = os.path.join(os.path.dirname(__file__), 'addendum_long_tooltips.json')
 SKIPPED = []            # windows collect() could not build offscreen without data, by name (filled by every collect)
 BUILT = []              # and the ones it did build
+TAB_WIDGETS = ('mcaSubTabWidget',)    # the tab widgets whose tab tooltips collect lists (task 9: the MCA sub-tabs)
 
 
 def _dump():
@@ -234,7 +235,7 @@ def collect(window, qapp, tmp_path, names=None):
     the main window, the dialogs and panels built from it that need no data, the Experiment layout window and the
     menus' QActions. ``names`` (a set), if given, receives every objectName seen, with or without a tooltip. The
     windows that could not be built are named in SKIPPED, the built ones in BUILT."""
-    from PyQt5.QtWidgets import QAction, QWidget
+    from PyQt5.QtWidgets import QAction, QTabWidget, QWidget
     import sweep
     D = _dump()
     out = []
@@ -256,6 +257,16 @@ def collect(window, qapp, tmp_path, names=None):
                 k = a.property('addendum')
                 out.append((title, 'menus', a.objectName(), '' if a.objectName() else a.text().replace('&', ''),
                             a.toolTip(), str(k) if k else None))
+        # a tab's tooltip is not its page's: one row per tab of a QTabWidget, its key read from the page's property
+        for tabs in top.findChildren(QTabWidget) + ([top] if isinstance(top, QTabWidget) else []):
+            if tabs.objectName() not in TAB_WIDGETS:
+                continue
+            for i in range(tabs.count()):
+                tip = tabs.tabToolTip(i)
+                if tip:
+                    k = tabs.widget(i).property('addendum')
+                    out.append((title, 'tabs', tabs.objectName(), tabs.tabText(i).replace('&', ''), tip,
+                                str(k) if k else None))
 
     def built(title, make, free=True):
         """Build one window in its own try/except, list it, free it. None from make, or an exception: skipped."""
@@ -271,7 +282,19 @@ def collect(window, qapp, tmp_path, names=None):
         if free:
             sweep.dispose(d, qapp)
 
+    # the per-element sub-tabs (Elements, Element checks, Compare presets) are made only with the preference on and a
+    # several-element file; made here as the window itself makes them, then hidden again as it hides them
+    saved = (window.prefs.get('mca_elements', False), getattr(window, 'mcaElementsMulti', False))
+    try:
+        window.prefs['mca_elements'] = True
+        window.mcaElementsMulti = True
+        window.updateMcaElementsTab()
+        BUILT.append('MCA per-element sub-tabs')
+    except Exception:
+        SKIPPED.append('MCA per-element sub-tabs')
     add(window, 'Main window')
+    window.prefs['mca_elements'], window.mcaElementsMulti = saved
+    window.updateMcaElementsTab()
     BUILT.append('Main window')
     for title, build in (('Preferences', window.buildPreferences), ('GID worksheet', window.buildGIDWorksheet),
                          ('Burn test', window.buildBurnDialog), ('Plot options', window.showPlotOptions)):
@@ -301,6 +324,32 @@ def collect(window, qapp, tmp_path, names=None):
     built('GID form factor', from_ui('setGIDFormFactor', 'uipdformfac'))
     from expgui.window import ExperimentWindow
     built('Experiment layout', lambda: ExperimentWindow(None, None, 'experiment', str(tmp_path)))
+
+    def tools_window():          # as tests/test_toolbox_gui.py builds it: the catalogue's runs go to a folder of ours
+        from lss_toolbox import window as tw
+        w = tw.ToolsWindow(host=tw.Host(spec_file=lambda: None, open_spec=lambda p: None, notify=lambda m: None))
+        w.wait_parsers(120)
+        return w
+
+    def studies_window():        # as tests/test_studies.py builds it: no private clone is looked for or read
+        from lss_toolbox import studyview
+        return studyview.StudiesWindow(host=studyview.Host(chosen=lambda: None, choose=lambda p: None,
+                                                           notify=lambda m: None))
+    from lss_toolbox import studies
+    kept = (os.environ.get('LSS_READER_TOOLS_DIR'), os.environ.get(studies.ENV), studies.search_places)
+    os.environ['LSS_READER_TOOLS_DIR'] = str(tmp_path / 'toolruns')
+    os.environ.pop(studies.ENV, None)
+    studies.search_places = lambda home=None: []
+    try:
+        built('Tools window', tools_window)
+        built('Studies window', studies_window)
+    finally:
+        for name, v in (('LSS_READER_TOOLS_DIR', kept[0]), (studies.ENV, kept[1])):
+            if v is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = v
+        studies.search_places = kept[2]
     return out
 
 
