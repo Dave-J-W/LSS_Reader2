@@ -79,6 +79,27 @@ def test_a_cancelled_build_leaves_no_cut_and_no_message(loaded, qapp, recorder, 
     assert recorder.exceptions == []
 
 
+@pytest.mark.gui
+def test_a_map_shown_during_the_build_gets_no_cut_of_the_old_one(loaded, qapp, recorder, monkeypatch):
+    """The window handles events while the weights are built, so another map can be shown meanwhile; the cut asked of
+    the old map is then dropped, not drawn as the new one's (#684 review)."""
+    w = loaded
+    _show(w, qapp)
+    m = w.pilGisaxsMap
+    band = _band(m)
+    other = gisaxsmod.qmap(np.array(w.sumData), np.array(w.sumErrData), m.geometry)
+    real = w.runInBackground
+
+    def swapped(label, fn, *a, **k):
+        out = real(label, fn, *a, **k)
+        w.pilGisaxsMap = other                                 # as if Show GISAXS ran while the task was waited for
+        return out
+    monkeypatch.setattr(w, 'runInBackground', swapped)
+    _cut(w, band)
+    assert m.ready and not other.ready and w.cutData is None
+    assert recorder.exceptions == []
+
+
 def test_a_map_is_ready_once_prepared():
     g = core._geometry(20.0)
     m = gisaxsmod.qmap(*core._frame(np.random.default_rng(7), g), g)

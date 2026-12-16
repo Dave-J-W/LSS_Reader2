@@ -1075,3 +1075,29 @@ def test_frame_angles_is_what_the_four_products_carry(beamtime):
         gx = exp._gioxs_geometry(f, det.NCOLS, db_pos)
         assert gx.cen == a.centre and gx.alpha == a.alpha and gx.wavelength == a.wavelength and gx.truealpha == a.incidence
         assert exp._frame_angles(f, det.NCOLS, db_pos, two_theta=False).two_theta is None
+
+
+def test_a_cuts_geometry_is_frame_angles(beamtime, monkeypatch):
+    """Invariant (#684): ``Experiment.cut`` builds each frame's cuts.Geometry from ``_frame_angles`` too (its fourth
+    caller); the Geometry it builds is caught on its way in, for the header's direct beam and a typed one."""
+    from lss_core import experiment as experimentmod
+    _spec, exp = beamtime
+    f = exp.frames([2])[0]
+    real = experimentmod.cutmod.Geometry
+    seen = []
+
+    def catch(*args, **kwargs):
+        g = real(*args, **kwargs)
+        seen.append(g)
+        return g
+
+    monkeypatch.setattr(experimentmod.cutmod, 'Geometry', catch)
+    for db_pos in (None, (61.5, 88.0)):
+        seen.clear()
+        exp.cut([2], 'Pix H', (40, 60), points={2: [f.index]}, db_pos=db_pos)
+        _gid, det = exp.gid_frames([2], points={2: [f.index]}, db_pos=db_pos)
+        a = exp._frame_angles(f, det.NCOLS, db_pos)
+        assert seen, 'the cut built no Geometry'
+        g = seen[0]
+        assert (g.wavelength, g.alpha, g.truealpha, g.dth) == (a.wavelength, a.alpha, a.incidence, a.two_theta)
+        assert (g.xcenter, g.ycenter) == a.centre

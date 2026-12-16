@@ -12997,9 +12997,10 @@ class MainWindow (QMainWindow):
                 self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[:,ini:fin],axis=1),gidmod.summed_error(self.pilGIDDataErr_Q[:,ini:fin],blk,1))).transpose()
         else:
             from lss_core import gisaxs as gisaxsmod      # the GISAXS view's cuts, moved (#399 part 5), both band ends included
-            if not self.pilGisaxsMap.ready:                # #684: the first cut builds the regridding weights, in a worker
+            m=self.pilGisaxsMap                            # the map this cut was asked of
+            if not m.ready:                                # #684: the first cut builds the regridding weights, in a worker
                 try:
-                    built=self.runInBackground('GISAXS cut weights',lambda progress,m:m.prepare(progress),self.pilGisaxsMap)
+                    built=self.runInBackground('GISAXS cut weights',lambda progress,m:m.prepare(progress),m)
                 except progressmod.Cancelled:
                     return
                 except ValueError as e:                    # a map not made by qmap, as the cut would have said
@@ -13007,11 +13008,13 @@ class MainWindow (QMainWindow):
                     return
                 if built is statusprogress.BUSY:
                     return
+                if self.pilGisaxsMap is not m:             # another map was shown while the weights were built
+                    return
             try:
                 if self.ui.pilCutDirComboBox.currentIndex()==0:
-                    self.cutData=gisaxsmod.cut(self.pilGisaxsMap,'H',(start,end))
+                    self.cutData=gisaxsmod.cut(m,'H',(start,end))
                 elif self.ui.pilCutDirComboBox.currentIndex()==1:
-                    self.cutData=gisaxsmod.cut(self.pilGisaxsMap,'V',(start,end))
+                    self.cutData=gisaxsmod.cut(m,'V',(start,end))
             except ValueError as e:         # a band holding no bin (between two neighbours, or reversed)
                 self.messageBox(str(e))
                 return
