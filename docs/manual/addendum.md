@@ -238,6 +238,13 @@ A placeholder for a control of the planned Session page. Today: Plot and 2D_Plot
 
 A placeholder for a control of the planned Session page. Today: Timeline tab (F83). Prototype: a placeholder for the control.
 
+<a id="exp.background"></a>
+### Background (Experiment layout Input)
+<!-- key: exp.background; controls: gisaxsBackgroundLineEdit, gixosBackgroundLineEdit; also: 7 -->
+*Experiment layout › GISAXS and GIXOS & diffuse, the Input box, the Background row*
+
+The background scans (taken with the sample lowered, say), whose frames are averaged into one background image and subtracted. Filled by Use selected as background, or typed ("12, 13") and Return. Empty: no background, nothing subtracted (the saved recipe records background=None).
+
 ## 2. SPEC scan plots and alignment
 <!-- section: 2; manual: 03_specplot.md -->
 
@@ -577,10 +584,12 @@ Off (default since 2026-12-03, #390, #388): frames of a PILATUS3 whose camserver
 
 <a id="pilatus.pinhole"></a>
 ### Pinhole
-<!-- key: pilatus.pinhole; controls: pilPinholeCheckBox; also: 5, 6, 7 -->
-*Main window › Pilatus tab, below the frames, beside the colour scale*
+<!-- key: pilatus.pinhole; controls: pilPinholeCheckBox, gisaxsRawPinholeCheckBox, gisaxsReducePinholeCheckBox; also: 5, 6, 7 -->
+*Main window › Pilatus tab, below the frames, beside the colour scale; also Experiment layout › GISAXS › Raw data and Reduce & fit, Geometry, "Pinhole distance"*
 
 Pinhole geometry (the default; owner, 2026-11-18): frames at Det_Th > 1 deg get their horizontal angle from the S4-detector distance (#B1 4th number), each column through the pinhole; the vertical angle always uses the sample-detector distance. Untick for the sample-detector distance everywhere.
+
+In the Experiment layout (GISAXS › Raw data and Reduce & fit, Geometry), ticked (the window's default): the horizontal angle (2θ) takes the S4–S5 pinhole distance at every Det_Th, as the main window's GISAXS view does. Ordinary cuts (GID) take it only above Det_Th 1°, and a GISAXS map's Det_Th is under 1°, so the two give different Qxy. Unticked: the header's sample-detector distance. Which one a GISAXS map should use has not been chosen by the owner yet, so the window's is kept.
 
 <a id="pilatus.movie-play"></a>
 ### Play or pause (movie)
@@ -2012,6 +2021,230 @@ Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in th
 
 Off (default): GISAXS sums frames per Monc (Sigma N / Sigma M, F91). On: the raw counts, as before.
 
+<a id="exp.gisaxs.counts"></a>
+### Counts or per Monc (GISAXS Raw data)
+<!-- key: exp.gisaxs.counts; controls: gisaxsRawCountsLabel -->
+*Experiment layout › GISAXS › Raw data, Frame, the line under Log scale*
+
+Per Monc (each frame divided by its monitor, times its absorber factor) unless the preference Reduction options > GISAXS: raw counts is ticked, which shows the counts as the detector gave them, as the main window's GISAXS view does. See [GISAXS: raw counts (legacy)](#prefs.gisaxs-raw).
+
+<a id="exp.gisaxs.dbpos"></a>
+### Direct beam (GISAXS)
+<!-- key: exp.gisaxs.dbpos; controls: gisaxsRawDBPosLineEdit, gisaxsReduceDBPosLineEdit -->
+*Experiment layout › GISAXS › Raw data (Direct beam) and Reduce & fit (DBPos), Geometry*
+
+The direct beam's column and row in pixels, typed as "column, row" (Return). Empty: the SPEC header's DBPos (shown in grey). The page does not judge which is right. On Reduce & fit the field is offered when [Use SPEC values](#exp.gisaxs.use-spec) is unticked.
+
+<a id="exp.gisaxs.distance"></a>
+### Distance (mm) (GISAXS)
+<!-- key: exp.gisaxs.distance; controls: gisaxsRawDistanceLineEdit, gisaxsReduceDistanceLineEdit -->
+*Experiment layout › GISAXS › Raw data and Reduce & fit, Geometry*
+
+The sample-detector distance in mm, typed (Return). Empty: the SPEC header's S2D_Dist (shown in grey). No default is given here: which distance is right is for the experiment to say. On Reduce & fit the field is offered when [Use SPEC values](#exp.gisaxs.use-spec) is unticked.
+
+<a id="exp.gisaxs.export"></a>
+### Export… (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.export; controls: gisaxsReduceExportPushButton -->
+*Experiment layout › GISAXS › Reduce & fit › Save*
+
+Write the map as the window's Export GISAXS (_gisaxs.txt) and each cut as the other cuts are written (_qy_…_cut.txt, _qz_…_cut.txt); offered in the output folder, never beside the data.
+
+<a id="exp.gisaxs.frame"></a>
+### Frame (GISAXS Raw data)
+<!-- key: exp.gisaxs.frame; controls: gisaxsRawFrameComboBox -->
+*Experiment layout › GISAXS › Raw data, Frame*
+
+The frame shown: one frame of the series on show, or the sum of them all, as Experiment.gisaxs takes them (several frames: the counts and monitors summed and normalised once, ΣN/ΣM; with raw counts, their mean).
+
+<a id="exp.gisaxs.geometry"></a>
+### Geometry (GISAXS)
+<!-- key: exp.gisaxs.geometry; controls: -->
+*Experiment layout › GISAXS › Raw data and Reduce & fit, the Geometry box (its group title)*
+
+What the q map is made from (Experiment.gisaxs): the SPEC header's sample-detector distance and direct beam (DBPos), unless typed here, as the main window's GISAXS controls. The box holds [Distance](#exp.gisaxs.distance), [Direct beam](#exp.gisaxs.dbpos) and [Pinhole distance](#pilatus.pinhole); on Reduce & fit also [Use SPEC values](#exp.gisaxs.use-spec).
+
+<a id="exp.gisaxs.drag"></a>
+### Drag sets (GISAXS q map)
+<!-- key: exp.gisaxs.drag; controls: gisaxsReduceDragComboBox -->
+*Experiment layout › GISAXS › Reduce & fit, Map*
+
+Which band a drag on the map sets: the qy cut's Qz band (dragged vertically) or the qz cut's Qxy band (dragged horizontally). The other band stays drawn, dashed. The two cannot be dragged at once: one drag, one band. A dragged edge is rounded to 4 decimals (1/Å); a drag narrower than 1e-4 1/Å counts as a click and changes nothing, so a band that narrow is typed.
+
+<a id="exp.gisaxs.map-card"></a>
+### The q map (GISAXS)
+<!-- key: exp.gisaxs.map-card; controls: gisaxsReduceMapCard -->
+*Experiment layout › GISAXS › Reduce & fit, the upper figure*
+
+The GISAXS q map (Experiment.gisaxs: the frame regridded onto Qxy and Qz in 1/Å) on a log colour scale; bins outside the data are not drawn. The qy cut's Qz band (white) and the qz cut's Qxy band (orange) are drawn: drag on the map to set the band chosen under [Drag sets](#exp.gisaxs.drag) (drag an edge to resize it, a drag inside the band makes a new band), double-click to clear it. A drag narrower than 1e-4 1/Å counts as a click (type such a band). With the toolbar's zoom or pan on, a drag zooms or pans instead.
+
+<a id="exp.gisaxs.provenance"></a>
+### Provenance line (GISAXS)
+<!-- key: exp.gisaxs.provenance; controls: gisaxsRawProvenanceLabel, gisaxsReduceProvenanceLabel -->
+*Experiment layout › GISAXS › Raw data and Reduce & fit, the line under the controls*
+
+The series, the call and settings the result on show was made with (raw counts or per Monc, the geometry, the background, or none: nothing subtracted, and the bands of its cuts, Qz or Qxy in 1/Å). On Reduce & fit it also gives its workbook id once saved.
+
+<a id="exp.gisaxs.qy-band"></a>
+### qy cut (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.qy-band; controls: gisaxsReduceQyBandLineEdit -->
+*Experiment layout › GISAXS › Reduce & fit, the qy cut box (its group title and the Qz band field)*
+
+The qy cut's band: a range of Qz in 1/Å, typed as "low, high" (Return). The cut along Qxy sums the map's bins between the two Qz values. Empty: no qy cut. Dragging vertically on the map sets the same band (to 4 decimals), and a double-click on the map clears it. No default is given: which band to cut is for you to say. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut.
+
+<a id="exp.gisaxs.qy-cut-card"></a>
+### The qy cut (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.qy-cut-card; controls: gisaxsReduceQyCutCard -->
+*Experiment layout › GISAXS › Reduce & fit, the lower left figure*
+
+The qy cut ± its exact error (Experiment.gisaxs_cut of the map above): the map's bins in the Qz band summed, along Qxy. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut. See [qy cut](#exp.gisaxs.qy-band).
+
+<a id="exp.gisaxs.qz-band"></a>
+### qz cut (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.qz-band; controls: gisaxsReduceQzBandLineEdit -->
+*Experiment layout › GISAXS › Reduce & fit, the qz cut box (its group title and the Qxy band field)*
+
+The qz cut's band: a range of Qxy in 1/Å, typed as "low, high" (Return). The cut along Qz sums the map's bins between the two Qxy values. Empty: no qz cut. Dragging horizontally on the map sets the same band (to 4 decimals), and a double-click on the map clears it. No default is given: which band to cut is for you to say. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut.
+
+<a id="exp.gisaxs.qz-cut-card"></a>
+### The qz cut (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.qz-cut-card; controls: gisaxsReduceQzCutCard -->
+*Experiment layout › GISAXS › Reduce & fit, the lower right figure*
+
+The qz cut ± its exact error (Experiment.gisaxs_cut of the map above): the map's bins in the Qxy band summed, along Qz. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut. See [qz cut](#exp.gisaxs.qz-band).
+
+<a id="exp.gisaxs.raw-frame"></a>
+### The frame (GISAXS Raw data)
+<!-- key: exp.gisaxs.raw-frame; controls: gisaxsRawFrameCard -->
+*Experiment layout › GISAXS › Raw data, the upper figure*
+
+The frame as Experiment.gisaxs reads it before it is regridded (Experiment.gisaxs_frame), in pixels; dashed, the direct beam's column and row (the geometry on the left). One frame or the sum of the series, as chosen.
+
+<a id="exp.gisaxs.save"></a>
+### Save (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.save; controls: gisaxsReduceSavePushButton -->
+*Experiment layout › GISAXS › Reduce & fit › Save*
+
+Save the map (kind gisaxs map) and each cut that was made (kind gisaxs cut) into the workbook in the output folder again, as your own copy (each result is saved by itself once per series, settings and file already), each with its recipe. The map is saved as its recipe and a summary (its shape, Q ranges, total, geometry), not cell by cell: Export writes its cells, and the recipe remakes them.
+
+<a id="exp.gisaxs.use-spec"></a>
+### Use SPEC values (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.use-spec; controls: gisaxsReduceUseSpecCheckBox -->
+*Experiment layout › GISAXS › Reduce & fit, Geometry*
+
+Ticked (the default): the distance and the direct beam come from the SPEC header. Unticked: type them below (Return); an empty field keeps the header's value. The page does not judge which is right.
+
+<a id="exp.gisaxs.waiting"></a>
+### Waiting for a method (GISAXS Reduce & fit)
+<!-- key: exp.gisaxs.waiting; controls: gisaxsReduceWaitingCard, gisaxsReduceWaitingLabel -->
+*Experiment layout › GISAXS › Reduce & fit, the box under the cuts (F104, #279), and its list*
+
+The owner's GISAXS feature request (F104, issue #279) asks for these, and no method has been chosen for them yet, so the page draws nothing for them rather than a guess. The Yoneda-band finder: how the band is found and how wide it is are not given, so a band is typed or dragged by hand. The DWBA refraction correction: the map's Qz is the geometric one, with no refraction at the surface; which model and which refractive index to correct with are not given. The beam-stop mask: which pixels a beam stop hides is not recorded in the SPEC file, and no mask has been given.
+
+<a id="exp.gixos.ave-frames"></a>
+### Average frames (GIXOS Reduce & fit)
+<!-- key: exp.gixos.ave-frames; controls: gixosReduceAveFrameLineEdit -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the GIOXS box*
+
+Frames averaged into each profile, in order (the dialog's Average frames); the last group takes what is left. Empty: all the frames in one group, the dialog's default.
+
+<a id="exp.gixos.ave-points"></a>
+### Average points (GIXOS Reduce & fit)
+<!-- key: exp.gixos.ave-points; controls: gixosReduceAvePointSpinBox -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the GIOXS box*
+
+Neighbouring points averaged along Qz (the dialog's Average points). Their errors are carried exactly, the background's part included, as the window carries them since #448 (the fix that made the average's error exact). 1, the default: none averaged.
+
+<a id="exp.gixos.axis"></a>
+### Axis (GIXOS Reduce & fit)
+<!-- key: exp.gixos.axis; controls: gixosReduceAxisComboBox -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the Cut box*
+
+The cut's x axis, one of Experiment.cut's diffuse-scattering axes: β (the exit angle), β − α (α from Qz, so the specular row is at 0; the default, as the layout's "I against β − α") or Qz for a vertical cut, Qxy for a horizontal one. The axis changes x only, not the intensities.
+
+<a id="exp.gixos.cut"></a>
+### Cut (GIXOS Reduce & fit)
+<!-- key: exp.gixos.cut; controls: -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the Cut box (its group title)*
+
+Experiment.cut of the scans on show, the frames summed (the window's Sum), with the same background subtracted from each frame first. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts). The box holds Direction, [Axis](#exp.gixos.axis), [Range](#exp.gixos.range), Reduce and [Stop](#exp.gixos.stop).
+
+<a id="exp.gixos.cut-card"></a>
+### The diffuse cut (GIXOS Reduce & fit)
+<!-- key: exp.gixos.cut-card; controls: gixosReduceCutCard -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the lower figure*
+
+The cut ± its error (Experiment.cut, the frames summed, the background subtracted from each frame first): vertical in the column band, or horizontal in the rows typed, against the axis chosen. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.export"></a>
+### Export… (GIXOS Reduce & fit)
+<!-- key: exp.gixos.export; controls: gixosReduceExportPushButton -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit › Save*
+
+Write the profiles as the window's GIOXS Export (_frame<a>-<b>_gio.txt, _bg_gio.txt for the background) and the cut as its cut Export (_sumcut.txt); offered in the output folder, never beside the data.
+
+<a id="exp.gixos.gioxs"></a>
+### GIOXS (GIXOS Reduce & fit)
+<!-- key: exp.gixos.gioxs; controls: -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the GIOXS box (its group title)*
+
+Experiment.gioxs, as the main window's GIOXS dialog, with these settings; the column band is dragged on Raw data (the default: the direct beam's column ± 4). The box holds [Average frames](#exp.gixos.ave-frames) and [Average points](#exp.gixos.ave-points).
+
+<a id="exp.gixos.gioxs-card"></a>
+### The GIOXS profiles against Qz (GIXOS Reduce & fit)
+<!-- key: exp.gixos.gioxs-card; controls: gixosReduceGioxsCard -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the upper figure*
+
+Each group's profile ± its error (Experiment.gioxs: the mean frame of the group summed over the column band, minus the background's profile), labelled as the window's legend (F #first-last frame); the background's own profile when one is subtracted, summed on the same rows and drawn on the same Qz (the sample frames' geometry, whatever incidence the background records). Qz from the header distance, as the window. Log y: points at or below zero are not drawn.
+
+<a id="exp.gixos.provenance"></a>
+### Provenance line (GIXOS Reduce & fit)
+<!-- key: exp.gixos.provenance; controls: gixosReduceProvenanceLabel -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the line under the controls*
+
+The series, the call and settings the result on show was made with (its background, or none: nothing subtracted), the cut's band and x axis, and its workbook id once saved. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.range"></a>
+### Range (GIXOS Reduce & fit)
+<!-- key: exp.gixos.range; controls: gixosReduceRangeLineEdit -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the Cut box*
+
+The pixel rows (lo:hi) a horizontal cut sums. A vertical cut sums the column band of the profiles (dragged on Raw data), so this is off for it. No default: type the rows. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.raw-frame"></a>
+### The mean frame and the column band (GIXOS Raw data)
+<!-- key: exp.gixos.raw-frame; controls: gixosRawFrameCard -->
+*Experiment layout › GIXOS & diffuse › Raw data, the upper figure*
+
+The mean of the frames of the scans on show, each per Monc times its absorber factor and Monc gain (Experiment.gioxs_frame, as Experiment.gioxs reads them), in pixels; dashed, the direct beam's column (DBPos). The column band the profiles and the vertical cut sum: drag across the frame to set it (a drag inside the band makes a new band; drag an edge to resize it), double-click to put the default back (the direct beam ± 4 columns, dotted). A drag narrower than one column is a click and changes nothing. With the toolbar's zoom or pan on, a drag zooms or pans instead.
+
+<a id="exp.gixos.raw-provenance"></a>
+### Provenance line (GIXOS Raw data)
+<!-- key: exp.gixos.raw-provenance; controls: gixosRawProvenanceLabel -->
+*Experiment layout › GIXOS & diffuse › Raw data, the line under the controls*
+
+The series, the call and settings the result on show was made with (its background, or none: nothing subtracted), and the diffuse cut's band and x axis (Experiment.cut; β − α by default, as the layout's "I against β − α at each Qz"). A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.save"></a>
+### Save (GIXOS Reduce & fit)
+<!-- key: exp.gixos.save; controls: gixosReduceSavePushButton -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit › Save*
+
+Save the profiles (kind gioxs, one per group) and the cut (the window's cut item) into the workbook in the output folder again, as your own copy (each result is saved by itself once per series, settings and file already), each with its recipe. The cut's saved label names its band as typed. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.stop"></a>
+### Stop (GIXOS Reduce & fit)
+<!-- key: exp.gixos.stop; controls: gixosReduceStopPushButton -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the Cut box, beside Reduce*
+
+End the profiles and the cut being made: they stop before the next frame is read (a sample frame, a background frame or a frame of the cut); the profiles and plots on show stay.
+
+<a id="exp.gixos.waiting"></a>
+### Waiting for a method (GIXOS Reduce & fit)
+<!-- key: exp.gixos.waiting; controls: gixosReduceWaitingCard, gixosReduceWaitingLabel -->
+*Experiment layout › GIXOS & diffuse › Reduce & fit, the box under the figures (F104), and its list*
+
+The owner's feature request F104 (2026-11-23) asks for these, and no method has been chosen for them yet, so the page draws nothing for them rather than a guess. Diffuse against Qz at a fixed offset: which offset from the specular rod and which band are not given (the layout's second figure). The Yoneda wings: how they are found and cut is not given. The beam-stop mask: which pixels a beam stop hides is not recorded in the SPEC file, and no mask has been given. What GIOXS exports for XModFit is still to be settled (F104).
+
 ## 8. MCA spectra viewing
 <!-- section: 8; manual: 08_fluorescence.md -->
 
@@ -2534,10 +2767,12 @@ The change that matters: the time until intensity or width changes by this fract
 
 <a id="burn.time"></a>
 ### Time (Burn test)
-<!-- key: burn.time; controls: burnTimeComboBox -->
-*Burn test › Trends tab*
+<!-- key: burn.time; controls: burnTimeComboBox, gisaxsDynamicsTimeComboBox, gixosDynamicsTimeComboBox -->
+*Burn test › Trends tab; also Experiment layout › GISAXS and GIXOS & diffuse › Dynamics & burn, Track, Time*
 
 Time axis, from the start of the first frame's exposure, at the middle of each frame. clock (default; owner: the shutter closes between exposures, wall time is better): measured start times (Tstart, or Epoch steps in older files); a scan without them falls back to exposure and says so. exposure: the counting time accumulated.
+
+In the Experiment layout (GISAXS and GIXOS & diffuse › Dynamics & burn, Track), Clock: the wall time at the middle of each frame, from the scans' point times (or each scan's #D and the counts before), in seconds since the first frame began. Exposure: the counting time accumulated over the frames, at the middle of each, as the burn test's. Where the clock cannot be read, the counting time is used, and the notes say so.
 
 <a id="burn.verdict-quantity"></a>
 ### Compare (Burn test, Dose or time)
@@ -2610,6 +2845,76 @@ The shape fitted to each GID peak, on a linear background (lss_core.fitcore.peak
 Reduce the scans selected in the scan list as one run (lss_core.dynamics). GID steps are Pilatus scans at Det_Th above 2°, and MCA steps are scans with spectra. Scans that move Det_Th, H, K or L (Det_Th maps, XFNTR scans), alignment scans and the rest are left out and listed in the tooltip of the line on the right. Each GID frame's line cut is summed over the run's signal rows, per Monc. The peaks of the run's mean profile are followed frame by frame. Each spectrum's line is fitted as Fit lines does, with the MCA tab's Fit options when they name a line, else the strongest line ± 0.8 keV.
 
 In the Experiment layout (GID › Dynamics & burn) the button is named Run. It follows the peaks of the series frame by frame (lss_core.dynamics.run on its GID frames: each frame's line cut per Monc, the peaks of the mean profile followed, the dose in photons) and tests the first scan for a change in time (Experiment.burn).
+
+<a id="exp.gisaxs.track-band"></a>
+### Band (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track-band; controls: gisaxsDynamicsBandLabel; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, Track, the Band row*
+
+The model's qy cut or qz cut band (the tooltip names the one chosen under [Cut](#exp.gisaxs.track-direction)), the one Reduce & fit types or drags. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut.
+
+<a id="exp.gisaxs.track-card"></a>
+### The band's intensity and position against time (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track-card; controls: gisaxsDynamicsCard; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, the figure*
+
+Above, each frame's band summed over its cut, the background subtracted, ± its exact error (the cut's points share pixels, so it is not their errors added in quadrature), against time; the trend models fitted (the best thick). The background's part of the error is the same in every frame (one background is subtracted from all), so the trends are fitted without it. Below, the intensity-weighted centroid of the cut's points along its axis, ± its error from the full covariance. The centroid is model-free: no fit, no threshold, and it moves with the background under the band. A frame whose band sums to 0 or less has no position, and the notes say which. A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut.
+
+<a id="exp.gisaxs.track-direction"></a>
+### Cut (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track-direction; controls: gisaxsDynamicsDirectionComboBox; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, Track*
+
+Which cut's band is tracked: the qy cut's (a Qz band, the cut along Qxy) or the qz cut's (a Qxy band, the cut along Qz), as set on Reduce & fit. The position is the centroid along the cut's axis (Qxy for the qy cut, Qz for the qz cut). With no band set there, Run says how to set one; none is chosen for you.
+
+<a id="exp.gisaxs.track"></a>
+### Track (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track; controls: ; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, the Track box (its group title)*
+
+Each frame of the scans on show made into a map of its own and cut over the band set on Reduce & fit, the points of the cut summed (the band's intensity) and their centroid taken (its position), with the background subtracted (Experiment.gisaxs_track). A cut sums every bin of the map whose value lies in the band, both ends included (lss_core.gisaxs.cut: the sum of the map's cells, with its exact error); a band holding no bin makes no cut. The box holds [Cut](#exp.gisaxs.track-direction), [Time](#burn.time), the [Band](#exp.gisaxs.track-band) and [Run](#exp.gisaxs.track-run).
+
+<a id="exp.gisaxs.track-run"></a>
+### Run (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track-run; controls: gisaxsDynamicsRunPushButton; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, Track*
+
+Make the map of every frame of the scans on show, sum the band of its cut and take the band's centroid, and fit the trend models to the intensity (lss_core.trends.compare, with its own defaults); saved by itself once per series and settings.
+
+<a id="exp.gisaxs.track-summary"></a>
+### The trend summary (GISAXS Dynamics)
+<!-- key: exp.gisaxs.track-summary; controls: gisaxsDynamicsSummaryLabel; also: 7 -->
+*Experiment layout › GISAXS › Dynamics & burn, the lines under Track*
+
+The trend comparison's summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % change at 95 % confidence), of the band's intensity, fitted with the frames' own errors without the background's part, which every frame shares; below, once a track is on show, how the times were read and which frames have no position. Once a track is on show the tooltip lists these notes of the run under its pointer.
+
+<a id="exp.gixos.track-card"></a>
+### The band against time, with its trends (GIXOS Dynamics)
+<!-- key: exp.gixos.track-card; controls: gixosDynamicsCard; also: 7 -->
+*Experiment layout › GIXOS & diffuse › Dynamics & burn, the figure*
+
+Each frame's band, the background subtracted, ± its whole error (its counting and monitor parts, the background's included), against time; the trend models fitted (the best thick). The background's part of the error is the same in every frame (one background is subtracted from all), so the trends are fitted without it. The band is the cut's. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
+
+<a id="exp.gixos.track"></a>
+### Track (GIXOS Dynamics)
+<!-- key: exp.gixos.track; controls: ; also: 7 -->
+*Experiment layout › GIXOS & diffuse › Dynamics & burn, the Track box (its group title)*
+
+Each frame of the scans on show cut alone in the band of Reduce & fit (the column band dragged on Raw data for a vertical cut, the rows typed for a horizontal one), the background subtracted, and its points summed (Experiment.diffuse_track). A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts). The box holds [Time](#burn.time) and [Run](#exp.gixos.track-run).
+
+<a id="exp.gixos.track-run"></a>
+### Run (GIXOS Dynamics)
+<!-- key: exp.gixos.track-run; controls: gixosDynamicsRunPushButton; also: 7 -->
+*Experiment layout › GIXOS & diffuse › Dynamics & burn, Track*
+
+Sum the band of every frame of the scans on show and fit the trend models to it (lss_core.trends.compare, with its own defaults); saved by itself once per series and settings.
+
+<a id="exp.gixos.track-summary"></a>
+### The trend summary (GIXOS Dynamics)
+<!-- key: exp.gixos.track-summary; controls: gixosDynamicsSummaryLabel; also: 7 -->
+*Experiment layout › GIXOS & diffuse › Dynamics & burn, the lines under Track*
+
+The trend comparison's summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % change at 95 % confidence), fitted with the frames' own errors without the background's part, which every frame shares; below, once a track is on show, how the times were read. Once a track is on show the tooltip lists these notes of the run under its pointer.
 
 ## 11. Timeline and comparing results
 <!-- section: 11; manual: 10_timeline_compare.md -->
@@ -2708,6 +3013,13 @@ Alignment & beam: the "scan" items, made here or with the SpecPlot's Save; an sh
 *Experiment layout › each experiment's Compare page, the top figure*
 
 Each ticked saved curve (the workbook's data, compare.entries) ± its error; below, each one after the first with the first's columns over the first, on the first's x points (compare.linear_ratio: interpolated linearly), ± the two relative errors in quadrature.
+
+<a id="exp.gixos.compare-kind"></a>
+### Kind (GIXOS & diffuse Compare)
+<!-- key: exp.gixos.compare-kind; controls: gixosCompareKindComboBox -->
+*Experiment layout › GIXOS & diffuse › Compare, Results*
+
+Which saved results are listed, one kind at a time because a profile against Qz and a cut against β − α or Qxy do not share an x axis. GIOXS profiles: the workbook's "gioxs" items (made here or by the main window's GIOXS dialog). Diffuse cuts: every "line cut" item, those saved here and the main window's own Line and Area Cuts alike, since both are the same kind in the workbook and the workbook does not say which page made one; each is listed with the x axis it was saved with, and a cut is only ever divided by one of the same axis, so a cut against pixels never meets one against β − α. Items of the same axis whose x points differ are compared on the first ticked item's points: the others are interpolated onto them (linearly), and the ratio is empty (NaN) outside the x range both cover.
 ## 12. Plots and plot options
 <!-- section: 12; manual: 12_plots.md -->
 

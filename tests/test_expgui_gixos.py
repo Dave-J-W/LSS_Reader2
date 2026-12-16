@@ -13,9 +13,11 @@ import pytest
 
 from expgui import base
 from expgui import gixos as X
+from lss_core import addendum
 from lss_core import gioxs as gioxsmod
 from lss_core import live, workbook
 from lss_core.experiment import Experiment
+from views import addendumtip
 from test_gioxs_core import BACKGROUND, POINTS, SAMPLE, gixos_set
 
 BG_POINTS = {3: list(range(POINTS))}       # the background scan's every frame, as the model takes it
@@ -165,7 +167,9 @@ def test_the_selector_fills_scans_and_background_and_an_empty_one_subtracts_noth
     box = page.series
     assert box.combo.isHidden() and box.kinds == ()                # no routing: no Series row
     assert box.backgroundEdit.placeholderText() == 'none: nothing subtracted'
-    assert 'nothing subtracted' in box.backgroundEdit.toolTip() and 'background=None' in box.backgroundEdit.toolTip()
+    entry = addendum.cached().entries['exp.background'].text      # the explanation moved to the Addendum (#647)
+    assert 'nothing subtracted' in entry and 'background=None' in entry
+    assert box.backgroundEdit.property('addendum') == 'exp.background'
     assert [box.scanList.item(k).data(base.Qt.UserRole) for k in range(box.scanList.count())] == [1, 2, 3, 4]
     _rows(box, SAMPLE)
     box.useButton.click()                                          # Scans: the sample scans on show, reduced
@@ -582,7 +586,9 @@ def test_the_waiting_notice_names_what_waits_for_a_method(qapp, recorder, tmp_pa
     for what in ('diffuse against Qz at a fixed offset', 'the Yoneda wings', 'the beam-stop mask'):
         assert what in lab.text()
     assert len(lab.text()) < 120                                   # short on screen; the why in the tooltip
-    assert 'F104' in card.toolTip() and 'no method' in card.toolTip() and lab.toolTip() == card.toolTip()
+    why = addendum.cached().entries['exp.gixos.waiting'].text
+    assert 'F104' in why and 'no method' in why and lab.toolTip() == card.toolTip()
+    assert card.property('addendum') == lab.property('addendum') == 'exp.gixos.waiting'
     page.close()
     assert recorder.exceptions == []
 
@@ -761,7 +767,8 @@ def test_a_stop_during_the_cut_ends_it_and_leaves_the_previous_plots(qapp, recor
     assert all(np.array_equal(a[2], b[2], equal_nan=True) for a, b in zip(after, before))
     assert all(np.array_equal(a[2], b[2], equal_nan=True) for a, b in zip(cut_after, cut_before))
     assert len(_saved(m, 'gioxs')) == n                            # nothing saved
-    assert 'cut' in page.stopButton.toolTip()                      # the tooltip says the cut stops too
+    assert 'cut' in addendum.cached().entries['exp.gixos.stop'].text    # the entry says the cut stops too
+    assert 'cut' in page.stopButton.toolTip()                      # and so does the short tooltip
     page.close()
     assert recorder.exceptions == []
 
@@ -981,10 +988,13 @@ def test_dynamics_follows_the_series(qapp, recorder, tmp_path, monkeypatch):
     _run(qapp, page)
     assert page.result is not None and page.result.scans == list(SAMPLE)
     tip = page.summary.toolTip()
-    assert tip.startswith(X.SUMMARY_TIP) and all(n in tip for n in page.result.track.notes)    # the run's notes
+    # the live notes stay in the tooltip, under the short sentence and its pointer (ruling M11)
+    assert tip.startswith(addendumtip.text(X.SUMMARY_TIP, X.SUMMARY_KEY) + '\n\n')
+    assert all(n in tip for n in page.result.track.notes)           # the run's notes
     m.select([1])                                                   # another series on show: the result drawn goes
     assert page.result is None and page.scans() == [1]
-    assert page.summary.text() == '' and page.summary.toolTip() == X.SUMMARY_TIP              # and its notes too
+    assert page.summary.text() == '' and page.summary.toolTip() == addendumtip.text(X.SUMMARY_TIP, X.SUMMARY_KEY)
+    assert page.summary.property('addendum') == 'exp.gixos.track-summary'                      # and its notes too
     gate = threading.Event()
     real = X.track_job
 
@@ -1045,10 +1055,11 @@ def test_every_tooltip_naming_a_cuts_band_says_what_it_sums(qapp, recorder, tmp_
 
     def group(page, title):
         return next(g for g in page.findChildren(QGroupBox) if g.title() == title)
-    tips = [raw.provenance.toolTip(), red.provenance.toolTip(), red.rangeEdit.toolTip(), red.saveButton.toolTip(),
-            red.findChild(QFrame, 'gixosReduceCutCard').toolTip(), group(red, 'Cut').toolTip(),
-            dyn.findChild(QFrame, 'gixosDynamicsCard').toolTip(), group(dyn, 'Track').toolTip()]
-    assert all(X.CUT_BAND in t for t in tips)
+    # the words moved to the entries of these controls (#647): each control names its entry, and the entry says it
+    widgets = [raw.provenance, red.provenance, red.rangeEdit, red.saveButton,
+               red.findChild(QFrame, 'gixosReduceCutCard'), group(red, 'Cut'),
+               dyn.findChild(QFrame, 'gixosDynamicsCard'), group(dyn, 'Track')]
+    assert all(X.CUT_BAND in addendum.cached().entries[w.property('addendum')].text for w in widgets)
     assert 'cut columns 43–51' in X.provenance(m)                   # the label as it was: short, the why in the tip
     for page in (raw, red, dyn):
         page.close()

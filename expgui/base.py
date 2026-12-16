@@ -751,11 +751,8 @@ class SeriesBox(QGroupBox):
             self.backgroundEdit = QLineEdit()
             self.backgroundEdit.setObjectName('%sBackgroundLineEdit' % prefix)
             self.backgroundEdit.setPlaceholderText('none: nothing subtracted')
-            self.backgroundEdit.setToolTip('The background scans (taken with the sample lowered, say), whose frames '
-                                           'are averaged into one background image and subtracted. Filled by Use '
-                                           'selected as background, or typed ("12, 13") and Return. Empty: no '
-                                           'background, nothing subtracted (the saved recipe records '
-                                           'background=None)')
+            addendumtip.tip(self.backgroundEdit, 'The scans whose frames are averaged and subtracted; empty: nothing '
+                                                 'is subtracted.', 'exp.background')
             f.addRow('Background', self.backgroundEdit)
             self.backgroundEdit.returnPressed.connect(self.background_typed)
             if selector:
