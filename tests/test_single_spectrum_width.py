@@ -13,7 +13,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import xrf_shootout as xs        # noqa: E402
+from fitstudies import xrf_shootout as xs        # noqa: E402
 from lss_core.fitcore import fluorescence as fluo   # noqa: E402
 from test_fluorescence_credible import _series, STRONG   # noqa: E402
 

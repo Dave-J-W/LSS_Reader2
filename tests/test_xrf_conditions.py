@@ -1,5 +1,9 @@
 """lss_core.fitcore.xrf_conditions: the recogniser of the fit bench's condition axes (phase 6, task 1). Each axis on spectra
-built to sit clearly in one level; the recogniser never reads the truth; it is deterministic."""
+built to sit clearly in one level; the recogniser never reads the truth; it is deterministic.
+
+Its axes, levels and thresholds are the bench's (``fitbench.levels`` and ``fitbench.conditions``): that check stays in
+xrf-fitbench, which imports this module from the reader (#648). Here the Compton energy is the textbook formula,
+written out (``_compton_kev``), not the recogniser's own."""
 import ast
 import inspect
 from pathlib import Path
@@ -7,8 +11,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fitbench import levels as L
-from fitbench.conditions import AXES as AXIS_DEFS
 from lss_core.fitcore import xrf_conditions as X
 from lss_core.fitcore.fluorescence import detector_fwhm
 from synthetic import mca_more as mm
@@ -49,18 +51,20 @@ def _recognise(counts, line, beam=20.0, **kw):
 ONE = [('Ka', 8.0, 1.0)]
 
 
+def _compton_kev(beam_kev, angle_deg=90.0):
+    """The Compton peak's energy (keV): the photon scattered by a free electron at rest (511 keV)."""
+    return beam_kev / (1 + beam_kev / 511.0 * (1 - np.cos(np.radians(angle_deg))))
+
+
 # ---- the interface ------------------------------------------------------------------------------------------
 
-def test_the_axes_levels_and_thresholds_are_levels_pys():
-    assert X.AXES == L.AXES == tuple(a.id for a in AXIS_DEFS)
-    assert (X.LOW_BELOW, X.HIGH_ABOVE, X.FAR_ABOVE, X.UNDER_AT_MOST, X.ELECTRON_KEV) == \
-        (L.LOW_BELOW, L.HIGH_ABOVE, L.FAR_ABOVE, L.UNDER_AT_MOST, L.ELECTRON_KEV)
-    assert X.compton_kev(12.0, 91.2) == pytest.approx(L.compton_kev(12.0, 91.2))
+def test_every_axis_gets_a_level_and_a_reason():
+    """The recogniser's half of the interface check; that its axes, levels and thresholds are the bench's is checked in
+    xrf-fitbench (#648)."""
     c = _recognise(_series(_peak(8.0, 1000) + 5), 8.0, family=ONE)
-    assert set(c.levels()) == set(L.AXES)
-    ids = {a.id: {lv.id for lv in a.levels} | {X.UNKNOWN} for a in AXIS_DEFS}
-    assert all(c.levels()[a] in ids[a] for a in L.AXES)
-    assert set(c.reasons) == set(L.AXES)
+    assert set(c.levels()) == set(X.AXES)
+    assert set(c.reasons) == set(X.AXES)
+    assert X.compton_kev(12.0, 91.2) == pytest.approx(_compton_kev(12.0, 91.2))
 
 
 # ---- each axis ----------------------------------------------------------------------------------------------
@@ -75,11 +79,11 @@ def test_signal(photons, level):
 @pytest.mark.parametrize('beam, level', [(16.0, 'far'), (8.55, 'near'), (8.25, 'under')])
 def test_scatter_proximity_from_the_beam_and_angle(beam, level):
     c = _recognise(_series(_peak(8.0, 1000) + 2), 8.0, beam=beam, family=ONE)
-    d = abs(L.compton_kev(beam) - 8.0) / detector_fwhm(8.0)
+    d = abs(_compton_kev(beam) - 8.0) / detector_fwhm(8.0)
     assert c.scatter_proximity == level
     assert c.measures['compton_fwhm'] == pytest.approx(d)
     assert _recognise(_series(_peak(8.0, 1000) + 2), 8.0, beam=beam, family=ONE,
-                      angle_deg=150.0).measures['compton_kev'] == pytest.approx(L.compton_kev(beam, 150.0))
+                      angle_deg=150.0).measures['compton_kev'] == pytest.approx(_compton_kev(beam, 150.0))
 
 
 @pytest.mark.parametrize('second, level', [(8.25, 'family_in_window'), (8.8, 'family_beside_window'),
@@ -139,7 +143,7 @@ def test_a_weak_line_cannot_tell_the_detector():
 def _scatter(beam, shift=0.0):
     """An elastic and a broad Compton peak at the beam (90 degrees), moved by ``shift`` keV as a calibration
     offset moves them."""
-    ec = L.compton_kev(beam)
+    ec = _compton_kev(beam)
     s = 0.15
     compton = 2e5 * np.exp(-0.5 * ((E - ec - shift) / s) ** 2) / (s * np.sqrt(2 * np.pi)) * STEP
     return _peak(beam + shift, 2e5) + compton
@@ -193,8 +197,18 @@ def _module_functions():
     return [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))]
 
 
+# What a synthetic condition knows and a fit is never told (as xrf-fitbench's tests/test_fitbench_adapters.py has
+# them, where its engines are held to the same; #648): the truth of the line (its photons, lines and parts, the
+# expected counts, the true energy, the noise-free spectrum, a twin, the ratio, the area) ...
+TRUTH_ATTRIBUTES = {'photons', 'line_photons', 'lines', 'parts', 'expected', 'part', 'energy_true', 'spectrum',
+                    'twin', 'truth', 'true', 'ratio', 'area', 'family_photons'}
+# ... and the excitation scatter's own settings on the condition or an XFNTR curve: the elastic counts, the
+# continuum's level and slope, the Compton model, the calibration's true drift (offset, gain), a curve's sample and
+# elastic floor. Flagged where read straight off a name (``cond.compton``), not through another attribute.
+SCATTER_ATTRIBUTES = {'elastic', 'background', 'slope', 'compton', 'offset', 'gain', 'sample', 'floor'}
+
+
 def test_the_recogniser_reads_no_truth():
-    from test_fitbench_adapters import SCATTER_ATTRIBUTES, TRUTH_ATTRIBUTES
     for fn in _module_functions():
         for node in ast.walk(fn):
             if isinstance(node, ast.Attribute):

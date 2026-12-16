@@ -98,11 +98,15 @@ def biggs_compton(beam, e1):
 
 
 def spectrum(lines, elastic=0.0, beam=mca.Beam(), detector=mca.Detector(), background=0.0, slope=0.0,
-             calib=mca.CALIB, channels=mca.CHANNELS, offset=0.0, gain=0.0, compton='biggs'):
+             calib=mca.CALIB, channels=mca.CHANNELS, offset=0.0, gain=0.0, compton='biggs', line_detector=None):
     """Expected spectrum (``mca.Spectrum``). ``lines``: {family: photons
     reaching the detector}, families as in ``xrf_tables.json`` ('Zn K',
-    'Pb L'); ``compton``: 'biggs', 'shells' or 'hydrogenic'. Other arguments
-    as ``mca.spectrum``."""
+    'Pb L'); ``compton``: 'biggs', 'shells' or 'hydrogenic';
+    ``line_detector``: the response of the element lines when it is not the
+    scatter's (None: ``detector`` for every source). Real readouts give the
+    element lines a short, steep tail and the scatter peaks a long one
+    (docs/studies/mca_scatter/summary.md, fitstudies.xrf_blanks.LINE_SHAPES).
+    Other arguments as ``mca.spectrum``."""
     if compton in ('shells', 'hydrogenic'):
         base = mca.spectrum({}, elastic, replace(beam, compton_model=compton), detector, background, slope,
                             calib, channels, offset, gain)
@@ -116,9 +120,9 @@ def spectrum(lines, elastic=0.0, beam=mca.Beam(), detector=mca.Detector(), backg
     edges = (a + offset) + b * (1 + gain) * ch + q * ch ** 2
     parts, photons = dict(base.parts), dict(base.photons)
 
-    def add(source, e, n):
+    def add(source, e, n, det=detector):
         acc = {k: np.zeros(channels) for k in ('peak', 'tail', 'shelf', 'escape')}
-        mca._response(edges, e, n, detector, acc)
+        mca._response(edges, e, n, det, acc)
         for k, v in acc.items():
             if np.any(v):
                 parts[(source, k)] = parts.get((source, k), 0.0) + v
@@ -137,7 +141,7 @@ def spectrum(lines, elastic=0.0, beam=mca.Beam(), detector=mca.Detector(), backg
         if not ls or total <= 0:
             continue
         for name, e, f in ls:
-            add('%s %s' % (key, name), [e], [total * f])
+            add('%s %s' % (key, name), [e], [total * f], detector if line_detector is None else line_detector)
     s = mca.Spectrum(base.energy, base.energy_true, tuple(calib), parts, photons, beam, detector, dict(lines or {}))
     return s
 

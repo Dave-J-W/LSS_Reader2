@@ -102,7 +102,9 @@ def command(tool, args=None):
         text = (tool.subcommand + ' ' + text).strip()
     if tool.free and 'free' not in (args or {}):
         text = (text + ' ' + tool.free).strip()
-    return ('python %s %s' % (tool.script, text)).strip()
+    from . import module_of
+    mod = module_of(tool.script)
+    return ('python %s %s' % ('-m ' + mod if mod else tool.script, text)).strip()
 
 
 def _time(t):

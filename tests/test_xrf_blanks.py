@@ -1,4 +1,4 @@
-"""The XRF shootout on real blanks (tests/tools/xrf_blanks.py, 2026-11-25):
+"""The XRF shootout on real blanks (fitstudies/xrf_blanks.py, 2026-11-25):
 the committed real blanks with synthetic lines of known photons added. Only
 the reader's methods run here (no PyMca, scikit-beam or Larch needed)."""
 import os
@@ -7,10 +7,9 @@ import sys
 import numpy as np
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 
-import xrf_blanks as xb          # noqa: E402
-import xrf_shootout as xs        # noqa: E402
+from fitstudies import xrf_blanks as xb          # noqa: E402
+from fitstudies import xrf_shootout as xs        # noqa: E402
 from synthetic import mca_more as mm   # noqa: E402
 
 

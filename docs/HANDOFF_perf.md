@@ -94,8 +94,9 @@ private paths: read it, never copy it out.
   - `Dave-J-W/xrf-fitbench` (private), cloned at `/home/user/xrf-fitbench`. In a new container, attach it with
     `add_repo` (push access) and clone it.
   - Its `main` is `94833cf` (2026-12-10, `fit_elements`, #50 to #52).
-  - The reader's `fitcore` pin is in `lss_core/fitcore/PINNED.md`. The owner (2026-12-03): fitbench is where every
-    fit option of the reader originates.
+  - Since 2026-12-15 the fit code and its studies are mastered in the reader (`lss_core/fitcore/`, `fitstudies/`;
+    #648), and xrf-fitbench installs the reader at a pinned commit. Until then fitbench was where every fit option of
+    the reader originated (owner, 2026-12-03).
 - **The review of 2026-12-09:** see the note above.
   - Keep `fitcore`; the benchmark (about 40k lines) measured synthetic data.
   - Its engines were set up unfairly. PyMca's tails were bounded (fitbench #30); a fair PyMca setup came only at the

@@ -100,7 +100,7 @@ was looked at. The levels the truth implies are fitbench.levels'.
 
 How often the levels found this way are wrong on the tuning half, per axis, is on
 docs/studies/fitbench/recommender.md (from ``docs/studies/fitbench/recognition_tuning.csv``, written by
-``python tests/tools/xrf_recommend.py --tuning-recognition``); the held-out half's is beside it.
+xrf-fitbench's ``python -m engines.xrf_recommend --tuning-recognition``); the held-out half's is beside it.
 
 numpy and scipy only.
 """

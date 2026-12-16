@@ -53,6 +53,29 @@ def packaged():
 RUN_TOOL = '--run-tool'
 
 
+def module_of(script, root=ROOT):
+    """The dotted name of ``script`` when it is a module of one of the
+    repository's top-level packages (``fitstudies/mca_scatter.py`` ->
+    'fitstudies.mca_scatter', #648), else None (a plain script such as
+    ``tests/tools/burn_figures.py``). Such a module imports its package's
+    other modules by their full names, so it runs as ``python -m`` from the
+    root, never by its path. ``script``: repository-relative or absolute."""
+    rel = os.path.relpath(script, root) if os.path.isabs(script) else script
+    parts = rel.replace(os.sep, '/').split('/')
+    if len(parts) == 2 and parts[1].endswith('.py') and parts[1] != '__init__.py' \
+            and os.path.isfile(os.path.join(root, parts[0], '__init__.py')):
+        return parts[0] + '.' + parts[1][:-3]
+    return None
+
+
+def script_args(script, root=ROOT):
+    """The interpreter's arguments that run ``script`` (repository-relative)
+    as its command does: ``['-m', module]`` for a package's module
+    (``module_of``), else the script's path under ``root``."""
+    mod = module_of(script, root)
+    return ['-m', mod] if mod else [os.path.join(root, script)]
+
+
 def python_command(args):
     """(program, arguments) that run Python with ``args`` (``[script, ...]``
     or ``['-m', module, ...]``): this Python in a source checkout; in the

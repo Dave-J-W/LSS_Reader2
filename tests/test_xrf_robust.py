@@ -9,10 +9,9 @@ import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 
-import xrf_blanks as xb          # noqa: E402
-import xrf_shootout as xs        # noqa: E402
+from fitstudies import xrf_blanks as xb          # noqa: E402
+from fitstudies import xrf_shootout as xs        # noqa: E402
 
 
 def _read(path):
@@ -54,7 +53,7 @@ def test_robust_score_leaves_blank_what_it_cannot_say():
     assert r['median_rel'] is None                                       # no usable k
 
 
-TIMING = ('sec_per_spectrum', 'seconds')      # wall clock: differs between any two runs (fitbench.runner.TIMING)
+TIMING = ('sec_per_spectrum', 'seconds')      # wall clock: differs between any two runs (xrf-fitbench's fitbench.runner.TIMING)
 
 
 def _same(a, b, name):

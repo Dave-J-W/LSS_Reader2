@@ -98,9 +98,7 @@ def one(root, case, beamtime_root):
             exp.burn(n)
             dt = timed(lambda: exp.burn(n))
         elif case == 'mca_series':
-            sys.path.insert(0, HERE)
-            import xrf_blanks as xb
-            import xrf_shootout as xs
+            from fitstudies import xrf_blanks as xb, xrf_shootout as xs
             from lss_core.fitcore import fluorescence as fluo, peaks
             name = 'E10-k|Zn K|1000|1'
             bc = xb.design((name.split('|')[0],))[name]

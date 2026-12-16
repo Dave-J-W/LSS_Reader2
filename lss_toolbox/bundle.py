@@ -9,7 +9,7 @@ quick suite checks them (``tests/test_toolbox_package.py``).
   (the scripts, the synthetic generators, the demonstrator), bundled as
   source at their repository paths; the program imports them from there.
 - ``modules()``: the dotted names of the repository modules outside
-  ``tests/`` they import (``lss_core``, ``fitbench``, the window's
+  ``tests/`` they import (``lss_core``, ``fitstudies``, the window's
   modules), and of the installed libraries they import: PyInstaller's
   hidden imports, because the program itself does not import them all.
 - ``data_files()``: the sample data (``SAMPLE_DIRS``) and every other
@@ -28,7 +28,7 @@ from . import ROOT, catalog, introspect, sources
 SAMPLE_DIRS = ('sample_data/NX_school', 'sample_data/pilatus1m_released')
 PRIVATE = ('sample_data/bu', 'sample_data/private')
 # the repository's own top-level packages; the rest of what an import names is an installed library or the stdlib
-OWN = ('lss_core', 'lss_toolbox', 'ngui', 'expgui', 'plotoptions', 'fitbench')
+OWN = ('lss_core', 'lss_toolbox', 'ngui', 'expgui', 'plotoptions', 'fitstudies')
 
 
 def items():
@@ -45,8 +45,14 @@ def _python_files(root=ROOT):
 
 def source_files(root=ROOT):
     """Python files under tests/ that the offered items run or import,
-    with each package's ``__init__.py``."""
+    with each package's ``__init__.py``; and the items that are a package's
+    module (``fitstudies/...``, #648), whose source the Tools window reads
+    for their options (they also run frozen, as hidden imports)."""
+    from . import module_of
     out = set(p for p in _python_files(root) if p.startswith('tests/'))
+    for t in items():
+        if module_of(t.script, root):
+            out.update((t.script, t.script.split('/')[0] + '/__init__.py'))
     for p in list(out):
         d = os.path.dirname(p)
         while d not in ('tests', ''):

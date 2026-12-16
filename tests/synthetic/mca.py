@@ -312,6 +312,40 @@ class Spectrum:
         return rng.poisson(self.expected).astype(float)
 
 
+# The Gaussian bins of ``_response`` are made only within this many σ of their line (xrf-fitbench#6). Farther out
+# both of a bin's erf are ±1.0 exactly (scipy's erf is 1.0 from x = 5.922, that is 8.37 σ), so the bin is 0.0 there.
+GAUSS_BAND_SIGMA = 10.0
+
+
+def _gauss_rows(edges, c, s, f):
+    """``np.sum(f * gauss(c, s), axis=0)`` as ``_response`` makes it, gauss(c, s) = 0.5 (erf((hi - c) / (√2 s)) -
+    erf((lo - c) / (√2 s))) on the bins [lo, hi] of ``edges``, one row per (c, s, f) (columns), the same bits.
+
+    Each row's bins are made only within ``GAUSS_BAND_SIGMA`` σ of its c. Every bin outside is exactly 0.0, and
+    numpy's sum over the rows adds them one after another, so leaving out exact zeros changes nothing. ``np.add.at``
+    adds the rest in the same row order. A band too short to hold every nonzero bin cannot happen while
+    ``GAUSS_BAND_SIGMA`` > 8.37. Returns None, for the full computation, when the inputs fall outside what that
+    reasoning covers: edges not increasing, a width not positive, or a value not finite."""
+    c, s, f = c[:, 0], s[:, 0], f[:, 0]
+    if not (np.all(np.isfinite(c)) and np.all(np.isfinite(f)) and np.all(np.isfinite(s)) and np.all(s > 0)
+            and np.all(np.diff(edges) > 0)):
+        return None
+    lo, hi = edges[:-1], edges[1:]
+    j0 = np.searchsorted(hi, c - GAUSS_BAND_SIGMA * s, side='left')       # the first bin that reaches the band
+    j1 = np.searchsorted(lo, c + GAUSS_BAND_SIGMA * s, side='right')      # one past the last
+    out = np.zeros(len(lo))
+    w = int(max(np.max(j1 - j0), 0))
+    if w == 0:
+        return out
+    cols = j0[:, None] + np.arange(w)[None, :]
+    keep = cols < j1[:, None]
+    cols = np.minimum(cols, len(lo) - 1)
+    r2s = (math.sqrt(2.0) * s)[:, None]
+    g = 0.5 * (erf((hi[cols] - c[:, None]) / r2s) - erf((lo[cols] - c[:, None]) / r2s))
+    np.add.at(out, cols[keep], (f[:, None] * g)[keep])
+    return out
+
+
 def _response(edges, e, n, det, out, kinds=('peak', 'tail', 'shelf', 'escape')):
     """Add the detector's response to ``n`` photons at energies ``e`` (arrays)
     to ``out[kind]``, on channels with true bin edges ``edges``."""
@@ -326,13 +360,25 @@ def _response(edges, e, n, det, out, kinds=('peak', 'tail', 'shelf', 'escape')):
 
     def gauss(c, s):
         return 0.5 * (erf((hi - c) / (r2 * s)) - erf((lo - c) / (r2 * s)))
-    out['peak'] += np.sum(n * p_peak * gauss(e, sig), axis=0)
+
+    def gauss_sum(c, s, f):
+        g = _gauss_rows(edges, c, s, f)
+        return np.sum(f * gauss(c, s), axis=0) if g is None else g
+    out['peak'] += gauss_sum(e, sig, n * p_peak)
     if det.tail > 0:
         b = det.tail_slope
         z = ((mid - e) / sig + sig / b) / r2
         a = (mid - e) / b + sig ** 2 / (2 * b ** 2)
         with np.errstate(over='ignore', invalid='ignore'):
-            t = np.where(z > 0, np.exp(a - z ** 2) * erfcx(np.maximum(z, 0)), np.exp(np.minimum(a, 700)) * erfc(z))
+            # Each channel takes one branch of the tail (xrf-fitbench#6): one exp of the branch's own argument, and
+            # erfcx or erfc only on the channels that use it. Every value is what the two-branch np.where kept (the
+            # same function of the same number), so the sum is the same bits: two transcendentals a channel, not four.
+            pos = z > 0
+            ex = np.exp(np.where(pos, a - z ** 2, np.minimum(a, 700)))
+            sp = np.empty_like(z)
+            sp[pos] = erfcx(z[pos])
+            sp[~pos] = erfc(z[~pos])
+            t = ex * sp
         out['tail'] += np.sum(n * det.tail * t / (2 * b) * width, axis=0)
     if det.shelf > 0:
         sh = np.where(mid > 0, erfc((mid - e) / (r2 * sig)) / (2.0 * e), 0.0)
@@ -340,7 +386,7 @@ def _response(edges, e, n, det, out, kinds=('peak', 'tail', 'shelf', 'escape')):
     if np.any(esc > 0):
         ee = e - SI_KA_KEV
         se = np.array([det.fwhm(v) for v in ee[:, 0]])[:, None] / (2.0 * math.sqrt(2.0 * math.log(2.0)))
-        out['escape'] += np.sum(n * esc * gauss(ee, se), axis=0)
+        out['escape'] += gauss_sum(ee, se, n * esc)
 
 
 def spectrum(lines, elastic=0.0, beam=Beam(), detector=Detector(), background=0.0, slope=0.0,

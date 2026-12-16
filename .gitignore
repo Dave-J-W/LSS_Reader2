@@ -13,6 +13,8 @@ dist/
 
 # private data the owner shared for testing: kept locally, never pushed
 sample_data/private/
+# a private blank set and its runs (fitstudies/private_dir.py, #648): kept locally, never pushed
+/private/
 docs/comparisons_data/*_map.csv
 
 # subagents' git worktrees (Claude Code)

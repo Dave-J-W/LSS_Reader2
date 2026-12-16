@@ -74,20 +74,6 @@ SERIAL_ENV = ('LSS_UPDATE_CRASHES', 'LSS_UPDATE_GOLDEN')
 WORKER_MEMORY_MB = 2048          # a worker of the quick suite peaks near 1.6 GB (measured 2026-11-24)
 
 
-# The frozen copy of xrf-fitbench's tests (docs/notes/2026-12-01-fitbench-split.md): Dave-J-W/xrf-fitbench is
-# their master since 2026-12-01 and runs them itself, so here they run nightly only, marked 'fitbench'
-# (owner, 2026-12-03, #417: 656 tests, about 10 % of the quick suite's CPU). test_xrf_pymca and test_xrf_lines
-# test the reader's own fits and stay in the quick suite. Marked here so the frozen files stay unedited.
-FITBENCH_COPY = ('test_fitbench', 'test_mca_scatter.py', 'test_xrf_')
-FITBENCH_KEPT = ('test_xrf_pymca.py', 'test_xrf_lines.py')
-
-
-def is_fitbench_copy(filename):
-    """True for a test file of the frozen fitbench copy (``FITBENCH_COPY``, less ``FITBENCH_KEPT``)."""
-    name = os.path.basename(str(filename))
-    return name.startswith(FITBENCH_COPY) and name.endswith('.py') and name not in FITBENCH_KEPT
-
-
 SHARD_ENV = 'LSS_SHARD'      # 'i/N': only every N-th test, from the i-th (CI runs the quick suite as N jobs, tests.yml)
 
 
@@ -105,9 +91,6 @@ def shard_of(nodeids, shard):
 
 @pytest.hookimpl(tryfirst=True)       # before -m deselects by marker
 def pytest_collection_modifyitems(config, items):
-    for item in items:
-        if is_fitbench_copy(item.fspath):
-            item.add_marker(pytest.mark.fitbench)
     shard = os.environ.get(SHARD_ENV)
     if shard:
         mine = shard_of([it.nodeid for it in items], shard)

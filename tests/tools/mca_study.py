@@ -6,7 +6,7 @@ graphical form!"; docs/studies/2026-11-24_two_decisions_plan.md).
 
 The gauntlet's run comes first:
 
-    python tests/tools/mca_fit_gauntlet.py --out docs/studies/mca_fit/gauntlet \\
+    python -m fitstudies.mca_fit_gauntlet --out docs/studies/mca_fit/gauntlet \\
         --design all,robust,counts --methods study --compton shells
 
 Its tables (verdict.csv, series.csv, conditions.csv) give B3–B7. B1 and B2
@@ -51,7 +51,7 @@ import matplotlib.pyplot as plt                           # noqa: E402
 
 from lss_core.fitcore import fluorescence as fluo, peaks          # noqa: E402
 from synthetic import mca                                 # noqa: E402
-import mca_fit_gauntlet as g                              # noqa: E402
+from fitstudies import mca_fit_gauntlet as g                              # noqa: E402
 
 FITS = ('fit', 'p1', 'p1p2', 'p1p3', 'p1p2p3')
 NAMES = {'window': 'window sum', 'sides': 'window − sides', 'fit': 'fit, data weights (today)', 'p1': 'P1',

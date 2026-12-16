@@ -79,8 +79,14 @@ def main(argv=None):
     atexit.register(dump)
     sys.addaudithook(hook)
     sys.argv = [script] + args
-    sys.path[0] = os.path.dirname(os.path.abspath(script))
-    runpy.run_path(script, run_name='__main__')
+    from . import module_of
+    mod = module_of(script, ROOT)
+    if mod:          # a package's module (fitstudies/..., #648): as ``python -m`` from the root runs it
+        sys.path[0] = ROOT
+        runpy.run_module(mod, run_name='__main__', alter_sys=True)
+    else:
+        sys.path[0] = os.path.dirname(os.path.abspath(script))
+        runpy.run_path(script, run_name='__main__')
 
 
 if __name__ == '__main__':

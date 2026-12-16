@@ -1,4 +1,4 @@
-"""The real-scatter study's tool (tests/tools/mca_scatter.py, DATA_NEEDS row 3): its public files are
+"""The real-scatter study's tool (fitstudies/mca_scatter.py, DATA_NEEDS row 3): its public files are
 anonymised and sane, its model-free pieces recover known truth, and its figures are made from public
 files alone. The full model's recovery of known truth, and S1 on a synthetic example, are slow."""
 import csv
@@ -11,9 +11,7 @@ import numpy as np
 import pytest
 
 HERE = os.path.dirname(__file__)
-sys.path.insert(0, os.path.join(HERE, 'tools'))
-sys.path.insert(0, HERE)
-import mca_scatter as ms                  # noqa: E402
+from fitstudies import mca_scatter as ms                  # noqa: E402
 from synthetic import mca                 # noqa: E402
 
 ROOT = os.path.dirname(HERE)

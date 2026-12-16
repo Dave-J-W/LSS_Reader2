@@ -9,7 +9,7 @@ import sys
 from dataclasses import replace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'tools'))
-import mca_fit_gauntlet as g          # noqa: E402
+from fitstudies import mca_fit_gauntlet as g          # noqa: E402
 import mca_fit_demo as demo           # noqa: E402
 
 

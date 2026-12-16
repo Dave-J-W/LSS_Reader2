@@ -14,8 +14,8 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'tools'))
 sys.path.insert(0, HERE)
-import mca_scatter as ms                  # noqa: E402
-import xrf_blanks as xb                   # noqa: E402
+from fitstudies import mca_scatter as ms                  # noqa: E402
+from fitstudies import xrf_blanks as xb                   # noqa: E402
 
 DIR = os.path.join(HERE, 'reference', 'mca_scatter_new_energies')
 IDS = ['E7.24-a', 'E7.24-b', 'E18.3-a', 'E20-a', 'E20-b', 'E20.25-a']
