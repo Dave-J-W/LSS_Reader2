@@ -441,6 +441,8 @@ def _size(n):
 def main(argv=None):
     """The window on its own."""
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv[:1])
+    from views import addendumf1
+    addendumf1.install(app)
     w = StudiesWindow()
     w.resize(1400, 900)
     w.show()

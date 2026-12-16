@@ -479,6 +479,19 @@ class MainWindow (QMainWindow):
         self.ui.menuHelp.insertAction(self.ui.actionDocumentation,act)
         act.triggered.connect(self.showErrorContributions)
         self.actionErrorContributions=act
+        # the manual's Addendum, beside Documentation (owner, 2026-12-14; spec 2026-12-14-tooltip-addendum-design)
+        from views import addendumtip
+        act=QAction('Addendum...',self)
+        act.setObjectName('actionAddendum')
+        act.setToolTip(addendumtip.ACTION_TIP)
+        acts=self.ui.menuHelp.actions()
+        i=acts.index(self.ui.actionDocumentation)
+        if i+1<len(acts):
+            self.ui.menuHelp.insertAction(acts[i+1],act)
+        else:
+            self.ui.menuHelp.addAction(act)
+        act.triggered.connect(lambda: __import__('views.addendumwindow',fromlist=['x']).open_addendum())
+        self.actionAddendum=act
         self.ui.actionOpen_Spec_File.triggered.connect(lambda x:self.openSpecFile(fname=None))
         self.ui.speUpSpeFilePushButton.clicked.connect(self.updateSpecFile)
         self.ui.actionG_l2.triggered.connect(self.calg_l2)
