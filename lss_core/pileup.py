@@ -108,10 +108,11 @@ at the correction. ``note_for_spectra`` and ``note_for_points`` take the rates f
 **The correction, an option of Fit lines (#421; on by default for the seven-element Xspress3X's files since the
 owner's answer of 2026-12-14, ``PILEUP_DEFAULT``).** ``correction`` makes a factor e^(τ r) per element
 and point from each element's own rate r, with τ the loss per event *measured* against the recorded rate on real scans,
-so neither clock model above is assumed. ``TAU_XSPRESS3X_S`` = 0.85 ± 0.10 µs holds for the beamline's seven-element
+so neither clock model above is assumed. ``TAU_XSPRESS3X_S`` = 0.85 ± 0.12 µs holds for the beamline's seven-element
 Xspress3X only (#631's private step cards s60 and s61, the elements' line shares parting, 0.75 to 0.98 µs; s66, the
-scatter peak's step at the edge, 0.89 ± 0.10 µs, whose error it takes); other detectors get no τ unless one is typed
-(``measured_detector``). It is applied after the fits, to the numbers: a loss the same for every photon scales an
+scatter peak's step at the edge, 0.89 ± 0.10 µs). Its error is s68's spread of τ between scans and beamtimes beyond
+their own errors, about 0.12 µs (the owner's answer on #421, 2026-12-16; s66's 0.10 before). Other detectors get no τ
+unless one is typed (``measured_detector``). It is applied after the fits, to the numbers: a loss the same for every photon scales an
 element's spectrum, so it scales the element's fitted area by exactly its factor (``correct_elements_fit``); a line in the elements' sum takes their factors
 weighted by their rates (``correct_rows``, a second-order approximation). The factor's error, from τ's alone, is the
 same for every point at once, and is kept apart from the statistical errors (``save_factors``).
@@ -561,7 +562,7 @@ def measure_tau(spectra, energy, beam_kev, live, rates=None, fwhm_kev=None, marg
 # that measured the loss on real 10 keV scans of the beamline's seven-element Xspress3X (step cards s60 to s68, in the
 # private studies repository); #421 is the pile-up correction, which the note points to. The note quotes the one
 # figure the correction uses, TAU_XSPRESS3X_S +- SIGMA_TAU_XSPRESS3X_S (the owner's answer on #421, 2026-12-14: the
-# note's range narrowed to 0.85 +- 0.10 us alone, pointing at the check box). Before, it gave a range from the pile-up
+# note's range narrowed to the correction's tau and its error alone, pointing at the check box). Before, it gave a range from the pile-up
 # seen above the beam (0.41 us, card s62, a lower bound) to the whole loss (0.8 us, cards s60 and s61).
 
 NOTE_RATE_CPS = 1e5          # the note starts where the elements' mean rate at a point reaches 0.1 Mcps (#656, from
@@ -744,7 +745,8 @@ def _row_means(r):
 # of the clock models above is assumed, and pileup_correction's free-clock limit (r tau < 1/e) does not apply.
 
 TAU_XSPRESS3X_S = 0.85e-6        # the seven-element Xspress3X's loss per event: s60/s61's 0.75 to 0.98 µs and s66's
-SIGMA_TAU_XSPRESS3X_S = 0.10e-6  # 0.89 +- 0.10 µs; its error s66's (the scans' spread is in it)
+SIGMA_TAU_XSPRESS3X_S = 0.12e-6  # 0.89 +- 0.10 µs. Its error: s68's spread of tau between scans and beamtimes beyond
+#                                  their own errors (the owner's answer on #421, 2026-12-16: "0.12"; s66's 0.10 before)
 # The Fit options' pile-up switch ('pileup' of the preference 'mca_line_options'): 'auto', the default (the owner's
 # answer on #421, 2026-12-14: "on for the seven-element Xspress3X's files"), corrects the files of the detector tau
 # was measured on (``measured_detector``) and leaves any other detector's uncorrected, silently, unless a tau is typed;
@@ -788,7 +790,7 @@ class Correction:
         return float(np.min(self.sum_factor[ok])), float(np.max(self.sum_factor[ok]))
 
     def words(self):
-        """The command's words: ', pile-up corrected (tau 0.85 +- 0.1 us, factors 1.02 to 1.25)'."""
+        """The command's words: ', pile-up corrected (tau 0.85 +- 0.12 us, factors 1.02 to 1.25)'."""
         lo, hi = self.span()
         return ', pile-up corrected (tau %.3g +- %.2g us, factors %.3f to %.3f)' % (
             self.tau_s * 1e6, self.sigma_tau_s * 1e6, lo, hi)

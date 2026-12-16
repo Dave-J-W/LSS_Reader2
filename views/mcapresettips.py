@@ -79,7 +79,7 @@ PILEUP_TIP = ('Pile-up correction: after the fits, every line is multiplied by e
               'leaves them). At high rates two photons within the pulse-pair time are counted as one, and the '
               'dead-time correction does not give them back: on the beamline\'s seven-element Xspress3X a line reads '
               'about 8 % low at 0.1 Mcps per element and 23 % at 0.3 Mcps (#631, the study of how a line\'s share '
-              'falls with the element\'s rate; tau 0.85 +- 0.10 us measured on real 10 keV scans). The per-element '
+              'falls with the element\'s rate; tau 0.85 +- 0.12 us measured on real 10 keV scans). The per-element '
               'fits take each element\'s own factor; the sum\'s rows take the elements\' factors weighted by their '
               'rates.\n\nTicked by default for the seven-element Xspress3X\'s files (the owner, 2026-12-14), unticked '
               'for any other detector, whose tau has not been measured: type one to correct those. Ticking or '
