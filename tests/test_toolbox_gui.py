@@ -118,7 +118,10 @@ def _check_page(tools, t):
         return
     spec = runner.effective(window.cached_parser(t.script), t.subcommand)
     assert len(p.fields) == len(spec.get('actions', [])), t.id
-    assert p.commandEdit.text().startswith('python %s' % t.script), t.id
+    # a package's module (fitstudies/, #648) runs as 'python -m <module>', a plain script by its path (#691)
+    from lss_toolbox import module_of
+    mod = module_of(t.script)
+    assert p.commandEdit.text().startswith('python -m %s' % mod if mod else 'python %s' % t.script), t.id
     for i, v in enumerate(t.variations, start=1):
         p.variationCombo.setCurrentIndex(i)
         cmd = p.commandEdit.text()
