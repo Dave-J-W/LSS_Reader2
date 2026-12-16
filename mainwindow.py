@@ -448,7 +448,6 @@ class MainWindow (QMainWindow):
         self.initSpecPointLabels()
         self.initSpecPerSecond()
         self.specFileName=None
-        #self.openSpecFile(fname='C:/Users/bu/Desktop/sample_data/sample')
         self.initValidator()
         self.initStatusProgress()      # #398: the percent complete, left of the badges
         self.initStateBadges()
