@@ -2327,8 +2327,8 @@ The legend, at the place chosen beside it. Up to 20 spectra it lists every spect
 
 <a id="mca.lines"></a>
 ### Lines (MCA)
-<!-- key: mca.lines; controls: mcaLinesComboBox -->
-*Main window › MCA tab, right of the plot, after the legend's place (the box that reads "No lines" until you choose)*
+<!-- key: mca.lines; controls: mcaLinesComboBox, fluoRawElementComboBox -->
+*Main window › MCA tab, right of the plot, after the legend's place (the box that reads "No lines" until you choose); also Experiment layout › Fluorescence › Raw data, Show, "Lines of"*
 
 Mark where lines fall on the spectrum, to read it by eye before choosing a window or Fit lines' energies. Display only: no number changes.
 
@@ -2336,6 +2336,8 @@ Mark where lines fall on the spectrum, to read it by eye before choosing a windo
 - **Always, once the beam energy is known** (the MCA file's #Energy, else the scan's wavelength): the elastic line at the beam energy and the Compton line at 90° (dash-dot), with their escapes. Below 10 keV the elastic's escape lies under Zn Kα.
 
 Hover over a line for its energies and their source (xraylib 4.3.0, the table of the XRF studies). Labels that would overlap are hidden and come back when you zoom in. The lines are drawn on the eV axis; they mean nothing on the channel axis ("Calib=" unticked, 0, 1, 0).
+
+In the Experiment layout (Fluorescence › Raw data, Show, "Lines of") the same marks (lss_core.fitcore.xrf_lines.markers, as the MCA tab's Lines box) are drawn on the Raw data page's spectra: Kα, Kβ or the L lines of the element chosen, with their Si escapes 1.740 keV lower, dotted, and, once the beam energy is known (#Energy, else the scan's wavelength), the elastic and Compton peaks with their escapes. "Scatter only" marks those peaks alone, and "No lines" none. Display only.
 
 <a id="mca.log-y"></a>
 ### LogY (MCA)
@@ -2393,15 +2395,24 @@ Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in th
 
 Show the sum's result, as Sum All and Fit lines give it (on). Saved with this SPEC file.
 
+<a id="exp.fluo.raw-facts"></a>
+### The spectra's header values (Fluorescence Raw data)
+<!-- key: exp.fluo.raw-facts; controls: fluoRawFactsLabel -->
+*Experiment layout › Fluorescence › Raw data, under Show*
+
+Each spectrum's header values as the MCA file and the SPEC file give them: Qz, the beam energy (#Energy), the MCA time, the monitor count, the calibration (#@CALIB) and the detector elements; the first 20 spectra.
+
 ## 9. Fluorescence line fits
 <!-- section: 9; manual: 08_fluorescence.md -->
 
 <a id="prefs.mca-fit-recommended"></a>
 ### Choose the fit method from the conditions
-<!-- key: prefs.mca-fit-recommended; controls: prefMcaFitRecommendedCheckBox -->
-*Preferences › Reduction options*
+<!-- key: prefs.mca-fit-recommended; controls: prefMcaFitRecommendedCheckBox, fluoRecommendedCheckBox -->
+*Preferences › Reduction options; also Experiment layout › Fluorescence › Reduce & fit, Fit lines, "From the conditions"*
 
 Off (default): Fit lines runs the reader's fit as set above. On: Fit lines first recognises the spectra's conditions (counts, distance from the excitation scatter, the detector, the energy scale, whether the series changes) from the data, the line, the noise setting, the beam energy and the escape setting, then looks up the fit bench's rule table (built from the bench's tuning half; docs/studies/fitbench/rules.md) for the experiment type (one spectrum: a single spectrum; spectra whose Qz varies: an XFNTR curve; else a series in time), and tries its choice, then its fallbacks in order, running the first that is one of the reader's own fits (width from the detector or the sum, escapes stripped or not, Poisson or data weights). A fit with the width from the detector is used only once you have set the detector noise in the Fit options (the default 0.12 keV is an assumption; until then the detector is not recognised either). The Bayesian and template fits, PyXRF and tuned PyMca are not in the reader (a template fit also needs a measured blank), so each cell of the table ends with the best of the reader's own fits by the same rule; only where that too fails does the reader's fit as set run. The type, the method, what was tried and why are in the fit list's tooltip; the Script recipe records the fit that ran, with the table's error scale where it is not 1. It is off by default (the owner, 2026-12-06, #485, after the comparison of #484: on the 10 keV water blanks its series read worse than the reader's fit, #488). The table is the one this version ships. Its score on the bench's held-out half is in docs/studies/fitbench/recommender.md, the row "the reader's option" (recommender:type=.../reader=1, which runs this same function); the row "the bench's recommender" runs methods the reader does not have.
+
+In the Experiment layout (Fluorescence › Reduce & fit, Fit lines, "From the conditions"): ticked, Fit lines uses the method the rule table chooses from the conditions (the preference "mca_fit_recommended", off by default, #485); unticked, the reader's fit. The box is read from the preferences when a file opens.
 
 <a id="prefs.mca-fit-data-weights"></a>
 ### Fit lines: data weights (legacy)
@@ -2426,10 +2437,12 @@ Off (default): the MCA tab's Fit lines runs the line fit (lss_core.fitcore.peaks
 
 <a id="prefs.per-element-fits"></a>
 ### Per-element fits
-<!-- key: prefs.per-element-fits; controls: prefMcaElementsCheckBox; also: 8 -->
-*Preferences › Fluorescence detector*
+<!-- key: prefs.per-element-fits; controls: prefMcaElementsCheckBox, fluoElementsCheckBox; also: 8 -->
+*Preferences › Fluorescence detector; also Experiment layout › Fluorescence › Reduce & fit, Fit lines, "Per element"*
 
 On (default): the MCA tab gets a row to choose the detector elements for this SPEC file (saved in its workbook, with the Preferences elements above as the default) and four view switches, and Fit lines fits the sum first and draws it, then each chosen element. Single-element files are not affected. The numbers of the sum, the "fluorescence" workbook rows and _flu.txt are the same as with this off; the elements add the workbook kind "fluorescence elements" and the export files _flu_combined.txt and _flu_elements.txt. The method is the fit code's (lss_core.fitcore.elements, xrf-fitbench#50): at every point the sum's line is fitted with nothing held, then each element's line is started from it and fitted free too, weighted by the files' dead-time factors. An element's intensity is its line's area over its own channel width; the combined result is the elements' intensities added, errors in quadrature. The method is named in every view and file. Stop fitting while the elements are fitted stops only them: the sum stays. On by default since it passed the test on real seven-element runs (owner, 2026-12-10).
+
+In the Experiment layout (Fluorescence › Reduce & fit, Fit lines, "Per element"): ticked, after the sum each detector element's line is fitted on its own (the fit code's per-element method, #570), on a file of several elements. The box is read from the preferences when a file opens. The Elements, Element checks and Compare presets pages show these fits and need it ticked.
 
 <a id="prefs.mca-pymca-each"></a>
 ### PyMca beside: each spectrum alone
@@ -2461,12 +2474,14 @@ A fixed FWHM for every line (e.g. the detector's resolution, about 150 eV at 6 k
 
 <a id="mca.fit-lines"></a>
 ### Fit lines (MCA)
-<!-- key: mca.fit-lines; controls: mcaFitLinesPushButton; also: 8 -->
-*Main window › MCA tab, right of the plot*
+<!-- key: mca.fit-lines; controls: mcaFitLinesPushButton, fluoFitPushButton; also: 8 -->
+*Main window › MCA tab, right of the plot; also Experiment layout › Fluorescence › Reduce & fit, Fit lines, the "Fit lines" button*
 
 Fit the fluorescence line of all selected spectra two ways, within the range in the Sum All field (owner, 2026-11-26, F110). The reader's fit (the default: the value plotted as circles, merged and exported in _flu.txt; F22a): the Si escape peaks are stripped, the sum of the spectra is fitted for the line's position and width, then every spectrum for its height and background by Poisson maximum likelihood (F90 P1), a Gaussian on a quadratic background by default, for the Rayleigh spill-over. On the owner's real data the most accurate, with honest errors (C66: 49 of 192 conditions, pull SD 1.08; C69, real line shapes: 34 of 160). Beside it, XeRay (squares, "XeRay" in the list, _flu_xeray.txt): one Gaussian on a straight line, unweighted least squares, as the Lee group's XeRay; its error is sqrt(counts in the window), which leaves out the background and is too small where the background is large (pull SD 1.92, up to 11.7; accurate in 6 of 192 on real blanks). Both report the line asked for (the first energy given in Fit options, the element's; the strongest when none is given) as its area over the channel width (the same units as Sum All, background removed). "Fit options..." beside it sets the shape, background, lines.
 
 Before fitting it tests the sum of the spectra's raw counts for channel widths that repeat every 2, 3, 4 or 8 channels (#458) and says in the Messages pane what it finds (the period and how much each class of channels holds over the common level) or why it could not test; the fit is not changed. A box sum barely sees such a pattern; a per-channel fit sees it as structure. On synthetic spectra a pattern of ±2 % moved a line's area by at most 0.08 % (3 eV channels) to 0.29 % (20 eV), more than a series mean's counting error only from about 10^5 counts per spectrum, so the fit is left as it is (xrf-fitbench, docs/studies/width_pattern). The test may wrongly refuse raw counts as scaled: on synthetic spectra it did in up to 7 of 30 series of 1229 channels, and in 2 or 3 of 30 of 4096 channels at few counts (xrf-fitbench #44).
+
+In the Experiment layout (Fluorescence › Reduce & fit, Fit lines): the button fits the series again with the settings on show. While it runs it reads "Stop fitting", which ends the run at once (the fit runs in a process of its own) and leaves what was on show on show.
 
 <a id="mca.fit-this"></a>
 ### This fit (MCA Fit options)
@@ -3006,6 +3021,99 @@ Made by xrf-fitbench's engines/xrf_surface_excess.py, a contender of the bench t
 
 Made by xrf-fitbench's engines/xrf_tune.py, a contender of the bench that stayed there when the fit code came to the reader (#648); its committed pages are shown here, not regenerated. The owner (2026-11-26): each library was not optimised enough (#144). Each library gets a small grid of its own settings (XeRay's window and weights, PyMca's peaks and background, PyXRF's SNIP width and weights, Larch's scatter model and series or each spectrum, the reader's options). The best fixed setting per library is picked on a draw the scores never see (seed 20261129), then scored on the committed run's seeds beside the committed methods; with --bench blanks the same on the real blanks with synthetic lines (tuned on five, scored on the five unseen, also with real line shapes and the false signal). Needs the shootout's environment.
 
+<a id="exp.fluo.exafs-box"></a>
+### Box (keV) (Fluorescence EXAFS)
+<!-- key: exp.fluo.exafs-box; controls: fluoExafsBoxLineEdit -->
+*Experiment layout › Fluorescence › Reduce & fit, the EXAFS box (energy scans)*
+
+The energies (keV, lo:hi) the line's counts are summed over at each point. Empty: the line of the edge nearest the scan's start energy ± 0.275 keV (lss_core.exafs.default_box, the batch tool's box); a scan with no edge of the table near its start needs one typed.
+
+<a id="exp.fluo.notices"></a>
+### What Fit lines said (Fluorescence Reduce & fit)
+<!-- key: exp.fluo.notices; controls: fluoNoticesList -->
+*Experiment layout › Fluorescence › Reduce & fit, the list under the Fit lines box*
+
+What Fit lines said of this series, in the order said, the words of the main window's Messages pane (lss_core.fitlines): checks of the headers, the detector noise, the Si escape, a fallback, the summary.
+
+<a id="exp.fluo.export"></a>
+### Export… (Fluorescence Reduce & fit)
+<!-- key: exp.fluo.export; controls: fluoExportPushButton -->
+*Experiment layout › Fluorescence › Reduce & fit, beside Save*
+
+Write the result as the main window's Export writes it: _flu.txt and its companions (and the per-element files), or the EXAFS curve for Athena and Larch.
+
+<a id="exp.fluo.check-card"></a>
+### The fit, checked four ways (Fluorescence)
+<!-- key: exp.fluo.check-card; controls: fluoCheckCard -->
+*Experiment layout › Fluorescence › Reduce & fit, the Fit check tab*
+
+The fit, checked four ways (#354): (a) the sum of the selected spectra as fitted, log y, the fit windows shaded and the line, its partner, the elastic and their Si escapes marked; (b) one fit with its pulls, (data − model)/σ (pick it with the spin box or by clicking a point in (c); after Fit lines it steps through every fit as they come in); (c) the result, the line's intensity, with XeRay (×) and a window sum minus side bands (+) as independent checks, repeats in their own colours and Qc dotted; (d) the partner line's ratio (Kβ/Kα, Lβ1/Lα) with the tabulated ratio. Drawn only while shown.
+
+<a id="exp.fluo.elements-card"></a>
+### Each element at the spectrum picked (Fluorescence)
+<!-- key: exp.fluo.elements-card; controls: fluoElementsCard -->
+*Experiment layout › Fluorescence › Reduce & fit, the Elements tab*
+
+The seven detector elements and the sum at the spectrum picked in the spin box (#570): each one's own spectrum over its fit window with its fit and pulls (the fit kept in memory from Fit lines; none after the file is opened again), its fitted intensity I and dI as text, and its flags in the title (a value or none, the centre offset against the sum's free centre, the fit code's words: absent, at its bound, pulled, not converged; and the summing cost, the reduced χ² excess of the sum minus that of the elements). The sum's panel shows the fit code's free fit of the sum, the one the elements start from. The figure title names the method (the fit code's, lss_core.fitcore.elements). The fits are drawn only over the spectra they were made of (the same SPEC file, scans, elements and values); after Centre, All, other scans or another monitor the panels say 'fit lines again for these spectra' and the page's tooltip says why. Click a panel to open that spectrum in (b) of Fit check. Shown only with the Preferences' per-element fits on and a file of several elements.
+
+<a id="exp.fluo.meta-page"></a>
+### The page drawn (Fluorescence Element checks)
+<!-- key: exp.fluo.meta-page; controls: fluoMetaComboBox -->
+*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, the box above the figure*
+
+The page drawn: "Elements against the sum"; "Does the sum lose anything?". Both are along the scan; each item's tooltip says what its page shows.
+
+<a id="exp.fluo.meta-preset"></a>
+### Whose fits the pages read (Fluorescence Element checks)
+<!-- key: exp.fluo.meta-preset; controls: fluoMetaPresetComboBox -->
+*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, under the page box*
+
+Whose per-element fits the Element checks pages read: Fit lines' own (the preset Fit lines used), or one of the presets compared on the Compare presets sub-tab (its fit by compare, converted as Fit lines converts its own, with the pile-up correction Fit lines applied, #421, so that it is set against Fit lines' rows like with like). A preset appears here once it was compared on the spectra on show.
+
+<a id="exp.fluo.meta-card"></a>
+### Element checks (Fluorescence)
+<!-- key: exp.fluo.meta-card; controls: fluoMetaCard -->
+*Experiment layout › Fluorescence › Reduce & fit, the Element checks tab, the figure*
+
+Two pages that check the per-element fits against the sum, along the scan, picked in the page box; drawn from what Fit lines kept (no fit is run here), with the method named in the title. "Elements against the sum": each element's centre less the sum's, its FWHM and its reduced χ² (the sum's black). An element whose centre wanders along the scan has its own gain or offset; widths that rise with the count rate are pile-up; an open marker is a point where the fit code's words say a parameter sat at its bound or was pulled (hover over a point for its words). "Does the sum lose anything?": the 7 elements added against the fit code's free fit of the sum, and that free fit against Fit lines' sum, each in its error. Points beyond the ±2 band: the sum loses or gains area against the elements (first trace), or the free fit against Fit lines (second). The summing cost, on the right axis, is what summing costs in fit quality. Drawn only for the spectra the per-element fits were made of; after Centre, All, other scans or another monitor the pages say 'fit lines again for these spectra' and their tooltip says why. Shown only with the Preferences' per-element fits on and a file of several elements. The x axis is the MCA tab's; where the energy or Qz chosen does not vary (a series at one energy or one Qz), the pages are drawn against the frame instead, and their axis label says so.
+
+<a id="exp.fluo.presets-page"></a>
+### The page drawn (Fluorescence Compare presets)
+<!-- key: exp.fluo.presets-page; controls: fluoComparePageComboBox -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the first box of the row above the figure*
+
+The page drawn: "D1 One point"; "D2 Along the scan"; "D3 Parameters along the scan"; "D4 Is the extra component warranted?"; "D5 Misfit against counts"; "D6 Shape against rate"; "D7 The scatter held"; "D8 Fit health"; "D9 Summary table". Each item's tooltip says what its page shows.
+
+<a id="exp.fluo.presets-list"></a>
+### The presets to compare (Fluorescence Compare presets)
+<!-- key: exp.fluo.presets-list; controls: fluoComparePresetsListWidget -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list in the row above the figure*
+
+The presets to compare (tick several; at most 8, one colour each): the built-ins, then your saved presets, and the preset in use as an item of its own when it is edited and not saved. At first: the one in use and built-ins 1, 3 and 5 (Gaussian; Tail; Tail, scatter held). Each item's tooltip says what it is.
+
+<a id="exp.fluo.presets-reference"></a>
+### The reference preset (Fluorescence Compare presets)
+<!-- key: exp.fluo.presets-reference; controls: fluoCompareReferenceComboBox -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the row above the figure*
+
+The reference preset: the one the others are measured against (D1, D2, D4, D9; every such axis names it). At first the preset in use. compare replaces a reference that fails with the first preset that gave a fit, and says so.
+
+<a id="exp.fluo.presets-compare"></a>
+### Compare (Fluorescence Compare presets)
+<!-- key: exp.fluo.presets-compare; controls: fluoComparePushButton -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the row above the figure*
+
+Compare the presets ticked on the spectra Fit lines fitted, with the fit code's compare in a worker process, the page's status line saying when it lands; while it runs this button reads "Stop comparing", which keeps the presets finished. Fit lines' results are not changed, and nothing is saved.
+
+Off, the tooltip says why ("now:" and the reason). Fit lines first, on a file of several elements with the per-element fits on (the Preferences' in the main window, "Per element" in the experiment layout): the presets are compared on the spectra Fit lines fitted, over its window. The per-element fits need not have finished: compare fits each preset's elements itself, so Compare may start after a Stop during them. The reason is one of: no Fit lines of the spectra on show (a range typed); no per-element spectra ("Per element" off, or a file of one element). Off too until 1 to 8 presets are ticked in the list (the tooltip then says "Tick 1 to 8 presets in the list to compare them (one colour each)."). While it runs the tooltip reads "Stop comparing: the presets finished are kept and drawn; the rest are listed as stopped." Were the fit code's compare missing (a broken install), the tooltip would say "Off: this tab waits for the fit code's presets.compare (lss_core.fitcore.presets)", and the reason the module did not import.
+
+<a id="exp.fluo.presets-card"></a>
+### Compare presets (Fluorescence)
+<!-- key: exp.fluo.presets-card; controls: -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the figure*
+
+Nine pages that compare the presets picked in the list on the spectra Fit lines fitted, each preset in one colour on every page, picked in the page box (D1 to D9; each item's tooltip says what its page shows). "Compare" fits each preset's per-element fit with the fit code's compare (lss_core.fitcore.presets.compare) in a worker process, on the spectra, elements, dead-time factors and beam energies Fit lines used, so a preset gives the numbers Fit lines would give with it, before the pile-up correction; Stop keeps the presets finished. Only the per-element fit is compared: two presets that differ only in the sum fit's width or noise compare equal. Diagnostics: kept in memory only, and Fit lines' numbers are unchanged; nothing of the comparison is saved (Save saves the fit). Caveats: the tail shape's stated errors are too large and its centre is the core's, so compare areas, not centres; the scatter held needs the points' beam energies, and points below the edge; the other lines in the scatter's sizing window are the line's family's fixed list; the seven-element detector's count-rate laws ship (rung 5), but no input count rates reach the fit from the window yet, so no preset uses one; at high rate the line moves by more than its errors whatever the preset (#631, the issue on the line's rate blur and live-time correction). Drawn only for the spectra compared; after other scans, elements or values the pages say 'compare again for these spectra' and their tooltip says why. Compare needs "Per element" ticked and a file of several elements. compare is synced since 2026-12-14; were it missing (a broken install), the pages would say only "waits for fitcore's compare" and the button would be off: this tab waits for the fit code's presets.compare (lss_core.fitcore.presets).
+
 ## 10. Burn tests, dynamics and dose
 <!-- section: 10; manual: 09_burn_tests.md -->
 
@@ -3412,6 +3520,27 @@ Sum the band of every frame of the scans on show and fit the trend models to it 
 
 The trend comparison's summary (lss_core.trends.compare with its defaults: the models by AICc, a 5 % change at 95 % confidence), fitted with the frames' own errors without the background's part, which every frame shares; below, once a track is on show, how the times were read. Once a track is on show the tooltip lists these notes of the run under its pointer.
 
+<a id="exp.fluo.burn-series"></a>
+### Series (Fluorescence Dynamics & burn)
+<!-- key: exp.fluo.burn-series; controls: fluoDynamicsComboBox; also: 9 -->
+*Experiment layout › Fluorescence › Dynamics & burn, Burn test*
+
+The fluorescence burn scans the open file has (an ascan ih of the Vortex alone, routed "burn-fluo"), then the series on show on the other Fluorescence pages.
+
+<a id="exp.fluo.burn-line"></a>
+### Line (keV) (Fluorescence Dynamics & burn)
+<!-- key: exp.fluo.burn-line; controls: fluoDynamicsWindowLineEdit; also: 9 -->
+*Experiment layout › Fluorescence › Dynamics & burn, Burn test*
+
+The line's range in keV for Fit lines on each spectrum. Empty: Reduce & fit's Range when one is typed, else the strongest line (lss_core.dynamics, said in the notes).
+
+<a id="exp.fluo.burn-run"></a>
+### Run (Fluorescence Dynamics & burn)
+<!-- key: exp.fluo.burn-run; controls: fluoDynamicsRunPushButton; also: 9 -->
+*Experiment layout › Fluorescence › Dynamics & burn, Burn test*
+
+Fit the line of every spectrum of the series and test it for a change in time, as every burn test is tested (lss_core.burn.analyse: the threshold 5 %, 95 % confidence).
+
 ## 11. Timeline and comparing results
 <!-- section: 11; manual: 10_timeline_compare.md -->
 
@@ -3516,6 +3645,14 @@ Each ticked saved curve (the workbook's data, compare.entries) ± its error; bel
 *Experiment layout › GIXOS & diffuse › Compare, Results*
 
 Which saved results are listed, one kind at a time because a profile against Qz and a cut against β − α or Qxy do not share an x axis. GIOXS profiles: the workbook's "gioxs" items (made here or by the main window's GIOXS dialog). Diffuse cuts: every "line cut" item, those saved here and the main window's own Line and Area Cuts alike, since both are the same kind in the workbook and the workbook does not say which page made one; each is listed with the x axis it was saved with, and a cut is only ever divided by one of the same axis, so a cut against pixels never meets one against β − α. Items of the same axis whose x points differ are compared on the first ticked item's points: the others are interpolated onto them (linearly), and the ratio is empty (NaN) outside the x range both cover.
+
+<a id="exp.fluo.compare-qc"></a>
+### Normalise at Qc (Fluorescence Compare)
+<!-- key: exp.fluo.compare-qc; controls: fluoCompareQcCheckBox; also: 9 -->
+*Experiment layout › Fluorescence › Compare, Curves*
+
+Each XFNTR curve divided by its value at Qc (linear between the points around it; compare.normalise_at), so that only the shapes are compared; x must be Qz. The y axis then reads I / I(Qc), without a unit. The error of the value at Qc is included (interpolated like it, and counted at Qc itself too, where it is correlated: the errors err toward too large there).
+
 ## 12. Plots and plot options
 <!-- section: 12; manual: 12_plots.md -->
 

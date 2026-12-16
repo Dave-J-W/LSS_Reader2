@@ -433,6 +433,24 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in scatter
     assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.preset-scatter-rate-blur'].text
     assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.preset-detector'].text
+    # tranche 6b: the Experiment layout's Fluorescence pages took these texts from modules shared with the main
+    # window's MCA sub-tabs; their entries repeat them whole, so a changed constant fails here until the entry follows
+    import mcacheck
+    from expgui import fluo
+    from lss_core import mcacompare as MC
+    from views import mcacompare as cview
+    from views import mcameta
+    for key, words in (('exp.fluo.check-card', mcacheck.FIT_CHECK.tip), ('exp.fluo.elements-card', mcacheck.ELEMENTS.tip),
+                       ('exp.fluo.meta-card', mcameta.TIP), ('exp.fluo.meta-page', mcameta.PICK_TIP),
+                       ('exp.fluo.meta-preset', cview.SELECTOR_TIP), ('exp.fluo.presets-page', cview.PICK_TIP),
+                       ('exp.fluo.presets-list', cview.LIST_TIP), ('exp.fluo.presets-reference', cview.REF_TIP),
+                       ('exp.fluo.presets-card', cview.TIP_LAYOUT),
+                       ('exp.fluo.presets-compare', cview.BUTTON_TIP_LAYOUT),
+                       ('exp.fluo.presets-compare', cview.BUTTON_NEEDS),
+                       ('exp.fluo.presets-compare', cview.BUTTON_STOP),
+                       ('exp.fluo.presets-compare', cview.BUTTON_PICKS % MC.MAX_PRESETS)):
+        assert words in book.entries[key].text, key
+    assert 'the first %d spectra' % fluo.RAW_SHOWN in book.entries['exp.fluo.raw-facts'].text
 
 
 def test_the_mca_merge_windows_tooltip_keeps_the_grid_step(window, qapp, recorder):

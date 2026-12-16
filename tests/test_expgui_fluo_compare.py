@@ -69,8 +69,19 @@ def test_compare_on_the_layout_runs_and_draws_every_page(qapp, recorder, tmp_pat
     w, m, page = _page(qapp, tmp_path)
     try:
         r = m.result
-        assert page.compareButton.isEnabled() and page.compareButton.toolTip() == CV.BUTTON_TIP_LAYOUT
-        assert page.findChild(type(page.compareTab), 'fluoCompareCard').toolTip() == CV.TIP_LAYOUT
+        from expgui import fluo
+        from lss_core import addendum
+        from views import addendumtip
+        assert page.compareButton.isEnabled()
+        assert page.compareButton.toolTip().startswith(fluo.COMPARE_ON + addendumtip.SEP)      # the short tip + pointer
+        assert page.compareButton.property('addendum') == fluo.COMPARE_KEY
+        assert CV.BUTTON_TIP_LAYOUT in addendum.cached().entries[fluo.COMPARE_KEY].text        # the explanation moved
+        card = page.findChild(type(page.compareTab), 'fluoCompareCard')
+        assert card.toolTip().startswith('Nine pages that compare the presets picked' )
+        assert card.toolTip().endswith(addendum.pointer(addendum.cached().entries['exp.fluo.presets-card'],
+                                                        addendum.cached()))
+        assert card.property('addendum') == 'exp.fluo.presets-card'
+        assert CV.TIP_LAYOUT in addendum.cached().entries['exp.fluo.presets-card'].text
         picks = list(page.comparePicks)
         page.compareButton.click()
         _settle(qapp, m)
@@ -140,7 +151,16 @@ def test_the_layout_compares_without_the_per_element_fits_as_the_window_does(qap
         r.flu.elements = None                         # no per-element spectra at all
         page.compare_state()
         b = page.compareButton
-        assert not b.isEnabled() and b.toolTip().startswith(CV.BUTTON_NEEDS) and 'Per element' in b.toolTip()
+        from expgui import fluo
+        from lss_core import addendum
+        from views import addendumtip
+        why = page.compare_target_why(r)
+        assert 'no per-element spectra' in why
+        assert not b.isEnabled()
+        # the reason is live: it stays in the short tooltip, with the pointer after it (M11); the rule moved
+        assert b.toolTip() == addendumtip.text(fluo.COMPARE_NEEDS % why, fluo.COMPARE_KEY)
+        assert 'Per element' in b.toolTip() and 'no per-element spectra' in b.toolTip()
+        assert CV.BUTTON_NEEDS in addendum.cached().entries[fluo.COMPARE_KEY].text
     finally:
         w.close()
     assert recorder.exceptions == []
@@ -243,7 +263,10 @@ def test_the_element_checks_preset_selector_on_the_layout(qapp, recorder, tmp_pa
     w, m, page = _page(qapp, tmp_path)
     try:
         s = page.metaPreset
-        assert s.objectName() == 'fluoMetaPresetComboBox' and s.count() == 1 and s.toolTip() == CV.SELECTOR_TIP
+        assert s.objectName() == 'fluoMetaPresetComboBox' and s.count() == 1
+        from lss_core import addendum
+        assert s.property('addendum') == 'exp.fluo.meta-preset' and not addendum.too_long(s.toolTip().split('\n\n')[0])
+        assert CV.SELECTOR_TIP in addendum.cached().entries['exp.fluo.meta-preset'].text
         page.compareButton.click()
         _settle(qapp, m)
         cd = page.compare
