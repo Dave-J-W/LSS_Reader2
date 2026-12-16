@@ -35,14 +35,18 @@ def test_a_known_loss_comes_back_within_its_error(seed):
     assert math.isclose(res.rate_cps, 6e5)
 
 
-def test_its_error_is_about_honest():
-    """As coded, on 50 synthetic scans: the pulls (tau - truth) / error have a spread near 1. Measured on 200 seeds when
-    written: SD 1.13 at the default drift (the error about 13 % small), 1.34 with ten times the drift."""
-    pulls = []
-    for seed in range(50):
-        res = pileup.scan_tau(*_scan(0.85e-6, seed=100 + seed))
+@pytest.mark.parametrize('drift', (0.006, 0.06))
+def test_its_error_is_about_honest(drift):
+    """On 60 synthetic scans at a realistic drift and at ten times it: the pulls (tau - truth) / error spread about 1.
+    With the slope's error alone they spread 1.10 and 1.22 (300 seeds, when written); the error is the larger of the
+    slope's and the blocks' jackknife, which brought them to 1.00 and 0.97."""
+    pulls, sources = [], set()
+    for seed in range(60):
+        res = pileup.scan_tau(*_scan(0.85e-6, seed=300 + seed, drift=drift))
         pulls.append((res.tau_s - 0.85e-6) / res.sigma_tau_s)
-    assert 0.8 < np.std(pulls) < 1.5 and abs(np.mean(pulls)) < 0.5
+        sources.add(res.sigma_from)
+    assert 0.8 < np.std(pulls) < 1.2 and abs(np.mean(pulls)) < 0.4
+    assert sources == {'slope', 'jackknife'}               # each wins on some scans
 
 
 def test_a_scan_whose_loss_differs_is_flagged():
@@ -96,6 +100,7 @@ def test_a_lone_last_point_is_no_block_and_two_elements_suffice():
     a, s, r = _scan(0.85e-6, n=7, seed=6)                   # blocks of 3, 3, then 1: the lone one is left out
     res = pileup.scan_tau(a, s, r)
     assert res.n_points == 6 and res.n_blocks == 2
+    assert res.sigma_from == 'slope'                        # two blocks: no jackknife
     two = pileup.scan_tau(*_scan(0.85e-6, elements=2, seed=7))
     assert two.tau_s is not None and two.n_elements == 2
     one = pileup.scan_tau(*_scan(0.85e-6, elements=1, seed=7))

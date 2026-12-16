@@ -1025,9 +1025,15 @@ def save_factors(name, rows, corr, header, x='qz'):
 # a scan (s68: 0.61 % against 0.18 % from noise, a beam or sample move), so it is taken constant only within blocks of
 # a few consecutive busy points, and tau is the weighted slope pooled over the blocks with each block's c_e taken out.
 # On #631's ten busy scans this reading (blocks of 3) gave 914 +- 10 ns pooled, and scan by scan agreed with the
-# scatter peak's absolute step at the edge (s66; their difference 61 +- 92 ns, chi2/dof 1.0 over 9 scans). On synthetic
-# scans with a known loss its error is about 13 % small (pulls' SD 1.13 at a realistic drift, 1.34 at ten times;
-# tests/test_pileup_scan_tau.py); the flag combines it with the correction's 0.12 us, which dominates.
+# scatter peak's absolute step at the edge (s66; their difference 61 +- 92 ns, chi2/dof 1.0 over 9 scans).
+#
+# Its error is the larger of two: the slope's (scaled by sqrt(chi2/dof) over 1) and a jackknife over the blocks (each
+# left out in turn), which also carries what the slope's misses when a share drifts within a block. On 300 synthetic
+# scans with a known loss each (seeds 2000 to 2299, the generator of tests/test_pileup_scan_tau.py), the pulls'
+# SD was 1.10 with the slope's error alone at a realistic drift and 1.22 at ten times the drift (the error 10 to 22 %
+# small), 1.06 and 0.98 with the jackknife alone, which itself fails with few blocks (2.54 with three); with the
+# larger of the two, 1.00 and 0.97, and 0.94 and 1.06 on short scans of 15 and 9 points. The owner prefers an error
+# that errs large to one that errs small (2026-12-04), and the larger of the two is that without a guessed factor.
 
 SCAN_TAU_BLOCK = 3       # consecutive busy points per block (s68's "local 3")
 SCAN_TAU_FLAG_Z = 2.0    # flagged where |tau_scan - tau| > 2 x hypot(its error, the correction's)
@@ -1038,7 +1044,8 @@ class ScanTau:
     """``scan_tau``'s result. ``tau_s`` and ``sigma_tau_s`` are None only when the scan has no block to read (no two
     busy points with every element fitted); ``text`` then says why."""
     tau_s: float = None
-    sigma_tau_s: float = None    # from the residual scatter: the slope's error times sqrt(chi2/dof) when that is over 1
+    sigma_tau_s: float = None    # the larger of the slope's error (times sqrt(chi2/dof) over 1) and the blocks' jackknife
+    sigma_from: str = ''         # which of the two it is: 'slope' or 'jackknife'
     chi2_dof: float = None
     n_points: int = 0            # busy points used (every element's area, error and rate finite, area > 0)
     n_blocks: int = 0
@@ -1077,6 +1084,22 @@ def _pooled_slope(groups):
     dof = max(sum(len(yc) for yc, _, _ in kept) - len(kept) - 1, 1)
     c2 = chi / dof
     return b, float(np.sqrt(max(c2, 1.0) / den)), float(c2)
+
+
+def _block_jackknife(per_block):
+    """The jackknife error of the pooled slope over blocks (``per_block``: each block's groups), each block left out
+    in turn; None with fewer than three blocks or where a leave-one-out has no leverage."""
+    n = len(per_block)
+    if n < 3:
+        return None
+    th = []
+    for i in range(n):
+        f = _pooled_slope([g for j, blk in enumerate(per_block) if j != i for g in blk])
+        if f is None:
+            return None
+        th.append(f[0])
+    th = np.asarray(th)
+    return float(np.sqrt((n - 1) / n * np.sum((th - th.mean()) ** 2)))
 
 
 def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOTE_RATE_CPS, tau_s=None,
@@ -1130,7 +1153,10 @@ def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOT
         out.tooltip = _scan_tau_tooltip(out, block, rate_min_cps)
         return out
     b, err, c2 = fit
-    out.tau_s, out.sigma_tau_s, out.chi2_dof = float(-b), err, c2
+    jack = _block_jackknife([groups[i * E:(i + 1) * E] for i in range(len(blocks))])
+    out.sigma_from = 'jackknife' if jack is not None and jack > err else 'slope'
+    err = max(err, jack) if jack is not None else err
+    out.tau_s, out.sigma_tau_s, out.chi2_dof = float(-b), float(err), c2
     out.z = float((out.tau_s - ref) / np.hypot(err, ref_sig))
     out.flagged = bool(abs(out.z) > SCAN_TAU_FLAG_Z)
     verdict = ('differs from the correction\'s %.2f +- %.2f us by %.1f of their errors: check it' % (
@@ -1149,8 +1175,10 @@ def _scan_tau_tooltip(res, block, rate_min_cps):
         "element's own rate makes that a line of slope -tau. Each element's share of the photons drifts over a scan "
         "(the beam or the sample moving), so it is taken constant only within blocks of %d consecutive busy points, "
         "and tau is the slope pooled over the blocks." % block,
-        "Busy: the elements' mean rate %.2f Mcps or more, every element fitted. Its error is the slope's, scaled by "
-        "sqrt(chi2/dof) where that is over 1." % (rate_min_cps / 1e6),
+        "Busy: the elements' mean rate %.2f Mcps or more, every element fitted. Its error is the larger of the "
+        "slope's (scaled by sqrt(chi2/dof) where that is over 1) and a jackknife over the blocks, which also carries "
+        "a share drifting within a block; on synthetic scans with a known loss that error is about right (its pulls' "
+        "spread 0.94 to 1.06)." % (rate_min_cps / 1e6),
         "A check, not the correction: the correction uses %.2f +- %.2f us, measured on real scans of this detector "
         "(its error the spread between scans and beamtimes). Flagged where the two differ by more than %.0f of "
         "their errors combined: the scan, or the detector's set-up, may lose photons differently. s68 found the loss "
