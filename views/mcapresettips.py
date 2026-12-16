@@ -85,3 +85,21 @@ PILEUP_TAU_TIP = ('tau, the loss per event, in us; type one for a detector whose
                   'mca.pileup-tau')
 PILEUP_SIGMA_TIP = ('The error of tau, in us; it goes into _flu_pileup.txt, not into the error bars.',
                     'mca.pileup-sigma')
+# the per-scan tau check (#421, the owner's answer of 2026-12-16): one label in each window, the same words
+SCAN_TAU_TIP = ("This scan's own tau, read from its elements' lines: a check, not the correction.",
+                'mca.pileup-scan-tau')
+SCAN_TAU_FLAGGED_STYLE = 'color: #a00000; font-weight: bold;'     # as the layout marks a value to look at
+
+
+def show_scan_tau(label, scan_tau):
+    """Show ``scan_tau`` (``lss_core.pileup.ScanTau``) on ``label``: its one line of words (``ScanTau.text``, the one
+    source of both windows' words), drawn in red where it is flagged; None: nothing, the label hidden."""
+    if scan_tau is None:
+        label.setText('')
+        label.setStyleSheet('')
+        label.setVisible(False)
+        return
+    label.setText(scan_tau.text)
+    label.setStyleSheet(SCAN_TAU_FLAGGED_STYLE if scan_tau.flagged else '')
+    label.setProperty('flagged', bool(scan_tau.flagged))
+    label.setVisible(True)

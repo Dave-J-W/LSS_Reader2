@@ -350,6 +350,7 @@ class MainWindow (QMainWindow):
         self.refQzSelectedItems=[]
         self.reffnames=[]
         self.mcaIntData=[]
+        self.mcaScanTau=None            # #421: (that elements data, its pileup.ScanTau): the scan's own tau, valid while it is kept
         self.mcaElementsData=None       # #570: the per-element fit (lss_core.mcaelements_store.ElementsData); preference mca_elements
         self.resetMcaElements()
         self.refQc=float(self.ui.refQcLineEdit.text())
@@ -3086,6 +3087,9 @@ class MainWindow (QMainWindow):
         comparison of presets (#636, the MCA fit options as presets), which is compared with those integrals."""
         if self.prefs.get('mca_elements',False):
             self.mcaElementsData=None
+            panel=getattr(self,'mcaFitDialog',None)
+            if panel is not None and hasattr(panel,'refreshPileup'):
+                panel.refreshPileup()       # #421: the scan's own tau goes with the elements it was read from
         self.forgetMcaCompare()
 
     def forgetMcaCompare(self):
@@ -15681,10 +15685,32 @@ class MainWindow (QMainWindow):
             self.notify(fitlines.ELEMENTS_RECOMMENDED,title='Fit lines',level='info')
         edata.key=key               # what they are of: drawn, saved and exported only while current
         self.mcaElementsData=edata
+        self.mcaScanTau=None
+        if pileup is not None:      # #421: this scan's own tau, a check beside the correction (the owner, 2026-12-16)
+            self.mcaScanTauRead(edata,efit,pileup)
         self.updateMcaInt()         # the list's tooltips (the fit code's words per point) and the result pane
         if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',None):
             self.mcaPlotSettings(view='keep')       # the picked point's elements on the spectra panel
         self.mcaCheckChanged()      # the Fit check's Elements page
+
+    def mcaScanTauRead(self,edata,efit,pileup):
+        """The scan's own tau (lss_core.pileup.scan_tau_for_fit) from the per-element fit ``efit`` as the fit made it
+        (before the correction scales the areas) and the correction's rates, columns named by its ``elements`` (efit's
+        ``each`` is keyed by detector element, so the order of either is no matter). Kept with ``edata`` (dropped
+        with it), shown beside the Fit options' pile-up row, and said once in the Messages pane when flagged."""
+        from lss_core import pileup as pileup_mod
+        try:
+            st=pileup_mod.scan_tau_for_fit(efit,pileup.rates,list(pileup.elements),tau_s=pileup.tau_s,
+                                           sigma_tau_s=pileup.sigma_tau_s)
+        except (ValueError,IndexError,KeyError,TypeError):
+            self.log.info('Fit lines: the scan\'s own pile-up tau was not read',exc_info=True)
+            return
+        self.mcaScanTau=(edata,st)
+        panel=getattr(self,'mcaFitDialog',None)
+        if panel is not None and hasattr(panel,'refreshPileup'):
+            panel.refreshPileup()
+        if st.flagged:
+            self.notify('Fit lines, pile-up: '+st.text,title='Fit lines',level='warning')
 
     @staticmethod
     def mcaNoiseWords(both):
@@ -16809,7 +16835,15 @@ class MainWindow (QMainWindow):
                               notify=lambda text: self.notify(text,title='Fit options'),scale=self.mcaTabScale,
                               unit=self.mcaUnitName,fitNow=self.mcaFitLines,saveToWorkbook=self.saveMcaToWorkbook,
                               multiElement=self.mcaElementsViewOn,summary=self.mcaFitSummary,
-                              pileup=self.mcaPileupState,setPileup=self.mcaSetPileup)
+                              pileup=self.mcaPileupState,setPileup=self.mcaSetPileup,scanTau=self.mcaScanTauNow)
+
+    def mcaScanTauNow(self):
+        """#421's per-scan check on show: the ScanTau Fit lines' per-element stage made (mcaFitElementsAfterSum), while
+        the per-element result it was read from (mcaElementsData) is still the one kept; else None."""
+        kept=getattr(self,'mcaScanTau',None)
+        if kept is None or kept[0] is not getattr(self,'mcaElementsData',None):
+            return None
+        return kept[1]
 
     def mcaPileupEnts(self,nums=None):
         """#421: per spectrum ``nums`` (None: every one listed) its (ElementSpectra, point), None where it has none:

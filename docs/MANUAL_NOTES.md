@@ -2802,3 +2802,18 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the error bar is the frame's counting σ, as the owner asked; a residual's own expected spread is smaller
     (its leverage in a 6-point line), which the χ² allows for. The axis is time even when the trends are fitted
     against dose.
+
+## MCA: this scan's own pile-up tau, beside the correction (2026-12-16, #421)
+
+- **Fit options › Sum fit › under the Pile-up correction row, and the Experiment layout's Fluorescence page under
+  "Per element" (#421, the pile-up correction; the owner's answer of 2026-12-16, "0.12 + per-scan check"; the estimator
+  is #707, gidder's):** one line, "This scan's own tau: 0.85 +- 0.09 us, consistent with the correction's 0.85 +- 0.12
+  us", the same words in both windows.
+  - What it does: after the per-element fits, reads the scan's own tau from how its elements' line areas part as their
+    count rates differ (busy points only, blocks of 3), and compares it with the correction's tau. Red, and said once in
+    the Messages pane, where they differ by more than 2 of their errors combined.
+  - When to use it: to see whether a busy scan loses photons as the Xspress3X's measured 0.85 us says, before trusting
+    its corrected lines; a flagged scan is one to look at, not one to throw away.
+  - Caveat: a check, not the correction (no number changes); needs the per-element fits and several busy points (the
+    elements' mean rate 0.1 Mcps or more), else it says "not read"; the error is the larger of the slope's and a
+    jackknife over the blocks.

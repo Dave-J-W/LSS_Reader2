@@ -2574,6 +2574,17 @@ Points closer than this on the x axis are merged, as one longer measurement: wei
 
 Back to the default: the correction on for the seven-element Xspress3X's files, off for any other detector's (unless a tau is typed). Greyed while it is the default. See [Pile-up correction](#mca.pileup).
 
+<a id="mca.pileup-scan-tau"></a>
+### This scan's own tau (pile-up correction)
+<!-- key: mca.pileup-scan-tau; controls: mcaPileupScanTauLabel, fluoPileupScanTauLabel -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, under the Pile-up correction row; and the Experiment layout's Fluorescence page, Fit lines box, under "Per element"*
+
+A check of the correction, not the correction: the line under the row reads each busy scan's own pile-up tau and says whether it agrees with the tau the correction uses. It appears after Fit lines has made the per-element fits (Preferences' per-element fits, on by default) with the correction on, and goes when the correction is unticked or the per-element result is dropped (a new sum, a merge or another selection). No number of the fit changes.
+
+What it reads: at each busy point (the elements' mean rate 0.1 Mcps or more, every element fitted), each element's fitted line area against its own count rate. A loss e^(-tau r) at each element's own rate makes the elements' areas part as their rates differ, and tau is the slope of that. The elements' shares of the photons drift over a scan, so each share is taken constant only within blocks of 3 consecutive busy points, and tau is the slope pooled over the blocks. The areas are those the fit made, before the correction multiplies them. The error is the larger of the slope's (scaled by sqrt(chi2/dof) where that is over 1) and a jackknife over the blocks. A quiet scan, with no two busy points, says it is not read; a scan whose elements' rates hardly differ gets a large error, not a refusal.
+
+The flag: the line turns red, and the Messages pane says so once, where the scan's tau differs from the correction's tau by more than 2 of their errors combined. The correction's tau is 0.85 +- 0.12 us for the Xspress3X (0.12 us is the spread of tau between scans and beamtimes beyond their own errors), or the tau and error typed in the row. A flagged scan, or the detector's set-up, may lose photons differently; the correction is applied as set until you decide otherwise. The owner's decision on 2026-12-16 (issue #421, the pile-up correction): sigma_tau 0.12 us, plus this per-scan check. The estimator is gidder's (#707, from the study of #631, step card s68), which found the loss steeper above about 0.6 Mcps per element (1.02 +- 0.03 us there). See [Pile-up correction](#mca.pileup).
+
 <a id="mca.pileup-sigma"></a>
 ### Error of tau (pile-up correction)
 <!-- key: mca.pileup-sigma; controls: mcaPileupSigmaSpinBox -->
