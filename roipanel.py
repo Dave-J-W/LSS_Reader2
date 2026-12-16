@@ -28,12 +28,11 @@ redraw of the small canvas.
 import numpy as np
 from matplotlib import patheffects
 from matplotlib.patches import Rectangle
-
-from views import addendumtip
 from matplotlib.ticker import FormatStrFormatter, LogLocator, NullLocator
 
 from lss_core import display
 from lss_core import plotstyle as S
+from views import addendumtip
 from views import plot as V
 
 SIGNAL_COLOUR = 'white'
@@ -213,7 +212,7 @@ class RoiPanel:
         else:
             self.numbers.setText(display.roi_numbers_text(sums) if sums is not None else '')
         self.numbers.setToolTip(self.numbers_tip(view))
-        self._numbers_keyed(view, '')
+        self._numbers_keyed(view, view.get('tip') or '')
         cues = view.get('cues') or []
         level = 'stop' if any(c['level'] == 'stop' for c in cues) else 'warn' if cues else None
         self.cues.setText(display.roi_cues_text(cues) if cues else 'no cue')
@@ -223,8 +222,9 @@ class RoiPanel:
         self.canvas.draw_idle()
 
     def _numbers_keyed(self, view, tip):
-        """With an Addendum entry for the sums label: its short tooltip and the pointer, in place of the long one (the
-        entry holds the constant words, and says what the view's ``tip`` and per s add)."""
+        """With an Addendum entry for the sums label: its short tooltip and the pointer, in place of the long one. The
+        short text is the view's own ``tip`` (the live values of this frame: centre, slit, BG offset), else
+        NUMBERS_SHORT; the entry holds the constant words."""
         if self.numbers_key:
             addendumtip.tip(self.numbers, tip or NUMBERS_SHORT, self.numbers_key)
 

@@ -395,6 +395,9 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     assert patching.DEFAULT_BETWEEN_SCANS and 'on by default for the joint patch' in \
         book.entries['prefs.patch-between-scans'].text
     assert roipanel.CHECKS_TIP in book.entries['exp.ref.roi-checks'].text
+    from expgui import base
+    for key in ('ref.save', 'specplot.save'):       # the Save buttons' stale words, quoted in both entries
+        assert '"%s."' % base.SAVE_STALE_TIP in book.entries[key].text
 
 
 def test_a_list_items_tooltip_names_its_entry(window, qapp, recorder):

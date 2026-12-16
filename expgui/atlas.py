@@ -359,9 +359,7 @@ def roi_view(model, scan, point):
     return {'image': img, 'error': err, 'region': region, 'boxes': boxes, 'old': None, 'direction': direction,
             'sums': sums, 'rates': None, 'cues': cues, 'saturated': None, 'beam': None, 'kind': 'ref',
             'title': 'S# %d point %d · Qz %.4f' % (f.scan, f.index, f.qz), 'units': 'counts / Monc (as Ref Patch sums)',
-            'tip': 'Frame by frame as Ref Patch sums it (lss_core.reflectivity.frame_row): %s; slit %s, BG offset '
-                   '%g°. Units: counts per Monc, before the absorber and join factors.' % (where, use,
-                                                                                         float(st['bg_offset'])),
+            'tip': 'This frame: %s; slit %s, BG offset %g°.' % (where, use, float(st['bg_offset'])),
             'cmap': None}
 
 

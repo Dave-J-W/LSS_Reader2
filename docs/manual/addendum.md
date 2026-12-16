@@ -1274,7 +1274,7 @@ On by default (owner, 2026-11-27). [Export](#ref.export) also writes <name>.ort,
 <!-- key: ref.provenance; controls: refProvenanceLabel, reflProvenanceLabel -->
 *Main window › Reflectivity tab, under the result plot; also Experiment layout › Reflectivity › Reduce & fit, under the atlas*
 
-How the reflectivity on show was made, in one line: the method (Analyze point by point, or the Ref Patch method with its known ratios), the error model (budget or legacy), the absorber model (calibrated foils or the absorber factor), the scans, the points dropped or masked, and the saved version (F96, owner, 2026-11-23, Q-UI-B5). Its tooltip says the same in full: for a Ref Patch the fit at each join and its factors, the errors and absorbers as in use when the patch was made, the scans with any dropped in the identical-scans window or merged as repeats, the checks (beam centre more than 2 px off: open squares; corrected bad pixels in the signal box: crosses; half or more of the box a band along the row: open circles, #506, kept as measured), the points masked from the start, and whether the result is in the workbook. Before there is a result the tooltip reads "How the reflectivity on show was made: nothing to show yet." The tooltip is long on purpose: it is this result's own record, not an explanation, so its text changes with the result and the pointer below it names this entry.
+In the main window, how the reflectivity on show was made, in one line: the method (Analyze point by point, or the Ref Patch method with its known ratios), the error model (budget or legacy), the absorber model (calibrated foils or the absorber factor), the scans, the points dropped or masked, and the saved version (F96, owner, 2026-11-23, Q-UI-B5). Its tooltip says the same in full: for a Ref Patch the fit at each join and its factors, the errors and absorbers as in use when the patch was made, the scans with any dropped in the identical-scans window or merged as repeats, the checks (beam centre more than 2 px off: open squares; corrected bad pixels in the signal box: crosses; half or more of the box a band along the row: open circles, #506, kept as measured), the points masked from the start, and whether the result is in the workbook. Before there is a result the tooltip reads "How the reflectivity on show was made: nothing to show yet." The tooltip is long on purpose: it is this result's own record, not an explanation, so its text changes with the result and the pointer below it names this entry.
 
 In the Experiment layout (Reflectivity › Reduce & fit, under the atlas) the line says where the result on show came from (ngui principle 5): the series, the patch method, the error model, the normalisation, the ROI and the saved version. The recipe that remakes it is in the workbook (Saved sheet).
 
@@ -1493,7 +1493,7 @@ The reflectivity atlas (#449): everything that goes into the curve. Points colou
 <!-- key: exp.ref.roi-sums; controls: -->
 *Experiment layout › Reflectivity › Reduce & fit, the atlas's close-up, under the profiles*
 
-The sums of the boxes outlined, as the reduction makes them (TwoDDetector.sumROI, netROI): S, the signal box ± its error; B, the two background boxes; net = S − (B1 + B2)/2 ± its error, and the error in per cent. The atlas's close-up shows them frame by frame as Ref Patch sums it (lss_core.reflectivity.frame_row), with the slit and the background offset of the settings, in counts per Monc, before the absorber and join factors.
+The sums of the boxes outlined, as the reduction makes them (TwoDDetector.sumROI, netROI): S, the signal box ± its error; B, the two background boxes; net = S − (B1 + B2)/2 ± its error, and the error in per cent. The atlas's close-up shows them frame by frame as Ref Patch sums it (lss_core.reflectivity.frame_row), in counts per Monc, before the absorber and join factors. The tooltip of the label itself gives the live values of the frame on show: its centre and offset in pixels from the beam pixel (on a Pilatus 1M, whether the spot was found there or not and the prediction used), the slit used and the background offset.
 
 <a id="exp.ref.atlas-view"></a>
 ### View (atlas)
@@ -2689,7 +2689,7 @@ Read the whole file's timeline (timeline.build: every sample-height scan with it
 <!-- key: exp.compare-ratio; controls: alignCompareRatioCheckBox, fluoCompareRatioCheckBox, gidCompareRatioCheckBox, gisaxsCompareRatioCheckBox, gixosCompareRatioCheckBox -->
 *Experiment layout › each experiment's Compare page, under the saved list*
 
-Each ticked curve with the first's columns over the first, on the first's x points, interpolated linearly (compare.linear_ratio); none outside the x range both cover. A curve of other columns is never divided. A page built to divide in log y interpolates in log y against log x instead (compare.ratio). The main window's twin is [Ratio to the first (Compare)](#compare.ratio).
+Each ticked curve with the first's columns over the first, on the first's x points, interpolated linearly (compare.linear_ratio); none outside the x range both cover. A curve of other columns is never divided. The main window's twin is [Ratio to the first (Compare)](#compare.ratio).
 
 GISAXS: each ticked cut after the first of its direction is divided by that first, on its x points, interpolated linearly (compare.linear_ratio); none outside the x range both cover. A qy cut is never divided by a qz cut, and a cut that names no direction is never divided: each direction has its own axes and its own first ticked.
 
@@ -2707,8 +2707,7 @@ Alignment & beam: the "scan" items, made here or with the SpecPlot's Save; an sh
 <!-- key: exp.compare-card; controls: alignCompareCard, fluoCompareCard, gidCompareCard, gisaxsCompareCard, gixosCompareCard -->
 *Experiment layout › each experiment's Compare page, the top figure*
 
-Each ticked saved curve (the workbook's data, compare.entries) ± its error; below, each one after the first with the first's columns over the first, on the first's x points (compare.linear_ratio: interpolated linearly), ± the two relative errors in quadrature. A page built to divide in log y draws the ratio from compare.ratio, interpolated in log y against log x.
-
+Each ticked saved curve (the workbook's data, compare.entries) ± its error; below, each one after the first with the first's columns over the first, on the first's x points (compare.linear_ratio: interpolated linearly), ± the two relative errors in quadrature.
 ## 12. Plots and plot options
 <!-- section: 12; manual: 12_plots.md -->
 

@@ -88,6 +88,27 @@ def test_a_click_on_a_point_shows_its_frame(page, recorder):
 
 
 @needs_nx
+def test_the_close_ups_sums_tooltip_keeps_the_live_values_and_the_pointer(page, recorder):
+    """Tranche 4a review I1: the sums label's hover shows this frame's slit and BG offset (and where its centre was),
+    with the pointer to the entry; the constant words are in the entry."""
+    from lss_core import addendum
+    from views import addendumtip
+    w = page.atlasWidget
+    line, (d, idx) = next((ln, v) for ln, v in w.picks.points.items() if 0 in v[1])
+    w.picked(SimpleNamespace(artist=line, ind=np.array([list(idx).index(0)])))
+    st = page.model.settings
+    tip = w.roiNumbers.toolTip()
+    assert 'slit' in tip and 'BG offset %g°' % float(st['bg_offset']) in tip and 'centre' in tip
+    assert w.roiNumbers.property('addendum') == 'exp.ref.roi-sums' and tip.endswith(
+        addendumtip.SEP + addendum.pointer(addendum.cached().entries['exp.ref.roi-sums'], addendum.cached()))
+    view = dict(w.roi.view, tip='This frame: centre 12, 34 (+1, +2 px from the beam pixel); slit [21, 11], BG offset 0.7°.')
+    w.roi.show(view)
+    shown = addendumtip.short_part(w.roiNumbers.toolTip(), True)
+    assert shown == view['tip'] and 'slit [21, 11]' in shown and 'BG offset 0.7°' in shown
+    assert recorder.exceptions == []
+
+
+@needs_nx
 def test_the_join_dialog_drops_a_point_and_reduces_again(page, qapp, recorder):
     m, w = page.model, page.atlasWidget
     span = next(s for s, (d, j) in w.picks.joins.items() if j == 0)
