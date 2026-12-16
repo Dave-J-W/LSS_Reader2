@@ -53,15 +53,23 @@
 - The decisions and dead ends made along the way are gone. The cardfile skill warns of exactly this: "The end
   gives you a summary".
 
-## What would make it stick (a proposal; the rules are the owner's)
+## What changes
 
-- Rule 17 says plainly that a change to a fit, a default or an error term made from real data gets its card before
-  its pull request opens. That holds when the owner chose it by menu too: the answer goes in `owner:`.
-- The pull request names the card (`card: sNN`) beside `private: N passed on <sha>`.
-  - That line is reliably there, because it sits where the merge looks.
-  - A missing card is then as visible as a missing real-data run.
-- This corrects the previous note's suggestion that a change decided by menu could skip its card. The owner wants
-  the cards.
+The owner answered the proposal: "Yes, do it. I want more breadcrumbs and the cards are the main one".
+- **Rule 17:** in every lane, a change to a fit, a default, an error term or a method that is worked out or checked
+  on data gets its cards before its pull request opens. That holds when the owner chose it by menu too: the answer
+  goes in `owner:`.
+- **Rule 11** lists the cards first among the breadcrumbs.
+- **The pull request names its cards** in a line `card: s72`, beside `private: N passed on <sha>`. A change with
+  nothing worked out on data writes `card: none — <why>`.
+- **CI's `quick` fails a pull request without that line** if it changes the fit code or the fit studies, or adds a
+  row to OUTPUT_DECISIONS, COMPARISONS or UNCERTAINTY. The job is `card`, in `.github/scripts/card_line.py`.
+  - Run on the 24 pull requests of the day, it asks 13 of them for the line.
+  - Four of those are the fit changes above, which have cards now. The six pull requests of the fit code's move
+    would have written `card: none`.
+- **The cardfile skill's table of excuses** gains "The owner already chose this", "It's only a fix" and "The pull
+  request says it all".
+- This corrects the previous note's suggestion that a change decided by menu could skip its card.
 
 ## How it is known
 
