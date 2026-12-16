@@ -77,8 +77,21 @@ def _fit_factor(data1x, data1y, data1yerr, data2x, data2y, data2yerr, overlap1):
     f=spline(data2x,data2y)
     ferr=spline(data2x,data2yerr)
     x=data1x[overlap1]
-    y=data1y[overlap1]/f(x)
-    yerr=y*np.sqrt(((data1yerr[overlap1]/data1y[overlap1])**2+(ferr(x)/f(x))**2))
+    with np.errstate(divide='ignore', invalid='ignore'):
+        y=data1y[overlap1]/f(x)
+        yerr=y*np.sqrt(((data1yerr[overlap1]/data1y[overlap1])**2+(ferr(x)/f(x))**2))
+    # #674: a point whose ratio or error is not a finite number (a zero on either scan: frames with no
+    # reflection where the geometry puts it) made curve_fit raise "array must not contain infs or NaNs".
+    # Such points are left out; where none is left, the join is refused with the reason. A join whose
+    # points are all finite is fitted exactly as before.
+    # (yerr carries y's sign; a negative net point was fitted before and still is.)
+    ok=np.isfinite(y)&np.isfinite(yerr)&(yerr!=0)
+    if not len(x):
+        raise ValueError('the join has no point in the overlap of the two scans')
+    if not ok.any():
+        raise ValueError('the join at Qz %.4g to %.4g has no point with a non-zero value on both scans '
+                         '(no reflection found in the frames there?)' % (np.min(x), np.max(x)))
+    x,y,yerr=x[ok],y[ok],yerr[ok]
     if len(x)==1:
         # one point in the overlap (e.g. the new scan's first point dropped): no scatter to
         # scale by, so curve_fit's covariance was infinite and every later point got an
