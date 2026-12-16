@@ -91,6 +91,24 @@ def test_run_and_outcome_equal_the_core_fit_lines(tmp_path):
     np.testing.assert_allclose(np.asarray(flu.rows, float), np.asarray(out.rows, float), rtol=1e-12)
 
 
+def test_a_xeray_failure_names_its_reason_in_the_notice(tmp_path, monkeypatch):
+    """#694: every XeRay fit failed in one CI shard, and the notice gave only their count, so the log could not say
+    why. XeRay's message now names the exception, and the notice gives the first failure's message."""
+    import scipy.optimize
+
+    def refuse(*_a, **_k):
+        raise np.linalg.LinAlgError('SVD did not converge')
+    monkeypatch.setattr(scipy.optimize, 'least_squares', refuse)       # xeray_fit imports it when it runs
+    exp, scans, flu, pars = _xf(tmp_path)
+    p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200',
+                      line_opts=fitlines.line_options({}))
+    both = fitlines.run(p)
+    assert [f.message for f in both['xeray']] == ['the fit failed (LinAlgError: SVD did not converge)'] * len(pars)
+    out = fitlines.outcome(p, both, list(range(len(pars))), pars, scans)
+    assert ('XeRay beside it, %d of its fits failed (the first: the fit failed (LinAlgError: SVD did not '
+            'converge)).' % len(pars)) in out.notices[-1][0]
+
+
 def test_run_stops_when_cancelled(tmp_path):
     _exp, _scans, flu, pars = _xf(tmp_path)
     p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200',

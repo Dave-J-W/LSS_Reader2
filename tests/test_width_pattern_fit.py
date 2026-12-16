@@ -92,6 +92,20 @@ def test_run_rep_truths(monkeypatch):
             assert abs(float(r['mean_err_rel']) * math.sqrt(wp.SERIES * r['counts']) - 1) < 0.1, r
 
 
+def test_run_rep_leaves_the_fit_code_as_it_was(monkeypatch):
+    """#694: run_rep in a process that goes on (this one) leaves fitcore's xeray_fit as it found it. It once put in
+    the stub meant for the study's pool workers, which runs no fit, and the GUI tests that pytest-xdist later gave the
+    same worker saw every XeRay fit 'not run (width_pattern_fit)'."""
+    from lss_core.fitcore import fluorescence as fluo
+    from lss_core.fitcore import mca_checks
+    was = fluo.xeray_fit
+    monkeypatch.setattr(wp, 'fit', _fake_fit)
+    monkeypatch.setattr(mca_checks, 'channel_width_pattern', lambda c, **k: dict(
+        found=True, period=4, amplitude=PATTERN, refused=False, weights=np.ones(len(c))))
+    wp.run_rep((0, 20))
+    assert fluo.xeray_fit is was
+
+
 def _series_row(code, mean_rel, pull_mean, pull_sd, cov68, n=2, ev=3, scale=1.0, counts=1e3):
     return dict(ev=ev, scale=scale, counts=counts, code=code, n=n, mean_rel=repr(mean_rel), mean_err_rel='0.01',
                 width_err_rel='0.002', pull_mean=repr(pull_mean), pull_sd=repr(pull_sd), cov68=cov68, chi2_dof='1.5',

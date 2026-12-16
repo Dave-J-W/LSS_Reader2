@@ -146,6 +146,9 @@ def _no_xeray(*a, **k):
 
 
 def _init():
+    """The pool's workers' start (``cmd_run``): the study reads the reader's fit only, so XeRay's fits beside it are
+    not run there, and warnings are quiet. Only in those processes, which end with the pool: ``run_rep`` called in a
+    process that goes on (a test) once left Fit lines' XeRay replaced for the rest of that process (#694)."""
     import warnings
     warnings.filterwarnings('ignore')
     from lss_core.fitcore import fluorescence as fluo
@@ -155,7 +158,6 @@ def _init():
 def run_rep(args):
     """Every case of one spectrum seed and channel width: (series rows, clean rows)."""
     rep, ev = args
-    _init()
     from lss_core.fitcore import mca_checks
     twin_w = spectrum(rep, ev, 0.0)
     clean1 = [twin_w.truth.twin * 1e8] * 3                       # the noise-free twin, 1e8 counts in all
@@ -235,7 +237,7 @@ def cmd_run(a):
     jobs = [(rep, ev) for ev in CHANNEL_EV for rep in range(a.reps)]
     t0 = time.time()
     series, clean = [], []
-    with ProcessPoolExecutor(a.jobs) as ex:
+    with ProcessPoolExecutor(a.jobs, initializer=_init) as ex:
         for s, c in ex.map(run_rep, jobs):
             series += s
             clean += c

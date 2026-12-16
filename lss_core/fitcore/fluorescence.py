@@ -423,7 +423,8 @@ def xeray_fit(energy, y, sigma=None, x_range=None, centre=None):
     try:
         a = least_squares(f, a0, bounds=(lb, ub), method='trf').x
     except (ValueError, np.linalg.LinAlgError) as err:
-        return XeRayFit(nan, nan, nan, nan, nan, nan, (lo, hi), False, 'the fit failed (%s)' % err, step)
+        return XeRayFit(nan, nan, nan, nan, nan, nan, (lo, hi), False,
+                        'the fit failed (%s: %s)' % (type(err).__name__, err), step)
     area = float(a[0] * a[2] * np.sqrt(2 * np.pi) / step)
     if sigma is not None:
         err = float(np.sqrt(np.sum(np.square(np.asarray(sigma, float)[box]))))
