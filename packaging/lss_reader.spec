@@ -13,8 +13,8 @@ ROOT = os.path.dirname(SPECPATH)          # SPECPATH: the folder holding this fi
 # the window's own files, found next to the program at run time (lss_core/resources.py)
 datas = [(p, '.') for p in sorted(glob.glob(os.path.join(ROOT, '*.ui')))]
 datas += [(os.path.join(ROOT, name), '.') for name in ('logo.png', 'stop.png', 'arrow_up.png', 'arrow_down.png')]
-# fitcore's tables, vendored from xrf-fitbench (#447) and read beside its modules: the recommender's rule table
-# (fit_rules.json), the line families (family_lines.json), and whatever else a sync brings into fitcore/data
+# fitcore's tables (the reader's fit code, #447, #648), read beside its modules: the recommender's rule table
+# (fit_rules.json), the line families (family_lines.json), and whatever else fitcore/data holds
 for p in sorted(glob.glob(os.path.join(ROOT, 'lss_core', 'fitcore', 'data', '*.json'))):
     datas += [(p, os.path.join('lss_core', 'fitcore', 'data'))]
 # the commit Help > About shows (lss_core/buildinfo.py), written by the build workflow just before
@@ -33,7 +33,7 @@ hidden += ['ngui', 'ngui.window', 'ngui.layout', 'ngui.theme', 'ngui.inventory_t
 hidden += ['expgui', 'expgui.window', 'expgui.layout', 'expgui.figures']
 # the Plot options window (F112), imported inside MainWindow.showPlotOptions only
 hidden += ['plotoptions']
-# the fit code, vendored from xrf-fitbench (#447): fitcore's modules, some imported inside functions only, and the
+# the fit code (lss_core.fitcore, #447, #648): fitcore's modules, some imported inside functions only, and the
 # old names lss_core.peaks etc., which nothing in the program imports but saved workbook recipes and scripts do
 _FIT = ('peaks', 'fluorescence', 'xrf_conditions', 'xrf_lines', 'mca_checks', 'xrf_pymca', 'confidence')
 hidden += ['lss_core.fitcore', 'lss_core.fitcore._deps'] + ['lss_core.fitcore.' + m for m in _FIT]

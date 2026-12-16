@@ -9,9 +9,8 @@ import sys
 import numpy as np
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 
-import xrf_walkthrough as W            # noqa: E402
+from fitstudies import xrf_walkthrough as W            # noqa: E402
 
 SHOOT = os.path.join('docs', 'studies', 'xrf_shootout')
 MODELS = os.path.join('docs', 'studies', 'xrf_models')
@@ -104,7 +103,7 @@ def test_the_xrf_docs_use_plain_names_not_codes(path):
 
 
 def test_the_figure_labels_use_plain_names():
-    import xrf_shootout_figures as F
+    from fitstudies import xrf_shootout_figures as F
     for table in (F.SHORT, F.LABEL):
         for m, name in table.items():
             assert not any(c in name for c in ('P1', 'P2', 'P3')), (m, name)

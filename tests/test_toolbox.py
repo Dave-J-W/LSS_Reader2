@@ -50,7 +50,9 @@ def _anchor_ok(ref):
 
 def test_every_tool_script_is_an_item_or_a_listed_helper():
     on_disk = {os.path.basename(p) for p in glob.glob(os.path.join(TOOLS_DIR, '*.py'))}
-    used = {os.path.basename(s) for s in catalog.scripts()}
+    # the fit studies' engines run from their package, fitstudies/ (#648); test_catalogue_entries_are_well_formed
+    # checks that every script exists wherever it lives
+    used = {os.path.basename(s) for s in catalog.scripts() if s.startswith('tests/tools/')}
     assert on_disk - used - set(catalog.HELPERS) == set(), 'add these scripts to lss_toolbox/catalog.py'
     assert used - on_disk == set()
     assert set(catalog.HELPERS) <= on_disk

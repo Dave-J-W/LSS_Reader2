@@ -107,7 +107,7 @@ def xfntr_dataset(out, seed=0):
 
 
 def mca_dataset(out, beam=10.0, element='Zn', photons=1e3, wing=1.0, escape=1.0, spectra=10, seed=0):
-    import mca_fit_gauntlet as g
+    from fitstudies import mca_fit_gauntlet as g
     from synthetic import mca
     cond = g.hard_case(beam, element, photons, wing, escape)
     if not g.excited(cond):

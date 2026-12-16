@@ -7,12 +7,16 @@ venv/
 # private sample data: kept locally, never pushed
 sample_data/bu/
 
-# PyInstaller output (packaging/lss_reader.spec)
+# PyInstaller output (packaging/lss_reader.spec); build/ is also where pip builds the reader (#648)
 build/
 dist/
+# what pip install of the reader leaves in the checkout (pyproject.toml, #648)
+*.egg-info/
 
 # private data the owner shared for testing: kept locally, never pushed
 sample_data/private/
+# a private blank set and its runs (fitstudies/private_dir.py, #648): kept locally, never pushed
+/private/
 docs/comparisons_data/*_map.csv
 
 # subagents' git worktrees (Claude Code)

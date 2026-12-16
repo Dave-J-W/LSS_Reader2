@@ -1,8 +1,8 @@
 """What fitcore takes from the reader's general modules, in one place (#447).
 
-The reader's own file, never synced (``lss_core/fitcore/PINNED.md``). xrf-fitbench's ``fitcore/_deps.py`` imports
-the same names from its pinned copy of these three modules (its ``reader_core/``). Here they are the reader's own,
-so the reader runs one copy of each. A name that fitcore starts to need is added to both files.
+The only file of fitcore that names the reader's other modules (``tests/test_fitcore.py`` holds the package closed
+to them), so that fitcore can be read, and installed, with these three and nothing more of the reader. A name that
+fitcore starts to need is added here.
 """
 from ..absorbers import Foils, attenuation        # noqa: F401
 from ..errors import as_model                     # noqa: F401

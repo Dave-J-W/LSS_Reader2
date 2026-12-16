@@ -9,11 +9,10 @@ import sys
 import numpy as np
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 
-import xrf_blanks as xb               # noqa: E402
-import xrf_lineshape as L             # noqa: E402
-import xrf_models as M                # noqa: E402
+from fitstudies import xrf_blanks as xb               # noqa: E402
+from fitstudies import xrf_lineshape as L             # noqa: E402
+from fitstudies import xrf_models as M                # noqa: E402
 from synthetic import mca, mca_more as mm   # noqa: E402
 
 CAL = (0.0, 0.01, 0.0)                # readout B's file calibration: 10 eV per channel from 0 keV

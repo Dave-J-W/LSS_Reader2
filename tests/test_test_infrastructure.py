@@ -150,19 +150,22 @@ def test_a_menu_shown_with_exec_returns_at_once(qapp, recorder):
     assert recorder.exceptions == []
 
 
-def test_the_frozen_fitbench_copy_runs_nightly_only():
-    """#417 (owner, 2026-12-03): the frozen copy of xrf-fitbench's tests is marked 'fitbench', left out of the
-    quick suite and run by the nightly workflow; the reader's own fit tests stay quick."""
-    import conftest
-    assert conftest.is_fitbench_copy('tests/test_fitbench_runner.py') and conftest.is_fitbench_copy('test_xrf_bayes.py')
-    assert conftest.is_fitbench_copy('tests/test_mca_scatter.py')
-    assert not conftest.is_fitbench_copy('tests/test_xrf_lines.py') and not conftest.is_fitbench_copy('test_xrf_pymca.py')
-    assert not conftest.is_fitbench_copy('tests/test_fluorescence.py')
+def test_the_fit_tests_are_the_readers_own_and_quick():
+    """#648 (owner, 2026-12-15: "Everything belongs in reader except large benchmarks"): the fit code and its tests
+    are mastered here, so the frozen copy of xrf-fitbench's tests is gone. #417 had marked that copy 'fitbench',
+    left it out of the quick suite and run it nightly; now there is no such marker, folder or nightly job, and the
+    fit tests, the studies' included, run in the quick suite like the rest."""
+    import tomllib
+    assert not hasattr(conftest, 'is_fitbench_copy')
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, 'pyproject.toml'), encoding='utf-8') as f:
-        assert 'not fitbench' in f.read()
+    assert not os.path.exists(os.path.join(root, 'fitbench'))
+    with open(os.path.join(root, 'pyproject.toml'), 'rb') as f:
+        ini = tomllib.load(f)['tool']['pytest']['ini_options']
+    assert 'fitbench' not in ini['addopts']
+    assert not [m for m in ini['markers'] if m.split(':')[0].strip() == 'fitbench']
     with open(os.path.join(root, '.github', 'workflows', 'nightly.yml'), encoding='utf-8') as f:
-        assert 'mark: [slow, sweep, fitbench]' in f.read()
+        assert 'mark: [slow, sweep]' in f.read()
+    assert os.path.isfile(os.path.join(root, 'tests', 'test_mca_scatter.py'))    # once a frozen copy, now quick
 
 
 def test_tests_on_private_data_are_marked_and_find_the_data_by_variable(monkeypatch, tmp_path):

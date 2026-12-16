@@ -7,7 +7,7 @@ error bars up to ~1.4× too small. On synthetic spectra the reader's fit leads (
 to report it beside the reader's fit "as an option only": the reader's fit stays the value plotted, merged and
 exported, and this one is shown and saved beside it when the preference is on.
 
-**The setting** is the shootout's ``pymca`` with ``background=(1, 15, 0)`` (``tests/tools/xrf_shootout.py``):
+**The setting** is the shootout's ``pymca`` with ``background=(1, 15, 0)`` (``fitstudies/xrf_shootout.py``):
 ``ClassMcaTheory`` over the fit window, the element's whole line family at PyMca's ratios, Rayleigh and Compton at
 the beam energy, Si escapes, SNIP strip of ``SNIP`` channels, Poisson weights. Two differences, where the reader
 does not know what the shootout's known truth gave it:

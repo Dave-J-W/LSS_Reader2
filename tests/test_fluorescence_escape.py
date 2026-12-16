@@ -1,6 +1,6 @@
 """#261: the Si escape fitted on the series' sum (``fluorescence.fit_escape``, Fit lines' ``strip_escapes='auto'``)
 and the 95 % Feldman–Cousins limit where Fit lines gives no number (``fluorescence.line_limits``). The data are
-the committed public real blanks with synthetic lines of known photons (``tests/tools/xrf_blanks.py``), the truth
+the committed public real blanks with synthetic lines of known photons (``fitstudies/xrf_blanks.py``), the truth
 each estimator's own factor on the clean twin times the photons (``tests/tools/xrf_escape_limits.py``). The study
 and its numbers: ``docs/notes/2026-12-02-escape-fit-and-limits.md``."""
 import os
@@ -11,9 +11,9 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 
-import xrf_blanks as xb               # noqa: E402
+from fitstudies import xrf_blanks as xb               # noqa: E402
 import xrf_escape_limits as el        # noqa: E402
-import xrf_shootout as xs             # noqa: E402
+from fitstudies import xrf_shootout as xs             # noqa: E402
 from lss_core.fitcore import fluorescence as fluo, peaks   # noqa: E402
 
 TI = 'E6.1-c|Ti K|3000|0.3'           # Ti Kα one line width above the scatter's escape (6.1 keV blank)

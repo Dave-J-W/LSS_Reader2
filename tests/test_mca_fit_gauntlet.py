@@ -1,4 +1,4 @@
-"""The MCA line-fit gauntlet (tests/tools/mca_fit_gauntlet.py, F90): its
+"""The MCA line-fit gauntlet (fitstudies/mca_fit_gauntlet.py, F90): its
 own pieces are right (the linear step is the reader's, the Poisson step
 removes Neyman's bias, escape stripping removes the escapes, the truth is
 accounted for), and a small run writes its tables and figures."""
@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'tools'))
-import mca_fit_gauntlet as g          # noqa: E402
+from fitstudies import mca_fit_gauntlet as g          # noqa: E402
 from lss_core.fitcore import peaks            # noqa: E402
 from synthetic import mca             # noqa: E402
 

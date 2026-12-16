@@ -3,19 +3,19 @@ option only"; lss_core.fitcore.xrf_pymca). The port reproduces the tuned shootou
 PyMca SNIP 15 setting (C78) on its own synthetic spectra; the option adds
 PyMca's area beside the reader's fit and changes nothing else. The shootout
 scores the whole line family's area, so the comparisons with it ask for
-``lines='family'``; the option itself reports the main line's (#352)."""
+``lines='family'``; the option itself reports the main line's (#352).
+
+The series step against xrf_tune.pymca_series, the bench's own driver of PyMca, is checked in xrf-fitbench, which
+has both since the fit code came to the reader (#648)."""
 import os
-import sys
 
 import numpy as np
 import pytest
 
 pytest.importorskip('PyMca5')
 
+from fitstudies import xrf_shootout as X  # noqa: E402
 from lss_core.fitcore import xrf_pymca as P  # noqa: E402
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tests', 'tools'))
 
 
 def test_the_port_is_the_shootouts_setting():
@@ -24,7 +24,6 @@ def test_the_port_is_the_shootouts_setting():
     it on raw counts, and the port on the reader's normalised spectra with
     the same noise and Fano, agree to 0.5 % (3 of 4 exactly; measured
     2026-11-29)."""
-    import xrf_shootout as X
     cond = X.conditions()['hard']
     spec = cond.spectrum()
     rng = np.random.default_rng([20261125, 0, 0])
@@ -38,37 +37,12 @@ def test_the_port_is_the_shootouts_setting():
     assert 'SNIP 15' in notes[0] and 'each spectrum alone' in notes[0] and P.SNIP == 15
 
 
-def test_the_series_step_is_the_studys():
-    """The default mode (the owner, 2026-11-29, after #251): PyMca's fit of the
-    series' sum fixes the shapes and the continuum, each spectrum its
-    amplitudes. On the 'hard' and 'smooth' conditions, six spectra of the
-    committed seed, the port gives xrf_tune.pymca_series's areas and errors
-    (measured: identical to 0.1)."""
-    import xrf_shootout as X
-    import xrf_tune as T
-    for name in ('hard', 'smooth'):
-        cond = X.conditions()[name]
-        spec = cond.spectrum()
-        rng = np.random.default_rng([20261125, 0, 0])
-        counts = [spec.draw(rng) for _ in range(6)]
-        ref = T.pymca_series(cond, [spec] * 6, counts, False, (1, 15, 0), 'fixed', 'full', 'fixed')
-        data = [X._normalise(c, spec.calib) for c in counts]
-        mine, notes = P.fit_series(data, cond.fit_range(), cond.beam.energy, cond.target,
-                                   noise_kev=cond.detector.noise, fano=cond.detector.fano, lines='family')
-        assert 'series' in notes[0]
-        for r, m in zip(ref, mine):
-            assert m[0] * X.SCALE == pytest.approx(r[0], rel=1e-6) and m[1] * X.SCALE == pytest.approx(r[1], rel=1e-6)
-    with pytest.raises(ValueError):
-        P.fit_series(data, cond.fit_range(), cond.beam.energy, cond.target, mode='sum')
-
-
 def test_the_series_step_warns_through_the_critical_angle():
     """#352: across an XFNTR series the scatter grows many-fold through Qc, and the series step's shapes from the
     sum read the line low above the edge (measured 2026-12-02 on the shootout's 'xfntr_hard', 23 points, 4
     replicates: 0.93-1.0 of the truth below, 0.63-0.80 at Qz 0.05). Six of its points: the series step says so
     and points at 'each'; a steady series (the 'hard' condition repeated) gets no such note."""
     from dataclasses import replace
-    import xrf_shootout as X
     sc = replace(X.series_conditions()['xfntr_hard'], qz=(0.006, 0.014, 0.02, 0.03, 0.04, 0.05))
     c = sc.cond
     specs, truth = sc.spectra()

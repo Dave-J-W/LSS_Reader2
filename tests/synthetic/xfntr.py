@@ -34,7 +34,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-import synth
 from . import xrr
 
 EPS_SI_KEV = 0.00365
@@ -150,7 +149,9 @@ def write_dataset(root, counts, truth, name='xf', absorber=0, energy_kev=10.0, c
     """SPEC file with one getandsave_mca scan per spectrum and vortex/ beside
     it, as ``synth.make_xfntr_dataset`` writes them (``calib``: the
     calibration written, keV = a + b·channel + c·channel²). Returns the SPEC
-    path."""
+    path. ``synth`` (tests/synth.py) is imported here, not above, so that the generators import without the test
+    folder on the path (xrf-fitbench installs them from the reader, #648)."""
+    import synth
     root = str(root)
     os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
     scans = []

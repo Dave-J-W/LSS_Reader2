@@ -1,6 +1,39 @@
+# The reader as a package (#648; the owner, 2026-12-15: "Make reader pip-installable"). xrf-fitbench installs it at
+# the commit its READER_REF names and imports from it the fit code (lss_core.fitcore), the fit studies' engines
+# (fitstudies) and the synthetic spectra with a known truth (tests/synthetic, as `synthetic`). The window is not part
+# of it: it runs from a checkout, with requirements.txt. tests/test_reader_package.py keeps this table and the
+# imports of what it installs in step.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lss-reader2"
+dynamic = ["version"]
+description = "LSS Reader 2's GUI-free core with its fit code, the fit studies' engines and the synthetic spectra"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+dependencies = ["numpy", "scipy"]
+
+[project.optional-dependencies]
+pymca = ["PyMca5"]            # lss_core.fitcore.xrf_pymca: PyMca beside Fit lines
+figures = ["matplotlib"]      # the studies' figures
+
+[tool.setuptools]
+packages = ["lss_core", "lss_core.fitcore", "fitstudies", "synthetic"]
+package-dir = {"synthetic" = "tests/synthetic"}
+
+[tool.setuptools.package-data]
+lss_core = ["data/**/*"]
+"lss_core.fitcore" = ["data/*.json", "README.md"]
+synthetic = ["data/*.json"]
+
+[tool.setuptools.dynamic]
+version = {attr = "lss_core.__version__"}
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra -m 'not sweep and not slow and not bench and not release and not fitbench'"
+addopts = "-ra -m 'not sweep and not slow and not bench and not release'"
 # a passing test's tmp_path is removed as soon as it ends; only failing tests'
 # folders are kept, and only from the latest run (2026-11-23: a quick run left
 # 1.2 GB, and pytest kept the last three runs)
@@ -13,5 +46,4 @@ markers = [
     "private: needs the owner's private data (tests/private_data.py), skipped where they are absent; run on the owner's PC or through the PC runner (AGENTS.md rule 16, docs/TESTING.md)",
     "sweep: clicks every button in several application states",
     "release: generated docs and committed products are current (AGENTS rule 11: run before a release, or when asked)",
-    "fitbench: the frozen copy of xrf-fitbench's tests (tests/conftest.py FITBENCH_COPY); nightly only (owner, 2026-12-03, #417)",
 ]

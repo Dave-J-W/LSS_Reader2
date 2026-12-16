@@ -47,7 +47,7 @@ import matplotlib.pyplot as plt                           # noqa: E402
 
 from lss_core.fitcore import peaks                                # noqa: E402
 from synthetic import mca                                 # noqa: E402
-import mca_fit_gauntlet as g                              # noqa: E402
+from fitstudies import mca_fit_gauntlet as g                              # noqa: E402
 
 METHODS = ('window', 'p1')
 NAMES = {'window': 'window sum', 'p1': 'P1 (Poisson fit)'}

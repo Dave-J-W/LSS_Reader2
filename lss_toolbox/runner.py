@@ -166,16 +166,18 @@ def missing_required(spec, values):
 def command_text(script, args):
     """The command as it would be typed at the repository root (in the
     packaged build: in the program's folder)."""
-    from . import RUN_TOOL, packaged
+    from . import RUN_TOOL, module_of, packaged
     head = ['LSS_Reader', RUN_TOOL] if packaged() else ['python']
-    return ' '.join(shlex.quote(x) for x in head + [script] + list(args))
+    mod = module_of(script)
+    return ' '.join(shlex.quote(x) for x in head + (['-m', mod] if mod else [script]) + list(args))
 
 
 def launch(script, args):
     """(program, arguments) that run ``script`` (repository-relative) with
-    ``args`` (``lss_toolbox.python_command``)."""
-    from . import python_command
-    return python_command([os.path.join(ROOT, script)] + list(args))
+    ``args`` (``lss_toolbox.python_command``); a package's module
+    (``fitstudies/...``) as ``-m`` (``lss_toolbox.script_args``)."""
+    from . import python_command, script_args
+    return python_command(script_args(script) + list(args))
 
 
 def environment(run_dir, base=None, gui=False):
@@ -293,7 +295,8 @@ def run_item_at(item, commit, out_dir, args, timeout=3600):
         os.makedirs(out_dir, exist_ok=True)
         with open(os.path.join(out_dir, STDOUT), 'w', encoding='utf-8') as f:
             try:
-                p = subprocess.run([interpreter(), os.path.join(wt, item.script)] + list(args), cwd=wt,
+                from . import script_args
+                p = subprocess.run([interpreter()] + script_args(item.script, wt) + list(args), cwd=wt,
                                    env=environment(out_dir), stdout=f, stderr=subprocess.STDOUT, timeout=timeout)
                 return p.returncode
             except subprocess.TimeoutExpired:

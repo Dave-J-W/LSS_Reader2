@@ -2,7 +2,7 @@
 (lss_core.fitcore.fluorescence.credible_line). Near the detection limit the sum's fit can lock onto noise, a "line"
 far narrower than the detector makes; every spectrum then inherits that shape and reads the area low with
 error bars far too small. The data are the committed public real blank E10-k with a synthetic Zn K line of
-known photons added (tests/tools/xrf_blanks.py), the reproduction in the issue."""
+known photons added (fitstudies/xrf_blanks.py), the reproduction in the issue."""
 import os
 import sys
 from types import SimpleNamespace
@@ -12,8 +12,8 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 
-import xrf_blanks as xb          # noqa: E402
-import xrf_shootout as xs        # noqa: E402
+from fitstudies import xrf_blanks as xb          # noqa: E402
+from fitstudies import xrf_shootout as xs        # noqa: E402
 from lss_core.fitcore import fluorescence as fluo, peaks   # noqa: E402
 from lss_core.experiment import FluorescenceResult  # noqa: E402
 

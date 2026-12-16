@@ -177,9 +177,14 @@ def capture_one(path):
     argparse.ArgumentParser.parse_args = grab
     argparse.ArgumentParser.parse_known_args = grab
     sys.argv = [path]
-    sys.path.insert(0, os.path.dirname(os.path.abspath(path)))
+    from . import module_of
+    mod = module_of(os.path.abspath(path), ROOT)
+    sys.path.insert(0, ROOT if mod else os.path.dirname(os.path.abspath(path)))
     try:
-        runpy.run_path(path, run_name='__main__')
+        if mod:      # a package's module (fitstudies/..., #648) imports its siblings by full name: run as -m would
+            runpy.run_module(mod, run_name='__main__')
+        else:
+            runpy.run_path(path, run_name='__main__')
         return {'error': 'the script finished without parsing arguments'}
     except _Captured as c:
         return parser_spec(c.parser)

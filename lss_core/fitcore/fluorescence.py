@@ -29,7 +29,7 @@ EV_GAIN = 0.5      # a calibration gain above this per channel is in eV (no keV 
 def kev_calibration(calibration):
     """The energy calibration (a, b, c of E = a + b·ch + c·ch²) in keV. Some files give #@CALIB in eV (a gain of a
     few eV per channel; ``docs/studies/mca_scatter``); a gain |b| above ``EV_GAIN`` is taken as eV and
-    divided by 1000, as the studies do (``tests/tools/mca_scatter.energy_axis``). Fit lines' line widths, the check of
+    divided by 1000, as the studies do (``fitstudies/mca_scatter.energy_axis``). Fit lines' line widths, the check of
     the sum's line, XeRay's ±0.2 keV and the line markers all count in keV; on an eV axis the reader's fit was refused
     on every spectrum (#353: a 0.2 keV line read as 200 "keV" wide). (0, 1, 0) is the channel number itself (the
     MCA tab's default with "Calib=" unticked) and is left as it is."""
@@ -385,7 +385,7 @@ def xeray_fit(energy, y, sigma=None, x_range=None, centre=None):
     """XeRay's line fit (the Lee group's MATLAB tool for XFNTR,
     ``functions/fluoCurveFit.m`` and ``XeLineshape.m`` of
     github.com/ZhiliangGong/xeray, ported line for line in
-    ``tests/tools/xrf_shootout.py``): a Gaussian on a straight line, fitted by
+    ``fitstudies/xrf_shootout.py``): a Gaussian on a straight line, fitted by
     unweighted least squares (scipy's 'trf', as MATLAB's lsqnonlin) inside
     ``x_range``, the centre within ±0.2 keV of ``centre`` (default: the
     highest channel). The area is in counts (area / channel width).
@@ -512,7 +512,7 @@ def edge_lines(centre, x_range, family, beam_kev, noise_kev=0.12):
     detector widths (``detector_fwhm`` at ``centre``) outside an edge, and the box widened one width past it stays
     clear of the beam (the group plus a width at most the beam energy less the box's half-width: Cr Kβ on the
     broadest 6.1 keV blank would take the box into the elastic). [] without a family, a beam energy, a line or a
-    box. The rule of LSS_Reader2's ``tests/tools/xrf_escape_limits.edge_lines``, on the detector's width."""
+    box. The rule of ``tests/tools/xrf_escape_limits.edge_lines``, on the detector's width."""
     lines = family_lines(family, beam_kev) if family and beam_kev else []
     if not lines or centre is None or not x_range:
         return []
@@ -1080,7 +1080,7 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
 
 RULES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'fit_rules.json')
 RECOMMEND_TYPES = ('time_series', 'single_spectrum', 'xfntr', 'detection_limit')
-# the bench's ids of the reader's own fits (fitbench/methods.py, tests/tools/xrf_shootout.reader_fit) as
+# the bench's ids of the reader's own fits (xrf-fitbench's fitbench/methods.py, fitstudies/xrf_shootout.reader_fit) as
 # fit_line_series options; '+credible' adds the check of the sum's line (credible_line) and, where the width is
 # free, the line test (line_delta_chi2, LINE_DELTA_CHI2); '+fallback' (a free width only; xrf-fitbench #31) is the
 # same, with the fallback's number kept where they refuse (``keeps_fallback``): the fit as Fit lines runs it
@@ -1140,7 +1140,7 @@ def _lookup(rules, experiment_type, q):
 
 def choose_rule(rules, experiment_type, levels):
     """(cell, how) for the recognised ``levels`` ({axis: level}), as the bench's recommender chooses
-    (tests/tools/xrf_recommend.choose; a test holds the two equal): an unknown axis is taken as any level, the
+    (xrf-fitbench's engines/xrf_recommend.choose; a test there holds the two equal): an unknown axis is taken as any level, the
     cell agreeing with every known level that has the most tuning conditions (one of at least min_conditions
     first, then the most levels it names) is the choice, that cell itself; with no unknown axis, the lookup
     (``_lookup``). ``how``: 'matched',

@@ -2,10 +2,11 @@
 recognises the conditions, looks up the reader's copy of the rule table and runs its choice where it is one of the
 reader's own fits, else the reader's fit as set. ``fit_line_series`` itself is unchanged (its own tests run
 untouched). The data are the committed public real blank E10-k with a synthetic Zn K line added
-(tests/tools/xrf_blanks.py), as in test_fluorescence_credible.py."""
+(fitstudies/xrf_blanks.py), as in test_fluorescence_credible.py."""
 import json
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,13 +14,13 @@ import pytest
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools')
 sys.path.insert(0, TOOLS)
 
-import xrf_blanks as xb          # noqa: E402
-import xrf_shootout as xs        # noqa: E402
-from fitbench import ROOT, rules  # noqa: E402
+from fitstudies import xrf_blanks as xb          # noqa: E402
+from fitstudies import xrf_shootout as xs        # noqa: E402
 from lss_core import preferences  # noqa: E402
 from lss_core.fitcore import fluorescence as fluo, peaks, xrf_conditions as xc   # noqa: E402
 
 NAME = 'E10-k|Zn K|1000|1'
+ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(scope='module')
@@ -43,9 +44,11 @@ def _areas(both):
     return [(r.peaks[both['j']].area, r.peaks[both['j']].area_err) for r in both['each']]
 
 
-def test_the_shipped_table_is_the_vendored_one():
-    """The rule table is xrf-fitbench's (fitcore/data/fit_rules.json, written by its ``fitbench rules`` and held
-    equal to its rules there), vendored and pinned with the rest of fitcore (#447; tests/test_fitcore_pin.py)."""
+def test_the_shipped_table_is_fitcores():
+    """The rule table is fitcore's ``data/fit_rules.json``, made by xrf-fitbench's ``fitbench rules``. That this copy is
+    the bench's table, and that the reader's lookup and its fits are the bench's (``choose_rule`` against the bench's
+    ``xrf_recommend.choose``, ``READER_FITS`` against ``fitbench.rules``), is checked in xrf-fitbench, which imports
+    this fitcore from the reader (#648)."""
     assert os.path.abspath(fluo.RULES_FILE) == os.path.abspath(
         str(ROOT / 'lss_core' / 'fitcore' / 'data' / 'fit_rules.json'))
     assert json.loads(open(fluo.RULES_FILE, encoding='utf-8').read())
@@ -59,32 +62,6 @@ def test_the_reader_does_not_import_the_bench():
     assert "glob.glob(os.path.join(ROOT, 'lss_core', 'fitcore', 'data', '*.json'))" in spec   # the built app ships the table
 
 
-def test_the_lookup_is_the_benchs():
-    """The reader's choose_rule gives the bench recommender's cell for every recognised combination of the table's
-    levels, with axes unknown too, both on the table the reader ships.
-
-    Since 2026-12-04 the bench's lookup runs on the shipped copy, not on the frozen copy of the bench here
-    (``fitbench/``, docs/studies/fitbench/rules.json), which holds the table of 2026-11-30: a deliberate change of
-    this test's reference, since the frozen table is no longer the bench's. xrf-fitbench, the master, holds that
-    its copy is its table to the byte (``test_the_readers_copy_is_the_committed_table``), and this test on its
-    committed table, the fallbacks and their scales with it
-    (``test_the_readers_lookup_is_the_benchs_on_the_committed_table``); test_fitcore_pin.py holds the copy here to
-    the master's."""
-    import xrf_recommend as xr
-    mine = fluo.read_rules()
-    for kind in fluo.RECOMMEND_TYPES:
-        cells = mine['types'][kind]['cells']
-        combos = [dict(c['levels']) for c in cells[1:]]
-        for lv in list(combos):
-            for a in xc.AXES:                       # each axis made unknown in turn
-                combos.append(dict(lv, **{a: xc.UNKNOWN}))
-        combos += [{a: xc.UNKNOWN for a in xc.AXES}, {'series': 'changing'}, {'signal': 'low', 'detector': 'gaussian'}]
-        for lv in combos:
-            got, how = fluo.choose_rule(mine, kind, lv)
-            want, whow = xr.choose(mine, kind, lv)
-            assert (got['area_method'], tuple(got['fallback']), got['error_scale'], got['n_conditions'],
-                    got['levels'], how) == \
-                (want.area_method, want.fallback, want.error_scale, want.n_conditions, want.levels, whow)
 
 
 @pytest.mark.parametrize('mid,want', [
@@ -483,9 +460,6 @@ def test_the_words_are_plain():
     assert 'Without the check' not in fluo.recommended_words(dict(both, fit=dict(credible=True)))
 
 
-def test_the_readers_fits_are_the_tables():
-    assert tuple(fluo.READER_FITS) == rules.READER_FITS
-    assert tuple(m for m, o in fluo.READER_FITS.items() if o['detector_width']) == rules.READER_DETECTOR_WIDTH
 
 
 @pytest.mark.parametrize('qz, n', [
