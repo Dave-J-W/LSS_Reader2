@@ -20,14 +20,12 @@ from PyQt5.QtWidgets import (QAbstractItemView, QAction, QButtonGroup, QCheckBox
                              QVBoxLayout, QWidget)
 
 import atlasplot as P
+from views import addendumtip
 from views import plot as V
 
 MUTED = '#6b7280'
-ATLAS_TIP = ('The reflectivity atlas (#449): everything that goes into the curve. Points coloured by the scan they '
-             'came from (half and half where two scans share a Qz); the joins as bands coloured by their worst flag '
-             '(red: inspect, possible damage: a poor joint fit or a slope change across the join); the joint fits; '
-             'the edge with the Qoff fits; the tracks under the curve. Click a point: its frame in the close-up on '
-             'the right. Click a join: its dialog (the overlap\'s points, the factor)')
+ATLAS_TIP = ('The reflectivity atlas: everything that goes into the curve; click a point for its frame, a join for '
+             'its dialog.')
 LAYERS = (('joins', 'Joins', 'The overlaps as bands coloured by their worst flag; click one for its dialog'),
           ('fits', 'Fits on ROI counts', 'The joint fit\'s curve at each join, and the edge\'s fits in the inset'),
           ('inset', 'Edge inset', 'The points near Qc with the edge fit, Qc, the Qoff proposals and σ_Q'),
@@ -61,7 +59,7 @@ class AtlasWidget(QWidget):
         self.fig = Figure(figsize=(6, 7))
         self.canvas = FigureCanvasQTAgg(self.fig)
         self.canvas.setObjectName('reflAtlasCanvas')
-        self.canvas.setToolTip(ATLAS_TIP)
+        addendumtip.tip(self.canvas, ATLAS_TIP, 'exp.ref.atlas')
         self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.canvas.setMinimumHeight(560)
         lv.addWidget(self.canvas, 1)
@@ -88,9 +86,8 @@ class AtlasWidget(QWidget):
         self.presetCombo.setObjectName('reflAtlasPresetComboBox')
         self.presetCombo.addItem('Detail (atlas)', 'detail')
         self.presetCombo.addItem('Comparison (clutter off)', 'comparison')
-        self.presetCombo.setToolTip('Two sets of defaults (the owner, 2026-12-03): Detail shows every layer; '
-                                    'Comparison turns the tracks, joins, inset and parts off and draws a 1σ band. '
-                                    'Any layer can be ticked on in either')
+        addendumtip.tip(self.presetCombo, 'Two sets of defaults: Detail shows every layer, Comparison turns the '
+                                          'clutter off.', 'exp.ref.atlas-view')
         row.addWidget(QLabel('View'))
         row.addWidget(self.presetCombo)
         self.rrfCheck = QCheckBox('R/R_F')
@@ -103,12 +100,8 @@ class AtlasWidget(QWidget):
         self.errorsCombo.setObjectName('reflAtlasErrorsComboBox')
         for key, text in P.ERRORS:
             self.errorsCombo.addItem(text, key)
-        self.errorsCombo.setToolTip('How each point\'s error is drawn: 1σ bars of the total (default) or of the '
-                                    'measurement alone (counting, excess, monitor), 2σ bars, a ±1σ or ±2σ band, '
-                                    'violins (a Gaussian of σ in the plotted axis), or the error budget\'s parts in '
-                                    'Help › Error contributions\' colours: stacked by their shares of the variance '
-                                    '(the segments add to σ), or each part\'s own σ side by side (they do not add). '
-                                    'The Errors track shows σ/R in % stacked the same way')
+        addendumtip.tip(self.errorsCombo, 'How each point\'s error is drawn: bars, a band, violins or the error '
+                                          'budget\'s parts.', 'exp.ref.atlas-errors')
         row.addWidget(self.errorsCombo)
         self.layersButton = QToolButton()
         self.layersButton.setObjectName('reflAtlasLayersToolButton')
@@ -183,8 +176,8 @@ class AtlasWidget(QWidget):
         v = QVBoxLayout(side)
         v.setContentsMargins(4, 4, 4, 4)
         t = QLabel('<b>The point\'s frame</b>')
-        t.setToolTip('The ROI close-up of the Pilatus tab (roipanel.RoiPanel): the frame of the point clicked, the '
-                     'signal box and both background boxes as Ref Patch sums them, the profiles and the sums')
+        addendumtip.tip(t, 'The ROI close-up of the point clicked: its frame, the boxes Ref Patch sums, the profiles '
+                           'and the sums.', 'exp.ref.roi-title')
         v.addWidget(t)
         self.roiLog = QCheckBox('log')
         self.roiLog.setObjectName('reflAtlasRoiLogCheckBox')
@@ -194,9 +187,8 @@ class AtlasWidget(QWidget):
         # the frame on an image panel (#465 plan 2: the wheel zooms, a drag pans), its profiles on a canvas below
         self.roiImage = ImagePanel(side)
         self.roiImage.setObjectName('reflAtlasRoiImage')
-        self.roiImage.setToolTip('The point\'s frame, zoomed to its boxes (white: signal, cyan: background; the '
-                                 'pixels outlined are the pixels summed). The whole frame is there: the wheel zooms, '
-                                 'a drag pans')
+        addendumtip.tip(self.roiImage, 'The point\'s frame, zoomed to its boxes: white is the signal, cyan the '
+                                       'background.', 'ref.roi-closeup')
         self.roiImage.setMinimumSize(240, 160)
         self.roiImage.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         v.addWidget(self.roiImage, 2)
@@ -222,6 +214,7 @@ class AtlasWidget(QWidget):
         v.addWidget(self.pointLabel)
         self.roi = RoiPanel(self.roiImage, self.roiCanvas, self.roiNumbers, self.roiCues, self.roiCursor, self.roiLog,
                             wide=False)
+        self.roi.numbers_key, self.roi.cues_key = 'exp.ref.roi-sums', 'exp.ref.roi-checks'
         self.roi.clear('Click a point of the atlas: its frame shows here')
         self.roiLog.stateChanged.connect(lambda *_: self.roi.view is not None and self.roi.show(self.roi.view))
         self.selected = None

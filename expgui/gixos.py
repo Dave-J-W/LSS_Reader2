@@ -33,6 +33,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
                              QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from expgui import base
+from views import addendumtip
 from expgui.base import (ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
 from lss_core import cuts      # Qt-free and light: the Compare page's axis labels
@@ -300,10 +301,8 @@ class SeriesBox(base.SeriesBox):
 
     def __init__(self, model):
         super().__init__(model, KINDS, 'gixos', title='Input', selector='always', background=True)
-        self.scanList.setToolTip('Every scan of the open SPEC file: select the sample scans and press Use selected '
-                                 '(Scans), or the background scans and press Use selected as background '
-                                 '(Background). Shown here whatever View > Every scan in Input says: GIXOS has no '
-                                 'routed series. A row\'s tooltip holds its whole command')
+        addendumtip.tip(self.scanList, 'Every scan of the open SPEC file: select the sample scans or the background '
+                                       'scans and press the button for them.', 'exp.scan-selector')
 
 
 # ---------------------------------------------------------------- Raw data

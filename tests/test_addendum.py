@@ -385,6 +385,16 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     assert errorwindow.STEADY in book.entries['errors.bs-table'].text
     for term, meaning in errorwindow.TERMS:
         assert '- %s: %s' % (term, meaning) in book.entries['errors.bs-terms'].text
+    # tranche 4a: the Experiment layout's tooltips built the error model's defaults, the between-scan default and the
+    # close-up's checks from constants; the entries repeat them
+    from lss_core import patching
+    import roipanel
+    d = errors.DEFAULT
+    assert 'counting part × %g and an excess X of %g %% of each point' % (
+        d.counting_scale, 100 * d.excess_fraction) in book.entries['main.error-model'].text
+    assert patching.DEFAULT_BETWEEN_SCANS and 'on by default for the joint patch' in \
+        book.entries['prefs.patch-between-scans'].text
+    assert roipanel.CHECKS_TIP in book.entries['exp.ref.roi-checks'].text
 
 
 def test_a_list_items_tooltip_names_its_entry(window, qapp, recorder):

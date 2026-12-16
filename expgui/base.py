@@ -16,6 +16,8 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayou
                              QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSizePolicy,
                              QVBoxLayout, QWidget)
 
+from views import addendumtip
+
 MUTED = '#6b7280'
 SAVE_STALE_TIP = 'The result on show was made with other settings; it saves once it is reduced again'
 COMMAND_SHOWN = 40                  # characters of a scan's command on a selector row (the whole in its tooltip)
@@ -631,13 +633,17 @@ def band_double_click(event, canvas):
                 and not canvas.widgetlock.locked())
 
 
-def left_column(title, tip=''):
-    """(scroll area, layout) of a page's left column, with its title."""
+def left_column(title, tip='', key=None):
+    """(scroll area, layout) of a page's left column, with its title. ``key``: the title's Addendum entry, for a
+    ``tip`` that is the short tooltip."""
     left = QWidget()
     lv = QVBoxLayout(left)
     lv.setContentsMargins(0, 0, 0, 0)
     t = QLabel('<b>%s</b>' % title)
-    t.setToolTip(tip)
+    if key:
+        addendumtip.tip(t, tip, key)
+    else:
+        t.setToolTip(tip)
     lv.addWidget(t)
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
@@ -710,9 +716,8 @@ class SeriesBox(QGroupBox):
         f = QFormLayout(self)
         self.combo = QComboBox(self)
         self.combo.setObjectName('%sSeriesComboBox%s' % (prefix, tail))
-        self.combo.setToolTip('The series of this experiment in the open SPEC file, as the scan identification '
-                              '(lss_core.series) found them; the Data dock shows the same, routed. Choosing one puts '
-                              'it on show on every page of %s' % name)
+        addendumtip.tip(self.combo, 'The series of this experiment in the open SPEC file; choosing one puts it on '
+                                    'show on every %s page.' % name, 'exp.series')
         if self.kinds:
             f.addRow('Series', self.combo)
         else:                            # no routing: no series to choose (kept, hidden, so refill stays one code)
@@ -733,9 +738,8 @@ class SeriesBox(QGroupBox):
             self.scanList.setObjectName('%sScanSelector' % prefix)
             self.scanList.setSelectionMode(QAbstractItemView.ExtendedSelection)
             self.scanList.setMinimumHeight(140)
-            self.scanList.setToolTip('Every scan of the open SPEC file, whatever the identification made of it: '
-                                     'select one or several (Ctrl, Shift) and press Use selected to put them on '
-                                     'show on every page of %s. A row\'s tooltip holds its whole command' % name)
+            addendumtip.tip(self.scanList, 'Every scan of the open SPEC file: select some and press Use selected to '
+                                           'put them on show on every %s page.' % name, 'exp.scan-selector')
             f.addRow(self.scanList)
             self.useButton = QPushButton('Use selected')
             self.useButton.setObjectName('%sUseSelectedButton' % prefix)
@@ -1102,20 +1106,14 @@ class ComparePage(QWidget):
         self.list = QListWidget()
         self.list.setObjectName('%sCompareList' % prefix)
         self.list.setMinimumHeight(220)
-        self.list.setToolTip('The workbook\'s "%s" items (lss_core.compare.entries), in the order saved; tick to '
-                             'overlay. A new one comes ticked when its x and y columns are those of the first '
-                             'ticked (with none ticked, those most items share): curves of other columns are not '
-                             'compared. '
-                             'A row\'s tooltip names its columns' % kind)
+        addendumtip.tip(self.list, 'The workbook\'s "%s" items in the order saved; tick to overlay.' % kind,
+                        'exp.compare-list')
         v.addWidget(self.list)
         self.ratioCheck = QCheckBox('Ratio to the first ticked')
         self.ratioCheck.setObjectName('%sCompareRatioCheckBox' % prefix)
         self.ratioCheck.setChecked(True)
-        self.ratioCheck.setToolTip(
-            'Each ticked curve with the first\'s columns over the first, on the first\'s x points, ' +
-            ('interpolated linearly (compare.linear_ratio); none outside the x range both cover'
-             if ratio == 'linear' else 'interpolated in log y against log x (compare.ratio); none outside the x '
-                                       'range both cover') + '. A curve of other columns is never divided')
+        addendumtip.tip(self.ratioCheck, 'Each ticked curve over the first, on the first\'s x points; a curve of other '
+                                         'columns is never divided.', 'exp.compare-ratio')
         v.addWidget(self.ratioCheck)
         self.status = QLabel('')
         self.status.setObjectName('%sCompareStatusLabel' % prefix)
@@ -1135,11 +1133,8 @@ class ComparePage(QWidget):
         self.cards.setContentsMargins(0, 0, 0, 0)
         c1, self.figO, self.canO = figure_card('The ticked curves overlaid, and their ratio to the first', height=260)
         c1.setObjectName('%sCompareCard' % prefix)
-        c1.setToolTip('Each ticked saved curve (the workbook\'s data, compare.entries) ± its error; below, each one '
-                      'after the first with the first\'s columns over the first, on the first\'s x points (%s), ± '
-                      'the two relative errors in quadrature' % (
-                          'compare.linear_ratio: interpolated linearly' if ratio == 'linear' else
-                          'compare.ratio: interpolated in log y against log x'))
+        addendumtip.tip(c1, 'Each ticked saved curve ± its error, and below it each one after the first over the '
+                            'first.', 'exp.compare-card')
         self.cards.addWidget(c1, 2)
         h.addWidget(right, 1)
         self.list.itemChanged.connect(self.draw)

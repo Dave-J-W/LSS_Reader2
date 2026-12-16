@@ -30,6 +30,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
                              QLineEdit, QPushButton, QVBoxLayout, QWidget)
 
 from expgui import base
+from views import addendumtip
 from expgui.base import (ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
 
@@ -1452,11 +1453,8 @@ class ComparePage(base.ComparePage):
         self.directions = {}              # rid -> 'H', 'V' or None (``cut_direction``)
         super().__init__(model, CUT_KIND, label=None, x_label='Q (1/Å)', ratio='linear', prefix='gisaxs',
                          title='GISAXS · Compare')
-        self.ratioCheck.setToolTip(
-            'Each ticked cut after the first of its direction, over that first, on its x points, interpolated '
-            'linearly (compare.linear_ratio); none outside the x range both cover. A qy cut is never divided by a qz '
-            'cut, and a cut that names no direction is never divided: each direction has its own axes and its own first '
-            'ticked')
+        addendumtip.tip(self.ratioCheck, 'Each ticked cut after the first of its direction over that first, on its x '
+                                         'points; a qy cut is never divided by a qz cut.', 'exp.compare-ratio')
 
     def item_axes(self, row):
         """A cut that names its direction is ('Q', 'I') whichever it is, so that a qy cut and a qz cut saved together

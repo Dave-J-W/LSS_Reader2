@@ -458,10 +458,6 @@ class SeriesBox(base.SeriesBox):
 
     def __init__(self, model):
         super().__init__(model, KINDS + (MCA,), 'fluo', title='Input', selector=True)
-        self.combo.setToolTip('The XFNTR, energy-scan and fluorescence burn series lss_core.series found in the open '
-                              'SPEC file, then the runs of consecutive MCA scans no series took (most XFNTR runs: '
-                              'one getandsave_mca scan per Qz). Choosing one puts it on show on every Fluorescence '
-                              'page; a series of energy scans only is reduced as EXAFS')
 
 
 # ---------------------------------------------------------------- Raw data

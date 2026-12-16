@@ -269,7 +269,9 @@ def test_save_is_off_while_a_change_waits_and_a_save_meanwhile_keeps_its_recipe(
     page.columns.photonCheck.setChecked(True)
     page.columns.timer.stop()
     assert not m.current() and not page.saveButton.isEnabled()
-    assert page.saveButton.toolTip() == base.SAVE_STALE_TIP
+    from views import addendumtip       # the stale words keep the pointer to the Save entry (tranche 4a)
+    assert page.saveButton.toolTip().startswith(base.SAVE_STALE_TIP + addendumtip.SEP)
+    assert page.saveButton.property('addendum') == 'specplot.save'
     assert m.reduce()
     rid = m.save(auto=False)                                          # before the reduction lands
     wb = workbook.Workbook(m.workbook_path())
