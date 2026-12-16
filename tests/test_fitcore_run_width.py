@@ -516,7 +516,11 @@ def test_a_family_is_guessed_between_its_edge_and_its_first_tabulated_beam():
         assert fluo.guess_family(8.639, beam) == 'Zn K'
     assert fluo.family_rows('Zn K', 9.6) == [] and fluo.guess_family(8.639, 9.6) is None    # below the edge
     assert fluo.guess_family(6.404, 7.2) == 'Fe K'               # Fe K: its edge 7.112 keV, its first beam 8.5 keV
-    assert fluo.family_rows('Gd L', 7.5) == []                   # an L family there: its shares change, no lines
+    # an L family between its L3 (7.243 keV) and L2 edges: since #548 its L3 lines from the row just above L3 (before,
+    # none: the table began above L1), its L3-M1 line among them and no L2 line (Lβ1)
+    gd = {n for n, _, _ in fluo.family_rows('Gd L', 7.5)}
+    assert gd and 'Ll' in gd and 'La1' in gd and 'Lb1' not in gd
+    assert fluo.family_rows('Gd L', 7.5) == fluo.family_lines('Gd L', 7.2429)
     # under a 9.7 keV beam Zn Kβ (9.572 keV) lies on the elastic: the width is then not measured (before, Kβ was
     # left out of the model and the width read from the elastic with Kβ beside it)
     e, y, _ = _scatter(0.12, e0=9.7)

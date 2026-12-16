@@ -4,11 +4,14 @@ github.com/tschoonj/xraylib), and a check of the generator's "from memory"
 constants against it (XRF shootout, 2026-11-25).
 
     python tests/tools/xrf_tables.py [--out tests/synthetic/data/xrf_tables.json]
+        [--fitcore lss_core/fitcore/data/family_lines.json]
         [--check docs/studies/xrf_shootout]
 
 Needs xraylib (conda-forge or pip). The JSON it writes is committed, so the
 generator (``tests/synthetic/mca_more.py``) and the test suite do not need
-xraylib. What the table holds:
+xraylib. ``--fitcore`` also writes the fit code's copy of the lines
+(``family_lines.json``; ``tests/test_fitcore_edge_lines.py`` holds the two
+equal). What the table holds:
 
 - **Lines**: for each element and family (K, or L for heavy elements), each
   line's energy (``LineEnergy``) and its relative intensity at each beam
@@ -17,6 +20,15 @@ xraylib. What the table holds:
   transitions), normalised to sum 1 over the family. A family is excited
   when the beam is above its lowest edge; lines under 0.3 % are dropped and
   the rest renormalised.
+- **Its beam energies**: ``BEAMS`` for every family; an L family also at
+  ``EDGE_STEP_KEV`` above each of its L3, L2 and L1 edges, and every
+  ``L2L1_STEP_KEV`` or less between L2 and L1 (``edge_beams``, LSS_Reader2
+  #548). A lookup takes the tabulated beam nearest below its own, so it never
+  reaches across an edge: between L3 and L2 only the L3 subshell is ionised
+  and the shares hold still; between L2 and L1 they move (La Lα1 0.528 to
+  0.489 of the family, Pb Lα1 0.535 to 0.427), so a step of 0.05 keV there;
+  above L1 they move under 1 % in the first 0.5 keV. An L family's ``edges``
+  (L3, L2, L1) are written beside its rows.
 - **Compton profiles of water**: J(p_z) of O 1s, O 2s, O 2p and H 1s from
   the Hartree–Fock tables of F. Biggs, L. B. Mendelsohn and J. B. Mann, At.
   Data Nucl. Data Tables 16, 201 (1975), as xraylib tabulates them
@@ -53,10 +65,17 @@ ELEMENTS = {                     # symbol: (Z, families)
     'Ca': (20, ('K',)), 'Ti': (22, ('K',)), 'V': (23, ('K',)), 'Cr': (24, ('K',)), 'Mn': (25, ('K',)), 'Fe': (26, ('K',)), 'Co': (27, ('K',)), 'Ni': (28, ('K',)),
     'Cu': (29, ('K',)), 'Zn': (30, ('K',)), 'Ga': (31, ('K',)), 'As': (33, ('K',)), 'Se': (34, ('K',)),
     'Br': (35, ('K',)), 'Rb': (37, ('K',)), 'Sr': (38, ('K',)), 'Y': (39, ('K',)),
-    'La': (57, ('L',)), 'Gd': (64, ('L',)), 'Er': (68, ('L',)), 'Lu': (71, ('L',)), 'Pb': (82, ('L',)),
-}
+    'La': (57, ('L',)), 'Nd': (60, ('L',)), 'Sm': (62, ('L',)), 'Eu': (63, ('L',)), 'Gd': (64, ('L',)),
+    'Tb': (65, ('L',)), 'Dy': (66, ('L',)), 'Er': (68, ('L',)), 'Lu': (71, ('L',)), 'Pb': (82, ('L',)),
+}                                # Nd, Sm, Eu, Tb, Dy: the lanthanide L3 edges the EXAFS view knows (lss_core.exafs._MORE_L3)
 BEAMS = (6.1, 8.5, 9.0, 9.2, 9.5, 9.8, 10.0, 10.5, 11.0, 11.5, 12.0, 13.0, 13.5, 14.0, 15.0, 16.0, 16.2, 17.0, 18.0, 20.0)
+EDGE_STEP_KEV = 0.0001           # an L family's rows begin 0.1 eV above each of its edges
+L2L1_STEP_KEV = 0.05             # and step at most this between its L2 and L1 edges
 MIN_LINE = 0.003
+FITCORE_SOURCE = ("xraylib %s, CS_FluorLine_Kissel_Cascade: each line's energy (keV) and relative intensity at each "
+                  "tabulated beam energy (keV), an L family's also just above each of its edges and across L2 to L1; "
+                  "written with synthetic/data/xrf_tables.json by tests/tools/xrf_tables.py --fitcore "
+                  "(tests/test_fitcore_edge_lines.py holds them equal)")
 PZ = np.concatenate([np.linspace(0.0, 10.0, 201), np.linspace(10.25, 100.0, 360)])
 
 
@@ -79,13 +98,34 @@ def _family(z, fam, e0):
     return edge, [[n, round(e, 5), round(i / tot, 6)] for n, e, i in out]
 
 
+def edge_beams(z, fam):
+    """The beam energies (keV) an L family is tabulated at besides ``BEAMS``: ``EDGE_STEP_KEV`` above its L3, L2
+    and L1 edges, and evenly between L2 and L1 at steps of ``L2L1_STEP_KEV`` or less; () for a K family. Each is
+    rounded to 0.1 eV and kept above its edge, so that its '%g' key reads back as itself."""
+    if fam != 'L':
+        return ()
+    e3, e2, e1 = (xl.EdgeEnergy(z, s) for s in (xl.L3_SHELL, xl.L2_SHELL, xl.L1_SHELL))
+    n = max(1, int(math.ceil((e1 - e2) / L2L1_STEP_KEV - 1e-9)))
+    out = [e3] + [e2 + (e1 - e2) * j / n for j in range(n)] + [e1]
+    beams = []
+    for e in out:
+        b = round(e + EDGE_STEP_KEV, 4)
+        if b <= e:
+            b = round(b + EDGE_STEP_KEV, 4)
+        assert float('%g' % b) == b, b
+        beams.append(b)
+    return tuple(beams)
+
+
 def lines_table():
     table = {}
     for sym, (z, fams) in ELEMENTS.items():
         for fam in fams:
             key = '%s %s' % (sym, fam)
             entry = {'Z': z, 'family': fam, 'beams': {}}
-            for e0 in BEAMS:
+            if fam == 'L':                             # the edges a row must not lie across (#548's test)
+                entry['edges'] = {s: round(xl.EdgeEnergy(z, getattr(xl, s + '_SHELL')), 5) for s in ('L3', 'L2', 'L1')}
+            for e0 in sorted(set(BEAMS) | set(edge_beams(z, fam))):
                 edge, ls = _family(z, fam, e0)
                 entry['edge'] = round(edge, 5)
                 if ls:
@@ -171,9 +211,24 @@ def _safe_rate(z, macro):
         return 0.0
 
 
+def fitcore_text(lines, version):
+    """The fit code's copy of the lines table (``lss_core/fitcore/data/family_lines.json``): each family's
+    'family', 'edge' and 'beams', one family to a line."""
+    rows = ['{"source": %s,' % json.dumps(FITCORE_SOURCE % version), ' "lines": {']
+    keys = list(lines)
+    for j, key in enumerate(keys):
+        v = lines[key]
+        entry = {'family': v['family'], 'edge': v['edge'], 'beams': v['beams']}
+        rows.append('  %s: %s%s' % (json.dumps(key), json.dumps(entry, separators=(',', ':')),
+                                    ',' if j < len(keys) - 1 else ''))
+    rows.append(' }}')
+    return '\n'.join(rows) + '\n'
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out', default=os.path.join('tests', 'synthetic', 'data', 'xrf_tables.json'))
+    ap.add_argument('--fitcore', default=None, help="the fit code's copy of the lines (family_lines.json)")
     ap.add_argument('--check', default=None, help='folder for physics_check.csv')
     a = ap.parse_args(argv)
     if xl is None:
@@ -183,6 +238,11 @@ def main(argv=None):
     with open(a.out, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(data, f, indent=0)
     print('wrote', a.out)
+    if a.fitcore:
+        os.makedirs(os.path.dirname(a.fitcore) or '.', exist_ok=True)
+        with open(a.fitcore, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(fitcore_text(data['lines'], xl.__version__))
+        print('wrote', a.fitcore)
     if a.check:
         os.makedirs(a.check, exist_ok=True)
         rows = check_rows()

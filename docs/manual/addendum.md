@@ -1389,7 +1389,7 @@ The scoreboard of bias by condition and method, bias against counts, XFNTR curve
 <!-- key: tools.xrf-tables; controls: actionTool_xrf_tables -->
 *Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
 
-Line energies and relative intensities (K and L families, at each beam energy) and water's Hartree-Fock Compton profiles, from xraylib, written as the JSON the extended generator reads (tests/synthetic/mca_more.py); and every constant the generator took from memory against xraylib. Needs xraylib.
+Line energies and relative intensities (K and L families, at each beam energy) and water's Hartree-Fock Compton profiles, from xraylib, written as the JSON the extended generator reads (tests/synthetic/mca_more.py), with the fit code's copy of the lines (an L family also just above each of its edges, #548); and every constant the generator took from memory against xraylib. Needs xraylib.
 
 <a id="tools.xrf-walkthrough"></a>
 ### Walkthrough: an XRF test from the raw spectrum to the verdict (ELI5)

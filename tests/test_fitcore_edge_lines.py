@@ -32,6 +32,48 @@ def test_the_family_table_is_the_synthetic_spectra_s():
     assert fluo.family_lines('Xx K', 10.0) == [] and fluo.family_lines('La L', None) == []
 
 
+def test_an_l_family_s_row_never_lies_across_an_edge_from_the_beam():
+    """#548: an L family is tabulated 0.1 eV above each of its L3, L2 and L1 edges and every 0.05 keV or less
+    between L2 and L1 (``tests/tools/xrf_tables.py``), so the row ``family_lines`` takes for a beam lies in the
+    beam's own edge interval. Before, the table began above L1 for some families (Gd L: none between 7.243 and 8.5
+    keV) and lay across an edge for others (Pb L at 15.5 keV took its 15.0 keV row, below L2)."""
+    seen = 0
+    for key, v in mca_more.TABLES['lines'].items():
+        if v['family'] != 'L':
+            continue
+        seen += 1
+        edges = [v['edges'][s] for s in ('L3', 'L2', 'L1')]
+        assert edges[0] == v['edge']
+        beams = sorted(float(b) for b in v['beams'])
+        for b in np.arange(edges[0] + 2e-4, edges[2] + 0.5, 0.0025):
+            if any(0 < b - x <= 1.5e-4 for x in edges):
+                continue                                       # within the 0.1 eV before an edge's first row
+            row = max(x for x in beams if x <= b + 1e-9)
+            assert sum(row > x for x in edges) == sum(b > x for x in edges), (key, b, row)
+        between = [x for x in beams if edges[1] < x < edges[2]]
+        assert max(np.diff([edges[1]] + between + [edges[2]])) <= 0.05 + 2e-4, key
+
+        def names(b):
+            return {n for n, _, _ in fluo.family_lines(key, b)}
+        assert 'Ll' in names(edges[0] + 2e-4) and not names(edges[0] + 2e-4) & {'Lb1', 'Lb3'}, key   # L3 only
+        assert 'Lb1' in names(edges[1] + 2e-4) and 'Lb3' not in names(edges[1] + 2e-4), key         # L2 too
+        assert 'Lb3' in names(edges[2] + 2e-4), key                                                  # and L1
+    assert seen == 10
+
+
+def test_the_lanthanides_the_exafs_view_knows_have_family_rows():
+    """#548: every family of the EXAFS view's edge table (``exafs.edge_table``: the line table's and the lanthanide
+    L3 edges of ``exafs._MORE_L3``) has family rows just above its edge, so the per-element fit's held scatter gets
+    the family's own lines beside it. The EXAFS view's main lines are the X-ray data booklet's, within 1 eV of
+    xraylib's (Eu Lα1: 5.8457 against 5.846 keV)."""
+    from lss_core import exafs
+    for key, (edge, line) in exafs.edge_table().items():
+        rows = fluo.family_rows(key, edge + 0.01)
+        assert rows, key
+        if line is not None:
+            assert any(abs(e - line) < 1e-3 for _, e, _ in rows), key
+
+
 def test_only_la_l_has_a_family_line_at_the_edge_on_the_public_blanks():
     got = {}
     for name, bc in xb.design().items():
