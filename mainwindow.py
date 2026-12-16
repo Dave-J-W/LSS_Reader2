@@ -39,6 +39,7 @@ from lss_core import mcaelements, mcaelements_store
 from lss_core import pileup
 from lss_core import residuals
 from views import plot as V
+from views import addendumtip
 from lss_core import plotstyle
 from lss_core import gid as gidmod
 from lss_core import pinhole
@@ -352,10 +353,8 @@ class MainWindow (QMainWindow):
         self.mcaElementsData=None       # #570: the per-element fit (lss_core.mcaelements_store.ElementsData); preference mca_elements
         self.resetMcaElements()
         self.refQc=float(self.ui.refQcLineEdit.text())
-        self.ui.AbsFacLineEdit.setToolTip('Transmission factor per absorber unit. SPEC #A gives the absorber in these units '
-                                          '(0: no absorbers). Default: 50 um of Al at 10 keV, exp(mu/rho rho t) = %s '
-                                          '(lss_core/absorbers.py); it depends on the energy. "cal": the calibrated '
-                                          'foils are in use (File > Preferences).' % ABSFAC_10KEV)
+        addendumtip.tip(self.ui.AbsFacLineEdit,'Transmission factor per absorber unit; SPEC #A gives the absorber in these units.',
+                        'main.absorber-ratio')
         self.ui.AbsFacLineEdit.setText(str(ABSFAC_10KEV))
         self.absfac=float(self.ui.AbsFacLineEdit.text())
         # the factor in use is the one the field shows, however it was set
@@ -523,10 +522,8 @@ class MainWindow (QMainWindow):
         self.ui.mcaCalibQuaLineEdit.returnPressed.connect(self.updateMcaPlotData)
         self.ui.mcaRanLineEdit.returnPressed.connect(self.updateMCAPlotVline)
         self.ui.gixSumCheckBox.stateChanged.connect(self.update2dPlots)
-        self.ui.gixSumCheckBox.setToolTip('Sum the selected frames (same Qz): counts and monitors summed, then '
-                                          'normalised once, ΣN/ΣM (the pooled estimate; owner, 2026-11-23, F91). With '
-                                          'unequal monitors it weights each frame by its monitor, over its absorber and '
-                                          'gain factors. The legacy mean of the normalised frames is a Reduction option.')
+        addendumtip.tip(self.ui.gixSumCheckBox,'Sum the selected frames of one Qz: counts and monitors summed, then normalised once.',
+                        'main.sum-all')
         self.initSumReject()
         self.ui.pilBPCiteSpinBox.valueChanged.connect(self.imageSelectedScanChanged)
         self.ui.pilBPCfacSpinBox.valueChanged.connect(self.imageSelectedScanChanged)
@@ -540,11 +537,8 @@ class MainWindow (QMainWindow):
                                               'the sample-detector distance everywhere.')
         self.ui.pilLogIntCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.imageSelectAllCheckBox.clicked.connect(self.selectAllImages)
-        self.ui.imageSelectAllCheckBox.setToolTip('Select every frame (or spectrum) of the selected scans. Ticked by '
-                                                  'default: each new scan selection selects all its frames and reads '
-                                                  'them (the owner, 2026-11-30). A click on one frame in the list '
-                                                  'unticks it and keeps that frame; the next scan selection ticks it '
-                                                  'again.')
+        addendumtip.tip(self.ui.imageSelectAllCheckBox,'Select every frame (or spectrum) of the selected scans.',
+                        'main.select-all-frames')
         self.ui.imageListWidget.clicked.connect(self.unSelectedAllImages)
         self.ui.pilSpecCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.pilCMapComboBox.currentIndexChanged.connect(self.update2dPlots)
@@ -632,8 +626,8 @@ class MainWindow (QMainWindow):
         self.ui.cutClearGraphPushButton.clicked.connect(self.clearCutGraph)
         self.ui.backgroundPushButton.clicked.connect(self.addBGImagestoList)
         self.ui.removePushButton.clicked.connect(self.removeBGImages)
-        self.ui.removePushButton.setToolTip('Take the selected frames out of the Background list. The frames on show '
-                                            'are read again with the rows still selected, as counts when none is (#470).')
+        addendumtip.tip(self.ui.removePushButton,'Take the selected frames out of the Background list.',
+                        'main.background-remove')
         self.ui.backgroundListWidget.itemSelectionChanged.connect(self.bgSelectionChanged)
         self.ui.bgSelectAllCheckBox.stateChanged.connect(self.bgSelectAll)
         self.ui.bgFacLineEdit.returnPressed.connect(self.imageSelectedScanChanged)   # re-read with the new factor, whichever detector
@@ -991,14 +985,8 @@ class MainWindow (QMainWindow):
         from PyQt5.QtWidgets import QComboBox
         box=QComboBox(self)
         box.setObjectName('seriesComboBox')
-        box.setToolTip('Scan series: the scans one experiment macro took together, from the file\'s "#U Series" lines '
-                       'or, in older files, guessed by the reader (reflectivity: L scans whose Qz ranges move up and '
-                       'overlap; gid: consecutive "ascan dth" with images; xfntr: "#V" L scans; energy: escans; burn: '
-                       '"ascan ih" without movement). Choosing one selects its data scans (alignment scans between '
-                       'them are not selected). The label says how many scans it has of how many were planned '
-                       '("?" when the file does not say) and whether it was complete, partial (a scan stopped early), '
-                       'aborted or still being written; the item\'s tooltip says why. Scan rows are tinted by kind: '
-                       'blue reflectivity, green GID, orange XFNTR, purple energy, red burn, grey alignment.')
+        addendumtip.tip(box,'The scan series of the file: the scans one experiment macro took together; choosing one selects its data scans.',
+                        'main.series')
         box.addItem('Series: choose to select its scans')
         box.setEnabled(False)
         lay=self.ui.scanListWidget.parentWidget().layout()
@@ -1017,9 +1005,7 @@ class MainWindow (QMainWindow):
         whole=QCheckBox('Whole series',self)
         whole.setObjectName('seriesWholeCheckBox')
         whole.setChecked(bool(self.prefs.get('select_whole_series',True)))
-        whole.setToolTip('On (default): clicking a scan that belongs to a series selects all the data scans of that '
-                         'series (Ctrl-click still removes one; alignment scans are selected alone). Off: scans are '
-                         'selected one by one, as before. Typed scan numbers are never expanded.')
+        addendumtip.tip(whole,'Clicking a scan of a series selects all the data scans of that series.','main.whole-series')
         whole.toggled.connect(lambda on:self.setPreference('select_whole_series',bool(on)))
         row.addWidget(whole)
         target.insertLayout(max(target.indexOf(self.ui.scanListWidget),0),row)
@@ -1174,18 +1160,8 @@ class MainWindow (QMainWindow):
         from PyQt5.QtWidgets import QCheckBox
         box=QCheckBox('Live',self)
         box.setObjectName('liveCheckBox')
-        box.setToolTip('Watch the data while they are being written: every %g s the reader checks the SPEC file, the '
-                       'Pilatus folder and the latest fluorescence scan\'s MCA file, and on any new SPEC line, image or '
-                       'spectrum reads what is new without resetting the window. Results saved in the workbook whose '
-                       'series gained scans or points are remade from their recipe (the lss_core call stored with '
-                       'them) and saved as a new version marked "live"; the old one is marked superseded. A selection '
-                       'that was a whole series grows with it. Live mode stops by itself when the followed series '
-                       'writes that it is complete (series lines from the macro); otherwise untick it. A result '
-                       'that cannot be remade (one reduced from background-subtracted frames, for example) is only '
-                       'marked out of date. '
-                       'On by default when a file opens (owner, 2026-12-03, #434); untick it and the next file opens '
-                       'without it, until you tick it again.'
-                       % self.liveInterval())
+        addendumtip.tip(box,'Watch the data while they are being written: every %g s, read what is new.' % self.liveInterval(),
+                        'main.live')
         box.toggled.connect(self.liveToggled)
         # #434 (the owner, 2026-12-03: "shouldn't 'Live' be enabled by default? If it works then it should"): on
         # when a file opens, unless the user unticked it last time (a click is remembered; live mode stopping
@@ -2155,18 +2131,10 @@ class MainWindow (QMainWindow):
         c.currentIndexChanged.connect(lambda _i: self.monitorSourceChanged(c))
         n=self.ui.spNComboBox
         n.currentIndexChanged.connect(lambda _i: self.monitorSourceChanged(n))
-        n.setToolTip('What Y is divided by when Normalize is ticked: a column of the scan, or Monc Photons (per '
-                     'incident photon; one setting for the whole window). Monc and Monc Photons use the gain '
-                     'correction of the status bar\'s monitor badge (click it to change). Monc by default (the owner, '
-                     '2026-11-23: "all data is default normalized by monc")')
+        addendumtip.tip(n,self.NORMALIZE_SOURCE_TIP,'specplot.normalize-source')
         b=self.ui.spNCheckBox
         b.setText('Normalize by')
-        b.setToolTip('Divide each Y column by the source on the right (on by default): counts per monitor count, so '
-                     'that changes of the beam drop out. A monitor counts over the same time as the detector, so '
-                     'it divides the counting time out too: "per s" is then greyed out and shown ticked. Its error '
-                     'is the counting error of both, √(N/M² + N²/M³). Export writes what is plotted. It starts unticked when '
-                     'the Y of the scan is the monitor itself (a scan whose detector is Monc): Monc / Monc is 1. Tick it '
-                     'again and it stays ticked for that selection.')
+        addendumtip.tip(b,self.NORMALIZE_TIP,'specplot.normalize')
         self.ui.spNLabel.hide()                # "N:" said nothing; the box says it now
 
     def initSpecPointLabels(self):
@@ -2175,22 +2143,17 @@ class MainWindow (QMainWindow):
         from PyQt5.QtWidgets import QCheckBox
         box=QCheckBox('Point #')
         box.setObjectName('spPointLabelsCheckBox')
-        box.setToolTip('Label each point of the SPEC plot with its index in the scan (0, 1, 2, ...). Where the numbers '
-                       'would overlap, the later ones are hidden; zoom in and they come back once they fit (F113). '
-                       'Plot options can also hide them')
+        addendumtip.tip(box,'Label each point of the SPEC plot with its index in the scan.','specplot.point-labels')
         box.setChecked(True)
         layout=self.ui.horizontalLayout_8
         layout.insertWidget(layout.indexOf(self.ui.spLegendCheckBox)+1,box)
         self.spPointLabelsCheckBox=box
         box.stateChanged.connect(self.updateSpecPlotData)
 
-    PER_SECOND_TIP=('Plot the Y columns as counts per second: each point\'s counts N divided by its counting time '
-                    '(the Seconds column), with the error √N / t, the same relative error as the counts. That is what '
-                    'saturation and absorber choices are judged by. With Monc Photons chosen, Monc is shown as the '
-                    'incident flux in photons/s (F54, the same relative error) instead of counts/s. Greyed out and '
-                    'shown ticked while Normalize divides by a counter or a monitor: the counting time is divided out '
-                    'already (the owner, 2026-11-30, #292); your own setting comes back when Normalize is unticked. '
-                    'Ticking it never changes Normalize. Export writes what is plotted (F20, #192)')
+    # the SpecPlot row's short tooltips; each control's explanation is its entry in the Addendum (rule 9)
+    NORMALIZE_TIP='Divide each Y column by the source on the right, so that changes of the beam drop out.'
+    NORMALIZE_SOURCE_TIP='What Y is divided by when Normalize by is ticked: a scan column, Monc, or Monc Photons.'
+    PER_SECOND_TIP='Plot the Y columns as counts per second.'
 
     def initSpecPerSecond(self):
         """F20 (#192): "per s" on the SPEC plot: the Y columns as counts per second, N/t with t the point's
@@ -2201,7 +2164,7 @@ class MainWindow (QMainWindow):
         from PyQt5.QtWidgets import QCheckBox
         box=QCheckBox('per s')
         box.setObjectName('spPerSecondCheckBox')
-        box.setToolTip(self.PER_SECOND_TIP)
+        addendumtip.tip(box,self.PER_SECOND_TIP,'specplot.per-second')
         layout=self.ui.horizontalLayout_10
         layout.insertWidget(layout.indexOf(self.ui.spNComboBox)+1,box)
         self.spPerSecondCheckBox=box
@@ -2349,10 +2312,7 @@ class MainWindow (QMainWindow):
         from PyQt5.QtWidgets import QCheckBox
         box=QCheckBox('from E')
         box.setObjectName('absFacEnergyCheckBox')
-        box.setToolTip('Set the absorber factor from the energy of the selected scans (SPEC #W): the calibrated '
-                       'foils at every Al energy, <= 15 keV (field shows "cal"; File > Preferences), or with them off 50 um Al per '
-                       'unit at <= 15 keV, exp(mu/rho rho t) with mu/rho from NIST SRD 126. Untick to type a '
-                       'value. Energy scans use the energy in their header.')
+        addendumtip.tip(box,'Set the absorber factor from the energy of the selected scans.','main.absorber-from-e')
         box.setChecked(True)
         layout=self.ui.horizontalLayout_26
         layout.insertWidget(layout.indexOf(self.ui.AbsFacLineEdit)+1,box)
@@ -2402,8 +2362,8 @@ class MainWindow (QMainWindow):
             if self.absfac!=first[0] or self.ui.AbsFacLineEdit.text()!='cal':
                 self.ui.AbsFacLineEdit.setText('cal')
                 self.absfac=first[0]
-            self.ui.AbsFacLineEdit.setToolTip('cal: %s, measured (File > Preferences shows the foils). '
-                                              'Untick "from E" to type a factor per unit instead.' % first[1])
+            addendumtip.tip(self.ui.AbsFacLineEdit,'cal: %s, measured; untick "from E" to type a factor per unit instead.' % first[1],
+                            'main.absorber-ratio')
         elif self.ui.AbsFacLineEdit.text()!=str(first[0]):
             self.ui.AbsFacLineEdit.setText(str(first[0]))
             self.notify('Absorber factor %s per unit: %s.' % first,title='Absorbers',level='info')
@@ -3341,27 +3301,32 @@ class MainWindow (QMainWindow):
         menu.setObjectName('normMenu')
         menu.setToolTipsVisible(True)
 
-        def header(text,tip):
+        def header(text,tip,key=None):
             lab=QLabel(text)
             lab.setStyleSheet('QLabel { font-weight: bold; color: #555; padding: 4px 8px 2px 8px; }')
-            lab.setToolTip(tip)
+            if key:
+                addendumtip.tip(lab,tip,key)
+            else:
+                lab.setToolTip(tip)
             act=QWidgetAction(menu)
             act.setDefaultWidget(lab)
             menu.addAction(act)
 
-        def action(name,text,tip,slot,group=None):
+        def action(name,text,tip,slot,group=None,key=None):
             a=QAction(text,menu)
             a.setObjectName(name)
             a.setCheckable(True)
-            a.setToolTip(tip)
+            if key:
+                addendumtip.tip(a,tip,key)
+            else:
+                a.setToolTip(tip)
             if group is not None:
                 group.addAction(a)
             a.triggered.connect(slot)
             menu.addAction(a)
             return a
-        header('Monitor, on every tab','What every reduction divides by when it uses the Monc monitor: spectra, SPEC '
-               'plots, cuts, GID, frames at one Qz, background-subtracted frames (Ref Patch measures the scale between '
-               'scans and does not use it). One setting for the whole window')
+        header('Monitor, on every tab','What every reduction divides by when it uses the Monc monitor; one setting for '
+               'the whole window.','main.monitor-header')
         group=QActionGroup(menu)
         self.normMoncAction=action('normMoncAction','Monc','Divide by the Monc counts M (with the gain correction '
                                    'below). Default',lambda on: on and self.setMonitorPhotons(False),group)
@@ -3370,10 +3335,10 @@ class MainWindow (QMainWindow):
         self.normGainAction=action('normGainAction','Monc gain correction',self.GAIN_TIP,self.setMonitorGain)
         menu.addSeparator()
         header('SpecPlot','The SPEC plot only (its row at the top right of the SpecPlot tab)')
-        self.normSpecAction=action('normSpecAction','Normalize',self.ui.spNCheckBox.toolTip(),
-                                   lambda on: self.ui.spNCheckBox.setChecked(on))
+        self.normSpecAction=action('normSpecAction','Normalize',self.NORMALIZE_TIP,
+                                   lambda on: self.ui.spNCheckBox.setChecked(on),key='specplot.normalize')
         self.normPerSecondAction=action('normPerSecondAction','per s',self.PER_SECOND_TIP,
-                                        lambda on: self.spPerSecondCheckBox.setChecked(on))
+                                        lambda on: self.spPerSecondCheckBox.setChecked(on),key='specplot.per-second')
         menu.aboutToShow.connect(self.syncNormMenu)
         self.normMenu=menu
 
@@ -3407,23 +3372,18 @@ class MainWindow (QMainWindow):
         patch=str(self.prefs.get('ref_patch_method',reflectivity.DEFAULT_PATCH_METHOD))
         return {
             'errors':('budget errors' if budget else 'legacy errors',default_errors,
-                      'Error model: %s. Budget applies the monitor\'s scatter once to each sum and scales the counting '
-                      'part (1.12 by default: the within-scan scatter of real data); legacy gives the numbers the '
-                      'program always gave. Applies to what is computed from now on. Default: budget, counting x 1.12 '
-                      '(the owner, 2026-11-28). Click: the Errors pane.' % self.errorModel.describe()),
+                      'Error model in use: %s (click for the Errors pane).' % ('budget' if budget else 'legacy')),
             'norm':({'photons':'/ Monc Photons','gain':'/ Monc / gain'}.get(mode,'/ Monc'),mode=='gain',
-                    'Monitor normalisation, for every tab: %s. Default: Monc with its gain correction (the owner, '
-                    '2026-11-30). Click: the monitor menu, here on any tab (Monc or Monc Photons, the gain '
-                    'correction, and the SpecPlot\'s Normalize and per s).'
-                    % {'photons':'per incident photon (Monc Photons, gain included)',
-                       'gain':'Monc counts with the gain correction (M x S / 5 uA/V)'}.get(mode,'Monc counts, no gain correction')
-                    +(' This file records no Monc gain (no "#M Monc Gain" line), so the gain correction applies no '
-                      'factor to it.' if mode and getattr(self,'specFileName',None) and not self.fileRecordsGain()
-                      else '')),
+                    'Monitor normalisation for every tab: %s%s.'
+                    % ({'photons':'per incident photon (Monc Photons, gain included)',
+                        'gain':'Monc counts with the gain correction (M x S / 5 uA/V)'}.get(mode,'Monc counts, no gain correction'),
+                       '; this file records no Monc gain, so none applies' if mode and getattr(self,'specFileName',None)
+                       and not self.fileRecordsGain() else '')),
             'patch':('%s patch' % patch,patch==reflectivity.DEFAULT_PATCH_METHOD,
-                     'Reflectivity patch factor: %s fit (default: %s). Click: Preferences.'
-                     % (patch,reflectivity.DEFAULT_PATCH_METHOD)),
+                     'Reflectivity patch method in use: %s fit (click for Preferences).' % patch),
         }
+
+    BADGE_ENTRIES={'errors':'main.error-badge','norm':'main.norm-badge','patch':'main.patch-badge'}
 
     def updateBadges(self):
         if not getattr(self,'badges',None):
@@ -3432,7 +3392,7 @@ class MainWindow (QMainWindow):
         for key,(text,default,tip) in self.badgeStates().items():
             lab=self.badges[key]
             lab.setText(text)
-            lab.setToolTip(tip)
+            addendumtip.tip(lab,tip,self.BADGE_ENTRIES[key])
             lab.setStyleSheet(self.BADGE_STYLE if default else self.BADGE_CHANGED_STYLE)
             lab.setVisible(mode=='on' or (mode=='when_not_default' and not default))
 
@@ -3657,16 +3617,8 @@ class MainWindow (QMainWindow):
         from PyQt5.QtWidgets import QCheckBox
         box=QCheckBox('Reject outliers')
         box.setObjectName('pilRejectCheckBox')
-        box.setToolTip('Leave out of the sum the pixels of a frame that Poisson counting cannot explain from the other '
-                       'frames: cosmic rays, zingers, a flash of a hot pixel (F40). The test is exact for Poisson counts: '
-                       'given a pixel\'s total over the frames, each frame\'s count is binomial with that frame\'s share '
-                       'of the stack\'s counts. Its false-alarm budget, once in 1000 stacks, is shared over every pixel '
-                       'tested (Bonferroni): with five frames a pixel must stand about 6 σ above the others. Only excesses '
-                       'are left out; a dead pixel is the bad-pixel correction\'s. A sample that changes during the frames '
-                       '(a burn) is read as outliers where it changes most. Needs Sum All, two or more frames, the ΣN/ΣM '
-                       'sum (not the legacy mean) and no background subtraction. The Messages pane says how many pixels '
-                       'were left out, per frame. The image, GISAXS and the summed cut use it; in scripts '
-                       'exp.cut(..., summed=True, reject=True). Off by default')
+        addendumtip.tip(box,'Leave out of the sum the pixels that Poisson counting cannot explain from the other frames.',
+                        'main.reject-outliers')
         layout=self.ui.horizontalLayout_2
         layout.insertWidget(layout.indexOf(self.ui.gixSumCheckBox)+1,box)
         self.pilRejectCheckBox=box
@@ -4528,43 +4480,29 @@ class MainWindow (QMainWindow):
         self.errorModeComboBox.setObjectName('errorModeComboBox')
         self.errorModeComboBox.addItems(['Legacy','Budget'])
         self.errorModeComboBox.setCurrentIndex(1 if self.errorModel.budget else 0)
-        self.errorModeComboBox.setToolTip('Budget (the default since 2026-11-28): the monitor term is applied once to each '
-                                          'whole sum, and the counting part is scaled (below).\nLegacy: per-pixel monitor '
-                                          'term summed in quadrature, the numbers the program always gave (the legacy '
-                                          'export files).')
+        addendumtip.tip(self.errorModeComboBox,'Budget applies the monitor term once per sum; Legacy gives the numbers the program always gave.',
+                        'main.error-model')
         form.addRow('Error model',self.errorModeComboBox)
         self.countingScaleLineEdit=QLineEdit(repr(self.errorModel.counting_scale),w)
         self.countingScaleLineEdit.setObjectName('countingScaleLineEdit')
         self.countingScaleLineEdit.setValidator(QDoubleValidator(0.01,100.0,6,self.countingScaleLineEdit))
-        self.countingScaleLineEdit.setToolTip('Budget only: the counting part of each reflectivity point\'s error is '
-                                              'multiplied by this (1 leaves it as Poisson). Default 1.08, with the excess '
-                                              'fraction below: together they are the within-scan scatter of real points '
-                                              '(C112, 17 beamtimes; the owner on #457, 2026-12-08; 1.12 alone before). '
-                                              'It does not touch the monitor term, any value, or the misses between scans.')
+        addendumtip.tip(self.countingScaleLineEdit,'Budget only: multiplies the counting part of each reflectivity point\'s error.',
+                        'main.counting-scale')
         self.countingScaleLineEdit.editingFinished.connect(self.setErrorModel)
         self.countingScaleLabel=QLabel('Counting scale',w)
         form.addRow(self.countingScaleLabel,self.countingScaleLineEdit)
         self.excessFractionLineEdit=QLineEdit(repr(100.0*self.errorModel.excess_fraction),w)
         self.excessFractionLineEdit.setObjectName('excessFractionLineEdit')
         self.excessFractionLineEdit.setValidator(QDoubleValidator(0.0,50.0,6,self.excessFractionLineEdit))
-        self.excessFractionLineEdit.setToolTip('Budget only: a scatter of this fraction of each reflectivity point (in %) '
-                                               'is added in quadrature to its error, independent from point to point '
-                                               '(0 adds nothing). Default 0.135 %, the median of 17 beamtimes, with the '
-                                               'counting scale 1.08: the errors of real points from beamtimes it was not '
-                                               'fitted to come out honest up to 1e5 counts per point and a little large '
-                                               'above (7-18 %), where 1.12 alone gave too small errors there (#457, C112; '
-                                               'the owner chose the median, 2026-12-08).\nCaveat: it differs between '
-                                               'beamtimes (0 to 0.47 %), so one value is a compromise; it was measured '
-                                               'at Qz from 0.04 1/A with signal-to-noise 5 and more. Scan-wide offsets '
-                                               'are not in it (the misses between scans).')
+        addendumtip.tip(self.excessFractionLineEdit,'Budget only: adds this fraction (in %) of each reflectivity point to its error, in quadrature.',
+                        'main.excess-fraction')
         self.excessFractionLineEdit.editingFinished.connect(self.setErrorModel)
         self.excessFractionLabel=QLabel('Excess fraction (%)',w)
         form.addRow(self.excessFractionLabel,self.excessFractionLineEdit)
         self.monitorKindComboBox=QComboBox(w)
         self.monitorKindComboBox.setObjectName('monitorKindComboBox')
         self.monitorKindComboBox.addItems(['Gaussian','Student t','Counting'])
-        self.monitorKindComboBox.setToolTip('Gaussian and Student t values describe the present Monc electronics '
-                                            '('+ELECTRONICS+'); re-measure them if the electronics change.')
+        addendumtip.tip(self.monitorKindComboBox,'The model of the Monc monitor\'s uncertainty that Budget uses.','main.monitor-model')
         form.addRow('Monitor model',self.monitorKindComboBox)
         m=self.errorModel.monitor
         self.errorFields={}
@@ -4801,9 +4739,7 @@ class MainWindow (QMainWindow):
         btn.setObjectName('messagesToolButton')
         btn.setText('Messages \u25b4')
         btn.setAutoRaise(True)
-        btn.setToolTip('Open the Messages pane, larger, under the tabs: every message of this session with its '
-                       'time, the warnings and errors and the notices. Click again to close it. The pane no '
-                       'longer opens by itself (the owner, 2026-11-30)')
+        addendumtip.tip(btn,'Open or close the Messages pane: every message of this session, with its time.','main.messages')
         btn.clicked.connect(self.toggleMessagesPane)
         for wdg in (dot,lab,btn):
             sb.addPermanentWidget(wdg)
@@ -13113,7 +13049,7 @@ class MainWindow (QMainWindow):
                                     ('mca',self.ui.mcaExportIntPushButton,self.saveMcaToWorkbook),
                                     ('mcaSpectra',self.ui.mcaExportPushButton,self.saveMcaSpectraToWorkbook),   # F95 B9
                                     ('plot',self.ui.savegraPushButton,self.savePlotToWorkbook)):
-            self.saveButtons[name]=self.addSaveButton(export,handler,name)
+            self.saveButtons[name]=self.addSaveButton(export,handler,name,{'spec':'specplot.save'}.get(name))
         self.setupRefCovarianceBox()
         self.setupMcaLineMarkers()
         self.setupMcaElementsRow()
@@ -14057,10 +13993,11 @@ class MainWindow (QMainWindow):
         name=self.ui.PlotWidget.tabText(i)
         set_=self.plotOptions(self.plotTabKey(i))
         b.setText('Plot options...' + (' *' if set_ else ''))
-        b.setToolTip(('The plots of the %s tab: font size, major and minor ticks, tick direction, ticks on all '
-                      'sides, grid (F112). Each tab keeps its own, between sessions; "as drawn" leaves a plot as '
-                      'the reader draws it. %s' % (name,'* : some are set for this tab.' if set_ else ''))
-                     if has else 'The %s tab has no plots to set.' % name)
+        if has:
+            addendumtip.tip(b,'Font size, ticks and grid of the %s tab\'s plots%s.'
+                            % (name,' (*: some are set for this tab)' if set_ else ''),'main.plot-options')
+        else:
+            b.setToolTip('The %s tab has no plots to set.' % name)
         d=getattr(self,'plotOptionsDialog',None)
         if d is not None and d.isVisible() and has and d.key!=self.plotTabKey(i):   # another tab: its options
             d.target(self.plotTabKey(i),name,mpl.rcParams['font.size'])
@@ -14345,15 +14282,21 @@ class MainWindow (QMainWindow):
         refresh()
         return d
 
-    def addSaveButton(self,beside,handler,name):
-        """A Save button just after ``beside`` (an Export button) in its layout."""
+    SAVE_TIP=('Save what is shown into this SPEC file\'s workbook (<SPEC file>_reader.xlsx in the output folder): '
+              'the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by '
+              'experiment type; each Save of the same scans is a new version. Each Save asks for an optional note '
+              '(Cancel: nothing saved); Shift-click saves without asking (Preferences > Saving turns the '
+              'question off). Export still writes the usual text files.')
+
+    def addSaveButton(self,beside,handler,name,entry=None):
+        """A Save button just after ``beside`` (an Export button) in its layout. ``entry``: the button's Addendum
+        key, with a short tooltip of the tab's own (the tabs not yet moved to the Addendum keep SAVE_TIP)."""
         b=QPushButton('Save',self)
         b.setObjectName('%sSaveWorkbookPushButton' % name)
-        b.setToolTip('Save what is shown into this SPEC file\'s workbook (<SPEC file>_reader.xlsx in the output folder): '
-                     'the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by '
-                     'experiment type; each Save of the same scans is a new version. Each Save asks for an optional note '
-                     '(Cancel: nothing saved); Shift-click saves without asking (Preferences > Saving turns the '
-                     'question off). Export still writes the usual text files.')
+        if entry:
+            addendumtip.tip(b,'Save what is shown into this SPEC file\'s workbook as a new version.',entry)
+        else:
+            b.setToolTip(self.SAVE_TIP)
         b.clicked.connect(handler)
 
         def find(layout):
