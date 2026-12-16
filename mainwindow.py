@@ -459,7 +459,7 @@ class MainWindow (QMainWindow):
         # File > Quit and Help > Documentation were not connected (owner, 2026-11-23, Q-UI-A12)
         from PyQt5.QtGui import QKeySequence
         self.ui.actionQuit.setShortcut(QKeySequence('Ctrl+Q'))   # explicit: Windows has no standard Quit key
-        self.ui.actionQuit.setToolTip('Close the reader (Ctrl+Q). Results are already saved in the workbook.')
+        addendumtip.tip(self.ui.actionQuit,'Closes the reader (Ctrl+Q).','main.quit')
         self.ui.actionQuit.triggered.connect(self.close)
         self.ui.actionDocumentation.setToolTip('Open the quick-start guide (docs/manual/quick_start.md: open, reduce, '
                                                'export; it links the scripting guide and the list of every control); '
@@ -478,7 +478,6 @@ class MainWindow (QMainWindow):
         act.triggered.connect(self.showErrorContributions)
         self.actionErrorContributions=act
         # the manual's Addendum, beside Documentation (owner, 2026-12-14; spec 2026-12-14-tooltip-addendum-design)
-        from views import addendumtip
         act=QAction('Addendum...',self)
         act.setObjectName('actionAddendum')
         act.setToolTip(addendumtip.ACTION_TIP)
@@ -14491,15 +14490,13 @@ class MainWindow (QMainWindow):
         self.releaseRequestBox=None
         give=QAction("Give up the workbook's write access",self)
         give.setObjectName('actionGiveUpWriteAccess')
-        give.setToolTip('Stop saving to this SPEC file\'s workbook, so that another reader of the same file can take '
-                        'it over (D1; the owner: one click). This reader then shows the yellow light and saves '
-                        'nothing until File > Ask for the workbook\'s write access.')
+        addendumtip.tip(give,'Stops saving to this SPEC file\'s workbook, so that another reader can take it over.',
+                        'main.give-up-write-access')
         give.triggered.connect(self.giveUpWriteAccess)
         ask=QAction("Ask for the workbook's write access",self)
         ask.setObjectName('actionAskWriteAccess')
-        ask.setToolTip('Take the workbook\'s write access when it is free, else ask the reader that holds it to give '
-                       'it up: that reader is shown your request with Release and Keep. This reader takes the '
-                       'access once it is given up (tried every %d s).' % int(readerlock.REFRESH_S))
+        addendumtip.tip(ask,'Takes the workbook\'s write access when it is free, else asks the reader that holds it to give it up.',
+                        'main.ask-write-access')
         ask.triggered.connect(self.askWriteAccess)
         self.ui.menuFile.insertAction(self.ui.actionQuit,give)
         self.ui.menuFile.insertAction(self.ui.actionQuit,ask)
@@ -15263,10 +15260,8 @@ class MainWindow (QMainWindow):
         from PyQt5.QtWidgets import QAction
         act=QAction('Export all...',self)
         act.setObjectName('actionExportAll')
-        act.setToolTip('Write saved results of this SPEC file\'s workbook to files, several at once, in the formats '
-                       'you tick, into the extracted_data folder beside the SPEC file (made if missing). The files are '
-                       'written from the saved results (#286), so nothing is reduced again; each export is recorded '
-                       'in the workbook')
+        addendumtip.tip(act,'Writes the workbook\'s saved results to files in the formats you tick, into extracted_data beside the SPEC file.',
+                        'main.export-all')
         self.ui.menuFile.insertAction(getattr(self.ui,'actionPreferences',None) or self.ui.actionQuit,act)
         act.triggered.connect(self.exportAll)
         self.ui.actionExportAll=act

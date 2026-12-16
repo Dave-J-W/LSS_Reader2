@@ -16,20 +16,16 @@ from lss_core import tiffpack
 
 LABEL = 'Compress frames'
 TEXT = 'Compress frames to a copy…'
-TIP = ('Copy a folder with every TIFF frame compressed losslessly (Deflate inside the .tif, the same file name), '
-       'about 3 % of a Pilatus 100K frame\'s size and 8.5 % of a 1M frame\'s. You choose the folder, then where '
-       'the copy goes (not inside it). The originals stay: delete them yourself to get the space back. MCA spectra '
-       'and SPEC files are copied as they are, not compressed. Every frame is read back and compared; one that '
-       'fails the exact check is copied uncompressed and listed in tiffpack_manifest.csv in the copy. Cancel in '
-       'the status bar stops it after the files under way; run it again on the same folders to carry on where it '
-       'stopped. The summary goes to Messages.')
+TIP = 'Copies a folder with every TIFF frame compressed losslessly; the originals stay.'
+KEY = 'main.compress-frames'
 
 
 def make_action(parent, slot):
     """The menu action (objectName actionCompressFrames); ``slot()`` when chosen."""
     act = QAction(TEXT, parent)
     act.setObjectName('actionCompressFrames')
-    act.setToolTip(TIP)
+    from views import addendumtip
+    addendumtip.tip(act, TIP, KEY)
     act.setStatusTip(TIP)
     act.triggered.connect(lambda _=False: slot())
     return act

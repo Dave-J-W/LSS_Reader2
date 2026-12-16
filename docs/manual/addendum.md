@@ -15,6 +15,27 @@ reader: Help › Addendum…, or F1 over a control.
 
 On (default): every Save asks for a short note, kept with that version in the workbook (Saved sheet); Shift-click a Save button to save without asking. Off: never asks; Shift-click asks.
 
+<a id="main.ask-write-access"></a>
+### Ask for the workbook's write access
+<!-- key: main.ask-write-access; controls: actionAskWriteAccess -->
+*Main window › File menu; also the right-click menu of the yellow read-only light*
+
+Take the workbook's write access when it is free, else ask the reader that holds it to give it up: that reader is shown your request with Release and Keep. This reader takes the access once it is given up (tried every 30 s). See also [Give up the workbook's write access](#main.give-up-write-access).
+
+<a id="main.export-all"></a>
+### Export all...
+<!-- key: main.export-all; controls: actionExportAll -->
+*Main window › File menu*
+
+Write saved results of this SPEC file's workbook to files, several at once, in the formats you tick, into the extracted_data folder beside the SPEC file (made if missing). The files are written from the saved results (#286), so nothing is reduced again; each export is recorded in the workbook. Added at the owner's request (#287, 2026-11-30).
+
+<a id="main.give-up-write-access"></a>
+### Give up the workbook's write access
+<!-- key: main.give-up-write-access; controls: actionGiveUpWriteAccess -->
+*Main window › File menu*
+
+Stop saving to this SPEC file's workbook, so that another reader of the same file can take it over (D1; the owner: one click). This reader then shows the yellow light and saves nothing until File › [Ask for the workbook's write access](#main.ask-write-access).
+
 <a id="main.live"></a>
 ### Live
 <!-- key: main.live; controls: liveCheckBox -->
@@ -37,6 +58,13 @@ Open the Messages pane, larger, under the tabs: every message of this session wi
 *Preferences › Layout*
 
 Opens a second window beside this one: a non-functional sketch of the proposed new layout (tabs by workflow, the selection panel at full height, panes under the tabs). Its controls are disabled placeholders whose tooltips say where each control is today; nothing in it reads or reduces data, and this window is unchanged. Unticking closes it. Off by default (F82; docs/gui/prototype.md).
+
+<a id="main.quit"></a>
+### Quit
+<!-- key: main.quit; controls: actionQuit -->
+*Main window › File menu*
+
+Close the reader (Ctrl+Q). Results are already saved in the workbook.
 
 <a id="prefs.restore-settings"></a>
 ### Restore a file's settings when it is opened
@@ -118,6 +146,13 @@ Label each point of the SPEC plot with its index in the scan (0, 1, 2, ...). Whe
 
 Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
 
+<a id="tools.fit-scan-survey"></a>
+### Scan-shape fits of every column (survey)
+<!-- key: tools.fit-scan-survey; controls: actionTool_fit_scan_survey -->
+*Tools menu › Monitor, scans, SPEC files (its page: docs/TOOLS.md)*
+
+The scan-shape fit the SpecPlot shows (peak, edge, box, flat, weak) on every scan and column of a SPEC file, as CSV: what the fit rules decide and how long they take.
+
 ## 3. Pilatus image viewing
 <!-- section: 3; manual: 04_frames.md, 02_normalisation.md -->
 
@@ -183,6 +218,13 @@ Drag to set the bottom of the colour scale: the image follows as you drag, and t
 *Main window › Pilatus tab, beside the colour scale's Max*
 
 Drag to set the top of the colour scale: the image follows as you drag, and the value is kept for this kind of frame when you let go. On a log scale the slider moves evenly in log10 between the smallest and largest values of the frames.
+
+<a id="main.compress-frames"></a>
+### Compress frames to a copy
+<!-- key: main.compress-frames; controls: actionCompressFrames -->
+*Main window › Tools menu (also in the Experiment layout's Tools menu)*
+
+Copy a folder with every TIFF frame compressed losslessly (Deflate inside the .tif, the same file name), about 3 % of a Pilatus 100K frame's size and 8.5 % of a 1M frame's. You choose the folder, then where the copy goes (not inside it). The originals stay: delete them yourself to get the space back. MCA spectra and SPEC files are copied as they are, not compressed. Every frame is read back and compared; one that fails the exact check is copied uncompressed and listed in tiffpack_manifest.csv in the copy. Cancel in the status bar stops it after the files under way; run it again on the same folders to carry on where it stopped. The summary goes to Messages. (#581)
 
 <a id="pilatus.cursor"></a>
 ### Cursor readout
@@ -390,12 +432,40 @@ Off (default): Sum All adds the counts and the monitors, then normalises once, S
 ## 4. Reflectivity reduction
 <!-- section: 4; manual: 05_reflectivity.md -->
 
+<a id="tools.roi-bad-pixel-study"></a>
+### A bad-pixel pass on the reflectivity ROI: hot pixels, sparse frames, the factor (F95 B3, C62)
+<!-- key: tools.roi-bad-pixel-study; controls: actionTool_roi_bad_pixel_study -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Synthetic frames with known truth (bright, sharp and sparse beams; 0-0.5 hot pixels per frame) reduced by the reader's frame_row after no pass, the whole-frame pass at factor 4, the ROI pass at factors 3, 10 and 40, or the background boxes only; the NX school frames. Figures R1-R5: one sparse frame, the extra scatter per point, the threshold, the join pulls, and how close clean frames come to a correction.
+
+<a id="tools.ref-low-counts"></a>
+### A faint point's error bar: which error model at which background (#448)
+<!-- key: tools.ref-low-counts; controls: actionTool_ref_low_counts -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Synthetic points (a signal box and two side boxes, Poisson counts, known truth) at backgrounds of 0-100 counts per box: how often today's error bar, one count added per box, the reader's rule (that below 3.5 background counts per box, so 3 is in: Preferences, Reflectivity errors), and Feldman-Cousins' Gaussian and Poisson intervals hold the truth. Slides 1-3: today's error bar is honest from about 3.5 counts per box, one count added below; the ranges of each.
+
+<a id="tools.absorber-transmission"></a>
+### Absorber transmission at a setting and an energy
+<!-- key: tools.absorber-transmission; controls: actionTool_absorber_transmission -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+What SPEC's abs n lets through at an energy: the calibrated foils in, their Al thickness, the transmission with its error, and the nominal 50 µm per unit beside it. Aluminium up to 15 keV.
+
 <a id="prefs.monitor-beam"></a>
 ### Beam change (level 2)
 <!-- key: prefs.monitor-beam; controls: monitorDoubt_beam_SpinBox -->
 *Preferences › Monitor doubt › Tests and thresholds…*
 
 The beam itself (Monp) changing this much during a point: a dump, a refill. Monc lags and the detector's gate is not the scaler's, so it does not divide out. Level 3 uses the strict value ("Beam change (level 3)" in the same dialog, which is also the glitch test's).
+
+<a id="tools.beam-size-vs-resolution-synthetic"></a>
+### Beam size and Qz resolution: one beam, two views (synthetic)
+<!-- key: tools.beam-size-vs-resolution-synthetic; controls: actionTool_beam_size_vs_resolution_synthetic -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Calculated, no data: a focused beam in phase space (height, angle), what a sample-height scan and the critical edge each measure of it, five ways the beam could change between runs with the correlation each would give in 16 runs measured like the owner's, and a known-truth check of the fitted distance between the sample and the focus.
 
 <a id="prefs.patch-between-scans"></a>
 ### Between-scan error
@@ -404,12 +474,33 @@ The beam itself (Monp) changing this much during a point: a dump, a refill. Monc
 
 Joint fit: add to each join's factor error the step that real joins show between two scans and that the overlap fit cannot see (DATA_NEEDS 17c, docs/studies/excess_remedy_real/joins). It is a step from one spot to another, so it depends on whether the sample moved between the scans (Sample_X or Tilt, #375), and on whether the slope changed across the join (the join table's "slope changes"): moved with a changed slope, 3.3 % at Qz 0.05-0.25 1/A when the overlap points are a minute or more apart and 12 % above 0.25; moved otherwise, 0.80 % and 5.6 %; not moved, none below 0.25 and 5.6 % above; none below 0.05 either way. The errors grow; the values barely change (about 1e-4 of R after a second stepped join, whose overlap fit is weighted by the wider errors). The script line says between_scans=True; Help, Error contributions, "Between scans" explains it. On by default since 2026-12-08 (#520; off before). Either way the covariance sidecar gives this step as its optional term "between_scan" (in the patch when this is on, offered when off) so a fit can switch it on or off (#375); its tails are heavier than a Gaussian's.
 
+<a id="tools.within-scan-correlation"></a>
+### Correlated error within a scan: what 6-point differences can see (#380, C107)
+<!-- key: tools.within-scan-correlation; controls: actionTool_within_scan_correlation -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Synthetic reflectivity series (water and DPPC, and a 100 Å film) with C63's total excess made independent or partly shared by neighbouring points (AR(1), ρ 0.5 and 0.8), a drift or outliers: the lag pattern of 6-point differences against its exact prediction for independent errors, the mean z² C63's scale reads, and the same over every k-th point (figure C1). The real numbers (figure C2) come from a private run that imports this tool.
+
 <a id="main.counting-scale"></a>
 ### Counting scale
 <!-- key: main.counting-scale; controls: countingScaleLineEdit -->
 *Main window › Errors pane*
 
 Budget only: the counting part of each reflectivity point's error is multiplied by this (1 leaves it as Poisson). Default 1.08, with the [excess fraction](#main.excess-fraction) below: together they are the within-scan scatter of real points (C112, 17 beamtimes; the owner on #457, 2026-12-08; 1.12 alone before). It does not touch the monitor term, any value, or the misses between scans.
+
+<a id="tools.coincidence-synth"></a>
+### Do joins need coincident Qz? (synthetic)
+<!-- key: tools.coincidence-synth; controls: actionTool_coincidence_synth -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Two synthetic scans of known curves meeting at a join with no overlap, k coincident points, a staggered overlap or a coarser second grid, fitted by every patching method and scored against the truth: bias, pull SD, error size, share answered.
+
+<a id="tools.covariance-pulls"></a>
+### Downstream fits with and without the covariance
+<!-- key: tools.covariance-pulls; controls: actionTool_covariance_pulls -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Synthetic NX-like scans of a 25 Å film reduced by each patch method and fitted for thickness, density and roughness under four error treatments: pull SD is 1 only with the full covariance.
 
 <a id="prefs.monitor-drift"></a>
 ### Drift (level 2)
@@ -443,12 +534,40 @@ Budget only: a scatter of this fraction of each reflectivity point (in %) is add
 
 Caveat: it differs between beamtimes (0 to 0.47 %), so one value is a compromise; it was measured at Qz from 0.04 1/A with signal-to-noise 5 and more. Scan-wide offsets are not in it (the misses between scans).
 
+<a id="tools.patch-demo"></a>
+### Fit demonstrator (window)
+<!-- key: tools.patch-demo; controls: actionTool_patch_demo -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Reflectivity patching on synthetic scans with known truth: every method, the denoised data, pulls, factors, error bands; space bar for a new noise replicate.
+
+<a id="tools.patch-demo-survey"></a>
+### Fit demonstrator: survey over replicates
+<!-- key: tools.patch-demo-survey; controls: actionTool_patch_demo_survey -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Every patching method over many noise replicates of the demonstrator's synthetic scans: bias, pull mean and pull SD per join, failures (the numbers behind the window's single replicate).
+
+<a id="tools.focus-cases-resolution"></a>
+### Focus at S1 or at the sample, and how much of σ_Q the beam explains
+<!-- key: tools.focus-cases-resolution; controls: actionTool_focus_cases_resolution -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Calculated from the pooled beam widths at S1 and at the sample: what S1 cuts in each focus case, the beam's core + tail spread of angles with the focus at S1, and the edge width σ_Q a one-Gaussian fit reads from edges blurred by the beam alone, sampled and weighted like the real ones.
+
 <a id="prefs.patch-foil-prior"></a>
 ### Foil prior
 <!-- key: prefs.patch-foil-prior; controls: prefPatchFoilPriorCheckBox; also: 3 -->
 *Preferences › Ref Patch*
 
 Joint fit: at each join, combine the fitted factor with the absorber ratio of the calibrated foils, each weighted by its error (on by default since 2026-12-02, owner, #395). Not across a slit change (Monc/Monp moved by more than 3 %, or no Monp), nor where the fit and the foils disagree by more than 3 sigma: there the fit alone is used. On real series it moves the factor by more than 1 sigma at 2.4 % of joins and lowers the last scan's level error from 1.96 % to 1.72 % (docs/studies/ref_patch_real). The join table says "joint + foils" where it was used; the covariance sidecar carries the foils' shared errors.
+
+<a id="tools.foil-fit-from-joins"></a>
+### Foil thicknesses from the joins table
+<!-- key: tools.foil-fit-from-joins; controls: actionTool_foil_fit_from_joins -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Six binary foil thicknesses fitted to the owner's 963 measured joins (hand-off 03), and every join's residual: a foil effect separated from a monitor that missed a slit change.
 
 <a id="prefs.patch-auto"></a>
 ### Known ratio when fit error >
@@ -494,6 +613,20 @@ The rule is kept as the preference monitor_doubt (#601). Every reduction of the 
 
 Gaussian and Student t values describe the present Monc electronics (SR570 current amplifier + V2F converter); re-measure them if the electronics change. Counting is the third model (f² + (dark/M)² + 1/(g M)). Used by [Budget](#main.error-model).
 
+<a id="tools.compare-methods"></a>
+### Old and new methods as CSV (C2, C10, C11, ...)
+<!-- key: tools.compare-methods; controls: actionTool_compare_methods; also: 5 -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Old and new methods side by side on the same data, as CSV files with a manifest: error models, legacy vs pinhole GID, pinhole distance, exact vs per-axis pinhole angles, the footprint window, absorber factors, "Sum All" as the counts over the monitors vs the mean of the normalised frames, each frame's true incidence (header In_Rot vs α from L).
+
+<a id="tools.ref-low-counts-real"></a>
+### On real runs, do faint points sit on a high background? (#448, private data)
+<!-- key: tools.ref-low-counts-real; controls: actionTool_ref_low_counts_real -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Every reflectivity series (up to 8 per run) of the private runs listed, reduced by the reader, with the raw counts in each box recovered from its own sums: the background under faint points, pooled and run by run (slide 0: 95.5 % of faint points have 5 or more counts per box). The public slide and table hold aggregates only; the per-point table stays under sample_data/private/.
+
 <a id="prefs.low-background"></a>
 ### One count more per box below
 <!-- key: prefs.low-background; controls: prefLowBackgroundSpinBox -->
@@ -515,12 +648,75 @@ The owner the ORSO files (<name>.ort, Reflectivity Export with "+ ORSO") name in
 
 Reflectivity patch factor: the badge says which fit is in use (default: joint). Click: Preferences. See [Reflectivity patch](#prefs.patch-method). The badge is drawn amber when it is not the default.
 
+<a id="tools.ref-patch-gauntlet"></a>
+### Patching gauntlet (synthetic, judged)
+<!-- key: tools.ref-patch-gauntlet; controls: actionTool_ref_patch_gauntlet -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Every patching method on many noise replicates of synthetic reflectivity under many conditions, judged by hand-off 08's rules (|mean pull| < 0.2, pull SD 0.9-1.15).
+
+<a id="tools.ref-patch-survey"></a>
+### Patching methods on real scans (survey)
+<!-- key: tools.ref-patch-survey; controls: actionTool_ref_patch_survey -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Every patching method at every join of a SPEC file's reflectivity series; split scans give known truth on real curves; repeated scans give empirical pulls.
+
+<a id="tools.pilatus1m-reflection"></a>
+### Pilatus 1M: where the specular spot lands, frame by frame (hand-off 12)
+<!-- key: tools.pilatus1m-reflection; controls: actionTool_pilatus1m_reflection -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Every frame of the 1M reflectivity scans you give it, reduced as Experiment.reflectivity reduces it (the spot found frame by frame, #238): its offset from the beam, how far it was from where the search expected it, its strength, whether it sat at the search's edge; per scan the kind (moving or followed), the offsets per 1/A and over a still detector's. Public tables carry anonymous labels and pixel offsets only; the key stays private. For the data sessions (hand-off 12).
+
+<a id="tools.pilatus3-figures"></a>
+### PILATUS3 200K: linearity, autogain, the low-count flat field, the mask tiers
+<!-- key: tools.pilatus3-figures; controls: actionTool_pilatus3_figures; also: 3 -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+The PILATUS3 study (#393) from DECTRIS's public calibration files: A, the loss at our settings (0.22 % at 1e4 cps to 17.3 % at 1e6; a log-log plot hides it) and the soft maximum, 1.5e5 cps for 0.5 % left after correction; B, the dead time under autogain against threshold (377 to 219 ns); C, a pixel's error as camserver stores it (its flat field missing at low counts) and after the reader's inversion (#390); D, the mask tiers of #391.
+
+<a id="tools.qoff-study"></a>
+### Qoff and Qc of R/R_F: the proposer's study (F79)
+<!-- key: tools.qoff-study; controls: actionTool_qoff_study -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Synthetic reflectivity with a known angle offset: the edge fit and the roughness of ln R/R_F (robust and least squares) and the joint Qc + Qoff fit against the truth over offsets, samples, counts, outliers, resolution, a wrong Qc and the reader's patch; the NX school scans at the GUI's preset and at the proposals: figures Q1-Q5.
+
+<a id="tools.qoff-resolution-study"></a>
+### Qoff and the Qz resolution fitted together at the edge (hand-off 09)
+<!-- key: tools.qoff-resolution-study; controls: actionTool_qoff_resolution_study -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Synthetic edges with a known angle offset and resolution, read by the joint fit (R_F with absorption smeared by a Gaussian, Qoff and σ_Q free), the same with water's roughness, and today's sharp proposer: the offset, the resolution, the sampling, a wrong β, counts, an outlier, fringes, DPPC; the NX school edge and its χ² at a fixed σ_Q: figures K1-K4.
+
+<a id="tools.qoff-resolution-survey"></a>
+### Qoff and the Qz resolution on real edge scans (survey)
+<!-- key: tools.qoff-resolution-survey; controls: actionTool_qoff_resolution_survey -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Every reflectivity scan of a SPEC file that crosses the edge, reduced alone and fitted for Qoff and σ_Q together (with today's sharp proposal beside it): one CSV row per scan, for the local data agent's private edges (hand-off 09).
+
+<a id="tools.excess-scatter-released"></a>
+### Real examples: frames, series and windows from released runs (C63, before 2019)
+<!-- key: tools.excess-scatter-released; controls: actionTool_excess_scatter_released -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+The excess-scatter study on real data anyone can rerun: two reflectivity frames with the reader's boxes (R1), four cherry-picked series and their window pulls (R2), single windows, their weights, where the big ones sit and why six points (R3), and every window of 96 released series pooled against the 18 private runs (R4). From the committed extract in docs/studies/excess_scatter/released/ (runs before 2019, released by the owner for figures, anonymous).
+
 <a id="prefs.reduction-options"></a>
 ### Reduction options
 <!-- key: prefs.reduction-options; controls: prefReductionGroup; also: 3, 9, 10 -->
 *Preferences › Reduction options (the group)*
 
 Which path an action takes where the program has a legacy one and a new one (owner, 2026-11-23, Q13: nothing is removed). Ctrl+click on Ref Patch or on Fit lines runs the other path once and says so in the Messages pane (F86).
+
+<a id="tools.reductus-compare"></a>
+### reductus against the reader on NX scans 6-9 (#278)
+<!-- key: tools.reductus-compare; controls: actionTool_reductus_compare -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+NIST's reductus (reflred 1.0.1) given the reader's counts, monitors and scales by hand (it has no SPEC or Pilatus loader): its normalisation, rescale and join (repeated Qz merged as ΣN/ΣM) against the reader's legacy and joint joins, point by point. Needs reductus, in its own environment.
 
 <a id="prefs.repeats-legacy"></a>
 ### Ref Patch repeats: average (legacy)
@@ -557,8 +753,120 @@ The curve Ref Patch gives, for the plot, the workbook and Export (the data files
 
 How the scale factor at a join is fitted. Joint fit (default since 2026-11-22): one smooth curve in ln(R/R_F) through both scans, the factor fitted with it, from the overlap and up to 2 points either side; where its chi-squared is poor (p < 0.7) the window shrinks and the order rises until it fits, otherwise its error is inflated. Unbiased where the legacy fit is not (+5.5 % on a thick film's fringes, P1) and with honest errors (the legacy ones are 1.1-4.8 times too small), measured on synthetic scans (tests/tools/ref_patch_gauntlet.py). Legacy fit: scan b interpolated at the overlap points and one ratio fitted, as before; it reproduces older files exactly. Ctrl+click on Ref Patch uses the other fit once.
 
+<a id="tools.excess-scatter"></a>
+### Scatter beyond counting statistics: the estimators on known truth (DATA_NEEDS row 15)
+<!-- key: tools.excess-scatter; controls: actionTool_excess_scatter -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Synthetic reflectivity series (water, DPPC, a 100 Å film) with a known per-point excess X, a slow drift or outliers (0.3 % and 3 % of points): the 6-point within-scan difference (core plus outliers, one Gaussian, median) against the truth (figure X1); a stated σ too small by a known s, and the scale model that finds it (figure X2); then the pull SD of today's joint fit on C61's joins with the within-scan excess measured on real data (pulls.csv).
+
+<a id="tools.edge-sampling-study"></a>
+### Should the critical edge be scanned in finer Qz steps?
+<!-- key: tools.edge-sampling-study; controls: actionTool_edge_sampling_study -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Known truth: synthetic edges with the beam's core + tail and an extra Gaussian, sampled in steps of 0.001, 0.0005 or 0.00025 Å⁻¹ through the edge at the same time per point or the same total time, fitted by one Gaussian, the beam + a free Gaussian and the beam with a free tail fraction: precision, bias and whether χ² can tell the shapes apart, also for a softer edge.
+
+<a id="tools.ref-guard-study"></a>
+### Study A: how strict the joint fit's guard should be
+<!-- key: tools.ref-guard-study; controls: actionTool_ref_guard_study -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+The guard's p from 0.001 to 0.9, the guard off, an AICc average and the legacy factor on C45's six joins (C45 reproduced first), a downstream fit, the NX school joins beside the foil ratio, and a robustness map over fringe sampling and counts, on coinciding and staggered grids: figures A1-A8, R and RS.
+
+<a id="tools.between-scans-example"></a>
+### The covariance example of the error window's Between scans tab (#375)
+<!-- key: tools.between-scans-example; controls: actionTool_between_scans_example -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+A synthetic four-scan reflectivity patched with between_scans=True, the sample moved 2 mm before the third scan: the scale factors' covariance Σ in its two parts, the overlap fits' own (stitch) and the between-scan step (the sidecar's optional term), with each join's Qz, minutes, move and step. Help, Error contributions, Between scans draws it as a grid of coloured numbers.
+
+<a id="tools.error-contributions-real"></a>
+### The error contributions of real reflectivity runs (released, before 2019)
+<!-- key: tools.error-contributions-real; controls: actionTool_error_contributions_real -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+The Reflectivity tab's split of each point's error (lss_core.error_budget) on four released real series: each part of σ/R against Qz for series A, under the defaults and with the 17c between-scan step error on, and the median share of the total variance of each part by series and Qz band.
+
+<a id="tools.excess-setup-height"></a>
+### The excess against the setup and the sample height (#507)
+<!-- key: tools.excess-setup-height; controls: actionTool_excess_setup_height -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+C112's within-scan excess against what the SPEC headers say of the setup (the height stage, the CRL motors) and of the sample height: per scan, the time since its last height alignment and that alignment's change of centre in a fixed frame; rank correlations pooled within beamtimes, raw and with the counts and the Qz range held fixed; model (c)'s X per quartile; X and the faint s per setup and cycle against counting-only replays; each set's plateau below Qc and footprint length against its X; each beamtime's faint s and X (#504's table) by setup, with an exact rank test (figure setup_height.png, table setup_rank_test.csv). It reads the committed tables the private scripts wrote (no private file).
+
+<a id="tools.excess-by-cycle"></a>
+### The excess and the time noise by facility run cycle (#504, addendum A9)
+<!-- key: tools.excess-by-cycle; controls: actionTool_excess_by_cycle -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+C112's within-scan excess and C113's fixed-position series, grouped by the facility run cycle of each beamtime (every private one is after the 2025-12-01 upgrade): X per beamtime in time order with its bootstrap over scans and its counting-only replays, the counting scale by counts per cycle, and C113's u at 10 s per series (figure by_cycle.png); C113's series and the per-beamtime closure summed by cycle; X's rank correlation with time and the counting scale's with X (trend.csv); the counting scales, model (a)'s and the calibrated one (counting_scale.csv). It reads the committed tables the private scripts wrote (no private file).
+
+<a id="tools.guard-error-study"></a>
+### The guard's error: why join error bars are too small on real data
+<!-- key: tools.guard-error-study; controls: actionTool_guard_error_study -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+Study A's six joins with hidden per-point scatter (0-3 %): today's error rule against inflating by the unguarded fit's chi2, the larger inflation, the larger error, the guard off, and an oracle per-point budget; the NX school split. Figures G1-G3: only honest per-point errors fix both smooth and fringed joins.
+
+<a id="tools.excess-remedy-study"></a>
+### The join's error budget with the measured excess: scale, X, robust weights, clipping (C64)
+<!-- key: tools.excess-remedy-study; controls: actionTool_excess_remedy_study -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+C61's six synthetic joins under truths built from C63 (its between-scan numbers on every point, the first and mistaken reading; the within-scan excess; the within-scan excess plus the between-scan part on the later scan's overlap points; none), fitted by today's joint fit with the stated sigma, sigma x 1.12, with or without 4-sigma clipping, the budget with X by Qz or by counts, Student-t or Cauchy re-weighting, or an oracle; the NX school split. Figures E1-E4: the pulls, the catastrophic misses, one join rescued and one ruined by clipping.
+
+<a id="tools.qoff-edge-explainer"></a>
+### The pieces of the puzzle: the edge, Qoff, the resolution, absorption
+<!-- key: tools.qoff-edge-explainer; controls: actionTool_qoff_edge_explainer -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+One calculated figure (bare water, 10 keV, no data) that shows what the Qoff and resolution studies mean: a whole reflectivity curve, a close-up of the critical edge shifted by the angle offset and blurred by the resolution, what absorption does to the edge, how a wrong offset tilts R/R_F, and a glossary.
+
+<a id="tools.guard-error-walkthrough"></a>
+### Walkthrough: why join error bars are too small, from two scans to the verdict (C61, ELI5)
+<!-- key: tools.guard-error-walkthrough; controls: actionTool_guard_error_walkthrough -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+The whole chain of the guard's-error study, for the owner's standing order (2026-11-25): two scans and the factor read off their shared points, with and without 2 % hidden scatter; the joint fit drawn over its data with its residuals; the guard's ladder of p-values; the pulls and coverage over 400 replicates, today's rule against honest per-point errors; a fringed join, where inflating by the order-4 chi2 fails; and a real NX school scan split with a known factor: figures W1-W6.
+
+<a id="tools.excess-scatter-walkthrough"></a>
+### Walkthrough: scatter beyond counting, from one scan to the verdict (DATA_NEEDS row 15, ELI5)
+<!-- key: tools.excess-scatter-walkthrough; controls: actionTool_excess_scatter_walkthrough -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+The whole chain of the excess-scatter study (rule 13): one NX school scan with its counting errors; the 6-point difference within the scan; the likelihood and the core + outlier model on known truth; the real within-scan results by what they might follow, from the committed derived tables: figures W1-W4.
+
+<a id="tools.qoff-walkthrough"></a>
+### Walkthrough: the Qz offset from the raw frames to the judgment (F79, ELI5)
+<!-- key: tools.qoff-walkthrough; controls: actionTool_qoff_walkthrough -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+The whole chain on NX school scans 6-9, for the owner's standing order (2026-11-25): a raw frame and its counted box, R and R/R_F at the edge at Qoff 0 and at the proposal, the edge fit drawn over its data with its residuals (chi2/dof 75: the rounded edge), the bootstrap, and what the beamline's resolution reads as: figures QW1-QW5.
+
+<a id="tools.join-miss-explainer"></a>
+### What a join that misses is: same-absorber joins first, then the foils
+<!-- key: tools.join-miss-explainer; controls: actionTool_join_miss_explainer -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+DATA_NEEDS 17c explained in two figures. C0, the clean test: a released same-absorber join from before 2019 (truth exactly 1), its fitted factor scored (a hit), the same join with the later scan 5 % brighter (a miss), and the pulls of the steady same-absorber real joins (pooled counts). C0b, the weaker test: a public NX school join scored against the calibrated foils, how certain the foils are, and like for like the extra error both tests need.
+
+<a id="tools.ref-patch-biased-joins"></a>
+### Why five gauntlet joins are biased (extension 4)
+<!-- key: tools.ref-patch-biased-joins; controls: actionTool_ref_patch_biased_joins -->
+*Tools menu › Reflectivity patching (its page: docs/TOOLS.md)*
+
+The default joint fit's five biased designed joins and the covariance study's first join, redrawn with the gauntlet's seeds and fitted with the guard off, other orders and windows, noise-free.
+
 ## 5. GID reduction
 <!-- section: 5; manual: 06_gid.md, gid_patching.md -->
+
+<a id="tools.gid-low-counts"></a>
+### A faint GID map cell's error bar, and the sums of faint cells (#448)
+<!-- key: tools.gid-low-counts; controls: actionTool_gid_low_counts -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+One cell's exact Poisson coverage, and synthetic pinhole maps (two Qz levels of 41 frames, as NX 11 + 12) patched by the reader at 0.01 to about 900 expected counts a cell (1-99 %: 0.04-88 at the lower count level, 0.15-350 at the higher): how often I ± σ holds the truth with σ = √ΣN/ΣW (before), with one count added below 3.5 counts (the reader now) and always; and for sums of 1-64 rows, the counting parts only, each cell's σ in quadrature, and one count added once per faint block (the reader now), with the sums whose σ is below one of their cells'. One cell's exact coverage over ranges of the truth for five rules. With the public NX 11 + 12 map's cells of σ 0 before and after.
 
 <a id="pilatus.gid-menu"></a>
 ### GID (the actions menu)
@@ -567,12 +875,61 @@ How the scale factor at a join is fitted. Joint fit (default since 2026-11-22): 
 
 More GID actions: GID Patch Relax, Export GID (text files), Form Factor, Save to workbook. [GID Patch](#pilatus.gid-patch) and the worksheet are the buttons beside it.
 
+<a id="tools.gid-defaults-483"></a>
+### GID defaults: response 'beam' and the calibrated distance, against a truth (#483)
+<!-- key: tools.gid-defaults-483; controls: actionTool_gid_defaults_483 -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+Five patches side by side: the response 'fit' or 'beam', the S4-detector distance from the header or calibrated from single frames (as they are, or with the beam's light divided out: the reader now), on synthetic pinhole sets with a known truth (two Qz levels of 41 Poisson frames as NX 11 + 12, drawn at 271 mm with the header at 271, 266 or 276 mm, under uniform light or NX 11's beam profile): the distance used, the join against 1.25, where the rods sit and the 2θ profile against the truth binned as the reader bins it. And the public NX 11 + 12: the join, the distance and the patched peak against the single frames.
+
+<a id="tools.gid-calibration-490"></a>
+### GID distance calibration: is its error honest under a narrow beam? (#490)
+<!-- key: tools.gid-calibration-490; controls: actionTool_gid_calibration_490 -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+The calibrated S4-detector distance on the #483 study's synthetic sets under NX 11's beam (the header at 271, 266 or 276 mm, 30 sets each), six ways: as the reader does it, with the light fitted at the header only, refitted to convergence, fitted at the true distance, the generator's own light, and that light with the peak window at the truth's rod: whether the stated error covers the scatter, and whether the light's noise, the single refit or the window is missing from it.
+
+<a id="tools.gid-column-groups"></a>
+### GID level join from groups of columns
+<!-- key: tools.gid-column-groups; controls: actionTool_gid_column_groups -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+The pinhole patch of each Qz level made from groups of detector columns, and the level join's factor per group with the cells of the β overlap: why the factor depends on which columns are used.
+
+<a id="tools.gid-shared-light-500"></a>
+### GID light: each Qz level its own, or one for the set (#500)
+<!-- key: tools.gid-shared-light-500; controls: actionTool_gid_shared_light_500 -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+The #483 study's synthetic sets drawn in NX 11 + 12's layout (scan 12 stopped after 4 frames) and in the full one, patched with each level's own light R(x) and with one light fitted on all levels at once (the default since #500): the join against the truth, the profiles' pull SD, the strong rod. On the public NX 11 + 12: the stretch of the beam axis a column accepts through S4 and what its blur does, and the join with each setting.
+
+<a id="tools.gid-movie"></a>
+### GID movie on one 2θ axis
+<!-- key: tools.gid-movie; controls: actionTool_gid_movie -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+GID frames played on a common 2θ axis with the zoom and the colour scale fixed: a real Bragg peak stands still while the detector window and anything fixed on it slide (M7, F69).
+
 <a id="pilatus.gid-patch"></a>
 ### GID Patch
 <!-- key: pilatus.gid-patch; controls: gidPatchPushButton; also: 3 -->
 *Main window › Pilatus tab, beside the GID menu*
 
 Patch the GID levels of the selected scans into a map (pinhole geometry by default, D40), with the settings of the worksheet beside it. The map is shown here and saved automatically. Greyed out when the selected scans are not a GID series; its tooltip then says what the selection is.
+
+<a id="tools.gid-patching-diagrams"></a>
+### GID patching diagrams (manual)
+<!-- key: tools.gid-patching-diagrams; controls: actionTool_gid_patching_diagrams -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+The manual's eight diagrams of GID patching: frame anatomy, columns to 2θ, frames covering 2θ, pixels to cells, levels and overlaps, the join factor, 2θ within a scan, the scan join.
+
+<a id="tools.gid-centres-498"></a>
+### GID rod centres: within 2 sigma of the truth, before and after #501 and #498
+<!-- key: tools.gid-centres-498; controls: actionTool_gid_centres_498 -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+Both rods of the #483 study's synthetic sets (uniform light or NX 11's beam, the header at 271, 266 or 276 mm, 30 sets each), fitted at the calibrated and at the exact distance on the map before #501 (each cell's value at its pixels' mean 2theta) and after (on its bin's centre), with and without the distance's error in the centre's sigma: how often the true centre lies within 2 sigma. On the public NX 11 + 12: how far the cells sat off their centres and how far their values moved.
 
 <a id="prefs.map-export"></a>
 ### Maps in saved figures
@@ -587,6 +944,27 @@ How the GID map and the GISAXS view are resampled in a figure saved with Save im
 *Preferences › Plotting*
 
 How the GID map and the GISAXS view are resampled onto the screen. Fast (default since 2026-12-03, #415): each map pixel drawn as it is, the quickest draw (on the NX GID map 0.17 s instead of 0.24 s). Smooth: bicubic interpolation between map pixels, the look before; it smooths the picture and adds no information. Only the picture changes: exported data, cuts and fits read the map's numbers either way. The Pilatus frames are always drawn pixel by pixel (pixels are data, Q-IMG-8).
+
+<a id="tools.pinhole-figures"></a>
+### Pinhole GID geometry: fifteen figures
+<!-- key: tools.pinhole-figures; controls: actionTool_pinhole_figures -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+The pinhole geometry drawn from the reader's own code: lab frame, direct beam, top view, β per column, the raised arm, the second module, footprint and usable columns, the S4 opening; the S4-detector distance and its calibration from single frames, the light on the footprint, and how a narrow beam biases the calibration (#483); the response "beam" from start to finish: where the light comes from, the model W × S(2θ) × R(x), the fit with one light per set (#500), and its checks.
+
+<a id="tools.single-frame-truth"></a>
+### Single frames as ground truth
+<!-- key: tools.single-frame-truth; controls: actionTool_single_frame_truth -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+Each unpatched frame already puts the Bragg peak at its 2θ: frames must agree, and the patched map must give back their centre and width; the S4-detector distance that makes them agree.
+
+<a id="tools.gid-stray-light"></a>
+### Stray light in pinhole GID frames
+<!-- key: tools.gid-stray-light; controls: actionTool_gid_stray_light -->
+*Tools menu › GID and pinhole geometry (its page: docs/TOOLS.md)*
+
+β profiles of column bands inside and outside the usable window, per Qz level: light that cannot have come from the footprint through the pinhole (P40).
 
 ## 6. Line and area cuts
 <!-- section: 6; manual: 07_cuts.md -->
@@ -673,12 +1051,61 @@ Off (default): PyMca beside fits with the series step, as the reader does: its f
 ## 10. Burn tests, dynamics and dose
 <!-- section: 10; manual: 09_burn_tests.md -->
 
+<a id="tools.burn-faint"></a>
+### A burn's faint frame: is the stretched reading honest? (#448)
+<!-- key: tools.burn-faint; controls: actionTool_burn_faint -->
+*Tools menu › Burn tests (its page: docs/TOOLS.md)*
+
+Synthetic Poisson frames (40 points, a peak of FWHM 6 points, the shape known, normalised as a real frame is) at backgrounds of 1-100 counts a point and peaks of 0-1000 counts, with and without a real stretch: what the stretched reading reads and how often I ± σ holds the truth, before #448's fix (weights from the observed counts, w and δ always free) and after (model weights on frames of few counts, w and δ held where the peak is below 3 σ).
+
+<a id="tools.burn-shoulder-study"></a>
+### A peak on a shoulder: which burn estimator reads the truth? (P44)
+<!-- key: tools.burn-shoulder-study; controls: actionTool_burn_shoulder_study -->
+*Tools menu › Burn tests (its page: docs/TOOLS.md)*
+
+Synthetic GID burns with a known truth (fade, broadening, shift, a growing or fading shoulder, an NX 15-like broadening fade) on four shoulder shapes and at fewer counts: the bias, pulls, coverage and verdicts of the template, the legacy moments and the two split estimators (the shoulder held unstretched), and NX school burns 14 and 15 under every estimator: figures S1-S5.
+
+<a id="tools.reciprocity-study"></a>
+### Beam damage or the sample by itself? The dose-or-time test (F76)
+<!-- key: tools.reciprocity-study; controls: actionTool_reciprocity_study -->
+*Tools menu › Burn tests (its page: docs/TOOLS.md)*
+
+Synthetic burns at several fluxes with a known law (the dose, time, a dose-rate effect, a mixture, no change) and strip-to-strip scatter: how often lss_core.reciprocity calls each truth right, beta's pulls, and NX school burns 14 and 15: figures R1-R5.
+
+<a id="tools.patch-demo-burn-survey"></a>
+### Burn estimators: survey over replicates
+<!-- key: tools.patch-demo-burn-survey; controls: actionTool_patch_demo_burn_survey -->
+*Tools menu › Burn tests (its page: docs/TOOLS.md)*
+
+Every burn estimator over many noise replicates of a synthetic burn: the change it reads against the truth (bias, scatter) and how often it calls a quantity stable.
+
 <a id="prefs.burn-legacy-tab"></a>
 ### Burn test: show the Legacy tab
 <!-- key: prefs.burn-legacy-tab; controls: prefBurnLegacyCheckBox -->
 *Preferences › Reduction options*
 
 Off (default): the burn dialog shows its Trends tab only. On: also its Legacy tab, the original plots (owner, 2026-11-23, Q-BURN-4). The REF button and the GID list still open it.
+
+<a id="tools.burn-figures"></a>
+### Burn trends of NX scans 14 and 15
+<!-- key: tools.burn-figures; controls: actionTool_burn_figures -->
+*Tools menu › Burn tests (its page: docs/TOOLS.md)*
+
+Burn tests over time as the Trends tab draws them (every model, the confident 5 % time) for the template and legacy moments estimators, and the three estimators compared.
+
+<a id="tools.burn-dose-figure"></a>
+### Burns against dose: damage or a changing sample?
+<!-- key: tools.burn-dose-figure; controls: actionTool_burn_dose_figure -->
+*Tools menu › Burn tests (its page: docs/TOOLS.md)*
+
+NX burn scans 14 and 15 (absorbers 12 and 8) against clock time and against dose (Σ Monc × foil transmission): a beam-driven change coincides against dose, a sample changing by itself against time.
+
+<a id="tools.reciprocity-real"></a>
+### Dose or time on C54's 19 real burn series, and the strip scatter (F76)
+<!-- key: tools.reciprocity-real; controls: actionTool_reciprocity_real -->
+*Tools menu › Burn tests (its page: docs/TOOLS.md)*
+
+lss_core.reciprocity on the public, anonymised rates of the real reflectivity burns (C54): the strip scatter from the six repeated absorbers (additive and relative, REML), each series' verdict and beta under counting errors, tau and rho beside C54's, and how many strips per flux would decide at that rho: figure R6.
 
 <a id="prefs.worker-processes"></a>
 ### Fits on worker processes
@@ -687,8 +1114,29 @@ Off (default): the burn dialog shows its Trends tab only. On: also its Legacy ta
 
 On (default, #424): many small fits run on worker processes that start in the background when the program opens: the burn test's frames, and the 100 replicates of the σ_Q bootstrap that the reflectivity export's covariance and its error budget make (#411). Several at once (each fit runs in Python, so threads cannot share them out; on 4 warm processes such fits ran 3.8x faster). The numbers are the same, bit for bit, and come back in order, so the burn's plots fill in as before. Each process holds its own numpy and scipy, about 60-100 MB. How many: the CPUs less one, at most 4; the variable LSS_READER_PROCESSES sets another number (0: none). Off: these fits run one by one in the window's own process and the worker processes are stopped.
 
+<a id="tools.burn-shoulder-walkthrough"></a>
+### Walkthrough: a GID burn from the frames to the verdict, split or not (P44, ELI5)
+<!-- key: tools.burn-shoulder-walkthrough; controls: actionTool_burn_shoulder_walkthrough -->
+*Tools menu › Burn tests (its page: docs/TOOLS.md)*
+
+The whole chain on NX school burn 15, for the owner's standing order (2026-11-25): a raw frame and its line cut, the mean frame split into a shoulder and a peak, one frame fitted by the template and by the split with residuals, the per-frame intensity and width with their lines, the verdicts by AICc, and the calibration of the intervals on 60 synthetic burns: figures BW1-BW6.
+
+<a id="tools.reciprocity-walkthrough"></a>
+### Walkthrough: from the frames to the dose-or-time verdict (F76, ELI5)
+<!-- key: tools.reciprocity-walkthrough; controls: actionTool_reciprocity_walkthrough -->
+*Tools menu › Burn tests (its page: docs/TOOLS.md)*
+
+The whole chain on public data, for the owner's standing order (2026-11-25): an NX school frame and its line cut, one position per frame, the straight-line drift with its residuals, the rates against flux with chi2(beta), C54's strip scatter by REML, one real series under three error models, and the calibration of the intervals: figures W1-W6.
+
 ## 11. Timeline and comparing results
 <!-- section: 11; manual: 10_timeline_compare.md -->
+
+<a id="tools.timeline-survey"></a>
+### Sample timeline: what a SPEC file holds
+<!-- key: tools.timeline-survey; controls: actionTool_timeline_survey -->
+*Tools menu › Monitor, scans, SPEC files (its page: docs/TOOLS.md)*
+
+Counts only, safe for private files: scans and their kinds, sample-height scans, motor redefinitions, sx changes, sample-environment columns (research for the timeline tab, F83).
 
 ## 12. Plots and plot options
 <!-- section: 12; manual: 12_plots.md -->
@@ -709,6 +1157,27 @@ The plots of the tab on show: font size, major and minor ticks, tick direction, 
 
 ## 13. Scripts, tools and studies
 <!-- section: 13; manual: 13_scripts_tools.md -->
+
+<a id="tools.monitor-noise-mc"></a>
+### Monitor normalisation: Monte Carlo
+<!-- key: tools.monitor-noise-mc; controls: actionTool_monitor_noise_mc; also: 4 -->
+*Tools menu › Monitor, scans, SPEC files (its page: docs/TOOLS.md)*
+
+The error the reader propagates for monitor-normalised counts, checked by Monte Carlo against the derived formula; mean of ratios against ratio of sums; the NX monitors' scatter.
+
+<a id="tools.monitor-distribution"></a>
+### Monitor scatter: its distribution
+<!-- key: tools.monitor-distribution; controls: actionTool_monitor_distribution; also: 4 -->
+*Tools menu › Monitor, scans, SPEC files (its page: docs/TOOLS.md)*
+
+Frame-to-frame deviations of Monc pooled over the sample SPEC files: Gaussian, Student t or Laplace; drift or noise; what share of each point's variance the monitor takes.
+
+<a id="tools.studies"></a>
+### Studies
+<!-- key: tools.studies; controls: actionStudiesWindow -->
+*Tools menu*
+
+The results and figures of the studies: those of docs/studies and, once you have downloaded it, those of the private repository LSS_Reader2-private (by invitation of the owner). The menu item opens the Studies window.
 
 ## 14. Glossary
 <!-- section: 14; manual: glossary.md -->
