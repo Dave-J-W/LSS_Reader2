@@ -50,7 +50,7 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
 - **Switch designs:** the "Hierarchy" radio buttons at the top. The page on show stays.
 - **Go to a series' page:** double-click it in the Data dock.
 - **See reduce on arrival:** press "Simulate a new scan", then watch the series go from queued to reducing to
-  reduced, and its result appear in the Compare history.
+  reduced, and its result appear in the Compare tab (mock session: simulated only).
 - **What is mock:** nothing among the five experiments' pages; a module that fails to load still shows its experiment as a
   mock page, whose figures are illustrative curves and whose controls are labels that say where each function lives
   today ("Mock page"). The reader's own window is unchanged.
@@ -78,7 +78,7 @@ experiment, but every experiment needs them first.
 - **Raw data:** Input, Frames or Display, ROI or Geometry.
 - **Reduce & fit:** Input, the experiment's own settings (ROI, Patch, Map, Cuts, Fit), Result, Save.
 - **Dynamics & burn:** Input, Model, Verdict.
-- **Compare:** the **History** list, auto-populated, then Sources and Display.
+- **Compare:** the saved results of the workbook (auto-listed as they are saved), then Sources and Display.
 
 **Session** (first tab, the same in both designs):
 - the timeline (today's Timeline tab), one lane per experiment;

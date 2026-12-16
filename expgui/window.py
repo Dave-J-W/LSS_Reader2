@@ -12,8 +12,11 @@ What can be tried:
   - **The Data dock** (left): the open SPEC file's series, as ``lss_core.series`` identifies them, each under the
     experiment it is routed to (``layout.ROUTES``; a burn by its detector angle). Double-click one to go to its
     page. "Mock session" shows every experiment at once.
-  - **Reduce on arrival**: with it on, every new series is queued and "reduced" (simulated: no reduction runs here),
-    and its result appears in the Compare history of its experiment. "Simulate a new scan" adds one.
+  - **Reduce on arrival**: with it on, every new series is queued and reduced. In the mock session this is
+    simulated (no reduction runs; "Simulate a new scan" adds a series). With a real SPEC file open, a series that
+    arrives through ``add_series`` and is routed to a functional experiment is reduced for real, one at a time, by
+    that experiment's model (``reduce_series``): queued, reducing, then reduced (the id it was saved under in the
+    workbook, which its Compare page lists) or failed (the reason in the tooltip and the status bar).
 **Reflectivity is functional** (#399, the owner, 2026-12-02: "one experiment, polished"): its four pages are
 ``expgui/refl.py``, over one model that reduces a real SPEC file with ``lss_core.Experiment`` (File › Open).
 **Alignment & beam** is too (2026-12-10): ``expgui/align.py``, each scan's curve and fit, the beam's size, g_l2,
@@ -30,9 +33,9 @@ import re
 
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
 from PyQt5.QtGui import QBrush, QColor
-from PyQt5.QtWidgets import (QAbstractItemView, QAction, QButtonGroup, QCheckBox, QDockWidget, QFileDialog, QFrame,
+from PyQt5.QtWidgets import (QAction, QButtonGroup, QCheckBox, QDockWidget, QFileDialog, QFrame,
                              QGridLayout,
-                             QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QPushButton,
+                             QGroupBox, QHBoxLayout, QLabel, QMainWindow, QPushButton,
                              QRadioButton, QScrollArea, QSizePolicy, QTabWidget, QTreeWidget, QTreeWidgetItem,
                              QVBoxLayout, QWidget)
 
@@ -118,8 +121,8 @@ def session_from_spec(path, exp=None):
 
 
 class Page(QWidget):
-    """One cell of the table: its left column (groups of controls, each with where it lives today; the history
-    list on a Compare page) and its figures, drawn on first show."""
+    """One cell of the table: its left column (groups of controls, each with where it lives today) and
+    its figures, drawn on first show."""
 
     def __init__(self, key, cell, window):
         super().__init__()
@@ -147,19 +150,6 @@ class Page(QWidget):
                             'labels, its figures illustrative curves. Only the experiments named reduce real '
                             'data in this build (#399)')
             lv.addWidget(mock)
-        self.history = None
-        if cell.get('history'):
-            box = QGroupBox('History (auto-populated)')
-            bv = QVBoxLayout(box)
-            self.history = QListWidget()
-            self.history.setObjectName('expHistory_%s' % exp)
-            self.history.setSelectionMode(QAbstractItemView.NoSelection)
-            self.history.setToolTip('Every reduced %s result of the session, newest first, ticked to overlay. It '
-                                    'fills by itself as results are made (reduce on arrival) or saved; nothing to '
-                                    'load. Today: the Compare tab, for reflectivity only' % L.EXP_NAME[exp])
-            self.history.setMinimumHeight(120)
-            bv.addWidget(self.history)
-            lv.addWidget(box)
         for gtitle, items in cell.get('groups', []):
             box = QGroupBox(gtitle)
             bv = QVBoxLayout(box)
@@ -314,8 +304,10 @@ class ExperimentWindow(QMainWindow):
         self.auto.setObjectName('expAutoReduceCheckBox')
         self.auto.setChecked(True)
         self.auto.setToolTip('Every new series is reduced by its experiment\'s pipeline as soon as its data are on '
-                             'disk, and its result fills the figures it belongs to (simulated here: no reduction '
-                             'runs)')
+                             'disk, and its result fills the figures it belongs to. Mock session: simulated, '
+                             'no reduction runs. With a real file: the experiment\'s own reduction runs, one '
+                             'series at a time')
+        self.auto.toggled.connect(self.auto_toggled)
         bar.addWidget(self.auto)
         new = self.simulateButton = QPushButton('Simulate a new scan')
         new.setObjectName('expSimulatePushButton')
@@ -344,10 +336,16 @@ class ExperimentWindow(QMainWindow):
         self.tree.setColumnWidth(0, 170)
         self.tree.setToolTip('The scans of the session as the scan identification sees them (lss_core.series), each '
                              'under the experiment it goes to. Double-click: its page. Status: new, queued, '
-                             'reducing, reduced (result and version)')
+                             'reducing, reduced (result and version), failed (the reason in its tooltip), mock '
+                             '(its experiment has no model: a mock page, nothing is reduced)')
         self.tree.itemDoubleClicked.connect(self.tree_clicked)
         dock.setWidget(self.tree)
         self.addDockWidget(Qt.LeftDockWidgetArea, dock)
+        self.real = False
+        self.arriving = None                       # the real series being reduced on arrival: (series, model)
+        self.arrivalTimer = QTimer(self)           # polls the model's worker (no event loop of its own here)
+        self.arrivalTimer.setInterval(100)
+        self.arrivalTimer.timeout.connect(self.arrival_step)
         self.timer = QTimer(self)
         self.timer.setInterval(400)
         self.timer.timeout.connect(self.advance)
@@ -544,10 +542,16 @@ class ExperimentWindow(QMainWindow):
         self.real = True
         self.load_session(series, path)
         self.simulateButton.setEnabled(False)
-        self.simulateButton.setToolTip('Only in the mock session: with a real file, reduce on arrival is being built '
-                                       'by another session')
-        self.auto.setToolTip('Reduce on arrival (the plan\'s §5) is being built by another session. Here: the first '
-                             'reflectivity series is reduced when the file opens, and every series you choose')
+        self.simulateButton.setToolTip('Only in the mock session, whose results are simulated. With a real file, a '
+                                       'series arrives through the window\'s add_series, and Reduce on arrival '
+                                       'reduces it for real')
+        self.auto.setToolTip('A series that arrives (add_series) is queued and reduced by its experiment, one at a '
+                             'time, and its saved result shows on that experiment\'s Compare page. The first '
+                             'reflectivity series is reduced when the file opens, and every series you choose. '
+                             'The series being reduced is put on show, so the Reduce & fit pages follow it. '
+                             'Unticking takes series still queued back to new; ticking queues none already '
+                             'listed. Series arrive only through add_series: the layout does not yet watch the '
+                             'file for new scans (Reload reads it again)')
         first = sorted(self.refl.reflectivity_series(), key=lambda s: -len(s['scans']))   # the fullest first
         if first:
             self.refl.select(first[0]['scans'], first[0]['label'])
@@ -681,15 +685,14 @@ class ExperimentWindow(QMainWindow):
     def load_session(self, series, source):
         self.session = []
         self.counter = {}
-        for p in self.pages.values():
-            if p.history is not None:
-                p.history.clear()
+        self.arriving = None
+        self.arrivalTimer.stop()
+        real = source == self.spec_path
+        self.real = real                           # before the loop: add_series sets each status by it
         for label, scans, kind in series:
             self.add_series(label, scans, kind, quiet=True)
         self.setWindowTitle('LSS Reader — experiment layouts (%s functional) — %s' % (
             functional_names(self.modules).rsplit(' ', 1)[0], source))
-        real = source == self.spec_path
-        self.real = real
         if real:                                   # nothing simulated: Reflectivity's series are reduced for real
             for s in self.session:
                 s['status'] = 'new' if s['exp'] in self.models else 'mock'
@@ -701,16 +704,20 @@ class ExperimentWindow(QMainWindow):
 
     def add_series(self, label, scans, kind, quiet=False):
         exp, stage = L.route(kind)
-        s = dict(label=label, scans=list(scans), kind=kind, exp=exp, stage=stage,
-                 status='queued' if self.auto.isChecked() else 'new', result='')
+        auto = self.auto.isChecked()
+        if self.real:                              # a real file: only an experiment with a model can reduce it
+            status = ('queued' if auto else 'new') if exp in self.models else 'mock'
+        else:
+            status = 'queued' if auto else 'new'
+        s = dict(label=label, scans=list(scans), kind=kind, exp=exp, stage=stage, status=status, result='', note='')
         self.session.append(s)
         if not quiet:
             self.banner.setText('New %s series %s → %s › %s (%s)' % (kind, label, L.EXP_NAME[exp], L.STAGE_NAME[stage],
                                                                    s['status']))
             self.banner.show()
             self.refresh_tree()
-            if self.auto.isChecked():
-                self.timer.start()
+            if s['status'] == 'queued':
+                (self.arrivalTimer if self.real else self.timer).start()
         return s
 
     def simulate_new(self):
@@ -724,14 +731,13 @@ class ExperimentWindow(QMainWindow):
 
     def advance(self):
         """One step of the simulated pipeline: a queued series starts reducing, a reducing one is reduced and its
-        result goes into the history of its experiment."""
+        result is noted in the data dock."""
         busy = False
         for s in self.session:
             if s['status'] == 'reducing':
                 letter = RESULT_LETTER.get(s['exp'], 'X')
                 self.counter[letter] = self.counter.get(letter, 0) + 1
                 s['status'], s['result'] = 'reduced', '%s%04d v1' % (letter, self.counter[letter])
-                self.add_history(s)
                 busy = True
                 break
         for s in self.session:
@@ -746,15 +752,73 @@ class ExperimentWindow(QMainWindow):
                 self.banner.setText(re.sub(r'\((queued|new|reducing)\)$', '(reduced: %s)' % self.session[-1]['result'],
                                            self.banner.text()))
 
-    def add_history(self, s):
-        page = self.pages.get((s['exp'], 'compare'))
-        if page is None or page.history is None:
+    @pyqtSlot(bool)
+    def auto_toggled(self, on):
+        """With a real file, unticking Reduce on arrival takes the series still queued (not yet reducing) back to
+        'new'. Ticking it queues nothing already listed: only series that arrive afterwards."""
+        if self.real and not on:
+            for s in self.session:
+                if s['status'] == 'queued':
+                    s['status'] = 'new'
+            self.refresh_tree()
+
+    def arrival_step(self):
+        """One step of the real reduce on arrival (a SPEC file open), run by a timer so that the window stays alive:
+        a series in flight is waited for (its model's worker), then judged; else the next queued series is handed to
+        its experiment's model (``reduce_series``), one at a time. A series that cannot be reduced ends ``failed``
+        with its reason in ``note`` (an honest refusal, not a crash)."""
+        if self.arriving is not None:
+            s, model, key, before = self.arriving
+            if model.running:
+                return
+            self.arriving = None
+            self.finish_arrival(s, model, key, before)
+        if not self.real:
+            self.arrivalTimer.stop()
             return
-        it = QListWidgetItem('%s · %s · %s' % (s['result'], s['label'], s['kind']))
-        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
-        it.setCheckState(Qt.Checked if page.history.count() < 3 else Qt.Unchecked)
-        it.setToolTip('Made on arrival by: %s' % L.AUTO_REDUCTION.get(s['kind'], 'its pipeline'))
-        page.history.insertItem(0, it)
+        s = next((x for x in self.session if x['status'] == 'queued' and x['exp'] in self.models), None)
+        if s is None:
+            self.arrivalTimer.stop()
+            return
+        model = self.models[s['exp']]
+        if model.running:                          # a run of the user's own: this one waits for it
+            return
+        s['status'] = 'reducing'
+        self.refresh_tree()
+        try:
+            started = model.reduce_series(s['scans'], s['label'])
+        except Exception as e:                     # noqa: BLE001 (said as the series' status)
+            log.exception('Reduce on arrival of %s failed', s['label'])
+            self.fail_arrival(s, e)
+            return
+        if started:
+            run = model.running_for                # what this run was started with: its own settings key
+            self.arriving = (s, model, (run[3] if run else model.settings_key()), model.last_saved)
+        else:                                      # refused before it started: the model said why
+            self.fail_arrival(s, model.error or 'the reduction did not start')
+
+    def finish_arrival(self, s, model, key, before):
+        """Judge a landed run. Its result is credited only with what its own run saved: the id under the settings key
+        the run was started with, or the model's ``last_saved`` if that changed during the run; never a previous
+        series' id. A run that saved nothing is 'reduced' with an empty result."""
+        scans = tuple(sorted(int(n) for n in s['scans']))
+        if model.error is not None:
+            self.fail_arrival(s, model.error)
+        elif model.made_with is None or model.made_with[0] != scans:
+            self.fail_arrival(s, 'another series was put on show meanwhile, so this result was dropped')
+        else:
+            s['status'] = 'reduced'
+            rid = model.saved_keys.get((scans, key))
+            if not rid and model.last_saved != before:
+                rid = model.last_saved
+            s['result'] = str(rid) if rid else ''
+            s['note'] = '' if rid else 'reduced, nothing to save for this series'
+            self.refresh_tree()
+
+    def fail_arrival(self, s, why):
+        s['status'], s['note'] = 'failed', str(why)
+        self.statusBar().showMessage('Reduce on arrival of %s failed: %s' % (s['label'], why), 10000)
+        self.refresh_tree()
 
     def refresh_tree(self):
         self.tree.clear()
@@ -771,8 +835,10 @@ class ExperimentWindow(QMainWindow):
                 it.setToolTip(0, '%s: scans %s → %s › %s. On arrival: %s' % (
                     s['kind'], ', '.join(map(str, s['scans'])), L.EXP_NAME[s['exp']], L.STAGE_NAME[s['stage']],
                     L.AUTO_REDUCTION.get(s['kind'], 'its pipeline')))
+                if s.get('note'):
+                    it.setToolTip(1, s['note'])
                 colour = {'new': '#888888', 'queued': '#b8860b', 'reducing': '#2f6fdf', 'reduced': '#1b7a3a',
-                  'mock': '#b0b0b0'}
+                          'mock': '#b0b0b0', 'failed': '#b3261e'}
                 it.setForeground(1, QBrush(QColor(colour.get(s['status'], '#000000'))))
                 top.addChild(it)
             top.setExpanded(True)

@@ -292,7 +292,6 @@ class ReducePage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('reflReducePage')
-        self.history = None
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Reflectivity · Reduce & fit',
@@ -689,7 +688,6 @@ class RawPage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('reflRawPage')
-        self.history = None
         self.det = None
         self._drawn_key = None           # _key() of the last frame drawn: the view is set when it changes
         self._frames = {}                # path -> (image, error, pixel tiers), read once per series, oldest first
@@ -1010,7 +1008,6 @@ class DynamicsPage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('reflDynamicsPage')
-        self.history = None
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Reflectivity · Dynamics & burn', 'How the reflected intensity changes with time '
@@ -1103,7 +1100,6 @@ class ComparePage(QWidget):
         import comparetab
         self.model = model
         self.setObjectName('reflComparePage')
-        self.history = None
         v = QVBoxLayout(self)
         v.setContentsMargins(6, 6, 6, 6)
         t = QLabel('<b>Reflectivity · Compare</b> — every reflectivity saved in this SPEC file\'s workbook (made here '

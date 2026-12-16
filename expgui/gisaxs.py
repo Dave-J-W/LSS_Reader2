@@ -364,7 +364,6 @@ class RawPage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('gisaxsRawPage')
-        self.history = None               # no session history list here (the window's load_session reads it)
         self.frame, self.frame_for, self.frame_error = None, None, None
         self.running = False              # exp.gisaxs_frame in flight
         self.running_for = None
@@ -755,7 +754,6 @@ class ReducePage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('gisaxsReducePage')
-        self.history = None
         self.band_msg = {'H': '', 'V': ''}            # what a typed band that cannot be read says, on its card
         self.target = 'H'                             # the cut a drag on the map sets
         self.selector = None

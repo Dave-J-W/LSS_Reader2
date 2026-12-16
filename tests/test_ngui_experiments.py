@@ -2,6 +2,7 @@
 customized to each experiment type ... two designs hierarchies ... I want to see and try both"; plan:
 docs/gui/experiment_layout.md). One table (expgui/layout.py) fills both hierarchies; the scan identification
 routes each series to its experiment; nothing of today's main tabs is left without a home."""
+import glob
 import os
 import shutil
 
@@ -23,7 +24,7 @@ def test_every_cell_has_its_figures_and_its_controls_say_where_they_are_today():
         for kind, caption in cell['figures']:
             assert kind in expfigures.DRAW and caption, (key, kind)
         assert cell['groups'] and all(items and all(was for _c, was in items) for _t, items in cell['groups']), key
-        assert bool(cell.get('history')) == (key[1] == 'compare'), key                # every Compare: its history
+        assert 'history' not in cell, key                # the mock History list is gone (#681)
 
 
 def test_todays_main_tabs_all_have_a_home(window, qapp, recorder):
@@ -119,13 +120,9 @@ def test_the_nx_file_is_routed_by_the_scan_identification(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
-def test_reduce_on_arrival_reaches_reduced_and_no_page_keeps_a_history(qapp, recorder):
+def test_simulated_reduce_on_arrival_reaches_reduced(qapp, recorder):
     w = _window(qapp)
     try:
-        assert w.pages[('gid', 'compare')].history is None   # GID's Compare is functional (#399 part 3)
-        # GISAXS's Compare is functional too (#399 part 5): no experiment has a mock Compare page, so none keeps the
-        # simulated history, and the pipeline itself is checked on its sessions' statuses
-        assert all(p.history is None for p in w.pages.values())
         assert all(s['status'] == 'queued' for s in w.session)
         for _ in range(3 * len(w.session)):
             w.advance()
@@ -155,4 +152,162 @@ def test_the_view_menu_opens_it_on_the_open_file(loaded, qapp, recorder):
     e.timer.stop()
     assert e.isVisible() and e.session and str(w.specFileName) in e.windowTitle()
     assert w.showExperimentLayouts() is e                                              # once
+    assert recorder.exceptions == []
+
+
+def _wait_until(qapp, cond, t=120):
+    """Handle events until ``cond()`` (the window's own timer steps reduce on arrival), for at most ``t`` seconds."""
+    import time
+    end = time.time() + t
+    while time.time() < end and not cond():
+        qapp.processEvents()
+        base.wait_workers(100)
+        qapp.processEvents()
+    qapp.processEvents()
+    return cond()
+
+
+@needs_nx
+def test_real_reduce_on_arrival_reduces_a_series_and_its_compare_page_lists_it(qapp, recorder, tmp_path):
+    """#681: with a real SPEC file open and Reduce on arrival ticked, a series that arrives is reduced by its
+    experiment's model, ends 'reduced' with the id it was saved under, and the Compare page lists that item."""
+    from expgui.window import ExperimentWindow
+    spec = str(tmp_path / '20260923')
+    shutil.copy(NX, spec)                             # never read sample_data in place from a window (rule 7)
+    os.makedirs(str(tmp_path / 'pilatus'))
+    for n in (6, 7, 8, 9):                            # the frames of the reflectivity series (public data), beside the copy
+        for f in glob.glob(os.path.join(os.path.dirname(NX), 'pilatus', '20260923_SCAN-%d_*' % n)):
+            shutil.copy(f, str(tmp_path / 'pilatus'))
+    w = ExperimentWindow(None, spec, 'experiment', str(tmp_path / 'out'))
+    w.timer.stop()
+    try:
+        w.show()
+        assert _wait_until(qapp, lambda: not w.refl.running and not base._LIVE)        # the first series, on open
+        w.auto.setChecked(True)
+        s = w.add_series('S# 6–8', [6, 7, 8], 'reflectivity', quiet=False)
+        assert s['status'] == 'queued'
+        assert _wait_until(qapp, lambda: s['status'] in ('reduced', 'failed'))
+        assert s['status'] == 'reduced', s['note']
+        assert s['result'] and s['result'] == w.refl.saved_keys[((6, 7, 8), w.refl.settings_key())]
+        page = w.pages[('reflectivity', 'compare')]
+        assert any(e.rid == s['result'].split()[0] for e in page.tab.entries), [e.rid for e in page.tab.entries]
+        shown = {w.tree.topLevelItem(i).child(j).text(1) for i in range(w.tree.topLevelItemCount())
+                 for j in range(w.tree.topLevelItem(i).childCount())}
+        assert s['result'] in shown                                                   # the Data dock says it too
+        assert not w.arrivalTimer.isActive()                                          # nothing left queued
+    finally:
+        base.wait_workers()
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('how', ['raises', 'refuses'])
+def test_a_reduce_on_arrival_that_cannot_run_ends_failed_not_a_crash(qapp, recorder, how):
+    w = _window(qapp)
+    try:
+        w.real = True                                  # as with a file open; the model's reduce_series is the stand-in
+        model = w.models['reflectivity']
+
+        def boom(scans, label=None):
+            raise RuntimeError('no such frames')
+
+        def refuse(scans, label=None):
+            model.error = ValueError('not a reflectivity series')
+            return False
+
+        model.reduce_series = boom if how == 'raises' else refuse
+        w.auto.setChecked(True)
+        s = w.add_series('S# 90', [90], 'reflectivity', quiet=False)
+        other = w.add_series('S# 91', [91], 'gid', quiet=False)        # queued behind it, and still gets its turn
+        assert _wait_until(qapp, lambda: s['status'] == 'failed' and other['status'] != 'queued', 20)
+        assert s['note'] and ('no such frames' if how == 'raises' else 'not a reflectivity series') in s['note']
+        assert 'failed' in w.statusBar().currentMessage()
+    finally:
+        base.wait_workers()
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_a_series_of_an_experiment_without_a_model_stays_mock_with_a_real_file(qapp, recorder):
+    w = _window(qapp)
+    try:
+        w.real = True
+        del w.models['fluorescence']
+        w.auto.setChecked(True)
+        s = w.add_series('S# 80', [80], 'xfntr', quiet=False)
+        assert s['status'] == 'mock' and not w.arrivalTimer.isActive()
+    finally:
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_a_series_that_saves_nothing_is_not_credited_with_the_previous_ones_id(qapp, recorder):
+    """#681 review: a run that saved nothing ends 'reduced' with an empty result, never the previous series' id."""
+    w = _window(qapp)
+    try:
+        w.real = True
+        for old in w.session:                          # the mock session's own series are not part of this
+            old['status'] = 'new'
+        model = w.models['reflectivity']
+        calls = []
+
+        def fake(scans, label=None):
+            calls.append(list(scans))
+            model.error = None
+            model.made_with = (tuple(sorted(scans)), model.settings_key())
+            if len(calls) == 1:                        # the first run saves an item, the second saves nothing
+                model.last_saved = 'R0007 v1'
+                model.saved_keys[model.made_with] = 'R0007 v1'
+            return True
+
+        model.reduce_series = fake
+        a = w.add_series('S# 90', [90], 'reflectivity', quiet=False)
+        b = w.add_series('S# 91', [91], 'reflectivity', quiet=False)
+        assert _wait_until(qapp, lambda: a['status'] == 'reduced' and b['status'] == 'reduced', 20)
+        assert a['result'] == 'R0007 v1'
+        assert b['result'] == '' and b['note']
+    finally:
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_the_mock_session_loaded_after_a_real_file_still_simulates(qapp, recorder):
+    from expgui import window as W
+    w = _window(qapp)
+    try:
+        w.real = True                                  # as after a real file was open
+        del w.models['fluorescence']                   # an experiment that failed to load: still simulated in the mock
+        w.auto.setChecked(True)
+        w.load_session(W.MOCK_SESSION, 'mock session')
+        w.timer.stop()
+        assert not w.real
+        xf = [s for s in w.session if s['exp'] == 'fluorescence']
+        assert xf and all(s['status'] == 'queued' for s in xf)
+    finally:
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_unticking_reduce_on_arrival_takes_queued_series_back_to_new(qapp, recorder):
+    w = _window(qapp)
+    try:
+        w.real = True
+        w.models['reflectivity'].running = True        # busy with something of the user's: nothing starts
+        w.auto.setChecked(True)
+        s = w.add_series('S# 92', [92], 'reflectivity', quiet=False)
+        assert s['status'] == 'queued'
+        w.auto.setChecked(False)
+        assert s['status'] == 'new'
+        w.auto.setChecked(True)
+        assert s['status'] == 'new'                    # ticking queues nothing already listed
+    finally:
+        w.models['reflectivity'].running = False
+        w.arrivalTimer.stop()
+        w.close()
+        w.deleteLater()
     assert recorder.exceptions == []
