@@ -48,16 +48,22 @@ on private data are in `docs/PRIVACY.md`.
    `window.directory = str(tmp_path)` after opening a SPEC file (the `window` and `loaded` fixtures show how).
 8. **Commit small and push often** ("Where to commit"). Open a pull request only to merge a branch, or when
    asked.
-9. **Explain in tooltips, not on screen.** Labels, group titles and messages stay short; the why, the
-   provenance of numbers and the caveats go in tooltips.
+9. **Explain in the Addendum, point to it from a short tooltip** (owner, 2026-12-14, #647). Labels, group titles
+   and messages stay short.
+   - A tooltip is one short sentence or less, set with `views.addendumtip.tip(widget, short, key)`, which adds a
+     pointer to the control's entry in the manual's Addendum (`docs/manual/addendum.md`; Help › Addendum…, or F1
+     over the control).
+   - The why, the provenance of numbers and the caveats go in that entry, one per control.
+   - `tests/test_addendum.py` fails on a new tooltip of more than one sentence or 150 characters. The list of the older
+     long ones, `tests/addendum_long_tooltips.json`, only shrinks, as their text moves to the Addendum.
 10. **Work in larger tranches, then test:** write a whole feature (code, tests, docs) before running the tests,
     not after each small edit.
 11. **Leave a short trail, not bookkeeping.** In the commit that makes the change, write down what only its
     author knows:
     - a choice that changes an output number, however small: a row in `docs/OUTPUT_DECISIONS.md`, with its
       rationale and evidence (owner, test, measurement, literature, or marked as an assumption);
-    - a user-visible control: a tooltip (rule 9) and a line in `docs/MANUAL_NOTES.md` (what it does, when to
-      use it, the caveat);
+    - a user-visible control: a short tooltip and its Addendum entry (rule 9), and a line in
+      `docs/MANUAL_NOTES.md` (what it does, when to use it, the caveat);
     - a new or changed method: a row in `docs/COMPARISONS.md` (old against new, data, result, evidence, how to
       regenerate);
     - a new script in `tests/tools/`: its item in `lss_toolbox/catalog.py` (the quick suite checks this).
