@@ -372,3 +372,8 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     assert absorbers.CAL_PROVENANCE in book.entries['prefs.foil-table'].text
     assert '= %s ' % absorbers.ABSFAC_10KEV in book.entries['main.absorber-ratio'].text
     assert errors.ELECTRONICS in book.entries['main.monitor-model'].text
+    # tranche 1b: the Axes tooltip built the pixel size in, and Save image its dpi
+    from lss_core import images
+    from mainwindow import MainWindow
+    assert '(%g mm)' % images.PIXEL_MM in book.entries['pilatus.axes'].text
+    assert 'at %d dpi' % MainWindow.PIL_SAVE_DPI in book.entries['pilatus.save-image'].text

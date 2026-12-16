@@ -393,9 +393,8 @@ class MainWindow (QMainWindow):
         self.cutDirItems=['Q H Cut [Qz_min : Qz_max]', 'Q V Cut [Qxy_min : Qxy_max]', 'Pix H Cut [Pix_bottom : Pix_top]', 'Pix V Cut [Pix_left : Pix_right]']
         self.ui.pilCutDirComboBox.clear()
         self.ui.pilCutDirComboBox.addItems(self.cutDirItems)
-        self.ui.pilCutDirComboBox.setToolTip('Choosing a direction puts its default range in the box: Q H 0:1 (Qz), Q V 1:2 (Qxy); '
-                                             'Pix H the rows of the frames read last, Pix V their columns (0:485 and 0:194 on '
-                                             'the Pilatus 100K, 487 rows by 195 columns; lss_core.cuts.default_range).')
+        addendumtip.tip(self.ui.pilCutDirComboBox,'The cut direction; choosing one puts its default range in the box.',
+                        'pilatus.cut-direction')
         self.plotfiles=[]
         self.twodplotfiles=[]
         self.selected2dplotfiles_rows=[]   # rows selected in the 2D_Plot file list
@@ -531,10 +530,8 @@ class MainWindow (QMainWindow):
         self.ui.pilPinholeCheckBox.blockSignals(True)
         self.ui.pilPinholeCheckBox.setChecked(True)      # pinhole geometry is the default (owner, 2026-11-18)
         self.ui.pilPinholeCheckBox.blockSignals(False)
-        self.ui.pilPinholeCheckBox.setToolTip('Pinhole geometry (the default): frames at Det_Th > 1 deg get their horizontal '
-                                              'angle from the S4-detector distance (#B1 4th number), each column through the '
-                                              'pinhole; the vertical angle always uses the sample-detector distance. Untick for '
-                                              'the sample-detector distance everywhere.')
+        addendumtip.tip(self.ui.pilPinholeCheckBox,'Pinhole geometry (the default) for the horizontal angle of frames at Det_Th above 1 deg.',
+                        'pilatus.pinhole')
         self.ui.pilLogIntCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.imageSelectAllCheckBox.clicked.connect(self.selectAllImages)
         addendumtip.tip(self.ui.imageSelectAllCheckBox,'Select every frame (or spectrum) of the selected scans.',
@@ -550,9 +547,8 @@ class MainWindow (QMainWindow):
         self.ui.pilRefPushButton.clicked.connect(self.refPlotWin)
         self.ui.PlotWidget.currentChanged.connect(self.refTabShown)                 # #588
         self.ui.pilMergeSameQzCheckBox.stateChanged.connect(lambda _s:self.refFollowFrames())   # #588: regrouped
-        self.ui.pilRefPushButton.setToolTip('Go to the Reflectivity tab and start a new list there: its Qz list (the '
-                                            'selected frames\', which it already follows without this button) '
-                                            'with the first Qz chosen, and a Ref Patch result on show cleared')
+        addendumtip.tip(self.ui.pilRefPushButton,'Go to the Reflectivity tab and start a new list there from the selected frames.',
+                        'pilatus.to-reflectivity')
         self.ui.pilRefPatchPushButton.clicked.connect(self.pilRefPatchData)
         self.ui.refSlitLineEdit.returnPressed.connect(self.refQzListSelectionChanged)
         self.ui.refBGOffLineEdit.returnPressed.connect(self.refQzListSelectionChanged)
@@ -688,19 +684,13 @@ class MainWindow (QMainWindow):
         self.ui.refBGOffLineEdit.setValidator(qdoublevalidator0)
         self.ui.refSeaWinLineEdit.setValidator(qdoublevalidator0)
         self.ui.refBPCFacLineEdit.setValidator(qintvaliator1)
-        bpc=('The whole-frame bad-pixel pass, run on every frame as it is read, in every workflow (reflectivity, GID, '
-             'GISAXS, cuts, burns); changing it reads the frames again. A pixel takes the mean of its 4 neighbours '
-             'when it exceeds both (2 + 2/iterations) × factor × that mean and the frame\'s floor, '
-             '(√(the frame\'s mean) + 2)². ')
-        warn=('Below factor 10 it takes real signal on sparse frames: on sparse high-Qz reflectivity frames, factor 4 '
-              'removed about half of a real point in 0.2–0.9 % of clean frames (main man\'s study C62, '
-              'docs/studies/roi_bad_pixels). For reflectivity the Reflectivity tab\'s own ROI pass, on the three '
-              'boxes at factor 10, is the better choice.')
-        tip_it=bpc+'Iterations: 0 (the default) is off; 1 or 2 passes. '+warn
-        tip_fac=bpc+'Factor: the threshold\'s multiplier, used when iterations > 0; larger is gentler (1 to 40). '+warn
-        for w,tip in ((self.ui.pilBPCiteSpinBox,tip_it),(self.ui.label_20,tip_it),
-                      (self.ui.pilBPCfacSpinBox,tip_fac),(self.ui.label_35,tip_fac)):
-            w.setToolTip(tip)
+        tip_it='Bad-pixel passes over every frame as it is read: 0 is off, 1 or 2 passes.'
+        tip_fac='The threshold multiplier of the bad-pixel pass, 1 to 40; larger is gentler.'
+        for w,tip,key in ((self.ui.pilBPCiteSpinBox,tip_it,'pilatus.bad-pixel-iterations'),
+                          (self.ui.label_20,tip_it,'pilatus.bad-pixel-iterations'),
+                          (self.ui.pilBPCfacSpinBox,tip_fac,'pilatus.bad-pixel-factor'),
+                          (self.ui.label_35,tip_fac,'pilatus.bad-pixel-factor')):
+            addendumtip.tip(w,tip,key)
         # F95 B3: the ROI's own pass, off by default; used, the factor is 10 (owner, 2026-12-02, #395; C62)
         self.ui.refBPCFacLineEdit.setText('10')
         self.ui.refBPCFacLineEdit.setPlaceholderText('10')
@@ -5579,11 +5569,7 @@ class MainWindow (QMainWindow):
         self.pilBuildViewHost()
         cursor=QLabel('',self.ui.pilViewHost)
         cursor.setObjectName('pilCursorLabel')
-        cursor.setToolTip('The point under the cursor in the frames\' axes, and the value of the frame under it '
-                          '(per Monc, absorber-corrected, as the colour bar); on the GID map and GISAXS, the point '
-                          'in the map\'s axes and the map\'s value there (as the colour bar, not its log). Wheel: '
-                          'zoom; drag: pan; drag with the right mouse button: zoom to a box (remembered: Home; on '
-                          'the GID map and GISAXS, Home shows the whole map)')
+        addendumtip.tip(cursor,'The point under the cursor and the value of the frame or map there.','pilatus.cursor')
         cursor.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         cursor.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.ui.pilCursorLabel=cursor
@@ -5591,43 +5577,31 @@ class MainWindow (QMainWindow):
         self.pilFrames.view_changed.connect(self.pilViewMoved)
         self.pilGisaxs.cursor.connect(self.pilCursorMoved)       # GISAXS: the same readout; its zoom is not kept
         self.pilGid.panel.cursor.connect(self.pilCursorMoved)    # the GID map: the same readout (#465 plan 2)
-        for name,text,slot,tip in (
+        for name,text,slot,tip,key in (
                 ('pilHomePushButton','Home',self.pilHome,
-                 'Back to the remembered zoom: the last box drawn with the right mouse button (the whole frame if '
-                 'none). The zoom is kept between frames, scans and sessions, and forgotten when another SPEC '
-                 'file is opened (owner, 2026-11-23, Q9). On the GID map and GISAXS: the whole map'),
+                 'Back to the remembered zoom of the frame (the whole map on the GID map and GISAXS).','pilatus.home'),
                 ('pilFitAllPushButton','Fit all',self.pilFitAll,
-                 'Show the whole frame (on the GID map and GISAXS, the whole map; the GID profiles follow it). '
-                 'The remembered zoom of the frames stays: Home brings it back.'),
+                 'Show the whole frame (on the GID map and GISAXS, the whole map).','pilatus.fit-all'),
                 ('pilSaveImagePushButton','Save image…',self.pilSaveImage,
-                 'Save the view shown as a picture (PNG, PDF or SVG), drawn by matplotlib at %d dpi: the frames '
-                 'or GISAXS with the same colour scale, zoom, titles and boxes; the GID map with its three '
-                 'profiles in one figure, laid out as on screen, at the map\'s zoom' % self.PIL_SAVE_DPI),
+                 'Save the view shown as a PNG, PDF or SVG picture.','pilatus.save-image'),
                 ):
             b=QPushButton(text,self.ui.pilViewHost)
             b.setObjectName(name)
-            b.setToolTip(tip)
+            addendumtip.tip(b,tip,key)
             b.clicked.connect(slot)
             self.ui.pilViewButtons.addWidget(b)
             setattr(self.ui,name,b)
         self.ui.pilViewButtons.addWidget(cursor,1)
         # the colour scale's buttons beside its limits, apart from the view's (the owner, 2026-11-30, #300)
         row=self.ui.horizontalLayout_28
-        for name,text,slot,tip in (
+        for name,text,slot,tip,key in (
                 ('pilAutoScalePushButton','Auto scale',self.pilAutoScale,
-                 'Forget the typed Min and Max of this kind of frame and go back to the automatic limits: the '
-                 'top at the 99.999th percentile of the selected frames with the direct beam left out (the '
-                 'brightest pixel or so of a frame left out, so that one hot pixel cannot set the scale; the '
-                 '99.9th until 2026-11-30, which saturated the reflected spot), the bottom at the 1st percentile '
-                 '(of the positive pixels on a log scale), one scale for the whole selection (owner, Q8, '
-                 'Q-IMG-4, #300). Typed limits are kept per kind of frame (reflectivity, GID, direct beam ...)'),
+                 'Go back to the automatic colour limits for this kind of frame.','pilatus.auto-scale'),
                 ('pilFullScalePushButton','Full scale',self.pilFullScale,
-                 'The colour scale over the whole range of the selected frames: from their smallest value (the '
-                 'smallest positive one on a log scale) to their largest, the direct beam included, the ends '
-                 'of the sliders. Kept for this kind of frame, like a typed Min and Max, until Auto scale')):
+                 'Set the colour scale to the whole range of the selected frames.','pilatus.full-scale')):
             b=QPushButton(text,self)
             b.setObjectName(name)
-            b.setToolTip(tip)
+            addendumtip.tip(b,tip,key)
             b.clicked.connect(slot)
             row.addWidget(b)
             setattr(self.ui,name,b)
@@ -5639,10 +5613,9 @@ class MainWindow (QMainWindow):
         self.pilSliderTimer.timeout.connect(self.pilSlidersLive)
         for s in (self.ui.pilMinHorizontalSlider,self.ui.pilMaxHorizontalSlider):
             s.sliderMoved.connect(lambda _v: self.pilSliderTimer.start())
-            s.setToolTip('Drag to set the %s of the colour scale: the image follows as you drag, and the value is '
-                         'kept for this kind of frame when you let go. On a log scale the slider moves evenly in '
-                         'log10 between the smallest and largest values of the frames'
-                         % ('bottom' if s is self.ui.pilMinHorizontalSlider else 'top'))
+            low=s is self.ui.pilMinHorizontalSlider
+            addendumtip.tip(s,'Drag to set the %s of the colour scale.' % ('bottom' if low else 'top'),
+                            'pilatus.min-slider' if low else 'pilatus.max-slider')
         for e in (self.ui.pilMinLineEdit,self.ui.pilMaxLineEdit):
             e.returnPressed.disconnect(self.update2dPlots)
             e.returnPressed.connect(self.pilLimitsTyped)
@@ -5651,25 +5624,16 @@ class MainWindow (QMainWindow):
             box.currentIndexChanged.connect(self.pilRememberDisplay)
         # #300 (the owner, 2026-11-30): a real-space choice, last: pixels times the pixel size
         self.ui.pilAxesComboBox.addItem(self.REAL_AXES)
-        self.ui.pilAxesComboBox.setToolTip('The frames\' axes: Pixels (Pixel X, Pixel Y), Angles (2θ, β), Q (Qxy, '
-                                           'Qz), or Real space: millimetres on the detector from the direct beam, '
-                                           'the pixels times the pixel size (%g mm). The GID map and GISAXS '
-                                           'use Angles or Q; line cuts take pixels when the frames are in '
-                                           'millimetres' % float(self.pilatus.pix_size))
-        self.ui.pilLogIntCheckBox.setToolTip(
-            'Log scale. The default depends on the kind of frame: log for reflectivity, GID and GISAXS frames, '
-            'linear for the direct beam and dark frames (owner, 2026-11-23, Q8). Your choice is kept per kind, '
-            'between sessions, until another SPEC file is opened')
-        self.ui.pilCMapComboBox.setToolTip(
-            'Colour map. viridis by default (perceptually uniform); jet and the others stay available '
-            '(owner, 2026-11-23, Q-IMG-14). Kept between sessions until another SPEC file is opened')
+        addendumtip.tip(self.ui.pilAxesComboBox,'The frames\' axes: pixels, angles, Q, or millimetres on the detector.',
+                        'pilatus.axes')
+        addendumtip.tip(self.ui.pilLogIntCheckBox,'Log scale for the frames; the default depends on the kind of frame.',
+                        'pilatus.log-int')
+        addendumtip.tip(self.ui.pilCMapComboBox,'The colour map of the frames; viridis by default.','pilatus.colour-map')
         self.ui.pilAspectComboBox.setToolTip(
             'equal: a unit as long on both axes. The frames widen one axis for it (#465); '
             'the GID map and GISAXS shrink the box')
-        for e,end in ((self.ui.pilMinLineEdit,'bottom'),(self.ui.pilMaxLineEdit,'top')):
-            e.setToolTip('The %s of the colour scale, per Monc and absorber-corrected. Filled automatically '
-                         '(Auto scale); a value typed here (Enter) or set with the slider is kept for this kind '
-                         'of frame until Auto scale or another SPEC file' % end)
+        for e,end,key in ((self.ui.pilMinLineEdit,'bottom','pilatus.min'),(self.ui.pilMaxLineEdit,'top','pilatus.max')):
+            addendumtip.tip(e,'The %s of the colour scale; type a value and press Enter.' % end,key)
         self.pilDisplay=dict(self.prefs.get('pil_display') or {})
         self.pilApplyDisplay()
 
@@ -6345,19 +6309,14 @@ class MainWindow (QMainWindow):
         view.setObjectName('pilViewComboBox')
         for text,data in (('Movie','movie'),('Tiles: 4','tiles4'),('Tiles: 6','tiles6')):
             view.addItem(text,data)
-        view.setToolTip('How the selected frames are shown. Movie (the default): up to 4 frames side by side as tiles, '
-                        '5 or more as one large frame that plays (owner, 2026-12-06). Tiles: 4 or 6: that many tiles '
-                        'sampled first to last ("4 of 41 shown"), never more than 6. "Sum All" shows their sum. '
-                        'Kept until another SPEC file is opened')
+        addendumtip.tip(view,'How the selected frames are shown: as a movie, or as 4 or 6 tiles.','pilatus.view')
         back=QPushButton('◀',host)
         back.setObjectName('pilMovieBackPushButton')
         back.setToolTip('One frame back (also the Left, Up and Back keys when the image has the focus; any of '
                         'them pauses first)')
         play=QPushButton('▶',host)
         play.setObjectName('pilMoviePlayPushButton')
-        play.setToolTip('Play or pause the movie (also the space bar when the image has the focus). Zoom, colour '
-                        'map and scale stay as they are while it plays; the colour scale is shared by every frame '
-                        'of the selection, per Monc and absorber-corrected (owner, Q-IMG-4)')
+        addendumtip.tip(play,'Play or pause the movie (also the space bar when the image has the focus).','pilatus.movie-play')
         fwd=QPushButton('▶|',host)
         fwd.setObjectName('pilMovieForwardPushButton')
         fwd.setToolTip('One frame forward (also the Right, Down and Forward keys when the image has the focus; '
@@ -6375,18 +6334,14 @@ class MainWindow (QMainWindow):
         speed.setObjectName('pilMovieSpeedComboBox')
         for f in display.SPEEDS_FPS:
             speed.addItem('%g fps' % f,f)
-        speed.setToolTip('Frames per second of the movie. A step draws only the frame, its boxes and its title '
-                         '(#465): about 0.07 s with the ROI close-up beside it, which is redrawn too, and 0.03 s '
-                         'without it (synthetic frames in a wide window, offscreen), so 10 fps is about the top. '
-                         'Kept between sessions')
+        addendumtip.tip(speed,'Frames per second of the movie.','pilatus.movie-speed')
         loop=QCheckBox('Loop',host)
         loop.setObjectName('pilMovieLoopCheckBox')
         loop.setToolTip('Start again from the first frame after the last; off: the movie stops on the last frame '
                         '(space plays it again). Kept between sessions')
         info=QLabel('',host)
         info.setObjectName('pilMovieInfoLabel')
-        info.setToolTip('The frame shown: scan, point number, Qz (reflectivity) or 2θ (GID), time since the first '
-                        'frame of the selection (lss_core.timing), absorber setting and monitor counts')
+        addendumtip.tip(info,'The scan, point, Qz or 2θ, time, absorber and monitor of the frame shown.','pilatus.movie-info')
         info.setMinimumWidth(60)
         for wgt in (view,back,play,fwd):
             row.addWidget(wgt)
@@ -6620,12 +6575,21 @@ class MainWindow (QMainWindow):
         from views.image import ImagePanel
         self._roiDetector=TwoDDetector('Pilatus')
 
+        def tipped(prefix,w,long,short,key):
+            """The Pilatus tab's panel has its short tooltip and Addendum entry (tranche 1b); the Reflectivity
+            tab's panel, built by the same code, keeps its long tooltip until its own tranche."""
+            if prefix=='pil':
+                addendumtip.tip(w,short,key)
+            else:
+                w.setToolTip(long)
+
         def parts(prefix,host):
             log=QCheckBox('Log',host)
-            log.setToolTip('Log colour scale of the close-up and log profiles (the default: the reflected beam and '
+            tipped(prefix,log,'Log colour scale of the close-up and log profiles (the default: the reflected beam and '
                            'the diffuse scattering around it both show, owner F71). The close-up has its own scale, '
                            'from its signal box; the frame\'s Log Int is not changed. One setting for both tabs, '
-                           'kept until another SPEC file is opened')
+                           'kept until another SPEC file is opened',
+                   'Log colour scale of the ROI close-up and its profiles.','pilatus.roi-log')
             numbers=QLabel('',host)
             cues=QLabel('',host)
             cues.setWordWrap(True)
@@ -6633,15 +6597,17 @@ class MainWindow (QMainWindow):
             cursor.setToolTip('The pixel under the cursor on the close-up (column, row: value, in the units of its '
                               'colour bar), or the profile value under it')
             pers=QCheckBox('per s',host)
-            pers.setToolTip('Show the numbers (signal S, backgrounds B, net) as raw counts per second: the counts in '
+            tipped(prefix,pers,'Show the numbers (signal S, backgrounds B, net) as raw counts per second: the counts in '
                             'each box divided by the counting time (SPEC Seconds; summed over the frames when there '
                             'are several). No monitor and no absorber factor, with the raw counts\' own relative '
                             'errors. That is what saturation and absorber choices are judged by (F20, #192). The '
                             'close-up and its colour bar stay per Monc, and nothing exported changes. One setting '
-                            'for both tabs')
+                            'for both tabs',
+                   'Show the ROI numbers as raw counts per second.','pilatus.roi-per-second')
             fit=QPushButton('Fit',host)
-            fit.setToolTip('Show the close-up\'s region again (the boxes and their margin), after a wheel zoom or '
-                           'a drag. A zoom is otherwise kept for the next frame while the region is the same')
+            tipped(prefix,fit,'Show the close-up\'s region again (the boxes and their margin), after a wheel zoom or '
+                           'a drag. A zoom is otherwise kept for the next frame while the region is the same',
+                   'Show the close-up\'s region again after a zoom or a drag.','pilatus.roi-fit')
             fit.setSizePolicy(QSizePolicy.Fixed,QSizePolicy.Fixed)
             for name,w in (('RoiLogCheckBox',log),('RoiNumbersLabel',numbers),('RoiCuesLabel',cues),
                            ('RoiCursorLabel',cursor),('RoiPerSecondCheckBox',pers),('RoiFitPushButton',fit)):
@@ -6656,11 +6622,13 @@ class MainWindow (QMainWindow):
             """The close-up's frame (an image panel, one tile) and its profiles' canvas (#465 plan 2)."""
             image=ImagePanel(host)
             image.setObjectName(prefix+'RoiImage')
-            image.setToolTip(self.ROI_PANEL_TIP)
+            tipped(prefix,image,self.ROI_PANEL_TIP,'The frame zoomed to the signal box and both background boxes.',
+                   'pilatus.roi-closeup')
             setattr(self.ui,prefix+'RoiImage',image)
             canvas=MplCanvas()
             canvas.setObjectName(prefix+'RoiCanvas')
-            canvas.setToolTip(self.ROI_PANEL_TIP)
+            tipped(prefix,canvas,self.ROI_PANEL_TIP,'The profiles of the close-up: columns and rows summed over the signal box.',
+                   'pilatus.roi-profiles')
             setattr(self.ui,prefix+'RoiCanvas',canvas)
             return image,canvas
 
@@ -8726,8 +8694,7 @@ class MainWindow (QMainWindow):
         at=lay.indexOf(self.ui.gidComboBox)
         patch=QPushButton('GID Patch',self)
         patch.setObjectName('gidPatchPushButton')
-        patch.setToolTip('Patch the GID levels of the selected scans into a map (pinhole geometry by default, D40), '
-                         'with the settings of the worksheet beside it. The map is shown here and saved automatically.')
+        addendumtip.tip(patch,'Patch the GID levels of the selected scans into a map.','pilatus.gid-patch')
         sheet=QPushButton('Worksheet...',self)
         sheet.setObjectName('gidWorksheetPushButton')
         sheet.setToolTip('The GID patching worksheet: the patch\'s settings (geometry, response, joins), editable, and '
@@ -8737,8 +8704,8 @@ class MainWindow (QMainWindow):
         patch.clicked.connect(self.gidPatch)
         sheet.clicked.connect(self.showGIDWorksheet)
         self.gidPatchPushButton,self.gidWorksheetPushButton=patch,sheet
-        self.ui.gidComboBox.setToolTip('More GID actions: GID Patch Relax, Export GID (text files), Form Factor, Save to workbook. '
-                                       'GID Patch and the worksheet are the buttons beside it.')
+        addendumtip.tip(self.ui.gidComboBox,'More GID actions: patch relax, export, form factor, save to workbook.',
+                        'pilatus.gid-menu')
 
     def gidPatch(self):
         # nothing to patch: say so (the crash sweep found the button raising in pinhole.shared_edges, 2026-11-24)
@@ -12690,10 +12657,7 @@ class MainWindow (QMainWindow):
         for k,(text,key) in enumerate(self.CUT_AXIS_ITEMS):
             box.addItem('x: '+text,key)
             box.setItemData(k,self.CUT_AXIS_TIPS[key],Qt.ToolTipRole)
-        box.setToolTip('The x axis of the cuts of frames (not of a GID patch): as the image, or the diffuse-scattering '
-                       'axes β, β − α (α from Qz), Qz (vertical cuts) and Qxy (horizontal cuts). The intensities are the '
-                       'same; only x is converted from the pixels (lss_core.cuts; owner, Q-IMG-12). Hover an entry for '
-                       'its formula')
+        addendumtip.tip(box,'The x axis of the cuts of frames: as the image, or β, β − α, Qz or Qxy.','pilatus.cut-axis')
         lay=self._layoutHolding(self.ui.pilCutDirComboBox)
         if lay is not None:
             lay.insertWidget(lay.indexOf(self.ui.pilCutDirComboBox)+1,box)
@@ -15700,13 +15664,18 @@ class MainWindow (QMainWindow):
             w=getattr(self.ui,name,None) or getattr(self,name,None)
             if w is None:
                 continue
+            key=w.property('addendum')            # a control with an Addendum entry keeps its pointer (M11)
             if w.property('baseToolTip') is None:
-                w.setProperty('baseToolTip',w.toolTip())
+                w.setProperty('baseToolTip',addendumtip.short_part(w.toolTip(),bool(key)))
             base=str(w.property('baseToolTip') or '')
             ok=(not restrict) or kind==fits
             w.setEnabled(ok)
-            w.setToolTip(base if ok else 'Greyed out: the selected scans are a %s series; this needs %s. %s'
-                         % (kind,self.TOOL_NEEDS[fits],base))
+            text=base if ok else 'Greyed out: the selected scans are a %s series; this needs %s. %s' % (
+                kind,self.TOOL_NEEDS[fits],base)
+            if key:
+                addendumtip.tip(w,text,str(key))
+            else:
+                w.setToolTip(text)
         self.updateNextStep()
 
     def ctrlClicked(self):

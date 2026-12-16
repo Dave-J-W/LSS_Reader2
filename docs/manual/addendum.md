@@ -135,12 +135,82 @@ Energies where the calibration is used, with the mu/rho of Al at the energy: eve
 
 Transmission factor per absorber unit. SPEC #A gives the absorber in these units (0: no absorbers). Default: 50 um of Al at 10 keV, exp(mu/rho rho t) = 1.4247 (lss_core/absorbers.py); it depends on the energy. "cal": the calibrated foils are in use ([Preferences › Calibrated foils](#prefs.calibrated-foils)). While "cal" is shown, the tooltip's short text says at which energy the foils were taken (for example "calibrated foils at 10.00 keV"). Ticking [from E](#main.absorber-from-e) sets the field from the scans' energy; unticked, you type the factor.
 
+<a id="pilatus.auto-scale"></a>
+### Auto scale
+<!-- key: pilatus.auto-scale; controls: pilAutoScalePushButton -->
+*Main window › Pilatus tab, beside the colour scale's Min and Max*
+
+Forget the typed Min and Max of this kind of frame and go back to the automatic limits: the top at the 99.999th percentile of the selected frames with the direct beam left out (the brightest pixel or so of a frame left out, so that one hot pixel cannot set the scale; the 99.9th until 2026-11-30, which saturated the reflected spot), the bottom at the 1st percentile (of the positive pixels on a log scale), one scale for the whole selection (owner, Q8, Q-IMG-4, #300). Typed limits are kept per kind of frame (reflectivity, GID, direct beam ...).
+
+<a id="pilatus.axes"></a>
+### Axes
+<!-- key: pilatus.axes; controls: pilAxesComboBox; also: 5, 6, 7 -->
+*Main window › Pilatus tab, above the frames*
+
+The frames' axes: Pixels (Pixel X, Pixel Y), Angles (2θ, β), Q (Qxy, Qz), or Real space: millimetres on the detector from the direct beam, the pixels times the pixel size (0.172 mm). The GID map and GISAXS use Angles or Q; line cuts take pixels when the frames are in millimetres. The real-space choice was added for #300 (owner, 2026-11-30).
+
+<a id="pilatus.bad-pixel-iterations"></a>
+### Bad Pix Corr. Iter.
+<!-- key: pilatus.bad-pixel-iterations; controls: pilBPCiteSpinBox, label_20; also: 4, 5, 6, 7, 10 -->
+*Main window › Pilatus tab, the bad-pixel boxes (the number of passes; the factor is [next to it](#pilatus.bad-pixel-factor))*
+
+The whole-frame bad-pixel pass, run on every frame as it is read, in every workflow (reflectivity, GID, GISAXS, cuts, burns); changing it reads the frames again. A pixel takes the mean of its 4 neighbours when it exceeds both (2 + 2/iterations) × factor × that mean and the frame's floor, (√(the frame's mean) + 2)². Iterations: 0 (the default) is off; 1 or 2 passes. Below factor 10 it takes real signal on sparse frames: on sparse high-Qz reflectivity frames, factor 4 removed about half of a real point in 0.2–0.9 % of clean frames (main man's study C62, docs/studies/roi_bad_pixels). For reflectivity the Reflectivity tab's own ROI pass, on the three boxes at factor 10, is the better choice.
+
 <a id="prefs.calibrated-foils"></a>
 ### Calibrated foils
 <!-- key: prefs.calibrated-foils; controls: prefCalibratedCheckBox; also: 4 -->
 *Preferences › Absorber foils*
 
 Use the measured foil thicknesses below instead of 50 um Al per unit, at 2.00-15.00 keV, when "from E" is ticked. Measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28). Elsewhere, or unticked: 50 um Al per unit (NIST SRD 126).
+
+<a id="pilatus.colour-map"></a>
+### Colour map
+<!-- key: pilatus.colour-map; controls: pilCMapComboBox -->
+*Main window › Pilatus tab, above the frames*
+
+Colour map. viridis by default (perceptually uniform); jet and the others stay available (owner, 2026-11-23, Q-IMG-14). Kept between sessions until another SPEC file is opened.
+
+<a id="pilatus.min-slider"></a>
+### Colour scale slider, bottom
+<!-- key: pilatus.min-slider; controls: pilMinHorizontalSlider -->
+*Main window › Pilatus tab, beside the colour scale's Min*
+
+Drag to set the bottom of the colour scale: the image follows as you drag, and the value is kept for this kind of frame when you let go. On a log scale the slider moves evenly in log10 between the smallest and largest values of the frames.
+
+<a id="pilatus.max-slider"></a>
+### Colour scale slider, top
+<!-- key: pilatus.max-slider; controls: pilMaxHorizontalSlider -->
+*Main window › Pilatus tab, beside the colour scale's Max*
+
+Drag to set the top of the colour scale: the image follows as you drag, and the value is kept for this kind of frame when you let go. On a log scale the slider moves evenly in log10 between the smallest and largest values of the frames.
+
+<a id="pilatus.cursor"></a>
+### Cursor readout
+<!-- key: pilatus.cursor; controls: pilCursorLabel; also: 5, 7 -->
+*Main window › Pilatus tab, beside the Home, Fit all and Save image buttons*
+
+The point under the cursor in the frames' axes, and the value of the frame under it (per Monc, absorber-corrected, as the colour bar); on the GID map and GISAXS, the point in the map's axes and the map's value there (as the colour bar, not its log). Wheel: zoom; drag: pan; drag with the right mouse button: zoom to a box (remembered: [Home](#pilatus.home); on the GID map and GISAXS, Home shows the whole map).
+
+<a id="pilatus.bad-pixel-factor"></a>
+### factor (Bad Pix Corr.)
+<!-- key: pilatus.bad-pixel-factor; controls: pilBPCfacSpinBox, label_35; also: 4, 5, 6, 7, 10 -->
+*Main window › Pilatus tab, the bad-pixel boxes (the factor; the number of passes is [beside it](#pilatus.bad-pixel-iterations))*
+
+The whole-frame bad-pixel pass, run on every frame as it is read, in every workflow (reflectivity, GID, GISAXS, cuts, burns); changing it reads the frames again. A pixel takes the mean of its 4 neighbours when it exceeds both (2 + 2/iterations) × factor × that mean and the frame's floor, (√(the frame's mean) + 2)². Factor: the threshold's multiplier, used when iterations > 0; larger is gentler (1 to 40). Below factor 10 it takes real signal on sparse frames: on sparse high-Qz reflectivity frames, factor 4 removed about half of a real point in 0.2–0.9 % of clean frames (main man's study C62, docs/studies/roi_bad_pixels). For reflectivity the Reflectivity tab's own ROI pass, on the three boxes at factor 10, is the better choice.
+
+<a id="pilatus.roi-fit"></a>
+### Fit (ROI close-up)
+<!-- key: pilatus.roi-fit; controls: pilRoiFitPushButton -->
+*Main window › Pilatus tab, under the ROI close-up*
+
+Show the close-up's region again (the boxes and their margin), after a wheel zoom or a drag. A zoom is otherwise kept for the next frame while the region is the same. See [ROI close-up](#pilatus.roi-closeup).
+
+<a id="pilatus.fit-all"></a>
+### Fit all
+<!-- key: pilatus.fit-all; controls: pilFitAllPushButton; also: 5, 7 -->
+*Main window › Pilatus tab, under the frames*
+
+Show the whole frame (on the GID map and GISAXS, the whole map; the GID profiles follow it). The remembered zoom of the frames stays: [Home](#pilatus.home) brings it back.
 
 <a id="prefs.foil-table"></a>
 ### Foil table
@@ -156,6 +226,48 @@ The foils' units, nominal and calibrated thicknesses and run-to-run spread (read
 
 Set the absorber factor from the energy of the selected scans (SPEC #W): the calibrated foils at every Al energy, <= 15 keV (field shows "cal"; [Preferences › Calibrated foils](#prefs.calibrated-foils)), or with them off 50 um Al per unit at <= 15 keV, exp(mu/rho rho t) with mu/rho from NIST SRD 126. Untick to type a value. Energy scans use the energy in their header.
 
+<a id="pilatus.full-scale"></a>
+### Full scale
+<!-- key: pilatus.full-scale; controls: pilFullScalePushButton -->
+*Main window › Pilatus tab, beside the colour scale's Min and Max*
+
+The colour scale over the whole range of the selected frames: from their smallest value (the smallest positive one on a log scale) to their largest, the direct beam included, the ends of the sliders. Kept for this kind of frame, like a typed Min and Max, until [Auto scale](#pilatus.auto-scale).
+
+<a id="pilatus.home"></a>
+### Home
+<!-- key: pilatus.home; controls: pilHomePushButton; also: 5, 7 -->
+*Main window › Pilatus tab, under the frames*
+
+Back to the remembered zoom: the last box drawn with the right mouse button (the whole frame if none). The zoom is kept between frames, scans and sessions, and forgotten when another SPEC file is opened (owner, 2026-11-23, Q9). On the GID map and GISAXS: the whole map.
+
+<a id="pilatus.roi-log"></a>
+### Log (ROI close-up)
+<!-- key: pilatus.roi-log; controls: pilRoiLogCheckBox -->
+*Main window › Pilatus tab, under the ROI close-up*
+
+Log colour scale of the close-up and log profiles (the default: the reflected beam and the diffuse scattering around it both show, owner F71). The close-up has its own scale, from its signal box; the frame's Log Int is not changed. One setting for both tabs, kept until another SPEC file is opened. See [ROI close-up](#pilatus.roi-closeup).
+
+<a id="pilatus.log-int"></a>
+### Log Int
+<!-- key: pilatus.log-int; controls: pilLogIntCheckBox -->
+*Main window › Pilatus tab, above the frames*
+
+Log scale. The default depends on the kind of frame: log for reflectivity, GID and GISAXS frames, linear for the direct beam and dark frames (owner, 2026-11-23, Q8). Your choice is kept per kind, between sessions, until another SPEC file is opened.
+
+<a id="pilatus.max"></a>
+### Max (%)
+<!-- key: pilatus.max; controls: pilMaxLineEdit -->
+*Main window › Pilatus tab, colour scale (the top)*
+
+The top of the colour scale, per Monc and absorber-corrected. Filled automatically ([Auto scale](#pilatus.auto-scale)); a value typed here (Enter) or set with the [slider](#pilatus.max-slider) is kept for this kind of frame until Auto scale or another SPEC file.
+
+<a id="pilatus.min"></a>
+### Min (%)
+<!-- key: pilatus.min; controls: pilMinLineEdit -->
+*Main window › Pilatus tab, colour scale (the bottom)*
+
+The bottom of the colour scale, per Monc and absorber-corrected. Filled automatically ([Auto scale](#pilatus.auto-scale)); a value typed here (Enter) or set with the [slider](#pilatus.min-slider) is kept for this kind of frame until Auto scale or another SPEC file.
+
 <a id="main.norm-badge"></a>
 ### Monitor normalisation badge
 <!-- key: main.norm-badge; controls: normBadgeLabel; also: 2 -->
@@ -170,12 +282,54 @@ Monitor normalisation, for every tab: the badge says which is in use (Monc count
 
 What every reduction divides by when it uses the Monc monitor: spectra, SPEC plots, cuts, GID, frames at one Qz, background-subtracted frames (Ref Patch measures the scale between scans and does not use it). One setting for the whole window.
 
+<a id="pilatus.movie-info"></a>
+### Movie frame information
+<!-- key: pilatus.movie-info; controls: pilMovieInfoLabel -->
+*Main window › Pilatus tab, the movie bar under the frames*
+
+The frame shown: scan, point number, Qz (reflectivity) or 2θ (GID), time since the first frame of the selection (lss_core.timing), absorber setting and monitor counts.
+
+<a id="pilatus.view"></a>
+### Movie or tiles
+<!-- key: pilatus.view; controls: pilViewComboBox -->
+*Main window › Pilatus tab, the movie bar under the frames (the first box)*
+
+How the selected frames are shown. Movie (the default): up to 4 frames side by side as tiles, 5 or more as one large frame that plays (owner, 2026-12-06). Tiles: 4 or 6: that many tiles sampled first to last ("4 of 41 shown"), never more than 6. "Sum All" shows their sum. Kept until another SPEC file is opened.
+
+<a id="pilatus.movie-speed"></a>
+### Movie speed
+<!-- key: pilatus.movie-speed; controls: pilMovieSpeedComboBox -->
+*Main window › Pilatus tab, the movie bar under the frames (the fps box)*
+
+Frames per second of the movie. A step draws only the frame, its boxes and its title (#465): about 0.07 s with the ROI close-up beside it, which is redrawn too, and 0.03 s without it (synthetic frames in a wide window, offscreen), so 10 fps is about the top. Kept between sessions.
+
+<a id="pilatus.roi-per-second"></a>
+### per s (ROI close-up)
+<!-- key: pilatus.roi-per-second; controls: pilRoiPerSecondCheckBox; also: 4 -->
+*Main window › Pilatus tab, under the ROI close-up*
+
+Show the numbers (signal S, backgrounds B, net) as raw counts per second: the counts in each box divided by the counting time (SPEC Seconds; summed over the frames when there are several). No monitor and no absorber factor, with the raw counts' own relative errors. That is what saturation and absorber choices are judged by (F20, #192). The close-up and its colour bar stay per Monc, and nothing exported changes. One setting for both tabs.
+
 <a id="prefs.pilatus-ff-legacy"></a>
 ### PILATUS3: as camserver stored, sqrt errors (legacy)
 <!-- key: prefs.pilatus-ff-legacy; controls: prefPilatusFfLegacyCheckBox -->
 *Preferences › Reduction options*
 
 Off (default since 2026-12-03, #390, #388): frames of a PILATUS3 whose camserver flat field the reader has (the 200K, S/N 2-0325, at 4.5 keV) get that flat field exactly: FF x round(stored / q). Camserver stores round(q x c) with q the flat field on a 1/1024 grid, so below 34-171 counts per pixel (every count at the module edge) its rounding leaves the flat field unapplied: low-count pixels read up to 1.5 % off (+59 % at the module edge), about +0.3 % for a specular box. Each pixel's error then follows camserver's arithmetic: the counts the counter saw (before the rate correction), times the correction's slope and the flat field, instead of sqrt(value): -1 % to +1.4 % per pixel on NX, +1.7 % at the critical angle where the rate correction is largest. A saturated pixel keeps sqrt(value) (its value is a lower bound). On: the values as stored and sqrt(value) errors, as before. Applies to frames read after the change.
+
+<a id="pilatus.pinhole"></a>
+### Pinhole
+<!-- key: pilatus.pinhole; controls: pilPinholeCheckBox; also: 5, 6, 7 -->
+*Main window › Pilatus tab, above the frames*
+
+Pinhole geometry (the default; owner, 2026-11-18): frames at Det_Th > 1 deg get their horizontal angle from the S4-detector distance (#B1 4th number), each column through the pinhole; the vertical angle always uses the sample-detector distance. Untick for the sample-detector distance everywhere.
+
+<a id="pilatus.movie-play"></a>
+### Play or pause (movie)
+<!-- key: pilatus.movie-play; controls: pilMoviePlayPushButton -->
+*Main window › Pilatus tab, the movie bar under the frames (▶)*
+
+Play or pause the movie (also the space bar when the image has the focus). Zoom, colour map and scale stay as they are while it plays; the colour scale is shared by every frame of the selection, per Monc and absorber-corrected (owner, Q-IMG-4).
 
 <a id="main.reject-outliers"></a>
 ### Reject outliers
@@ -190,6 +344,27 @@ Leave out of the sum the pixels of a frame that Poisson counting cannot explain 
 *Main window › left panel, under the Background list*
 
 Take the selected frames out of the Background list. The frames on show are read again with the rows still selected, as counts when none is (#470).
+
+<a id="pilatus.roi-closeup"></a>
+### ROI close-up
+<!-- key: pilatus.roi-closeup; controls: pilRoiImage; also: 4 -->
+*Main window › Pilatus tab, right of the frames (the upper part of the panel)*
+
+The ROI close-up (F71): the frame zoomed to the signal box (white), both background boxes (cyan) and a margin of diffuse scattering around them, on its own colour scale (the top at the 99.9th percentile of the signal box). The boxes are drawn from sumROI's own arithmetic (lss_core.display.roi_boxes): the pixels outlined are the pixels summed. Dashed: the boxes before the peak search (owner, Q-IMG-16). Tinted as on the frames: pixels above the count-rate limits; ×: the direct beam. The whole frame is there: the wheel zooms, a drag pans (kept for the next frame while its region is the same), [Fit](#pilatus.roi-fit) shows the region again. Its [profiles](#pilatus.roi-profiles) are below it.
+
+<a id="pilatus.roi-profiles"></a>
+### ROI profiles
+<!-- key: pilatus.roi-profiles; controls: pilRoiCanvas; also: 4 -->
+*Main window › Pilatus tab, right of the frames (the lower part of the panel, below the close-up)*
+
+The profiles of the [ROI close-up](#pilatus.roi-closeup): each column summed over the signal box's rows and each row over its columns, the boxes shaded and the background level subtracted dotted.
+
+<a id="pilatus.save-image"></a>
+### Save image…
+<!-- key: pilatus.save-image; controls: pilSaveImagePushButton; also: 5, 7, 12 -->
+*Main window › Pilatus tab, under the frames*
+
+Save the view shown as a picture (PNG, PDF or SVG), drawn by matplotlib at 150 dpi: the frames or GISAXS with the same colour scale, zoom, titles and boxes; the GID map with its three profiles in one figure, laid out as on screen, at the map's zoom. How a GID map or GISAXS is resampled in the saved file is a Preference ([Maps in saved figures](#prefs.map-export)).
 
 <a id="main.select-all-frames"></a>
 ### Select All
@@ -361,6 +536,13 @@ Off (default): repeated reflectivity scans merged in Ref Patch add their counts 
 
 Off (default since 2026-12-03, #388): a point whose signal or background box holds a saturated PILATUS3 pixel (a full counter, found from the camserver header and flat field of the frame: Count_cutoff, and below it where the flat field is under 1) is left out before the patch, with a message: its value is a lower bound, so it would pull the scale factors and fits. Restore all in the patch window brings such points back. On: they are kept, as before. Frames without a camserver flat field in the reader, and the legacy PILATUS3 reading, never flag a point.
 
+<a id="pilatus.to-reflectivity"></a>
+### Reflectivity (the Pilatus tab's button)
+<!-- key: pilatus.to-reflectivity; controls: pilRefPushButton; also: 3 -->
+*Main window › Pilatus tab, beside Ref Patch*
+
+Go to the Reflectivity tab and start a new list there: its Qz list (the selected frames', which it already follows without this button) with the first Qz chosen, and a Ref Patch result on show cleared.
+
 <a id="prefs.patch-output"></a>
 ### Reflectivity output
 <!-- key: prefs.patch-output; controls: prefPatchOutputComboBox -->
@@ -378,6 +560,20 @@ How the scale factor at a join is fitted. Joint fit (default since 2026-11-22): 
 ## 5. GID reduction
 <!-- section: 5; manual: 06_gid.md, gid_patching.md -->
 
+<a id="pilatus.gid-menu"></a>
+### GID (the actions menu)
+<!-- key: pilatus.gid-menu; controls: gidComboBox; also: 3 -->
+*Main window › Pilatus tab, left of GID Patch*
+
+More GID actions: GID Patch Relax, Export GID (text files), Form Factor, Save to workbook. [GID Patch](#pilatus.gid-patch) and the worksheet are the buttons beside it.
+
+<a id="pilatus.gid-patch"></a>
+### GID Patch
+<!-- key: pilatus.gid-patch; controls: gidPatchPushButton; also: 3 -->
+*Main window › Pilatus tab, beside the GID menu*
+
+Patch the GID levels of the selected scans into a map (pinhole geometry by default, D40), with the settings of the worksheet beside it. The map is shown here and saved automatically. Greyed out when the selected scans are not a GID series; its tooltip then says what the selection is.
+
 <a id="prefs.map-export"></a>
 ### Maps in saved figures
 <!-- key: prefs.map-export; controls: prefMapExportComboBox; also: 7 -->
@@ -394,6 +590,20 @@ How the GID map and the GISAXS view are resampled onto the screen. Fast (default
 
 ## 6. Line and area cuts
 <!-- section: 6; manual: 07_cuts.md -->
+
+<a id="pilatus.cut-direction"></a>
+### Cut direction
+<!-- key: pilatus.cut-direction; controls: pilCutDirComboBox; also: 3 -->
+*Main window › Pilatus tab, Line/Area Cuts*
+
+Choosing a direction puts its default range in the box: Q H 0:1 (Qz), Q V 1:2 (Qxy); Pix H the rows of the frames read last, Pix V their columns (0:485 and 0:194 on the Pilatus 100K, 487 rows by 195 columns; lss_core.cuts.default_range).
+
+<a id="pilatus.cut-axis"></a>
+### x: (the cut's x axis)
+<!-- key: pilatus.cut-axis; controls: cutAxisComboBox; also: 3, 7 -->
+*Main window › Pilatus tab, Line/Area Cuts, right of the cut direction*
+
+The x axis of the cuts of frames (not of a GID patch): as the image, or the diffuse-scattering axes β, β − α (α from Qz), Qz (vertical cuts) and Qxy (horizontal cuts). The intensities are the same; only x is converted from the pixels (lss_core.cuts; owner, Q-IMG-12). Hover an entry for its formula.
 
 ## 7. GISAXS, GIXOS and diffuse scattering
 <!-- section: 7; manual: 07_cuts.md, 04_frames.md -->
