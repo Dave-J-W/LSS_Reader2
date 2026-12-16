@@ -33,6 +33,10 @@ def create_app(argv=None):
     gc.collect()
     gc.freeze()     # start-up's objects skip every later full collection, as in the suite (tests/conftest.py;
     #                 #492, docs/notes/2026-12-07-gc-freeze-at-start-up.md)
+    from lss_core import requirements_check
+    lacking = requirements_check.startup_message()
+    if lacking:                               # #713: say what is missing and how to install it, once, at start-up
+        w.notify(lacking, title='Packages')
     path = reader_log.session_log_path()
     if path is None:
         w.notify('No log file could be opened; errors will only be shown here.', title='Log')

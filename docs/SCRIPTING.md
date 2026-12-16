@@ -564,6 +564,13 @@ this line to the Script pane):
     flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(5.6, 7.2)))   # rows: the reader's fit, then XeRay's
     flu.save('zinc', x='qz')            # zinc_flu.txt (the reader's fit) and zinc_flu_xeray.txt
     flu.fit_lines(..., strip_escapes='auto')   # the Si escape fitted where it matters (#261)
+    flu.fit_lines(..., escape_scale=1.34)      # the escape stripped at 1.34 x Reed's fraction (#548)
+
+On an energy scan across an edge of the line, the window first measures the escape's size on the points below the
+edge and strips the whole scan at it (#548 part 2): `lss_core.fitlines.scan_escape(spectra, pars, options,
+strip_escapes)` gives that dict (`used`, `scale`, `error`, `why`), or None where it does not apply;
+`lss_core.fitcore.fluorescence.escape_scale(spectra, beams, edge_kev)` fits it directly. `escape_scale=1.0`, the
+default, is Reed's fraction, as before.
 
 Where the sum's line was not used (the fallback, or no number), `save` also writes zinc_flu_limits.txt: x, the 95 % upper end, the area, its
 error, the lower end, and `limit` or `interval` (#261).
@@ -643,6 +650,14 @@ A first frame more than 5 σ and 20 % from the median of the next three (intensi
 flagged, not left out (#188): `burn.first_frame` holds `{quantity: {'ratio', 'z', 'with', 'without'}}`,
 the last two the linear change over the burn (change, σ) with every frame and without the first, and
 `burn.notes` says it. `lss_core.burn.first_frame_check(x, y, sigma, span)` checks any series.
+
+**The scatter against counting** (#716, the owner, 2026-12-16): `burn.block_residuals('intensity')` fits straight
+lines through windows of 6 frames sliding by one (`n=`, `step=`; the owner's choice; `step=6` gives back-to-back
+blocks) and returns, per (window, frame), the `residual` with the frame's counting error `sigma` (and
+`sigma_residual`, the residual's own error after the fit; `index` gathers one frame's entries), the pooled
+`ratio` = χ²/dof with its `range` for counting alone (for overlapping windows the exact law of the correlated
+sum, not the plain χ² law), and `factor` = √ratio (`summary()` gives one line).
+`lss_core.trends.block_residuals(t, y, sigma)` does any series.
 
 ## Reflectivity patching and uncertainty (2026-11-22)
 

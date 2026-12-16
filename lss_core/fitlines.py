@@ -45,7 +45,8 @@ ENERGIES = ('centres', 'x_range', 'fwhm', 'window')
 EV_FROM = {'centres': 100.0, 'x_range': 100.0, 'fwhm': 2.0, 'window': 5.0}
 # fit_lines' keywords among the recipe's settings (Outcome.lines_fit), for FluorescenceResult.fit_lines(**...)
 FIT_LINES_KEYS = ('options', 'poisson', 'detector_width', 'noise_kev', 'strip_escapes', 'credible', 'error_scale',
-                  'noise_set', 'beam_kev')    # and 'pileup' (#421), in lines_fit only when the correction is on
+                  'noise_set', 'beam_kev')    # and 'pileup' (#421), in lines_fit only when the correction is on, and
+#                                               'escape_scale' (#548) only where the scan's own scale is not 1
 DIFFERENT_AXES = 'The selected spectra have different energy axes; fit them in groups with the same axis.'
 STOPPED = 'Fit lines: stopped; the fits and plots are as they were.'
 FAILURES = (np.linalg.LinAlgError, ValueError, RuntimeError, FloatingPointError)
@@ -318,6 +319,7 @@ class Plan:
     notices: list = dataclasses.field(default_factory=list)      # (text, level) said before the fit
     elements_extra: dict = dataclasses.field(default_factory=dict)   # the per-element fits' preset options (#636)
     preset: object = None         # the MCA fit preset (mcapresets, a dict) the fit was made under, or None (#636)
+    escape: object = None         # #548: the scan's escape scale (scan_escape's dict), or None where none was fitted
 
     def job(self):
         """The procjob function that fits: the recommender's or the reader's fit."""
@@ -382,6 +384,11 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
                    lo * k, hi * k, unit, 'fits the lines named inside it' if o.centres else
                    'finds the line in the range itself'), 'warning'))
     fit = dict(poisson=bool(poisson), detector_width=lopt['detector_width'], strip_escapes=lopt['strip_escape'])
+    escape = scan_escape(data, pars, o, lopt['strip_escape'])        # #548 part 2: the scan's own escape scale
+    if escape is not None:
+        if escape['used']:
+            fit['escape_scale'] = escape['scale']
+        notices.append(('Fit lines: the Si escape: %s.' % escape['why'], 'info'))
     kind = kind_why = ''
     if recommended:
         kind, kind_why = experiment_type(pars)
@@ -389,7 +396,31 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
                 pileup=pileup,
                 noise_set=bool(noise_set(lopt)), beam_kev=beam[0], beam_from=beam[1], recommended=bool(recommended),
                 kind=kind, kind_why=kind_why, k=float(k), unit=unit, notices=notices,
-                elements_extra=dict(elements_extra or {}), preset=copy.deepcopy(preset) if preset else None)
+                elements_extra=dict(elements_extra or {}), preset=copy.deepcopy(preset) if preset else None,
+                escape=escape)
+
+
+def scan_escape(data, pars, options, strip_escape):
+    """#548 part 2, the owner's rule (2026-12-09, by menu on the private card s29): an energy scan's own Si escape
+    scale, fitted where the escape is alone below the edge and held along the scan (``fluorescence.escape_scale``),
+    for spectra ``data`` (keV) with header parameters ``pars`` (each one's ``#Energy``, ``pars_beams``) and the Fit
+    options ``options`` (the line asked for and the range give the edge: ``mcaelements_fit.edge_crossed``, the
+    per-element fits' rule). None where the escape is not stripped (``strip_escape`` 'none' or 'fit'), a beam energy
+    is missing, or the spectra cross no edge whose main line is in the range: a fixed beam keeps Reed's fraction, its
+    numbers and words as before. Else ``escape_scale``'s dict (its scale 1.0, Reed's, where too few points lie below
+    the edge or the fit is unsure; ``why`` says which) with 'edge' (family, edge keV, main line keV)."""
+    if escape_key(strip_escape) not in ('strip', 'auto') or not len(data):
+        return None
+    beams = np.asarray(pars_beams(list(pars)), float)
+    if len(beams) != len(data) or not np.all(np.isfinite(beams)):
+        return None
+    from . import mcaelements_fit
+    hit = mcaelements_fit.edge_crossed(beams, mcaelements_fit.centre_of(options), getattr(options, 'x_range', None))
+    if hit is None:
+        return None
+    out = fluorescence.escape_scale(data, beams, hit[1])
+    out['edge'] = hit
+    return out
 
 
 def run(plan, progress=None):
@@ -561,6 +592,9 @@ def outcome(plan, both, frames, pars, scans):
                          noise_set=bool(plan.noise_set),
                          beam_kev=None if beamKeV is None else float(beamKeV),     # #459: the remake measures too
                          noise_used=float((both.get('noise') or {}).get('kev', lopt['noise_kev'])))
+    esc = float(both.get('escape_scale', 1.0))
+    if esc != 1.0:          # #548: the scan's own escape scale, so that a remake strips as this fit did
+        out.lines_fit['escape_scale'] = esc
     if plan.preset:         # #636: the preset in full, for the recipe's comment and the files' header
         out.lines_fit['preset'] = copy.deepcopy(plan.preset)
     # #366: where Fit lines gives no number, each spectrum's 95 % interval (fit_line_series' limits), kept
@@ -603,6 +637,7 @@ def outcome(plan, both, frames, pars, scans):
                                 (', width from the sum', both['width_at'] is None and not o_used.fwhm),
                                 (noise_words(both), True),       # #459: which detector noise, and whence
                                 (', Si escapes stripped', escape_key(fit['strip_escapes']) == 'strip'),
+                                (', escape x%.2f (the scan\'s own, fitted below the edge)' % esc, esc != 1.0),
                                 (', Si escape: auto, %s' % ('fitted' if out.lines_fit['escape_used'] else 'stripped'),
                                  escape_key(fit['strip_escapes']) == 'auto'),
                                 (', Si escape fitted', escape_key(fit['strip_escapes']) == 'fit'),
@@ -681,7 +716,9 @@ def recipe_line(lines_fit, pymca=None):
                                      (', beam_kev=%r' % lf.get('beam_kev'),     # #459: the remake measures the
                                       lf.get('beam_kev') is not None),          # detector's width as the window did
                                      (', pileup=%r' % (lf.get('pileup'),),      # #421: the same correction
-                                      bool(lf.get('pileup')))) if on)
+                                      bool(lf.get('pileup'))),
+                                     (', escape_scale=%r' % float(lf.get('escape_scale', 1.0)),    # #548: the
+                                      float(lf.get('escape_scale', 1.0)) != 1.0)) if on)          # scan's own
     note = '# preset: %s\n' % mcapresets.to_json(lf['preset']) if lf.get('preset') else ''    # ast drops it (live.parse)
     return note + 'flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s%s)\n' % (
         lf['options'], lf['poisson'], lf['detector_width'], lf['noise_kev'], lf['strip_escapes'], chosen,

@@ -722,3 +722,166 @@ def agreement_text(rows, unit='s', min_support=PLAUSIBLE):
         return '%d plausible models: from ≥ %s to beyond the horizon' % (len(models), fmt(lo))
     return '%d plausible models: ≥ %s to ≥ %s, within ×%.2g of each other' % (len(models), fmt(lo), fmt(hi),
                                                                           hi / lo if lo > 0 else math.inf)
+
+
+# ---- #716: the points' scatter against their counting errors, from short straight lines ----
+BLOCK_POINTS = 6            # the owner, 2026-12-16: "the residuals of every 6-point linear fit"
+BLOCK_STEP = 1              # the owner, 2026-12-16: sliding windows (each point in up to 6 lines), not blocks
+BLOCK_MIN_POINTS = 3        # a line needs at least this many points (1 degree of freedom)
+RANGE_DRAWS = 20000         # Monte Carlo draws for the counting-alone range of overlapping windows
+RANGE_SEED = 716
+
+
+@dataclass
+class BlockResiduals:
+    """``block_residuals``'s result. One entry per (window, point): ``t``, ``y``, ``sigma`` (the point's counting
+    error, as given), ``residual`` (y − that window's line), ``sigma_residual`` (the residual's own expected
+    error, σ·√(1 − h) for the point's leverage h in that window's fit), ``window`` (the window's index) and
+    ``index`` (the point's index among the points kept, so the entries of one point can be gathered). With sliding
+    windows a point has up to ``n`` entries. Per window: ``starts``/``ends`` (first and last time),
+    ``window_chi2``, ``window_dof``. Pooled: ``chi2`` = Σ window χ², ``dof`` = Σ (m − 2), ``ratio`` = chi2/dof
+    (≈ 1 when the points scatter as their errors say) and its central ``range`` for counting alone, and
+    ``factor`` = √ratio: the errors would have to be this many times larger to explain the scatter (``extra``:
+    √max(ratio − 1, 0), the extra term in quadrature in units of the counting error). ``left_out``: points
+    without a finite value and positive error, and (blocks only) a last block shorter than ``BLOCK_MIN_POINTS``;
+    ``notes`` say so."""
+    t: np.ndarray
+    y: np.ndarray
+    sigma: np.ndarray
+    residual: np.ndarray
+    sigma_residual: np.ndarray
+    window: np.ndarray
+    index: np.ndarray
+    starts: np.ndarray
+    ends: np.ndarray
+    window_chi2: np.ndarray
+    window_dof: np.ndarray
+    chi2: float
+    dof: int
+    ratio: float
+    range: tuple
+    factor: float
+    extra: float
+    points: int
+    n: int = BLOCK_POINTS
+    step: int = BLOCK_STEP
+    left_out: int = 0
+    notes: list = field(default_factory=list)
+
+    def summary(self):
+        """One line for a legend: 'χ²/dof 1.42 (counting alone: 0.71–1.35) over 16 sliding 6-point lines; scatter
+        ×1.19 the counting error'."""
+        if not self.dof:
+            return 'no line of %d points to fit' % BLOCK_POINTS
+        kind = 'sliding %d-point lines' % self.n if self.step < self.n else '%d-point blocks' % self.n
+        return ('χ²/dof %.3g (counting alone: %.3g–%.3g) over %d %s; scatter ×%.3g the counting error'
+                % (self.ratio, self.range[0], self.range[1], len(self.window_dof), kind, self.factor))
+
+
+def _windows(m, n, step, min_points):
+    """[(a, b)] index ranges of the windows over m points, and the number of points left without one. Windows of
+    n points every ``step``; with step < n they cover every point once m ≥ n. With step = n (blocks) a last,
+    shorter block of at least ``min_points`` is fitted too. Fewer than n points in all: one window of them all
+    when there are at least ``min_points``."""
+    if m < n:
+        return ([(0, m)], 0) if m >= min_points else ([], m)
+    wins = [(a, a + n) for a in range(0, m - n + 1, step)]
+    end = wins[-1][1]
+    if end < m:
+        if step >= n and m - end >= min_points:
+            wins.append((end, m))
+        elif step < n:
+            wins.append((m - n, m))                    # the last points get a window ending on them
+        else:
+            return wins, m - end
+    return wins, 0
+
+
+def _counting_range(lams, dof, confidence):
+    """The central ``confidence`` range of Σ λ_i z_i² / dof (z standard normal): the pooled χ²/dof for counting
+    alone when windows overlap, where the window χ² are not independent and the plain χ² law is too narrow. The
+    λ are the eigenvalues of the sum of the windows' residual projectors (whitened); their sum is dof."""
+    lams = lams[lams > 1e-12]
+    rng = np.random.default_rng(RANGE_SEED)
+    q = np.zeros(RANGE_DRAWS)
+    for k in range(0, lams.size, 256):
+        part = lams[k:k + 256]
+        q += (rng.standard_normal((RANGE_DRAWS, part.size)) ** 2) @ part
+    lo, hi = np.quantile(q / dof, [(1 - confidence) / 2, (1 + confidence) / 2])
+    return float(lo), float(hi)
+
+
+def block_residuals(t, y, sigma, n=BLOCK_POINTS, step=BLOCK_STEP, min_points=BLOCK_MIN_POINTS, confidence=0.95):
+    """The residuals of straight lines fitted to windows of ``n`` consecutive points (time order), weighted by
+    ``sigma``, and their pooled χ² against the counting errors (#716, the owner, 2026-12-16: a burn's points
+    against their counting uncertainty, "similar to the 'extra scatter' 'noise' issues"). Short lines follow slow
+    trends, so what is left is the point-to-point scatter, to be read against σ.
+
+    ``step`` = 1 (the default, the owner's choice): sliding windows, so a point is in up to n lines and has a
+    residual from each. Overlapping windows make the window χ² correlated: the pooled χ²/dof still averages 1 for
+    counting alone, but its ``range`` is then the exact law of the quadratic form (a weighted sum of χ²₁, from the
+    eigenvalues of the summed residual projectors; Monte Carlo, fixed seed), not the plain χ² law. ``step`` = n:
+    consecutive blocks, one residual per point, the plain χ² law with Σ(m − 2) degrees of freedom; a last block of
+    ``min_points`` to n − 1 points is fitted too, a shorter one left out. Returns a BlockResiduals."""
+    from scipy.stats import chi2 as chi2_dist
+    t, y, s = (np.asarray(a, float).ravel() for a in (t, y, sigma))
+    if not (t.size == y.size == s.size):
+        raise ValueError('t, y and sigma differ in length (%d, %d, %d)' % (t.size, y.size, s.size))
+    n, step = int(n), int(step)
+    if n < 3 or not 1 <= step <= n:
+        raise ValueError('n must be at least 3 and step from 1 to n (n %d, step %d)' % (n, step))
+    ok = np.isfinite(t) & np.isfinite(y) & np.isfinite(s) & (s > 0)
+    notes = []
+    if not ok.all():
+        notes.append('%d of %d points left out: no finite value or positive error' % (int((~ok).sum()), ok.size))
+    order = np.argsort(t[ok], kind='stable')
+    t, y, s = t[ok][order], y[ok][order], s[ok][order]
+    m = t.size
+    wins, short = _windows(m, n, step, min_points)
+    if short and wins:
+        notes.append('the last %d point(s) left out: fewer than %d for a line' % (short, min_points))
+    elif not wins:
+        notes.append('fewer than %d points: no line to fit' % min_points)
+    M = np.zeros((m, m)) if step < n and wins else None
+    cols = {k: [] for k in ('t', 'y', 's', 'r', 'sr', 'w', 'i')}
+    starts, ends, wchi, wdof = [], [], [], []
+    for j, (a, b) in enumerate(wins):
+        tt, yy, ss = t[a:b], y[a:b], s[a:b]
+        tc = tt - tt.mean()                                    # centred: the normal matrix stays well conditioned
+        A = np.column_stack([np.ones_like(tc), tc])
+        w = 1.0 / ss
+        p, cov, c2 = _wls(A, yy, w)
+        r = yy - A @ p
+        Aw = A * w[:, None]
+        H = Aw @ cov @ Aw.T                                    # whitened hat matrix of this window
+        h = np.diag(H)
+        if M is not None:
+            M[a:b, a:b] += np.eye(b - a) - H
+        for key, v in (('t', tt), ('y', yy), ('s', ss), ('r', r), ('sr', ss * np.sqrt(np.clip(1 - h, 0, None))),
+                       ('w', np.full(b - a, j)), ('i', np.arange(a, b))):
+            cols[key].append(v)
+        starts.append(tt[0])
+        ends.append(tt[-1])
+        wchi.append(c2)
+        wdof.append(b - a - 2)
+    cat = {k: (np.concatenate(v) if v else np.zeros(0)) for k, v in cols.items()}
+    dof = int(sum(wdof))
+    chi2 = float(sum(wchi))
+    if dof > 0:
+        ratio = chi2 / dof
+        if M is not None:
+            rng_ = _counting_range(np.linalg.eigvalsh(M), dof, confidence)
+        else:
+            lo, hi = chi2_dist.ppf([(1 - confidence) / 2, (1 + confidence) / 2], dof) / dof
+            rng_ = (float(lo), float(hi))
+    else:
+        ratio, rng_ = math.nan, (math.nan, math.nan)
+    covered = np.unique(cat['i']).size if cat['i'].size else 0
+    return BlockResiduals(t=cat['t'], y=cat['y'], sigma=cat['s'], residual=cat['r'], sigma_residual=cat['sr'],
+                          window=cat['w'].astype(int), index=cat['i'].astype(int), starts=np.array(starts),
+                          ends=np.array(ends), window_chi2=np.array(wchi), window_dof=np.array(wdof, int),
+                          chi2=chi2, dof=dof, ratio=float(ratio), range=rng_,
+                          factor=float(math.sqrt(ratio)) if dof > 0 else math.nan,
+                          extra=float(math.sqrt(max(ratio - 1.0, 0.0))) if dof > 0 else math.nan,
+                          points=int(covered), n=n, step=step, left_out=int((~ok).sum()) + (m - covered),
+                          notes=notes)

@@ -79,8 +79,9 @@ Caveats, each a difference between this code and what the study ran:
   one is the owner's call, asked on LSS_Reader2 #632; until then a user's law is built from their own scans.
 - **The Si escape**: ``fit_elements`` strips the escapes at Reed's fraction before this runs (``strip_escapes``),
   and the model's escape multiple then fits what is left (LSS_Reader2 #548 found Reed's fraction 1.3 to 1.6 times
-  low). The study checked that stripped path on synthetic scans only, where the generator draws the escape at
-  exactly Reed's fraction.
+  low). Since #548 part 2, Fit lines strips an energy scan across an edge at the scan's own factor on Reed's
+  fraction, fitted below the edge (``ElementsOptions.escape_scale``), so less is left. The study checked the
+  stripped path on synthetic scans only, where the generator draws the escape at exactly Reed's fraction.
 - **A series with no point below the edge** (a fixed beam, or no edge given) takes the shape from its own points,
   above the line (on a moving beam, from the points of one beam only), and holds the escape there: the shape's low
   side under the line is then the model's extrapolation. Tested on synthetic scans (``tests/test_scatter.py``), not
