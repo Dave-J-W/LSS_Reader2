@@ -17,8 +17,8 @@ of ±2 detector widths around the line asked for, a quadratic background, Poisso
 (XeRay's fits beside are left out, ``--xeray`` keeps them: with a line energy given they do not change the reader's
 fit; the limits beside a fallback are left out: they do not change its number). ``--fitcore REV`` runs the fitcore of
 a git revision instead of the working tree's (``git archive`` into a temporary folder, first on the workers' path):
-``BEFORE_REV`` (0e8e5f1, xrf-fitbench's main before the rule, from before the fit code came to the reader, #648) is the
-page's before. ``--no-line-test`` runs the grid alone (``LINE_DELTA_CHI2`` set to −inf in the workers; refused for a fitcore without the line test).
+``BEFORE_REV`` is the page's before: 60389e1e, the reader's commit whose ``lss_core/fitcore`` is xrf-fitbench
+0e8e5f1's fit code file for file (its main before the rule, where the committed before runs were made, #648). ``--no-line-test`` runs the grid alone (``LINE_DELTA_CHI2`` set to −inf in the workers; refused for a fitcore without the line test).
 
 **The three sets.**
 
@@ -83,7 +83,7 @@ COUNTS = (600, 1500, 6000)                       # the line's counts per spectru
 SYNTH_REPS = 200
 NOLINE_REPS = 120
 BLANK_REPS = 3
-BEFORE_REV = '0e8e5f1'                           # xrf-fitbench's main before the rule (the page's before)
+BEFORE_REV = '60389e1e'                         # the page's before: xrf-fitbench 0e8e5f1's fit code in the reader
 
 
 # ---- the data -------------------------------------------------------------------------------------------------------

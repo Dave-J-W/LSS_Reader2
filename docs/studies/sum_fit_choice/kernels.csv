@@ -1,0 +1,9 @@
+run,python,blas,fitcore,against,series,fallback_differs,kind_differs,reason_label_differs,reason_words_differ,numbers_not_bit_for_bit,areas_over_1e6_rel,areas_over_1e4_rel,max_rel_area,max_rel_area_err,max_rel_width_err
+after:bench-Haswell,xrf-shootout,openblas 0.3.34 Haswell,working tree,after:bench-Haswell,2160,0,0,0,0,0,0,0,0,0,0
+after:bench-Sandybridge,xrf-shootout,openblas 0.3.34 Sandybridge,working tree,after:bench-Haswell,2160,0,0,4,65,2160,9,0,8.84e-06,7.68e-06,1.48e-05
+after:reader-Haswell,lssreader,libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll Haswell,working tree,after:bench-Haswell,2160,0,0,3,67,2160,3,0,8.88e-06,8.21e-06,1.8e-05
+before:bench-Haswell,xrf-shootout,openblas 0.3.34 Haswell,0e8e5f1,before:bench-Haswell,2160,0,0,0,0,0,0,0,0,0,0
+before:bench-Sandybridge,xrf-shootout,openblas 0.3.34 Sandybridge,0e8e5f1,before:bench-Haswell,2160,7,8,30,106,2160,148,11,1.98,0.422,0.00297
+before:reader-Haswell,lssreader,libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll Haswell,0e8e5f1,before:bench-Haswell,2160,6,7,27,110,2160,149,10,1.98,0.422,0.00402
+grid:bench-Haswell,xrf-shootout,openblas 0.3.34 Haswell,"working tree, no line test",grid:bench-Haswell,2160,0,0,0,0,0,0,0,0,0,0
+grid:bench-Sandybridge,xrf-shootout,openblas 0.3.34 Sandybridge,"working tree, no line test",grid:bench-Haswell,2160,1,1,4,64,2160,190,2,0.000161,0.000101,0.000541
