@@ -1012,3 +1012,187 @@ def save_factors(name, rows, corr, header, x='qz'):
     with open(path, 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(lines) + '\n')
     return path
+
+
+# ---- Each busy scan's own tau, a check beside the correction (#421) -----------------------------------------------
+# The owner's answer on #421 (2026-12-16, "0.12 + per-scan check"): each busy scan reads its own tau from its elements'
+# shares, as #631's private card s68 did, and the window shows it beside the correction, flagged where the shipped tau
+# does not hold for the scan. A check, not a new default: the correction keeps TAU_XSPRESS3X_S.
+#
+# At each point, with A_e an element's fitted line area and r_e its rate, y_e = ln A_e - mean(ln A) and x_e = r_e -
+# mean(r): the beam, the sample, the monitor and the fluorescence yield are common to the elements and cancel. A loss
+# e^(-tau r) at each element's own rate gives y_e = c_e - tau x_e, c_e the element's geometric share. c_e drifts over
+# a scan (s68: 0.61 % against 0.18 % from noise, a beam or sample move), so it is taken constant only within blocks of
+# a few consecutive busy points, and tau is the weighted slope pooled over the blocks with each block's c_e taken out.
+# On #631's ten busy scans this reading (blocks of 3) gave 914 +- 10 ns pooled, and scan by scan agreed with the
+# scatter peak's absolute step at the edge (s66; their difference 61 +- 92 ns, chi2/dof 1.0 over 9 scans). On synthetic
+# scans with a known loss its error is about 13 % small (pulls' SD 1.13 at a realistic drift, 1.34 at ten times;
+# tests/test_pileup_scan_tau.py); the flag combines it with the correction's 0.12 us, which dominates.
+
+SCAN_TAU_BLOCK = 3       # consecutive busy points per block (s68's "local 3")
+SCAN_TAU_FLAG_Z = 2.0    # flagged where |tau_scan - tau| > 2 x hypot(its error, the correction's)
+
+
+@dataclass
+class ScanTau:
+    """``scan_tau``'s result. ``tau_s`` and ``sigma_tau_s`` are None only when the scan has no block to read (no two
+    busy points with every element fitted); ``text`` then says why."""
+    tau_s: float = None
+    sigma_tau_s: float = None    # from the residual scatter: the slope's error times sqrt(chi2/dof) when that is over 1
+    chi2_dof: float = None
+    n_points: int = 0            # busy points used (every element's area, error and rate finite, area > 0)
+    n_blocks: int = 0
+    n_elements: int = 0
+    rate_cps: float = None       # the elements' mean rate at the busiest point used
+    ref_tau_s: float = None      # what the correction uses, and its error
+    ref_sigma_s: float = None
+    z: float = None              # (tau_s - ref_tau_s) / hypot(sigma_tau_s, ref_sigma_s)
+    flagged: bool = False
+    text: str = ''
+    tooltip: str = ''
+
+
+def _yx(a, s, r):
+    """One point's y, x and var(y) over its n elements (#631, s68)."""
+    n = len(a)
+    la = np.log(a)
+    v = (s / a) ** 2
+    return la - la.mean(), r - r.mean(), v * (1 - 2.0 / n) + v.sum() / n ** 2
+
+
+def _pooled_slope(groups):
+    """The weighted slope of y on x pooled over groups, each group's weighted means taken out. Returns (slope, its
+    error scaled by sqrt(chi2/dof) when that is over 1, chi2/dof), or None without leverage."""
+    num = den = 0.0
+    kept = []
+    for y, x, w in groups:
+        ym, xm = np.sum(w * y) / np.sum(w), np.sum(w * x) / np.sum(w)
+        kept.append((y - ym, x - xm, w))
+        num += np.sum(w * (x - xm) * (y - ym))
+        den += np.sum(w * (x - xm) ** 2)
+    if not den > 0:
+        return None
+    b = num / den
+    chi = sum(np.sum(w * (yc - b * xc) ** 2) for yc, xc, w in kept)
+    dof = max(sum(len(yc) for yc, _, _ in kept) - len(kept) - 1, 1)
+    c2 = chi / dof
+    return b, float(np.sqrt(max(c2, 1.0) / den)), float(c2)
+
+
+def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOTE_RATE_CPS, tau_s=None,
+             sigma_tau_s=None):
+    """A scan's own tau from its elements' shares (#421's per-scan check; #631's card s68, "local 3").
+
+    ``areas``, ``area_errs``: (P, E) each element's fitted line area and its error at each point (any common scale:
+    counts, or counts over the monitor, cancel); ``rates_cps``: (P, E) each element's rate, as the correction takes
+    it (``element_rates``). A point is used where the elements' mean rate reaches ``rate_min_cps`` (0.1 Mcps, the
+    high-rate note's threshold, s60's busy points) and every element has a finite area above 0, a finite error above
+    0 and a finite rate. The used points, in scan order, are cut into blocks of ``block``; a short last block of 2
+    counts, of 1 does not. Each element's share is taken constant within a block only.
+
+    Compared with ``tau_s`` +- ``sigma_tau_s`` (None: ``TAU_XSPRESS3X_S`` +- ``SIGMA_TAU_XSPRESS3X_S``), the
+    correction's: flagged where they differ by more than ``SCAN_TAU_FLAG_Z`` of their errors combined. The result
+    never refuses where a block can be read: a scan with little rate spread between its elements gets a large error,
+    not a refusal."""
+    ref = TAU_XSPRESS3X_S if tau_s is None else float(tau_s)
+    ref_sig = SIGMA_TAU_XSPRESS3X_S if sigma_tau_s is None else float(sigma_tau_s)
+    a = np.asarray(areas, float)
+    s = np.asarray(area_errs, float)
+    r = np.asarray(rates_cps, float)
+    if a.ndim != 2 or a.shape != s.shape or a.shape != r.shape:
+        raise ValueError('areas, errors and rates must be (points, elements) arrays of one shape')
+    P, E = a.shape
+    out = ScanTau(n_elements=E, ref_tau_s=ref, ref_sigma_s=ref_sig)
+    with np.errstate(invalid='ignore'):
+        good = np.isfinite(a).all(axis=1) & (a > 0).all(axis=1) & np.isfinite(s).all(axis=1) & \
+            (s > 0).all(axis=1) & np.isfinite(r).all(axis=1)
+        mean_r = np.where(good, np.nanmean(np.where(np.isfinite(r), r, np.nan), axis=1), np.nan)
+    idx = np.flatnonzero(good & (mean_r >= rate_min_cps)) if E >= 2 else np.array([], int)
+    blocks = [idx[i:i + block] for i in range(0, len(idx), block)]
+    blocks = [b for b in blocks if len(b) >= 2]
+    if not blocks:
+        why = ('fewer than two elements' if E < 2 else
+               'no two busy points (elements\' mean rate %.2f Mcps or more) with every element fitted'
+               % (rate_min_cps / 1e6))
+        out.text = "This scan's own tau: not read (%s)." % why
+        out.tooltip = _scan_tau_tooltip(out, block, rate_min_cps)
+        return out
+    Y, X, V = np.empty((P, E)), np.empty((P, E)), np.empty((P, E))
+    for p in np.concatenate(blocks):
+        Y[p], X[p], V[p] = _yx(a[p], s[p], r[p])
+    groups = [(Y[b, e], X[b, e], 1.0 / V[b, e]) for b in blocks for e in range(E)]
+    used = np.concatenate(blocks)
+    out.n_points, out.n_blocks = int(len(used)), len(blocks)
+    out.rate_cps = float(np.max(mean_r[used]))
+    fit = _pooled_slope(groups)
+    if fit is None:
+        out.text = ("This scan's own tau: not read (the elements' rates do not differ within its busy blocks).")
+        out.tooltip = _scan_tau_tooltip(out, block, rate_min_cps)
+        return out
+    b, err, c2 = fit
+    out.tau_s, out.sigma_tau_s, out.chi2_dof = float(-b), err, c2
+    out.z = float((out.tau_s - ref) / np.hypot(err, ref_sig))
+    out.flagged = bool(abs(out.z) > SCAN_TAU_FLAG_Z)
+    verdict = ('differs from the correction\'s %.2f +- %.2f us by %.1f of their errors: check it' % (
+        ref * 1e6, ref_sig * 1e6, abs(out.z)) if out.flagged else
+        'consistent with the correction\'s %.2f +- %.2f us' % (ref * 1e6, ref_sig * 1e6))
+    out.text = "This scan's own tau: %.2f +- %.2f us, %s." % (out.tau_s * 1e6, err * 1e6, verdict)
+    out.tooltip = _scan_tau_tooltip(out, block, rate_min_cps)
+    return out
+
+
+def _scan_tau_tooltip(res, block, rate_min_cps):
+    lines = [
+        "This scan's own pulse-pair loss tau, read from how its detector elements' lines part as their own count "
+        "rates differ (issue #421's per-scan check; issue #631's study, step card s68). At each point, each "
+        "element's ln(line area) minus the elements' mean, against its rate minus theirs: a loss e^(-tau r) at each "
+        "element's own rate makes that a line of slope -tau. Each element's share of the photons drifts over a scan "
+        "(the beam or the sample moving), so it is taken constant only within blocks of %d consecutive busy points, "
+        "and tau is the slope pooled over the blocks." % block,
+        "Busy: the elements' mean rate %.2f Mcps or more, every element fitted. Its error is the slope's, scaled by "
+        "sqrt(chi2/dof) where that is over 1." % (rate_min_cps / 1e6),
+        "A check, not the correction: the correction uses %.2f +- %.2f us, measured on real scans of this detector "
+        "(its error the spread between scans and beamtimes). Flagged where the two differ by more than %.0f of "
+        "their errors combined: the scan, or the detector's set-up, may lose photons differently. s68 found the loss "
+        "steeper above about 0.6 Mcps per element (1.02 +- 0.03 us there)." % (
+            res.ref_tau_s * 1e6, res.ref_sigma_s * 1e6, SCAN_TAU_FLAG_Z),
+    ]
+    if res.tau_s is not None:
+        lines.append('This scan: %d busy points in %d blocks, %d elements, up to %.2f Mcps per element; chi2/dof %.1f.'
+                     % (res.n_points, res.n_blocks, res.n_elements, res.rate_cps / 1e6, res.chi2_dof))
+    return '\n\n'.join(lines)
+
+
+def _fit_area(res):
+    """A per-point fit result's line area and its error (NaN where it is absent or has no line)."""
+    if res is None or not getattr(res, 'peaks', None):
+        return np.nan, np.nan
+    pk = res.peaks[0]
+    return float(pk.area), float(pk.area_err)
+
+
+def scan_tau_for_fit(fit, rates_cps, elements=None, **kw):
+    """``scan_tau`` on per-element fits, their points in the order of ``rates_cps``' rows (P, E):
+
+    - the window's (``mcaelements_fit.ElementsFit``: ``each`` element -> arrays): ``rates_cps``' columns are
+      ``elements`` (as ``correction`` takes them), and an element ``fit`` lacks leaves its column out;
+    - the fit code's (``fitcore.elements.ElementsFit``: ``each`` [element][point] results or None, in the columns'
+      order, ``Experiment``'s ``elements['numbers']``): a missing or failed result is a NaN area, leaving its point
+      out.
+
+    No fits gives the result's words and no tau."""
+    if not fit.each:
+        return ScanTau(text="This scan's own tau: not read (no per-element fits).")
+    r = np.asarray(rates_cps, float)
+    if isinstance(fit.each, dict):
+        P = len(fit.combined['I'])
+        use = [j for j, e in enumerate(elements) if e in fit.each]
+        a = np.column_stack([np.asarray(fit.each[elements[j]]['area'], float)[:P] for j in use])
+        s = np.column_stack([np.asarray(fit.each[elements[j]]['area_err'], float)[:P] for j in use])
+        return scan_tau(a, s, r[:P, use], **kw)
+    P, E = len(fit.combined), len(fit.each)
+    a, s = np.full((P, E), np.nan), np.full((P, E), np.nan)
+    for i, per in enumerate(fit.each):
+        for k in range(min(P, len(per))):
+            a[k, i], s[k, i] = _fit_area(per[k])
+    return scan_tau(a, s, r[:P, :E], **kw)
