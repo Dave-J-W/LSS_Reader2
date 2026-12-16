@@ -2255,6 +2255,144 @@ The owner's feature request F104 (2026-11-23) asks for these, and no method has 
 
 Multi-element detector (7-element Xspress3): the elements summed into one spectrum per point, for plotting and reduction. EXAFS sums all seven; XFNTR uses the central one. Single-element files are not affected. The 7-element detector corrects its own dead time; the 1-element one is corrected here by real/live time (#@CTIME). The "All" button sums all elements (EXAFS); "Centre" takes the central element only, element 1 (XFNTR; owner, 2026-11-19). The element boxes are the elements of the file (#@CHANNEL 1 to 7 in the MCA file). See also [Per-element fits](#prefs.per-element-fits).
 
+<a id="mca.show-combined"></a>
+### Combined (MCA)
+<!-- key: mca.show-combined; controls: mcaShowCombinedCheckBox -->
+*Main window › MCA tab, the row under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Show the combined result (on): the elements' intensities added, each its line's area over its own channel width, by the fit code's per-element method (lss_core.fitcore.elements, xrf-fitbench#50: the sum fitted free, then each element from it, free too). The error: the elements' errors in quadrature, plus the held background's correlated part where the background is held. Saved with this SPEC file.
+
+<a id="mca.element-1"></a>
+### 1 (MCA detector element)
+<!-- key: mca.element-1; controls: mcaElement1CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 1 (#@CHANNEL 1 in the MCA file; the central one): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-2"></a>
+### 2 (MCA detector element)
+<!-- key: mca.element-2; controls: mcaElement2CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 2 (#@CHANNEL 2 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-3"></a>
+### 3 (MCA detector element)
+<!-- key: mca.element-3; controls: mcaElement3CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 3 (#@CHANNEL 3 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-4"></a>
+### 4 (MCA detector element)
+<!-- key: mca.element-4; controls: mcaElement4CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 4 (#@CHANNEL 4 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-5"></a>
+### 5 (MCA detector element)
+<!-- key: mca.element-5; controls: mcaElement5CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 5 (#@CHANNEL 5 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-6"></a>
+### 6 (MCA detector element)
+<!-- key: mca.element-6; controls: mcaElement6CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 6 (#@CHANNEL 6 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.element-7"></a>
+### 7 (MCA detector element)
+<!-- key: mca.element-7; controls: mcaElement7CheckBox; also: 9 -->
+*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Detector element 7 (#@CHANNEL 7 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+
+<a id="mca.show-elements"></a>
+### Elements (MCA)
+<!-- key: mca.show-elements; controls: mcaShowElementsCheckBox -->
+*Main window › MCA tab, the row under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Show the chosen elements' own results beside the sum (off by default: the sum and the combined result only). Saved with this SPEC file.
+
+<a id="mca.legend"></a>
+### Legend (MCA)
+<!-- key: mca.legend; controls: mcaLegendCheckBox -->
+*Main window › MCA tab, right of the plot*
+
+The legend, at the place chosen beside it. Up to 20 spectra it lists every spectrum; above, the first, "… N more" and the last, and the spectra are drawn as thin lines without point markers, so that zooming stays quick (measured, #475: with markers 50 spectra took 0.10 s per zoom step, 20 took 0.04 s). Fit lines' fits are listed once per kind.
+
+<a id="mca.lines"></a>
+### Lines (MCA)
+<!-- key: mca.lines; controls: mcaLinesComboBox -->
+*Main window › MCA tab, right of the plot, after the legend's place (the box that reads "No lines" until you choose)*
+
+Mark where lines fall on the spectrum, to read it by eye before choosing a window or Fit lines' energies. Display only: no number changes.
+
+- **An element**: its Kα and Kβ lines (or Lα, Lβ1, Lβ2 and Lγ1), with their Si escape peaks 1.740 keV lower (dotted).
+- **Always, once the beam energy is known** (the MCA file's #Energy, else the scan's wavelength): the elastic line at the beam energy and the Compton line at 90° (dash-dot), with their escapes. Below 10 keV the elastic's escape lies under Zn Kα.
+
+Hover over a line for its energies and their source (xraylib 4.3.0, the table of the XRF studies). Labels that would overlap are hidden and come back when you zoom in. The lines are drawn on the eV axis; they mean nothing on the channel axis ("Calib=" unticked, 0, 1, 0).
+
+<a id="mca.log-y"></a>
+### LogY (MCA)
+<!-- key: mca.log-y; controls: mcaLogYCheckBox -->
+*Main window › MCA tab, right of the plot*
+
+Intensity on a log scale. Zeros, and error bars that reach zero or below, are drawn down to the bottom of the plot as before, so an isolated channel between zeros shows as a spike.
+
+<a id="mca.normalize"></a>
+### Normalized by (MCA)
+<!-- key: mca.normalize; controls: mcaNormComboBox -->
+*Main window › MCA tab, right of the plot*
+
+The monitor the spectra are divided by: Monc, Monc Photons (per incident photon), Monb, Mond, or None for raw counts. Monc uses the gain correction of the status bar's monitor badge (click it to change); Monc Photons is one setting for the whole window. See [Monc Photons](#main.norm-photons) and [Monitor, on every tab](#main.monitor-header).
+
+<a id="mca.range"></a>
+### Range (MCA)
+<!-- key: mca.range; controls: mcaRanLineEdit; also: 9 -->
+*Main window › MCA tab, the Range field beside Sum All*
+
+The window, min:max in eV (the spectra are drawn in eV, whether the file calibrates in eV or keV; in channels when "Calib=" is unticked and the calibration is 0, 1, 0), for Sum All, Fit lines and the two range lines on the plot. Kept between SPEC files and sessions: one value for all files, not one per scan. Return draws the range lines.
+
+<a id="mca.show-ratio"></a>
+### Ratio (MCA)
+<!-- key: mca.show-ratio; controls: mcaShowRatioCheckBox -->
+*Main window › MCA tab, the row under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Show each element's result divided by the sum's (off by default): an element that drifts, saturates or dies stands out from its share of the sum. The sum here is fitted the same way as the elements, by the fit code's method (lss_core.fitcore.elements: the sum's line fitted free at each point, its area over the sum's channel width), not Fit lines' own sum, so the shares add to about 1. The error bars add the element's and the sum's errors in quadrature, as if independent; the element is part of the sum, so they run high (about 15 % for a share of 1/7). Saved with this SPEC file.
+
+<a id="mca.spectra-home"></a>
+### Home (the spectra panel)
+<!-- key: mca.spectra-home; controls: mcaSpectraHomePushButton, fluoRawSpectraHomePushButton -->
+*Main window › MCA tab › Spectra, the panel's bar; also Experiment layout › Fluorescence › Raw data, the same panel*
+
+The plot as drawn: every point, or the fixed ranges set in Plot options. The wheel zooms, a left-drag pans, a right-drag zooms to a box.
+
+<a id="mca.spectra-save-image"></a>
+### Save image… (the spectra panel)
+<!-- key: mca.spectra-save-image; controls: mcaSpectraSaveImagePushButton, fluoRawSpectraSaveImagePushButton -->
+*Main window › MCA tab › Spectra, the panel's bar; also Experiment layout › Fluorescence › Raw data, the same panel*
+
+Save the plot as drawn (PNG, PDF or SVG): matplotlib draws the file from what is shown, with the view, the legend and Plot options as on screen. The readout is not in the file.
+
+<a id="mca.spectra-save"></a>
+### Save (MCA spectra)
+<!-- key: mca.spectra-save; controls: mcaSpectraSaveWorkbookPushButton -->
+*Main window › MCA tab, beside Export Spectrum*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files. Here it saves each selected normalised spectrum (energy, I, dI) as a 'fluorescence' item labelled "spectrum" with its scan and frame.
+
+<a id="mca.show-sum"></a>
+### Sum (MCA)
+<!-- key: mca.show-sum; controls: mcaShowSumCheckBox -->
+*Main window › MCA tab, the row under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+
+Show the sum's result, as Sum All and Fit lines give it (on). Saved with this SPEC file.
+
 ## 9. Fluorescence line fits
 <!-- section: 9; manual: 08_fluorescence.md -->
 
@@ -2299,6 +2437,364 @@ On (default): the MCA tab gets a row to choose the detector elements for this SP
 *Preferences › Reduction options*
 
 Off (default): PyMca beside fits with the series step, as the reader does: its fit of the series' sum fixes the line shapes and the continuum, and each spectrum gets the amplitudes (the like-for-like shootout, C83: on real scatter 30 of 96 conditions accurate, honest error bars). On: each spectrum fitted alone (C78: 25 of 96). Use it for series where the line changes a lot, as an XFNTR curve, where the series step reads the worst point up to 27 % off against 9 % alone (owner, 2026-11-29: both offered, the series step the default).
+
+<a id="mca.check-partner"></a>
+### partner ± (MCA Fit check)
+<!-- key: mca.check-partner; controls: mcaCheckPartnerSpinBox -->
+*Main window › MCA tab › Fit check sub-tab, the row of controls at the top*
+
+Half the window in which the partner line (Kβ for Kα, Lβ1 for Lα) is fitted, about its tabulated energy, for the ratio panel. The fit is Fit lines' (shape, background, weights, escapes), its width held at the line's fitted width scaled to the partner's energy by the detector model. The line's own tail in this window adds a little: on the synthetic series, a line 1.65 x the detector's width, Kβ/Kα reads 0.005 with no Kβ, and about 0.136 for 0.12 (the scaled width and the tail). A check of the physics, not a measurement of the ratio. Default 300 eV.
+
+<a id="mca.check-play"></a>
+### Play (MCA Fit check)
+<!-- key: mca.check-play; controls: mcaCheckPlayPushButton -->
+*Main window › MCA tab › Fit check sub-tab, the row of controls at the top*
+
+Show every fit in the single-fit panel, one after another (250 ms each), as the legacy Fit All did; Fit lines does this by itself when this sub-tab is on show.
+
+<a id="mca.fit-fwhm"></a>
+### Fixed FWHM (MCA Fit options)
+<!-- key: mca.fit-fwhm; controls: cutFitFwhmSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+A fixed FWHM for every line (e.g. the detector's resolution, about 150 eV at 6 keV); 0: fitted, or as "Line width" below says. Typed in the MCA tab's units, eV as its axis and Range field (channels with the calibration off); the fit gets keV. The cut fit's dialog has a field of the same name, for peaks.
+
+<a id="mca.fit-lines"></a>
+### Fit lines (MCA)
+<!-- key: mca.fit-lines; controls: mcaFitLinesPushButton; also: 8 -->
+*Main window › MCA tab, right of the plot*
+
+Fit the fluorescence line of all selected spectra two ways, within the range in the Sum All field (owner, 2026-11-26, F110). The reader's fit (the default: the value plotted as circles, merged and exported in _flu.txt; F22a): the Si escape peaks are stripped, the sum of the spectra is fitted for the line's position and width, then every spectrum for its height and background by Poisson maximum likelihood (F90 P1), a Gaussian on a quadratic background by default, for the Rayleigh spill-over. On the owner's real data the most accurate, with honest errors (C66: 49 of 192 conditions, pull SD 1.08; C69, real line shapes: 34 of 160). Beside it, XeRay (squares, "XeRay" in the list, _flu_xeray.txt): one Gaussian on a straight line, unweighted least squares, as the Lee group's XeRay; its error is sqrt(counts in the window), which leaves out the background and is too small where the background is large (pull SD 1.92, up to 11.7; accurate in 6 of 192 on real blanks). Both report the line asked for (the first energy given in Fit options, the element's; the strongest when none is given) as its area over the channel width (the same units as Sum All, background removed). "Fit options..." beside it sets the shape, background, lines.
+
+Before fitting it tests the sum of the spectra's raw counts for channel widths that repeat every 2, 3, 4 or 8 channels (#458) and says in the Messages pane what it finds (the period and how much each class of channels holds over the common level) or why it could not test; the fit is not changed. A box sum barely sees such a pattern; a per-channel fit sees it as structure. On synthetic spectra a pattern of ±2 % moved a line's area by at most 0.08 % (3 eV channels) to 0.29 % (20 eV), more than a series mean's counting error only from about 10^5 counts per spectrum, so the fit is left as it is (xrf-fitbench, docs/studies/width_pattern). The test may wrongly refuse raw counts as scaled: on synthetic spectra it did in up to 7 of 30 series of 1229 channels, and in 2 or 3 of 30 of 4096 channels at few counts (xrf-fitbench #44).
+
+<a id="mca.fit-this"></a>
+### This fit (MCA Fit options)
+<!-- key: mca.fit-this; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the last group*
+
+What this fit is of: the range and the line, which come from the scan, not from a preset; the last result. Click the title to fold or unfold the group.
+
+<a id="mca.fit-background"></a>
+### Background (MCA Fit options)
+<!-- key: mca.fit-background; controls: cutFitBackgroundComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+Background under the peaks, a polynomial over each fit window: linear for most cuts; quadratic or cubic where a slope bends (e.g. the Rayleigh spillover under a fluorescence line). The terms' ticks below set it too; a set that is none of these names shows "custom terms" (a choice the box shows but does not offer). The same field is in the cut fit's dialog: [Background (Peak fit options)](#cuts.fit-background).
+
+<a id="mca.fit-centres"></a>
+### Centres (MCA Fit options)
+<!-- key: mca.fit-centres; controls: cutFitCentresLineEdit -->
+*MCA Fit options panel (Fit options... in the MCA tab), the group "This fit"*
+
+Line energies to start from, comma-separated, e.g. 8047.8 for Cu Ka1; empty: found automatically. Fit lines then fits the first one (the element's line) and needs it inside the range. Typed in the MCA tab's units, eV as its axis and Range field (channels with the calibration off); the fit gets keV. Options saved before 2026-12-08 held the number as typed: an energy no line can have in keV (a centre of 100 or more) is read as eV.
+
+<a id="mca.fit-noise"></a>
+### Detector noise (FWHM) (MCA Fit options)
+<!-- key: mca.fit-noise; controls: mcaFitNoiseSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+The detector's electronic noise as a FWHM (keV): calibrate it on a strong peak, noise^2 = FWHM^2 - 8 ln2 x 3.65 eV x 0.115 x E (0.12 keV is typical of a Vortex; an assumption). Once you change it, the reader remembers that you set it: only then does the fit chosen from the conditions (Preferences) use a fit with the width from the detector. Until you set it, Fit lines measures the noise from the elastic peak's width on the series' sum wherever the beam energy is known (#Energy, else the scan's wavelength; #459), and uses that in place of 0.12 keV; the Messages pane says what it measured, or why it could not (the elastic outside the spectra, a line on it, a poor fit). The detector's noise is the detector's, not the method's: choosing a preset leaves it as it is.
+
+<a id="mca.fit-this-range"></a>
+### Energy range (MCA Fit options)
+<!-- key: mca.fit-this-range; controls: cutFitRangeLineEdit -->
+*MCA Fit options panel (Fit options... in the MCA tab), the group "This fit"*
+
+The energy range to fit, "min:max"; empty: the Range field's ([Range (MCA)](#mca.range)). Typed in the MCA tab's units, eV as its axis and Range field (channels with the calibration off); the fit gets keV.
+
+<a id="mca.fit-escape"></a>
+### Si escapes (MCA Fit options)
+<!-- key: mca.fit-escape; controls: mcaFitEscapeComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+The reader's fit (not XeRay's): the Si K escape peaks. "Strip", the default until the owner chooses (#261): before fitting, subtract each spectrum's escape spectrum, what was measured 1.740 keV higher times Reed's escape fraction (about 0.1 % at 10 keV; constants from memory). Under 10 keV the elastic's escape peak at 8.26 keV sits under Zn Ka (C42). "Auto": the escape's size and offset fitted on the series' sum, and then kept as a free term of each spectrum, only where it is large under the line's box and apart from the line (the gate, set on the ten public blanks); elsewhere the strip. On the 6.1 keV blanks it took the Ti K bias from -8 % to +1 % and the limits' coverage from 0.60 to 0.96; at 9.2 and 10 keV it never fits the escape (C92). "Fitted": always fitted (worse where the line sits on the escape, Ni K at 9.2 keV). "None": no escape treatment. What was done is said in the Messages pane.
+
+<a id="mca.fit-width"></a>
+### Line width (MCA Fit options)
+<!-- key: mca.fit-width; controls: mcaFitWidthComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+The reader's fit (not XeRay's): where the line width comes from. "From the detector" fixes it at the detector's resolution at the first centre (the element's line), or at the line XeRay found when no centre is given: FWHM = sqrt(noise^2 + 8 ln2 x 3.65 eV x 0.115 x E); the Fixed FWHM above is then ignored. "From the sum" fits it on the sum of the selected spectra and holds it for each. "Auto", the default (the owner, #308 item 2; #334): the detector for one spectrum, the sum for a series (on a public blank with a known line, one spectrum's bias went from -8 % to -2 % with honest errors; OUTPUT_DECISIONS 2026-12-01). The detector's width needs the detector's own noise (measured 0.065 and 0.105 keV on the owner's two readouts) and reads about 6 % low with real line shapes (C69), 32 % low where the line is 1.65 x the model's width. The Script pane writes detector_width=None, True or False to match.
+
+<a id="mca.fit-sensitivity"></a>
+### Sensitivity (sigma) (MCA Fit options)
+<!-- key: mca.fit-sensitivity; controls: cutFitProminenceSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+Sensitivity: a peak must stand this many sigma above the running-median background (its three central points together) to be found. Lower finds weaker peaks and more noise. The same field is in the cut fit's dialog: [Sensitivity (sigma) (Peak fit options)](#cuts.fit-prominence).
+
+<a id="mca.fit-shape"></a>
+### Shape (MCA Fit options)
+<!-- key: mca.fit-shape; controls: cutFitShapeComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+Peak shape: Gaussian (instrument-limited peaks, most GID and fluorescence lines), Lorentzian (lifetime or domain-size broadening), pseudo-Voigt (a fitted mix of the two, eta 0 = Gaussian). The same field is in the cut fit's dialog: [Shape (Peak fit options)](#cuts.fit-shape).
+
+<a id="mca.fit-sum-group"></a>
+### Sum fit (Fit lines) (MCA Fit options)
+<!-- key: mca.fit-sum-group; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the first group's title*
+
+How Fit lines fits the sum of the selected spectra and each spectrum. Click the title to fold or unfold the group.
+
+<a id="mca.fit-window"></a>
+### Window half width (MCA Fit options)
+<!-- key: mca.fit-window; controls: cutFitWindowSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
+
+Half width of each line's fit window; 0: three times the line's estimated FWHM (at least 6 points). Lines whose windows overlap are fitted together. Typed in the MCA tab's units, eV as its axis and Range field (channels with the calibration off); the fit gets keV. The same field is in the cut fit's dialog, in the cut's x units: [Window half width (Peak fit options)](#cuts.fit-window).
+
+<a id="mca.merge-window"></a>
+### Merge window (MCA merge)
+<!-- key: mca.merge-window; controls: resLineEdit; also: 8 -->
+*MCA merge window (Merge in the MCA tab's integral list), the field under its title*
+
+Points closer than this on the x axis are merged, as one longer measurement: weights y/sigma^2, which for counting errors is total counts over total monitor. Default on the Qz axis: 0.1 x the Qz grid step (the tooltip gives the step, or "not known"), so only repeats of one target Qz merge (owner's XFNTR rule); on the frame and energy axes 0. On the Qz axis the Qz jitter, 3e-05 1/A, is added to the error bars: sigma(I)/I = |d ln I/dQz| x jitter, which matters only within a step or two of the edge. Choose scans of one run, wavelength, sample and signal shape: the reader does not check.
+
+<a id="mca.pileup-auto"></a>
+### Automatic (pile-up correction)
+<!-- key: mca.pileup-auto; controls: mcaPileupAutoPushButton -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Pile-up correction row*
+
+Back to the default: the correction on for the seven-element Xspress3X's files, off for any other detector's (unless a tau is typed). Greyed while it is the default. See [Pile-up correction](#mca.pileup).
+
+<a id="mca.pileup-sigma"></a>
+### Error of tau (pile-up correction)
+<!-- key: mca.pileup-sigma; controls: mcaPileupSigmaSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Pile-up correction row, after "+-"*
+
+The error of the typed tau (us); "measured" is 0.12 us with the measured tau (the spread of tau between scans and beamtimes beyond their own errors, the owner's answer on #421; 0.10 us before 2026-12-16), none with a typed one. It goes into the factor's error in _flu_pileup.txt, not into the error bars. See [Pile-up correction](#mca.pileup).
+
+<a id="mca.pileup"></a>
+### Pile-up correction (MCA Fit options)
+<!-- key: mca.pileup; controls: mcaPileupCheckBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Pile-up correction row (the box that reads "on")*
+
+Pile-up correction: after the fits, every line is multiplied by e^(tau r) per detector element and spectrum, r the element's own count rate (counts over the preset count time, as the dead-time factor leaves them). At high rates two photons within the pulse-pair time are counted as one, and the dead-time correction does not give them back: on the beamline's seven-element Xspress3X a line reads about 8 % low at 0.1 Mcps per element and 23 % at 0.3 Mcps (#631, the study of how a line's share falls with the element's rate; tau 0.85 +- 0.12 us measured on real 10 keV scans). The per-element fits take each element's own factor; the sum's rows take the elements' factors weighted by their rates.
+
+Ticked by default for the seven-element Xspress3X's files (the owner, 2026-12-14), unticked for any other detector, whose tau has not been measured: type one to correct those. Ticking or unticking it keeps your choice for every file; "Automatic" goes back to the default.
+
+The factor's error from tau is the same for every spectrum at once, so it is not in the error bars: Export writes it to _flu_pileup.txt beside _flu.txt. The command text and the recipe record the correction. It needs the files read per element (Preferences' per-element fits, on by default). It is the detector's setting: choosing a preset leaves it as it is.
+
+<a id="mca.pileup-tau"></a>
+### tau (pile-up correction)
+<!-- key: mca.pileup-tau; controls: mcaPileupTauSpinBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Pile-up correction row, after "tau"*
+
+tau, the loss per event (us): "measured" is the seven-element Xspress3X's 0.85 us (#631). Type one for another detector, measured on its own busy scans; a typed tau corrects any detector's files. See [Pile-up correction](#mca.pileup).
+
+<a id="mca.preset-background-group"></a>
+### Background (per-element fits) (MCA Fit options)
+<!-- key: mca.preset-background-group; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the third group's title*
+
+Where each element's fit gets its background. Click the title to fold or unfold the group. After a control's own sentence its tooltip says, when it applies, why the control is greyed or what is not fitted as asked.
+
+<a id="mca.preset-background-terms-constant"></a>
+### constant (per-element background terms)
+<!-- key: mca.preset-background-terms-constant; controls: mcaPreset_background_terms_constant -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Terms row*
+
+The polynomial's constant term. The per-element background. Source: each element its own ('own'), the sum's times a fitted scale ('scale'), or the sum's times a held scale, the element's share of the side bands, with the sum's background error carried ('held'). Terms: any of constant, slope, curvature and cubic, in any combination, none included; the sum at each point is fitted with the same terms. With no term there is nothing to scale, and the words say so. With the source 'scale' or 'held' the terms are unused: the per-element fit takes the sum fit's background (the tooltip says so).
+
+<a id="mca.preset-background-terms-cubic"></a>
+### cubic (per-element background terms)
+<!-- key: mca.preset-background-terms-cubic; controls: mcaPreset_background_terms_cubic -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Terms row*
+
+The polynomial's cubic term. How the terms and the source work together: see [constant (per-element background terms)](#mca.preset-background-terms-constant).
+
+<a id="mca.preset-background-terms-curvature"></a>
+### curvature (per-element background terms)
+<!-- key: mca.preset-background-terms-curvature; controls: mcaPreset_background_terms_curvature -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Terms row*
+
+The polynomial's curvature term. How the terms and the source work together: see [constant (per-element background terms)](#mca.preset-background-terms-constant).
+
+<a id="mca.preset-background-terms-slope"></a>
+### slope (per-element background terms)
+<!-- key: mca.preset-background-terms-slope; controls: mcaPreset_background_terms_slope -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Terms row*
+
+The polynomial's slope term. How the terms and the source work together: see [constant (per-element background terms)](#mca.preset-background-terms-constant).
+
+<a id="mca.preset-bounds-hi"></a>
+### FWHM bounds, upper (MCA Fit options)
+<!-- key: mca.preset-bounds-hi; controls: mcaPreset_line_fwhm_bounds_kev_hi -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group, the FWHM bounds row, after "to"*
+
+The upper bound of the line's FWHM in the per-element fits, in the MCA tab's units (kept in keV). See [Pull on centre](#mca.preset-pull-centre) for the pulls and the bounds together.
+
+<a id="mca.preset-bounds-lo"></a>
+### FWHM bounds, lower (MCA Fit options)
+<!-- key: mca.preset-bounds-lo; controls: mcaPreset_line_fwhm_bounds_kev_lo -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group, the FWHM bounds row*
+
+The lower bound of the line's FWHM in the per-element fits, in the MCA tab's units (kept in keV). See [Pull on centre](#mca.preset-pull-centre) for the pulls and the bounds together.
+
+<a id="mca.preset-choose"></a>
+### Preset (MCA Fit options)
+<!-- key: mca.preset-choose; controls: mcaPresetComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), the drop-down at the top*
+
+A preset holds every choice of the MCA fit: the sum fit's shape, background, width and escapes, the line model of the per-element fits (tail, step, pulls) and their background. The line itself (its centres) and the energy range come from the scan and the Range field, below in "This fit", and are not part of a preset. The built-ins come first; your own, saved with "Save preset…", after the line. "(modified)": the options differ from the preset chosen. The detector's noise is the detector's, not the method's: choosing a preset leaves the window's noise as it is, and a preset saved with another noise is not "(modified)" for it.
+
+<a id="mca.preset-delete"></a>
+### Delete preset (MCA Fit options)
+<!-- key: mca.preset-delete; controls: mcaPresetDeletePushButton -->
+*MCA Fit options panel (Fit options... in the MCA tab), the buttons under the drop-down*
+
+Delete the preset of your own that is chosen (asked first); the options go back to the preset the window starts at (the default, "Tail, scatter held", since #640).
+
+<a id="mca.preset-detector"></a>
+### Detector (MCA Fit options: rate blur)
+<!-- key: mca.preset-detector; controls: mcaPresetDetectorComboBox -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Detector row*
+
+The detector whose count-rate law blurs the scatter. Two laws ship, both the 15-ID-C seven-element detector's: fitted below the edge (LSS_Reader2 #630; the default, rows to 0.42 Mcps added per element) and fitted on the model above the edge (LSS_Reader2 #565; the one before #630, rows to 1.19 Mcps). Where a law file and a detector are both given, the file's law is used. "none" names no detector: no rate law. Greyed while "rate blur" is not ticked. See [rate blur](#mca.preset-scatter-rate-blur).
+
+<a id="mca.preset-line-group"></a>
+### Line (per-element fits) (MCA Fit options)
+<!-- key: mca.preset-line-group; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the second group's title*
+
+The line model of each element's fits: a Gaussian core, always, with the tail and the step each on or off, and each held (fitted on the series' sums, then held at each point) or free at each point. Click the title to fold or unfold the group. After a control's own sentence its tooltip says, when it applies, why the control is greyed or what is not fitted as asked.
+
+<a id="mca.preset-pull-centre"></a>
+### Pull on centre (MCA Fit options)
+<!-- key: mca.preset-pull-centre; controls: mcaPreset_line_pull_centre_ev -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group*
+
+A soft pull of the line's centre and FWHM toward the series' sum's where the line is weak, in eV (each 0: no pull on it); the default 15 eV moves a strong line's area by far less than its error. And the FWHM's bounds in keV.
+
+<a id="mca.preset-pull-fwhm"></a>
+### Pull on FWHM (MCA Fit options)
+<!-- key: mca.preset-pull-fwhm; controls: mcaPreset_line_pull_fwhm_ev -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group*
+
+The soft pull of the line's FWHM toward the series' sum's where the line is weak, in eV; 0: no pull on it. The default 15 eV moves a strong line's area by far less than its error. See [Pull on centre](#mca.preset-pull-centre).
+
+<a id="mca.preset-save"></a>
+### Save preset… (MCA Fit options)
+<!-- key: mca.preset-save; controls: mcaPresetSavePushButton -->
+*MCA Fit options panel (Fit options... in the MCA tab), the buttons under the drop-down*
+
+Keep the options as they are now as a preset of your own, under a name you give (kept in the preferences). A built-in's name is refused.
+
+<a id="mca.preset-scatter-compton"></a>
+### Compton (MCA Fit options: scatter held)
+<!-- key: mca.preset-scatter-compton; controls: mcaPreset_background_scatter_compton -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, under "Scatter held"*
+
+Hold the Compton scatter peak under the line, so that it neither hides nor mimics it. Both scatter parts are always sized; the ticks choose which are held. Greyed while "Scatter held" is not ticked. See [Scatter held](#mca.preset-scatter-on).
+
+<a id="mca.preset-scatter-elastic"></a>
+### elastic (MCA Fit options: scatter held)
+<!-- key: mca.preset-scatter-elastic; controls: mcaPreset_background_scatter_elastic -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, under "Scatter held"*
+
+Hold the elastic scatter peak under the line, so that it neither hides nor mimics it. Both scatter parts are always sized; the ticks choose which are held. Greyed while "Scatter held" is not ticked. See [Scatter held](#mca.preset-scatter-on).
+
+<a id="mca.preset-scatter-on"></a>
+### Scatter held (MCA Fit options)
+<!-- key: mca.preset-scatter-on; controls: mcaPreset_background_scatter_on -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group*
+
+Hold the elastic and Compton scatter peaks under the line, so that they neither hide nor mimic it (rung 4 of LSS_Reader2 #632's ladder): the scatter's shape fitted where there is no line (the points more than 30 eV below the edge, else the series' own points above the line), sized at each point away from the line, and held as a fixed term; its own error is not in the line's. Both parts are always sized; the ticks choose which are held. Other lines 'family' sizes the line's family's other lines beside the scatter; 'none' leaves out those the scatter's built-in K and L lines lack, so they are read as scatter. About half a minute a scan.
+
+Needs the points' beam energies; without them the fit says so and leaves it out. The rate blur is [its own tick](#mca.preset-scatter-rate-blur).
+
+<a id="mca.preset-scatter-other-lines"></a>
+### Other lines (MCA Fit options: scatter held)
+<!-- key: mca.preset-scatter-other-lines; controls: mcaPreset_background_scatter_other_lines -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, the Other lines row*
+
+family: the other lines of the element's family held with the scatter; none: left to the fit. 'family' sizes the line's family's other lines beside the scatter; 'none' leaves out those the scatter's built-in K and L lines lack, so they are read as scatter. See [Scatter held](#mca.preset-scatter-on).
+
+<a id="mca.preset-scatter-rate-blur"></a>
+### rate blur (MCA Fit options: scatter held)
+<!-- key: mca.preset-scatter-rate-blur; controls: mcaPreset_background_scatter_rate_blur -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group, under "Scatter held"*
+
+The rate blur (rung 5) blurs the held scatter by a count-rate law, a detector's shipped one or a file of your own, between the shape's points and each point; without a law or the rates it is left out, and the words say so. Two laws ship, both the 15-ID-C seven-element detector's: fitted below the edge (LSS_Reader2 #630; the default, rows to 0.42 Mcps added per element) and fitted on the model above the edge (LSS_Reader2 #565; the one before #630, rows to 1.19 Mcps). Where a law file and a detector are both given, the file's law is used. No input count rates reach the per-element fit from the window yet, so it is left out whatever the law ([Not fitted as asked](#mca.preset-fallback)). Greyed while "Scatter held" is not ticked. See [Scatter held](#mca.preset-scatter-on).
+
+<a id="mca.preset-source"></a>
+### Source (MCA Fit options: per-element background)
+<!-- key: mca.preset-source; controls: mcaPreset_background_source -->
+*MCA Fit options panel (Fit options... in the MCA tab), Background group*
+
+own: a polynomial of its own; scale: the sum fit's, scaled; held: the sum fit's, held. The per-element background. Source: each element its own ('own'), the sum's times a fitted scale ('scale'), or the sum's times a held scale, the element's share of the side bands, with the sum's background error carried ('held'). Terms: any of constant, slope, curvature and cubic, in any combination, none included; the sum at each point is fitted with the same terms. With no term there is nothing to scale, and the words say so.
+
+<a id="mca.preset-step-held"></a>
+### Step, held or free (MCA Fit options)
+<!-- key: mca.preset-step-held; controls: mcaPreset_line_step_held -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group, beside the Step tick*
+
+Whether the step is held (fitted once on the sums and then held in proportion to the line at each point, so that it adds no free number per point) or free at each point. See [Step](#mca.preset-step-on).
+
+<a id="mca.preset-step-on"></a>
+### Step (MCA Fit options)
+<!-- key: mca.preset-step-on; controls: mcaPreset_line_step_on -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group*
+
+A step under the line, not in the area (a photon absorbed in the detector's front layer loses a random part of its charge): its height per keV as a share of the line (0 to 1). Held or free as the tail. Where it fits to its bound of 0 the notes say "at its bound: step".
+
+<a id="mca.preset-sum-terms-constant"></a>
+### constant (sum fit background terms)
+<!-- key: mca.preset-sum-terms-constant; controls: mcaPreset_sum_terms_constant -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Terms row*
+
+The polynomial's constant term. How Fit lines fits the window's sum: the peaks' shape, the background's terms (any set of them: a curvature without the slope, say; the terms left out are held at 0), the window's half-width, a fixed FWHM, where the width comes from, the detector's noise, the Si escape, and how many peaks to look for.
+
+<a id="mca.preset-sum-terms-cubic"></a>
+### cubic (sum fit background terms)
+<!-- key: mca.preset-sum-terms-cubic; controls: mcaPreset_sum_terms_cubic -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Terms row*
+
+The polynomial's cubic term. How the terms set the sum fit: see [constant (sum fit background terms)](#mca.preset-sum-terms-constant).
+
+<a id="mca.preset-sum-terms-curvature"></a>
+### curvature (sum fit background terms)
+<!-- key: mca.preset-sum-terms-curvature; controls: mcaPreset_sum_terms_curvature -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Terms row*
+
+The polynomial's curvature term. How the terms set the sum fit: see [constant (sum fit background terms)](#mca.preset-sum-terms-constant).
+
+<a id="mca.preset-sum-terms-slope"></a>
+### slope (sum fit background terms)
+<!-- key: mca.preset-sum-terms-slope; controls: mcaPreset_sum_terms_slope -->
+*MCA Fit options panel (Fit options... in the MCA tab), Sum fit group, the Terms row*
+
+The polynomial's slope term. How the terms set the sum fit: see [constant (sum fit background terms)](#mca.preset-sum-terms-constant).
+
+<a id="mca.preset-tail-held"></a>
+### Tail, held or free (MCA Fit options)
+<!-- key: mca.preset-tail-held; controls: mcaPreset_line_tail_held -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group, beside the Tail tick*
+
+Whether the tail is held (fitted on the series' sums and held at each point; the owner's choice, 2026-12-11) or free (fitted at each point, where it trades with the background: in the per-element study, card s48, it ran to its limit in 30 to 62 % of free fits, by shape). See [Tail](#mca.preset-tail-on).
+
+<a id="mca.preset-tail-on"></a>
+### Tail (MCA Fit options)
+<!-- key: mca.preset-tail-on; controls: mcaPreset_line_tail_on -->
+*MCA Fit options panel (Fit options... in the MCA tab), Line group*
+
+A low-side tail on the line, from charge lost in the detector (rung 3 of LSS_Reader2 #632's ladder): its share of the line (0 to 0.8) and its length (5 to 500 eV), in the area; with or without the step. Held: fitted on the series' sums and held at each point (the owner's choice, 2026-12-11); free: fitted at each point, where it trades with the background (in the per-element study, card s48, it ran to its limit in 30 to 62 % of free fits, by shape). Its stated errors run large on real scans, and the line's centre is the core's: compare areas, not centres.
+
+<a id="mca.preset-fallback"></a>
+### Not fitted as asked (MCA Fit options)
+<!-- key: mca.preset-fallback; controls: mcaPresetFallbackLabel -->
+*MCA Fit options panel (Fit options... in the MCA tab), the line under the buttons (shown only when the preset asks for more than the window can give)*
+
+Every part of a preset is fitted as asked (lss_core.fitcore.presets.to_options, since 2026-12-14), except the rate blur: it needs each element's input count rates and a count-rate law, and no input count rates reach the per-element fit from the window or the Experiment layout yet (the seven-element detector's two laws ship since 2026-12-14). So the scatter is held without the blur, whatever law the preset names. Fit lines fits the rest, and its command says what it left out. The tooltip lists what was left out now.
+
+<a id="mca.save"></a>
+### Save (MCA)
+<!-- key: mca.save; controls: mcaSaveWorkbookPushButton; also: 8 -->
+*Main window › MCA tab, beside Export*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files. Here it saves the integral (all three x columns) and any line fits.
 
 <a id="tools.exafs-batch"></a>
 ### EXAFS: fit every energy scan of a SPEC file and draw its reduced curves

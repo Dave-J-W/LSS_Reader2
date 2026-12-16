@@ -18,9 +18,11 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, 
 
 from lss_core import mcapresets
 from views import fitfields
-from views.mcapresettips import (CEN_TIP, COMBO_TIP, CUSTOM_TERMS, DELETE_TIP, ESCAPE_TIP, FALLBACK, FALLBACK_TIP, FW_TIP,
-                                 HELD_TEXT, HELD_TIP, LAW_DETECTOR, LAW_FILE, MCA_ESCAPE_TEXT, MCA_WIDTH_TEXT,
-                                 NO_DETECTOR, NO_LAW, NOISE_TIP, RNG_TIP, TITLE, WIDTH_TIP, WIN_TIP)
+from views import addendumtip
+from views.mcapresettips import (BACKGROUND_GROUP_TIP, BACKGROUND_TERMS_TIP, COMBO_TIP, CUSTOM_TERMS, DELETE_TIP,
+                                 ESCAPE_TIP, FALLBACK, FALLBACK_KEY, FALLBACK_TIP, HELD_TEXT, LAW_DETECTOR, LAW_FILE,
+                                 LINE_GROUP_TIP, MCA_ESCAPE_TEXT, MCA_WIDTH_TEXT, NO_DETECTOR, NO_LAW, NOISE_TIP,
+                                 PRESET_TIPS, SAVE_TIP, SUM_GROUP_TIP, SUM_TERMS_TIP, THIS_GROUP_TIP, TITLE, WIDTH_TIP)
 from views.mcapresettips import (PILEUP_AUTO, PILEUP_AUTO_TIP, PILEUP_SIGMA_TIP, PILEUP_TAU_TIP, PILEUP_TEXT,
                                  PILEUP_TIP)
 
@@ -67,12 +69,14 @@ def _component(path):
     return best or {'name': path, 'tooltip': '', 'needs': []}
 
 
-def _combo(parent, items, name, tip):
+def _combo(parent, items, name, tip=None):
+    """A combo of ``items`` (data, text); ``tip`` a (short, key) pair, or None where ``_add`` tips it."""
     c = QComboBox(parent)
     c.setObjectName(name)
     for key, text in items:
         c.addItem(text, key)
-    c.setToolTip(tip)
+    if tip:
+        addendumtip.tip(c, *tip)
     return c
 
 
@@ -90,6 +94,7 @@ class _Collapsible(QWidget):
     """A group that folds: an arrow button for its title over its content (a form)."""
 
     def __init__(self, title, name, tip, parent=None):
+        """``tip``: the title's (short, key) pair (mcapresettips); a click on the title folds the group."""
         super().__init__(parent)
         self.setObjectName(name)
         lay = QVBoxLayout(self)
@@ -102,7 +107,7 @@ class _Collapsible(QWidget):
         b.setAutoRaise(True)
         b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         b.setArrowType(Qt.DownArrow)
-        b.setToolTip(tip + ' Click the title to fold or unfold the group.')
+        addendumtip.tip(b, *tip)
         self.content = QWidget(self)
         self.form = QFormLayout(self.content)
         self.form.setContentsMargins(14, 0, 0, 0)
@@ -148,18 +153,17 @@ class McaPresetPanel(QWidget):
 
         self.combo = QComboBox(self)
         self.combo.setObjectName('mcaPresetComboBox')
-        self.combo.setToolTip(COMBO_TIP)
+        addendumtip.tip(self.combo, *COMBO_TIP)
         lay.addWidget(self.combo)
         self.saveButton = QPushButton('Save preset…', self)
         self.saveButton.setObjectName('mcaPresetSavePushButton')
-        self.saveButton.setToolTip('Keep the options as they are now as a preset of your own, under a name you give '
-                                   '(kept in the preferences). A built-in\'s name is refused.')
+        addendumtip.tip(self.saveButton, *SAVE_TIP)
         self.renameButton = QPushButton('Rename…', self)
         self.renameButton.setObjectName('mcaPresetRenamePushButton')
         self.renameButton.setToolTip('Rename the preset of your own that is chosen (built-ins keep their names).')
         self.deleteButton = QPushButton('Delete preset', self)
         self.deleteButton.setObjectName('mcaPresetDeletePushButton')
-        self.deleteButton.setToolTip(DELETE_TIP)
+        addendumtip.tip(self.deleteButton, *DELETE_TIP)
         buttons = QHBoxLayout()
         for b in (self.saveButton, self.renameButton, self.deleteButton):
             buttons.addWidget(b)
@@ -170,17 +174,14 @@ class McaPresetPanel(QWidget):
         lay.addWidget(self.fallback)
 
         # the sum fit: the old dialog's widgets
-        g = self.sumGroup = _Collapsible('Sum fit (Fit lines)', 'mcaPresetSumGroup',
-                                         'How Fit lines fits the sum of the selected spectra and each spectrum.', self)
+        g = self.sumGroup = _Collapsible('Sum fit (Fit lines)', 'mcaPresetSumGroup', SUM_GROUP_TIP, self)
         fo = st['options']
         self.f = f = fitfields.fields(g.content, fo)
         f['bg'].addItem(CUSTOM_TERMS)
         f['bg'].model().item(f['bg'].count() - 1).setEnabled(False)      # shown, never chosen
-        f['bg'].setToolTip(f['bg'].toolTip() + ' The terms\' ticks below set it too; a set that is none of these '
-                           'names shows "' + CUSTOM_TERMS + '".')
-        for n, tip in (('win', WIN_TIP), ('fw', FW_TIP), ('rng', RNG_TIP), ('cen', CEN_TIP)):
-            f[n].setToolTip(tip)
-        self.sumTerms = self._ticks(g.content, 'sum.terms')
+        for n, (short, key) in fitfields.MCA_ENTRIES.items():           # the cut dialog sets its own (CUT_ENTRIES)
+            addendumtip.tip(f[n], short, key)
+        self.sumTerms = self._ticks(g.content, 'sum.terms', SUM_TERMS_TIP)
         self.width = _combo(g.content, MCA_WIDTH_TEXT, 'mcaFitWidthComboBox', WIDTH_TIP)
         self.noise = QDoubleSpinBox(g.content)
         self.noise.setObjectName('mcaFitNoiseSpinBox')
@@ -188,7 +189,7 @@ class McaPresetPanel(QWidget):
         self.noise.setDecimals(3)
         self.noise.setSingleStep(0.005)
         self.noise.setSuffix(' keV')
-        self.noise.setToolTip(NOISE_TIP)
+        addendumtip.tip(self.noise, *NOISE_TIP)
         self.escape = _combo(g.content, MCA_ESCAPE_TEXT, 'mcaFitEscapeComboBox', ESCAPE_TIP)
         for lab, w in (('Shape', f['shape']), ('Background', f['bg']),
                        ('Terms', _row(g.content, *self.sumTerms.values())),
@@ -203,21 +204,20 @@ class McaPresetPanel(QWidget):
         lay.addWidget(g)
 
         # the line of the per-element fits
-        g = self.lineGroup = _Collapsible('Line (per-element fits)', 'mcaPresetLineGroup',
-                                          "The line model of each element's fits.", self)
+        g = self.lineGroup = _Collapsible('Line (per-element fits)', 'mcaPresetLineGroup', LINE_GROUP_TIP, self)
         self.lineOn, self.lineHeld = {}, {}
         for part, text in (('tail', 'Tail'), ('step', 'Step')):
             on = QCheckBox(text, g.content)
             on.setObjectName(_name('line.%s.on' % part))
-            held = _combo(g.content, HELD_TEXT, _name('line.%s.held' % part), HELD_TIP)
+            held = _combo(g.content, HELD_TEXT, _name('line.%s.held' % part))
             self.lineOn[part], self.lineHeld[part] = on, held
             self._add('line.%s.on' % part, on)
             self._add('line.%s.held' % part, held)
             g.form.addRow(_row(g.content, on, held))
         self.pullCentre = self._spin(g.content, 'line.pull_centre_ev', 0.0, 1000.0, 1, ' eV')
         self.pullFwhm = self._spin(g.content, 'line.pull_fwhm_ev', 0.0, 1000.0, 1, ' eV')
-        self.boundLo = self._spin(g.content, 'line.fwhm_bounds_kev', 0.0, 1e6, 4, '', name='_lo')
-        self.boundHi = self._spin(g.content, 'line.fwhm_bounds_kev', 0.0, 1e6, 4, '', name='_hi')
+        self.boundLo = self._spin(g.content, 'line.fwhm_bounds_kev', 0.0, 1e6, 4, '', name='_lo', tip='lo')
+        self.boundHi = self._spin(g.content, 'line.fwhm_bounds_kev', 0.0, 1e6, 4, '', name='_hi', tip='hi')
         self.bounds = _row(g.content, self.boundLo, QLabel('to', g.content), self.boundHi)
         g.form.addRow('Pull on centre', self.pullCentre)
         g.form.addRow('Pull on FWHM', self.pullFwhm)
@@ -226,11 +226,10 @@ class McaPresetPanel(QWidget):
 
         # the background of the per-element fits
         g = self.backgroundGroup = _Collapsible('Background (per-element fits)', 'mcaPresetBackgroundGroup',
-                                                "Where each element's fit gets its background.", self)
-        self.source = _combo(g.content, [(s, s) for s in mcapresets.SOURCES], _name('background.source'), '')
-        self._add('background.source', self.source, 'own: a polynomial of its own; scale: the sum fit\'s, scaled; '
-                  'held: the sum fit\'s, held.')
-        self.bgTerms = self._ticks(g.content, 'background.terms')
+                                                BACKGROUND_GROUP_TIP, self)
+        self.source = _combo(g.content, [(s, s) for s in mcapresets.SOURCES], _name('background.source'))
+        self._add('background.source', self.source)
+        self.bgTerms = self._ticks(g.content, 'background.terms', BACKGROUND_TERMS_TIP)
         self.scatter = {}
         for key, text in (('on', 'Scatter held'), ('elastic', 'elastic'), ('compton', 'Compton'),
                           ('rate_blur', 'rate blur')):
@@ -245,11 +244,10 @@ class McaPresetPanel(QWidget):
         self.detector.addItem(NO_DETECTOR, None)
         for d in mcapresets.DETECTORS or ():
             self.detector.addItem(str(d), d)
-        self._add('background.scatter.detector', self.detector, 'The detector whose count-rate law blurs the scatter.')
+        self._add('background.scatter.detector', self.detector)
         self.other = _combo(g.content, [(s, s) for s in mcapresets.OTHER_LINES],
-                            _name('background.scatter.other_lines'), '')
-        self._add('background.scatter.other_lines', self.other, 'family: the other lines of the element\'s family '
-                  'held with the scatter; none: left to the fit.')
+                            _name('background.scatter.other_lines'))
+        self._add('background.scatter.other_lines', self.other)
         g.form.addRow('Source', self.source)
         g.form.addRow('Terms', _row(g.content, *self.bgTerms.values()))
         g.form.addRow(self.scatter['on'])
@@ -260,9 +258,7 @@ class McaPresetPanel(QWidget):
         lay.addWidget(g)
 
         # this fit: not part of a preset
-        g = self.thisGroup = _Collapsible('This fit', 'mcaPresetThisFitGroup',
-                                          'What this fit is of: the range and the line, which come from the scan, not '
-                                          'from a preset; the last result.', self)
+        g = self.thisGroup = _Collapsible('This fit', 'mcaPresetThisFitGroup', THIS_GROUP_TIP, self)
         g.form.addRow('Energy range', f['rng'])
         g.form.addRow('Centres', f['cen'])
         self.result = QLabel(summary(), g.content)
@@ -311,29 +307,31 @@ class McaPresetPanel(QWidget):
         self.refreshFields()
 
     # ---- building ----------------------------------------------------------------------------------------------
-    def _add(self, path, w, own=''):
-        c = _component(path)
-        w.setProperty('baseTip', ((own + ' ') if own else '') + c.get('tooltip', ''))
-        w.setToolTip(w.property('baseTip'))
+    def _add(self, path, w, tip=None):
+        """A control of the preset's ``path``. Its short tooltip and entry are ``tip`` (a pair), else PRESET_TIPS'
+        for the path; ``_grey`` adds the live note after the short sentence (the entry stays the same)."""
+        short, key = tip or PRESET_TIPS[path]
+        w.setProperty('shortTip', short)
+        addendumtip.tip(w, short, key)
         self._controls.append((path, w, path.endswith('.terms')))
         self._byPath.setdefault(path, w)
 
-    def _ticks(self, parent, path):
+    def _ticks(self, parent, path, tips):
         out = {}
         for t in mcapresets.TERMS:
             box = QCheckBox(t, parent)
             box.setObjectName(_name('%s.%s' % (path, t)))
             out[t] = box
-            self._add(path, box, 'The polynomial\'s %s term.' % t)
+            self._add(path, box, tips[t])
         return out
 
-    def _spin(self, parent, path, lo, hi, decimals, suffix, name=''):
+    def _spin(self, parent, path, lo, hi, decimals, suffix, name='', tip=''):
         s = QDoubleSpinBox(parent)
         s.setObjectName(_name(path) + name)
         s.setRange(lo, hi)
         s.setDecimals(decimals)
         s.setSuffix(suffix)
-        self._add(path, s)
+        self._add(path, s, PRESET_TIPS[path + '.' + tip] if tip else None)
         return s
 
     def _everything(self):
@@ -346,7 +344,7 @@ class McaPresetPanel(QWidget):
         and its error (0 reads "measured"), and "Automatic" back to the default."""
         self.pileupBox = QCheckBox(PILEUP_TEXT, g.content)
         self.pileupBox.setObjectName('mcaPileupCheckBox')
-        self.pileupBox.setToolTip(PILEUP_TIP)
+        addendumtip.tip(self.pileupBox, *PILEUP_TIP)
         self.pileupTau, self.pileupSigma = [QDoubleSpinBox(g.content) for _ in range(2)]
         for w, name, tip in ((self.pileupTau, 'mcaPileupTauSpinBox', PILEUP_TAU_TIP),
                              (self.pileupSigma, 'mcaPileupSigmaSpinBox', PILEUP_SIGMA_TIP)):
@@ -356,10 +354,10 @@ class McaPresetPanel(QWidget):
             w.setSingleStep(0.05)
             w.setSuffix(' us')
             w.setSpecialValueText('measured')
-            w.setToolTip(tip)
+            addendumtip.tip(w, *tip)
         self.pileupAuto = QPushButton(PILEUP_AUTO, g.content)
         self.pileupAuto.setObjectName('mcaPileupAutoPushButton')
-        self.pileupAuto.setToolTip(PILEUP_AUTO_TIP)
+        addendumtip.tip(self.pileupAuto, *PILEUP_AUTO_TIP)
         g.form.addRow('Pile-up correction', _row(g.content, self.pileupBox, QLabel('tau', g.content), self.pileupTau,
                                                   QLabel('+-', g.content), self.pileupSigma, self.pileupAuto))
         self.refreshPileup()
@@ -416,7 +414,10 @@ class McaPresetPanel(QWidget):
             self._showAll(st, p, store, base, fields, k)
         self._grey(p)
         self.fallback.setVisible(not mcapresets.fittable(p))
-        self.fallback.setToolTip(FALLBACK_TIP + '; '.join(words) + '.' if words else '')
+        if words:
+            addendumtip.tip(self.fallback, FALLBACK_TIP % '; '.join(words), FALLBACK_KEY)
+        else:
+            self.fallback.setToolTip('')
         multi = bool(self._multiElement())
         if multi != self._multi:            # one element only: the per-element groups fold
             self.lineGroup.setExpanded(multi)
@@ -513,7 +514,8 @@ class McaPresetPanel(QWidget):
         step, scatter held, rate blur) and a term tick stay enabled: ticking is how a choice is made and put right. A
         control under such a tick (held/free, elastic, Compton, rate blur, other lines; the detector under the rate
         blur) is greyed while the tick is off; the detector also while support() names the rate blur. Any control is
-        greyed while its input is missing (``_missing``). COMPONENTS' ``needs`` only add words to the tooltip."""
+        greyed while its input is missing (``_missing``). Each tooltip is the control's short sentence, then the note,
+        then the pointer to its Addendum entry (what a component needs is said there)."""
         sup = mcapresets.support(p)
         source = p['background']['source']
         for path, w, term in self._controls:
@@ -521,7 +523,16 @@ class McaPresetPanel(QWidget):
             comp = c['name']
             why = sup.get(path) or sup.get(comp)
             missing = _missing(path)
-            tip = w.property('baseTip') or ''
+            short, key = w.property('shortTip') or '', w.property('addendum')
+
+            def say(note):
+                """The control's short sentence, the live note after it, and the pointer to its entry. A one-line
+                "Greyed: ..." joins the sentence after a semicolon, so that the tooltip stays one sentence."""
+                if note.startswith('Greyed: ') and note.count('. ') == 0:
+                    text = short.rstrip('.') + '; greyed: ' + note[len('Greyed: '):]
+                else:
+                    text = short + ('\n\n' + note if note else '')
+                addendumtip.tip(w, text, key)
             if term:
                 if path == 'background.terms' and source in ('scale', 'held'):
                     note = ('Unused: with the source \'%s\' the per-element fit takes the sum fit\'s background.'
@@ -529,7 +540,7 @@ class McaPresetPanel(QWidget):
                 else:       # support() names no term since fitcore.presets (C1b): kept for a term it names again
                     note = 'Not fitted as it is: %s.' % why if why else ''
                 w.setEnabled(not missing)
-                w.setToolTip(tip + ('\n\n' + note if note else ''))
+                say(note)
                 continue
             parents = PARENTS.get(path) or ((comp + '.on',) if self._byPath.get(comp + '.on') not in (None, w) else ())
             off = [q for q in parents if not self._byPath[q].isChecked()]
@@ -545,13 +556,11 @@ class McaPresetPanel(QWidget):
                 note = 'Greyed: %s.' % blocked[0]
             elif why:
                 note = 'Not fitted: %s; fitted without it.' % why
-            elif c.get('needs') and path == comp + '.on':
-                note = 'Needs %s; without them the fit says so and leaves it out.' % '; '.join(c['needs'])
-            else:
+            else:       # what a component needs (the scatter: the beam energies) is in its Addendum entry
                 note = ''
             if path == 'background.scatter.rate_blur':
                 note = ' '.join(x for x in (note, _law_words(p)) if x)
-            w.setToolTip(tip + ('\n\n' + note if note else ''))
+            say(note)
 
     # ---- editing -----------------------------------------------------------------------------------------------
     def _fromControls(self):

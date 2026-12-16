@@ -2084,9 +2084,7 @@ class MainWindow (QMainWindow):
         c.insertItem(c.findText('Monc')+1,self.MONC_PHOTONS)
         c.setItemData(c.findText(self.MONC_PHOTONS),addendumtip.text(self.PHOTON_TIP,'main.norm-photons'),
                       Qt.ToolTipRole)
-        c.setToolTip('The monitor the spectra are divided by: Monc, Monc Photons (per incident photon), Monb, Mond, '
-                     'or None for raw counts. Monc uses the gain correction of the status bar\'s monitor badge '
-                     '(click it to change); Monc Photons is one setting for the whole window.')
+        addendumtip.tip(c,'The monitor the spectra are divided by, or None for raw counts.','mca.normalize')
         c.currentIndexChanged.connect(lambda _i: self.monitorSourceChanged(c))
         n=self.ui.spNComboBox
         n.currentIndexChanged.connect(lambda _i: self.monitorSourceChanged(n))
@@ -2490,24 +2488,13 @@ class MainWindow (QMainWindow):
 
     MCA_ELEMENTS_VIEW=dict(show_elements=False,show_sum=True,show_combined=True,show_ratio=False)
     MCA_ELEMENTS_SWITCHES=(('show_elements','mcaShowElementsCheckBox','Elements',
-                            'Show the chosen elements\' own results beside the sum (off by default: the sum and the '
-                            'combined result only). Saved with this SPEC file.'),
+                            'Shows the chosen elements\' own results beside the sum.','mca.show-elements'),
                            ('show_sum','mcaShowSumCheckBox','Sum',
-                            'Show the sum\'s result, as Sum All and Fit lines give it (on). Saved with this SPEC file.'),
+                            'Shows the sum\'s result, as Sum All and Fit lines give it.','mca.show-sum'),
                            ('show_combined','mcaShowCombinedCheckBox','Combined',
-                            'Show the combined result (on): the elements\' intensities added, each its line\'s area '
-                            'over its own channel width, by the fit code\'s per-element method (lss_core.fitcore.elements, '
-                            'xrf-fitbench#50: the sum fitted free, then each element from it, free too). The error: '
-                            'the elements\' errors in quadrature, plus the held background\'s correlated part where '
-                            'the background is held. Saved with this SPEC file.'),
+                            'Shows the elements\' combined result.','mca.show-combined'),
                            ('show_ratio','mcaShowRatioCheckBox','Ratio',
-                            'Show each element\'s result divided by the sum\'s (off by default): an element that '
-                            'drifts, saturates or dies stands out from its share of the sum. The sum here is fitted the '
-                            'same way as the elements, by the fit code\'s method (lss_core.fitcore.elements: the sum\'s '
-                            'line fitted free at each point, its area over the sum\'s channel width), not Fit lines\' '
-                            'own sum, so the shares add to about 1. The error bars add the element\'s and the sum\'s '
-                            'errors in quadrature, as if independent; the element is part of the sum, so they run high '
-                            '(about 15 % for a share of 1/7). Saved with this SPEC file.'))
+                            'Shows each element\'s result divided by the sum\'s.','mca.show-ratio'))
 
     def resetMcaElements(self):
         """The window's state for the elements, as a SPEC file opens: no selection of the file's own (the Preferences'
@@ -2605,10 +2592,7 @@ class MainWindow (QMainWindow):
         for k in range(1,8):
             b=QCheckBox(str(k),row)
             b.setObjectName('mcaElement%dCheckBox' % k)
-            b.setToolTip('Detector element %d (#@CHANNEL %d in the MCA file%s): ticked, it is in this SPEC file\'s sums '
-                         'and fits. The choice is saved with the file in its workbook; a file with none saved takes '
-                         'the Preferences\' elements (Fluorescence detector). Choosing re-sums the spectra already '
-                         'read.' % (k,k,'; the central one' if k==1 else ''))
+            addendumtip.tip(b,'Puts detector element %d in this SPEC file\'s sums and fits.' % k,'mca.element-%d' % k)
             b.toggled.connect(self.mcaElementsBoxChanged)
             top.addWidget(b)
             self.mcaElementBoxes.append(b)
@@ -2624,10 +2608,10 @@ class MainWindow (QMainWindow):
         top.addWidget(centreb)
         top.addStretch(1)
         self.mcaElementSwitches={}
-        for key,name,text,tip in self.MCA_ELEMENTS_SWITCHES:
+        for key,name,text,short,entry in self.MCA_ELEMENTS_SWITCHES:
             c=QCheckBox(text,row)
             c.setObjectName(name)
-            c.setToolTip(tip)
+            addendumtip.tip(c,short,entry)
             c.toggled.connect(lambda on,k=key:self.mcaElementsSwitched(k,on))
             low.addWidget(c)
             self.mcaElementSwitches[key]=c
@@ -4157,14 +4141,9 @@ class MainWindow (QMainWindow):
         rows=getattr(self,'mcaIntData',None)
         default=fluorescence.default_merge_window(rows,x) if rows is not None and len(rows) else 0.0
         self.uimcamerge.resLineEdit.setText('%.6g' % default)
-        self.uimcamerge.resLineEdit.setToolTip(
-            'Points closer than this on the x axis are merged, as one longer measurement: weights y/sigma^2, which '
-            'for counting errors is total counts over total monitor. Default on the Qz axis: 0.1 x the Qz grid step '
-            '(%s), so only repeats of one target Qz merge (owner\'s XFNTR rule); on the frame and energy axes 0. '
-            'On the Qz axis the Qz jitter, %.0e 1/A, is added to the error bars: sigma(I)/I = |d ln I/dQz| x jitter, '
-            'which matters only within a step or two of the edge. Choose scans of one run, wavelength, sample and '
-            'signal shape: the reader does not check.' % ('%.4g 1/A' % (default/0.1) if x=='qz' and default else
-                                                           'not known', fluorescence.QZ_JITTER))
+        addendumtip.tip(self.uimcamerge.resLineEdit,
+            'Points closer than this on the x axis are merged; on the Qz axis the default is 0.1 x the Qz grid step '
+            '(%s).' % ('%.4g 1/A' % (default/0.1) if x=='qz' and default else 'not known'),'mca.merge-window')
         self.uimcamerge.show()
         self.uimcamerge.cancelPushButton.clicked.connect(self.mcaMergeDiaClose)
         self.uimcamerge.okPushButton.clicked.connect(self.mcaIntMerge)
@@ -12765,28 +12744,8 @@ class MainWindow (QMainWindow):
         # MCA: the lines of a series of spectra (lss_core.fitcore.peaks.fit_series; F22a)
         fl=QPushButton('Fit lines',self)
         fl.setObjectName('mcaFitLinesPushButton')
-        fl.setToolTip('Fit the fluorescence line of all selected spectra two ways, within the range in the Sum All field '
-                      '(owner, 2026-11-26, F110). The reader\'s fit (the default: the value plotted as circles, merged and '
-                      'exported in _flu.txt; F22a): the Si escape peaks are stripped, the sum of the spectra is fitted for '
-                      'the line\'s position and width, then every spectrum for its height and background by Poisson maximum '
-                      'likelihood (F90 P1), a Gaussian on a quadratic background by default, for the Rayleigh spill-over. '
-                      'On the owner\'s real data the most accurate, with honest errors (C66: 49 of 192 conditions, pull SD '
-                      '1.08; C69, real line shapes: 34 of 160). Beside it, XeRay (squares, "XeRay" in the list, '
-                      '_flu_xeray.txt): one Gaussian on a straight line, unweighted least squares, as the Lee group\'s XeRay; '
-                      'its error is sqrt(counts in the window), which leaves out the background and is too small where the '
-                      'background is large (pull SD 1.92, up to 11.7; accurate in 6 of 192 on real blanks). Both report the '
-                      'line asked for (the first energy given in Fit options, the element\'s; the strongest when none is '
-                      'given) as its area over the channel width (the same units as Sum All, background removed). "Fit '
-                      'options..." beside it sets the shape, background, lines. Before fitting it tests the sum of the '
-                      'spectra\'s raw counts for channel widths that repeat every 2, 3, 4 or 8 channels (#458) and says '
-                      'in the Messages pane what it finds (the period and how much each class of channels holds over '
-                      'the common level) or why it could not test; the fit is not changed. A box sum barely sees such '
-                      'a pattern; a per-channel fit sees it as structure. On synthetic spectra a pattern of ±2 % moved '
-                      'a line\'s area by at most 0.08 % (3 eV channels) to 0.29 % (20 eV), more than a series mean\'s '
-                      'counting error only from about 10^5 counts per spectrum, so the fit is left as it is '
-                      '(xrf-fitbench, docs/studies/width_pattern). The test may wrongly refuse raw counts as scaled: '
-                      'on synthetic spectra it did in up to 7 of 30 series of 1229 channels, and in 2 or 3 of 30 of '
-                      '4096 channels at few counts (xrf-fitbench #44).')
+        addendumtip.tip(fl,'Fits the line of all selected spectra two ways, in the Range field\'s window: the reader\'s '
+                           'fit and XeRay.','mca.fit-lines')
         fo=QPushButton('Fit options...',self)
         fo.setObjectName('mcaFitOptionsPushButton')
         fo.setToolTip('Shape, background, number of lines or their energies, sensitivity, for "Fit lines".')
@@ -12806,7 +12765,8 @@ class MainWindow (QMainWindow):
                                     ('mcaSpectra',self.ui.mcaExportPushButton,self.saveMcaSpectraToWorkbook),   # F95 B9
                                     ('plot',self.ui.savegraPushButton,self.savePlotToWorkbook)):
             self.saveButtons[name]=self.addSaveButton(export,handler,name,{'spec':'specplot.save','ref':'ref.save',
-                                                                      'cut':'cuts.save','plot':'plot.save-workbook'}.get(name))
+                                                                      'cut':'cuts.save','plot':'plot.save-workbook',
+                                                                      'mca':'mca.save','mcaSpectra':'mca.spectra-save'}[name])
         self.setupRefCovarianceBox()
         self.setupMcaLineMarkers()
         self.setupMcaElementsRow()
@@ -12824,16 +12784,8 @@ class MainWindow (QMainWindow):
         box.addItem('Scatter only','scatter')
         for name in xrf_lines.elements():
             box.addItem(name,name)
-        box.setToolTip('Mark where lines fall on the spectrum, to read it by eye before choosing a window '
-                       'or Fit lines\' energies. Display only: no number changes.<br>'
-                       '- <b>An element</b>: its Kα and Kβ lines (or Lα, Lβ1, Lβ2 and Lγ1), with their Si escape '
-                       'peaks 1.740 keV lower (dotted).<br>'
-                       '- <b>Always, once the beam energy is known</b> (the MCA file\'s #Energy, else the scan\'s '
-                       'wavelength): the elastic line at the beam energy and the Compton line at 90° (dash-dot), '
-                       'with their escapes. Below 10 keV the elastic\'s escape lies under Zn Kα.<br>'
-                       'Hover over a line for its energies and their source (xraylib 4.3.0, the table of the XRF '
-                       'studies). Labels that would overlap are hidden and come back when you zoom in. The lines are '
-                       'drawn on the eV axis; they mean nothing on the channel axis ("Calib=" unticked, 0, 1, 0).')
+        addendumtip.tip(box,'Marks where an element\'s lines and the scatter fall on the spectrum; display only.',
+                        'mca.lines')
         self.ui.horizontalLayout_34.insertWidget(2,box)
         box.currentIndexChanged.connect(lambda _i: self.redrawMcaLineMarkers())
         self.mcaLinesComboBox=box
@@ -14035,21 +13987,12 @@ class MainWindow (QMainWindow):
         refresh()
         return d
 
-    SAVE_TIP=('Save what is shown into this SPEC file\'s workbook (<SPEC file>_reader.xlsx in the output folder): '
-              'the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by '
-              'experiment type; each Save of the same scans is a new version. Each Save asks for an optional note '
-              '(Cancel: nothing saved); Shift-click saves without asking (Preferences > Saving turns the '
-              'question off). Export still writes the usual text files.')
-
-    def addSaveButton(self,beside,handler,name,entry=None):
+    def addSaveButton(self,beside,handler,name,entry):
         """A Save button just after ``beside`` (an Export button) in its layout. ``entry``: the button's Addendum
-        key, with a short tooltip of the tab's own (the tabs not yet moved to the Addendum keep SAVE_TIP)."""
+        key, with the short tooltip every Save button shares."""
         b=QPushButton('Save',self)
         b.setObjectName('%sSaveWorkbookPushButton' % name)
-        if entry:
-            addendumtip.tip(b,'Save what is shown into this SPEC file\'s workbook as a new version.',entry)
-        else:
-            b.setToolTip(self.SAVE_TIP)
+        addendumtip.tip(b,'Save what is shown into this SPEC file\'s workbook as a new version.',entry)
         b.clicked.connect(handler)
 
         def find(layout):
@@ -15868,7 +15811,7 @@ class MainWindow (QMainWindow):
         integrals below them in a splitter, its split kept between sessions (preference 'mca_split'); the Range field
         kept between SPEC files and sessions."""
         from PyQt5.QtWidgets import QSplitter
-        from views.spectra import SpectraPanel, DETAIL_MAX
+        from views.spectra import SpectraPanel
         u=self.ui
         lay=u.gridLayout_4
         bottom=u.mcaIntPlotMplWidget
@@ -15884,14 +15827,8 @@ class MainWindow (QMainWindow):
         u.mcaSpectraPanel=top
         self.mcaSpectra=top
         self.mcaDrawn=[]
-        u.mcaLegendCheckBox.setToolTip(
-            'The legend, at the place chosen beside it. Up to %d spectra it lists every spectrum; above, the first, '
-            '"… N more" and the last, and the spectra are drawn as thin lines without point markers, so that zooming '
-            'stays quick (measured, #475: with markers 50 spectra took 0.10 s per zoom step, 20 took 0.04 s). Fit '
-            'lines\' fits are listed once per kind.' % DETAIL_MAX)
-        u.mcaLogYCheckBox.setToolTip(
-            'Intensity on a log scale. Zeros, and error bars that reach zero or below, are drawn down to the bottom of '
-            'the plot as before, so an isolated channel between zeros shows as a spike.')
+        addendumtip.tip(u.mcaLegendCheckBox,'The legend, at the place chosen beside it.','mca.legend')
+        addendumtip.tip(u.mcaLogYCheckBox,'Draws the intensity on a log scale.','mca.log-y')
         split=QSplitter(Qt.Vertical,u.mcaTab)
         split.setObjectName('mcaPlotSplitter')
         split.addWidget(top)
@@ -15903,10 +15840,8 @@ class MainWindow (QMainWindow):
         r=u.mcaRanLineEdit
         r.setText(self.mcaRangeKept())
         r.editingFinished.connect(self.keepMcaRange)
-        r.setToolTip('The window, min:max in eV (the spectra are drawn in eV, whether the file calibrates in eV or '
-                     'keV; in channels when "Calib=" is unticked and the calibration is 0, 1, 0), for Sum All, '
-                     'Fit lines and the two range lines on the plot. Kept between SPEC files and sessions: one value '
-                     'for all files, not one per scan. Return draws the range lines.')
+        addendumtip.tip(r,'The window, min:max in eV, for Sum All, Fit lines and the range lines on the plot.',
+                        'mca.range')
 
     # ---- #354: the MCA tab's sub-tabs (mcacheck.LAYOUTS) ----
 
@@ -15976,8 +15911,7 @@ class MainWindow (QMainWindow):
         if layout.controls:             # Play and the partner window belong to the Fit check only
           play=QPushButton('Play',page)
           play.setObjectName('mcaCheckPlayPushButton' if n==0 else 'mcaCheckPlayPushButton%d' % n)
-          play.setToolTip('Show every fit in the single-fit panel, one after another (%d ms each), as the legacy Fit '
-                          'All did; Fit lines does this by itself when this sub-tab is on show' % self.MCA_CHECK_STEP_MS)
+          addendumtip.tip(play,'Steps through every fit in the single-fit panel, one after another.','mca.check-play')
           half=QDoubleSpinBox(page)
           half.setObjectName('mcaCheckPartnerSpinBox' if n==0 else 'mcaCheckPartnerSpinBox%d' % n)
           half.setRange(50.0,2000.0)
@@ -15986,13 +15920,8 @@ class MainWindow (QMainWindow):
           half.setValue(300.0)
           half.setPrefix('partner ± ')
           half.setSuffix(' eV')
-          half.setToolTip('Half the window in which the partner line (Kβ for Kα, Lβ1 for Lα) is fitted, about its '
-                        'tabulated energy, for the ratio panel. The fit is Fit lines\' (shape, background, '
-                        'weights, escapes), its width held at the line\'s fitted width scaled to the partner\'s '
-                        'energy by the detector model. The line\'s own tail in this window adds a little: on '
-                        'the synthetic series, a line 1.65 x the detector\'s width, Kβ/Kα reads 0.005 with no '
-                        'Kβ, and about 0.136 for 0.12 (the scaled width and the tail). A check of the physics, '
-                        'not a measurement of the ratio')
+          addendumtip.tip(half,'Half the window in which the partner line (Kβ or Lβ1) is fitted, for the ratio panel.',
+                          'mca.check-partner')
         if pick is not None:
             row.addWidget(pick)
         if layout.controls:

@@ -155,7 +155,9 @@ def test_the_ratio_panel_is_element_over_sum_with_errors_in_quadrature(window, q
     # over the sum fitted the same way (fitbench's free fit of the sum, #570 task 4b), not Fit lines' sum
     S_, dS = d.total_I, d.total_dI
     assert np.isfinite(S_).all() and not np.allclose(S_, np.array(w.mcaIntData, float)[:, 3], rtol=1e-9)
-    assert 'lss_core.fitcore.elements' in _checkbox(w, 'mcaShowRatioCheckBox').toolTip()
+    from lss_core import addendum      # the tooltip is short now (rule 9); its words are the entry's
+    assert 'lss_core.fitcore.elements' in addendum.cached().entries['mca.show-ratio'].text
+    assert _checkbox(w, 'mcaShowRatioCheckBox').property('addendum') == 'mca.show-ratio'
     assert [c.get_label() for c in low.containers] == ['element %d' % e for e in d.elements]
     for e, c in zip(d.elements, low.containers):
         r = d.each[e]['I'] / S_
@@ -411,8 +413,10 @@ def test_no_view_names_the_stand_in_and_every_one_names_fitbenchs_method(window,
              w.mcaSpectra.state()['title'], e['canvas'].figure._suptitle.get_text()]
     for t in texts:
         assert m in t and 'stand-in' not in t, t
-    tips = [_checkbox(w, n).toolTip() for n in ('mcaShowCombinedCheckBox', 'mcaShowRatioCheckBox')]
+    from lss_core import addendum      # the tooltips are short now (rule 9); the words are in the entries
+    tips = [addendum.cached().entries[k].text for k in ('mca.show-combined', 'mca.show-ratio')]
     assert all('stand-in' not in t and 'the fit code' in t for t in tips)
+    assert all('stand-in' not in _checkbox(w, n).toolTip() for n in ('mcaShowCombinedCheckBox', 'mcaShowRatioCheckBox'))
     assert 'the fit code' in e['axes']['s'].get_title()                 # the sum's panel: fitbench's free fit of it
     assert all('stand-in' not in m_ for m_ in recorder.messages)
     assert recorder.exceptions == []

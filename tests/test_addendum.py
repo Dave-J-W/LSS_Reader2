@@ -406,6 +406,89 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     for key in ('exp.gixos.cut', 'exp.gixos.cut-card', 'exp.gixos.range', 'exp.gixos.save', 'exp.gixos.provenance',
                 'exp.gixos.raw-provenance', 'exp.gixos.track', 'exp.gixos.track-card'):
         assert 'both ends included: columns a–b sum a to b' in book.entries[key].text
+    # tranche 5a: the MCA tab's and the MCA Fit options' tooltips built these from constants or from fitcore's
+    # component texts; the entries are the single source, so each must say them
+    from lss_core import fitcore, pileup
+    from lss_core.fitcore import fluorescence, presets
+    from views import mcapresettips, spectra
+    assert 'Up to %d spectra it lists every spectrum' % spectra.DETAIL_MAX in book.entries['mca.legend'].text
+    assert '(%d ms each)' % MainWindow.MCA_CHECK_STEP_MS in book.entries['mca.check-play'].text
+    assert 'the Qz jitter, %.0e 1/A' % fluorescence.QZ_JITTER in book.entries['mca.merge-window'].text
+    for k in range(1, 8):
+        assert '#@CHANNEL %d in the MCA file' % k in book.entries['mca.element-%d' % k].text
+    assert '"%s"' % mcapresettips.CUSTOM_TERMS in book.entries['mca.fit-background'].text
+    assert '%.2f us' % (pileup.TAU_XSPRESS3X_S * 1e6) in book.entries['mca.pileup-tau'].text
+    assert '%.2f us' % (pileup.SIGMA_TAU_XSPRESS3X_S * 1e6) in book.entries['mca.pileup-sigma'].text
+    assert 'tau 0.85 +- %.2f us' % (pileup.SIGMA_TAU_XSPRESS3X_S * 1e6) in book.entries['mca.pileup'].text
+    comp = {c['name']: c['tooltip'] for c in presets.COMPONENTS}
+    for key, name in (('mca.preset-sum-terms-constant', 'sum'), ('mca.preset-tail-on', 'line.tail'),
+                      ('mca.preset-step-on', 'line.step'), ('mca.preset-pull-centre', 'line.pull'),
+                      ('mca.preset-background-terms-constant', 'background')):
+        assert comp[name] in book.entries[key].text, key
+    assert fitcore.presets.COMPONENTS is presets.COMPONENTS
+    scatter = comp['background.scatter']
+    assert scatter.split(' The rate blur')[0].split(' Other lines')[0] in book.entries['mca.preset-scatter-on'].text
+    assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in scatter
+    assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.preset-scatter-rate-blur'].text
+    assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.preset-detector'].text
+
+
+def test_the_mca_merge_windows_tooltip_keeps_the_grid_step(window, qapp, recorder):
+    # tranche 5a: the default window's grid step is data, so it stays in the short tooltip; the rest is the entry's
+    from lss_core.fitcore import fluorescence
+    w = window
+    w.ui.mcaXAxisComboBox.setCurrentIndex(1)                              # the Qz axis
+    w.mcaIntData = [[i, 0.01 * i, 8.0, 1.0, 0.1] for i in range(1, 8)]
+    w.mcaIntMergeDia()
+    try:
+        field = w.uimcamerge.resLineEdit
+        step = fluorescence.default_merge_window(w.mcaIntData, 'qz') / 0.1
+        short = ('Points closer than this on the x axis are merged; on the Qz axis the default is 0.1 x the Qz grid '
+                 'step (%.4g 1/A).' % step)
+        assert 0.0099 < step < 0.0101
+        assert field.toolTip().startswith(short + addendumtip.SEP) and field.property('addendum') == 'mca.merge-window'
+        assert not A.too_long(addendumtip.short_part(field.toolTip(), True))
+    finally:
+        w.uimcamerge.close()
+    w.mcaIntData = []                                                      # no data: no step known
+    w.mcaIntMergeDia()
+    try:
+        assert w.uimcamerge.resLineEdit.toolTip().startswith(
+            'Points closer than this on the x axis are merged; on the Qz axis the default is 0.1 x the Qz grid step '
+            '(not known).' + addendumtip.SEP)
+    finally:
+        w.uimcamerge.close()
+    assert recorder.exceptions == []
+
+
+def test_the_mca_panels_live_notes_stay_in_the_short_tooltip(window, qapp, recorder):
+    # tranche 5a: the preset panel's tooltips say, after the control's sentence, why it is greyed or what is not
+    # fitted as asked; the explanation moved to the entries, the pointer follows
+    from PyQt5.QtWidgets import QCheckBox, QComboBox, QLabel
+    from lss_core import mcapresets
+    w = window
+    w.showMcaFitOptions()
+    d = w.mcaFitDialog
+    det = d.findChild(QComboBox, 'mcaPresetDetectorComboBox')
+    short = 'The detector whose count-rate law blurs the scatter; greyed: tick "rate blur" first.'
+    assert not det.isEnabled() and det.toolTip().startswith(short + addendumtip.SEP)
+    assert det.property('addendum') == 'mca.preset-detector'
+    assert not A.too_long(addendumtip.short_part(det.toolTip(), True))
+    p = mcapresets.built_in('tail-scatter-rate')
+    p['background']['scatter']['law_file'] = 'my_rate_law.json'
+    w.mcaPresetApply(p, base=('built-in', 'tail-scatter-rate'))
+    blur = d.findChild(QCheckBox, 'mcaPreset_background_scatter_rate_blur')
+    tip = blur.toolTip()
+    assert tip.startswith('Blurs the held scatter by a count-rate law.\n\n') and blur.property('addendum') == \
+        'mca.preset-scatter-rate-blur'
+    note = addendumtip.short_part(tip, True).split('\n\n', 1)[1]
+    assert mcapresets.WAITS in note and 'The rate law named: the file my_rate_law.json' in note
+    assert tip.endswith(A.pointer(A.cached().entries['mca.preset-scatter-rate-blur'], A.cached()))
+    lab = d.findChild(QLabel, 'mcaPresetFallbackLabel')
+    words = mcapresets.to_legacy(p)[3]
+    assert words and lab.toolTip().startswith('Fit lines leaves out: %s.' % '; '.join(words) + addendumtip.SEP)
+    assert lab.property('addendum') == 'mca.preset-fallback'
+    assert recorder.exceptions == []
 
 
 def test_a_list_items_tooltip_names_its_entry(window, qapp, recorder):
