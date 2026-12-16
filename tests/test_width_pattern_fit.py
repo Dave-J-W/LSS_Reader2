@@ -1,11 +1,17 @@
-"""fitstudies.width_pattern_fit (#458): the codes' transforms, the truths and the tables. Synthetic
-only. The tests of the study's committed tables and figure come with its outputs (#648, PR C)."""
+"""fitstudies.width_pattern_fit (#458): the codes' transforms, the truths and the tables, and the study's committed
+tables and figure numbers (docs/studies/width_pattern/, from xrf-fitbench with the study, #648). Synthetic only."""
+import csv
 import math
+import os
+import shutil
 
 import numpy as np
 import pytest
 
 from fitstudies import width_pattern_fit as wp
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STUDY = os.path.join(ROOT, wp.STUDY)
 
 PATTERN = np.array([0.02, -0.01, -0.02, 0.01])
 
@@ -111,3 +117,56 @@ def test_spectra_counts_one_spectrum_against_a_series():
              enumerate((0.005, -0.02, 0.03))]
     s = wp.spectra(rows, clean)[0]
     assert s['seeds'] == 3 and s['over_1'] == 2 and float(s['largest']) == pytest.approx(3.0)
+
+
+def _rows(name):
+    with open(os.path.join(STUDY, name), newline='', encoding='utf-8') as f:
+        return list(csv.DictReader(f))
+
+
+def test_levels_are_counts_of_the_line():
+    """The levels are counts of the line per spectrum, Fit lines' area (counts x keV) over the channel's keV: a
+    series mean's error then is about 1.4 / sqrt(10 N) of the line, where N counts (a box sum with its background).
+    In area units the product would be 0.08 to 0.2."""
+    assert [wp.channels_of(ev) for ev in wp.CHANNEL_EV] == [4096, 1229, 614]
+    for r in _rows('table.csv'):
+        if r['code'] == 'as_is' and float(r['scale']) == 0.0:
+            assert 1.0 < float(r['series_err']) * math.sqrt(wp.SERIES * float(r['counts'])) < 2.0, r
+
+
+def test_committed_tables_are_complete():
+    rows = _rows('table.csv')
+    keys = {(int(r['ev']), float(r['scale']), int(r['counts']), r['code']) for r in rows}
+    assert len(rows) == len(keys) == len(wp.CHANNEL_EV) * len(wp.SCALES) * len(wp.COUNTS) * len(wp.CODES)
+    assert all(r['series'] == '30' for r in rows)
+    for r in rows:
+        if float(r['scale']) == 0.0:                       # no pattern: every code reads the same (the true widths
+            same = [x for x in rows if x['ev'] == r['ev'] and x['scale'] == r['scale'] and x['counts'] == r['counts']]
+            b = [float(x['bias']) for x in same]          # are (1 + e) - e there, 1 to rounding)
+            assert max(b) - min(b) < 1e-8 and all(x['found'] == '0' for x in same)
+    clean = _rows('clean.csv')
+    assert len(clean) == len(wp.CHANNEL_EV) * len(wp.SCALES) * 30 * len(wp.CODES)
+    by = {}
+    for r in clean:
+        by.setdefault((r['ev'], r['rep'], r['code']), set()).add(float(r['scale']))
+        if float(r['scale']) == 0.0:
+            assert abs(float(r['clean_rel'])) < 1e-6, r
+    assert all(v == set(wp.SCALES) for v in by.values())
+    test = {}
+    for r in clean:                                         # one width test per case, whatever the code
+        test.setdefault((r['ev'], r['scale'], r['rep']), set()).add((r['found'], r['period']))
+    assert all(len(v) == 1 for v in test.values())
+    assert len(_rows('spectra.csv')) == len(rows)
+
+
+def test_figure_numbers_remake(tmp_path, monkeypatch):
+    """The figure's numbers.csv is remade from the committed tables alone (into tmp_path, never over the study)."""
+    from fitstudies import width_pattern_fit_figures as figs
+    for name in ('table.csv', 'clean.csv'):
+        shutil.copy(os.path.join(STUDY, name), tmp_path / name)
+    monkeypatch.setattr(wp, 'STUDY', str(tmp_path))
+    figs.main()
+    with open(tmp_path / 'numbers.csv', 'rb') as a, open(os.path.join(STUDY, 'numbers.csv'), 'rb') as b:
+        # the remade file must be LF bytes exactly; only a Windows checkout's CRLF conversion is undone on the
+        # committed side (git stores it with LF: CI on Linux failed when the writer used CRLF)
+        assert a.read() == b.read().replace(b'\r\n', b'\n')
