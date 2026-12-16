@@ -108,6 +108,41 @@ The badges at the right of the status bar: error model, monitor normalisation an
 
 On (default): clicking a scan that belongs to a series selects all the data scans of that series (Ctrl-click still removes one; alignment scans are selected alone). Off: scans are selected one by one, as before. Typed scan numbers are never expanded.
 
+<a id="main.documentation"></a>
+### Documentation
+<!-- key: main.documentation; controls: actionDocumentation -->
+*Main window › Help menu*
+
+Open the quick-start guide (docs/manual/quick_start.md: open, reduce, export; it links the scripting guide and the list of every control); from a packaged build without the docs folder, its page on GitHub.
+
+<a id="main.experiment-layouts"></a>
+### Experiment layouts (prototype)...
+<!-- key: main.experiment-layouts; controls: actionExperimentLayouts -->
+*Main window › View menu*
+
+A prototype of the layout by experiment type (owner, 2026-12-01): Reflectivity, GID, Fluorescence, GIXOS and diffuse, GISAXS, Alignment, each with Raw data, Reduce and fit, Dynamics and burn, Compare; in two hierarchies to try, by experiment or by stage. The open SPEC file's series are routed to their experiment as the scan identification sees them. Mock figures and placeholders: nothing is reduced, this window is unchanged (docs/gui/experiment_layout.md).
+
+<a id="main.view-errors"></a>
+### Errors (View menu)
+<!-- key: main.view-errors; controls: -->
+*Main window › View menu*
+
+Show or hide the Errors pane, under the tabs. Hidden by default; the choice is kept between sessions. Messages never opens by itself: the latest warning stands in the status bar's message row, and Messages ▴ there opens the pane.
+
+<a id="main.view-messages"></a>
+### Messages (View menu)
+<!-- key: main.view-messages; controls: -->
+*Main window › View menu*
+
+Show or hide the Messages pane, under the tabs. Hidden by default; the choice is kept between sessions. Messages never opens by itself: the latest warning stands in the status bar's message row, and Messages ▴ there opens the pane.
+
+<a id="main.view-script"></a>
+### Script (View menu)
+<!-- key: main.view-script; controls: -->
+*Main window › View menu*
+
+Show or hide the Script pane, under the tabs. Hidden by default; the choice is kept between sessions. Messages never opens by itself: the latest warning stands in the status bar's message row, and Messages ▴ there opens the pane.
+
 ## 2. SPEC scan plots and alignment
 <!-- section: 2; manual: 03_specplot.md -->
 
@@ -152,6 +187,13 @@ Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in th
 *Tools menu › Monitor, scans, SPEC files (its page: docs/TOOLS.md)*
 
 The scan-shape fit the SpecPlot shows (peak, edge, box, flat, weak) on every scan and column of a SPEC file, as CSV: what the fit rules decide and how long they take.
+
+<a id="tools.sh-beam-size"></a>
+### sh-scan beam size (private data)
+<!-- key: tools.sh-beam-size; controls: actionTool_sh_beam_size -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+The beam's vertical profile at the sample from the rising edge of every height scan and the direct beam in their Pilatus images (DATA_NEEDS row 9, OQ-2): sigma against the S1 gap, the core + tail profile, the factor to the dose height, a liquid half-cut; single height scans with their fits, the guards, rise against fall and what the meniscus does. Made by the non-cloud agent's private generator (sample_data/private/sh_beam/); not regenerable here; the numbers behind the figures are the CSVs beside them.
 
 ## 3. Pilatus image viewing
 <!-- section: 3; manual: 04_frames.md, 02_normalisation.md -->
@@ -316,6 +358,20 @@ The bottom of the colour scale, per Monc and absorber-corrected. Filled automati
 *Main window › status bar, right (the middle badge: "/ Monc", "/ Monc / gain" or "/ Monc Photons")*
 
 Monitor normalisation, for every tab: the badge says which is in use (Monc counts, no gain correction; Monc counts with the gain correction, M x S / 5 uA/V; or per incident photon, Monc Photons, gain included). Default: Monc with its gain correction (the owner, 2026-11-30). Click: the monitor menu, here on any tab (Monc or Monc Photons, the gain correction, and the SpecPlot's Normalize and per s; see [Monitor, on every tab](#main.monitor-header)). If the open file records no Monc gain (no "#M Monc Gain" line), the tooltip says so: the gain correction then applies no factor to it. The badge is drawn amber when it is not the default.
+
+<a id="main.norm-gain"></a>
+### Monc gain correction
+<!-- key: main.norm-gain; controls: normGainAction -->
+*Main window › the monitor badge's menu, under "Monitor, on every tab"*
+
+Monc gain correction: divide by M x S / (5 uA/V, the usual gain) instead of the counts M, with S the SR570 sensitivity from "#M Monc Gain" (the last one above the scan if it has none). Puts scans taken at different gains on one scale; at 5 uA/V the factor is 1. Only for the Monc monitor; a scan with no known gain gets no factor (said in Messages). On by default (the owner, 2026-11-30, #292). Every tab uses it: spectra, SPEC plots, cuts, GID, frames at one Qz and background-subtracted frames, not Ref Patch (it measures the scale between scans). Part of Monc Photons: the item is checked and greyed out while that is chosen.
+
+<a id="main.norm-photons"></a>
+### Monc Photons (per incident photon)
+<!-- key: main.norm-photons; controls: normPhotonsAction -->
+*Main window › the monitor badge's menu, under "Monitor, on every tab"; also the source "Monc Photons" in the SpecPlot's and the MCA tab's monitor lists*
+
+Monc Photons: divide by the incident photons instead of the Monc counts, N = (M - 50 Hz x t) x q(E) x S/(500 nA/V), the photons through the Monc chamber (xray_fluxor hand-off, route D; lss_core/flux.py). Includes the gain correction. q(E) from the scan energy (5-30 keV); dark 50 Hz, as SPEC does not record it (D41); gas at the table's 24.9 C and 98.99 kPa. Bounds +-3.6 % below 13 keV, wider above: a common scale, not in the error bars. Scans with an unknown gain or energy keep per-count values. One setting for the whole window: choosing it here, in the other tab's monitor list or in the status bar's badge sets it everywhere; choosing Monc clears it.
 
 <a id="main.monitor-header"></a>
 ### Monitor, on every tab
@@ -858,6 +914,139 @@ DATA_NEEDS 17c explained in two figures. C0, the clean test: a released same-abs
 
 The default joint fit's five biased designed joins and the covariance study's first join, redrawn with the gauntlet's seeds and fitted with the guard off, other orders and windows, noise-free.
 
+<a id="main.error-contributions"></a>
+### Error contributions...
+<!-- key: main.error-contributions; controls: actionErrorContributions -->
+*Main window › Help menu*
+
+A window with every contribution to the error bars and example figures, one tab per experiment type (reflectivity first): counting in the signal and background boxes, the within-scan excess, the monitor, the patch's scale factors, and what no error bar holds (misses between scans, the Qz offset and resolution), each with its formula, its size on the example (NX school, or the loaded file's Ref Patch), where it is set and the study behind it. Added for #213 (owner, 2026-11-28).
+
+<a id="ref.subphase-cacl2-10"></a>
+### CaCl2 10 % (0.98 M) (Subphase menu)
+<!-- key: ref.subphase-cacl2-10; controls: -->
+*Main window › Reflectivity tab, the Subphase menu beside Qc*
+
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+
+<a id="ref.subphase-cacl2-5"></a>
+### CaCl2 5 % (0.47 M) (Subphase menu)
+<!-- key: ref.subphase-cacl2-5; controls: -->
+*Main window › Reflectivity tab, the Subphase menu beside Qc*
+
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+
+<a id="ref.subphase-d2o"></a>
+### D2O (Subphase menu)
+<!-- key: ref.subphase-d2o; controls: -->
+*Main window › Reflectivity tab, the Subphase menu beside Qc*
+
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook, density of heavy water at 25 °C (from memory; not opened). Nothing is applied by itself: the Qc field changes only when this item is picked.
+
+<a id="ref.subphase-kcl-7"></a>
+### KCl 7 % (0.98 M) (Subphase menu)
+<!-- key: ref.subphase-kcl-7; controls: -->
+*Main window › Reflectivity tab, the Subphase menu beside Qc*
+
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+
+<a id="ref.subphase-nacl-1"></a>
+### NaCl 1 % (0.17 M) (Subphase menu)
+<!-- key: ref.subphase-nacl-1; controls: -->
+*Main window › Reflectivity tab, the Subphase menu beside Qc*
+
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+
+<a id="ref.subphase-nacl-10"></a>
+### NaCl 10 % (1.81 M) (Subphase menu)
+<!-- key: ref.subphase-nacl-10; controls: -->
+*Main window › Reflectivity tab, the Subphase menu beside Qc*
+
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+
+<a id="ref.subphase-nacl-3"></a>
+### NaCl 3 % (0.52 M) (Subphase menu)
+<!-- key: ref.subphase-nacl-3; controls: -->
+*Main window › Reflectivity tab, the Subphase menu beside Qc*
+
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+
+<a id="ref.subphase-nacl-6"></a>
+### NaCl 6 % (1.07 M) (Subphase menu)
+<!-- key: ref.subphase-nacl-6; controls: -->
+*Main window › Reflectivity tab, the Subphase menu beside Qc*
+
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook of Chemistry and Physics, "Concentrative properties of aqueous solutions" (20 °C); from memory: the source could not be opened from this session (2026-11-24: the network does not reach it). Nothing is applied by itself: the Qc field changes only when this item is picked.
+
+<a id="ref.subphase-water"></a>
+### water (Subphase menu)
+<!-- key: ref.subphase-water; controls: -->
+*Main window › Reflectivity tab, the Subphase menu beside Qc*
+
+Sets Qc from this subphase's tabulated density: the tooltip gives the mass density at its temperature and the electron density that follows, and Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Source: CRC Handbook, density of water at 25 °C (from memory; not opened). Nothing is applied by itself: the Qc field changes only when this item is picked.
+
+<a id="tools.absorber-answer-figures"></a>
+### Absorber steps and foils (hand-off 03 answer)
+<!-- key: tools.absorber-answer-figures; controls: actionTool_absorber_answer_figures -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Figures of the owner's analysing repository (tools/absorber_steps.py, absorber_review.py, absorber_trust.py) from private data: measured steps, foil fits, the review of anomalous joins. Not regenerable here; the numbers behind them are in figdata/ and joins.csv.
+
+<a id="tools.beam-size-vs-resolution"></a>
+### Beam size against Qz resolution on real runs (private data)
+<!-- key: tools.beam-size-vs-resolution; controls: actionTool_beam_size_vs_resolution -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+The owner's question: is the beam's height at the sample (sample-height scans) tied to the critical edge's resolution width? 349 real edges paired with the height scans nearest in time, run medians and within-run deviations, the correlation against five synthetic cases, and a bound on the distance between the sample and the focus. Made by the owner's PC's private generator (sample_data/private/xr/); not regenerable here; the numbers are the CSV and JSON beside the figures.
+
+<a id="tools.excess-remedy-real"></a>
+### σ × 1.12 on real split tests and foil joins (private data)
+<!-- key: tools.excess-remedy-real; controls: actionTool_excess_remedy_real -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+DATA_NEEDS 17a and 17b: C56's real split tests (1109, two interleaved halves of one scan, the second × 0.8) and the real joins against the calibrated foils, through C64's arms (today, σ × 1.12, + 4σ clipping) and the reader's counting_scale 1.12 option: pull SD with intervals by run, coverage within ±1 and ±2, by period and Qz, and the calibration factor. 17c: where the real joins miss (slit changes, monitor ratio, minutes between scans, Qz, overlap position), the foil values tested run by run, and the extra step error between scans that would make steady joins honest. The owner's two causes of the steady joins' misses: weak signal on the earlier scan (S/B, counts) and a shift of the later scan (the reflected row and column, the reader's reflection_row). Made by the owner's PC's private generator (sample_data/private/xr/); not regenerable here; the numbers are the CSV and JSON beside the figure.
+
+<a id="tools.focus-and-resolution"></a>
+### Real edges refitted with the beam's own resolution (private data)
+<!-- key: tools.focus-and-resolution; controls: actionTool_focus_and_resolution -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+285 real edges (the later beamtimes) refitted with the beam's core + tail resolution (focus at S1) against one Gaussian: χ² per model, the tail fraction and width the edges choose, the residual pattern under every model, and a known-truth check of both fits. Made by the owner's PC's private generator (sample_data/private/xr/); not regenerable here; the numbers are the CSV and JSON beside the figure. With it, the beam-vibration months against the later beamtimes, run by run: plateau scatter and wild points, edge width, tail fraction, beam width at the sample.
+
+<a id="tools.qoff-resolution-real"></a>
+### Angle offset and Qz resolution on real edges (private data)
+<!-- key: tools.qoff-resolution-real; controls: actionTool_qoff_resolution_real -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Tools man's new edge fit (fresnel.fit_edge_resolution: angle offset and resolution width together) on 400 real edge scans and 96 released ones: simulated edges sampled like the real ones, the fit against the earlier Qz-resolution study, the residual pattern, the offset from series to series and what moves it. Made by the owner's PC's private generator (sample_data/private/xr/); not regenerable here; the numbers are the CSVs beside the figures.
+
+<a id="tools.qz-resolution"></a>
+### Qz resolution near the critical edge (private data)
+<!-- key: tools.qz-resolution; controls: actionTool_qz_resolution -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+The width of the critical edge in 378 real reflectivity scans at 10 keV (DATA_NEEDS row 13, F79): the resolution per run and S1 gap, the fit's sensitivity, a known-truth check and the coverage of the fits' errors. Made by the non-cloud agent's private generator (sample_data/private/xr/); not regenerable here; the numbers are the CSVs beside them.
+
+<a id="tools.ref-patch-real"></a>
+### Reflectivity patching on real series (private data)
+<!-- key: tools.ref-patch-real; controls: actionTool_ref_patch_real -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Hand-off 08's survey on 1832 real joins (DATA_NEEDS row 1): split-truth bias and pull SD per method and Qz class with bootstrap intervals, the guard at p 0.7, 0.3 and off. Made by the non-cloud agent from tests/tools/ref_patch_survey.py on private files; not regenerable here; the numbers are the CSVs beside the figure.
+
+<a id="tools.within-scan-correlation-real"></a>
+### Correlated error within a scan: the real data (private, #380, C107)
+<!-- key: tools.within-scan-correlation-real; controls: actionTool_within_scan_correlation_real -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+C107 on C63's 384 private series (18 runs, pooled): the lag pattern of 6-point differences over its prediction for independent errors, beside the known truth's cases, and the mean z² of spaced windows relative to k = 1 (figure C2). Made by the owner's PC's private generator (sample_data/private/xr/scripts/scatter_correlation.py, which imports tests/tools/within_scan_correlation.py); not regenerable here; the numbers are the JSON beside the figure.
+
+<a id="tools.xr-excess-scatter"></a>
+### Real reflectivity: scatter beyond counting statistics (private data)
+<!-- key: tools.xr-excess-scatter; controls: actionTool_xr_excess_scatter -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+The excess per-point scatter of 384 real reflectivity series (DATA_NEEDS row 15): the core excess, the scale on σ and the outlier share within a scan, overall and by Qz, counts, background and monitor (between-scan numbers set aside, owner 2026-11-25). Made by the non-cloud agent's private generator (sample_data/private/xr/); not regenerable here; the numbers are the real_*.csv beside the study, and the walkthrough draws them (W4).
+
 ## 5. GID reduction
 <!-- section: 5; manual: 06_gid.md, gid_patching.md -->
 
@@ -966,6 +1155,20 @@ Each unpatched frame already puts the Bragg peak at its 2θ: frames must agree, 
 
 β profiles of column bands inside and outside the usable window, per Qz level: light that cannot have come from the footprint through the pinhole (P40).
 
+<a id="tools.gid-method-survey-private"></a>
+### GID defaults judged on many sets (private data)
+<!-- key: tools.gid-method-survey-private; controls: actionTool_gid_method_survey_private -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Hand-off 06 on every private GID set (DATA_NEEDS row 12): the S4-detector distance calibration per beamtime, the column responses ranked by frames agree, the joins as collected and fitted, the split test and the single frames as ground truth. Made by tests/tools/gid_method_survey.py on the private sets and the non-cloud agent's private aggregation (sample_data/private/gid/); not regenerable here; the numbers are the CSVs beside them.
+
+<a id="tools.gid-stray-light-private"></a>
+### GID stray light over many sets (private data)
+<!-- key: tools.gid-stray-light-private; controls: actionTool_gid_stray_light_private -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+P40 on every private GID set (DATA_NEEDS row 10): light past S5 and beyond the footprint at both arm heights, per beamtime, and the beam-path background from frames with the sample lowered. Made by the non-cloud agent's private generator (sample_data/private/gid/); not regenerable here; the numbers behind the figures are the CSVs beside them.
+
 ## 6. Line and area cuts
 <!-- section: 6; manual: 07_cuts.md -->
 
@@ -1048,6 +1251,216 @@ On (default): the MCA tab gets a row to choose the detector elements for this SP
 
 Off (default): PyMca beside fits with the series step, as the reader does: its fit of the series' sum fixes the line shapes and the continuum, and each spectrum gets the amplitudes (the like-for-like shootout, C83: on real scatter 30 of 96 conditions accurate, honest error bars). On: each spectrum fitted alone (C78: 25 of 96). Use it for series where the line changes a lot, as an XFNTR curve, where the series step reads the worst point up to 27 % off against 9 % alone (owner, 2026-11-29: both offered, the series step the default).
 
+<a id="tools.exafs-batch"></a>
+### EXAFS: fit every energy scan of a SPEC file and draw its reduced curves
+<!-- key: tools.exafs-batch; controls: actionTool_exafs_batch -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The owner's check of 2026-12-08 ("confirm that we can fit all the exafs scans ... don't lose the capability"): every escan of the chosen SPEC file, its line the main line of the K or L3 edge nearest the scan's energy (lss_core.exafs.edge_line) or one you give, the window sum (lss_core.exafs.exafs) and the window's Fit lines with each background asked for (lss_core.exafs.fitted), all on one scale. Writes summary.csv (what each fit says, the fallback, points left out, the fit over the sum above the edge), an Athena column file per scan and fit, and pages of twelve scans each. The pages show the curves: run it on private data only into a folder outside the repository.
+
+<a id="tools.fit-elements-scan"></a>
+### MCA elements fitted one by one, beside Fit lines on the sum (#570)
+<!-- key: tools.fit-elements-scan; controls: actionTool_fit_elements_scan -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The owner's way of 2026-12-10 ("fit the sum as best as we can (don't hold parameters fixed, such as location), then use that as a seed to fit the elements, but also don't hold the elements fixed"): at every point of a scan of the 7-element detector, the sum's line fitted with nothing held, then each element's from it, nothing held, the areas added (FluorescenceResult.fit_elements, lss_core.fitcore.elements), beside the window's Fit lines on the sum. Writes elements.csv and elements.png (both areas, their difference in errors, each element's centre and FWHM); without a scan, every escan of the file and summary.csv. With no SPEC file, a synthetic 7-element scan with a known truth. Run it on private data only into a folder outside the repository.
+
+<a id="tools.mca-fit-demo"></a>
+### MCA fit demo: the beam-energy story (F90)
+<!-- key: tools.mca-fit-demo; controls: actionTool_mca_fit_demo -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The same Zn spectrum under 10, 11 and 12 keV beams: its parts stacked, the box, one drawn spectrum with P1's fit, and P1's bias over 200 series on each panel (the window sum's beside it). The wrap-up of the synthetic MCA project (paused 2026-11-24).
+
+<a id="tools.mca-fit-gauntlet"></a>
+### MCA line-fit gauntlet (synthetic, judged)
+<!-- key: tools.mca-fit-gauntlet; controls: actionTool_mca_fit_gauntlet -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Fitted fluorescence lines against the window sum on synthetic MCA spectra with the beam's Rayleigh and Compton scatter, Si escape peaks, tails and shelves under them (F90; the hard case Zn Kα under 10 keV), judged by hand-off 08's pull rule and a 1 % bias rule.
+
+<a id="tools.mca-scatter"></a>
+### Scatter in real MCA spectra against the generator (F90)
+<!-- key: tools.mca-scatter; controls: actionTool_mca_scatter -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Real spectra of the scattered beam at 6-10 keV fitted with the synthetic generator's own physics, every uncertain axis free: the Si escape fraction against Reed's, the O 1s Compton wing, the detector tails, the resolution and the counts under a line against study B's hard case (DATA_NEEDS row 3); and P1 against data weights on real series of repeated spectra. From the anonymised tables only.
+
+<a id="tools.mca-study"></a>
+### Study B figures: MCA line intensities (F90)
+<!-- key: tools.mca-study; controls: actionTool_mca_study -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The owner's study of how to measure an MCA line (F90): the anatomy of the hard case, replicates with every estimator's fit, the weighting bias against counts, one feature at a time, XFNTR curves, pass rates and the robustness map (B1-B7), from the gauntlet's study run.
+
+<a id="tools.run-width"></a>
+### Fit lines' detector width measured from the run (#459)
+<!-- key: tools.run-width; controls: actionTool_run_width -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The detector's width measured from the run (measure_noise on the elastic peak of a series' sum) on synthetic spectra, the committed public blanks and Compton profiles, and the held sum-fit rule (#441, #446) judged again with it on 2760 synthetic series (fig1-3). This item remakes Part A, the measurement tables, into the study's folder (minutes on 8 CPUs); the five runs and the figures are remade by the commands on the page.
+
+<a id="tools.scatter-ladder"></a>
+### The scatter peak held under the line: rungs 4 and 5 (#632)
+<!-- key: tools.scatter-ladder; controls: actionTool_scatter_ladder -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Rungs 4 and 5 of the ladder of line models (the scatter peak fitted below the edge and held under the line, with and without its rate blur), measured against a known truth on synthetic edge scans: the held scatter in the line's window, the line's area by rung, and a made-up rate law. This item remakes the figures, numbers.csv and the page from the committed tables (seconds); `run` remakes the tables (about 5 minutes on 9 CPUs).
+
+<a id="tools.sum-fit-choice"></a>
+### Fit lines' sum fit: the grid and the line test (#441, #446)
+<!-- key: tools.sum-fit-choice; controls: actionTool_sum_fit_choice -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Which fit of a series' sum Fit lines uses, measured before and after the owner's rule of 2026-12-04 (a fixed grid of starts, the sum's own line only where it beats a line at the detector's width), and the grid alone beside, on synthetic series and the committed public blanks. This item remakes the three figures and numbers.csv from the committed series (seconds; the numbers bit for bit in the environment that made them, kernels.csv); the runs are remade by the commands on the page.
+
+<a id="tools.width-pattern-fit"></a>
+### A periodic pattern in the channel widths and Fit lines (#458)
+<!-- key: tools.width-pattern-fit; controls: actionTool_width_pattern_fit -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Does a periodic pattern in the channel widths need to change Fit lines? Synthetic spectra whose channel widths carry a known pattern, beside their pattern-free twins, read as they are and by three codes. This item remakes the figure and numbers.csv from the committed tables (seconds); `run` and `report` remake the tables (about 25 minutes on 16 CPUs).
+
+<a id="tools.xrf-blanks"></a>
+### XRF shootout on real blanks: synthetic lines in measured scatter
+<!-- key: tools.xrf-blanks; controls: actionTool_xrf_blanks -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Synthetic fluorescence lines of known photons (Zn, Cu, Ni, Cr, Ti K and La L) injected into the 10 clean real scatter-only blanks the owner allowed (tests/reference/mca_scatter), each thinned to 1000 or 3000 background counts in the line box and given its own measured detector; every method of the shootout scored on them, and the false line each reports on the bare blank. Needs the shootout packages; about 50 minutes on 22 CPUs as committed.
+
+<a id="tools.xrf-escape-limits"></a>
+### Fit lines: the Si escape fitted, and the upper limit where no line is credible
+<!-- key: tools.xrf-escape-limits; controls: actionTool_xrf_escape_limits -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The reader's Fit lines on the ten public real blanks with synthetic lines of known photons (as xrf_blanks), with the Si escape stripped at Reed's place (the default), fitted on the sum where it matters ('auto'), or always fitted: the pulls of the series it fits, and the coverage of the 95 % Feldman-Cousins interval it gives where it refuses, and on every series (#261). About 30 minutes on 4 CPUs as committed.
+
+<a id="tools.xrf-lineshape"></a>
+### Real line shapes on both detectors
+<!-- key: tools.xrf-lineshape; controls: actionTool_xrf_lineshape -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Real fluorescence lines of the single-element readout (an L family at 10^6 counts, the burn series' K line) and of every element of the seven-element readout, fitted with a ladder of shapes from a Gaussian at the resolution to two tails and a shelf: is a Gaussian enough? Needs the decrypted private bundle; the public table holds derived numbers only (about a minute).
+
+<a id="tools.xrf-models-compare"></a>
+### Scatter models: the twins' shootout against the real blanks'
+<!-- key: tools.xrf-models-compare; controls: actionTool_xrf_models_compare -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Every method's bias on the model twins of the blanks against its bias on the real blanks (C66), per condition, and the verdicts: whether a scatter model can stand in for the real scatter in tests of line fits. Reads the runs of xrf_blanks.py on the twins (seconds).
+
+<a id="tools.xrf-models-figures"></a>
+### Models study figures (M1-M5)
+<!-- key: tools.xrf-models-figures; controls: actionTool_xrf_models_figures -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The scatter models on four public blanks with residuals, their misfit in the line boxes, every method's bias on the model twins against the real blanks, the shape ladder on real lines (numbers only), and the verdicts with Gaussian and real-shaped lines.
+
+<a id="tools.xrf-models-scatter"></a>
+### Scatter models against the real blanks
+<!-- key: tools.xrf-models-scatter; controls: actionTool_xrf_models_scatter -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Every committed blank fitted by three scatter models (the synthetic shootout's generator, a Gaussian detector, the full model with tails and shelf free): the misfit in the boxes a line is fitted in, at full counts and at the shootout's, the nuisance lines each fit puts in, and a model twin of each clean blank drawn from its scatter alone (for xrf_blanks.py --blank-dir). About 4 minutes on 13 CPUs.
+
+<a id="tools.xrf-scatter-energy"></a>
+### Scatter at beam energies with no data: leave one energy out
+<!-- key: tools.xrf-scatter-energy; controls: actionTool_xrf_scatter_energy -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+How to synthesise the excitation scatter at a beam energy with no measured spectrum: every readout B pre-edge sum fitted with the scatter model, each energy held out in turn and predicted from the others by the generator's defaults, the nearest spectrum shifted, smooth parameters, and a whole measured parameter set carried by the physics (the recommended one); and readout B's sets tried on readout A. Needs the decrypted private bundle; its tables and figures stay private (about 15 minutes on 8 CPUs).
+
+<a id="tools.xrf-shootout"></a>
+### XRF shootout: the reader against PyMca, PyXRF, Larch and XeRay
+<!-- key: tools.xrf-shootout; controls: actionTool_xrf_shootout -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The reader's window sum and line fits against the open-source XRF packages on synthetic spectra with known truth: 43 conditions (scatter, counts, overlaps, other elements and L lines, calibration and detector errors, a measured detector) and 8 XFNTR curves. Needs PyMca5, scikit-beam and xraylarch (a method whose package is missing is skipped); about an hour on 30 CPUs as committed.
+
+<a id="tools.xrf-shootout-figures"></a>
+### XRF shootout figures (X1-X12)
+<!-- key: tools.xrf-shootout-figures; controls: actionTool_xrf_shootout_figures -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The scoreboard of bias by condition and method, bias against counts, XFNTR curves divided by the truth, the honesty of the error bars, better-same-worse per condition, the new synthetic spectra part by part, the three Compton models with the remembered constants checked, speed, and the lines injected into the real blanks (X9-X11, blanks_tables.md) and the real burn series (X12, real_tables.md).
+
+<a id="tools.xrf-tables"></a>
+### X-ray tables from xraylib for the synthetic spectra
+<!-- key: tools.xrf-tables; controls: actionTool_xrf_tables -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Line energies and relative intensities (K and L families, at each beam energy) and water's Hartree-Fock Compton profiles, from xraylib, written as the JSON the extended generator reads (tests/synthetic/mca_more.py); and every constant the generator took from memory against xraylib. Needs xraylib.
+
+<a id="tools.xrf-walkthrough"></a>
+### Walkthrough: an XRF test from the raw spectrum to the verdict (ELI5)
+<!-- key: tools.xrf-walkthrough; controls: actionTool_xrf_walkthrough -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The whole chain on public data, for the owner's standing order (2026-11-25): a real blank as it comes in, one test spectrum made from it with a Ni K line of known photons, the reader's three fits over it with residuals, 500 spectra turned into a bias, pulls and the 'accurate' verdict (the committed run's own draws), and the false signal: figures W1-W5.
+
+<a id="tools.xrf-walkthrough-models"></a>
+### Walkthrough: can a model replace the real scatter? (ELI5)
+<!-- key: tools.xrf-walkthrough-models; controls: actionTool_xrf_walkthrough_models -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+The models study on one public blank: three scatter models over it with residuals, the misfit at the shootout's counts, a twin and a second draw, the floor, and a line with the 7-element detector's measured skew fitted by a Gaussian and by one tail: figures W1-W5.
+
+<a id="tools.real-blank-checks"></a>
+### XRF fits on real blanks: the recommender and the reader (private data, #450)
+<!-- key: tools.real-blank-checks; controls: actionTool_real_blank_checks -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+#450's checks B and C. F1: on the private blank set, which fit gives the detection pick's number with and without a measured partner blank, whether its stated error is overstated or understated (coverage_68 against 0.68), and each engine's bias without a partner. F2: on 9 real 10 keV pure-water blanks, each engine's, recommender's and reader fit option's no-number rate on bare water, bias and coverage on Cu K, Zn K and Er L. F3: how a fit's bias and the size of its stated error together make its coverage, from two example fits (synthetic) and their replicates, the arithmetic, and F2's water runs as one dot per fit and condition. The private data: the blank set is 6 blanks from 5 beamtimes, 2019 to 2022 (at 7.24, 18.3, 20 and 20.25 keV); F1 uses its 3 clean held-out blanks (one each from 2019, 2021 and 2022; 1 with a partner), 72 line conditions. water10 is 9 blanks from 2 beamtimes in 2022 (7 tune, 2 held out), each the sum of a 16-point Qz sweep; 270 conditions. Every condition is 20 replicates x 10 spectra, 200 fits. The tests ran on the owner's PC on 2026-12-04, between about 07:07 and 08:04 US Central (13:07 to 14:04 UTC), at xrf-fitbench d49945b, 38b71e3 and ad0c255. Made by docs/studies/real_blank_checks/make_figures.py from those runs' folders; not regenerable here; the numbers are the CSV beside the figures.
+
+<a id="tools.xrf-blank-need"></a>
+### When an XFNTR blank is needed: the lines and signals where a fit without a measured blank misses the curve's target sensitivity
+<!-- key: tools.xrf-blank-need; controls: actionTool_xrf_blank_need -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Made by xrf-fitbench's engines/xrf_blank_need.py, a contender of the bench that stayed there when the fit code came to the reader (#648); its committed pages are shown here, not regenerated. Fitbench design study 1 (#276): the shootout's XFNTR curve (23 Qz points) at a 10 keV beam under the hard excitation scatter, the line at every tabulated K or L family between 2.9 and 9.6 keV and at Gaussian lines of stated energy on a 0.25 keV grid between them, 100 to 100 000 photons at the curve's peak. The reader's p1p3 and p1p2p3, the Bayesian fit with the width fixed and PyMca fit it without a blank; the template fit and Sherpa's W with a clean-water Qz sweep (the same scatter, no line, an independent draw). Each curve is scored by its worst point after one free scale (the design's weights) against 0.5, 1 and 2 % of systematic error: a method without a blank by its noise-free fit (the expected counts as the data), checked by its repeats; the Bayesian sampler and the fits with a blank (never given an exact blank) by their repeats, scaled per curve with the blank's variance, a method still undecided at the cap left out and named. Every cell is decided on the methods that run on both kinds of line, PyMca shown apart; refusals are counted. --render writes the page with the answer per target (the energies and the signal below which a blank is needed, every undecided cell named) and its table. Every grid id of xrf_tune works; PyMca needs the shootout environment, Sherpa its own (a second part into the same folder). The full study takes about 5.75 h on 4 workers, most of it the Bayesian fit's repeats; Sherpa's part about 2.25 h more.
+
+<a id="tools.xrf-exafs-range"></a>
+### EXAFS in fluorescence: the usable k range and where the excitation scatter crosses Kbeta
+<!-- key: tools.xrf-exafs-range; controls: actionTool_xrf_exafs_range -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Made by xrf-fitbench's engines/xrf_exafs_range.py, a contender of the bench that stayed there when the fit code came to the reader (#648); its committed pages are shown here, not regenerated. Fitbench design study (#276, task 2): xrf_exafs's synthetic energy scan, imported unchanged, for Fe, Ni, Cu, Zn, Ga and Br K, beams to 600 and to 1000 eV above the edge (k 12.6 and 16.2 /A, the same counts at the common points) and N0 1e3, 1e4, 1e5. Per method, k^2 chi(k)'s noise and bias in 1 /A bins against the truth's own RMS, the method's noise-free floor and the bench's floor; the usable k range is where the noise is below the truth's RMS and the bias below half of it. Also the incident energy where the Compton peak of the excitation scatter crosses the family's Kbeta and Kalpha, and the scatter under the line. --render writes docs/studies/fitbench/design/exafs_range.md, its CSV and figures from a run. The template fit is not run (no per-point blank). Needs the shootout environment; the full study takes about 3 h on 4 workers.
+
+<a id="tools.xrf-pathologies"></a>
+### XRF shootout pathologies: the bad fits, and whether a misfit test catches them
+<!-- key: tools.xrf-pathologies; controls: actionTool_xrf_pathologies -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Made by xrf-fitbench's engines/xrf_pathologies.py, a contender of the bench that stayed there when the fit code came to the reader (#648); its committed pages are shown here, not regenerated. One spectrum per bad fit from the committed shootout run, redrawn from its seeds: XeRay accurate but with error bars 20 % too small (PX1), XeRay failing at +529 % and +1032 % (PX2), six other methods' failures (PX3), and whether the Poisson misfit of XeRay's fit gives it away (PX4: every scatter failure caught, no neighbouring line). The 'check' part only reproduces the committed scores. Needs the shootout's environment (PyMca5, scikit-beam, xraylarch; #144).
+
+<a id="tools.xrf-real-series"></a>
+### XRF shootout on real lines: the private burn series
+<!-- key: tools.xrf-real-series; controls: actionTool_xrf_real_series -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Made by xrf-fitbench's engines/xrf_real_series.py, a contender of the bench that stayed there when the fit code came to the reader (#648); its committed pages are shown here, not regenerated. Every shootout method on the 19 private burn series (readout A, 10 keV, a line near 8 keV), each against 20 resampled twins with the series own shape and a known answer, successive-difference pulls and agreement on the sums. Needs the decrypted private bundle (docs/studies/xrf_shootout/README.md, step 2f) and the shootout packages; writes summary values only.
+
+<a id="tools.xrf-replicates"></a>
+### XRF shootout: replicates with every method's fit
+<!-- key: tools.xrf-replicates; controls: actionTool_xrf_replicates -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Made by xrf-fitbench's engines/xrf_replicates.py, a contender of the bench that stayed there when the fit code came to the reader (#648); its committed pages are shown here, not regenerated. The owner (2026-11-29): pictures of replicates with fits. Three replicates (the committed seeds) of four cases, two synthetic and two real blanks with a synthetic line, each fitted by the reader's default and fixed width, XeRay, PyMca (SNIP 30 and 15), PyXRF and Larch: the counts, the truth, each fit and its line, and the misses in noise units (R1-R4); with --mode series, every library taking its shapes from the series' sum (S1-S4). Needs the shootout's environment (#144).
+
+<a id="tools.xrf-surface-excess"></a>
+### XFNTR: the bulk calibration, the surface excess and its detection limit
+<!-- key: tools.xrf-surface-excess; controls: actionTool_xrf_surface_excess -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Made by xrf-fitbench's engines/xrf_surface_excess.py, a contender of the bench that stayed there when the fit code came to the reader (#648); its committed pages are shown here, not regenerated. Fitbench design studies (task 3, #276): synthetic XFNTR curves of the surface + bulk model (synthetic.xfntr; Gamma in c x Angstrom) on the shootout's XFNTR series, a bulk-only calibration curve counted 0.25 to 4 x the sample's time and sample curves of known surface excess. Every spectrum is fitted by each method (xrf_tune.run_method); a weighted least squares of the two-term model takes the bulk's scale from the calibration and gives Gamma (bulk fixed or free, the calibration over every point or below the critical edge only). Scored by Gamma's bias and pull, the calibration's share of its variance, and the detection limit at 5 % false alarm on Gamma = 0 curves, for every pairing of calibration and sample methods. --render writes the page and its CSV. The libraries need the shootout environment.
+
+<a id="tools.xrf-tune"></a>
+### XRF shootout, tuned: each library's best setting, chosen on a separate draw
+<!-- key: tools.xrf-tune; controls: actionTool_xrf_tune -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+Made by xrf-fitbench's engines/xrf_tune.py, a contender of the bench that stayed there when the fit code came to the reader (#648); its committed pages are shown here, not regenerated. The owner (2026-11-26): each library was not optimised enough (#144). Each library gets a small grid of its own settings (XeRay's window and weights, PyMca's peaks and background, PyXRF's SNIP width and weights, Larch's scatter model and series or each spectrum, the reader's options). The best fixed setting per library is picked on a draw the scores never see (seed 20261129), then scored on the committed run's seeds beside the committed methods; with --bench blanks the same on the real blanks with synthetic lines (tuned on five, scored on the five unseen, also with real line shapes and the false signal). Needs the shootout's environment.
+
 ## 10. Burn tests, dynamics and dose
 <!-- section: 10; manual: 09_burn_tests.md -->
 
@@ -1128,6 +1541,20 @@ The whole chain on NX school burn 15, for the owner's standing order (2026-11-25
 
 The whole chain on public data, for the owner's standing order (2026-11-25): an NX school frame and its line cut, one position per frame, the straight-line drift with its residuals, the rates against flux with chi2(beta), C54's strip scatter by REML, one real series under three error models, and the calibration of the intervals: figures W1-W6.
 
+<a id="tools.dynamics-survey"></a>
+### Interleaved GID/MCA runs: shape, MCA timing and dynamics (hand-off 11)
+<!-- key: tools.dynamics-survey; controls: actionTool_dynamics_survey -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Finds the runs where GID scans and MCA scans alternate (F115), and writes their shape, when an MCA block's #D is written (start or end of counting), and a summary of each run's dynamics (lss_core.dynamics: changes of the GID peaks and the fluorescence line), all with anonymous labels and a key. By default it surveys the synthetic run, whose truth is known. On private files it is a private tool: nothing it writes is published (owner, 2026-11-28; hand-off 11).
+
+<a id="tools.xr-burns"></a>
+### Real reflectivity burns: trends, dose or time (private data)
+<!-- key: tools.xr-burns; controls: actionTool_xr_burns -->
+*Tools menu › Made elsewhere (its page: docs/TOOLS.md)*
+
+The reader's burn test on 78 real reflectivity burns (DATA_NEEDS row 11, F76, F77): the drift rate against flux and the dose-or-time verdicts per series. Made by the non-cloud agent's private generator (sample_data/private/xr/); not regenerable here; the numbers are the CSVs beside them. The frame-by-frame curves (B1) are private (owner, 2026-11-25).
+
 ## 11. Timeline and comparing results
 <!-- section: 11; manual: 10_timeline_compare.md -->
 
@@ -1155,8 +1582,29 @@ How heavy the lines of the 1D plots are (owner, 2026-12-09): the data lines, err
 
 The plots of the tab on show: font size, major and minor ticks, tick direction, ticks on all sides, grid (F112). Each tab keeps its own, between sessions; "as drawn" leaves a plot as the reader draws it. The button shows a star when some are set for the tab (the tooltip says so). A tab with no plots has nothing to set, and its tooltip says that.
 
+<a id="main.fit-residuals"></a>
+### Residuals above fits
+<!-- key: main.fit-residuals; controls: actionFitResiduals -->
+*Main window › View menu*
+
+A small panel above each plot that shows a fit (SpecPlot scan fits, cut peak fits, burn trends, the Ref Patch join with its fitted curve, the Fit Peak dialog on the Plot and MCA tabs): the residuals (y - fit)/sigma of the fitted points, and chi2/dof in the legend. For a good fit with right errors they scatter within about +/-2. Hidden by default; kept between sessions (F74).
+
 ## 13. Scripts, tools and studies
 <!-- section: 13; manual: 13_scripts_tools.md -->
+
+<a id="tools.expgui-screens"></a>
+### Screenshots of the experiment-layout prototype
+<!-- key: tools.expgui-screens; controls: actionTool_expgui_screens -->
+*Tools menu › The reader's window and manual (its page: docs/TOOLS.md)*
+
+The layout by experiment type (expgui, 2026-12-02) in both hierarchies at 1440 x 900: by experiment and by stage, the Session page, the NX school file's series routed by kind; mock figures, with an index.
+
+<a id="tools.synthetic-dataset"></a>
+### Open a synthetic data set
+<!-- key: tools.synthetic-dataset; controls: actionTool_synthetic_dataset -->
+*Tools menu › Synthetic data sets (its page: docs/TOOLS.md)*
+
+A SPEC file with Pilatus frames (or MCA files) drawn from a known truth, written to a folder of its own and opened in the reader: reduce it and compare with the truth.
 
 <a id="tools.monitor-noise-mc"></a>
 ### Monitor normalisation: Monte Carlo

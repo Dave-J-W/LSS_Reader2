@@ -461,19 +461,14 @@ class MainWindow (QMainWindow):
         self.ui.actionQuit.setShortcut(QKeySequence('Ctrl+Q'))   # explicit: Windows has no standard Quit key
         addendumtip.tip(self.ui.actionQuit,'Closes the reader (Ctrl+Q).','main.quit')
         self.ui.actionQuit.triggered.connect(self.close)
-        self.ui.actionDocumentation.setToolTip('Open the quick-start guide (docs/manual/quick_start.md: open, reduce, '
-                                               'export; it links the scripting guide and the list of every control); '
-                                               'from a packaged build without the docs folder, its page on GitHub.')
+        addendumtip.tip(self.ui.actionDocumentation,'Opens the quick-start guide: open, reduce, export.','main.documentation')
         self.ui.actionDocumentation.triggered.connect(self.showDocumentation)
         # #213 (owner, 2026-11-28): every error contribution, with example figures, per experiment type
         from PyQt5.QtWidgets import QAction
         act=QAction('Error contributions...',self)
         act.setObjectName('actionErrorContributions')
-        act.setToolTip('A window with every contribution to the error bars and example figures, one tab per '
-                       'experiment type (reflectivity first): counting in the signal and background boxes, the '
-                       'within-scan excess, the monitor, the patch\'s scale factors, and what no error bar holds (misses '
-                       'between scans, the Qz offset and resolution), each with its formula, its size on the example '
-                       '(NX school, or the loaded file\'s Ref Patch), where it is set and the study behind it.')
+        addendumtip.tip(act,'Opens a window with every contribution to the error bars, its formula and example figures.',
+                        'main.error-contributions')
         self.ui.menuHelp.insertAction(self.ui.actionDocumentation,act)
         act.triggered.connect(self.showErrorContributions)
         self.actionErrorContributions=act
@@ -2086,20 +2081,8 @@ class MainWindow (QMainWindow):
             self.updateMcaElementsRow()
         
     MONC_PHOTONS='Monc Photons'
-    GAIN_TIP=('Monc gain correction: divide by M x S / (5 uA/V, the usual gain) instead of the counts M, with S the '
-              'SR570 sensitivity from "#M Monc Gain" (the last one above the scan if it has none). Puts scans taken '
-              'at different gains on one scale; at 5 uA/V the factor is 1. Only for the Monc monitor; a scan with no '
-              'known gain gets no factor (said in Messages). On by default (the owner, 2026-11-30, #292). Every tab '
-              'uses it: spectra, SPEC plots, cuts, GID, frames at one Qz and background-subtracted frames, not Ref '
-              'Patch (it measures the scale between scans).')
-    PHOTON_TIP=('Monc Photons: divide by the incident photons instead of the Monc counts, '
-                'N = (M - 50 Hz x t) x q(E) x S/(500 nA/V), the photons through the Monc chamber (xray_fluxor '
-                'hand-off, route D; lss_core/flux.py). Includes the gain correction. q(E) from the scan energy '
-                '(5-30 keV); dark 50 Hz, as SPEC does not record it (D41); gas at the table\'s 24.9 C and 98.99 kPa. '
-                'Bounds +-3.6 % below 13 keV, wider above: a common scale, not in the error bars. Scans with an '
-                'unknown gain or energy keep per-count values. One setting for the whole window: choosing it here, in '
-                'the other tab\'s monitor list or in the status bar\'s badge sets it everywhere; choosing Monc '
-                'clears it.')
+    GAIN_TIP='Divides by M x S / (5 uA/V) instead of the Monc counts M, so that scans at different gains share a scale.'
+    PHOTON_TIP='Divides by the incident photons through the Monc chamber instead of the Monc counts; one setting for the whole window.'
 
     def initMonitorGainOption(self):
         """The window-wide Monc normalisation: the gain correction (F52) and per incident photon (F54).
@@ -3320,8 +3303,9 @@ class MainWindow (QMainWindow):
         self.normMoncAction=action('normMoncAction','Monc','Divide by the Monc counts M (with the gain correction '
                                    'below). Default',lambda on: on and self.setMonitorPhotons(False),group)
         self.normPhotonsAction=action('normPhotonsAction','Monc Photons (per incident photon)',self.PHOTON_TIP,
-                                      lambda on: on and self.setMonitorPhotons(True),group)
-        self.normGainAction=action('normGainAction','Monc gain correction',self.GAIN_TIP,self.setMonitorGain)
+                                      lambda on: on and self.setMonitorPhotons(True),group,key='main.norm-photons')
+        self.normGainAction=action('normGainAction','Monc gain correction',self.GAIN_TIP,self.setMonitorGain,
+                                   key='main.norm-gain')
         menu.addSeparator()
         header('SpecPlot','The SPEC plot only (its row at the top right of the SpecPlot tab)')
         self.normSpecAction=action('normSpecAction','Normalize',self.NORMALIZE_TIP,
@@ -4549,9 +4533,8 @@ class MainWindow (QMainWindow):
         shown=set(self.prefs.get('panes_shown',[]) or [])
         for dock in (self.messageDock,self.scriptDock,self.errorDock):
             act=dock.toggleViewAction()
-            act.setToolTip('Show or hide the %s pane, under the tabs. Hidden by default; the choice is kept '
-                           'between sessions. Messages never opens by itself: the latest warning stands in the status '
-                           'bar\'s message row, and Messages \u25b4 there opens the pane.' % dock.windowTitle())
+            addendumtip.tip(act,'Shows or hides the %s pane, under the tabs.' % dock.windowTitle(),
+                            'main.view-'+dock.windowTitle().lower())
             act.triggered.connect(lambda on,d=dock: self.rememberPane(d,on))   # the user's choice only
             view.addAction(act)
             if dock.objectName() in shown:
@@ -4562,22 +4545,15 @@ class MainWindow (QMainWindow):
         act.setObjectName('actionFitResiduals')
         act.setCheckable(True)
         act.setChecked(self.fitResidualsShown())
-        act.setToolTip('A small panel above each plot that shows a fit (SpecPlot scan fits, cut peak fits, burn trends, the '
-                       'Ref Patch join with its fitted curve, the Fit Peak dialog on the Plot and MCA tabs): the '
-                       'residuals (y - fit)/sigma of the fitted points, and chi2/dof in the legend. For a good fit '
-                       'with right errors they scatter within about +/-2. Hidden by default; kept between sessions (F74).')
+        addendumtip.tip(act,'Shows a small panel of residuals above each plot that shows a fit.','main.fit-residuals')
         act.toggled.connect(self.setFitResiduals)
         view.addAction(act)
         self.fitResidualsAction=act
         view.addSeparator()
         exp=QAction('Experiment layouts (prototype)...',self)
         exp.setObjectName('actionExperimentLayouts')
-        exp.setToolTip('A prototype of the layout by experiment type (owner, 2026-12-01): Reflectivity, GID, '
-                       'Fluorescence, GIXOS and diffuse, GISAXS, Alignment, each with Raw data, Reduce and fit, '
-                       'Dynamics and burn, Compare; in two hierarchies to try, by experiment or by stage. The open '
-                       'SPEC file\'s series are routed to their experiment as the scan identification sees them. '
-                       'Mock figures and placeholders: nothing is reduced, this window is unchanged '
-                       '(docs/gui/experiment_layout.md)')
+        addendumtip.tip(exp,'Opens the prototype of the layout by experiment type; nothing is reduced in it.',
+                        'main.experiment-layouts')
         exp.triggered.connect(self.showExperimentLayouts)
         view.addAction(exp)
         self.experimentLayoutsAction=exp
@@ -11690,8 +11666,9 @@ class MainWindow (QMainWindow):
         menu=QMenu(qc)
         for sp in fresnel.SUBPHASES:
             act=menu.addAction('%s  (Qc %.5f)' % (sp.name,sp.qc))
-            act.setToolTip('%s: %.4f g/cm3 at %g C, %.4f e/A3. Source: %s' % (sp.name,sp.mass_density,
-                           sp.temperature_c,sp.rho_e,sp.source))
+            slug=sp.name.split('(')[0].strip().lower().replace(' %','').replace(' ','-')   # 'NaCl 1 % (0.17 M)' -> 'nacl-1'
+            addendumtip.tip(act,'%s: %.4f g/cm3 at %g C, %.4f e/A3.' % (sp.name,sp.mass_density,
+                            sp.temperature_c,sp.rho_e),'ref.subphase-'+slug)
             act.triggered.connect(lambda _=False,v=sp.qc,n=sp.name: self.setRefQc(v,n))
         menu.addSeparator()
         act=menu.addAction('From an electron density...')
