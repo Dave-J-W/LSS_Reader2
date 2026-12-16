@@ -270,12 +270,16 @@ def test_the_nine_pages_and_the_tooltips():
         assert words in card, words
     for tip in (CV.PICK_TIP, CV.LIST_TIP, CV.REF_TIP, CV.BUTTON_TIP, CV.BUTTON_NEEDS, CV.BUTTON_STOP, CV.EXPORT_TIP,
                 CV.SELECTOR_TIP):
-        assert tip and len(tip) > 40
+        assert tip and not addendum.too_long(tip), tip
     assert '%d' in CV.BUTTON_PICKS and 'preset compare' in addendum.cached().entries['mca.compare-export'].text
     # the card's entry says both views' words: the main window's "To workbook" and status bar, the layout's neither
     assert 'To workbook" saves D9\'s table' in card and 'nothing of the comparison is saved' in card
     compare_entry = addendum.cached().entries['exp.fluo.presets-compare'].text
     assert 'the progress is in the status bar' in compare_entry and 'status line saying when it lands' in compare_entry
+    # the layout's own short texts promise neither (it has no "To workbook" and no status bar)
+    from expgui import fluo
+    for short in (fluo.COMPARE_ON, fluo.COMPARE_NEEDS):
+        assert 'To workbook' not in short and 'status bar' not in short, short
     assert 'Per element' in card and 'Stop comparing' in CV.BUTTON_TIP
     # the stale words both views use
     assert CV.stale_why() == CV.STALE and CV.stale_why('x') == CV.STALE + ': x'

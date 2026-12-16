@@ -149,6 +149,12 @@ def test_the_documented_controls_are_the_window_s(tools, recorder):
             assert w.property('addendum') == texts.KEYS[name], name
         if name != 'needLabel':                  # its short text is the item's own case (sources.TIPS)
             assert w.toolTip().startswith(tip), name
+    from lss_toolbox import sources
+    from lss_core import addendum
+    from views import addendumtip
+    assert p.needLabel.toolTip().startswith(sources.TIPS[p.need()] + addendumtip.SEP)
+    data = addendum.cached().entries[texts.KEYS['needLabel']].text
+    assert 'five cases' in data and len(sources.TIPS) == 5 and 'NX school' in data and 'private' in data
     assert recorder.exceptions == []
 
 

@@ -267,7 +267,8 @@ def test_the_element_checks_preset_selector_on_the_layout(qapp, recorder, tmp_pa
         assert s.objectName() == 'fluoMetaPresetComboBox' and s.count() == 1
         from lss_core import addendum
         assert s.property('addendum') == 'exp.fluo.meta-preset' and not addendum.too_long(s.toolTip().split('\n\n')[0])
-        assert CV.SELECTOR_TIP.split(' own')[0] in addendum.cached().entries['exp.fluo.meta-preset'].text
+        idea = 'Whose per-element fits the Element checks pages read'
+        assert CV.SELECTOR_TIP.startswith(idea) and idea in addendum.cached().entries['exp.fluo.meta-preset'].text
         page.compareButton.click()
         _settle(qapp, m)
         cd = page.compare
