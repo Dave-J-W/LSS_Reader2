@@ -377,3 +377,13 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     from mainwindow import MainWindow
     assert '(%g mm)' % images.PIXEL_MM in book.entries['pilatus.axes'].text
     assert 'at %d dpi' % MainWindow.PIL_SAVE_DPI in book.entries['pilatus.save-image'].text
+
+
+def test_a_list_items_tooltip_names_its_entry(window, qapp, recorder):
+    # tranche 1c2 review: the Monc Photons item of the MCA monitor list shares the badge menu's short text, and a
+    # list item cannot take tip() or F1, so its tooltip carries the pointer that names the entry
+    c = window.ui.mcaNormComboBox
+    item = c.itemData(c.findText(window.MONC_PHOTONS), Qt.ToolTipRole)
+    assert item == addendumtip.text(window.PHOTON_TIP, 'main.norm-photons')
+    assert item.startswith(window.PHOTON_TIP + addendumtip.SEP) and "'" in item.split(addendumtip.SEP, 1)[1]
+    assert recorder.exceptions == []

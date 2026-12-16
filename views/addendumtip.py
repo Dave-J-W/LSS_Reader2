@@ -10,8 +10,9 @@ ACTION_TIP = 'The explanations behind the tooltips, with the glossary; F1 over a
 log = logging.getLogger(__name__)
 
 
-def tip(target, short, key, more=None):
-    """``target`` (a QWidget or QAction) shows ``short`` and a pointer to the entry ``key``; F1 opens it.
+def text(short, key, more=None):
+    """``short`` and the pointer to the entry ``key``: the tooltip text, for a place ``tip`` cannot reach (a list
+    item's tooltip role), where F1 cannot open the entry but the pointer still names it.
 
     A key with no entry raises KeyError under pytest (the spec: an unknown key raises in tests); otherwise it is
     logged and the short text stays."""
@@ -21,12 +22,16 @@ def tip(target, short, key, more=None):
         if os.environ.get('PYTEST_CURRENT_TEST'):
             raise KeyError('Addendum: no entry %r for the tooltip %r' % (key, short))
         log.warning('Addendum: no entry %r for the tooltip %r', key, short)
-        text = short
-    else:
-        text = short + SEP + (more or addendum.pointer(e, book))
-    target.setToolTip(text)
+        return short
+    return short + SEP + (more or addendum.pointer(e, book))
+
+
+def tip(target, short, key, more=None):
+    """``target`` (a QWidget or QAction) shows ``short`` and a pointer to the entry ``key``; F1 opens it."""
+    t = text(short, key, more)
+    target.setToolTip(t)
     target.setProperty('addendum', key)
-    return text
+    return t
 
 
 def short_part(tooltip, has_key):

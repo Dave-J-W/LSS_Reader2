@@ -1665,7 +1665,9 @@ class MainWindow (QMainWindow):
                 # by monc"); the column before the last only when the scan has no Monc (as before)
                 if 'Monc' in cols:      # #292: per incident photon is a source of its own, after Monc
                     self.ui.spNComboBox.insertItem(cols.index('Monc')+1,self.MONC_PHOTONS)
-                    self.ui.spNComboBox.setItemData(cols.index('Monc')+1,self.PHOTON_TIP,Qt.ToolTipRole)
+                    self.ui.spNComboBox.setItemData(cols.index('Monc')+1,
+                                                    addendumtip.text(self.PHOTON_TIP,'main.norm-photons'),
+                                                    Qt.ToolTipRole)
                     self.ui.spNComboBox.setCurrentIndex(cols.index('Monc')+(1 if self.monitorPhotons else 0))
                 else:
                     self.ui.spNComboBox.setCurrentIndex(len(cols)-2)
@@ -2096,7 +2098,8 @@ class MainWindow (QMainWindow):
         self.absorberUnknownNoted=set()     # (SPEC file, scan) with no readable #A, said once
         c=self.ui.mcaNormComboBox
         c.insertItem(c.findText('Monc')+1,self.MONC_PHOTONS)
-        c.setItemData(c.findText(self.MONC_PHOTONS),self.PHOTON_TIP,Qt.ToolTipRole)
+        c.setItemData(c.findText(self.MONC_PHOTONS),addendumtip.text(self.PHOTON_TIP,'main.norm-photons'),
+                      Qt.ToolTipRole)
         c.setToolTip('The monitor the spectra are divided by: Monc, Monc Photons (per incident photon), Monb, Mond, '
                      'or None for raw counts. Monc uses the gain correction of the status bar\'s monitor badge '
                      '(click it to change); Monc Photons is one setting for the whole window.')
