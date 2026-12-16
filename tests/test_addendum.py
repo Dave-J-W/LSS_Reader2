@@ -191,3 +191,172 @@ def test_help_addendum_in_both_windows(window, qapp, recorder, monkeypatch, tmp_
     a.trigger()
     assert opened == [None, None]
     assert recorder.exceptions == []
+
+
+# ---- Task 3: coverage, the baseline of long tooltips (it only shrinks), the manual's links ----
+import json
+import os
+import re
+import warnings
+
+from views.addendumtip import short_part
+
+BASELINE = os.path.join(os.path.dirname(__file__), 'addendum_long_tooltips.json')
+SKIPPED = []            # windows collect() could not build offscreen without data, by name (filled by every collect)
+BUILT = []              # and the ones it did build
+
+
+def _dump():
+    """tests/tools/dump_tooltips.py as a module, without putting tests/tools on sys.path (its import has no side
+    effects: it changes the working directory, the path and the environment only in _setup(), from main())."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(__file__), 'tools', 'dump_tooltips.py')
+    spec = importlib.util.spec_from_file_location('dump_tooltips', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _stable_label(w, D):
+    """A label that does not change from run to run: empty when the control has an objectName (the key is then the
+    name); else its fixed text. Never a QLineEdit's or QComboBox's current text, a spin box's value or a text box's
+    contents: the placeholder or accessible name, else the class name."""
+    from PyQt5.QtWidgets import QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QTextEdit
+    if w.objectName():
+        return ''
+    if isinstance(w, (QLineEdit, QComboBox, QAbstractSpinBox, QTextEdit, QPlainTextEdit)):
+        return (getattr(w, 'placeholderText', lambda: '')() or w.accessibleName() or type(w).__name__)
+    return D._label(w) or type(w).__name__
+
+
+def collect(window, qapp, tmp_path, names=None):
+    """Every control's (window, where, objectName, label, tooltip, key), as tests/tools/dump_tooltips.py lists them:
+    the main window, the dialogs and panels built from it that need no data, the Experiment layout window and the
+    menus' QActions. ``names`` (a set), if given, receives every objectName seen, with or without a tooltip. The
+    windows that could not be built are named in SKIPPED, the built ones in BUILT."""
+    from PyQt5.QtWidgets import QAction, QWidget
+    import sweep
+    D = _dump()
+    out = []
+    SKIPPED.clear()
+    BUILT.clear()
+
+    def add(top, title):
+        for w in [top] + top.findChildren(QWidget):
+            if names is not None and w.objectName():
+                names.add(w.objectName())
+            tip = w.toolTip()
+            if tip:
+                k = w.property('addendum')
+                out.append((title, D._where(w, top), w.objectName(), _stable_label(w, D), tip, str(k) if k else None))
+        for a in top.findChildren(QAction):
+            if names is not None and a.objectName():
+                names.add(a.objectName())
+            if a.toolTip() and a.toolTip().replace('&', '') != a.text().replace('&', ''):
+                k = a.property('addendum')
+                out.append((title, 'menus', a.objectName(), '' if a.objectName() else a.text().replace('&', ''),
+                            a.toolTip(), str(k) if k else None))
+
+    def built(title, make, free=True):
+        """Build one window in its own try/except, list it, free it. None from make, or an exception: skipped."""
+        try:
+            d = make()
+        except Exception:
+            d = None
+        if d is None:
+            SKIPPED.append(title)
+            return
+        BUILT.append(title)
+        add(d, title)
+        if free:
+            sweep.dispose(d, qapp)
+
+    add(window, 'Main window')
+    BUILT.append('Main window')
+    for title, build in (('Preferences', window.buildPreferences), ('GID worksheet', window.buildGIDWorksheet),
+                         ('Burn test', window.buildBurnDialog), ('Plot options', window.showPlotOptions)):
+        built(title, build)
+    built('MCA Fit options', window.buildMcaPresetPanel)
+    built('Cut fit options', lambda: window.buildCutFitDialog('cut'))
+
+    def monitor_doubt():
+        import prefsdialog
+        return prefsdialog._monitor_doubt_dialog(window, window, lambda **kw: None)     # exec_ returns at once
+    built('Monitor doubt', monitor_doubt)
+
+    def error_window():
+        from errorwindow import ErrorContributionsWindow
+        return ErrorContributionsWindow(window)
+    built('Error contributions', error_window)
+
+    def from_ui(method, attr):
+        def make():
+            getattr(window, method)()
+            return getattr(window, attr, None)
+        return make
+    built('MCA merge window', from_ui('mcaIntMergeDia', 'uimcamerge'))
+    # the Ref Patch window needs the sorted scans of a loaded reflectivity run: without data it half-builds and raises
+    built('Ref Patch', from_ui('pilRefPatch', 'uirefpatch') if getattr(window, 'pilrefsort', None) else (lambda: None))
+    built('GIOXS display', from_ui('gioxsDisplay', 'uipdgioxs'))
+    built('GID form factor', from_ui('setGIDFormFactor', 'uipdformfac'))
+    from expgui.window import ExperimentWindow
+    built('Experiment layout', lambda: ExperimentWindow(None, None, 'experiment', str(tmp_path)))
+    return out
+
+
+def _long(rows):
+    found = set()
+    for title, where, name, label, tooltip, key in rows:
+        if tooltip and A.too_long(short_part(tooltip, bool(key))):
+            found.add('%s | %s | %s | %s' % (title, where, name, label))
+    return sorted(found)
+
+
+def test_every_key_exists_and_every_long_tooltip_is_in_the_baseline(window, qapp, recorder, tmp_path):
+    A.cached.cache_clear()
+    book = A.cached()
+    names = set()
+    rows = collect(window, qapp, tmp_path, names)
+    print('\nbuilt: %s\nskipped (not buildable offscreen without data): %s' % (BUILT, SKIPPED))
+    missing = sorted({r[5] for r in rows if r[5] and r[5] not in book.entries})
+    assert missing == [], 'tooltips point at entries the Addendum lacks: %s' % missing
+    orphans = {e.key: sorted(set(e.controls) - names) for e in book.entries.values()
+               if e.section != A.GLOSSARY_SECTION and e.controls and set(e.controls) - names}
+    assert orphans == {}, 'entries whose controls are not found (entry: missing names): %s' % orphans
+    now = _long(rows)
+    if os.environ.get('LSS_UPDATE_ADDENDUM') == '1':
+        with open(BASELINE, 'w', encoding='utf-8') as f:
+            json.dump(now, f, indent=0, ensure_ascii=False)
+            f.write('\n')
+    with open(BASELINE, encoding='utf-8') as f:
+        base = json.load(f)
+    new = sorted(set(now) - set(base))
+    assert new == [], 'tooltips over one sentence that are not in the baseline (shorten them): %s' % new[:20]
+    fixed = sorted(set(base) - set(now))
+    if fixed:                                  # not a failure: another lane's pull request may shorten a tooltip
+        warnings.warn('%d baseline rows are now short or gone; regenerate with LSS_UPDATE_ADDENDUM=1: %s'
+                      % (len(fixed), fixed[:20]))
+    assert recorder.exceptions == []
+
+
+def test_the_manual_and_the_addendum_link_each_other_rightly():
+    A.cached.cache_clear()
+    book = A.cached()
+    folder = A.manual_dir()
+    bad = []
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith('.md'):
+            continue
+        with open(os.path.join(folder, name), encoding='utf-8') as f:
+            text = f.read()
+        # inside addendum.md a link to an entry is (#key); elsewhere (addendum.md#key). Keys hold a dot, a chapter's
+        # own heading anchors do not, so only links to entries are checked.
+        pat = r'\]\(#([a-z0-9][a-z0-9.\-]*)\)' if name == 'addendum.md' else r'\]\(addendum\.md#([a-z0-9.\-]+)\)'
+        for key in re.findall(pat, text):
+            if '.' in key and key not in book.entries:
+                bad.append('%s -> %s' % (name, key))
+    for s in book.sections.values():
+        for m in s.manual:
+            if not os.path.exists(os.path.join(folder, m)):
+                bad.append('section %d names %s, which is not in docs/manual' % (s.number, m))
+    assert bad == [] and book.problems == []
