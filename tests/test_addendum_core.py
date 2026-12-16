@@ -114,3 +114,20 @@ def test_greek_terms_get_keys_and_the_real_glossary_parses_cleanly():
 def test_an_empty_slug_falls_back_to_a_numbered_key():
     b = A.parse('', '| Term | Meaning |\n|---|---|\n| **a** | x |\n| **?!** | y |\n| **??** | z |\n')
     assert b.problems == [] and 'glossary.term-2' in b.entries and 'glossary.term-3' in b.entries
+
+
+def test_a_non_numeric_also_is_a_problem():
+    b = A.parse(TEXT.replace('also: 10', 'also: 10, ten'))
+    assert any("'ten'" in p and 'Fit lines' in p for p in b.problems)
+    assert b.entries['mca.fit-lines'].also == (10,)
+
+
+def test_a_section_heading_without_its_comment_is_a_problem():
+    b = A.parse(TEXT.replace('<!-- section: 9; manual: 08_fluorescence.md -->\n', ''))
+    assert any('section 9' in p and 'meta' in p for p in b.problems)
+
+
+def test_a_glossary_row_that_does_not_parse_is_a_problem():
+    b = A.parse('', GLOSSARY + '| plain term | no bold |\n')
+    assert any('plain term' in p for p in b.problems)
+    assert A.parse('', GLOSSARY).problems == []

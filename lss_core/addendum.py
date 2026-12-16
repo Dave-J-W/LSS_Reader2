@@ -108,6 +108,8 @@ def parse(text, glossary=''):
                 if f is not None:
                     book.sections[n].manual = _list(f.get('manual'))
                     i += 1
+                else:
+                    book.problems.append('section %d has no meta comment' % n)
             else:
                 sec = None
                 book.problems.append('section %d is not one of the 14' % n)
@@ -129,7 +131,11 @@ def parse(text, glossary=''):
             if sec is None or not f or not f.get('key'):
                 book.problems.append('entry %r has no section or no key' % title)
             else:
-                also = tuple(int(x) for x in _list(f.get('also')) if x.isdigit())
+                words = _list(f.get('also'))
+                for x in words:
+                    if not x.isdigit():
+                        book.problems.append('entry %r: also %r is not a section number' % (title, x))
+                also = tuple(int(x) for x in words if x.isdigit())
                 cur = Entry(f['key'], title, sec, controls=_list(f.get('controls')), also=also)
                 if anchor is not None and anchor != cur.key:
                     book.problems.append('anchor %r before entry %r' % (anchor, cur.key))
@@ -147,6 +153,9 @@ def parse(text, glossary=''):
     for ln in (glossary or '').splitlines():
         m = _GLOSS.match(ln)
         if not m:
+            cells = [c.strip() for c in ln.strip().strip('|').split('|')]
+            if ln.lstrip().startswith('|') and not re.fullmatch(r'[-:\s|]*', ln) and cells[0].lower() != 'term':
+                book.problems.append('glossary row not read: %s' % ln.strip()[:60])
             continue
         place += 1
         term = m.group('term').strip()
