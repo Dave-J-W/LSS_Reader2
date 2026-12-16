@@ -377,6 +377,14 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     from mainwindow import MainWindow
     assert '(%g mm)' % images.PIXEL_MM in book.entries['pilatus.axes'].text
     assert 'at %d dpi' % MainWindow.PIL_SAVE_DPI in book.entries['pilatus.save-image'].text
+    # tranche 3: the Compare models line built the plausibility cut in; the error window's words are module constants
+    from lss_core import trends
+    import errorwindow
+    assert 'support ≥ %d %%' % round(100 * trends.PLAUSIBLE) in book.entries['burn.compare-summary'].text
+    assert errorwindow.STEADY in book.entries['errors.bs-steady'].text
+    assert errorwindow.STEADY in book.entries['errors.bs-table'].text
+    for term, meaning in errorwindow.TERMS:
+        assert '- %s: %s' % (term, meaning) in book.entries['errors.bs-terms'].text
 
 
 def test_a_list_items_tooltip_names_its_entry(window, qapp, recorder):

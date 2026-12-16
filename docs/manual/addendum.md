@@ -1173,6 +1173,100 @@ Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in th
 
 Set Qc from the subphase: its tabulated density gives the electron density and so Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Set Qc before proposing Qoff: a wrong Qc moves Qoff one for one. The densities are from memory (each entry says its source). The menu offers [water](#ref.subphase-water), [D2O](#ref.subphase-d2o), [NaCl 1 %](#ref.subphase-nacl-1), [3 %](#ref.subphase-nacl-3), [6 %](#ref.subphase-nacl-6) and [10 %](#ref.subphase-nacl-10), [KCl 7 %](#ref.subphase-kcl-7), [CaCl2 5 %](#ref.subphase-cacl2-5) and [10 %](#ref.subphase-cacl2-10), and "From an electron density..." for a value of your own. Nothing is applied by itself: the Qc field changes only when one is picked. Then [Propose](#ref.qoff-propose) offers Qoff.
 
+<a id="errors.bs-coverage"></a>
+### How much extra error makes the error bars honest? (Error contributions, Between scans)
+<!-- key: errors.bs-coverage -->
+*Error contributions window › Between scans tab, the middle figure (the plot has no name of its own)*
+
+X is the extra error at which 68.3 % of the joins fall inside 1 error bar, |fitted − true| < √(σ² + σ_true² + X²) (the dot on each curve), read off per class; these are the step table's values (patching.BETWEEN_SCANS_SPLIT). The 95 % companions, inside 2 error bars, are larger (13 % and 23 % where the slope changed, 4.8 % and 9.2 % otherwise): the tails are heavier than a Gaussian's. Above Qz 0.25 the 8 unmoved joins (one run) are too few for a curve; they get 5.6 %, the X of all 168 steady joins there. Between 0.05 and 0.25 the unmoved joins reach 68 % at 0.48 % (0–1.2 % by run) but get none (the owner: moved joins only). History: 5.6 % for every join above 0.25 until 2026-12-03; then 6.9 % for all moved joins; since the slope class, 12 % and 5.6 %. Pooled curves: docs/studies/excess_remedy_real/slopes/coverage_slope.csv.
+
+<a id="errors.bs-matrix"></a>
+### Who shares whose doubt: the covariance of the scan levels (Error contributions, Between scans)
+<!-- key: errors.bs-matrix -->
+*Error contributions window › Between scans tab, the right figure (the plot has no name of its own)*
+
+A synthetic reflectivity of four scans (known truth; tests/tools/between_scans_example.py), patched with between_scans=True. The sample stayed for S2; it moved 2 mm before S3, onto a spot whose curve has another slope (the slope check flags that join), and 2 mm more before S4, on a spot like S3's. Σ is in (ln units)², shown × 10⁴ so a cell reads in %²: √ of a diagonal cell is that scan's level error in %. S1 is the anchor (0). A scan glued onto another inherits its doubt, so the numbers grow down the diagonal and a row shares its cells with the scans after it. The cell shade is the total; the legend tells the two parts apart. The covariance sidecar (.cov.json) keeps them apart too: "stitch" (blue) and the optional term "between_scan" (green), which a fit may switch on (lss_core.gls.load(optional=...)).
+
+<a id="errors.bs-misses"></a>
+### When the sample moves, the scans stop lining up (Error contributions, Between scans)
+<!-- key: errors.bs-misses -->
+*Error contributions window › Between scans tab, the left figure (the plot has no name of its own)*
+
+The 825 steady real joins at 10 keV of 14 later beamtimes (private data, pooled numbers only: docs/studies/excess_remedy_real/slopes/step_term_slope.csv), in the classes the step table uses. Miss: |fitted − true| > 3 √(σ² + σ_true²). Whiskers: 95 % from resampling whole runs. "Moved": Sample_X (or Tilt) changed by more than 0.001 between the two scans' headers; Sample_H is not counted, it follows the angle at every join. "Slope changed": the slope check flagged the join (|z_slope| ≥ 3); a moved join it cannot judge (fewer than 3 overlap points a side: 20 above 0.25) counts with "slope unchanged", as the reader does. Below Qz 0.05, and between 0.05 and 0.25 less than a minute apart, the sample never moved. Above 0.25, 160 of 168 joins moved; the 8 that did not (one run) all hit.
+
+<a id="errors.bs-steady"></a>
+### What to expect at a join (Error contributions, Between scans)
+<!-- key: errors.bs-steady; controls: errBsExpectLabel -->
+*Error contributions window › Between scans tab, the title of the table at the bottom*
+
+Steady: no slit blade (S0–S4) moved between the two scans' headers, Monc/Monp across the join within 3 %, and the same monitor gain. An absorber change is allowed: such a join is scored against the calibrated foils instead of exactly 1. Steady says the beam and its monitor behaved; it says nothing about the sample, which is what "moved" and the slope check look at.
+
+<a id="errors.bs-table"></a>
+### Situation at the join (Error contributions, Between scans table)
+<!-- key: errors.bs-table; controls: errBsExpectTable -->
+*Error contributions window › Between scans tab, the table at the bottom*
+
+Which joins need which extra error, from the real joins of the later beamtimes at 10 keV (pooled, private data): docs/studies/excess_remedy_real/joins (the move) and .../slopes (the slope check). Miss: the fitted factor more than 3 error bars from the true one. Extra error needed: the X for which 68 % of the joins fall inside 1 error bar (95 % inside 2), σ_new = √(σ² + X²). "…" rows split the row above by the slope check (|z_slope| ≥ 3: the curve's slope differs across the join), on the joins with 3 or more overlap points a side. Steady: no slit blade (S0–S4) moved between the two scans' headers, Monc/Monp across the join within 3 %, and the same monitor gain. An absorber change is allowed: such a join is scored against the calibrated foils instead of exactly 1. Steady says the beam and its monitor behaved; it says nothing about the sample, which is what "moved" and the slope check look at.
+
+<a id="errors.bs-terms"></a>
+### Between scans: the step error that the overlap fit cannot see (Error contributions)
+<!-- key: errors.bs-terms; controls: errBsHeadLabel -->
+*Error contributions window › Between scans tab, the heading*
+
+What this tab explains, in words used throughout:
+
+- join: where two scans are glued: the later scan is scaled by a factor fitted where they overlap
+- scale factor (level): the number a scan is multiplied by so that it lines up with the scan before
+- true factor: known for these real joins: exactly 1 when both scans used the same absorber, else the step the calibrated foils predict
+- overlap: the Qz range both scans measured: where the factor is fitted
+- error bar σ (of a factor): how sure the overlap fit is of the factor; 3 σ is the miss threshold
+- hit: a join whose fitted factor is within 3 error bars of the true factor
+- miss: a join whose fitted factor is more than 3 error bars from the true factor
+- step d: ln(fitted / true factor): how far off a join is, in % (the Joins and misses tab)
+- steady: no slit blade moved, Monc/Monp within 3 % and the same monitor gain across the join: the beam and its monitor behaved. An absorber change is allowed (scored against the foils)
+- moved: Sample_X or Tilt changed by more than 0.001 between the two scans (the beam is on another spot)
+- slope changed: the slope check: the curve's slope differs across the join by 3 or more of its errors (|z_slope| ≥ 3; the join table's "slope changes"); not judged with fewer than 3 overlap points a side
+- X: the extra step error between scans, added in quadrature to the factor's own error: σ_new = √(σ² + X²)
+- Σ (covariance): the table of how unsure each scan's level is (diagonal) and how much of that doubt two scans share (off the diagonal); in (%)² of the level
+- stitch / between_scan: the sidecar's two terms: the overlap fits' own Σ, and the step error's Σ, kept apart so a fit can switch the second on or off
+
+Where it is set: Preferences, Reduction options, "Between-scan error" (on by default since 2026-12-08, #520), or Experiment.reflectivity(between_scans=True). The study: docs/studies/excess_remedy_real/joins/summary.md.
+
+<a id="errors.joins"></a>
+### Joins and misses (Error contributions)
+<!-- key: errors.joins -->
+*Error contributions window › Joins and misses tab, the figure (the plot has no name of its own)*
+
+Made-up data (a fixed seed), not a measurement: one earlier scan and three versions of the later one. The join's fit is the reader's: the weighted mean of ln(earlier / later) over the shared points, its error inflated by √max(1, χ²/dof) when the points scatter more than their errors say (C). "Miss" is the study's word (docs/studies/excess_remedy_real/joins): |fitted − true| > 3 σ. X is the reader's value for each case (patching.BETWEEN_SCANS_SPLIT, above Qz 0.25): 5.6 % for a moved join whose slope did not change (B), 12 % for one whose slope changed (C); a hit (A) is drawn without it. The real joins: the Between scans tab.
+
+<a id="errors.ref-example"></a>
+### Example (Error contributions, Reflectivity)
+<!-- key: errors.ref-example; controls: errExampleComboBox -->
+*Error contributions window › Reflectivity tab, top row*
+
+The data the figures and the table's sizes come from: the public NX school file (scans 6–9 with the default patch and errors: budget, counting × 1.08, + 0.135 %), or the loaded file's Ref Patch, rebuilt from its recipe (lss_core.live.remake) with the settings it was made with, or a real run released for figures (before 2019, anonymous: Reflection guy's series A, docs/studies/error_contributions_real/breakdown_A.csv; no frame is shown).
+
+<a id="errors.ref-frame"></a>
+### The frame the counting error comes from (Error contributions, Reflectivity)
+<!-- key: errors.ref-frame; controls: errFramePlotWidget -->
+*Error contributions window › Reflectivity tab, the frame at the right of the figure*
+
+Where the counting error comes from: one frame (log colour scale, per Monc) with the signal box (white) and the two background boxes (cyan) that Ref Patch sums, and the raw counts in each. The net signal is S − (L + R)/2, and its variance N_S + (N_L + N_R)/4, before the monitor and the counting scale.
+
+<a id="errors.ref-parts"></a>
+### Each part of the error bar (Error contributions, Reflectivity)
+<!-- key: errors.ref-parts -->
+*Error contributions window › Reflectivity tab, the figure at the left (the plot has no name of its own)*
+
+Above: each part of the error bar as a % of R against Qz (lss_core.error_budget), each with its own colour, line style and marker (the legend on the right). The thick black line is the total (√diag C); the dashed grey line is the _ref.txt error column (the patch's folded column). Below: each part's share of the point's total variance, in the same colours with a texture each; the bands add up to 100 %. The shaded bands and S6, S7, ... mark which scan each point comes from; a dotted line marks a join, where the next scan's scale factor (and so the patch's error) begins. Hover over either panel for every part's value at that Qz. The measurement parts add in quadrature to the measurement error exactly; with the patch they add to the total.
+
+<a id="errors.ref-table"></a>
+### Contributions table (Error contributions, Reflectivity)
+<!-- key: errors.ref-table; controls: errContributionsTable -->
+*Error contributions window › Reflectivity tab, the table under the figures*
+
+Every contribution to a reflectivity point's uncertainty: those in the error bar and those that are not (misses between scans, the Qz offset and resolution). Double-click a study to open it.
+
 ## 5. GID reduction
 <!-- section: 5; manual: 06_gid.md, gid_patching.md -->
 
@@ -1483,6 +1577,34 @@ Stopgap (off by default). A Qz level whose rows share no beta with the level bel
 *GID patching worksheet (Worksheet... beside GID Patch), Settings*
 
 Interpolation of the beta-integrated profiles when two Qz levels are joined. Default cubic. Horizontal joins use linear interpolation and average the two scans in the overlap.
+
+<a id="errors.gid-example"></a>
+### Example (Error contributions, GID)
+<!-- key: errors.gid-example; controls: errGidExampleComboBox -->
+*Error contributions window › GID tab, top row*
+
+The public NX school GID scans 11 and 12: two Qz levels and one join, made with the default pinhole patch. Or the loaded file's GID map, rebuilt from its recipe. No private GID image is ever shown (owner).
+
+<a id="errors.gid-integral"></a>
+### The map integrated over β (Error contributions, GID)
+<!-- key: errors.gid-integral -->
+*Error contributions window › GID tab, the figure at the left (the plot has no name of its own)*
+
+The map integrated over β at each 2θ (Qxy on the top axis). Top: the integral, with its error bar shaded. Middle: each part of the error as a % of the integral: counting (blue, solid), the Qz-level join factors added linearly as they should be (pink, dashed; common to a level), and the same added in quadrature (grey dotted, what the integral's σ held before #245). Bottom: each part's share of the integral's variance. The levels' overlap (in β) is outlined on the maps beside.
+
+<a id="errors.gid-map"></a>
+### The map's bins (Error contributions, GID)
+<!-- key: errors.gid-map -->
+*Error contributions window › GID tab, the figure at the right (the plot has no name of its own)*
+
+Per bin of the (2θ, β) map: left, the counting error as a % of the bin's intensity (log colour); right, the Qz-level joins' share of the bin's variance. The dashed box is the levels' overlap in β, where the join factor was measured. Per bin the counting dominates; the join error matters once bins are summed, because it is common to a whole level.
+
+<a id="errors.gid-table"></a>
+### Contributions table (Error contributions, GID)
+<!-- key: errors.gid-table; controls: errGidContributionsTable -->
+*Error contributions window › GID tab, the table under the figures*
+
+Every contribution to a GID map bin's uncertainty, those not in its σ too (Reflection guy, docs/notes/2026-11-29-error-contributions-gid-tab.md). The legacy patch (pinhole off) has its own: counting N/M², the monitor, the h/v join factors. Double-click a study to open it.
 
 ## 6. Line and area cuts
 <!-- section: 6; manual: 07_cuts.md -->
@@ -1933,6 +2055,244 @@ Finds the runs where GID scans and MCA scans alternate (F115), and writes their 
 
 The reader's burn test on 78 real reflectivity burns (DATA_NEEDS row 11, F76, F77): the drift rate against flux and the dose-or-time verdicts per series. Made by the non-cloud agent's private generator (sample_data/private/xr/); not regenerable here; the numbers are the CSVs beside them. The frame-by-frame curves (B1) are private (owner, 2026-11-25).
 
+<a id="burn.auto-peak"></a>
+### Auto peak (Burn test)
+<!-- key: burn.auto-peak; controls: burnAutoPeakCheckBox; also: 5 -->
+*Burn test › Trends tab*
+
+GID: the strongest peak of the mean of the frames, 3 FWHM either side, inside the lit columns. Off: the Qxy range typed below.
+
+<a id="burn.axis"></a>
+### Axis (Burn test)
+<!-- key: burn.axis; controls: burnAxisComboBox -->
+*Burn test › Trends tab, the row of the dose*
+
+What the trends are fitted against: time (default), or the dose received since the first frame began, at the middle of each frame (F98, lss_core.dose; the change limit is then a dose). The dose is worked out either way, for the Dose or time tab.
+
+<a id="burn.beam-height"></a>
+### Beam height (Burn test)
+<!-- key: burn.beam-height; controls: burnBeamHeightLineEdit -->
+*Burn test › Trends tab, the row of the dose, right of Beam (mm)*
+
+The beam's height at the sample (mm). Empty: from the sample-height scans nearest the burn with its S1 gap (exp.beam_height), shown greyed; type to override. Once a burn is on show, the tooltip adds the height found near its scan, with its source and uncertainty.
+
+<a id="burn.beam-width"></a>
+### Beam width (Burn test)
+<!-- key: burn.beam-width; controls: burnBeamWidthLineEdit -->
+*Burn test › Trends tab, the row of the dose, under Beam (mm)*
+
+The beam's width at the sample (mm), for the dose per mm² of footprint. Empty: from the S1 horizontal slit scans of the file when one is accepted, else the owner's 1 mm (exp.beam_width; F109), shown greyed; type to override. Once a burn is on show, the tooltip adds the width now in use and where it came from.
+
+<a id="burn.compare-plot"></a>
+### Models and residuals plot (Burn test, Compare models)
+<!-- key: burn.compare-plot -->
+*Burn test › Compare models tab, the plot above the table (the plot has no name of its own)*
+
+Left: the data (black, with errors) and every model fitted, one colour and line style per model, the same in every row (dotted constant, dashed linear, dash-dot exponential, solid double exponential); the legend gives each model's support. The model used for the limit is thick. Right: each model's residuals, (data − model) / error; the grey band is ±1. Scatter about 0 is a good fit, a wave or a trend is a model that misses. Each residual panel is scaled to the plausible models and the one in use; a model far off that scale is named at the bottom left.
+
+<a id="burn.compare-summary"></a>
+### How much the choice of model matters (Burn test, Compare models)
+<!-- key: burn.compare-summary; controls: burnCompareSummaryLabel -->
+*Burn test › Compare models tab, the line above the plot*
+
+How much the choice of model matters, per quantity: the change times of the plausible models (Akaike support ≥ 5 %, time constant not at its noise-sized bound), from the shortest to the longest. Close together: any of them will do. Far apart: look at the residuals on the right, where a model that misses shows a pattern rather than scatter.
+
+<a id="burn.compare-table"></a>
+### Models table (Burn test, Compare models)
+<!-- key: burn.compare-table; controls: burnCompareTable -->
+*Burn test › Compare models tab, under the plot*
+
+Every model of every quantity, side by side. Support: the Akaike weight, each model's share of the evidence (they add to 100 % per quantity). Change time: when that model reaches the change threshold, at the confidence the Trends tab uses. The limit uses the best-supported model by default; double-click a row to use that model for its quantity instead, and again to go back.
+
+<a id="burn.dose-summary"></a>
+### Dose (Burn test summary)
+<!-- key: burn.dose-summary; controls: burnDoseSummaryLabel -->
+*Burn test › Trends tab, the row of the dose, at its right end*
+
+The dose of the burn on show (lss_core.dose.dose_summary, F109): the peak, at the beam's centre, and the average over the area that receives most of it, with the most exposed 10 % of that area against the rest (owner, 2026-11-25: show both). The trends use the peak. With a burn on show, the tooltip adds the summary's full text and its notes, or why the dose is not known.
+
+<a id="burn.dose-unit"></a>
+### Dose in (Burn test)
+<!-- key: burn.dose-unit; controls: burnDoseUnitComboBox -->
+*Burn test › Trends tab, the row of the dose*
+
+The dose in photons at the Monc chamber's exit (5 uA/V; the absorbers taken out), or in monitor counts. Photons need the chamber's gain: when it is not known, monitor counts are used and the result says so.
+
+<a id="burn.errors"></a>
+### Errors (Burn test)
+<!-- key: burn.errors; controls: burnErrorsComboBox -->
+*Burn test › Trends tab*
+
+What sets the size of the error bars in the trend fits. scatter: the frames' errors only as relative weights, scaled to the frames' scatter about the most general model (a relative change is what matters). counting: the errors as computed (QAICc when the scatter exceeds them). auto (default): scatter for GID, counting for reflectivity.
+
+<a id="burn.estimator"></a>
+### Estimator (Burn test)
+<!-- key: burn.estimator; controls: burnEstimatorComboBox; also: 5 -->
+*Burn test › Trends tab*
+
+GID: how each frame's peak is measured, in the peak window (constrained as the legacy test needed). Shoulder separated (the default since 2026-11-28, the owner; script name 'separated'): a broad shoulder under the peak is fitted apart and the peak measured alone; with no shoulder found it is the next reading. The other of these two is measured too and reported beside it (the summary says where the verdicts differ). Shoulder stretched with the peak ("template" until 2026-11-27, script name 'stretched'): the mean of the frames, less the legacy straight background, is the peak's shape; each frame is fitted as that shape scaled, shifted and stretched, i.e. measured relative to the others. A broad shoulder under the peak is stretched with it, so a broadening peak can hide a fade (P44). moments (legacy arithmetic): straight line through the window's first and last three points removed, then sum, centroid, r.m.s. width; a steady shoulder under the peak dilutes its shift (synthetic: 0.004 read as 0.0023). fit: one peak of the line-cut Fit options' shape (a Gaussian does not describe a pinhole frame's peak).
+
+<a id="burn.export"></a>
+### Export (Burn test)
+<!-- key: burn.export; controls: burnExportPushButton -->
+*Burn test › Trends tab*
+
+Write the burn test on show as text files (F95, owner Q-UI-B9: Export writes text files, Save the workbook): <name>_burn.txt, the values over time (and dose) with their errors, and <name>_burn_trends.txt, every model's fit (chi2/dof, AICc, weight, parameters, the change time).
+
+<a id="burn.fast-mode"></a>
+### Fast mode (Burn test)
+<!-- key: burn.fast-mode; controls: burnFastModeCheckBox -->
+*Burn test › Trends tab, the row of the dose*
+
+The shutter stays open between frames (fast mode): the dose counts the wall time, not only the exposures. Off (default): the shutter closes between frames (owner, 2026-11-24). The file does not say which (OQ-4).
+
+<a id="burn.fit-constant"></a>
+### constant (Burn test model)
+<!-- key: burn.fit-constant; controls: burnConstantCheckBox -->
+*Burn test › Trends tab, the row of models*
+
+Fit constant. c: no change (the average). Models are compared by AICc (Akaike's criterion for small samples; QAICc when the scatter exceeds the errors); the lowest wins, and a difference below 2 means the data cannot tell them apart (Burnham & Anderson 2002).
+
+<a id="burn.fit-double-exponential"></a>
+### double exp. (Burn test model)
+<!-- key: burn.fit-double-exponential; controls: burnDoubleExponentialCheckBox -->
+*Burn test › Trends tab, the row of models*
+
+Fit double exponential. a1·exp(k1·t) + a2·exp(k2·t): a fast and a slow change. Models are compared by AICc (Akaike's criterion for small samples; QAICc when the scatter exceeds the errors); the lowest wins, and a difference below 2 means the data cannot tell them apart (Burnham & Anderson 2002).
+
+<a id="burn.fit-exponential"></a>
+### exponential (Burn test model)
+<!-- key: burn.fit-exponential; controls: burnExponentialCheckBox -->
+*Burn test › Trends tab, the row of models*
+
+Fit exponential. a·exp(k·t): a decay (k < 0) or growth with a time constant τ = −1/k. Models are compared by AICc (Akaike's criterion for small samples; QAICc when the scatter exceeds the errors); the lowest wins, and a difference below 2 means the data cannot tell them apart (Burnham & Anderson 2002).
+
+<a id="burn.fit-linear"></a>
+### linear (Burn test model)
+<!-- key: burn.fit-linear; controls: burnLinearCheckBox -->
+*Burn test › Trends tab, the row of models*
+
+Fit linear. c + s·t: a steady drift. Models are compared by AICc (Akaike's criterion for small samples; QAICc when the scatter exceeds the errors); the lowest wins, and a difference below 2 means the data cannot tell them apart (Burnham & Anderson 2002).
+
+<a id="burn.position-limit"></a>
+### Position in limit (Burn test)
+<!-- key: burn.position-limit; controls: burnPositionLimitCheckBox; also: 5 -->
+*Burn test › Trends tab*
+
+GID: let the position's change (in % of the FWHM) set the limit too. Off (default): the limit is the shortest 5 % time of intensity and width; whether a position change matters is your judgment (owner, 2026-11-21), so it is shown but not counted.
+
+<a id="burn.rows"></a>
+### Detector rows (Burn test)
+<!-- key: burn.rows; controls: burnRowsLineEdit; also: 5 -->
+*Burn test › Trends tab, right of Rows from frame*
+
+GID: the detector rows summed, first:last (both included). With "Rows from frame" on, the rows found are shown here after Analyse; off, type them and press Enter. Empty: all rows.
+
+<a id="burn.rows-auto"></a>
+### Rows from frame (Burn test)
+<!-- key: burn.rows-auto; controls: burnRowsAutoCheckBox; also: 5 -->
+*Burn test › Trends tab*
+
+GID: the detector rows summed are those where the mean of the frames has its signal (owner, 2026-11-23, Q-BURN-6): the strongest peak's columns, then the run of rows where their profile stays above 10 % of its maximum, 2 rows either side (lss_core.burn.signal_rows); all rows when no peak stands out. On NX scans 14 and 15: rows 46-486 (the shadow below the horizon left out). Off: the rows typed beside it; empty, all rows (as before 2026-11-24).
+
+<a id="burn.save"></a>
+### Save (Burn test)
+<!-- key: burn.save; controls: burnSavePushButton -->
+*Burn test › Trends tab*
+
+Save the values over time and the trend table (every model: chi2/dof, AICc, weight, parameters; the change time) into this SPEC file's workbook (Data and Trends sheets).
+
+<a id="burn.strip-scatter"></a>
+### Strip scatter (Burn test, Dose or time)
+<!-- key: burn.strip-scatter; controls: burnStripSpinBox -->
+*Burn test › Dose or time tab*
+
+Strip scatter ρ: how much the rate differs between two strips of one sample at one flux, beyond counting, as a fraction of the rate (lss_core.reciprocity, strip_relative). 0 (default): counting errors only. The study (docs/studies/reciprocity, C58): ignoring a real 20 % scatter drops the dose calls to 12 %; as ρ it restores 96 %. On real reflectivity burns (19 series, six repeat groups) ρ is about 1.13 (0.88-1.50): strips differ by about their own rate, so with ρ 0 a verdict on real data is overconfident, and even at ρ about 1 single verdicts are (the 95 % interval covers about 0.87). The default stays 0 until the owner decides (rule 12; asked through questor).
+
+<a id="burn.threshold"></a>
+### Change (Burn test threshold)
+<!-- key: burn.threshold; controls: burnThresholdSpinBox -->
+*Burn test › Trends tab*
+
+The change that matters: the time until intensity or width changes by this fraction (the position: by this fraction of the peak's FWHM). Given as a 95 % confident lower bound (parameters drawn from the fit's covariance), from the best model that can change.
+
+<a id="burn.time"></a>
+### Time (Burn test)
+<!-- key: burn.time; controls: burnTimeComboBox -->
+*Burn test › Trends tab*
+
+Time axis, from the start of the first frame's exposure, at the middle of each frame. clock (default; owner: the shutter closes between exposures, wall time is better): measured start times (Tstart, or Epoch steps in older files); a scan without them falls back to exposure and says so. exposure: the counting time accumulated.
+
+<a id="burn.verdict-quantity"></a>
+### Compare (Burn test, Dose or time)
+<!-- key: burn.verdict-quantity; controls: burnVerdictQuantityComboBox -->
+*Burn test › Dose or time tab*
+
+The quantity whose drift rate is compared: intensity (reflectivity and GID), or the GID peak's width or position. A rate is the slope of ln y (of y for the position).
+
+<a id="dynamics.all-cuts"></a>
+### All cuts (Dynamics)
+<!-- key: dynamics.all-cuts; controls: dynamicsAllCutsCheckBox -->
+*Main window › Dynamics tab, top row*
+
+Show every frame's line cut. Unticked: the frames selected in the list below the cuts, which starts with 5 spread across the run (owner, 2026-11-28).
+
+<a id="dynamics.axis"></a>
+### x (Dynamics axis)
+<!-- key: dynamics.axis; controls: dynamicsAxisComboBox -->
+*Main window › Dynamics tab, top row*
+
+The shared axis. Clock: minutes since the first exposure began, at the middle of each exposure (GID frames from their point times; MCA spectra from their block's #D, written after counting, owner 2026-11-28). Dose: received since the run began, every GID frame and MCA spectrum counted in time order (lss_core.dose; photons when the Monc gain and energy are known, else Monc counts). An MCA scan, whose header has none, uses the wavelength, gain and motors of the GID scan before it.
+
+<a id="dynamics.cuts"></a>
+### Line cuts plot (Dynamics)
+<!-- key: dynamics.cuts -->
+*Main window › Dynamics tab, the plot at the left (the plot has no name of its own)*
+
+GID line cuts: each frame's horizontal profile against Qxy, summed over the run's signal rows, per Monc. The colour follows time (dark: early, light: late).
+
+<a id="dynamics.export"></a>
+### Export (Dynamics)
+<!-- key: dynamics.export; controls: dynamicsExportPushButton -->
+*Main window › Dynamics tab, top row*
+
+Write <name>_dynamics.txt: one row per exposure in time order. GID frames carry each peak's area, height, centre, d-spacing, FWHM and coherence length with their errors; MCA spectra carry the line's area (the reader's fit and XeRay's) with errors. Times, the dose and the notes go in the header.
+
+<a id="dynamics.frames"></a>
+### Frame list (Dynamics)
+<!-- key: dynamics.frames; controls: dynamicsFrameListWidget -->
+*Main window › Dynamics tab, under the line cuts*
+
+The GID frames in time order. The cuts above show the frames selected here (Ctrl- and Shift-click to pick several), unless All cuts is ticked. It starts with 5 spread across the run.
+
+<a id="dynamics.panels"></a>
+### Run plot (Dynamics)
+<!-- key: dynamics.panels -->
+*Main window › Dynamics tab, the plot at the right (the plot has no name of its own)*
+
+On one axis: the line cuts as a map (Qxy against time); each peak's area (filled) and height (open, right axis); its centre with the d-spacing 2π/Qxy on the right; its FWHM with the coherence length 0.9 × 2π/FWHM on the right (apparent: the resolution is not taken out); and the fluorescence line's area (squares: the reader's fit; crosses: XeRay's). Per Monc. Gaps between steps stay empty in the map.
+
+<a id="dynamics.save-workbook"></a>
+### Save (Dynamics)
+<!-- key: dynamics.save-workbook; controls: dynamicsSaveWorkbookPushButton -->
+*Main window › Dynamics tab, beside Export*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
+
+<a id="dynamics.shape"></a>
+### Peak (Dynamics shape)
+<!-- key: dynamics.shape; controls: dynamicsShapeComboBox; also: 5 -->
+*Main window › Dynamics tab, top row*
+
+The shape fitted to each GID peak, on a linear background (lss_core.fitcore.peaks). Up to 3 peaks are found in the run's mean profile and followed in every frame from those centres. Changing it reduces the run again.
+
+<a id="dynamics.use"></a>
+### Use selected scans
+<!-- key: dynamics.use; controls: dynamicsUsePushButton; also: 5, 9 -->
+*Main window › Dynamics tab, top row*
+
+Reduce the scans selected in the scan list as one run (lss_core.dynamics). GID steps are Pilatus scans at Det_Th above 2°, and MCA steps are scans with spectra. Scans that move Det_Th, H, K or L (Det_Th maps, XFNTR scans), alignment scans and the rest are left out and listed in the tooltip of the line on the right. Each GID frame's line cut is summed over the run's signal rows, per Monc. The peaks of the run's mean profile are followed frame by frame. Each spectrum's line is fitted as Fit lines does, with the MCA tab's Fit options when they name a line, else the strongest line ± 0.8 keV.
+
 ## 11. Timeline and comparing results
 <!-- section: 11; manual: 10_timeline_compare.md -->
 
@@ -1942,6 +2302,41 @@ The reader's burn test on 78 real reflectivity burns (DATA_NEEDS row 11, F76, F7
 *Tools menu › Monitor, scans, SPEC files (its page: docs/TOOLS.md)*
 
 Counts only, safe for private files: scans and their kinds, sample-height scans, motor redefinitions, sx changes, sample-environment columns (research for the timeline tab, F83).
+
+<a id="compare.order"></a>
+### Order by (Compare)
+<!-- key: compare.order; controls: compareOrderComboBox -->
+*Main window › Compare tab, top row*
+
+The order of the list and of the colours: by series (then first scan and version), by the time the curve was saved, or by the sample position sx of its first scan (F80: "different sample areas or just as time goes by").
+
+<a id="compare.ratio"></a>
+### Ratio to the first (Compare)
+<!-- key: compare.ratio; controls: compareRatioCheckBox -->
+*Main window › Compare tab, top row*
+
+A panel below: each ticked curve divided by the first ticked one, on the first one's Qz inside the range both cover (the other interpolated in log R against log Qz); errors add in quadrature, neighbouring points are correlated by the interpolation (lss_core.compare.ratio).
+
+<a id="timeline.dose"></a>
+### Dose (Timeline)
+<!-- key: timeline.dose; controls: timelineDoseCheckBox; also: 10 -->
+*Main window › Timeline tab, top row*
+
+Colour the sx line by the dose each spot has received, as a fraction of the dose at which the burn test changes by 5 % (F107): teal none, yellow half, red the burn's dose, dark red twice it. The burn is the sample's own (between the same two "new sample?" guesses) or else the nearest in time. Assumptions: one beam for the file (then its size cancels), positions within half the beam's width are one spot, every scan counts in full. Analysing the burns takes a few seconds. Once the dose is worked out, the tooltip adds its scan count, unit, beam size and scales.
+
+<a id="timeline.environment"></a>
+### Environment column (Timeline)
+<!-- key: timeline.environment; controls: timelineEnvComboBox -->
+*Main window › Timeline tab, top row, right of Dose*
+
+The column drawn on the Environment lane, over every scan that has it, at the middle of each point's count. The tensiometer, barrier and O₂ readings will be columns once the macros write them (F75; units: mN/m, cm², %); names that look like them are listed first. Any other column works too, e.g. Monc to see the beam over the session.
+
+<a id="timeline.fit-all"></a>
+### Fit all (Timeline)
+<!-- key: timeline.fit-all; controls: timelineFitPushButton -->
+*Main window › Timeline tab, top row*
+
+Show the whole file. The wheel zooms the time axis about the cursor, a drag pans, a double-click fits too. A drag along the time axis selects the scans of that time range.
 
 ## 12. Plots and plot options
 <!-- section: 12; manual: 12_plots.md -->
@@ -1966,6 +2361,76 @@ The plots of the tab on show: font size, major and minor ticks, tick direction, 
 *Main window › View menu*
 
 A small panel above each plot that shows a fit (SpecPlot scan fits, cut peak fits, burn trends, the Ref Patch join with its fitted curve, the Fit Peak dialog on the Plot and MCA tabs): the residuals (y - fit)/sigma of the fitted points, and chi2/dof in the legend. For a good fit with right errors they scatter within about +/-2. Hidden by default; kept between sessions (F74).
+
+<a id="plot.curve-match"></a>
+### Keep (Plot options, This plot)
+<!-- key: plot.curve-match; controls: plotOptCurveMatchComboBox -->
+*Plot options › This plot page, Curves*
+
+Keep the style for the curve of this name (a fit, a scan, whatever else is shown), or for the curve at this place in the drawing order (the first, the second...), whatever its name.
+
+<a id="plot.font-size"></a>
+### Font size (Plot options)
+<!-- key: plot.font-size; controls: plotOptFontSpinBox -->
+*Plot options › Text and ticks page*
+
+The size (pt) of the tick labels, axis labels and legends of this tab's plots; titles 1.2 x. "auto": the reader's size, at least that of the tab labels (F111).
+
+<a id="plot.grid"></a>
+### Grid (Plot options)
+<!-- key: plot.grid; controls: plotOptGridComboBox -->
+*Plot options › Text and ticks page*
+
+Grid lines at the major ticks, or at the major and minor ticks (minor ticks are then shown). This overrides a tab's own Grid box while it is not "as drawn".
+
+<a id="plot.index-numbers"></a>
+### Index numbers (Plot options)
+<!-- key: plot.index-numbers; controls: plotOptIndexCheckBox -->
+*Plot options › Text and ticks page*
+
+The points' index numbers (F113; the SpecPlot's Point # labels). Where they would overlap, the later ones are hidden; zoom in and they come back once they fit. Unticked: none on this tab's plots.
+
+<a id="plot.legend"></a>
+### Legend (Plot options)
+<!-- key: plot.legend; controls: plotOptLegendComboBox -->
+*Plot options › Legend and lines page*
+
+Show or hide the legend of each plot. "shown" makes one where the reader draws none (when the curves have names). This overrides a tab's own Legend box while it is not "as drawn".
+
+<a id="plot.axes-editor"></a>
+### One-off editor... (Plot options)
+<!-- key: plot.axes-editor; controls: plotOptAxesToolButton -->
+*Plot options › This plot page, bottom right*
+
+matplotlib's editor of one plot (what was the toolbar's "Customize" icon): anything it offers, for the plot as drawn now. One-off: gone when the tab redraws the plot, and not saved; the settings of this window stay.
+
+<a id="plot.save-workbook"></a>
+### Save (Plot)
+<!-- key: plot.save-workbook; controls: plotSaveWorkbookPushButton -->
+*Main window › Plot tab, beside Export*
+
+Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
+
+<a id="plot.title"></a>
+### Title (Plot options)
+<!-- key: plot.title; controls: plotOptTitleLineEdit -->
+*Plot options › This plot page, Labels and ranges*
+
+Type a new text for this title; empty: the reader's, shown greyed. The new text is used whenever the reader draws the same text here again (a different column keeps its own name).
+
+<a id="plot.x-label"></a>
+### X label (Plot options)
+<!-- key: plot.x-label; controls: plotOptXLabelLineEdit -->
+*Plot options › This plot page, Labels and ranges*
+
+Type a new text for this x label; empty: the reader's, shown greyed. The new text is used whenever the reader draws the same text here again (a different column keeps its own name).
+
+<a id="plot.y-label"></a>
+### Y label (Plot options)
+<!-- key: plot.y-label; controls: plotOptYLabelLineEdit -->
+*Plot options › This plot page, Labels and ranges*
+
+Type a new text for this y label; empty: the reader's, shown greyed. The new text is used whenever the reader draws the same text here again (a different column keeps its own name).
 
 ## 13. Scripts, tools and studies
 <!-- section: 13; manual: 13_scripts_tools.md -->

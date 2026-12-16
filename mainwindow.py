@@ -7582,17 +7582,11 @@ class MainWindow (QMainWindow):
         lay=QVBoxLayout(page)
         row=QHBoxLayout()
         u.burnModelBoxes={}
-        tips={'constant':'c: no change (the average)',
-              'linear':'c + s·t: a steady drift',
-              'exponential':'a·exp(k·t): a decay (k < 0) or growth with a time constant τ = −1/k',
-              'double exponential':'a1·exp(k1·t) + a2·exp(k2·t): a fast and a slow change'}
         for m in trendmod.MODELS:
             b=QCheckBox({'double exponential':'double exp.'}.get(m,m),page)
             b.setObjectName('burn%sCheckBox' % ''.join(w.capitalize() for w in m.split()))
             b.setChecked(m in o['models'])
-            b.setToolTip('Fit %s. %s. Models are compared by AICc (Akaike\'s criterion for small samples; QAICc '
-                         'when the scatter exceeds the errors); the lowest wins, and a difference below 2 means '
-                         'the data cannot tell them apart (Burnham & Anderson 2002).' % (m,tips[m]))
+            addendumtip.tip(b,'Fit the %s model to the trend.' % m,'burn.fit-%s' % m.replace(' ','-'))
             b.toggled.connect(self.burnOptionsChanged)
             row.addWidget(b)
             u.burnModelBoxes[m]=b
@@ -7602,37 +7596,19 @@ class MainWindow (QMainWindow):
         for k in burnmod.ESTIMATORS:
             est.addItem(burnmod.ESTIMATOR_NAMES.get(k,k),k)
         est.setCurrentIndex(max(0,est.findData(o['estimator'])))
-        est.setToolTip('GID: how each frame\'s peak is measured, in the peak window (constrained as the legacy test '
-                       'needed). Shoulder separated (the default since 2026-11-28, the owner; script name '
-                       '\'separated\'): a broad shoulder under the peak is fitted apart and the peak measured alone; '
-                       'with no shoulder found it is the next reading. The other of these two is measured too and '
-                       'reported beside it (the summary says where the verdicts differ). Shoulder stretched with the '
-                       'peak ("template" until 2026-11-27, script name \'stretched\'): the mean of the frames, less '
-                       'the legacy straight background, is the '
-                       'peak\'s shape; each frame is fitted as that shape scaled, shifted and stretched, i.e. measured '
-                       'relative to the others. A broad shoulder under the peak is stretched with it, so a broadening '
-                       'peak can hide a fade (P44). moments (legacy arithmetic): straight line through the window\'s first '
-                       'and last three points removed, then sum, centroid, r.m.s. width; a steady shoulder under the '
-                       'peak dilutes its shift (synthetic: 0.004 read as 0.0023). fit: one peak of the line-cut Fit '
-                       'options\' shape (a Gaussian does not describe a pinhole frame\'s peak).')
+        addendumtip.tip(est,'GID: how each frame\'s peak is measured in the peak window.','burn.estimator')
         est.currentIndexChanged.connect(self.burnOptionsChanged)
         tim=QComboBox(page)
         tim.setObjectName('burnTimeComboBox')
         tim.addItems(['clock','exposure'])
         tim.setCurrentText(o['time'])
-        tim.setToolTip('Time axis, from the start of the first frame\'s exposure, at the middle of each frame. '
-                       'clock (default; owner: the shutter closes between exposures, wall time is better): measured '
-                       'start times (Tstart, or Epoch steps in older files); a scan without them falls back to '
-                       'exposure and says so. exposure: the counting time accumulated.')
+        addendumtip.tip(tim,'The time axis of the burn: the clock, or the counting time accumulated.','burn.time')
         tim.currentIndexChanged.connect(self.burnOptionsChanged)
         err=QComboBox(page)
         err.setObjectName('burnErrorsComboBox')
         err.addItems(['auto','scatter','counting'])
         err.setCurrentText(o['errors'])
-        err.setToolTip('What sets the size of the error bars in the trend fits. scatter: the frames\' errors only as '
-                       'relative weights, scaled to the frames\' scatter about the most general model (a relative '
-                       'change is what matters). counting: the errors as computed (QAICc when the scatter exceeds '
-                       'them). auto (default): scatter for GID, counting for reflectivity.')
+        addendumtip.tip(err,'What sets the size of the error bars in the trend fits.','burn.errors')
         err.currentIndexChanged.connect(self.burnOptionsChanged)
         thr=QDoubleSpinBox(page)
         thr.setObjectName('burnThresholdSpinBox')
@@ -7640,41 +7616,30 @@ class MainWindow (QMainWindow):
         thr.setDecimals(1)
         thr.setSuffix(' %')
         thr.setValue(float(o['threshold']))
-        thr.setToolTip('The change that matters: the time until intensity or width changes by this fraction (the '
-                       'position: by this fraction of the peak\'s FWHM). Given as a 95 % confident lower bound '
-                       '(parameters drawn from the fit\'s covariance), from the best model that can change.')
+        addendumtip.tip(thr,'The change that matters: the burn limit is the time until the signal changes by this much.',
+                        'burn.threshold')
         thr.valueChanged.connect(self.burnOptionsChanged)
         poslim=QCheckBox('Position in limit',page)
         poslim.setObjectName('burnPositionLimitCheckBox')
         poslim.setChecked(bool(o['position_limit']))
-        poslim.setToolTip('GID: let the position\'s change (in % of the FWHM) set the limit too. Off (default): the '
-                          'limit is the shortest 5 % time of intensity and width; whether a position change matters '
-                          'is your judgment (owner, 2026-11-21), so it is shown but not counted.')
+        addendumtip.tip(poslim,'GID: let the position\'s change set the limit too.','burn.position-limit')
         poslim.toggled.connect(self.burnOptionsChanged)
         auto=QCheckBox('Auto peak',page)
         auto.setObjectName('burnAutoPeakCheckBox')
         auto.setChecked(bool(o['auto_peak']))
-        auto.setToolTip('GID: the strongest peak of the mean of the frames, 3 FWHM either side, inside the lit '
-                        'columns. Off: the Qxy range typed below.')
+        addendumtip.tip(auto,'GID: measure the strongest peak of the mean frame, not a range you type.','burn.auto-peak')
         auto.toggled.connect(self.burnOptionsChanged)
         rauto=QCheckBox('Rows from frame',page)
         rauto.setObjectName('burnRowsAutoCheckBox')
         rauto.setChecked(bool(o['rows_auto']))
-        rauto.setToolTip('GID: the detector rows summed are those where the mean of the frames has its signal (owner, '
-                         '2026-11-23, Q-BURN-6): the strongest peak\'s columns, then the run of rows where their '
-                         'profile stays above 10 % of its maximum, 2 rows either side (lss_core.burn.signal_rows); '
-                         'all rows when no peak stands out. On NX scans 14 and 15: rows 46-486 (the shadow below '
-                         'the horizon left out). Off: the rows typed beside it; empty, all rows (as before '
-                         '2026-11-24).')
+        addendumtip.tip(rauto,'GID: sum the detector rows where the mean frame has its signal.','burn.rows-auto')
         rauto.toggled.connect(self.burnOptionsChanged)
         rowsEdit=QLineEdit(page)
         rowsEdit.setObjectName('burnRowsLineEdit')
         rowsEdit.setPlaceholderText('all rows')
         rowsEdit.setFixedWidth(rowsEdit.fontMetrics().horizontalAdvance('0000:0000')+16)   # room for first:last
         rowsEdit.setEnabled(not rauto.isChecked())
-        rowsEdit.setToolTip('GID: the detector rows summed, first:last (both included). With "Rows from frame" on, '
-                            'the rows found are shown here after Analyse; off, type them and press Enter. Empty: all '
-                            'rows.')
+        addendumtip.tip(rowsEdit,'GID: the detector rows summed, first:last.','burn.rows')
         rowsEdit.returnPressed.connect(self.burnTrends)
         run=QPushButton('Analyse',page)
         run.setObjectName('burnAnalysePushButton')
@@ -7682,15 +7647,11 @@ class MainWindow (QMainWindow):
         run.clicked.connect(self.burnTrends)
         save=QPushButton('Save',page)
         save.setObjectName('burnSavePushButton')
-        save.setToolTip('Save the values over time and the trend table (every model: chi2/dof, AICc, weight, '
-                        'parameters; the change time) into this SPEC file\'s workbook (Data and Trends sheets).')
+        addendumtip.tip(save,'Save the values over time and the trend table into this SPEC file\'s workbook.','burn.save')
         save.clicked.connect(self.saveBurnToWorkbook)
         export=QPushButton('Export',page)
         export.setObjectName('burnExportPushButton')
-        export.setToolTip('Write the burn test on show as text files (F95, owner Q-UI-B9: Export writes text files, '
-                          'Save the workbook): <name>_burn.txt, the values over time (and dose) with their errors, '
-                          'and <name>_burn_trends.txt, every model\'s fit (chi2/dof, AICc, weight, parameters, the '
-                          'change time)')
+        addendumtip.tip(export,'Write the burn test on show as text files.','burn.export')
         export.clicked.connect(self.exportBurn)
         u.burnExportPushButton=export
         for w in (QLabel('Estimator',page),est,QLabel('Errors',page),err,QLabel('Time',page),tim,QLabel('Change',page),
@@ -8032,35 +7993,26 @@ class MainWindow (QMainWindow):
         for text,key in (('time','time'),('dose','dose')):
             axis.addItem(text,key)
         axis.setCurrentIndex(max(0,axis.findData(o['axis'])))
-        axis.setToolTip('What the trends are fitted against: time (default), or the dose received since the first '
-                        'frame began, at the middle of each frame (F98, lss_core.dose; the change limit is then a '
-                        'dose). The dose is worked out either way, for the Dose or time tab')
+        addendumtip.tip(axis,'What the trends are fitted against: time or dose.','burn.axis')
         unit=QComboBox(page)
         unit.setObjectName('burnDoseUnitComboBox')
         for text,key in (('photons','photons'),('Monc counts','monitor')):
             unit.addItem(text,key)
         unit.setCurrentIndex(max(0,unit.findData(o['dose_unit'])))
-        unit.setToolTip('The dose in photons at the Monc chamber\'s exit (5 uA/V; the absorbers taken out), or in '
-                        'monitor counts. Photons need the chamber\'s gain: when it is not known, monitor counts are '
-                        'used and the result says so')
+        addendumtip.tip(unit,'The dose in photons, or in monitor counts.','burn.dose-unit')
         width=QLineEdit(o['beam_width'],page)
         width.setObjectName('burnBeamWidthLineEdit')
         width.setPlaceholderText('width')
         width.setFixedWidth(width.fontMetrics().horizontalAdvance('0.000 mm')+16)
-        width.setToolTip('The beam\'s width at the sample (mm), for the dose per mm² of footprint. Empty: from the '
-                         'S1 horizontal slit scans of the file when one is accepted, else the owner\'s 1 mm '
-                         '(exp.beam_width; F109), shown greyed; type to override')
+        addendumtip.tip(width,'The beam\'s width at the sample (mm), for the dose per mm².','burn.beam-width')
         height=QLineEdit(page)
         height.setObjectName('burnBeamHeightLineEdit')
         height.setFixedWidth(width.width())
-        height.setToolTip('The beam\'s height at the sample (mm). Empty: from the sample-height scans nearest the '
-                          'burn with its S1 gap (exp.beam_height), shown greyed; type to override')
+        addendumtip.tip(height,self.BURN_HEIGHT_TIP,'burn.beam-height')
         fast=QCheckBox('Fast mode',page)
         fast.setObjectName('burnFastModeCheckBox')
         fast.setChecked(bool(o['fast']))
-        fast.setToolTip('The shutter stays open between frames (fast mode): the dose counts the wall time, not only '
-                        'the exposures. Off (default): the shutter closes between frames (owner, 2026-11-24). The '
-                        'file does not say which (OQ-4)')
+        addendumtip.tip(fast,'The shutter stays open between frames, so the dose counts the wall time.','burn.fast-mode')
         axis.currentIndexChanged.connect(self.burnOptionsChanged)
         unit.currentIndexChanged.connect(self.burnOptionsChanged)
         width.returnPressed.connect(self.burnOptionsChanged)
@@ -8068,9 +8020,7 @@ class MainWindow (QMainWindow):
         fast.toggled.connect(self.burnOptionsChanged)
         summary=QLabel('',page)
         summary.setObjectName('burnDoseSummaryLabel')
-        summary.setToolTip('The dose of the burn on show (lss_core.dose.dose_summary, F109): the peak, at the beam\'s '
-                           'centre, and the average over the area that receives most of it, with the most exposed 10 % '
-                           'of that area against the rest (owner, 2026-11-25: show both). The trends use the peak')
+        addendumtip.tip(summary,'The dose of the burn on show: the peak and the average.','burn.dose-summary')
         for w in (scan,QLabel('Axis',page),axis,QLabel('Dose in',page),unit,QLabel('Beam (mm)',page),width,
                   QLabel('×',page),height,fast,summary):
             row.addWidget(w)
@@ -8079,6 +8029,8 @@ class MainWindow (QMainWindow):
         u.burnScanComboBox,u.burnAxisComboBox,u.burnDoseUnitComboBox=scan,axis,unit
         u.burnBeamWidthLineEdit,u.burnBeamHeightLineEdit,u.burnFastModeCheckBox=width,height,fast
         return row
+
+    BURN_HEIGHT_TIP='The beam\'s height at the sample (mm).'
 
     def burnVerdictPage(self):
         """The Dose or time tab: each burn's quantity against time and against
@@ -8094,22 +8046,15 @@ class MainWindow (QMainWindow):
         for key in ('intensity','fwhm','centre'):
             q.addItem(burnmod.LABELS.get(key,key),key)
         q.setCurrentIndex(max(0,q.findData(o['verdict_quantity'])))
-        q.setToolTip('The quantity whose drift rate is compared: intensity (reflectivity and GID), or the GID '
-                     'peak\'s width or position. A rate is the slope of ln y (of y for the position)')
+        addendumtip.tip(q,'The quantity whose drift rate is compared across the burns.','burn.verdict-quantity')
         rho=QDoubleSpinBox(page)
         rho.setObjectName('burnStripSpinBox')
         rho.setRange(0.0,100.0)
         rho.setDecimals(0)
         rho.setSuffix(' %')
         rho.setValue(100*float(o['strip_relative']))
-        rho.setToolTip('Strip scatter ρ: how much the rate differs between two strips of one sample at one flux, '
-                       'beyond counting, as a fraction of the rate (lss_core.reciprocity, strip_relative). 0 '
-                       '(default): counting errors only. The study (docs/studies/reciprocity, C58): ignoring a '
-                       'real 20 % scatter drops the dose calls to 12 %; as ρ it restores 96 %. On real reflectivity '
-                       'burns (19 series, six repeat groups) ρ is about 1.13 (0.88-1.50): strips differ by about '
-                       'their own rate, so with ρ 0 a verdict on real data is overconfident, and even at ρ about 1 '
-                       'single verdicts are (the 95 % interval covers about 0.87). The default stays 0 until the '
-                       'owner decides (rule 12; asked through questor)')
+        addendumtip.tip(rho,'How much the rate differs between two strips of one sample at one flux, beyond counting.',
+                        'burn.strip-scatter')
         q.currentIndexChanged.connect(self.burnVerdictOptionsChanged)
         rho.valueChanged.connect(self.burnVerdictOptionsChanged)
         for w in (QLabel('Compare',page),q,QLabel('Strip scatter',page),rho):
@@ -8182,19 +8127,20 @@ class MainWindow (QMainWindow):
         try:
             bw=self.burnAutoWidth()
             u.burnBeamWidthLineEdit.setPlaceholderText('%.3g' % bw.width_mm)
-            u.burnBeamWidthLineEdit.setToolTip(u.burnBeamWidthLineEdit.toolTip().split('\n')[0]+'\nNow: %.3g mm (%s). %s'
-                                               % (bw.width_mm,bw.source,bw.note))
+            addendumtip.tip(u.burnBeamWidthLineEdit,u.burnBeamWidthLineEdit.toolTip().split('\n')[0]+
+                            '\nNow: %.3g mm (%s). %s' % (bw.width_mm,bw.source,bw.note),'burn.beam-width')
         except (ValueError,KeyError,OSError) as e:
             self.log.info('beam width: %s',e)
         try:
             r=self.burnExperiment().dose_summary(scan,points=kw.get('points'),beam_mm=kw.get('beam_mm'),
                                                  unit=kw.get('dose_unit','photons'),shutter=kw.get('shutter','closed'))
             u.burnDoseSummaryLabel.setText('Dose: %s' % r.text().split(';')[0])
-            u.burnDoseSummaryLabel.setToolTip(u.burnDoseSummaryLabel.toolTip().split('\n')[0]+'\n'+r.text()+'\n'+
-                                              '\n'.join(r.notes))
+            addendumtip.tip(u.burnDoseSummaryLabel,u.burnDoseSummaryLabel.toolTip().split('\n')[0]+'\n'+r.text()+'\n'+
+                            '\n'.join(r.notes),'burn.dose-summary')
         except (dosemod.DoseError,ValueError,KeyError,OSError) as e:
             u.burnDoseSummaryLabel.setText('Dose: not known')
-            u.burnDoseSummaryLabel.setToolTip(u.burnDoseSummaryLabel.toolTip().split('\n')[0]+'\n'+str(e))
+            addendumtip.tip(u.burnDoseSummaryLabel,u.burnDoseSummaryLabel.toolTip().split('\n')[0]+'\n'+str(e),
+                            'burn.dose-summary')
 
     def burnShowHeight(self,scan):
         u=self.uipdburn
@@ -8206,11 +8152,9 @@ class MainWindow (QMainWindow):
             return
         if bh.height_mm is not None:
             u.burnBeamHeightLineEdit.setPlaceholderText('%.3g' % bh.height_mm)
-        base=('The beam\'s height at the sample (mm). Empty: from the sample-height scans nearest the burn with its '
-              'S1 gap (exp.beam_height), shown greyed; type to override.')
-        u.burnBeamHeightLineEdit.setToolTip('%s\nNear S# %d: %s mm, %s%s. %s' % (base,scan,
+        addendumtip.tip(u.burnBeamHeightLineEdit,'%s\nNear S# %d: %s mm, %s%s. %s' % (self.BURN_HEIGHT_TIP,scan,
             '%.3g' % bh.height_mm if bh.height_mm is not None else 'not known',bh.source or 'no source',
-            ' (±%.0f %%)' % (100*bh.uncertainty_rel) if bh.uncertainty_rel else '',bh.note))
+            ' (±%.0f %%)' % (100*bh.uncertainty_rel) if bh.uncertainty_rel else '',bh.note),'burn.beam-height')
 
     def burnVerdict(self):
         """F76's question in the window: across the selected burns, does the
@@ -12862,7 +12806,7 @@ class MainWindow (QMainWindow):
                                     ('mcaSpectra',self.ui.mcaExportPushButton,self.saveMcaSpectraToWorkbook),   # F95 B9
                                     ('plot',self.ui.savegraPushButton,self.savePlotToWorkbook)):
             self.saveButtons[name]=self.addSaveButton(export,handler,name,{'spec':'specplot.save','ref':'ref.save',
-                                                                      'cut':'cuts.save'}.get(name))
+                                                                      'cut':'cuts.save','plot':'plot.save-workbook'}.get(name))
         self.setupRefCovarianceBox()
         self.setupMcaLineMarkers()
         self.setupMcaElementsRow()
@@ -13083,7 +13027,8 @@ class MainWindow (QMainWindow):
             'centre and width, and the fluorescence line (F115)')
         tab.runRequested=self.dynamicsRun
         tab.exportRequested=self.dynamicsExport
-        self.dynamicsSaveButton=self.addSaveButton(tab.exportPushButton,self.saveDynamicsToWorkbook,'dynamics')
+        self.dynamicsSaveButton=self.addSaveButton(tab.exportPushButton,self.saveDynamicsToWorkbook,'dynamics',
+                                                  'dynamics.save-workbook')
 
     def dynamicsLineOptions(self):
         """Fit lines' options for the Dynamics tab: the MCA tab's Fit options when they name a line (a centre,
@@ -13392,10 +13337,10 @@ class MainWindow (QMainWindow):
         self.timelineDoseCache=(self.timelineKey,track)
         tab.view.set_dose(track)
         scales=[s for s in track.scales.values() if s is not None]
-        tab.doseCheckBox.setToolTip(tab.doseCheckBox.toolTip().split('\n\n')[0]+'\n\n'+'\n'.join(
+        addendumtip.tip(tab.doseCheckBox,tab.doseCheckBox.toolTip().split('\n\n')[0]+'\n\n'+'\n'.join(
             ['%d scans, %s; beam %g x %.3g mm (%s).' % (len(track.rows),track.unit or 'no dose',width,height,
                                                       source or 'default')]
-            +['Scale: %s' % s.describe(track.unit) for s in scales]+track.notes))
+            +['Scale: %s' % s.describe(track.unit) for s in scales]+track.notes),'timeline.dose')
 
     def timelineNotes(self):
         """The timeline's notes and answers, from the workbook's Saved rows of
