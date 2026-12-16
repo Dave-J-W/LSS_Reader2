@@ -37,6 +37,7 @@ from . import base
 from .base import MUTED, ExperimentModel, Worker, figure_card, left_column, message_on, scans_text, series_label
 
 from lss_core import alignment
+from views import addendumtip
 from views.plot import SCAN_COLOURS
 
 KINDS = ('alignment', 'direct_beam')
@@ -402,9 +403,6 @@ class SeriesBox(base.SeriesBox):
 
     def __init__(self, model):
         super().__init__(model, KINDS, 'align', title='Input', selector=True)
-        self.combo.setToolTip('The alignment and direct-beam series the scan identification (lss_core.series) found '
-                              'in the open SPEC file; most alignment scans belong to none, so pick them in the list '
-                              'below. Choosing one puts it on show on every Alignment & beam page')
 
 
 class ColumnsBox(QGroupBox):
@@ -417,9 +415,8 @@ class ColumnsBox(QGroupBox):
         f = QFormLayout(self)
         self.xCombo = QComboBox()
         self.xCombo.setObjectName('alignXComboBox')
-        self.xCombo.setToolTip('The x column of every curve. "default": each scan\'s own, as the SpecPlot chooses it '
-                               '(the first column; the index an hklscan moves). A sample-height scan is fitted with '
-                               'the height-scan options only against its own motor')
+        addendumtip.tip(self.xCombo, 'The x column of every curve; "default" is each scan\'s own, as the SpecPlot '
+                                     'chooses it.', 'exp.align.columns-x')
         f.addRow('X', self.xCombo)
         self.yCombo = QComboBox()
         self.yCombo.setObjectName('alignYComboBox')
@@ -684,9 +681,8 @@ class ReducePage(QWidget):
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Alignment & beam · Reduce & fit',
-                                 'Each scan\'s shape fitted (peaks.fit_scan: a peak, an edge, a box, or none), the '
-                                 'beam\'s size, and the g_l2, g_l3 and absorber-ratio calibrations: the SpecPlot\'s '
-                                 'fit and the Calculations menu\'s dialogs, through lss_core')
+                                 'Each scan\'s shape fitted, the beam\'s size, and the g_l2, g_l3 and absorber-ratio '
+                                 'calibrations.', 'exp.align.reduce-page')
         self.series = SeriesBox(model)
         lv.addWidget(self.series)
         self.columns = ColumnsBox(model)
@@ -706,18 +702,15 @@ class ReducePage(QWidget):
         self.fitTable.horizontalHeader().setStretchLastSection(True)
         self.fitTable.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.fitTable.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.fitTable.setToolTip('Each scan\'s shape (peaks.fit_scan, the SpecPlot\'s fit): a peak (Gaussian), an '
-                                 'edge (its width is the beam\'s, for a half-cut) or a box, whichever the data '
-                                 'support by AIC; "flat", "weak" or "no range" when there is no shape to fit. '
-                                 'centre and FWHM in x units, ± 1σ. A row\'s tooltip has the whole fit')
+        addendumtip.tip(self.fitTable, 'Each scan\'s shape, a peak, an edge or a box, with its centre and FWHM ± 1σ.',
+                        'exp.align.fit-table')
         tv.addWidget(self.fitTable)
         self.heightLabel = QLabel('')
         self.heightLabel.setObjectName('alignHeightLabel')
         self.heightLabel.setWordWrap(True)
         self.heightLabel.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.heightLabel.setToolTip('A sample-height scan against sh: the super-Gaussian A exp(−|(h−h0)/w|^p) + b '
-                                    '(peaks.fit_super_gaussian, as the SpecPlot\'s F78 line): its FWHM, the '
-                                    'flatness p (2 is a Gaussian), its χ²/dof and the Gaussian\'s')
+        addendumtip.tip(self.heightLabel, 'A sample-height scan\'s super-Gaussian fit: its FWHM, flatness p and χ²/dof.',
+                        'exp.align.height-label')
         tv.addWidget(self.heightLabel)
         self.beamLabel = QLabel('')
         self.beamLabel.setObjectName('alignBeamLabel')
@@ -736,20 +729,16 @@ class ReducePage(QWidget):
         g.setContentsMargins(0, 0, 0, 0)
         c1, self.figF, self.canF = figure_card('The data and each fit (the super-Gaussian dashed)', height=170)
         c1.setObjectName('alignFitCard')
-        c1.setToolTip('Each curve on show (Experiment.curve) ± its error, with its shape fit\'s model '
-                      '(peaks.fit_scan\'s FitResult.model on 400 points, χ²/dof in the legend), and a sample-height '
-                      'scan\'s super-Gaussian (peaks.fit_super_gaussian) dashed')
+        addendumtip.tip(c1, 'Each curve on show ± its error, with its shape fit and a sample-height scan\'s '
+                            'super-Gaussian dashed.', 'exp.align.fit-card')
         c2, self.figR, self.canR = figure_card('Residuals (y − fit)/σ', height=170)
         c2.setObjectName('alignResidualCard')
-        c2.setToolTip('Each curve\'s residuals from its shape fit at the measured points, (y − fit)/σ '
-                      '(lss_core.residuals.draw; y − fit where an error is not positive). For a good fit with right '
-                      'errors they scatter about 0 with a spread of about 1')
+        addendumtip.tip(c2, 'Each curve\'s residuals from its shape fit, (y − fit)/σ, at the measured points.',
+                        'exp.align.residual-card')
         c3, self.figT, self.canT = figure_card('g_l2, g_l3 or the absorber ratio', height=170)
         c3.setObjectName('alignToolCard')
-        c3.setToolTip('The last calibration, drawn as the Calculations menu\'s dialog draws it: g_l2 or g_l3, the '
-                      'fitted centres against the incidence and the line offset − length·sin α '
-                      '(lss_core.alignment.fit_g_l2 / fit_g_l3); the absorber ratio, the intensity per absorber and '
-                      'the fitted model (fit_absorber_ratio)')
+        addendumtip.tip(c3, 'The last calibration, drawn as the Calculations menu\'s dialog draws it.',
+                        'exp.align.tool-card')
         self.toolText = QPlainTextEdit()
         self.toolText.setObjectName('alignToolText')
         self.toolText.setReadOnly(True)
@@ -774,18 +763,16 @@ class ReducePage(QWidget):
         v = QVBoxLayout(box)
         self.g_l2Button = QPushButton('g_l2…')
         self.g_l2Button.setObjectName('alignG_l2Button')
-        self.g_l2Button.setToolTip('Fit the scans\' centres against their incidence: centre = offset − g_l2 sin α '
-                                   '(lss_core.alignment.fit_g_l2, the Calculations menu\'s g_l2 dialog). Needs two '
-                                   'or more scans at different angles, each with a fitted centre')
+        addendumtip.tip(self.g_l2Button, 'Fit the scans\' centres against their incidence for g_l2.',
+                        'exp.align.g-l2')
         self.g_l3Button = QPushButton('g_l3…')
         self.g_l3Button.setObjectName('alignG_l3Button')
         self.g_l3Button.setToolTip('As g_l2, for g_l2 − g_l3 from detector-height (oh) scans '
                                    '(lss_core.alignment.fit_g_l3)')
         self.absButton = QPushButton('Absorber ratio…')
         self.absButton.setObjectName('alignAbsorberButton')
-        self.absButton.setToolTip('Fit the absorber ratio, the source rate and the dead time of an absorber scan '
-                                  '(its first column Absorber; the y column on show as the counts, with Monc and '
-                                  'Seconds; lss_core.alignment.fit_absorber_ratio, the Calculations menu\'s dialog)')
+        addendumtip.tip(self.absButton, 'Fit the absorber ratio, the source rate and the dead time of an absorber '
+                                        'scan.', 'exp.align.absorber')
         self.g_l2Button.clicked.connect(self.run_g_l2)
         self.g_l3Button.clicked.connect(self.run_g_l3)
         self.absButton.clicked.connect(self.run_absorber)
@@ -802,10 +789,8 @@ class ReducePage(QWidget):
         row = QHBoxLayout()
         self.saveButton = QPushButton('Save')
         self.saveButton.setObjectName('alignSaveButton')
-        self.saveTip = ('Save each curve on show in this SPEC file\'s workbook in the output folder, as the '
-                        'SpecPlot\'s Save does (a "scan" item with its fit and recipe), as a new version; each result '
-                        'is also saved by itself when made')
-        self.saveButton.setToolTip(self.saveTip)
+        self.saveTip = 'Save each curve on show in this SPEC file\'s workbook as a new version, as the SpecPlot does.'
+        addendumtip.tip(self.saveButton, self.saveTip, 'specplot.save')
         self.saveButton.clicked.connect(self.save)
         self.exportButton = QPushButton('Export…')
         self.exportButton.setObjectName('alignExportButton')
@@ -868,7 +853,7 @@ class ReducePage(QWidget):
             b.setEnabled(r is not None)
         stale = r is not None and not m.current()  # a change waits to be reduced: Save would write the old result
         self.saveButton.setEnabled(r is not None and not stale)
-        self.saveButton.setToolTip(base.SAVE_STALE_TIP if stale else self.saveTip)
+        addendumtip.tip(self.saveButton, base.SAVE_STALE_TIP if stale else self.saveTip, 'specplot.save')
         self.fill_table()
         if r is None:
             self.heightLabel.setText('')
@@ -1028,9 +1013,8 @@ class DynamicsPage(QWidget):
         v = QVBoxLayout(box)
         self.runButton = QPushButton('Make the session timeline')
         self.runButton.setObjectName('alignTimelineButton')
-        self.runButton.setToolTip('Read the whole file\'s timeline (timeline.build: every sample-height scan with its '
-                                  'super-Gaussian, every "set sh 0"), and Monc per second over every scan, in the '
-                                  'background; a few seconds on a long file')
+        addendumtip.tip(self.runButton, 'Read the whole file\'s timeline: every sample-height scan, every "set sh 0" '
+                                        'and Monc per second.', 'exp.align.timeline-button')
         self.runButton.clicked.connect(self.run)
         v.addWidget(self.runButton)
         self.status = QLabel('')
@@ -1046,9 +1030,8 @@ class DynamicsPage(QWidget):
         c1, self.figH, self.canH = figure_card('Sample height over the session (each sh scan\'s super-Gaussian '
                                                'centre); "set sh 0" marked', height=200)
         c1.setObjectName('alignHeightCard')
-        c1.setToolTip('Each sample-height scan\'s centre ± 1σ (peaks.fit_super_gaussian, as the timeline fits it) at '
-                      'the scan\'s time; a red line at each "set sh 0" (a new sample, or the same re-referenced). '
-                      'Scans whose fit was refused are not drawn')
+        addendumtip.tip(c1, 'Each sample-height scan\'s centre ± 1σ at its time, with a red line at each "set sh 0".',
+                        'exp.align.height-card')
         c2, self.figM, self.canM = figure_card('Monc per second over the session', height=200)
         c2.setObjectName('alignMoncCard')
         c2.setToolTip('Monc divided by Seconds at each point (timeline.column_rate), at the middle of its count, one '
@@ -1161,12 +1144,6 @@ class ComparePage(base.ComparePage):
         self.centres = {}                 # rid -> (centre, its error) of the item's first fitted peak
         super().__init__(model, 'scan', label=None, x_label='x', ratio='linear', prefix='align',
                          title='Alignment & beam · Compare')
-        self.list.setToolTip('The workbook\'s "scan" items (lss_core.compare.entries; made here or with the '
-                             'SpecPlot\'s Save), in the order saved; tick to overlay. A new one comes ticked when '
-                             'its x and y columns are those of the first ticked (with none ticked, those most items '
-                             'share): '
-                             'an sh scan is never overlaid on a slit scan by itself. A row\'s tooltip names its '
-                             'columns')
 
     def build_more(self):
         c2, self.figC, self.canC = figure_card('Each ticked curve\'s fitted centre against its scan', height=160)

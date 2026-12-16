@@ -28,6 +28,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
 
 from expgui import base
 from expgui.base import ExperimentModel, Worker, figure_card, left_column, message_on, series_label
+from views import addendumtip
 
 KINDS = ('gid',)                  # the series a map is made of (ruling 9: burns apart)
 BURN = 'burn-gid'                 # the routed GID burns, Dynamics' list (GIDModel.burns)
@@ -339,9 +340,6 @@ class SeriesBox(base.SeriesBox):
 
     def __init__(self, model):
         super().__init__(model, KINDS, 'gid', title='Input', selector=True)
-        self.combo.setToolTip('The GID series lss_core.series found in the open SPEC file (Det_Th scans at one or '
-                              'more Qz levels). Choosing one puts it on show on every GID page; burns are on '
-                              'Dynamics')
 
 
 # ---------------------------------------------------------------- Raw data
@@ -399,9 +397,8 @@ class RawPage(QWidget):
         self.geometry.setObjectName('gidRawGeometryLabel')
         self.geometry.setWordWrap(True)
         self.geometry.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.geometry.setToolTip('The frame on show: its scan and point, Det_Th, Qz, the S4–detector distance its '
-                                 'angles are drawn at (the header\'s: the calibrated one is a product of the map, on '
-                                 'Reduce & fit) and its usable columns with their 2θ (lss_core.pinhole.frame_columns)')
+        addendumtip.tip(self.geometry, 'The frame on show: its scan and point, Det_Th, Qz, the S4–detector distance '
+                                       'and its usable columns.', 'exp.gid.raw-geometry')
         lv.addWidget(self.geometry)
         self.status = QLabel('')
         self.status.setObjectName('gidRawStatusLabel')
@@ -414,15 +411,13 @@ class RawPage(QWidget):
         rv.setContentsMargins(0, 0, 0, 0)
         c1, self.figF, self.canF = figure_card('The frame, fixed in 2θ', height=300)
         c1.setObjectName('gidRawFrameCard')
-        c1.setToolTip('The frame\'s counts per Monc on its pixels\' exact 2θ and β (lss_core.pinhole.pixel_angles: '
-                      'the pinhole geometry, not a grid), every frame on the same limits; dotted, the edges of the '
-                      'usable columns')
+        addendumtip.tip(c1, 'The frame\'s counts per Monc on its pixels\' exact 2θ and β, every frame on the same '
+                            'limits.', 'exp.gid.raw-frame')
         rv.addWidget(c1, 3)
         c2, self.figP, self.canP = figure_card('The pinhole\'s usable columns, frame by frame', height=160)
         c2.setObjectName('gidRawPinholeCard')
-        c2.setToolTip('Each frame\'s usable columns, lowest to highest (lss_core.pinhole.frame_columns: inside the S5 '
-                      'window and the footprint seen through S4), and the direct beam\'s column; the frame on show '
-                      'marked')
+        addendumtip.tip(c2, 'Each frame\'s usable columns, lowest to highest, and the direct beam\'s column.',
+                        'exp.gid.raw-pinhole')
         rv.addWidget(c2, 2)
         c3, self.figM, self.canM = figure_card('Monc and the absorber, frame by frame', height=140)
         c3.setObjectName('gidRawMonitorCard')
@@ -671,26 +666,23 @@ class ReducePage(QWidget):
         self.series = SeriesBox(model)
         lv.addWidget(self.series)
         box = QGroupBox('Map')
-        box.setToolTip('Experiment.gid with these settings and every other GID worksheet setting at its default '
-                       '(GIDParams.for_detector). Background frames, a typed direct beam, bad pixels and a subset of '
-                       'frames stay in the main window\'s GID tab')
+        addendumtip.tip(box, 'The map is made with these settings and every other worksheet setting at its default.',
+                        'exp.gid.map')
         f = QFormLayout(box)
         self.responseCombo = QComboBox()
         self.responseCombo.setObjectName('gidReduceResponseComboBox')
         for r in RESPONSES:
             self.responseCombo.addItem(r, r)
-        self.responseCombo.setToolTip('The column response the patch divides out (the GID worksheet\'s Response): '
-                                      '"beam" (the default since #483, one light for the set), "fit", "physical", '
-                                      '"physical+fit" or "none"')
+        addendumtip.tip(self.responseCombo, 'The column response the patch divides out, as the GID worksheet\'s '
+                                            'Response.', 'gid.response')
         f.addRow('Response', self.responseCombo)
         from lss_core import gid as gidmod
         self.distanceCombo = QComboBox()
         self.distanceCombo.setObjectName('gidReduceDistanceComboBox')
         for d in gidmod.DISTANCES:
             self.distanceCombo.addItem(d, d)
-        self.distanceCombo.setToolTip('The S4–detector distance the map is made at (the worksheet\'s Distance): '
-                                      '"calibrate" from single frames (the default since #483, with its error, which '
-                                      'the peak centres carry) or the "header" value')
+        addendumtip.tip(self.distanceCombo, 'The S4–detector distance the map is made at: calibrated from single '
+                                            'frames, or the header\'s.', 'gid.distance-mode')
         f.addRow('Distance', self.distanceCombo)
         self.relax = QCheckBox('Relax')
         self.relax.setObjectName('gidReduceRelaxCheckBox')
@@ -706,17 +698,14 @@ class ReducePage(QWidget):
         self.qzEdit = QLineEdit()
         self.qzEdit.setObjectName('gidReduceQzLineEdit')
         self.qzEdit.setPlaceholderText('the whole map')
-        self.qzEdit.setToolTip('The Qz band (lo:hi, 1/Å) summed into the Qxy cut. Empty: the whole map (the layout\'s '
-                               'own reduction; the window\'s cut takes 0:1). As the window\'s cut, the last row inside '
-                               'the band is not summed')
+        addendumtip.tip(self.qzEdit, 'The Qz band (lo:hi, 1/Å) summed into the Qxy cut; empty: the whole map.',
+                        'exp.gid.qz-band')
         f.addRow('Qz band', self.qzEdit)
         self.qxyEdit = QLineEdit()
         self.qxyEdit.setObjectName('gidReduceQxyLineEdit')
         self.qxyEdit.setPlaceholderText('at the strongest peak')
-        self.qxyEdit.setToolTip('The Qxy band (lo:hi, 1/Å) summed into the Qz rod. Empty: the strongest fitted peak\'s '
-                                'centre ± FWHM/2 (the owner\'s choice, 2026-12-12), kept inside the map; the whole '
-                                'map when no peak was fitted, or when that band lies wholly off the map (said in the '
-                                'notes). The rod is drawn, not fitted')
+        addendumtip.tip(self.qxyEdit, 'The Qxy band (lo:hi, 1/Å) summed into the Qz rod; empty: the strongest '
+                                      'fitted peak\'s centre ± FWHM/2.', 'exp.gid.qxy-band')
         f.addRow('Qxy band', self.qxyEdit)
         row = QHBoxLayout()
         self.reduceButton = QPushButton('Reduce')
@@ -735,14 +724,12 @@ class ReducePage(QWidget):
         f = QFormLayout(box)
         self.saveButton = QPushButton('Save')
         self.saveButton.setObjectName('gidReduceSavePushButton')
-        self.saveButton.setToolTip('Save the map, the Qxy cut with its fits and the rod into the workbook in the '
-                                   'output folder again, as your own copy (each result is saved by itself once '
-                                   'per series and settings already), each with its recipe')
+        addendumtip.tip(self.saveButton, 'Save the map, the Qxy cut with its fits and the rod into the workbook again, '
+                                         'as your own copy.', 'exp.gid.save')
         self.exportButton = QPushButton('Export…')
         self.exportButton.setObjectName('gidReduceExportPushButton')
-        self.exportButton.setToolTip('Write the window\'s three GID files (GIDResult.save), the Qxy cut and the rod '
-                                     '(_qxy_cut.txt, _qz_cut.txt, as the window\'s cuts) and the peak table '
-                                     '(_peaks.txt: the fits, d and the coherence length)')
+        addendumtip.tip(self.exportButton, 'Write the GID files, the Qxy cut and the rod, and the peak table as '
+                                           'text.', 'exp.gid.export')
         f.addRow(self.saveButton)
         f.addRow(self.exportButton)
         lv.addWidget(box)
@@ -770,8 +757,8 @@ class ReducePage(QWidget):
         rv.setContentsMargins(0, 0, 0, 0)
         c1, self.figMap, self.canMap = figure_card('The map in Qxy × Qz', height=260)
         c1.setObjectName('gidReduceMapCard')
-        c1.setToolTip('Experiment.gid\'s map on its Q grid (GIDResult.products), the Qz band of the cut and the Qxy '
-                      'band of the rod marked; a drag on it sets the band that "Drag sets" names')
+        addendumtip.tip(c1, 'The map on its Q grid, with the Qz band of the cut and the Qxy band of the rod marked.',
+                        'exp.gid.map-card')
         rv.addWidget(c1, 3)
         row = QHBoxLayout()
         row.addWidget(QLabel('Drag sets'))
@@ -779,12 +766,8 @@ class ReducePage(QWidget):
         self.dragCombo.setObjectName('gidReduceDragComboBox')
         self.dragCombo.addItem('Qz band (the Qxy cut)', 'qz')
         self.dragCombo.addItem('Qxy band (the rod)', 'qxy')
-        self.dragCombo.setToolTip('What a drag on the map sets: the Qz band summed into the Qxy cut (drag up or down) '
-                                  'or the Qxy band summed into the rod (drag left or right). A drag anywhere, inside '
-                                  'the band too, makes a new band; drag a shown band\'s edge to resize it. A drag '
-                                  'narrower than one row of the map is a click and changes nothing; a double-click '
-                                  'on the map clears the band (its default again). With the toolbar\'s zoom or pan '
-                                  'on, a drag zooms or pans instead')
+        addendumtip.tip(self.dragCombo, 'What a drag on the map sets: the Qz band of the Qxy cut or the Qxy band of '
+                                        'the rod.', 'exp.gid.drag')
         row.addWidget(self.dragCombo)
         row.addStretch(1)
         rv.addLayout(row)
@@ -803,10 +786,8 @@ class ReducePage(QWidget):
         self.table.setObjectName('gidReducePeakTable')
         self.table.setHorizontalHeaderLabels(list(gidpeaks_columns()))
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.table.setToolTip('Each fitted peak (lss_core.gidpeaks): its centre ± the fit\'s and the S4–detector '
-                              'distance\'s σ in quadrature, FWHM, area, d = 2π / centre (its σ from the centre\'s), '
-                              'and the coherence length L = 0.9 × 2π / FWHM (apparent: the resolution is not '
-                              'taken out)')
+        addendumtip.tip(self.table, 'Each fitted peak: centre, FWHM, area, d-spacing and coherence length.',
+                        'exp.gid.peak-table')
         self.table.setMaximumHeight(140)
         rv.addWidget(self.table, 1)
         h.addWidget(right, 1)
@@ -1175,10 +1156,8 @@ class DynamicsPage(base.DynamicsBase):
         rv.setContentsMargins(0, 0, 0, 0)
         self.tab = DynamicsTab(self)
         self.tab.usePushButton.setText('Run')
-        self.tab.usePushButton.setToolTip('Follow the peaks of the series frame by frame (lss_core.dynamics.run on '
-                                          'its GID frames: each frame\'s line cut per Monc, the peaks of the mean '
-                                          'profile followed, the dose in photons) and test the first scan for a '
-                                          'change in time (Experiment.burn)')
+        addendumtip.tip(self.tab.usePushButton, 'Follow the peaks of the series frame by frame and test the first '
+                                                'scan for a change in time.', 'dynamics.use')
         self.tab.runRequested = self.run
         self.tab.exportRequested = self.export
         rv.addWidget(self.tab, 3)
@@ -1369,9 +1348,8 @@ class ComparePage(base.ComparePage):
     def build_more(self):
         c2, self.figK, self.canK = figure_card('Each fitted peak against the sample position', height=200)
         c2.setObjectName('gidComparePeaksCard')
-        c2.setToolTip('The fitted peaks of the ticked cuts (the workbook\'s Fits sheet) ± their total σ (the fit\'s '
-                      'and the S4–detector distance\'s in quadrature where saved), against Sample_X of each cut\'s '
-                      'first scan (the SPEC header); d = 2π / centre on the right axis (lss_core.gidpeaks)')
+        addendumtip.tip(c2, 'The fitted peaks of the ticked cuts ± their σ, against Sample_X of each cut\'s first '
+                            'scan.', 'exp.gid.compare-peaks')
         self.cards.addWidget(c2, 1)
         self.peakNote = QLabel('')
         self.peakNote.setObjectName('gidComparePeakNoteLabel')

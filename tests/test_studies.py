@@ -157,9 +157,14 @@ def test_without_the_private_repository_the_window_says_how_to_get_it(qapp, reco
     from lss_toolbox import studyview
     w = studyview.StudiesWindow(host=studyview.Host(chosen=lambda: None, choose=lambda p: None))
     assert w.where.text() == 'Private studies: not downloaded'
-    assert 'Clone it beside LSS_Reader2' in w.where.toolTip()
+    from lss_core import addendum
+    from views import addendumtip
+    assert w.where.toolTip().startswith('The private studies are not downloaded.' + addendumtip.SEP)
+    assert w.where.property('addendum') == 'studies.private-repository'      # how to get them: the entry
+    assert 'Clone it beside LSS_Reader2' in addendum.cached().entries['studies.private-repository'].text
     top = w.tree.topLevelItem(0)
-    assert top.text(0) == 'Private: not downloaded' and studies.REPO_NAME in top.toolTip(0)
+    assert top.text(0) == 'Private: not downloaded' and studies.REPO_NAME in addendum.cached().entries['studies.private-repository'].text \
+        and top.toolTip(0).startswith('The private studies are not downloaded.' + addendumtip.SEP)
     assert w.current is not None and w.current.kind == 'public'          # a public study is shown meanwhile
     assert recorder.exceptions == []
 

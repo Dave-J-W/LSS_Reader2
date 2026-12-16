@@ -17,6 +17,7 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QDoubleS
 
 import burnview
 from lss_core import display
+from views import addendumtip
 
 
 class GidTab(QWidget):
@@ -44,9 +45,8 @@ class GidTab(QWidget):
             s.setRange(-1.0, 5.0)
             s.setSuffix(' Å⁻¹')
             s.setKeyboardTracking(False)
-            s.setToolTip('The %s of the band of Qz summed into each frame\'s line cut (the burn test sums these '
-                         'detector rows). Type it, or drag the band on either frame; the fits are redone at once. '
-                         '"From the mean frame" goes back to the burn test\'s own choice' % end)
+            addendumtip.tip(s, 'The %s of the band of Qz summed into each frame\'s line cut.' % end,
+                            'gid.qz-low' if end == 'bottom' else 'gid.qz-high')
             s.valueChanged.connect(self._typed)
         row.addWidget(self.loSpin)
         row.addWidget(QLabel('to', self))
@@ -54,9 +54,8 @@ class GidTab(QWidget):
         self.autoBox = QCheckBox('From the mean frame', self)
         self.autoBox.setObjectName('gidQzAutoCheckBox')
         self.autoBox.setChecked(True)
-        self.autoBox.setToolTip('The band where the mean frame\'s signal is: the rows where the peak\'s row profile '
-                                'is above 10 % of its maximum, two rows added on each side (Q-BURN-6, the burn '
-                                'test\'s default). Untick, or set the band, to choose it yourself')
+        addendumtip.tip(self.autoBox, 'Takes the Qz band from where the mean frame\'s signal is, as the burn test does.',
+                        'gid.qz-auto')
         self.autoBox.toggled.connect(self._auto)
         row.addWidget(self.autoBox)
         self.burnButton = QPushButton('Burn test', self)

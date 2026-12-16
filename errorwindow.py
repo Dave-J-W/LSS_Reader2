@@ -30,6 +30,7 @@ from PyQt5.QtWidgets import (QComboBox, QHBoxLayout, QHeaderView, QLabel, QMainW
                              QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from mplwidget import MplWidget
+from views import addendumtip
 from views import plot as V
 from views.image import ImagePanel
 
@@ -146,12 +147,8 @@ class ReflectivityPage(QWidget):
         self.exampleComboBox.addItem('NX school, scans 6–9 (default patch)', 'nx')
         self.exampleComboBox.addItem('This file: the Ref Patch on show', 'loaded')
         self.exampleComboBox.addItem('A real run, released (before 2019, series A)', 'real_a')
-        self.exampleComboBox.setToolTip('The data the figures and the table\'s sizes come from: the public NX school '
-                                        'file (scans 6–9 with the default patch and errors: budget, counting × 1.08, + 0.135 %), '
-                                        'or the loaded file\'s Ref Patch, rebuilt from its recipe '
-                                        '(lss_core.live.remake) with the settings it was made with, or a real run '
-                                        'released for figures (before 2019, anonymous: Reflection guy\'s series A, '
-                                        'docs/studies/error_contributions_real/breakdown_A.csv; no frame is shown).')
+        addendumtip.tip(self.exampleComboBox, 'The data the figures and the table\'s sizes come from.',
+                        'errors.ref-example')
         top.addWidget(self.exampleComboBox)
         self.summaryLabel = QLabel('', self)
         self.summaryLabel.setObjectName('errSummaryLabel')
@@ -162,21 +159,12 @@ class ReflectivityPage(QWidget):
         figs = QSplitter(Qt.Horizontal, split)
         self.partsWidget = MplWidget(figs)
         self.partsWidget.setObjectName('errPartsPlotWidget')
-        self.partsWidget.canvas.setToolTip(
-            'Above: each part of the error bar as a % of R against Qz (lss_core.error_budget), each with its own colour, '
-            'line style and marker (the legend on the right). The thick black line is the total (√diag C); the dashed '
-            'grey line is the _ref.txt error column (the patch\'s folded column). Below: each part\'s share of the '
-            'point\'s total variance, in the same colours with a texture each; the bands add up to 100 %. The '
-            'shaded bands and S6, S7, ... mark which scan each point comes from; a dotted line marks a join, where '
-            'the next scan\'s scale factor (and so the patch\'s error) begins. Hover over either panel for every '
-            'part\'s value at that Qz. The measurement parts add in quadrature to the measurement error exactly; '
-            'with the patch they add to the total.')
+        addendumtip.tip(self.partsWidget.canvas, 'Each part of the error bar against Qz, and its share of the variance.',
+                        'errors.ref-parts')
         self.frameWidget = ImagePanel(figs, colorbar=False)
         self.frameWidget.setObjectName('errFramePlotWidget')
-        self.frameWidget.setToolTip(
-            'Where the counting error comes from: one frame (log colour scale, per Monc) with the signal box (white) '
-            'and the two background boxes (cyan) that Ref Patch sums, and the raw counts in each. The net signal '
-            'is S − (L + R)/2, and its variance N_S + (N_L + N_R)/4, before the monitor and the counting scale.')
+        addendumtip.tip(self.frameWidget, 'Where the counting error comes from: one frame with its signal and background boxes.',
+                        'errors.ref-frame')
         figs.addWidget(self.partsWidget)
         figs.addWidget(self.frameWidget)
         figs.setStretchFactor(0, 3)
@@ -189,9 +177,8 @@ class ReflectivityPage(QWidget):
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.table.setToolTip('Every contribution to a reflectivity point\'s uncertainty: those in the error bar and '
-                              'those that are not (misses between scans, the Qz offset and resolution). Double-click a '
-                              'study to open it.')
+        addendumtip.tip(self.table, 'Every contribution to a reflectivity point\'s uncertainty, in the error bar or not.',
+                        'errors.ref-table')
         for i, (key, name, inbar, formula, where, evidence) in enumerate(ROWS):
             for j, text in enumerate((name, inbar, formula, '', where, ', '.join(evidence))):
                 it = QTableWidgetItem(text)
@@ -517,9 +504,8 @@ class GidPage(QWidget):
         self.exampleComboBox.setObjectName('errGidExampleComboBox')
         self.exampleComboBox.addItem('NX school, scans 11 + 12 (pinhole patch)', 'nx')
         self.exampleComboBox.addItem('This file: the GID map on show', 'loaded')
-        self.exampleComboBox.setToolTip('The public NX school GID scans 11 and 12: two Qz levels and one join, made '
-                                        'with the default pinhole patch. Or the loaded file\'s GID map, rebuilt '
-                                        'from its recipe. No private GID image is ever shown (owner).')
+        addendumtip.tip(self.exampleComboBox, 'The public NX school GID scans, or the loaded file\'s GID map.',
+                        'errors.gid-example')
         top.addWidget(self.exampleComboBox)
         self.summaryLabel = QLabel('', self)
         self.summaryLabel.setObjectName('errGidSummaryLabel')
@@ -530,28 +516,19 @@ class GidPage(QWidget):
         figs = QSplitter(Qt.Horizontal, split)
         self.partsWidget = MplWidget(figs)
         self.partsWidget.setObjectName('errGidPartsPlotWidget')
-        self.partsWidget.canvas.setToolTip(
-            'The map integrated over β at each 2θ (Qxy on the top axis). Top: the integral, with its error bar '
-            'shaded. Middle: each part of the error as a % of the integral: counting (blue, solid), the Qz-level join '
-            'factors added linearly as they should be (pink, dashed; common to a level), and the same added in '
-            'quadrature (grey dotted, what the integral\'s σ held before #245). Bottom: each part\'s share of the '
-            'integral\'s variance. The levels\' overlap (in β) is outlined on the maps beside.')
+        addendumtip.tip(self.partsWidget.canvas, 'The map integrated over β: the integral, its error parts and their shares.',
+                        'errors.gid-integral')
         self.mapWidget = MplWidget(figs)
         self.mapWidget.setObjectName('errGidMapPlotWidget')
-        self.mapWidget.canvas.setToolTip(
-            'Per bin of the (2θ, β) map: left, the counting error as a % of the bin\'s intensity (log colour); right, '
-            'the Qz-level joins\' share of the bin\'s variance. The dashed box is the levels\' overlap in β, where the '
-            'join factor was measured. Per bin the counting dominates; the join error matters once bins are summed, '
-            'because it is common to a whole level.')
+        addendumtip.tip(self.mapWidget.canvas, 'The counting error and the joins\' share of the variance, per map bin.',
+                        'errors.gid-map')
         figs.addWidget(self.partsWidget)
         figs.addWidget(self.mapWidget)
         figs.setStretchFactor(0, 3)
         figs.setStretchFactor(1, 2)
         self.table = contributions_table(split, GID_ROWS, 'errGidContributionsTable',
-                                         'Every contribution to a GID map bin\'s uncertainty, those not in its σ '
-                                         'too (Reflection guy, docs/notes/2026-11-29-error-contributions-gid-tab.md). '
-                                         'The legacy patch (pinhole off) has its own: counting N/M², the monitor, the '
-                                         'h/v join factors. Double-click a study to open it.')
+                                         'Every contribution to a GID map bin\'s uncertainty, in its σ or not.',
+                                         'errors.gid-table')
         split.addWidget(figs)
         split.addWidget(self.table)
         split.setStretchFactor(0, 3)
@@ -723,8 +700,9 @@ class GidPage(QWidget):
         open_evidence(self.table, row, col)
 
 
-def contributions_table(parent, rows, name, tip):
-    """The table of contributions (rows: key, name, in the error bar?, formula, where set, evidence paths)."""
+def contributions_table(parent, rows, name, tip, key):
+    """The table of contributions (rows: key, name, in the error bar?, formula, where set, evidence paths), with the
+    short tooltip ``tip`` and the Addendum entry ``key``."""
     table = QTableWidget(len(rows), 6, parent)
     table.setObjectName(name)
     table.setHorizontalHeaderLabels(['Contribution', 'In the error bar?', 'Formula', 'On the example',
@@ -733,8 +711,8 @@ def contributions_table(parent, rows, name, tip):
     table.horizontalHeader().setStretchLastSection(True)
     table.verticalHeader().setVisible(False)
     table.setEditTriggers(QTableWidget.NoEditTriggers)
-    table.setToolTip(tip)
-    for i, (key, cname, inbar, formula, where, evidence) in enumerate(rows):
+    addendumtip.tip(table, tip, key)
+    for i, (_row_key, cname, inbar, formula, where, evidence) in enumerate(rows):
         for j, text in enumerate((cname, inbar, formula, '', where, ', '.join(evidence))):
             it = QTableWidgetItem(text)
             if j == 5:
@@ -890,11 +868,8 @@ class BetweenScansPage(QWidget):
         v = QVBoxLayout(self)
         head = QLabel('Between scans: the step error that the overlap fit cannot see (DATA_NEEDS 17c, #375)', self)
         head.setObjectName('errBsHeadLabel')
-        head.setToolTip('What this tab explains, in words used throughout:\n' +
-                        '\n'.join('• %s: %s' % t for t in TERMS) +
-                        '\n\nWhere it is set: Preferences, Reduction options, "Between-scan error" (on by '
-                        'default since 2026-12-08, #520), or Experiment.reflectivity(between_scans=True). The study: '
-                        'docs/studies/excess_remedy_real/joins/summary.md.')
+        addendumtip.tip(head, 'The words this tab uses: join, scale factor, hit, miss, steady, moved and the rest.',
+                        'errors.bs-terms')
         v.addWidget(head)
         split = QSplitter(Qt.Vertical, self)
         top = QWidget(split)
@@ -922,7 +897,8 @@ class BetweenScansPage(QWidget):
         bl.setContentsMargins(0, 0, 0, 0)
         lab = QLabel('<b>What to expect at a join</b> (steady joins unless said; hover for what "steady" means)', bottom)
         lab.setObjectName('errBsExpectLabel')
-        lab.setToolTip(STEADY)
+        addendumtip.tip(lab, 'Steady: no slit blade moved, the monitor ratio held and the monitor gain stayed.',
+                        'errors.bs-steady')
         bl.addWidget(lab)
         self.expectTable = QTableWidget(len(EXPECTED), 6, bottom)
         self.expectTable.setObjectName('errBsExpectTable')
@@ -933,13 +909,8 @@ class BetweenScansPage(QWidget):
         self.expectTable.horizontalHeader().setStretchLastSection(True)
         self.expectTable.verticalHeader().setVisible(False)
         self.expectTable.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.expectTable.setToolTip(
-            'Which joins need which extra error, from the real joins of the later beamtimes at 10 keV (pooled, '
-            'private data): docs/studies/excess_remedy_real/joins (the move) and .../slopes (the slope check). '
-            'Miss: the fitted factor more than 3 error bars from the true one. Extra error needed: the X for which '
-            '68 % of the joins fall inside 1 error bar (95 % inside 2), σ_new = √(σ² + X²). "…" rows split the row '
-            'above by the slope check (|z_slope| ≥ 3: the curve\'s slope differs across the join), on the joins '
-            'with 3 or more overlap points a side. ' + STEADY)
+        addendumtip.tip(self.expectTable, 'Which joins need which extra error, from the real joins at 10 keV.',
+                        'errors.bs-table')
         for i, cells in enumerate(EXPECTED):
             for j, text in enumerate(cells):
                 it = QTableWidgetItem(text)
@@ -955,36 +926,15 @@ class BetweenScansPage(QWidget):
         split.setStretchFactor(1, 1)
         split.setSizes([600, 220])            # the matrix needs the height; the table scrolls
         v.addWidget(split, 1)
-        self.figures['errBsMissesPlotWidget'].canvas.setToolTip(
-            'The 825 steady real joins at 10 keV of 14 later beamtimes (private data, pooled numbers only: '
-            'docs/studies/excess_remedy_real/slopes/step_term_slope.csv), in the classes the step table uses. '
-            'Miss: |fitted − true| > 3 √(σ² + σ_true²). Whiskers: 95 % from resampling whole runs. "Moved": '
-            'Sample_X (or Tilt) changed by more than 0.001 between the two scans\' headers; Sample_H is not '
-            'counted, it follows the angle at every join. "Slope changed": the slope check flagged the join '
-            '(|z_slope| ≥ 3); a moved join it cannot judge (fewer than 3 overlap points a side: 20 above 0.25) '
-            'counts with "slope unchanged", as the reader does. Below Qz 0.05, and between 0.05 and 0.25 less '
-            'than a minute apart, the sample never moved. Above 0.25, 160 of 168 joins moved; the 8 that did not '
-            '(one run) all hit.')
-        self.figures['errBsCoveragePlotWidget'].canvas.setToolTip(
-            'X is the extra error at which 68.3 % of the joins fall inside 1 error bar, |fitted − true| < '
-            '√(σ² + σ_true² + X²) (the dot on each curve), read off per class; these are the step table\'s values '
-            '(patching.BETWEEN_SCANS_SPLIT). The 95 % companions, inside 2 error bars, are larger (13 % and 23 % '
-            'where the slope changed, 4.8 % and 9.2 % otherwise): the tails are heavier than a Gaussian\'s. Above '
-            'Qz 0.25 the 8 unmoved joins (one run) are too few for a curve; they get 5.6 %, the X of all 168 '
-            'steady joins there. Between 0.05 and 0.25 the unmoved joins reach 68 % at 0.48 % (0–1.2 % by run) '
-            'but get none (the owner: moved joins only). History: 5.6 % for every join above 0.25 until '
-            '2026-12-03; then 6.9 % for all moved joins; since the slope class, 12 % and 5.6 %. Pooled curves: '
-            'docs/studies/excess_remedy_real/slopes/coverage_slope.csv.')
-        self.figures['errBsMatrixPlotWidget'].canvas.setToolTip(
-            'A synthetic reflectivity of four scans (known truth; tests/tools/between_scans_example.py), patched '
-            'with between_scans=True. The sample stayed for S2; it moved 2 mm before S3, onto a spot whose curve '
-            'has another slope (the slope check flags that join), and 2 mm more before S4, on a spot like S3\'s. '
-            'Σ is in (ln units)², shown × 10⁴ so a cell '
-            'reads in %²: √ of a diagonal cell is that scan\'s level error in %. S1 is the anchor (0). A scan '
-            'glued onto another inherits its doubt, so the numbers grow down the diagonal and a row shares its '
-            'cells with the scans after it. The cell shade is the total; the legend tells the two parts apart. '
-            'The covariance sidecar (.cov.json) keeps them apart too: "stitch" (blue) and the optional term '
-            '"between_scan" (green), which a fit may switch on (lss_core.gls.load(optional=...)).')
+        addendumtip.tip(self.figures['errBsMissesPlotWidget'].canvas,
+                        'How often the fitted factor misses the true one, by Qz and whether the sample moved.',
+                        'errors.bs-misses')
+        addendumtip.tip(self.figures['errBsCoveragePlotWidget'].canvas,
+                        'The extra error X at which 68 % of the joins fall inside one error bar.',
+                        'errors.bs-coverage')
+        addendumtip.tip(self.figures['errBsMatrixPlotWidget'].canvas,
+                        'The covariance of the scan levels of a synthetic four-scan reflectivity.',
+                        'errors.bs-matrix')
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -1210,14 +1160,8 @@ class JoinMissPage(QWidget):
         self.caption.setObjectName('errJoinMissCaptionLabel')
         self.caption.setWordWrap(True)
         v.addWidget(self.caption)
-        self.figure.canvas.setToolTip(
-            'Made-up data (a fixed seed), not a measurement: one earlier scan and three versions of the later one. '
-            'The join\'s fit is the reader\'s: the weighted mean of ln(earlier / later) over the shared points, '
-            'its error inflated by √max(1, χ²/dof) when the points scatter more than their errors say (C). '
-            '"Miss" is the study\'s word (docs/studies/excess_remedy_real/joins): |fitted − true| > 3 σ. '
-            'X is the reader\'s value for each case (patching.BETWEEN_SCANS_SPLIT, above Qz 0.25): 5.6 % for a '
-            'moved join whose slope did not change (B), 12 % for one whose slope changed (C); a hit (A) is drawn '
-            'without it. The real joins: the Between scans tab.')
+        addendumtip.tip(self.figure.canvas, 'Made-up data, not a measurement: one join in three versions, a hit and two misses.',
+                        'errors.joins')
 
     def showEvent(self, event):
         super().showEvent(event)

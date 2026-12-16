@@ -43,8 +43,26 @@ from . import layout as L
 from . import refl as R
 from .base import series_label
 from ngui import theme
+from views import addendumtip
 
 CELL_ROLE = Qt.UserRole + 40
+# A mock page's placeholder label: its control's text -> (the short tooltip, its Addendum entry); the "today:" line
+# under each label says where the function lives now. Any other placeholder takes the general entry.
+PLACEHOLDER_SHORT = 'A placeholder for a control this layout does not have yet.'
+PLACEHOLDER_TIPS = {
+    'Timeline: scans, results, notes, resets': ('A placeholder: today this is the Timeline tab.',
+                                                'exp.session.placeholder-timeline'),
+    'Every saved result, by experiment': ('A placeholder: today this is the workbook and the Compare tab.',
+                                          'exp.session.placeholder-saved-results'),
+    'File > Export all…': ('A placeholder: today this is the File menu\'s Export all.',
+                           'exp.session.placeholder-export-all'),
+    'Text files from disk: 1-D plots, 2-D maps': ('A placeholder: today these are the Plot and 2D_Plot tabs.',
+                                                  'exp.session.placeholder-text-files'),
+    'Reduce new data automatically': ('A placeholder: today this is the live updates.',
+                                      'exp.session.placeholder-reduce-new'),
+    'Remake stale results': ('A placeholder: today this is the live remakes.',
+                             'exp.session.placeholder-remake-stale'),
+}
 log = logging.getLogger(__name__)
 
 # The functional experiments: id -> a module (or its dotted name, imported when first needed) that has ``Model`` (an
@@ -157,7 +175,8 @@ class Page(QWidget):
             for control, was in items:
                 lab = QLabel('• %s' % control)
                 lab.setWordWrap(True)
-                lab.setToolTip('Today: %s.\nPrototype: a placeholder for the control.' % was)
+                short, key = PLACEHOLDER_TIPS.get(control, (PLACEHOLDER_SHORT, 'exp.placeholder'))
+                addendumtip.tip(lab, short, key)
                 bv.addWidget(lab)
                 today = QLabel('<span style="color:%s">today: %s</span>' % (theme.MUTED, was))
                 today.setWordWrap(True)
@@ -288,12 +307,12 @@ class ExperimentWindow(QMainWindow):
         bar.addWidget(QLabel('<b>Hierarchy:</b>'))
         self.byExp = QRadioButton('By experiment (main tabs) › stage (sub-tabs)')
         self.byExp.setObjectName('expHierarchyExperimentRadio')
-        self.byExp.setToolTip('Design A: Reflectivity, GID, Fluorescence, GIXOS & diffuse, GISAXS, Alignment & beam on '
-                              'the main tabs; Raw data, Reduce & fit, Dynamics & burn, Compare inside each')
+        addendumtip.tip(self.byExp, 'Design A: the experiments on the main tabs, Raw data, Reduce & fit, Dynamics & '
+                                    'burn and Compare inside each.', 'exp.session.hierarchy')
         self.byStage = QRadioButton('By stage (main tabs) › experiment (sub-tabs)')
         self.byStage.setObjectName('expHierarchyStageRadio')
-        self.byStage.setToolTip('Design B: Raw data, Reduce & fit, Dynamics & burn, Compare on the main tabs; the '
-                                'experiments inside each')
+        addendumtip.tip(self.byStage, 'Design B: Raw data, Reduce & fit, Dynamics & burn and Compare on the main tabs, '
+                                      'the experiments inside each.', 'exp.session.hierarchy')
         grp = QButtonGroup(self)
         grp.addButton(self.byExp)
         grp.addButton(self.byStage)
@@ -303,10 +322,8 @@ class ExperimentWindow(QMainWindow):
         self.auto = QCheckBox('Reduce on arrival')
         self.auto.setObjectName('expAutoReduceCheckBox')
         self.auto.setChecked(True)
-        self.auto.setToolTip('Every new series is reduced by its experiment\'s pipeline as soon as its data are on '
-                             'disk, and its result fills the figures it belongs to. Mock session: simulated, '
-                             'no reduction runs. With a real file: the experiment\'s own reduction runs, one '
-                             'series at a time')
+        addendumtip.tip(self.auto, 'Reduce every new series by its experiment\'s pipeline as soon as its data are on '
+                                   'disk.', 'exp.session.auto-reduce')
         self.auto.toggled.connect(self.auto_toggled)
         bar.addWidget(self.auto)
         new = self.simulateButton = QPushButton('Simulate a new scan')
@@ -334,10 +351,8 @@ class ExperimentWindow(QMainWindow):
         self.tree.setObjectName('expDataTree')
         self.tree.setHeaderLabels(['Series', 'Status'])
         self.tree.setColumnWidth(0, 170)
-        self.tree.setToolTip('The scans of the session as the scan identification sees them (lss_core.series), each '
-                             'under the experiment it goes to. Double-click: its page. Status: new, queued, '
-                             'reducing, reduced (result and version), failed (the reason in its tooltip), mock '
-                             '(its experiment has no model: a mock page, nothing is reduced)')
+        addendumtip.tip(self.tree, 'The session\'s scans as the scan identification sees them, each under the '
+                                   'experiment it goes to; double-click one for its page.', 'exp.session.data-tree')
         self.tree.itemDoubleClicked.connect(self.tree_clicked)
         dock.setWidget(self.tree)
         self.addDockWidget(Qt.LeftDockWidgetArea, dock)
@@ -391,10 +406,9 @@ class ExperimentWindow(QMainWindow):
         self.scanSelectorAction.setObjectName('expScanSelectorAction')
         self.scanSelectorAction.setCheckable(True)
         self.scanSelectorAction.setChecked(base.scan_selector_shown())
-        self.scanSelectorAction.setToolTip('Show the list of every scan of the file, with Use selected, in each '
-                                           'experiment\'s Input box, to put on show scans the identification '
-                                           'missed or split. Off by default; kept between sessions. GIXOS & '
-                                           'diffuse shows it always: its scans are chosen there')
+        addendumtip.tip(self.scanSelectorAction, 'Show the list of every scan in each Input box, to put on show scans '
+                                                 'the identification missed; GIXOS & diffuse always shows it.',
+                        'exp.session.scan-selector-action')
         self.scanSelectorAction.toggled.connect(self.scan_selector_toggled)
         base.selector_switch().changed.connect(self.scan_selector_followed)
         v.addAction(self.scanSelectorAction)
@@ -404,7 +418,6 @@ class ExperimentWindow(QMainWindow):
         t.setToolTipsVisible(True)
         self.compressAction = framecopy.make_action(self, self.compress_frames)
         t.addAction(self.compressAction)
-        from views import addendumtip
         h = self.menuBar().addMenu('&Help')
         h.setObjectName('expHelpMenu')
         h.setToolTipsVisible(True)

@@ -229,23 +229,9 @@ SUM_LOSS = mcacheck.Layout(
 ELEMENT_CHECKS = [VS_SUM, SUM_LOSS]
 
 NAME = 'Element checks'
-TIP = ('Two pages that check the per-element fits against the sum, along the scan, picked in the page box; drawn '
-       'from what Fit lines kept (no fit is run here), with the method named in the title. '
-       '"Elements against the sum": each element\'s centre less the sum\'s, its FWHM and its reduced χ² '
-       '(the sum\'s black). An element whose centre wanders along the scan has its own gain or offset; widths that '
-       'rise with the count rate are pile-up; an open marker is a point where the fit code\'s words say a parameter sat '
-       'at its bound or was pulled (hover over a point for its words). '
-       '"Does the sum lose anything?": the 7 elements added against the fit code\'s free fit of the sum, and that free '
-       'fit against Fit lines\' sum, each in its error. Points beyond the ±2 band: the sum loses or gains area '
-       'against the elements (first trace), or the free fit against Fit lines (second). The summing cost, on the '
-       'right axis, is what summing costs in fit quality. '
-       'Drawn only for the spectra the per-element fits were made of; after Centre, All, other scans or another '
-       'monitor the pages say \'' + mcacheck.AGAIN + '\' and their tooltip says why. Shown only with the '
-       'Preferences\' per-element fits on and a file of several elements. The x axis is the MCA tab\'s; where the '
-       'energy or Qz chosen does not vary (a series at one energy or one Qz), the pages are drawn against the frame '
-       'instead, and their axis label says so.')
-PICK_TIP = ('The page drawn: ' + '; '.join('"%s"' % p.name for p in ELEMENT_CHECKS) + '. Both are along the scan; '
-            'each item\'s tooltip says what its page shows.')
+TIP = 'Two pages that check the per-element fits against the sum, along the scan.'
+TIP_KEY = 'exp.fluo.meta-card'
+PICK_TIP = 'The Element checks page drawn: the elements against the sum, or whether the sum loses anything.'
 
 
 def x_axis(meta, xkey):

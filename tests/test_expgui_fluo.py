@@ -183,6 +183,45 @@ def test_a_file_without_scans_opens_every_fluorescence_page_empty(qapp, recorder
     assert recorder.exceptions == []
 
 
+def test_the_fluorescence_pages_long_tooltips_are_short_with_a_pointer_to_their_entries(qapp, recorder, tmp_path):
+    """Tranche 6b (#647): the 22 controls that had long tooltips carry one short sentence and the pointer to their
+    entry (a key of its own, or the main window's entry that the control shares, whose controls list names it)."""
+    from PyQt5.QtWidgets import QWidget
+    from lss_core import addendum
+    from views import addendumtip
+    keys = {'fluoRawElementComboBox': 'mca.lines', 'fluoRawFactsLabel': 'exp.fluo.raw-facts',
+            'fluoRecommendedCheckBox': 'prefs.mca-fit-recommended', 'fluoElementsCheckBox': 'prefs.per-element-fits',
+            'fluoFitPushButton': 'mca.fit-lines', 'fluoExafsBoxLineEdit': 'exp.fluo.exafs-box',
+            'fluoNoticesList': 'exp.fluo.notices', 'fluoExportPushButton': 'exp.fluo.export',
+            'fluoCheckCard': 'exp.fluo.check-card', 'fluoElementsCard': 'exp.fluo.elements-card',
+            'fluoMetaComboBox': 'exp.fluo.meta-page', 'fluoMetaPresetComboBox': 'exp.fluo.meta-preset',
+            'fluoMetaCard': 'exp.fluo.meta-card', 'fluoComparePageComboBox': 'exp.fluo.presets-page',
+            'fluoComparePresetsListWidget': 'exp.fluo.presets-list',
+            'fluoCompareReferenceComboBox': 'exp.fluo.presets-reference',
+            'fluoComparePushButton': 'exp.fluo.presets-compare', 'fluoDynamicsComboBox': 'exp.fluo.burn-series',
+            'fluoDynamicsWindowLineEdit': 'exp.fluo.burn-line', 'fluoDynamicsRunPushButton': 'exp.fluo.burn-run',
+            'fluoCompareQcCheckBox': 'exp.fluo.compare-qc'}
+    book = addendum.cached()
+    spec = tmp_path / 'run'
+    spec.write_text('#F run\n#E 1765000000\n#D Thu Dec 10 00:00:00 2026\n#S')
+    w = _window(qapp, str(spec), str(tmp_path / 'out'))
+    try:
+        for name, key in keys.items():
+            wdg = w.findChild(QWidget, name)
+            assert wdg is not None, name
+            assert wdg.property('addendum') == key, name
+            tip = wdg.toolTip()
+            assert tip.endswith(addendum.pointer(book.entries[key], book)), name
+            assert not addendum.too_long(addendumtip.short_part(tip, True)), name
+            assert name in book.entries[key].controls, (name, key)
+        card = [c for c in w.findChildren(QWidget, 'fluoCompareCard') if c.property('addendum') == 'exp.fluo.presets-card']
+        assert len(card) == 1 and card[0].toolTip().endswith(addendum.pointer(book.entries['exp.fluo.presets-card'], book))
+        assert 'the first %d spectra' % F.RAW_SHOWN in book.entries['exp.fluo.raw-facts'].text
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
 def test_the_output_folder_is_never_beside_the_data(qapp, recorder, tmp_path, monkeypatch):
     monkeypatch.setenv('LSS_READER_LAYOUT_OUT', str(tmp_path / 'layout_out'))
     spec = _xf(tmp_path)

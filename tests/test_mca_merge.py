@@ -98,7 +98,9 @@ def test_window_merge_default_and_script(window, qapp, recorder, xf, tmp_path):
     w.ui.mcaMergePushButton.click()
     qapp.processEvents()
     assert float(w.uimcamerge.resLineEdit.text()) == pytest.approx(fl.default_merge_window(rows, 'qz'), rel=1e-5)
-    assert 'jitter' in w.uimcamerge.resLineEdit.toolTip()
+    from lss_core import addendum      # the tooltip is short now (rule 9); the jitter's words are the entry's
+    assert 'jitter' in addendum.cached().entries['mca.merge-window'].text
+    assert w.uimcamerge.resLineEdit.property('addendum') == 'mca.merge-window'
     w.uimcamerge.resLineEdit.setText('0.03')                 # merge neighbours, to exercise the plumbing
     w.uimcamerge.okPushButton.click()
     qapp.processEvents()

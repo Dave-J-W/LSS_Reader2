@@ -22,6 +22,7 @@ from PyQt5.QtWidgets import QHeaderView, QLabel, QSplitter, QTableWidget, QTable
 from lss_core import burn as burnmod
 from lss_core import trends
 from mplwidget import MplWidget
+from views import addendumtip
 from views import plot as V
 
 # one colour and line style per model, the same in every quantity (colourblind-checked: the dataviz skill's slots
@@ -48,24 +49,15 @@ class ModelComparePage(QWidget):
         self.summaryLabel = QLabel('', self)
         self.summaryLabel.setObjectName('burnCompareSummaryLabel')
         self.summaryLabel.setWordWrap(True)
-        self.summaryLabel.setToolTip(
-            'How much the choice of model matters, per quantity: the change times of the plausible models (Akaike '
-            'support ≥ %d %%, time constant not at its noise-sized bound), from the shortest to the longest. Close '
-            'together: any of them will do. Far apart: look at the residuals on the right, where a model that misses '
-            'shows a pattern rather than scatter.' % round(100 * trends.PLAUSIBLE))
+        addendumtip.tip(self.summaryLabel, 'How much the choice of model matters, per quantity.', 'burn.compare-summary')
         v.addWidget(self.summaryLabel)
         split = QSplitter(Qt.Vertical, self)
         split.setObjectName('burnCompareSplitter')       # handle and kept sizes: the window's keepSplitter (#585)
         self.splitter = split
         self.plotWidget = MplWidget(split)
         self.plotWidget.setObjectName('burnComparePlotWidget')
-        self.plotWidget.canvas.setToolTip(
-            'Left: the data (black, with errors) and every model fitted, one colour and line style per model, the '
-            'same in every row (dotted constant, dashed linear, dash-dot exponential, solid double exponential); the '
-            'legend gives each model\'s support. The model used for the limit is thick. Right: each model\'s '
-            'residuals, (data − model) / error; the grey band is ±1. Scatter about 0 is a good fit, a wave or a '
-            'trend is a model that misses. Each residual panel is scaled to the plausible models and the one in use; '
-            'a model far off that scale is named at the bottom left.')
+        addendumtip.tip(self.plotWidget.canvas, 'The data with every model fitted, and each model\'s residuals beside it.',
+                        'burn.compare-plot')
         self.table = QTableWidget(0, 8, split)
         self.table.setObjectName('burnCompareTable')
         self.table.setHorizontalHeaderLabels(['Quantity', 'Model', 'Support (share of evidence)', 'χ²/dof',
@@ -76,11 +68,8 @@ class ModelComparePage(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table.setToolTip(
-            'Every model of every quantity, side by side. Support: the Akaike weight, each model\'s share of the '
-            'evidence (they add to 100 % per quantity). Change time: when that model reaches the change threshold, '
-            'at the confidence the Trends tab uses. The limit uses the best-supported model by default; double-click '
-            'a row to use that model for its quantity instead, and again to go back.')
+        addendumtip.tip(self.table, 'Every model of every quantity side by side; double-click a row to use that model.',
+                        'burn.compare-table')
         self.table.cellDoubleClicked.connect(self.rowChosen)
         split.addWidget(self.plotWidget)
         split.addWidget(self.table)

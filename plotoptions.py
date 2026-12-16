@@ -29,11 +29,11 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFor
 
 import mplwidget
 from mplwidget import AS_DRAWN
+from views import addendumtip
 
-ROWS = [   # (key, label, object name, page, tooltip)
+ROWS = [   # (key, label, object name, page, tooltip); a tooltip that is a pair is (short text, Addendum key)
     ('font', 'Font size', 'plotOptFontSpinBox', 0,
-     'The size (pt) of the tick labels, axis labels and legends of this tab\'s plots; titles 1.2 x. "auto": the '
-     'reader\'s size, at least that of the tab labels (F111)'),
+     ('The size (pt) of the text of this tab\'s plots.', 'plot.font-size')),
     ('ticknum', 'Tick numbers', 'plotOptTickNumComboBox', 0,
      'The numbers on linear axes: plain (0.00025), or scientific with one power of ten for the axis '
      '(2.5 with x10^-4 at its end). Log axes keep theirs'),
@@ -48,14 +48,11 @@ ROWS = [   # (key, label, object name, page, tooltip)
     ('mirror', 'Ticks on all sides', 'plotOptMirrorComboBox', 0,
      'Ticks on the top and right edges too, as in many journals\' figures'),
     ('grid', 'Grid', 'plotOptGridComboBox', 0,
-     'Grid lines at the major ticks, or at the major and minor ticks (minor ticks are then shown). This '
-     'overrides a tab\'s own Grid box while it is not "as drawn"'),
+     ('Grid lines at the major ticks, or at the major and minor ticks.', 'plot.grid')),
     ('index', 'Index numbers', 'plotOptIndexCheckBox', 0,
-     'The points\' index numbers (F113; the SpecPlot\'s Point # labels). Where they would overlap, the later ones '
-     'are hidden; zoom in and they come back once they fit. Unticked: none on this tab\'s plots'),
+     ('Show the points\' index numbers.', 'plot.index-numbers')),
     ('legend', 'Legend', 'plotOptLegendComboBox', 1,
-     'Show or hide the legend of each plot. "shown" makes one where the reader draws none (when the curves have '
-     'names). This overrides a tab\'s own Legend box while it is not "as drawn"'),
+     ('Show or hide the legend of each plot.', 'plot.legend')),
     ('legend_loc', 'Legend place', 'plotOptLegendLocComboBox', 1,
      'Where a shown legend goes; "best": where it hides the fewest points'),
     ('legend_frame', 'Legend frame', 'plotOptLegendFrameComboBox', 1,
@@ -182,9 +179,13 @@ class PlotOptionsDialog(QDialog):
                 w = _combo(self, [(_text(c), c) for c in mplwidget.PLOT_OPTION_CHOICES[key]])
                 w.currentIndexChanged.connect(self._changed)
             w.setObjectName(name)
-            w.setToolTip(tip)
             lab = QLabel(label)
-            lab.setToolTip(tip)
+            if isinstance(tip, tuple):
+                addendumtip.tip(w, *tip)
+                addendumtip.tip(lab, *tip)
+            else:
+                w.setToolTip(tip)
+                lab.setToolTip(tip)
             forms[page].addRow(lab, w)
             self.fields[key] = w
         self._build_plot_page()
@@ -231,9 +232,8 @@ class PlotOptionsDialog(QDialog):
                                  ('y', 'Y label', 'plotOptYLabelLineEdit')):
             e = QLineEdit(g)
             e.setObjectName(name)
-            e.setToolTip('Type a new text for this %s; empty: the reader\'s, shown greyed. The new text is used whenever '
-                         'the reader draws the same text here again (a different column keeps its own name)'
-                         % label.lower())
+            addendumtip.tip(e, 'Type a new text for this %s; empty: the reader\'s.' % label.lower(),
+                            {'title': 'plot.title', 'x': 'plot.x-label', 'y': 'plot.y-label'}[key])
             e.editingFinished.connect(self._plot_changed)
             f.addRow(label, e)
             self.labelEdits[key] = e
@@ -274,9 +274,8 @@ class PlotOptionsDialog(QDialog):
         cf = QFormLayout()
         self.curveMatch = _combo(c, [('by its name', 'name'), ('by its position', 'position')])
         self.curveMatch.setObjectName('plotOptCurveMatchComboBox')
-        self.curveMatch.setToolTip('Keep the style for the curve of this name (a fit, a scan, whatever else is '
-                                   'shown), or for the curve at this place in the drawing order (the first, the '
-                                   'second...), whatever its name')
+        addendumtip.tip(self.curveMatch, 'Keep the style for the curve of this name, or for the curve at this place.',
+                        'plot.curve-match')
         self.curveFields = {
             'color': _combo(c, mplwidget.CURVE_COLOURS),
             'linestyle': _combo(c, mplwidget.CURVE_LINES),
@@ -321,10 +320,8 @@ class PlotOptionsDialog(QDialog):
         self.axesButton.setObjectName('plotOptAxesToolButton')
         self.axesButton.setText('One-off editor...')
         self.axesButton.setPopupMode(QToolButton.InstantPopup)
-        self.axesButton.setToolTip(
-            'matplotlib\'s editor of one plot (what was the toolbar\'s "Customize" icon): anything it offers, for '
-            'the plot as drawn now. One-off: gone when the tab redraws the plot, and not saved; the settings of '
-            'this window stay')
+        addendumtip.tip(self.axesButton, 'matplotlib\'s editor of the plot as drawn now; its changes are one-off.',
+                        'plot.axes-editor')
         self.axesMenu = QMenu(self.axesButton)
         self.axesMenu.aboutToShow.connect(self._fill_axes_menu)
         self.axesButton.setMenu(self.axesMenu)

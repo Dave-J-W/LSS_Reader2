@@ -1,7 +1,8 @@
 """The fields of a peak fit's options (lss_core.fitcore.peaks.FitOptions), shared by the line cuts' "Fit peaks"
 options (MainWindow.buildCutFitDialog) and the MCA's preset panel (views/mcapresetpanel.py, #636).
 
-``fields`` makes the ten widgets with their objectNames and tooltips; ``show`` puts options in them, the energies
+``fields`` makes the ten widgets with their objectNames (and the short tooltips of six; the other four get theirs from
+the window, CUT_ENTRIES or MCA_ENTRIES); ``show`` puts options in them, the energies
 times ``k`` (the MCA tab shows eV or channels, the fit keeps keV); ``read`` reads the typed energies back. An energy
 field left as it was shown keeps the stored value exactly, so a round trip through the shown digits never moves it.
 """
@@ -15,6 +16,29 @@ LABELS = {'shape': 'Shape', 'bg': 'Background', 'npk': 'Peaks per cut (0 = autom
           'rng': 'x range (min:max)', 'cen': 'Centres'}
 
 
+# The short tooltips of the fields that carry a long explanation, and their Addendum entries (the explanations are
+# there). ``fields`` sets none of these four: each window sets its own, the cut-fit dialog's from CUT_ENTRIES and the
+# MCA preset panel's from MCA_ENTRIES.
+CUT_ENTRIES = {
+    'shape': ('The shape of each fitted peak: Gaussian, Lorentzian or pseudo-Voigt.', 'cuts.fit-shape'),
+    'bg': ('The polynomial background under the peaks, over each fit window.', 'cuts.fit-background'),
+    'prom': ('How many sigma a peak must stand above the running-median background to be found.',
+             'cuts.fit-prominence'),
+    'win': ('Half width of each peak\'s fit window, in the cut\'s x units; 0 is automatic.', 'cuts.fit-window'),
+}
+MCA_ENTRIES = {
+    'shape': ('The shape of each fitted line: Gaussian, Lorentzian or pseudo-Voigt.', 'mca.fit-shape'),
+    'bg': ('The polynomial background under the lines, over each fit window.', 'mca.fit-background'),
+    'prom': ('How many sigma a line must stand above the running-median background to be found.',
+             'mca.fit-sensitivity'),
+    'win': ('Half width of each line\'s fit window, in the tab\'s units; 0 is automatic.', 'mca.fit-window'),
+    'fw': ('A fixed FWHM for every line, in the tab\'s units; 0 is fitted.', 'mca.fit-fwhm'),
+    'rng': ('The energy range to fit, min:max in the tab\'s units; empty is the Range field\'s.',
+            'mca.fit-this-range'),
+    'cen': ('Line energies to start from, comma-separated; empty is found automatically.', 'mca.fit-centres'),
+}
+
+
 def fields(parent, o):
     """{name: widget} for ``NAMES``, showing FitOptions ``o`` as typed (no unit factor)."""
     f = {}
@@ -22,14 +46,10 @@ def fields(parent, o):
     shape.setObjectName('cutFitShapeComboBox')
     shape.addItems(list(peaks.SHAPES))
     shape.setCurrentText(o.shape)
-    shape.setToolTip('Peak shape: Gaussian (instrument-limited peaks, most GID and fluorescence lines), Lorentzian '
-                     '(lifetime or domain-size broadening), pseudo-Voigt (a fitted mix of the two, eta 0 = Gaussian).')
     f['bg'] = bg = QComboBox(parent)
     bg.setObjectName('cutFitBackgroundComboBox')
     bg.addItems(list(peaks.BACKGROUNDS))
     bg.setCurrentText(o.background)
-    bg.setToolTip('Background under the peaks, a polynomial over each fit window: linear for most cuts; quadratic or '
-                  'cubic where a slope bends (e.g. the Rayleigh spillover under a fluorescence line).')
     f['npk'] = npk = QSpinBox(parent)
     npk.setObjectName('cutFitNumberSpinBox')
     npk.setRange(0, 20)
@@ -45,15 +65,11 @@ def fields(parent, o):
     prom.setRange(1, 100)
     prom.setDecimals(1)
     prom.setValue(o.min_prominence)
-    prom.setToolTip('Sensitivity: a peak must stand this many sigma above the running-median background (its three '
-                    'central points together) to be found. Lower finds weaker peaks and more noise.')
     f['win'] = win = QDoubleSpinBox(parent)
     win.setObjectName('cutFitWindowSpinBox')
     win.setRange(0, 1e6)
     win.setDecimals(4)
     win.setValue(o.window)
-    win.setToolTip('Half width of each peak\'s fit window, in the cut\'s x units; 0: three times the peak\'s '
-                   'estimated FWHM (at least 6 points). Peaks whose windows overlap are fitted together.')
     f['fw'] = fw = QDoubleSpinBox(parent)
     fw.setObjectName('cutFitFwhmSpinBox')
     fw.setRange(0, 1e6)
