@@ -113,7 +113,7 @@
               5,
               0
              ],
-             "tooltip": "How the scale factor at a join is fitted. Joint fit (default since 2026-11-22): one smooth curve in ln(R/R_F) through both scans, the factor fitted with it, from the overlap and up to 2 points either side; where its chi-squared is poor (p < 0.7) the window shrinks and the order rises until it fits, otherwise its error is inflated. Unbiased where the legacy fit is not (+5.5 % on a thick film's fringes, P1) and with honest errors (the legacy ones are 1.1-4.8 times too small), measured on synthetic scans (tests/tools/ref_patch_gauntlet.py). Legacy fit: scan b interpolated at the overlap points and one ratio fitted, as before; it reproduces older files exactly. Ctrl+click on Ref Patch uses the other fit once."
+             "tooltip": "How the scale factor at a join is fitted: the joint fit, or the legacy fit.\n\nMore in the Addendum (F1): 'Reflectivity patch', Reflectivity reduction."
             },
             {
              "class": "QLabel",
@@ -160,7 +160,7 @@
               5,
               0
              ],
-             "tooltip": "The curve Ref Patch gives, for the plot, the workbook and Export (the data files and the covariance sidecar alike). Stitched (default since 2026-12-03, owner, #379): every join's factor is fitted first, then every measured point is scaled by its scan's factor, and points at the same Qz are averaged by their inverse variance; the error column is the square root of the covariance diagonal. It is the only output whose errors and correlations both come out right (synthetic plans: the averaged chain's overlap points scatter 1.13-1.32 times more than their sidecar says). Every point: the same, with every point kept as measured, so the overlaps hold both scans' points (owner, #341). Averaged chain: each scan is merged into the curve so far, its overlap points averaged with the next scan interpolated, as before 2026-12-03. The patch window always steps through the averaged chain; the output is made when it finishes. The legacy fit and known ratios always give the averaged chain (a message says so). The script line says output=."
+             "tooltip": "The curve Ref Patch gives: stitched, every point, or the averaged chain.\n\nMore in the Addendum (F1): 'Reflectivity output', Reflectivity reduction."
             },
             {
              "checkable": true,
@@ -177,7 +177,7 @@
               0
              ],
              "text": "Sum All: average of normalised frames (legacy)",
-             "tooltip": "Off (default): Sum All adds the counts and the monitors, then normalises once, Sigma N / Sigma M (owner, 2026-11-23; F91). On: the mean of the frames each normalised alone, as before."
+             "tooltip": "Sum All as the mean of the frames each normalised alone, as before, instead of one pooled sum.\n\nMore in the Addendum (F1): 'Sum All: average of normalised frames (legacy)', Pilatus image viewing."
             },
             {
              "checkable": true,
@@ -194,7 +194,7 @@
               0
              ],
              "text": "Ref Patch repeats: average (legacy)",
-             "tooltip": "Off (default): repeated reflectivity scans merged in Ref Patch add their counts and monitors, then normalise once, Sigma N / Sigma M (owner, 2026-11-23; F81). On: the equal-weight mean, as before."
+             "tooltip": "Merge repeated reflectivity scans as an equal-weight mean, as before.\n\nMore in the Addendum (F1): 'Ref Patch repeats: average (legacy)', Reflectivity reduction."
             },
             {
              "checkable": true,
@@ -211,7 +211,7 @@
               0
              ],
              "text": "GISAXS: raw counts (legacy)",
-             "tooltip": "Off (default): GISAXS sums frames per Monc (Sigma N / Sigma M, F91). On: the raw counts, as before."
+             "tooltip": "Sum GISAXS frames as raw counts, as before, instead of per Monc.\n\nMore in the Addendum (F1): 'GISAXS: raw counts (legacy)', GISAXS, GIXOS and diffuse scattering."
             },
             {
              "checkable": true,
@@ -228,7 +228,7 @@
               0
              ],
              "text": "PILATUS3: as camserver stored, sqrt errors (legacy)",
-             "tooltip": "Off (default since 2026-12-03, #390, #388): frames of a PILATUS3 whose camserver flat field the reader has (the 200K, S/N 2-0325, at 4.5 keV) get that flat field exactly: FF x round(stored / q). Camserver stores round(q x c) with q the flat field on a 1/1024 grid, so below 34-171 counts per pixel (every count at the module edge) its rounding leaves the flat field unapplied: low-count pixels read up to 1.5 % off (+59 % at the module edge), about +0.3 % for a specular box. Each pixel's error then follows camserver's arithmetic: the counts the counter saw (before the rate correction), times the correction's slope and the flat field, instead of sqrt(value): -1 % to +1.4 % per pixel on NX, +1.7 % at the critical angle where the rate correction is largest. A saturated pixel keeps sqrt(value) (its value is a lower bound). On: the values as stored and sqrt(value) errors, as before. Applies to frames read after the change."
+             "tooltip": "Read PILATUS3 frames as camserver stored them, with sqrt errors, as before.\n\nMore in the Addendum (F1): 'PILATUS3: as camserver stored, sqrt errors (legacy)', Pilatus image viewing."
             },
             {
              "checkable": true,
@@ -245,7 +245,7 @@
               0
              ],
              "text": "Ref Patch: keep points with saturated pixels",
-             "tooltip": "Off (default since 2026-12-03, #388): a point whose signal or background box holds a saturated PILATUS3 pixel (a full counter, found from the camserver header and flat field of the frame: Count_cutoff, and below it where the flat field is under 1) is left out before the patch, with a message: its value is a lower bound, so it would pull the scale factors and fits. Restore all in the patch window brings such points back. On: they are kept, as before. Frames without a camserver flat field in the reader, and the legacy PILATUS3 reading, never flag a point."
+             "tooltip": "Keep reflectivity points whose boxes hold a saturated pixel, as before, instead of leaving them out.\n\nMore in the Addendum (F1): 'Ref Patch: keep points with saturated pixels', Reflectivity reduction."
             },
             {
              "checkable": true,
@@ -262,7 +262,7 @@
               0
              ],
              "text": "Fluorescence fit: legacy Fit dialog",
-             "tooltip": "Off (default): the MCA tab's Fit lines runs the line fit (lss_core.fitcore.peaks), and the legacy Fit, Fit All and Accept buttons are hidden. On: Fit runs the legacy fit dialog, and those buttons show (owner, 2026-11-23: one Fit action, the switch picks)."
+             "tooltip": "Fit runs the legacy fit dialog instead of the new line fit, and its buttons show.\n\nMore in the Addendum (F1): 'Fluorescence fit: legacy Fit dialog', Fluorescence line fits."
             },
             {
              "checkable": true,
@@ -279,7 +279,7 @@
               0
              ],
              "text": "Fit lines: data weights (legacy)",
-             "tooltip": "Off (default since 2026-11-24): Fit lines fits each spectrum's line heights by Poisson maximum likelihood, the model weighting the points (F90 P1; synthetic, study B: unbiased from about 60 counts, within 0.2 % of the old weighting at 10^4). On: least squares weighted by each spectrum's error bars, as before; that reads a weak line low by about 19 counts (-23 % at 100 counts, -5 % at 400; docs/reports/mca_fit_demo.md)."
+             "tooltip": "Fit lines weights by each spectrum's error bars, as before, instead of Poisson likelihood.\n\nMore in the Addendum (F1): 'Fit lines: data weights (legacy)', Fluorescence line fits."
             },
             {
              "checkable": true,
@@ -296,7 +296,7 @@
               0
              ],
              "text": "Fit lines: PyMca beside (SNIP 0.15 keV)",
-             "tooltip": "Off (default). On: Fit lines also fits each spectrum with PyMca (a SNIP background 0.15 keV wide, 15 channels of 10 eV and as many more as the detector's channels are finer; the whole line family at PyMca's ratios, scatter and escapes; the element named from the line fitted) and shows the main line's area beside the reader's fit, the same quantity: Kα1 + Kα2 (or Lα), not the family's (#352: Cu K's family is 1/0.88 of its Kα doublet; on a synthetic Cu K spectrum with 5 eV channels a fixed 15 channels read more than 10 % low, the strip in keV within 2.5 % of 10 eV channels). Triangles, \"PyMca\" in the list, _flu_pymca.txt. The reader's fit stays the value plotted, merged and exported. Why (the tuned shootout, C78): on real scatter PyMca SNIP 15 is as accurate as the reader's fit (25 of 96 conditions each), better with real line shapes and at 6.1 keV, worse at 10 keV (0 of 16), and its error bars are up to about 1.4x too small; on synthetic spectra the reader's fit leads. Needs PyMca5 installed. Owner, 2026-11-29: an option only."
+             "tooltip": "Fit lines also fits each spectrum with PyMca and shows its main line's area beside the reader's.\n\nMore in the Addendum (F1): 'Fit lines: PyMca beside (SNIP 0.15 keV)', Fluorescence line fits."
             },
             {
              "checkable": true,
@@ -313,7 +313,7 @@
               0
              ],
              "text": "PyMca beside: each spectrum alone",
-             "tooltip": "Off (default): PyMca beside fits with the series step, as the reader does: its fit of the series' sum fixes the line shapes and the continuum, and each spectrum gets the amplitudes (the like-for-like shootout, C83: on real scatter 30 of 96 conditions accurate, honest error bars). On: each spectrum fitted alone (C78: 25 of 96). Use it for series where the line changes a lot, as an XFNTR curve, where the series step reads the worst point up to 27 % off against 9 % alone (owner, 2026-11-29: both offered, the series step the default)."
+             "tooltip": "PyMca beside fits each spectrum alone, not with the series step.\n\nMore in the Addendum (F1): 'PyMca beside: each spectrum alone', Fluorescence line fits."
             },
             {
              "checkable": true,
@@ -330,7 +330,7 @@
               0
              ],
              "text": "Choose the fit method from the conditions",
-             "tooltip": "Off (default): Fit lines runs the reader's fit as set above. On: Fit lines first recognises the spectra's conditions (counts, distance from the excitation scatter, the detector, the energy scale, whether the series changes) from the data, the line, the noise setting, the beam energy and the escape setting, then looks up the fit bench's rule table (built from the bench's tuning half; docs/studies/fitbench/rules.md) for the experiment type (one spectrum: a single spectrum; spectra whose Qz varies: an XFNTR curve; else a series in time), and tries its choice, then its fallbacks in order, running the first that is one of the reader's own fits (width from the detector or the sum, escapes stripped or not, Poisson or data weights). A fit with the width from the detector is used only once you have set the detector noise in the Fit options (the default 0.12 keV is an assumption; until then the detector is not recognised either). The Bayesian and template fits, PyXRF and tuned PyMca are not in the reader (a template fit also needs a measured blank), so each cell of the table ends with the best of the reader's own fits by the same rule; only where that too fails does the reader's fit as set run. The type, the method, what was tried and why are in the fit list's tooltip; the Script recipe records the fit that ran, with the table's error scale where it is not 1. It is off by default (the owner, 2026-12-06, #485, after the comparison of #484: on the 10 keV water blanks its series read worse than the reader's fit, #488). The table is the one this version ships. Its score on the bench's held-out half is in docs/studies/fitbench/recommender.md, the row \"the reader's option\" (recommender:type=.../reader=1, which runs this same function); the row \"the bench's recommender\" runs methods the reader does not have."
+             "tooltip": "Fit lines picks its method from the spectra's conditions, by the fit bench's rule table.\n\nMore in the Addendum (F1): 'Choose the fit method from the conditions', Fluorescence line fits."
             },
             {
              "checkable": true,
@@ -347,7 +347,7 @@
               0
              ],
              "text": "Burn test: show the Legacy tab",
-             "tooltip": "Off (default): the burn dialog shows its Trends tab only. On: also its Legacy tab, the original plots (owner, 2026-11-23, Q-BURN-4). The REF button and the GID list still open it."
+             "tooltip": "Also show the burn dialog's Legacy tab, the original plots.\n\nMore in the Addendum (F1): 'Burn test: show the Legacy tab', Burn tests, dynamics and dose."
             },
             {
              "checkable": true,
@@ -364,7 +364,7 @@
               0
              ],
              "text": "Fits on worker processes",
-             "tooltip": "On (default, #424): many small fits run on worker processes that start in the background when the program opens: the burn test's frames, and the 100 replicates of the σ_Q bootstrap that the reflectivity export's covariance and its error budget make (#411). Several at once (each fit runs in Python, so threads cannot share them out; on 4 warm processes such fits ran 3.8x faster). The numbers are the same, bit for bit, and come back in order, so the burn's plots fill in as before. Each process holds its own numpy and scipy, about 60-100 MB. How many: the CPUs less one, at most 4; the variable LSS_READER_PROCESSES sets another number (0: none). Off: these fits run one by one in the window's own process and the worker processes are stopped."
+             "tooltip": "Run many small fits on worker processes that start in the background.\n\nMore in the Addendum (F1): 'Fits on worker processes', Burn tests, dynamics and dose."
             }
            ],
            "wrap": 2
@@ -376,7 +376,7 @@
           ],
           "stretch": 0,
           "title": "Reduction options",
-          "tooltip": "Which path an action takes where the program has a legacy one and a new one (owner, 2026-11-23, Q13: nothing is removed). Ctrl+click on Ref Patch or on Fit lines runs the other path once and says so in the Messages pane (F86)."
+          "tooltip": "Which path an action takes where the program has a legacy one and a new one.\n\nMore in the Addendum (F1): 'Reduction options', Reflectivity reduction."
          },
          {
           "class": "QGroupBox",
@@ -399,7 +399,7 @@
               5
              ],
              "text": "Level",
-             "tooltip": "0 none: nothing left out. 1 steps: the empty and beam-off points, a Monc drop the detector did not follow, and Monc against Monp where the detector confirms it (the default, the owner's since 2026-12-15). 2 drifts: also drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam change over 10 % during a point, glitches, detector spikes. 3 strict: also every Monc drop and every Monc/Monp flag, drifts over 5 %, beam changes over 2 %.",
+             "tooltip": "Monitor doubt level: 0 off, 1 flags steps, 2 also drifts, 3 strict.\n\nMore in the Addendum (F1): 'Level (Monitor doubt)', Reflectivity reduction.",
              "wrap": false
             },
             {
@@ -437,7 +437,7 @@
               5,
               0
              ],
-             "tooltip": "0 none: nothing left out. 1 steps: the empty and beam-off points, a Monc drop the detector did not follow, and Monc against Monp where the detector confirms it (the default, the owner's since 2026-12-15). 2 drifts: also drifts over 10 %, Monc against Monp unless the detector followed Monc, a beam change over 10 % during a point, glitches, detector spikes. 3 strict: also every Monc drop and every Monc/Monp flag, drifts over 5 %, beam changes over 2 %."
+             "tooltip": "Monitor doubt level: 0 off, 1 flags steps, 2 also drifts, 3 strict.\n\nMore in the Addendum (F1): 'Level (Monitor doubt)', Reflectivity reduction."
             },
             {
              "cell": [
@@ -467,7 +467,7 @@
           ],
           "stretch": 0,
           "title": "Monitor doubt",
-          "tooltip": "Points where the monitor or the detector misbehaved, left out of every reduction that applies the rule (lss_core.monitordoubt): Monc against Monp (Monp is upstream of S1), and the detector's own witness (the elastic in the MCA spectra; a reflectivity scan's background boxes). A slit, gain or absorber change between scans flags nothing. The level picks which tests leave a point out; the button sets the tests used and their thresholds."
+          "tooltip": "The rule that leaves out points where the monitor or the detector misbehaved.\n\nMore in the Addendum (F1): 'Monitor doubt', Reflectivity reduction."
          },
          {
           "class": "spacer",
@@ -497,7 +497,7 @@
              ],
              "stretch": 0,
              "text": "Calibrated foils",
-             "tooltip": "Use the measured foil thicknesses below instead of 50 um Al per unit, at 2.00-15.00 keV, when \"from E\" is ticked. Measured: Measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28). Elsewhere, or unticked: 50 um Al per unit (NIST SRD 126)."
+             "tooltip": "Use the measured foil thicknesses instead of 50 um Al per unit, where \"from E\" applies them.\n\nMore in the Addendum (F1): 'Calibrated foils', Pilatus image viewing."
             },
             {
              "cells": [
@@ -697,7 +697,7 @@
               4
              ],
              "stretch": 0,
-             "tooltip": "Measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28)"
+             "tooltip": "The calibrated foils: units, nominal and calibrated thickness, and run-to-run spread.\n\nMore in the Addendum (F1): 'Foil table', Pilatus image viewing."
             },
             {
              "class": "QLabel",
@@ -709,7 +709,7 @@
              ],
              "stretch": 0,
              "text": "2.00-15.00 keV",
-             "tooltip": "Energies where the calibration is used, with the mu/rho of Al at the energy: every energy of the Al foils (owner, 2026-12-02; was 9.70-10.30 keV). Measured at 10 keV; checked on the scatter of energy scans at 7.1-7.8 keV.",
+             "tooltip": "The energies where the calibrated foils are used.\n\nMore in the Addendum (F1): 'Absorber foils' energy range', Pilatus image viewing.",
              "wrap": false
             }
            ]
@@ -746,7 +746,7 @@
               0
              ],
              "text": "Known ratio when fit error >",
-             "tooltip": "At a join, use the absorber ratio of the calibrated foils instead of the fitted patch factor when the fit error is above this, the ratio is at least twice as precise (its error is 3.2 times larger when the overlap is at Qz >= 0.25 1/A), Monc/Monp shows no slit change across the join, and the two agree within 3 sigma. The patch window shows the choice and can undo it."
+             "tooltip": "At a join, use the calibrated foils' ratio instead of the fitted factor when the fit is too uncertain.\n\nMore in the Addendum (F1): 'Known ratio when fit error >', Reflectivity reduction."
             },
             {
              "cell": [
@@ -789,7 +789,7 @@
               0
              ],
              "text": "Foil prior",
-             "tooltip": "Joint fit: at each join, combine the fitted factor with the absorber ratio of the calibrated foils, each weighted by its error (on by default since 2026-12-02, owner, #395). Not across a slit change (Monc/Monp moved by more than 3 %, or no Monp), nor where the fit and the foils disagree by more than 3 sigma: there the fit alone is used. On real series it moves the factor by more than 1 sigma at 2.4 % of joins and lowers the last scan's level error from 1.96 % to 1.72 % (docs/studies/ref_patch_real). The join table says \"joint + foils\" where it was used; the covariance sidecar carries the foils' shared errors."
+             "tooltip": "Joint fit: combine each join's fitted factor with the calibrated foils' ratio, weighted by their errors.\n\nMore in the Addendum (F1): 'Foil prior', Reflectivity reduction."
             },
             {
              "cell": [
@@ -808,7 +808,7 @@
               0
              ],
              "text": "Between-scan error",
-             "tooltip": "Joint fit: add to each join's factor error the step that real joins show between two scans and that the overlap fit cannot see (DATA_NEEDS 17c, docs/studies/excess_remedy_real/joins). It is a step from one spot to another, so it depends on whether the sample moved between the scans (Sample_X or Tilt, #375), and on whether the slope changed across the join (the join table's \"slope changes\"): moved with a changed slope, 3.3 % at Qz 0.05-0.25 1/A when the overlap points are a minute or more apart and 12 % above 0.25; moved otherwise, 0.80 % and 5.6 %; not moved, none below 0.25 and 5.6 % above; none below 0.05 either way. The errors grow; the values barely change (about 1e-4 of R after a second stepped join, whose overlap fit is weighted by the wider errors). The script line says between_scans=True; Help, Error contributions, \"Between scans\" explains it. On by default since 2026-12-08 (#520; off before). Either way the covariance sidecar gives this step as its optional term \"between_scan\" (in the patch when this is on, offered when off) so a fit can switch it on or off (#375); its tails are heavier than a Gaussian's."
+             "tooltip": "Joint fit: add to each join's error the step between two scans that the overlap fit cannot see.\n\nMore in the Addendum (F1): 'Between-scan error', Reflectivity reduction."
             }
            ]
           },
@@ -1015,7 +1015,7 @@
               0
              ],
              "text": "Per-element fits",
-             "tooltip": "On (default): the MCA tab gets a row to choose the detector elements for this SPEC file (saved in its workbook, with the Preferences elements above as the default) and four view switches, and Fit lines fits the sum first and draws it, then each chosen element. Single-element files are not affected. The numbers of the sum, the \"fluorescence\" workbook rows and _flu.txt are the same as with this off; the elements add the workbook kind \"fluorescence elements\" and the export files _flu_combined.txt and _flu_elements.txt. The method is the fit code's (lss_core.fitcore.elements, xrf-fitbench#50): at every point the sum's line is fitted with nothing held, then each element's line is started from it and fitted free too, weighted by the files' dead-time factors. An element's intensity is its line's area over its own channel width; the combined result is the elements' intensities added, errors in quadrature. The method is named in every view and file. Stop fitting while the elements are fitted stops only them: the sum stays. On by default since it passed the test on real seven-element runs (owner, 2026-12-10)."
+             "tooltip": "Fit lines also fits each chosen detector element, and the MCA tab gets a row to choose them.\n\nMore in the Addendum (F1): 'Per-element fits', Fluorescence line fits."
             }
            ]
           },
@@ -1026,7 +1026,7 @@
           ],
           "stretch": 0,
           "title": "Fluorescence detector",
-          "tooltip": "Multi-element detector (7-element Xspress3): the elements summed into one spectrum per point, for plotting and reduction. EXAFS sums all seven; XFNTR uses the central one. Single-element files are not affected. The 7-element detector corrects its own dead time; the 1-element one is corrected here by real/live time (#@CTIME)."
+          "tooltip": "The detector elements summed into one spectrum per point, for plotting and reduction.\n\nMore in the Addendum (F1): 'Fluorescence detector', MCA spectra viewing."
          },
          {
           "class": "spacer",
@@ -1073,7 +1073,7 @@
              "step": 0.5,
              "stretch": 0,
              "suffix": " background counts per box",
-             "tooltip": "Budget errors (#448, 2026-12-04): when a reflectivity point's two background boxes hold fewer than this many counts each on average, each of its three boxes gets one count more in its counting error, sqrt(S+1 + (L+1 + R+1)/4). Today's error bar alone covers the truth 30-60 % of the time below 1 count per box and 64 % at 3 (aim 68 %), and is 0 when all three boxes are empty; with the count added it covers 65-69 %. Default 3.5: a mean of 3 counts is in, 3.5 is out. 0 turns it off. Values never change, only errors; the legacy model ignores it. Tools, Reflectivity patching, \"ref_low_counts\" makes the figures (docs/studies/ref_low_counts).",
+             "tooltip": "Below this mean background count per box, a reflectivity point's error gets one count more in each box.\n\nMore in the Addendum (F1): 'One count more per box below', Reflectivity reduction.",
              "value": 3.5
             }
            ]
@@ -1105,7 +1105,7 @@
              ],
              "stretch": 0,
              "text": "Ask for a note on every Save",
-             "tooltip": "On (default): every Save asks for a short note, kept with that version in the workbook (Saved sheet); Shift-click a Save button to save without asking. Off: never asks; Shift-click asks."
+             "tooltip": "Whether every Save asks for a short note, kept with that version in the workbook.\n\nMore in the Addendum (F1): 'Ask for a note on every Save', Opening files and the session."
             },
             {
              "checkable": true,
@@ -1119,7 +1119,7 @@
              ],
              "stretch": 0,
              "text": "Save every reduction automatically",
-             "tooltip": "On (default; owner, 2026-11-22): whenever a reduction is carried through (reflectivity patch, line cut or its fit, GID map or GID cut, MCA sum, line fit or merge, burn test) its result is saved into the workbook without a question, marked \"auto\" in the Saved sheet's origin column; an identical result is not stored twice. The Save buttons still save a version with a note. Off: only the Save buttons save."
+             "tooltip": "Save each finished reduction into the workbook without asking.\n\nMore in the Addendum (F1): 'Save every reduction automatically', Opening files and the session."
             },
             {
              "checkable": true,
@@ -1133,7 +1133,7 @@
              ],
              "stretch": 0,
              "text": "Restore a file's settings when it is opened",
-             "tooltip": "On (default; owner, 2026-11-27, #145): opening a SPEC file applies the settings its workbook recorded at the last save: the Reflectivity fields (background offset, ROI size, Qc, Qoff, norm factor), the absorber factor, Monc gain and per-photon mode, the error and monitor model, the GID parameters and the fit options. One message lists the ones that changed, old -> new. Several of them change output numbers. Off: a file opens with the current settings."
+             "tooltip": "Opening a SPEC file applies the settings its workbook recorded at the last save.\n\nMore in the Addendum (F1): 'Restore a file's settings when it is opened', Opening files and the session."
             }
            ]
           },
@@ -1144,7 +1144,7 @@
           ],
           "stretch": 0,
           "title": "Saving",
-          "tooltip": "The Save buttons store results in this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder: sheets Scans, Saved, Data, Fits, Trends, Maps, Settings). Export still writes the usual text files."
+          "tooltip": "Where the Save buttons put results: the SPEC file's workbook.\n\nMore in the Addendum (F1): 'Saving', Opening files and the session."
          },
          {
           "class": "QGroupBox",
@@ -1224,7 +1224,7 @@
           ],
           "stretch": 0,
           "title": "ORSO header",
-          "tooltip": "The owner the ORSO files (<name>.ort, Reflectivity Export with \"+ ORSO\") name in their header: typed once, kept between sessions; blank until then. The sample's name comes from the series macro."
+          "tooltip": "The owner and affiliation the ORSO files (.ort) name in their header.\n\nMore in the Addendum (F1): 'ORSO header', Reflectivity reduction."
          },
          {
           "class": "QGroupBox",
@@ -1244,7 +1244,7 @@
              ],
              "stretch": 0,
              "text": "ngui (new layout, prototype)",
-             "tooltip": "Opens a second window beside this one: a non-functional sketch of the proposed new layout (tabs by workflow, the selection panel at full height, panes under the tabs). Its controls are disabled placeholders whose tooltips say where each control is today; nothing in it reads or reduces data, and this window is unchanged. Unticking closes it. Off by default (F82; docs/gui/prototype.md)."
+             "tooltip": "Opens a second window with a non-functional sketch of a proposed new layout.\n\nMore in the Addendum (F1): 'ngui (new layout, prototype)', Opening files and the session."
             },
             {
              "adjust": 3,
@@ -1272,7 +1272,7 @@
               0
              ],
              "stretch": 0,
-             "tooltip": "The badges at the right of the status bar: error model, monitor normalisation and reflectivity patch method (F85). \"When not default\" shows only those changed from their defaults; a changed one is drawn amber either way. Clicking a badge opens its setting."
+             "tooltip": "Whether the badges at the right of the status bar show always, only when changed, or never.\n\nMore in the Addendum (F1): 'State badges', Opening files and the session."
             }
            ]
           },
@@ -1332,7 +1332,7 @@
               5,
               0
              ],
-             "tooltip": "How the GID map and the GISAXS view are resampled onto the screen. Fast (default since 2026-12-03, #415): each map pixel drawn as it is, the quickest draw (on the NX GID map 0.17 s instead of 0.24 s). Smooth: bicubic interpolation between map pixels, the look before; it smooths the picture and adds no information. Only the picture changes: exported data, cuts and fits read the map's numbers either way. The Pilatus frames are always drawn pixel by pixel (pixels are data, Q-IMG-8)."
+             "tooltip": "How the GID map and the GISAXS view are resampled onto the screen.\n\nMore in the Addendum (F1): 'Maps on screen', GID reduction."
             },
             {
              "class": "QLabel",
@@ -1379,7 +1379,7 @@
               5,
               0
              ],
-             "tooltip": "How the GID map and the GISAXS view are resampled in a figure saved with Save image… below the Pilatus view: Smooth (default, bicubic, the look before #415), pixels as they are, or as on screen. The saved file takes its time once; the screen keeps the fast draw. Exported data (text, workbook) never pass through this: they are the map's numbers."
+             "tooltip": "How the GID map and the GISAXS view are resampled in a saved figure.\n\nMore in the Addendum (F1): 'Maps in saved figures', GID reduction."
             },
             {
              "class": "QLabel",
@@ -1430,7 +1430,7 @@
               5,
               0
              ],
-             "tooltip": "How heavy the lines of the 1D plots are (owner, 2026-12-09): the data lines, error bars, fit and reference lines, on screen and in the figures saved from them. The weight scales them all together; the default is 2.0 (the atlas style with lines 60 % heavier than its prototype), 1.6 the thinner look before. The MCA spectra panel and the images keep their own widths, and the widths set per curve in Plot options still win. Plots in the tabs are redrawn; the ROI close-up and the plots in other windows take it at their next draw. Only the drawing changes, no number."
+             "tooltip": "How heavy the lines of the 1D plots are, on screen and in saved figures.\n\nMore in the Addendum (F1): 'Line weight', Plots and plot options."
             }
            ],
            "wrap": 2
