@@ -3,6 +3,8 @@ with no step ('gtail'), a shape freed in part, the background's terms in any com
 pull on one of the centre and the FWHM. Synthetic series drawn as tests/test_fit_elements_shapes.py draws them."""
 import itertools
 import math
+import pickle
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -206,6 +208,22 @@ def test_held_scatter_holds_the_parts_asked_and_sizes_both():
 
 
 # ---- a preset's fit is the fit of its options
+def test_rung_0_fits_as_fit_lines_did_bit_for_bit():
+    """#739 step 1, rung 0's golden: Fit lines' fit under built-in fit-lines' options is the fit with the reader
+    window's sum options of before (fitlines.DEFAULT_OPTIONS, the 0.12 keV noise, the escape stripped), number for
+    number, on a series with its noise."""
+    from lss_core import fitlines
+    from lss_core.fitcore import fluorescence, presets
+    _, total, _ = series(n=6, seed=5)
+    po = presets.to_options(presets.built_in('fit-lines'), line_options=replace(fitlines.DEFAULT_OPTIONS,
+                                                                                 x_range=(4.5, 5.5)))
+    before = fluorescence.fit_line_series(total, replace(fitlines.DEFAULT_OPTIONS, x_range=(4.5, 5.5)), poisson=True,
+                                          detector_width=None, noise_kev=0.12, strip_escapes=True)
+    now = fluorescence.fit_line_series(total, poisson=True, **po.sum)
+    assert po.fit == {'model': 'fit-lines', 'main': 'sum'}
+    assert before['each'] and pickle.dumps(before) == pickle.dumps(now)     # every number, bit for bit
+
+
 def test_the_gauss_preset_fits_as_fit_elements_at_its_defaults_bit_for_bit():
     from lss_core.fitcore import presets
     sp, tot, _ = series(n=6, seed=2)

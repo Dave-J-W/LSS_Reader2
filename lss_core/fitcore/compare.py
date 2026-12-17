@@ -548,6 +548,10 @@ def _one_element(dt_factors, rates, words):
     return dt_factors, rates
 
 
+# a preset of rung 0 (model 'fit-lines', LSS_Reader2 #739) fits no element: its row says so, and the rest still run
+RUNG0 = "rung 0 (Fit lines' fit alone) fits no element: Compare presets compares the per-element fits"
+
+
 def compare(presets, spectra, total=None, *, elements=None, line_options=None, beam_kev=None, edge_kev=None,
             rates=None, dt_factors=None, scatter_lines=None, reference=None, progress=None, escape_scale=1.0):
     """Fit the scan once per preset and compare (module docs). ``presets``: preset dicts or built-in ids or labels
@@ -600,6 +604,9 @@ def compare(presets, spectra, total=None, *, elements=None, line_options=None, b
                            centre_errs=_nan(n_pt), fwhms=_nan(n_pt), fwhm_errs=_nan(n_pt), elements=[])
             if stopped:
                 rows.append(Row(name, p, w, 'stopped', 0.0, **nothing))
+                continue
+            if p['fit']['model'] == 'fit-lines':
+                rows.append(Row(name, p, w, RUNG0, 0.0, **nothing))
                 continue
             key = json_sum(p)
             given = shapes.get(key)
