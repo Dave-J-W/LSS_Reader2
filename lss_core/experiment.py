@@ -552,19 +552,19 @@ class FluorescenceResult:
             return None
         if self.rate_source is None:
             raise ValueError('pileup: no per-element rates; make the result with Experiment.fluorescence')
-        rates, numbers, measured = self.rate_source()
+        rates, numbers, measured, kappa = self.rate_source(noise=True)   # the noise kept for the per-scan check
         if len(rates) != len(self.spectra):
             raise ValueError("pileup: the MCA files' %d points are not the %d spectra" % (len(rates), len(self.spectra)))
         if pileup == 'auto':
-            return pileup_mod.correction(rates, elements=numbers) if measured else None
+            return pileup_mod.correction(rates, elements=numbers, rate_noise=kappa) if measured else None
         if pileup is True:
             if not measured:
                 raise ValueError(pileup_mod.NO_TAU)
-            return pileup_mod.correction(rates, elements=numbers)
+            return pileup_mod.correction(rates, elements=numbers, rate_noise=kappa)
         d = dict(pileup)
         sig = d.get('sigma_tau_us')
         return pileup_mod.correction(rates, float(d['tau_us']) * 1e-6, None if sig is None else float(sig) * 1e-6,
-                                     elements=numbers)
+                                     elements=numbers, rate_noise=kappa)
 
     def scan_tau(self, **kw):
         """This scan's own pile-up loss tau, read from how its elements' lines part as their rates differ (#421's

@@ -792,6 +792,8 @@ class Correction:
     sum_err: np.ndarray        # (P,) its error, from tau's
     n_unknown: int = 0         # points with no rate at all (factor 1)
     n_beyond: int = 0          # points with an element's rate beyond NOTE_RATE_MEASURED_CPS, where tau was not measured
+    rate_noise: np.ndarray = None   # (P, E) the rates' counting noise per unit rate (element_rate_noise), as read with
+                                    # them, for the per-scan check (scan_tau_for_fit, #421); None where not read
 
     def settings(self):
         """What a recipe or a workbook keeps to make the correction again: tau and its error, in µs."""
@@ -841,10 +843,11 @@ class Correction:
         def pick(a, fill):
             return np.array([a[:, j] if j is not None else np.full(P, fill) for j in idx], float).T.reshape(P, len(idx))
         return dataclasses.replace(self, elements=list(elements), rates=pick(self.rates, np.nan),
-                                   factor=pick(self.factor, 1.0), factor_err=pick(self.factor_err, 0.0))
+                                   factor=pick(self.factor, 1.0), factor_err=pick(self.factor_err, 0.0),
+                                   rate_noise=None if self.rate_noise is None else pick(self.rate_noise, np.nan))
 
 
-def correction(rates_cps, tau_s=None, sigma_tau_s=None, elements=None, tau_from=None):
+def correction(rates_cps, tau_s=None, sigma_tau_s=None, elements=None, tau_from=None, rate_noise=None):
     """The pile-up correction of a series whose elements count at ``rates_cps`` ((P, E) counts per second as
     ``element_rates`` gives them, NaN where an element is absent or its rate unknown; (P,) for one element).
 
@@ -876,7 +879,8 @@ def correction(rates_cps, tau_s=None, sigma_tau_s=None, elements=None, tau_from=
     els = list(elements) if elements is not None else list(range(1, r.shape[1] + 1))
     beyond = int(np.sum(np.any(ok & (rr > NOTE_RATE_MEASURED_CPS), axis=1)))
     return Correction(float(tau), float(sig), tau_from, els, np.where(ok, r, np.nan), F, dF, sF, sE,
-                      n_unknown=int(np.sum(~has)), n_beyond=beyond)
+                      n_unknown=int(np.sum(~has)), n_beyond=beyond,
+                      rate_noise=None if rate_noise is None else np.asarray(rate_noise, float).reshape(r.shape))
 
 
 MEASURED_ELEMENTS = 7     # the beamline's own Xspress3X (#U Epics mca: XSP3_7Chan) has seven elements, and its
@@ -911,18 +915,20 @@ def correction_for_points(ents, elements=None, tau_s=None, sigma_tau_s=None):
         return None
     use = sorted(elements) if elements else sorted({e for x in ents if x is not None for e in x[0].elements})
     rates = np.full((len(ents), len(use)), np.nan)
+    noise = np.full((len(ents), len(use)), np.nan)      # #421: the rates' counting noise, for the per-scan check
     cache = {}
     for i, x in enumerate(ents):
         if x is None:
             continue
         es, p = x
         if id(es) not in cache:
-            cache[id(es)] = element_rates(es)
-        row = cache[id(es)][p]
+            cache[id(es)] = (element_rates(es), element_rate_noise(es))
+        row, krow = (a[p] for a in cache[id(es)])
         for j, e in enumerate(use):
             if e in es.elements:
                 rates[i, j] = row[es.elements.index(e)]
-    return correction(rates, tau_s, sigma_tau_s, elements=use)
+                noise[i, j] = krow[es.elements.index(e)]
+    return correction(rates, tau_s, sigma_tau_s, elements=use, rate_noise=noise)
 
 
 def correct_rows(rows, corr, columns=(3, 4, 5, 6)):

@@ -26,7 +26,9 @@ def _busy(root, tau_s, n=12, seed=3):
     e^(-tau r) at its own rate (checked against the truth: a per-element slope of ln(area) on rate gives tau back).
     12 points, 4 blocks of 3, and a big line (about 0.2 to 0.4 Mcps per element) give the loss a signal within a
     block well above the per-point wobble of a fitted area: with 24 points the wobble hid it (a 0.85 and a 2 us
-    scan both read about 0.5 us), with 12 they read 0.9 and 1.7 us."""
+    scan both read about 0.5 us), with 12 they read 0.9 and 1.7 us. Since the check takes the rates' own counting
+    noise (#727, gidder's fix of the bias the shared counts gave), seeds 3 to 6 read 0.85 to 0.98 us and 1.77 to
+    2.05 us (sigma about 0.09 and 0.2 us)."""
     path, _truth = me.write(str(root), n=n, seed=seed, area=5e6, dt=[1.02] * 7, tau_s=tau_s)
     return path
 
@@ -53,7 +55,7 @@ def _fit(w, qapp):
 
 
 @pytest.mark.parametrize('tau_s, low, high, flagged', [(0.85e-6, 0.6e-6, 1.1e-6, False),
-                                                       (2.0e-6, 1.3e-6, 2.6e-6, True)])
+                                                       (2.0e-6, 1.6e-6, 2.4e-6, True)])
 def test_fit_lines_on_a_busy_scan_reads_its_loss_and_shows_it(window, qapp, tmp_path, recorder, tau_s, low, high,
                                                               flagged):
     """The whole path on a busy synthetic file whose loss is put in per element at each element's own rate: the
@@ -147,12 +149,15 @@ def test_the_check_reads_the_fit_as_made_not_the_corrected_areas(window, qapp, t
         pileup.scan_tau_for_fit = real
     pu = w.mcaLinePileup
     assert list(seen['elements']) == list(pu.elements) and seen['rates'] is pu.rates
-    assert seen['kw'] == dict(tau_s=pu.tau_s, sigma_tau_s=pu.sigma_tau_s)
+    kw = dict(seen['kw'])
+    noise = kw.pop('rate_noise')                                # the rates' own counting noise (#727)
+    assert noise is pu.rate_noise and noise is not None and noise.shape == np.shape(pu.rates)
+    assert kw == dict(tau_s=pu.tau_s, sigma_tau_s=pu.sigma_tau_s)
     each = seen['fit'].each
     assert set(each) == set(pu.elements)                        # keyed by detector element, not by column
     a = np.column_stack([each[e]['area'] for e in pu.elements])
     s = np.column_stack([each[e]['area_err'] for e in pu.elements])
-    direct = pileup.scan_tau(a, s, pu.rates, tau_s=pu.tau_s, sigma_tau_s=pu.sigma_tau_s)
+    direct = pileup.scan_tau(a, s, pu.rates, tau_s=pu.tau_s, sigma_tau_s=pu.sigma_tau_s, rate_noise=pu.rate_noise)
     assert w.mcaScanTauNow().text == direct.text
     assert recorder.exceptions == []
 
