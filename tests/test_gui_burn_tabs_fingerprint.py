@@ -183,7 +183,29 @@ def _check(name, got):
             f.write('\n')
         return
     assert name in ref, 'no reference for %s: LSS_UPDATE_BURN_TABS=1 writes it' % name
-    assert got == ref[name]
+    diffs = []
+    _diff(ref[name], got, name, diffs)
+    assert not diffs, 'differs from the reference (first %d):\n%s' % (len(diffs), '\n'.join(diffs))
+
+
+def _diff(a, b, path, out, limit=12):
+    """Where ``b`` differs from ``a``: one line per differing leaf (its path, then reference -> now), at most
+    ``limit``, so that a failure names the field rather than printing the whole tab."""
+    if len(out) >= limit:
+        return
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in sorted(set(a) | set(b)):
+            if k not in a or k not in b:
+                out.append('%s.%s: %s' % (path, k, 'missing now' if k not in b else 'new'))
+            else:
+                _diff(a[k], b[k], '%s.%s' % (path, k), out, limit)
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            out.append('%s: %d items -> %d' % (path, len(a), len(b)))
+        for k, (x, y) in enumerate(zip(a, b)):
+            _diff(x, y, '%s[%d]' % (path, k), out, limit)
+    elif a != b:
+        out.append('%s: %r -> %r' % (path, a, b))
 
 
 def test_the_burn_test_tab_after_a_pilatus_burn_is_as_built(window, qapp, recorder, tmp_path):
