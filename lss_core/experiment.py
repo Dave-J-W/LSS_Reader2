@@ -471,7 +471,8 @@ class FluorescenceResult:
 
     def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0,
-                  progress=None, noise_set=None, family=None, beam_kev=None, pileup=None, escape_scale=1.0):
+                  progress=None, noise_set=None, family=None, beam_kev=None, pileup=None, escape_scale=1.0,
+                  fallback=True, limits_when_refused=True, width_from_run=True):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fitcore.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
@@ -503,13 +504,16 @@ class FluorescenceResult:
         fit (``apply_pileup``): True for the tau measured on the seven-element Xspress3X, 'auto' the same on that
         detector's files and nothing on another's, or dict(tau_us=..., sigma_tau_us=...) as the window's recipe
         records it. ``escape_scale`` (#548): the factor on Reed's fraction the escape strip takes, an energy scan's own
-        (``lss_core.fitlines.scan_escape``, which the window and the Experiment layout use; 1: Reed's)."""
+        (``lss_core.fitlines.scan_escape``, which the window and the Experiment layout use; 1: Reed's).
+        ``fallback``, ``limits_when_refused``, ``width_from_run``: fit_line_series' switches, which a preset's Fit
+        setup rows set (#738; on by default, as every recipe before them)."""
         from .fitcore import peaks
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
         both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
                                     detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
                                     credible=credible, progress=progress, noise_set=noise_set, family=family,
-                                    beam_kev=beam_kev, escape_scale=escape_scale)
+                                    beam_kev=beam_kev, escape_scale=escape_scale, fallback=fallback,
+                                    limits_when_refused=limits_when_refused, width_from_run=width_from_run)
         self.take_lines(both, error_scale)
         if pileup:
             self.apply_pileup(pileup)

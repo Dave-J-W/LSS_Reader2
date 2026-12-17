@@ -281,7 +281,7 @@ def test_components_cover_every_switch():
         named.update(c['params'])
     for b in mp.BUILT_IN + [mp.built_in('gauss')]:
         for path in mp.support(b):
-            assert path in named, path
+            assert path in named or path in mp.WINDOW_OWN, path     # #738 A1b: the window's own settings
     assert 'background' in mp.BUILT_IN_TIPS['gauss'].lower() and 'quadratic' in mp.BUILT_IN_TIPS['gauss']
 
 
