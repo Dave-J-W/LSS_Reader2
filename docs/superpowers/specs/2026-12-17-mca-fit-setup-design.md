@@ -1,8 +1,10 @@
 # MCA "Fit setup" sub-tab (#738, piece B of #736)
 
-Design approved by the owner in the scoping sitting of 2026-12-17 (main man, by menus and mockups). This is piece B of
-#736, the owner's review of the MCA fitting GUI. Pieces C (components and live display, #740/#743), D (saving, #744/#413)
-and E (comparisons, #742) come back to the owner with their own mockups later. They are not in this spec.
+Design approved by the owner in the scoping sitting of 2026-12-17 (main man, by menus and mockups). It was revised
+once after two adversarial reviews: one checked it against the code, one looked for holes in the design. This is
+piece B of #736, the owner's review of the MCA fitting GUI. Pieces C (components and live display, #740/#743),
+D (saving, #744/#413) and E (comparisons, #742) come back to the owner with their own mockups later. They are not in
+this spec.
 
 ## Why
 
@@ -10,170 +12,252 @@ The owner, 2026-12-17: "It's not clear if presets really work or change all the 
 be able to understand the fitting model from the GUI: tail yes or no, what kind; step yes or no, what kind, etc etc etc.
 … The entire fit configuration GUI needs a reconstruction."
 
-Two surveys of the code at 00214370 (`views/mcapresetpanel.py`, `lss_core/fitcore/`, `lss_core/fitlines.py`,
-`lss_core/mcaelements_fit.py`, Preferences) found about 45 settings that change a fit. Of those, 25 are on the panel,
-about 10 are in Preferences and on the MCA tab, and about 10 plus some 20 constants are in code only. The surveys also
-found:
-- no control picks the element or the line;
-- the family lines at the window's edge (#365) are built but never switched on from the window;
-- family lines inside the window are not modelled;
-- the high-side shrink (#567) is not in the code.
+Two surveys of the code at 00214370 found about 45 settings that change a fit. About 25 are on the panel, about 10 in
+Preferences and on the MCA tab, and about 10 more plus some 20 module constants are in code only. They also found:
+- No control picks the element or the line. Three separate guesses (`guess_family` for the noise mask, `edge_crossed` /
+  `_families` for the scatter gate, the nearest Kα/Lα for the Fit check's partner) can disagree.
+- The family lines at the window's edge (#365) are built but never passed from the window (experiment.py:481).
+- Family lines inside the window are not fitted with table ratios.
+- The high-side shrink (#567) is not in the code.
 
 ## Decisions (the owner, 2026-12-17)
 
 | Topic | Decision |
 |---|---|
-| Place | A sub-tab of the MCA tab, **Fit setup**, beside Spectra, Fit check, Elements and Compare: "the panel has become large enough to be a tab" |
+| Place | A sub-tab of the MCA tab, **Fit setup**: "the panel has become large enough to be a tab" |
 | Layout | Controls on the left, spectra previews on the right (mockup "A with C's preview") |
-| Presets | A preset sets **every** control on the tab, the energy range and centres included: "a preset just changes what visible controls are set to, this ensuring all options are open to user" |
+| Presets | A preset sets every control on the tab: "a preset just changes what visible controls are set to, this ensuring all options are open to user" |
+| File-dependent rows | Target, centres, range, element ticks and calibration each store a mode: **from file / suggested**, or **pinned: value** (owner, after review) |
 | Edited preset | The name becomes **Custom**, with a short line saying what changed: "from Tail, scatter held · changed: step off". The model line stays |
 | Tiers | Each part shows its main controls, and an **Advanced** fold holds the rest |
-| Preferences | Every preference that changes a fit **moves into the tab**: data weights, the recommender, per-element fits on or off, the elements summed, PyMca beside, the monitor rule |
-| MCA tab data choices | Normalisation, energy calibration and the element ticks **move into the tab** too, so a preset sets them |
+| Preferences | Every preference that changes an MCA fit moves into the tab: data weights, the recommender, per-element fits, elements summed, PyMca beside |
+| Monitor rule | "every technique should have its own monitor rule" (owner, after review). MCA's own rule goes in the Data strip, and a preset sets it. Splitting the rule for the other techniques is its own issue |
+| Data choices | Normalisation, calibration, element ticks and the MCA monitor rule live in a **Data strip above all MCA sub-tabs** (owner, after review). It is visible on Spectra, Fit setup and the rest, and a preset sets it |
 | Code-only switches | Exposed under Advanced: tail and step bounds, starts and freeing one at a time; the fallback, credible-test and limits switches; noise from the elastic and error scaling; the escape gate and shifts; a rate-law file |
-| Not built | Shown in place, **greyed, with the reason** ("no count rates in this file", "not built: #635") |
-| File inputs | Beam energy, edge, dead time, live time and count rates are **shown, with an override** (and Load rates…) |
-| Other codes | "should be under 'preset', as it is a higher-level selection": the fitting code and the codes run beside it sit with the preset |
+| Not built | Shown in place, **greyed, with the reason** |
+| File inputs | Beam energy, edge, dead-time factors, live time and count rates are shown, with an override (and Load rates…) |
+| Other codes | "should be under 'preset', as it is a higher-level selection" |
 | Target and window | "Add better controls for the window size, which element is being fitted (neodymium, copper, etc), whether the family of fluo lines is being fitted" |
-| Previews | 1, 2 or 4 spectra at once. By default they span the scan, and they jog together or one by one. Every change refits all shown spectra, with a ghost of the old fit (toggle off), and each preview redraws as its refit arrives |
-| Background plot | "add a 'background' plot to the fit setup plots that makes it apparent how the background options can model the excitation scatter over a larger energy range", toggled by a button beside 1 / 2 / 4 |
-| Fit check | Gets the same 1 / 2 / 4 switch (C will build on it) |
+| Previews | 1, 2 or 4 spectra at once. By default they span the scan; they jog together or one by one. Every change refits the shown spectra, with a ghost of the old fit (toggle off), and each preview redraws as its refit arrives |
+| Background plot | "a 'background' plot … that makes it apparent how the background options can model the excitation scatter over a larger energy range", toggled by a button beside 1 / 2 / 4 |
+| Fit check | Gets the same 1 / 2 / 4 switch |
 | Old presets | "Don't worry about 2.1.8 backwards-compatibility for recipes/presets, there's not much to lose there" |
 
-Main result (per preset, from the sitting): each preset says whether the scan's main result is the sum or Combined.
-Both are always saved and plottable, and the export names which one it wrote.
+Main result: each preset says whether the scan's main result is the sum or Combined. Both are always saved and
+plottable, and the export names which one it wrote.
 
-gidder's four provisional answers for #739 are a `TO-CONSIDER` on #739, and the owner may override them. They are:
-- the fallback refits with the preset's own model, centre and width held;
-- no extra width-error term;
-- the recommender stays within rung 0;
-- built-in presets default to Combined where a file has several elements.
+gidder's four provisional answers for #739 are a `TO-CONSIDER` on #739: the fallback refits with the preset's model,
+centre and width held; no extra width-error term; the recommender stays within rung 0; built-ins default to Combined
+where a file has several elements. The last changes output numbers, so it needs an `OUTPUT_DECISIONS` row and a
+rule-16 real-data test.
 
 ## Layout
 
 ```
-MCA tab:  Spectra | Fit setup | Fit check | Elements | Compare
-┌ Fit setup ───────────────────────────────────────────────────────────────────────┐
+MCA tab
+┌ Data strip (every sub-tab) ────────────────────────────────────────────────────────┐
+│ elements ☑1…☑7 [All] [Centre] (from file ▾) · normalise [Monc ▾] · calibration (from file ▾) │
+│ · monitor rule (MCA) [level 1 ▾] · absorbers: <global value> (Preferences)            │
+└────────────────────────────────────────────────────────────────────────────────────┘
+  Spectra | Fit setup | Fit check | Elements | Element checks | Compare presets
+┌ Fit setup ─────────────────────────────────────────────────────────────────────────┐
 │ Preset [Custom ▾] from Tail, scatter held · changed: step off  [Save as][Rename][Delete] │
-│ Fitting code [Reader ▾]   beside: XeRay (always) · ☐ PyMca [series ▾]  ▸ Advanced    │
-│ Model: <one paragraph stating every choice>                                           │
-├──────────────────────────────┬────────────────────────────────────────────────────┤
-│ parts, each with ▸ Advanced  │ [1][2][4] [Background]  sum ▾   jog all ◀◀ ◀ ▶ ▶▶     │
-│ (scrolls; "show all Advanced")│ ☑ ghost of previous fit  ☑ components  ☐ stacked  ☑ log │
-│                              │ ┌ preview ┐┌ preview ┐   each: title (role · point,  │
-│                              │ └─────────┘└─────────┘   energy), ◀ ▶, refit state,    │
-│                              │ ┌ preview ┐┌ preview ┐   χ²/dof, area (was …)         │
-│                              │ └─────────┘└─────────┘                                │
-│ [Fit lines]                  │ ┌ Background (wide range) ───────────────────────┐  │
-│                              │ └────────────────────────────────────────────────┘  │
-└──────────────────────────────┴────────────────────────────────────────────────────┘
+│ Fitting code [Reader ▾]  beside: XeRay (always) · ☐ PyMca [series ▾]  ▸ Advanced      │
+│ Model: <one paragraph, built from what the last fit or refit actually used>            │
+├──────────────────────────────┬─────────────────────────────────────────────────────┤
+│ parts, each with ▸ Advanced  │ [1][2][4] [Background]  sum ▾   jog all ◀◀ ◀ ▶ ▶▶      │
+│ (scrolls; "show all Advanced")│ ☑ ghost  ☑ components  ☐ stacked  ☑ log               │
+│                              │ 1, 2 or 4 previews; the Background plot below them    │
+│ [Fit lines]                  │                                                       │
+└──────────────────────────────┴─────────────────────────────────────────────────────┘
 ```
 
-The **model line** states every choice in one paragraph, built from the controls, for instance:
-"Nd L3 (Lα1) · elements 1–7 summed, per Monc, each fitted · Gaussian + tail (held), family lines in the window (table
-ratios), straight background, elastic + Compton held, escape fitted · window line −0.30/+0.45 keV · dead time,
-pile-up 0.85 ± 0.12 µs · Poisson · main: Combined". A part the file can't support is marked in it, e.g. "rate blur
-waits: no count rates". The same paragraph is saved in the result's recipe.
+- **Sub-tab order.** Fit setup is inserted after Spectra. The Fit check's page lookup (`mcaCheckShown`,
+  mainwindow.py:15325, `currentIndex()-1`) assumes today's order and must be made index-free in B1.
+- **The Data strip** is the one home of the element ticks, the normalisation, the calibration and the MCA monitor
+  rule. It drives the Spectra plot, Sum All and both fits.
+  - Normalisation's coupling to the SPEC plot through the Monc-photons mode (`syncMonitorSources`,
+    mainwindow.py:2075-2080, 3385-3395) is kept and named in the Addendum.
+  - The absorber model stays global (a physical setup shared with reflectivity). The strip shows its value with a link
+    to Preferences, and presets don't set it.
+- **The model line** is built from what the last fit or refit actually used (its resolved options and notes), not from
+  the controls. Where the controls ask for something the engine can't do yet, both are shown: "Target Nd L3 (asked) ·
+  fitted with family guessed: Nd L". The same paragraph is saved in the result's recipe.
+- **Portrait screen** (`LSS_TEST_SCREEN=portrait`): the previews move below the controls, and the Background plot below
+  them.
+
+## Precedence (what wins)
+
+1. **Target** fixes the element and family for every fit path, replacing the three guesses. The data checks still run:
+   if the scan never crosses the chosen edge, or the main line falls outside the window, the model line and the part
+   say so. The fit is not refused.
+2. **Centres** come from Target. An edited centre may move within the centre tolerance (0.5 × the width); beyond it
+   the part warns and the model line says so.
+3. **Window** and the energy range are **one control**:
+   - its modes are line ± keV, line ± N FWHM (around Target's line, or the edited centre) and fixed range;
+   - the MCA tab's Range field (`mca_range`) stays the Spectra and Sum All range;
+   - the fit uses the Window. "Fixed range" may be set to "same as the Range field".
+4. **From file or pinned.** Built-in presets keep every file-dependent row on "from file / suggested". A user preset
+   may pin a value. A pinned value that doesn't fit the file (an element the table lacks, a line outside the spectrum,
+   a calibration from another detector) is flagged in place and in the model line. Pinning a calibration asks first.
+5. **Workbook restore** (`restoreWorkbookSettings`, `RESTORED_SECTIONS`) applies first; a preset chosen afterwards
+   overrides it.
 
 ## Parts and controls
 
-The code names come from the surveys, which give file:line for each. "Badge" says what a row costs:
-- **GUI:** the setting exists, and only a control is new;
-- **engine:** new fit code is needed (gidder; #739 or the issue named);
+The code names come from the surveys, which give file:line for each. "Cost" says what a row needs:
+- **row:** the setting exists in the fit code; it needs a row in the presets' `OPTIONS` table (#763), its
+  `to_options` mapping and a recipe key, plus the control. It is a fitcore change: a `card:` line in CI, and every
+  golden's `# preset:` line changes once;
+- **engine:** new fit code (a module constant becomes a parameter, or a new feature);
 - **greyed:** not built, shown greyed with the reason.
 
-| Part | Main controls | Advanced | Badge |
+Until #739 lands, the sum fit and the per-element fit are two models. A control that acts on only one of them says so
+("sum fit only", "elements only"), and the Background part keeps two rows of terms. Once #739 lands, the labels and
+the second row go.
+
+| Part | Main controls | Advanced | Cost |
 |---|---|---|---|
-| **Preset** | preset drop-down, Save as / Rename / Delete; fitting code (Reader; PyMca and Larch greyed until #751); beside: XeRay always, PyMca on/off with series or each spectrum | PyMca SNIP width (0.15 keV), lines (main) | GUI; fitting code greyed (#751) |
-| **Target** | element (the edge table's families, Ca–Lu); line K / L3 / L2 / L1 with its main line's energy; edge from the table, with an override; suggested from the scan's edge crossing | L2 and L1 edges | engine: one choice replaces the three guesses (noise family `guess_family`, the scatter gate `edge_crossed`/`_families`, the Fit check partner); L2/L1 engine |
-| **Family lines** | fit: none / at the window's edge (#365) / all in the window; ratios: table held / free / one scale per group; tick each line (lines ≥ 1 % of the strongest) | edge spill (1 detector width) and strength (0.3); beside the scatter: family / none (today's "Other lines") | at the edge: GUI (pass `family=`); all in the window: engine |
-| **Window** | box: line ± keV / line ± N FWHM / fixed range; low side and high side apart, with the resulting range shown | scatter shape (E0 −2.4 / +0.6 keV), scatter sizing (−0.5 / +0.6, gap 0.45), below-edge margin (0.03 keV), escape fit (−0.30 / +0.15) and scale (−0.25 / +0.15) windows, elastic window for noise (−0.6 / +0.4), held-background side bands (> 1.5 FWHM) | GUI for the box (x_range, half width); constants GUI; "shrink the high side until the area plateaus" greyed (#567) |
-| **Data** | element ticks 1–7, All; fit each element (`mca_elements`); normalise (Monc, Monp, Monc photons, None); monitor rule (level); absorbers; calibration (from file, editable) | per-element calibration (on); gain matching between elements (greyed: flag only today); bad-channel mask (greyed) | GUI (moved from the MCA tab and Preferences: `mcaElementBoxes`, `mca_channels`, `mca_elements`, `mcaNormComboBox`, `monitor_doubt`, `mcaCalib*`) |
-| **Inputs** | beam (from file, override); dead time (from file); live time (#@CTIME); count rates (none in file → Load rates…) | — | GUI for beam and edge override; per-element live time engine (taken as 1 today); rates input engine (unblocks the rate blur) |
-| **Peaks and centres** | centres (from Target, editable), fix; peaks, at most, sensitivity (σ) | — | GUI |
-| **Line** | shape Gaussian / Lorentzian / pseudo-Voigt; tail on, held or free; step on, held or free; two-width core greyed (studied) | tail share bounds (0–0.8) and start; tail length bounds (5–500 eV) and start; step bounds (0–1 per keV) and start; free share, length and step one at a time; pulls on centre and FWHM (15 / 15 eV); pull share (0.5); FWHM bounds (30–500 eV) | GUI; Lorentzian and pseudo-Voigt for elements engine (#739) |
-| **Width** | source auto / detector / series sum; detector noise (120 eV); fixed FWHM (0 = fitted) | noise from the elastic (on); Si Fano (0.115); width range (0.5–2.5×); centre tolerance (0.5×) | GUI; width and noise for elements engine (#739) |
-| **Escape** | Si escape none / strip / auto / fitted; scale one per energy scan / Reed and Ware | detection gate (0.7); shifts (−20 / +60 eV) | GUI; fitted per element engine (#739) |
-| **Scatter** | held: elastic, Compton; rate blur with its law (greyed without rates); other elements' lines (greyed, #635) | rate-law file; Kβ/Kα in the scatter (0.15); reuse shapes from the last fit | GUI; scatter for the sum and a one-element detector engine (#739) |
-| **Background** | terms constant / slope / curvature / cubic; source own / the sum's × scale / held | — | GUI; one set of terms for every fit (#739) |
-| **Corrections** | dead time; pile-up τ ± σ, Auto, the scan's own τ beside it; sum peaks as components greyed | — | GUI |
-| **Statistics** | weights Poisson (Cash) / data weights; choose the method from the scan's conditions (the recommender) | fallback; credible test; limits when refused; limit CL (0.95); line Δχ² (25); misfit χ² (10); width error cap (0.25); scale errors by √(χ²/dof) | GUI (moved from Preferences: `mca_fit_data_weights`, `mca_fit_recommended`) |
-| **Checks and output** | Fit check partner ± (300 eV); merge window (0.1 × the grid step); main result sum / Combined | Compare: QAIC margin (2.0), line p (0.05) | GUI; main result engine (#739) |
+| **Preset** | preset drop-down, Save as / Rename / Delete; fit model (`fit.model`: two models today, one model after #739); fitting code (Reader; PyMca and Larch greyed until #751); beside: XeRay always, PyMca on/off with series or each spectrum; legacy Fit dialog (`mca_fit_legacy`) | PyMca SNIP width (0.15 keV), lines (main) | row (PyMca, legacy); fitting code greyed (#751) |
+| **Target** | element from the line table's 27 families: K for Ca–Y (with its gaps), L for La, Nd, Sm, Eu, Gd, Tb, Dy, Er, Lu, Pb. The line choice depends on the element: K, or L as one family (L3 / L2 / L1 apart are greyed "not in the line table"); other elements greyed "not in the line table". Edge from the table, with an override; from file / suggested (from the scan's edge crossing) or pinned | — | engine (one choice feeds the noise mask, the scatter gate, the Fit check partner and `family=`) |
+| **Family lines** | fit: none / at the window's edge (#365) / all in the window; ratios: table held / free / one scale per group; tick each line (lines ≥ 1 % of the strongest) | edge spill (1 detector width) and strength (0.3); beside the scatter: family / none (today's "Other lines") | at the edge: row (the sum fit only, `family` added to `FIT_LINES_KEYS`; until Target lands its family comes from `guess_family`, and the model line says so); all in the window, with table ratios: engine; spill and strength: engine |
+| **Window** | box: line ± keV / line ± N FWHM / fixed range; low and high side apart, with the resulting range shown; from file / pinned | scatter shape (E0 −2.4 / +0.6 keV), scatter sizing (−0.5 / +0.6, gap 0.45), below-edge margins (0.03 keV for the scatter, 0.020 for the escape scale), escape fit (−0.30 / +0.15) and scale (−0.25 / +0.15) windows, elastic window for noise (−0.6 / +0.4), held-background side bands (> 1.5 FWHM) | box: row (x_range, half width); every Advanced window: engine; "shrink the high side until the area plateaus": greyed (#567) |
+| **Inputs** | beam (from file, override); edge (from Target); dead-time factors (from the file's #@DCT, display: always applied); live time (#@CTIME); count rates (none in file → Load rates…) | — | beam and edge override: engine; per-element live time: engine (taken as 1 today); rates input: engine (unblocks the rate blur) |
+| **Peaks and centres** | centres (from Target, editable within tolerance), fix; peaks, at most, sensitivity (σ) | — | row (centres per precedence 2) |
+| **Line** | shape Gaussian / Lorentzian / pseudo-Voigt (sum fit only until #739); tail on, held or free (elements only until #739); step likewise; two-width core greyed (studied) | tail share bounds (0–0.8) and start; tail length (5–500 eV) and start; step (0–1 per keV) and start; free share, length and step one at a time; pulls on centre and FWHM (15 / 15 eV); pull share (0.5); FWHM bounds (30–500 eV) | shape, tail, step: row (exist); bounds and starts: engine (`_SHAPE_BOUNDS`, `_SHAPE_STARTS`); free one at a time and pull share: row |
+| **Width** | source auto / detector / series sum; detector noise (120 eV) with "set" (else measured from the elastic, `noise_set`); fixed FWHM (0 = fitted) | noise from the elastic (`width_from_run`); Si Fano (0.115); width range (0.5–2.5×); centre tolerance (0.5×) | source, noise, FWHM: row (sum fit only until #739); `width_from_run`: row (passed from the window); Fano and ranges: engine |
+| **Escape** | Si escape none / strip / auto / fitted (the per-element fit strips only until #739); scale one per energy scan / Reed and Ware | detection gate (0.7); shifts (−20 / +60 eV) | mode: row; gate and shifts: engine |
+| **Scatter** | held: elastic, Compton (elements only until #739; held only on scans that cross an edge, by the gate); rate blur with its law (greyed without rates); other elements' lines (greyed, #635) | rate-law file; Kβ/Kα in the scatter (0.15); reuse shapes from the last fit | held parts and law: row (exist); law file and reuse: row; Kβ/Kα: engine |
+| **Background** | terms constant / slope / curvature / cubic (two rows, sum fit and elements, until #739); source own / the sum's × scale / held | — | row (exist) |
+| **Corrections** | dead time (display: the #@DCT factors are always applied); pile-up τ ± σ, Auto, the scan's own τ; sum peaks as components greyed | — | pile-up: row |
+| **Statistics** | weights Poisson (Cash) / data weights, with the error model in force named (`errorModel.budget`); choose the method from the scan's conditions (the recommender) | fallback; credible test; limits when refused; limit CL (0.95); line Δχ² (25); misfit χ² (10); width error cap (0.25); scale errors by √(χ²/dof) | weights, recommender: row (sum fit only until #739; the per-element fit is always Poisson); fallback, limits: row (`fit_line_series` takes them, the window doesn't pass them); credible, CL, Δχ², misfit, cap: engine; scale errors: row |
+| **Checks and output** | main result sum / Combined; per-element fits (`mca_elements`); Fit check partner ± (300 eV); merge window (0.1 × the grid step) | Compare: QAIC margin (2.0), line p (0.05) | main result: engine (#739); per-element fits: row (it no longer hides the element sub-tabs: they stay and say "per-element fits are off"); partner, merge: row, not fit settings, marked "check/output" |
+
+The **Data strip** (above the sub-tabs) holds the element ticks, All and Centre (from file / pinned), normalisation
+(Monc, Monc Photons, Monb, Mond, None), calibration (from file / pinned; per-element calibration in its Advanced) and
+the MCA monitor rule. Gain matching and a bad-channel mask are greyed (not built). Their cost is a row each in the
+recipe and preset.
 
 Defaults are today's, except where #739 or a decision above changes them. "Show all Advanced" opens every fold. A
-control that acts on nothing for this file (for instance "fit each element" on a one-element detector) stays visible
-and says why.
+control that acts on nothing for this file stays visible and says why.
 
 ## Previews
 
-- **1 / 2 / 4 panels.** With 4, the default points span the scan:
-  - an energy scan: the weakest point (pre-edge), the one just above the edge, the hottest, the last;
-  - an XFNTR curve: low Qz, near Qc, the peak, high Qz;
-  - with 2 panels: the weakest and the hottest; with 1: the hottest.
-  Each panel's title gives its role, point and energy (or Qz); clicking it picks another point.
-- **Jogging.** ◀ ▶ on each panel steps it one point. "Jog all" (◀◀ ◀ ▶ ▶▶) moves every panel together, by one point or
-  by a tenth of the scan. A sum / element selector applies to all panels.
-- **Refit on change.** Every control change refits each shown spectrum in the background, about 1 s each, run side by
-  side. Held shapes come from the last series fit, or the series' sum if none. While a panel waits it shows
-  "refitting…" and the **ghost** of its previous fit (dashed, toggled off by "ghost of previous fit"). It redraws when
-  its own refit arrives, with χ²/dof and the area beside the previous area. Changes made during refits supersede
-  them: only the latest settings' result is drawn.
-- **Components.** Components are drawn on each panel as lines (core, tail, step, background, held scatter, escape,
-  family lines), with toggles for components, stacked areas and log. This matches C's decisions, and C reuses the same
-  drawing code.
-- **Background plot**, toggled by a **Background** button beside 1 / 2 / 4. It shows one point (by default the hottest,
-  following the sum / element selector) over a wide range, from below the window to above the elastic peak, about
-  line − 1 keV to E0 + 0.8 keV. It draws:
-  - the data;
-  - each background piece as its own line: polynomial terms, held elastic, held Compton, family lines, escape;
-  - their sum;
-  - the fit window shaded, and the scatter's shape and sizing windows marked.
+- **Default points**, per type of experiment (the rule-16 list):
+  - energy scan crossing an edge: the weakest (pre-edge), just above the edge, the hottest, the last;
+  - energy scan with no edge crossing: the first, a third, two thirds, the last;
+  - XFNTR curve: low Qz, near Qc, the peak, high Qz;
+  - time series or burn: the first, the hottest, the middle, the last;
+  - detection-limit set: the weakest and the strongest;
+  - single spectrum: 1 panel.
+  With fewer spectra than panels, the panel count drops. With 2 panels: the weakest and the hottest; with 1: the
+  hottest. With several scans selected, each title names its scan. Clicking a title picks another point.
+- **Jogging.** ◀ ▶ on each panel steps it one point. "Jog all" moves every panel together, by one point or by a tenth
+  of the scan. A sum / element selector applies to all panels.
+- **What a refit is.** A preview refits its point with the series' held shapes, as Fit lines would at that point.
+  - Changing a point-level setting (line parts, window, background terms, escape mode) refits only the shown points.
+  - Changing a sum-level setting (width source, noise, held scatter, background source, the elements summed) first
+    refits the series' sum, which takes seconds to tens of seconds with the scatter held. The panels say "refitting
+    the series' sum…".
+  - The sum result is cached by a hash of the settings it depends on.
+  - Invariant (tested): a preview at point k equals Fit lines at point k under the same settings.
+- **Execution.**
+  - Refits run in the worker processes (`lss_core.procpool`), one fit per distinct point (the Background plot shares
+    the hottest point's fit).
+  - A typed field refits on editing finished; a spin box or tick after 300 ms of quiet.
+  - Each settings change raises a generation number. Items not yet started for an older generation are dropped, and a
+    finished result of an older generation is discarded. Only the latest settings' result is drawn.
+  - Results don't depend on the number of workers (I48).
+  - The per-refit budget is measured on the public NX data and a synthetic seven-element scan in B2, and written into
+    the Addendum. It isn't promised here.
+- **Before any fit**, the previews fit their points with the preset's settings, and the sum is fitted first where the
+  settings need it. With no scan selected, they say "select a scan".
+- **While Fit lines runs**, the previews pause and show the last state. Fit lines' results then replace their ghosts.
+- **Ghost.** While a panel waits it shows "refitting…" and the ghost of its previous fit (dashed; toggled off by
+  "ghost"). It redraws with χ²/dof and the area beside the previous area.
+- **Components** on each panel as lines (core, tail, step, background, held scatter, escape, family lines), with
+  toggles for components, stacked areas and log. This matches C's decisions, and C reuses the same drawing code.
+- **Background plot**, toggled by the **Background** button. It shows the hottest point's fit (following the sum /
+  element selector) over a wide range, from min(line − 1 keV, E0 − 2.4 keV) to E0 + 0.8 keV. It draws:
+  - the data, with y clipped to the data's range;
+  - each background piece as its own line, each only over its defined range (the held scatter from E0 −2.4 to +0.6
+    keV): polynomial terms, held elastic, held Compton, family lines, escape;
+  - their sum. Pieces are solid inside the fit window, and dashed and labelled "not fitted here" outside it;
+  - the fit window shaded, and the scatter's shape and sizing windows marked;
+  - lines that are not modelled (other elements' lines, #635; the elastic's Si escape) labelled where they show.
 
-  Its purpose (the owner): "makes it apparent how the background options can model the excitation scatter over a
-  larger energy range". It is refitted with the others. The previews draw the background too, inside their window;
-  the Background plot shows where it comes from.
+  On scans where the scatter is not held (fixed beam, XFNTR, or no edge crossed), it says so and draws only the
+  polynomial. Its purpose (the owner): "makes it apparent how the background options can model the excitation scatter
+  over a larger energy range". The previews draw the background too, inside their window.
 
 ## Behaviour
 
-- **Presets.** Choosing a preset sets every control. Editing any control makes the preset **Custom** and writes the
-  "from X · changed: …" line, listing at most three changes, then "and N more". Saving a Custom preset asks for a name.
-  Built-in names are reserved. The preset file is schema 2 (#763): rows can be added without another schema bump. A
-  preset saved before a row existed reads that row at its default.
-- **Moving controls.** The moved preferences disappear from the Preferences dialog, and the moved MCA tab controls
-  from the MCA tab's top row. Sum All reads the element ticks, normalisation and calibration from the Fit setup tab.
-  2.1.8 preferences for them are read once as the starting values, then ignored.
+- **Presets and Custom.** Choosing a preset sets every stored row.
+  - "changed:" compares only stored preset rows against the preset. File-dependent rows compare by mode ("from file"
+    against "pinned"), not by value, so a new file never makes a preset Custom.
+  - Preview controls (1 / 2 / 4, Background, ghost, log, jog) are not preset rows.
+  - Editing a row back to the preset's value returns to the preset's name.
+  - At most three changes are listed, then "and N more".
+  - Saving stores every row's resolved value, so a later default change never alters a saved preset.
+- **One source of truth.** The tab writes through to the same preference keys that other readers use (`mca_elements`,
+  `mca_fit_data_weights`, `mca_fit_recommended`, `mca_line_options`, `mca_preset`, `mca_fit`). The main window, the
+  Experiment layout (expgui/fluo.py:358-372), scripts and live remakes then see the same values.
+  - B1 lists every reader of the moved settings and the widget names that tests, ngui (ngui/layout.py) and the
+    Preferences dialog's NOT_IN_DIALOG test use, and moves them.
+  - A test checks that the Experiment layout gets the tab's values.
+- **Remakes.** Every non-default row reaches the recipe's keywords, not only the preset's label (live.py:286-290).
+  Tested: a remake reproduces every non-default control. 2.1.8 presets and recipes need not be read (owner).
 - **The window's text.** Labels stay short. Each control has a one-sentence tooltip pointing to its Addendum entry
-  (AGENTS.md rule 9), with the why, the provenance of numbers and the caveats.
+  (AGENTS.md rule 9). The Addendum gets one entry per part, listing that part's controls, rather than one entry per
+  control.
 - **Not available.** A greyed control gives its reason in place. It lights up when the file or a later build supports
-  it, and the model line marks it.
+  it.
 - **Fit check 1 / 2 / 4.** The Fit check gets the same switch and panel layout, showing the series fit (not refits) at
   those points. C adds live filling and the rest.
+
+## Code layout
+
+The tab lives in `views/fitsetup*.py` and doesn't import mainwindow, as `views/mcapresetpanel.py` doesn't today. The
+Data strip is in `views/mcadatastrip.py`. B1 announces its mainwindow.py changes on #738 before making them (AGENTS.md).
 
 ## Work split
 
 | Step | Who | What |
 |---|---|---|
-| A1, #763 (open) | gidder | presets schema 2, rung 0 as `fit-lines`, the `OPTIONS` table |
-| B1 | gui man | the Fit setup sub-tab with every part and Advanced fold, built from `OPTIONS`. Preset, Custom and changed line, model line. Moves from Preferences and the MCA tab. GUI-badge rows wired; engine and greyed rows shown greyed with their reason ("waits for #739", the issue) |
-| B2 | gui man | previews: 1 / 2 / 4, default points, jogging, refit in the background with the ghost, components; the Fit check's 1 / 2 / 4 switch |
-| B3 | gui man + gidder | the Background plot: gidder supplies each background piece over a wide range (an extension of `fitcore.compare.Comparison.curves`); gui man draws it |
-| A2… | gidder | the engine rows, each as its own PR with a card. Target (replacing the three guesses), family lines at the edge then in the window, window controls, the per-element options from #739 (shape, width, escape, scatter for every fit), main result, per-element live time, the rates input |
+| A1, #763 (open) | gidder | presets schema 2, rung 0 as `fit-lines`, the `OPTIONS` table (29 rows) |
+| A1b | gidder | rows for every "row"-cost control; `Option.part` takes the tab's parts and the Data strip; recipe keys and `to_options` for each; `card: none — exposes settings at today's values` |
+| B1 | gui man | the Data strip; the Fit setup sub-tab with every part and Advanced fold, built from `OPTIONS`; preset, Custom and changed line, model line from the resolved options; precedence; from file / pinned; moves from Preferences and the MCA tab with write-through; the index-free Fit check lookup. Engine and greyed rows are shown greyed with their reason |
+| B2 | gui man | previews: default points, jogging, refits through the pool with generations and debounce, the sum cache, the ghost, components; the measured budget; the Fit check's 1 / 2 / 4 switch |
+| B3 | gidder, then gui man | the Background plot: gidder evaluates each background piece of a fit over a wide range, for the sum fit and the per-element fit, escape and family lines as components (more than `Comparison.curves`, which is per-element and in-window only); gui man draws it |
+| A2… | gidder | the engine rows, each its own PR with a card: Target (replacing the three guesses), family lines in the window with table ratios, the Advanced windows and thresholds as parameters, the beam and edge overrides, per-element live time, the rates input, then #739's one model (shape, width, escape, scatter and terms for every fit; main result) |
+| M | main man | #764: a monitor rule per technique (reflectivity, GID, burn, EXAFS, MCA), the owner's ruling |
 
-Each engine row lights up its greyed control when it lands. B1 can merge before any engine row.
+B1 can merge after A1b. Each engine row lights up its greyed control when it lands.
 
 ## Testing
 
 - GUI tests with the `recorder` fixture, asserting `recorder.exceptions == []`:
-  - every control round-trips through a preset (save, reload, equal);
-  - choosing a built-in sets every control;
-  - editing makes Custom with the right changed line;
-  - the model line matches the controls;
+  - every row round-trips through a preset (save, reload, equal);
+  - choosing a built-in sets every row;
+  - editing makes Custom with the right changed line, and editing back returns to the preset;
+  - a new file doesn't make a preset Custom;
+  - the model line matches the resolved options;
   - greyed controls give their reasons;
-  - moved preferences reach the fit.
-- Preview tests: the default points for an energy scan and an XFNTR curve; jogging; a change during a refit draws only
-  the latest result; the ghost toggles.
-- Golden window texts change only where a recipe's preset line changes (deliberate; schema 2).
-- Rule 16: a fit default that changes output numbers ships with its real-data test (`private: N passed on <sha>`).
+  - the moved settings reach the fit and the Experiment layout;
+  - the Fit check still finds its pages with Fit setup inserted;
+  - the portrait layout fits.
+- Preview tests:
+  - the default points per type of experiment;
+  - jogging;
+  - a change during a refit draws only the latest generation;
+  - a typed field refits once;
+  - the ghost toggles;
+  - the preview equals Fit lines at the same point and settings;
+  - results don't depend on the pool (I48).
+- Every added row changes every golden window text's `# preset:` line once (deliberate). Run
+  `test_fitlines_window` and `test_gid_script_window` before each such PR.
+- Rule 16: a default that changes output numbers (Combined as the main result) ships with its `OUTPUT_DECISIONS` row
+  and its real-data test (`private: N passed on <sha>`).
 - Rule 17: a card for each engine row worked out on data (`card: sNN`).
 
 ## Out of scope here
@@ -183,4 +267,5 @@ Each engine row lights up its greyed control when it lands. B1 can merge before 
 - E: comparisons (#742).
 - Constraints between fits (#750).
 - The choice of fitting code itself (#751).
-- The Experiment layout's fluorescence panel. It takes its preset from the main window, as today, until scoped.
+- The monitor rule for the other techniques (#764).
+- The Experiment layout's fluorescence panel. It reads the same preference keys, as today, until it is scoped.
