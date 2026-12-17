@@ -171,7 +171,10 @@ def test_from_json_raises_on_text_that_is_not_a_preset():
 
 def test_the_facade_is_fitcores_schema():
     """The schema, built-ins, components and validate are fitcore.presets' (#649, gidder's sync of fitcore)."""
-    assert mp.BUILT_IN is presets.BUILT_IN and mp.COMPONENTS is presets.COMPONENTS
+    # the built-ins but rung 0 (#739: offered once the window fits the sum alone for it, step 4), the same objects
+    assert mp.COMPONENTS is presets.COMPONENTS
+    offered = [p for p in presets.BUILT_IN if p['meta']['id'] != 'fit-lines']
+    assert len(mp.BUILT_IN) == len(offered) == 6 and all(a is b for a, b in zip(mp.BUILT_IN, offered))
     assert (mp.DEFAULT, mp.TODAY, mp.DETECTORS) == (presets.DEFAULT, presets.TODAY, presets.DETECTORS)
     for junk in ({'sum': {'n_peaks': '2'}}, None, {'line': {'fwhm_bounds_kev': [0.5, 0.03]}}):
         assert mp.validate(junk) == presets.validate(junk)
@@ -273,13 +276,32 @@ def test_json_round_trip_and_label():
 def test_components_cover_every_switch():
     named = set()
     for c in mp.COMPONENTS:
-        assert c['tooltip'] and c['group'] in ('sum', 'line', 'background')
+        assert c['tooltip'] and c['group'] in ('sum', 'line', 'background', 'fit')
         named.add(c['name'])
         named.update(c['params'])
     for b in mp.BUILT_IN + [mp.built_in('gauss')]:
         for path in mp.support(b):
             assert path in named, path
     assert 'background' in mp.BUILT_IN_TIPS['gauss'].lower() and 'quadratic' in mp.BUILT_IN_TIPS['gauss']
+
+
+def test_a_fit_section_the_window_does_not_follow_yet_waits_and_is_said():
+    """#739 step 1: the window fits every preset as two models and writes the sum's rows until step 3; a preset
+    asking otherwise waits there (support), its words say so (to_legacy), and edits names it."""
+    assert mp.support(mp.built_in('tail-scatter'))['fit.model'] is None
+    r0 = mp.built_in('fit-lines')
+    assert mp.support(r0)['fit.model'] == mp.WAITS_MODEL and mp.support(r0)['fit.main'] is None
+    assert not mp.fittable(r0) and mp.base_of(r0)['meta']['id'] == mp.DEFAULT
+    p = mp.built_in('tail')
+    p['fit'] = {'model': 'per-element', 'main': 'combined'}
+    sup = mp.support(p)
+    assert (sup['fit.model'], sup['fit.main']) == (mp.WAITS_MODEL, mp.WAITS_MAIN)
+    words = mp.to_legacy(p)[3]
+    assert any(w.startswith("the model 'per-element': ") for w in words)
+    assert any(w.startswith("the main result 'combined': ") for w in words)
+    assert mp.edits(p) == ['model: per-element', 'main result: combined']
+    # rung 0's sum options are the window's of before, as every built-in's
+    assert mp.to_legacy(r0)[:2] == mp.to_legacy(mp.built_in('gauss'))[:2] == mp.to_legacy(mp.from_legacy(None, None))[:2]
 
 
 def test_rename_user_may_change_only_the_case():

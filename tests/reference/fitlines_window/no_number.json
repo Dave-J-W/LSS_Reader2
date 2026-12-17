@@ -97,6 +97,10 @@
      "slope"
     ]
    },
+   "fit": {
+    "main": "sum",
+    "model": "two-models"
+   },
    "line": {
     "fwhm_bounds_kev": [
      0.03,
@@ -119,7 +123,7 @@
     "kind": "built-in",
     "name": "tail-scatter",
     "note": "",
-    "version": 1
+    "version": 2
    },
    "sum": {
     "escape": "strip",
@@ -229,7 +233,7 @@
    0.0005247157543039992
   ]
  ],
- "script": "from lss_core import absorbers\nfrom lss_core.fitcore import peaks\nflu = exp.fluorescence([1, 2, 3, 4, 5, 6, 7, 8, 9], window=(5.6, 7.2), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135}, monitor_gain=True, monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5})\n# preset: {\"background\":{\"scatter\":{\"compton\":true,\"detector\":null,\"elastic\":true,\"law_file\":null,\"on\":true,\"other_lines\":\"family\",\"rate_blur\":false},\"source\":\"own\",\"terms\":[\"constant\",\"slope\"]},\"line\":{\"fwhm_bounds_kev\":[0.03,0.5],\"pull_centre_ev\":15.0,\"pull_fwhm_ev\":15.0,\"step\":{\"held\":true,\"on\":true},\"tail\":{\"held\":true,\"on\":true}},\"meta\":{\"fitcore\":\"\",\"id\":\"tail-scatter\",\"kind\":\"built-in\",\"name\":\"tail-scatter\",\"note\":\"\",\"version\":1},\"sum\":{\"escape\":\"strip\",\"fix_centres\":false,\"fixed_fwhm_kev\":0.0,\"half_width_kev\":0.0,\"max_peaks\":3,\"min_prominence\":5.0,\"n_peaks\":1,\"noise_kev\":0.12,\"shape\":\"gaussian\",\"terms\":[\"constant\",\"slope\",\"curvature\"],\"width\":\"auto\"}}\nflu.fit_lines(peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(5.6, 7.2), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False), poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True, beam_kev=10.0)\nflu.save('golden', x='energy')",
+ "script": "from lss_core import absorbers\nfrom lss_core.fitcore import peaks\nflu = exp.fluorescence([1, 2, 3, 4, 5, 6, 7, 8, 9], window=(5.6, 7.2), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135}, monitor_gain=True, monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5})\n# preset: {\"background\":{\"scatter\":{\"compton\":true,\"detector\":null,\"elastic\":true,\"law_file\":null,\"on\":true,\"other_lines\":\"family\",\"rate_blur\":false},\"source\":\"own\",\"terms\":[\"constant\",\"slope\"]},\"fit\":{\"main\":\"sum\",\"model\":\"two-models\"},\"line\":{\"fwhm_bounds_kev\":[0.03,0.5],\"pull_centre_ev\":15.0,\"pull_fwhm_ev\":15.0,\"step\":{\"held\":true,\"on\":true},\"tail\":{\"held\":true,\"on\":true}},\"meta\":{\"fitcore\":\"\",\"id\":\"tail-scatter\",\"kind\":\"built-in\",\"name\":\"tail-scatter\",\"note\":\"\",\"version\":2},\"sum\":{\"escape\":\"strip\",\"fix_centres\":false,\"fixed_fwhm_kev\":0.0,\"half_width_kev\":0.0,\"max_peaks\":3,\"min_prominence\":5.0,\"n_peaks\":1,\"noise_kev\":0.12,\"shape\":\"gaussian\",\"terms\":[\"constant\",\"slope\",\"curvature\"],\"width\":\"auto\"}}\nflu.fit_lines(peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(5.6, 7.2), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False), poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True, beam_kev=10.0)\nflu.save('golden', x='energy')",
  "tooltip": "",
  "width_err": [
   [

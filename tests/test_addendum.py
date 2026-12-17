@@ -605,10 +605,13 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
         for need in c.get('needs') or ():
             assert 'Needs %s' % need in book.entries['mca.preset-scatter-on'].text, (c['name'], need)
     # #719: the six built-in presets' item tooltips are short sentences pointing at entries that hold fitcore's own
-    # BUILT_IN_TIPS, word for word (fitcore's dict stays as it is: other code reads it)
-    assert set(mcapresettips.BUILT_IN_SHORT) == set(presets.BUILT_IN_TIPS)
-    for pid, text in presets.BUILT_IN_TIPS.items():
-        assert text in book.entries[mcapresettips.BUILT_IN_SHORT[pid][1]].text, pid
+    # BUILT_IN_TIPS, word for word (fitcore's dict stays as it is: other code reads it). The built-ins the window
+    # offers (mcapresets.BUILT_IN): fitcore's rung 0 (#739) gets its item tooltip when the window offers it (step 4)
+    from lss_core import mcapresets
+    offered = {p['meta']['id'] for p in mcapresets.BUILT_IN}
+    assert set(mcapresettips.BUILT_IN_SHORT) == offered and offered <= set(presets.BUILT_IN_TIPS)
+    for pid in offered:
+        assert presets.BUILT_IN_TIPS[pid] in book.entries[mcapresettips.BUILT_IN_SHORT[pid][1]].text, pid
     scatter = comp['background.scatter']
     assert scatter.split(' The rate blur')[0].split(' Other lines')[0] in book.entries['mca.preset-scatter-on'].text
     assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in scatter

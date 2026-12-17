@@ -33,16 +33,104 @@ def with_(pid, path, value):
 
 
 # ---- the built-ins and the schema
-def test_the_built_ins_are_the_stand_ins_six_in_order():
-    assert [p['meta']['id'] for p in presets.BUILT_IN] == ['gauss', 'gauss-step', 'tail', 'gauss-scatter',
-                                                           'tail-scatter', 'tail-scatter-rate']
+def test_the_built_ins_are_rung_0_then_the_stand_ins_six_in_order():
+    """Schema 2 (#739) adds the fit section and rung 0, 'fit-lines', before the stand-in's six (a deliberate change:
+    these were six of four sections)."""
+    assert [p['meta']['id'] for p in presets.BUILT_IN] == ['fit-lines', 'gauss', 'gauss-step', 'tail',
+                                                           'gauss-scatter', 'tail-scatter', 'tail-scatter-rate']
     assert presets.DEFAULT == 'tail-scatter' and presets.TODAY == 'gauss'
     for p in presets.BUILT_IN:
         out, words = presets.validate(p)
         assert out == p and words == [], p['meta']['id']
         assert p['meta']['note'] == presets.LABELS[p['meta']['id']]
-        assert set(p) == {'meta', 'sum', 'line', 'background'}
+        assert set(p) == {'meta', 'sum', 'line', 'background', 'fit'} and p['meta']['version'] == 2
         assert p['meta']['id'] in presets.BUILT_IN_TIPS
+        # rungs 1 to 5 stay what the window does (two models, the sum's rows) until #739's step 3 moves them
+        want = 'fit-lines' if p['meta']['id'] == 'fit-lines' else 'two-models'
+        assert p['fit'] == {'model': want, 'main': 'sum'}, p['meta']['id']
+
+
+def _leaves(d, pre=''):
+    out = {}
+    for k, v in d.items():
+        if isinstance(v, dict) and k != 'fwhm_bounds_kev':
+            out.update(_leaves(v, pre + k + '.'))
+        else:
+            out[pre + k] = v
+    return out
+
+
+def test_options_list_every_choice_once_with_todays_default():
+    """OPTIONS (#739): one row per choice the preset holds, its default today's (built-in gauss), its part one of
+    PARTS; the panel builds its controls from them (#738)."""
+    today = presets.validate({})[0]
+    leaves = _leaves({k: v for k, v in today.items() if k != 'meta'})
+    paths = [o.path for o in presets.OPTIONS]
+    assert len(paths) == len(set(paths)) and set(paths) == set(leaves)
+    for o in presets.OPTIONS:
+        assert o.default == leaves[o.path], o.path
+        assert o.part in presets.PARTS and o.label and o.kind in ('choice', 'number', 'integer', 'flag', 'terms',
+                                                                  'bounds', 'name'), o.path
+        if o.kind == 'choice':
+            assert o.default in o.allowed, o.path
+    assert {o.path for o in presets.OPTIONS if o.part == 'result'} == {'fit.model', 'fit.main'}
+    assert set(presets.SECTIONS) == {p.split('.')[0] for p in paths}
+
+
+def test_a_row_added_to_options_is_read_by_its_rules(monkeypatch):
+    """A new choice is one row (module docs): validate reads it by its kind, with words, and keeps its default where
+    the preset lacks it. Here a trial row, not shipped."""
+    row = presets.Option('fit.trial', 'number', 1.0, (0.0, 2.0), 'advanced', 'Trial')
+    monkeypatch.setattr(presets, 'OPTIONS', presets.OPTIONS + (row,))
+    out, words = presets.validate({'meta': {'version': 2}, 'fit': {'trial': 5}})
+    assert out['fit']['trial'] == 2.0 and any('fit.trial 5 is out of range' in w for w in words)
+    assert presets.validate(presets.built_in('gauss'))[0]['fit']['trial'] == 1.0
+
+
+def test_a_schema_1_preset_reads_as_two_models_and_the_sum_without_a_word():
+    for p in presets.BUILT_IN:
+        old = copy.deepcopy(p)
+        del old['fit']
+        old['meta']['version'] = 1
+        out, words = presets.validate(old)
+        assert words == [] and out['fit'] == {'model': 'two-models', 'main': 'sum'} and out['meta']['version'] == 2
+        if p['meta']['id'] != 'fit-lines':
+            assert out == p
+    assert presets.validate({'sum': {}, 'line': {}, 'background': {}})[1] == []     # no version: schema 1
+
+
+def test_the_fit_section_is_checked_and_a_newer_schema_said():
+    out, words = presets.validate({'meta': {'version': 2}, 'sum': {}, 'line': {}, 'background': {}})
+    assert out['fit'] == {'model': 'two-models', 'main': 'sum'} and words == ["'fit' is missing; taken from today's fit"]
+    p = presets.built_in('tail')
+    p['fit'] = {'model': 'every', 'main': 'Combined'}
+    out, words = presets.validate(p)
+    assert out['fit'] == {'model': 'two-models', 'main': 'sum'}
+    assert [w.split(' ')[0] for w in words] == ['fit.model', 'fit.main']
+    p['fit'] = {'model': 'per-element', 'main': 'combined'}
+    assert presets.validate(p) == (p, [])
+    p['meta']['version'] = 3
+    out, words = presets.validate(p)
+    assert out['meta']['version'] == 2 and words and 'newer than this one' in words[0]
+    for junk in (10 ** 400, float('inf'), float('nan'), True, '2', None):       # no version: read as schema 1
+        q = presets.built_in('gauss')
+        del q['fit']
+        q['meta']['version'] = junk
+        assert presets.validate(q)[1] == [], junk
+
+
+def test_rung_0_gives_fit_lines_sum_options_bit_for_bit_and_no_element():
+    """Rung 0, built-in fit-lines (#739): the reader window's sum options, as gauss gives them; its fit section says
+    no element is fitted, and nothing nests with it (it has no per-element model)."""
+    po = opts('fit-lines')
+    assert po.words == [] and po.fit == {'model': 'fit-lines', 'main': 'sum'}
+    assert po.sum == dict(options=READER_SUM, detector_width=None, noise_kev=0.12, strip_escapes=True)
+    assert po.sum == opts('gauss').sum
+    text = ' '.join(presets.describe(presets.built_in('fit-lines')))
+    assert 'no element is fitted' in text and 'Each element' not in text
+    assert not presets.nested(presets.built_in('fit-lines'), presets.built_in('tail'))
+    assert not presets.nested(presets.built_in('gauss'), with_('tail', 'fit.model', 'per-element'))
+    assert presets.built_in("Fit lines, the reader's sum fit (rung 0)")['meta']['id'] == 'fit-lines'
 
 
 def test_built_in_finds_by_id_or_label_and_gives_a_copy():
@@ -67,7 +155,7 @@ def test_every_component_names_params_of_the_schema():
                 assert k in d, path
                 d = d[k]
     covered = {q for c in presets.COMPONENTS for q in c['params']}
-    for sec in ('sum', 'line', 'background'):
+    for sec in ('sum', 'line', 'background', 'fit'):
         for k, v in p[sec].items():
             if k == 'scatter':
                 assert all('background.scatter.' + q in covered for q in v)
