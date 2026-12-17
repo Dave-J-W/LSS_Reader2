@@ -171,6 +171,30 @@ def _owned_by_python(w):
                                               and not w.children())
 
 
+def windows_innermost_first(app):
+    """The top-level widgets ``free_windows`` closes and frees, each child window before the window it is a child of.
+
+    #759: left out are the popups (``Qt.Popup``: a combo box's list, a menu). A popup belongs to its widget and goes
+    with it; a combo box whose popup was deleted on its own keeps a dangling pointer to it, and the next thing that
+    touches the combo box (a style, a palette, its own deletion) is an access violation (MEASURED 2026-12-17: every
+    time, a lone QComboBox under QT_QPA_PLATFORM=offscreen; the Experiment layout window, opened from the View menu,
+    leaves about a dozen such popups listed). Child windows come first so that their own ``closeEvent`` (the
+    Experiment layout window stops its runs and timers there) runs before anything of theirs is freed, as #589 has it
+    for every window.
+    """
+    from PyQt5 import QtCore, sip
+
+    def depth(w):
+        n, p = 0, w.parentWidget()
+        while p is not None:
+            n, p = n + 1, p.parentWidget()
+        return n
+
+    ws = [w for w in app.topLevelWidgets() if not sip.isdeleted(w)
+          and w.windowType() not in (QtCore.Qt.Desktop, QtCore.Qt.Popup, QtCore.Qt.ToolTip) and not _owned_by_python(w)]
+    return sorted(ws, key=depth, reverse=True)       # stable: windows at one depth keep Qt's order
+
+
 def free_windows(app):
     """Delete every top-level window and dialog still open, and free them.
 
@@ -187,26 +211,27 @@ def free_windows(app):
     hook = sys.excepthook
     sys.excepthook = lambda t, v, tb: raised.append((t, v, tb))
     try:
-        for w in app.topLevelWidgets():
+        for w in windows_innermost_first(app):
             if sip.isdeleted(w):
                 # gone since the list was made: a bare QWidget, freed while a window before it in the list closed
                 # (#439, MEASURED 2026-12-08 with QT_QPA_PLATFORM=windows)
                 continue
-            if w.windowType() != QtCore.Qt.Desktop and not _owned_by_python(w):
-                # #589: on a real display (QT_QPA_PLATFORM=windows) a window freed together with its tab widgets
-                # crashed the process about one run in two (tests/test_gui_burn_dose.py, -n 4: 10 of 20). The window
-                # closed and its events handled, then its tab widgets freed, innermost first, then the window: none
-                # in 30 (MEASURED 2026-12-16; the tab widgets first without the close before: 1 in 44)
-                w.close()
-                app.processEvents()
-                if sip.isdeleted(w):            # a window that deletes itself on close (WA_DeleteOnClose): gone
-                    continue
-                for tabs in reversed(w.findChildren(QtWidgets.QTabWidget)):
-                    if not sip.isdeleted(tabs):
-                        tabs.deleteLater()
-                        app.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
-                if not sip.isdeleted(w):        # its own close may have deleted it meanwhile
-                    w.deleteLater()
+            # #589: on a real display (QT_QPA_PLATFORM=windows) a window freed together with its tab widgets
+            # crashed the process about one run in two (tests/test_gui_burn_dose.py, -n 4: 10 of 20). The window
+            # closed and its events handled, then its tab widgets freed, innermost first, then the window: none
+            # in 30 (MEASURED 2026-12-16; the tab widgets first without the close before: 1 in 44)
+            w.close()
+            app.processEvents()
+            if sip.isdeleted(w):            # a window that deletes itself on close (WA_DeleteOnClose): gone
+                continue
+            for tabs in reversed(w.findChildren(QtWidgets.QTabWidget)):
+                # #759: only its own; a child window's (the Experiment layout window's) were freed with it, after
+                # its close, since child windows come first
+                if not sip.isdeleted(tabs) and tabs.window() is w:
+                    tabs.deleteLater()
+                    app.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+            if not sip.isdeleted(w):        # its own close may have deleted it meanwhile
+                w.deleteLater()
         app.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
         app.processEvents()
         app.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)

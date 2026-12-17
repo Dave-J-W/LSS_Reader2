@@ -64,6 +64,50 @@ def test_free_windows_keeps_a_slot_exception_from_aborting(qapp):
     assert left == []
 
 
+@pytest.mark.gui
+def test_free_windows_frees_a_combo_boxs_popup_with_it_never_before(qapp):
+    """#759: a combo box whose list was shown has a popup frame that Qt lists among the top-level widgets. Freed on
+    its own, it left the combo box a dangling pointer: an access violation at the next touch (CI's quick 4/4 on main
+    after #756, test_ngui_experiments). The combo box goes first, its popup with it."""
+    from PyQt5 import QtWidgets
+    w = QtWidgets.QWidget()
+    c = QtWidgets.QComboBox(w)
+    c.addItems(['a', 'b'])
+    w.show()
+    popup = c.view().window()                       # the list's frame, made on first use
+    assert popup is not w and popup.isWindow()
+    gone = []
+    c.destroyed.connect(lambda *_: gone.append('combo'))
+    popup.destroyed.connect(lambda *_: gone.append('popup'))
+    assert popup not in conftest.windows_innermost_first(qapp)
+    assert conftest.free_windows(qapp) == []
+    assert gone == ['combo', 'popup']
+
+
+@pytest.mark.gui
+def test_free_windows_closes_a_child_window_before_any_of_its_tabs_is_freed(qapp):
+    """#759: a window that is a child of another (the Experiment layout window, of the main window) is closed, and its
+    own closeEvent run, before its tab widgets are freed; the parent window frees only its own."""
+    from PyQt5 import QtWidgets, sip
+    seen = []
+
+    class Child(QtWidgets.QMainWindow):
+        def closeEvent(self, ev):
+            seen.append(not sip.isdeleted(self.tabs))
+            super().closeEvent(ev)
+    main = QtWidgets.QMainWindow()
+    main.setCentralWidget(QtWidgets.QTabWidget())
+    child = Child(main)
+    child.tabs = QtWidgets.QTabWidget()
+    child.setCentralWidget(child.tabs)
+    main.show()
+    child.show()
+    order = conftest.windows_innermost_first(qapp)
+    assert order.index(child) < order.index(main)
+    assert conftest.free_windows(qapp) == []
+    assert seen == [True] and sip.isdeleted(child) and sip.isdeleted(main)
+
+
 def test_tmp_path_kept_only_for_failures(pytestconfig):
     assert pytestconfig.getini('tmp_path_retention_policy') == 'failed'
     assert int(pytestconfig.getini('tmp_path_retention_count')) == 1
