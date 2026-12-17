@@ -470,6 +470,8 @@ Show the whole frame (on the GID map and GISAXS, the whole map; the GID profiles
 
 The foils' units, nominal and calibrated thicknesses and run-to-run spread (read-only). Where the numbers come from: Measured on the owner's reflectivity data, 2025-12 to 2026-10: 389 joins at 10 keV across which Monc/Monp did not change (docs/physics_notes.md, 2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28). Hover a column heading or a calibrated value for its meaning and its fit error.
 
+The +/- um column: run-to-run spread of the foil (leave one run out), used for the error of a ratio: these in quadrature for the foils that change, plus 0.5 % per step; x3.2 when the overlap is at Qz >= 0.25 1/A, where single steps scatter more (ABSORBER_RATIOS.md)
+
 <a id="main.absorber-from-e"></a>
 ### from E
 <!-- key: main.absorber-from-e; controls: absFacEnergyCheckBox; also: 4 -->
@@ -2863,6 +2865,13 @@ A low-side tail on the line, from charge lost in the detector (rung 3 of LSS_Rea
 *MCA Fit options panel (Fit options... in the MCA tab), the line under the buttons (shown only when the preset asks for more than the window can give)*
 
 Every part of a preset is fitted as asked (lss_core.fitcore.presets.to_options, since 2026-12-14), except the rate blur: it needs each element's input count rates and a count-rate law, and no input count rates reach the per-element fit from the window or the Experiment layout yet (the seven-element detector's two laws ship since 2026-12-14). So the scatter is held without the blur, whatever law the preset names. Fit lines fits the rest, and its command says what it left out. The tooltip lists what was left out now.
+
+<a id="mca.results-intensity"></a>
+### I column (MCA results)
+<!-- key: mca.results-intensity; controls: -->
+*Main window › MCA tab, the results list's I column heading*
+
+The line's integral: the reader's fit (Fit lines; plotted, merged and exported) or the window's sum (Sum All); for a row with no number, the 95 % interval of the line's area (its tooltip says why)
 
 <a id="mca.save"></a>
 ### Save (MCA)

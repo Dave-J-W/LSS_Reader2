@@ -18,8 +18,7 @@ ORDER = ['x', 'I', 'dI', 'dI width', 'XeRay I', 'XeRay dI', 'PyMca I', 'PyMca dI
 X_NAMES = {'Frame': 'Frame', 'Qz': 'Qz (Å⁻¹)', 'Energy': 'Energy (keV)'}
 TIPS = {
     'x': 'What the integral is plotted against: the X-axis choice (Frame, Qz or the beam energy)',
-    'I': "The line's integral: the reader's fit (Fit lines; plotted, merged and exported) or the window's sum (Sum "
-         "All); for a row with no number, the 95 % interval of the line's area (its tooltip says why)",
+    'I': "The line's integral: the reader's fit (Fit lines) or the window's sum (Sum All).",
     'dI': "I's error (one sigma): Poisson counting, through the normalisation",
     'dI width': "The error from the uncertainty of the sum's line width, per spectrum (#420), kept apart from dI "
                 "and not in it",
@@ -29,6 +28,7 @@ TIPS = {
     'PyMca dI': "PyMca's error",
     'note': 'What the row says beside its numbers',
 }
+KEYS = {'I': 'mca.results-intensity'}     # the headings whose why is in the manual's Addendum (rule 9, #719)
 
 
 def split_row(text):
@@ -175,8 +175,9 @@ class ResultsList(QTreeWidget):
         x = str(self.x_name() or 'Frame')
         self.setHeaderLabels([X_NAMES.get(x, x) if k == 'x' else k for k in self.columns])
         h = self.headerItem()
+        from views import addendumtip
         for c, k in enumerate(self.columns):
-            h.setToolTip(c, TIPS.get(k, ''))
+            h.setToolTip(c, addendumtip.text(TIPS[k], KEYS[k]) if k in KEYS else TIPS.get(k, ''))
         for i in range(self.topLevelItemCount()):
             self._fill(self.topLevelItem(i))
         self._sizer.start()

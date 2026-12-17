@@ -323,7 +323,21 @@ def collect(window, qapp, tmp_path, names=None):
         for view in top.findChildren(QAbstractItemView) + top.findChildren(QComboBox):
             if _shows_anothers_items(view):
                 continue
-            for index in _indexes(view.model()):
+            model = view.model()
+            if model is not None and not isinstance(view, QComboBox):     # a column's or row's header tooltip too
+                for orient, count in ((Qt.Horizontal, model.columnCount), (Qt.Vertical, model.rowCount)):
+                    try:
+                        n = count()
+                    except TypeError:                   # a list model keeps columnCount private: no columns to name
+                        continue
+                    for s in range(n):
+                        tip = model.headerData(s, orient, Qt.ToolTipRole)
+                        if tip:
+                            tip = str(tip)
+                            k = next((key for p, key in pointers.items() if tip.endswith(SEP + p)), None)
+                            out.append((title, 'headers', view.objectName(),
+                                        str(model.headerData(s, orient, Qt.DisplayRole) or ''), tip, k))
+            for index in _indexes(model):
                 tip = index.data(Qt.ToolTipRole)
                 if tip:
                     tip = str(tip)
@@ -465,7 +479,7 @@ def test_every_key_exists_and_every_long_tooltip_is_in_the_baseline(window, qapp
     print('readouts (listed, their keys checked, not held to the short rule):')
     for k, why in sorted(readouts.items()):
         print('  %s: %s' % (k, why))
-    stale = sorted(k for k in READOUTS if k not in readouts)
+    stale = sorted(k for k in READOUTS if k not in readouts and k[0] in BUILT)     # a window not built here says nothing
     assert stale == [], 'READOUTS rows that no collected tooltip matches (the control moved or lost its tooltip): %s' % stale
     missing = sorted({r[5] for r in rows if r[5] and r[5] not in book.entries})
     assert missing == [], 'tooltips point at entries the Addendum lacks: %s' % missing
@@ -517,6 +531,10 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     assert '%.2f-%.2f keV' % absorbers.CAL_RANGE_KEV in book.entries['prefs.calibrated-foils'].text
     assert absorbers.CAL_PROVENANCE in book.entries['prefs.calibrated-foils'].text
     assert absorbers.CAL_PROVENANCE in book.entries['prefs.foil-table'].text
+    # #719: the foil table's +/- heading built the ratio error's constants in; its entry repeats them
+    assert 'plus %.1f %% per step; x%.1f when the overlap is at Qz >= %.2f 1/A' % (
+        100 * absorbers.CAL_STEP_SCATTER, absorbers.CAL_HIGH_QZ_SCALE, absorbers.CAL_HIGH_QZ) \
+        in book.entries['prefs.foil-table'].text
     assert '= %s ' % absorbers.ABSFAC_10KEV in book.entries['main.absorber-ratio'].text
     assert errors.ELECTRONICS in book.entries['main.monitor-model'].text
     # tranche 1b: the Axes tooltip built the pixel size in, and Save image its dpi

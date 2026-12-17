@@ -102,7 +102,9 @@ def built_in_tip(pid):
 
 def item_tip(tip):
     """The item tooltip for a Compare presets choice's ``tip`` (``lss_core.mcacompare.Choice.tip``): a built-in's is
-    fitcore's text, shown as the short sentence with its pointer; a preset of the user's keeps its own note."""
+    fitcore's text, shown as the short sentence with its pointer; a preset of the user's keeps its own note. A built-in
+    is known by its text (Choice carries no id): a user's note equal to a built-in's text word for word would show the
+    built-in's short sentence, which says the same (save_user copies no note today)."""
     from lss_core import mcapresets
     for pid, text in mcapresets.BUILT_IN_TIPS.items():
         if tip == text and pid in BUILT_IN_SHORT:
