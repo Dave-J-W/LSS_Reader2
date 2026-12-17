@@ -86,15 +86,37 @@ jobs:
           if [ "$OPENBLAS_CORETYPE" = unpinned ]; then unset OPENBLAS_CORETYPE; fi
           python -m pytest -q -p no:cacheprovider -rfE --tb=short --durations=40 --durations-min=5
 
-  # The check of record (AGENTS.md rule 14): green when every part of the quick suite passed. Skipped when the run
-  # is cancelled (a newer push), so a cancelled run is never reported red.
+  # AGENTS.md rule 17 (owner, 2026-12-16: "I want more breadcrumbs and the cards are the main one"): a pull request
+  # that changes the fit code or the fit studies, or adds a row to OUTPUT_DECISIONS, COMPARISONS or UNCERTAINTY,
+  # names its step cards in a line "card: s72", or says why it has none, "card: none - <why>", in its description
+  # or a commit. It reads the pull request as it is now: after the description is edited, rerun the failed jobs.
+  card:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: The pull request names its step cards
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/card_line.py "${{ github.repository }}" "${{ github.event.pull_request.number }}"
+
+  # The check of record (AGENTS.md rule 14): green when every part of the quick suite passed and, on a pull request,
+  # the card line is there (skipped on a push). Skipped when the run is cancelled (a newer push), so a cancelled run
+  # is never reported red.
   quick:
-    needs: shard
+    needs: [shard, card]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every part of the quick suite passed
+      - name: Every part of the quick suite passed, and the card line is there
         run: |
-          echo "the four parts: ${{ needs.shard.result }}"
+          echo "the four parts: ${{ needs.shard.result }}; the card line: ${{ needs.card.result }}"
           test "${{ needs.shard.result }}" = success
+          case "${{ needs.card.result }}" in success|skipped) ;; *) exit 1 ;; esac

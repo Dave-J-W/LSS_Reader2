@@ -60,6 +60,8 @@ on private data are in `docs/PRIVACY.md`.
     not after each small edit.
 11. **Leave a short trail, not bookkeeping.** In the commit that makes the change, write down what only its
     author knows:
+    - a change to a fit, a default, an error term or a method, worked out or checked on data: its step cards
+      (rule 17), named in the pull request. They are the main breadcrumb (owner, 2026-12-16);
     - a choice that changes an output number, however small: a row in `docs/OUTPUT_DECISIONS.md`, with its
       rationale and evidence (owner, test, measurement, literature, or marked as an assumption);
     - a user-visible control: a short tooltip and its Addendum entry (rule 9), and a line in
@@ -116,6 +118,19 @@ on private data are in `docs/PRIVACY.md`.
     worked out, a method) leaves a trail of one card per step: `trail/sNN-<topic>.md` in its study's folder, in
     LSS_Reader2-private for private data, else in `docs/trails/<issue>-<topic>/`. The `cardfile` skill says how;
     its `scripts/cardfile.py` is `lss_toolbox/trail.py`, byte for byte (`tests/test_trail.py`).
+    - **Cards are the main breadcrumb** (owner, 2026-12-16: "I want more breadcrumbs and the cards are the main
+      one"). In every lane, a change to a fit, a default, an error term or a method that is worked out or checked
+      on data gets its cards before its pull request opens.
+      - An owner's menu answer sets the direction and goes in `owner:`. The checks, numbers and small calls made in
+        carrying it out are the steps. A fix found or checked on data counts too.
+      - The pull request names the cards in a line of its own, `card: s72` (several: `card: s72, s73`), in its
+        description or a commit, beside rule 16's `private: N passed on <sha>`. A change with nothing worked out
+        on data says why: `card: none — <why, in a few words>`.
+      - CI's `quick` fails a pull request without that line if it changes `lss_core/fitcore/` or `fitstudies/`, or
+        adds a row to `OUTPUT_DECISIONS.md`, `COMPARISONS.md` or `UNCERTAINTY.md` (the job `card`,
+        `.github/scripts/card_line.py`). The job reads the pull request as it is now: after editing the
+        description, rerun the run's failed jobs, and the four parts of the suite don't run again.
+      - A card written after its pull request merged is a backfill (below).
     - A card is a short header (the template is in `lss_toolbox/trail.py`). It holds:
       - the question;
       - the smallest real check;
