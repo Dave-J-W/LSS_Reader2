@@ -9794,6 +9794,7 @@ class MainWindow (QMainWindow):
             self.ui.refDataListWidget.clear()
             self.ui.refNormRefListWidget.clear()
             self.refData=[]
+            self.refInfo=[]             # #724: the labels go with their points (else an earlier Add's labels stay)
         self.refpatchindex=0  #different index for pilatus patch model
         if self.det=='Pilatus':
             self.updateRefPilPlotData()
@@ -10149,6 +10150,14 @@ class MainWindow (QMainWindow):
             
             
         
+    def refShowPatched(self,rows):
+        """The Reflectivity tab shows a patch's result ``rows`` (#724): the patch mode (refpatchindex 1), whose points
+        have no labels, whatever mode the tab was put in while the patch window was open (the plain reflectivity
+        button meanwhile switched it to the point mode and cleared its points; a patch finished after that wrote its
+        output there with no labels, and the next redraw raised IndexError)."""
+        self.refpatchindex=1
+        self.refData=rows
+
     def delRefDataList(self):
         items=self.ui.refDataListWidget.selectedItems()
         for item in items:
@@ -10303,7 +10312,7 @@ class MainWindow (QMainWindow):
             self.messageBox('Warning: no frame selected!!!')
         elif len(self.pilrefsort)==1:
             self.refApplyMask()
-            self.refData=list(np.atleast_2d(self.scanqzframe[self.pilrefsort[0]]))   #a single frame is a 1-D row
+            self.refShowPatched(list(np.atleast_2d(self.scanqzframe[self.pilrefsort[0]])))   #a single frame is a 1-D row
            #print self.refData
             self.ui.PlotWidget.setCurrentWidget(self.ui.refTab)
             self.updateRefDataList()
@@ -10852,7 +10861,7 @@ class MainWindow (QMainWindow):
         the plot; the automatic save follows (updateRefPlotData). The message says how much the error bars grew."""
         old=np.asarray(first.array(),float)
         self.refOutputCD=cd
-        self.refData=[list(r) for r in cd.array()]
+        self.refShowPatched([list(r) for r in cd.array()])
         self.refFillDataList()
         self.updateRefPlotData()
         new=np.asarray(cd.array(),float)
@@ -11098,7 +11107,7 @@ class MainWindow (QMainWindow):
             if len(self.pilrefsort)==0:
                 self.messageBox('All scans were dropped; there is no reflectivity to patch.')
             elif len(self.pilrefsort)==1:   # one scan left: nothing to patch, use it as it is
-                self.refData=list(np.atleast_2d(self.scanqzframe[self.pilrefsort[0]]))
+                self.refShowPatched(list(np.atleast_2d(self.scanqzframe[self.pilrefsort[0]])))
                 self.ui.PlotWidget.setCurrentWidget(self.ui.refTab)
                 self.updateRefDataList()
             else:
@@ -11169,7 +11178,7 @@ class MainWindow (QMainWindow):
             self.refResultJoins=list(self.refJoins)   # the join table, kept with the result (F96)
             self.refJoinCheckReport()                 # #231: P29 and slope checks, one message
             self.refRecordMask()                      # F92: the drops kept as the mask
-            self.refData=self.refOutputData(list(self.pilrefdata))   # #379: the stitched output by default
+            self.refShowPatched(self.refOutputData(list(self.pilrefdata)))   # #379: the stitched output by default
             self.ui.PlotWidget.setCurrentWidget(self.ui.refTab)
           #  print self.pilrefdata
             self.updateRefDataList()
