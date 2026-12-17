@@ -2264,6 +2264,21 @@ The owner's feature request F104 (2026-11-23) asks for these, and no method has 
 
 Multi-element detector (7-element Xspress3): the elements summed into one spectrum per point, for plotting and reduction. EXAFS sums all seven; XFNTR uses the central one. Single-element files are not affected. The 7-element detector corrects its own dead time; the 1-element one is corrected here by real/live time (#@CTIME). The "All" button sums all elements (EXAFS); "Centre" takes the central element only, element 1 (XFNTR; owner, 2026-11-19). The element boxes are the elements of the file (#@CHANNEL 1 to 7 in the MCA file). See also [Per-element fits](#prefs.per-element-fits).
 
+<a id="mca.data-strip"></a>
+### Data strip (MCA)
+<!-- key: mca.data-strip; controls: mcaDataStrip, mcaElementsModeComboBox, mcaElementsAllPushButton, mcaElementsCentrePushButton, mcaCalibCheckBox, mcaMonitorRuleComboBox, mcaAbsorbersLabel -->
+*Main window › MCA tab, the strip above the sub-tabs (#738; the owner's spec of 2026-12-17)*
+
+The data choices, in view on every MCA sub-tab: the detector elements summed, the monitor the spectra are divided by, the energy calibration, the MCA's own monitor rule, and the absorber model. A fit preset (Fit setup) may hold the first four; none of them changes how a spectrum is fitted, only which spectrum.
+
+- **Elements**: the seven ticks, All (every element the file has, EXAFS) and Centre (element 1, XFNTR), shown for a file of several elements. "from file" sums every element the file has; "pinned" the ticked ones. With Preferences' per-element fits on, the choice is this SPEC file's own; off, the ticks set the Preferences' elements ([Fluorescence detector](#prefs.fluorescence-detector)).
+- **Normalise**: as [Normalized by](#mca.normalize).
+- **Calibration**: "from file" (ticked) takes each spectrum's own calibration from its MCA file (#@CALIB); unticked, the three numbers typed, constant + linear·x + quadratic·x², x the channel. A calibration pinned in a preset keeps the detector it was pinned on.
+- **Monitor rule (MCA)**: the level of the monitor rule (0 none, 1 steps, 2 drifts, 3 strict: [Level](#prefs.monitor-doubt-level)) for the MCA tab's Sum All and Fit lines, kept as the preference monitor_doubt_mca. Until it is changed here it follows the window's level (File › Preferences › Monitor doubt); its tests and thresholds are always the window's. The Experiment layout's Fluorescence page keeps its own level box.
+- **Absorbers**: the absorber model in use, shown only; it is set in Preferences (the link) or by the Absorber factor field, for every tab, and a preset does not set it.
+
+A pinned value that does not fit the file in hand (an element the detector lacks, a calibration pinned on another detector) is said in orange under the strip; the sums and fits go on with it.
+
 <a id="mca.show-combined"></a>
 ### Combined (MCA)
 <!-- key: mca.show-combined; controls: mcaShowCombinedCheckBox -->
@@ -2274,51 +2289,51 @@ Show the combined result (on): the elements' intensities added, each its line's 
 <a id="mca.element-1"></a>
 ### 1 (MCA detector element)
 <!-- key: mca.element-1; controls: mcaElement1CheckBox; also: 9 -->
-*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+*Main window › MCA tab, the Data strip above the sub-tabs (shown when the file has several detector elements)*
 
-Detector element 1 (#@CHANNEL 1 in the MCA file; the central one): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+Detector element 1 (#@CHANNEL 1 in the MCA file; the central one): ticked, it is in the sums and fits. With Preferences' per-element fits on, the choice is this SPEC file's own, saved with it in its workbook (a file with none saved takes the Preferences' elements); with them off, the ticks set the Preferences' elements (Fluorescence detector), for every file. Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
 
 <a id="mca.element-2"></a>
 ### 2 (MCA detector element)
 <!-- key: mca.element-2; controls: mcaElement2CheckBox; also: 9 -->
-*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+*Main window › MCA tab, the Data strip above the sub-tabs (shown when the file has several detector elements)*
 
-Detector element 2 (#@CHANNEL 2 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+Detector element 2 (#@CHANNEL 2 in the MCA file): ticked, it is in the sums and fits. With Preferences' per-element fits on, the choice is this SPEC file's own, saved with it in its workbook (a file with none saved takes the Preferences' elements); with them off, the ticks set the Preferences' elements (Fluorescence detector), for every file. Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
 
 <a id="mca.element-3"></a>
 ### 3 (MCA detector element)
 <!-- key: mca.element-3; controls: mcaElement3CheckBox; also: 9 -->
-*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+*Main window › MCA tab, the Data strip above the sub-tabs (shown when the file has several detector elements)*
 
-Detector element 3 (#@CHANNEL 3 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+Detector element 3 (#@CHANNEL 3 in the MCA file): ticked, it is in the sums and fits. With Preferences' per-element fits on, the choice is this SPEC file's own, saved with it in its workbook (a file with none saved takes the Preferences' elements); with them off, the ticks set the Preferences' elements (Fluorescence detector), for every file. Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
 
 <a id="mca.element-4"></a>
 ### 4 (MCA detector element)
 <!-- key: mca.element-4; controls: mcaElement4CheckBox; also: 9 -->
-*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+*Main window › MCA tab, the Data strip above the sub-tabs (shown when the file has several detector elements)*
 
-Detector element 4 (#@CHANNEL 4 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+Detector element 4 (#@CHANNEL 4 in the MCA file): ticked, it is in the sums and fits. With Preferences' per-element fits on, the choice is this SPEC file's own, saved with it in its workbook (a file with none saved takes the Preferences' elements); with them off, the ticks set the Preferences' elements (Fluorescence detector), for every file. Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
 
 <a id="mca.element-5"></a>
 ### 5 (MCA detector element)
 <!-- key: mca.element-5; controls: mcaElement5CheckBox; also: 9 -->
-*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+*Main window › MCA tab, the Data strip above the sub-tabs (shown when the file has several detector elements)*
 
-Detector element 5 (#@CHANNEL 5 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+Detector element 5 (#@CHANNEL 5 in the MCA file): ticked, it is in the sums and fits. With Preferences' per-element fits on, the choice is this SPEC file's own, saved with it in its workbook (a file with none saved takes the Preferences' elements); with them off, the ticks set the Preferences' elements (Fluorescence detector), for every file. Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
 
 <a id="mca.element-6"></a>
 ### 6 (MCA detector element)
 <!-- key: mca.element-6; controls: mcaElement6CheckBox; also: 9 -->
-*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+*Main window › MCA tab, the Data strip above the sub-tabs (shown when the file has several detector elements)*
 
-Detector element 6 (#@CHANNEL 6 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+Detector element 6 (#@CHANNEL 6 in the MCA file): ticked, it is in the sums and fits. With Preferences' per-element fits on, the choice is this SPEC file's own, saved with it in its workbook (a file with none saved takes the Preferences' elements); with them off, the ticks set the Preferences' elements (Fluorescence detector), for every file. Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
 
 <a id="mca.element-7"></a>
 ### 7 (MCA detector element)
 <!-- key: mca.element-7; controls: mcaElement7CheckBox; also: 9 -->
-*Main window › MCA tab, the row of element boxes under Fit lines (shown when the file has several detector elements and Preferences' per-element fits are on)*
+*Main window › MCA tab, the Data strip above the sub-tabs (shown when the file has several detector elements)*
 
-Detector element 7 (#@CHANNEL 7 in the MCA file): ticked, it is in this SPEC file's sums and fits. The choice is saved with the file in its workbook; a file with none saved takes the Preferences' elements (Fluorescence detector). Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
+Detector element 7 (#@CHANNEL 7 in the MCA file): ticked, it is in the sums and fits. With Preferences' per-element fits on, the choice is this SPEC file's own, saved with it in its workbook (a file with none saved takes the Preferences' elements); with them off, the ticks set the Preferences' elements (Fluorescence detector), for every file. Choosing re-sums the spectra already read. See also [Fluorescence detector](#prefs.fluorescence-detector).
 
 <a id="mca.show-elements"></a>
 ### Elements (MCA)
@@ -2344,7 +2359,7 @@ Mark where lines fall on the spectrum, to read it by eye before choosing a windo
 - **An element**: its Kα and Kβ lines (or Lα, Lβ1, Lβ2 and Lγ1), with their Si escape peaks 1.740 keV lower (dotted).
 - **Always, once the beam energy is known** (the MCA file's #Energy, else the scan's wavelength): the elastic line at the beam energy and the Compton line at 90° (dash-dot), with their escapes. Below 10 keV the elastic's escape lies under Zn Kα.
 
-Hover over a line for its energies and their source (xraylib 4.3.0, the table of the XRF studies). Labels that would overlap are hidden and come back when you zoom in. The lines are drawn on the eV axis; they mean nothing on the channel axis ("Calib=" unticked, 0, 1, 0).
+Hover over a line for its energies and their source (xraylib 4.3.0, the table of the XRF studies). Labels that would overlap are hidden and come back when you zoom in. The lines are drawn on the eV axis; they mean nothing on the channel axis (the Data strip's calibration "from file" unticked, 0, 1, 0).
 
 In the Experiment layout (Fluorescence › Raw data, Show, "Lines of") the same marks (lss_core.fitcore.xrf_lines.markers, as the MCA tab's Lines box) are drawn on the Raw data page's spectra: Kα, Kβ or the L lines of the element chosen, with their Si escapes 1.740 keV lower, dotted, and, once the beam energy is known (#Energy, else the scan's wavelength), the elastic and Compton peaks with their escapes. "Scatter only" marks those peaks alone, and "No lines" none. Display only.
 
@@ -2367,7 +2382,7 @@ The monitor the spectra are divided by: Monc, Monc Photons (per incident photon)
 <!-- key: mca.range; controls: mcaRanLineEdit; also: 9 -->
 *Main window › MCA tab, the Range field beside Sum All*
 
-The window, min:max in eV (the spectra are drawn in eV, whether the file calibrates in eV or keV; in channels when "Calib=" is unticked and the calibration is 0, 1, 0), for Sum All, Fit lines and the two range lines on the plot. Kept between SPEC files and sessions: one value for all files, not one per scan. Return draws the range lines.
+The window, min:max in eV (the spectra are drawn in eV, whether the file calibrates in eV or keV; in channels when the Data strip's calibration "from file" is unticked and the calibration is 0, 1, 0), for Sum All, Fit lines and the two range lines on the plot. Kept between SPEC files and sessions: one value for all files, not one per scan. Return draws the range lines.
 
 <a id="mca.show-ratio"></a>
 ### Ratio (MCA)
