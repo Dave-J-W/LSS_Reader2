@@ -33,7 +33,10 @@ and the rates. ``to_options`` joins the two.
 **``OPTIONS`` lists every choice a preset holds**, one ``Option`` row each: its path, its kind, its default (built-in
 ``gauss``'s), what it allows, the part of the Fit options panel it belongs to (``PARTS``) and a short label.
 ``validate`` reads its rules from the rows. A new choice is a new row with the code that applies it, in the same pull
-request: no row is carried without its effect. The panel builds its controls from the rows (#738, B of #736).
+request: no row is carried without its effect. The panel builds its controls from the rows (#738, B of #736). **A row
+needs no new schema**, even one that opens a section of its own: a preset saved before the row reads it at its
+default, without a word (only the sections a schema always had are said when missing, ``SECTION_SINCE``), and a key
+this reader has no row for is left out, so a preset from a later reader reads too.
 
 **Rung 0, built-in ``fit-lines``** (model 'fit-lines'), is Fit lines' fit alone, the reader's sum fit before
 LSS_Reader2 #632's ladder: ``to_options`` gives it the reader window's sum options bit for bit, as ``gauss``.
@@ -332,7 +335,16 @@ def _leaf(d, path):
 
 OPTIONS = tuple(Option(path, kind, copy.deepcopy(_leaf(_today(), path)), allowed, part, label)
                 for path, kind, allowed, part, label in _ROWS)
-SECTIONS = ('sum', 'line', 'background', 'fit')      # the sections OPTIONS fills, besides meta
+# the sections every preset of a schema has, by the schema that brought them: one of them missing is said. A section a
+# later row opens is not here: presets saved before it lack it, and read its rows at their defaults without a word
+SECTION_SINCE = {'sum': 1, 'line': 1, 'background': 1, 'fit': 2}
+
+
+def _sections(options):
+    return tuple(dict.fromkeys(o.path.split('.')[0] for o in options))
+
+
+SECTIONS = _sections(OPTIONS)      # the sections OPTIONS fills, besides meta
 
 
 def _key(text):
@@ -462,12 +474,12 @@ def validate(preset):
     if given is not None and given > SCHEMA_VERSION:
         words.append('made with schema %g, newer than this one (%d): what this one does not know is left out'
                      % (given, SCHEMA_VERSION))
-    expected = SECTIONS if given is not None and given >= 2 else SECTIONS[:3]     # schema 1 had no fit section
+    expected = [sec for sec, since in SECTION_SINCE.items() if since <= (given if given is not None else 1)]
     for sec in expected:
         if isinstance(preset, dict) and not isinstance(p.get(sec), dict):
             words.append(("'%s' is missing" if sec not in p else "'%s' is not a section") % sec +
                          "; taken from today's fit")
-    for sec in SECTIONS:
+    for sec in _sections(OPTIONS):
         out[sec] = {}
     for row in OPTIONS:
         keys = row.path.split('.')

@@ -81,10 +81,17 @@ def test_a_row_added_to_options_is_read_by_its_rules(monkeypatch):
     """A new choice is one row (module docs): validate reads it by its kind, with words, and keeps its default where
     the preset lacks it. Here a trial row, not shipped."""
     row = presets.Option('fit.trial', 'number', 1.0, (0.0, 2.0), 'advanced', 'Trial')
-    monkeypatch.setattr(presets, 'OPTIONS', presets.OPTIONS + (row,))
+    # a row that opens a section of its own (main man: Target, Family lines and Window may come so), no new schema
+    target = presets.Option('target.edge_kev', 'number', 0.0, (0.0, 200.0), 'inputs', 'Edge, keV (0: the line\'s)')
+    monkeypatch.setattr(presets, 'OPTIONS', presets.OPTIONS + (row, target))
     out, words = presets.validate({'meta': {'version': 2}, 'fit': {'trial': 5}})
     assert out['fit']['trial'] == 2.0 and any('fit.trial 5 is out of range' in w for w in words)
-    assert presets.validate(presets.built_in('gauss'))[0]['fit']['trial'] == 1.0
+    out, words = presets.validate(presets.built_in('gauss'))          # saved before the rows: their defaults, silent
+    assert words == [] and out['fit']['trial'] == 1.0 and out['target'] == {'edge_kev': 0.0}
+    later = presets.built_in('tail')
+    later['window'] = {'sides_kev': [0.3, 0.4]}                        # a later reader's section: left out, silent
+    out, words = presets.validate(later)
+    assert words == [] and 'window' not in out and out['meta']['version'] == presets.SCHEMA_VERSION == 2
 
 
 def test_a_schema_1_preset_reads_as_two_models_and_the_sum_without_a_word():
