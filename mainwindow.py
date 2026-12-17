@@ -16615,6 +16615,9 @@ class MainWindow (QMainWindow):
         import mcacheck
         if e.get('pages'):                      # the meta pages: a click does nothing
             return
+        tb=getattr(e['canvas'],'toolbar',None)  # #741: a press that starts a zoom box or a pan is the toolbar's, not a
+        if tb is not None and str(getattr(tb,'mode','') or ''):     # pick (it switched sub-tab before the zoom)
+            return
         if e['layout'] is mcacheck.ELEMENTS:
             self.mcaElementsPanelClicked(e,ev)
             return
