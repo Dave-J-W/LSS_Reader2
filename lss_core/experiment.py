@@ -379,9 +379,12 @@ def output_curve(per_scan, order, drops, output, step_terms=None, prior=None, ab
 from .fitcore.fluorescence import ref_centre     # noqa: E402,F401  (moved into fitcore, #447)
 
 
-def _rates_at(source, idx, noise=False):
-    """``FluorescenceResult.rate_source`` after ``select``: the rates of the points ``idx`` kept (#421), and with
-    ``noise`` their counting noise too."""
+def _rates_at(source, idx, noise=False, times=False):
+    """``FluorescenceResult.rate_source`` after ``select``: the rates of the points ``idx`` kept (#421), with
+    ``noise`` their counting noise too, and with ``times`` (and ``noise``) the points' clock times (#728)."""
+    if noise and times:
+        rates, numbers, measured, kappa, t = source(noise=True, times=True)
+        return np.asarray(rates)[idx], numbers, measured, np.asarray(kappa)[idx], np.asarray(t)[idx]
     if noise:
         rates, numbers, measured, kappa = source(noise=True)
         return np.asarray(rates)[idx], numbers, measured, np.asarray(kappa)[idx]
@@ -428,7 +431,8 @@ class FluorescenceResult:
                            # that fits in a process of its own (#636); None: none recorded
     rate_source: object = None   # () -> ((P, E) each element's rate, the element numbers, the detector tau was
                                  # measured on), read from the MCA files when the pile-up correction asks (#421);
-                                 # (noise=True) adds the rates' counting noise (lss_core.pileup.element_rate_noise)
+                                 # (noise=True) adds the rates' counting noise (lss_core.pileup.element_rate_noise),
+                                 # (noise=True, times=True) also the points' clock times (s; #728)
     pileup: object = None  # after fit_lines or fit_elements with pileup=: the correction applied
                            # (lss_core.pileup.Correction), None otherwise
 
@@ -552,19 +556,20 @@ class FluorescenceResult:
             return None
         if self.rate_source is None:
             raise ValueError('pileup: no per-element rates; make the result with Experiment.fluorescence')
-        rates, numbers, measured, kappa = self.rate_source(noise=True)   # the noise kept for the per-scan check
+        # the noise and the points' times kept for the per-scan check (#727, #728)
+        rates, numbers, measured, kappa, times = self.rate_source(noise=True, times=True)
         if len(rates) != len(self.spectra):
             raise ValueError("pileup: the MCA files' %d points are not the %d spectra" % (len(rates), len(self.spectra)))
         if pileup == 'auto':
-            return pileup_mod.correction(rates, elements=numbers, rate_noise=kappa) if measured else None
+            return pileup_mod.correction(rates, elements=numbers, rate_noise=kappa, times_s=times) if measured else None
         if pileup is True:
             if not measured:
                 raise ValueError(pileup_mod.NO_TAU)
-            return pileup_mod.correction(rates, elements=numbers, rate_noise=kappa)
+            return pileup_mod.correction(rates, elements=numbers, rate_noise=kappa, times_s=times)
         d = dict(pileup)
         sig = d.get('sigma_tau_us')
         return pileup_mod.correction(rates, float(d['tau_us']) * 1e-6, None if sig is None else float(sig) * 1e-6,
-                                     elements=numbers, rate_noise=kappa)
+                                     elements=numbers, rate_noise=kappa, times_s=times)
 
     def scan_tau(self, **kw):
         """This scan's own pile-up loss tau, read from how its elements' lines part as their rates differ (#421's
@@ -574,16 +579,18 @@ class FluorescenceResult:
         differ beyond their errors. ``kw`` go to ``pileup.scan_tau`` (``block``, ``rate_min_cps``, a typed
         ``tau_s`` and ``sigma_tau_s``). The rates are counted from the same photons as the lines, so their counting
         noise goes with them (``pileup.element_rate_noise``; the check takes it out). ValueError before
-        ``fit_elements`` or without per-element rates."""
+        ``fit_elements`` or without per-element rates. The points' clock times (the SPEC file's, ``point_times``) go
+        with them, so the check also fits the footprint's drift around the seven-element ring (#728)."""
         from . import pileup as pileup_mod
         if self.elements_fit is None:
             raise ValueError('scan_tau: run fit_elements first')
         if self.rate_source is None:
             raise ValueError('scan_tau: no per-element rates; make the result with Experiment.fluorescence')
-        rates, numbers, _measured, kappa = self.rate_source(noise=True)
+        rates, numbers, _measured, kappa, times = self.rate_source(noise=True, times=True)
         if len(rates) != len(self.spectra):
             raise ValueError("scan_tau: the MCA files' %d points are not the %d spectra" % (len(rates), len(self.spectra)))
-        return pileup_mod.scan_tau_for_fit(self.elements_fit, rates, [int(n) for n in numbers], rate_noise=kappa, **kw)
+        return pileup_mod.scan_tau_for_fit(self.elements_fit, rates, [int(n) for n in numbers], rate_noise=kappa,
+                                           times_s=times, **kw)
 
     def apply_pileup(self, pileup=True):
         """After ``fit_lines`` (or ``take_lines``): every intensity of the rows (the reader's fit and XeRay's), the
@@ -2831,16 +2838,18 @@ class Experiment:
             result.select(keep)
         result.doubt, result.doubt_notes = rep, rep.notes()
 
-    def _element_rates(self, scans, channels, noise=False):
+    def _element_rates(self, scans, channels, noise=False, times=False):
         """((P, E) each element's rate, counts already times the dead-time factor over the preset count time, NaN
         where absent (lss_core.pileup.element_rates); the element numbers (those in ``channels``, None: all); True
         when every file is from the detector the pile-up's tau was measured on), from the scans' MCA files, the points
         in turn as ``fluorescence`` reads them (#421); with ``noise``, also (P, E) the rates' counting noise
-        (lss_core.pileup.element_rate_noise), which the per-scan check takes. OSError or ValueError where a file
-        cannot be read so."""
+        (lss_core.pileup.element_rate_noise), which the per-scan check takes; with ``times`` (and ``noise``), also
+        (P,) each point's clock time (Unix s, ``point_times``' start; NaN for a scan whose SPEC points are not its MCA
+        points or have no time), for the check's drift term (#728). OSError or ValueError where a file cannot be read
+        so."""
         from . import mcaelements, pileup
         name = os.path.basename(self.specfile)
-        parts, kappas, files, numbers = [], [], [], None
+        parts, kappas, files, clocks, numbers = [], [], [], [], None
         for n in scans:
             es = mcaelements.read(os.path.join(self.mca_folder, '%s_%d_mca' % (name, n)))
             use = [e for e in es.elements if not channels or e in channels]
@@ -2851,11 +2860,26 @@ class Experiment:
             parts.append(pileup.element_rates(es, use))
             kappas.append(pileup.element_rate_noise(es, use))
             files.append(es)
+            if times:
+                clocks.append(self._clock(n, len(parts[-1])))
         rates = np.concatenate(parts, axis=0) if parts else np.zeros((0, 0))
         out = (rates, list(numbers or []), pileup.measured_detector([(es, 0) for es in files]))
         if noise:
             out += (np.concatenate(kappas, axis=0) if kappas else np.zeros((0, 0)),)
+            if times:
+                out += (np.concatenate(clocks) if clocks else np.zeros(0),)
         return out
+
+    def _clock(self, scan, n_points):
+        """(n_points,) when each point of ``scan`` began counting (Unix s, ``point_times``), or NaNs where the SPEC
+        file has no times for it or a different number of points (#728: the per-scan check then fits no drift)."""
+        try:
+            start = self.point_times(scan).start
+        except (KeyError, ValueError, TypeError, AttributeError):
+            start = None
+        if start is None or len(start) != n_points:
+            return np.full(n_points, np.nan)
+        return np.asarray(start, float)
 
     def _dt_factors(self, scans, numbers, n_points):
         """(elements x points, words): the Xspress3's dead-time factors f from the MCA files' ``#@DCT`` lines
