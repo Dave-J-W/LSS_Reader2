@@ -12752,6 +12752,7 @@ class MainWindow (QMainWindow):
                                                 'H' if k==0 else 'V',(start,end))
                 except ValueError as e:     # a band outside the map: said, where the copy here raised IndexError
                     self.messageBox(str(e))
+                    self.updatePilCutRange()    # the range box reset, as updateCutData did on that IndexError
                     return
                 if k==0:
                     self.gidCutKind=('H',start,end)

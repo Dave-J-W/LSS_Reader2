@@ -229,6 +229,7 @@ def test_the_windows_gid_cut_is_the_cores(gidset, qapp, recorder, monkeypatch):
     w.ui.pilLineAreaPushButton.click()
     qapp.processEvents()
     assert w.cutData is before and any('outside the map' in str(m) for m in recorder.messages)
+    assert w.ui.pilIntRangeLineEdit.text() != '%r:%r' % (top, top + 0.1)      # the range box reset, as before
     assert recorder.exceptions == []
 
 
