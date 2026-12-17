@@ -58,6 +58,13 @@ KINDS = {'reflectivity': 'reflectivity', 'fluorescence': 'fluorescence', 'gid': 
 ERRORS_METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'gioxs', 'diffuse_track', 'gisaxs',
                  'gisaxs_cut', 'gisaxs_track')
 ONE_SCAN = ('burn', 'curve')     # their first argument is one scan, not a list (a burn test, a SpecPlot curve)
+# #579: Experiment.reflectivity's keywords that change R and that the main window's Ref Patch recipe names only away
+# from their default (foil_prior only when False, output only when not stitched, saturated never). A recipe without
+# one is remade at the value it had when this was written (2026-12-16), so a later change of that default cannot
+# change a remade R: foil_prior True (the default since 2026-12-02, #395), output 'stitched' (what None has meant
+# since 2026-12-03, #379; named, so that it stays), saturated 'exclude'. A recipe written before those dates was
+# already remade at these values.
+REFLECTIVITY_FILLS = dict(foil_prior=True, output='stitched', saturated='exclude')
 
 
 class RecipeError(ValueError):
@@ -242,6 +249,9 @@ def remake(recipe, scans, exp, then=None, now=None):
         kw['step_error'] = 'sandwich'   # written before 2026-12-08, when the steps had the fit's own error (#374)
     if call.method == 'reflectivity' and 'between_scans' not in kw:
         kw['between_scans'] = False     # written before 2026-12-08, when no between_scans= meant off (#520)
+    if call.method == 'reflectivity':   # #579: the window's recipe names these only away from their defaults
+        for key, value in REFLECTIVITY_FILLS.items():
+            kw.setdefault(key, value)
     if call.method in ('cut', 'fluorescence') and 'absfac' not in kw:
         from .absorbers import ABSFAC_10KEV
         kw['absfac'] = ABSFAC_10KEV  # written before 2026-11-29, when no absfac= meant 50 um Al at 10 keV (absorber_model)
