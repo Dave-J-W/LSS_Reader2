@@ -3,6 +3,8 @@ drag a bar to exclude doubtful data points"), on the Experiment layout's Fluores
 curve is cut again where the bar is let go without reading the scans (FluoModel.recut, the core's
 ExafsResult.recut), and must equal what a fresh Experiment.exafs gives at that level and cut, and what its saved
 recipe remakes. Synthetic data only: a scan whose monitor drifts to 0.60 of the beam over its last 6 points."""
+import traceback
+
 import numpy as np
 import pytest
 from matplotlib.backend_bases import MouseEvent
@@ -32,15 +34,36 @@ def _page(qapp, tmp_path, drift=6, **settings):
     return w, m, page, spec
 
 
-def _spy(monkeypatch):
-    """A counter of the reductions (fluo_job calls) the model starts."""
-    calls = []
-    real = F.fluo_job
+class _Run(int):
+    """One reduction the model ran: equal to 1, so ``calls == [1]`` reads as before, and shown with the stack of the
+    ``reduce()`` that started it, so that a failing ``calls == []`` names its caller (#757)."""
 
-    def counted(*a, **k):
-        calls.append(1)
-        return real(*a, **k)
-    monkeypatch.setattr(F, 'fluo_job', counted)
+    def __new__(cls, origin):
+        run = super().__new__(cls, 1)
+        run.origin = origin
+        return run
+
+    def __repr__(self):
+        return '<a reduction, its reduce() called from:\n%s>' % self.origin
+
+
+def _spy(monkeypatch, m):
+    """A counter of the reductions the model ``m`` runs (its ``job``, in its worker thread), each with where its
+    ``reduce()`` was called. Only ``m``'s: until #757 this spied on the module's fluo_job, which counted every
+    Fluorescence model's reductions in the process. CI once saw one run too many, after other tests in the same
+    process, and the run could not be traced."""
+    calls, origins = [], []
+    real_reduce, real_job = m.reduce, m.job
+
+    def reduce(*a, **k):
+        origins.append(''.join(traceback.format_stack(limit=12)[:-1]))
+        return real_reduce(*a, **k)
+
+    def job(*a, **k):
+        calls.append(_Run(origins[-1] if origins else 'no reduce() seen'))
+        return real_job(*a, **k)
+    monkeypatch.setattr(m, 'reduce', reduce)
+    monkeypatch.setattr(m, 'job', job)
     return calls
 
 
@@ -82,7 +105,7 @@ def test_the_card_draws_the_bar_at_the_level_s_cut_and_a_level_change_does_not_r
                                                                                     monkeypatch):
     w, m, page, spec = _page(qapp, tmp_path)
     try:
-        calls = _spy(monkeypatch)
+        calls = _spy(monkeypatch, m)
         assert page.findChild(type(page.doubtResetButton), 'fluoExafsDoubtResetButton') is page.doubtResetButton
         assert page.canDoubt.parent().objectName() == 'fluoExafsDoubtCard'
         # the default level is 1 (the preference): no drift test, the bar dashed and grey at the settings' 0.10
@@ -120,7 +143,7 @@ def test_a_drag_leaves_out_more_points_without_a_reduce_and_equals_the_core(qapp
                                                                            monkeypatch):
     w, m, page, spec = _page(qapp, tmp_path, monc_level=2)
     try:
-        calls = _spy(monkeypatch)
+        calls = _spy(monkeypatch, m)
         wb = workbook.Workbook(m.workbook_path())
         saved_before = len(wb.results('exafs'))
         before = m.result.exafs
@@ -136,7 +159,10 @@ def test_a_drag_leaves_out_more_points_without_a_reduce_and_equals_the_core(qapp
         assert [float(ln.get_ydata()[0]) for ln in page.bar_lines] == pytest.approx([100 * dragged, -100 * dragged])
         assert m.result.exafs is before and m.settings['drift_cut'] is None and calls == []
         assert len(workbook.Workbook(m.workbook_path()).results('exafs')) == saved_before
+        shown = m.result
+        assert not m.running and m.current()                         # nothing in flight or stale before the release
         cb.process('button_release_event', _event(page, 'release', 3.0))
+        assert m.result is shown and not m.running                   # cut in place at once (FluoModel.recut)
         _settle(qapp, m)
         assert page.drag is None and calls == []                     # no reduce, on release either
         cut = m.settings['drift_cut']
@@ -169,7 +195,7 @@ def test_a_drag_leaves_out_more_points_without_a_reduce_and_equals_the_core(qapp
 def test_a_drag_at_level_1_turns_the_drift_test_on_and_the_cut_is_clamped(qapp, recorder, tmp_path, monkeypatch):
     w, m, page, spec = _page(qapp, tmp_path)
     try:
-        calls = _spy(monkeypatch)
+        calls = _spy(monkeypatch, m)
         n0 = len(m.result.exafs.rows)
         _drag(page, 10.0, 5.0)
         _settle(qapp, m)
@@ -191,7 +217,7 @@ def test_a_drag_at_level_1_turns_the_drift_test_on_and_the_cut_is_clamped(qapp, 
 def test_reset_brings_the_level_s_own_cut_back(qapp, recorder, tmp_path, monkeypatch):
     w, m, page, spec = _page(qapp, tmp_path, monc_level=2)
     try:
-        calls = _spy(monkeypatch)
+        calls = _spy(monkeypatch, m)
         level_rows = np.array(m.result.exafs.rows)
         assert not page.doubtResetButton.isEnabled()
         _drag(page, 10.0, 3.0)
@@ -214,7 +240,7 @@ def test_reset_brings_the_level_s_own_cut_back(qapp, recorder, tmp_path, monkeyp
 def test_a_level_change_equals_the_core_and_its_recipe_remakes_it(qapp, recorder, tmp_path, monkeypatch):
     w, m, page, spec = _page(qapp, tmp_path)
     try:
-        calls = _spy(monkeypatch)
+        calls = _spy(monkeypatch, m)
         for level in (0, 3, 2, 1):
             page.levelCombo.setCurrentIndex(page.levelCombo.findData(level))
             _settle(qapp, m)
@@ -284,7 +310,7 @@ def test_a_cut_after_the_preference_moved_reduces_once_even_with_nothing_else_ch
         preferences.save(dict(saved, monitor_doubt={'level': 2}))
         w, m, page, spec = _page(qapp, tmp_path)
         try:
-            calls = _spy(monkeypatch)
+            calls = _spy(monkeypatch, m)
             assert m.result.exafs.level == 2 and m.current()
             preferences.save(dict(saved, monitor_doubt={'level': 3}))
             assert m.recut(None, None) is False
@@ -319,7 +345,7 @@ def test_a_merged_result_is_reduced_again_not_cut(qapp, recorder, tmp_path, monk
     """The model's fallback: where the result cannot be cut again, ``change`` reduces with the new level."""
     w, m, page, spec = _page(qapp, tmp_path)
     try:
-        calls = _spy(monkeypatch)
+        calls = _spy(monkeypatch, m)
         m.result.exafs = m.result.exafs.merge()
         assert m.recut(2, None) is False
         _settle(qapp, m)
