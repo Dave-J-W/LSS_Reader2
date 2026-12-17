@@ -230,6 +230,112 @@ def test_every_fit_shown_as_it_comes_in(xf, qapp, recorder):
     assert recorder.exceptions == []
 
 
+SLOW_DRAW_S = 0.3           # #743: a Fit check drawing as slow as on the owner's screen, longer than a step's 250 ms
+
+
+def test_play_leaves_the_window_time_between_steps_however_slow_a_drawing(xf, qapp, recorder):
+    """#743: each step of Play is drawn before the next is armed, and the next comes at least MCA_CHECK_GAP_MS after
+    it; a repeating timer fired again as soon as each slow drawing ended, and the window froze while the fits played.
+    The drawings are made slower than a step on purpose; a heartbeat timer must fire between every two steps."""
+    import time
+    from PyQt5.QtCore import QTimer
+    w = xf
+    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckTimer.stop()
+    e = _check(w)
+    cv = e['canvas']
+    cv.draw()
+    spans, steps, beats = [], [], []
+
+    def slow(real):
+        def run(*a, **k):
+            s = time.perf_counter()
+            time.sleep(SLOW_DRAW_S)
+            try:
+                return real(*a, **k)
+            finally:
+                spans.append((s, time.perf_counter()))
+        return run
+    cv.draw = slow(cv.draw)
+    cv.draw_part = slow(cv.draw_part)
+    real_step = w.mcaCheckStep
+
+    def step():
+        s = time.perf_counter()
+        try:
+            real_step()
+        finally:
+            steps.append(s)
+            spans.append((s, time.perf_counter()))
+    w.mcaCheckTimer.timeout.disconnect()
+    w.mcaCheckTimer.timeout.connect(step)
+    beat = QTimer()
+    beat.setInterval(10)
+    beat.timeout.connect(lambda: beats.append(time.perf_counter()))
+    beat.start()
+    e['play'].click()
+    end = time.perf_counter() + 2.5
+    while time.perf_counter() < end and (w.mcaCheckTimer.isActive() or not steps):
+        qapp.processEvents()
+        time.sleep(0.002)
+    beat.stop()
+    w.mcaCheckTimer.stop()
+    assert len(steps) >= 3
+    for a, b in zip(steps, steps[1:]):
+        busy = max(t1 for t0, t1 in spans if t1 <= b)          # the last drawing or step that ended before b
+        assert b - busy >= 0.8 * w.MCA_CHECK_GAP_MS / 1000.0, (a, b, busy)
+        assert any(busy < t < b for t in beats)                 # the window's own events ran in between
+    assert recorder.exceptions == []
+
+
+def _region(buf, ax, canvas):
+    """The pixels of ``ax`` with its labels, title and legend, from an RGBA buffer of ``canvas``'s picture."""
+    bb = ax.get_tightbbox(canvas.get_renderer())
+    h = buf.shape[0]
+    return buf[max(int(h - bb.y1) - 1, 0):int(h - bb.y0) + 1, max(int(bb.x0) - 1, 0):int(bb.x1) + 1]
+
+
+def test_a_play_step_redraws_only_the_single_fit_panel_and_draws_it_as_a_full_drawing_would(xf, qapp, recorder):
+    """#743: a step of Play draws only (b) and its pulls over the last full picture. The other panels' pixels stay
+    as they were; (b) shows the picked spectrum, as a full drawing of the same state shows it; a pick by hand stops
+    the play and the whole page is drawn again."""
+    w = xf
+    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckTimer.stop()
+    w.mcaCheckTimer.timeout.disconnect()                                       # stepped by hand (a timer races)
+    e = _check(w)
+    cv, axes = e['canvas'], e['axes']
+    e['play'].click()                                    # spectrum 1, drawn whole
+    cv.draw()
+    before = np.asarray(cv.buffer_rgba()).copy()
+    full = []
+    real = cv.draw
+    cv.draw = lambda: (full.append(1), real())[1]
+    for _ in range(3):
+        w.mcaCheckStep()
+    assert full == [] and w.mcaCheckPicked == 3          # three steps, none drawn whole
+    assert '(b) spectrum 4 of' in axes['b'].get_title()
+    after = np.asarray(cv.buffer_rgba()).copy()
+    for name in ('a', 'c', 'd'):                         # untouched, to the pixel
+        assert np.array_equal(_region(after, axes[name], cv), _region(before, axes[name], cv)), name
+    assert not np.array_equal(_region(after, axes['b'], cv), _region(before, axes['b'], cv))
+    del cv.draw
+    engine = cv.figure.get_layout_engine()
+    cv.figure.set_layout_engine('none')                  # the same state drawn whole where the panels are now (a
+    cv.draw()                                            # step keeps the last full drawing's layout)
+    whole = np.asarray(cv.buffer_rgba()).copy()
+    cv.figure.set_layout_engine(engine)
+    for name in ('b', 'pulls'):
+        assert np.array_equal(_region(after, axes[name], cv), _region(whole, axes[name], cv)), name
+    e['pick'].setValue(2)                                # a pick by hand: the play stops, the page is drawn whole
+    assert not w.mcaCheckTimer.isActive() and cv._draw_pending
+    cv.draw()
+    assert '(b) spectrum 2 of' in axes['b'].get_title()
+    assert recorder.exceptions == []
+
+
 def test_a_click_in_the_result_picks_the_spectrum(xf, qapp, recorder):
     w = xf
     w.resize(1400, 1000)

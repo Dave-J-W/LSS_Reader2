@@ -35,6 +35,7 @@ class Layout:
     controls: bool = True           # with Play and the partner window (the Fit check's); False: the spin box only
     key: str = ''                   # the Addendum entry of the sub-tab's tooltip, and of its picker item's (rule 9)
     pick_key: str = ''              # and of its spin box's ('': none)
+    part_axes: tuple = ()           # the axes draw(..., part='b') changes, alone (#743: a play step redraws only them)
 
     def item_tip(self):
         """The tooltip of this page's item in a page picker (a combo item has no property for a key): the short
@@ -384,7 +385,7 @@ ELEMENTS = Layout(
 FIT_CHECK = Layout(
     'Fit check', build_fit_check, draw_fit_check,
     'The fit checked four ways: the sum as fitted, one fit with its pulls, the result and the partner line\'s ratio.',
-    key='exp.fluo.check-card')
+    key='exp.fluo.check-card', part_axes=('b', 'pulls'))
 
 
 LAYOUTS = [FIT_CHECK]
