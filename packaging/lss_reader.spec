@@ -42,9 +42,10 @@ _FIT = ('peaks', 'fluorescence', 'xrf_conditions', 'xrf_lines', 'mca_checks', 'x
 hidden += ['lss_core.fitcore', 'lss_core.fitcore._deps'] + ['lss_core.fitcore.' + m for m in _FIT]
 hidden += ['lss_core.' + m for m in _FIT]
 # the newer fitcore modules (the per-element fits, the scatter peak, the presets of #636 and their compare, which
-# presets.compare imports inside the function, and the presets' rows that come from the file or are pinned, #738),
-# which have no old names
-hidden += ['lss_core.fitcore.' + m for m in ('elements', 'scatter', 'presets', 'compare', 'pinned')]
+# presets.compare imports inside the function, the presets' rows that come from the file or are pinned, and the
+# background's pieces drawn over a wide range, #738), which have no old names
+hidden += ['lss_core.fitcore.' + m for m in ('elements', 'scatter', 'presets', 'compare', 'pinned',
+                                             'background_pieces')]
 # the PILATUS3 camserver model (#387): header, rate table, flat field; imported by scripts and the reduction
 hidden += ['lss_core.pilatus3']
 # the ORSO export (F25, #148), imported inside lss_core.orso's functions only
