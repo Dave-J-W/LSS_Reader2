@@ -202,6 +202,36 @@ def test_an_old_recipe_without_between_scans_remakes_with_it_off(run):
     assert np.array_equal(res2.ref, exp.reflectivity(scans, errors='budget').ref) and res2.settings['step_terms']
 
 
+def test_a_recipe_at_the_defaults_remakes_the_same_after_a_default_changes(run, monkeypatch):
+    """#579: the main window's Ref Patch recipe names foil_prior only when False, output only when not stitched,
+    and saturated never; live fills each (REFLECTIVITY_FILLS) so that a saved recipe remakes the R it saved even if
+    one of those defaults changes later. Here every one of the three defaults is changed under the remake."""
+    from lss_core import live
+    exp, scans = run
+    recipe = "ref = exp.reflectivity(%r, errors='budget', between_scans=True)\nref.save('x')" % scans
+    saved = exp.reflectivity(scans, errors='budget', between_scans=True)
+    _call, today, _used, _pts = live.remake(recipe, scans, exp)
+    assert np.allclose(today.ref, saved.ref, rtol=1e-12, atol=0) and today.settings == saved.settings
+    real = Experiment.reflectivity
+    other = dict(foil_prior=False, output='averaged', saturated='keep')     # a later change of every default
+    seen = []
+
+    def moved(self, *a, **kw):
+        seen.append({k: kw.get(k) for k in other})
+        for k, v in other.items():
+            kw.setdefault(k, v)
+        return real(self, *a, **kw)
+    monkeypatch.setattr(Experiment, 'reflectivity', moved)
+    assert not np.allclose(exp.reflectivity(scans, errors='budget', between_scans=True).ref, saved.ref,
+                           rtol=1e-12, atol=0)                                # the changed defaults change R
+    _call, later, _used, _pts = live.remake(recipe, scans, exp)
+    assert seen[-1] == live.REFLECTIVITY_FILLS                                 # the remake names all three
+    assert np.allclose(later.ref, saved.ref, rtol=1e-12, atol=0) and later.settings == saved.settings
+    named = recipe.replace("between_scans=True", "between_scans=True, output='points', foil_prior=False")
+    live.remake(named, scans, exp)
+    assert seen[-1] == dict(live.REFLECTIVITY_FILLS, output='points', foil_prior=False)   # a named one is kept
+
+
 def test_a_drop_and_the_same_point_masked_give_the_same_step(dataset):
     """The term reads the rows the drops keep (#520): a dropped first point of the later scan must not set the
     join's first Qz, so the drop and the mask (F92: the same curve) give the same step and the same curve."""
