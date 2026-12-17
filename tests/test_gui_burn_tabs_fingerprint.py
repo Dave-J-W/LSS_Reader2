@@ -6,12 +6,19 @@ synthetic burns: a Pilatus burn test (synth.make_burn_dataset) and a static-angl
 - the main tab bar;
 - every widget of the Burn test tab: class, objectName, text, tooltip, state, place in the layouts, and the
   sub-tabs and splitters;
-- every figure's titles, labels, scales and the data of each curve (length, first, last, sum, to 4 significant
-  digits);
+- every figure's titles, labels, scales and the data of each curve (length, first and last x to 4 significant
+  digits, first and last y to 2);
 - the result's words and the burn test's script line.
 
-For the GID burn it also records the GID tab's frames, band and line cut. It holds no pixel sizes, which differ
-between platforms.
+For the GID burn it also records the GID tab's frames, band and line cut.
+
+What differs between platforms is left out:
+- pixel sizes;
+- the numbers inside texts (labels, tooltips, table cells, figure texts), each written `#`. They are fit results,
+  and some depend on the BLAS kernel: CI's Linux runners differed from Windows in a double exponential the
+  synthetic data cannot pin down (2.17e-07 s against 2.26e-07 s, errors ±7e+05) and in a residual's sum near zero.
+The words, the layout and the order are compared exactly. The values themselves are lss_core's, which the move does
+not touch, and the burn tests check them.
 
 Rewrite the reference only for a deliberate change of these tabs, and say so in the commit (rule 2):
     LSS_UPDATE_BURN_TABS=1 pytest tests/test_gui_burn_tabs_fingerprint.py -n0
@@ -19,6 +26,7 @@ Rewrite the reference only for a deliberate change of these tabs, and say so in 
 import json
 import math
 import os
+import re
 
 import numpy as np
 import pytest
@@ -31,10 +39,18 @@ pytestmark = pytest.mark.gui
 REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', 'burn_tabs.json')
 
 
-def _g(v):
-    """A number to 4 significant digits, as text (NaN and infinities by name)."""
+def _g(v, digits=4):
+    """A number to ``digits`` significant digits, as text (NaN and infinities by name)."""
     v = float(v)
-    return repr(v) if not math.isfinite(v) else '%.4g' % v
+    return repr(v) if not math.isfinite(v) else '%.*g' % (digits, v)
+
+
+NUMBER = re.compile(r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?')
+
+
+def _t(text):
+    """A text with every number in it written '#' (the module's docstring says why)."""
+    return NUMBER.sub('#', text) if isinstance(text, str) else text
 
 
 def _layout(lay):
@@ -106,7 +122,7 @@ def _axes(ax):
     for ln in ax.lines:
         y = np.asarray(ln.get_ydata(), float)
         x = np.asarray(ln.get_xdata(), float)
-        out['lines'].append([ln.get_label(), len(y)] + ([_g(x[0]), _g(x[-1]), _g(y[0]), _g(y[-1]), _g(np.nansum(y))]
+        out['lines'].append([ln.get_label(), len(y)] + ([_g(x[0]), _g(x[-1]), _g(y[0], 2), _g(y[-1], 2)]
                                                         if len(y) else []))
     leg = getattr(ax, 'legend_', None)          # a secondary axis (the right-hand % axes) has no get_legend
     out['legend'] = [t.get_text() for t in leg.get_texts()] if leg is not None else None
@@ -173,8 +189,21 @@ def _gid_burn(w, qapp, tmp_path, monkeypatch):
     return {'gid_tab': gid, 'burn': _burn_state(w)}
 
 
+TEXTS = ('tooltip', 'text', 'cells', 'header', 'title', 'xlabel', 'ylabel', 'texts', 'legend', 'suptitle', 'result',
+         'status', 'info', 'tabbar', 'placeholder')       # the fields whose numbers are written '#'
+
+
+def _mask(node, inside=False):
+    """``node`` with ``_t`` applied to every string under a key of TEXTS."""
+    if isinstance(node, dict):
+        return {k: _mask(v, inside or k in TEXTS) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_mask(v, inside) for v in node]
+    return _t(node) if inside else node
+
+
 def _check(name, got):
-    got = json.loads(json.dumps(got, default=repr))
+    got = _mask(json.loads(json.dumps(got, default=repr)))
     ref = json.load(open(REF, encoding='utf-8')) if os.path.exists(REF) else {}
     if os.environ.get('LSS_UPDATE_BURN_TABS') == '1':
         ref[name] = got
