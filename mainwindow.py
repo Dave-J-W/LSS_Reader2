@@ -12744,21 +12744,18 @@ class MainWindow (QMainWindow):
         #         self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData[:,ini:fin],axis=1),np.sqrt(np.sum(self.pilGIDDataErr[:,ini:fin]**2,axis=1)))).transpose()
         # elif str(self.ui.pilAxesComboBox.currentText())=='Q':
         if self.pilGISAXSshow==0:
-            if self.ui.pilCutDirComboBox.currentIndex()==0:
-                ini=np.where(self.pilGIDYAxs_Q[:,0]>=start)[0][0]
-                fin=np.where(self.pilGIDYAxs_Q[:,0]<=end)[0][-1]
-                xaxis=self.pilGIDXAxs_Q[0,:]
-                ep=getattr(self,'pilGIDErrParts_Q',None)       # #245: the level-join part adds linearly; #448: one count per faint cut
-                blk=gidmod.cut_parts(ep,np.s_[ini:fin,:])
-                self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[ini:fin,:],axis=0),gidmod.summed_error(self.pilGIDDataErr_Q[ini:fin,:],blk,0))).transpose()
-                self.gidCutKind=('H',start,end)
-            elif self.ui.pilCutDirComboBox.currentIndex()==1:
-                ini=np.where(self.pilGIDXAxs_Q[0,:]>=start)[0][0]
-                fin=np.where(self.pilGIDXAxs_Q[0,:]<=end)[0][-1]
-                xaxis=self.pilGIDYAxs_Q[:,0]
-                ep=getattr(self,'pilGIDErrParts_Q',None)
-                blk=gidmod.cut_parts(ep,np.s_[:,ini:fin])
-                self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[:,ini:fin],axis=1),gidmod.summed_error(self.pilGIDDataErr_Q[:,ini:fin],blk,1))).transpose()
+            k=self.ui.pilCutDirComboBox.currentIndex()
+            if k in (0,1):                  # #598: the core's arithmetic (lss_core.gid.cut_map), as GIDResult.cut's
+                try:                        # #245: the level-join part adds linearly; #448: one count per faint cut
+                    self.cutData=gidmod.cut_map(self.pilGIDXAxs_Q,self.pilGIDYAxs_Q,self.pilGIDData_Q,
+                                                self.pilGIDDataErr_Q,getattr(self,'pilGIDErrParts_Q',None),
+                                                'H' if k==0 else 'V',(start,end))
+                except ValueError as e:     # a band outside the map: said, where the copy here raised IndexError
+                    self.messageBox(str(e))
+                    self.updatePilCutRange()    # the range box reset, as updateCutData did on that IndexError
+                    return
+                if k==0:
+                    self.gidCutKind=('H',start,end)
         else:
             from lss_core import gisaxs as gisaxsmod      # the GISAXS view's cuts, moved (#399 part 5), both band ends included
             m=self.pilGisaxsMap                            # the map this cut was asked of
