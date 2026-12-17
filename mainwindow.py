@@ -15949,6 +15949,7 @@ class MainWindow (QMainWindow):
     # ---- #354: the MCA tab's sub-tabs (mcacheck.LAYOUTS) ----
 
     MCA_CHECK_STEP_MS=250       # Fit lines' fits shown one after another in (b), as the legacy Fit All drew them
+    MCA_CHECK_GAP_MS=100        # #743: the window's own time between two steps, at least, however long a step draws
 
     def setupMcaSubTabs(self,lay,split):
         """#354 (the owner, 2026-12-01): sub-tabs in the MCA tab. The first, "Spectra", holds the spectra and the
@@ -15972,6 +15973,7 @@ class MainWindow (QMainWindow):
         self.mcaCheckPicked=0
         self.mcaCheckCache={}
         self.mcaCheckTimer=QTimer(self)
+        self.mcaCheckTimer.setSingleShot(True)      # #743: each step arms the next once it is drawn (mcaCheckStep)
         self.mcaCheckTimer.setInterval(self.MCA_CHECK_STEP_MS)
         self.mcaCheckTimer.timeout.connect(self.mcaCheckStep)
         tabs.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
@@ -16559,8 +16561,10 @@ class MainWindow (QMainWindow):
             e['canvas'].setToolTip('')
             e['elementsTip']=False
 
-    def mcaCheckPick(self,e,i,stop=True):
-        """Show spectrum ``i`` (from 0) in the single-fit panel."""
+    def mcaCheckPick(self,e,i,stop=True,now=False):
+        """Show spectrum ``i`` (from 0) in the single-fit panel. ``now`` (a step of Play, #743): drawn before this
+        returns, and only the single-fit panel where the layout can (its ``part_axes``): a full draw of the Fit check
+        took ~0.35 s, longer than a step, and the window had no time between steps."""
         if stop:
             self.mcaCheckTimer.stop()
         if e.get('pick') is None:               # a sub-tab of no one spectrum (the meta pages): nothing to pick here
@@ -16580,12 +16584,19 @@ class MainWindow (QMainWindow):
             return
         st['picked']=self.mcaCheckPicked
         st['b_element']=None
+        part=[e['axes'][n] for n in getattr(e['layout'],'part_axes',()) if n in e['axes']] if now else []
+        if part:
+            e['canvas'].note_part(part)         # the area the panel covers now, to be painted over
         e['layout'].draw(e['axes'],st,part='b')
         self.mcaCheckElementsTip(e)
-        e['canvas'].draw_idle()
+        if part:
+            e['canvas'].draw_part(part)
+        else:
+            e['canvas'].draw_idle()
 
     def mcaCheckPlay(self,e):
-        """Step through every fit, from the first, one each MCA_CHECK_STEP_MS."""
+        """Step through every fit, from the first, one each MCA_CHECK_STEP_MS, and never closer than MCA_CHECK_GAP_MS
+        after the step before has been drawn (mcaCheckStep)."""
         st=e.get('state')
         if not st or not st.get('fits'):
             return
@@ -16595,9 +16606,14 @@ class MainWindow (QMainWindow):
         e['pick'].blockSignals(False)
         self.mcaCheckPick(e,0,stop=False)
         if len(st['fits'])>1:
-            self.mcaCheckTimer.start()
+            self.mcaCheckTimer.start(self.MCA_CHECK_STEP_MS)
 
     def mcaCheckStep(self):
+        """One step of Play. #743: drawn before the next is armed (the timer is single-shot), and the next comes
+        MCA_CHECK_STEP_MS after this one began, or MCA_CHECK_GAP_MS after it was drawn if that is later, so that a
+        slow drawing slows the play and leaves the window its time, where a repeating timer fired again as soon as
+        each ~0.35 s draw ended (a frozen window during and after Fit lines)."""
+        began=time.monotonic()
         e=getattr(self,'mcaCheckPlaying',None)
         st=e.get('state') if e else None
         if not st or self.mcaCheckShown() is not e or self.mcaCheckPicked+1>=len(st.get('fits') or []):
@@ -16606,9 +16622,16 @@ class MainWindow (QMainWindow):
         e['pick'].blockSignals(True)
         e['pick'].setValue(self.mcaCheckPicked+2)
         e['pick'].blockSignals(False)
-        self.mcaCheckPick(e,self.mcaCheckPicked+1,stop=False)
+        self.mcaCheckPick(e,self.mcaCheckPicked+1,stop=False,now=True)
+        cv=e['canvas']
+        if getattr(cv,'_draw_pending',False):   # the page was redrawn whole (new results): drawn now, not after
+            cv.draw()
+            cv.update()
         if self.mcaCheckPicked+1>=len(st['fits']):
             self.mcaCheckTimer.stop()
+            return
+        spent=int(1000*(time.monotonic()-began))
+        self.mcaCheckTimer.start(max(self.MCA_CHECK_GAP_MS,self.MCA_CHECK_STEP_MS-spent))
 
     def mcaCheckClicked(self,e,ev):
         """A click on a point of the result panel picks its spectrum; on the Elements page, on a panel opens it in (b)."""

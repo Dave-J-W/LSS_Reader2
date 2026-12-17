@@ -2474,6 +2474,8 @@ Half the window in which the partner line (Kβ for Kα, Lβ1 for Lα) is fitted,
 
 Show every fit in the single-fit panel, one after another (250 ms each), as the legacy Fit All did; Fit lines does this by itself when this sub-tab is on show.
 
+Each step is drawn before the next is armed, and the next comes at least 100 ms after it is drawn. A slow drawing slows the play down, and the window stays usable between steps. Before #743, a step took longer to draw than the 250 ms between steps, and the window froze while the fits played. A step redraws only the single-fit panel and its pulls, over the picture of the last full drawing. The other panels are not touched, and a pick by hand or a new result draws the whole page again.
+
 <a id="mca.fit-fwhm"></a>
 ### Fixed FWHM (MCA Fit options)
 <!-- key: mca.fit-fwhm; controls: cutFitFwhmSpinBox -->

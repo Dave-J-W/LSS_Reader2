@@ -1506,7 +1506,9 @@ stable (burn tests), the confident 5 % time.
     shaded, the line, its partner, the elastic and their Si escapes marked;
   - (b) one fit with its error bars, the fit, its background dashed, χ²/dof, and the pulls below. After Fit lines
     it steps through every fit, 250 ms each, as the legacy Fit All did; **Play** does it again. The **spectrum**
-    box, or a click on a point of (c), picks one;
+    box, or a click on a point of (c), picks one. Since #743, each step is drawn before the next is armed, at
+    least 100 ms apart, and redraws only (b) and its pulls. The window stays usable while the fits play; a slow
+    screen slows the play instead;
   - (c) the result, the reader's fit, with XeRay (×) and a window sum minus side bands (+) beside it; passes over
     the Qz range (a repeat starts where Qz steps back down) in their own colours, and Qc dotted on the Qz axis;
   - (d) the partner line's ratio, Kβ/Kα or Lβ1/Lα, with PyMca's tabulated ratio for K lines, and repeat − first
