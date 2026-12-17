@@ -623,17 +623,27 @@ def line_index(result, centres=()):
 WEIGHTS = ('poisson', 'data')
 
 
-def _poisson_step(A, y, s, coef, iters=20):
+def _poisson_step(A, y, s, coef, iters=20, k=None):
     """The per-spectrum linear fit by Poisson maximum likelihood (F90 P1,
     an option until the owner's study, 2026-11-24): least squares iterated with σ² = k·model, where
     k = σ²/y is the spectrum's own scale (τ/M for a normalised MCA
     spectrum). At convergence Σ (y/μ − 1) ∂μ/∂a = 0, the Poisson condition
     (W. Cash, ApJ 228, 939, 1979). Weights from the data, σ² ∝ y, give
     upward fluctuations less weight and pull low-count areas low (Neyman's
-    χ²): −21 % at 90 counts, −5.8 % at 270 (C42). Returns (coef, σ used)."""
+    χ²): −21 % at 90 counts, −5.8 % at 270 (C42). Returns (coef, σ used).
+
+    A spectrum with no count and no σ to give its scale (``noise_sigma``'s placeholder) has no k of its own: it
+    takes ``k`` (the caller's, e.g. the series') or 1 (raw counts), and the model is floored at one count per
+    channel instead of a tenth, so no weight is infinite (#626: such a spectrum made the whole series' fit raise,
+    "SVD did not converge")."""
     pos = y > 0
-    k = float(np.median(s[pos] ** 2 / y[pos])) if pos.any() else float(np.median(s) ** 2)
-    floor = 0.1 * k                                   # a tenth of a count: the model never weighs a channel infinitely
+    own = float(np.median(s[pos] ** 2 / y[pos])) if pos.any() else float(np.median(s) ** 2)
+    if pos.any() or own > 1e-200:
+        k = own
+        floor = 0.1 * k                               # a tenth of a count: the model never weighs a channel infinitely
+    else:
+        k = float(k) if k is not None and k > 0 else 1.0
+        floor = k                                     # no count at all: one count per channel
     for _ in range(iters):
         sm = np.sqrt(k * np.maximum(A @ coef, floor))
         new = np.linalg.lstsq(A / sm[:, None], y / sm, rcond=None)[0]
@@ -674,7 +684,14 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
 
     ``on_fit`` (a function, or None): called as ``on_fit(k, fit)`` with spectrum ``k``'s ``FitResult`` as soon as it
     is made, for a window that draws each fit as it comes in (LSS_Reader2's Fit lines, 2026-12-08). The result
-    does not depend on it."""
+    does not depend on it.
+
+    A spectrum with no count in the window (an aborted point, a dead element) is not fitted (#626: it made the
+    whole series' fit raise): its heights and background are 0, and each line's area error is one count: the
+    series' count scale k = σ²/y (the median over the spectra with counts; 1 without σ) times the channel width,
+    since an area is a height times ``x``. One count is the window sum's rule for an empty box, and near the
+    Poisson likelihood's 68 % limit for no counts (1.15). Its message says so; the other spectra's fits do not
+    change."""
     from ._deps import ensure
     if weights not in WEIGHTS:
         raise ValueError('weights %r: use one of %s' % (weights, ', '.join(WEIGHTS)))
@@ -705,8 +722,34 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     cols = [_profile(xw, p.centre, p.fwhm, p.eta, p.shape) for p in ref.peaks] + [u ** j for j in powers]
     A0 = np.column_stack(cols)
     poisson = S is not None and weights == 'poisson'
+    scale = []
+
+    def count_scale():
+        """The series' count scale k = σ²/y: the median over the spectra with counts of each one's median over its
+        channels with counts; 1 without σ (#626)."""
+        if not scale:
+            ks = []
+            if S is not None:
+                for yk, sk in zip(Y, S):
+                    pos = (yk[w] > 0) & np.isfinite(sk[w]) & (sk[w] > 0)
+                    if pos.any():
+                        ks.append(float(np.median(sk[w][pos] ** 2 / yk[w][pos])))
+            scale.append(float(np.median(ks)) if ks else 1.0)
+        return scale[0]
+
+    def empty(label):
+        one = count_scale() * (float(np.median(np.abs(np.diff(xw)))) if len(xw) > 1 else 1.0)  # one count, as area
+        pk = []
+        for p in ref.peaks:
+            unit = abs(_area(1.0, p.fwhm, p.eta, p.shape))
+            pk.append(Peak(p.centre, 0.0, p.fwhm, 0.0, 0.0, one / unit if unit > 0 else float('nan'), 0.0, one,
+                           p.shape, p.eta))
+        return FitResult(pk, _dense(np.zeros(nb), powers), ref.x0, ref.xs, 0.0, ref.window, int(w.sum()), True,
+                         label + "; no count in the window: heights 0, each area's error one count", o)
 
     def linear(yk, sk, tk, label):
+        if not np.any(yk):                                # #626: nothing counted, nothing to fit
+            return empty(label)
         A = A0
         if tk is not None and np.any(np.abs(tk) > 0):
             A = np.column_stack([A0, tk])

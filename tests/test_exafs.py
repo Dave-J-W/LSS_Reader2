@@ -317,22 +317,23 @@ def test_the_fitted_line_gives_mu_without_the_background(tmp_path):
 
 
 def test_an_empty_aborted_point_is_left_out_and_said(tmp_path):
-    """A real aborted scan's last spectrum held no count in the box, and the whole scan's Fit lines raised
-    (LinAlgError from fitcore's Poisson step). The owner's 2000 counts/s rule leaves such a point out first (its
-    monitor counted 10 in 2 s); with the rule off (``min_monitor_cps=0``), ``fitted`` gives it 0 with one count's
-    error, fits the rest, and says so."""
+    """A real aborted scan's last spectrum held no count in the box, and until #626 the whole scan's Fit lines
+    raised (LinAlgError from fitcore's Poisson step); now fitcore gives that spectrum 0 with one count's error. The
+    owner's 2000 counts/s rule leaves such a point out first (its monitor counted 10 in 2 s); with the rule off
+    (``min_monitor_cps=0``), ``fitted`` gives it 0 with one count's error at its own monitor (the window sum's),
+    fits the rest without it, and says so."""
     from lss_core.fitcore import peaks
     path = _write_line(str(tmp_path), last_empty=True)
     exp = Experiment(path)
     flu = exp.fluorescence([1], window=BOX, errors='legacy', monitor_gain=False)
-    with pytest.raises(np.linalg.LinAlgError):                  # what the window's Fit lines meets
-        flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=BOX, centres=[LINE_KEV]))
+    flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=BOX, centres=[LINE_KEV]))
+    assert flu.rows[-1][3] == 0 and flu.rows[-1][4] > 0         # what the window's Fit lines now shows (#626)
     dflt = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
     assert len(dflt.rows) == len(E) and np.allclose(dflt.rows[:, 3], mu_true(E), rtol=2e-3)
     assert dflt.notes == ['scan 1: 1 point with Monc below 2000 counts/s left out'], dflt.notes
     r = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False, min_monitor_cps=0)
     assert len(r.rows) == len(E) + 1 and np.allclose(r.rows[:-1, 3], mu_true(E), rtol=2e-3)
-    assert any('point %d in (no count in the window' % (len(E) + 1) in n for n in r.notes), r.notes
+    assert any('point %d held no count in the window' % (len(E) + 1) in n for n in r.notes), r.notes
     # the empty point: 0, its error one count's (tc x a / I0, as the window sum's), never left without a number
     s = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False, min_monitor_cps=0)
     assert r.rows[-1, 3] == 0 and r.rows[-1, 4] == pytest.approx(s.rows[-1, 4], rel=1e-9)

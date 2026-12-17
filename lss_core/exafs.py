@@ -71,9 +71,11 @@ the same scale: the area of the normalised spectrum (× real/live time, × the s
 monitor and its gain) times the per-point factor over the scan's. The window sum keeps the background under the
 line; the fit takes it out, so below the edge the fit gives about 0 where the sum gives the background. Points
 with no monitor or a slow one are left out, as in ``exafs``. **A point whose spectrum holds no count in the box**
-makes the whole series' fit raise (fitcore ``peaks._poisson_step`` divides by its zero weights, LinAlgError);
-``fitted`` then gives such points 0 with one count's error, as the window sum does, fits the series again
-without them, and its notes name them (a scan of empty points only gets those rows and no fit). Measured on 180 real
+gets 0 with one count's error, as the window sum gives it; the series is fitted without it, and the notes name it
+(a scan of empty points only gets those rows and no fit). Until #626 such a point made the whole series' fit raise
+(fitcore's Poisson step divided by its zero weights), and ``fitted`` caught that; fitcore now gives an empty
+spectrum 0 with one count's error itself, and ``fitted`` sets such points aside before the fit, so its numbers
+stay the window sum's. Measured on 180 real
 energy scans (``docs/notes/2026-12-08-exafs-fit-lines.md``): every one fits with the line named; the
 background under the line matters at the top of a scan (see the note).
 """
@@ -650,20 +652,15 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
         kw.update(fit)
         if not keep:
             continue
-        empty = []
-        try:
-            both = flu.fit_lines(o, **kw)
-        except np.linalg.LinAlgError:
-            empty = [k for k in keep if _empty_in_box(spectra[k], window)]
-            if not empty:
-                raise
+        empty = [k for k in keep if _empty_in_box(spectra[k], window)]
+        if empty:                       # no count in the window: the window sum's 0 and one count's error, not fitted
             keep = [k for k in keep if k not in empty]
-            notes.append('scan %d: the fit raised with point%s %s in (no count in the window: an aborted point?); '
-                         '%s 0 with one count\'s error, as the window sum, and the scan fitted without %s'
+            notes.append('scan %d: point%s %s held no count in the window (an aborted point?); %s 0 with one count\'s '
+                         'error, as the window sum, and the scan fitted without %s'
                          % (scan, '' if len(empty) == 1 else 's', ', '.join(str(pts[k][1]) for k in empty),
                             'it is' if len(empty) == 1 else 'they are', 'it' if len(empty) == 1 else 'them'))
             select(keep)
-            both = flu.fit_lines(o, **kw) if keep else None
+        both = flu.fit_lines(o, **kw) if keep else None
         fits[scan] = both
         if both is not None and both.get('fallback'):
             notes.append('scan %d: fallback: %s' % (scan, both['fallback']))
