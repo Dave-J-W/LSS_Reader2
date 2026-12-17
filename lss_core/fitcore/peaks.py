@@ -659,7 +659,11 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     """A series of spectra with the same lines (MCA, EXAFS, XFNTR): the sum
     of all spectra is fitted (``fit``) for the centres, widths and shape;
     each spectrum is then fitted with those fixed, its heights and
-    background linear. With σ given, ``weights`` 'poisson' (the default
+    background linear. Each spectrum's peaks carry the sum's centres and
+    widths with the sum's errors (#627: they read 0.0 until 2026-12-17, as if
+    the held values were exact): each spectrum is fitted with them, and they
+    are known that well. A centre held by ``options.fix_centres`` (Fit lines'
+    fallback: the asked energy) was never fitted: its error is nan. With σ given, ``weights`` 'poisson' (the default
     since 2026-11-24, rule 12: study B, COMPARISONS C47) fits each spectrum
     by Poisson maximum likelihood (``_poisson_step``; F90 P1); 'data' is
     least squares weighted by the given σ (before; it reads a weak line low
@@ -737,13 +741,18 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
             scale.append(float(np.median(ks)) if ks else 1.0)
         return scale[0]
 
+    def errs(p):
+        """A spectrum's centre and width errors: the sum's, whose centre and width it is fitted with (#627); a
+        centre the fit holds (``fix_centres``) was never fitted, so nan, never an exact 0.0."""
+        return (float('nan') if o.fix_centres else p.centre_err), p.fwhm_err
+
     def empty(label):
         one = count_scale() * (float(np.median(np.abs(np.diff(xw)))) if len(xw) > 1 else 1.0)  # one count, as area
         pk = []
         for p in ref.peaks:
             unit = abs(_area(1.0, p.fwhm, p.eta, p.shape))
-            pk.append(Peak(p.centre, 0.0, p.fwhm, 0.0, 0.0, one / unit if unit > 0 else float('nan'), 0.0, one,
-                           p.shape, p.eta))
+            pk.append(Peak(p.centre, errs(p)[0], p.fwhm, errs(p)[1], 0.0, one / unit if unit > 0 else float('nan'),
+                           0.0, one, p.shape, p.eta))
         return FitResult(pk, _dense(np.zeros(nb), powers), ref.x0, ref.xs, 0.0, ref.window, int(w.sum()), True,
                          label + "; no count in the window: heights 0, each area's error one count", o)
 
@@ -768,7 +777,7 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
         pk = []
         for j, p in enumerate(ref.peaks):
             h, he = float(coef[j]), float(err[j])
-            pk.append(Peak(p.centre, 0.0, p.fwhm, 0.0, h, he, _area(h, p.fwhm, p.eta, p.shape),
+            pk.append(Peak(p.centre, errs(p)[0], p.fwhm, errs(p)[1], h, he, _area(h, p.fwhm, p.eta, p.shape),
                            abs(_area(he, p.fwhm, p.eta, p.shape)), p.shape, p.eta))
         return FitResult(pk, _dense(coef[len(ref.peaks):len(ref.peaks) + nb], powers), ref.x0, ref.xs, chi2, ref.window,
                          int(w.sum()), True, label + ('; Poisson weights' if poisson else ''), o)

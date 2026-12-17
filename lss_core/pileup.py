@@ -1079,7 +1079,8 @@ SCAN_TAU_BLOCK = 3       # consecutive busy points per block (s68's "local 3")
 SCAN_TAU_FLAG_Z = 2.0    # flagged where |tau_scan - tau| > 2 x hypot(its error, the correction's)
 
 # The ring-drift term (#728; the owner's answer of 2026-12-16, "known truth first, then code"; private cards s76 to
-# s80). The footprint on the seven-element Xspress3X drifts during a scan (the sample's surface falling, #710): along
+# s80). The elements' shares drift smoothly around the seven-element Xspress3X ring during a scan (the surface falling
+# or the energy sweep, #710: private cards s83 and s84 could not tell which, since both climb with time): along
 # one axis across the ring, the elements on one side gain share and those opposite lose it, at up to 55 % of a share
 # per hour, and the centre hardly moves. Within a block that trend moves each element's ln(area) with time while
 # its rate moves with it, and the check above read tau as much as 15 of its errors off (s78). Where the scan's points
@@ -1371,9 +1372,10 @@ def _scan_tau_tooltip(res, block, rate_min_cps):
             res.ref_tau_s * 1e6, res.ref_sigma_s * 1e6, SCAN_TAU_FLAG_Z),
     ]
     lines.append(
-        "The footprint drifts on the seven-element ring during a scan (the sample's surface falling; issue #710): "
-        "the elements on one side gain share and those opposite lose it, at up to 55 %% per hour. Where the points' "
-        "clock times are known and the columns are the seven elements, each element's share may also drift "
+        "The elements' shares drift smoothly around the seven-element ring during a scan (the surface falling or "
+        "the energy sweep; issue #710): the elements on one side gain share and those opposite lose it, at up to "
+        "55 %% per hour. Where the points' clock times are known and the columns are the seven elements, each "
+        "element's share may also drift "
         "linearly in time within the blocks, as a cos around the ring with its axis free and one rate per scan, "
         "fitted with tau (issue #728). On known truth with ten real busy scans' rates and times that reads tau back "
         "with or without a drift, where the check without it read up to 15 of its errors off; it costs precision "

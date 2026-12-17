@@ -442,3 +442,24 @@ def test_the_poisson_step_on_a_spectrum_with_no_count_and_no_sigma():
     assert np.all(coef == 0) and np.all(sm == 1.0)
     coef, sm = peaks._poisson_step(A, y, s, np.zeros(2), k=0.01)
     assert np.all(coef == 0) and np.allclose(sm, 0.01)
+
+
+def test_each_spectrum_carries_the_sums_centre_and_width_errors():
+    """#627: each spectrum is fitted with the sum's centre and width, and reported them with an error of 0.0, as if
+    they were exact. Now each carries the sum's errors; a centre held by ``fix_centres`` was never fitted, so its
+    error is nan (the width's, given too, stays the sum's own). The areas do not change."""
+    e = np.linspace(4.0, 6.0, 201)
+    mu = _gauss(e, 5.0, 0.14, 200.0) + 20.0
+    rng = np.random.default_rng(627)
+    Y = rng.poisson(np.tile(mu, (4, 1))).astype(float)
+    sig = [np.sqrt(np.maximum(y, 1)) for y in Y]
+    ref, each = peaks.fit_series(e, list(Y), sig, peaks.FitOptions(n_peaks=1))
+    p = ref.peaks[0]
+    assert 0 < p.centre_err < 0.01 and 0 < p.fwhm_err < 0.02
+    assert all(r.peaks[0].centre_err == p.centre_err and r.peaks[0].fwhm_err == p.fwhm_err for r in each)
+    held = peaks.FitOptions(n_peaks=1, centres=(5.0,), fix_centres=True)
+    ref, each = peaks.fit_series(e, list(Y), sig, held)
+    assert all(np.isnan(r.peaks[0].centre_err) and r.peaks[0].fwhm_err == ref.peaks[0].fwhm_err > 0 for r in each)
+    Y[1] = 0.0                                                  # an empty point (#626) carries them too
+    _, each = peaks.fit_series(e, list(Y), sig, peaks.FitOptions(n_peaks=1))
+    assert 0 < each[1].peaks[0].centre_err == each[0].peaks[0].centre_err
