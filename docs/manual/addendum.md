@@ -3097,6 +3097,34 @@ Made by xrf-fitbench's engines/xrf_tune.py, a contender of the bench that stayed
 
 The energies (keV, lo:hi) the line's counts are summed over at each point. Empty: the line of the edge nearest the scan's start energy ± 0.275 keV (lss_core.exafs.default_box, the batch tool's box); a scan with no edge of the table near its start needs one typed.
 
+<a id="exp.fluo.exafs-level"></a>
+### Points left out (Fluorescence EXAFS)
+<!-- key: exp.fluo.exafs-level; controls: fluoExafsLevelComboBox -->
+*Experiment layout › Fluorescence › Reduce & fit, the EXAFS box (energy scans)*
+
+Which points the monitor rule leaves out of the EXAFS curve (the level of `lss_core.monitordoubt`, `exafs.MONC_LEVELS`). The first item, "Preference (level N)", follows File > Preferences > Monitor doubt (the default, level 1 since 2026-12-15); the others set the level for this series: 0 none leaves nothing out; 1 steps leaves out the empty and beam-off points, a Monc drop the elastic did not follow (a step) and Monc against Monp where the detector confirms it; 2 drifts also leaves out points whose elastic over the monitor drifted over 10 % off its line, and beam changes, glitches and spikes; 3 strict also leaves out every Monc drop and drifts over 5 %. A level picked here cuts the points already judged again: the scans are not read again, and the Doubtful points card below shows what each level leaves out. Choosing a level also puts the bar back at that level's own cut. The recipe saved with the curve names the level, so a remake leaves out the same points.
+
+<a id="exp.fluo.exafs-doubt"></a>
+### Doubtful points (Fluorescence EXAFS)
+<!-- key: exp.fluo.exafs-doubt; controls: fluoExafsDoubtCard -->
+*Experiment layout › Fluorescence › Reduce & fit, the third card of an EXAFS series*
+
+The witness is the elastic scatter over the monitor: at each point the elastic's counts (the beam energy ± 0.15 keV, normalised as the line is) divided by Monc, which should stay on a smooth line while the beam on the sample is steady. A point's drift is its witness off a line through its side of the edge, in per cent (100 times the natural-log value the core keeps); the card draws it against energy, each scan in its colour, kept points filled and points left out at the cut now in force as grey crosses with their reason in the legend. The drift is judged on each side of the edge but not in the edge region, from 20 eV below the edge to 50 eV above it (the grey band, "edge: step test only"), where the elastic over the monitor changes for real: its points have no drift and only the step test judges them. The bar, two lines at plus and minus the cut, is the drift test's threshold: drag either with the mouse. While you drag, only the plots redraw (the curve and this card are cut again at the bar); on release the curve is cut again for good, without reading the scans, saved the way a reduce is saved, and its recipe names `monc_level=` and `drift_cut=`. The bar replaces the level's own drift cut (over 10 % at level 2, over 5 % at level 3). At levels 0 and 1 there is no drift test: the bar is drawn dashed and grey at 10 %, and dragging it turns the drift test on at that cut. The cut is kept between 0.5 % and 100 % (0.005 to 1.0 in natural-log units) and rounded to 0.1 %. Caveat: the cut is one for every scan of the series, and it leaves out whatever drifts past it, a real change of the beam included.
+
+<a id="exp.fluo.exafs-doubt-cut"></a>
+### Drift cut (Fluorescence EXAFS)
+<!-- key: exp.fluo.exafs-doubt-cut; controls: fluoExafsDoubtCutLabel -->
+*Experiment layout › Fluorescence › Reduce & fit, the Doubtful points card*
+
+The drift cut now in force, in per cent: "level N's cut" where the level's own cut applies (10 % at level 2, 5 % at level 3), "dragged" where the bar set it, and "drift test off" at levels 0 and 1 until the bar is dragged.
+
+<a id="exp.fluo.exafs-doubt-reset"></a>
+### Reset (Fluorescence EXAFS)
+<!-- key: exp.fluo.exafs-doubt-reset; controls: fluoExafsDoubtResetButton -->
+*Experiment layout › Fluorescence › Reduce & fit, the Doubtful points card*
+
+Takes the bar back to the level's own cut (`drift_cut` none): the curve is cut again at the level without reading the scans, and the recipe saved no longer names a drift cut. Off until the bar has been dragged.
+
 <a id="exp.fluo.notices"></a>
 ### What Fit lines said (Fluorescence Reduce & fit)
 <!-- key: exp.fluo.notices; controls: fluoNoticesList -->

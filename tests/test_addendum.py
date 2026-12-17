@@ -537,6 +537,17 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
         in book.entries['prefs.foil-table'].text
     assert '= %s ' % absorbers.ABSFAC_10KEV in book.entries['main.absorber-ratio'].text
     assert errors.ELECTRONICS in book.entries['main.monitor-model'].text
+    # #558: the EXAFS bar's entries repeat the drift cuts and the edge region
+    from lss_core import exafs as exafsmod
+    from lss_core import monitordoubt as mdoubt
+    st = mdoubt.Settings()
+    for key in ('exp.fluo.exafs-level', 'exp.fluo.exafs-doubt'):
+        assert 'over %g %%' % (100 * st.drift) in book.entries[key].text
+        assert 'over %g %%' % (100 * st.drift_strict) in book.entries[key].text
+    assert 'from %g eV below the edge to %g eV above it' % (-exafsmod.DRIFT_EDGE_EV[0], exafsmod.DRIFT_EDGE_EV[1]) \
+        in book.entries['exp.fluo.exafs-doubt'].text
+    assert 'at %g %%' % (100 * st.drift) in book.entries['exp.fluo.exafs-doubt'].text
+    assert 'the beam energy ± %g keV' % exafsmod.WITNESS_HALF_KEV in book.entries['exp.fluo.exafs-doubt'].text
     # tranche 1b: the Axes tooltip built the pixel size in, and Save image its dpi
     from lss_core import images
     from mainwindow import MainWindow
