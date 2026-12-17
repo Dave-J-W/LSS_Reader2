@@ -291,6 +291,36 @@ def test_the_elements_page_draws_eight_panels_and_a_click_opens_one_in_b(window,
     assert recorder.exceptions == []
 
 
+@pytest.mark.gui
+def test_a_press_that_starts_a_zoom_or_a_pan_stays_on_the_elements_page(window, qapp, tmp_path, recorder):
+    # #741 (the owner, 17 December: "The per-element plots can't be zoomed on without a forced switching back to the
+    # fitting tab"): while the page's toolbar zooms or pans, a press is the toolbar's, not a pick
+    from matplotlib.backend_bases import MouseEvent
+    w = _fitted(window, qapp, tmp_path)
+    tabs, names = _tab_names(w)
+    here = names.index('Elements')
+    tabs.setCurrentIndex(here)
+    qapp.processEvents()
+    e = w.mcaCheckShown()
+    tb = e['canvas'].toolbar
+    assert tb is not None
+    bb = e['axes']['e3'].get_window_extent()
+    before = getattr(w, 'mcaCheckElement', None)
+    for mode in (tb.zoom, tb.pan):
+        mode()                                         # on
+        assert str(tb.mode)
+        w.mcaCheckClicked(e, MouseEvent('button_press_event', e['canvas'], (bb.x0 + bb.x1) / 2,
+                                        (bb.y0 + bb.y1) / 2, 1))
+        qapp.processEvents()
+        assert tabs.currentIndex() == here and getattr(w, 'mcaCheckElement', None) == before
+        mode()                                         # off again
+    assert not str(tb.mode)
+    w.mcaCheckClicked(e, MouseEvent('button_press_event', e['canvas'], (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2, 1))
+    qapp.processEvents()
+    assert tabs.currentIndex() == 1 and w.mcaCheckElement == 3     # no tool on: a click opens it in (b), as before
+    assert recorder.exceptions == []
+
+
 # ---- review round: the method in every view, fits kept, the preference off, zoom, the page's controls ---------------
 
 @pytest.mark.gui
