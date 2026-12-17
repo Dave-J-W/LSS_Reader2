@@ -236,6 +236,20 @@ def recipe_preset(recipe):
     return None
 
 
+def keywords_from_recipe(recipe):
+    """Every Fit lines keyword (``fitlines.FIT_LINES_KEYS``) a fluorescence recipe's ``flu.fit_lines(...)`` is remade
+    with: those it names, the rest at ``FluorescenceResult.fit_lines``' defaults, which a recipe leaves out (#738
+    A1b). The remake uses every keyword the recipe names, never the preset's name; {} where it fits no lines."""
+    import inspect
+    from .experiment import FluorescenceResult
+    from .fitlines import FIT_LINES_KEYS
+    call = parse(recipe)
+    if call.lines is None:
+        return {}
+    sig = inspect.signature(FluorescenceResult.fit_lines).parameters
+    return {k: call.lines[k] if k in call.lines else sig[k].default for k in FIT_LINES_KEYS}
+
+
 def remake(recipe, scans, exp, then=None, now=None):
     """Run the recipe's reduction again on ``scans`` (the series' data scans
     now; a burn test keeps its one scan), with its point selection carried
