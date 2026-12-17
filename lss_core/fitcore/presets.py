@@ -494,7 +494,7 @@ def _sum_background(terms):
 
 
 def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates=None, scatter_lines=None,
-               dt_factors=None, shifts_kev=None, scatter_shapes=None):
+               dt_factors=None, shifts_kev=None, scatter_shapes=None, escape_scale=1.0):
     """The fits' options for ``preset`` on a scan: a ``PresetOptions`` (``sum``, ``elements``, ``words``).
 
     ``line_options``: the scan's ``peaks.FitOptions`` (its line's centres and range; None: the defaults), the preset's
@@ -503,7 +503,9 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     points above the line); ``rates``: the elements' input count rates (elements x points, counts per second; the
     rate blur needs them); ``scatter_lines``: the line's family's other lines for the scatter's sizing window
     (``ElementsOptions.scatter_lines``), used where other lines is 'family'; ``dt_factors``, ``shifts_kev``,
-    ``scatter_shapes``: as ``ElementsOptions``. What cannot be fitted as asked is fitted without it, and said.
+    ``scatter_shapes``, ``escape_scale``: as ``ElementsOptions`` (``escape_scale``: the scan's own factor on Reed's
+    fraction, Fit lines' ``fitlines.scan_escape``, #548; used only where the preset strips the escape, #753). What
+    cannot be fitted as asked is fitted without it, and said.
 
     The sum section reaches the per-element fit too, through the series fit it is started from (``line_options``:
     its window, the pulls' centre and FWHM, the starts): its shape, terms, half-width, fixed FWHM, peak search
@@ -554,12 +556,14 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     if bg['source'] in ('scale', 'held') and not bg['terms']:
         words.append("the background: '%s' with no term has nothing to scale, so the sum and each element are fitted "
                      "with no background" % bg['source'])
+    esc = float(escape_scale) if escape is not False else 1.0
     if escape in ('auto', 'fit'):
-        words.append("the per-element fits strip the Si escape at Reed's fraction (they do not fit it); the sum fit's "
-                     "escape: %s" % s['escape'])
+        words.append("the per-element fits strip the Si escape at %s (they do not fit it); the sum fit's escape: %s"
+                     % ("Reed's fraction" if esc == 1.0 else "the scan's own scale, %.3g x Reed's fraction" % esc,
+                        s['escape']))
     eo = ElementsOptions(line_options=fo, background=bg['source'], terms=tuple(bg['terms']), prior_kev=prior,
                          fwhm_bounds=tuple(li['fwhm_bounds_kev']), strip_escapes=escape is not False,
-                         dt_factors=dt_factors, shifts_kev=shifts_kev, rates=rates, shape=shape, shape_free=free,
+                         escape_scale=esc, dt_factors=dt_factors, shifts_kev=shifts_kev, rates=rates, shape=shape, shape_free=free,
                          scatter=scatter, beam_kev=beam_kev if scatter != 'none' else None,
                          edge_kev=edge_kev if scatter != 'none' else None, rate_law=law,
                          scatter_shapes=scatter_shapes if scatter != 'none' else None, scatter_lines=lines,
