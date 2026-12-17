@@ -228,6 +228,22 @@ def test_the_edge_bootstrap_on_the_pool_is_that_of_the_loop_bit_for_bit(pool, mo
         assert p.ok and np.isfinite(p.sigma_q_err) and _same_bits(vars(p), vars(a))
 
 
+def test_the_fit_setup_previews_refits_on_the_pool_are_those_of_the_loop_bit_for_bit(pool, monkeypatch):
+    """#738 Task 6: the Fit setup tab's preview refits (``fitpreview.refit_point``, one point each with the series'
+    held shapes) on the pool are those of the loop, model, components and all (synthetic Cu Kα spectra)."""
+    import test_fitpreview_core as T
+    from lss_core import fitpreview
+    from lss_core.fitcore import fluorescence as fluo
+    data = T._series(counts=(2e4, 8e3, 3e4), n=8, width=1.5)
+    held = fitpreview.held_from(fluo.fit_line_series(data, T._options(), poisson=True), poisson=True)
+    tasks = [(5, k, data[k], held) for k in range(len(data))]
+    pooled = list(procpool.ordered_map(fitpreview.refit_point, tasks))
+    _loop(monkeypatch)
+    alone = list(procpool.ordered_map(fitpreview.refit_point, tasks))
+    assert [r['point'] for r in pooled] == list(range(len(data))) and all(r['area'] is not None for r in pooled)
+    assert all(_same_bits(p, a) for p, a in zip(pooled, alone))
+
+
 def test_the_program_starts_the_workers_unless_preferences_say_no(monkeypatch):
     import logging
     import LSS_Reader
