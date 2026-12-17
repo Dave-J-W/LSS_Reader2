@@ -15567,7 +15567,8 @@ class MainWindow (QMainWindow):
         data=[self.mcaKeV(n) for n in nums]             # the fits count in keV
         width=self.mcaWidthCheck(nums)                  # #458: kept in mcaWidthResult, as before
         self.mcaPresetSync()                            # a script-set mcaFitOptions must not leave a stale preset name
-        pu,pwords=fitlines.pileup_for(self.mcaPileupEnts(nums),self.mcaLineOptions(),list(self.mcaChannels()) or None)
+        pu,pwords=fitlines.pileup_for(self.mcaPileupEnts(nums),self.mcaLineOptions(),list(self.mcaChannels()) or None,
+                                      times_s=self.mcaPileupTimes(nums))     # #728: the per-scan check's drift term
         try:
             plan=self.mcaLinesPlan(nums,data,(width,self.mcaWidthResult),pileup=pu)
         except fitlines.Refused as e:
@@ -15707,7 +15708,8 @@ class MainWindow (QMainWindow):
         from lss_core import pileup as pileup_mod
         try:
             st=pileup_mod.scan_tau_for_fit(efit,pileup.rates,list(pileup.elements),tau_s=pileup.tau_s,
-                                           sigma_tau_s=pileup.sigma_tau_s,rate_noise=pileup.rate_noise)   # #727
+                                           sigma_tau_s=pileup.sigma_tau_s,rate_noise=pileup.rate_noise,   # #727
+                                           times_s=getattr(pileup,'times_s',None))                       # #728
         except (ValueError,IndexError,KeyError,TypeError):
             self.log.info('Fit lines: the scan\'s own pile-up tau was not read',exc_info=True)
             return
@@ -16859,6 +16861,26 @@ class MainWindow (QMainWindow):
         never changes the sum."""
         m=getattr(self,'mcaRateSpectra',None) or {}
         return [m.get(n) for n in (sorted(m) if nums is None else nums)]
+
+    def mcaPileupTimes(self,nums):
+        """#728: per spectrum ``nums`` when its point began counting (Unix s, the SPEC file's times: scanTimes), NaN
+        where unknown: kept with the pile-up correction for the per-scan check's drift term (lss_core.pileup.scan_tau)."""
+        m=getattr(self,'mcaRateSpectra',None) or {}
+        scans=getattr(self,'mcaScanOf',None) or {}
+        out=np.full(len(nums),np.nan)
+        for i,n in enumerate(nums):
+            x,scan=m.get(n),scans.get(n)
+            if x is None or scan is None:
+                continue
+            try:
+                t=self.scanTimes(scan)                  # optional: without times the check reads as before
+            except (ValueError,KeyError,TypeError,IndexError,AttributeError):
+                self.log.info('Fit lines: no point times for scan %s',scan,exc_info=True)
+                continue
+            start=getattr(t,'start',None) if t is not None else None
+            if start is not None and 0<=x[1]<len(start):
+                out[i]=start[x[1]]
+        return out
 
     def mcaPileupState(self):
         """#421: what the Fit options' pile-up row shows: dict(mode: 'auto', True or False, as set; wanted: whether the

@@ -492,7 +492,7 @@ def pileup_wanted(line_opts, ents):
     return (line_opts or {}).get('pileup_tau_us') is not None or pileup.measured_detector(ents)
 
 
-def pileup_for(ents, line_opts, elements=None):
+def pileup_for(ents, line_opts, elements=None, times_s=None):
     """(the pile-up correction for Fit lines, or None; what to say, or '') from the Fit options' pile-up settings
     (#421; ``line_opts``: line_options(...), whose 'pileup' is the switch, ``pileup_mode``: 'auto' by default, on
     for the seven-element Xspress3X's files and off for any other detector's without a word; True on, False off;
@@ -500,7 +500,8 @@ def pileup_for(ents, line_opts, elements=None):
     spectra's per-element data ``ents`` (per spectrum its (ElementSpectra, point), None where a spectrum has none:
     the window's mcaElementSpectra). ``elements``: the elements summed (None: all). With the switch True, None with
     a notice where there is no rate to correct with, or no tau for this detector (lss_core.pileup.NO_TAU); with
-    'auto' those are left uncorrected silently (``pileup_wanted`` False)."""
+    'auto' those are left uncorrected silently (``pileup_wanted`` False). ``times_s``: per spectrum when its point
+    began counting (s, NaN where unknown), kept with the correction for the per-scan check's drift term (#728)."""
     from . import pileup
     lo = line_opts or {}
     mode = pileup_mode(lo)
@@ -512,7 +513,7 @@ def pileup_for(ents, line_opts, elements=None):
     tau = lo.get('pileup_tau_us')
     sig = lo.get('pileup_sigma_tau_us')
     corr = pileup.correction_for_points(ents, elements, None if tau is None else float(tau) * 1e-6,
-                                        None if sig is None else float(sig) * 1e-6)
+                                        None if sig is None else float(sig) * 1e-6, times_s=times_s)
     if corr is None:
         return None, 'Fit lines: ' + pileup.NO_TAU
     return corr, ''

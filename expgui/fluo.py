@@ -161,7 +161,8 @@ def scan_tau_of(efit, pu):
     from lss_core import pileup as pileup_mod
     try:
         return pileup_mod.scan_tau_for_fit(efit, pu.rates, list(pu.elements), tau_s=pu.tau_s,
-                                           sigma_tau_s=pu.sigma_tau_s, rate_noise=pu.rate_noise)   # #727
+                                           sigma_tau_s=pu.sigma_tau_s, rate_noise=pu.rate_noise,   # #727
+                                           times_s=getattr(pu, 'times_s', None))                   # #728
     except (ValueError, IndexError, KeyError, TypeError):
         logging.getLogger(__name__).info("Fluorescence: the scan's own pile-up tau was not read", exc_info=True)
         return None

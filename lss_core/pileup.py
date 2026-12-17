@@ -794,6 +794,8 @@ class Correction:
     n_beyond: int = 0          # points with an element's rate beyond NOTE_RATE_MEASURED_CPS, where tau was not measured
     rate_noise: np.ndarray = None   # (P, E) the rates' counting noise per unit rate (element_rate_noise), as read with
                                     # them, for the per-scan check (scan_tau_for_fit, #421); None where not read
+    times_s: np.ndarray = None      # (P,) the points' clock times (s), for the per-scan check's drift term (#728);
+                                    # None where not read
 
     def settings(self):
         """What a recipe or a workbook keeps to make the correction again: tau and its error, in µs."""
@@ -847,7 +849,7 @@ class Correction:
                                    rate_noise=None if self.rate_noise is None else pick(self.rate_noise, np.nan))
 
 
-def correction(rates_cps, tau_s=None, sigma_tau_s=None, elements=None, tau_from=None, rate_noise=None):
+def correction(rates_cps, tau_s=None, sigma_tau_s=None, elements=None, tau_from=None, rate_noise=None, times_s=None):
     """The pile-up correction of a series whose elements count at ``rates_cps`` ((P, E) counts per second as
     ``element_rates`` gives them, NaN where an element is absent or its rate unknown; (P,) for one element).
 
@@ -857,7 +859,8 @@ def correction(rates_cps, tau_s=None, sigma_tau_s=None, elements=None, tau_from=
     the sum of the elements' lines, each low by its own factor, and the rates stand in for the line's shares (a
     second-order approximation: the share of the line in each element's counts differs a little from element to
     element; the per-element fits use each element's own factor and need none). Never refuses: a point with no rate
-    gets the factor 1, and is counted (``n_unknown``)."""
+    gets the factor 1, and is counted (``n_unknown``). ``rate_noise`` (P, E) and ``times_s`` (P,), the rates'
+    counting noise and the points' clock times, are kept for the per-scan check (``scan_tau_for_fit``)."""
     r = np.asarray(rates_cps, float)
     if r.ndim == 1:
         r = r[:, None]
@@ -880,7 +883,8 @@ def correction(rates_cps, tau_s=None, sigma_tau_s=None, elements=None, tau_from=
     beyond = int(np.sum(np.any(ok & (rr > NOTE_RATE_MEASURED_CPS), axis=1)))
     return Correction(float(tau), float(sig), tau_from, els, np.where(ok, r, np.nan), F, dF, sF, sE,
                       n_unknown=int(np.sum(~has)), n_beyond=beyond,
-                      rate_noise=None if rate_noise is None else np.asarray(rate_noise, float).reshape(r.shape))
+                      rate_noise=None if rate_noise is None else np.asarray(rate_noise, float).reshape(r.shape),
+                      times_s=None if times_s is None else np.asarray(times_s, float).reshape(r.shape[0]))
 
 
 MEASURED_ELEMENTS = 7     # the beamline's own Xspress3X (#U Epics mca: XSP3_7Chan) has seven elements, and its
@@ -905,12 +909,13 @@ def measured_detector(ents, elements=None):
     return bool(files) and all(_measured_file(es) for es in files.values())
 
 
-def correction_for_points(ents, elements=None, tau_s=None, sigma_tau_s=None):
+def correction_for_points(ents, elements=None, tau_s=None, sigma_tau_s=None, times_s=None):
     """``correction`` for the spectra on show in the main window's MCA tab: ``ents``, per spectrum its
     (ElementSpectra, point) as ``MainWindow.mcaElementSpectra`` keeps them (None where a spectrum has no per-element
     data: its factor is 1, ``n_unknown``). ``elements``: the elements in use (None: every element any spectrum has),
     in the column order of the result. Returns None when ``tau_s`` is None and the spectra are not all from the
-    detector tau was measured on (``measured_detector``; ``NO_TAU`` says why)."""
+    detector tau was measured on (``measured_detector``; ``NO_TAU`` says why). ``times_s``: per spectrum when its
+    point began counting (s), kept for the per-scan check's drift term (#728)."""
     if tau_s is None and not measured_detector(ents, elements):
         return None
     use = sorted(elements) if elements else sorted({e for x in ents if x is not None for e in x[0].elements})
@@ -928,7 +933,7 @@ def correction_for_points(ents, elements=None, tau_s=None, sigma_tau_s=None):
             if e in es.elements:
                 rates[i, j] = row[es.elements.index(e)]
                 noise[i, j] = krow[es.elements.index(e)]
-    return correction(rates, tau_s, sigma_tau_s, elements=use, rate_noise=noise)
+    return correction(rates, tau_s, sigma_tau_s, elements=use, rate_noise=noise, times_s=times_s)
 
 
 def correct_rows(rows, corr, columns=(3, 4, 5, 6)):
@@ -1059,8 +1064,8 @@ def save_factors(name, rows, corr, header, x='qz'):
 # per tau) a true 0.40, 0.85 and 1.30 us read at medians of 0.18, 0.40 and 0.50 us before and 0.40, 0.85 and 1.30
 # us after, the pulls' SD 1.11, 0.98 and 0.92. On #631's ten busy scans (points of 10 to 26 s) the noise is 0.0 to
 # 0.2 % of the rates' spread within the blocks and each scan's tau moves by 0 to +14 ns (card s75; pooled 914 -> 915
-# +- 10 ns). Not covered: a share drift that moves an element's whole rate within a block biases tau low with exact
-# rates too (#728).
+# +- 10 ns). A share drift that moves an element's whole rate within a block biases tau low with exact rates too
+# (#728): the drift term below.
 #
 # Its error is the larger of two: the slope's (scaled by sqrt(chi2/dof) over 1) and a jackknife over the blocks (each
 # left out in turn), which also carries what the slope's misses when a share drifts within a block. On 300 synthetic
@@ -1072,6 +1077,29 @@ def save_factors(name, rows, corr, header, x='qz'):
 
 SCAN_TAU_BLOCK = 3       # consecutive busy points per block (s68's "local 3")
 SCAN_TAU_FLAG_Z = 2.0    # flagged where |tau_scan - tau| > 2 x hypot(its error, the correction's)
+
+# The ring-drift term (#728; the owner's answer of 2026-12-16, "known truth first, then code"; private cards s76 to
+# s80). The footprint on the seven-element Xspress3X drifts during a scan (the sample's surface falling, #710): along
+# one axis across the ring, the elements on one side gain share and those opposite lose it, at up to 55 % of a share
+# per hour, and the centre hardly moves. Within a block that trend moves each element's ln(area) with time while
+# its rate moves with it, and the check above read tau as much as 15 of its errors off (s78). Where the scan's points
+# have clock times and the columns are the seven elements, the check fits within each block a linear trend in time
+# shaped as a cos around the ring, (c1 cos phi_e + c2 sin phi_e)(t - tbar), D1 zero, its axis free and its rate one
+# per scan, jointly with tau; its error is the sandwich max(chi2/dof, 1) M_c^-1 M M_c^-1 of that fit (in one
+# dimension exactly the error above) or the blocks' jackknife if larger. On known truth with each of s68's ten real
+# busy scans' rates, clock times and errors (tau 0.85 us, 100 seeds; card s80) it reads 0.85 back with no drift and
+# with each scan's measured drift (0.6 to 54 %/h), whatever its axis (pulls' means -0.15 to +0.09, SDs 0.86 to 0.97),
+# where the check without it read 0.7 us low to 0.55 us high (pulls' means down to -14.8); a drift whose rate curves
+# leaves at most +1.6 pulls (on the scan drifting 54 %/h), a part off the cos (one element alone, +5 %/h) at most
+# -0.40. It costs precision where the drift's pattern is like the rates' (tau and the drift correlate at up to
+# 0.88): the stated error 1.45 times on known truth, 1.0 to 3.9 times on the real scans. There the pooled reading
+# moved from 0.915 +- 0.010 to 0.957 +- 0.017 us and the scans agree better with each other (their spread's
+# chi2/dof 6.5 -> 2.1), inside the correction's 0.85 +- 0.12 us; the scatter's step at the edge (card s79, 0.84 to
+# 0.88 us) and s66 (0.89 +- 0.10 us) agree. Without times, or with other columns, the check is as above.
+
+# The Xspress3X's elements (#710's card s76: the file's channel c is the drawing's D(c)): D1 at the centre, D2 to D7
+# around it 60 degrees apart. Only the differences matter (the drift's axis is fitted), so the sense does not.
+XSPRESS3X_RING_DEG = {1: None, 2: 0.0, 3: 60.0, 4: 120.0, 5: 180.0, 6: 240.0, 7: 300.0}
 
 
 @dataclass
@@ -1092,6 +1120,10 @@ class ScanTau:
     ref_sigma_s: float = None
     z: float = None              # (tau_s - ref_tau_s) / hypot(sigma_tau_s, ref_sigma_s)
     flagged: bool = False
+    drift_fitted: bool = False   # the ring-drift term was fitted with tau (#728): the seven elements and point times
+    drift_per_h: float = None    # its amplitude, the cos's change of an element's share per hour (0.1: 10 %/h)
+    drift_err_per_h: float = None
+    drift_axis_deg: float = None     # the direction the shares grow toward (D2 at 0, D3 at 60, ...)
     text: str = ''
     tooltip: str = ''
 
@@ -1141,15 +1173,58 @@ def _pooled_slope(groups):
     return b, float(np.sqrt(max(c2, 1.0) / den) * np.sqrt(raw / den)), float(c2), float(1.0 - den / raw)
 
 
-def _block_jackknife(per_block):
+def _pooled_drift(groups):
+    """``_pooled_slope`` with the ring-drift term (#728): groups (y, x, w, c, vx, u1, u2), u1 and u2 the element's
+    cos and sin around the ring times the point's time (hours), each group's weighted means taken out of all four;
+    the slope b of y on x fitted jointly with the drift's c1, c2 (per hour), #727's noise taken out of the x-x and
+    x-y sums. Returns (b, its error, chi2/dof, the noise share of the x squares, c1, c2, the covariance of (b, c1,
+    c2)), the covariance max(chi2/dof, 1) M_c^-1 M M_c^-1 (M the sums, M_c less the noise; in one dimension
+    ``_pooled_slope``'s error); None without leverage on x or on the drift."""
+    M = np.zeros((3, 3))
+    rhs = np.zeros(3)
+    noise_xx = unc = 0.0
+    kept = []
+    n = 0
+    for y, x, w, c, vx, u1, u2 in groups:
+        sw = np.sum(w)
+        unc += np.sum(w * (u1 ** 2 + u2 ** 2))
+        Z = np.column_stack([v - np.sum(w * v) / sw for v in (x, u1, u2)])
+        yc = y - np.sum(w * y) / sw
+        M += Z.T @ (Z * w[:, None])
+        rhs += Z.T @ (w * yc)
+        rhs[0] -= np.sum(w * c) - np.sum(w ** 2 * c) / sw
+        noise_xx += np.sum(w * vx) - np.sum(w ** 2 * vx) / sw
+        kept.append((yc, Z, w))
+        n += len(y)
+    Mc = M.copy()
+    Mc[0, 0] -= noise_xx
+    tr = M[1, 1] + M[2, 2]          # the drift's leverage: the times' spread within the blocks, not their rounding
+    if not M[0, 0] > 0 or not Mc[0, 0] > 0 or not tr > 1e-9 * unc or not np.linalg.det(M[1:, 1:]) > 1e-9 * tr ** 2:
+        return None
+    try:
+        Mi = np.linalg.inv(Mc)
+    except np.linalg.LinAlgError:
+        return None
+    beta = Mi @ rhs
+    chi = sum(np.sum(w * (yc - Z @ beta) ** 2) for yc, Z, w in kept)
+    c2 = chi / max(n - len(kept) - 3, 1)
+    cov = max(c2, 1.0) * Mi @ M @ Mi
+    if not cov[0, 0] > 0:
+        return None
+    return (float(beta[0]), float(np.sqrt(cov[0, 0])), float(c2), float(1.0 - Mc[0, 0] / M[0, 0]), float(beta[1]),
+            float(beta[2]), cov)
+
+
+def _block_jackknife(per_block, fit=_pooled_slope):
     """The jackknife error of the pooled slope over blocks (``per_block``: each block's groups), each block left out
-    in turn; None with fewer than three blocks or where a leave-one-out has no leverage."""
+    in turn (``fit``: ``_pooled_slope``, or ``_pooled_drift`` with the drift term); None with fewer than three blocks
+    or where a leave-one-out has no leverage."""
     n = len(per_block)
     if n < 3:
         return None
     th = []
     for i in range(n):
-        f = _pooled_slope([g for j, blk in enumerate(per_block) if j != i for g in blk])
+        f = fit([g for j, blk in enumerate(per_block) if j != i for g in blk])
         if f is None:
             return None
         th.append(f[0])
@@ -1158,7 +1233,7 @@ def _block_jackknife(per_block):
 
 
 def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOTE_RATE_CPS, tau_s=None,
-             sigma_tau_s=None, rate_noise=None):
+             sigma_tau_s=None, rate_noise=None, times_s=None, ring_deg=None):
     """A scan's own tau from its elements' shares (#421's per-scan check; #631's card s68, "local 3").
 
     ``areas``, ``area_errs``: (P, E) each element's fitted line area and its error at each point (any common scale:
@@ -1169,6 +1244,12 @@ def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOT
     the high-rate note's threshold, s60's busy points) and every element has a finite area above 0, a finite error
     above 0, a finite rate and (where given) a finite noise. The used points, in scan order, are cut into blocks of ``block``; a short last block of 2
     counts, of 1 does not. Each element's share is taken constant within a block only.
+
+    ``times_s``: (P,) each point's clock time (s; any origin), and ``ring_deg``: (E,) each column's angle around the
+    detector's ring (degrees; None for the centre; ``XSPRESS3X_RING_DEG``): with both, and three or more columns on
+    the ring, each element's share may also drift linearly in time within the blocks as a cos around the ring, its
+    axis free and its rate one per scan, fitted with tau (#728, module notes above). Without them, or where a busy
+    point has no finite time, as before (the same points either way).
 
     Compared with ``tau_s`` +- ``sigma_tau_s`` (None: ``TAU_XSPRESS3X_S`` +- ``SIGMA_TAU_XSPRESS3X_S``), the
     correction's: flagged where they differ by more than ``SCAN_TAU_FLAG_Z`` of their errors combined. The result
@@ -1183,6 +1264,13 @@ def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOT
     if a.ndim != 2 or a.shape != s.shape or a.shape != r.shape or (k is not None and k.shape != a.shape):
         raise ValueError('areas, errors, rates (and their noise) must be (points, elements) arrays of one shape')
     P, E = a.shape
+    t = None if times_s is None else np.asarray(times_s, float)
+    ring = None if ring_deg is None else np.array([np.nan if v is None else float(v) for v in ring_deg])
+    if t is not None and t.shape != (P,):
+        raise ValueError('times_s must have one time per point (%d), not %s' % (P, t.shape))
+    if ring is not None and ring.shape != (E,):
+        raise ValueError('ring_deg must have one angle per element (%d), not %s' % (E, ring.shape))
+    drift = t is not None and ring is not None and int(np.isfinite(ring).sum()) >= 3
     out = ScanTau(n_elements=E, ref_tau_s=ref, ref_sigma_s=ref_sig)
     with np.errstate(invalid='ignore'):
         good = np.isfinite(a).all(axis=1) & (a > 0).all(axis=1) & np.isfinite(s).all(axis=1) & \
@@ -1191,6 +1279,7 @@ def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOT
             good &= np.isfinite(k).all(axis=1) & (k >= 0).all(axis=1)
         mean_r = np.where(good, np.nanmean(np.where(np.isfinite(r), r, np.nan), axis=1), np.nan)
     idx = np.flatnonzero(good & (mean_r >= rate_min_cps)) if E >= 2 else np.array([], int)
+    drift = drift and bool(np.all(np.isfinite(t[idx])))
     blocks = [idx[i:i + block] for i in range(0, len(idx), block)]
     blocks = [b for b in blocks if len(b) >= 2]
     if not blocks:
@@ -1207,6 +1296,26 @@ def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOT
     used = np.concatenate(blocks)
     out.n_points, out.n_blocks = int(len(used)), len(blocks)
     out.rate_cps = float(np.max(mean_r[used]))
+    if drift:
+        cs, sn = np.where(np.isfinite(ring), np.cos(np.radians(ring)), 0.0), \
+            np.where(np.isfinite(ring), np.sin(np.radians(ring)), 0.0)
+        th = (t - t[used].min()) / 3600.0
+        dgroups = [g + (cs[e] * th[b], sn[e] * th[b]) for g, (b, e) in
+                   zip(groups, [(b, e) for b in blocks for e in range(E)])]
+        dfit = _pooled_drift(dgroups)
+        if dfit is not None:
+            b, err, c2, share, c1, cc2, cov = dfit
+            out.drift_fitted = True
+            out.rate_noise_share = None if k is None else share
+            jack = _block_jackknife([dgroups[i * E:(i + 1) * E] for i in range(len(blocks))], _pooled_drift)
+            out.sigma_from = 'jackknife' if jack is not None and jack > err else 'slope'
+            err = max(err, jack) if jack is not None else err
+            amp = float(np.hypot(c1, cc2))
+            g = np.array([0.0, c1, cc2]) / max(amp, 1e-300)
+            out.drift_per_h = amp
+            out.drift_err_per_h = float(np.sqrt(max(g @ cov @ g, 0.0)))
+            out.drift_axis_deg = float(np.degrees(np.arctan2(cc2, c1)) % 360.0)
+            return _scan_tau_said(out, -b, err, c2, ref, ref_sig, block, rate_min_cps)
     fit = _pooled_slope(groups)
     if fit is None:
         moved = _pooled_slope([g[:3] + (0.0 * g[3], 0.0 * g[4]) for g in groups]) is not None
@@ -1220,13 +1329,21 @@ def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOT
     jack = _block_jackknife([groups[i * E:(i + 1) * E] for i in range(len(blocks))])
     out.sigma_from = 'jackknife' if jack is not None and jack > err else 'slope'
     err = max(err, jack) if jack is not None else err
-    out.tau_s, out.sigma_tau_s, out.chi2_dof = float(-b), float(err), c2
+    return _scan_tau_said(out, -b, err, c2, ref, ref_sig, block, rate_min_cps)
+
+
+def _scan_tau_said(out, tau, err, c2, ref, ref_sig, block, rate_min_cps):
+    """``scan_tau``'s result with its reading: tau, error, chi2/dof, the comparison with the correction and the
+    words."""
+    out.tau_s, out.sigma_tau_s, out.chi2_dof = float(tau), float(err), c2
     out.z = float((out.tau_s - ref) / np.hypot(err, ref_sig))
     out.flagged = bool(abs(out.z) > SCAN_TAU_FLAG_Z)
     verdict = ('differs from the correction\'s %.2f +- %.2f us by %.1f of their errors: check it' % (
         ref * 1e6, ref_sig * 1e6, abs(out.z)) if out.flagged else
         'consistent with the correction\'s %.2f +- %.2f us' % (ref * 1e6, ref_sig * 1e6))
-    out.text = "This scan's own tau: %.2f +- %.2f us, %s." % (out.tau_s * 1e6, err * 1e6, verdict)
+    drift = (' with its share drift fitted (%.0f +- %.0f %%/h)' % (100 * out.drift_per_h, 100 * out.drift_err_per_h)
+             if out.drift_fitted else '')
+    out.text = "This scan's own tau: %.2f +- %.2f us%s, %s." % (out.tau_s * 1e6, err * 1e6, drift, verdict)
     out.tooltip = _scan_tau_tooltip(out, block, rate_min_cps)
     return out
 
@@ -1253,6 +1370,18 @@ def _scan_tau_tooltip(res, block, rate_min_cps):
         "steeper above about 0.6 Mcps per element (1.02 +- 0.03 us there)." % (
             res.ref_tau_s * 1e6, res.ref_sigma_s * 1e6, SCAN_TAU_FLAG_Z),
     ]
+    lines.append(
+        "The footprint drifts on the seven-element ring during a scan (the sample's surface falling; issue #710): "
+        "the elements on one side gain share and those opposite lose it, at up to 55 %% per hour. Where the points' "
+        "clock times are known and the columns are the seven elements, each element's share may also drift "
+        "linearly in time within the blocks, as a cos around the ring with its axis free and one rate per scan, "
+        "fitted with tau (issue #728). On known truth with ten real busy scans' rates and times that reads tau back "
+        "with or without a drift, where the check without it read up to 15 of its errors off; it costs precision "
+        "where the drift's pattern is like the rates' (the error 1.0 to 3.9 times on those scans), and a drift whose "
+        "rate changes within the scan is taken out only in part." + (
+            ' Here: fitted, %.0f +- %.0f %% of a share per hour toward %.0f degrees (D2 at 0, D3 at 60).' % (
+                100 * res.drift_per_h, 100 * res.drift_err_per_h, res.drift_axis_deg) if res.drift_fitted else
+            ' Here: not fitted (no clock times, other columns than the seven, or no time spread within the blocks).'))
     if res.tau_s is not None:
         lines.append('This scan: %d busy points in %d blocks, %d elements, up to %.2f Mcps per element; chi2/dof %.1f.'
                      % (res.n_points, res.n_blocks, res.n_elements, res.rate_cps / 1e6, res.chi2_dof))
@@ -1267,7 +1396,19 @@ def _fit_area(res):
     return float(pk.area), float(pk.area_err)
 
 
-def scan_tau_for_fit(fit, rates_cps, elements=None, rate_noise=None, **kw):
+def ring_of(elements):
+    """Each column's angle around the Xspress3X's ring (``XSPRESS3X_RING_DEG``) where the columns ``elements`` are
+    its seven elements, in any order; else None (the drift term then off, #728)."""
+    try:
+        nums = [int(e) for e in elements]
+    except (TypeError, ValueError):
+        return None
+    if len(nums) != 7 or sorted(nums) != list(range(1, 8)):
+        return None
+    return [XSPRESS3X_RING_DEG[n] for n in nums]
+
+
+def scan_tau_for_fit(fit, rates_cps, elements=None, rate_noise=None, times_s=None, **kw):
     """``scan_tau`` on per-element fits, their points in the order of ``rates_cps``' rows (P, E), and
     ``rate_noise`` (the rates' counting noise, ``element_rate_noise``: give it for rates read from the files, whose
     counts are the lines'; None takes the rates as exact), with the columns of ``rates_cps``:
@@ -1277,6 +1418,9 @@ def scan_tau_for_fit(fit, rates_cps, elements=None, rate_noise=None, **kw):
     - the fit code's (``fitcore.elements.ElementsFit``: ``each`` [element][point] results or None, in the columns'
       order, ``Experiment``'s ``elements['numbers']``): a missing or failed result is a NaN area, leaving its point
       out.
+
+    ``times_s``: (P,) the points' clock times (``Correction.times_s``): with them, and the columns the Xspress3X's
+    seven elements (``ring_of``), the check fits the ring-drift term (#728).
 
     No fits gives the result's words and no tau."""
     if not fit.each:
@@ -1288,11 +1432,15 @@ def scan_tau_for_fit(fit, rates_cps, elements=None, rate_noise=None, **kw):
         a = np.column_stack([np.asarray(fit.each[elements[j]]['area'], float)[:P] for j in use])
         s = np.column_stack([np.asarray(fit.each[elements[j]]['area_err'], float)[:P] for j in use])
         k = None if rate_noise is None else np.asarray(rate_noise, float)[:P, use]
-        return scan_tau(a, s, r[:P, use], rate_noise=k, **kw)
+        t = None if times_s is None else np.asarray(times_s, float)[:P]
+        return scan_tau(a, s, r[:P, use], rate_noise=k, times_s=t,
+                        ring_deg=None if t is None else ring_of([elements[j] for j in use]), **kw)
     P, E = len(fit.combined), len(fit.each)
     a, s = np.full((P, E), np.nan), np.full((P, E), np.nan)
     for i, per in enumerate(fit.each):
         for k in range(min(P, len(per))):
             a[k, i], s[k, i] = _fit_area(per[k])
     k = None if rate_noise is None else np.asarray(rate_noise, float)[:P, :E]
-    return scan_tau(a, s, r[:P, :E], rate_noise=k, **kw)
+    t = None if times_s is None else np.asarray(times_s, float)[:P]
+    ring = None if t is None or elements is None else ring_of(list(elements)[:E])
+    return scan_tau(a, s, r[:P, :E], rate_noise=k, times_s=t, ring_deg=ring, **kw)
