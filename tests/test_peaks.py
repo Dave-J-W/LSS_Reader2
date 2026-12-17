@@ -404,3 +404,41 @@ def test_a_dip_fitted_as_a_box_reports_its_negative_height():
     pk = res.peaks[0]
     assert pk.height == pytest.approx(-106.7, abs=0.1) and pk.area == pytest.approx(-84.0, abs=0.1)
     assert np.max(np.abs(res.model(x) - y) / s) < 2.5
+
+
+@pytest.mark.parametrize('weights,with_sigma', [('poisson', True), ('data', True), ('poisson', False)])
+def test_a_spectrum_with_no_count_does_not_raise_and_gets_one_counts_error(weights, with_sigma):
+    """#626: a spectrum with no count in the window (an aborted point, a dead element) gave fitcore's Poisson step
+    zero weights, and the whole series' fit raised ("SVD did not converge"; card s05). Now it is not fitted: its
+    heights are 0 and its line's area error is one count, the series' count scale times the channel width (an area
+    is a height times keV); the other spectra's fits are the same as without it, to the bit."""
+    e = np.linspace(4.0, 6.0, 201)                              # 0.01 keV channels
+    mu = _gauss(e, 5.0, 0.14, 200.0) + 20.0
+    rng = np.random.default_rng(626)
+    for k in (1.0, 0.01):                                       # raw counts, then a normalised spectrum (tau/M)
+        Y = rng.poisson(np.tile(mu, (5, 1))).astype(float) * k
+        Y[2] = 0.0
+        sig = (lambda a: [np.sqrt(k * v) for v in a]) if with_sigma else (lambda a: None)
+        ref, each = peaks.fit_series(e, list(Y), sig(Y), peaks.FitOptions(n_peaks=1), weights=weights)
+        empty = each[2].peaks[0]
+        assert each[2].ok and empty.height == 0 and empty.area == 0
+        one = (k if with_sigma else 1.0) * 0.01                 # without sigma: raw counts
+        assert empty.area_err == pytest.approx(one, rel=1e-9) and 'no count in the window' in each[2].message
+        rest = [np.delete(Y, 2, axis=0)]
+        _, others = peaks.fit_series(e, list(rest[0]), sig(rest[0]), peaks.FitOptions(n_peaks=1), weights=weights)
+        for a, b in zip([each[i] for i in (0, 1, 3, 4)], others):
+            assert a.peaks[0].area == b.peaks[0].area and a.peaks[0].area_err == b.peaks[0].area_err
+
+
+def test_the_poisson_step_on_a_spectrum_with_no_count_and_no_sigma():
+    """#626, the step itself (``fluorescence``'s per-spectrum Poisson fits call it too): no count and no sigma
+    (``noise_sigma``'s placeholder) takes the scale given, else 1, floored at one count, and returns finite
+    numbers instead of dividing by zero."""
+    e = np.linspace(4.0, 6.0, 201)
+    A = np.column_stack([_gauss(e, 5.0, 0.14, 1.0), np.ones_like(e)])
+    y = np.zeros_like(e)
+    s = peaks.noise_sigma(y, np.zeros_like(e))
+    coef, sm = peaks._poisson_step(A, y, s, np.zeros(2))
+    assert np.all(coef == 0) and np.all(sm == 1.0)
+    coef, sm = peaks._poisson_step(A, y, s, np.zeros(2), k=0.01)
+    assert np.all(coef == 0) and np.allclose(sm, 0.01)
