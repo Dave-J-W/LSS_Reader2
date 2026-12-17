@@ -10,6 +10,13 @@ from lss_core import mcacompare as MC
 from lss_core import mcapresets
 from views import mcacompare as CV
 
+
+def _entry(layout):
+    """The long text of a page's tooltip, which moved to its Addendum entry (#719): the tooltip is one short sentence
+    and a pointer, and the characterisations of the page's caveats read the entry."""
+    from lss_core import addendum
+    return addendum.cached().entries[layout.key].text
+
 PAGES = (CV.ONE_POINT, CV.ALONG, CV.PARAMS, CV.WARRANTED, CV.VS_COUNTS)
 
 
@@ -86,7 +93,7 @@ def test_d1_draws_every_model_the_references_parts_and_one_residual_panel_each(c
 
 def test_d1_says_the_held_scatter_is_one_curve(cd):
     fig, axes = _draw(CV.ONE_POINT, _st(cd))
-    assert 'elastic and Compton' in CV.ONE_POINT.tip and 'not split' in CV.ONE_POINT.tip
+    assert 'elastic and Compton' in _entry(CV.ONE_POINT) and 'not split' in _entry(CV.ONE_POINT)
     cd2 = cd
     cd2.reference = cd.names[2]              # tail-scatter holds the scatter: its part is drawn as one
     fig, axes = _draw(CV.ONE_POINT, _st(cd2))
@@ -143,7 +150,7 @@ def test_d4_draws_the_likelihood_ratio_line_only_for_a_nested_pair(monkeypatch):
     d, k = MC.delta(cd, 'T')
     assert np.allclose(_line(axes['dchi2'], 'T').get_ydata(), d) and np.allclose(_line(axes['dk'], 'T').get_ydata(), k)
     assert 'G' not in [l.get_label() for l in axes['dchi2'].lines]         # the reference against itself: not drawn
-    assert 'against G' in axes['dchi2'].get_ylabel() and 'adds no fitted parameter' in CV.WARRANTED.tip
+    assert 'against G' in axes['dchi2'].get_ylabel() and 'adds no fitted parameter' in _entry(CV.WARRANTED)
 
 
 def test_d5_draws_against_the_lines_top_log_x(cd):
@@ -189,7 +196,7 @@ def test_d6_draws_the_tail_against_the_summed_rate_and_says_no_law_is_used(cd):
     assert cd.names[0] not in [x.get_label() for x in axes['tail'].lines]        # gauss has no tail
     # the laws ship since the sync (fitbench #60), but no count rates reach the fit from the window: none is used
     assert CV.NO_LAW in [t.get_text() for t in axes['law'].texts]
-    assert 'laws ship' in CV.VS_RATE.tip and 'no input count rates reach' in CV.VS_RATE.tip
+    assert 'laws ship' in _entry(CV.VS_RATE) and 'no input count rates reach' in _entry(CV.VS_RATE)
     assert axes['tail'].get_xlabel() == 'summed rate (Mcps)'
 
 
@@ -214,7 +221,7 @@ def test_d7_gives_the_source_in_words_the_point_and_the_sizing_numbers(cd):
     assert np.allclose(_line(axes['window'], ts + ': scatter held').get_ydata(), c['held'])
     assert np.allclose(_line(axes['fitdev'], ts).get_ydata(), MC.stat(cd, ts, 'fitdev'))
     assert np.allclose(_line(axes['shift'], ts).get_ydata(), MC.stat(cd, ts, 'shift_kev'))
-    assert 'sizing window' in CV.SCATTER.tip and 'family' in CV.SCATTER.tip
+    assert 'sizing window' in _entry(CV.SCATTER) and 'family' in _entry(CV.SCATTER)
 
 
 def test_d7_says_no_preset_holds_the_scatter(monkeypatch):
@@ -264,6 +271,14 @@ def test_the_nine_pages_and_the_tooltips():
     assert CV.HOVER == (CV.ALONG, CV.PARAMS, CV.VS_COUNTS, CV.VS_RATE)
     assert CV.NAME == 'Compare presets'
     from lss_core import addendum
+    from views import addendumtip
+    book = addendum.cached()
+    for p in CV.COMPARE:               # #719: a page's tooltip is one short sentence, then the pointer to its own entry
+        assert p.key in book.entries and not addendum.too_long(p.tip), p.name
+        assert p.item_tip() == p.tip + addendumtip.SEP + addendum.pointer(book.entries[p.key], book), p.name
+    assert len({p.key for p in CV.COMPARE}) == 9
+    import mcacheck
+    assert mcacheck.Layout('x', None, None, 'Short.').item_tip() == 'Short.'      # no entry: the tip alone
     card = addendum.cached().entries[CV.TAB_KEY].text         # the long tab tooltip moved to its entry
     for words in ('compare areas, not centres', 'beam energies', 'below the edge', 'family', 'count-rate laws ship',
                   '#631', MC.WAITS, 'kept in memory'):

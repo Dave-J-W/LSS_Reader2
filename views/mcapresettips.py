@@ -75,6 +75,40 @@ LAW_DETECTOR = ("The rate law: the detector %s's (shipped; not used until input 
 FALLBACK_TIP = 'Fit lines leaves out: %s.'
 FALLBACK_KEY = 'mca.preset-fallback'
 
+# ---- #719: the six built-in presets' item tooltips (fitcore's BUILT_IN_TIPS are its own words, read by other code, so
+# they stay; the views show one short sentence and the pointer to the entry that holds fitcore's text) ----
+BUILT_IN_SHORT = {
+    'gauss': ('Rung 1 of the ladder of line models: Gaussian peaks on a plain background, no tail, step or held '
+              'scatter.', 'mca.preset-built-in-gauss'),
+    'gauss-step': ('Rung 2: a Gaussian with a step on its low side, fitted on the series\' sums and held at each '
+                   'point.', 'mca.preset-built-in-gauss-step'),
+    'tail': ('Rung 3, the Hypermet shape: a Gaussian core with a low-side tail and a step, fitted on the sums and '
+             'held at each point.', 'mca.preset-built-in-tail'),
+    'gauss-scatter': ('Rungs 1 and 4: a Gaussian on a straight background with the elastic and Compton scatter held '
+                      'under it.', 'mca.preset-built-in-gauss-scatter'),
+    'tail-scatter': ('Rungs 3 and 4, the default: the tail shape with the scatter held under it.',
+                     'mca.preset-built-in-tail-scatter'),
+    'tail-scatter-rate': ('Rungs 3 and 5: the tail shape and held scatter, the scatter blurred by the detector\'s '
+                          'count-rate law.', 'mca.preset-built-in-tail-scatter-rate'),
+}
+
+
+def built_in_tip(pid):
+    """The item tooltip of the built-in preset ``pid``: its short sentence and the pointer to its entry."""
+    from views import addendumtip
+    short, key = BUILT_IN_SHORT[pid]
+    return addendumtip.text(short, key)
+
+
+def item_tip(tip):
+    """The item tooltip for a Compare presets choice's ``tip`` (``lss_core.mcacompare.Choice.tip``): a built-in's is
+    fitcore's text, shown as the short sentence with its pointer; a preset of the user's keeps its own note."""
+    from lss_core import mcapresets
+    for pid, text in mcapresets.BUILT_IN_TIPS.items():
+        if tip == text and pid in BUILT_IN_SHORT:
+            return built_in_tip(pid)
+    return tip
+
 # ---- #421: the pile-up correction (the detector's setting, not a preset's) ----
 PILEUP_TEXT = 'on'
 PILEUP_AUTO = 'Automatic'

@@ -71,8 +71,14 @@ def test_the_panel_lists_built_ins_then_user_presets(window, recorder):
     assert [c.itemText(i) for i in range(n)] == [mcapresets.label(p, False) for p in mcapresets.BUILT_IN]
     assert c.itemData(n, Qt.AccessibleDescriptionRole) == 'separator'
     assert [c.itemText(i) for i in range(n + 1, c.count())] == ['Alpha', 'beta', 'gamma']
+    from lss_core import addendum
+    from views import mcapresettips
     for i, p in enumerate(mcapresets.BUILT_IN):
-        assert c.itemData(i, Qt.ToolTipRole) == mcapresets.BUILT_IN_TIPS[p['meta']['id']]
+        # #719: one short sentence and the pointer; fitcore's text (BUILT_IN_TIPS) is the entry's
+        pid = p['meta']['id']
+        assert c.itemData(i, Qt.ToolTipRole) == mcapresettips.built_in_tip(pid)
+        assert mcapresets.BUILT_IN_TIPS[pid] in addendum.cached().entries[mcapresettips.BUILT_IN_SHORT[pid][1]].text
+    # a preset of the user's keeps its own note as its tooltip (user data: no entry, no pointer)
     assert c.itemData(_index(c, 'beta'), Qt.ToolTipRole) == 'my own note'
     assert c.toolTip()
     # one element in the file (none open here): the per-element groups start folded

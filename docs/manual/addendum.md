@@ -1948,6 +1948,13 @@ Choosing a direction puts its default range in the box: Q H 0:1 (Qz), Q V 1:2 (Q
 
 The x axis of the cuts of frames (not of a GID patch): as the image, or the diffuse-scattering axes β, β − α (α from Qz), Qz (vertical cuts) and Qxy (horizontal cuts). The intensities are the same; only x is converted from the pixels (lss_core.cuts; owner, Q-IMG-12). Hover an entry for its formula.
 
+<a id="pilatus.cut-axis-beta-alpha"></a>
+### x: β − α (the cut's x axis)
+<!-- key: pilatus.cut-axis-beta-alpha; controls: -->
+*Main window › Pilatus tab, Line/Area Cuts, right of the cut direction, the β − α item (its tooltip)*
+
+β − α, with α from the frame's Qz (α = arcsin(Qz λ / 4π)): the specular row is at 0 even on a tilted sample (the owner's choice). Vertical cuts (Q V, Pix V)
+
 <a id="cuts.fit"></a>
 ### Fit peaks
 <!-- key: cuts.fit; controls: cutFitPushButton -->
@@ -2659,6 +2666,48 @@ The upper bound of the line's FWHM in the per-element fits, in the MCA tab's uni
 
 The lower bound of the line's FWHM in the per-element fits, in the MCA tab's units (kept in keV). See [Pull on centre](#mca.preset-pull-centre) for the pulls and the bounds together.
 
+<a id="mca.preset-built-in-gauss"></a>
+### Gaussian, straight background (built-in preset)
+<!-- key: mca.preset-built-in-gauss; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the Preset drop-down; Main window › MCA tab › Compare presets sub-tab, the list; Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list (the item's tooltip)*
+
+Rung 1 of LSS_Reader2 #632's ladder of line models, the fit before it: Gaussian peaks on a quadratic background in the sum fit, and in the per-element fit a Gaussian on a straight background, with no tail, step or scatter held. On the known-truth study's synthetic scans its area read 1.45 % low with the scatter left to the background (median; docs/studies/scatter_ladder/).
+
+<a id="mca.preset-built-in-gauss-scatter"></a>
+### Gaussian, scatter held (built-in preset)
+<!-- key: mca.preset-built-in-gauss-scatter; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the Preset drop-down; Main window › MCA tab › Compare presets sub-tab, the list; Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list (the item's tooltip)*
+
+Rungs 1 and 4: a Gaussian on a straight background, with the elastic and Compton scatter held under it: the scatter's shape fitted where there is no line (below the edge), sized at each point away from the line, and held as a fixed term (its own error is not in the line's). Needs the points' beam energies. On the synthetic study it read the area +0.55 % (median); it seems to take part of the line's own tail.
+
+<a id="mca.preset-built-in-gauss-step"></a>
+### Gaussian + step (built-in preset)
+<!-- key: mca.preset-built-in-gauss-step; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the Preset drop-down; Main window › MCA tab › Compare presets sub-tab, the list; Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list (the item's tooltip)*
+
+Rung 2: a Gaussian with a step on its low side (a photon absorbed in the detector's front layer loses a random part of its charge; the step is not in the area), fitted on the series' sums and held at each point. On strong lines in the per-element study (gidder's private cards s45 to s49, derived numbers) its area read -0.7 to -5 % against the tail shape's (medians by rate band; the Gaussian's -0.01 to -0.7 %), so it is there to show what the step does.
+
+<a id="mca.preset-built-in-tail"></a>
+### Tail (Hypermet) (built-in preset)
+<!-- key: mca.preset-built-in-tail; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the Preset drop-down; Main window › MCA tab › Compare presets sub-tab, the list; Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list (the item's tooltip)*
+
+Rung 3, the Hypermet shape: a Gaussian core, a low-side tail (charge lost in the detector; in the area) and a step, fitted on the series' sums and held at each point. The best of the three rungs studied on strong lines (median chi2/dof by rate band 1.2 to 4 where the Gaussian's ran 11 to 250). Its stated errors run large on real scans, and its centre is the core's: compare areas, not centres.
+
+<a id="mca.preset-built-in-tail-scatter"></a>
+### Tail, scatter held (built-in preset)
+<!-- key: mca.preset-built-in-tail-scatter; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the Preset drop-down; Main window › MCA tab › Compare presets sub-tab, the list; Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list (the item's tooltip)*
+
+Rungs 3 and 4, the reader's per-element default since LSS_Reader2 #640 (the pull request that made it the default): the tail shape with the scatter held. The closest to the truth on the synthetic study (the area -0.10 % median); there its stated errors were about 20 % small (pull SD 1.2), while on real scans they ran large. Without the beam energies it holds no scatter and says so (rung 3). The scatter takes about half a minute a scan (two real scans, after xrf-fitbench #56 made its fits about 1.5 times faster).
+
+<a id="mca.preset-built-in-tail-scatter-rate"></a>
+### Tail, scatter held with the rate blur (built-in preset)
+<!-- key: mca.preset-built-in-tail-scatter-rate; controls: -->
+*MCA Fit options panel (Fit options... in the MCA tab), the Preset drop-down; Main window › MCA tab › Compare presets sub-tab, the list; Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list (the item's tooltip)*
+
+Rungs 3 and 5: as tail-scatter, with the scatter blurred by the detector's count-rate law between the shape's points and each point. Needs a rate law (a detector's or a file) and the rates; without them it fits as tail-scatter and says so. It names the 15-ID-C seven-element detector's law fitted below the edge (LSS_Reader2 #630): on held-out below-edge spectra above 0.2 Mcps that law fit the scatter's low side better than the model's law in 108 of 118 and took its bias in the line's window from +6 % to 0 (medians); at 0.1 to 0.2 Mcps its median |bias| there was the larger (8.4 % against 6.7 %). Its rows run to 0.42 Mcps added per element, held flat beyond; for another detector, give a law file.
+
 <a id="mca.preset-choose"></a>
 ### Preset (MCA Fit options)
 <!-- key: mca.preset-choose; controls: mcaPresetComboBox -->
@@ -3088,6 +3137,20 @@ Whose per-element fits the Element checks pages read: Fit lines' own (the preset
 
 Two pages that check the per-element fits against the sum, along the scan, picked in the page box; drawn from what Fit lines kept (no fit is run here), with the method named in the title. "Elements against the sum": each element's centre less the sum's, its FWHM and its reduced χ² (the sum's black). An element whose centre wanders along the scan has its own gain or offset; widths that rise with the count rate are pile-up; an open marker is a point where the fit code's words say a parameter sat at its bound or was pulled (hover over a point for its words). "Does the sum lose anything?": the 7 elements added against the fit code's free fit of the sum, and that free fit against Fit lines' sum, each in its error. Points beyond the ±2 band: the sum loses or gains area against the elements (first trace), or the free fit against Fit lines (second). The summing cost, on the right axis, is what summing costs in fit quality. Drawn only for the spectra the per-element fits were made of; after Centre, All, other scans or another monitor the pages say 'fit lines again for these spectra' and their tooltip says why. Shown only with the Preferences' per-element fits on and a file of several elements. The x axis is the MCA tab's; where the energy or Qz chosen does not vary (a series at one energy or one Qz), the pages are drawn against the frame instead, and their axis label says so.
 
+<a id="exp.fluo.meta-sum-loss"></a>
+### Does the sum lose anything? (Element checks)
+<!-- key: exp.fluo.meta-sum-loss; controls: -->
+*Main window › MCA tab › Element checks sub-tab, the page box (the item's tooltip)*
+
+Along the scan, with ±1 and ±2 bands: (the 7 elements' intensities added − the fit code's free fit of the sum) in the free fit's error, and (the free fit − Fit lines' sum) in Fit lines' error; on the right axis the summing cost, the reduced χ² excess of the sum minus that of the elements.
+
+<a id="exp.fluo.meta-vs-sum"></a>
+### Elements against the sum (Element checks)
+<!-- key: exp.fluo.meta-vs-sum; controls: -->
+*Main window › MCA tab › Element checks sub-tab, the page box (the item's tooltip)*
+
+Each detector element against the fit code's free fit of the sum, along the scan: (top) its fitted centre less the sum's, in eV; (middle) its fitted FWHM, the sum's black; (bottom) its reduced χ², the sum's black, log y, with a dotted line at 1. An open marker: the fit code's words for that point say a parameter sat at its bound or was pulled; hover over a point for its words.
+
 <a id="exp.fluo.presets-page"></a>
 ### The page drawn (Fluorescence Compare presets)
 <!-- key: exp.fluo.presets-page; controls: fluoComparePageComboBox, mcaMetaPagePicker1 -->
@@ -3126,6 +3189,69 @@ Off, the tooltip says why ("now:" and the reason). Fit lines first, on a file of
 Nine pages that compare the presets picked in the list on the spectra Fit lines fitted, each preset in one colour on every page, picked in the page box (D1 to D9; each item's tooltip says what its page shows). "Compare" fits each preset's per-element fit with the fit code's compare (lss_core.fitcore.presets.compare) in a worker process, on the spectra, elements, dead-time factors and beam energies Fit lines used, so a preset gives the numbers Fit lines would give with it, before the pile-up correction; Stop keeps the presets finished. Only the per-element fit is compared: two presets that differ only in the sum fit's width or noise compare equal. Diagnostics: kept in memory only, and Fit lines' numbers are unchanged; nothing of the comparison is saved (Save saves the fit). Caveats: the tail shape's stated errors are too large and its centre is the core's, so compare areas, not centres; the scatter held needs the points' beam energies, and points below the edge; the other lines in the scatter's sizing window are the line's family's fixed list; the seven-element detector's count-rate laws ship (rung 5), but no input count rates reach the fit from the window yet, so no preset uses one; at high rate the line moves by more than its errors whatever the preset (#631, the issue on the line's rate blur and live-time correction). Drawn only for the spectra compared; after other scans, elements or values the pages say 'compare again for these spectra' and their tooltip says why. Compare needs "Per element" ticked and a file of several elements. compare is synced since 2026-12-14; were it missing (a broken install), the pages would say only "waits for fitcore's compare" and the button would be off: this tab waits for the fit code's presets.compare (lss_core.fitcore.presets).
 
 In the main window the sub-tab's tooltip said, in place of the words about saving ("nothing of the comparison is saved (Save saves the fit)"): "To workbook" saves D9's table; and, in place of the words about when the tab is shown ("Compare needs Per element ticked and a file of several elements"): shown only with the Preferences' per-element fits on and a file of several elements. The tab's own tooltip names its entry; so do the page box, the list, the reference box and the buttons of the row.
+
+<a id="mca.compare-d1-one-point"></a>
+### D1 One point (Compare presets)
+<!-- key: mca.compare-d1-one-point; controls: -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the page box (the item's tooltip); Main window › MCA tab › Compare presets sub-tab, the page box (the item's tooltip)*
+
+The point picked in the spin box: the data as compare fitted them (escape stripped where a preset stripped it), log y, with every preset's model in its colour, and the reference preset's parts: the core, tail, step, background and the held scatter. The held scatter is drawn as one curve (elastic and Compton together): compare does not split elastic and Compton yet, and gives their sizes on D3. Under it, one panel per preset of its Pearson residuals (data − model)/√model with a ±1 band, titled with χ²/dof and its noise band 1 ± √(2/dof), the lag-1 correlation of the residuals (0 ± 1/√n), the runs test's z (0 ± 1), the area against the reference's (%) and its stated error (%). A preset outside its bands misfits this spectrum. The tail shape's stated errors run too large (the study of #565, the scatter peaks in real EXAFS scans), and its centre and height are the core's: compare areas, not centres.
+
+<a id="mca.compare-d2-along-the-scan"></a>
+### D2 Along the scan (Compare presets)
+<!-- key: mca.compare-d2-along-the-scan; controls: -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the page box (the item's tooltip); Main window › MCA tab › Compare presets sub-tab, the page box (the item's tooltip)*
+
+Per preset, along the scan (energy, Qz or frame, as the MCA tab's x): its area (compare's combined area of the elements) with its error; its area against the reference preset's, in % and in the reference's errors (bands at ±1 and ±2); its area over its own median along the scan (%), what a normalised EXAFS scan sees (a constant offset taken out); its χ²/dof, log y, dotted at 1. An open marker: a parameter of that fit sat at its bound; hover over a point for compare's words. The tail shape's stated errors run too large (the study of #565, the scatter peaks in real EXAFS scans), and its centre and height are the core's: compare areas, not centres. At high rate the line moves by more than its errors whatever the preset (#631, the issue on the line's rate blur and the live-time correction).
+
+<a id="mca.compare-d3-parameters"></a>
+### D3 Parameters along the scan (Compare presets)
+<!-- key: mca.compare-d3-parameters; controls: -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the page box (the item's tooltip); Main window › MCA tab › Compare presets sub-tab, the page box (the item's tooltip)*
+
+Per preset, along the scan, the parameters compare gives: the centre and FWHM (keV), the tail's share and length, the step, the background at the line's centre, the scatter's elastic and Compton sizes and its shift. A preset without a part draws nothing there. An open marker: the parameter sat at a bound (where no such feature is in the spectrum it often does: it is then not measured); hover for compare's words. The tail shape's stated errors run too large (the study of #565, the scatter peaks in real EXAFS scans), and its centre and height are the core's: compare areas, not centres.
+
+<a id="mca.compare-d4-warranted"></a>
+### D4 Is the extra component warranted? (Compare presets)
+<!-- key: mca.compare-d4-warranted; controls: -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the page box (the item's tooltip); Main window › MCA tab › Compare presets sub-tab, the page box (the item's tooltip)*
+
+Per point, the deviance of each preset less the reference's (top) and the difference in fitted parameters (bottom), compare's, the elements added: the deviance is what compare's test between two presets uses. A dashed line in a preset's colour, drawn only where compare says the two are nested (one's model is the other's with parameters fixed), is where compare's own test of the pair crosses its 95 % point at each point: its quasi-likelihood F test, F⁻¹(95 %; k, dof) · k · χ²/dof of the larger model (k the extra fitted parameters, the elements added), which allows for the scatter beyond Poisson both models share (real scans' χ²/dof runs 1.2 to 4, and a plain χ² line would call nearly every term warranted). A point beyond the line is one where compare's p is below 5 %: the extra parameters are warranted there; the legend entry ("F test 95 %") gives compare's median p over the points. Caveats: a held component (the scatter, a held shape) adds no fitted parameter, so a preset that differs there is not nested and gets no line; where a component bounded at 0 is freed (the step, the tail's share) the F reference overstates p, so the test errs toward the simpler model (fitcore.compare's docs); at 5 % about one point in 20 crosses by chance. NaN where a preset was fitted to other channels than the reference (another window or escape strip).
+
+<a id="mca.compare-d5-misfit-counts"></a>
+### D5 Misfit against counts (Compare presets)
+<!-- key: mca.compare-d5-misfit-counts; controls: -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the page box (the item's tooltip); Main window › MCA tab › Compare presets sub-tab, the page box (the item's tooltip)*
+
+For every point and preset, χ²/dof and the lag-1 correlation of the residuals against the line's top in counts (the top of the preset's model), log x. The grey bands are the noise of a fit that is right: 1 ± √(2/dof) and 0 ± 1/√n, with the median dof and channels. A preset that misfits only at high counts has the wrong shape, hidden by the noise at low counts. Hover over a point for compare's words.
+
+<a id="mca.compare-d6-shape-rate"></a>
+### D6 Shape against rate (Compare presets)
+<!-- key: mca.compare-d6-shape-rate; controls: -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the page box (the item's tooltip); Main window › MCA tab › Compare presets sub-tab, the page box (the item's tooltip)*
+
+The tail's share and length of each preset that has a tail, against the summed rate of the elements fitted (Mcps: the counts per second of preset time of the elements in use, dead time taken out). A shape that grows with the rate is pile-up or the detector's response, not the sample. An open marker: the parameter sat at a bound. No rate law's curve is drawn. The seven-element detector's two count-rate laws ship with the code (xrf-fitbench #60, the change that ships them, synced with the compare; built-in "Tail, scatter held with the rate blur" names the one fitted below the edge), but no input count rates reach the per-element fit from the window or the layout yet, so no preset uses its law in the reader: the rate blur is left out, the scatter held without it, and the words say so. A law is the scatter peak's blur at a rate, not a curve of the tail drawn here (#632, the ladder of line models, has the caveats). Hover over a point for compare's words.
+
+<a id="mca.compare-d7-scatter-held"></a>
+### D7 The scatter held (Compare presets)
+<!-- key: mca.compare-d7-scatter-held; controls: -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the page box (the item's tooltip); Main window › MCA tab › Compare presets sub-tab, the page box (the item's tooltip)*
+
+For the presets that hold the scatter peak under the line: (left, top) the source compare sized the scatter's shape on (the sum of the points below the edge, or the series' own sum above the line), in compare's words, with the shape fit's deviance per degree of freedom and its own words; compare keeps the shape's parameters but not the source sum, so the sum, the shape fit over it and its residuals are not drawn, and the panel says so (where compare held no scatter on the scan at all, it says that, and the messages say why); (right) at the point picked, the fit window's data with each preset's held scatter (dashed, elastic and Compton together) and model. Compare does not give the scatter's sizing window itself, nor the other lines fitted beside it there, yet, so the fit window stands in for it. Along the scan: the sizing fit's deviance per degree of freedom and the fitted shift. The scatter held needs the points' beam energies and points below the edge (or the series' own sum above the line is used); the other lines in the sizing window are the fixed list of the line's family: name the family, or a missing line is read as scatter.
+
+<a id="mca.compare-d8-fit-health"></a>
+### D8 Fit health (Compare presets)
+<!-- key: mca.compare-d8-fit-health; controls: -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the page box (the item's tooltip); Main window › MCA tab › Compare presets sub-tab, the page box (the item's tooltip)*
+
+One row per preset, over the points compared: the points with a parameter at a bound, the points whose fit did not converge, the points with an area but no area error (compare could not state it: a singular or ill-conditioned fit), the points pulled toward the sum's centre or width, the seconds the preset took, and why it failed (or "stopped" when Stop came first). A preset with many bounds or missing errors fits more than the data hold.
+
+<a id="mca.compare-d9-summary"></a>
+### D9 Summary table (Compare presets)
+<!-- key: mca.compare-d9-summary; controls: -->
+*Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the page box (the item's tooltip); Main window › MCA tab › Compare presets sub-tab, the page box (the item's tooltip)*
+
+One row per preset: the medians over the points of its area against the reference's (%), its χ²/dof, |lag-1| and runs z; the points at a bound; the seconds; compare's QAIC and its advice. compare ranks only presets fitted to the same counts as the reference, by QAIC on the deviance (dev/c + 2k, c the smallest χ²/dof and at least 1; held shapes counted once per element); a preset with fewer parameters within 2 of the lowest wins. The advice is not applied: Fit lines keeps the preset in use. In the main window "To workbook" saves this table; the experiment layout saves none of it.
 
 <a id="mca.compare-export"></a>
 ### To workbook (MCA Compare presets)
@@ -3354,6 +3480,20 @@ Fit exponential. a·exp(k·t): a decay (k < 0) or growth with a time constant τ
 
 Fit linear. c + s·t: a steady drift. Models are compared by AICc (Akaike's criterion for small samples; QAICc when the scatter exceeds the errors); the lowest wins, and a difference below 2 means the data cannot tell them apart (Burnham & Anderson 2002).
 
+<a id="burn.plot-tab-burn-test"></a>
+### Burn test (main window tab)
+<!-- key: burn.plot-tab-burn-test; controls: -->
+*Main window › the Burn test tab (its tooltip)*
+
+The burn test: every frame measured (the points appear as each frame is fitted), the trends over time or dose with their models, the frames' fits one by one, dose or time across burns, and the models compared (#302)
+
+<a id="burn.plot-tab-gid"></a>
+### GID (main window tab)
+<!-- key: burn.plot-tab-gid; controls: -->
+*Main window › the GID tab (its tooltip)*
+
+A static-angle GID scan (a GID burn test): its first and last frames, the band of Qz summed into each line cut, and the fits the burn test makes of those cuts; the band is set here. Opens by itself when such frames are selected (#302)
+
 <a id="burn.position-limit"></a>
 ### Position in limit (Burn test)
 <!-- key: burn.position-limit; controls: burnPositionLimitCheckBox; also: 5 -->
@@ -3399,6 +3539,34 @@ A residual scatters less than its frame does, by √(1 − h) for the frame's le
 *Burn test › Dose or time tab*
 
 Strip scatter ρ: how much the rate differs between two strips of one sample at one flux, beyond counting, as a fraction of the rate (lss_core.reciprocity, strip_relative). 0 (default): counting errors only. The study (docs/studies/reciprocity, C58): ignoring a real 20 % scatter drops the dose calls to 12 %; as ρ it restores 96 %. On real reflectivity burns (19 series, six repeat groups) ρ is about 1.13 (0.88-1.50): strips differ by about their own rate, so with ρ 0 a verdict on real data is overconfident, and even at ρ about 1 single verdicts are (the 95 % interval covers about 0.87). The default stays 0 until the owner decides (rule 12; asked through questor).
+
+<a id="burn.tab-compare-models"></a>
+### Compare models (Burn test tab)
+<!-- key: burn.tab-compare-models; controls: -->
+*Burn test › the Compare models tab (its tooltip)*
+
+Every model fitted to each quantity side by side: the curves, their residuals, support, chi2/dof and the change time each gives, and how far apart the plausible ones are. The best supported is used unless you double-click another (#219).
+
+<a id="burn.tab-dose-or-time"></a>
+### Dose or time (Burn test tab)
+<!-- key: burn.tab-dose-or-time; controls: -->
+*Burn test › the Dose or time tab (its tooltip)*
+
+Several burns of one kind of sample at different absorbers: does the change follow the dose (beam damage) or the clock (the sample changing by itself)? F76; lss_core.reciprocity
+
+<a id="burn.tab-frame-fits"></a>
+### Frame fits (Burn test tab)
+<!-- key: burn.tab-frame-fits; controls: -->
+*Burn test › the Frame fits tab (its tooltip)*
+
+Each frame's line cut (the detector rows summed, in Qxy) and the fit the burn test made of it: the peak, the shoulder and the straight background, the window fitted shaded; its intensity, position and FWHM beside. The trends are made of these values
+
+<a id="burn.tab-legacy"></a>
+### Legacy (Burn test tab)
+<!-- key: burn.tab-legacy; controls: -->
+*Burn test › the Legacy tab (its tooltip)*
+
+The program's original burn plots (REF button, GID list): raw counts against count time × frame (P30), one quantity at a time, an exponential for the intensity only.
 
 <a id="burn.threshold"></a>
 ### Change (Burn test threshold)
@@ -3464,6 +3632,13 @@ The GID frames in time order. The cuts above show the frames selected here (Ctrl
 *Main window › Dynamics tab, the plot at the right (the plot has no name of its own)*
 
 On one axis: the line cuts as a map (Qxy against time); each peak's area (filled) and height (open, right axis); its centre with the d-spacing 2π/Qxy on the right; its FWHM with the coherence length 0.9 × 2π/FWHM on the right (apparent: the resolution is not taken out); and the fluorescence line's area (squares: the reader's fit; crosses: XeRay's). Per Monc. Gaps between steps stay empty in the map.
+
+<a id="dynamics.plot-tab"></a>
+### Dynamics (main window tab)
+<!-- key: dynamics.plot-tab; controls: -->
+*Main window › the Dynamics tab (its tooltip)*
+
+An interleaved run of GID and MCA steps on one time axis: the GID line cuts, each peak's area, height, centre and width, and the fluorescence line (F115)
 
 <a id="dynamics.save-workbook"></a>
 ### Save (Dynamics)
@@ -3596,6 +3771,13 @@ Counts only, safe for private files: scans and their kinds, sample-height scans,
 
 The order of the list and of the colours: by series (then first scan and version), by the time the curve was saved, or by the sample position sx of its first scan (F80: "different sample areas or just as time goes by").
 
+<a id="compare.plot-tab"></a>
+### Compare (main window tab)
+<!-- key: compare.plot-tab; controls: -->
+*Main window › the Compare tab (its tooltip)*
+
+Compare the reflectivities saved in this SPEC file's workbook: overlaid by series, time or sx, with their ratios to the first; new ones appear as they are saved (F80, F105)
+
 <a id="compare.ratio"></a>
 ### Ratio to the first (Compare)
 <!-- key: compare.ratio; controls: compareRatioCheckBox -->
@@ -3623,6 +3805,13 @@ The column drawn on the Environment lane, over every scan that has it, at the mi
 *Main window › Timeline tab, top row*
 
 Show the whole file. The wheel zooms the time axis about the cursor, a drag pans, a double-click fits too. A drag along the time axis selects the scans of that time range.
+
+<a id="timeline.plot-tab"></a>
+### Timeline (main window tab)
+<!-- key: timeline.plot-tab; controls: -->
+*Main window › the Timeline tab (its tooltip)*
+
+The sample timeline (F83): scans, "set sh 0" (new sample?), re-referencing, aborts, sx moves and the sample-height scans with their width and flatness, on one time axis
 
 <a id="exp.ref.compare-atlas"></a>
 ### Atlas view (Compare)

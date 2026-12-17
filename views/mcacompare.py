@@ -475,59 +475,33 @@ def draw_vs_counts(axes, st, part=None):
 
 # ---- the pages D1 to D5 ---------------------------------------------------------------------------------------------------
 
-AREAS_NOT_CENTRES = ("The tail shape's stated errors run too large (the study of #565, the scatter peaks in real EXAFS "
-                     "scans), and its centre and height are the core's: compare areas, not centres.")
-
+# each page's tooltip is one short sentence with its entry's pointer (Layout.item_tip); the long text, with the caveat
+# "areas, not centres", is the entry's (docs/manual/addendum.md, keys mca.compare-d1-… to mca.compare-d9-…)
 ONE_POINT = mcacheck.Layout(
     'D1 One point', build_one_point, draw_one_point,
-    'The point picked in the spin box: the data as compare fitted them (escape stripped where a preset stripped it), '
-    'log y, with every preset\'s model in its colour, and the reference preset\'s parts: the core, tail, step, '
-    'background and the held scatter. The held scatter is drawn as one curve (elastic and Compton together): compare '
-    'does not split elastic and Compton yet, and gives their sizes on D3. Under it, one panel per preset of its '
-    'Pearson residuals (data − model)/√model with a ±1 band, titled with χ²/dof and its noise band 1 ± √(2/dof), the '
-    'lag-1 correlation of the residuals (0 ± 1/√n), the runs test\'s z (0 ± 1), the area against the reference\'s (%) '
-    'and its stated error (%). A preset outside its bands misfits this spectrum. ' + AREAS_NOT_CENTRES,
-    pick_tip=POINT_TIP, pick_key='mca.compare-point', controls=False)
+    'One spectrum at the point picked: the data, every preset\'s model and, below, each preset\'s residuals with its '
+    'misfit numbers.',
+    pick_tip=POINT_TIP, pick_key='mca.compare-point', controls=False, key='mca.compare-d1-one-point')
 
 ALONG = mcacheck.Layout(
     'D2 Along the scan', build_along, draw_along,
-    'Per preset, along the scan (energy, Qz or frame, as the MCA tab\'s x): its area (compare\'s combined area of the '
-    'elements) with its error; its area against the reference preset\'s, in % and in the reference\'s errors (bands '
-    'at ±1 and ±2); its area over its own median along the scan (%), what a normalised EXAFS scan sees (a constant '
-    'offset taken out); its χ²/dof, log y, dotted at 1. An open marker: a parameter of that fit sat at its bound; hover '
-    'over a point for compare\'s words. ' + AREAS_NOT_CENTRES + ' At high rate the line moves by more than its errors '
-    'whatever the preset (#631, the issue on the line\'s rate blur and the live-time correction).', controls=False)
+    'Per preset along the scan: its area and error, its area against the reference\'s, its area over its median, and '
+    'its χ²/dof.', controls=False, key='mca.compare-d2-along-the-scan')
 
 PARAMS = mcacheck.Layout(
     'D3 Parameters along the scan', build_params, draw_params,
-    'Per preset, along the scan, the parameters compare gives: the centre and FWHM (keV), the tail\'s share and '
-    'length, the step, the background at the line\'s centre, the scatter\'s elastic and Compton sizes and its shift. A '
-    'preset without a part draws nothing there. An open marker: the parameter sat at a bound (where no such feature is '
-    'in the spectrum it often does: it is then not measured); hover for compare\'s words. ' + AREAS_NOT_CENTRES,
-    controls=False)
+    'Per preset along the scan: the centre, FWHM, tail, step, background and scatter parameters that compare gives.',
+    controls=False, key='mca.compare-d3-parameters')
 
 WARRANTED = mcacheck.Layout(
     'D4 Is the extra component warranted?', build_warranted, draw_warranted,
-    'Per point, the deviance of each preset less the reference\'s (top) and the difference in fitted parameters '
-    '(bottom), compare\'s, the elements added: the deviance is what compare\'s test between two presets uses. A dashed '
-    'line in a preset\'s colour, drawn only where compare says the two are nested (one\'s model is the other\'s with '
-    'parameters fixed), is where compare\'s own test of the pair crosses its 95 % point at each point: its '
-    'quasi-likelihood F test, F⁻¹(95 %; k, dof) · k · χ²/dof of the larger model (k the extra fitted parameters, the '
-    'elements added), which allows for the scatter beyond Poisson both models share (real scans\' χ²/dof runs 1.2 to '
-    '4, and a plain χ² line would call nearly every term warranted). A point beyond the line is one where compare\'s p '
-    'is below 5 %: the extra parameters are warranted there; the legend entry ("F test 95 %") gives compare\'s median '
-    'p over the points. Caveats: a held component (the scatter, a held shape) adds no fitted parameter, so a preset '
-    'that differs there is not nested and gets no line; where a component bounded at 0 is freed (the step, the tail\'s '
-    'share) the F reference overstates p, so the test errs toward the simpler model (fitcore.compare\'s docs); at 5 % '
-    'about one point in 20 crosses by chance. NaN where a preset was fitted to other channels than the reference '
-    '(another window or escape strip).', controls=False)
+    'Per point, each preset\'s deviance and fitted parameters against the reference\'s, with compare\'s 95 % F-test '
+    'line where a pair is nested.', controls=False, key='mca.compare-d4-warranted')
 
 VS_COUNTS = mcacheck.Layout(
     'D5 Misfit against counts', build_vs_counts, draw_vs_counts,
-    'For every point and preset, χ²/dof and the lag-1 correlation of the residuals against the line\'s top in counts '
-    '(the top of the preset\'s model), log x. The grey bands are the noise of a fit that is right: 1 ± √(2/dof) and '
-    '0 ± 1/√n, with the median dof and channels. A preset that misfits only at high counts has the wrong shape, hidden '
-    'by the noise at low counts. Hover over a point for compare\'s words.', controls=False)
+    'χ²/dof and the lag-1 correlation of every point and preset against the line\'s top in counts, with the noise '
+    'bands of a fit that is right.', controls=False, key='mca.compare-d5-misfit-counts')
 
 
 # ---- D6 Shape against rate ----------------------------------------------------------------------------------------------
@@ -740,47 +714,24 @@ def draw_summary(axes, st, part=None):
 
 VS_RATE = mcacheck.Layout(
     'D6 Shape against rate', build_vs_rate, draw_vs_rate,
-    'The tail\'s share and length of each preset that has a tail, against the summed rate of the elements fitted '
-    '(Mcps: the counts per second of preset time of the elements in use, dead time taken out). A shape that grows '
-    'with the rate is pile-up or the detector\'s response, not the sample. An open marker: the parameter sat at a '
-    'bound. No rate law\'s curve is drawn. The seven-element detector\'s two count-rate laws ship with the code '
-    '(xrf-fitbench #60, the change that ships them, synced with the compare; built-in "Tail, scatter held with the rate '
-    'blur" names the one fitted below the edge), but no input count rates reach the per-element fit from the window '
-    'or the layout yet, so no preset uses its law in the reader: the rate blur is left out, the scatter held without it, and the words say so. A law is '
-    'the scatter peak\'s blur at a rate, not a curve of the tail drawn here (#632, the ladder of line models, has the '
-    'caveats). Hover over a point for compare\'s words.', controls=False)
+    'The tail\'s share and length of each preset with a tail against the summed rate, to tell the sample from pile-up '
+    'or the detector.', controls=False, key='mca.compare-d6-shape-rate')
 
 SCATTER = mcacheck.Layout(
     'D7 The scatter held', build_scatter, draw_scatter,
-    'For the presets that hold the scatter peak under the line: (left, top) the source compare sized the scatter\'s '
-    'shape on (the sum of the points below the edge, or the series\' own sum above the line), in compare\'s words, '
-    'with the shape fit\'s deviance per degree of freedom and its own words; compare keeps the shape\'s parameters but '
-    'not the source sum, so the sum, the shape fit over it and its residuals are not drawn, and the panel says so '
-    '(where compare held no scatter on the scan at all, it says that, and the messages say why); '
-    '(right) at the point picked, the fit window\'s data with each preset\'s held scatter (dashed, elastic and Compton '
-    'together) and model. Compare does not give the scatter\'s sizing window itself, nor the other lines fitted beside '
-    'it there, yet, so the fit window stands in for it. Along the scan: the sizing fit\'s deviance per degree of '
-    'freedom and the fitted shift. The scatter held needs the points\' beam energies and points below the edge (or the '
-    'series\' own sum above the line is used); the other lines in the sizing window are the fixed list of the line\'s '
-    'family: name the family, or a missing line is read as scatter.',
-    pick_tip=POINT_TIP, pick_key='mca.compare-point', controls=False)
+    'The scatter held under the line: what compare sized its shape on, the shape fit\'s deviance, and each preset\'s '
+    'held scatter at the point picked.',
+    pick_tip=POINT_TIP, pick_key='mca.compare-point', controls=False, key='mca.compare-d7-scatter-held')
 
 HEALTH = mcacheck.Layout(
     'D8 Fit health', build_table, draw_health,
-    'One row per preset, over the points compared: the points with a parameter at a bound, the points whose fit did not '
-    'converge, the points with an area but no area error (compare could not state it: a singular or ill-conditioned '
-    'fit), the points pulled toward the sum\'s centre or width, the seconds the preset took, and why it failed (or '
-    '"stopped" when Stop came first). A preset with many bounds or missing errors fits more than the data hold.',
-    controls=False)
+    'One row per preset: the points at a bound, not converged, without an area error or pulled, the seconds, and why '
+    'it failed.', controls=False, key='mca.compare-d8-fit-health')
 
 SUMMARY = mcacheck.Layout(
     'D9 Summary table', build_table, draw_summary,
-    'One row per preset: the medians over the points of its area against the reference\'s (%), its χ²/dof, |lag-1| and '
-    'runs z; the points at a bound; the seconds; compare\'s QAIC and its advice. compare ranks only presets fitted to '
-    'the same counts as the reference, by QAIC on the deviance (dev/c + 2k, c the smallest χ²/dof and at least 1; held '
-    'shapes counted once per element); a preset with fewer parameters within 2 of the lowest wins. The advice is not '
-    'applied: Fit lines keeps the preset in use. In the main window "To workbook" saves this table; the experiment '
-    'layout saves none of it.', controls=False)
+    'One row per preset: the medians of its area against the reference\'s, χ²/dof, lag-1 and runs z, the seconds, and '
+    'compare\'s QAIC and advice.', controls=False, key='mca.compare-d9-summary')
 
 COMPARE = [ONE_POINT, ALONG, PARAMS, WARRANTED, VS_COUNTS, VS_RATE, SCATTER, HEALTH, SUMMARY]
 HOVER = (ALONG, PARAMS, VS_COUNTS, VS_RATE)        #: the pages whose points give compare's words on hover

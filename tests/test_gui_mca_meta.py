@@ -96,8 +96,13 @@ def test_the_sub_tab_shows_exactly_with_the_elements_page_after_the_others(windo
     assert all(n in addendum.cached().entries['exp.fluo.meta-page'].text
                for n in ('Elements against the sum', 'Does the sum lose anything?'))
     from PyQt5.QtCore import Qt
-    assert [p.itemData(k, Qt.ToolTipRole) for k in range(2)] == [MV.VS_SUM.tip, MV.SUM_LOSS.tip]   # each page's why
-    assert 'does not vary' in tip and 'toward' not in tip + MV.VS_SUM.tip
+    # each page's why: one short sentence and the pointer to its entry (#719), which holds the long text
+    assert [p.itemData(k, Qt.ToolTipRole) for k in range(2)] == [MV.VS_SUM.item_tip(), MV.SUM_LOSS.item_tip()]
+    assert all(l.item_tip().startswith(l.tip + addendumtip.SEP) and l.key in addendum.cached().entries
+               and not addendum.too_long(l.tip) for l in MV.ELEMENT_CHECKS)
+    page_text = addendum.cached().entries[MV.VS_SUM.key].text
+    assert 'its bound or was pulled' in page_text and 'FWHM' in page_text
+    assert 'does not vary' in tip and 'toward' not in tip + page_text
     e = w.mcaMetaPage
     assert e is w.mcaCheckPages[-2]                                         # Compare presets' entry is last
     assert e['pick'] is None and e['play'] is None and e['half'] is None    # pages along the scan: no spin box
