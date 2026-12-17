@@ -129,6 +129,9 @@ How to do it, with a worked example: [references/backfill.md](references/backfil
 | "There is no real data for this." | Look before you write it. The bench above said so, and 180 real scans existed. |
 | "A synthetic known-truth study will settle it." | Only after a real case has posed a question that real data cannot answer. Before that, it is a fork. |
 | "I'll write the cards up at the end." | The end gives you a summary; the decisions and the dead ends are gone. One card per step, now. |
+| "The owner already chose this." | The choice sets the direction. The checks, numbers and small calls made in carrying it out are the steps: card them, with the owner's answer in `owner:`. |
+| "It's only a fix." | A fix found or checked on data is a step. Its card holds the real case that showed the fault and the check that shows it gone. |
+| "The pull request says it all." | The pull request says what changed. The card says what was asked, seen and decided, and the trail shows the way there. Name the card in the pull request. |
 | "It's a quick check, no card needed." | Quick checks are exactly what the cards are for. It takes two lines. |
 | "The owner won't want to be bothered with this." | A fork costs the owner a glance. Building the wrong machinery costs days. |
 | "These figures speak for themselves." | A figure on no card answers no stated question. Put it on a card or delete it. |
