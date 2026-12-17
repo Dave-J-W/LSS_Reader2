@@ -175,7 +175,7 @@ Not here yet: other peaks of the series' sum (only the element's line is fitted;
 rather than stripped.
 """
 import math
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 
 import numpy as np
 from scipy.special import erfc, erfcx
@@ -326,6 +326,9 @@ class ElementsFit:
     # each fit's count scale k (sigma^2 / value, with the dead-time factor), as 'dof': the fit's counts are value / k,
     # so its Pearson residuals are (value - model) / sqrt(k model) and its deviance is taken on value / k
     scale: dict = field(default_factory=dict)
+    # what the series fixes for every point (the line's window and shape, the sum's start at each point, the held
+    # scatter and its record, the line shape's parameters, the method's words): ``held_from`` / ``fit_point``
+    series: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -1158,6 +1161,146 @@ def fit_elements(spectra, total, options=None, series=None, progress=None):
         return _fit_elements(spectra, total, opt, series, prog)
 
 
+def _prep(opt):
+    """The spectra as the fit takes them: the Si escape stripped (Reed's fraction times ``escape_scale``) where
+    ``strip_escapes``, else as given."""
+    if opt.strip_escapes:
+        return lambda d: strip_escape(np.asarray(d, float), opt.escape_scale)
+    return lambda d: np.asarray(d, float)
+
+
+def _method(opt, powers, free, sc_rec):
+    """The method's words, as every combined row carries them: the background, the pull, the scatter held (from the
+    scatter's record ``sc_rec``) and the line's shape."""
+    bg_words = OWN_TERMS if opt.background == 'own' and powers != (0, 1) else BACKGROUNDS[opt.background]
+    method = '%s; background: %s; %s' % (METHOD, bg_words, _pull_words(opt.prior_kev))
+    if powers != (0, 1):
+        method += '; background terms: %s' % (', '.join(t for t in TERMS if t in opt.terms) or 'none')
+    if opt.scatter != 'none':
+        n_held, n_here = sc_rec['held']
+        if n_held == 0:
+            method += '; the scatter peak not held (no source could be fitted or sized)'
+        else:
+            method += '; the scatter peak %s' % SCATTERS['model_rate' if sc_rec['rung5'] else 'model']
+            if tuple(opt.scatter_parts) != SCATTER_PARTS:
+                method += ' (%s part only; both sized)' % ' and '.join(opt.scatter_parts)
+            if n_held < n_here:
+                method += ' (not at every point and element: the flags say where)'
+    if opt.shape != 'gauss':
+        if free and len(free) < len(_SHAPE_PARS[opt.shape]):
+            how = "%s free at each point, the rest held at the series' sum's (each element's own sum's)" % \
+                ', '.join(free)
+        elif free:
+            how = 'its shape free at each point'
+        else:
+            how = "its shape held at the series' sum's (each element's own sum's)"
+        method += '; line: %s, %s' % (LINE_SHAPES[opt.shape], how)
+    return method
+
+
+def _point(k, d, els_k, opt, s):
+    """Point ``k`` of the series: the sum, then each element started from it (module docs, 1 to 4). ``d``: the sum's
+    spectrum and ``els_k`` each element's (None where absent), both prepared (``_prep``); ``opt``: the checked
+    options; ``s``: what the series fixes (``ElementsFit.series``). Returns (the sum's result, its words, [each
+    element's result or None], [each element's flags], the combined row, (dof, fitted, scale) of the sum, [(dof,
+    fitted, scale) of each element, or None where absent])."""
+    o, x0, xs, (lo_w, hi_w), shape = s['line_options'], s['x0'], s['xs'], s['window'], s['shape']
+    f, powers, nb_t, free, names = s['dt_factors'], s['powers'], s['n_terms'], s['free'], s['names']
+    sp_t, sp_e, info_t, info_e = s['shape_total'], s['shape_elements'], s['info_total'], s['info_elements']
+    held_t, held_e, starts, j = s['held_total'], s['held_elements'], s['starts'], s['j']
+    pr = opt.prior_kev
+    n_el = len(els_k)
+    xw, yw, sw, kt = _total_counts(d, 0, [[q] for q in els_k], None if f is None else f[:, k:k + 1], lo_w, hi_w)
+    n = yw / kt
+    u = (xw - x0) / xs
+    ft = None if held_t is None else held_t[k]
+    ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=ft, powers=powers)
+    if starts is not None:
+        r0 = starts[k]
+        h0 = r0.peaks[j].height / kt
+        bgs = r0.background_at(xw) / kt - (0.0 if ft is None else ft)
+        bs = list(np.linalg.lstsq(np.column_stack(_columns(u, powers)), bgs, rcond=None)[0]) if powers else []
+    else:
+        b0 = float(np.median(n))
+        bs = [b0 if p == 0 else 0.0 for p in powers]
+        h0 = max(float(n.max() - (b0 if 0 in powers else 0.0)), 1.0)
+    lo, hi = _bounds('own', s['window'], opt.fwhm_bounds, free, nb_t)
+    prior = None if pr is None else (shape[0], shape[1], pr[0], pr[1])
+    th0 = [h0, shape[0], min(max(shape[1], opt.fwhm_bounds[0]), opt.fwhm_bounds[1])] + bs
+    th0 += [sp_t[nm] for nm in free]
+    ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior)
+    words = _words(at, names['own'], ok, share, opt.pull_share) + list(info_t[k].get('words', []))
+    rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k])
+    at_t = (int(dof), len(ths), float(kt))
+    ct, wt = ths[1], ths[2]
+    sidemask = np.abs(xw - ct) > 1.5 * wt
+    prior_e = None if pr is None else (ct, wt, pr[0], pr[1])
+    perts = []
+    if nb_t:
+        lam, vec = np.linalg.eigh(cov[3:3 + nb_t, 3:3 + nb_t])
+        perts = [np.sqrt(max(l, 0.0)) * vec[:, i] for i, l in enumerate(lam)]
+    areas, errs, offsets, excess, d_bg = [], [], [], [], np.zeros(len(perts))
+    each_k, flags_k, at_e = [], [], []
+    for e in range(n_el):
+        de = els_k[e]
+        if de is None:                                   # the element is absent at this point
+            each_k.append(None)
+            flags_k.append(['absent'])
+            at_e.append(None)
+            continue
+        xe, ye, se, ke = _element_counts(de, f[e, k] if f is not None else 1.0, lo_w, hi_w)
+        ne = ye / ke
+        ue = (xe - x0) / xs
+        tsum = float(yw.sum())
+        share_e = float(ye.sum() / tsum) if tsum > 0 else 1.0 / n_el
+        fe_ = None if held_e is None else held_e[e][k]
+        ys_, yws = ye, yw
+        if fe_ is not None and ft is not None and len(ye) == len(yw):
+            ys_, yws = ye - fe_ * ke, yw - ft * kt               # the side bands' straight background only
+        if sidemask.any() and float(yws[sidemask].sum()) > 0 and len(ye) == len(yw):
+            side_e = float(ys_[sidemask].sum() / yws[sidemask].sum())
+        else:
+            side_e = share_e
+        r_kt = kt / ke
+        B = ths[3:3 + nb_t] * r_kt                           # the sum's background in this element's counts
+        kind = info_e[e][k].get('background', s['background_kind'])
+        me = _Model(xe, ue, kind, B=B, held=side_e, shape=opt.shape, sp=sp_e[e], free=free, fixed=fe_,
+                    powers=powers)
+        seed = [ths[0] * r_kt * share_e, ct, wt]
+        t0 = seed + {'own': [ths[3 + i] * r_kt * side_e for i in range(nb_t)], 'scale': [side_e],
+                     'held': []}[kind]
+        t0 += [sp_e[e][nm] for nm in free]
+        lo_e, hi_e = _bounds(kind, s['window'], opt.fwhm_bounds, free, nb_t)
+        the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e)
+        extra = 0.0
+        if kind == 'held':
+            a_e = _area_and_error(the, cove, ke, me)[0]
+            dd = []
+            for i, dp in enumerate(perts):
+                mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
+                            free=free, fixed=fe_, powers=powers)
+                thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e)[0]
+                dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
+            d_bg += np.array(dd)
+            extra = math.sqrt(float(np.sum(np.square(dd))))
+        we_words = _words(ate, names[kind], oke, sharee, opt.pull_share) + list(info_e[e][k].get('words', []))
+        re_ = _result(me, the, cove, chi2e, dofe, ke, x0, xs, s['window'], we_words, o, extra_err=extra,
+                      held=info_e[e][k])
+        each_k.append(re_)
+        flags_k.append(we_words)
+        at_e.append((int(dofe), len(the), float(ke)))
+        stat = _area_and_error(the, cove, ke, me)[1]
+        areas.append(re_.peaks[0].area)
+        errs.append(stat)
+        offsets.append(1e3 * (the[1] - ct))
+        excess.append(chi2e - 1)
+    bg_err = float(np.sqrt(np.sum(d_bg ** 2)))
+    combined = dict(area=float(np.sum(areas)), area_err=float(math.sqrt(np.sum(np.square(errs)) + bg_err ** 2)),
+                    bg_err=bg_err, method=s['method'], n_elements=len(areas), centre_offsets_ev=offsets,
+                    excess_elements=float(np.sum(excess)), excess_total=float(chi2 - 1))
+    return rt, words, each_k, flags_k, combined, at_t, at_e
+
+
 def _fit_elements(spectra, total, opt, series, prog):
     """``fit_elements``' work, with its checked options; ``prog`` is started here."""
     # each part's weight: roughly its share of the time (with the scatter held, its shapes and its sizing take most
@@ -1166,24 +1309,19 @@ def _fit_elements(spectra, total, opt, series, prog):
     w_shapes = 5 if opt.shape != 'gauss' else 0
     prog.start(5 + w_scatter + w_shapes + 10, 'Fitting the elements')
     o = opt.line_options or peaks.FitOptions(n_peaks=1)
-    prep = (lambda d: strip_escape(d, opt.escape_scale)) if opt.strip_escapes else (lambda d: np.asarray(d, float))
-    tot = [prep(np.asarray(d, float)) for d in total]
-    els = [[None if d is None else prep(np.asarray(d, float)) for d in sp] for sp in spectra]
+    prep = _prep(opt)
+    tot = [prep(d) for d in total]
+    els = [[None if d is None else prep(d) for d in sp] for sp in spectra]
     with prog.stage(5, text="the series' sum"):
         shape, window, starts, j, n_other = series if series is not None else _series(tot, o)
     lo_w, hi_w = window
     x0, xs = 0.5 * (lo_w + hi_w), 0.5 * (hi_w - lo_w)
-    pr = opt.prior_kev
     f = None if opt.dt_factors is None else np.asarray(opt.dt_factors, float)
     powers = _powers(opt.terms)
     nb_t = len(powers)
     bg_kind = opt.background if powers else 'own'          # with no term there is nothing to scale or hold
     names = {'own': ['height', 'centre', 'fwhm'] + ['b%d' % p for p in powers],
              'scale': ['height', 'centre', 'fwhm', 'scale'], 'held': ['height', 'centre', 'fwhm']}
-    bg_words = OWN_TERMS if opt.background == 'own' and powers != (0, 1) else BACKGROUNDS[opt.background]
-    method = '%s; background: %s; %s' % (METHOD, bg_words, _pull_words(pr))
-    if powers != (0, 1):
-        method += '; background terms: %s' % (', '.join(t for t in TERMS if t in opt.terms) or 'none')
     notes = []
     if not powers and opt.background != 'own':
         notes.append("background %r with no term: there is no background to %s, so the sum and each element are "
@@ -1199,15 +1337,6 @@ def _fit_elements(spectra, total, opt, series, prog):
             held_t, held_e, info_t, info_e, sc_rec, sc_notes = _scatter_terms(tot, els, f, window, shape[0], opt,
                                                                               progress=sp)
         notes += sc_notes
-        n_held, n_here = sc_rec['held']
-        if n_held == 0:
-            method += '; the scatter peak not held (no source could be fitted or sized)'
-        else:
-            method += '; the scatter peak %s' % SCATTERS['model_rate' if sc_rec['rung5'] else 'model']
-            if tuple(opt.scatter_parts) != SCATTER_PARTS:
-                method += ' (%s part only; both sized)' % ' and '.join(opt.scatter_parts)
-            if n_held < n_here:
-                method += ' (not at every point and element: the flags say where)'
     if opt.rates is not None and sc_rec.get('rung5'):
         first = ["rates: used for the scatter's rate blur (rung 5) only, not to align the line"]
         if opt.shifts_kev is not None:
@@ -1222,15 +1351,13 @@ def _fit_elements(spectra, total, opt, series, prog):
         with prog.stage(w_shapes, text="the line's shape"):
             sp_t, sp_e, shape_notes = _series_shapes(tot, els, f, window, shape, opt, held_t, held_e)
         notes += shape_notes
-        if free and len(free) < len(_SHAPE_PARS[opt.shape]):
-            how = "%s free at each point, the rest held at the series' sum's (each element's own sum's)" % \
-                ', '.join(free)
-        elif free:
-            how = 'its shape free at each point'
-        else:
-            how = "its shape held at the series' sum's (each element's own sum's)"
-        method += '; line: %s, %s' % (LINE_SHAPES[opt.shape], how)
+    method = _method(opt, powers, free, sc_rec)
     names = {kd: v + list(free) for kd, v in names.items()}
+    # what the series fixes for every point (held_from, fit_point)
+    s = dict(line_options=o, window=(lo_w, hi_w), x0=x0, xs=xs, shape=shape, starts=starts, j=j, dt_factors=f,
+             powers=powers, n_terms=nb_t, background_kind=bg_kind, names=names, free=free, held_total=held_t,
+             held_elements=held_e, info_total=info_t, info_elements=info_e, shape_total=sp_t, shape_elements=sp_e,
+             scatter_record=sc_rec, method=method, n_points=len(tot))
     total_fits, point_flags, combined = [], [], []
     each = [[] for _ in range(n_el)]
     flags = [[] for _ in range(n_el)]
@@ -1241,104 +1368,112 @@ def _fit_elements(spectra, total, opt, series, prog):
     for k, d in enumerate(tot):
         if k:
             sp_points.step()
-        xw, yw, sw, kt = _total_counts(d, k, els, f, lo_w, hi_w)
-        n = yw / kt
-        u = (xw - x0) / xs
-        ft = None if held_t is None else held_t[k]
-        ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=ft, powers=powers)
-        if starts is not None:
-            r0 = starts[k]
-            h0 = r0.peaks[j].height / kt
-            bgs = r0.background_at(xw) / kt - (0.0 if ft is None else ft)
-            bs = list(np.linalg.lstsq(np.column_stack(_columns(u, powers)), bgs, rcond=None)[0]) if powers else []
-        else:
-            b0 = float(np.median(n))
-            bs = [b0 if p == 0 else 0.0 for p in powers]
-            h0 = max(float(n.max() - (b0 if 0 in powers else 0.0)), 1.0)
-        lo, hi = _bounds('own', window, opt.fwhm_bounds, free, nb_t)
-        prior = None if pr is None else (shape[0], shape[1], pr[0], pr[1])
-        th0 = [h0, shape[0], min(max(shape[1], opt.fwhm_bounds[0]), opt.fwhm_bounds[1])] + bs
-        th0 += [sp_t[nm] for nm in free]
-        ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior)
-        words = _words(at, names['own'], ok, share, opt.pull_share) + list(info_t[k].get('words', []))
-        rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, window, words, o, held=info_t[k])
+        rt, words, each_k, flags_k, comb, at_t, at_e = _point(k, d, [els[e][k] for e in range(n_el)], opt, s)
         total_fits.append(rt)
-        dof_t.append(int(dof))
-        np_t.append(len(ths))
-        k_t.append(float(kt))
         point_flags.append(words)
-        ct, wt = ths[1], ths[2]
-        sidemask = np.abs(xw - ct) > 1.5 * wt
-        prior_e = None if pr is None else (ct, wt, pr[0], pr[1])
-        perts = []
-        if nb_t:
-            lam, vec = np.linalg.eigh(cov[3:3 + nb_t, 3:3 + nb_t])
-            perts = [np.sqrt(max(l, 0.0)) * vec[:, i] for i, l in enumerate(lam)]
-        areas, errs, offsets, excess, d_bg = [], [], [], [], np.zeros(len(perts))
+        dof_t.append(at_t[0])
+        np_t.append(at_t[1])
+        k_t.append(at_t[2])
         for e in range(n_el):
-            de = els[e][k]
-            if de is None:                                   # the element is absent at this point
-                each[e].append(None)
-                flags[e].append(['absent'])
-                dof_e[e].append(None)
-                np_e[e].append(None)
-                k_e[e].append(None)
-                continue
-            xe, ye, se, ke = _element_counts(de, f[e, k] if f is not None else 1.0, lo_w, hi_w)
-            ne = ye / ke
-            ue = (xe - x0) / xs
-            tsum = float(yw.sum())
-            share_e = float(ye.sum() / tsum) if tsum > 0 else 1.0 / n_el
-            fe_ = None if held_e is None else held_e[e][k]
-            ys_, yws = ye, yw
-            if fe_ is not None and ft is not None and len(ye) == len(yw):
-                ys_, yws = ye - fe_ * ke, yw - ft * kt               # the side bands' straight background only
-            if sidemask.any() and float(yws[sidemask].sum()) > 0 and len(ye) == len(yw):
-                side_e = float(ys_[sidemask].sum() / yws[sidemask].sum())
-            else:
-                side_e = share_e
-            r_kt = kt / ke
-            B = ths[3:3 + nb_t] * r_kt                           # the sum's background in this element's counts
-            kind = info_e[e][k].get('background', bg_kind)
-            me = _Model(xe, ue, kind, B=B, held=side_e, shape=opt.shape, sp=sp_e[e], free=free, fixed=fe_,
-                        powers=powers)
-            seed = [ths[0] * r_kt * share_e, ct, wt]
-            t0 = seed + {'own': [ths[3 + i] * r_kt * side_e for i in range(nb_t)], 'scale': [side_e],
-                         'held': []}[kind]
-            t0 += [sp_e[e][nm] for nm in free]
-            lo_e, hi_e = _bounds(kind, window, opt.fwhm_bounds, free, nb_t)
-            the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e)
-            extra = 0.0
-            if kind == 'held':
-                a_e = _area_and_error(the, cove, ke, me)[0]
-                dd = []
-                for i, dp in enumerate(perts):
-                    mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
-                                free=free, fixed=fe_, powers=powers)
-                    thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e)[0]
-                    dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
-                d_bg += np.array(dd)
-                extra = math.sqrt(float(np.sum(np.square(dd))))
-            we_words = _words(ate, names[kind], oke, sharee, opt.pull_share) + list(info_e[e][k].get('words', []))
-            re_ = _result(me, the, cove, chi2e, dofe, ke, x0, xs, window, we_words, o, extra_err=extra,
-                          held=info_e[e][k])
-            each[e].append(re_)
-            flags[e].append(we_words)
-            dof_e[e].append(int(dofe))
-            np_e[e].append(len(the))
-            k_e[e].append(float(ke))
-            stat = _area_and_error(the, cove, ke, me)[1]
-            areas.append(re_.peaks[0].area)
-            errs.append(stat)
-            offsets.append(1e3 * (the[1] - ct))
-            excess.append(chi2e - 1)
-        bg_err = float(np.sqrt(np.sum(d_bg ** 2)))
-        combined.append(dict(area=float(np.sum(areas)), area_err=float(math.sqrt(np.sum(np.square(errs)) + bg_err ** 2)),
-                             bg_err=bg_err, method=method, n_elements=len(areas), centre_offsets_ev=offsets,
-                             excess_elements=float(np.sum(excess)), excess_total=float(chi2 - 1)))
+            each[e].append(each_k[e])
+            flags[e].append(flags_k[e])
+            dof_e[e].append(None if at_e[e] is None else at_e[e][0])
+            np_e[e].append(None if at_e[e] is None else at_e[e][1])
+            k_e[e].append(None if at_e[e] is None else at_e[e][2])
+        combined.append(comb)
     sp_points.finish()
     prog.finish()
     line_shape = dict(kind=opt.shape, free=bool(free), free_names=tuple(free), total=sp_t, elements=sp_e)
     return ElementsFit(method, total_fits, each, combined, flags, point_flags, (float(shape[0]), float(shape[1])),
                        (float(lo_w), float(hi_w)), opt, '; '.join(notes), line_shape, sc_rec,
-                       dict(total=dof_t, each=dof_e), dict(total=np_t, each=np_e), dict(total=k_t, each=k_e))
+                       dict(total=dof_t, each=dof_e), dict(total=np_t, each=np_e), dict(total=k_t, each=k_e), s)
+
+
+# --- one point alone (LSS_Reader2 #738: the Fit setup panel's previews refit a few points of a fitted series) ---
+
+#: the options only the per-point step reads; with a Gaussian line, ``fwhm_bounds`` too (``point_options``)
+POINT_OPTIONS = ('prior_kev', 'pull_share')
+
+
+@dataclass
+class PointFit:
+    """One point fitted alone (``fit_point``): what ``fit_elements`` puts at that point."""
+    total: object           #: the sum's result (``ElementsFit.total[k]``)
+    each: list              #: each element's result, None where absent (``ElementsFit.each[e][k]``)
+    flags: list             #: each element's flags (``ElementsFit.flags[e][k]``)
+    point_flags: list       #: the sum's words (``ElementsFit.point_flags[k]``)
+    combined: dict          #: the combined row (``ElementsFit.combined[k]``)
+    dof: dict               #: {'total': int, 'each': [int or None]}, as ``ElementsFit.dof`` at k
+    fitted: dict            #: as ``ElementsFit.fitted`` at k
+    scale: dict             #: as ``ElementsFit.scale`` at k
+
+
+def point_options(options):
+    """The names of ``ElementsOptions`` that only the per-point step reads, for these options: ``prior_kev`` and
+    ``pull_share``, and ``fwhm_bounds`` where the line is a Gaussian (with another shape the series' shapes are
+    fitted within it too)."""
+    return POINT_OPTIONS + (('fwhm_bounds',) if options.shape == 'gauss' else ())
+
+
+def held_from(fit):
+    """What the series fixes for every point of an ``ElementsFit``, for ``fit_point``: the line's window and shape
+    from the series' sum, the sum's start at each point, the held scatter at each point and element with its record,
+    the line shape's parameters of the sum and each element, and the options the series was fitted with
+    (``'options'``). Raises ValueError for a fit that carries no such record (fit the series again)."""
+    if not fit.series:
+        raise ValueError("this ElementsFit carries no record of what its series fixes: fit the series again "
+                         "(fit_elements) before fitting one point alone")
+    return dict(fit.series, options=fit.options)
+
+
+def _same(a, b):
+    """Two option values are the same (arrays by value, NaN equal to NaN; anything not comparable is different)."""
+    if a is b:
+        return True
+    if a is None or b is None:
+        return False
+    try:
+        aa, bb = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+        return aa.shape == bb.shape and bool(np.array_equal(aa, bb, equal_nan=True))
+    except (TypeError, ValueError):
+        pass
+    try:
+        return bool(a == b)
+    except Exception:                                   # e.g. lists of objects holding arrays
+        return False
+
+
+def fit_point(total_k, spectra_k, held, k, options=None):
+    """Point ``k`` of a fitted series alone, as ``fit_elements`` fits it there: the sum's spectrum ``total_k`` and
+    each element's ``spectra_k`` as ``fit_elements`` takes them at that point ((N, 3) energy keV / value / sigma, None
+    where an element is absent), with what the series fixes, ``held`` (``held_from``). ``options``: None (the
+    series' own), or ``ElementsOptions`` that differ from the series' only in ``point_options`` (``prior_kev``,
+    ``pull_share``; ``fwhm_bounds`` with a Gaussian line). Any other difference raises ValueError naming it: those
+    change what the series fixes, so fit the series again and take ``held_from`` of the new fit.
+    With the series' own options the result equals ``fit_elements``' at point k to the bit; with point-level changes
+    it equals what ``fit_elements`` with those options gives at k. Returns a ``PointFit``."""
+    base = held['options']
+    if options is None:
+        opt = base
+    else:
+        opt = options.check()
+        allowed = point_options(base)
+        diff = [fd.name for fd in fields(ElementsOptions)
+                if fd.name not in allowed and not _same(getattr(opt, fd.name), getattr(base, fd.name))]
+        if diff:
+            raise ValueError("fit_point: %s differ(s) from the series' options and change what the series fixes; "
+                             "fit the series again (fit_elements) and take held_from of it. Only %s may differ "
+                             "for one point" % (', '.join(diff), ', '.join(allowed)))
+    if not 0 <= k < held['n_points']:
+        raise IndexError('point %r: the series has points 0 to %d' % (k, held['n_points'] - 1))
+    s = held
+    if opt is not base and not _same(opt.prior_kev, base.prior_kev):
+        s = dict(held, method=_method(opt, held['powers'], held['free'], held['scatter_record']))
+    prep = _prep(opt)
+    d = prep(total_k)
+    els_k = [None if q is None else prep(q) for q in spectra_k]
+    rt, words, each_k, flags_k, comb, at_t, at_e = _point(k, d, els_k, opt, s)
+    return PointFit(rt, each_k, flags_k, words, comb,
+                    dict(total=at_t[0], each=[None if a is None else a[0] for a in at_e]),
+                    dict(total=at_t[1], each=[None if a is None else a[1] for a in at_e]),
+                    dict(total=at_t[2], each=[None if a is None else a[2] for a in at_e]))
