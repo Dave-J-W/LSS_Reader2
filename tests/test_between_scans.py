@@ -227,6 +227,9 @@ def test_a_recipe_at_the_defaults_remakes_the_same_after_a_default_changes(run, 
     _call, later, _used, _pts = live.remake(recipe, scans, exp)
     assert seen[-1] == live.REFLECTIVITY_FILLS                                 # the remake names all three
     assert np.allclose(later.ref, saved.ref, rtol=1e-12, atol=0) and later.settings == saved.settings
+    named = recipe.replace("between_scans=True", "between_scans=True, output='points', foil_prior=False")
+    live.remake(named, scans, exp)
+    assert seen[-1] == dict(live.REFLECTIVITY_FILLS, output='points', foil_prior=False)   # a named one is kept
 
 
 def test_a_drop_and_the_same_point_masked_give_the_same_step(dataset):
