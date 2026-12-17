@@ -152,12 +152,17 @@ def test_the_check_reads_the_fit_as_made_not_the_corrected_areas(window, qapp, t
     kw = dict(seen['kw'])
     noise = kw.pop('rate_noise')                                # the rates' own counting noise (#727)
     assert noise is pu.rate_noise and noise is not None and noise.shape == np.shape(pu.rates)
+    times = kw.pop('times_s')                                   # the points' clock times, for the drift term (#728)
+    assert times is pu.times_s and times is not None and times.shape == (np.shape(pu.rates)[0],)
+    assert np.isfinite(times).all() and np.all(np.diff(times) > 0)
     assert kw == dict(tau_s=pu.tau_s, sigma_tau_s=pu.sigma_tau_s)
     each = seen['fit'].each
     assert set(each) == set(pu.elements)                        # keyed by detector element, not by column
     a = np.column_stack([each[e]['area'] for e in pu.elements])
     s = np.column_stack([each[e]['area_err'] for e in pu.elements])
-    direct = pileup.scan_tau(a, s, pu.rates, tau_s=pu.tau_s, sigma_tau_s=pu.sigma_tau_s, rate_noise=pu.rate_noise)
+    direct = pileup.scan_tau(a, s, pu.rates, tau_s=pu.tau_s, sigma_tau_s=pu.sigma_tau_s, rate_noise=pu.rate_noise,
+                             times_s=pu.times_s, ring_deg=pileup.ring_of(pu.elements))
+    assert direct.drift_fitted and w.mcaScanTauNow().drift_fitted     # the seven elements, with times: #728's term
     assert w.mcaScanTauNow().text == direct.text
     assert recorder.exceptions == []
 
