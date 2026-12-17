@@ -41,7 +41,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .fitcore import elements, fluorescence, presets
+from .fitcore import align, elements, fluorescence, presets
 from .progress import Cancelled, ensure
 
 _KEYS = ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background')
@@ -194,7 +194,8 @@ class ElementsFit:
     failed: str = None           #: why the fit code's stage failed (``each`` is then empty; ``total`` stands)
 
 
-def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gain=1.0, errors=None, first_channel=1):
+def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gain=1.0, errors=None, first_channel=1,
+              shifts_kev=None):
     """The (N, 3) energy (keV), y, sigma series of an ``ElementSpectra``, as the window makes each spectrum's
     (``fluorescence.normalise_spectrum``, the arithmetic of ``mainwindow.updateMcaPlotData``).
 
@@ -207,11 +208,16 @@ def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gai
     number) -> (con, lin, qua). ``normalise``: None (raw counts, sigma sqrt(y)), 'Monc' or 'Monp' (counts / monitor
     times real/live time, the window's). The real/live ratio is taken as 1: ``ElementSpectra`` keeps the preset count
     time only, and ``#@CTIME`` gives equal numbers. ``absorber``, ``gain``, ``errors``: as ``normalise_spectrum``;
-    ``first_channel``: the number of the first channel (the window's ``first_channel(par)``)."""
+    ``first_channel``: the number of the first channel (the window's ``first_channel(par)``).
+    ``shifts_kev``: None (the elements as read), or each element's shift at each point, (P, E) keV in ``es``' element
+    order (nominal = true + shift): the elements are put on one scale before they are summed (#766, ``fitcore.align``).
+    Each element's spectrum then has its energies less its shift and its counts untouched; the total adds the present
+    chosen elements' counts moved by the nearest whole number of channels (the first present element's channel
+    width), so its counts stay whole, and is calibrated and normalised as without."""
     chosen = [e for e in es.elements if not elements or e in elements]
     idx = [es.elements.index(e) for e in chosen]
     mon = None if normalise is None else {'Monc': es.monc, 'Monp': es.monp}[normalise]
-    summed = es.sum(chosen)
+    summed = es.sum(chosen) if shifts_kev is None else _aligned_sum(es, idx, np.asarray(shifts_kev, float), calib)
 
     def cal(p, i):
         if calib is None:
@@ -230,9 +236,38 @@ def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gai
     for p in points:
         first = next(i for i in idx if es.present[p, i])
         total.append(one(summed[p], p, first))
-    each = {e: [one(es.counts[p, i], p, i) if es.present[p, i] else None for p in points]
-            for e, i in zip(chosen, idx)}
+    if shifts_kev is None:
+        each = {e: [one(es.counts[p, i], p, i) if es.present[p, i] else None for p in points]
+                for e, i in zip(chosen, idx)}
+    else:
+        sh = np.asarray(shifts_kev, float)
+        each = {e: [align.moved_axis(one(es.counts[p, i], p, i), sh[p, i]) if es.present[p, i] else None
+                    for p in points] for e, i in zip(chosen, idx)}
     return dict(total=total, each=each, points=np.array(points, int))
+
+
+def _aligned_sum(es, idx, sh, calib=None):
+    """(P, C) the present chosen elements' counts (slots ``idx``) moved onto one scale by their shifts ``sh`` ((P, E)
+    keV) by whole channels and added in element order (``fitcore.align.aligned_counts``), each point at its first
+    present element's channel width; NaN where none is present, as ``ElementSpectra.sum``."""
+    if sh.shape != es.present.shape:
+        raise ValueError('shifts_kev of shape %s: give (points, elements) = %s, in the file\'s element order'
+                         % (sh.shape, es.present.shape))
+    P, _, C = es.counts.shape
+    out = np.full((P, C), np.nan)
+    for p in range(P):
+        use = [i for i in idx if es.present[p, i]]
+        if not use:
+            continue
+        if calib is None:
+            cal = tuple(es.calib[p, use[0]])
+        elif callable(calib):
+            cal = tuple(calib(p, es.elements[use[0]]))
+        else:
+            cal = tuple(calib)
+        lin = float(fluorescence.kev_calibration(cal)[1])
+        out[p] = np.sum([align.aligned_counts(np.asarray(es.counts[p, i], float), lin, sh[p, i]) for i in use], axis=0)
+    return out
 
 
 def _split_options(options):
