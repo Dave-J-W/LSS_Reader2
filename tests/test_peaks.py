@@ -253,7 +253,7 @@ def test_scan_shape_picks_peak_edge_or_box():
 
 def test_line_index_picks_the_peak_nearest_the_first_centre():
     """Quick (#439): line_index on a result built by hand, the tallest peak first as fit_series orders them. The
-    fit itself is the slow test below."""
+    fit itself is the test below."""
     def peak(centre, height):
         return peaks.Peak(centre, 0.001, 0.18, 0.01, height, 1.0, height * 0.19, 1.0)
     ref = peaks.FitResult([peak(8.26, 400.0), peak(8.631, 60.0)], np.zeros(2), 8.5, 1.0, 1.0, (7.8, 9.3), 151, True)
@@ -261,10 +261,11 @@ def test_line_index_picks_the_peak_nearest_the_first_centre():
     assert peaks.line_index(ref) == 0 and peaks.line_index(peaks.FitResult([], np.zeros(0), 0, 1, 0, (0, 1), 0, False)) is None
 
 
-@pytest.mark.slow       # 23 s on CI (#439): the two-line fit takes thousands of iterations; quick: the test above
 def test_line_index_is_the_first_given_line_not_the_tallest():
     """F90, P5 (2026-11-24): with several lines placed, the line asked for
-    is the first one given (the element's), even when another is taller."""
+    is the first one given (the element's), even when another is taller.
+    Quick again since #650 (23 s on CI before: its grid starts crept for
+    thousands of evaluations; now capped at GRID_MAX_NFEV_PEAKS)."""
     e = np.linspace(7.8, 9.3, 151)
     mu = 20 + _gauss(e, 8.26, 0.078, 400) + _gauss(e, 8.631, 0.079, 60)   # an escape peak taller than the line
     y = _poisson(mu, 11)
@@ -275,6 +276,27 @@ def test_line_index_is_the_first_given_line_not_the_tallest():
     assert ref.peaks[j].centre == pytest.approx(8.631, abs=0.01)
     assert each[0].peaks[j].height == pytest.approx(60, rel=0.25)
     assert peaks.line_index(ref) == 0 and peaks.line_index(peaks.FitResult([], np.zeros(0), 0, 1, 0, (0, 1), 0, False)) is None
+
+
+@pytest.mark.parametrize('centres, cap', [((8.631, 8.26), peaks.GRID_MAX_NFEV_PEAKS), ((8.26,), 20000)])
+def test_grid_starts_stop_at_their_cap_where_two_peaks_share_the_window(monkeypatch, centres, cap):
+    """#650: a grid start of the sum stops at GRID_MAX_NFEV_PEAKS evaluations where two or more peaks share the
+    window (there starts that put two peaks on one line crept for thousands); the seeds' start keeps 5000 and 20000,
+    and a window of one peak keeps 20000 for every start."""
+    import scipy.optimize
+    calls, real = [], scipy.optimize.curve_fit
+
+    def spy(*a, **k):
+        calls.append((k.get('sigma') is not None, k.get('max_nfev')))
+        return real(*a, **k)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', spy)
+    e = np.linspace(7.8, 9.3, 151)
+    y = _poisson(20 + _gauss(e, 8.26, 0.078, 400) + _gauss(e, 8.631, 0.079, 60), 11)
+    peaks.fit_series(e, [y], [np.sqrt(np.maximum(y, 1))],
+                     peaks.FitOptions(centres=centres, background='linear', window=5.0))
+    assert calls[:2] == [(False, 5000), (True, 20000)]                 # the seeds' start: unweighted, then weighted
+    grid = calls[2:]
+    assert len(grid) == len(peaks.START_CENTRES) * len(peaks.START_WIDTHS) and grid == [(True, cap)] * len(grid)
 
 
 def test_series_fits_each_spectrum_by_poisson_likelihood():
