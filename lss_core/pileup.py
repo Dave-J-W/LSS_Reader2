@@ -689,6 +689,21 @@ def element_rates(es, elements=None):
         return np.where(use, c / np.where(use, t, 1.0), np.nan)
 
 
+def element_rate_noise(es, elements=None):
+    """(P, E) the counting noise of each ``element_rates`` rate, per unit rate: kappa = f / t (1/s), with f the
+    dead-time factor the counts were multiplied by (``#@DCT``; 1 without) and t the preset count time. Counts drawn
+    as Poisson events times f have a variance f times their mean, so the rate's variance is kappa r; and an element's
+    fitted line area, which scales with that element's counts, has a covariance kappa with its rate in ln(area)
+    (cov(area, counts) = f area). The per-scan check takes both out (``scan_tau``, #421). NaN where an element is
+    absent or has no count time. ``elements``: those in use (None: all)."""
+    idx = _chosen(es, elements)
+    f = np.asarray(es.dt_factor, float)[:, idx]
+    t = np.asarray(es.ctime, float)[:, idx]
+    use = np.asarray(es.present, bool)[:, idx] & np.isfinite(t) & (t > 0) & np.isfinite(f) & (f > 0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return np.where(use, f / np.where(use, t, 1.0), np.nan)
+
+
 def _same_detector(es, elements):
     """The scan is from the detector the sizes were measured on: several elements, with ``#@DCT`` lines."""
     idx = _chosen(es, elements)
@@ -1027,6 +1042,20 @@ def save_factors(name, rows, corr, header, x='qz'):
 # On #631's ten busy scans this reading (blocks of 3) gave 914 +- 10 ns pooled, and scan by scan agreed with the
 # scatter peak's absolute step at the edge (s66; their difference 61 +- 92 ns, chi2/dof 1.0 over 9 scans).
 #
+# The rates are measured from the same counts as the lines (#727, gui man's busy synthetic scan of
+# 2026-12-16): each r_e carries its counting noise, variance kappa r_e with kappa = f / t (``element_rate_noise``),
+# and that noise is shared with ln A_e (covariance kappa: the line's counts are in the rate). Within a block of 3 the
+# elements' rates move apart by little, so both bias the slope: the shared noise pulls it up (tau reads low by about
+# kappa over the spread of x within the blocks) and the rates' own noise dilutes it. Where the rates' noise is given,
+# its expected part of both sums of the slope (cross products and squares, after the same centring) is taken out
+# (a method-of-moments errors-in-variables correction); without it the rates are taken as exact. On that busy scan
+# (24 points of 1 s, rates 0.1 to 0.7 Mcps per element, through FluorescenceResult.fit_elements and scan_tau, 40 seeds
+# per tau) a true 0.40, 0.85 and 1.30 us read at medians of 0.18, 0.40 and 0.50 us before and 0.40, 0.85 and 1.30
+# us after, the pulls' SD 1.11, 0.98 and 0.92. On #631's ten busy scans (points of 10 to 26 s) the noise is 0.0 to
+# 0.2 % of the rates' spread within the blocks and each scan's tau moves by 0 to +14 ns (card s75; pooled 914 -> 915
+# +- 10 ns). Not covered: a share drift that moves an element's whole rate within a block biases tau low with exact
+# rates too (#728).
+#
 # Its error is the larger of two: the slope's (scaled by sqrt(chi2/dof) over 1) and a jackknife over the blocks (each
 # left out in turn), which also carries what the slope's misses when a share drifts within a block. On 300 synthetic
 # scans with a known loss each (seeds 2000 to 2299, the generator of tests/test_pileup_scan_tau.py), the pulls'
@@ -1051,6 +1080,8 @@ class ScanTau:
     n_blocks: int = 0
     n_elements: int = 0
     rate_cps: float = None       # the elements' mean rate at the busiest point used
+    rate_noise_share: float = None   # the share of the rates' spread within the blocks that is their counting noise
+                                     # (taken out of the slope; None where the rates' noise was not given)
     ref_tau_s: float = None      # what the correction uses, and its error
     ref_sigma_s: float = None
     z: float = None              # (tau_s - ref_tau_s) / hypot(sigma_tau_s, ref_sigma_s)
@@ -1059,31 +1090,49 @@ class ScanTau:
     tooltip: str = ''
 
 
-def _yx(a, s, r):
-    """One point's y, x and var(y) over its n elements (#631, s68)."""
+def _centred_var(u, n):
+    """The variance of each of n independent terms of variance ``u`` after their mean is taken out (and, as
+    cov(y, x) of pairs, their covariance)."""
+    return u * (1 - 2.0 / n) + u.sum() / n ** 2
+
+
+def _yx(a, s, r, k=None):
+    """One point's y, x and var(y) over its n elements (#631, s68), and the rates' counting noise's part of
+    cov(y, x) and of var(x) after the same centring (``k``: kappa, ``element_rate_noise``; zeros without)."""
     n = len(a)
     la = np.log(a)
     v = (s / a) ** 2
-    return la - la.mean(), r - r.mean(), v * (1 - 2.0 / n) + v.sum() / n ** 2
+    if k is None:
+        c = vx = np.zeros(n)
+    else:
+        c, vx = _centred_var(k, n), _centred_var(k * r, n)
+    return la - la.mean(), r - r.mean(), _centred_var(v, n), c, vx
 
 
 def _pooled_slope(groups):
-    """The weighted slope of y on x pooled over groups, each group's weighted means taken out. Returns (slope, its
-    error scaled by sqrt(chi2/dof) when that is over 1, chi2/dof), or None without leverage."""
-    num = den = 0.0
+    """The weighted slope of y on x pooled over groups (y, x, w, c, vx), each group's weighted means taken out, with
+    the expected part of the counting noise in both sums taken out: c (cov(y, x)) from the cross products and vx
+    (var(x)) from the squares, each as the group's centring leaves it (sum w c - sum w^2 c / sum w). Returns (slope,
+    its error, chi2/dof, the share of the squares that is noise), the error sqrt(max(chi2/dof, 1) / D) sqrt(S / D)
+    with S the squares and D the squares less their noise (without noise, S = D: the slope's usual error, bit for
+    bit); None without leverage, or where the noise is all of the squares."""
+    num = den = raw = 0.0
     kept = []
-    for y, x, w in groups:
-        ym, xm = np.sum(w * y) / np.sum(w), np.sum(w * x) / np.sum(w)
+    for y, x, w, c, vx in groups:
+        sw = np.sum(w)
+        ym, xm = np.sum(w * y) / sw, np.sum(w * x) / sw
         kept.append((y - ym, x - xm, w))
-        num += np.sum(w * (x - xm) * (y - ym))
-        den += np.sum(w * (x - xm) ** 2)
-    if not den > 0:
+        sxx = np.sum(w * (x - xm) ** 2)
+        num += np.sum(w * (x - xm) * (y - ym)) - (np.sum(w * c) - np.sum(w ** 2 * c) / sw)
+        den += sxx - (np.sum(w * vx) - np.sum(w ** 2 * vx) / sw)
+        raw += sxx
+    if not raw > 0 or not den > 0:
         return None
     b = num / den
     chi = sum(np.sum(w * (yc - b * xc) ** 2) for yc, xc, w in kept)
     dof = max(sum(len(yc) for yc, _, _ in kept) - len(kept) - 1, 1)
     c2 = chi / dof
-    return b, float(np.sqrt(max(c2, 1.0) / den)), float(c2)
+    return b, float(np.sqrt(max(c2, 1.0) / den) * np.sqrt(raw / den)), float(c2), float(1.0 - den / raw)
 
 
 def _block_jackknife(per_block):
@@ -1103,14 +1152,16 @@ def _block_jackknife(per_block):
 
 
 def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOTE_RATE_CPS, tau_s=None,
-             sigma_tau_s=None):
+             sigma_tau_s=None, rate_noise=None):
     """A scan's own tau from its elements' shares (#421's per-scan check; #631's card s68, "local 3").
 
     ``areas``, ``area_errs``: (P, E) each element's fitted line area and its error at each point (any common scale:
     counts, or counts over the monitor, cancel); ``rates_cps``: (P, E) each element's rate, as the correction takes
-    it (``element_rates``). A point is used where the elements' mean rate reaches ``rate_min_cps`` (0.1 Mcps, the
-    high-rate note's threshold, s60's busy points) and every element has a finite area above 0, a finite error above
-    0 and a finite rate. The used points, in scan order, are cut into blocks of ``block``; a short last block of 2
+    it (``element_rates``); ``rate_noise``: (P, E) their counting noise per unit rate (``element_rate_noise``), whose
+    part of the slope is taken out (module notes above), or None to take the rates as exact (rates made without
+    noise, as a synthetic scan's). A point is used where the elements' mean rate reaches ``rate_min_cps`` (0.1 Mcps,
+    the high-rate note's threshold, s60's busy points) and every element has a finite area above 0, a finite error
+    above 0, a finite rate and (where given) a finite noise. The used points, in scan order, are cut into blocks of ``block``; a short last block of 2
     counts, of 1 does not. Each element's share is taken constant within a block only.
 
     Compared with ``tau_s`` +- ``sigma_tau_s`` (None: ``TAU_XSPRESS3X_S`` +- ``SIGMA_TAU_XSPRESS3X_S``), the
@@ -1122,13 +1173,16 @@ def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOT
     a = np.asarray(areas, float)
     s = np.asarray(area_errs, float)
     r = np.asarray(rates_cps, float)
-    if a.ndim != 2 or a.shape != s.shape or a.shape != r.shape:
-        raise ValueError('areas, errors and rates must be (points, elements) arrays of one shape')
+    k = None if rate_noise is None else np.asarray(rate_noise, float)
+    if a.ndim != 2 or a.shape != s.shape or a.shape != r.shape or (k is not None and k.shape != a.shape):
+        raise ValueError('areas, errors, rates (and their noise) must be (points, elements) arrays of one shape')
     P, E = a.shape
     out = ScanTau(n_elements=E, ref_tau_s=ref, ref_sigma_s=ref_sig)
     with np.errstate(invalid='ignore'):
         good = np.isfinite(a).all(axis=1) & (a > 0).all(axis=1) & np.isfinite(s).all(axis=1) & \
             (s > 0).all(axis=1) & np.isfinite(r).all(axis=1)
+        if k is not None:
+            good &= np.isfinite(k).all(axis=1) & (k >= 0).all(axis=1)
         mean_r = np.where(good, np.nanmean(np.where(np.isfinite(r), r, np.nan), axis=1), np.nan)
     idx = np.flatnonzero(good & (mean_r >= rate_min_cps)) if E >= 2 else np.array([], int)
     blocks = [idx[i:i + block] for i in range(0, len(idx), block)]
@@ -1140,19 +1194,23 @@ def scan_tau(areas, area_errs, rates_cps, block=SCAN_TAU_BLOCK, rate_min_cps=NOT
         out.text = "This scan's own tau: not read (%s)." % why
         out.tooltip = _scan_tau_tooltip(out, block, rate_min_cps)
         return out
-    Y, X, V = np.empty((P, E)), np.empty((P, E)), np.empty((P, E))
+    Y, X, V, C, VX = (np.empty((P, E)) for _ in range(5))
     for p in np.concatenate(blocks):
-        Y[p], X[p], V[p] = _yx(a[p], s[p], r[p])
-    groups = [(Y[b, e], X[b, e], 1.0 / V[b, e]) for b in blocks for e in range(E)]
+        Y[p], X[p], V[p], C[p], VX[p] = _yx(a[p], s[p], r[p], None if k is None else k[p])
+    groups = [(Y[b, e], X[b, e], 1.0 / V[b, e], C[b, e], VX[b, e]) for b in blocks for e in range(E)]
     used = np.concatenate(blocks)
     out.n_points, out.n_blocks = int(len(used)), len(blocks)
     out.rate_cps = float(np.max(mean_r[used]))
     fit = _pooled_slope(groups)
     if fit is None:
-        out.text = ("This scan's own tau: not read (the elements' rates do not differ within its busy blocks).")
+        moved = _pooled_slope([g[:3] + (0.0 * g[3], 0.0 * g[4]) for g in groups]) is not None
+        why = ('the elements\' rates differ within its busy blocks by no more than their counting noise' if moved
+               else 'the elements\' rates do not differ within its busy blocks')
+        out.text = "This scan's own tau: not read (%s)." % why
         out.tooltip = _scan_tau_tooltip(out, block, rate_min_cps)
         return out
-    b, err, c2 = fit
+    b, err, c2, share = fit
+    out.rate_noise_share = None if k is None else share
     jack = _block_jackknife([groups[i * E:(i + 1) * E] for i in range(len(blocks))])
     out.sigma_from = 'jackknife' if jack is not None and jack > err else 'slope'
     err = max(err, jack) if jack is not None else err
@@ -1174,11 +1232,15 @@ def _scan_tau_tooltip(res, block, rate_min_cps):
         "element's ln(line area) minus the elements' mean, against its rate minus theirs: a loss e^(-tau r) at each "
         "element's own rate makes that a line of slope -tau. Each element's share of the photons drifts over a scan "
         "(the beam or the sample moving), so it is taken constant only within blocks of %d consecutive busy points, "
-        "and tau is the slope pooled over the blocks." % block,
+        "and tau is the slope pooled over the blocks. The rates are counted from the same photons as the lines, so "
+        "their counting noise (shared with the lines, and the rates' own) is taken out of the slope (issue #727)"
+        % block + (": here it was not given, and the rates are taken as exact." if res.rate_noise_share is None else
+                   '; it was %.0f %% of the rates\' spread within the blocks here.' % (100 * res.rate_noise_share)),
         "Busy: the elements' mean rate %.2f Mcps or more, every element fitted. Its error is the larger of the "
         "slope's (scaled by sqrt(chi2/dof) where that is over 1) and a jackknife over the blocks, which also carries "
         "a share drifting within a block; on synthetic scans with a known loss that error is about right (its pulls' "
-        "spread 0.94 to 1.06)." % (rate_min_cps / 1e6),
+        "spread 0.94 to 1.06; 0.92 to 1.11 where the rates are counted from the lines' photons)." % (
+            rate_min_cps / 1e6),
         "A check, not the correction: the correction uses %.2f +- %.2f us, measured on real scans of this detector "
         "(its error the spread between scans and beamtimes). Flagged where the two differ by more than %.0f of "
         "their errors combined: the scan, or the detector's set-up, may lose photons differently. s68 found the loss "
@@ -1199,8 +1261,10 @@ def _fit_area(res):
     return float(pk.area), float(pk.area_err)
 
 
-def scan_tau_for_fit(fit, rates_cps, elements=None, **kw):
-    """``scan_tau`` on per-element fits, their points in the order of ``rates_cps``' rows (P, E):
+def scan_tau_for_fit(fit, rates_cps, elements=None, rate_noise=None, **kw):
+    """``scan_tau`` on per-element fits, their points in the order of ``rates_cps``' rows (P, E), and
+    ``rate_noise`` (the rates' counting noise, ``element_rate_noise``: give it for rates read from the files, whose
+    counts are the lines'; None takes the rates as exact), with the columns of ``rates_cps``:
 
     - the window's (``mcaelements_fit.ElementsFit``: ``each`` element -> arrays): ``rates_cps``' columns are
       ``elements`` (as ``correction`` takes them), and an element ``fit`` lacks leaves its column out;
@@ -1217,10 +1281,12 @@ def scan_tau_for_fit(fit, rates_cps, elements=None, **kw):
         use = [j for j, e in enumerate(elements) if e in fit.each]
         a = np.column_stack([np.asarray(fit.each[elements[j]]['area'], float)[:P] for j in use])
         s = np.column_stack([np.asarray(fit.each[elements[j]]['area_err'], float)[:P] for j in use])
-        return scan_tau(a, s, r[:P, use], **kw)
+        k = None if rate_noise is None else np.asarray(rate_noise, float)[:P, use]
+        return scan_tau(a, s, r[:P, use], rate_noise=k, **kw)
     P, E = len(fit.combined), len(fit.each)
     a, s = np.full((P, E), np.nan), np.full((P, E), np.nan)
     for i, per in enumerate(fit.each):
         for k in range(min(P, len(per))):
             a[k, i], s[k, i] = _fit_area(per[k])
-    return scan_tau(a, s, r[:P, :E], **kw)
+    k = None if rate_noise is None else np.asarray(rate_noise, float)[:P, :E]
+    return scan_tau(a, s, r[:P, :E], rate_noise=k, **kw)
