@@ -2837,3 +2837,12 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: a check, not the correction (no number changes); needs the per-element fits and several busy points (the
     elements' mean rate 0.1 Mcps or more), else it says "not read"; the error is the larger of the slope's and a
     jackknife over the blocks.
+- **The element sub-tabs stay with the per-element fits off** (#738, the MCA Fit setup rebuild; the owner's spec of
+  2026-12-17, its Checks-and-output row):
+  - What it does: for a file of several elements, Elements, Element checks and Compare presets are shown whether
+    Preferences › Fluorescence detector › Per-element fits is on or off. With it off, Elements and Element checks say
+    "per-element fits are off" in place of their plots. Until now the switch hid them.
+  - When to use it: to see at a glance that a multi-element file was summed without its per-element fits, and where
+    to turn them on.
+  - Caveat: a file of one element still has no element sub-tabs. Compare presets needs the per-element spectra, so
+    with the switch off it says why it can't compare.
