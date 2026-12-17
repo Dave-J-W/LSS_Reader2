@@ -287,8 +287,10 @@ def check_window(entries, report):
         if top.objectName():
             names.add(top.objectName())
         names.update(o.objectName() for o in top.findChildren(QObject) if o.objectName())
-    with open(os.path.join(ROOT, 'mainwindow.py'), encoding='utf-8') as f:
-        code = f.read()
+    code = ''
+    for name in ('mainwindow.py', 'burntabs.py'):      # burntabs: the burn tabs' methods, moved out (#525)
+        with open(os.path.join(ROOT, name), encoding='utf-8') as f:
+            code += f.read()
     ui_names = {}
     for path in glob.glob(os.path.join(ROOT, '*.ui')):
         with open(path, encoding='utf-8') as f:

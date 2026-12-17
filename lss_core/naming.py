@@ -57,3 +57,14 @@ def export_base(spec_path, scans, sample=''):
     """The proposed base name of an export (no folder, no ending)."""
     parts = [sanitize(os.path.basename(str(spec_path or ''))), sanitize(sample), scans_tag(scans)]
     return '_'.join(p for p in parts if p) or 'export'
+
+
+def listText(values):
+    """'1, 2, 3' for a sequence of numbers, whatever their type (moved here from mainwindow.py, #525, so that the
+    window's modules share it; importable from mainwindow as before).
+
+    str(list) of NumPy 2 scalars reads 'np.int64(1), np.int64(2)'; this is
+    the one place where scan and frame lists are turned into text for
+    titles, the command line and file headers.
+    """
+    return ', '.join(str(v.item() if hasattr(v, 'item') else v) for v in values)

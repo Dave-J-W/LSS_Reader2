@@ -19,7 +19,7 @@ def test_program_does_not_import_the_removed_interp2d():
     """Defect 1 (fixed): nothing in the program imports scipy's interp2d."""
     import os
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for name in ('mainwindow.py', 'TwoDDetector.py', 'spec_routines.py',
+    for name in ('mainwindow.py', 'burntabs.py', 'TwoDDetector.py', 'spec_routines.py',
                  'mca_routines.py', 'interp_compat.py'):
         with open(os.path.join(root, name), encoding='utf-8') as f:
             assert 'scipy.interpolate import interp2d' not in f.read(), name

@@ -153,7 +153,7 @@ def V(label, shows, source='', **args):
                              for k, v in args.items()}, shows, source)
 
 
-UI = ('mainwindow.ui', 'mainwindow.py')
+UI = ('mainwindow.ui', 'mainwindow.py', 'burntabs.py')     # burntabs: the window's burn tabs, moved out (#525)
 
 
 def ALL_SAMPLE_DATA(key, shows, source):
