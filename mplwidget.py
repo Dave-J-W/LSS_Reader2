@@ -711,6 +711,80 @@ class MplCanvas(FigureCanvas):
 			self._lss_draw_waiting = True        # #415: drawn when shown
 			return
 		self._lss_draw_waiting = False
+		self._prepare_draw()
+		FigureCanvas.draw(self)
+		self._draw_pending = False               # #415: an idle draw asked for before this one is done
+		self._lss_full_key = self._size_key()    # #743: the picture a part redraw may draw onto
+		self._lss_other_boxes = None
+		self._lss_part_before = None
+
+	def _size_key(self):
+		w, h = self.get_width_height(physical=True)
+		return w, h, self.figure.dpi
+
+	def note_part(self, axes):
+		"""#743: before ``axes`` are cleared and drawn again for ``draw_part``, the area they cover on screen now (their
+		labels, title and legend too), to be painted over. Never raises; without a picture to measure, nothing."""
+		self._lss_part_before = None
+		if getattr(self, '_lss_full_key', None) != self._size_key():
+			return
+		try:
+			r = self.get_renderer()
+			self._lss_part_before = [ax.get_tightbbox(r) for ax in axes]
+		except Exception:
+			self._lss_part_before = None
+
+	def draw_part(self, axes):
+		"""#743: draw only ``axes`` again (only their artists changed since the last full draw: the Fit check's play
+		steps one panel) onto the picture of the last full draw, and paint only their area: the window then spends
+		a fraction of a full draw per step (the constrained layout measures every panel's tick labels each full
+		draw). The area painted over is what ``axes`` covered before (``note_part``) and cover now; their
+		positions stay as the last full draw laid them out. A full draw, at once, instead when there is no picture
+		to draw onto (none yet, the size changed, a full draw waiting), the area was not measured before, or it
+		would reach another axes' labels."""
+		from matplotlib.patches import Rectangle
+		from matplotlib.transforms import Bbox, IdentityTransform
+		if self.defer_hidden and self.hidden_in_shown_window():
+			self._lss_draw_waiting = True        # #415: drawn when shown
+			return
+		before, self._lss_part_before = getattr(self, '_lss_part_before', None), None
+		if (not axes or before is None or getattr(self, '_lss_draw_waiting', False)
+				or getattr(self, '_draw_pending', False) or getattr(self, '_lss_full_key', None) != self._size_key()):
+			self.draw()
+			self.update()
+			return
+		try:
+			r = self.get_renderer()
+			if getattr(self, '_lss_other_boxes', None) is None:      # unchanged until the next full draw
+				fig = self.figure
+				self._lss_other_boxes = ([ax.get_tightbbox(r) for ax in fig.axes if ax not in axes and ax.get_visible()] +
+				                         [t.get_window_extent(r) for t in list(fig.texts) + list(fig.legends) +
+				                          [getattr(fig, '_suptitle', None)] if t is not None and t.get_visible()
+				                          and (not hasattr(t, 'get_text') or t.get_text())])
+			self._prepare_draw()
+			area = Bbox.union([b for b in before + [ax.get_tightbbox(r) for ax in axes] if b is not None])
+			area = Bbox.intersection(area.padded(2), self.figure.bbox)
+			if area is None or any(b is not None and Bbox.intersection(area, b) is not None
+			                       for b in self._lss_other_boxes):
+				self.draw()
+				self.update()
+				return
+			patch = Rectangle((area.x0, area.y0), area.width, area.height, transform=IdentityTransform(),
+			                  facecolor=self.figure.patch.get_facecolor(), edgecolor='none', linewidth=0)
+			patch.set_figure(self.figure)
+			patch.draw(r)
+			for ax in sorted(axes, key=lambda a: a.get_zorder()):
+				ax.draw(r)
+		except Exception:                        # a part redraw must never lose the plot: drawn whole instead
+			import logging
+			logging.getLogger('lss_reader').exception('part redraw failed; drawn whole')
+			self.draw()
+			self.update()
+			return
+		self.blit(area)
+
+	def _prepare_draw(self):
+		"""What every draw does to the figure before it is rendered: the plot options and the declutters."""
 		get = getattr(self, 'plot_options', None)
 		opts = None
 		try:
@@ -726,8 +800,6 @@ class MplCanvas(FigureCanvas):
 		except Exception:                        # a style must never stop a plot: logged, drawn as it is
 			import logging
 			logging.getLogger('lss_reader').exception('plot options not applied')
-		FigureCanvas.draw(self)
-		self._draw_pending = False               # #415: an idle draw asked for before this one is done
 
 
 class MplWidget(QtWidgets.QWidget):
