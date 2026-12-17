@@ -73,7 +73,9 @@ def _ref(w):
 def test_the_sub_tab_shows_exactly_with_the_elements_page_after_the_others(window, qapp, tmp_path, recorder):
     w = T._open(window, qapp, T._spec(tmp_path), tmp_path, on=False)
     tabs, names = _names(w)
-    assert NAME not in names or not tabs.isTabVisible(names.index(NAME))
+    # a file of several elements with the per-element fits off: shown, with Elements (#738, the owner's spec of
+    # 2026-12-17; until then hidden)
+    assert tabs.isTabVisible(names.index(NAME)) and tabs.isTabVisible(names.index('Elements'))
     w.setPreference('mca_elements', True)
     qapp.processEvents()
     sweep._select_scans(w, qapp, None)
@@ -107,9 +109,11 @@ def test_the_sub_tab_shows_exactly_with_the_elements_page_after_the_others(windo
     assert e is w.mcaCheckPages[-2]                                         # Compare presets' entry is last
     assert e['pick'] is None and e['play'] is None and e['half'] is None    # pages along the scan: no spin box
     assert w.mcaCheckPages[1]['layout'] is mcacheck.ELEMENTS                # the Elements page where it was
+    # the per-element fits off: both stay and say so (#738, the owner's spec of 2026-12-17; until then they went)
     w.setPreference('mca_elements', False)
     qapp.processEvents()
-    assert not tabs.isTabVisible(i) and not tabs.isTabVisible(names.index('Elements'))
+    assert tabs.isTabVisible(i) and tabs.isTabVisible(names.index('Elements'))
+    assert mcacheck.ELEMENTS_OFF in _texts(_show(w, qapp))
     assert recorder.exceptions == []
 
 

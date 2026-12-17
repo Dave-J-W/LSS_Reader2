@@ -39,6 +39,8 @@ LOSS_COLOURS = (S.DATASET_COLOURS[0], S.DATASET_COLOURS[1])     # the two loss t
 def message(st):
     """The words a page shows, centred, instead of its traces; '' when it draws them."""
     if not st or st.get('meta') is None:
+        if st and st.get('elements_off'):
+            return mcacheck.ELEMENTS_OFF
         return mcacheck.AGAIN if st and st.get('why') else NONE_YET
     if st['meta'].get('missing'):
         return MISSING
