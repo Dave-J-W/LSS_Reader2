@@ -15707,7 +15707,7 @@ class MainWindow (QMainWindow):
         from lss_core import pileup as pileup_mod
         try:
             st=pileup_mod.scan_tau_for_fit(efit,pileup.rates,list(pileup.elements),tau_s=pileup.tau_s,
-                                           sigma_tau_s=pileup.sigma_tau_s)
+                                           sigma_tau_s=pileup.sigma_tau_s,rate_noise=pileup.rate_noise)   # #727
         except (ValueError,IndexError,KeyError,TypeError):
             self.log.info('Fit lines: the scan\'s own pile-up tau was not read',exc_info=True)
             return
