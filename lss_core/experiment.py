@@ -379,8 +379,12 @@ def output_curve(per_scan, order, drops, output, step_terms=None, prior=None, ab
 from .fitcore.fluorescence import ref_centre     # noqa: E402,F401  (moved into fitcore, #447)
 
 
-def _rates_at(source, idx):
-    """``FluorescenceResult.rate_source`` after ``select``: the rates of the points ``idx`` kept (#421)."""
+def _rates_at(source, idx, noise=False):
+    """``FluorescenceResult.rate_source`` after ``select``: the rates of the points ``idx`` kept (#421), and with
+    ``noise`` their counting noise too."""
+    if noise:
+        rates, numbers, measured, kappa = source(noise=True)
+        return np.asarray(rates)[idx], numbers, measured, np.asarray(kappa)[idx]
     rates, numbers, measured = source()
     return np.asarray(rates)[idx], numbers, measured
 
@@ -423,7 +427,8 @@ class FluorescenceResult:
     preset: dict = None    # the MCA fit preset (lss_core.mcapresets) the fit lines were made under, set by the layout
                            # that fits in a process of its own (#636); None: none recorded
     rate_source: object = None   # () -> ((P, E) each element's rate, the element numbers, the detector tau was
-                                 # measured on), read from the MCA files when the pile-up correction asks (#421)
+                                 # measured on), read from the MCA files when the pile-up correction asks (#421);
+                                 # (noise=True) adds the rates' counting noise (lss_core.pileup.element_rate_noise)
     pileup: object = None  # after fit_lines or fit_elements with pileup=: the correction applied
                            # (lss_core.pileup.Correction), None otherwise
 
@@ -567,16 +572,18 @@ class FluorescenceResult:
         ``fit_elements`` made and each element's rate in the MCA files. A check beside the correction, not the
         correction: the result (``pileup.ScanTau``) compares it with the correction's tau and says where they
         differ beyond their errors. ``kw`` go to ``pileup.scan_tau`` (``block``, ``rate_min_cps``, a typed
-        ``tau_s`` and ``sigma_tau_s``). ValueError before ``fit_elements`` or without per-element rates."""
+        ``tau_s`` and ``sigma_tau_s``). The rates are counted from the same photons as the lines, so their counting
+        noise goes with them (``pileup.element_rate_noise``; the check takes it out). ValueError before
+        ``fit_elements`` or without per-element rates."""
         from . import pileup as pileup_mod
         if self.elements_fit is None:
             raise ValueError('scan_tau: run fit_elements first')
         if self.rate_source is None:
             raise ValueError('scan_tau: no per-element rates; make the result with Experiment.fluorescence')
-        rates, numbers, _measured = self.rate_source()
+        rates, numbers, _measured, kappa = self.rate_source(noise=True)
         if len(rates) != len(self.spectra):
             raise ValueError("scan_tau: the MCA files' %d points are not the %d spectra" % (len(rates), len(self.spectra)))
-        return pileup_mod.scan_tau_for_fit(self.elements_fit, rates, [int(n) for n in numbers], **kw)
+        return pileup_mod.scan_tau_for_fit(self.elements_fit, rates, [int(n) for n in numbers], rate_noise=kappa, **kw)
 
     def apply_pileup(self, pileup=True):
         """After ``fit_lines`` (or ``take_lines``): every intensity of the rows (the reader's fit and XeRay's), the
@@ -2840,14 +2847,16 @@ class Experiment:
             result.select(keep)
         result.doubt, result.doubt_notes = rep, rep.notes()
 
-    def _element_rates(self, scans, channels):
+    def _element_rates(self, scans, channels, noise=False):
         """((P, E) each element's rate, counts already times the dead-time factor over the preset count time, NaN
         where absent (lss_core.pileup.element_rates); the element numbers (those in ``channels``, None: all); True
         when every file is from the detector the pile-up's tau was measured on), from the scans' MCA files, the points
-        in turn as ``fluorescence`` reads them (#421). OSError or ValueError where a file cannot be read so."""
+        in turn as ``fluorescence`` reads them (#421); with ``noise``, also (P, E) the rates' counting noise
+        (lss_core.pileup.element_rate_noise), which the per-scan check takes. OSError or ValueError where a file
+        cannot be read so."""
         from . import mcaelements, pileup
         name = os.path.basename(self.specfile)
-        parts, files, numbers = [], [], None
+        parts, kappas, files, numbers = [], [], [], None
         for n in scans:
             es = mcaelements.read(os.path.join(self.mca_folder, '%s_%d_mca' % (name, n)))
             use = [e for e in es.elements if not channels or e in channels]
@@ -2856,9 +2865,13 @@ class Experiment:
             elif use != numbers:
                 raise ValueError('scan %d: other elements than the first scan\'s' % n)
             parts.append(pileup.element_rates(es, use))
+            kappas.append(pileup.element_rate_noise(es, use))
             files.append(es)
         rates = np.concatenate(parts, axis=0) if parts else np.zeros((0, 0))
-        return rates, list(numbers or []), pileup.measured_detector([(es, 0) for es in files])
+        out = (rates, list(numbers or []), pileup.measured_detector([(es, 0) for es in files]))
+        if noise:
+            out += (np.concatenate(kappas, axis=0) if kappas else np.zeros((0, 0)),)
+        return out
 
     def _dt_factors(self, scans, numbers, n_points):
         """(elements x points, words): the Xspress3's dead-time factors f from the MCA files' ``#@DCT`` lines
