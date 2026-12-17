@@ -1,0 +1,196 @@
+"""#525 (burn half): the GID and Burn test tabs as built, before and after their code moves out of mainwindow.py.
+
+tests/reference/burn_tabs.json was written from the tabs as mainwindow.py built them (main at 0c829ddc), on two
+synthetic burns: a Pilatus burn test (synth.make_burn_dataset) and a static-angle GID burn that starts by itself
+(synth.make_gid_burn_dataset). For each, it records:
+- the main tab bar;
+- every widget of the Burn test tab: class, objectName, text, tooltip, state, place in the layouts, and the
+  sub-tabs and splitters;
+- every figure's titles, labels, scales and the data of each curve (length, first, last, sum, to 4 significant
+  digits);
+- the result's words and the burn test's script line.
+
+For the GID burn it also records the GID tab's frames, band and line cut. It holds no pixel sizes, which differ
+between platforms.
+
+Rewrite the reference only for a deliberate change of these tabs, and say so in the commit (rule 2):
+    LSS_UPDATE_BURN_TABS=1 pytest tests/test_gui_burn_tabs_fingerprint.py -n0
+"""
+import json
+import math
+import os
+
+import numpy as np
+import pytest
+
+import sweep
+import synth
+
+pytestmark = pytest.mark.gui
+
+REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', 'burn_tabs.json')
+
+
+def _g(v):
+    """A number to 4 significant digits, as text (NaN and infinities by name)."""
+    v = float(v)
+    return repr(v) if not math.isfinite(v) else '%.4g' % v
+
+
+def _layout(lay):
+    from PyQt5.QtWidgets import QBoxLayout, QFormLayout, QGridLayout
+    out = {'class': type(lay).__name__, 'items': []}
+    for i in range(lay.count()):
+        item = lay.itemAt(i)
+        if item.widget() is not None:
+            entry = _widget(item.widget())
+        elif item.layout() is not None:
+            entry = _layout(item.layout())
+        else:
+            entry = {'class': 'spacer'}
+        if isinstance(lay, QBoxLayout):
+            entry['stretch'] = lay.stretch(i)
+        elif isinstance(lay, QGridLayout):
+            entry['cell'] = [int(v) for v in lay.getItemPosition(i)]
+        elif isinstance(lay, QFormLayout):
+            entry['form'] = [int(v) for v in lay.getItemPosition(i)]
+        out['items'].append(entry)
+    return out
+
+
+def _widget(w):
+    from PyQt5.QtWidgets import (QAbstractButton, QAbstractSpinBox, QComboBox, QGroupBox, QLabel, QLineEdit,
+                                 QScrollArea, QSplitter, QTabWidget, QTableWidget, QTextEdit)
+    out = {'class': type(w).__name__, 'name': w.objectName(), 'tooltip': w.toolTip(), 'enabled': w.isEnabled(),
+           'hidden': w.isHidden()}
+    if isinstance(w, QGroupBox):
+        out.update(title=w.title(), checkable=w.isCheckable(), checked=w.isChecked())
+    if isinstance(w, QAbstractButton):
+        out.update(text=w.text(), checkable=w.isCheckable(), checked=w.isChecked())
+    if isinstance(w, QLabel):
+        out.update(text=w.text(), wrap=w.wordWrap())
+    if isinstance(w, QLineEdit):
+        out.update(text=w.text(), placeholder=w.placeholderText())
+    if isinstance(w, QTextEdit):
+        out['text'] = w.toPlainText()
+    if isinstance(w, QAbstractSpinBox):
+        out.update(text=w.text(), suffix=getattr(w, 'suffix', lambda: '')(),
+                   range=[_g(w.minimum()), _g(w.maximum())] if hasattr(w, 'minimum') else None)
+    if isinstance(w, QComboBox):
+        out.update(items=[[w.itemText(i), repr(w.itemData(i)), w.itemData(i, 3) or ''] for i in range(w.count())],
+                   current=w.currentIndex())
+    if isinstance(w, QTableWidget):
+        out.update(shape=[w.rowCount(), w.columnCount()],
+                   header=[(w.horizontalHeaderItem(c).text() if w.horizontalHeaderItem(c) else '')
+                           for c in range(w.columnCount())],
+                   cells=[[(w.item(r, c).text() if w.item(r, c) else None) for c in range(w.columnCount())]
+                          for r in range(w.rowCount())])
+    if isinstance(w, QTabWidget):
+        out['tabs'] = [{'text': w.tabText(i), 'tooltip': w.tabToolTip(i), 'visible': w.isTabVisible(i),
+                        'page': _widget(w.widget(i))} for i in range(w.count())]
+        out['current'] = w.currentIndex()
+    elif isinstance(w, QSplitter):
+        out['orientation'] = int(w.orientation())
+        out['children'] = [_widget(w.widget(i)) for i in range(w.count())]
+    elif isinstance(w, QScrollArea):
+        out['widget'] = _widget(w.widget()) if w.widget() is not None else None
+    elif w.layout() is not None:
+        out['layout'] = _layout(w.layout())
+    return out
+
+
+def _axes(ax):
+    out = {'on': ax.axison, 'title': [getattr(ax, k).get_text() for k in ('_left_title', 'title', '_right_title')],
+           'xlabel': ax.get_xlabel(), 'ylabel': ax.get_ylabel(), 'scale': [ax.get_xscale(), ax.get_yscale()],
+           'lines': [], 'collections': len(ax.collections), 'texts': [t.get_text() for t in ax.texts]}
+    for ln in ax.lines:
+        y = np.asarray(ln.get_ydata(), float)
+        x = np.asarray(ln.get_xdata(), float)
+        out['lines'].append([ln.get_label(), len(y)] + ([_g(x[0]), _g(x[-1]), _g(y[0]), _g(y[-1]), _g(np.nansum(y))]
+                                                        if len(y) else []))
+    leg = getattr(ax, 'legend_', None)          # a secondary axis (the right-hand % axes) has no get_legend
+    out['legend'] = [t.get_text() for t in leg.get_texts()] if leg is not None else None
+    out['children'] = [_axes(c) for c in ax.child_axes]
+    return out
+
+
+def _figures(root):
+    from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
+    out = []
+    for cv in root.findChildren(FigureCanvasQTAgg):
+        fig = cv.figure
+        sup = getattr(fig, '_suptitle', None)
+        out.append({'canvas': cv.objectName() or (cv.parent().objectName() if cv.parent() is not None else ''),
+                    'suptitle': sup.get_text() if sup is not None else '',
+                    'texts': [t.get_text() for t in fig.texts],
+                    'axes': [_axes(a) for a in fig.axes]})
+    return out
+
+
+def _tabbar(w):
+    t = w.ui.PlotWidget
+    return [[t.tabText(i), t.tabToolTip(i), t.isTabVisible(i)] for i in range(t.count())]
+
+
+def _burn_state(w):
+    u = w.uipdburn
+    return {'tabbar': _tabbar(w), 'current': w.ui.PlotWidget.tabText(w.ui.PlotWidget.currentIndex()),
+            'burn_tab': _widget(w.burnTab), 'figures': _figures(w.burnTab),
+            'result': [u.burnResultLabel.text(), u.burnResultLabel.toolTip()],
+            'script': getattr(w, 'burnScript', None)}
+
+
+def _pilatus_burn(w, qapp, tmp_path):
+    spec = synth.make_burn_dataset(tmp_path / 'burn')
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    w.prefs['auto_save'] = False
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, [0])
+    sweep._select_images(w, qapp)
+    w.ui.pilBurnPushButton.click()
+    qapp.processEvents()
+    return _burn_state(w)
+
+
+def _gid_burn(w, qapp, tmp_path, monkeypatch):
+    monkeypatch.setenv('LSS_READER_GID_AUTO_BURN', '1')
+    spec = synth.make_gid_burn_dataset(tmp_path / 'data', seed=5)
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path / 'out')
+    w.prefs['auto_save'] = False
+    sweep._select_scans(w, qapp, [0])
+    w.flushPendingSelection()
+    for _ in range(5):
+        qapp.processEvents()
+    tab = w.gidTab
+    st = tab.frames.state()
+    gid = {'frames': [[f['title'], f['ylabel'], [_g(v) for v in f['extent']]] for f in st['frames']],
+           'band': [_g(v) for v in st['band']], 'cut': _figures(tab), 'status': tab.statusLabel.text(),
+           'info': tab.infoLabel.text(), 'auto': tab.autoBox.isChecked(), 'burn_enabled': tab.burnButton.isEnabled(),
+           'state': {k: (list(v) if isinstance(v, tuple) else v) for k, v in sorted(w.gidBurnState.items())
+                     if isinstance(v, (bool, int, float, str, tuple, list, type(None)))}}
+    return {'gid_tab': gid, 'burn': _burn_state(w)}
+
+
+def _check(name, got):
+    got = json.loads(json.dumps(got, default=repr))
+    ref = json.load(open(REF, encoding='utf-8')) if os.path.exists(REF) else {}
+    if os.environ.get('LSS_UPDATE_BURN_TABS') == '1':
+        ref[name] = got
+        with open(REF, 'w', encoding='utf-8') as f:
+            json.dump(ref, f, indent=1, ensure_ascii=False, sort_keys=True)
+            f.write('\n')
+        return
+    assert name in ref, 'no reference for %s: LSS_UPDATE_BURN_TABS=1 writes it' % name
+    assert got == ref[name]
+
+
+def test_the_burn_test_tab_after_a_pilatus_burn_is_as_built(window, qapp, recorder, tmp_path):
+    _check('pilatus_burn', _pilatus_burn(window, qapp, tmp_path))
+    assert recorder.exceptions == []
+
+
+def test_the_gid_and_burn_test_tabs_after_a_gid_burn_are_as_built(window, qapp, recorder, tmp_path, monkeypatch):
+    _check('gid_burn', _gid_burn(window, qapp, tmp_path, monkeypatch))
+    assert recorder.exceptions == []

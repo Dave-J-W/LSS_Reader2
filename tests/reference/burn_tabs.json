@@ -1,0 +1,5417 @@
+{
+ "gid_burn": {
+  "burn": {
+   "burn_tab": {
+    "class": "QScrollArea",
+    "enabled": true,
+    "hidden": true,
+    "name": "burnTab",
+    "tooltip": "",
+    "widget": {
+     "class": "QDialog",
+     "enabled": true,
+     "hidden": false,
+     "layout": {
+      "class": "QGridLayout",
+      "items": [
+       {
+        "cell": [
+         0,
+         0,
+         1,
+         1
+        ],
+        "class": "QLabel",
+        "enabled": true,
+        "hidden": false,
+        "name": "Label",
+        "text": "Burn test for Scan #1",
+        "tooltip": "",
+        "wrap": false
+       },
+       {
+        "cell": [
+         1,
+         0,
+         1,
+         1
+        ],
+        "class": "QTabWidget",
+        "current": 0,
+        "enabled": true,
+        "hidden": false,
+        "name": "burnTabWidget",
+        "tabs": [
+         {
+          "page": {
+           "class": "QWidget",
+           "enabled": true,
+           "hidden": false,
+           "layout": {
+            "class": "QVBoxLayout",
+            "items": [
+             {
+              "class": "QHBoxLayout",
+              "items": [
+               {
+                "checkable": true,
+                "checked": true,
+                "class": "QCheckBox",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnConstantCheckBox",
+                "stretch": 0,
+                "text": "constant",
+                "tooltip": "Fit the constant model to the trend.\n\nMore in the Addendum (F1): 'constant (Burn test model)', Burn tests, dynamics and dose."
+               },
+               {
+                "checkable": true,
+                "checked": true,
+                "class": "QCheckBox",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnLinearCheckBox",
+                "stretch": 0,
+                "text": "linear",
+                "tooltip": "Fit the linear model to the trend.\n\nMore in the Addendum (F1): 'linear (Burn test model)', Burn tests, dynamics and dose."
+               },
+               {
+                "checkable": true,
+                "checked": true,
+                "class": "QCheckBox",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnExponentialCheckBox",
+                "stretch": 0,
+                "text": "exponential",
+                "tooltip": "Fit the exponential model to the trend.\n\nMore in the Addendum (F1): 'exponential (Burn test model)', Burn tests, dynamics and dose."
+               },
+               {
+                "checkable": true,
+                "checked": true,
+                "class": "QCheckBox",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnDoubleExponentialCheckBox",
+                "stretch": 0,
+                "text": "double exp.",
+                "tooltip": "Fit the double exponential model to the trend.\n\nMore in the Addendum (F1): 'double exp. (Burn test model)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "Estimator",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QComboBox",
+                "current": 0,
+                "enabled": true,
+                "hidden": false,
+                "items": [
+                 [
+                  "shoulder separated",
+                  "'separated'",
+                  ""
+                 ],
+                 [
+                  "shoulder stretched with the peak",
+                  "'stretched'",
+                  ""
+                 ],
+                 [
+                  "moments (legacy)",
+                  "'moments'",
+                  ""
+                 ],
+                 [
+                  "one-Gaussian fit",
+                  "'fit'",
+                  ""
+                 ]
+                ],
+                "name": "burnEstimatorComboBox",
+                "stretch": 0,
+                "tooltip": "GID: how each frame's peak is measured in the peak window.\n\nMore in the Addendum (F1): 'Estimator (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "Errors",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QComboBox",
+                "current": 0,
+                "enabled": true,
+                "hidden": false,
+                "items": [
+                 [
+                  "auto",
+                  "None",
+                  ""
+                 ],
+                 [
+                  "scatter",
+                  "None",
+                  ""
+                 ],
+                 [
+                  "counting",
+                  "None",
+                  ""
+                 ]
+                ],
+                "name": "burnErrorsComboBox",
+                "stretch": 0,
+                "tooltip": "What sets the size of the error bars in the trend fits.\n\nMore in the Addendum (F1): 'Errors (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "Time",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QComboBox",
+                "current": 0,
+                "enabled": true,
+                "hidden": false,
+                "items": [
+                 [
+                  "clock",
+                  "None",
+                  ""
+                 ],
+                 [
+                  "exposure",
+                  "None",
+                  ""
+                 ]
+                ],
+                "name": "burnTimeComboBox",
+                "stretch": 0,
+                "tooltip": "The time axis of the burn: the clock, or the counting time accumulated.\n\nMore in the Addendum (F1): 'Time (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "Change",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QDoubleSpinBox",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnThresholdSpinBox",
+                "range": [
+                 "0.5",
+                 "50"
+                ],
+                "stretch": 0,
+                "suffix": " %",
+                "text": "5.0 %",
+                "tooltip": "The change that matters: the burn limit is the time until the signal changes by this much.\n\nMore in the Addendum (F1): 'Change (Burn test threshold)', Burn tests, dynamics and dose."
+               },
+               {
+                "checkable": true,
+                "checked": false,
+                "class": "QCheckBox",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnPositionLimitCheckBox",
+                "stretch": 0,
+                "text": "Position in limit",
+                "tooltip": "GID: let the position's change set the limit too.\n\nMore in the Addendum (F1): 'Position in limit (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "checkable": true,
+                "checked": true,
+                "class": "QCheckBox",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnAutoPeakCheckBox",
+                "stretch": 0,
+                "text": "Auto peak",
+                "tooltip": "GID: measure the strongest peak of the mean frame, not a range you type.\n\nMore in the Addendum (F1): 'Auto peak (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "checkable": true,
+                "checked": true,
+                "class": "QCheckBox",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnRowsAutoCheckBox",
+                "stretch": 0,
+                "text": "Rows from frame",
+                "tooltip": "GID: sum the detector rows where the mean frame has its signal.\n\nMore in the Addendum (F1): 'Rows from frame (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "QLineEdit",
+                "enabled": false,
+                "hidden": false,
+                "name": "burnRowsLineEdit",
+                "placeholder": "all rows",
+                "stretch": 0,
+                "text": "96:242",
+                "tooltip": "GID: the detector rows summed, first:last.\n\nMore in the Addendum (F1): 'Detector rows (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "checkable": false,
+                "checked": false,
+                "class": "QPushButton",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnAnalysePushButton",
+                "stretch": 0,
+                "text": "Analyse",
+                "tooltip": "Measure every selected frame and fit the trends again."
+               },
+               {
+                "checkable": false,
+                "checked": false,
+                "class": "QPushButton",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnExportPushButton",
+                "stretch": 0,
+                "text": "Export",
+                "tooltip": "Write the burn test on show as text files.\n\nMore in the Addendum (F1): 'Export (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "checkable": false,
+                "checked": false,
+                "class": "QPushButton",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnSavePushButton",
+                "stretch": 0,
+                "text": "Save",
+                "tooltip": "Save the values over time and the trend table into this SPEC file's workbook.\n\nMore in the Addendum (F1): 'Save (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "spacer",
+                "stretch": 1
+               }
+              ],
+              "stretch": 0
+             },
+             {
+              "class": "QHBoxLayout",
+              "items": [
+               {
+                "class": "QComboBox",
+                "current": 0,
+                "enabled": true,
+                "hidden": true,
+                "items": [
+                 [
+                  "S# 1",
+                  "1",
+                  ""
+                 ]
+                ],
+                "name": "burnScanComboBox",
+                "stretch": 0,
+                "tooltip": "Several burns are selected: whose trends are drawn here. All of them are analysed; the Dose or time tab compares them; Save stores the one on show"
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "Axis",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QComboBox",
+                "current": 0,
+                "enabled": true,
+                "hidden": false,
+                "items": [
+                 [
+                  "time",
+                  "'time'",
+                  ""
+                 ],
+                 [
+                  "dose",
+                  "'dose'",
+                  ""
+                 ]
+                ],
+                "name": "burnAxisComboBox",
+                "stretch": 0,
+                "tooltip": "What the trends are fitted against: time or dose.\n\nMore in the Addendum (F1): 'Axis (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "Dose in",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QComboBox",
+                "current": 0,
+                "enabled": true,
+                "hidden": false,
+                "items": [
+                 [
+                  "photons",
+                  "'photons'",
+                  ""
+                 ],
+                 [
+                  "Monc counts",
+                  "'monitor'",
+                  ""
+                 ]
+                ],
+                "name": "burnDoseUnitComboBox",
+                "stretch": 0,
+                "tooltip": "The dose in photons, or in monitor counts.\n\nMore in the Addendum (F1): 'Dose in (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "Beam (mm)",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QLineEdit",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnBeamWidthLineEdit",
+                "placeholder": "1",
+                "stretch": 0,
+                "text": "",
+                "tooltip": "The beam's width at the sample (mm), for the dose per mm².\nNow: 1 mm (default). no accepted S1 slit scan: the owner's prefill, 1 mm (read as sqrt(2 pi) sigma, FWHM 0.94 mm)\n\nMore in the Addendum (F1): 'Beam width (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "×",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QLineEdit",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnBeamHeightLineEdit",
+                "placeholder": "0.04",
+                "stretch": 0,
+                "text": "",
+                "tooltip": "The beam's height at the sample (mm).\nNear S# 1: 0.04 mm, default (±15 %). no accepted height scan: the study's default for 10 keV, S1 <= 0.04 mm (+-15 %)\n\nMore in the Addendum (F1): 'Beam height (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "checkable": true,
+                "checked": false,
+                "class": "QCheckBox",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnFastModeCheckBox",
+                "stretch": 0,
+                "text": "Fast mode",
+                "tooltip": "The shutter stays open between frames, so the dose counts the wall time.\n\nMore in the Addendum (F1): 'Fast mode (Burn test)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnDoseSummaryLabel",
+                "stretch": 0,
+                "text": "Dose: peak 9.16e+04, average 3.58e+04 Monc counts/mm2 over 52.8 mm2 (90 % of the dose)",
+                "tooltip": "The dose of the burn on show: the peak and the average.\npeak 9.16e+04, average 3.58e+04 Monc counts/mm2 over 52.8 mm2 (90 % of the dose); most exposed 10 % of it 8.18e+04, the other 90 % 3.07e+04\nno absorber\nphotons asked, but Monc gain unknown: monitor counts used\nMonc gain unknown: counts as recorded\nbeam 1 x 0.04 mm (sqrt(2 pi) sigma; FWHM 0.939 x 0.0376 mm), Gaussian; 1 incidence\nthe extents: the smallest area that received 90 % of the dose (52.8 mm2)\n\nMore in the Addendum (F1): 'Dose (Burn test summary)', Burn tests, dynamics and dose.",
+                "wrap": false
+               },
+               {
+                "class": "spacer",
+                "stretch": 1
+               }
+              ],
+              "stretch": 0
+             },
+             {
+              "children": [
+               {
+                "class": "MplWidget",
+                "enabled": true,
+                "hidden": false,
+                "layout": {
+                 "class": "QVBoxLayout",
+                 "items": [
+                  {
+                   "class": "MplCanvas",
+                   "enabled": true,
+                   "hidden": false,
+                   "name": "",
+                   "stretch": 0,
+                   "tooltip": ""
+                  },
+                  {
+                   "class": "NavigationToolbar2QT",
+                   "enabled": true,
+                   "hidden": false,
+                   "layout": {
+                    "class": "QLayout",
+                    "items": [
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Home",
+                      "tooltip": "Reset original view"
+                     },
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": false,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Back",
+                      "tooltip": "Back to previous view"
+                     },
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": false,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Forward",
+                      "tooltip": "Forward to next view"
+                     },
+                     {
+                      "class": "QWidget",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "tooltip": ""
+                     },
+                     {
+                      "checkable": true,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Pan",
+                      "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                     },
+                     {
+                      "checkable": true,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Zoom",
+                      "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                     },
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Subplots",
+                      "tooltip": "Configure subplots"
+                     },
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Customize",
+                      "tooltip": "Edit axis, curve and image parameters"
+                     },
+                     {
+                      "class": "QWidget",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "tooltip": ""
+                     },
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Save",
+                      "tooltip": "Save the figure"
+                     },
+                     {
+                      "class": "QLabel",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "",
+                      "tooltip": "",
+                      "wrap": false
+                     }
+                    ]
+                   },
+                   "name": "",
+                   "stretch": 0,
+                   "tooltip": ""
+                  }
+                 ]
+                },
+                "name": "burnTrendPlotWidget",
+                "tooltip": ""
+               },
+               {
+                "class": "QWidget",
+                "enabled": true,
+                "hidden": false,
+                "layout": {
+                 "class": "QVBoxLayout",
+                 "items": [
+                  {
+                   "class": "QHBoxLayout",
+                   "items": [
+                    {
+                     "class": "QLabel",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "stretch": 0,
+                     "text": "Scatter of",
+                     "tooltip": "",
+                     "wrap": false
+                    },
+                    {
+                     "class": "QComboBox",
+                     "current": 0,
+                     "enabled": true,
+                     "hidden": false,
+                     "items": [
+                      [
+                       "Intensity",
+                       "'intensity'",
+                       ""
+                      ],
+                      [
+                       "Position",
+                       "'centre'",
+                       ""
+                      ],
+                      [
+                       "FWHM",
+                       "'fwhm'",
+                       ""
+                      ]
+                     ],
+                     "name": "burnScatterQuantityComboBox",
+                     "stretch": 0,
+                     "tooltip": "Whose scatter against its counting errors the panel below shows.\n\nMore in the Addendum (F1): 'Scatter against counting (Burn test)', Burn tests, dynamics and dose."
+                    },
+                    {
+                     "class": "spacer",
+                     "stretch": 1
+                    }
+                   ],
+                   "stretch": 0
+                  },
+                  {
+                   "class": "MplWidget",
+                   "enabled": true,
+                   "hidden": false,
+                   "layout": {
+                    "class": "QVBoxLayout",
+                    "items": [
+                     {
+                      "class": "MplCanvas",
+                      "enabled": true,
+                      "hidden": false,
+                      "name": "",
+                      "stretch": 0,
+                      "tooltip": ""
+                     },
+                     {
+                      "class": "NavigationToolbar2QT",
+                      "enabled": true,
+                      "hidden": false,
+                      "layout": {
+                       "class": "QLayout",
+                       "items": [
+                        {
+                         "checkable": false,
+                         "checked": false,
+                         "class": "QToolButton",
+                         "enabled": true,
+                         "hidden": true,
+                         "name": "",
+                         "text": "Home",
+                         "tooltip": "Reset original view"
+                        },
+                        {
+                         "checkable": false,
+                         "checked": false,
+                         "class": "QToolButton",
+                         "enabled": false,
+                         "hidden": true,
+                         "name": "",
+                         "text": "Back",
+                         "tooltip": "Back to previous view"
+                        },
+                        {
+                         "checkable": false,
+                         "checked": false,
+                         "class": "QToolButton",
+                         "enabled": false,
+                         "hidden": true,
+                         "name": "",
+                         "text": "Forward",
+                         "tooltip": "Forward to next view"
+                        },
+                        {
+                         "class": "QWidget",
+                         "enabled": true,
+                         "hidden": true,
+                         "name": "",
+                         "tooltip": ""
+                        },
+                        {
+                         "checkable": true,
+                         "checked": false,
+                         "class": "QToolButton",
+                         "enabled": true,
+                         "hidden": true,
+                         "name": "",
+                         "text": "Pan",
+                         "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                        },
+                        {
+                         "checkable": true,
+                         "checked": false,
+                         "class": "QToolButton",
+                         "enabled": true,
+                         "hidden": true,
+                         "name": "",
+                         "text": "Zoom",
+                         "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                        },
+                        {
+                         "checkable": false,
+                         "checked": false,
+                         "class": "QToolButton",
+                         "enabled": true,
+                         "hidden": true,
+                         "name": "",
+                         "text": "Subplots",
+                         "tooltip": "Configure subplots"
+                        },
+                        {
+                         "checkable": false,
+                         "checked": false,
+                         "class": "QToolButton",
+                         "enabled": true,
+                         "hidden": true,
+                         "name": "",
+                         "text": "Customize",
+                         "tooltip": "Edit axis, curve and image parameters"
+                        },
+                        {
+                         "class": "QWidget",
+                         "enabled": true,
+                         "hidden": true,
+                         "name": "",
+                         "tooltip": ""
+                        },
+                        {
+                         "checkable": false,
+                         "checked": false,
+                         "class": "QToolButton",
+                         "enabled": true,
+                         "hidden": true,
+                         "name": "",
+                         "text": "Save",
+                         "tooltip": "Save the figure"
+                        },
+                        {
+                         "class": "QLabel",
+                         "enabled": true,
+                         "hidden": true,
+                         "name": "",
+                         "text": "",
+                         "tooltip": "",
+                         "wrap": false
+                        }
+                       ]
+                      },
+                      "name": "",
+                      "stretch": 0,
+                      "tooltip": ""
+                     }
+                    ]
+                   },
+                   "name": "burnScatterPlotWidget",
+                   "stretch": 0,
+                   "tooltip": "Residuals of lines through every 6 frames, with the counting errors.\n\nMore in the Addendum (F1): 'Scatter against counting (Burn test)', Burn tests, dynamics and dose."
+                  }
+                 ]
+                },
+                "name": "",
+                "tooltip": ""
+               }
+              ],
+              "class": "QSplitter",
+              "enabled": true,
+              "hidden": false,
+              "name": "burnTrendSplitter",
+              "orientation": 2,
+              "stretch": 0,
+              "tooltip": ""
+             },
+             {
+              "class": "QLabel",
+              "enabled": true,
+              "hidden": false,
+              "name": "burnResultLabel",
+              "stretch": 0,
+              "text": "Intensity: changing; Position: stable; FWHM: stable; 5 % change in ≥ 20.3 s (intensity, 95 % confidence)",
+              "tooltip": "Burn test, scan 1 (gid), 21 frames over 210 s (exposure time)\nIntensity: changing: a line beats a constant by 64151.5 in AICc; best exponential; 5% change: ≥ 20.3 s at 95% confidence (best estimate 20.4 s; exponential model); errors from the scatter (× 0.85 the given ones)\nPosition: stable: a constant describes it as well as a line (AICc difference -1.3 ≤ 2); best constant; 5% change: ≥ 3.56e+03 s at 95% confidence (best estimate 8.99e+03 s; linear model, extrapolated); errors from the scatter (× 1.00 the given ones)\nFWHM: stable: a constant describes it as well as a line (AICc difference 1.3 ≤ 2); best linear; 5% change: ≥ 1.67e+03 s at 95% confidence (best estimate 3.02e+03 s; linear model, extrapolated); errors from the scatter (× 0.85 the given ones)\nlimit: Intensity, 5% change in ≥ 20.3 s (95% confidence)\nbeside it, shoulder stretched with the peak: Intensity changing, Position stable, FWHM stable\n\nIntensity (AICc):\n  exponential  Δ 0.0  weight 0.95  exponential: a = 0.004 ± 4.4e-06, τ = 398 ± 1.6; χ²/dof 0.89\n  double exponential  Δ 5.8  weight 0.05  double exponential: a1 = 0.001067 ± 1.8e+05, τ1 = 398 ± 5.1e+06, a2 = 0.002933 ± 1.8e+05, τ2 = 398 ± 2e+06; χ²/dof 1.00\n  linear  Δ 294.3  weight 0.00  linear: c = 0.003918 ± 3.9e-06, s = -7.703e-06 ± 3e-08; χ²/dof 16.38\n  constant  Δ 64445.8  weight 0.00  constant: c = 0.003045 ± 1.8e-06; χ²/dof 3223.26\nPosition (AICc):\n  constant  Δ 0.0  weight 0.47  constant: c = 1.523 ± 5.3e-06; χ²/dof 1.01\n  linear  Δ 1.3  weight 0.24  linear: c = 1.523 ± 9.9e-06, s = 9.431e-08 ± 8.8e-08; χ²/dof 1.00\n  exponential  Δ 1.3  weight 0.24  exponential: a = 1.523 ± 9.9e-06, τ = -1.61e+07 ± 1.5e+07; χ²/dof 1.00\n  double exponential  Δ 4.5  weight 0.05  double exponential: a1 = -5.833e-05 ± 4.1e-05, τ1 = 30 ± 49, a2 = 1.523 ± 4.6e-05, τ2 = 1.63e+07 ± 4.8e+07; χ²/dof 0.96; τ at its lower bound\nFWHM (AICc):\n  linear  Δ 0.0  weight 0.39  linear: c = 0.01698 ± 1.6e-05, s = -2.808e-07 ± 1.4e-07; χ²/dof 0.90\n  exponential  Δ 0.0  weight 0.39  exponential: a = 0.01698 ± 1.6e-05, τ = 6.04e+04 ± 3.1e+04; χ²/dof 0.90\n  constant  Δ 1.3  weight 0.20  constant: c = 0.01696 ± 8.6e-06; χ²/dof 1.04\n  double exponential  Δ 5.8  weight 0.02  double exponential: a1 = -7.836e-08 ± 1.1e-05, τ1 = -45 ± 1.3e+03, a2 = 0.01698 ± 1.9e-05, τ2 = 6.69e+04 ± 2e+05; χ²/dof 1.00\n\nexposure: clock asked, but the scan has no per-point times; counting time accumulated\nrows 96-242: where the mean frame's signal is (Q-BURN-6)\npeak window Qxy 1.4538–1.5917; mean profile: centroid 1.5228, FWHM 0.0170; estimator separated\nA position change can also be the sample height drifting (pinhole geometry), not damage.",
+              "wrap": true
+             }
+            ]
+           },
+           "name": "",
+           "tooltip": ""
+          },
+          "text": "Trends",
+          "tooltip": "",
+          "visible": true
+         },
+         {
+          "page": {
+           "class": "MplWidget",
+           "enabled": true,
+           "hidden": true,
+           "layout": {
+            "class": "QVBoxLayout",
+            "items": [
+             {
+              "class": "MplCanvas",
+              "enabled": true,
+              "hidden": false,
+              "name": "",
+              "stretch": 0,
+              "tooltip": ""
+             },
+             {
+              "class": "NavigationToolbar2QT",
+              "enabled": true,
+              "hidden": false,
+              "layout": {
+               "class": "QLayout",
+               "items": [
+                {
+                 "checkable": false,
+                 "checked": false,
+                 "class": "QToolButton",
+                 "enabled": true,
+                 "hidden": true,
+                 "name": "",
+                 "text": "Home",
+                 "tooltip": "Reset original view"
+                },
+                {
+                 "checkable": false,
+                 "checked": false,
+                 "class": "QToolButton",
+                 "enabled": false,
+                 "hidden": true,
+                 "name": "",
+                 "text": "Back",
+                 "tooltip": "Back to previous view"
+                },
+                {
+                 "checkable": false,
+                 "checked": false,
+                 "class": "QToolButton",
+                 "enabled": false,
+                 "hidden": true,
+                 "name": "",
+                 "text": "Forward",
+                 "tooltip": "Forward to next view"
+                },
+                {
+                 "class": "QWidget",
+                 "enabled": true,
+                 "hidden": true,
+                 "name": "",
+                 "tooltip": ""
+                },
+                {
+                 "checkable": true,
+                 "checked": false,
+                 "class": "QToolButton",
+                 "enabled": true,
+                 "hidden": true,
+                 "name": "",
+                 "text": "Pan",
+                 "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                },
+                {
+                 "checkable": true,
+                 "checked": false,
+                 "class": "QToolButton",
+                 "enabled": true,
+                 "hidden": true,
+                 "name": "",
+                 "text": "Zoom",
+                 "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                },
+                {
+                 "checkable": false,
+                 "checked": false,
+                 "class": "QToolButton",
+                 "enabled": true,
+                 "hidden": true,
+                 "name": "",
+                 "text": "Subplots",
+                 "tooltip": "Configure subplots"
+                },
+                {
+                 "checkable": false,
+                 "checked": false,
+                 "class": "QToolButton",
+                 "enabled": true,
+                 "hidden": true,
+                 "name": "",
+                 "text": "Customize",
+                 "tooltip": "Edit axis, curve and image parameters"
+                },
+                {
+                 "class": "QWidget",
+                 "enabled": true,
+                 "hidden": true,
+                 "name": "",
+                 "tooltip": ""
+                },
+                {
+                 "checkable": false,
+                 "checked": false,
+                 "class": "QToolButton",
+                 "enabled": true,
+                 "hidden": true,
+                 "name": "",
+                 "text": "Save",
+                 "tooltip": "Save the figure"
+                },
+                {
+                 "class": "QLabel",
+                 "enabled": true,
+                 "hidden": true,
+                 "name": "",
+                 "text": "",
+                 "tooltip": "",
+                 "wrap": false
+                }
+               ]
+              },
+              "name": "",
+              "stretch": 0,
+              "tooltip": ""
+             }
+            ]
+           },
+           "name": "plotWidget",
+           "tooltip": ""
+          },
+          "text": "Legacy",
+          "tooltip": "The program's original burn plots: raw counts against count time × frame, one quantity at a time.\n\nMore in the Addendum (F1): 'Legacy (Burn test tab)', Burn tests, dynamics and dose.",
+          "visible": false
+         },
+         {
+          "page": {
+           "class": "QWidget",
+           "enabled": true,
+           "hidden": true,
+           "layout": {
+            "class": "QVBoxLayout",
+            "items": [
+             {
+              "class": "QHBoxLayout",
+              "items": [
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "Compare",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QComboBox",
+                "current": 0,
+                "enabled": true,
+                "hidden": false,
+                "items": [
+                 [
+                  "Intensity",
+                  "'intensity'",
+                  ""
+                 ],
+                 [
+                  "FWHM",
+                  "'fwhm'",
+                  ""
+                 ],
+                 [
+                  "Position",
+                  "'centre'",
+                  ""
+                 ]
+                ],
+                "name": "burnVerdictQuantityComboBox",
+                "stretch": 0,
+                "tooltip": "The quantity whose drift rate is compared across the burns.\n\nMore in the Addendum (F1): 'Compare (Burn test, Dose or time)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "Strip scatter",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QDoubleSpinBox",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnStripSpinBox",
+                "range": [
+                 "0",
+                 "100"
+                ],
+                "stretch": 0,
+                "suffix": " %",
+                "text": "0 %",
+                "tooltip": "How much the rate differs between two strips of one sample at one flux, beyond counting.\n\nMore in the Addendum (F1): 'Strip scatter (Burn test, Dose or time)', Burn tests, dynamics and dose."
+               },
+               {
+                "class": "spacer",
+                "stretch": 1
+               }
+              ],
+              "stretch": 0
+             },
+             {
+              "class": "MplWidget",
+              "enabled": true,
+              "hidden": false,
+              "layout": {
+               "class": "QVBoxLayout",
+               "items": [
+                {
+                 "class": "MplCanvas",
+                 "enabled": true,
+                 "hidden": false,
+                 "name": "",
+                 "stretch": 0,
+                 "tooltip": ""
+                },
+                {
+                 "class": "NavigationToolbar2QT",
+                 "enabled": true,
+                 "hidden": false,
+                 "layout": {
+                  "class": "QLayout",
+                  "items": [
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Home",
+                    "tooltip": "Reset original view"
+                   },
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": false,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Back",
+                    "tooltip": "Back to previous view"
+                   },
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": false,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Forward",
+                    "tooltip": "Forward to next view"
+                   },
+                   {
+                    "class": "QWidget",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "tooltip": ""
+                   },
+                   {
+                    "checkable": true,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Pan",
+                    "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                   },
+                   {
+                    "checkable": true,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Zoom",
+                    "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                   },
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Subplots",
+                    "tooltip": "Configure subplots"
+                   },
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Customize",
+                    "tooltip": "Edit axis, curve and image parameters"
+                   },
+                   {
+                    "class": "QWidget",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "tooltip": ""
+                   },
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Save",
+                    "tooltip": "Save the figure"
+                   },
+                   {
+                    "class": "QLabel",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "",
+                    "tooltip": "",
+                    "wrap": false
+                   }
+                  ]
+                 },
+                 "name": "",
+                 "stretch": 0,
+                 "tooltip": ""
+                }
+               ]
+              },
+              "name": "burnVerdictPlotWidget",
+              "stretch": 0,
+              "tooltip": ""
+             },
+             {
+              "class": "QLabel",
+              "enabled": true,
+              "hidden": false,
+              "name": "burnVerdictLabel",
+              "stretch": 0,
+              "text": "Select the frames of two or more burns of one kind of sample at different absorbers (fluxes) to tell beam damage (the change follows the dose) from a sample changing by itself (it follows the clock); F76.",
+              "tooltip": "",
+              "wrap": true
+             }
+            ]
+           },
+           "name": "",
+           "tooltip": ""
+          },
+          "text": "Dose or time",
+          "tooltip": "Several burns at different absorbers: does the change follow the dose (beam damage) or the clock (the sample changing by itself)?\n\nMore in the Addendum (F1): 'Dose or time (Burn test tab)', Burn tests, dynamics and dose.",
+          "visible": true
+         },
+         {
+          "page": {
+           "class": "ModelComparePage",
+           "enabled": true,
+           "hidden": true,
+           "layout": {
+            "class": "QVBoxLayout",
+            "items": [
+             {
+              "class": "QLabel",
+              "enabled": true,
+              "hidden": false,
+              "name": "burnCompareSummaryLabel",
+              "stretch": 0,
+              "text": "<b>Intensity</b>: 2 plausible models: ≥ 5.02e-12 s to ≥ 20.3 s, within ×4e+12 of each other; the limit uses exponential (best supported)<br><b>Position</b>: 3 plausible models: from ≥ 3.56e+03 s to beyond the horizon; the limit uses constant (best supported)<br><b>Width (FWHM)</b>: 3 plausible models: from ≥ 1.67e+03 s to beyond the horizon; the limit uses linear (best supported)<br><i>Support = each model's share of the evidence (its Akaike weight, adding to 100 % per quantity): how strongly the data prefer it over the others, not whether it fits well. With small error bars a few-σ wave in the residuals is enough to move it to 0 %. Double-click a row to use that model for its quantity.</i>",
+              "tooltip": "How much the choice of model matters, per quantity.\n\nMore in the Addendum (F1): 'How much the choice of model matters (Burn test, Compare models)', Burn tests, dynamics and dose.",
+              "wrap": true
+             },
+             {
+              "children": [
+               {
+                "class": "MplWidget",
+                "enabled": true,
+                "hidden": false,
+                "layout": {
+                 "class": "QVBoxLayout",
+                 "items": [
+                  {
+                   "class": "MplCanvas",
+                   "enabled": true,
+                   "hidden": false,
+                   "name": "",
+                   "stretch": 0,
+                   "tooltip": "The data with every model fitted, and each model's residuals beside it.\n\nMore in the Addendum (F1): 'Models and residuals plot (Burn test, Compare models)', Burn tests, dynamics and dose."
+                  },
+                  {
+                   "class": "NavigationToolbar2QT",
+                   "enabled": true,
+                   "hidden": false,
+                   "layout": {
+                    "class": "QLayout",
+                    "items": [
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Home",
+                      "tooltip": "Reset original view"
+                     },
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": false,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Back",
+                      "tooltip": "Back to previous view"
+                     },
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": false,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Forward",
+                      "tooltip": "Forward to next view"
+                     },
+                     {
+                      "class": "QWidget",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "tooltip": ""
+                     },
+                     {
+                      "checkable": true,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Pan",
+                      "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                     },
+                     {
+                      "checkable": true,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Zoom",
+                      "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                     },
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Subplots",
+                      "tooltip": "Configure subplots"
+                     },
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Customize",
+                      "tooltip": "Edit axis, curve and image parameters"
+                     },
+                     {
+                      "class": "QWidget",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "tooltip": ""
+                     },
+                     {
+                      "checkable": false,
+                      "checked": false,
+                      "class": "QToolButton",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "Save",
+                      "tooltip": "Save the figure"
+                     },
+                     {
+                      "class": "QLabel",
+                      "enabled": true,
+                      "hidden": true,
+                      "name": "",
+                      "text": "",
+                      "tooltip": "",
+                      "wrap": false
+                     }
+                    ]
+                   },
+                   "name": "",
+                   "stretch": 0,
+                   "tooltip": ""
+                  }
+                 ]
+                },
+                "name": "burnComparePlotWidget",
+                "tooltip": ""
+               },
+               {
+                "cells": [
+                 [
+                  "Intensity",
+                  "constant",
+                  "0 %",
+                  "3223.26",
+                  "never (within the horizon)",
+                  "never (within the horizon)",
+                  "c = 0.003045 ± 1.8e-06; χ²/dof 3223.26",
+                  ""
+                 ],
+                 [
+                  "Intensity",
+                  "linear",
+                  "0 %",
+                  "16.38",
+                  "25.3 s",
+                  "25.4 s",
+                  "c = 0.003918 ± 3.9e-06, s = -7.703e-06 ± 3e-08; χ²/dof 16.38",
+                  ""
+                 ],
+                 [
+                  "Intensity",
+                  "exponential",
+                  "95 %",
+                  "0.89",
+                  "20.3 s",
+                  "20.4 s",
+                  "a = 0.004 ± 4.4e-06, τ = 398 ± 1.6; χ²/dof 0.89",
+                  "best supported; used for the limit"
+                 ],
+                 [
+                  "Intensity",
+                  "double exponential",
+                  "5 %",
+                  "1.00",
+                  "5.02e-12 s",
+                  "20.4 s",
+                  "a1 = 0.001067 ± 1.8e+05, τ1 = 398 ± 5.1e+06, a2 = 0.002933 ± 1.8e+05, τ2 = 398 ± 2e+06; χ²/dof 1.00",
+                  ""
+                 ],
+                 [
+                  "Position",
+                  "constant",
+                  "47 %",
+                  "1.01",
+                  "never (within the horizon)",
+                  "never (within the horizon)",
+                  "c = 1.523 ± 5.3e-06; χ²/dof 1.01",
+                  "best supported; used for the limit"
+                 ],
+                 [
+                  "Position",
+                  "linear",
+                  "24 %",
+                  "1.00",
+                  "3.56e+03 s",
+                  "8.99e+03 s",
+                  "c = 1.523 ± 9.9e-06, s = 9.431e-08 ± 8.8e-08; χ²/dof 1.00",
+                  ""
+                 ],
+                 [
+                  "Position",
+                  "exponential",
+                  "24 %",
+                  "1.00",
+                  "3.56e+03 s",
+                  "8.98e+03 s",
+                  "a = 1.523 ± 9.9e-06, τ = -1.61e+07 ± 1.5e+07; χ²/dof 1.00",
+                  ""
+                 ],
+                 [
+                  "Position",
+                  "double exponential",
+                  "5 %",
+                  "0.96",
+                  "41.8 s",
+                  "9.7e+03 s",
+                  "a1 = -5.833e-05 ± 4.1e-05, τ1 = 30 ± 49, a2 = 1.523 ± 4.6e-05, τ2 = 1.63e+07 ± 4.8e+07; χ²/dof 0.96; τ at its lower bound",
+                  "time constant at its noise-sized bound: not used by default"
+                 ],
+                 [
+                  "Width (FWHM)",
+                  "constant",
+                  "20 %",
+                  "1.04",
+                  "never (within the horizon)",
+                  "never (within the horizon)",
+                  "c = 0.01696 ± 8.6e-06; χ²/dof 1.04",
+                  ""
+                 ],
+                 [
+                  "Width (FWHM)",
+                  "linear",
+                  "39 %",
+                  "0.90",
+                  "1.67e+03 s",
+                  "3.02e+03 s",
+                  "c = 0.01698 ± 1.6e-05, s = -2.808e-07 ± 1.4e-07; χ²/dof 0.90",
+                  "best supported; used for the limit"
+                 ],
+                 [
+                  "Width (FWHM)",
+                  "exponential",
+                  "39 %",
+                  "0.90",
+                  "1.72e+03 s",
+                  "3.1e+03 s",
+                  "a = 0.01698 ± 1.6e-05, τ = 6.04e+04 ± 3.1e+04; χ²/dof 0.90",
+                  ""
+                 ],
+                 [
+                  "Width (FWHM)",
+                  "double exponential",
+                  "2 %",
+                  "1.00",
+                  "3.85 s",
+                  "412 s",
+                  "a1 = -7.836e-08 ± 1.1e-05, τ1 = -45 ± 1.3e+03, a2 = 0.01698 ± 1.9e-05, τ2 = 6.69e+04 ± 2e+05; χ²/dof 1.00",
+                  ""
+                 ]
+                ],
+                "class": "QTableWidget",
+                "enabled": true,
+                "header": [
+                 "Quantity",
+                 "Model",
+                 "Support (share of evidence)",
+                 "χ²/dof",
+                 "Change time (confident)",
+                 "Best estimate",
+                 "Parameters",
+                 "Note"
+                ],
+                "hidden": false,
+                "name": "burnCompareTable",
+                "shape": [
+                 12,
+                 8
+                ],
+                "tooltip": "Every model of every quantity side by side; double-click a row to use that model.\n\nMore in the Addendum (F1): 'Models table (Burn test, Compare models)', Burn tests, dynamics and dose."
+               }
+              ],
+              "class": "QSplitter",
+              "enabled": true,
+              "hidden": false,
+              "name": "burnCompareSplitter",
+              "orientation": 2,
+              "stretch": 1,
+              "tooltip": ""
+             }
+            ]
+           },
+           "name": "burnComparePage",
+           "tooltip": ""
+          },
+          "text": "Compare models",
+          "tooltip": "Every model fitted to each quantity side by side, with residuals, support, chi2/dof and the change time each gives.\n\nMore in the Addendum (F1): 'Compare models (Burn test tab)', Burn tests, dynamics and dose.",
+          "visible": true
+         },
+         {
+          "page": {
+           "class": "FrameFitsPage",
+           "enabled": true,
+           "hidden": true,
+           "layout": {
+            "class": "QVBoxLayout",
+            "items": [
+             {
+              "class": "QHBoxLayout",
+              "items": [
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "text": "Frame",
+                "tooltip": "",
+                "wrap": false
+               },
+               {
+                "class": "QSlider",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnFrameSlider",
+                "stretch": 1,
+                "tooltip": "Choose the frame whose line cut and fit are shown. Every frame of the burn is fitted the same way; the trends are made of these values"
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": false,
+                "name": "burnFrameLabel",
+                "stretch": 0,
+                "text": "1 / 21",
+                "tooltip": "",
+                "wrap": false
+               }
+              ],
+              "stretch": 0
+             },
+             {
+              "class": "MplWidget",
+              "enabled": true,
+              "hidden": false,
+              "layout": {
+               "class": "QVBoxLayout",
+               "items": [
+                {
+                 "class": "MplCanvas",
+                 "enabled": true,
+                 "hidden": false,
+                 "name": "",
+                 "stretch": 0,
+                 "tooltip": ""
+                },
+                {
+                 "class": "NavigationToolbar2QT",
+                 "enabled": true,
+                 "hidden": false,
+                 "layout": {
+                  "class": "QLayout",
+                  "items": [
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Home",
+                    "tooltip": "Reset original view"
+                   },
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": false,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Back",
+                    "tooltip": "Back to previous view"
+                   },
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": false,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Forward",
+                    "tooltip": "Forward to next view"
+                   },
+                   {
+                    "class": "QWidget",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "tooltip": ""
+                   },
+                   {
+                    "checkable": true,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Pan",
+                    "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                   },
+                   {
+                    "checkable": true,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Zoom",
+                    "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                   },
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Subplots",
+                    "tooltip": "Configure subplots"
+                   },
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Customize",
+                    "tooltip": "Edit axis, curve and image parameters"
+                   },
+                   {
+                    "class": "QWidget",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "tooltip": ""
+                   },
+                   {
+                    "checkable": false,
+                    "checked": false,
+                    "class": "QToolButton",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "Save",
+                    "tooltip": "Save the figure"
+                   },
+                   {
+                    "class": "QLabel",
+                    "enabled": true,
+                    "hidden": true,
+                    "name": "",
+                    "text": "",
+                    "tooltip": "",
+                    "wrap": false
+                   }
+                  ]
+                 },
+                 "name": "",
+                 "stretch": 0,
+                 "tooltip": ""
+                }
+               ]
+              },
+              "name": "burnFramePlotWidget",
+              "stretch": 1,
+              "tooltip": ""
+             },
+             {
+              "class": "QLabel",
+              "enabled": true,
+              "hidden": false,
+              "name": "burnFrameValuesLabel",
+              "stretch": 0,
+              "text": "Intensity 0.0039486 ± 1.1e-05  ·  Position 1.5227 ± 2.1e-05  ·  FWHM 0.016951 ± 4e-05   (reading: shoulder separated; rows 96–242 summed)",
+              "tooltip": "",
+              "wrap": true
+             }
+            ]
+           },
+           "name": "burnFrameFitsPage",
+           "tooltip": ""
+          },
+          "text": "Frame fits",
+          "tooltip": "Each frame's line cut and the burn test's fit of it, with the fitted intensity, position and FWHM beside.\n\nMore in the Addendum (F1): 'Frame fits (Burn test tab)', Burn tests, dynamics and dose.",
+          "visible": true
+         }
+        ],
+        "tooltip": ""
+       },
+       {
+        "cell": [
+         2,
+         0,
+         1,
+         1
+        ],
+        "class": "QHBoxLayout",
+        "items": [
+         {
+          "class": "QLabel",
+          "enabled": true,
+          "hidden": false,
+          "name": "qzranLabel",
+          "stretch": 0,
+          "text": "Qxy range (single peak only)",
+          "tooltip": "",
+          "wrap": false
+         },
+         {
+          "class": "QLineEdit",
+          "enabled": true,
+          "hidden": false,
+          "name": "rangeLineEdit",
+          "placeholder": "",
+          "stretch": 0,
+          "text": "1.4:1.5",
+          "tooltip": ""
+         },
+         {
+          "class": "spacer",
+          "stretch": 0
+         },
+         {
+          "class": "QComboBox",
+          "current": 0,
+          "enabled": true,
+          "hidden": false,
+          "items": [
+           [
+            "GID",
+            "None",
+            ""
+           ],
+           [
+            "Intensity",
+            "None",
+            ""
+           ],
+           [
+            "Location",
+            "None",
+            ""
+           ],
+           [
+            "Width",
+            "None",
+            ""
+           ]
+          ],
+          "name": "gidComboBox",
+          "stretch": 0,
+          "tooltip": ""
+         },
+         {
+          "checkable": false,
+          "checked": false,
+          "class": "QPushButton",
+          "enabled": true,
+          "hidden": false,
+          "name": "refPushButton",
+          "stretch": 0,
+          "text": "REF",
+          "tooltip": ""
+         },
+         {
+          "checkable": false,
+          "checked": false,
+          "class": "QPushButton",
+          "enabled": true,
+          "hidden": true,
+          "name": "closePushButton",
+          "stretch": 0,
+          "text": "Close",
+          "tooltip": ""
+         }
+        ]
+       }
+      ]
+     },
+     "name": "Dialog",
+     "tooltip": ""
+    }
+   },
+   "current": "GID",
+   "figures": [
+    {
+     "axes": [
+      {
+       "children": [],
+       "collections": 1,
+       "legend": [
+        "line cut",
+        "window fitted",
+        "background",
+        "peak",
+        "fit"
+       ],
+       "lines": [
+        [
+         "_nolegend_",
+         195,
+         "1.149",
+         "1.706",
+         "0.00586",
+         "0.00605",
+         "2.53"
+        ],
+        [
+         "background",
+         400,
+         "1.457",
+         "1.592",
+         "0.005972",
+         "0.005949",
+         "2.384"
+        ],
+        [
+         "peak",
+         400,
+         "1.457",
+         "1.592",
+         "0.005969",
+         "0.005949",
+         "14.06"
+        ],
+        [
+         "fit",
+         400,
+         "1.457",
+         "1.592",
+         "0.005969",
+         "0.005949",
+         "14.06"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "S# 1 pt 0 · t 5   χ²/dof 0.94",
+        "",
+        ""
+       ],
+       "xlabel": "$Q_{xy}$ (Å$^{-1}$)",
+       "ylabel": "I / Monc"
+      }
+     ],
+     "canvas": "burnFramePlotWidget",
+     "suptitle": "",
+     "texts": []
+    },
+    {
+     "axes": [
+      {
+       "children": [],
+       "collections": 1,
+       "legend": [
+        "constant 0 %",
+        "linear 0 %",
+        "exponential 95 %",
+        "double exponential 5 %"
+       ],
+       "lines": [
+        [
+         "_nolegend_",
+         21,
+         "5",
+         "205",
+         "0.003949",
+         "0.002394",
+         "0.06529"
+        ],
+        [
+         "constant 0 %",
+         300,
+         "5",
+         "205",
+         "0.003045",
+         "0.003045",
+         "0.9136"
+        ],
+        [
+         "linear 0 %",
+         300,
+         "5",
+         "205",
+         "0.003879",
+         "0.002339",
+         "0.9326"
+        ],
+        [
+         "exponential 95 %",
+         300,
+         "5",
+         "205",
+         "0.00395",
+         "0.002391",
+         "0.9318"
+        ],
+        [
+         "double exponential 5 %",
+         300,
+         "5",
+         "205",
+         "0.00395",
+         "0.002391",
+         "0.9318"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "Data and every model",
+        ""
+       ],
+       "xlabel": "",
+       "ylabel": "Intensity"
+      },
+      {
+       "children": [],
+       "collections": 0,
+       "legend": null,
+       "lines": [
+        [
+         "_child0",
+         21,
+         "5",
+         "205",
+         "95.66",
+         "-86.34",
+         "79.22"
+        ],
+        [
+         "_child1",
+         21,
+         "5",
+         "205",
+         "7.365",
+         "7.403",
+         "0.2192"
+        ],
+        [
+         "_child2",
+         21,
+         "5",
+         "205",
+         "-0.1671",
+         "0.3972",
+         "0.01872"
+        ],
+        [
+         "_child3",
+         21,
+         "5",
+         "205",
+         "-0.1671",
+         "0.3972",
+         "0.01872"
+        ],
+        [
+         "_child6",
+         2,
+         "0",
+         "1",
+         "0",
+         "0",
+         "0"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [
+        "off scale: constant, linear"
+       ],
+       "title": [
+        "",
+        "Each model's residuals",
+        ""
+       ],
+       "xlabel": "",
+       "ylabel": "residual / σ"
+      },
+      {
+       "children": [],
+       "collections": 1,
+       "legend": [
+        "constant 47 %",
+        "linear 24 %",
+        "exponential 24 %",
+        "double exponential 5 %, τ bound"
+       ],
+       "lines": [
+        [
+         "_nolegend_",
+         21,
+         "5",
+         "205",
+         "1.523",
+         "1.523",
+         "31.98"
+        ],
+        [
+         "constant 47 %",
+         300,
+         "5",
+         "205",
+         "1.523",
+         "1.523",
+         "456.8"
+        ],
+        [
+         "linear 24 %",
+         300,
+         "5",
+         "205",
+         "1.523",
+         "1.523",
+         "456.8"
+        ],
+        [
+         "exponential 24 %",
+         300,
+         "5",
+         "205",
+         "1.523",
+         "1.523",
+         "456.8"
+        ],
+        [
+         "double exponential 5 %, τ bound",
+         300,
+         "5",
+         "205",
+         "1.523",
+         "1.523",
+         "456.8"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "",
+        ""
+       ],
+       "xlabel": "",
+       "ylabel": "Position"
+      },
+      {
+       "children": [],
+       "collections": 0,
+       "legend": null,
+       "lines": [
+        [
+         "_child0",
+         21,
+         "5",
+         "205",
+         "-2.269",
+         "0.1815",
+         "0.4167"
+        ],
+        [
+         "_child1",
+         21,
+         "5",
+         "205",
+         "-1.87",
+         "-0.1874",
+         "0.0001226"
+        ],
+        [
+         "_child2",
+         21,
+         "5",
+         "205",
+         "-1.87",
+         "-0.1874",
+         "0.000124"
+        ],
+        [
+         "_child3",
+         21,
+         "5",
+         "205",
+         "-0.8117",
+         "0.1906",
+         "0.0255"
+        ],
+        [
+         "_child5",
+         2,
+         "0",
+         "1",
+         "0",
+         "0",
+         "0"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "",
+        ""
+       ],
+       "xlabel": "",
+       "ylabel": "residual / σ"
+      },
+      {
+       "children": [],
+       "collections": 1,
+       "legend": [
+        "constant 20 %",
+        "linear 39 %",
+        "exponential 39 %",
+        "double exponential 2 %"
+       ],
+       "lines": [
+        [
+         "_nolegend_",
+         21,
+         "5",
+         "205",
+         "0.01695",
+         "0.01697",
+         "0.356"
+        ],
+        [
+         "constant 20 %",
+         300,
+         "5",
+         "205",
+         "0.01696",
+         "0.01696",
+         "5.087"
+        ],
+        [
+         "linear 39 %",
+         300,
+         "5",
+         "205",
+         "0.01698",
+         "0.01692",
+         "5.086"
+        ],
+        [
+         "exponential 39 %",
+         300,
+         "5",
+         "205",
+         "0.01698",
+         "0.01692",
+         "5.086"
+        ],
+        [
+         "double exponential 2 %",
+         300,
+         "5",
+         "205",
+         "0.01698",
+         "0.01692",
+         "5.086"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "",
+        ""
+       ],
+       "xlabel": "time (s)",
+       "ylabel": "Width (FWHM)"
+      },
+      {
+       "children": [],
+       "collections": 0,
+       "legend": null,
+       "lines": [
+        [
+         "_child0",
+         21,
+         "5",
+         "205",
+         "-0.1261",
+         "0.3999",
+         "-0.8015"
+        ],
+        [
+         "_child1",
+         21,
+         "5",
+         "205",
+         "-0.8548",
+         "1.069",
+         "0.03402"
+        ],
+        [
+         "_child2",
+         21,
+         "5",
+         "205",
+         "-0.8551",
+         "1.069",
+         "0.03398"
+        ],
+        [
+         "_child3",
+         21,
+         "5",
+         "205",
+         "-0.824",
+         "1.133",
+         "0.03577"
+        ],
+        [
+         "_child5",
+         2,
+         "0",
+         "1",
+         "0",
+         "0",
+         "0"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "",
+        ""
+       ],
+       "xlabel": "time (s)",
+       "ylabel": "residual / σ"
+      }
+     ],
+     "canvas": "burnComparePlotWidget",
+     "suptitle": "",
+     "texts": []
+    },
+    {
+     "axes": [],
+     "canvas": "burnVerdictPlotWidget",
+     "suptitle": "",
+     "texts": []
+    },
+    {
+     "axes": [
+      {
+       "children": [],
+       "collections": 0,
+       "legend": null,
+       "lines": [],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "",
+        ""
+       ],
+       "xlabel": "",
+       "ylabel": ""
+      }
+     ],
+     "canvas": "plotWidget",
+     "suptitle": "",
+     "texts": []
+    },
+    {
+     "axes": [
+      {
+       "children": [],
+       "collections": 16,
+       "legend": [
+        "Intensity: χ²/dof 0.871 (counting alone: 0.411–1.88) over 16 sliding 6-point lines; scatter ×0.933 the counting error"
+       ],
+       "lines": [
+        [
+         "_child0",
+         2,
+         "0",
+         "1",
+         "0",
+         "0",
+         "0"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "2.917",
+         "57.08",
+         "3.648e-06",
+         "-7.969e-06",
+         "5.849e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "12.92",
+         "67.08",
+         "-3.128e-06",
+         "3.546e-06",
+         "6.026e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "22.92",
+         "77.08",
+         "-1.487e-06",
+         "1.476e-06",
+         "5.862e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "32.92",
+         "87.08",
+         "6.19e-06",
+         "1.276e-05",
+         "1.463e-07"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "42.92",
+         "97.08",
+         "1.306e-05",
+         "-4.356e-08",
+         "1.257e-07"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "52.92",
+         "107.1",
+         "-1.556e-06",
+         "2.452e-06",
+         "3.784e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "62.92",
+         "117.1",
+         "5.378e-06",
+         "3.987e-06",
+         "4.266e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "72.92",
+         "127.1",
+         "-3.1e-06",
+         "6.201e-08",
+         "3.131e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "82.92",
+         "137.1",
+         "1.187e-05",
+         "1.067e-05",
+         "8.7e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "92.92",
+         "147.1",
+         "-1.322e-06",
+         "-5.579e-06",
+         "4.243e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "102.9",
+         "157.1",
+         "4.481e-06",
+         "9.133e-06",
+         "9.245e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "112.9",
+         "167.1",
+         "5.613e-06",
+         "3.583e-06",
+         "9.289e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "122.9",
+         "177.1",
+         "1.204e-07",
+         "2.461e-06",
+         "8.043e-08"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "132.9",
+         "187.1",
+         "6.442e-06",
+         "-7.353e-06",
+         "1.307e-07"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "142.9",
+         "197.1",
+         "-6.947e-06",
+         "7.397e-06",
+         "1.642e-07"
+        ],
+        [
+         "_nolegend_",
+         6,
+         "152.9",
+         "207.1",
+         "6.004e-06",
+         "7.293e-06",
+         "1.84e-07"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "",
+        ""
+       ],
+       "xlabel": "Time under the beam (s)",
+       "ylabel": "Intensity / Monc − its line"
+      }
+     ],
+     "canvas": "burnScatterPlotWidget",
+     "suptitle": "",
+     "texts": []
+    },
+    {
+     "axes": [
+      {
+       "children": [
+        {
+         "children": [],
+         "collections": 0,
+         "legend": null,
+         "lines": [],
+         "on": true,
+         "scale": [
+          "linear",
+          "function"
+         ],
+         "texts": [],
+         "title": [
+          "",
+          "",
+          ""
+         ],
+         "xlabel": "",
+         "ylabel": "% of t = 0"
+        }
+       ],
+       "collections": 1,
+       "legend": [
+        "constant",
+        "linear",
+        "exponential",
+        "double exponential"
+       ],
+       "lines": [
+        [
+         "_nolegend_",
+         21,
+         "5",
+         "205",
+         "0.003949",
+         "0.002394",
+         "0.06529"
+        ],
+        [
+         "_child2",
+         300,
+         "0",
+         "210",
+         "0.003045",
+         "0.003045",
+         "0.9136"
+        ],
+        [
+         "_child3",
+         300,
+         "0",
+         "210",
+         "0.003918",
+         "0.0023",
+         "0.9326"
+        ],
+        [
+         "_child4",
+         300,
+         "0",
+         "210",
+         "0.004",
+         "0.002362",
+         "0.9328"
+        ],
+        [
+         "_child5",
+         300,
+         "0",
+         "210",
+         "0.004",
+         "0.002362",
+         "0.9328"
+        ],
+        [
+         "_child6",
+         2,
+         "20.31",
+         "20.31",
+         "0",
+         "1",
+         "1"
+        ],
+        [
+         "_child7",
+         2,
+         "0",
+         "1",
+         "0.0038",
+         "0.0038",
+         "0.0076"
+        ],
+        [
+         "_child8",
+         2,
+         "0",
+         "1",
+         "0.0042",
+         "0.0042",
+         "0.0084"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "",
+        ""
+       ],
+       "xlabel": "",
+       "ylabel": "Intensity\n/ Monc"
+      },
+      {
+       "children": [
+        {
+         "children": [],
+         "collections": 0,
+         "legend": null,
+         "lines": [],
+         "on": true,
+         "scale": [
+          "linear",
+          "function"
+         ],
+         "texts": [],
+         "title": [
+          "",
+          "",
+          ""
+         ],
+         "xlabel": "",
+         "ylabel": "shift, %\nof FWHM"
+        }
+       ],
+       "collections": 1,
+       "legend": null,
+       "lines": [
+        [
+         "_nolegend_",
+         21,
+         "5",
+         "205",
+         "1.523",
+         "1.523",
+         "31.98"
+        ],
+        [
+         "_child2",
+         300,
+         "0",
+         "210",
+         "1.523",
+         "1.523",
+         "456.8"
+        ],
+        [
+         "_child3",
+         300,
+         "0",
+         "210",
+         "1.523",
+         "1.523",
+         "456.8"
+        ],
+        [
+         "_child4",
+         300,
+         "0",
+         "210",
+         "1.523",
+         "1.523",
+         "456.8"
+        ],
+        [
+         "_child5",
+         300,
+         "0",
+         "210",
+         "1.523",
+         "1.523",
+         "456.8"
+        ],
+        [
+         "_child6",
+         2,
+         "0",
+         "1",
+         "1.522",
+         "1.522",
+         "3.044"
+        ],
+        [
+         "_child7",
+         2,
+         "0",
+         "1",
+         "1.524",
+         "1.524",
+         "3.047"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "",
+        ""
+       ],
+       "xlabel": "",
+       "ylabel": "Position $Q_{xy}$\n[$\\AA^{-1}$]"
+      },
+      {
+       "children": [
+        {
+         "children": [],
+         "collections": 0,
+         "legend": null,
+         "lines": [],
+         "on": true,
+         "scale": [
+          "linear",
+          "function"
+         ],
+         "texts": [],
+         "title": [
+          "",
+          "",
+          ""
+         ],
+         "xlabel": "",
+         "ylabel": "% of t = 0"
+        }
+       ],
+       "collections": 1,
+       "legend": null,
+       "lines": [
+        [
+         "_nolegend_",
+         21,
+         "5",
+         "205",
+         "0.01695",
+         "0.01697",
+         "0.356"
+        ],
+        [
+         "_child2",
+         300,
+         "0",
+         "210",
+         "0.01696",
+         "0.01696",
+         "5.087"
+        ],
+        [
+         "_child3",
+         300,
+         "0",
+         "210",
+         "0.01698",
+         "0.01692",
+         "5.086"
+        ],
+        [
+         "_child4",
+         300,
+         "0",
+         "210",
+         "0.01698",
+         "0.01692",
+         "5.086"
+        ],
+        [
+         "_child5",
+         300,
+         "0",
+         "210",
+         "0.01698",
+         "0.01692",
+         "5.086"
+        ],
+        [
+         "_child6",
+         2,
+         "0",
+         "1",
+         "0.01613",
+         "0.01613",
+         "0.03226"
+        ],
+        [
+         "_child7",
+         2,
+         "0",
+         "1",
+         "0.01783",
+         "0.01783",
+         "0.03566"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "",
+        ""
+       ],
+       "xlabel": "Time under the beam (s)",
+       "ylabel": "FWHM\n[$\\AA^{-1}$]"
+      },
+      {
+       "children": [],
+       "collections": 0,
+       "legend": null,
+       "lines": [],
+       "on": false,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [
+        "Intensity",
+        "changing",
+        "  const − lin +64151.5",
+        "  best: exp",
+        "  ΔAICc: const 64445.8, lin 294.3",
+        "         exp 0.0, dbl 5.8",
+        "  5 % in ≥ 20.3 s",
+        "    (exp)",
+        "Position",
+        "stable",
+        "  const − lin -1.3",
+        "  best: const",
+        "  ΔAICc: const 0.0, lin 1.3",
+        "         exp 1.3, dbl 4.5",
+        "  5 % in ≥ 3.56e+03 s",
+        "    (lin, extrap.)",
+        "FWHM",
+        "stable",
+        "  const − lin +1.3",
+        "  best: lin",
+        "  ΔAICc: const 1.3, lin 0.0",
+        "         exp 0.0, dbl 5.8",
+        "  5 % in ≥ 1.67e+03 s",
+        "    (lin, extrap.)",
+        "Limit (intensity, fwhm): intensity",
+        "  5 % in ≥ 20.3 s",
+        "  (95 % confidence)",
+        "21 frames, 210 s",
+        "time: exposure",
+        "estimator: separated",
+        "beside it, stretched:",
+        "  intensity changing",
+        "  position stable",
+        "  fwhm stable",
+        "errors: scatter",
+        "Qxy 1.454–1.592",
+        "rows 96–242"
+       ],
+       "title": [
+        "",
+        "",
+        ""
+       ],
+       "xlabel": "",
+       "ylabel": ""
+      }
+     ],
+     "canvas": "burnTrendPlotWidget",
+     "suptitle": "gidburn S# 1",
+     "texts": [
+      "gidburn S# 1"
+     ]
+    }
+   ],
+   "result": [
+    "Intensity: changing; Position: stable; FWHM: stable; 5 % change in ≥ 20.3 s (intensity, 95 % confidence)",
+    "Burn test, scan 1 (gid), 21 frames over 210 s (exposure time)\nIntensity: changing: a line beats a constant by 64151.5 in AICc; best exponential; 5% change: ≥ 20.3 s at 95% confidence (best estimate 20.4 s; exponential model); errors from the scatter (× 0.85 the given ones)\nPosition: stable: a constant describes it as well as a line (AICc difference -1.3 ≤ 2); best constant; 5% change: ≥ 3.56e+03 s at 95% confidence (best estimate 8.99e+03 s; linear model, extrapolated); errors from the scatter (× 1.00 the given ones)\nFWHM: stable: a constant describes it as well as a line (AICc difference 1.3 ≤ 2); best linear; 5% change: ≥ 1.67e+03 s at 95% confidence (best estimate 3.02e+03 s; linear model, extrapolated); errors from the scatter (× 0.85 the given ones)\nlimit: Intensity, 5% change in ≥ 20.3 s (95% confidence)\nbeside it, shoulder stretched with the peak: Intensity changing, Position stable, FWHM stable\n\nIntensity (AICc):\n  exponential  Δ 0.0  weight 0.95  exponential: a = 0.004 ± 4.4e-06, τ = 398 ± 1.6; χ²/dof 0.89\n  double exponential  Δ 5.8  weight 0.05  double exponential: a1 = 0.001067 ± 1.8e+05, τ1 = 398 ± 5.1e+06, a2 = 0.002933 ± 1.8e+05, τ2 = 398 ± 2e+06; χ²/dof 1.00\n  linear  Δ 294.3  weight 0.00  linear: c = 0.003918 ± 3.9e-06, s = -7.703e-06 ± 3e-08; χ²/dof 16.38\n  constant  Δ 64445.8  weight 0.00  constant: c = 0.003045 ± 1.8e-06; χ²/dof 3223.26\nPosition (AICc):\n  constant  Δ 0.0  weight 0.47  constant: c = 1.523 ± 5.3e-06; χ²/dof 1.01\n  linear  Δ 1.3  weight 0.24  linear: c = 1.523 ± 9.9e-06, s = 9.431e-08 ± 8.8e-08; χ²/dof 1.00\n  exponential  Δ 1.3  weight 0.24  exponential: a = 1.523 ± 9.9e-06, τ = -1.61e+07 ± 1.5e+07; χ²/dof 1.00\n  double exponential  Δ 4.5  weight 0.05  double exponential: a1 = -5.833e-05 ± 4.1e-05, τ1 = 30 ± 49, a2 = 1.523 ± 4.6e-05, τ2 = 1.63e+07 ± 4.8e+07; χ²/dof 0.96; τ at its lower bound\nFWHM (AICc):\n  linear  Δ 0.0  weight 0.39  linear: c = 0.01698 ± 1.6e-05, s = -2.808e-07 ± 1.4e-07; χ²/dof 0.90\n  exponential  Δ 0.0  weight 0.39  exponential: a = 0.01698 ± 1.6e-05, τ = 6.04e+04 ± 3.1e+04; χ²/dof 0.90\n  constant  Δ 1.3  weight 0.20  constant: c = 0.01696 ± 8.6e-06; χ²/dof 1.04\n  double exponential  Δ 5.8  weight 0.02  double exponential: a1 = -7.836e-08 ± 1.1e-05, τ1 = -45 ± 1.3e+03, a2 = 0.01698 ± 1.9e-05, τ2 = 6.69e+04 ± 2e+05; χ²/dof 1.00\n\nexposure: clock asked, but the scan has no per-point times; counting time accumulated\nrows 96-242: where the mean frame's signal is (Q-BURN-6)\npeak window Qxy 1.4538–1.5917; mean profile: centroid 1.5228, FWHM 0.0170; estimator separated\nA position change can also be the sample height drifting (pinhole geometry), not damage."
+   ],
+   "script": "burn = exp.burn(1, estimator='separated', monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5}, beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())",
+   "tabbar": [
+    [
+     "SpecPlot",
+     "",
+     true
+    ],
+    [
+     "Pilatus",
+     "",
+     true
+    ],
+    [
+     "GID",
+     "A static-angle GID scan: its first and last frames, the Qz band of each line cut, and the burn test's fits of those cuts.\n\nMore in the Addendum (F1): 'GID (main window tab)', Burn tests, dynamics and dose.",
+     true
+    ],
+    [
+     "Burn test",
+     "The burn test: the frames measured, the trends over time or dose, the frames' fits, dose or time across burns, and the models compared.\n\nMore in the Addendum (F1): 'Burn test (main window tab)', Burn tests, dynamics and dose.",
+     true
+    ],
+    [
+     "Reflectivity",
+     "",
+     true
+    ],
+    [
+     "Line/Area Cuts",
+     "",
+     true
+    ],
+    [
+     "MCA",
+     "",
+     true
+    ],
+    [
+     "Plot",
+     "",
+     true
+    ],
+    [
+     "2D_Plot",
+     "",
+     true
+    ],
+    [
+     "Dynamics",
+     "An interleaved run of GID and MCA steps on one time axis: the GID line cuts, each peak's shape and the fluorescence line.\n\nMore in the Addendum (F1): 'Dynamics (main window tab)', Burn tests, dynamics and dose.",
+     true
+    ],
+    [
+     "Compare",
+     "Compare the reflectivities saved in this SPEC file's workbook: overlaid, with their ratios to the first.\n\nMore in the Addendum (F1): 'Compare (main window tab)', Timeline and comparing results.",
+     true
+    ],
+    [
+     "Timeline",
+     "The sample timeline: scans, new-sample marks, re-referencing, aborts, sx moves and sample-height scans on one time axis.\n\nMore in the Addendum (F1): 'Timeline (main window tab)', Timeline and comparing results.",
+     true
+    ]
+   ]
+  },
+  "gid_tab": {
+   "auto": true,
+   "band": [
+    "0.01396",
+    "0.2257"
+   ],
+   "burn_enabled": true,
+   "cut": [
+    {
+     "axes": [
+      {
+       "children": [],
+       "collections": 2,
+       "legend": [
+        "pt 0 (first frame)",
+        "pt 20 (last frame)",
+        "window fitted",
+        "fit, χ²/dof 0.94",
+        "fit, χ²/dof 0.77"
+       ],
+       "lines": [
+        [
+         "_nolegend_",
+         195,
+         "1.149",
+         "1.706",
+         "0.00586",
+         "0.00605",
+         "2.53"
+        ],
+        [
+         "fit, χ²/dof 0.94",
+         400,
+         "1.457",
+         "1.592",
+         "0.005969",
+         "0.005949",
+         "14.06"
+        ],
+        [
+         "_nolegend_",
+         195,
+         "1.149",
+         "1.706",
+         "0.00618",
+         "0.00617",
+         "1.982"
+        ],
+        [
+         "fit, χ²/dof 0.77",
+         400,
+         "1.457",
+         "1.592",
+         "0.005938",
+         "0.005802",
+         "9.431"
+        ]
+       ],
+       "on": true,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "line cuts, rows 96–242   first χ²/dof 0.94   last χ²/dof 0.77",
+        "",
+        ""
+       ],
+       "xlabel": "$Q_{xy}$ (Å$^{-1}$)",
+       "ylabel": "I / Monc"
+      }
+     ],
+     "canvas": "gidPlotWidget",
+     "suptitle": "",
+     "texts": []
+    }
+   ],
+   "frames": [
+    [
+     "S# 1 pt 0 (first frame)",
+     "Qz (Å⁻¹)",
+     [
+      "1.148",
+      "1.706",
+      "-0.1252",
+      "0.5795"
+     ]
+    ],
+    [
+     "S# 1 pt 20 (last frame)",
+     "",
+     [
+      "1.148",
+      "1.706",
+      "-0.1252",
+      "0.5795"
+     ]
+    ]
+   ],
+   "info": "S# 1 · 21 frames at one angle (a GID burn test) · rows 96–242 summed",
+   "state": {
+    "rows": [
+     96,
+     242
+    ],
+    "scan": 1,
+    "typed": false
+   },
+   "status": "Reading: shoulder separated · window Qxy 1.454–1.592 Å⁻¹ · χ²/dof of the 21 fits: median 0.85, 0.66–1.22. The burn test fits every frame this way; Burn test measures them all and fits their trends."
+  }
+ },
+ "pilatus_burn": {
+  "burn_tab": {
+   "class": "QScrollArea",
+   "enabled": true,
+   "hidden": false,
+   "name": "burnTab",
+   "tooltip": "",
+   "widget": {
+    "class": "QDialog",
+    "enabled": true,
+    "hidden": false,
+    "layout": {
+     "class": "QGridLayout",
+     "items": [
+      {
+       "cell": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "class": "QLabel",
+       "enabled": true,
+       "hidden": false,
+       "name": "Label",
+       "text": "Burn test for Scan #1",
+       "tooltip": "",
+       "wrap": false
+      },
+      {
+       "cell": [
+        1,
+        0,
+        1,
+        1
+       ],
+       "class": "QTabWidget",
+       "current": 0,
+       "enabled": true,
+       "hidden": false,
+       "name": "burnTabWidget",
+       "tabs": [
+        {
+         "page": {
+          "class": "QWidget",
+          "enabled": true,
+          "hidden": false,
+          "layout": {
+           "class": "QVBoxLayout",
+           "items": [
+            {
+             "class": "QHBoxLayout",
+             "items": [
+              {
+               "checkable": true,
+               "checked": true,
+               "class": "QCheckBox",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnConstantCheckBox",
+               "stretch": 0,
+               "text": "constant",
+               "tooltip": "Fit the constant model to the trend.\n\nMore in the Addendum (F1): 'constant (Burn test model)', Burn tests, dynamics and dose."
+              },
+              {
+               "checkable": true,
+               "checked": true,
+               "class": "QCheckBox",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnLinearCheckBox",
+               "stretch": 0,
+               "text": "linear",
+               "tooltip": "Fit the linear model to the trend.\n\nMore in the Addendum (F1): 'linear (Burn test model)', Burn tests, dynamics and dose."
+              },
+              {
+               "checkable": true,
+               "checked": true,
+               "class": "QCheckBox",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnExponentialCheckBox",
+               "stretch": 0,
+               "text": "exponential",
+               "tooltip": "Fit the exponential model to the trend.\n\nMore in the Addendum (F1): 'exponential (Burn test model)', Burn tests, dynamics and dose."
+              },
+              {
+               "checkable": true,
+               "checked": true,
+               "class": "QCheckBox",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnDoubleExponentialCheckBox",
+               "stretch": 0,
+               "text": "double exp.",
+               "tooltip": "Fit the double exponential model to the trend.\n\nMore in the Addendum (F1): 'double exp. (Burn test model)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "Estimator",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QComboBox",
+               "current": 0,
+               "enabled": true,
+               "hidden": false,
+               "items": [
+                [
+                 "shoulder separated",
+                 "'separated'",
+                 ""
+                ],
+                [
+                 "shoulder stretched with the peak",
+                 "'stretched'",
+                 ""
+                ],
+                [
+                 "moments (legacy)",
+                 "'moments'",
+                 ""
+                ],
+                [
+                 "one-Gaussian fit",
+                 "'fit'",
+                 ""
+                ]
+               ],
+               "name": "burnEstimatorComboBox",
+               "stretch": 0,
+               "tooltip": "GID: how each frame's peak is measured in the peak window.\n\nMore in the Addendum (F1): 'Estimator (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "Errors",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QComboBox",
+               "current": 0,
+               "enabled": true,
+               "hidden": false,
+               "items": [
+                [
+                 "auto",
+                 "None",
+                 ""
+                ],
+                [
+                 "scatter",
+                 "None",
+                 ""
+                ],
+                [
+                 "counting",
+                 "None",
+                 ""
+                ]
+               ],
+               "name": "burnErrorsComboBox",
+               "stretch": 0,
+               "tooltip": "What sets the size of the error bars in the trend fits.\n\nMore in the Addendum (F1): 'Errors (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "Time",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QComboBox",
+               "current": 0,
+               "enabled": true,
+               "hidden": false,
+               "items": [
+                [
+                 "clock",
+                 "None",
+                 ""
+                ],
+                [
+                 "exposure",
+                 "None",
+                 ""
+                ]
+               ],
+               "name": "burnTimeComboBox",
+               "stretch": 0,
+               "tooltip": "The time axis of the burn: the clock, or the counting time accumulated.\n\nMore in the Addendum (F1): 'Time (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "Change",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QDoubleSpinBox",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnThresholdSpinBox",
+               "range": [
+                "0.5",
+                "50"
+               ],
+               "stretch": 0,
+               "suffix": " %",
+               "text": "5.0 %",
+               "tooltip": "The change that matters: the burn limit is the time until the signal changes by this much.\n\nMore in the Addendum (F1): 'Change (Burn test threshold)', Burn tests, dynamics and dose."
+              },
+              {
+               "checkable": true,
+               "checked": false,
+               "class": "QCheckBox",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnPositionLimitCheckBox",
+               "stretch": 0,
+               "text": "Position in limit",
+               "tooltip": "GID: let the position's change set the limit too.\n\nMore in the Addendum (F1): 'Position in limit (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "checkable": true,
+               "checked": true,
+               "class": "QCheckBox",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnAutoPeakCheckBox",
+               "stretch": 0,
+               "text": "Auto peak",
+               "tooltip": "GID: measure the strongest peak of the mean frame, not a range you type.\n\nMore in the Addendum (F1): 'Auto peak (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "checkable": true,
+               "checked": true,
+               "class": "QCheckBox",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnRowsAutoCheckBox",
+               "stretch": 0,
+               "text": "Rows from frame",
+               "tooltip": "GID: sum the detector rows where the mean frame has its signal.\n\nMore in the Addendum (F1): 'Rows from frame (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "QLineEdit",
+               "enabled": false,
+               "hidden": false,
+               "name": "burnRowsLineEdit",
+               "placeholder": "all rows",
+               "stretch": 0,
+               "text": "",
+               "tooltip": "GID: the detector rows summed, first:last.\n\nMore in the Addendum (F1): 'Detector rows (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "checkable": false,
+               "checked": false,
+               "class": "QPushButton",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnAnalysePushButton",
+               "stretch": 0,
+               "text": "Analyse",
+               "tooltip": "Measure every selected frame and fit the trends again."
+              },
+              {
+               "checkable": false,
+               "checked": false,
+               "class": "QPushButton",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnExportPushButton",
+               "stretch": 0,
+               "text": "Export",
+               "tooltip": "Write the burn test on show as text files.\n\nMore in the Addendum (F1): 'Export (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "checkable": false,
+               "checked": false,
+               "class": "QPushButton",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnSavePushButton",
+               "stretch": 0,
+               "text": "Save",
+               "tooltip": "Save the values over time and the trend table into this SPEC file's workbook.\n\nMore in the Addendum (F1): 'Save (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "spacer",
+               "stretch": 1
+              }
+             ],
+             "stretch": 0
+            },
+            {
+             "class": "QHBoxLayout",
+             "items": [
+              {
+               "class": "QComboBox",
+               "current": 0,
+               "enabled": true,
+               "hidden": true,
+               "items": [
+                [
+                 "S# 1",
+                 "1",
+                 ""
+                ]
+               ],
+               "name": "burnScanComboBox",
+               "stretch": 0,
+               "tooltip": "Several burns are selected: whose trends are drawn here. All of them are analysed; the Dose or time tab compares them; Save stores the one on show"
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "Axis",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QComboBox",
+               "current": 0,
+               "enabled": true,
+               "hidden": false,
+               "items": [
+                [
+                 "time",
+                 "'time'",
+                 ""
+                ],
+                [
+                 "dose",
+                 "'dose'",
+                 ""
+                ]
+               ],
+               "name": "burnAxisComboBox",
+               "stretch": 0,
+               "tooltip": "What the trends are fitted against: time or dose.\n\nMore in the Addendum (F1): 'Axis (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "Dose in",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QComboBox",
+               "current": 0,
+               "enabled": true,
+               "hidden": false,
+               "items": [
+                [
+                 "photons",
+                 "'photons'",
+                 ""
+                ],
+                [
+                 "Monc counts",
+                 "'monitor'",
+                 ""
+                ]
+               ],
+               "name": "burnDoseUnitComboBox",
+               "stretch": 0,
+               "tooltip": "The dose in photons, or in monitor counts.\n\nMore in the Addendum (F1): 'Dose in (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "Beam (mm)",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QLineEdit",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnBeamWidthLineEdit",
+               "placeholder": "1",
+               "stretch": 0,
+               "text": "",
+               "tooltip": "The beam's width at the sample (mm), for the dose per mm².\nNow: 1 mm (default). no accepted S1 slit scan: the owner's prefill, 1 mm (read as sqrt(2 pi) sigma, FWHM 0.94 mm)\n\nMore in the Addendum (F1): 'Beam width (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "×",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QLineEdit",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnBeamHeightLineEdit",
+               "placeholder": "0.04",
+               "stretch": 0,
+               "text": "",
+               "tooltip": "The beam's height at the sample (mm).\nNear S# 1: 0.04 mm, default (±15 %). no accepted height scan: the study's default for 10 keV, S1 <= 0.04 mm (+-15 %)\n\nMore in the Addendum (F1): 'Beam height (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "checkable": true,
+               "checked": false,
+               "class": "QCheckBox",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnFastModeCheckBox",
+               "stretch": 0,
+               "text": "Fast mode",
+               "tooltip": "The shutter stays open between frames, so the dose counts the wall time.\n\nMore in the Addendum (F1): 'Fast mode (Burn test)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnDoseSummaryLabel",
+               "stretch": 0,
+               "text": "Dose: peak 9.16e+04, average 3.58e+04 Monc counts/mm2 over 52.8 mm2 (90 % of the dose)",
+               "tooltip": "The dose of the burn on show: the peak and the average.\npeak 9.16e+04, average 3.58e+04 Monc counts/mm2 over 52.8 mm2 (90 % of the dose); most exposed 10 % of it 8.18e+04, the other 90 % 3.07e+04\nno absorber\nphotons asked, but Monc gain unknown: monitor counts used\nMonc gain unknown: counts as recorded\nbeam 1 x 0.04 mm (sqrt(2 pi) sigma; FWHM 0.939 x 0.0376 mm), Gaussian; 1 incidence\nthe extents: the smallest area that received 90 % of the dose (52.8 mm2)\n\nMore in the Addendum (F1): 'Dose (Burn test summary)', Burn tests, dynamics and dose.",
+               "wrap": false
+              },
+              {
+               "class": "spacer",
+               "stretch": 1
+              }
+             ],
+             "stretch": 0
+            },
+            {
+             "children": [
+              {
+               "class": "MplWidget",
+               "enabled": true,
+               "hidden": false,
+               "layout": {
+                "class": "QVBoxLayout",
+                "items": [
+                 {
+                  "class": "MplCanvas",
+                  "enabled": true,
+                  "hidden": false,
+                  "name": "",
+                  "stretch": 0,
+                  "tooltip": ""
+                 },
+                 {
+                  "class": "NavigationToolbar2QT",
+                  "enabled": true,
+                  "hidden": false,
+                  "layout": {
+                   "class": "QLayout",
+                   "items": [
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "text": "Home",
+                     "tooltip": "Reset original view"
+                    },
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": false,
+                     "hidden": false,
+                     "name": "",
+                     "text": "Back",
+                     "tooltip": "Back to previous view"
+                    },
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": false,
+                     "hidden": false,
+                     "name": "",
+                     "text": "Forward",
+                     "tooltip": "Forward to next view"
+                    },
+                    {
+                     "class": "QWidget",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "tooltip": ""
+                    },
+                    {
+                     "checkable": true,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "text": "Pan",
+                     "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                    },
+                    {
+                     "checkable": true,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "text": "Zoom",
+                     "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                    },
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "text": "Subplots",
+                     "tooltip": "Configure subplots"
+                    },
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "text": "Customize",
+                     "tooltip": "Edit axis, curve and image parameters"
+                    },
+                    {
+                     "class": "QWidget",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "tooltip": ""
+                    },
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "text": "Save",
+                     "tooltip": "Save the figure"
+                    },
+                    {
+                     "class": "QLabel",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "text": "",
+                     "tooltip": "",
+                     "wrap": false
+                    }
+                   ]
+                  },
+                  "name": "",
+                  "stretch": 0,
+                  "tooltip": ""
+                 }
+                ]
+               },
+               "name": "burnTrendPlotWidget",
+               "tooltip": ""
+              },
+              {
+               "class": "QWidget",
+               "enabled": true,
+               "hidden": false,
+               "layout": {
+                "class": "QVBoxLayout",
+                "items": [
+                 {
+                  "class": "QHBoxLayout",
+                  "items": [
+                   {
+                    "class": "QLabel",
+                    "enabled": true,
+                    "hidden": false,
+                    "name": "",
+                    "stretch": 0,
+                    "text": "Scatter of",
+                    "tooltip": "",
+                    "wrap": false
+                   },
+                   {
+                    "class": "QComboBox",
+                    "current": 0,
+                    "enabled": true,
+                    "hidden": false,
+                    "items": [
+                     [
+                      "Intensity",
+                      "'intensity'",
+                      ""
+                     ]
+                    ],
+                    "name": "burnScatterQuantityComboBox",
+                    "stretch": 0,
+                    "tooltip": "Whose scatter against its counting errors the panel below shows.\n\nMore in the Addendum (F1): 'Scatter against counting (Burn test)', Burn tests, dynamics and dose."
+                   },
+                   {
+                    "class": "spacer",
+                    "stretch": 1
+                   }
+                  ],
+                  "stretch": 0
+                 },
+                 {
+                  "class": "MplWidget",
+                  "enabled": true,
+                  "hidden": false,
+                  "layout": {
+                   "class": "QVBoxLayout",
+                   "items": [
+                    {
+                     "class": "MplCanvas",
+                     "enabled": true,
+                     "hidden": false,
+                     "name": "",
+                     "stretch": 0,
+                     "tooltip": ""
+                    },
+                    {
+                     "class": "NavigationToolbar2QT",
+                     "enabled": true,
+                     "hidden": false,
+                     "layout": {
+                      "class": "QLayout",
+                      "items": [
+                       {
+                        "checkable": false,
+                        "checked": false,
+                        "class": "QToolButton",
+                        "enabled": true,
+                        "hidden": false,
+                        "name": "",
+                        "text": "Home",
+                        "tooltip": "Reset original view"
+                       },
+                       {
+                        "checkable": false,
+                        "checked": false,
+                        "class": "QToolButton",
+                        "enabled": false,
+                        "hidden": false,
+                        "name": "",
+                        "text": "Back",
+                        "tooltip": "Back to previous view"
+                       },
+                       {
+                        "checkable": false,
+                        "checked": false,
+                        "class": "QToolButton",
+                        "enabled": false,
+                        "hidden": false,
+                        "name": "",
+                        "text": "Forward",
+                        "tooltip": "Forward to next view"
+                       },
+                       {
+                        "class": "QWidget",
+                        "enabled": true,
+                        "hidden": false,
+                        "name": "",
+                        "tooltip": ""
+                       },
+                       {
+                        "checkable": true,
+                        "checked": false,
+                        "class": "QToolButton",
+                        "enabled": true,
+                        "hidden": false,
+                        "name": "",
+                        "text": "Pan",
+                        "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                       },
+                       {
+                        "checkable": true,
+                        "checked": false,
+                        "class": "QToolButton",
+                        "enabled": true,
+                        "hidden": false,
+                        "name": "",
+                        "text": "Zoom",
+                        "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                       },
+                       {
+                        "checkable": false,
+                        "checked": false,
+                        "class": "QToolButton",
+                        "enabled": true,
+                        "hidden": false,
+                        "name": "",
+                        "text": "Subplots",
+                        "tooltip": "Configure subplots"
+                       },
+                       {
+                        "checkable": false,
+                        "checked": false,
+                        "class": "QToolButton",
+                        "enabled": true,
+                        "hidden": false,
+                        "name": "",
+                        "text": "Customize",
+                        "tooltip": "Edit axis, curve and image parameters"
+                       },
+                       {
+                        "class": "QWidget",
+                        "enabled": true,
+                        "hidden": false,
+                        "name": "",
+                        "tooltip": ""
+                       },
+                       {
+                        "checkable": false,
+                        "checked": false,
+                        "class": "QToolButton",
+                        "enabled": true,
+                        "hidden": false,
+                        "name": "",
+                        "text": "Save",
+                        "tooltip": "Save the figure"
+                       },
+                       {
+                        "class": "QLabel",
+                        "enabled": true,
+                        "hidden": false,
+                        "name": "",
+                        "text": "",
+                        "tooltip": "",
+                        "wrap": false
+                       }
+                      ]
+                     },
+                     "name": "",
+                     "stretch": 0,
+                     "tooltip": ""
+                    }
+                   ]
+                  },
+                  "name": "burnScatterPlotWidget",
+                  "stretch": 0,
+                  "tooltip": "Residuals of lines through every 6 frames, with the counting errors.\n\nMore in the Addendum (F1): 'Scatter against counting (Burn test)', Burn tests, dynamics and dose."
+                 }
+                ]
+               },
+               "name": "",
+               "tooltip": ""
+              }
+             ],
+             "class": "QSplitter",
+             "enabled": true,
+             "hidden": false,
+             "name": "burnTrendSplitter",
+             "orientation": 2,
+             "stretch": 0,
+             "tooltip": ""
+            },
+            {
+             "class": "QLabel",
+             "enabled": true,
+             "hidden": false,
+             "name": "burnResultLabel",
+             "stretch": 0,
+             "text": "Intensity: changing; 5 % change in ≥ 20.4 s (intensity, 95 % confidence)",
+             "tooltip": "Burn test, scan 1 (reflectivity), 21 frames over 210 s (exposure time)\nIntensity: changing: a line beats a constant by 204515.7 in AICc; best exponential; 5% change: ≥ 20.4 s at 95% confidence (best estimate 20.5 s; exponential model)\nlimit: Intensity, 5% change in ≥ 20.4 s (95% confidence)\n\nIntensity (AICc):\n  exponential  Δ 0.0  weight 0.95  exponential: a = 50.62 ± 0.033, τ = 400 ± 0.87; χ²/dof 0.00\n  double exponential  Δ 5.8  weight 0.05  double exponential: a1 = 11.42 ± 7.3e+05, τ1 = 400 ± 9.1e+05, a2 = 39.2 ± 7.3e+05, τ2 = 400 ± 2.7e+05; χ²/dof 0.00\n  linear  Δ 947.0  weight 0.00  linear: c = 49.48 ± 0.029, s = -0.09634 ± 0.00021; χ²/dof 49.84\n  constant  Δ 205462.7  weight 0.00  constant: c = 37.74 ± 0.013; χ²/dof 10273.26\n\nexposure: clock asked, but the scan has no per-point times; counting time accumulated\n",
+             "wrap": true
+            }
+           ]
+          },
+          "name": "",
+          "tooltip": ""
+         },
+         "text": "Trends",
+         "tooltip": "",
+         "visible": true
+        },
+        {
+         "page": {
+          "class": "MplWidget",
+          "enabled": true,
+          "hidden": true,
+          "layout": {
+           "class": "QVBoxLayout",
+           "items": [
+            {
+             "class": "MplCanvas",
+             "enabled": true,
+             "hidden": false,
+             "name": "",
+             "stretch": 0,
+             "tooltip": ""
+            },
+            {
+             "class": "NavigationToolbar2QT",
+             "enabled": true,
+             "hidden": false,
+             "layout": {
+              "class": "QLayout",
+              "items": [
+               {
+                "checkable": false,
+                "checked": false,
+                "class": "QToolButton",
+                "enabled": true,
+                "hidden": true,
+                "name": "",
+                "text": "Home",
+                "tooltip": "Reset original view"
+               },
+               {
+                "checkable": false,
+                "checked": false,
+                "class": "QToolButton",
+                "enabled": false,
+                "hidden": true,
+                "name": "",
+                "text": "Back",
+                "tooltip": "Back to previous view"
+               },
+               {
+                "checkable": false,
+                "checked": false,
+                "class": "QToolButton",
+                "enabled": false,
+                "hidden": true,
+                "name": "",
+                "text": "Forward",
+                "tooltip": "Forward to next view"
+               },
+               {
+                "class": "QWidget",
+                "enabled": true,
+                "hidden": true,
+                "name": "",
+                "tooltip": ""
+               },
+               {
+                "checkable": true,
+                "checked": false,
+                "class": "QToolButton",
+                "enabled": true,
+                "hidden": true,
+                "name": "",
+                "text": "Pan",
+                "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+               },
+               {
+                "checkable": true,
+                "checked": false,
+                "class": "QToolButton",
+                "enabled": true,
+                "hidden": true,
+                "name": "",
+                "text": "Zoom",
+                "tooltip": "Zoom to rectangle\nx/y fixes axis"
+               },
+               {
+                "checkable": false,
+                "checked": false,
+                "class": "QToolButton",
+                "enabled": true,
+                "hidden": true,
+                "name": "",
+                "text": "Subplots",
+                "tooltip": "Configure subplots"
+               },
+               {
+                "checkable": false,
+                "checked": false,
+                "class": "QToolButton",
+                "enabled": true,
+                "hidden": true,
+                "name": "",
+                "text": "Customize",
+                "tooltip": "Edit axis, curve and image parameters"
+               },
+               {
+                "class": "QWidget",
+                "enabled": true,
+                "hidden": true,
+                "name": "",
+                "tooltip": ""
+               },
+               {
+                "checkable": false,
+                "checked": false,
+                "class": "QToolButton",
+                "enabled": true,
+                "hidden": true,
+                "name": "",
+                "text": "Save",
+                "tooltip": "Save the figure"
+               },
+               {
+                "class": "QLabel",
+                "enabled": true,
+                "hidden": true,
+                "name": "",
+                "text": "",
+                "tooltip": "",
+                "wrap": false
+               }
+              ]
+             },
+             "name": "",
+             "stretch": 0,
+             "tooltip": ""
+            }
+           ]
+          },
+          "name": "plotWidget",
+          "tooltip": ""
+         },
+         "text": "Legacy",
+         "tooltip": "The program's original burn plots: raw counts against count time × frame, one quantity at a time.\n\nMore in the Addendum (F1): 'Legacy (Burn test tab)', Burn tests, dynamics and dose.",
+         "visible": false
+        },
+        {
+         "page": {
+          "class": "QWidget",
+          "enabled": true,
+          "hidden": true,
+          "layout": {
+           "class": "QVBoxLayout",
+           "items": [
+            {
+             "class": "QHBoxLayout",
+             "items": [
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "Compare",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QComboBox",
+               "current": 0,
+               "enabled": true,
+               "hidden": false,
+               "items": [
+                [
+                 "Intensity",
+                 "'intensity'",
+                 ""
+                ],
+                [
+                 "FWHM",
+                 "'fwhm'",
+                 ""
+                ],
+                [
+                 "Position",
+                 "'centre'",
+                 ""
+                ]
+               ],
+               "name": "burnVerdictQuantityComboBox",
+               "stretch": 0,
+               "tooltip": "The quantity whose drift rate is compared across the burns.\n\nMore in the Addendum (F1): 'Compare (Burn test, Dose or time)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "Strip scatter",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QDoubleSpinBox",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnStripSpinBox",
+               "range": [
+                "0",
+                "100"
+               ],
+               "stretch": 0,
+               "suffix": " %",
+               "text": "0 %",
+               "tooltip": "How much the rate differs between two strips of one sample at one flux, beyond counting.\n\nMore in the Addendum (F1): 'Strip scatter (Burn test, Dose or time)', Burn tests, dynamics and dose."
+              },
+              {
+               "class": "spacer",
+               "stretch": 1
+              }
+             ],
+             "stretch": 0
+            },
+            {
+             "class": "MplWidget",
+             "enabled": true,
+             "hidden": false,
+             "layout": {
+              "class": "QVBoxLayout",
+              "items": [
+               {
+                "class": "MplCanvas",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "tooltip": ""
+               },
+               {
+                "class": "NavigationToolbar2QT",
+                "enabled": true,
+                "hidden": false,
+                "layout": {
+                 "class": "QLayout",
+                 "items": [
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Home",
+                   "tooltip": "Reset original view"
+                  },
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": false,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Back",
+                   "tooltip": "Back to previous view"
+                  },
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": false,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Forward",
+                   "tooltip": "Forward to next view"
+                  },
+                  {
+                   "class": "QWidget",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "tooltip": ""
+                  },
+                  {
+                   "checkable": true,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Pan",
+                   "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                  },
+                  {
+                   "checkable": true,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Zoom",
+                   "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                  },
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Subplots",
+                   "tooltip": "Configure subplots"
+                  },
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Customize",
+                   "tooltip": "Edit axis, curve and image parameters"
+                  },
+                  {
+                   "class": "QWidget",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "tooltip": ""
+                  },
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Save",
+                   "tooltip": "Save the figure"
+                  },
+                  {
+                   "class": "QLabel",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "",
+                   "tooltip": "",
+                   "wrap": false
+                  }
+                 ]
+                },
+                "name": "",
+                "stretch": 0,
+                "tooltip": ""
+               }
+              ]
+             },
+             "name": "burnVerdictPlotWidget",
+             "stretch": 0,
+             "tooltip": ""
+            },
+            {
+             "class": "QLabel",
+             "enabled": true,
+             "hidden": false,
+             "name": "burnVerdictLabel",
+             "stretch": 0,
+             "text": "Select the frames of two or more burns of one kind of sample at different absorbers (fluxes) to tell beam damage (the change follows the dose) from a sample changing by itself (it follows the clock); F76.",
+             "tooltip": "",
+             "wrap": true
+            }
+           ]
+          },
+          "name": "",
+          "tooltip": ""
+         },
+         "text": "Dose or time",
+         "tooltip": "Several burns at different absorbers: does the change follow the dose (beam damage) or the clock (the sample changing by itself)?\n\nMore in the Addendum (F1): 'Dose or time (Burn test tab)', Burn tests, dynamics and dose.",
+         "visible": true
+        },
+        {
+         "page": {
+          "class": "ModelComparePage",
+          "enabled": true,
+          "hidden": true,
+          "layout": {
+           "class": "QVBoxLayout",
+           "items": [
+            {
+             "class": "QLabel",
+             "enabled": true,
+             "hidden": false,
+             "name": "burnCompareSummaryLabel",
+             "stretch": 0,
+             "text": "<b>Intensity</b>: 2 plausible models: ≥ 2.17e-07 s to ≥ 20.4 s, within ×9.4e+07 of each other; the limit uses exponential (best supported)<br><i>Support = each model's share of the evidence (its Akaike weight, adding to 100 % per quantity): how strongly the data prefer it over the others, not whether it fits well. With small error bars a few-σ wave in the residuals is enough to move it to 0 %. Double-click a row to use that model for its quantity.</i>",
+             "tooltip": "How much the choice of model matters, per quantity.\n\nMore in the Addendum (F1): 'How much the choice of model matters (Burn test, Compare models)', Burn tests, dynamics and dose.",
+             "wrap": true
+            },
+            {
+             "children": [
+              {
+               "class": "MplWidget",
+               "enabled": true,
+               "hidden": false,
+               "layout": {
+                "class": "QVBoxLayout",
+                "items": [
+                 {
+                  "class": "MplCanvas",
+                  "enabled": true,
+                  "hidden": false,
+                  "name": "",
+                  "stretch": 0,
+                  "tooltip": "The data with every model fitted, and each model's residuals beside it.\n\nMore in the Addendum (F1): 'Models and residuals plot (Burn test, Compare models)', Burn tests, dynamics and dose."
+                 },
+                 {
+                  "class": "NavigationToolbar2QT",
+                  "enabled": true,
+                  "hidden": false,
+                  "layout": {
+                   "class": "QLayout",
+                   "items": [
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": true,
+                     "name": "",
+                     "text": "Home",
+                     "tooltip": "Reset original view"
+                    },
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": false,
+                     "hidden": true,
+                     "name": "",
+                     "text": "Back",
+                     "tooltip": "Back to previous view"
+                    },
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": false,
+                     "hidden": true,
+                     "name": "",
+                     "text": "Forward",
+                     "tooltip": "Forward to next view"
+                    },
+                    {
+                     "class": "QWidget",
+                     "enabled": true,
+                     "hidden": true,
+                     "name": "",
+                     "tooltip": ""
+                    },
+                    {
+                     "checkable": true,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": true,
+                     "name": "",
+                     "text": "Pan",
+                     "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                    },
+                    {
+                     "checkable": true,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": true,
+                     "name": "",
+                     "text": "Zoom",
+                     "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                    },
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": true,
+                     "name": "",
+                     "text": "Subplots",
+                     "tooltip": "Configure subplots"
+                    },
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": true,
+                     "name": "",
+                     "text": "Customize",
+                     "tooltip": "Edit axis, curve and image parameters"
+                    },
+                    {
+                     "class": "QWidget",
+                     "enabled": true,
+                     "hidden": true,
+                     "name": "",
+                     "tooltip": ""
+                    },
+                    {
+                     "checkable": false,
+                     "checked": false,
+                     "class": "QToolButton",
+                     "enabled": true,
+                     "hidden": true,
+                     "name": "",
+                     "text": "Save",
+                     "tooltip": "Save the figure"
+                    },
+                    {
+                     "class": "QLabel",
+                     "enabled": true,
+                     "hidden": true,
+                     "name": "",
+                     "text": "",
+                     "tooltip": "",
+                     "wrap": false
+                    }
+                   ]
+                  },
+                  "name": "",
+                  "stretch": 0,
+                  "tooltip": ""
+                 }
+                ]
+               },
+               "name": "burnComparePlotWidget",
+               "tooltip": ""
+              },
+              {
+               "cells": [
+                [
+                 "Intensity",
+                 "constant",
+                 "0 %",
+                 "10273.26",
+                 "never (within the horizon)",
+                 "never (within the horizon)",
+                 "c = 37.74 ± 0.013; χ²/dof 10273.26",
+                 ""
+                ],
+                [
+                 "Intensity",
+                 "linear",
+                 "0 %",
+                 "49.84",
+                 "25.6 s",
+                 "25.7 s",
+                 "c = 49.48 ± 0.029, s = -0.09634 ± 0.00021; χ²/dof 49.84",
+                 ""
+                ],
+                [
+                 "Intensity",
+                 "exponential",
+                 "95 %",
+                 "0.00",
+                 "20.4 s",
+                 "20.5 s",
+                 "a = 50.62 ± 0.033, τ = 400 ± 0.87; χ²/dof 0.00",
+                 "best supported; used for the limit"
+                ],
+                [
+                 "Intensity",
+                 "double exponential",
+                 "5 %",
+                 "0.00",
+                 "2.17e-07 s",
+                 "20.5 s",
+                 "a1 = 11.42 ± 7.3e+05, τ1 = 400 ± 9.1e+05, a2 = 39.2 ± 7.3e+05, τ2 = 400 ± 2.7e+05; χ²/dof 0.00",
+                 ""
+                ]
+               ],
+               "class": "QTableWidget",
+               "enabled": true,
+               "header": [
+                "Quantity",
+                "Model",
+                "Support (share of evidence)",
+                "χ²/dof",
+                "Change time (confident)",
+                "Best estimate",
+                "Parameters",
+                "Note"
+               ],
+               "hidden": false,
+               "name": "burnCompareTable",
+               "shape": [
+                4,
+                8
+               ],
+               "tooltip": "Every model of every quantity side by side; double-click a row to use that model.\n\nMore in the Addendum (F1): 'Models table (Burn test, Compare models)', Burn tests, dynamics and dose."
+              }
+             ],
+             "class": "QSplitter",
+             "enabled": true,
+             "hidden": false,
+             "name": "burnCompareSplitter",
+             "orientation": 2,
+             "stretch": 1,
+             "tooltip": ""
+            }
+           ]
+          },
+          "name": "burnComparePage",
+          "tooltip": ""
+         },
+         "text": "Compare models",
+         "tooltip": "Every model fitted to each quantity side by side, with residuals, support, chi2/dof and the change time each gives.\n\nMore in the Addendum (F1): 'Compare models (Burn test tab)', Burn tests, dynamics and dose.",
+         "visible": true
+        },
+        {
+         "page": {
+          "class": "FrameFitsPage",
+          "enabled": true,
+          "hidden": true,
+          "layout": {
+           "class": "QVBoxLayout",
+           "items": [
+            {
+             "class": "QHBoxLayout",
+             "items": [
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "",
+               "stretch": 0,
+               "text": "Frame",
+               "tooltip": "",
+               "wrap": false
+              },
+              {
+               "class": "QSlider",
+               "enabled": false,
+               "hidden": false,
+               "name": "burnFrameSlider",
+               "stretch": 1,
+               "tooltip": "Choose the frame whose line cut and fit are shown. Every frame of the burn is fitted the same way; the trends are made of these values"
+              },
+              {
+               "class": "QLabel",
+               "enabled": true,
+               "hidden": false,
+               "name": "burnFrameLabel",
+               "stretch": 0,
+               "text": "",
+               "tooltip": "",
+               "wrap": false
+              }
+             ],
+             "stretch": 0
+            },
+            {
+             "class": "MplWidget",
+             "enabled": true,
+             "hidden": false,
+             "layout": {
+              "class": "QVBoxLayout",
+              "items": [
+               {
+                "class": "MplCanvas",
+                "enabled": true,
+                "hidden": false,
+                "name": "",
+                "stretch": 0,
+                "tooltip": ""
+               },
+               {
+                "class": "NavigationToolbar2QT",
+                "enabled": true,
+                "hidden": false,
+                "layout": {
+                 "class": "QLayout",
+                 "items": [
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Home",
+                   "tooltip": "Reset original view"
+                  },
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": false,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Back",
+                   "tooltip": "Back to previous view"
+                  },
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": false,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Forward",
+                   "tooltip": "Forward to next view"
+                  },
+                  {
+                   "class": "QWidget",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "tooltip": ""
+                  },
+                  {
+                   "checkable": true,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Pan",
+                   "tooltip": "Left button pans, Right button zooms\nx/y fixes axis, CTRL fixes aspect"
+                  },
+                  {
+                   "checkable": true,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Zoom",
+                   "tooltip": "Zoom to rectangle\nx/y fixes axis"
+                  },
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Subplots",
+                   "tooltip": "Configure subplots"
+                  },
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Customize",
+                   "tooltip": "Edit axis, curve and image parameters"
+                  },
+                  {
+                   "class": "QWidget",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "tooltip": ""
+                  },
+                  {
+                   "checkable": false,
+                   "checked": false,
+                   "class": "QToolButton",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "Save",
+                   "tooltip": "Save the figure"
+                  },
+                  {
+                   "class": "QLabel",
+                   "enabled": true,
+                   "hidden": true,
+                   "name": "",
+                   "text": "",
+                   "tooltip": "",
+                   "wrap": false
+                  }
+                 ]
+                },
+                "name": "",
+                "stretch": 0,
+                "tooltip": ""
+               }
+              ]
+             },
+             "name": "burnFramePlotWidget",
+             "stretch": 1,
+             "tooltip": ""
+            },
+            {
+             "class": "QLabel",
+             "enabled": true,
+             "hidden": false,
+             "name": "burnFrameValuesLabel",
+             "stretch": 0,
+             "text": "",
+             "tooltip": "",
+             "wrap": true
+            }
+           ]
+          },
+          "name": "burnFrameFitsPage",
+          "tooltip": ""
+         },
+         "text": "Frame fits",
+         "tooltip": "Each frame's line cut and the burn test's fit of it, with the fitted intensity, position and FWHM beside.\n\nMore in the Addendum (F1): 'Frame fits (Burn test tab)', Burn tests, dynamics and dose.",
+         "visible": true
+        }
+       ],
+       "tooltip": ""
+      },
+      {
+       "cell": [
+        2,
+        0,
+        1,
+        1
+       ],
+       "class": "QHBoxLayout",
+       "items": [
+        {
+         "class": "QLabel",
+         "enabled": true,
+         "hidden": false,
+         "name": "qzranLabel",
+         "stretch": 0,
+         "text": "Qxy range (single peak only)",
+         "tooltip": "",
+         "wrap": false
+        },
+        {
+         "class": "QLineEdit",
+         "enabled": true,
+         "hidden": false,
+         "name": "rangeLineEdit",
+         "placeholder": "",
+         "stretch": 0,
+         "text": "1.4:1.5",
+         "tooltip": ""
+        },
+        {
+         "class": "spacer",
+         "stretch": 0
+        },
+        {
+         "class": "QComboBox",
+         "current": 0,
+         "enabled": true,
+         "hidden": false,
+         "items": [
+          [
+           "GID",
+           "None",
+           ""
+          ],
+          [
+           "Intensity",
+           "None",
+           ""
+          ],
+          [
+           "Location",
+           "None",
+           ""
+          ],
+          [
+           "Width",
+           "None",
+           ""
+          ]
+         ],
+         "name": "gidComboBox",
+         "stretch": 0,
+         "tooltip": ""
+        },
+        {
+         "checkable": false,
+         "checked": false,
+         "class": "QPushButton",
+         "enabled": true,
+         "hidden": false,
+         "name": "refPushButton",
+         "stretch": 0,
+         "text": "REF",
+         "tooltip": ""
+        },
+        {
+         "checkable": false,
+         "checked": false,
+         "class": "QPushButton",
+         "enabled": true,
+         "hidden": true,
+         "name": "closePushButton",
+         "stretch": 0,
+         "text": "Close",
+         "tooltip": ""
+        }
+       ]
+      }
+     ]
+    },
+    "name": "Dialog",
+    "tooltip": ""
+   }
+  },
+  "current": "Burn test",
+  "figures": [
+   {
+    "axes": [
+     {
+      "children": [],
+      "collections": 0,
+      "legend": null,
+      "lines": [],
+      "on": false,
+      "scale": [
+       "linear",
+       "linear"
+      ],
+      "texts": [
+       "A reflectivity burn: each frame's value is the reflected intensity of the Ref Patch boxes (signal less the side boxes, per Monc); there is no line cut to fit."
+      ],
+      "title": [
+       "",
+       "",
+       ""
+      ],
+      "xlabel": "",
+      "ylabel": ""
+     }
+    ],
+    "canvas": "burnFramePlotWidget",
+    "suptitle": "",
+    "texts": []
+   },
+   {
+    "axes": [
+     {
+      "children": [],
+      "collections": 1,
+      "legend": [
+       "constant 0 %",
+       "linear 0 %",
+       "exponential 95 %",
+       "double exponential 5 %"
+      ],
+      "lines": [
+       [
+        "_nolegend_",
+        21,
+        "5",
+        "205",
+        "49.99",
+        "30.32",
+        "827"
+       ],
+       [
+        "constant 0 %",
+        300,
+        "5",
+        "205",
+        "37.74",
+        "37.74",
+        "1.132e+04"
+       ],
+       [
+        "linear 0 %",
+        300,
+        "5",
+        "205",
+        "49",
+        "29.73",
+        "1.181e+04"
+       ],
+       [
+        "exponential 95 %",
+        300,
+        "5",
+        "205",
+        "49.99",
+        "30.32",
+        "1.18e+04"
+       ],
+       [
+        "double exponential 5 %",
+        300,
+        "5",
+        "205",
+        "49.99",
+        "30.32",
+        "1.18e+04"
+       ]
+      ],
+      "on": true,
+      "scale": [
+       "linear",
+       "linear"
+      ],
+      "texts": [],
+      "title": [
+       "",
+       "Data and every model",
+       ""
+      ],
+      "xlabel": "time (s)",
+      "ylabel": "Intensity"
+     },
+     {
+      "children": [],
+      "collections": 0,
+      "legend": null,
+      "lines": [
+       [
+        "_child0",
+        21,
+        "5",
+        "205",
+        "164.6",
+        "-159.1",
+        "290"
+       ],
+       [
+        "_child1",
+        21,
+        "5",
+        "205",
+        "13.31",
+        "12.63",
+        "1.331"
+       ],
+       [
+        "_child2",
+        21,
+        "5",
+        "205",
+        "-0.001179",
+        "-0.001083",
+        "-1.772e-06"
+       ],
+       [
+        "_child3",
+        21,
+        "5",
+        "205",
+        "-0.001178",
+        "-0.001084",
+        "-8.48e-06"
+       ],
+       [
+        "_child6",
+        2,
+        "0",
+        "1",
+        "0",
+        "0",
+        "0"
+       ]
+      ],
+      "on": true,
+      "scale": [
+       "linear",
+       "linear"
+      ],
+      "texts": [
+       "off scale: constant, linear"
+      ],
+      "title": [
+       "",
+       "Each model's residuals",
+       ""
+      ],
+      "xlabel": "time (s)",
+      "ylabel": "residual / σ"
+     }
+    ],
+    "canvas": "burnComparePlotWidget",
+    "suptitle": "",
+    "texts": []
+   },
+   {
+    "axes": [],
+    "canvas": "burnVerdictPlotWidget",
+    "suptitle": "",
+    "texts": []
+   },
+   {
+    "axes": [
+     {
+      "children": [],
+      "collections": 0,
+      "legend": null,
+      "lines": [],
+      "on": true,
+      "scale": [
+       "linear",
+       "linear"
+      ],
+      "texts": [],
+      "title": [
+       "",
+       "",
+       ""
+      ],
+      "xlabel": "",
+      "ylabel": ""
+     }
+    ],
+    "canvas": "plotWidget",
+    "suptitle": "",
+    "texts": []
+   },
+   {
+    "axes": [
+     {
+      "children": [],
+      "collections": 16,
+      "legend": [
+       "Intensity: χ²/dof 0.399 (counting alone: 0.411–1.88) over 16 sliding 6-point lines; scatter ×0.631 the counting error"
+      ],
+      "lines": [
+       [
+        "_child0",
+        2,
+        "0",
+        "1",
+        "0",
+        "0",
+        "0"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "2.917",
+        "57.08",
+        "0.05308",
+        "0.045",
+        "0.000627"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "12.92",
+        "67.08",
+        "0.05174",
+        "0.0438",
+        "0.0006095"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "22.92",
+        "77.08",
+        "0.05049",
+        "0.04285",
+        "0.0005945"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "32.92",
+        "87.08",
+        "0.04932",
+        "0.04179",
+        "0.0005793"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "42.92",
+        "97.08",
+        "0.04798",
+        "0.04062",
+        "0.0005619"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "52.92",
+        "107.1",
+        "0.04691",
+        "0.03978",
+        "0.0005483"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "62.92",
+        "117.1",
+        "0.04559",
+        "0.03868",
+        "0.000532"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "72.92",
+        "127.1",
+        "0.04454",
+        "0.03779",
+        "0.0005186"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "82.92",
+        "137.1",
+        "0.04354",
+        "0.03695",
+        "0.0005058"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "92.92",
+        "147.1",
+        "0.04228",
+        "0.03586",
+        "0.00049"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "102.9",
+        "157.1",
+        "0.04135",
+        "0.03504",
+        "0.0004773"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "112.9",
+        "167.1",
+        "0.04023",
+        "0.03421",
+        "0.0004639"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "122.9",
+        "177.1",
+        "0.03926",
+        "0.03344",
+        "0.0004529"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "132.9",
+        "187.1",
+        "0.03847",
+        "0.03261",
+        "0.0004417"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "142.9",
+        "197.1",
+        "0.0374",
+        "0.03175",
+        "0.0004279"
+       ],
+       [
+        "_nolegend_",
+        6,
+        "152.9",
+        "207.1",
+        "0.03639",
+        "0.03088",
+        "0.0004147"
+       ]
+      ],
+      "on": true,
+      "scale": [
+       "linear",
+       "linear"
+      ],
+      "texts": [],
+      "title": [
+       "",
+       "",
+       ""
+      ],
+      "xlabel": "Time under the beam (s)",
+      "ylabel": "Reflected intensity / Monc − its line"
+     }
+    ],
+    "canvas": "burnScatterPlotWidget",
+    "suptitle": "",
+    "texts": []
+   },
+   {
+    "axes": [
+     {
+      "children": [
+       {
+        "children": [],
+        "collections": 0,
+        "legend": null,
+        "lines": [],
+        "on": true,
+        "scale": [
+         "linear",
+         "function"
+        ],
+        "texts": [],
+        "title": [
+         "",
+         "",
+         ""
+        ],
+        "xlabel": "",
+        "ylabel": "% of t = 0"
+       }
+      ],
+      "collections": 1,
+      "legend": [
+       "constant",
+       "linear",
+       "exponential",
+       "double exponential"
+      ],
+      "lines": [
+       [
+        "_nolegend_",
+        21,
+        "5",
+        "205",
+        "49.99",
+        "30.32",
+        "827"
+       ],
+       [
+        "_child2",
+        300,
+        "0",
+        "210",
+        "37.74",
+        "37.74",
+        "1.132e+04"
+       ],
+       [
+        "_child3",
+        300,
+        "0",
+        "210",
+        "49.48",
+        "29.25",
+        "1.181e+04"
+       ],
+       [
+        "_child4",
+        300,
+        "0",
+        "210",
+        "50.62",
+        "29.94",
+        "1.182e+04"
+       ],
+       [
+        "_child5",
+        300,
+        "0",
+        "210",
+        "50.62",
+        "29.94",
+        "1.182e+04"
+       ],
+       [
+        "_child6",
+        2,
+        "20.45",
+        "20.45",
+        "0",
+        "1",
+        "1"
+       ],
+       [
+        "_child7",
+        2,
+        "0",
+        "1",
+        "48.09",
+        "48.09",
+        "96.18"
+       ],
+       [
+        "_child8",
+        2,
+        "0",
+        "1",
+        "53.15",
+        "53.15",
+        "106.3"
+       ]
+      ],
+      "on": true,
+      "scale": [
+       "linear",
+       "linear"
+      ],
+      "texts": [],
+      "title": [
+       "",
+       "",
+       ""
+      ],
+      "xlabel": "Time under the beam (s)",
+      "ylabel": "Reflected\nintensity / Monc"
+     },
+     {
+      "children": [],
+      "collections": 0,
+      "legend": null,
+      "lines": [],
+      "on": false,
+      "scale": [
+       "linear",
+       "linear"
+      ],
+      "texts": [
+       "Intensity",
+       "changing",
+       "  const − lin +204515.7",
+       "  best: exp",
+       "  ΔAICc: const 205462.7, lin 947.0",
+       "         exp 0.0, dbl 5.8",
+       "  5 % in ≥ 20.4 s",
+       "    (exp)",
+       "Limit (intensity): intensity",
+       "  5 % in ≥ 20.4 s",
+       "  (95 % confidence)",
+       "21 frames, 210 s",
+       "time: exposure",
+       "errors: given"
+      ],
+      "title": [
+       "",
+       "",
+       ""
+      ],
+      "xlabel": "",
+      "ylabel": ""
+     }
+    ],
+    "canvas": "burnTrendPlotWidget",
+    "suptitle": "burn S# 1",
+    "texts": [
+     "burn S# 1"
+    ]
+   }
+  ],
+  "result": [
+   "Intensity: changing; 5 % change in ≥ 20.4 s (intensity, 95 % confidence)",
+   "Burn test, scan 1 (reflectivity), 21 frames over 210 s (exposure time)\nIntensity: changing: a line beats a constant by 204515.7 in AICc; best exponential; 5% change: ≥ 20.4 s at 95% confidence (best estimate 20.5 s; exponential model)\nlimit: Intensity, 5% change in ≥ 20.4 s (95% confidence)\n\nIntensity (AICc):\n  exponential  Δ 0.0  weight 0.95  exponential: a = 50.62 ± 0.033, τ = 400 ± 0.87; χ²/dof 0.00\n  double exponential  Δ 5.8  weight 0.05  double exponential: a1 = 11.42 ± 7.3e+05, τ1 = 400 ± 9.1e+05, a2 = 39.2 ± 7.3e+05, τ2 = 400 ± 2.7e+05; χ²/dof 0.00\n  linear  Δ 947.0  weight 0.00  linear: c = 49.48 ± 0.029, s = -0.09634 ± 0.00021; χ²/dof 49.84\n  constant  Δ 205462.7  weight 0.00  constant: c = 37.74 ± 0.013; χ²/dof 10273.26\n\nexposure: clock asked, but the scan has no per-point times; counting time accumulated\n"
+  ],
+  "script": "burn = exp.burn(1, estimator='separated', monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5}, beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())",
+  "tabbar": [
+   [
+    "SpecPlot",
+    "",
+    true
+   ],
+   [
+    "Pilatus",
+    "",
+    true
+   ],
+   [
+    "GID",
+    "A static-angle GID scan: its first and last frames, the Qz band of each line cut, and the burn test's fits of those cuts.\n\nMore in the Addendum (F1): 'GID (main window tab)', Burn tests, dynamics and dose.",
+    true
+   ],
+   [
+    "Burn test",
+    "The burn test: the frames measured, the trends over time or dose, the frames' fits, dose or time across burns, and the models compared.\n\nMore in the Addendum (F1): 'Burn test (main window tab)', Burn tests, dynamics and dose.",
+    true
+   ],
+   [
+    "Reflectivity",
+    "",
+    true
+   ],
+   [
+    "Line/Area Cuts",
+    "",
+    true
+   ],
+   [
+    "MCA",
+    "",
+    true
+   ],
+   [
+    "Plot",
+    "",
+    true
+   ],
+   [
+    "2D_Plot",
+    "",
+    true
+   ],
+   [
+    "Dynamics",
+    "An interleaved run of GID and MCA steps on one time axis: the GID line cuts, each peak's shape and the fluorescence line.\n\nMore in the Addendum (F1): 'Dynamics (main window tab)', Burn tests, dynamics and dose.",
+    true
+   ],
+   [
+    "Compare",
+    "Compare the reflectivities saved in this SPEC file's workbook: overlaid, with their ratios to the first.\n\nMore in the Addendum (F1): 'Compare (main window tab)', Timeline and comparing results.",
+    true
+   ],
+   [
+    "Timeline",
+    "The sample timeline: scans, new-sample marks, re-referencing, aborts, sx moves and sample-height scans on one time axis.\n\nMore in the Addendum (F1): 'Timeline (main window tab)', Timeline and comparing results.",
+    true
+   ]
+  ]
+ }
+}
