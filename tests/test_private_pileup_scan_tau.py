@@ -44,3 +44,8 @@ def test_each_scan_reads_its_own_tau_or_says_why_not(k):
     assert 0.5e-6 < res.tau_s < 1.2e-6
     assert not res.flagged and 'consistent with' in res.text
     assert res.chi2_dof < 10                               # s68's local readings: 2.8 to 7.3 over ten scans pooled
+    # #727: the rates' counting noise is taken out; on real points of 10 s or more it is a small share of the rates'
+    # spread within the blocks (card s75: 0.0 to 0.2 % on s68's ten busy scans), so the reading hardly moves
+    assert res.rate_noise_share is not None and 0 <= res.rate_noise_share < 0.05
+    exact = pileup.scan_tau_for_fit(flu.elements_fit, rates, [int(n) for n in numbers])
+    assert abs(exact.tau_s - res.tau_s) < 0.3 * res.sigma_tau_s
