@@ -55,11 +55,35 @@ def _variants(row):
         yield p, P.set_path(P.validate(p)[0], row.path, value)
 
 
+def _same(a, b):
+    """Equality through dataclasses, tuples, lists and dicts, numpy arrays compared by value (``==`` on two
+    ``ElementsOptions`` holding arrays raises where the arrays are not one object)."""
+    import dataclasses
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        return isinstance(a, np.ndarray) and isinstance(b, np.ndarray) and a.shape == b.shape and \
+            bool(np.array_equal(a, b, equal_nan=True))
+    if dataclasses.is_dataclass(a) and not isinstance(a, type):
+        return type(a) is type(b) and all(_same(getattr(a, f.name), getattr(b, f.name))
+                                          for f in dataclasses.fields(a))
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)):
+        return isinstance(b, (list, tuple)) and len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    return a == b
+
+
 @pytest.mark.parametrize('row', [o for o in P.OPTIONS if o.status is None], ids=lambda o: o.path)
 def test_a_non_default_value_reaches_what_to_options_gives(row):
     """No control is decorative: in some built-in, the row's other value changes the fits' options, their words, or
     the settings the window applies (PresetOptions.window)."""
-    assert any(P.to_options(a, **SCAN) != P.to_options(b, **SCAN) for a, b in _variants(row)), row.path
+    assert any(not _same(P.to_options(a, **SCAN), P.to_options(b, **SCAN)) for a, b in _variants(row)), row.path
+
+
+def test_same_compares_arrays_by_value():
+    a, b = P.to_options(P.built_in('tail-scatter'), **SCAN), P.to_options(P.built_in('tail-scatter'),
+                                                                       **dict(SCAN, beam_kev=np.full(3, 10.0)))
+    assert _same(a, b) and not _same(a, P.to_options(P.built_in('tail-scatter'),
+                                                     **dict(SCAN, beam_kev=np.full(3, 9.0))))
 
 
 def test_rows_filter():
