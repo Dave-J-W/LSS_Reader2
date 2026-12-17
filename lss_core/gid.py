@@ -1099,6 +1099,33 @@ def summed_error(err, parts=None, axis=0):
     return np.sqrt(var)
 
 
+def cut_map(x, y, data, err, err_parts, direction, range):
+    """A cut of a GID map in Q (#145; one copy for both windows since #598): ``x``, ``y``, ``data``, ``err`` the
+    map's Qxy and Qz grids, values and σ (as ``products('Q')`` gives them, rows along Qz), ``err_parts`` its error
+    parts or None. ``direction`` 'Q H' (or 'H') sums the Qz rows within ``range`` (1/Å) along Qxy, 'Q V' (or 'V')
+    sums the Qxy columns within it along Qz: from the first row (column) at or above range[0] up to, but not
+    including, the last one at or below range[1] (the window's arithmetic since the original program). Returns (N,
+    3): x, the sum, its error (``summed_error``: √Σσ², or with level joins √(Σ counting² + (Σ join)²), and one count
+    added once where the cut's counting variance is below 3.5 counts², #245, #448). Raises ValueError, with a
+    sentence, when the band holds no row (column) of the map."""
+    x, y, d, e = (np.asarray(a, float) for a in (x, y, data, err))
+    lo, hi = float(range[0]), float(range[1])
+
+    def ends(axis, what):
+        at_lo, at_hi = np.where(axis >= lo)[0], np.where(axis <= hi)[0]
+        if not len(at_lo) or not len(at_hi):
+            raise ValueError('the %s band %g:%g is outside the map (%s %.4g to %.4g 1/Å)'
+                             % (what, lo, hi, what, np.nanmin(axis), np.nanmax(axis)))
+        return at_lo[0], at_hi[-1]
+    if str(direction).split()[-1].upper().startswith('H'):
+        ini, fin = ends(y[:, 0], 'Qz')
+        blk = cut_parts(err_parts, np.s_[ini:fin, :])
+        return np.vstack((x[0, :], np.sum(d[ini:fin, :], axis=0), summed_error(e[ini:fin, :], blk, 0))).T
+    ini, fin = ends(x[0, :], 'Qxy')
+    blk = cut_parts(err_parts, np.s_[:, ini:fin])
+    return np.vstack((y[:, 0], np.sum(d[:, ini:fin], axis=1), summed_error(e[:, ini:fin], blk, 1))).T
+
+
 def griddata(points, values, xi, method='linear', fill_value=np.nan, triangulation=None):
     """scipy's ``griddata`` with one addition (#398): ``triangulation``, a dict kept by the caller, holds the
     Delaunay triangulation of ``points`` for the next call with the same points (it is most of the time of a

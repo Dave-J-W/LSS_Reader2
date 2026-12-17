@@ -196,6 +196,42 @@ def test_the_gid_cut_items_and_recipes_are_as_before(gidset, qapp, recorder, mon
     assert recorder.exceptions == []
 
 
+def test_the_windows_gid_cut_is_the_cores(gidset, qapp, recorder, monkeypatch):
+    """#598: the window's H and V cuts of the Q map are lss_core.gid.cut_map's (GIDResult.cut's arithmetic, one
+    copy); test_the_gid_cut_items_and_recipes_are_as_before holds their numbers to the golden written from the
+    window's own copy. A band outside the map is said, not an IndexError."""
+    import mainwindow
+    w = gidset
+    w.gidPatchPushButton.click()
+    qapp.processEvents()
+    calls = []
+    real = mainwindow.gidmod.cut_map
+
+    def spy(*a):
+        calls.append(a[5:])
+        return real(*a)
+    monkeypatch.setattr(mainwindow.gidmod, 'cut_map', spy)
+    for k, direction in ((0, 'H'), (1, 'V')):
+        axis = w.pilGIDYAxs_Q[:, 0] if k == 0 else w.pilGIDXAxs_Q[0, :]
+        lo, hi = float(axis[len(axis) // 4]), float(axis[3 * len(axis) // 4])
+        w.ui.pilCutDirComboBox.setCurrentIndex(k)
+        w.ui.pilIntRangeLineEdit.setText('%r:%r' % (lo, hi))
+        w.ui.pilLineAreaPushButton.click()
+        qapp.processEvents()
+        assert calls[-1] == (direction, (lo, hi))
+        want = real(w.pilGIDXAxs_Q, w.pilGIDYAxs_Q, w.pilGIDData_Q, w.pilGIDDataErr_Q,
+                    getattr(w, 'pilGIDErrParts_Q', None), direction, (lo, hi))
+        assert np.array_equal(w.cutData, want, equal_nan=True)
+        assert w.gidCutKind == (('H', lo, hi) if k == 0 else None)
+    before = w.cutData
+    top = float(np.nanmax(w.pilGIDXAxs_Q)) + 1.0
+    w.ui.pilIntRangeLineEdit.setText('%r:%r' % (top, top + 0.1))        # beyond the map's Qxy: no column in the band
+    w.ui.pilLineAreaPushButton.click()
+    qapp.processEvents()
+    assert w.cutData is before and any('outside the map' in str(m) for m in recorder.messages)
+    assert recorder.exceptions == []
+
+
 def _burn_script(window, qapp, spec, tmp_path):
     window.prefs['auto_save'] = False
     window.openSpecFile(fname=spec)

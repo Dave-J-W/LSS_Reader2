@@ -1217,10 +1217,10 @@ def test_the_private_test_judges_an_error_by_where_it_was_raised(qapp, recorder,
     m = G.GIDModel()
     m.open(spec, str(tmp_path / 'out'), [])
     m.select(scans)
-    m.settings['qz_range'] = '5:6'                             # outside the map: raised in lss_core (GIDResult.cut)
-    assert m.reduce()
+    m.settings['qz_range'] = '5:6'                             # outside the map: raised in lss_core (gid.cut_map,
+    assert m.reduce()                                          # GIDResult.cut's arithmetic since #598)
     _settle(qapp, m)
-    assert P.origin(m.error) == ('core', 'lss_core/experiment.py')
+    assert P.origin(m.error) == ('core', 'lss_core/gid.py')
     with pytest.raises(AttributeError) as ei:
         G.facts_text(None)                                     # the page's own code
     assert P.origin(ei.value) == ('page', 'expgui/gid.py')

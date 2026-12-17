@@ -774,23 +774,7 @@ class GIDResult:
         with a sentence, when the band holds no row (column) of the map."""
         from . import gid as gidmod
         p = self.products('Q')
-        x, y, d, e = (np.asarray(p[k], float) for k in ('x', 'y', 'data', 'err'))
-        ep = p.get('err_parts')
-        lo, hi = float(range[0]), float(range[1])
-
-        def ends(axis, what):
-            at_lo, at_hi = np.where(axis >= lo)[0], np.where(axis <= hi)[0]
-            if not len(at_lo) or not len(at_hi):
-                raise ValueError('the %s band %g:%g is outside the map (%s %.4g to %.4g 1/Å)'
-                                 % (what, lo, hi, what, np.nanmin(axis), np.nanmax(axis)))
-            return at_lo[0], at_hi[-1]
-        if str(direction).split()[-1].upper().startswith('H'):
-            ini, fin = ends(y[:, 0], 'Qz')
-            blk = gidmod.cut_parts(ep, np.s_[ini:fin, :])
-            return np.vstack((x[0, :], np.sum(d[ini:fin, :], axis=0), gidmod.summed_error(e[ini:fin, :], blk, 0))).T
-        ini, fin = ends(x[0, :], 'Qxy')
-        blk = gidmod.cut_parts(ep, np.s_[:, ini:fin])
-        return np.vstack((y[:, 0], np.sum(d[:, ini:fin], axis=1), gidmod.summed_error(e[:, ini:fin], blk, 1))).T
+        return gidmod.cut_map(p['x'], p['y'], p['data'], p['err'], p.get('err_parts'), direction, range)   # #598
 
     def distance_error(self, centre, range=None, axes='Q'):
         """The σ an in-plane centre fitted on this map takes from the S4–detector distance's error (#498,
