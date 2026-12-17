@@ -26,10 +26,14 @@ def test_dialog_shows_the_foils_with_tooltips(window, qapp, recorder):
     assert [t.item(k, 1).text() for k in range(6)] == ['50', '100', '200', '400', '800', '1600']
     assert [t.item(k, 3).text() for k in range(6)] == ['0.6', '0.5', '0.8', '0.6', '1.3', '1.3']
     assert '+/- 0.6 um run to run' in t.item(0, 2).toolTip()
-    assert 'Qz >= 0.25' in t.horizontalHeaderItem(3).toolTip()
     for widget in (d.prefCalibratedCheckBox, t, d.prefPatchAutoCheckBox, d.prefPatchThresholdSpinBox):
         assert widget.toolTip()
     from lss_core import addendum
+    from views import addendumtip
+    head = t.horizontalHeaderItem(3).toolTip()             # #719: the heading's short text points to the entry,
+    assert head.startswith('Run-to-run spread' ) and head.endswith(       # which holds how the spread combines
+        addendum.pointer(addendum.cached().entries['prefs.foil-table'], addendum.cached()))
+    assert addendumtip.SEP in head and 'Qz >= 0.25' in addendum.cached().entries['prefs.foil-table'].text
     assert 'physics_notes' in addendum.cached().entries['prefs.foil-table'].text     # where the numbers come from
     assert d.prefCalibratedCheckBox.isChecked() and d.prefPatchAutoCheckBox.isChecked()
     assert d.prefPatchThresholdSpinBox.value() == 3.0

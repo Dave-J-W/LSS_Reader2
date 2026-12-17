@@ -34,6 +34,15 @@ def tip(target, short, key, more=None):
     return t
 
 
+def tab_tip(tabs, page, short, key, more=None):
+    """The tooltip of the tab of ``page`` in the QTabWidget ``tabs``: ``short`` and the pointer to the entry ``key``.
+    A tab holds no property, so the page carries the key (F1 over the page and the coverage test read it)."""
+    t = text(short, key, more)
+    tabs.setTabToolTip(tabs.indexOf(page), t)
+    page.setProperty('addendum', key)
+    return t
+
+
 def short_part(tooltip, has_key):
     """The tooltip without its pointer (the whole of it when the control has no entry)."""
     if has_key and SEP in (tooltip or ''):

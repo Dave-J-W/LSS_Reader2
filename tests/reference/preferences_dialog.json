@@ -676,7 +676,7 @@
               ],
               [
                "+/- um",
-               "Run-to-run spread of the foil (leave one run out), used for the error of a ratio: these in quadrature for the foils that change, plus 0.5 % per step; x3.2 when the overlap is at Qz >= 0.25 1/A, where single steps scatter more (ABSORBER_RATIOS.md)"
+               "Run-to-run spread of the foil (leave one run out), used for the error of a ratio.\n\nMore in the Addendum (F1): 'Foil table', Pilatus image viewing."
               ]
              ],
              "name": "prefFoilTable",

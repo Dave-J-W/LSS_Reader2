@@ -40,6 +40,7 @@ from lss_core import pileup
 from lss_core import residuals
 from views import plot as V
 from views import addendumtip
+from views import mcapresettips
 from lss_core import plotstyle
 from lss_core import gid as gidmod
 from lss_core import pinhole
@@ -7385,9 +7386,8 @@ class MainWindow (QMainWindow):
         self.keepSplitter(self.gidTab.splitter,[500,400],'Drag to share the height between the first and last frames '
                           '(above) and their line cuts (below); kept between sessions',least=120)
         tabs.insertTab(k+1,self.gidTab,'GID')
-        tabs.setTabToolTip(k+1,'A static-angle GID scan (a GID burn test): its first and last frames, the band of Qz '
-                               'summed into each line cut, and the fits the burn test makes of those cuts; the band is '
-                               'set here. Opens by itself when such frames are selected (#302)')
+        addendumtip.tab_tip(tabs,self.gidTab,'A static-angle GID scan: its first and last frames, the Qz band of each '
+                            'line cut, and the burn test\'s fits of those cuts.','burn.plot-tab-gid')
         self.burnTab=QScrollArea(tabs)
         self.burnTab.setObjectName('burnTab')
         self.burnTab.setWidgetResizable(True)
@@ -7397,9 +7397,9 @@ class MainWindow (QMainWindow):
         lab.setWordWrap(True)
         self.burnTab.setWidget(lab)
         tabs.insertTab(k+2,self.burnTab,'Burn test')
-        tabs.setTabToolTip(k+2,'The burn test: every frame measured (the points appear as each frame is fitted), the '
-                               'trends over time or dose with their models, the frames\' fits one by one, dose or time '
-                               'across burns, and the models compared (#302)')
+        addendumtip.tab_tip(tabs,self.burnTab,'The burn test: the frames measured, the trends over time or dose, the '
+                            'frames\' fits, dose or time across burns, and the models compared.',
+                            'burn.plot-tab-burn-test')
         self.gidTab.bandChanged.connect(lambda lo,hi: self.showGidBurn(band=(lo,hi)))
         self.gidTab.autoBand.connect(lambda: self.showGidBurn())
         self.gidTab.burnRequested.connect(self.pilBurnTest)
@@ -7676,8 +7676,8 @@ class MainWindow (QMainWindow):
         lay.insertLayout(1,self.burnDoseRow(page,o))
         tabs.addTab(page,'Trends')
         tabs.addTab(u.plotWidget,'Legacy')
-        tabs.setTabToolTip(1,'The program\'s original burn plots (REF button, GID list): raw counts against count time '
-                             '× frame (P30), one quantity at a time, an exponential for the intensity only.')
+        addendumtip.tab_tip(tabs,u.plotWidget,'The program\'s original burn plots: raw counts against count time × '
+                            'frame, one quantity at a time.','burn.tab-legacy')
         tabs.setTabVisible(1,bool(self.prefs.get('burn_legacy_tab',False)))   # behind the Reduction options (Q-BURN-4)
         def legacyTab():
             tabs.setTabVisible(1,True)
@@ -7689,26 +7689,24 @@ class MainWindow (QMainWindow):
         u.burnPositionLimitCheckBox=poslim
         u.burnRowsAutoCheckBox,u.burnRowsLineEdit=rauto,rowsEdit
         u.burnSavePushButton,u.burnTrendPlotWidget,u.burnResultLabel=save,canvas,res
-        tabs.addTab(self.burnVerdictPage(),'Dose or time')
-        tabs.setTabToolTip(2,'Several burns of one kind of sample at different absorbers: does the change follow the '
-                             'dose (beam damage) or the clock (the sample changing by itself)? F76; '
-                             'lss_core.reciprocity')
+        verdict=self.burnVerdictPage()
+        tabs.addTab(verdict,'Dose or time')
+        addendumtip.tab_tip(tabs,verdict,'Several burns at different absorbers: does the change follow the dose (beam '
+                            'damage) or the clock (the sample changing by itself)?','burn.tab-dose-or-time')
         from burncompare import ModelComparePage      # #219 (owner, 2026-11-29: compare the models, no stress)
         cmp=ModelComparePage(tabs)
         self.keepSplitter(cmp.splitter,[600,400],'Drag to share the height between the models\' plots (above) and '
                                                  'their table (below); kept between sessions',least=80)
         cmp.chooseRequested=self.burnChooseModel
         k=tabs.addTab(cmp,'Compare models')
-        tabs.setTabToolTip(k,'Every model fitted to each quantity side by side: the curves, their residuals, support, '
-                             'chi2/dof and the change time each gives, and how far apart the plausible ones are. The '
-                             'best supported is used unless you double-click another (#219).')
+        addendumtip.tab_tip(tabs,cmp,'Every model fitted to each quantity side by side, with residuals, support, '
+                            'chi2/dof and the change time each gives.','burn.tab-compare-models')
         u.burnComparePage=cmp
         from burnview import FrameFitsPage           # #302: how each frame was measured, not hidden
         frames=FrameFitsPage(tabs)
         k=tabs.addTab(frames,'Frame fits')
-        tabs.setTabToolTip(k,'Each frame\'s line cut (the detector rows summed, in Qxy) and the fit the burn test '
-                             'made of it: the peak, the shoulder and the straight background, the window fitted '
-                             'shaded; its intensity, position and FWHM beside. The trends are made of these values')
+        addendumtip.tab_tip(tabs,frames,'Each frame\'s line cut and the burn test\'s fit of it, with the fitted '
+                            'intensity, position and FWHM beside.','burn.tab-frame-fits')
         u.burnFramesPage=frames
         self.burnResult=None
         self.burnResults={}
@@ -12478,11 +12476,13 @@ class MainWindow (QMainWindow):
         None:'The axis of the image (the Axes box): pixels, angles or Q for the pixel cuts; Q for the Q cuts',
         'beta':'The exit angle β from the row: β = δ + arcsin(2 sin α − sin α_i), δ = arctan((r − r0) p / D_S2D). '
                'Vertical cuts (Q V, Pix V)',
-        'beta-alpha':'β − α, with α from the frame\'s Qz (α = arcsin(Qz λ / 4π)): the specular row is at 0 even on a '
-                     'tilted sample (the owner\'s choice). Vertical cuts (Q V, Pix V)',
+        'beta-alpha':'β − α, α from the frame\'s Qz: the specular row sits at 0 even on a tilted sample; for vertical '
+                     'cuts (Q V, Pix V)',
         'Qz':'Qz = (2π/λ)(sin β + sin α_i) from the row. Vertical cuts (Q V, Pix V)',
         'Qxy':'Qxy = ±(2π/λ)√(cos²α_i + cos²β − 2 cos α_i cos β cos 2θ), exact, at the β of the band\'s middle row. '
               'Horizontal cuts (Q H, Pix H)'}
+
+    CUT_AXIS_KEYS={'beta-alpha':'pilatus.cut-axis-beta-alpha'}      # the items whose tooltip points at an entry (#719)
 
     def initCutAxis(self):
         """'x: …' right of the cut direction: the cut's x axis, apart from the
@@ -12494,7 +12494,10 @@ class MainWindow (QMainWindow):
         box.setObjectName('cutAxisComboBox')
         for k,(text,key) in enumerate(self.CUT_AXIS_ITEMS):
             box.addItem('x: '+text,key)
-            box.setItemData(k,self.CUT_AXIS_TIPS[key],Qt.ToolTipRole)
+            tip=self.CUT_AXIS_TIPS[key]
+            if key in self.CUT_AXIS_KEYS:       # the long one is an entry's: the short text and its pointer
+                tip=addendumtip.text(tip,self.CUT_AXIS_KEYS[key])
+            box.setItemData(k,tip,Qt.ToolTipRole)
         addendumtip.tip(box,'The x axis of the cuts of frames: as the image, or β, β − α, Qz or Qxy.','pilatus.cut-axis')
         lay=self._layoutHolding(self.ui.pilCutDirComboBox)
         if lay is not None:
@@ -12961,9 +12964,8 @@ class MainWindow (QMainWindow):
             self.ui.PlotWidget.insertTab(k,tab,'Compare')
         else:
             self.ui.PlotWidget.addTab(tab,'Compare')
-        self.ui.PlotWidget.setTabToolTip(self.ui.PlotWidget.indexOf(tab),
-            'Compare the reflectivities saved in this SPEC file\'s workbook: overlaid by series, time or sx, '
-            'with their ratios to the first; new ones appear as they are saved (F80, F105)')
+        addendumtip.tab_tip(self.ui.PlotWidget,tab,'Compare the reflectivities saved in this SPEC file\'s workbook: '
+                            'overlaid, with their ratios to the first.','compare.plot-tab')
         tab.rrfChanged=lambda: self.refreshCompare(force=True)
         self.ui.PlotWidget.currentChanged.connect(self.compareTabShown)
         tab.show_entries([],'Open a SPEC file: the reflectivities saved in its workbook are compared here.')
@@ -13053,9 +13055,8 @@ class MainWindow (QMainWindow):
             self.ui.PlotWidget.insertTab(k,tab,'Dynamics')
         else:
             self.ui.PlotWidget.addTab(tab,'Dynamics')
-        self.ui.PlotWidget.setTabToolTip(self.ui.PlotWidget.indexOf(tab),
-            'An interleaved run of GID and MCA steps on one time axis: the GID line cuts, each peak\'s area, height, '
-            'centre and width, and the fluorescence line (F115)')
+        addendumtip.tab_tip(self.ui.PlotWidget,tab,'An interleaved run of GID and MCA steps on one time axis: the GID '
+                            'line cuts, each peak\'s shape and the fluorescence line.','dynamics.plot-tab')
         tab.runRequested=self.dynamicsRun
         tab.exportRequested=self.dynamicsExport
         self.dynamicsSaveButton=self.addSaveButton(tab.exportPushButton,self.saveDynamicsToWorkbook,'dynamics',
@@ -13186,9 +13187,8 @@ class MainWindow (QMainWindow):
         self.timelineTab=tab
         self.timelineKey=None
         self.ui.PlotWidget.addTab(tab,'Timeline')
-        self.ui.PlotWidget.setTabToolTip(self.ui.PlotWidget.indexOf(tab),
-            'The sample timeline (F83): scans, "set sh 0" (new sample?), re-referencing, aborts, sx moves and '
-            'the sample-height scans with their width and flatness, on one time axis')
+        addendumtip.tab_tip(self.ui.PlotWidget,tab,'The sample timeline: scans, new-sample marks, re-referencing, '
+                            'aborts, sx moves and sample-height scans on one time axis.','timeline.plot-tab')
         tab.view.scanClicked.connect(self.timelineScanClicked)
         tab.view.resultClicked.connect(self.timelineResultClicked)
         tab.view.answerGiven.connect(self.timelineAnswer)
@@ -15999,7 +15999,7 @@ class MainWindow (QMainWindow):
             picker.setObjectName('mcaMetaPagePicker%d' % sum(1 for p in self.mcaCheckPages if p.get('pages')))
             picker.addItems([p.name for p in pages])
             for k,p in enumerate(pages):
-                picker.setItemData(k,p.tip,_QtNS.ToolTipRole)      # each page says what it shows
+                picker.setItemData(k,p.item_tip(),_QtNS.ToolTipRole)      # each page says what it shows, its entry follows
             if page_key:
                 addendumtip.tip(picker,page_tip or '',page_key)
             else:
@@ -16215,16 +16215,17 @@ class MainWindow (QMainWindow):
         choices,used=self.mcaCompareChoices()
         names=[c.name for c in choices]
         lst=ent['list']
+        tips=[mcapresettips.item_tip(c.tip) for c in choices]     # a built-in's: the short sentence and its pointer
         if getattr(self,'mcaCompareUsed',None)==used and [(lst.item(k).text(),lst.item(k).toolTip())
-                                                          for k in range(lst.count())]==[(c.name,c.tip) for c in choices]:
+                                                          for k in range(lst.count())]==[(c.name,t) for c,t in zip(choices,tips)]:
             return                              # the library as it was: nothing to make again
         kept=[n for n in (getattr(self,'mcaComparePicks',None) or []) if n in names]
         picks=kept or mcacompare.default_picks(choices,used)
         lst.blockSignals(True)
         lst.clear()
-        for c in choices:
+        for c,t in zip(choices,tips):
             it=QListWidgetItem(c.name)
-            it.setToolTip(c.tip)
+            it.setToolTip(t)
             lst.addItem(it)
             it.setSelected(c.name in picks)
         lst.blockSignals(False)

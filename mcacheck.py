@@ -30,11 +30,17 @@ class Layout:
     name: str                       # the sub-tab's label
     build: Callable                 # build(fig) -> dict of axes
     draw: Callable                  # draw(axes, state, part=None): part names one panel to redraw alone
-    tip: str = ''                   # the sub-tab's tooltip
+    tip: str = ''                   # the sub-tab's tooltip, and its item's in a page picker: one short sentence (rule 9)
     pick_tip: str = ''              # the tooltip of its spectrum spin box ('': the Fit check's)
     controls: bool = True           # with Play and the partner window (the Fit check's); False: the spin box only
-    key: str = ''                   # the Addendum entry of the sub-tab's tooltip (rule 9)
+    key: str = ''                   # the Addendum entry of the sub-tab's tooltip, and of its picker item's (rule 9)
     pick_key: str = ''              # and of its spin box's ('': none)
+
+    def item_tip(self):
+        """The tooltip of this page's item in a page picker (a combo item has no property for a key): the short
+        ``tip`` and the pointer to the entry ``key``, or the tip alone where there is no entry (#719)."""
+        from views import addendumtip
+        return addendumtip.text(self.tip, self.key) if self.key else self.tip
 
 
 AGAIN = 'fit lines again for these spectra'     # per-element fits kept for other spectra (#570); why: the tooltip

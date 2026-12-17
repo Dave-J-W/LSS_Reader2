@@ -205,7 +205,25 @@ SKIPPED = []            # windows collect() could not build offscreen without da
 BUILT = []              # and the ones it did build
 DOCSTRING_TIPS = ('toolsTitleLabel', 'toolsWhatLabel', 'toolsFactsLabel')   # a Tools page's title, summary and facts:
 #   their tooltip is the chosen script's own docstring (a readout of the script), not text written for the control
-TAB_WIDGETS = ('mcaSubTabWidget',)    # the tab widgets whose tab tooltips collect lists (task 9: the MCA sub-tabs)
+# Tooltips that are readouts of data, not text written for the control (#719, M11: "a varying part stays in the short
+# text"): (window, where, objectName): why. They are still collected, so their keys are checked, but _long leaves
+# them out. A Tools form field has no name; it is exempt by its key and its fixed last line (_is_form_field).
+READOUTS = {
+    ('Tools window', 'items', 'toolsTree'):
+        "each item's tooltip is the catalogue item's own 'demonstrates' text (lss_toolbox/catalog.py): a readout of "
+        "the catalogue",
+    ('Tools window', 'items', 'toolsVariationCombo'):
+        "each item is a variation's label and the doc it points to (the 'shows' and 'source' of the catalogue's "
+        "variations): a readout of the catalogue",
+    ('Studies window', '', 'studiesWhereLabel'):
+        "M11: a varying part stays in the short text (the private repository's place and how it was found)",
+    ('Studies window', '', 'studiesMetaLabel'):
+        "M11: a varying part stays in the short text (the study's status words, its folder and its problems)",
+    ('Tools window', '', 'toolsStatusLabel'):
+        "M11: a varying part stays in the short text (Tools' staleness details grow with real runs)",
+}
+# A user's own preset (one saved by the user) carries its own note as its item tooltip: user data, like a readout. The
+# collect builds no user preset, so no row names one; a row that showed up would be a READOUTS row to add.
 
 
 def _dump():
@@ -231,15 +249,48 @@ def _stable_label(w, D):
     return D._label(w) or type(w).__name__
 
 
+def _indexes(model, parent=None):
+    """Every index of an item model, children of a tree's rows too (none for a model of None)."""
+    from PyQt5.QtCore import QAbstractListModel, QAbstractTableModel, QModelIndex
+    if model is None:
+        return
+    parent = parent if parent is not None else QModelIndex()
+    # list and table models keep hasChildren private (and a list model columnCount too): neither has child rows
+    flat = isinstance(model, (QAbstractListModel, QAbstractTableModel))
+    for r in range(model.rowCount(parent)):
+        for c in range(1 if isinstance(model, QAbstractListModel) else model.columnCount(parent)):
+            index = model.index(r, c, parent)
+            yield index
+            if c == 0 and not flat and model.hasChildren(index):
+                yield from _indexes(model, index)
+
+
+def _shows_anothers_items(view):
+    """True for a view that only shows the items of another control: a tree's header view (the tree's own model) and
+    the popup list of a combo box (the combo's own model), both listed once with the control that owns them."""
+    from PyQt5.QtWidgets import QComboBox, QHeaderView
+    if isinstance(view, QHeaderView):
+        return True
+    p = view.parentWidget()
+    while p is not None:
+        if isinstance(p, QComboBox):
+            return True
+        p = p.parentWidget()
+    return False
+
+
 def collect(window, qapp, tmp_path, names=None):
     """Every control's (window, where, objectName, label, tooltip, key), as tests/tools/dump_tooltips.py lists them:
     the main window, the dialogs and panels built from it that need no data, the Experiment layout window and the
     menus' QActions. ``names`` (a set), if given, receives every objectName seen, with or without a tooltip. The
     windows that could not be built are named in SKIPPED, the built ones in BUILT."""
-    from PyQt5.QtWidgets import QAction, QTabWidget, QWidget
+    from PyQt5.QtWidgets import QAbstractItemView, QAction, QComboBox, QTabWidget, QWidget
+    from views.addendumtip import SEP
     import sweep
     D = _dump()
     out = []
+    book = A.cached()
+    pointers = {A.pointer(e, book): e.key for e in book.entries.values()}
     SKIPPED.clear()
     BUILT.clear()
 
@@ -259,16 +310,39 @@ def collect(window, qapp, tmp_path, names=None):
                 k = a.property('addendum')
                 out.append((title, 'menus', a.objectName(), '' if a.objectName() else a.text().replace('&', ''),
                             a.toolTip(), str(k) if k else None))
-        # a tab's tooltip is not its page's: one row per tab of a QTabWidget, its key read from the page's property
+        # a tab's tooltip is not its page's: one row per tab of every QTabWidget, its key read from the page's property
         for tabs in top.findChildren(QTabWidget) + ([top] if isinstance(top, QTabWidget) else []):
-            if tabs.objectName() not in TAB_WIDGETS:
-                continue
             for i in range(tabs.count()):
                 tip = tabs.tabToolTip(i)
                 if tip:
                     k = tabs.widget(i).property('addendum')
                     out.append((title, 'tabs', tabs.objectName(), tabs.tabText(i).replace('&', ''), tip,
                                 str(k) if k else None))
+        # an item of a list, tree, table or combo box has no property to hold a key: its tooltip carries the pointer
+        # (views.addendumtip.text), so the key is the entry whose pointer ends it (#719)
+        for view in top.findChildren(QAbstractItemView) + top.findChildren(QComboBox):
+            if _shows_anothers_items(view):
+                continue
+            model = view.model()
+            if model is not None and not isinstance(view, QComboBox):     # a column's or row's header tooltip too
+                for orient, count in ((Qt.Horizontal, model.columnCount), (Qt.Vertical, model.rowCount)):
+                    try:
+                        n = count()
+                    except TypeError:                   # a list model keeps columnCount private: no columns to name
+                        continue
+                    for s in range(n):
+                        tip = model.headerData(s, orient, Qt.ToolTipRole)
+                        if tip:
+                            tip = str(tip)
+                            k = next((key for p, key in pointers.items() if tip.endswith(SEP + p)), None)
+                            out.append((title, 'headers', view.objectName(),
+                                        str(model.headerData(s, orient, Qt.DisplayRole) or ''), tip, k))
+            for index in _indexes(model):
+                tip = index.data(Qt.ToolTipRole)
+                if tip:
+                    tip = str(tip)
+                    k = next((key for p, key in pointers.items() if tip.endswith(SEP + p)), None)
+                    out.append((title, 'items', view.objectName(), str(index.data(Qt.DisplayRole) or ''), tip, k))
 
     def built(title, make, free=True):
         """Build one window in its own try/except, list it, free it. None from make, or an exception: skipped."""
@@ -333,6 +407,8 @@ def collect(window, qapp, tmp_path, names=None):
         from lss_toolbox import catalog
         w.show_item(next(t.id for t in catalog.TOOLS if not t.runnable))     # a page without a form: made when first shown
         w.wait_parsers(120)
+        for t in catalog.TOOLS:              # and every other page, each runnable one with its form and data source (#719)
+            w.page(t.id)
         return w
 
     def studies_window():        # as tests/test_studies.py builds it: no private clone is looked for or read
@@ -357,12 +433,40 @@ def collect(window, qapp, tmp_path, names=None):
     return out
 
 
+def _is_form_field(key, short):
+    """A Tools form field's tooltip: the script's argparse help and default, then the fixed line texts.TIPS['form']
+    (the key is the form's entry); the help and the default are readouts of the script."""
+    from lss_toolbox import texts
+    return key == texts.KEYS['form'] and short.endswith('\n' + texts.TIPS['form'])
+
+
+def _exempt(title, where, name, key, short):
+    """The reason this tooltip is a readout, or None."""
+    if (title, where, name) in READOUTS:
+        return READOUTS[(title, where, name)]
+    if _is_form_field(key, short):
+        return "a Tools form field: the script's argparse help and its default, then the fixed line"
+    return None
+
+
 def _long(rows):
     found = set()
     for title, where, name, label, tooltip, key in rows:
-        if tooltip and A.too_long(short_part(tooltip, bool(key))):
+        short = short_part(tooltip, bool(key))
+        if tooltip and A.too_long(short) and _exempt(title, where, name, key, short) is None:
             found.add('%s | %s | %s | %s' % (title, where, name, label))
     return sorted(found)
+
+
+def _readouts(rows):
+    """The (window, where, objectName) of every collected row that is a readout, with a form field's by its window."""
+    found = {}
+    for title, where, name, label, tooltip, key in rows:
+        if tooltip:
+            why = _exempt(title, where, name, key, short_part(tooltip, bool(key)))
+            if why:
+                found.setdefault((title, where, name or '(a Tools form field)'), why)
+    return found
 
 
 def test_every_key_exists_and_every_long_tooltip_is_in_the_baseline(window, qapp, recorder, tmp_path):
@@ -370,7 +474,13 @@ def test_every_key_exists_and_every_long_tooltip_is_in_the_baseline(window, qapp
     book = A.cached()
     names = set()
     rows = collect(window, qapp, tmp_path, names)
+    readouts = _readouts(rows)
     print('\nbuilt: %s\nskipped (not buildable offscreen without data): %s' % (BUILT, SKIPPED))
+    print('readouts (listed, their keys checked, not held to the short rule):')
+    for k, why in sorted(readouts.items()):
+        print('  %s: %s' % (k, why))
+    stale = sorted(k for k in READOUTS if k not in readouts and k[0] in BUILT)     # a window not built here says nothing
+    assert stale == [], 'READOUTS rows that no collected tooltip matches (the control moved or lost its tooltip): %s' % stale
     missing = sorted({r[5] for r in rows if r[5] and r[5] not in book.entries})
     assert missing == [], 'tooltips point at entries the Addendum lacks: %s' % missing
     orphans = {e.key: sorted(set(e.controls) - names) for e in book.entries.values()
@@ -421,6 +531,10 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     assert '%.2f-%.2f keV' % absorbers.CAL_RANGE_KEV in book.entries['prefs.calibrated-foils'].text
     assert absorbers.CAL_PROVENANCE in book.entries['prefs.calibrated-foils'].text
     assert absorbers.CAL_PROVENANCE in book.entries['prefs.foil-table'].text
+    # #719: the foil table's +/- heading built the ratio error's constants in; its entry repeats them
+    assert 'plus %.1f %% per step; x%.1f when the overlap is at Qz >= %.2f 1/A' % (
+        100 * absorbers.CAL_STEP_SCATTER, absorbers.CAL_HIGH_QZ_SCALE, absorbers.CAL_HIGH_QZ) \
+        in book.entries['prefs.foil-table'].text
     assert '= %s ' % absorbers.ABSFAC_10KEV in book.entries['main.absorber-ratio'].text
     assert errors.ELECTRONICS in book.entries['main.monitor-model'].text
     # tranche 1b: the Axes tooltip built the pixel size in, and Save image its dpi
@@ -479,6 +593,11 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     for c in presets.COMPONENTS:                 # each need fitcore names is in the entry the panel's note moved to
         for need in c.get('needs') or ():
             assert 'Needs %s' % need in book.entries['mca.preset-scatter-on'].text, (c['name'], need)
+    # #719: the six built-in presets' item tooltips are short sentences pointing at entries that hold fitcore's own
+    # BUILT_IN_TIPS, word for word (fitcore's dict stays as it is: other code reads it)
+    assert set(mcapresettips.BUILT_IN_SHORT) == set(presets.BUILT_IN_TIPS)
+    for pid, text in presets.BUILT_IN_TIPS.items():
+        assert text in book.entries[mcapresettips.BUILT_IN_SHORT[pid][1]].text, pid
     scatter = comp['background.scatter']
     assert scatter.split(' The rate blur')[0].split(' Other lines')[0] in book.entries['mca.preset-scatter-on'].text
     assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in scatter
@@ -576,3 +695,23 @@ def test_a_list_items_tooltip_names_its_entry(window, qapp, recorder):
     assert item == addendumtip.text(window.PHOTON_TIP, 'main.norm-photons')
     assert item.startswith(window.PHOTON_TIP + addendumtip.SEP) and "'" in item.split(addendumtip.SEP, 1)[1]
     assert recorder.exceptions == []
+
+
+def test_the_tools_fixed_form_line_and_every_data_source_text_are_short():
+    # #719: a Tools form field's tooltip is a readout (the script's help and default) ending in the fixed line, and a
+    # runnable page's data-source text depends on the item's need, so each of those is checked here, whether or not
+    # the catalogue has an item of that need
+    from lss_toolbox import sources, texts
+    assert not A.too_long(texts.TIPS['form']), texts.TIPS['form']
+    assert sources.TIPS and all(not A.too_long(t) for t in sources.TIPS.values()), \
+        {k: t for k, t in sources.TIPS.items() if A.too_long(t)}
+
+
+def test_a_form_field_is_a_readout_only_with_the_forms_key_and_its_fixed_last_line():
+    from lss_toolbox import texts
+    key, fixed = texts.KEYS['form'], texts.TIPS['form']
+    assert _is_form_field(key, 'help text\ndefault: x\n' + fixed)
+    assert not _is_form_field(key, 'a long text of a control that is not a form field. ' + 'x' * 200)
+    assert not _is_form_field('other.key', 'help\n' + fixed)
+    assert _exempt('Tools window', 'items', 'toolsTree', 'tools.window-items', 'x. y.')    # a named readout
+    assert _exempt('Main window', 'items', 'cutAxisComboBox', 'pilatus.cut-axis', 'x. y.') is None
