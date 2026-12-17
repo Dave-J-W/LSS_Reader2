@@ -59,6 +59,11 @@ def test_choices_for_an_unedited_built_in_in_use():
     assert used == LABEL['tail-scatter']
     assert all(c.preset['meta']['name'] == c.name for c in cs)
     assert cs[0].tip == mcapresets.BUILT_IN_TIPS['gauss'] and cs[-1].tip
+    # #719: the views show a built-in's as a short sentence with a pointer, and a user's own note as it is
+    from views import mcapresettips
+    assert mcapresettips.item_tip(cs[0].tip) == mcapresettips.built_in_tip('gauss')
+    assert [mcapresettips.item_tip(c.tip) for c in cs[:6]] == [mcapresettips.built_in_tip(i) for i in LABEL]
+    assert mcapresettips.item_tip(cs[-1].tip) == cs[-1].tip
     assert MC.default_picks(cs, used) == [LABEL['gauss'], LABEL['tail'], LABEL['tail-scatter']]   # the list's order
 
 

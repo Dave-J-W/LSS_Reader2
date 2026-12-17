@@ -214,17 +214,13 @@ def draw_sum_loss(axes, st, part=None):
 
 VS_SUM = mcacheck.Layout(
     'Elements against the sum', build_vs_sum, draw_vs_sum,
-    'Each detector element against the fit code\'s free fit of the sum, along the scan: (top) its fitted centre less '
-    'the sum\'s, in eV; (middle) its fitted FWHM, the sum\'s black; (bottom) its reduced χ², the sum\'s '
-    'black, log y, with a dotted line at 1. An open marker: the fit code\'s words for that point say a parameter sat at '
-    'its bound or was pulled; hover over a point for its words.', controls=False)
+    'Each detector element against the free fit of the sum along the scan: its centre less the sum\'s, its FWHM and '
+    'its reduced χ².', controls=False, key='exp.fluo.meta-vs-sum')
 
 SUM_LOSS = mcacheck.Layout(
     'Does the sum lose anything?', build_sum_loss, draw_sum_loss,
-    'Along the scan, with ±1 and ±2 bands: (the 7 elements\' intensities added − the fit code\'s free fit '
-    'of the sum) in the free fit\'s error, and (the free fit − Fit lines\' sum) in Fit lines\' error; on the '
-    'right axis the summing cost, the reduced χ² excess of the sum minus that of the elements.',
-    controls=False)
+    'Along the scan, with ±1 and ±2 bands: the elements added against the free fit of the sum, and that fit against '
+    'Fit lines\' sum.', controls=False, key='exp.fluo.meta-sum-loss')
 
 ELEMENT_CHECKS = [VS_SUM, SUM_LOSS]
 

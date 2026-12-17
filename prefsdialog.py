@@ -310,10 +310,8 @@ def _foil_table(window, d, g, gl):
     tips=['Absorber units of this foil: SPEC #A is the sum of the foils in (binary)',
           '50 um of Al per unit (beamline)',
           'Al-equivalent thickness at 10 keV, fitted to measured joins. Hover a value for its fit error',
-          'Run-to-run spread of the foil (leave one run out), used for the error of a ratio: these in '
-          'quadrature for the foils that change, plus %.1f %% per step; x%.1f when the overlap is at '
-          'Qz >= %.2f 1/A, where single steps scatter more (ABSORBER_RATIOS.md)'
-          % (100*absorbers.CAL_STEP_SCATTER,absorbers.CAL_HIGH_QZ_SCALE,absorbers.CAL_HIGH_QZ)]
+          addendumtip.text('Run-to-run spread of the foil (leave one run out), used for the error of a ratio.',
+                           'prefs.foil-table')]      # how it combines, with its constants: the entry (#719)
     for c,tip in enumerate(tips):
         t.horizontalHeaderItem(c).setToolTip(tip)
     for k,(tk,ek,rk) in enumerate(zip(absorbers.CAL_FOILS_UM,absorbers.CAL_FOILS_FIT_ERR_UM,absorbers.CAL_FOILS_RUN_UM)):

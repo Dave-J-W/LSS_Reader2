@@ -163,7 +163,14 @@ def test_the_sub_tab_replaces_the_alternative_fits_and_shows_with_element_checks
     assert [r.itemText(k) for k in range(r.count())] == picked and r.currentText() == used
     for wdg, tip in ((lst, CV.LIST_TIP), (r, CV.REF_TIP), (_export(w), CV.EXPORT_TIP)):
         assert wdg.toolTip().startswith(tip + addendumtip.SEP) and wdg.property('addendum')
-    assert lst.item(0).toolTip() == mcapresets.BUILT_IN_TIPS['gauss']
+    # #719: a built-in's item says one short sentence and points at the entry that holds fitcore's own text
+    from lss_core import addendum
+    from views import mcapresettips
+    short, key = mcapresettips.BUILT_IN_SHORT['gauss']
+    assert lst.item(0).toolTip() == addendumtip.text(short, key) == mcapresettips.built_in_tip('gauss')
+    assert not addendum.too_long(short) and mcapresets.BUILT_IN_TIPS['gauss'] in addendum.cached().entries[key].text
+    assert [lst.item(k).toolTip() for k in range(6)] == [mcapresettips.built_in_tip(b['meta']['id'])
+                                                         for b in mcapresets.BUILT_IN]
     w.setPreference('mca_elements', False)
     qapp.processEvents()
     assert not tabs.isTabVisible(i)

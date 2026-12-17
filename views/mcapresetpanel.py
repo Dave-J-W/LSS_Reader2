@@ -19,6 +19,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, 
 from lss_core import mcapresets
 from views import fitfields
 from views import addendumtip
+from views import mcapresettips
 from views.mcapresettips import (BACKGROUND_GROUP_TIP, BACKGROUND_TERMS_TIP, COMBO_TIP, CUSTOM_TERMS, DELETE_TIP,
                                  ESCAPE_TIP, FALLBACK, FALLBACK_KEY, FALLBACK_TIP, HELD_TEXT, LAW_DETECTOR, LAW_FILE,
                                  LINE_GROUP_TIP, MCA_ESCAPE_TEXT, MCA_WIDTH_TEXT, NO_DETECTOR, NO_LAW, NOISE_TIP,
@@ -500,7 +501,8 @@ class McaPresetPanel(QWidget):
         for q in mcapresets.BUILT_IN:
             pid = q['meta'].get('id', q['meta']['name'])
             c.addItem(mcapresets.label(q, False))
-            c.setItemData(c.count() - 1, mcapresets.BUILT_IN_TIPS.get(pid, ''), Qt.ToolTipRole)
+            c.setItemData(c.count() - 1, mcapresettips.built_in_tip(pid) if pid in mcapresettips.BUILT_IN_SHORT else '',
+                          Qt.ToolTipRole)
             self._keys.append(('built-in', pid))
         if store:
             c.insertSeparator(c.count())

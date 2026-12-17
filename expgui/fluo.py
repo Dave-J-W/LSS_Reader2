@@ -28,6 +28,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialo
 from expgui import base
 from expgui.base import ExperimentModel, figure_card, left_column, message_on, series_label
 from views import addendumtip
+from views import mcapresettips
 from views.mcapresettips import SCAN_TAU_TIP, show_scan_tau
 
 # the short tooltips of the Compare presets button's states (#647); the explanation is in its entry
@@ -825,7 +826,7 @@ class ReducePage(QWidget):
         self.comparePages.setObjectName('fluoComparePageComboBox')
         for k, p in enumerate(cview.COMPARE):
             self.comparePages.addItem(p.name)
-            self.comparePages.setItemData(k, p.tip, Qt.ToolTipRole)
+            self.comparePages.setItemData(k, p.item_tip(), Qt.ToolTipRole)
         addendumtip.tip(self.comparePages, 'The Compare presets page drawn, D1 to D9; each item\'s tooltip says what '
                         'it shows.', 'exp.fluo.presets-page')
         self.compareList = QListWidget()
@@ -1154,17 +1155,18 @@ class ReducePage(QWidget):
         choices, used = self.compare_choices()
         names = [c.name for c in choices]
         lst = self.compareList
+        tips = [mcapresettips.item_tip(c.tip) for c in choices]     # a built-in's: the short sentence and its pointer
         if getattr(self, 'compareUsed', None) == used and [(lst.item(k).text(), lst.item(k).toolTip())
-                                                           for k in range(lst.count())] == [(c.name, c.tip)
-                                                                                            for c in choices]:
+                                                           for k in range(lst.count())] == [(c.name, t) for c, t
+                                                                                            in zip(choices, tips)]:
             self.compare_state()
             return                          # the library as it was: nothing to make again
         picks = [n for n in self.comparePicks if n in names] or mcacompare.default_picks(choices, used)
         lst.blockSignals(True)
         lst.clear()
-        for c in choices:
+        for c, t in zip(choices, tips):
             it = QListWidgetItem(c.name)
-            it.setToolTip(c.tip)
+            it.setToolTip(t)
             lst.addItem(it)
             it.setSelected(c.name in picks)
         lst.blockSignals(False)
