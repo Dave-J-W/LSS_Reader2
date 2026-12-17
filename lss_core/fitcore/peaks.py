@@ -399,6 +399,19 @@ SAME_MINIMUM_CHI2 = 1e-3
 # sum's line agree within 3e-5 between three builds and kernels (docs/studies/sum_fit_choice/), for about a quarter
 # more time.
 SUM_FIT_TOL = 1e-12
+# In a window of two or more peaks, each grid start of the sum stops at this many function evaluations (curve_fit's
+# max_nfev; the seeds' start keeps its caps of 5000 and 20000). A grid start moves every centre by the same amount
+# and sets every width alike, which can put two peaks on one line or a peak on a one-channel spike at the window's
+# edge; the optimiser then creeps for thousands of evaluations, up to the cap of 20000, mostly to a minimum the other
+# starts reached already or to one that is not ok (#650: in 20 draws of the two-line case of tests/test_peaks.py the
+# start kept needed at most 50 evaluations, and starts that crept past 500 took 2/3 of the time). A start that reaches the cap
+# did not converge and is left out, as any such start always was. In 180 synthetic sums of two and three lines (card
+# s87, LSS_Reader2-private's EXAFS fit-lines trail) the start kept needed more than 500 in 4, each with a seeded line
+# that had nothing under it: there the sum's minimum is a noise bump, which any change of the optimiser's path moves
+# (an exact Jacobian in place of curve_fit's differences moved it in 13 of the 180), and against the known truth the
+# readings are no worse (s87). A window of one peak keeps 20000: there the start kept needed up to 1009 of the
+# sum-fit study's series, and creeping starts are rare.
+GRID_MAX_NFEV_PEAKS = 500
 
 
 def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
@@ -494,9 +507,11 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
         unweighted fit first where the fit is weighted (the seeds' start; a grid start is a linear optimum already,
         and leaving the unweighted fit out there saves its evaluations, up to its cap of 5000 at ``SUM_FIT_TOL``).
         The tight tolerance applies to both fits of the sum: where the unweighted one reaches its cap, curve_fit
-        raises, and the weighted fit starts from ``p0`` itself, as after any failure of that first fit."""
+        raises, and the weighted fit starts from ``p0`` itself, as after any failure of that first fit. A grid start
+        in a window of two or more peaks stops at ``GRID_MAX_NFEV_PEAKS`` evaluations (#650)."""
         notes, unw = [], None
         tight = dict(ftol=SUM_FIT_TOL, xtol=SUM_FIT_TOL, gtol=SUM_FIT_TOL) if multistart and widx else {}
+        cap = GRID_MAX_NFEV_PEAKS if multistart and not prefit and npk > 1 else 20000   # a grid start (#650)
         if weighted and prefit:            # an unweighted fit first: a good start where the error bars span orders
             try:                           # of magnitude, and a fallback if the weighted fit does not converge
                 unw = curve_fit(model, x, y, p0=p0, bounds=(lo, hi), x_scale='jac', max_nfev=5000, **tight)
@@ -506,7 +521,7 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
         try:
             popt, pcov = curve_fit(model, x, y, p0=p0, sigma=s,
                                    absolute_sigma=bool(weighted) and not o.scale_errors,
-                                   bounds=(lo, hi), x_scale='jac', max_nfev=20000, **tight)
+                                   bounds=(lo, hi), x_scale='jac', max_nfev=cap, **tight)
         except (RuntimeError, ValueError) as e:
             if unw is None:
                 return None, None, 'the fit did not converge (%s)' % str(e).split('\n')[0][:80]
