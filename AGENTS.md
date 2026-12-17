@@ -101,6 +101,18 @@ on private data are in `docs/PRIVACY.md`.
       that finished it.
     - `parked` = backlog, not worked on until unparked. `waiting-on-owner` = blocked on the owner (main man
       asks).
+    - **Tidbits for later: `TO-CONSIDER:`** (owner, 2026-12-17: "I don't always read the issues again. So perhaps
+      a keyword or other breadcrumb would be useful for another agent to find the tidbits that need further
+      consideration").
+      - A point that needs a thought later but blocks nothing goes in its own comment on the issue it belongs to:
+        a suggested beamtime test, an open question for the owner, a caveat on a merged result.
+      - The comment starts `TO-CONSIDER:` with one line on what to decide and who decides it, then the detail.
+      - Add the label `to-consider` to the issue. When it is settled, add a reply that starts `CONSIDERED:`, and
+        take the label off once no `TO-CONSIDER:` is left open on that issue.
+      - Work goes on meanwhile. Only a decision that blocks the work is `waiting-on-owner`, asked as a menu.
+      - To find them: `gh issue list --label to-consider --state all`, or
+        `gh search issues --repo Dave-J-W/LSS_Reader2 TO-CONSIDER`. Main man brings the open ones to the owner
+        in its next batch.
     - **New work you find** gets its own issue, not a line in `docs/TODO.md` (frozen) or a hand-off. Hand-offs
       hold only how a session works, not its task list.
 16. **No fit ships without real data** (owner, 2026-12-08). This rule came after #531: the EXAFS and XFNTR fits
