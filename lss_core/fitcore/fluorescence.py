@@ -1019,8 +1019,8 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
         reach = max(abs(e - lo), abs(hi - e))
         o = dataclasses.replace(options, shape='gaussian', fwhm=detector_fwhm(e, noise_kev), fix_centres=True,
                                 n_peaks=len(lines), centres=(float(e),) + tuple(options.centres[1:]), window=reach)
-        pk = [peaks.Peak(c, 0.0, detector_fwhm(c, noise_kev), 0.0, 0.0, 0.0, 0.0, 0.0, 'gaussian', 0.0)
-              for c in lines]
+        pk = [peaks.Peak(c, float('nan'), detector_fwhm(c, noise_kev), 0.0, 0.0, 0.0, 0.0, 0.0, 'gaussian', 0.0)
+              for c in lines]                     # #627: a given centre, never fitted: no error, not an exact 0.0
         shape = peaks.FitResult(pk, np.zeros(0), float(0.5 * (xw.min() + xw.max())),
                                 float(max(0.5 * (xw.max() - xw.min()), 1e-300)), float('nan'),
                                 (float(xw.min()), float(xw.max())), int(w.sum()), True, '', o)

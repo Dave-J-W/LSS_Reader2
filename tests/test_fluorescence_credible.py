@@ -63,6 +63,7 @@ def test_a_degenerate_sum_is_not_used(rep, monkeypatch):
     assert new['fallback_kind'] == 'asked'
     q = new['ref'].peaks[new['j']]
     assert q.centre == o.centres[0] and q.fwhm == pytest.approx(fluo.detector_fwhm(o.centres[0]))
+    assert np.isnan(q.centre_err) and all(np.isnan(r.peaks[new['j']].centre_err) for r in new['each'])  # #627: given
     assert new['width_at'] == o.centres[0] and new['ref'].message.startswith('fallback: ')
     assert [r['area'] for r in new['limits']] == [r['area'] for r in bare['limits']]
     assert np.array_equal([f.area for f in new['xeray']], [f.area for f in bare['xeray']], equal_nan=True)
