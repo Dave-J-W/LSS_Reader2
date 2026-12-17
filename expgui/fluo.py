@@ -41,7 +41,8 @@ MCA = 'mca'                       # a run of MCA scans no series took (mca_serie
 DEFAULTS = dict(window=None, monitor='Monc', monitor_gain=True, per_photon=False, calibration=None, channels=None,
                 errors=None, absfac=None, range_ev='', fit_options=None, line_options=None, poisson=True,
                 recommended=False, elements=True, exafs_window=None, exafs_fit=False, absorbers='point',
-                x='qz', log=True, qc=None)
+                x='qz', log=True, qc=None, monc_level=None, drift_cut=None)   # #558: EXAFS' level (None: the
+# preference's) and the bar's drift cut (ln units; None: the level's own)
 DISPLAY_ONLY = ('x', 'log', 'qc')
 X_KEYS = ('frame', 'qz', 'energy')
 WAIT_RANGE = "Type the line's range (eV) to fit it"
@@ -168,6 +169,20 @@ def scan_tau_of(efit, pu):
         return None
 
 
+def exafs_kwargs(st):
+    """Experiment.exafs' keywords from the settings ``st``, as the job calls it and the recipe writes them (and as
+    ``FluoModel.recut`` writes the recipe of a result cut again): the monitor rule of the preference (#621) and,
+    only when set, the level and the bar's drift cut (#558), so that a recipe at the defaults keeps its text."""
+    ekw = dict(channels=st.get('channels'), monitor=st.get('monitor'), monitor_gain=st.get('monitor_gain'),
+               absorbers=st.get('absorbers'), errors=st.get('errors'))
+    if st.get('monitor_doubt') is not None:  # #621: the preference's rule (EXAFS took the defaults before)
+        ekw['monitor_doubt'] = dict(st['monitor_doubt'])
+    for k in ('monc_level', 'drift_cut'):
+        if st.get(k) is not None:
+            ekw[k] = st[k]
+    return ekw
+
+
 def fluo_job(exp, scans, st, progress=None):
     """The result of ``scans`` of ``exp`` with settings ``st``, in the model's worker thread (base.Worker: only the
     arguments are read, no Qt object touched). XFNTR: Experiment.fluorescence, then, with a range, Fit lines as the
@@ -209,10 +224,7 @@ def fluo_job(exp, scans, st, progress=None):
     frames = list(range(len(flu.spectra)))
     qz = [_qz(p) for p in pars]
     if mode == 'exafs':
-        ekw = dict(channels=st.get('channels'), monitor=st.get('monitor'), monitor_gain=st.get('monitor_gain'),
-                   absorbers=st.get('absorbers'), errors=st.get('errors'))
-        if st.get('monitor_doubt') is not None:  # #621: the preference's rule (EXAFS took the defaults before)
-            ekw['monitor_doubt'] = dict(st['monitor_doubt'])
+        ekw = exafs_kwargs(st)
         win = st.get('exafs_window')
         if win is None:
             try:
@@ -379,6 +391,60 @@ class FluoModel(ExperimentModel):
         (``FluoResult.stopped``), shown but not auto-saved (``save``)."""
         return bool(getattr(out, 'stopped', False))
 
+    def select(self, scans, label=None):
+        """base's ``select``; a dragged cut belongs to the series it was dragged on, so another series starts at its
+        level's own cut (``drift_cut`` None). The level chosen stays: it is a rule, not a reading of one scan."""
+        if sorted(int(n) for n in scans) != self.scans and self.settings.get('drift_cut') is not None:
+            self.settings['drift_cut'] = None
+        super().select(scans, label)
+
+    def recut(self, monc_level, drift_cut):
+        """EXAFS' level and the bar's cut changed (#558): ``monc_level`` (0 to 3; None: the preference's) and
+        ``drift_cut`` (ln units; None: the level's own). The curve on show is cut again without reading the scans
+        (``ExafsResult.recut``, the core's: the rows a fresh ``Experiment.exafs`` at these settings gives), its
+        recipe written again (``exafs.script_line`` with the new ``monc_level=`` and ``drift_cut=``, so that a save
+        remakes exactly the rows shown), ``settings``, ``made_settings`` and ``made_with`` set so that ``current()``
+        stays True, saved as a reduce is (the auto-save, once per scans and settings), and the pages redrawn.
+        A result that cannot be cut again (merged, no doubt, not made with the settings on show, or a run in flight)
+        goes through ``change`` and is reduced again. Returns whether it was cut in place."""
+        from lss_core import exafs as exafsmod
+        from lss_core import monitordoubt as md
+        r = self.result
+        self.follow_monitor_doubt()               # the preference as a reduce would read it now (it may have moved)
+        e = getattr(r, 'exafs', None)
+        if (r is None or r.mode != 'exafs' or e is None or e.merged or e.doubt is None or self.running
+                or self.made_settings is None or not self.current()):
+            was = self.running
+            self.change(monc_level=monc_level, drift_cut=drift_cut)
+            # change reduces only on a difference; the preference followed above may already be the change (a drag let
+            # go where it started after the preference moved): then reduce here, once, or queue it behind a run
+            # already in flight, but never a second run behind the one change started (#558 review)
+            if not self.current() and (not self.running or (was and not self.pending)):
+                self.reduce()
+            return False
+        st = dict(self.made_settings, monc_level=monc_level, drift_cut=drift_cut)
+        level = monc_level if monc_level is not None else md.as_settings(st.get('monitor_doubt')).level
+        old = {str(n) for n in (e.notes or [])}
+        r.exafs = e.recut(level, drift_cut)
+        r.notices = [n for n in r.notices if n[0] not in old] + [(str(n), 'info') for n in (r.exafs.notes or [])]
+        r.recipe = exafsmod.script_line(r.scans, r.exafs_window, fitted=bool(st.get('exafs_fit')), **exafs_kwargs(st))
+        self.settings.update(monc_level=monc_level, drift_cut=drift_cut)
+        self.made_settings = st
+        self.made_with = (tuple(self.scans), self.settings_key())
+        self.error = None
+        self.settingsChanged.emit()
+        self.reduced.emit()
+        done = (tuple(self.scans), self.made_with[1])
+        if self.auto_save and not self.pending and done not in self.saved_keys:
+            try:
+                rid = self.save(auto=True, settings=st)
+                if rid is not None:
+                    self.saved_keys[done] = rid
+            except Exception as ex:               # noqa: BLE001 (said on the page)
+                self.error = ex
+                self.reduced.emit()
+        return True
+
     # ---- saving
     def items(self, st=None):
         """(workbook kind, item with its 'recipe') of the result on show: 'fluorescence' (as the window's Save makes
@@ -472,6 +538,10 @@ def provenance(model):
     if r is not None and r.mode == 'exafs':
         bits.append('Experiment.exafs, box %s keV%s' % ('%.4g:%.4g' % r.exafs_window if r.exafs_window else 'none',
                                                         ', each point fitted' if st.get('exafs_fit') else ''))
+        if st.get('monc_level') is not None:
+            bits[-1] += ', level %d' % st['monc_level']
+        if st.get('drift_cut') is not None:
+            bits[-1] += ', drift cut ±%.3g %%' % (100.0 * st['drift_cut'])
     else:
         bits.append('Experiment.fluorescence / %s%s' % (st.get('monitor') or 'no monitor',
                                                         ', Fit lines %s eV' % st['range_ev']
@@ -743,9 +813,44 @@ class ReducePage(QWidget):
         self.fittedCheck.setToolTip('Each point\'s line fitted (Fit lines, lss_core.exafs.fitted) instead of summed '
                                     'over the box; slower')
         f.addRow(self.fittedCheck)
+        self.levelCombo = QComboBox()
+        self.levelCombo.setObjectName('fluoExafsLevelComboBox')
+        addendumtip.tip(self.levelCombo, 'Which points the monitor rule leaves out: the preference\'s level, or one '
+                        'of the four levels.', 'exp.fluo.exafs-level')
+        f.addRow('Points left out', self.levelCombo)
+        self.fill_levels()
         self.boxEdit.editingFinished.connect(self.box_typed)
         self.fittedCheck.toggled.connect(lambda on: self.model.change(exafs_fit=bool(on)))
+        self.levelCombo.currentIndexChanged.connect(self.level_picked)
         return box
+
+    def preference_level(self):
+        """The level the preference ``monitor_doubt`` gives (lss_core.preferences), what the first item of the level
+        box follows."""
+        from lss_core import monitordoubt as md
+        from lss_core import preferences
+        try:
+            return md.as_settings(preferences.monitor_doubt()).level
+        except Exception:                           # noqa: BLE001 (a preference that cannot be read: the default)
+            return md.LEVEL
+
+    def fill_levels(self):
+        """The level box's items: 'Preference (level N)' (data None: the preference's level, ``monc_level`` None),
+        then the four levels of ``exafs.MONC_LEVELS`` (data their number); the choice kept."""
+        from lss_core import exafs as exafsmod
+        now = self.levelCombo.currentData() if self.levelCombo.count() else None
+        self.levelCombo.blockSignals(True)
+        self.levelCombo.clear()
+        self.levelCombo.addItem('Preference (level %d)' % self.preference_level(), None)
+        for k, v in sorted(exafsmod.MONC_LEVELS.items()):
+            self.levelCombo.addItem('%d %s' % (k, v['name']), k)
+        self.levelCombo.setCurrentIndex(max(self.levelCombo.findData(now), 0) if now is not None else 0)
+        self.levelCombo.blockSignals(False)
+
+    def level_picked(self, _i=None):
+        """Another level chosen: the curve cut again at it, without reading the scans (``FluoModel.recut``); the
+        bar goes back to the level's own cut."""
+        self.model.recut(self.levelCombo.currentData(), None)
 
     def box_typed(self):
         text = self.boxEdit.text().strip()
@@ -882,6 +987,32 @@ class ReducePage(QWidget):
         c2.setToolTip('I0, the monitor (left axis), and IF, the line\'s counts in the box (right axis), at each '
                       'point')
         v.addWidget(c2, 2)
+        c3, self.figDoubt, self.canDoubt = figure_card('Doubtful points: the drift of the elastic over the monitor',
+                                                       height=220)
+        c3.setObjectName('fluoExafsDoubtCard')
+        addendumtip.tip(c3, 'Each point\'s drift (the elastic scatter over the monitor, against its line) with the '
+                        'bar you drag to set the cut.', 'exp.fluo.exafs-doubt')
+        row = QHBoxLayout()
+        self.doubtCutLabel = QLabel('')
+        self.doubtCutLabel.setObjectName('fluoExafsDoubtCutLabel')
+        self.doubtCutLabel.setWordWrap(True)
+        addendumtip.tip(self.doubtCutLabel, 'The drift cut now in force, in per cent, and whether the bar set it.',
+                        'exp.fluo.exafs-doubt-cut')
+        row.addWidget(self.doubtCutLabel, 1)
+        self.doubtResetButton = QPushButton('Reset')
+        self.doubtResetButton.setObjectName('fluoExafsDoubtResetButton')
+        addendumtip.tip(self.doubtResetButton, 'Put the bar back to the level\'s own cut.', 'exp.fluo.exafs-doubt-reset')
+        row.addWidget(self.doubtResetButton)
+        c3.layout().insertLayout(1, row)
+        v.addWidget(c3, 2)
+        self.drag = None            # the bar being dragged: its axes and the cut (ln units) it stands at
+        self.bar_lines = []         # the two lines of the bar, at +cut and -cut (per cent)
+        self.axDoubt = None
+        self.doubt_top = None       # the doubt card's y limit (per cent), kept while the bar is dragged
+        self.canDoubt.mpl_connect('button_press_event', self.bar_pressed)
+        self.canDoubt.mpl_connect('motion_notify_event', self.bar_moved)
+        self.canDoubt.mpl_connect('button_release_event', self.bar_released)
+        self.doubtResetButton.clicked.connect(self.bar_reset)
         return w
 
     # ---- events
@@ -926,6 +1057,11 @@ class ReducePage(QWidget):
             wdg.blockSignals(True)
             setter(value)
             wdg.blockSignals(False)
+        lv = st.get('monc_level')
+        self.levelCombo.blockSignals(True)
+        self.levelCombo.setItemText(0, 'Preference (level %d)' % self.preference_level())
+        self.levelCombo.setCurrentIndex(0 if lv is None else max(self.levelCombo.findData(lv), 0))
+        self.levelCombo.blockSignals(False)
         self.fill_compare()                # the preset in force may have changed (another file): the list follows
         self.show_result()
 
@@ -1390,7 +1526,29 @@ class ReducePage(QWidget):
         self.metaPreset.setCurrentIndex(1 + names.index(now) if now in names else 0)
         self.metaPreset.blockSignals(False)
 
-    def draw_exafs(self):
+    def exafs_shown(self, cut=None):
+        """(the curve to draw, its level, the cut in ln units drawn as the bar, whether the drift test is on, whether
+        the bar was set by hand): the result's ``exafs``, or, while the bar is dragged to ``cut``, the same cut
+        again there (``ExafsResult.recut``, no reduce). The bar stands at the cut dragged or set (``drift_cut``),
+        else at the level's own (``Settings.drift`` at level 2, ``drift_strict`` at 3), else, at levels 0 and 1,
+        where there is no drift test, at ``Settings.drift``, off."""
+        from lss_core import monitordoubt as md
+        r = self.model.result
+        e = r.exafs if r is not None else None
+        if e is None:
+            return None, None, None, False, False
+        s = e.settings or md.SETTINGS
+        if cut is not None and e.doubt is not None and not e.merged:
+            e = e.recut(e.level, cut)
+        level = e.level if e.level is not None else 0           # a merged curve has no level: nothing to judge
+        own = s.drift if level == 2 else s.drift_strict if level >= 3 else None
+        hand = e.drift_cut is not None
+        shown = e.drift_cut if hand else own if own is not None else s.drift
+        return e, level, float(shown), bool(hand or own is not None), hand
+
+    def draw_exafs(self, cut=None):
+        """The EXAFS figures; ``cut`` (ln units) while the bar is dragged: the curve and the doubt card drawn as cut
+        there, nothing reduced or saved."""
         from views.plot import SCAN_COLOURS
         r = self.model.result
         self.figMu.clf()
@@ -1402,13 +1560,16 @@ class ReducePage(QWidget):
             message_on(ax0, '')
             self.canMu.draw_idle()
             self.canIF.draw_idle()
+            self.draw_doubt(None, None, None, False, False)
             return
-        rows = np.asarray(r.exafs.rows, float)
-        sc = np.atleast_1d(np.asarray(r.exafs.scans))
+        e, level, shown, on, hand = self.exafs_shown(cut)
+        rows = np.asarray(e.rows, float)
+        sc = np.atleast_1d(np.asarray(e.scans))
         groups = [(s, rows[sc == s]) for s in sorted(set(sc.tolist()))] if len(sc) == len(rows) else [(None, rows)]
+        order = sorted(e.doubt) if e.doubt else sorted(set(sc.tolist()))   # a scan's colour, here and on the doubt card
         ax1 = ax0.twinx()
         for k, (s, g) in enumerate(groups):
-            col = SCAN_COLOURS[k % len(SCAN_COLOURS)]
+            col = SCAN_COLOURS[(order.index(s) if s in order else k) % len(SCAN_COLOURS)]
             label = 'S# %d' % s if s is not None else 'all'
             ax.errorbar(g[:, 0], g[:, 3], g[:, 4], fmt='o-', ms=2, lw=0.8, color=col, label=label)
             ax0.plot(g[:, 0], g[:, 1], '-', lw=0.8, color=col)
@@ -1421,6 +1582,122 @@ class ReducePage(QWidget):
         ax1.set_ylabel('IF (···)')
         self.canMu.draw_idle()
         self.canIF.draw_idle()
+        self.draw_doubt(e, level, shown, on, hand, dragging=cut is not None)
+
+    def draw_doubt(self, e, level, shown, on, hand, dragging=False):
+        """The Doubtful points card: each judged point's drift (per cent, 100 x the ln value) against energy (eV),
+        each scan in its colour, kept points filled and those left out at this cut as grey crosses (the reason in
+        the legend), the edge region a light band (its points have no drift: the step test judges them), and the
+        bar: two lines at +cut and -cut, solid where the drift test is on, dashed and grey where it is off (levels
+        0 and 1 until dragged)."""
+        from lss_core import monitordoubt as md
+        from views.plot import SCAN_COLOURS
+        self.figDoubt.clf()
+        ax = self.axDoubt = self.figDoubt.add_subplot(111)
+        self.bar_lines = []
+        if e is None or e.doubt is None:
+            message_on(ax, 'No points judged: the monitor rule keeps them only for a single result of '
+                           'Experiment.exafs (not merged)' if e is not None else (status_text(self.model) or ''))
+            self.doubtCutLabel.setText('')
+            self.doubtResetButton.setEnabled(False)
+            self.canDoubt.draw_idle()
+            return
+        s = e.settings or md.SETTINGS
+        order = sorted(e.doubt)
+        top = 0.0
+        lo_x, hi_x = [], []
+        reasons = {}
+        for k, scan in enumerate(order):
+            d = e.doubt[scan]
+            col = SCAN_COLOURS[k % len(SCAN_COLOURS)]
+            out, why = d.out(level, e.drift_cut, None, s)
+            x, y = 1000.0 * np.asarray(d.energy_kev, float), 100.0 * np.asarray(d.drift, float)
+            fin = np.isfinite(y)
+            keep = fin & ~out
+            ax.plot(x[keep], y[keep], 'o', ms=3.5, color=col, label='S# %d' % scan)
+            for i in np.flatnonzero(out):         # one without a drift (the edge region, not judged) on the zero line,
+                reasons.setdefault(str(why[i]), []).append((x[i], y[i] if fin[i] else 0.0))     # so the counts are all
+            if fin.any():
+                top = max(top, float(np.max(np.abs(y[fin]))))
+            real = np.asarray(d.real, bool)
+            if real.any():
+                lo_x.append(float(np.min(x[real])))
+                hi_x.append(float(np.max(x[real])))
+        for why, pts in sorted(reasons.items()):
+            a = np.asarray(pts, float)
+            ax.plot(a[:, 0], a[:, 1], 'x', ms=5, mew=1.2, color='0.55', label='left out: %s (%d)' % (why, len(a)))
+        if lo_x:
+            ax.axvspan(min(lo_x), max(hi_x), color='0.9', zorder=0, label='edge: step test only')
+        pc = 100.0 * shown
+        if not dragging or not self.doubt_top:
+            self.doubt_top = max(1.15 * top, 1.4 * pc, 12.0)
+        for sign in (1.0, -1.0):
+            self.bar_lines.append(ax.axhline(sign * pc, color='#c33' if on else '0.6', ls='-' if on else '--',
+                                             lw=1.6, zorder=3))
+        ax.axhline(0.0, color='0.8', lw=0.6, zorder=0)
+        ax.set_ylim(-self.doubt_top, self.doubt_top)
+        ax.set_xlabel('Energy (eV)')
+        ax.set_ylabel('drift of elastic / monitor (%)')
+        ax.legend(fontsize=7, frameon=False, ncol=2, loc='upper left')
+        if on:
+            self.doubtCutLabel.setText('drift cut ±%.3g %% (dragged)' % pc if hand else
+                                       "level %d's cut ±%.3g %%" % (level, pc))
+        else:
+            self.doubtCutLabel.setText('drift test off: drag the bar to set a cut')
+        self.doubtResetButton.setEnabled(bool(self.model.settings.get('drift_cut') is not None or dragging))
+        self.canDoubt.draw_idle()
+
+    # ---- the bar
+    BAR_PICK_PX = 6              # how near (pixels) a press must be to a line of the bar to take it
+    BAR_LIMITS = (0.005, 1.0)    # the cut's limits, ln units
+
+    def bar_value(self, ev):
+        """The drift (per cent) the mouse stands at on the doubt card's axes, read through the mapping at the press
+        (the card is drawn again at every step of the drag, and its new axes have no final layout until drawn)."""
+        return float(self.drag['inv'].transform((ev.x, ev.y))[1])
+
+    def bar_pressed(self, ev):
+        ax = self.axDoubt
+        mode = getattr(getattr(self.canDoubt, 'toolbar', None), 'mode', '')
+        if (ax is None or not self.bar_lines or ev.button != 1 or getattr(mode, 'value', mode)
+                or not ax.bbox.contains(ev.x, ev.y)):
+            return
+        for ln in self.bar_lines:
+            y_px = ax.transData.transform((0.0, float(ln.get_ydata()[0])))[1]
+            if abs(y_px - ev.y) <= self.BAR_PICK_PX:
+                self.drag = dict(cut=abs(float(ln.get_ydata()[0])) / 100.0, moved=False,
+                                 inv=ax.transData.inverted().frozen())
+                return
+
+    def bar_moved(self, ev):
+        """While dragging, only the plots redraw (the curve and the doubt card cut as the bar stands): no reduce, no
+        save."""
+        if self.drag is None or self.axDoubt is None or ev.x is None or ev.y is None:
+            return
+        lo, hi = self.BAR_LIMITS
+        cut = min(max(round(abs(self.bar_value(ev)) / 100.0, 3), lo), hi)
+        if cut == self.drag['cut']:
+            return
+        self.drag.update(cut=cut, moved=True)
+        self.draw_exafs(cut=cut)
+
+    def bar_released(self, ev):
+        """The bar let go where it moved to: the curve cut there for good (``FluoModel.recut``: not read again, saved
+        as a reduce is). A press that did not move the bar changes nothing."""
+        d, self.drag = self.drag, None
+        if d is None:
+            return
+        if d['moved']:
+            self.model.recut(self.model.settings.get('monc_level'), d['cut'])
+        else:
+            self.show_result()
+
+    def bar_reset(self, *_a):
+        """The bar back at the level's own cut (``drift_cut`` None)."""
+        if self.model.settings.get('drift_cut') is not None:
+            self.model.recut(self.model.settings.get('monc_level'), None)
+        else:
+            self.show_result()
 
 
 # ---------------------------------------------------------------- Dynamics

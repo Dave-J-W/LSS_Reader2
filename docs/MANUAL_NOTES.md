@@ -1383,6 +1383,22 @@ stable (burn tests), the confident 5 % time.
       once per series and settings); Export writes `_flu.txt` and its companions as the MCA tab's Export.
     - EXAFS: **Box (keV)** empty sums the edge's line ± 0.275 keV (a scan with no edge near its start needs one
       typed); **Fit each point** fits instead. Export writes `_exafs.txt` for Athena and Larch, the scans merged.
+    - EXAFS, doubtful points (#558, the owner's "allow user to drag a bar to exclude doubtful data points" on #531,
+      the EXAFS study):
+      - **Points left out** (`fluoExafsLevelComboBox`): the monitor rule's level for this series, "Preference
+        (level N)" (the default, following File > Preferences) or 0 none, 1 steps, 2 drifts, 3 strict. When: to see
+        what a stricter level would leave out. Caveat: the scans are not read again, only the points already judged
+        are cut again; choosing a level puts the bar back at its own cut.
+      - **Doubtful points card** (`fluoExafsDoubtCard`): each point's drift (the elastic over the monitor, in per
+        cent) against energy, left-out points as grey crosses with their reason, the edge region (step test only) a
+        band, and the bar at plus and minus the cut. Drag either line: the curve redraws as you drag, and on release
+        the curve is cut again, saved, and its recipe names `monc_level=` and `drift_cut=`. When: where a monitor
+        drifted at a scan's end and the level's cut is too loose or too tight. Caveat: the cut is one for all scans
+        of the series, and a real beam change past it is left out too.
+      - **Drift cut label** (`fluoExafsDoubtCutLabel`) says the cut in force in per cent, and whether it is the
+        level's or was dragged; **Reset** (`fluoExafsDoubtResetButton`) puts the bar back at the level's own cut.
+        At levels 0 and 1 there is no drift test: the bar is dashed and grey until dragged. A dragged cut belongs to
+        its series: another series starts at its level's own cut (the level chosen stays).
     - Dynamics: **Run** fits the line in every spectrum of a burn scan (or the series on show) and tests it as every
       burn test (5 %, 95 %); **Line (keV)** empty takes Reduce's range, else the strongest line. Saved as a burn test,
       and the Data dock marks the burn's own row. A Run (or a burn clicked in the Data dock) while one runs runs
