@@ -1,9 +1,12 @@
 """MCA fit presets (#636: the spec of the MCA fit options as presets), without Qt: the reader's facade on
 ``lss_core.fitcore.presets`` (the fit code's module, synced into the reader by #649, gidder's pull request that brought it).
 
-A preset is one dict (``SCHEMA_VERSION`` 1) that holds every choice of an MCA fit that the Fit options panel
+A preset is one dict (``SCHEMA_VERSION`` 2) that holds every choice of an MCA fit that the Fit options panel
 offers: the sum fit's shape, background and escape handling (``sum``), the line model's tail, step and pulls
-(``line``) and the per-element background with its held scatter (``background``). Six built-in presets, and the
+(``line``), the per-element background with its held scatter (``background``), and since schema 2 (#739, piece A of
+#736: one fit model for every kind of data) which fit makes which result and the scan's main result (``fit``). Six
+built-in presets (``BUILT_IN``: fitcore's seventh, rung 0 'fit-lines', is not offered until the window fits the sum
+alone for it, #739's step 4), and the
 user's own (a dict of name -> preset kept in a preference), are chosen in the panel. Built-in ``gauss`` (``TODAY``) is
 the fit before #632's ladder, rung 1; ``DEFAULT``, 'tail-scatter', is the reader's per-element default since #640
 (the tail shape with the scatter peak held, ``mcaelements_fit.DEFAULT_SHAPE``/``DEFAULT_SCATTER``), with the window's
@@ -15,7 +18,9 @@ reader's own: the user-preset store, ``from_legacy`` (the options kept before pr
 ``summary``, ``from_json``'s contract (it raises on text that is not a preset) and ``support``.
 
 ``support(preset)`` says, for each component, whether the reader can give fitcore what it needs from the preset alone
-(None) or why not (``WAITS``). Since the sync every part is fitted as asked (any background terms, the tail without
+(None) or why not (``WAITS``, ``WAITS_MODEL``, ``WAITS_MAIN``). The window fits every preset as 'two-models' and
+writes the sum's rows until #739's step 3, so a preset asking another model or Combined as its main result waits there
+too. Since the sync every part is fitted as asked (any background terms, the tail without
 its step, shapes free at each point, a single scatter part, other lines 'none'), except the rate blur: no input
 count rates reach the per-element fit from the window or the layout yet, so in the reader it always waits, whatever
 law the preset names (the seven-element detector's two laws ship since xrf-fitbench #60, ``DETECTORS``; built-in
@@ -39,7 +44,11 @@ ESCAPES = tuple(_fp.ESCAPES)                 # the names; fitcore maps them to i
 SOURCES = _fp.SOURCES
 OTHER_LINES = _fp.OTHER_LINES
 
-BUILT_IN = _fp.BUILT_IN
+# fitcore's built-ins that the window fits as they say: all but rung 0 ('fit-lines', #739), which the window offers
+# once it can fit the sum alone for it (#739's step 4); until then the window runs the per-element fit beside every sum
+BUILT_IN = [p for p in _fp.BUILT_IN if p['fit']['model'] == 'two-models']
+MODELS = _fp.MODELS
+MAINS = _fp.MAINS
 BUILT_IN_TIPS = _fp.BUILT_IN_TIPS
 COMPONENTS = _fp.COMPONENTS
 DETECTORS = _fp.DETECTORS
@@ -49,11 +58,15 @@ _LABELS = _fp.LABELS
 
 # the one part of a preset the reader cannot fit from the preset alone (support)
 WAITS = "no input count rates reach the fit from the window yet"
+# a preset's fit section the window does not follow yet (#739's step 3 makes the rows and the export follow it)
+WAITS_MODEL = "the window fits the sum by Fit lines and each element by the per-element fit until #739's step 3"
+WAITS_MAIN = "the window writes the sum's rows until #739's step 3"
 
 # support()'s components: every switch of COMPONENTS that a reason could be given for
 _SUPPORT_PATHS = ('sum.terms', 'line.tail', 'line.step', 'line.pull_centre_ev', 'line.pull_fwhm_ev',
                   'line.fwhm_bounds_kev', 'background.source', 'background.terms', 'background.scatter.elastic',
-                  'background.scatter.compton', 'background.scatter.rate_blur', 'background.scatter.other_lines')
+                  'background.scatter.compton', 'background.scatter.rate_blur', 'background.scatter.other_lines',
+                  'fit.model', 'fit.main')
 
 # the sum fit's FitOptions fields a preset sets (to_legacy's first part)
 FIT_FIELDS = ('shape', 'background', 'terms', 'n_peaks', 'max_peaks', 'min_prominence', 'window', 'fwhm',
@@ -93,6 +106,10 @@ def support(preset):
     sc = p['background']['scatter']
     if sc['on'] and sc['rate_blur']:
         out['background.scatter.rate_blur'] = WAITS
+    if p['fit']['model'] != 'two-models':
+        out['fit.model'] = WAITS_MODEL
+    if p['fit']['main'] != 'sum':
+        out['fit.main'] = WAITS_MAIN
     return out
 
 
@@ -121,7 +138,7 @@ def _ev(v):
 def edits(preset):
     """The per-element parts in which ``preset`` differs from its built-in (``base_of``), in short words, in a fixed
     order: the line's tail and step, the held scatter, the background's source and terms, the pulls, the FWHM's
-    bounds. [] for an unedited built-in (and the default). The sum section is not named here: Fit lines' command
+    bounds, then the fit section's model and main result (#739). [] for an unedited built-in (and the default). The sum section is not named here: Fit lines' command
     describes the sum fit itself. For the command and the per-element record (``fitlines.elements_extra_words``)."""
     p, _ = validate(preset)
     b, _ = validate(base_of(p))
@@ -169,6 +186,10 @@ def edits(preset):
         out.append('pulls: none' if not any(pulls) else 'pulls: %s/%s eV' % tuple(_ev(v) for v in pulls))
     if li['fwhm_bounds_kev'] != bl['fwhm_bounds_kev']:
         out.append('FWHM bounds: %g-%g eV' % tuple(1000 * v for v in li['fwhm_bounds_kev']))
+    if p['fit']['model'] != b['fit']['model']:
+        out.append('model: %s' % p['fit']['model'])
+    if p['fit']['main'] != b['fit']['main']:
+        out.append('main result: %s' % p['fit']['main'])
     return out
 
 
@@ -256,7 +277,9 @@ def to_legacy(preset):
     fo = _fp.to_options(p).sum['options']
     fields = {k: getattr(fo, k) for k in FIT_FIELDS}
     line_opts = {'width': s['width'], 'noise_kev': s['noise_kev'], 'strip_escape': fitlines.ESCAPES[s['escape']]}
-    names = {'background.scatter.rate_blur': ('the rate blur', 'it')}
+    names = {'background.scatter.rate_blur': ('the rate blur', 'it'),
+             'fit.model': ('the model %r' % p['fit']['model'], 'it, as two models'),
+             'fit.main': ('the main result %r' % p['fit']['main'], 'it')}
     for key, why in support(p).items():
         if why:
             what, without = names.get(key, (key, 'it'))

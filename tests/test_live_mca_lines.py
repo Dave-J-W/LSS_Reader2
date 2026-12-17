@@ -145,3 +145,30 @@ def test_a_recipe_with_its_preset_comment_parses_and_remakes(loaded, qapp, datas
     assert live.recipe_preset(recipe.replace('# preset: {', '# preset: {not json')) is None
     assert live.recipe_preset('flu = exp.fluorescence([1])') is None
     assert recorder.exceptions == []
+
+
+def test_a_recipe_saved_with_a_schema_1_preset_remakes_the_same_rows(loaded, qapp, dataset, recorder):
+    """#739 step 1: a recipe saved by 2.1.8 carries a preset of schema 1 (no fit section, version 1). It reads as
+    'two-models' and 'sum', what the window still does, and remakes to the rows of the same recipe saved now, bit for
+    bit."""
+    import json
+    from lss_core import mcapresets
+    w = loaded
+    w.prefs['auto_save'] = False
+    sweep.state_mca_frames(w, qapp, dataset)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    recipe = w.recipe(w.fluorescenceScript)
+    line = [t for t in recipe.splitlines() if t.startswith('# preset: {')][0]
+    p = json.loads(line[len('# preset: '):])
+    assert p['meta']['version'] == 2 and p['fit'] == {'model': 'two-models', 'main': 'sum'}
+    del p['fit']
+    p['meta']['version'] = 1
+    old = recipe.replace(line, '# preset: ' + json.dumps(p, sort_keys=True, separators=(',', ':')))
+    assert '"fit"' not in old and '"version":1' in old
+    assert live.recipe_preset(old) == live.recipe_preset(recipe)            # read as the same preset, schema 2
+    _, now_res, _, _ = live.remake(recipe, w.mcaSumScript[0], Experiment(dataset))
+    _, old_res, _, _ = live.remake(old, w.mcaSumScript[0], Experiment(dataset))
+    assert np.array_equal(np.asarray(old_res.rows, float), np.asarray(now_res.rows, float), equal_nan=True)
+    assert mcapresets.same(old_res.preset, w.mcaPreset)
+    assert recorder.exceptions == []

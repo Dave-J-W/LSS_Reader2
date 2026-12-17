@@ -255,6 +255,14 @@ def test_no_elements_fits_the_sum_as_one_element():
     assert np.array_equal(empty.rows[0].areas, c.rows[0].areas) and empty.recommended == 'gauss'
 
 
+def test_rung_0_is_a_row_that_says_it_fits_no_element_and_the_rest_run():
+    """Rung 0 (#739) has no per-element model: its row says so (compare.RUNG0) and is never the reference."""
+    sp, tot, _ = series(n=4, seed=2)
+    c = C.compare([_p('fit-lines'), _p('gauss')], tot, elements=sp, line_options=OPT)
+    assert [r.failed for r in c.rows] == [C.RUNG0, ''] and np.isnan(c.rows[0].areas).all()
+    assert c.recommended == 'gauss'
+
+
 def test_the_sum_as_one_element_averages_the_elements_dead_time_factors():
     sp, tot, _ = series(n=4, seed=2)
     f7 = np.full((7, 4), 1.1)
