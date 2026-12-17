@@ -182,7 +182,7 @@ def free_windows(app):
     process (PyQt5 aborts on an unhandled slot exception).
     """
     import gc
-    from PyQt5 import QtCore, sip
+    from PyQt5 import QtCore, QtWidgets, sip
     raised = []
     hook = sys.excepthook
     sys.excepthook = lambda t, v, tb: raised.append((t, v, tb))
@@ -193,8 +193,20 @@ def free_windows(app):
                 # (#439, MEASURED 2026-12-08 with QT_QPA_PLATFORM=windows)
                 continue
             if w.windowType() != QtCore.Qt.Desktop and not _owned_by_python(w):
+                # #589: on a real display (QT_QPA_PLATFORM=windows) a window freed together with its tab widgets
+                # crashed the process about one run in two (tests/test_gui_burn_dose.py, -n 4: 10 of 20). The window
+                # closed and its events handled, then its tab widgets freed, innermost first, then the window: none
+                # in 30 (MEASURED 2026-12-16; the tab widgets first without the close before: 1 in 44)
                 w.close()
-                w.deleteLater()
+                app.processEvents()
+                if sip.isdeleted(w):            # a window that deletes itself on close (WA_DeleteOnClose): gone
+                    continue
+                for tabs in reversed(w.findChildren(QtWidgets.QTabWidget)):
+                    if not sip.isdeleted(tabs):
+                        tabs.deleteLater()
+                        app.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+                if not sip.isdeleted(w):        # its own close may have deleted it meanwhile
+                    w.deleteLater()
         app.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
         app.processEvents()
         app.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
