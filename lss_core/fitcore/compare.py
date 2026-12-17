@@ -549,14 +549,15 @@ def _one_element(dt_factors, rates, words):
 
 
 def compare(presets, spectra, total=None, *, elements=None, line_options=None, beam_kev=None, edge_kev=None,
-            rates=None, dt_factors=None, scatter_lines=None, reference=None, progress=None):
+            rates=None, dt_factors=None, scatter_lines=None, reference=None, progress=None, escape_scale=1.0):
     """Fit the scan once per preset and compare (module docs). ``presets``: preset dicts or built-in ids or labels
     (``presets.built_in``); ``spectra``: the sum's series, normalised spectra (N, 3) (energy keV, value, sigma) as Fit
     lines takes them; only the default of ``total`` here, since Fit lines' sum fit is not run; ``total``: the sum's
     series for the per-element fit where it differs (None: ``spectra``); ``elements``: per element its series, as
     ``fit_elements`` takes them (None or empty: the sum fitted as one element, with several elements' dead-time
     factors averaged and their rates left out, the words say so); ``line_options``, ``beam_kev``, ``edge_kev``,
-    ``rates``, ``dt_factors``, ``scatter_lines``: the scan's, as ``presets.to_options`` takes them; ``reference``: the
+    ``rates``, ``dt_factors``, ``scatter_lines``, ``escape_scale``: the scan's, as ``presets.to_options`` takes them
+    (``escape_scale``: the scan's own Si escape scale, which Fit lines strips at, #753; 1.0: Reed's); ``reference``: the
     reference preset's name (None or a name not among the presets: the first preset that gave a fit, the words say
     so); ``progress``: a ``Progress`` (one stage per preset; Stop keeps the presets finished). Returns a
     ``Comparison``."""
@@ -605,7 +606,7 @@ def compare(presets, spectra, total=None, *, elements=None, line_options=None, b
             try:
                 po = P.to_options(p, line_options, beam_kev=beam_kev, edge_kev=edge_kev, rates=rates,
                                   scatter_lines=scatter_lines, dt_factors=dt_factors,
-                                  scatter_shapes=None if given is None else given[0])
+                                  scatter_shapes=None if given is None else given[0], escape_scale=escape_scale)
                 w = w + list(po.words)
                 with prog.stage(1, text=name) as sp:
                     fit = E.fit_elements(elements, total, po.elements, progress=sp)

@@ -135,6 +135,7 @@ def test_the_job_calls_compare_and_its_result_pickles(monkeypatch):
     assert c['presets'] is inp.presets and c['spectra'] is inp.spectra and c['total'] is None
     assert c['elements'] is inp.elements and c['line_options'] is inp.line_options and c['rates'] is None
     assert c['dt_factors'] is inp.dt_factors and c['reference'] == inp.reference
+    assert c['escape_scale'] == 1.0                              # no scale of the scan's own: Reed's
     assert [r.name for r in cmp.rows] == [p['meta']['name'] for p in inp.presets]
     back = pickle.loads(pickle.dumps(cmp))
     assert np.array_equal(back.rows[1].areas, cmp.rows[1].areas)
@@ -364,3 +365,18 @@ def test_done_text(monkeypatch):
     assert 'To workbook' not in layout and 'nothing of the comparison is saved' in layout
     cd.stopped = True
     assert '(stopped)' in MC.done_text(cd)
+
+
+def test_the_scans_own_escape_scale_reaches_compare(monkeypatch):
+    """#753: Fit lines strips the Si escape at the scan's own scale where it measured one (#548, ``plan.fit``), and
+    its per-element fits with it; Compare presets stripped at Reed's fraction, so the preset in use read areas a
+    little off Fit lines'. The inputs carry the plan's scale, the job passes it to compare."""
+    calls = []
+    FC.install(monkeypatch, calls=calls)
+    plan, sp = FC.synthetic_plan(3)
+    plan.fit['escape_scale'] = 0.83
+    inp = MC.inputs([MC.named(mcapresets.built_in(i), LABEL[i]) for i in MC.DEFAULT_IDS], plan, sp, None)
+    assert inp.escape_scale == 0.83
+    MC.compare_job(pg.Progress('t'), inp)
+    assert calls[0]['escape_scale'] == 0.83
+    pickle.loads(pickle.dumps(inp))

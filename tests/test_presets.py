@@ -223,6 +223,17 @@ def test_a_fitted_escape_is_stripped_in_the_elements_and_said():
     assert po.sum['strip_escapes'] is False and po.elements.strip_escapes is False
 
 
+def test_the_scans_own_escape_scale_goes_to_the_elements_where_they_strip():
+    """#753: ``escape_scale`` (the scan's own, Fit lines' #548) reaches the per-element fit where the preset strips
+    the escape, and the words say it; where it does not strip, the scale is Reed's (1, unused)."""
+    assert opts('gauss').elements.escape_scale == 1.0
+    po = opts(with_('gauss', 'sum.escape', 'fit'), escape_scale=0.83)
+    assert po.elements.strip_escapes is True and po.elements.escape_scale == 0.83
+    assert "the scan's own scale, 0.83 x Reed's fraction" in po.words[0]
+    po = opts(with_('gauss', 'sum.escape', 'none'), escape_scale=0.83)
+    assert po.elements.strip_escapes is False and po.elements.escape_scale == 1.0
+
+
 def test_describe_names_each_step():
     text = ' '.join(presets.describe(presets.built_in('tail-scatter')))
     for what in ('constant, slope, curvature', 'tail held', 'step held', 'its own', 'elastic and compton'):
