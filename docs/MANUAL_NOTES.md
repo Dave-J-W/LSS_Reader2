@@ -1397,7 +1397,8 @@ stable (burn tests), the confident 5 % time.
         of the series, and a real beam change past it is left out too.
       - **Drift cut label** (`fluoExafsDoubtCutLabel`) says the cut in force in per cent, and whether it is the
         level's or was dragged; **Reset** (`fluoExafsDoubtResetButton`) puts the bar back at the level's own cut.
-        At levels 0 and 1 there is no drift test: the bar is dashed and grey until dragged.
+        At levels 0 and 1 there is no drift test: the bar is dashed and grey until dragged. A dragged cut belongs to
+        its series: another series starts at its level's own cut (the level chosen stays).
     - Dynamics: **Run** fits the line in every spectrum of a burn scan (or the series on show) and tests it as every
       burn test (5 %, 95 %); **Line (keV)** empty takes Reduce's range, else the strongest line. Saved as a burn test,
       and the Data dock marks the burn's own row. A Run (or a burn clicked in the Data dock) while one runs runs

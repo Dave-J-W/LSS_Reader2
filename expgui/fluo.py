@@ -390,6 +390,13 @@ class FluoModel(ExperimentModel):
         (``FluoResult.stopped``), shown but not auto-saved (``save``)."""
         return bool(getattr(out, 'stopped', False))
 
+    def select(self, scans, label=None):
+        """base's ``select``; a dragged cut belongs to the series it was dragged on, so another series starts at its
+        level's own cut (``drift_cut`` None). The level chosen stays: it is a rule, not a reading of one scan."""
+        if sorted(int(n) for n in scans) != self.scans and self.settings.get('drift_cut') is not None:
+            self.settings['drift_cut'] = None
+        super().select(scans, label)
+
     def recut(self, monc_level, drift_cut):
         """EXAFS' level and the bar's cut changed (#558): ``monc_level`` (0 to 3; None: the preference's) and
         ``drift_cut`` (ln units; None: the level's own). The curve on show is cut again without reading the scans
@@ -406,7 +413,13 @@ class FluoModel(ExperimentModel):
         e = getattr(r, 'exafs', None)
         if (r is None or r.mode != 'exafs' or e is None or e.merged or e.doubt is None or self.running
                 or self.made_settings is None or not self.current()):
+            was = self.running
             self.change(monc_level=monc_level, drift_cut=drift_cut)
+            # change reduces only on a difference; the preference followed above may already be the change (a drag let
+            # go where it started after the preference moved): then reduce here, once, or queue it behind a run
+            # already in flight, but never a second run behind the one change started (#558 review)
+            if not self.current() and (not self.running or (was and not self.pending)):
+                self.reduce()
             return False
         st = dict(self.made_settings, monc_level=monc_level, drift_cut=drift_cut)
         level = monc_level if monc_level is not None else md.as_settings(st.get('monitor_doubt')).level
@@ -1601,8 +1614,8 @@ class ReducePage(QWidget):
             fin = np.isfinite(y)
             keep = fin & ~out
             ax.plot(x[keep], y[keep], 'o', ms=3.5, color=col, label='S# %d' % scan)
-            for i in np.flatnonzero(fin & out):
-                reasons.setdefault(str(why[i]), []).append((x[i], y[i]))
+            for i in np.flatnonzero(out):         # one without a drift (the edge region, not judged) on the zero line,
+                reasons.setdefault(str(why[i]), []).append((x[i], y[i] if fin[i] else 0.0))     # so the counts are all
             if fin.any():
                 top = max(top, float(np.max(np.abs(y[fin]))))
             real = np.asarray(d.real, bool)

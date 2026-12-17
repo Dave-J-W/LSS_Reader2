@@ -275,6 +275,46 @@ def test_the_preference_item_follows_the_preference_s_level(qapp, recorder, tmp_
     assert recorder.exceptions == []
 
 
+def test_a_cut_after_the_preference_moved_reduces_once_even_with_nothing_else_changed(qapp, recorder, tmp_path,
+                                                                                       monkeypatch):
+    """#558 review: the bar let go where it started, after the preference moved. The recut reads the preference
+    first, so change() sees no difference; the model reduces anyway, once, rather than leave the page stale."""
+    saved = preferences.load()
+    try:
+        preferences.save(dict(saved, monitor_doubt={'level': 2}))
+        w, m, page, spec = _page(qapp, tmp_path)
+        try:
+            calls = _spy(monkeypatch)
+            assert m.result.exafs.level == 2 and m.current()
+            preferences.save(dict(saved, monitor_doubt={'level': 3}))
+            assert m.recut(None, None) is False
+            _settle(qapp, m)
+            assert calls == [1] and m.current() and m.result.exafs.level == 3
+        finally:
+            w.close()
+    finally:
+        preferences.save(saved)
+    assert recorder.exceptions == []
+
+
+def test_another_series_starts_at_its_level_s_own_cut(qapp, recorder, tmp_path, monkeypatch):
+    """#558 review: a dragged cut belongs to the series it was dragged on; the level chosen stays."""
+    w, m, page, spec = _page(qapp, tmp_path, monc_level=2)
+    try:
+        _drag(page, 10.0, 3.0)
+        _settle(qapp, m)
+        assert m.settings['drift_cut'] is not None
+        m.select([])
+        assert m.settings['drift_cut'] is None and m.settings['monc_level'] == 2
+        m.select([1])
+        _settle(qapp, m)
+        assert m.current() and m.result.exafs.drift_cut is None and m.result.exafs.level == 2
+        assert page.doubtCutLabel.text() == "level 2's cut ±10 %"
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
 def test_a_merged_result_is_reduced_again_not_cut(qapp, recorder, tmp_path, monkeypatch):
     """The model's fallback: where the result cannot be cut again, ``change`` reduces with the new level."""
     w, m, page, spec = _page(qapp, tmp_path)
