@@ -156,6 +156,7 @@ class CompareInputs:
     dt_factors: object       #: (E, P) (``mcaelements_fit.dt_factors_of``), or None
     reference: str
     notes: list              #: the gate's notes (why the scatter is not held), said with the result
+    escape_scale: float = 1.0  #: Fit lines' scan's own Si escape scale (``plan.fit``, #548), its strip's (#753)
 
 
 def inputs(presets, plan, spectra, dt=None, beams=None, reference=None):
@@ -166,7 +167,9 @@ def inputs(presets, plan, spectra, dt=None, beams=None, reference=None):
     per-element fits get them (``fitlines.elements_options``). The held scatter passes the reader's gate
     (``mcaelements_fit.line_model``, rule 16: held only where the scan crosses an edge whose main line is in the
     window); where the gate holds none, compare is given no beam energies, so no preset holds it, as in Fit lines
-    (``mcaelements_fit.preset_options``). No rates are given: Fit lines gives none yet (``mcapresets.WAITS``).
+    (``mcaelements_fit.preset_options``). No rates are given: Fit lines gives none yet (``mcapresets.WAITS``). The
+    escape is stripped at the scan's own scale where Fit lines measured one (``plan.fit['escape_scale']``, #548), as
+    its per-element fits strip it (#753: at Reed's fraction, the preset in use read areas up to 0.2 % off Fit lines').
     ``spectra`` empty or None: the sum alone, compared as one element. ``reference``: a preset's name, else the
     first."""
     fo = plan.options
@@ -184,7 +187,7 @@ def inputs(presets, plan, spectra, dt=None, beams=None, reference=None):
                          line_options=fo, beam_kev=None if beam_kev is None else np.asarray(beam_kev, float),
                          edge_kev=edge_kev, scatter_lines=lines, dt_factors=dtf,
                          reference=reference if reference in names else (names[0] if names else None),
-                         notes=list(notes))
+                         notes=list(notes), escape_scale=float((plan.fit or {}).get('escape_scale', 1.0)))
 
 
 def compare_job(progress, inp):
@@ -197,7 +200,8 @@ def compare_job(progress, inp):
         raise ImportError(WAITS)
     return fn(inp.presets, inp.spectra, None, elements=inp.elements, line_options=inp.line_options,
               beam_kev=inp.beam_kev, edge_kev=inp.edge_kev, rates=None, dt_factors=inp.dt_factors,
-              scatter_lines=inp.scatter_lines, reference=inp.reference, progress=progress)
+              scatter_lines=inp.scatter_lines, reference=inp.reference, progress=progress,
+              escape_scale=float(getattr(inp, 'escape_scale', 1.0)))
 
 
 # ---- the kept record ------------------------------------------------------------------------------------------------

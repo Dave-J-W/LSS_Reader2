@@ -110,8 +110,8 @@ def _empty_row(name, pre, failed, P):
 
 
 def fake_compare(presets, spectra, total=None, *, elements=None, line_options=None, beam_kev=None, edge_kev=None,
-                 rates=None, dt_factors=None, scatter_lines=None, reference=None, progress=None, gate=None,
-                 fit_factory=None, fail=(), calls=None):
+                 rates=None, dt_factors=None, scatter_lines=None, reference=None, progress=None, escape_scale=1.0,
+                 gate=None, fit_factory=None, fail=(), calls=None):
     """The double. ``gate``: dict(reached, go) of threading Events: after the first preset it sets ``reached`` and waits
     for ``go`` (a Stop pressed exactly then; 30 s guard). ``fit_factory(preset, spectra, elements, line_options)``
     makes Row.fit (default None). ``fail``: names whose row fails ('ValueError: a test failure'). ``calls``: a list the
@@ -119,7 +119,7 @@ def fake_compare(presets, spectra, total=None, *, elements=None, line_options=No
     if calls is not None:
         calls.append(dict(presets=presets, spectra=spectra, total=total, elements=elements, line_options=line_options,
                           beam_kev=beam_kev, edge_kev=edge_kev, rates=rates, dt_factors=dt_factors,
-                          scatter_lines=scatter_lines, reference=reference))
+                          scatter_lines=scatter_lines, reference=reference, escape_scale=escape_scale))
     prog = progressmod.ensure(progress)
     names = [_name(q, k) for k, q in enumerate(presets)]
     valid = [_preset(q) for q in presets]
