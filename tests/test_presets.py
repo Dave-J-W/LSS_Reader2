@@ -68,6 +68,9 @@ def test_options_list_every_choice_once_with_todays_default():
     PARTS; the panel builds its controls from them (#738)."""
     today = presets.validate({})[0]
     leaves = _leaves({k: v for k, v in today.items() if k != 'meta'})
+    filed = {o.path for o in presets.OPTIONS if o.filed}      # #738 A1c: a filed row's leaf is its stored mode
+    leaves = {k: v for k, v in leaves.items() if not any(k.startswith(f + '.') for f in filed)}
+    leaves.update({f: presets._leaf(today, f) for f in filed})
     paths = [o.path for o in presets.OPTIONS]
     assert len(paths) == len(set(paths)) and set(paths) == set(leaves)
     for o in presets.OPTIONS:

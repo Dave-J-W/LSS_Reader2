@@ -70,6 +70,7 @@ from dataclasses import replace
 import numpy as np
 
 from . import peaks
+from . import pinned as pinning
 from . import scatter as scatter_model
 from .elements import ElementsOptions, SCATTER_PARTS
 
@@ -130,19 +131,20 @@ def _today():
                                    'detector': None, 'law_file': None, 'other_lines': 'family'}},
         'fit': {'model': 'two-models', 'main': 'sum'},
         # the Fit setup tab's other rows (LSS_Reader2 #738, B of #736; A1b): today's values, so that every built-in
-        # fits as before. Rows marked "from file" hold None: the file's (or the window's) value
+        # fits as before. The rows that may come from the file hold a mode (A1c, ``pinned``): from file here
         'code': {'fitting': 'reader', 'legacy_dialog': False},
         'beside': {'pymca': 'off', 'pymca_snip_kev': 0.15, 'pymca_lines': 'main'},
         'family': {'mode': 'none'},
-        'window': {'mode': 'fixed', 'range_kev': None},
-        'peaks': {'centres_kev': None},
+        'window': {'mode': 'fixed', 'range_kev': dict(pinning.FILE)},
+        'peaks': {'centres_kev': dict(pinning.FILE)},
         'width': {'from_run': True},
         'statistics': {'weights': 'poisson', 'recommend': False, 'fallback': True, 'limits': True,
                        'scale_errors': False},
         'corrections': {'pileup': 'auto', 'tau_us': 0.0, 'sigma_tau_us': 0.0},
         'escape': {'scale': 'scan'},
         'checks': {'elements': True, 'partner_ev': 300.0, 'merge_fraction': 0.1},
-        'strip': {'elements': None, 'normalise': 'Monc', 'calibration': None, 'monitor_rule': 1},
+        'strip': {'elements': dict(pinning.FILE), 'normalise': 'Monc', 'calibration': dict(pinning.FILE),
+                  'monitor_rule': 1},
     }
 
 
@@ -324,8 +326,8 @@ Option.__doc__ = """One choice a preset holds: ``path`` (its keys, joined by dot
 true or false; 'terms': any subset of ``TERMS``; 'bounds': two numbers, 0 < low < high; 'name': a text or None),
 ``default`` (built-in ``gauss``'s), ``part`` (one of ``PARTS``), ``label`` (short, for a control), ``tab`` (one of
 ``TABS``: the Fit setup tab's part, or the Data strip), ``tier`` ('main' or 'advanced': shown, or in the part's
-Advanced fold), ``acts_on`` (one of ``ACTS_ON``), ``filed`` (True: the value may come from the file, None here, or be
-pinned) and ``status`` (None, or why the row cannot act yet: 'engine: …' waits for the one engine of #739, '#751: …'
+Advanced fold), ``acts_on`` (one of ``ACTS_ON``), ``filed`` (True: the value may come from the file or be pinned, and
+is stored as ``{'mode': 'file'}`` or ``{'mode': 'pinned', 'value': v}``, ``v`` of the row's kind; ``pinned``) and ``status`` (None, or why the row cannot act yet: 'engine: …' waits for the one engine of #739, '#751: …'
 for a feature not built). Greying for a missing input (no count rates, say) is the window's, not a status."""
 
 ENGINE = 'engine: waits for the one engine (#739, the owner 2026-12-17: every option combines with every other)'
@@ -482,6 +484,8 @@ def example_other_value(row):
     """A valid value of ``row`` (an ``Option``) other than its default, for tests and previews; None where the row
     allows no other (a choice of one value, which then has a ``status``)."""
     kind, d, allowed = row.kind, row.default, row.allowed
+    if row.filed:
+        return pinning.pinned(example_other_value(row._replace(default=None, filed=False)))
     if kind == 'choice':
         return next((v for v in allowed if v != d), None)
     if kind in ('number', 'integer'):
@@ -601,6 +605,8 @@ def _section(d, key):
 def _coerce(row, value, words):
     """``value`` by ``row``'s rules (``Option``), each fix named in ``words``, as schema 1's validation named them."""
     kind, default, path = row.kind, row.default, row.path
+    if row.filed:
+        return _filed(row, value, words)
     if kind == 'choice':
         return _choice(value, row.allowed, default, words, path)
     if kind in ('number', 'integer'):
@@ -631,6 +637,31 @@ def _coerce(row, value, words):
             lo, hi = default
         return [lo, hi]
     raise ValueError('option %s: unknown kind %r' % (path, kind))
+
+
+def _filed(row, value, words):
+    """A filed row's stored value (``pinned``, #738 A1c): ``{'mode': 'file'}``, or ``{'mode': 'pinned', 'value': v}``
+    with ``v`` read by the row's kind (a calibration keeps its ``detector_id``). A plain value, as A1b stored it, is
+    pinned, and a plain None or blank is from file, without a word; anything else is from file, with words."""
+    if isinstance(value, dict):
+        m = value.get('mode')
+        if m == 'file':
+            return dict(pinning.FILE)
+        if m != 'pinned':
+            words.append('%s: mode %r is not from file or pinned; taken from the file' % (row.path, m))
+            return dict(pinning.FILE)
+        inner, extra = value.get('value'), value.get('detector_id')
+    elif value in (None, ''):
+        return dict(pinning.FILE)
+    else:
+        inner, extra = value, None
+    said = len(words)
+    v = _coerce(row._replace(default=None, filed=False), inner, words)
+    if v is None:
+        if inner not in (None, '') and len(words) == said:
+            words.append('%s: the pinned value is left out; taken from the file' % row.path)
+        return dict(pinning.FILE)
+    return pinning.pinned(v, None if extra is None else str(extra))
 
 
 def validate(preset):
@@ -778,7 +809,8 @@ def _sum_background(terms):
 
 
 def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates=None, scatter_lines=None,
-               dt_factors=None, shifts_kev=None, scatter_shapes=None, escape_scale=1.0, family=None):
+               dt_factors=None, shifts_kev=None, scatter_shapes=None, escape_scale=1.0, family=None,
+               file_facts=None):
     """The fits' options for ``preset`` on a scan: a ``PresetOptions`` (``sum``, ``elements``, ``words``, ``fit``,
     ``extra``, ``window``).
 
@@ -791,8 +823,11 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     ``scatter_shapes``, ``escape_scale``: as ``ElementsOptions`` (``escape_scale``: the scan's own factor on Reed's
     fraction, Fit lines' ``fitlines.scan_escape``, #548; used only where the preset strips the escape, #753, and its
     escape's scale is the scan's own); ``family``: the line's family ('Cu K'), for the family's lines at the window's
-    edge (None: guessed from the line's centre and the beam, ``fluorescence.guess_family``). What cannot be fitted as
-    asked is fitted without it, and said.
+    edge (None: guessed from the line's centre and the beam, ``fluorescence.guess_family``); ``file_facts``: what is
+    known of the file (``pinned.FileFacts``), from which a row on 'from file' takes its suggested value (None: the
+    window's own, as before the modes), and against which a pinned value is checked (``pinned.misfit``: the words
+    say where it does not fit, and the fit goes on with it). What cannot be fitted as asked is fitted without it, and
+    said.
 
     The sum section reaches the per-element fit too, through the series fit it is started from (``line_options``:
     its window, the pulls' centre and FWHM, the starts): its shape, terms, half-width, fixed FWHM, peak search
@@ -805,10 +840,19 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     s, li, bg, st = p['sum'], p['line'], p['background'], p['statistics']
     base = line_options if line_options is not None else peaks.FitOptions()
     order, sum_terms = _sum_background(s['terms'])
+    filed = {}
+    for row in OPTIONS:
+        if row.filed:
+            stored = _leaf(p, row.path)
+            why = pinning.misfit(row, stored, file_facts)
+            if why:
+                words.append('%s, pinned: %s; fitted with it' % (row.label.split(' (')[0], why))
+            filed[row.path] = pinning.resolve(row, stored, file_facts)
     pins = {}
-    if p['window']['range_kev'] is not None:
-        pins['x_range'] = tuple(p['window']['range_kev'])
-    centres = numbers(p['peaks']['centres_kev'], 'peaks.centres_kev', words)
+    rng = numbers(filed['window.range_kev'], 'window.range_kev', words, count=2)
+    if rng is not None:
+        pins['x_range'] = tuple(sorted(rng))
+    centres = numbers(filed['peaks.centres_kev'], 'peaks.centres_kev', words)
     if centres is not None:
         pins['centres'] = centres
     if st['scale_errors']:
@@ -889,7 +933,7 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                 'keV), so none is fitted'))
     extra = dict(poisson=st['weights'] == 'poisson', width_from_run=bool(p['width']['from_run']),
                  fallback=bool(st['fallback']), limits_when_refused=bool(st['limits']), family=fam)
-    window = {path: copy.deepcopy(_leaf(p, path)) for path in WINDOW_PATHS}
+    window = {path: copy.deepcopy(filed[path] if path in filed else _leaf(p, path)) for path in WINDOW_PATHS}
     return PresetOptions(sum_kw, eo.check(), words, dict(p['fit']), extra, window)
 
 
