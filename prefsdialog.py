@@ -745,3 +745,7 @@ def set_preference(window, key, value):
         window.notify('Preferences could not be saved (%s); they hold for this session.' % err, title='Preferences')
     if key in AFTER_SAVE:
         AFTER_SAVE[key](window, value)
+    if key in getattr(window, 'MCA_FIT_SETUP_KEYS', ()):     # #738: the Fit setup sub-tab shows it, wherever it was set
+        refresh = getattr(window, 'mcaFitSetupRefresh', None)
+        if refresh is not None:
+            refresh()

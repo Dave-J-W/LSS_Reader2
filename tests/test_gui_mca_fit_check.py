@@ -77,19 +77,20 @@ def _check(w):
 def test_sub_tabs_and_the_layouts_list(xf, qapp, recorder):
     w = xf
     tabs = w.mcaSubTabs
-    assert [tabs.tabText(i) for i in range(tabs.count())] == ['Spectra'] + [l.name for l in mcacheck.LAYOUTS]
+    # #738 Task 5a: Fit setup after Spectra, then the layouts
+    assert [tabs.tabText(i) for i in range(tabs.count())] == ['Spectra', 'Fit setup'] + [l.name for l in mcacheck.LAYOUTS]
     assert tabs.widget(0) is w.mcaPlotSplitter and tabs.currentIndex() == 0     # today's plots, first
     assert all(tabs.tabToolTip(i) for i in range(tabs.count()))
     e = _check(w)
     for b in (e['pick'], e['play'], e['half']):
         assert b.toolTip()
-    tabs.setCurrentIndex(2) if tabs.count() > 2 else None
+    tabs.setCurrentWidget(w.mcaFitSetup)            # another sub-tab on show (#738: index 2 is the Fit check now)
     w.mcaCheckChanged()
     assert e['dirty'] and e.get('state') is None                                # not drawn while hidden
     tabs.setCurrentIndex(0)
     w.mcaFitLinesPushButton.click()                 # owner, 2026-12-08: Fit lines brings the Fit check forward
     qapp.processEvents()
-    assert tabs.currentIndex() == 1
+    assert tabs.currentWidget() is e['page']        # the Fit check, by its page (#738: Fit setup is index 1)
     assert not e['dirty'] and e['state'] and len(e['state']['fits']) == len(synth.XF_QZ)
     assert recorder.exceptions == []
 
@@ -156,7 +157,7 @@ def test_fit_lines_width_test_quiet_or_refused(xf, qapp, recorder):
 
 def test_the_four_panels(xf_kb, qapp, recorder):
     w = xf_kb
-    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     e = _check(w)
@@ -196,7 +197,7 @@ def test_one_line_alone_the_three_agree_and_no_ratio(xf, qapp, recorder):
     (With the Kβ 0.66 keV above, as in xf_kb, it lies in the right side band and the side-band sum reads 12 % low:
     the check shows a partner line next to the window.)"""
     w = xf
-    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     st = _check(w)['state']
@@ -210,7 +211,7 @@ def test_one_line_alone_the_three_agree_and_no_ratio(xf, qapp, recorder):
 def test_every_fit_shown_as_it_comes_in(xf, qapp, recorder):
     """As the legacy Fit All: after Fit lines the single-fit panel steps through every fit, from the first."""
     w = xf
-    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaCheckTimer.timeout.disconnect()                                       # stepped by hand (a timer races)
     e = _check(w)
     w.mcaFitLinesPushButton.click()
@@ -240,7 +241,7 @@ def test_play_leaves_the_window_time_between_steps_however_slow_a_drawing(xf, qa
     import time
     from PyQt5.QtCore import QTimer
     w = xf
-    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
     w.mcaCheckTimer.stop()
     e = _check(w)
@@ -301,7 +302,7 @@ def test_a_play_step_redraws_only_the_single_fit_panel_and_draws_it_as_a_full_dr
     as they were; (b) shows the picked spectrum, as a full drawing of the same state shows it; a pick by hand stops
     the play and the whole page is drawn again."""
     w = xf
-    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
     w.mcaCheckTimer.stop()
     w.mcaCheckTimer.timeout.disconnect()                                       # stepped by hand (a timer races)
@@ -339,7 +340,7 @@ def test_a_play_step_redraws_only_the_single_fit_panel_and_draws_it_as_a_full_dr
 def test_a_click_in_the_result_picks_the_spectrum(xf, qapp, recorder):
     w = xf
     w.resize(1400, 1000)
-    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
     w.mcaCheckTimer.stop()
     e = _check(w)

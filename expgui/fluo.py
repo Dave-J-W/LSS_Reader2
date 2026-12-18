@@ -339,6 +339,22 @@ def mca_series(exp, routed=()):
     return [dict(label=series_label(r), scans=r, kind=MCA) for r in runs]
 
 
+def current_fit_settings(p):
+    """Fit lines' settings as the preferences ``p`` hold them (the main window's Fit setup sub-tab writes them, #738):
+    the FitOptions, the line options, Poisson or data weights, the recommender, the per-element fits, and the preset
+    with its per-element share. The Experiment layout takes them for each new file (``FluoModel.reset_file``)."""
+    from lss_core import fitlines
+    from lss_core import mcapresets
+    kept = p.get('mca_preset')           # the window's fit preset (#636): the per-element fits' share of it
+    pre = mcapresets.validate(kept)[0] if isinstance(kept, dict) else mcapresets.from_legacy(
+        p.get('mca_fit'), p.get('mca_line_options'))       # as the window starts (mcaPresetInitial)
+    extra = mcapresets.to_legacy(pre)[2] if pre else {}
+    return dict(fit_options=fitlines.options_from_saved(p.get('mca_fit'), fitlines.DEFAULT_OPTIONS)[0],
+                line_options=fitlines.line_options(p), poisson=fitlines.poisson(p),
+                recommended=bool(p.get('mca_fit_recommended', False)), elements=bool(p.get('mca_elements', True)),
+                elements_extra=extra, preset=pre)
+
+
 class FluoModel(ExperimentModel):
     """The Fluorescence experiment's state, shared by its four pages."""
 
@@ -359,18 +375,8 @@ class FluoModel(ExperimentModel):
     def reset_file(self):
         """Another file: Fit lines' options as the preferences hold them now (the main window's: Fit options, line
         options, data weights, the recommender, the per-element fits), no range typed, the default EXAFS box."""
-        from lss_core import fitlines, preferences
-        from lss_core import mcapresets
-        p = preferences.load()
-        kept = p.get('mca_preset')           # the window's fit preset (#636): the per-element fits' share of it
-        pre = mcapresets.validate(kept)[0] if isinstance(kept, dict) else mcapresets.from_legacy(
-            p.get('mca_fit'), p.get('mca_line_options'))       # as the window starts (mcaPresetInitial)
-        extra = mcapresets.to_legacy(pre)[2] if pre else {}
-        self.settings.update(
-            fit_options=fitlines.options_from_saved(p.get('mca_fit'), fitlines.DEFAULT_OPTIONS)[0],
-            line_options=fitlines.line_options(p), poisson=fitlines.poisson(p),
-            recommended=bool(p.get('mca_fit_recommended', False)), elements=bool(p.get('mca_elements', True)),
-            range_ev='', exafs_window=None, elements_extra=extra, preset=pre)
+        from lss_core import preferences
+        self.settings.update(range_ev='', exafs_window=None, **current_fit_settings(preferences.load()))
 
     def check(self, settings, scans=None):
         from expgui.base import scans_text

@@ -238,7 +238,7 @@ def test_mca_integrals_of_a_loaded_file_are_filled_circles_after_the_rest(xf, qa
 
 def test_fit_check_panels_are_toolkit_drawn(xf_kb, qapp, recorder):
     w = xf_kb
-    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])     # the Fit check
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     ax = _check(w)['axes']
