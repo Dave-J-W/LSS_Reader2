@@ -237,7 +237,10 @@ class ElementsOptions:
     ``scatter_lines``: more lines in the scatter's sizing window, [(edge keV or None, [(keV, relative intensity),
     ...]), ...], each group one column at the points whose beam is above its edge (e.g. the line's own family, subshell
     by subshell: ``scatter.py``'s caveats); ``escape_scale``: the factor on Reed's fraction that the escape strip
-    (``strip_escapes``) takes, the scan's own from ``fluorescence.escape_scale`` (#548; 1: Reed's)."""
+    (``strip_escapes``) takes, the scan's own from ``fluorescence.escape_scale`` (#548; 1: Reed's); ``shape_pull``:
+    None, or {name: width} soft pulls on the shape's parameters freed at each point (``shape_free``), each toward the
+    value held from the series' sum (the sum's fit) or the element's own sum (the element's), in the parameter's
+    units, e.g. ``{'tail_kev': 0.01}`` (LSS_Reader2 #773: a freed tail length wanders at the weakest points)."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
@@ -258,6 +261,7 @@ class ElementsOptions:
     scatter_lines: object = None
     terms: tuple = ('constant', 'slope')
     scatter_parts: tuple = SCATTER_PARTS
+    shape_pull: object = None
 
     def check(self):
         if not (np.isfinite(self.escape_scale) and self.escape_scale > 0):
@@ -295,6 +299,12 @@ class ElementsOptions:
                 raise ValueError('beam_kev up to %g: give it in keV (it looks like eV)' % float(np.nanmax(b)))
             if self.edge_kev is not None and not 0.0 < float(self.edge_kev) < 200.0:
                 raise ValueError('edge_kev %r: give it in keV, finite and positive' % (self.edge_kev,))
+        if self.shape_pull is not None:
+            if not isinstance(self.shape_pull, dict) or any(nm not in _SHAPE_PARS[self.shape] or
+                                                            not (np.isfinite(v) and v > 0)
+                                                            for nm, v in self.shape_pull.items()):
+                raise ValueError('shape_pull %r: a dict of positive widths by the names among %s (shape %r)' % (
+                    self.shape_pull, ', '.join(_SHAPE_PARS[self.shape]) or 'none', self.shape))
         if self.prior_kev is not None and (len(self.prior_kev) != 2 or min(self.prior_kev) <= 0):
             raise ValueError('prior_kev %r: two positive widths (keV), or None' % (self.prior_kev,))
         lo, hi = self.fwhm_bounds
@@ -545,11 +555,12 @@ def _bounds(kind, window, fwhm_bounds, free=(), n_own=2):
     return np.array(lo, float), np.array(hi, float)
 
 
-def _poisson_map(m, n, th0, lo, hi, prior):
+def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None):
     """Poisson maximum likelihood of ``m`` on counts ``n`` from ``th0``, with ``prior`` (c0, w0, sc, sw) or None: least
     squares on the deviance residuals (their sum of squares is the Cash statistic less a constant) plus the prior's.
-    Returns (theta, covariance, chi2/dof (Pearson), dof, [indices at a bound], converged, the prior's share of the
-    centre's and of the FWHM's information)."""
+    ``shape_prior``: None, or [(index, target, width)] pulls on freed shape parameters (``ElementsOptions.shape_pull``),
+    added the same way. Returns (theta, covariance, chi2/dof (Pearson), dof, [indices at a bound], converged, the
+    prior's share of the centre's and of the FWHM's information)."""
     from scipy.optimize import least_squares
 
     def res(th):
@@ -563,6 +574,8 @@ def _poisson_map(m, n, th0, lo, hi, prior):
             r = np.where(under, np.where(n > 0, 1.0, -1.0) * np.sqrt(d + 2 * np.maximum(_FLOOR - raw, 0.0)), r)
         if prior is not None:
             r = np.concatenate([r, [(th[1] - prior[0]) / prior[2], (th[2] - prior[1]) / prior[3]]])
+        if shape_prior:
+            r = np.concatenate([r, [(th[i] - t) / sw for i, t, sw in shape_prior]])
         return r
 
     span = np.where(np.isfinite(hi - lo), hi - lo, 0.0)
@@ -594,6 +607,8 @@ def _poisson_map(m, n, th0, lo, hi, prior):
     pinfo = np.zeros_like(info)
     if prior is not None:
         pinfo[1, 1], pinfo[2, 2] = 1 / prior[2] ** 2, 1 / prior[3] ** 2
+    for i, _t, sw in shape_prior or ():
+        pinfo[i, i] += 1 / sw ** 2
     cov = np.linalg.pinv(info + pinfo)
     if not live.all():
         cov = _profiled(res, th, cov, lo, hi)
@@ -1195,7 +1210,20 @@ def _method(opt, powers, free, sc_rec):
         else:
             how = "its shape held at the series' sum's (each element's own sum's)"
         method += '; line: %s, %s' % (LINE_SHAPES[opt.shape], how)
+        pulled = [(nm, w) for nm, w in (opt.shape_pull or {}).items() if nm in free]
+        if pulled:
+            method += ' (pulled toward the held values: %s)' % ', '.join(
+                '%s %g' % (nm, w) if nm != 'tail_kev' else 'tail length %.0f eV' % (1e3 * w) for nm, w in pulled)
     return method
+
+
+def _shape_prior(opt, free, first, held):
+    """The pulls on the freed shape parameters (``opt.shape_pull``): [(index, the held value, width)], the freed
+    parameters starting at index ``first``; None without any."""
+    if not opt.shape_pull:
+        return None
+    out = [(first + free.index(nm), float(held[nm]), float(w)) for nm, w in opt.shape_pull.items() if nm in free]
+    return out or None
 
 
 def _point(k, d, els_k, opt, s):
@@ -1228,7 +1256,8 @@ def _point(k, d, els_k, opt, s):
     prior = None if pr is None else (shape[0], shape[1], pr[0], pr[1])
     th0 = [h0, shape[0], min(max(shape[1], opt.fwhm_bounds[0]), opt.fwhm_bounds[1])] + bs
     th0 += [sp_t[nm] for nm in free]
-    ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior)
+    ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior, _shape_prior(opt, free, 3 + nb_t,
+                                                                                                sp_t))
     words = _words(at, names['own'], ok, share, opt.pull_share) + list(info_t[k].get('words', []))
     rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k])
     at_t = (int(dof), len(ths), float(kt))
@@ -1271,7 +1300,8 @@ def _point(k, d, els_k, opt, s):
                      'held': []}[kind]
         t0 += [sp_e[e][nm] for nm in free]
         lo_e, hi_e = _bounds(kind, s['window'], opt.fwhm_bounds, free, nb_t)
-        the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e)
+        sh_e = _shape_prior(opt, free, 3 + {'own': nb_t, 'scale': 1, 'held': 0}[kind], sp_e[e])
+        the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e, sh_e)
         extra = 0.0
         if kind == 'held':
             a_e = _area_and_error(the, cove, ke, me)[0]
@@ -1279,7 +1309,7 @@ def _point(k, d, els_k, opt, s):
             for i, dp in enumerate(perts):
                 mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
                             free=free, fixed=fe_, powers=powers)
-                thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e)[0]
+                thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e, sh_e)[0]
                 dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
             d_bg += np.array(dd)
             extra = math.sqrt(float(np.sum(np.square(dd))))
@@ -1392,7 +1422,7 @@ def _fit_elements(spectra, total, opt, series, prog):
 # --- one point alone (LSS_Reader2 #738: the Fit setup panel's previews refit a few points of a fitted series) ---
 
 #: the options only the per-point step reads; with a Gaussian line, ``fwhm_bounds`` too (``point_options``)
-POINT_OPTIONS = ('prior_kev', 'pull_share')
+POINT_OPTIONS = ('prior_kev', 'pull_share', 'shape_pull')
 
 
 @dataclass
@@ -1409,9 +1439,9 @@ class PointFit:
 
 
 def point_options(options):
-    """The names of ``ElementsOptions`` that only the per-point step reads, for these options: ``prior_kev`` and
-    ``pull_share``, and ``fwhm_bounds`` where the line is a Gaussian (with another shape the series' shapes are
-    fitted within it too)."""
+    """The names of ``ElementsOptions`` that only the per-point step reads, for these options: ``prior_kev``,
+    ``pull_share`` and ``shape_pull``, and ``fwhm_bounds`` where the line is a Gaussian (with another shape the series'
+    shapes are fitted within it too)."""
     return POINT_OPTIONS + (('fwhm_bounds',) if options.shape == 'gauss' else ())
 
 
@@ -1467,7 +1497,7 @@ def fit_point(total_k, spectra_k, held, k, options=None):
     if not 0 <= k < held['n_points']:
         raise IndexError('point %r: the series has points 0 to %d' % (k, held['n_points'] - 1))
     s = held
-    if opt is not base and not _same(opt.prior_kev, base.prior_kev):
+    if opt is not base and not (_same(opt.prior_kev, base.prior_kev) and _same(opt.shape_pull, base.shape_pull)):
         s = dict(held, method=_method(opt, held['powers'], held['free'], held['scatter_record']))
     prep = _prep(opt)
     d = prep(total_k)

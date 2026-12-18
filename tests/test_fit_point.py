@@ -34,6 +34,8 @@ CASES = {
     'no scatter, gauss, escape stripped, an element absent': dict(NO_SCATTER, strip_escapes=True),
     'no scatter, tail with its step free, held background': dict(NO_SCATTER, shape='tail', shape_free=('step',),
                                                                  background='held'),
+    'scatter held, tail length free and pulled': dict(shape='tail', shape_free=('tail_kev',),
+                                                      shape_pull={'tail_kev': 0.01}),
 }
 
 
@@ -89,6 +91,7 @@ def test_every_point_alone_equals_the_series_fit_to_the_bit(scan, case):
     ('scatter held, tail', 'prior_kev', (0.005, 0.03)),
     ('scatter held, tail', 'pull_share', 1.0),           # never flagged: the weak points lose their words
     ('scatter held, gauss', 'fwhm_bounds', (0.05, 0.4)),
+    ('scatter held, tail length free and pulled', 'shape_pull', {'tail_kev': 0.001}),
 ])
 def test_a_point_level_change_equals_the_series_fitted_with_it(scan, case, name, value):
     """Changing a point-level option leaves everything held_from fixes as it was, and one point refitted with it
@@ -109,7 +112,7 @@ def test_a_point_level_change_equals_the_series_fitted_with_it(scan, case, name,
         assert _eq(got, _at(fit1, k)), (name, k)
         changed |= not _eq(got, _at(fit0, k))                # pull_share moves only the words, at weak points
     assert changed, '%s changed nothing: the test does not reach the per-point step' % name
-    assert (fit1.method != fit0.method) == (name == 'prior_kev')
+    assert (fit1.method != fit0.method) == (name in ('prior_kev', 'shape_pull'))
 
 
 @pytest.mark.parametrize('name, value', [
