@@ -376,6 +376,11 @@ def collect(window, qapp, tmp_path, names=None):
                          ('Burn test', window.buildBurnDialog), ('Plot options', window.showPlotOptions)):
         built(title, build)
     built('MCA Fit options', window.buildMcaPresetPanel)
+
+    def fit_setup():                    # #738 Task 4: built alone until Task 5 puts it into the MCA tab
+        from views.fitsetup import FitSetupTab
+        return FitSetupTab()
+    built('MCA Fit setup', fit_setup)
     built('Cut fit options', lambda: window.buildCutFitDialog('cut'))
 
     def monitor_doubt():

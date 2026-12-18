@@ -387,6 +387,108 @@ def summary(preset):
     return "preset '%s' (user)" % m.get('name', '')
 
 
+# ------------------------------------------------------------------------------- the Fit setup tab's words (#738 B1b)
+def _same_value(a, b):
+    """Two stored values equal, numbers within a part in 1e9 (a spin box rounds what it shows)."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b if isinstance(a, bool) and isinstance(b, bool) else False
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(float(a) - float(b)) <= 1e-9 * max(1.0, abs(float(a)), abs(float(b)))
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(_same_value(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def changed_rows(base, current):
+    """The ``OPTIONS`` paths in which ``current`` differs from ``base`` (both validated first), in the table's order.
+    A filed row (from file or pinned, ``fitcore.pinned``) compares by its mode only, so that a new file never makes a
+    preset Custom (#738's spec, "Behaviour"); a number compares within a part in 1e9."""
+    from lss_core.fitcore import pinned as _pin
+    b, _ = validate(base)
+    c, _ = validate(current)
+    out = []
+    for row in _fp.OPTIONS:
+        x, y = _fp._leaf(b, row.path), _fp._leaf(c, row.path)
+        if row.filed:
+            if _pin.mode(x) != _pin.mode(y):
+                out.append(row.path)
+        elif not _same_value(x, y):
+            out.append(row.path)
+    return out
+
+
+def _value_words(row, v):
+    from lss_core.fitcore import pinned as _pin
+    if row.filed:
+        return 'pinned' if _pin.mode(v) == 'pinned' else 'from file'
+    if v is None:
+        return 'blank'
+    if isinstance(v, bool):
+        return 'on' if v else 'off'
+    if isinstance(v, (list, tuple)):
+        return ', '.join(str(t) for t in v) if row.kind == 'terms' else '-'.join('%g' % t for t in v)
+    if isinstance(v, float):
+        return '%g' % v
+    return str(v)
+
+
+def changed_line(base_label, rows, current=None):
+    """The Fit setup tab's line under a Custom preset: 'from <base_label> · changed: ' and the rows changed, by their
+    short labels (with their values where ``current``, the preset now, is given: 'step off'); at most three, then
+    'and N more'."""
+    by_path = {o.path: o for o in _fp.OPTIONS}
+    cur = validate(current)[0] if current is not None else None
+    items = []
+    for path in rows:
+        row = by_path.get(path)
+        name = row.label.split(' (')[0].split(', keV')[0].split(', eV')[0].lower() if row else str(path)
+        if row is not None and cur is not None:
+            name = '%s %s' % (name, _value_words(row, _fp._leaf(cur, path)))
+        items.append(name)
+    text = ', '.join(items[:3]) + (' and %d more' % (len(items) - 3) if len(items) > 3 else '')
+    return 'from %s · changed: %s' % (base_label, text)
+
+
+def model_line(resolved, notes=None):
+    """The Fit setup tab's model line: one paragraph built from what a fit actually used, ``resolved`` (the
+    ``fitcore.presets.PresetOptions`` its options came from) and ``notes`` (the fit's notes, a text or a list), never
+    from the controls. What was not fitted as asked (``resolved.words``) is said after the model, so that where the
+    controls ask for something the code cannot do yet both show. None: no fit yet."""
+    if resolved is None:
+        return 'Model: no fit yet with these settings; Fit lines or a preview fills this line.'
+    s = resolved.sum or {}
+    fo = s.get('options')
+    eo = resolved.elements
+    fit = resolved.fit or {}
+    extra = resolved.extra or {}
+    parts = ['Model: %s; main result: %s.' % (fit.get('model', 'two-models'), fit.get('main', 'sum'))]
+    if fo is not None:
+        terms = fo.terms if getattr(fo, 'terms', None) else _fp.LEGACY_TERMS.get(fo.background, ())
+        width = {None: 'chosen by the fit', True: "the detector's", False: "the series sum's"}.get(
+            s.get('detector_width'), str(s.get('detector_width')))
+        esc = {False: 'none', True: 'stripped', 'auto': 'auto', 'fit': 'fitted'}.get(s.get('strip_escapes'),
+                                                                                   str(s.get('strip_escapes')))
+        parts.append('Sum: %s peaks on %s; width %s; Si escape %s; %s weights%s.' % (
+            fo.shape, ', '.join(terms) or 'no background term', width, esc,
+            'Poisson' if extra.get('poisson', True) else 'data',
+            "; the family's lines at the edge: %s" % extra['family'] if extra.get('family') else ''))
+    if eo is not None and fit.get('model') != 'fit-lines':
+        shape = {'gauss': 'a Gaussian', 'gtail': 'a Gaussian with a tail', 'gstep': 'a Gaussian with a step',
+                 'tail': 'a Gaussian with a tail and a step'}.get(eo.shape, eo.shape)
+        scatter = {'none': 'no scatter held', 'model': 'the scatter held (%s)' % ' and '.join(eo.scatter_parts),
+                   'model_rate': 'the scatter held with the rate blur'}.get(eo.scatter, eo.scatter)
+        parts.append('Each element: %s%s; background %s of %s; %s.' % (
+            shape, ' (%s free at each point)' % ', '.join(eo.shape_free) if eo.shape_free else '', eo.background,
+            ', '.join(eo.terms) or 'no term', scatter))
+    if resolved.words:
+        parts.append('Not as asked: %s.' % '; '.join(resolved.words))
+    if notes:
+        n = notes if isinstance(notes, str) else '; '.join(str(t) for t in notes if t)
+        if n:
+            parts.append('Fit notes: %s' % n)
+    return ' '.join(parts)
+
+
 def to_json(preset):
     """The preset as one line of JSON (the reader's form, for a recipe's comment line and the workbook; fitcore's
     ``to_json`` validates first and indents)."""
