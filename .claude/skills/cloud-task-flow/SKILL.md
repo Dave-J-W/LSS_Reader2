@@ -12,7 +12,7 @@ them.
 ## 1. Before starting: what changed since you last looked
 
     git fetch -q origin && git log --oneline HEAD..origin/main | head -30
-    git diff HEAD origin/main -- AGENTS.md .claude/skills/        # the rules move often: read every change
+    git diff HEAD origin/main -- AGENTS.md docs/HANDBOOK.md .claude/skills/   # the rules move often: read every change
     gh api "repos/Dave-J-W/LSS_Reader2/issues/55/comments?since=<your last post>&per_page=100" --jq '.[] | .body[0:800]'
     gh api "repos/Dave-J-W/LSS_Reader2/issues?labels=task&state=open&per_page=100" --jq '.[] | "\(.number) [\([.labels[].name]|join(","))] \(.title)"'
 

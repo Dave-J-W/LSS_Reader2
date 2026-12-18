@@ -44,7 +44,7 @@ reviews (`review-local-data-pr`).
     image;
   - only the values the owner allows: changes, errors, verdicts, fit qualities, χ²/dof, flags, shape ratios.
 
-  The owner's lines are in AGENTS.md "Where things are", `sample_data/private/`: never peak locations, raw
+  The owner's lines are in `docs/HANDBOOK.md` "Where things are", `sample_data/private/`: never peak locations, raw
   data or images, and no frame-by-frame curves of private burns. Reflection guy's rulings on public data are
   the owner's.
 - **The private key** (`real_key.csv`) maps each label to its file, scan and any error. It stays in the
