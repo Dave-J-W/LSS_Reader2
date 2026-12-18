@@ -79,7 +79,6 @@ POLL_MS = 40                   # how often a series' fit in flight is looked at
 STOPPED = 'stopped: change a setting to refit'
 BG_KEY = 'mca.fit-setup.background-plot'
 NOT_FITTED = 'not fitted here'
-NOT_MODELLED = 'not modelled'
 BG_TOTAL_COLOUR = '#1f5fbf'
 BG_PIECE_COLOURS = ('#7f7f7f', '#ff7f0e', '#2ca02c', '#9467bd', '#8c564b', '#e377c2', '#17becf', '#bcbd22')
 
@@ -481,7 +480,7 @@ class BackgroundPlot(QWidget):
             ys = ys[ys > 0]
         trans = blended_transform_factory(ax.transData, ax.transAxes)
         for u in bg.get('unmodelled') or ():
-            text = '%s (%s)' % (u['label'], NOT_MODELLED)
+            text = u['label']               # hedged, or an escape's (fitpreview.unmodelled_lines)
             ax.axvline(u['energy'], color='#999999', ls=':', lw=0.8, zorder=1)
             ax.text(u['energy'], 0.97, text, transform=trans, rotation=90, va='top', ha='right', fontsize=6,
                     color='#555555')

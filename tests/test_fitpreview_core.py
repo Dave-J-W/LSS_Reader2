@@ -304,17 +304,54 @@ def test_an_element_s_background_through_the_window_s_per_element_fit_equals_bac
     assert via['source'] == 'refit' and np.array_equal(via['total'], want['total'], equal_nan=True)
 
 
-def test_a_line_the_model_does_not_cover_is_labelled_where_it_shows():
-    """A Fe Kα peak (6.404 keV) on a flat background shows and is labelled; the flat part labels nothing, and a line
-    the model covers is not labelled."""
-    e = np.arange(5.0, 8.0, 0.01)
-    rng = np.random.default_rng(3)
-    lam = 300.0 + 4000.0 * 0.01 * np.exp(-0.5 * ((e - 6.404) / 0.06) ** 2) / (0.06 * math.sqrt(2 * math.pi))
-    y = rng.poisson(lam).astype(float)
-    spec = np.column_stack([e, y, np.sqrt(np.maximum(y, 1))])
+def _gauss_spectrum(lines, bg=50.0, lo=5.0, hi=10.0, sd=0.06, seed=3):
+    """A synthetic spectrum (energy, counts, sigma) on ``lo`` to ``hi`` keV, 0.01 keV channels: a flat background of
+    ``bg`` counts a channel and Gaussian lines ``[(keV, photons)]`` of standard deviation ``sd``, Poisson noise."""
+    e = np.arange(lo, hi, 0.01)
+    lam = np.full(len(e), bg)
+    for c, n in lines:
+        lam = lam + n * 0.01 * np.exp(-0.5 * ((e - c) / sd) ** 2) / (sd * math.sqrt(2 * math.pi))
+    y = np.random.default_rng(seed).poisson(lam).astype(float)
+    return np.column_stack([e, y, np.sqrt(np.maximum(y, 1))])
+
+
+def test_a_line_the_model_does_not_cover_is_labelled_where_it_shows_and_hedged():
+    """A peak 0.026 keV above Fe Kα (6.404 keV) on a flat background: labelled with a question, never a bare element
+    name, and the marker on the peak found, not on the table's energy. The flat part labels nothing; a line the model
+    covers is not labelled."""
+    spec = _gauss_spectrum([(6.43, 4000.0)], bg=300.0, lo=5.0, hi=8.0)
     got = F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None)
-    assert [g['label'] for g in got if abs(g['energy'] - 6.404) < 0.02] != []
-    assert all(abs(g['energy'] - 6.404) < 0.2 for g in got), got
-    assert F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None, covered=(6.40,)) == []
-    flat = np.column_stack([e, np.full(len(e), 300.0), np.full(len(e), math.sqrt(300.0))])
+    assert len(got) == 1, got
+    assert abs(got[0]['energy'] - 6.43) < 0.01 and got[0]['kind'] == 'element'
+    assert got[0]['label'].startswith('not modelled: ') and 'Fe Kα?' in got[0]['label']
+    assert F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None, covered=(6.43,)) == []
+    far = _gauss_spectrum([(6.52, 4000.0)], bg=300.0, lo=5.0, hi=8.0)       # 0.116 keV from Fe Kα: not it
+    assert all('Fe Kα' not in g['label'] for g in F.unmodelled_lines(far, 5.0, 8.0, beam_kev=None))
+    flat = np.column_stack([spec[:, 0], np.full(len(spec), 300.0), np.full(len(spec), math.sqrt(300.0))])
     assert F.unmodelled_lines(flat, 5.0, 8.0, beam_kev=10.0) == []
+
+
+def test_the_fitted_lines_own_si_escapes_are_named_as_escapes_not_elements():
+    """The review's Cu probe: Cu Kα 8.048 and Kβ 8.905 keV with 0.6 % Si escapes, beam 9.2 keV, the model covering
+    Kα. The Kβ escape (7.165 keV) was labelled "Fe Kβ" and "Dy Lβ1"; it is the escape of the 8.905 keV peak, and the
+    Kα escape (6.308 keV) the fitted line's."""
+    spec = _gauss_spectrum([(8.048, 2e6), (8.905, 2.6e5), (8.048 - 1.74, 1.2e4), (8.905 - 1.74, 1.56e3)])
+    got = F.unmodelled_lines(spec, 5.5, 10.0, beam_kev=9.2, covered=(8.048,))
+    near = {round(g['energy'], 1): g for g in got}
+    assert 'Fe' not in ' '.join(g['label'] for g in got) and 'Dy' not in ' '.join(g['label'] for g in got), got
+    k_b = [g for g in got if abs(g['energy'] - 7.165) < 0.03]
+    k_a = [g for g in got if abs(g['energy'] - 6.308) < 0.03]
+    assert len(k_b) == 1 and k_b[0]['kind'] == 'escape' and '8.9' in k_b[0]['label'], near
+    assert len(k_a) == 1 and k_a[0]['kind'] == 'escape' and 'fitted line' in k_a[0]['label'], near
+
+
+def test_the_compton_peaks_escape_is_labelled_as_such_on_the_edge_scan():
+    """test_scatter.py's edge scan, point 0 (beam 9.539 keV): its peak at 7.65 keV was labelled "Co Kβ / Lu Lα"; it is
+    the Compton peak's Si escape (the angle unknown on the sum fit: a band of angles), with no element guessed."""
+    _sp, total, beams, _sh, r = _scatter_sum()
+    got = F.background_of(r, 0, total[0], beam_kev=beams[0])['unmodelled']
+    lo, hi = F._compton_band(beams[0], None)
+    there = [g for g in got if g['kind'] == 'compton escape']
+    assert len(there) == 1 and lo <= there[0]['energy'] + 1.74 <= hi, got
+    assert there[0]['label'].startswith('Si escape of the Compton peak'), got
+    assert [g for g in got if g['kind'] in ('element', 'unknown') and abs(g['energy'] - 7.65) < 0.1] == [], got

@@ -438,11 +438,16 @@ def refit_elements_job(progress, tasks):
 
 BG_BELOW_WINDOW = BG_ABOVE_WINDOW = 1.0     # keV: without a beam energy, the fit window widened by this each side
 NO_BEAM = 'no beam energy: the fit window widened by 1 keV each side'
-LINE_FWHM_KEV = 0.15        # a line's width for ``unmodelled_lines``' test (about the detector's at 6 keV)
-LINE_Z = 5.0                # sigma: a line "shows" where its channels stand this far above their side bands
+LINE_FWHM_KEV = 0.15        # a line's width for ``unmodelled_lines``' peak search (about the detector's at 6 keV)
+LINE_Z = 5.0                # sigma: a peak "shows" where its channels stand this far above their side bands
+LINE_TOL_KEV = 0.03         # a peak is an escape, or near a table line, within this of its energy
+COMPTON_TOL_KEV = 0.1       # the Compton peak's width either side, for its escape
+COMPTON_ANGLES = (60.0, 120.0)      # degrees: the band of scattering angles where the scan's own is not known
+SCATTER_BELOW_KEV = 0.3     # no peak is labelled from this far below the Compton band to SCATTER_ABOVE_KEV above E0
+SCATTER_ABOVE_KEV = 0.45
 LINE_GROUPS = 2             # the first groups of each family looked for: Kα and Kβ, Lα and Lβ1
+LINE_GUESSES = 3            # at most this many table lines named (with a question mark) for one peak
 LINE_LABELS = 8             # at most this many labels
-ELASTIC_ESCAPE, COMPTON_ESCAPE = 'elastic Si esc', 'Compton Si esc'
 
 
 def hottest_of(kind, levels, edge_index=None):
@@ -547,6 +552,7 @@ def background_of(series_fit, point, spectrum, refit=None, element=None, beam_ke
             words.append(NO_BEAM)
         out = B.pieces(fit, d, point, lo_kev=lo, hi_kev=hi, beam_kev=e0)
         covered = _peak_centres(r)
+        angle = None                                     # the sum fit holds no scatter: its angle is not known
     else:
         held = getattr(series_fit, 'held', None)
         if not held:
@@ -572,22 +578,39 @@ def background_of(series_fit, point, spectrum, refit=None, element=None, beam_ke
             words.append(NO_BEAM)
         out = B.pieces(view, d, point, element=element, lo_kev=lo, hi_kev=hi)
         covered = _peak_centres(fit_k)
+        angle = _held_angle(held, element) if out_held(out) else None
     out['words'] = list(out['words']) + words
     names = [it['name'] for it in out['items']]
     covered += [float(n.split(':', 1)[1]) for n in names if n.startswith('family:')]
-    out.update(source='series' if use is None else 'refit', beam_kev=e0,
-               held=any(n in ('elastic', 'compton', 'scatter (held)') for n in names))
+    out.update(source='series' if use is None else 'refit', beam_kev=e0, held=out_held(out))
     x = out['x_kev']
-    fitted_escape = any(it['name'] == 'escape' and it['in_fit'] for it in out['items'])
-    out['unmodelled'] = unmodelled_lines(d, float(x[0]), float(x[-1]), e0, covered,
-                                         escape_covered=fitted_escape) if len(x) else []
+    esc = [it for it in out['items'] if it['name'] == 'escape']
+    escape = 'fitted' if any(it['in_fit'] for it in esc) else 'stripped' if esc else 'none'
+    out['unmodelled'] = unmodelled_lines(d, float(x[0]), float(x[-1]), e0, covered, escape=escape,
+                                         angle_deg=angle) if len(x) else []
     return out
 
 
-def _candidates(lo, hi, beam_kev):
+def out_held(out):
+    """True where ``pieces``' dict ``out`` draws a piece of the held scatter."""
+    return any(it['name'] in ('elastic', 'compton', 'scatter (held)') for it in out['items'])
+
+
+def _held_angle(held, element):
+    """The scattering angle (degrees) of the held scatter's shape for the sum (``element`` None) or that element,
+    from the per-element fit's record; None where it does not keep one."""
+    shapes = (held.get('scatter_record') or {}).get('shapes') or []
+    src = 0 if element is None else element + 1
+    try:
+        a = float(shapes[src].params['angle'])
+    except (IndexError, KeyError, AttributeError, TypeError, ValueError):
+        return None
+    return a if np.isfinite(a) else None
+
+
+def _table_lines(lo, hi, beam_kev):
     """(energy, label) of the line table's lines in [lo, hi] keV that the beam excites (all where it is unknown):
-    each element's first ``LINE_GROUPS`` groups (Kα, Kβ; Lα, Lβ1), and the elastic's and the Compton peak's Si
-    escapes."""
+    each element's first ``LINE_GROUPS`` groups (Kα, Kβ; Lα, Lβ1)."""
     from .fitcore import xrf_lines as XL
     out = []
     for key, (_z, edge, energies) in XL.TABLE.items():
@@ -598,61 +621,162 @@ def _candidates(lo, hi, beam_kev):
             present = [n for n in names if n in energies]
             if present and lo <= energies[present[0]] <= hi:
                 out.append((float(energies[present[0]]), '%s %s' % (symbol, label)))
-    if beam_kev is not None:
-        for e, label in ((beam_kev, ELASTIC_ESCAPE), (XL.compton_kev(beam_kev), COMPTON_ESCAPE)):
-            esc = XL.escape_kev(e)
-            if esc is not None and lo <= esc <= hi:
-                out.append((float(esc), label))
     return sorted(out)
 
 
-def unmodelled_lines(spectrum, lo, hi, beam_kev=None, covered=(), escape_covered=False, fwhm=LINE_FWHM_KEV, z=LINE_Z):
-    """The lines of the line table (``fitcore.xrf_lines``: other elements' lines, #635, the known neighbours' lines;
-    the elastic's and the Compton peak's Si escapes) that show in ``spectrum`` between ``lo`` and ``hi`` keV and that the model does not cover:
-    [{'energy', 'label'}] in energy order, at most ``LINE_LABELS``.
+class _Profile:
+    """Each channel's excess over its side bands: the counts within ``fwhm`` / 2 against the mean of side bands
+    ``fwhm`` to 2 ``fwhm`` away on each side, and that excess in sigma (``z``; -inf where a band is short)."""
 
-    A line "shows" where the channels within ``fwhm`` / 2 of it stand ``z`` sigma above the mean of its side bands
-    (``fwhm`` to 2 ``fwhm`` away on each side). A line within ``fwhm`` of an energy in ``covered`` (the model's line
-    centres and family lines) is not looked for, nor one within 3 ``fwhm`` of the beam or between the Compton peak and
-    the beam (the scatter, which is not a line); the escapes are left out where the fit fitted the escape
-    (``escape_covered``). Table lines that fall on one peak share one label ("A / B", an escape first: the table's
-    other lines there are only coincidences of energy)."""
+    def __init__(self, spectrum, fwhm):
+        d = np.asarray(spectrum, float)
+        self.x, self.y = d[:, 0], d[:, 1]
+        s2 = d[:, 2] ** 2 if d.shape[1] > 2 else np.maximum(self.y, 1.0)
+        cy = np.concatenate([[0.0], np.cumsum(self.y)])
+        cv = np.concatenate([[0.0], np.cumsum(s2)])
+        x = self.x
+        self.pa, self.pb = self.band(x - fwhm / 2, x + fwhm / 2)
+        la, lb = self.band(x - 2 * fwhm, x - fwhm)
+        ra, rb = self.band(x + fwhm, x + 2 * fwhm)
+        n_p, n_l, n_r = self.pb - self.pa, lb - la, rb - ra
+        n_s = np.maximum(n_l + n_r, 1)
+        self.base = ((cy[lb] - cy[la]) + (cy[rb] - cy[ra])) / n_s
+        self.excess = (cy[self.pb] - cy[self.pa]) - n_p * self.base
+        var = (cv[self.pb] - cv[self.pa]) + n_p ** 2 * ((cv[lb] - cv[la]) + (cv[rb] - cv[ra])) / n_s ** 2
+        ok = (n_p >= 2) & (n_l >= 2) & (n_r >= 2) & (var > 0)
+        self.z = np.full(len(x), -np.inf)
+        self.z[ok] = self.excess[ok] / np.sqrt(var[ok])
+
+    def band(self, a, b):
+        return np.searchsorted(self.x, a, 'left'), np.searchsorted(self.x, b, 'right')
+
+    def centroid(self, i):
+        """The excess-weighted mean energy within ``fwhm`` / 2 of channel ``i``."""
+        a, b = self.pa[i], self.pb[i]
+        w = np.clip(self.y[a:b] - self.base[i], 0.0, None)
+        return float(np.sum(w * self.x[a:b]) / np.sum(w)) if np.sum(w) > 0 else float(self.x[i])
+
+    def best(self, a, b, z):
+        """(centroid, excess) of the channel of greatest ``z`` with energy in [a, b], where it reaches ``z``; else
+        None."""
+        ia, ib = self.band(a, b)
+        if ib <= ia:
+            return None
+        i = ia + int(np.argmax(self.z[ia:ib]))
+        return (self.centroid(i), float(self.excess[i])) if self.z[i] >= z else None
+
+
+def find_peaks(spectrum, fwhm=LINE_FWHM_KEV, z=LINE_Z):
+    """The peaks of ``spectrum`` (N, 3), strongest first: [(centroid keV, excess, z)]. A peak is a channel whose
+    excess over its side bands (``_Profile``) stands ``z`` sigma or more and is the greatest within ``fwhm``; its
+    centroid is the excess-weighted mean energy within ``fwhm`` / 2."""
     d = np.asarray(spectrum, float)
     if d.ndim != 2 or len(d) < 5:
         return []
+    pr = _Profile(d, fwhm)
+    out = []
+    free = np.ones(len(pr.x), bool)
+    for i in np.argsort(-pr.z):
+        if pr.z[i] < z or len(out) >= 4 * LINE_LABELS:
+            break
+        if not free[i]:
+            continue
+        a, b = pr.band(pr.x[i] - fwhm, pr.x[i] + fwhm)
+        free[a:b] = False
+        out.append((pr.centroid(i), float(pr.excess[i]), float(pr.z[i])))
+    return out
+
+
+def _compton_band(beam_kev, angle_deg):
+    """(low, high) keV of the Compton peak: at the scan's angle where known, +- ``COMPTON_TOL_KEV``; else over
+    ``COMPTON_ANGLES``, widened as much."""
     from .fitcore import xrf_lines as XL
-    x, y = d[:, 0], d[:, 1]
-    s = d[:, 2] if d.shape[1] > 2 else np.sqrt(np.maximum(y, 1.0))
-    keep = []
-    scatter = None
-    if beam_kev is not None:
-        scatter = (XL.compton_kev(beam_kev) - 3 * fwhm, beam_kev + 3 * fwhm)
-    for e, label in _candidates(lo, hi, beam_kev):
-        if any(abs(e - c) < fwhm for c in covered):
+    if angle_deg is not None:
+        c = XL.compton_kev(beam_kev, angle_deg)
+        return c - COMPTON_TOL_KEV, c + COMPTON_TOL_KEV
+    return (XL.compton_kev(beam_kev, max(COMPTON_ANGLES)) - COMPTON_TOL_KEV,
+            XL.compton_kev(beam_kev, min(COMPTON_ANGLES)) + COMPTON_TOL_KEV)
+
+
+def unmodelled_lines(spectrum, lo, hi, beam_kev=None, covered=(), escape='none', angle_deg=None, fwhm=LINE_FWHM_KEV,
+                     z=LINE_Z):
+    """The peaks of ``spectrum`` between ``lo`` and ``hi`` keV that the model does not cover, each explained where it
+    can be: [{'energy' (where the peak is, not a table's energy), 'label', 'kind'}] in energy order, at most
+    ``LINE_LABELS``. A peak "shows" where its channels within ``fwhm`` / 2 stand ``z`` sigma above the mean of side
+    bands ``fwhm`` to 2 ``fwhm`` away (``_Profile``). Nothing is labelled within ``fwhm`` / 2 of an energy in
+    ``covered`` (the model's line centres and family lines), nor from ``SCATTER_BELOW_KEV`` below the Compton band to
+    ``SCATTER_ABOVE_KEV`` above the beam (the scatter, which is not a line). The known peaks first:
+
+    1. 'escape': the elastic's Si escape (E0 - 1.740 keV), looked for within ``LINE_TOL_KEV`` of it;
+    2. 'escape': a peak found (``find_peaks``) within ``LINE_TOL_KEV`` of the Si escape of a line the model covers or
+       of a stronger peak found: "Si escape of the fitted line at 8.048 keV", "... of the peak at 8.905 keV";
+    3. 'compton escape': the Compton peak's escape, looked for over the Compton band less 1.740 keV (``_compton_band``:
+       at the scan's scattering angle ``angle_deg``, from the held scatter's record, +- ``COMPTON_TOL_KEV``; unknown,
+       over ``COMPTON_ANGLES``), away from the escapes already found;
+    4. 'element': another peak found, near the line table's lines (other elements' Kα, Kβ, Lα, Lβ1; #635, the known
+       neighbours' lines) within ``LINE_TOL_KEV``: each named with a question mark, nearest first, at most
+       ``LINE_GUESSES``: "not modelled: Fe Kβ? Dy Lβ1?";
+    5. 'unknown': else "not modelled: a peak at 7.165 keV".
+
+    An escape's label ends "(stripped before the fit)" where ``escape`` is 'stripped' and "(not modelled)" where it is
+    'none'; where it is 'fitted' the escapes are the model's and are not labelled."""
+    from .fitcore import xrf_lines as XL
+    d = np.asarray(spectrum, float)
+    if d.ndim != 2 or len(d) < 5:
+        return []
+    pr = _Profile(d, fwhm)
+    peaks = find_peaks(d, fwhm, z)
+    band = None if beam_kev is None else _compton_band(beam_kev, angle_deg)
+    scatter = None if band is None else (band[0] - SCATTER_BELOW_KEV, beam_kev + SCATTER_ABOVE_KEV)
+    tail = {'stripped': ' (stripped before the fit)', 'none': ' (not modelled)'}.get(escape, '')
+    esc = XL.SI_KA_KEV
+
+    def free(c):
+        return (lo <= c <= hi and not any(abs(c - v) < fwhm / 2 for v in covered)
+                and not (scatter is not None and scatter[0] <= c <= scatter[1]))
+
+    found = []                                            # (energy, label, kind)
+    if beam_kev is not None and beam_kev > XL.SI_K_EDGE_KEV:
+        e = beam_kev - esc
+        got = pr.best(e - LINE_TOL_KEV, e + LINE_TOL_KEV, z)
+        if got is not None and free(got[0]):
+            found.append((got[0], 'Si escape of the elastic' + tail, 'escape'))
+    parents = [(float(c), 'the fitted line at %.4g keV' % c, np.inf) for c in covered]
+    rest = []
+    for c, ex, _z in peaks:
+        if not free(c) or any(abs(c - f[0]) < fwhm / 2 for f in found):
             continue
-        if label in (ELASTIC_ESCAPE, COMPTON_ESCAPE) and escape_covered:
-            continue
-        if scatter is not None and scatter[0] <= e <= scatter[1]:
-            continue
-        peak = np.abs(x - e) <= fwhm / 2
-        side = (np.abs(x - e) >= fwhm) & (np.abs(x - e) <= 2 * fwhm)
-        if peak.sum() < 2 or (side & (x < e)).sum() < 2 or (side & (x > e)).sum() < 2:
-            continue
-        base = float(np.mean(y[side]))
-        var_base = float(np.sum(s[side] ** 2)) / side.sum() ** 2
-        excess = float(np.sum(y[peak] - base))
-        sig = np.sqrt(float(np.sum(s[peak] ** 2)) + peak.sum() ** 2 * var_base)
-        if sig > 0 and excess > z * sig:
-            keep.append((e, label))
-    groups = []
-    for e, label in keep:                  # lines on one peak share a label
-        if groups and e - groups[-1][0] < fwhm / 2:
-            groups[-1][1].append(label)
+        for e, name, strength in parents + [(q, 'the peak at %.4g keV' % q, x) for q, x, _ in peaks if q != c]:
+            if strength > ex and e > XL.SI_K_EDGE_KEV and abs(c - (e - esc)) <= LINE_TOL_KEV:
+                found.append((c, 'Si escape of %s' % name + tail, 'escape'))
+                break
         else:
-            groups.append((e, [label]))
-    esc = (ELASTIC_ESCAPE, COMPTON_ESCAPE)
-    return [dict(energy=e, label=' / '.join(sorted(labels, key=lambda t: t not in esc)))
-            for e, labels in groups][:LINE_LABELS]
+            rest.append(c)
+    if band is not None:
+        a, b = band[0] - esc, band[1] - esc
+        ia, ib = pr.band(a, b)
+        best = None
+        for i in range(ia, ib):                           # away from the escapes already found
+            if pr.z[i] >= z and not any(abs(pr.x[i] - f[0]) < fwhm / 2 for f in found) and                     (best is None or pr.z[i] > pr.z[best]):
+                best = i
+        if best is not None and free(pr.centroid(best)):
+            found.append((pr.centroid(best), 'Si escape of the Compton peak' + tail, 'compton escape'))
+    if escape == 'fitted':
+        known = list(found)
+        found = []
+    else:
+        known = found
+    table = _table_lines(lo - LINE_TOL_KEV, hi + LINE_TOL_KEV, beam_kev)
+    for c in rest:
+        if any(abs(c - f[0]) < fwhm / 2 for f in known):
+            continue
+        near = sorted((abs(e - c), name) for e, name in table if abs(e - c) <= LINE_TOL_KEV)[:LINE_GUESSES]
+        if near:
+            found.append((c, 'not modelled: ' + ' '.join('%s?' % name for _d, name in near), 'element'))
+        else:
+            found.append((c, 'not modelled: a peak at %.4g keV' % c, 'unknown'))
+    out = [dict(energy=c, label=label, kind=kind) for c, label, kind in found]
+    return sorted(out, key=lambda g: g['energy'])[:LINE_LABELS]
 
 
 # ---- what the previews show: a series, as the window hands it
