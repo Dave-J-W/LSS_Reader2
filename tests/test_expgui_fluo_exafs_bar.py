@@ -47,21 +47,60 @@ class _Run(int):
         return '<a reduction, its reduce() called from:\n%s>' % self.origin
 
 
+def _recut_sees(m):
+    """Which of ``FluoModel.recut``'s conditions for cutting in place fail, as recut will see them: after its
+    ``follow_monitor_doubt``, so with the preference's monitor rule as it reads now (computed here, not written).
+    Empty when recut will cut in place. A failing one is named, with the settings that differ from those the result
+    was made with (#757: CI saw a level change reduce once, after #763, and it could not be repeated here)."""
+    from lss_core import preferences
+    r = m.result
+    e = getattr(r, 'exafs', None)
+    out = [name for name, bad in (
+        ('no result', r is None), ('mode %r' % getattr(r, 'mode', None), r is not None and r.mode != 'exafs'),
+        ('no EXAFS result', r is not None and e is None), ('merged', bool(getattr(e, 'merged', False))),
+        ('no doubt report', e is not None and e.doubt is None), ('a run in flight', bool(m.running)),
+        ('no made_settings', m.made_settings is None)) if bad]
+    st = dict(m.settings)
+    if m.MONITOR_DOUBT:
+        st['monitor_doubt'] = preferences.monitor_doubt()
+    if m.made_with != (tuple(m.scans), m.settings_key(st)):
+        made = dict(m.made_with[1]) if m.made_with else {}
+        now = dict(m.settings_key(st))
+        diff = sorted(k for k in set(made) | set(now) if made.get(k) != now.get(k))
+        out.append('not current: scans %s, made with %s; settings differing: %s'
+                   % (list(m.scans), list(m.made_with[0]) if m.made_with else None,
+                      '; '.join('%s made %s, now %s' % (k, made.get(k), now.get(k)) for k in diff) or 'none'))
+    return out
+
+
 def _spy(monkeypatch, m):
     """A counter of the reductions the model ``m`` runs (its ``job``, in its worker thread), each with where its
     ``reduce()`` was called. Only ``m``'s: until #757 this spied on the module's fluo_job, which counted every
     Fluorescence model's reductions in the process. CI once saw one run too many, after other tests in the same
-    process, and the run could not be traced."""
-    calls, origins = [], []
-    real_reduce, real_job = m.reduce, m.job
+    process, and the run could not be traced. A reduction started inside ``recut`` also says which of recut's
+    conditions for cutting in place failed (``_recut_sees``, taken as recut began)."""
+    calls, origins, recuts = [], [], []
+    real_reduce, real_job, real_recut = m.reduce, m.job, m.recut
+
+    def recut(*a, **k):
+        recuts.append(_recut_sees(m))
+        try:
+            return real_recut(*a, **k)
+        finally:
+            recuts.pop()
 
     def reduce(*a, **k):
-        origins.append(''.join(traceback.format_stack(limit=12)[:-1]))
+        where = ''.join(traceback.format_stack(limit=12)[:-1])
+        if recuts:
+            where += 'inside recut, which could not cut in place: %s\n' % ('; '.join(recuts[-1]) or
+                                                                          'every condition held as it began')
+        origins.append(where)
         return real_reduce(*a, **k)
 
     def job(*a, **k):
         calls.append(_Run(origins[-1] if origins else 'no reduce() seen'))
         return real_job(*a, **k)
+    monkeypatch.setattr(m, 'recut', recut)
     monkeypatch.setattr(m, 'reduce', reduce)
     monkeypatch.setattr(m, 'job', job)
     return calls
@@ -118,6 +157,7 @@ def test_the_card_draws_the_bar_at_the_level_s_cut_and_a_level_change_does_not_r
         n1 = len(m.result.exafs.rows)
         assert 20 < n1 <= 32 and 'S# 1' in [t.get_text() for t in page.axDoubt.get_legend().get_texts()]
         # level 2: the bar at its cut, 10 %, and the six drifting points' worth of rows left out, no reduce
+        assert _recut_sees(m) == []                  # #757: a reduce below is then the level change's own
         page.levelCombo.setCurrentIndex(page.levelCombo.findData(2))
         _settle(qapp, m)
         assert calls == [] and m.settings['monc_level'] == 2 and m.current()
@@ -148,6 +188,7 @@ def test_a_drag_leaves_out_more_points_without_a_reduce_and_equals_the_core(qapp
         saved_before = len(wb.results('exafs'))
         before = m.result.exafs
         n0, drawn0 = len(before.rows), _drawn_points(page)
+        assert _recut_sees(m) == []                  # #757: a reduce below is then the drag's own
         cb = page.canDoubt.callbacks
         cb.process('button_press_event', _event(page, 'press', 10.0))
         assert page.drag is not None
@@ -197,6 +238,7 @@ def test_a_drag_at_level_1_turns_the_drift_test_on_and_the_cut_is_clamped(qapp, 
     try:
         calls = _spy(monkeypatch, m)
         n0 = len(m.result.exafs.rows)
+        assert _recut_sees(m) == []                  # #757: a reduce below is then the drag's own
         _drag(page, 10.0, 5.0)
         _settle(qapp, m)
         assert calls == [] and m.settings['monc_level'] is None and m.settings['drift_cut'] == pytest.approx(0.05, abs=7e-3)
@@ -220,6 +262,7 @@ def test_reset_brings_the_level_s_own_cut_back(qapp, recorder, tmp_path, monkeyp
         calls = _spy(monkeypatch, m)
         level_rows = np.array(m.result.exafs.rows)
         assert not page.doubtResetButton.isEnabled()
+        assert _recut_sees(m) == []                  # #757: a reduce below is then the drag's or the reset's own
         _drag(page, 10.0, 3.0)
         _settle(qapp, m)
         assert m.settings['drift_cut'] is not None and page.doubtResetButton.isEnabled()
@@ -241,6 +284,7 @@ def test_a_level_change_equals_the_core_and_its_recipe_remakes_it(qapp, recorder
     w, m, page, spec = _page(qapp, tmp_path)
     try:
         calls = _spy(monkeypatch, m)
+        assert _recut_sees(m) == []                  # #757: a reduce below is then a level change's own
         for level in (0, 3, 2, 1):
             page.levelCombo.setCurrentIndex(page.levelCombo.findData(level))
             _settle(qapp, m)
@@ -352,4 +396,34 @@ def test_a_merged_result_is_reduced_again_not_cut(qapp, recorder, tmp_path, monk
         assert calls == [1] and m.result.exafs.level == 2 and not m.result.exafs.merged and m.current()
     finally:
         w.close()
+    assert recorder.exceptions == []
+
+
+def test_the_spy_names_why_recut_could_not_cut_in_place(qapp, recorder, tmp_path, monkeypatch):
+    """#757: ``_recut_sees`` names each of recut's conditions for cutting in place that fails, and a reduction
+    started inside recut carries it, so that a failing ``calls == []`` says which one held. Here the monitor rule's
+    preference moves after the reduce (the case recut reads first), and a run is said to be in flight."""
+    saved = preferences.load()
+    try:
+        w, m, page, spec = _page(qapp, tmp_path)
+        try:
+            calls = _spy(monkeypatch, m)
+            assert _recut_sees(m) == []
+            preferences.save(dict(saved, monitor_doubt={'level': 3}))
+            seen = _recut_sees(m)
+            assert len(seen) == 1 and seen[0].startswith('not current: scans [1], made with [1]; settings differing: '
+                                                         'monitor_doubt made '), seen
+            assert "'level': 1" in seen[0] and "now {'level': 3" in seen[0], seen
+            monkeypatch.setattr(m, 'running', True)
+            assert _recut_sees(m)[0] == 'a run in flight'
+            monkeypatch.setattr(m, 'running', False)
+            assert m.recut(2, None) is False
+            _settle(qapp, m)
+            assert calls == [1] and m.current() and m.result.exafs.level == 2
+            assert 'inside recut, which could not cut in place: not current: ' in calls[0].origin
+            assert 'monitor_doubt made ' in calls[0].origin
+        finally:
+            w.close()
+    finally:
+        preferences.save(saved)
     assert recorder.exceptions == []

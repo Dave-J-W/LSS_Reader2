@@ -171,9 +171,10 @@ def test_the_sub_tab_replaces_the_alternative_fits_and_shows_with_element_checks
     assert not addendum.too_long(short) and mcapresets.BUILT_IN_TIPS['gauss'] in addendum.cached().entries[key].text
     assert [lst.item(k).toolTip() for k in range(6)] == [mcapresettips.built_in_tip(b['meta']['id'])
                                                          for b in mcapresets.BUILT_IN]
+    # the per-element fits off: the sub-tab stays (#738, the owner's spec of 2026-12-17; until then it went)
     w.setPreference('mca_elements', False)
     qapp.processEvents()
-    assert not tabs.isTabVisible(i)
+    assert tabs.isTabVisible(i)
     assert recorder.exceptions == []
 
 

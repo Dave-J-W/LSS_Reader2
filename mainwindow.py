@@ -2023,6 +2023,8 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaRateSpectra={}              # the same whatever the preference: the pile-up's rates (#421, #656)
         self.mcaElementsCache={k:v for k,v in self.mcaElementsCache.items() if k in self.mcaFileNames}   # bounded
         start=0
+        multi=False                         # a file of several elements is listed, whatever the preference (#738)
+        present=set()                       # its elements, whatever the preference (#738: the Data strip's ticks)
         try:
             for i in range(len(self.mcaFileNames)):
                 # parsed once per file version (lss_core.mcafiles): a selection change re-read every selected file;
@@ -2034,6 +2036,9 @@ class MainWindow (QMainWindow, BurnTabs):
                 spectra=fluorescence.combine_channels([(data[j],par[j]) for j in range(data['NumOfScans'])],
                                                       self.mcaChannels())
                 kept=self.mcaElementsKept(es,len(spectra))
+                multi=multi or kept is not None
+                if kept is not None:
+                    present.update(int(e) for e in es.elements)
                 if kept is not None and elements:
                     self.mcaElementsFiles.append(es)
                 for j,(dj,pj) in enumerate(spectra):
@@ -2053,10 +2058,11 @@ class MainWindow (QMainWindow, BurnTabs):
             self.messageBox('MCA file(s) of selected scans do not exit!')
         self.noteMcaAbsorbers()
         self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
-        if self.prefs.get('mca_elements',False):
-            self.mcaElementsAvail=tuple(sorted({e for es in self.mcaElementsFiles for e in es.elements}))
-            self.mcaElementsMulti=bool(self.mcaElementsFiles)
-            self.updateMcaElementsRow()
+        # whatever the preference: the element sub-tabs show for such a file, with the per-element fits off saying so
+        # (mcaElementsTabsOn); every other use of it asks the preference too
+        self.mcaElementsMulti=multi
+        self.mcaElementsAvail=tuple(sorted(present))
+        self.updateMcaElementsRow()
         
     MONC_PHOTONS='Monc Photons'
     GAIN_TIP='Divides by M x S / (5 uA/V) instead of the Monc counts M, so that scans at different gains share a scale.'
@@ -2566,39 +2572,20 @@ class MainWindow (QMainWindow, BurnTabs):
         return kept if len(kept)==n else None
 
     def setupMcaElementsRow(self):
-        """#570: the row under Fit lines: seven element tick boxes, All and Centre, and the four view switches. Built
-        in code (like the Fit check sub-tab); hidden unless the preference is on and the file has several elements."""
-        from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QCheckBox, QPushButton
+        """#570: the row under Fit lines: the four view switches, hidden unless the preference is on and the file has
+        several elements. Built in code (like the Fit check sub-tab). The seven element ticks, All and Centre are in
+        the Data strip above the sub-tabs since #738 (setupMcaDataStrip)."""
+        from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QCheckBox
+        self.setupMcaDataStrip()
         host=self.ui.horizontalLayout_37.parent()
         row=QWidget(self.ui.mcaTab)
         row.setObjectName('mcaElementsRow')
         v=QVBoxLayout(row)
         v.setContentsMargins(0,0,0,0)
         v.setSpacing(2)
-        top,low=QHBoxLayout(),QHBoxLayout()
-        top.setSpacing(4)
+        low=QHBoxLayout()
         low.setSpacing(4)
-        v.addLayout(top)
         v.addLayout(low)
-        self.mcaElementBoxes=[]
-        for k in range(1,8):
-            b=QCheckBox(str(k),row)
-            b.setObjectName('mcaElement%dCheckBox' % k)
-            addendumtip.tip(b,'Puts detector element %d in this SPEC file\'s sums and fits.' % k,'mca.element-%d' % k)
-            b.toggled.connect(self.mcaElementsBoxChanged)
-            top.addWidget(b)
-            self.mcaElementBoxes.append(b)
-        allb=QPushButton('All',row)
-        allb.setObjectName('mcaElementsAllPushButton')
-        allb.setToolTip('Sum all the elements present (EXAFS), for this SPEC file.')
-        allb.clicked.connect(lambda _c=False:self.setMcaElementsChosen([]))
-        centreb=QPushButton('Centre',row)
-        centreb.setObjectName('mcaElementsCentrePushButton')
-        centreb.setToolTip('The central element only, element 1 (XFNTR), for this SPEC file.')
-        centreb.clicked.connect(lambda _c=False:self.setMcaElementsChosen([1]))
-        top.addWidget(allb)
-        top.addWidget(centreb)
-        top.addStretch(1)
         self.mcaElementSwitches={}
         for key,name,text,short,entry in self.MCA_ELEMENTS_SWITCHES:
             c=QCheckBox(text,row)
@@ -2633,17 +2620,11 @@ class MainWindow (QMainWindow, BurnTabs):
         if row is None:
             return
         self.updateMcaElementsTab()
+        self.updateMcaDataStrip()
         on=bool(self.prefs.get('mca_elements',False)) and bool(self.mcaElementsMulti)
         row.setVisible(on)
         if not on:
             return
-        chosen=self.mcaChannels()
-        avail=set(self.mcaElementsAvail)
-        for k,b in enumerate(self.mcaElementBoxes,1):
-            b.blockSignals(True)
-            b.setEnabled(k in avail)
-            b.setChecked(k in avail and (not chosen or k in chosen))
-            b.blockSignals(False)
         for key,c in self.mcaElementSwitches.items():
             c.blockSignals(True)
             c.setChecked(bool(self.mcaElementsView.get(key,self.MCA_ELEMENTS_VIEW[key])))
@@ -2847,17 +2828,23 @@ class MainWindow (QMainWindow, BurnTabs):
             low.legend(handles,labels,ncol=len(labels),frameon=False,fontsize='x-small',loc='best',
                        title=title,title_fontsize='x-small')
 
+    def mcaElementsTabsOn(self):
+        """The element sub-tabs (Elements, Element checks, Compare presets) are shown: the file has several elements.
+        With the per-element fits off (the preference) they stay, and say so (mcacheck.ELEMENTS_OFF; #738, the owner's
+        spec of 2026-12-17: the switch no longer hides them)."""
+        return bool(getattr(self,'mcaElementsMulti',False))
+
     def updateMcaElementsTab(self):
-        """The Fit check's 'Elements' sub-tab (mcacheck.ELEMENTS): made when first needed, shown while the preference is
-        on and the file has several elements."""
+        """The Fit check's 'Elements' sub-tab (mcacheck.ELEMENTS): made when first needed, shown while the file has
+        several elements (mcaElementsTabsOn), the per-element fits on or off."""
         import mcacheck
         tabs=getattr(self,'mcaSubTabs',None)
         if tabs is None:
             return
-        on=self.mcaElementsViewOn()
+        on=self.mcaElementsTabsOn()
         ent=getattr(self,'mcaElementsPage',None)
-        # added after every mcacheck.LAYOUTS page, never between them: mcaCheckShown reads the page from the tab's
-        # position
+        # added after every mcacheck.LAYOUTS page, never between them (the order the user knows; mcaCheckShown finds a
+        # page by its widget)
         if on and ent is None:
             ent=self.mcaElementsPage=self.makeMcaCheckPage(tabs,mcacheck.ELEMENTS)
         if ent is not None:
@@ -2909,9 +2896,73 @@ class MainWindow (QMainWindow, BurnTabs):
             self.mcaCheckRefresh()
 
     def mcaElementsBoxChanged(self,*_):
+        """The Data strip's ticks (#570, in the strip since #738): with the per-element fits on, this file's own
+        choice (kept in its workbook); off, the Preferences' elements to sum (mca_channels), as Preferences sets
+        them. All the elements present ticked is all ([])."""
         avail=set(self.mcaElementsAvail)
         ticked=[k for k,b in enumerate(self.mcaElementBoxes,1) if b.isChecked() and k in avail]
-        self.setMcaElementsChosen([] if not ticked or set(ticked)==avail else ticked)
+        chosen=[] if not ticked or set(ticked)==avail else ticked
+        if self.prefs.get('mca_elements',False):
+            self.setMcaElementsChosen(chosen)
+        else:
+            self.setPreference('mca_channels',chosen)
+
+    # ---- #738: the MCA tab's Data strip (views.mcadatastrip) ----
+
+    def setupMcaDataStrip(self):
+        """#738 (B1a; the owner's spec of 2026-12-17): the Data strip, built here and placed above the MCA sub-tabs
+        by setupMcaSubTabs. It takes in the normalisation combo and the calibration row (the same widgets, so every
+        reader of them reads them still), and holds the seven element ticks, All and Centre, the MCA's own monitor
+        rule (the preference monitor_doubt_mca) and the absorber model, shown."""
+        from views.mcadatastrip import McaDataStrip
+        u=self.ui
+        strip=McaDataStrip(u.mcaTab,adopt=dict(norm=u.mcaNormComboBox,norm_label=u.label_34,
+                                               calib_check=u.mcaCalibCheckBox,con=u.mcaCalibConLineEdit,
+                                               lin=u.mcaCalibLinLineEdit,qua=u.mcaCalibQuaLineEdit,
+                                               calib_labels=[u.label,u.label_2,u.label_3]))
+        self.mcaDataStrip=strip
+        self.mcaElementBoxes=strip.elementBoxes
+        strip.elementsChosen.connect(lambda _c:self.mcaElementsBoxChanged())
+        strip.changed.connect(self.mcaDataChanged)
+        strip.absorbersClicked.connect(self.showPreferences)
+        k=strip.monitorRule.findData(int(prefs_store.monitor_doubt_mca(self.prefs)['level']))
+        strip.monitorRule.blockSignals(True)
+        strip.monitorRule.setCurrentIndex(max(0,k))
+        strip.monitorRule.blockSignals(False)
+        strip.elementsGroup.hide()
+
+    def updateMcaDataStrip(self):
+        """The strip as the file in hand is: its ticks (shown for a file of several elements, whatever the
+        preference: the elements summed), what it knows of the file (pinned.FileFacts), the absorber model."""
+        strip=getattr(self,'mcaDataStrip',None)
+        if strip is None:
+            return
+        from lss_core.fitcore import pinned
+        avail=tuple(getattr(self,'mcaElementsAvail',()) or ())
+        multi=bool(getattr(self,'mcaElementsMulti',False))
+        strip.elementsGroup.setVisible(multi)
+        strip.show_elements(self.mcaChannels(),avail)
+        scans=getattr(self,'selectedScanNums',None) or []
+        det=self.specPar.get(scans[0],{}).get('Detector','') if scans and getattr(self,'specPar',None) else ''
+        ident=('%d-element %s' % (len(avail),det)).strip() if avail else str(det or '')
+        strip.set_file_facts(pinned.FileFacts(elements_present=avail,detector_id=ident))
+        strip.absorbers_text(self.absorberText())
+
+    def mcaDataChanged(self):
+        """A value of the Data strip changed: the MCA monitor rule's level is kept (the preference
+        monitor_doubt_mca); the normalisation and the calibration are the window's own widgets, which redraw."""
+        strip=getattr(self,'mcaDataStrip',None)
+        if strip is None:
+            return
+        lvl=strip.values()['monitor_rule']
+        if lvl!=prefs_store.monitor_doubt_mca(self.prefs)['level']:
+            self.setPreference('monitor_doubt_mca',int(lvl))
+
+    def mcaDataValues(self):
+        """The Data strip's values as the presets' strip.* rows store them (views.mcadatastrip.McaDataStrip.values):
+        elements and calibration from file or pinned, the normalisation's name, the MCA monitor rule's level."""
+        strip=getattr(self,'mcaDataStrip',None)
+        return strip.values() if strip is not None else None
 
     def setMcaElementsChosen(self,chosen):
         """This file's own selection of elements ([]: all present); the spectra are summed again from those read."""
@@ -2958,6 +3009,7 @@ class MainWindow (QMainWindow, BurnTabs):
                 self.ui.mcaIntPlotMplWidget.canvas.lower_axes(False)
             if getattr(self,'mcaDrawn',None):
                 self.mcaPlotSettings(view='keep')
+        self.mcaCheckChanged()          # the element sub-tabs stay either way (#738): the one on show says which
 
     def mcaElementsSettings(self):
         """The row's state as the workbook's 'mca_elements' Settings: the file's own selection (None: none) and the
@@ -6923,7 +6975,7 @@ class MainWindow (QMainWindow, BurnTabs):
                           'Drag to share the height between the integrals\' list (above) and the files\' list '
                           '(below); kept between sessions')
         u.mcaListSplitter=split
-        split=self._splitLayout(u.gridLayout_4,[self.mcaSubTabs,u.verticalLayout_7],H,'mcaSplitter',
+        split=self._splitLayout(u.gridLayout_4,[self.mcaSubTabsHost,u.verticalLayout_7],H,'mcaSplitter',
                                 minimum=[300,None])
         self.keepSplitter(split,[1882,747],
                           'Drag to share the width between the plots (left) and the controls with the integrals\' '
@@ -14610,7 +14662,7 @@ class MainWindow (QMainWindow, BurnTabs):
         spectra are not one per point of their scans nothing is judged, as the core then judges nothing either (its
         doubt_notes say so): the recipe still names the rule, and a remake leaves out nothing, as here."""
         self.mcaDoubtJudged=None
-        s=self.monitorDoubt()
+        s=prefs_store.monitor_doubt_mca(self.prefs)     # #738: the MCA's own level (the Data strip), else the window's
         by={}
         for i in sorted(getattr(self,'mcaScanOf',{}) or {}):
             by.setdefault(int(self.mcaScanOf[i]),[]).append(i)
@@ -14793,8 +14845,21 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaCheckPages=[]
         for layout in mcacheck.LAYOUTS:
             self.makeMcaCheckPage(tabs,layout)
-        lay.addWidget(tabs,0,0,3,1)
+        strip=getattr(self,'mcaDataStrip',None)
+        if strip is not None:              # #738: the Data strip above every sub-tab
+            box=QWidget(self.ui.mcaTab)
+            box.setObjectName('mcaDataStripBox')
+            v=QVBoxLayout(box)
+            v.setContentsMargins(0,0,0,0)
+            v.setSpacing(2)
+            v.addWidget(strip)
+            v.addWidget(tabs,1)
+            lay.addWidget(box,0,0,3,1)
+        else:
+            box=tabs
+            lay.addWidget(tabs,0,0,3,1)
         self.mcaSubTabs=tabs
+        self.mcaSubTabsHost=box         # what the plots' pane of the MCA splitter holds
         self.mcaCheckPicked=0
         self.mcaCheckCache={}
         self.mcaCheckTimer=QTimer(self)
@@ -14969,7 +15034,8 @@ class MainWindow (QMainWindow, BurnTabs):
             meta=mcameta.element_checks(d,rows)
             xkey,xlabel=metaview.x_axis(meta,xkey)     # an energy or Qz that does not vary: the frame, said
         return dict(meta=meta,xkey=xkey,xlabel=xlabel,
-                    method=self.mcaElementsMethodText() if d is not None else '',why=why)
+                    method=self.mcaElementsMethodText() if d is not None else '',why=why,
+                    elements_off=self.mcaElementsTabsOn() and not on)   # shown with the fits off: says so (#738)
 
     def mcaMetaHover(self,e,ev):
         """The mouse over a meta page (#570): near a point of 'Elements against the sum', the fit code's words for it in a
@@ -15325,9 +15391,12 @@ class MainWindow (QMainWindow, BurnTabs):
     def mcaCheckShown(self):
         """The layout entry on show (the MCA tab and that sub-tab current), else None."""
         tabs=getattr(self,'mcaSubTabs',None)
-        if tabs is None or self.ui.PlotWidget.currentWidget() is not self.ui.mcaTab or tabs.currentIndex()<1:
+        if tabs is None or self.ui.PlotWidget.currentWidget() is not self.ui.mcaTab:
             return None
-        return self.mcaCheckPages[tabs.currentIndex()-1]
+        # by the page on show, not by its position: a sub-tab put before a layout's (#738's Fit setup, after
+        # Spectra) would shift every position
+        shown=tabs.currentWidget()
+        return next((e for e in getattr(self,'mcaCheckPages',[]) if e['page'] is shown),None)
 
     def mcaCheckChanged(self,play=False):
         """The spectra, the fits or a setting changed: every layout is to be redrawn; the one on show now. ``play``
@@ -15353,6 +15422,9 @@ class MainWindow (QMainWindow, BurnTabs):
         if e is None or not e['dirty']:
             return
         st=self.mcaCheckState(e)
+        import mcacheck
+        if st is None and e['layout'] is mcacheck.ELEMENTS and self.mcaElementsTabsOn() and not self.mcaElementsViewOn():
+            st=dict(elements_off=True)  # no spectra on show (the list rebuilt as the switch went off): still says so (#738)
         if e['pick'] is not None:
             n=len(st.get('spectra') or []) if st else 0
             e['pick'].blockSignals(True)
@@ -15611,7 +15683,7 @@ class MainWindow (QMainWindow, BurnTabs):
                   elements_stale=(lambda i,nums=nums:(self.mcaElementsStale(nums[i]) or '') if 0<=i<len(nums) else '')
                   if on else None,
                   method=self.mcaElementsMethodText(),b_element=getattr(self,'mcaCheckElement',None),nums=nums,
-                  picked=self.mcaCheckPicked)
+                  picked=self.mcaCheckPicked,elements_off=self.mcaElementsTabsOn() and not on)   # says so (#738)
         if live:
             st.update(fits=live['fits'],live=True,partner_why='Fit lines is running')
             return st

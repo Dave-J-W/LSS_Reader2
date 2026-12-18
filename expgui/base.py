@@ -451,8 +451,15 @@ class ExperimentModel(QObject):
         queues them as ``pending``: the one in flight, of another file or series, is dropped when it lands, and
         these are reduced next). Only a reduction already in flight for this very file, scans and settings is
         left to land, so that showing a page does not reduce the same series twice. Returns whether a
-        reduction started or was queued."""
-        if self.exp is None or not self.scans or self.result is not None or self.error is not None:
+        reduction started or was queued.
+
+        A result made from these scans with other settings is no result for them (#757): a run of the same series
+        let to land by ``select`` lands with the settings it started with, and when it lands before a page's
+        deferred call here the settings set meanwhile were never reduced. Such a result (``made_with`` set and not
+        ``current``) is reduced again; a result set by hand (no ``made_with``) is left alone."""
+        if self.exp is None or not self.scans or self.error is not None:
+            return False
+        if self.result is not None and (self.made_with is None or self.current()):
             return False
         if self.running and self.running_for == (self.exp, self.spec, tuple(self.scans), self.settings_key()):
             return False

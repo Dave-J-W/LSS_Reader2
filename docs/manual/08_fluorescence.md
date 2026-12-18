@@ -17,7 +17,8 @@ Spectra are read from `vortex/<spec>_<n>_mca` beside the SPEC file: several spec
 
 - **The seven-element detector:** **File → Preferences → Fluorescence detector** chooses the elements summed
   into one spectrum per point. **All** (the default) is for energy scans; **Centre** selects element 1, the
-  central one, for XFNTR. The frame list shows "ch …" for the elements in use. This detector corrects its
+  central one, for XFNTR. The same ticks are in the MCA tab's Data strip (below). The frame list
+  shows "ch …" for the elements in use. This detector corrects its
   own dead time.
 - **The single-element detector:** its spectra are corrected for dead time by real over live time.
 
@@ -25,12 +26,18 @@ Spectra are read from `vortex/<spec>_<n>_mca` beside the SPEC file: several spec
 
 - **The tab is in eV.** Every spectrum is drawn in eV, whether the MCA file's `#@CALIB` is in eV or in keV.
   Type the Range in eV too. Fit options' line energies stay in keV, as do scripts.
-- **Calib=** (ticked): the energy calibration from the MCA file, energy = a + b·x + c·x². The three fields show
-  the file's numbers as written. The channels are counted from the first channel of the file's `#@CHANN`
-  line (from 1 when the file has none). Untick to type your own; with 0, 1, 0 the axis is in channels.
-- **Normalized by:** the monitor to divide by: Monc, **Monc Photons** (per incident photon), Monb, Mond, or
-  None for raw counts. Monc uses the gain correction of the monitor badge in the status bar, and Monc
-  Photons is one setting for the whole window ([chapter 2](02_normalisation.md#the-monitor)).
+- **The Data strip** above the sub-tabs (#738) holds the data choices, in view on every sub-tab:
+  - the element ticks, All and Centre (a file of several elements only; see above);
+  - **normalise:** the monitor to divide by: Monc, **Monc Photons** (per incident photon), Monb, Mond, or
+    None for raw counts. Monc uses the gain correction of the monitor badge in the status bar, and Monc
+    Photons is one setting for the whole window ([chapter 2](02_normalisation.md#the-monitor));
+  - **calibration, from file** (ticked): the energy calibration from the MCA file, energy = a + b·x + c·x².
+    The three fields show the file's numbers as written. The channels are counted from the first channel of
+    the file's `#@CHANN` line (from 1 when the file has none). Untick to type your own; with 0, 1, 0 the axis
+    is in channels;
+  - **monitor rule (MCA):** the level of the monitor rule for Sum All and Fit lines, the MCA's own once
+    changed here (until then the level of File › Preferences › Monitor doubt);
+  - the absorber model in use, shown, with a link to Preferences, where it is set.
 - The absorber of a spectrum is the last `#A` above its scan; the Absorber Ratio field gives the factor.
 - **Offset Factor** stacks the spectra apart; **LogX**, **LogY**, **Grid**, **Legend**.
 - **Lines** (beside the legend's place; "No lines" by default) marks where lines fall on the spectrum, so

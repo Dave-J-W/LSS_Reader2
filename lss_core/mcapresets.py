@@ -61,12 +61,22 @@ WAITS = "no input count rates reach the fit from the window yet"
 # a preset's fit section the window does not follow yet (#739's step 3 makes the rows and the export follow it)
 WAITS_MODEL = "the window fits the sum by Fit lines and each element by the per-element fit until #739's step 3"
 WAITS_MAIN = "the window writes the sum's rows until #739's step 3"
+# a Fit setup row the window applies from its own setting until the Fit setup tab is that setting's one home (#738's
+# B1 moves the preferences into the tab, writing through to them)
+WAITS_WINDOW = "the window uses its own setting until the Fit setup tab (#738's B1)"
+# the rows of fitcore's WINDOW_PATHS that the window does not yet read from the preset (fitlines.plan applies the
+# recommender's switch and the escape's scale itself)
+WINDOW_OWN = tuple(p for p in _fp.WINDOW_PATHS if p not in ('statistics.recommend', 'escape.scale'))
 
-# support()'s components: every switch of COMPONENTS that a reason could be given for
+# support()'s components: every switch of COMPONENTS that a reason could be given for, and the Fit setup rows the
+# window takes from its own settings (WINDOW_OWN)
 _SUPPORT_PATHS = ('sum.terms', 'line.tail', 'line.step', 'line.pull_centre_ev', 'line.pull_fwhm_ev',
                   'line.fwhm_bounds_kev', 'background.source', 'background.terms', 'background.scatter.elastic',
                   'background.scatter.compton', 'background.scatter.rate_blur', 'background.scatter.other_lines',
-                  'fit.model', 'fit.main')
+                  'fit.model', 'fit.main') + WINDOW_OWN
+
+# the Fit setup tab's rows that came after the panel (#738 A1b): edits() names them by their labels
+A1B_PATHS = _fp.TAB_ONLY
 
 # the sum fit's FitOptions fields a preset sets (to_legacy's first part)
 FIT_FIELDS = ('shape', 'background', 'terms', 'n_peaks', 'max_peaks', 'min_prominence', 'window', 'fwhm',
@@ -110,6 +120,9 @@ def support(preset):
         out['fit.model'] = WAITS_MODEL
     if p['fit']['main'] != 'sum':
         out['fit.main'] = WAITS_MAIN
+    for row in _fp.OPTIONS:
+        if row.path in WINDOW_OWN and _fp._leaf(p, row.path) != row.default:
+            out[row.path] = WAITS_WINDOW
     return out
 
 
@@ -138,7 +151,8 @@ def _ev(v):
 def edits(preset):
     """The per-element parts in which ``preset`` differs from its built-in (``base_of``), in short words, in a fixed
     order: the line's tail and step, the held scatter, the background's source and terms, the pulls, the FWHM's
-    bounds, then the fit section's model and main result (#739). [] for an unedited built-in (and the default). The sum section is not named here: Fit lines' command
+    bounds, then the fit section's model and main result (#739), then the Fit setup tab's later rows by their labels
+    (``A1B_PATHS``, #738). [] for an unedited built-in (and the default). The sum section is not named here: Fit lines' command
     describes the sum fit itself. For the command and the per-element record (``fitlines.elements_extra_words``)."""
     p, _ = validate(preset)
     b, _ = validate(base_of(p))
@@ -190,6 +204,14 @@ def edits(preset):
         out.append('model: %s' % p['fit']['model'])
     if p['fit']['main'] != b['fit']['main']:
         out.append('main result: %s' % p['fit']['main'])
+    for row in _fp.OPTIONS:              # the Fit setup tab's rows (#738 A1b), by their labels
+        if row.path in A1B_PATHS and _fp._leaf(p, row.path) != _fp._leaf(b, row.path):
+            v = _fp._leaf(p, row.path)
+            if row.filed:                # #738 A1c: from file, or the value pinned
+                v = 'from file' if v.get('mode') == 'file' else v.get('value')
+            out.append('%s: %s' % (row.label.split(' (')[0].lower(), 'blank' if v is None else
+                                   ('on' if v else 'off') if isinstance(v, bool) else
+                                   '-'.join('%g' % t for t in v) if isinstance(v, (list, tuple)) else v))
     return out
 
 
@@ -280,6 +302,8 @@ def to_legacy(preset):
     names = {'background.scatter.rate_blur': ('the rate blur', 'it'),
              'fit.model': ('the model %r' % p['fit']['model'], 'it, as two models'),
              'fit.main': ('the main result %r' % p['fit']['main'], 'it')}
+    names.update({o.path: ('%s %r' % (o.label, _fp._leaf(p, o.path)), 'it') for o in _fp.OPTIONS
+                  if o.path in WINDOW_OWN})
     for key, why in support(p).items():
         if why:
             what, without = names.get(key, (key, 'it'))

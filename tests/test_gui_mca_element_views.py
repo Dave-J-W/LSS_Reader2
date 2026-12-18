@@ -242,20 +242,72 @@ def _tab_names(w):
     return tabs, [tabs.tabText(i) for i in range(tabs.count())]
 
 
-@pytest.mark.gui
-def test_the_elements_page_exists_only_with_the_preference(window, qapp, tmp_path, recorder):
-    w = T._open(window, qapp, T._spec(tmp_path), tmp_path, on=False)
-    tabs, names = _tab_names(w)
-    assert 'Elements' not in names
-    w.setPreference('mca_elements', True)
+def _page_texts(w, qapp, i):
+    """The words drawn on the MCA sub-tab ``i``, shown as a user shows it: the MCA tab, then Spectra, then the sub-tab
+    (a page marked for redrawing is drawn when it is shown)."""
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    w.mcaSubTabs.setCurrentIndex(0)
     qapp.processEvents()
+    w.mcaSubTabs.setCurrentIndex(i)
+    qapp.processEvents()
+    e = w.mcaCheckShown()
+    assert e is not None and e['page'] is w.mcaSubTabs.widget(i)
+    return [t.get_text() for ax in e['canvas'].figure.axes for t in ax.texts]
+
+
+@pytest.mark.gui
+def test_the_elements_page_stays_with_the_per_element_fits_off_and_says_so(window, qapp, tmp_path, recorder):
+    """#738 (the owner's spec, 2026-12-17): the per-element fits' switch no longer hides the element sub-tabs. They
+    show for a file of several elements, on or off, and with the fits off say so (until then they went with it)."""
+    import mcacheck
+    w = T._open(window, qapp, T._spec(tmp_path), tmp_path, on=False, select=False)
+    tabs, names = _tab_names(w)
+    assert 'Elements' not in names                           # no file of elements listed yet
     sweep._select_scans(w, qapp, None)
     tabs, names = _tab_names(w)
     i = names.index('Elements')
     assert tabs.isTabVisible(i) and tabs.tabToolTip(i)
+    assert tabs.isTabVisible(names.index('Element checks')) and tabs.isTabVisible(names.index('Compare presets'))
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    assert mcacheck.ELEMENTS_OFF in _page_texts(w, qapp, i)
+    assert not w.mcaElementsViewOn()                         # what the fits and the overlays ask: still off
+    w.setPreference('mca_elements', True)
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, None)
+    assert tabs.isTabVisible(i) and mcacheck.ELEMENTS_OFF not in _page_texts(w, qapp, i)
     w.setPreference('mca_elements', False)
     qapp.processEvents()
-    assert not tabs.isTabVisible(i)
+    assert tabs.isTabVisible(i) and mcacheck.ELEMENTS_OFF in _page_texts(w, qapp, i)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_fit_check_finds_its_pages_by_widget_with_a_sub_tab_put_before_them(window, qapp, tmp_path, recorder):
+    """#738: Fit setup goes after Spectra, before every layout's sub-tab. ``mcaCheckShown`` finds the page on show by
+    its widget, so a page put in between shifts nothing (until then it read the page from the tab's position)."""
+    import mcacheck
+    from PyQt5.QtWidgets import QWidget
+    w = T._open(window, qapp, T._spec(tmp_path), tmp_path, on=True)
+    tabs = w.mcaSubTabs
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    tabs.insertTab(1, QWidget(), 'Dummy')
+    tabs.setCurrentIndex(1)
+    qapp.processEvents()
+    assert w.mcaCheckShown() is None                         # a sub-tab of no layout
+    tabs.setCurrentIndex(0)
+    qapp.processEvents()
+    assert w.mcaCheckShown() is None                         # Spectra
+    shown = 0
+    for e in w.mcaCheckPages:
+        k = tabs.indexOf(e['page'])
+        if tabs.isTabVisible(k):
+            tabs.setCurrentIndex(k)
+            qapp.processEvents()
+            assert w.mcaCheckShown() is e, tabs.tabText(k)
+            shown += 1
+    assert shown >= 2
+    first = w.mcaCheckPages[0]
+    assert tabs.indexOf(first['page']) == 2 and first['layout'] is mcacheck.LAYOUTS[0]
     assert recorder.exceptions == []
 
 

@@ -45,6 +45,8 @@ class Layout:
 
 
 AGAIN = 'fit lines again for these spectra'     # per-element fits kept for other spectra (#570); why: the tooltip
+# the element sub-tabs stay with the per-element fits off (#738, the owner's spec of 2026-12-17) and say so
+ELEMENTS_OFF = 'per-element fits are off (Preferences › Fluorescence detector › Per-element fits)'
 
 
 def _empty(ax, text):
@@ -336,7 +338,8 @@ def draw_elements(axes, st, part=None):
     if not st or not st.get('spectra') or point is None:
         stale = st.get('elements_stale') if st else None
         # fits kept for other spectra (other elements, scans or values): not drawn here; the tooltip says why
-        text = (AGAIN if stale and st.get('spectra') and stale(int(st.get('picked', 0)))
+        text = (ELEMENTS_OFF if st and st.get('elements_off') else
+                AGAIN if stale and st.get('spectra') and stale(int(st.get('picked', 0)))
                 else 'run Fit lines with the per-element option')
         for name in ('e%d' % e for e in range(1, 8)):
             _empty(axes[name], text)

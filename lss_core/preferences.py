@@ -181,6 +181,9 @@ OPTIONAL = {
     # the burn test's scatter against counting (#716; mainwindow.plotBurnScatter): the quantity the Trends tab's lower
     # panel shows, absent until chosen under "Scatter of" (then the intensity, or the burn's first quantity)
     'burn_scatter_quantity': str,
+    # the MCA's own monitor rule (#738, the MCA tab's Data strip; the owner's spec of 2026-12-17): its level, 0-3,
+    # for Sum All and Fit lines; absent, the MCA follows 'monitor_doubt' (monitor_doubt_mca)
+    'monitor_doubt_mca': int,
 }
 
 
@@ -214,6 +217,18 @@ def monitor_doubt(prefs=None):
     from . import monitordoubt as md
     p = load() if prefs is None else prefs
     return md.Settings.from_prefs(p.get('monitor_doubt') or {}).as_dict()
+
+
+def monitor_doubt_mca(prefs=None):
+    """The monitor rule's settings for the MCA tab's Sum All and Fit lines (#738, its Data strip): those of
+    ``monitor_doubt``, with the level of the preference 'monitor_doubt_mca' where it holds one (0-3; absent or out of
+    range, the level of 'monitor_doubt'). The tests used and the thresholds stay the window's, for every technique."""
+    p = load() if prefs is None else prefs
+    s = monitor_doubt(p)
+    lvl = p.get('monitor_doubt_mca')
+    if isinstance(lvl, int) and not isinstance(lvl, bool) and 0 <= lvl <= 3:
+        s['level'] = lvl
+    return s
 
 
 def save(prefs):

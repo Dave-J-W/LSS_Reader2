@@ -179,7 +179,7 @@ CELLS = {
     ('fluorescence', 'raw'): dict(
         groups=[_g('Input', ('The spectra; detector elements (7-element)', 'MCA tab, Preferences (D49)')),
                 _g('Display', ('Log x/y, offset, legend, line markers', 'MCA tab (#170)'),
-                   ('Calibration (eV for every file)', 'MCA tab Calib= (#353)'))],
+                   ('Calibration (eV for every file)', 'MCA tab Data strip, calibration (#353)'))],
         figures=[('mca_spectra', 'Spectra in eV, log y, line markers'),
                  ('monitor', 'Monc and live time per spectrum')]),
     ('fluorescence', 'reduce'): dict(

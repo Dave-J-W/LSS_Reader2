@@ -43,7 +43,10 @@ def test_the_built_ins_are_rung_0_then_the_stand_ins_six_in_order():
         out, words = presets.validate(p)
         assert out == p and words == [], p['meta']['id']
         assert p['meta']['note'] == presets.LABELS[p['meta']['id']]
-        assert set(p) == {'meta', 'sum', 'line', 'background', 'fit'} and p['meta']['version'] == 2
+        # the four sections of the older panel and, since #738 A1b, the Fit setup tab's (a section needs no schema)
+        assert set(p) == {'meta', 'sum', 'line', 'background', 'fit', 'code', 'beside', 'family', 'window', 'peaks',
+                          'width', 'statistics', 'corrections', 'escape', 'checks', 'strip'}
+        assert p['meta']['version'] == 2
         assert p['meta']['id'] in presets.BUILT_IN_TIPS
         # rungs 1 to 5 stay what the window does (two models, the sum's rows) until #739's step 3 moves them
         want = 'fit-lines' if p['meta']['id'] == 'fit-lines' else 'two-models'
@@ -65,6 +68,9 @@ def test_options_list_every_choice_once_with_todays_default():
     PARTS; the panel builds its controls from them (#738)."""
     today = presets.validate({})[0]
     leaves = _leaves({k: v for k, v in today.items() if k != 'meta'})
+    filed = {o.path for o in presets.OPTIONS if o.filed}      # #738 A1c: a filed row's leaf is its stored mode
+    leaves = {k: v for k, v in leaves.items() if not any(k.startswith(f + '.') for f in filed)}
+    leaves.update({f: presets._leaf(today, f) for f in filed})
     paths = [o.path for o in presets.OPTIONS]
     assert len(paths) == len(set(paths)) and set(paths) == set(leaves)
     for o in presets.OPTIONS:
@@ -89,9 +95,11 @@ def test_a_row_added_to_options_is_read_by_its_rules(monkeypatch):
     out, words = presets.validate(presets.built_in('gauss'))          # saved before the rows: their defaults, silent
     assert words == [] and out['fit']['trial'] == 1.0 and out['target'] == {'edge_kev': 0.0}
     later = presets.built_in('tail')
-    later['window'] = {'sides_kev': [0.3, 0.4]}                        # a later reader's section: left out, silent
+    later['sides'] = {'low_kev': [0.3, 0.4]}                          # a later reader's section: left out, silent
+    later['window']['sides_kev'] = [0.3, 0.4]                         # and a later reader's key in a known one
     out, words = presets.validate(later)
-    assert words == [] and 'window' not in out and out['meta']['version'] == presets.SCHEMA_VERSION == 2
+    assert words == [] and 'sides' not in out and 'sides_kev' not in out['window']
+    assert out['meta']['version'] == presets.SCHEMA_VERSION == 2
 
 
 def test_a_schema_1_preset_reads_as_two_models_and_the_sum_without_a_word():
@@ -164,6 +172,8 @@ def test_every_component_names_params_of_the_schema():
     covered = {q for c in presets.COMPONENTS for q in c['params']}
     for sec in ('sum', 'line', 'background', 'fit'):
         for k, v in p[sec].items():
+            if '%s.%s' % (sec, k) in presets.TAB_ONLY:      # #738 A1b: shown by the Fit setup tab, from OPTIONS
+                continue
             if k == 'scatter':
                 assert all('background.scatter.' + q in covered for q in v)
             elif isinstance(v, dict):

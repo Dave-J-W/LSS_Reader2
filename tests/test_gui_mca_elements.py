@@ -78,16 +78,18 @@ def _fit(w, qapp):
 # ---- the preference off: nothing new -------------------------------------------------------------------------------
 
 @pytest.mark.gui
-def test_preference_off_nothing_new_is_visible(window, qapp, me7, tmp_path):
+def test_preference_off_only_the_data_strips_ticks_are_visible(window, qapp, me7, tmp_path):
+    # since #738 (the Data strip, the owner's spec of 2026-12-17) the element ticks, All and Centre show for any file
+    # of several elements, the per-element fits on or off (off, they set the Preferences' elements to sum:
+    # test_mca_datastrip); the view switches still show only with the per-element fits on
     from PyQt5.QtWidgets import QCheckBox, QPushButton
     w = _open(window, qapp, me7, tmp_path, on=False)
     assert w.prefs.get('mca_elements') is False
-    names = NAMES + list(SWITCHES)
-    for n in names:
+    for n in SWITCHES:
         assert not (w.findChild(QCheckBox, n) is not None and w.findChild(QCheckBox, n).isVisible()), n
+    assert all(b.isVisible() and b.isChecked() for b in _boxes(w))
     for n in ('mcaElementsAllPushButton', 'mcaElementsCentrePushButton'):
-        b = w.findChild(QPushButton, n)
-        assert b is None or not b.isVisible()
+        assert w.findChild(QPushButton, n).isVisible()
     assert 'mca_elements' not in w.windowSettings()
     assert w.mcaChannels() == []
     texts = [w.ui.imageListWidget.item(k).text() for k in range(w.ui.imageListWidget.count())]

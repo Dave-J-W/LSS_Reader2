@@ -45,8 +45,13 @@ ENERGIES = ('centres', 'x_range', 'fwhm', 'window')
 EV_FROM = {'centres': 100.0, 'x_range': 100.0, 'fwhm': 2.0, 'window': 5.0}
 # fit_lines' keywords among the recipe's settings (Outcome.lines_fit), for FluorescenceResult.fit_lines(**...)
 FIT_LINES_KEYS = ('options', 'poisson', 'detector_width', 'noise_kev', 'strip_escapes', 'credible', 'error_scale',
-                  'noise_set', 'beam_kev')    # and 'pileup' (#421), in lines_fit only when the correction is on, and
-#                                               'escape_scale' (#548) only where the scan's own scale is not 1
+                  'noise_set', 'beam_kev',    # and 'pileup' (#421), in lines_fit only when the correction is on, and
+                  #                             'escape_scale' (#548) only where the scan's own scale is not 1
+                  'family', 'fallback', 'limits_when_refused', 'width_from_run')   # the preset's (#738 A1b)
+# those four at the values every recipe before #738 was made with: a recipe names one only where it differs
+PRESET_FIT_DEFAULTS = {'family': None, 'fallback': True, 'limits_when_refused': True, 'width_from_run': True}
+# the recommender's fit (fluorescence.fit_line_series_recommended) chooses these itself
+NOT_RECOMMENDED = ('family', 'fallback', 'limits_when_refused', 'width_from_run')
 DIFFERENT_AXES = 'The selected spectra have different energy axes; fit them in groups with the same axis.'
 STOPPED = 'Fit lines: stopped; the fits and plots are as they were.'
 FAILURES = (np.linalg.LinAlgError, ValueError, RuntimeError, FloatingPointError)
@@ -330,7 +335,7 @@ class Plan:
         is made (the reader's fit only; the result does not depend on it)."""
         if self.recommended:
             return dict(noise_kev=self.line_opts['noise_kev'], beam_kev=self.beam_kev, experiment_type=self.kind,
-                        noise_set=self.noise_set, **self.fit)
+                        noise_set=self.noise_set, **{k: v for k, v in self.fit.items() if k not in NOT_RECOMMENDED})
         return dict(noise_kev=self.line_opts['noise_kev'], noise_set=self.noise_set, beam_kev=self.beam_kev,
                     live=bool(live), **self.fit)
 
@@ -344,9 +349,33 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
     unit (``k`` per keV), used when the options give none; ``line_opts``: line_options(...); ``beam``: (keV,
     whence) from beam_energy; ``recommended``: the method from the conditions (#485); ``elements_extra``: the per-element
     fits' options from the window's preset, ``{'preset': p}`` (mcapresets.to_legacy(...)[2], #636);
-    ``preset``: that preset itself (a dict), kept on the plan so that the command, the recipe and the files name it."""
+    ``preset``: that preset itself (a dict), kept on the plan so that the command, the recipe and the files name it.
+
+    The preset's Fit setup rows (#738 A1b, ``fitcore.presets.to_options``' ``extra`` and ``window``) act here: a
+    pinned range or centres replace the options' own; the family's lines at the window's edge, the fallback, the
+    limits when refused and the noise from the elastic go to the fit (the recommender's fit chooses those itself, and
+    a notice says so); the escape at Reed and Ware's fraction skips the scan's own scale. Data weights and the method
+    from the conditions are used where the preset or the window (its preferences, ``poisson`` and ``recommended``)
+    asks for them, until the Fit setup tab is their one home (#738's B1)."""
     if any(len(d) != len(data[0]) or not np.allclose(d[:, 0], data[0][:, 0]) for d in data):
         raise Refused(DIFFERENT_AXES)
+    po = None
+    guessed = ''
+    if preset:
+        from .fitcore import presets as fit_presets
+        po = fit_presets.to_options(preset, line_options=options)      # no beam: the scatter is the elements' fit's
+        fo = po.sum['options']
+        if po.window and fit_presets.validate(preset)[0]['family']['mode'] == 'edge' and beam[0]:
+            fam = fluorescence.guess_family(fo.centres[0] if fo.centres else None, beam[0])
+            if fam:
+                po = po._replace(extra=dict(po.extra, family=fam),
+                                 words=[w for w in po.words if not w.startswith("the family's lines")])
+                guessed = ("Fit lines: the family's lines at the window's edge: %s, the family guessed from the line "
+                           "asked for." % fam)
+        options = dataclasses.replace(options, x_range=fo.x_range, centres=fo.centres,
+                                      scale_errors=fo.scale_errors)
+        poisson = bool(poisson) and po.extra['poisson']
+        recommended = bool(recommended) or bool(po.window['statistics.recommend'])
     # pileup: the pile-up correction (pileup_for(...)[0], one point per spectrum, #421) applied after the fit, or None
     if pileup is not None and len(pileup.sum_factor) != len(data):
         raise ValueError('pileup: %d points for %d spectra' % (len(pileup.sum_factor), len(data)))
@@ -384,7 +413,19 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
                    lo * k, hi * k, unit, 'fits the lines named inside it' if o.centres else
                    'finds the line in the range itself'), 'warning'))
     fit = dict(poisson=bool(poisson), detector_width=lopt['detector_width'], strip_escapes=lopt['strip_escape'])
-    escape = scan_escape(data, pars, o, lopt['strip_escape'])        # #548 part 2: the scan's own escape scale
+    if po is not None:                     # the preset's fit keywords, named only where they differ (#738 A1b)
+        asked = {k: po.extra[k] for k in PRESET_FIT_DEFAULTS if po.extra[k] != PRESET_FIT_DEFAULTS[k]}
+        fit.update(asked)
+        if asked and recommended:
+            notices.append(('Fit lines: the method from the conditions chooses its own %s; the preset\'s are not used.'
+                            % ', '.join(k.replace('_', ' ') for k in asked), 'info'))
+        for w in po.words:
+            if w.startswith(("the family's lines", 'peaks.centres_kev', 'window.range_kev', 'the escape:')):
+                notices.append(('Fit lines: ' + w + '.', 'info'))
+        if guessed:
+            notices.append((guessed, 'info'))
+    reed_ware = po is not None and po.window['escape.scale'] == 'reed-ware'
+    escape = None if reed_ware else scan_escape(data, pars, o, lopt['strip_escape'])   # #548 part 2: the scan's own
     if escape is not None:
         if escape['used']:
             fit['escape_scale'] = escape['scale']
@@ -593,6 +634,9 @@ def outcome(plan, both, frames, pars, scans):
                          noise_set=bool(plan.noise_set),
                          beam_kev=None if beamKeV is None else float(beamKeV),     # #459: the remake measures too
                          noise_used=float((both.get('noise') or {}).get('kev', lopt['noise_kev'])))
+    # the preset's fit keywords (#738 A1b), as fitted: the recommender's fit chose its own (Plan.kwargs)
+    for key, default in PRESET_FIT_DEFAULTS.items():
+        out.lines_fit[key] = default if plan.recommended else fit.get(key, default)
     esc = float(both.get('escape_scale', 1.0))
     if esc != 1.0:          # #548: the scan's own escape scale, so that a remake strips as this fit did
         out.lines_fit['escape_scale'] = esc
@@ -702,6 +746,20 @@ def outcome(plan, both, frames, pars, scans):
     return out
 
 
+def preset_keywords(preset, line_options=None, family=None):
+    """``FluorescenceResult.fit_lines``' keywords that ``preset`` sets (#738 A1b; ``fitcore.presets.to_options``: the
+    sum's four and its ``extra``), as a recipe carries them: ``options`` (``line_options`` with the preset's sum
+    section and pins), ``poisson``, ``detector_width``, ``noise_kev``, ``strip_escapes`` (the window's form, True for
+    'strip'), ``family``, ``fallback``, ``limits_when_refused``, ``width_from_run``. ``family``: the line's family for
+    the family's lines at the window's edge (None: as ``to_options`` guesses it)."""
+    from .fitcore import presets as fit_presets
+    po = fit_presets.to_options(preset, line_options=line_options, family=family)
+    kw = dict(options=po.sum['options'], poisson=po.extra['poisson'], detector_width=po.sum['detector_width'],
+              noise_kev=float(po.sum['noise_kev']), strip_escapes=ESCAPES[escape_key(po.sum['strip_escapes'])])
+    kw.update({k: po.extra[k] for k in PRESET_FIT_DEFAULTS})
+    return kw
+
+
 def recipe_line(lines_fit, pymca=None):
     """The recipe's ``flu.fit_lines(...)`` line for Fit lines' settings ``lines_fit`` (Outcome.lines_fit, the
     window's mcaLinesFit): the same fit, remade live (#145). ``pymca``: (group, mode) of PyMca's fit beside, or
@@ -720,6 +778,8 @@ def recipe_line(lines_fit, pymca=None):
                                       bool(lf.get('pileup'))),
                                      (', escape_scale=%r' % float(lf.get('escape_scale', 1.0)),    # #548: the
                                       float(lf.get('escape_scale', 1.0)) != 1.0)) if on)          # scan's own
+    chosen += ''.join(', %s=%r' % (k, lf.get(k, d)) for k, d in PRESET_FIT_DEFAULTS.items()     # #738 A1b: the
+                      if lf.get(k, d) != d)                                                       # preset's
     note = '# preset: %s\n' % mcapresets.to_json(lf['preset']) if lf.get('preset') else ''    # ast drops it (live.parse)
     return note + 'flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s%s)\n' % (
         lf['options'], lf['poisson'], lf['detector_width'], lf['noise_kev'], lf['strip_escapes'], chosen,

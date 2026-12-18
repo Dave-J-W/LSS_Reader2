@@ -1,0 +1,160 @@
+"""#738 Task 6 (B2a): the Fit setup tab's preview core, ``lss_core.fitpreview``. The default points each type of
+experiment shows, the generations that keep only the latest settings' refits, the key of the settings the series'
+sum depends on, and the refit of one point, which must equal Fit lines' fit at that point under the same settings
+(the spec's invariant). Synthetic spectra only: a Cu Kα line on a flat background, Poisson noise."""
+import math
+import pickle
+import warnings
+
+import numpy as np
+import pytest
+
+from lss_core import fitpreview as F
+from lss_core.fitcore import fluorescence as fluo, peaks
+from lss_core.fitcore import presets as P
+
+warnings.filterwarnings('ignore', category=RuntimeWarning)
+LINE = 8.05                       # keV: Cu Kα
+
+
+def _series(counts=(2e4,), n=8, seed=7, bg=200.0, width=1.0):
+    """``n`` spectra on 7.0 to 9.0 keV (energy, counts, σ): a flat background of ``bg`` counts a channel and a line
+    at 8.05 keV, ``width`` times the default detector's width, of ``counts[k % len(counts)]`` photons."""
+    e = np.arange(7.0, 9.0, 0.01)
+    sd = width * fluo.detector_fwhm(LINE) / (2 * math.sqrt(2 * math.log(2)))
+    rng = np.random.default_rng(seed)
+    out = []
+    for k in range(n):
+        c = counts[k % len(counts)]
+        lam = bg + c * 0.01 * np.exp(-0.5 * ((e - LINE) / sd) ** 2) / (sd * math.sqrt(2 * math.pi))
+        y = rng.poisson(lam).astype(float)
+        out.append(np.column_stack([e, y, np.sqrt(np.maximum(y, 1))]))
+    return out
+
+
+def _options(**kw):
+    fw = fluo.detector_fwhm(LINE)
+    return peaks.FitOptions(background='quadratic', n_peaks=1, centres=(LINE,),
+                            x_range=(LINE - 2 * fw, LINE + 2 * fw), **kw)
+
+
+# ---- default points
+
+def test_an_energy_scan_crossing_an_edge_shows_the_weakest_below_it_just_above_it_the_hottest_and_the_last():
+    levels = [5, 3, 4, 6, 6, 7, 8, 9, 40, 60, 90, 80, 70, 65]
+    pts = F.default_points('energy-edge', levels, edge_index=7, panels=4)
+    assert pts == [('weakest', 1), ('above edge', 8), ('hottest', 10), ('last', 13)]
+
+
+def test_each_type_of_experiment_has_its_four_points():
+    levels = list(range(1, 31))                     # 30 points rising: the hottest is the last
+    assert F.default_points('energy', levels, panels=4) == [('first', 0), ('a third', 10), ('two thirds', 20),
+                                                              ('last', 29)]
+    lv = [1, 2, 5, 9, 30, 12, 8, 6, 5, 4, 3, 2]
+    assert F.default_points('xfntr', lv, edge_index=3, panels=4) == [('low Qz', 0), ('near Qc', 3), ('peak', 4),
+                                                                     ('high Qz', 11)]
+    assert F.default_points('time', lv, panels=4) == [('first', 0), ('hottest', 4), ('middle', 6), ('last', 11)]
+    assert F.default_points('limit', lv, panels=4) == [('weakest', 0), ('strongest', 4)]
+    assert F.default_points('single', [7.0], panels=4) == [('the spectrum', 0)]
+
+
+def test_fewer_panels_show_the_weakest_and_the_hottest_then_the_hottest():
+    lv = [4, 2, 9, 30, 12, 8]
+    assert F.default_points('time', lv, panels=2) == [('weakest', 1), ('hottest', 3)]
+    assert F.default_points('energy', lv, panels=1) == [('hottest', 3)]
+
+
+def test_the_panels_drop_to_the_spectra_there_are_and_never_repeat_a_point():
+    assert F.default_points('energy', [3.0, 1.0, 2.0], panels=4) == [('first', 0), ('a third', 1), ('last', 2)]
+    pts = F.default_points('time', [1, 2, 3, 9], panels=4)       # the hottest is the last: one point, not two
+    assert [k for _, k in pts] == sorted(set(k for _, k in pts)) and len(pts) == 4
+    assert dict(pts)['hottest'] == 3
+    assert F.default_points('energy', [], panels=4) == []
+    with pytest.raises(ValueError):
+        F.default_points('burn', [1, 2], panels=4)
+
+
+# ---- generations
+
+def test_a_newer_generation_supersedes_the_older():
+    g = F.Generations()
+    a = g.next()
+    b = g.next()
+    assert g.current == b and not g.is_current(a) and g.is_current(b)
+
+
+# ---- the sum's key
+
+def test_the_sum_s_key_moves_with_a_row_the_sum_depends_on_and_not_with_one_it_does_not():
+    p = P.built_in('tail-scatter')
+    q = P.built_in('tail-scatter')
+    P.set_path(q, 'line.step.on', not P.built_in('tail-scatter')['line']['step']['on'])   # the elements' fit only
+    P.set_path(q, 'corrections.pileup', 'off')                                            # after the fit
+    assert F.sum_key(p, 'd') == F.sum_key(q, 'd')
+    P.set_path(q, 'sum.noise_kev', 0.2)
+    assert F.sum_key(p, 'd') != F.sum_key(q, 'd')
+    assert F.sum_key(p, 'd') != F.sum_key(p, 'e')                 # another series' data
+    assert 'sum.shape' in F.SUM_ROWS and 'strip.elements' in F.SUM_ROWS and 'line.tail.on' not in F.SUM_ROWS
+
+
+# ---- one point's refit
+
+@pytest.mark.parametrize('escape', ['strip', 'none', 'fit'])
+def test_a_point_s_refit_equals_fit_lines_at_that_point(escape):
+    """The spec's invariant: the preview at point k is Fit lines' fit at k under the same settings, to the bit."""
+    # a line 1.5 x the detector's width: the sum's own shape, which the owner's line test (#441, #446) keeps
+    data = _series(counts=(2e4, 8e3, 3e4), n=9, width=1.5)
+    r = fluo.fit_line_series(data, _options(), poisson=True, strip_escapes=escape)
+    assert r['each'] and not r['fallback']
+    held = F.held_from(r, poisson=True)
+    pickle.loads(pickle.dumps(held))                              # it goes to the worker processes
+    for k in (0, 4, 8):
+        one = F.refit_point((3, k, data[k], held))
+        p = r['each'][k].peaks[r['j']]
+        assert one['generation'] == 3 and one['point'] == k
+        assert one['area'] == p.area and one['d_area'] == p.area_err
+        assert one['chi2_dof'] == r['each'][k].chi2_dof
+        assert np.array_equal(one['model'][1], r['each'][k].model(one['model'][0]))
+
+
+def test_a_point_s_refit_equals_the_fallback_s_too():
+    """Fit lines' fallback (no line in the sum: the line at the detector's width at the asked energy)."""
+    data = _series(counts=(0.0,), n=6, seed=11)
+    r = fluo.fit_line_series(data, _options(), poisson=True)
+    assert r['each'] and r['fallback']
+    held = F.held_from(r, poisson=True)
+    for k in range(len(data)):
+        one = F.refit_point((1, k, data[k], held))
+        p = r['each'][k].peaks[r['j']]
+        assert one['area'] == p.area and one['d_area'] == p.area_err
+        assert 'fallback' in one['words']
+
+
+def test_the_components_add_up_to_the_model():
+    data = _series(counts=(2e4,), n=4)
+    r = fluo.fit_line_series(data, _options(), poisson=True)
+    one = F.refit_point((1, 2, data[2], F.held_from(r, poisson=True)))
+    x, model = one['model']
+    comps = one['components']
+    assert set(comps) == {'background', 'line 1'}
+    assert np.allclose(comps['background'] + comps['line 1'], model, rtol=0, atol=1e-9 * np.max(np.abs(model)))
+    assert x.min() >= r['ref'].window[0] - 1e-12 and x.max() <= r['ref'].window[1] + 1e-12
+
+
+def test_no_fit_of_the_series_says_so_and_has_no_number():
+    data = _series(counts=(0.0,), n=4, seed=3)
+    r = fluo.fit_line_series(data, _options(), poisson=True, fallback=False, limits_when_refused=False)
+    assert not r['each']
+    held = F.held_from(r, poisson=True)
+    one = F.refit_point((2, 1, data[1], held))
+    assert one['area'] is None and one['model'] is None and one['components'] == {}
+    assert one['words'].startswith('no fit of the series\' sum')
+
+
+def test_the_refit_does_not_depend_on_the_order_or_the_other_points():
+    """Each item stands alone (what lets the pool run them in any order: invariant I48)."""
+    data = _series(counts=(2e4, 9e3), n=6)
+    held = F.held_from(fluo.fit_line_series(data, _options(), poisson=True), poisson=True)
+    a = [F.refit_point((1, k, data[k], held))['area'] for k in range(6)]
+    b = [F.refit_point((1, k, data[k], held))['area'] for k in reversed(range(6))][::-1]
+    assert a == b

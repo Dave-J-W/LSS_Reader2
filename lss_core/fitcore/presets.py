@@ -70,6 +70,7 @@ from dataclasses import replace
 import numpy as np
 
 from . import peaks
+from . import pinned as pinning
 from . import scatter as scatter_model
 from .elements import ElementsOptions, SCATTER_PARTS
 
@@ -123,11 +124,27 @@ def _today():
                 'fixed_fwhm_kev': 0.0, 'width': 'auto', 'noise_kev': 0.12, 'escape': 'strip', 'n_peaks': 1,
                 'max_peaks': 3, 'min_prominence': 5.0, 'fix_centres': False},
         'line': {'tail': {'on': False, 'held': True}, 'step': {'on': False, 'held': True},
-                 'pull_centre_ev': 15.0, 'pull_fwhm_ev': 15.0, 'fwhm_bounds_kev': [0.03, 0.5]},
+                 'pull_centre_ev': 15.0, 'pull_fwhm_ev': 15.0, 'fwhm_bounds_kev': [0.03, 0.5],
+                 'free_share': False, 'free_length': False, 'free_step': False, 'pull_share': 0.5},
         'background': {'source': 'own', 'terms': ['constant', 'slope'],
                        'scatter': {'on': False, 'elastic': False, 'compton': False, 'rate_blur': False,
                                    'detector': None, 'law_file': None, 'other_lines': 'family'}},
         'fit': {'model': 'two-models', 'main': 'sum'},
+        # the Fit setup tab's other rows (LSS_Reader2 #738, B of #736; A1b): today's values, so that every built-in
+        # fits as before. The rows that may come from the file hold a mode (A1c, ``pinned``): from file here
+        'code': {'fitting': 'reader', 'legacy_dialog': False},
+        'beside': {'pymca': 'off', 'pymca_snip_kev': 0.15, 'pymca_lines': 'main'},
+        'family': {'mode': 'none'},
+        'window': {'mode': 'fixed', 'range_kev': dict(pinning.FILE)},
+        'peaks': {'centres_kev': dict(pinning.FILE)},
+        'width': {'from_run': True},
+        'statistics': {'weights': 'poisson', 'recommend': False, 'fallback': True, 'limits': True,
+                       'scale_errors': False},
+        'corrections': {'pileup': 'auto', 'tau_us': 0.0, 'sigma_tau_us': 0.0},
+        'escape': {'scale': 'scan'},
+        'checks': {'elements': True, 'partner_ev': 300.0, 'merge_fraction': 0.1},
+        'strip': {'elements': dict(pinning.FILE), 'normalise': 'Monc', 'calibration': dict(pinning.FILE),
+                  'monitor_rule': 1},
     }
 
 
@@ -274,56 +291,139 @@ COMPONENTS = [
      'needs': ["the points' beam energies"], 'parent': 'background'},
 ]
 
-PresetOptions = namedtuple('PresetOptions', 'sum elements words fit')
+PresetOptions = namedtuple('PresetOptions', 'sum elements words fit extra window')
 PresetOptions.__doc__ = """What ``to_options`` gives: ``sum``, the keywords for ``fluorescence.fit_line_series``
 (``options``, a ``peaks.FitOptions``; ``detector_width``, ``noise_kev``, ``strip_escapes``); ``elements``, an
 ``elements.ElementsOptions``; ``words``, what was not fitted as asked, and why; ``fit``, the preset's fit section
-(``model``, ``main``): which of the two a result comes from, and the scan's main result."""
+(``model``, ``main``): which of the two a result comes from, and the scan's main result;
+``extra``, ``fit_line_series``' other keywords the preset sets (``EXTRA_KEYS``: ``poisson``, ``width_from_run``,
+``fallback``, ``limits_when_refused``, ``family``); ``window``, the settings the window applies around the fits, by
+path (``WINDOW_PATHS``: PyMca beside, the legacy dialog, the recommender, the pile-up correction, the escape's scale,
+the checks and the Data strip)."""
 
-# the Fit options panel's parts, in its order (main man's scoping of LSS_Reader2 #736, comment 7811816484; B's spec,
-# #738, may move a row): the model and main result, the model's components, the data's choices, the scan's inputs
-# with their overrides, the advanced settings. A part may have no row yet: its rows come with the code that applies
-# them (module docs)
+# the Fit options panel's coarse parts (main man's scoping of LSS_Reader2 #736, comment 7811816484), kept beside the
+# Fit setup tab's parts (``TABS``, B's spec #738): the model and main result, the model's components, the data's
+# choices, the scan's inputs with their overrides, the advanced settings
 PARTS = {'result': 'Model and main result', 'model': 'Model', 'data': 'Data', 'inputs': 'Inputs',
          'advanced': 'Advanced'}
+# the Fit setup tab's parts in its order (B's spec, docs/superpowers/specs/2026-12-17-mca-fit-setup-design.md,
+# "Parts and controls"), and the Data strip above every MCA sub-tab ('strip'). A part may have no row yet (Target,
+# Inputs): its rows come with the code that applies them (A2)
+TABS = {'preset': 'Preset', 'target': 'Target', 'family': 'Family lines', 'window': 'Window', 'inputs': 'Inputs',
+        'peaks': 'Peaks and centres', 'line': 'Line', 'width': 'Width', 'escape': 'Escape', 'scatter': 'Scatter',
+        'background': 'Background', 'corrections': 'Corrections', 'statistics': 'Statistics',
+        'checks': 'Checks and output', 'strip': 'Data strip'}
+TIERS = ('main', 'advanced')
+# which fit a row acts on today: the sum fit (Fit lines' fit, the sum section), the per-element fit, both, or neither
+# (a check or an output setting). The owner's ruling of 2026-12-17 on #739 ("every option should combine with every
+# other, one engine") makes every fit row act on both once the one engine lands
+ACTS_ON = ('sum', 'elements', 'both', 'check')
 
-Option = namedtuple('Option', 'path kind default allowed part label')
+Option = namedtuple('Option', 'path kind default allowed part label tab tier acts_on filed status',
+                    defaults=('preset', 'main', 'both', False, None))
 Option.__doc__ = """One choice a preset holds: ``path`` (its keys, joined by dots), ``kind`` ('choice': one of
 ``allowed``; 'number' or 'integer': ``allowed`` (low, high), either None for no bound, out of range clamped; 'flag':
 true or false; 'terms': any subset of ``TERMS``; 'bounds': two numbers, 0 < low < high; 'name': a text or None),
-``default`` (built-in ``gauss``'s), ``part`` (one of ``PARTS``) and ``label`` (short, for a control)."""
+``default`` (built-in ``gauss``'s), ``part`` (one of ``PARTS``), ``label`` (short, for a control), ``tab`` (one of
+``TABS``: the Fit setup tab's part, or the Data strip), ``tier`` ('main' or 'advanced': shown, or in the part's
+Advanced fold), ``acts_on`` (one of ``ACTS_ON``), ``filed`` (True: the value may come from the file or be pinned, and
+is stored as ``{'mode': 'file'}`` or ``{'mode': 'pinned', 'value': v}``, ``v`` of the row's kind; ``pinned``) and ``status`` (None, or why the row cannot act yet: 'engine: …' waits for the one engine of #739, '#751: …'
+for a feature not built). Greying for a missing input (no count rates, say) is the window's, not a status."""
 
-# path, kind, allowed, part, label; in the order validate names its fixes (the sections of schema 1 first)
+ENGINE = 'engine: waits for the one engine (#739, the owner 2026-12-17: every option combines with every other)'
+# path, kind, allowed, part, label, tab, tier, acts on, filed, status; in the order validate names its fixes (the
+# sections of schema 1 first)
 _ROWS = (
-    ('sum.shape', 'choice', SHAPES, 'model', 'Peak shape'),
-    ('sum.terms', 'terms', TERMS, 'model', 'Background terms'),
-    ('sum.half_width_kev', 'number', (0.0, None), 'model', "Half-width, keV (0: the window's)"),
-    ('sum.fixed_fwhm_kev', 'number', (0.0, None), 'model', 'Fixed FWHM, keV (0: fitted)'),
-    ('sum.width', 'choice', tuple(WIDTHS), 'model', 'Width from'),
-    ('sum.noise_kev', 'number', (0.0, None), 'model', 'Detector noise, keV'),
-    ('sum.escape', 'choice', tuple(ESCAPES), 'model', 'Si escape'),
-    ('sum.n_peaks', 'integer', (0, None), 'advanced', 'Peaks'),
-    ('sum.max_peaks', 'integer', (1, None), 'advanced', 'Most peaks'),
-    ('sum.min_prominence', 'number', (0.0, None), 'advanced', 'Least prominence'),
-    ('sum.fix_centres', 'flag', None, 'advanced', 'Fix centres'),
-    ('line.tail.on', 'flag', None, 'model', 'Tail'),
-    ('line.tail.held', 'flag', None, 'model', 'Tail held'),
-    ('line.step.on', 'flag', None, 'model', 'Step'),
-    ('line.step.held', 'flag', None, 'model', 'Step held'),
-    ('line.pull_centre_ev', 'number', (0.0, None), 'advanced', 'Centre pull, eV (0: none)'),
-    ('line.pull_fwhm_ev', 'number', (0.0, None), 'advanced', 'FWHM pull, eV (0: none)'),
-    ('line.fwhm_bounds_kev', 'bounds', None, 'advanced', 'FWHM bounds, keV'),
-    ('background.source', 'choice', SOURCES, 'model', 'Background source'),
-    ('background.terms', 'terms', TERMS, 'model', 'Background terms'),
-    ('background.scatter.on', 'flag', None, 'model', 'Scatter held'),
-    ('background.scatter.elastic', 'flag', None, 'model', 'Elastic'),
-    ('background.scatter.compton', 'flag', None, 'model', 'Compton'),
-    ('background.scatter.rate_blur', 'flag', None, 'model', 'Rate blur'),
-    ('background.scatter.detector', 'name', None, 'advanced', "Rate law's detector"),
-    ('background.scatter.law_file', 'name', None, 'advanced', 'Rate-law file'),
-    ('background.scatter.other_lines', 'choice', OTHER_LINES, 'model', 'Other lines'),
-    ('fit.model', 'choice', tuple(MODELS), 'result', 'Model'),
-    ('fit.main', 'choice', tuple(MAINS), 'result', 'Main result'),
+    ('sum.shape', 'choice', SHAPES, 'model', 'Peak shape', 'line', 'main', 'sum', False, None),
+    ('sum.terms', 'terms', TERMS, 'model', 'Background terms', 'background', 'main', 'sum', False, None),
+    ('sum.half_width_kev', 'number', (0.0, None), 'model', "Half-width, keV (0: the window's)", 'window', 'main',
+     'sum', False, None),
+    ('sum.fixed_fwhm_kev', 'number', (0.0, None), 'model', 'Fixed FWHM, keV (0: fitted)', 'width', 'main', 'sum',
+     False, None),
+    ('sum.width', 'choice', tuple(WIDTHS), 'model', 'Width from', 'width', 'main', 'sum', False, None),
+    ('sum.noise_kev', 'number', (0.0, None), 'model', 'Detector noise, keV', 'width', 'main', 'sum', False, None),
+    ('sum.escape', 'choice', tuple(ESCAPES), 'model', 'Si escape', 'escape', 'main', 'both', False, None),
+    ('sum.n_peaks', 'integer', (0, None), 'advanced', 'Peaks', 'peaks', 'main', 'sum', False, None),
+    ('sum.max_peaks', 'integer', (1, None), 'advanced', 'Most peaks', 'peaks', 'main', 'sum', False, None),
+    ('sum.min_prominence', 'number', (0.0, None), 'advanced', 'Least prominence', 'peaks', 'main', 'sum', False,
+     None),
+    ('sum.fix_centres', 'flag', None, 'advanced', 'Fix centres', 'peaks', 'main', 'sum', False, None),
+    ('line.tail.on', 'flag', None, 'model', 'Tail', 'line', 'main', 'elements', False, None),
+    ('line.tail.held', 'flag', None, 'model', 'Tail held', 'line', 'main', 'elements', False, None),
+    ('line.step.on', 'flag', None, 'model', 'Step', 'line', 'main', 'elements', False, None),
+    ('line.step.held', 'flag', None, 'model', 'Step held', 'line', 'main', 'elements', False, None),
+    ('line.pull_centre_ev', 'number', (0.0, None), 'advanced', 'Centre pull, eV (0: none)', 'line', 'advanced',
+     'elements', False, None),
+    ('line.pull_fwhm_ev', 'number', (0.0, None), 'advanced', 'FWHM pull, eV (0: none)', 'line', 'advanced',
+     'elements', False, None),
+    ('line.fwhm_bounds_kev', 'bounds', None, 'advanced', 'FWHM bounds, keV', 'line', 'advanced', 'elements', False,
+     None),
+    ('line.free_share', 'flag', None, 'advanced', "Tail's share free", 'line', 'advanced', 'elements', False, None),
+    ('line.free_length', 'flag', None, 'advanced', "Tail's length free", 'line', 'advanced', 'elements', False,
+     None),
+    ('line.free_step', 'flag', None, 'advanced', 'Step free', 'line', 'advanced', 'elements', False, None),
+    ('line.pull_share', 'number', (0.0, 1.0), 'advanced', "Pull's share flagged above", 'line', 'advanced',
+     'elements', False, None),
+    ('background.source', 'choice', SOURCES, 'model', 'Background source', 'background', 'main', 'elements', False,
+     None),
+    ('background.terms', 'terms', TERMS, 'model', 'Background terms', 'background', 'main', 'elements', False, None),
+    ('background.scatter.on', 'flag', None, 'model', 'Scatter held', 'scatter', 'main', 'elements', False, None),
+    ('background.scatter.elastic', 'flag', None, 'model', 'Elastic', 'scatter', 'main', 'elements', False, None),
+    ('background.scatter.compton', 'flag', None, 'model', 'Compton', 'scatter', 'main', 'elements', False, None),
+    ('background.scatter.rate_blur', 'flag', None, 'model', 'Rate blur', 'scatter', 'main', 'elements', False, None),
+    ('background.scatter.detector', 'name', None, 'advanced', "Rate law's detector", 'scatter', 'main', 'elements',
+     False, None),
+    ('background.scatter.law_file', 'name', None, 'advanced', 'Rate-law file', 'scatter', 'advanced', 'elements',
+     False, None),
+    ('background.scatter.other_lines', 'choice', OTHER_LINES, 'model', 'Other lines', 'family', 'advanced',
+     'elements', False, None),
+    ('fit.model', 'choice', tuple(MODELS), 'result', 'Model', 'preset', 'main', 'both', False, None),
+    ('fit.main', 'choice', tuple(MAINS), 'result', 'Main result', 'checks', 'main', 'both', False, None),
+    # the Fit setup tab's rows (A1b, #738): settings the fit code or the window already has, exposed at today's values
+    ('code.fitting', 'choice', ('reader',), 'model', 'Fitting code', 'preset', 'main', 'both', False,
+     '#751: PyMca and Larch as the fitting code are not built'),
+    ('code.legacy_dialog', 'flag', None, 'model', 'Legacy Fit dialog', 'preset', 'main', 'sum', False, None),
+    ('beside.pymca', 'choice', ('off', 'series', 'each'), 'model', 'PyMca beside', 'preset', 'main', 'sum', False,
+     None),
+    ('beside.pymca_snip_kev', 'number', (0.0, None), 'advanced', "PyMca's SNIP width, keV", 'preset', 'advanced',
+     'sum', False, None),
+    ('beside.pymca_lines', 'choice', ('main', 'family'), 'advanced', "PyMca's area", 'preset', 'advanced', 'sum',
+     False, None),
+    ('family.mode', 'choice', ('none', 'edge'), 'model', "Family's lines", 'family', 'main', 'sum', False, None),
+    ('window.mode', 'choice', ('fixed',), 'model', 'Window', 'window', 'main', 'both', False, ENGINE),
+    ('window.range_kev', 'bounds', None, 'model', 'Range, keV (blank: the Range field)', 'window', 'main', 'both',
+     True, None),
+    ('peaks.centres_kev', 'name', None, 'model', "Centres, keV (blank: the line's)", 'peaks', 'main', 'both', True,
+     None),
+    ('width.from_run', 'flag', None, 'advanced', 'Noise from the elastic', 'width', 'advanced', 'sum', False, None),
+    ('statistics.weights', 'choice', ('poisson', 'data'), 'model', 'Weights', 'statistics', 'main', 'sum', False,
+     None),
+    ('statistics.recommend', 'flag', None, 'model', 'Method from the conditions', 'statistics', 'main', 'sum', False,
+     None),
+    ('statistics.fallback', 'flag', None, 'advanced', 'Fallback', 'statistics', 'advanced', 'sum', False, None),
+    ('statistics.limits', 'flag', None, 'advanced', 'Limits when refused', 'statistics', 'advanced', 'sum', False,
+     None),
+    ('statistics.scale_errors', 'flag', None, 'advanced', 'Scale errors by sqrt(chi2/dof)', 'statistics',
+     'advanced', 'both', False, None),
+    ('corrections.pileup', 'choice', ('auto', 'on', 'off'), 'model', 'Pile-up', 'corrections', 'main', 'both',
+     False, None),
+    ('corrections.tau_us', 'number', (0.0, 10.0), 'model', "Pile-up tau, us (0: the detector's)", 'corrections',
+     'main', 'both', False, None),
+    ('corrections.sigma_tau_us', 'number', (0.0, None), 'model', "Its error, us (0: the detector's)",
+     'corrections', 'main', 'both', False, None),
+    ('escape.scale', 'choice', ('scan', 'reed-ware'), 'model', "Escape's scale", 'escape', 'main', 'both', False,
+     None),
+    ('checks.elements', 'flag', None, 'model', 'Per-element fits', 'checks', 'main', 'elements', False, None),
+    ('checks.partner_ev', 'number', (50.0, 2000.0), 'model', 'Fit check partner, eV', 'checks', 'main', 'check',
+     False, None),
+    ('checks.merge_fraction', 'number', (0.0, 1.0), 'model', 'Merge window (x the grid step)', 'checks', 'main',
+     'check', False, None),
+    ('strip.elements', 'name', None, 'data', 'Elements summed (blank: all)', 'strip', 'main', 'both', True, None),
+    ('strip.normalise', 'choice', ('Monc', 'Monc Photons', 'Monb', 'Mond', 'None'), 'data', 'Normalise', 'strip',
+     'main', 'both', False, None),
+    ('strip.calibration', 'name', None, 'data', 'Calibration (blank: the file\'s)', 'strip', 'main', 'both', True,
+     None),
+    ('strip.monitor_rule', 'integer', (0, 3), 'data', 'Monitor rule (MCA)', 'strip', 'main', 'both', False, None),
 )
 
 
@@ -333,8 +433,23 @@ def _leaf(d, path):
     return d
 
 
-OPTIONS = tuple(Option(path, kind, copy.deepcopy(_leaf(_today(), path)), allowed, part, label)
-                for path, kind, allowed, part, label in _ROWS)
+OPTIONS = tuple(Option(path, kind, copy.deepcopy(_leaf(_today(), path)), allowed, part, label, tab, tier, acts_on,
+                       filed, status)
+                for path, kind, allowed, part, label, tab, tier, acts_on, filed, status in _ROWS)
+# the rows that came with the Fit setup tab (#738 A1b): only the tab, built from OPTIONS, shows them; the older
+# panel's components (COMPONENTS) name the rest
+_PATHS = [r[0] for r in _ROWS]
+TAB_ONLY = ('line.free_share', 'line.free_length', 'line.free_step', 'line.pull_share') + \
+    tuple(_PATHS[_PATHS.index('code.fitting'):])
+# fit_line_series' keywords the preset sets beyond the sum's four (PresetOptions.extra), by path
+EXTRA_KEYS = {'statistics.weights': 'poisson', 'width.from_run': 'width_from_run',
+              'statistics.fallback': 'fallback', 'statistics.limits': 'limits_when_refused', 'family.mode': 'family'}
+# the rows the window applies around the fits (PresetOptions.window; LSS_Reader2 #738's B1 wires their controls)
+WINDOW_PATHS = tuple(o.path for o in OPTIONS
+                     if o.tab in ('strip', 'corrections') or o.acts_on == 'check' or o.path in (
+                         'code.fitting', 'code.legacy_dialog', 'beside.pymca', 'beside.pymca_snip_kev',
+                         'beside.pymca_lines', 'statistics.recommend', 'escape.scale', 'window.mode',
+                         'checks.elements'))
 # the sections every preset of a schema has, by the schema that brought them: one of them missing is said. A section a
 # later row opens is not here: presets saved before it lack it, and read its rows at their defaults without a word
 SECTION_SINCE = {'sum': 1, 'line': 1, 'background': 1, 'fit': 2}
@@ -345,6 +460,70 @@ def _sections(options):
 
 
 SECTIONS = _sections(OPTIONS)      # the sections OPTIONS fills, besides meta
+
+
+def rows(tab=None, tier=None, acts_on=None):
+    """The ``OPTIONS`` rows of one Fit setup part (``tab``, a key of ``TABS``), tier and fit acted on; None: any."""
+    return tuple(o for o in OPTIONS if (tab is None or o.tab == tab) and (tier is None or o.tier == tier)
+                 and (acts_on is None or o.acts_on == acts_on))
+
+
+def set_path(preset, path, value):
+    """Set ``preset``'s value at ``path`` (keys joined by dots), making the sections on the way; returns the preset."""
+    keys = path.split('.')
+    d = preset
+    for k in keys[:-1]:
+        if not isinstance(d.get(k), dict):
+            d[k] = {}
+        d = d[k]
+    d[keys[-1]] = copy.deepcopy(value)
+    return preset
+
+
+def example_other_value(row):
+    """A valid value of ``row`` (an ``Option``) other than its default, for tests and previews; None where the row
+    allows no other (a choice of one value, which then has a ``status``)."""
+    kind, d, allowed = row.kind, row.default, row.allowed
+    if row.filed:
+        return pinning.pinned(example_other_value(row._replace(default=None, filed=False)))
+    if kind == 'choice':
+        return next((v for v in allowed if v != d), None)
+    if kind in ('number', 'integer'):
+        lo, hi = allowed
+        for v in (d + 1, d * 2, (lo + hi) / 2.0 if lo is not None and hi is not None else None, lo, hi):
+            if v is None:
+                continue
+            v = min(max(v, lo if lo is not None else v), hi if hi is not None else v)
+            v = int(round(v)) if kind == 'integer' else float(v)
+            if v != d:
+                return v
+        return None
+    if kind == 'flag':
+        return not d
+    if kind == 'bounds':
+        return [1.0, 2.0] if d is None else [d[0] * 1.5, d[1] * 0.8]
+    if kind == 'terms':
+        return list(d[:-1]) if d else ['constant']
+    if kind == 'name':
+        return '1'
+    raise ValueError('option %s: unknown kind %r' % (row.path, kind))
+
+
+def numbers(text, what, words, count=None):
+    """The numbers in ``text`` ('8.047, 8.905', or a list), a tuple; None for None or blank. Text that does not read
+    as numbers (or not ``count`` of them) gives None, the reason in ``words``."""
+    if text is None or (isinstance(text, str) and not text.strip()):
+        return None
+    try:
+        parts = text.replace(';', ',').split(',') if isinstance(text, str) else list(text)
+        out = tuple(float(t) for t in parts if str(t).strip())
+        if not out or any(not math.isfinite(v) for v in out) or (count is not None and len(out) != count):
+            raise ValueError
+    except (TypeError, ValueError, AttributeError):
+        words.append('%s %r is not %s; taken from the file' % (what, text, 'numbers' if count is None
+                                                                else '%d numbers' % count))
+        return None
+    return out
 
 
 def _key(text):
@@ -426,6 +605,8 @@ def _section(d, key):
 def _coerce(row, value, words):
     """``value`` by ``row``'s rules (``Option``), each fix named in ``words``, as schema 1's validation named them."""
     kind, default, path = row.kind, row.default, row.path
+    if row.filed:
+        return _filed(row, value, words)
     if kind == 'choice':
         return _choice(value, row.allowed, default, words, path)
     if kind in ('number', 'integer'):
@@ -438,6 +619,8 @@ def _coerce(row, value, words):
     if kind == 'name':
         return None if value in (None, '') else str(value)
     if kind == 'bounds':
+        if value is None and default is None:       # a row "from file" (``Option.filed``): None is the file's
+            return None
         try:
             if not isinstance(value, (list, tuple)) or len(value) != 2:
                 raise ValueError
@@ -447,10 +630,38 @@ def _coerce(row, value, words):
             if list(value) != [lo, hi]:
                 words.append('%s sorted to %g, %g' % (path, lo, hi))
         except (TypeError, ValueError, OverflowError):
-            words.append('%s %r is not two numbers with 0 < low < high; taken as %s' % (path, value, default))
+            words.append('%s %r is not two numbers with 0 < low < high; taken as %s' % (
+                path, value, 'the file\'s' if default is None else default))
+            if default is None:
+                return None
             lo, hi = default
         return [lo, hi]
     raise ValueError('option %s: unknown kind %r' % (path, kind))
+
+
+def _filed(row, value, words):
+    """A filed row's stored value (``pinned``, #738 A1c): ``{'mode': 'file'}``, or ``{'mode': 'pinned', 'value': v}``
+    with ``v`` read by the row's kind (a calibration keeps its ``detector_id``). A plain value, as A1b stored it, is
+    pinned, and a plain None or blank is from file, without a word; anything else is from file, with words."""
+    if isinstance(value, dict):
+        m = value.get('mode')
+        if m == 'file':
+            return dict(pinning.FILE)
+        if m != 'pinned':
+            words.append('%s: mode %r is not from file or pinned; taken from the file' % (row.path, m))
+            return dict(pinning.FILE)
+        inner, extra = value.get('value'), value.get('detector_id')
+    elif value in (None, ''):
+        return dict(pinning.FILE)
+    else:
+        inner, extra = value, None
+    said = len(words)
+    v = _coerce(row._replace(default=None, filed=False), inner, words)
+    if v is None:
+        if inner not in (None, '') and len(words) == said:
+            words.append('%s: the pinned value is left out; taken from the file' % row.path)
+        return dict(pinning.FILE)
+    return pinning.pinned(v, None if extra is None else str(extra))
 
 
 def validate(preset):
@@ -512,13 +723,16 @@ def from_json(text):
 # ------------------------------------------------------------------------------------------------ the options
 def line_shape(line):
     """(``ElementsOptions.shape``, ``shape_free``) for a preset's ``line`` section: 'gauss', 'gstep', 'gtail' or
-    'tail', and False (all held) or the tuple of the names freed at each point."""
+    'tail', and False (all held) or the tuple of the names freed at each point: a component not held frees all of
+    its own, and a held one frees those its ``free_share``, ``free_length`` or ``free_step`` name (#738)."""
     tail, step = line['tail'], line['step']
     kind = ('tail' if step['on'] else 'gtail') if tail['on'] else ('gstep' if step['on'] else 'gauss')
     free = []
     if tail['on'] and not tail['held']:
         free += ['tail', 'tail_kev']
-    if step['on'] and not step['held']:
+    elif tail['on']:                     # held, with its share or its length freed one at a time (#738)
+        free += [n for n, k in (('tail', 'free_share'), ('tail_kev', 'free_length')) if line.get(k)]
+    if step['on'] and (not step['held'] or line.get('free_step')):
         free += ['step']
     return kind, tuple(free) if free else False
 
@@ -595,8 +809,10 @@ def _sum_background(terms):
 
 
 def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates=None, scatter_lines=None,
-               dt_factors=None, shifts_kev=None, scatter_shapes=None, escape_scale=1.0):
-    """The fits' options for ``preset`` on a scan: a ``PresetOptions`` (``sum``, ``elements``, ``words``, ``fit``).
+               dt_factors=None, shifts_kev=None, scatter_shapes=None, escape_scale=1.0, family=None,
+               file_facts=None):
+    """The fits' options for ``preset`` on a scan: a ``PresetOptions`` (``sum``, ``elements``, ``words``, ``fit``,
+    ``extra``, ``window``).
 
     ``line_options``: the scan's ``peaks.FitOptions`` (its line's centres and range; None: the defaults), the preset's
     sum section put into it; ``beam_kev``: each point's beam energy (the scatter needs it); ``edge_kev``: the line's
@@ -605,21 +821,45 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     rate blur needs them); ``scatter_lines``: the line's family's other lines for the scatter's sizing window
     (``ElementsOptions.scatter_lines``), used where other lines is 'family'; ``dt_factors``, ``shifts_kev``,
     ``scatter_shapes``, ``escape_scale``: as ``ElementsOptions`` (``escape_scale``: the scan's own factor on Reed's
-    fraction, Fit lines' ``fitlines.scan_escape``, #548; used only where the preset strips the escape, #753). What
-    cannot be fitted as asked is fitted without it, and said.
+    fraction, Fit lines' ``fitlines.scan_escape``, #548; used only where the preset strips the escape, #753, and its
+    escape's scale is the scan's own); ``family``: the line's family ('Cu K'), for the family's lines at the window's
+    edge (None: guessed from the line's centre and the beam, ``fluorescence.guess_family``); ``file_facts``: what is
+    known of the file (``pinned.FileFacts``), from which a row on 'from file' takes its suggested value (None: the
+    window's own, as before the modes), and against which a pinned value is checked (``pinned.misfit``: the words
+    say where it does not fit, and the fit goes on with it). What cannot be fitted as asked is fitted without it, and
+    said.
 
     The sum section reaches the per-element fit too, through the series fit it is started from (``line_options``:
     its window, the pulls' centre and FWHM, the starts): its shape, terms, half-width, fixed FWHM, peak search
     (n_peaks, max_peaks, min_prominence) and fix_centres; its escape sets the per-element strip. Its width and noise
-    reach only Fit lines' sum fit."""
+    reach only Fit lines' sum fit. A pinned range or centres (``window.range_kev``, ``peaks.centres_kev``) replace
+    ``line_options``' own; scaling the errors by sqrt(chi2/dof) is on where either asks it (until the Fit setup tab
+    is the one home of the Fit options, #738's B1)."""
     p, words = validate(preset)
     words = list(words)
-    s, li, bg = p['sum'], p['line'], p['background']
+    s, li, bg, st = p['sum'], p['line'], p['background'], p['statistics']
     base = line_options if line_options is not None else peaks.FitOptions()
     order, sum_terms = _sum_background(s['terms'])
+    filed = {}
+    for row in OPTIONS:
+        if row.filed:
+            stored = _leaf(p, row.path)
+            why = pinning.misfit(row, stored, file_facts)
+            if why:
+                words.append('%s, pinned: %s; fitted with it' % (row.label.split(' (')[0], why))
+            filed[row.path] = pinning.resolve(row, stored, file_facts)
+    pins = {}
+    rng = numbers(filed['window.range_kev'], 'window.range_kev', words, count=2)
+    if rng is not None:
+        pins['x_range'] = tuple(sorted(rng))
+    centres = numbers(filed['peaks.centres_kev'], 'peaks.centres_kev', words)
+    if centres is not None:
+        pins['centres'] = centres
+    if st['scale_errors']:
+        pins['scale_errors'] = True
     fo = replace(base, shape=s['shape'], background=order, terms=sum_terms, n_peaks=s['n_peaks'],
                  max_peaks=s['max_peaks'], min_prominence=s['min_prominence'], window=s['half_width_kev'],
-                 fwhm=s['fixed_fwhm_kev'], fix_centres=s['fix_centres'])
+                 fwhm=s['fixed_fwhm_kev'], fix_centres=s['fix_centres'], **pins)
     escape = ESCAPES[s['escape']]
     sum_kw = dict(options=fo, detector_width=WIDTHS[s['width']], noise_kev=float(s['noise_kev']),
                   strip_escapes=escape)
@@ -658,6 +898,10 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
         words.append("the background: '%s' with no term has nothing to scale, so the sum and each element are fitted "
                      "with no background" % bg['source'])
     esc = float(escape_scale) if escape is not False else 1.0
+    if p['escape']['scale'] == 'reed-ware' and esc != 1.0:
+        words.append("the escape: Reed and Ware's fraction, as the preset asks, not the scan's own scale (%.3g x it)"
+                     % esc)
+        esc = 1.0
     if escape in ('auto', 'fit'):
         words.append("the per-element fits strip the Si escape at %s (they do not fit it); the sum fit's escape: %s"
                      % ("Reed's fraction" if esc == 1.0 else "the scan's own scale, %.3g x Reed's fraction" % esc,
@@ -668,8 +912,29 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                          scatter=scatter, beam_kev=beam_kev if scatter != 'none' else None,
                          edge_kev=edge_kev if scatter != 'none' else None, rate_law=law,
                          scatter_shapes=scatter_shapes if scatter != 'none' else None, scatter_lines=lines,
-                         scatter_parts=parts)
-    return PresetOptions(sum_kw, eo.check(), words, dict(p['fit']))
+                         scatter_parts=parts, pull_share=float(li['pull_share']))
+    for key, part in (('free_share', 'tail'), ('free_length', 'tail'), ('free_step', 'step')):
+        if li[key] and not li[part]['on']:
+            words.append("the line: %s asked, but the %s is off" % (key.replace('_', ' '), part))
+    fam = None
+    if p['family']['mode'] == 'edge':
+        fam = family
+        if fam is None:
+            from .fluorescence import guess_family
+            b = None
+            if beam_kev is not None:
+                bb = np.asarray(beam_kev, float).ravel()
+                bb = bb[np.isfinite(bb)]
+                b = float(np.median(bb)) if len(bb) and np.median(bb) < 200.0 else None
+            fam = guess_family(fo.centres[0] if fo.centres else None, b)
+            words.append("the family's lines at the window's edge: %s" % (
+                '%s, the family guessed from the line asked for' % fam if fam else
+                'no family given, and none could be guessed (it needs the line asked for and the beam energy in '
+                'keV), so none is fitted'))
+    extra = dict(poisson=st['weights'] == 'poisson', width_from_run=bool(p['width']['from_run']),
+                 fallback=bool(st['fallback']), limits_when_refused=bool(st['limits']), family=fam)
+    window = {path: copy.deepcopy(filed[path] if path in filed else _leaf(p, path)) for path in WINDOW_PATHS}
+    return PresetOptions(sum_kw, eo.check(), words, dict(p['fit']), extra, window)
 
 
 def describe(preset):
@@ -725,9 +990,10 @@ def nested(a, b):
     la, lb, ba, bb = pa['line'], pb['line'], pa['background'], pb['background']
     if pa['fit']['model'] != pb['fit']['model'] or pa['fit']['model'] == 'fit-lines':
         return False
-    if pa['sum'] != pb['sum']:
-        return False
-    if any(la[k] != lb[k] for k in ('pull_centre_ev', 'pull_fwhm_ev', 'fwhm_bounds_kev')):
+    if any(pa[sec] != pb[sec] for sec in ('sum', 'family', 'window', 'peaks', 'width', 'statistics', 'escape')):
+        return False      # what the series fit the per-element fit starts from, or its strip, takes
+    if any(la[k] != lb[k] for k in ('pull_centre_ev', 'pull_fwhm_ev', 'fwhm_bounds_kev', 'free_share',
+                                    'free_length', 'free_step')):
         return False
     sa, sb = ba['scatter'], bb['scatter']
     holds = [sc['on'] and any(sc[q] for q in SCATTER_PARTS) for sc in (sa, sb)]
