@@ -3031,6 +3031,13 @@ The owner's check of 2026-12-08 ("confirm that we can fit all the exafs scans ..
 
 The owner's way of 2026-12-10 ("fit the sum as best as we can (don't hold parameters fixed, such as location), then use that as a seed to fit the elements, but also don't hold the elements fixed"): at every point of a scan of the 7-element detector, the sum's line fitted with nothing held, then each element's from it, nothing held, the areas added (FluorescenceResult.fit_elements, lss_core.fitcore.elements), beside the window's Fit lines on the sum. Writes elements.csv and elements.png (both areas, their difference in errors, each element's centre and FWHM); without a scan, every escan of the file and summary.csv. With no SPEC file, a synthetic 7-element scan with a known truth. Run it on private data only into a folder outside the repository.
 
+<a id="tools.family-lines-window"></a>
+### One real spectrum with its beta group past the window, fitted two ways (#739 step 4)
+<!-- key: tools.family-lines-window; controls: actionTool_family_lines_window -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Figure s99b: one spectrum of a real XFNTR curve whose beta group sits just above the listed window, fitted by the per-element fit with today's default (the listed window, the family's lines off) and with the window widened past that group and the family's lines fitted (each group's height free), with each fit's residuals. Over the curve's strong points the default reads the line 11.5 % low (docs/notes/2026-12-18-family-lines-window.md, COMPARISONS C155). It reads the committed tables a private script wrote: energies relative to the line and counts scaled to the spectrum's peak, one spectrum of a private run (allowed since 2026-12-15, docs/PRIVACY.md), with nothing naming the run or its element.
+
 <a id="tools.mca-fit-demo"></a>
 ### MCA fit demo: the beam-energy story (F90)
 <!-- key: tools.mca-fit-demo; controls: actionTool_mca_fit_demo -->
