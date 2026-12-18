@@ -144,7 +144,7 @@ def _today():
         'escape': {'scale': 'scan'},
         'checks': {'elements': True, 'partner_ev': 300.0, 'merge_fraction': 0.1},
         'strip': {'elements': dict(pinning.FILE), 'normalise': 'Monc', 'calibration': dict(pinning.FILE),
-                  'monitor_rule': 1},
+                  'monitor_rule': 1, 'align': 'off'},
     }
 
 
@@ -331,6 +331,10 @@ is stored as ``{'mode': 'file'}`` or ``{'mode': 'pinned', 'value': v}``, ``v`` o
 for a feature not built). Greying for a missing input (no count rates, say) is the window's, not a status."""
 
 ENGINE = 'engine: waits for the one engine (#739, the owner 2026-12-17: every option combines with every other)'
+# the elements put on one scale before the sum (#766, fitcore.align): the mechanism is here (mcaelements_fit.series_of's
+# shifts_kev); where each element's shifts come from waits for the owner (card s89, the TO-CONSIDER on #766), and the
+# window applies it once its Data strip is wired
+ALIGN = "#766: the elements' shifts wait for the owner's choice of calibration, then the window's Data strip"
 # path, kind, allowed, part, label, tab, tier, acts on, filed, status; in the order validate names its fixes (the
 # sections of schema 1 first)
 _ROWS = (
@@ -424,6 +428,8 @@ _ROWS = (
     ('strip.calibration', 'name', None, 'data', 'Calibration (blank: the file\'s)', 'strip', 'main', 'both', True,
      None),
     ('strip.monitor_rule', 'integer', (0, 3), 'data', 'Monitor rule (MCA)', 'strip', 'main', 'both', False, None),
+    ('strip.align', 'choice', ('off', 'on'), 'data', 'Align the elements before summing', 'strip', 'main', 'both',
+     False, ALIGN),
 )
 
 
