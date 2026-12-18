@@ -163,6 +163,12 @@ folding parts; each control's tooltip says what it does, and F1 opens its Addend
   **fitted** always does that; **none** leaves the escapes alone. The Messages pane says what auto did. The
   escape matters most at low beam energies (6 keV), seldom at 10 keV.
 
+- **Previews** (right of the controls, below them on a portrait screen): 1, 2 or 4 panels, each refitting
+  one point of the selected scans with these settings as Fit lines would fit it there, for the sum fit or
+  one element. Click a panel's title to pick another point; ◀ ▶ and "jog all" move them. A change refits
+  after 300 ms of quiet (a typed value at once); the dashed ghost is the fit it replaced. They pause while
+  Fit lines runs, then show its fit. See the Addendum's "Previews (Fit setup)".
+
 The per-element fits' line model (tail, step, pulls), the scatter held under the line, their background
 and the pile-up correction (Corrections) are in the same sub-tab. A preset sets them all; an edit makes it
 Custom, and **Save as…** keeps it as a preset of your own. The options are kept between sessions, and with the

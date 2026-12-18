@@ -4,8 +4,10 @@ sub-tab (#738, B1b of its plan): a factory per ``Option.kind``, with the greyed 
 ``control_for(option, parent, key)`` gives a ``Control``: ``value()`` (the row's stored value), ``set_value(v,
 quiet=False)``, ``set_greyed(reason)`` (None lights it again), ``set_suggested(v)`` (what the file suggests, shown
 while a filed row is on 'from file'), ``set_misfit(text)`` and the signal ``edited``, sent when the user (or
-``set_value`` without ``quiet``) changes the value. A filed row (``Option.filed``) has a "from file / pinned" combo in
-front of its editor and stores ``{'mode': 'file'}`` or ``pinned.pinned(value)``. Never imports mainwindow.
+``set_value`` without ``quiet``) changes the value, and ``finished``, sent when the user ends typing in a field (a
+spin box's or a text field's editing finished; #738 Task 7a: the previews refit then at once). A filed row
+(``Option.filed``) has a "from file / pinned" combo in front of its editor and stores ``{'mode': 'file'}`` or
+``pinned.pinned(value)``. Never imports mainwindow.
 """
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QLineEdit, QSpinBox, QWidget)
@@ -40,6 +42,7 @@ def short_tip(option):
 
 class Control(QWidget):
     edited = pyqtSignal()
+    finished = pyqtSignal()
 
     def __init__(self, option, parent=None, key=None):
         super().__init__(parent)
@@ -84,6 +87,7 @@ class Control(QWidget):
             s.setRange(float(lo if lo is not None else -BIG), float(hi if hi is not None else BIG))
         s.setKeyboardTracking(False)          # valueChanged only on editing finished and arrow steps
         s.valueChanged.connect(self._changed)
+        s.editingFinished.connect(self._finish)
         return s
 
     def _build(self, o, h):
@@ -116,6 +120,7 @@ class Control(QWidget):
             e = QLineEdit(self)
             e.setMinimumWidth(90)
             e.editingFinished.connect(self._changed)
+            e.editingFinished.connect(self._finish)
             self.editors = [e]
         else:
             raise ValueError('option %s: unknown kind %r' % (o.path, kind))
@@ -240,6 +245,10 @@ class Control(QWidget):
     def _changed(self, *_):
         if not self._quiet:
             self.edited.emit()
+
+    def _finish(self):
+        if not self._quiet:
+            self.finished.emit()
 
     # ---------------------------------------------------------------- greyed, misfit
     def set_greyed(self, reason):

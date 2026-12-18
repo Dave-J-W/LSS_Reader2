@@ -2888,6 +2888,22 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     ("custom terms") is gone (the terms are ticks), choosing another preset no longer asks to discard edits, a preset
     of yours is renamed or deleted only while not Custom, and the global elements can be set only with the
     per-element fits off (on, the strip's ticks are the file's own).
+- **The Fit setup previews** (#738, the MCA Fit setup rebuild, its Task 7a; the owner's spec of 2026-12-17,
+  "Previews"):
+  - What it does: right of the Fit setup controls (below them on a portrait screen), 1, 2 or 4 panels each refit one
+    point of the selected scans with the tab's settings, exactly as Fit lines would fit it there: the reader's sum
+    fit, or one element's per-element fit (one selector for all). Default points by the type of experiment; a
+    panel's title picks another point, ◀ ▶ and "jog all" move them; ghost, components, stacked and log ticks. A spin
+    box or tick refits after 300 ms of quiet, a typed value at once; a setting the series' fit depends on fits the
+    series again first, in the background ("refitting the series' sum…"). They pause while Fit lines runs, then show
+    its fit, the ghosts showing what it replaced.
+  - When to use it: to see what a setting does to the fit of a weak, an edge and the hottest point before running
+    Fit lines.
+  - Caveat: the Element choice needs a per-element fit of these spectra (Fit lines makes one); after an edit that is
+    not a pull or the FWHM bounds it fits the per-element series again, which took 24 to 27 s on a synthetic 12-point
+    scan with the scatter held. Before Fit lines the previews show every selected spectrum: Fit lines' monitor rule
+    may leave some out, and its own spectra are shown after it runs. The Background plot's button is greyed until
+    #738's later step builds it.
 - **Target: the element and family, chosen once** (#738, the MCA Fit setup rebuild, A2 step 1 of #739's one-engine
   plan; the owner's spec of 2026-12-17, its Precedence 1: "Target fixes the element and family for every fit path,
   replacing the three guesses"):

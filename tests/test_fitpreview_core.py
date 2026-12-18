@@ -158,3 +158,32 @@ def test_the_refit_does_not_depend_on_the_order_or_the_other_points():
     a = [F.refit_point((1, k, data[k], held))['area'] for k in range(6)]
     b = [F.refit_point((1, k, data[k], held))['area'] for k in reversed(range(6))][::-1]
     assert a == b
+
+
+# ---- the per-element fit's key and the type of experiment (#738 Task 7a)
+
+def test_the_element_key_ignores_the_point_level_rows_and_moves_with_the_rest():
+    p = P.built_in('tail-scatter')
+    q = P.built_in('tail-scatter')
+    P.set_path(q, 'line.pull_share', 0.3)                     # point-level (fitcore.elements.point_options)
+    P.set_path(q, 'line.pull_centre_ev', 25.0)
+    P.set_path(q, 'corrections.pileup', 'off')                # after the fit
+    assert F.element_key(p, 'd') == F.element_key(q, 'd')
+    P.set_path(q, 'line.step.on', not P.built_in('tail-scatter')['line']['step']['on'])
+    assert F.element_key(p, 'd') != F.element_key(q, 'd')
+    assert F.element_key(p, 'd') != F.element_key(p, 'e')
+    assert 'sum.noise_kev' in F.ELEMENT_ROWS and not set(F.ELEMENT_POINT_ROWS) & set(F.ELEMENT_ROWS)
+
+
+def test_the_type_of_experiment_from_the_headers_and_beams():
+    assert F.kind_of([{}])[0] == 'single'
+    flat = [{'Q': [0, 0, 0.02]}] * 5
+    assert F.kind_of(flat, [10.0] * 5)[:2] == ('time', None)
+    xf = [{'Q': [0, 0, q]} for q in (0.01, 0.015, 0.02, 0.03)]
+    kind, _edge, xs, name = F.kind_of(xf, [10.0] * 4)
+    assert kind == 'xfntr' and xs == [0.01, 0.015, 0.02, 0.03] and name == 'Qz'
+    beams = [8.9, 8.95, 9.0, 9.1, 9.3, 9.5]                   # across the Cu K edge, 8.98 keV, Cu Ka in the window
+    kind, edge, xs, _ = F.kind_of([{}] * 6, beams, centre=LINE, window=(7.5, 8.5))
+    assert kind == 'energy-edge' and edge == 1 and xs == beams
+    assert F.kind_of([{}] * 3, [12.0, 12.5, 13.0], centre=LINE, window=(7.5, 8.5))[0] == 'energy'
+    assert F.levels_of([np.array([[1.0, 2, 1], [2.0, 3, 1], [3.0, 4, 1]])], (1.5, 3.5)) == [7.0]

@@ -3806,6 +3806,7 @@ class MainWindow (QMainWindow, BurnTabs):
                 self.mcaPlot(x,y,n,tc,fact,a)
             self.mcaPlotSettings(view='home')     # a new drawing: every point, or Plot options' fixed ranges
             self.ui.statusBar.showMessage('Done')
+        self.mcaPreviewsData()          # #738 Task 7a: the Fit setup previews follow the spectra on show
         
     def mcaMonitor(self):
         """The MCA monitor column: Monc for Monc Photons (its factor is the per-photon one, #292)."""
@@ -14547,6 +14548,8 @@ class MainWindow (QMainWindow, BurnTabs):
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:
             tab.set_result(self.mcaFitSummary())
+            # #738 Task 7a: Fit lines' fit becomes the previews' (their ghosts: what it replaced), on the spectra it fitted
+            tab.previews.set_fitted(both,plan.fit['poisson'],series=lambda nums=list(nums):self.mcaPreviewSeries(nums))
         if eplan is not None:        # #570: the sum is fitted and drawn; now the elements (owner, 2026-12-10)
             self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup)
 
@@ -14585,6 +14588,9 @@ class MainWindow (QMainWindow, BurnTabs):
             self.notify(fitlines.ELEMENTS_RECOMMENDED,title='Fit lines',level='info')
         edata.key=key               # what they are of: drawn, saved and exported only while current
         self.mcaElementsData=edata
+        tab=getattr(self,'mcaFitSetup',None)
+        if tab is not None:         # #738 Task 7a: the previews' Element choice shows this fit
+            tab.previews.set_fitted_elements(efit)
         self.mcaScanTau=None
         if pileup is not None:      # #421: this scan's own tau, a check beside the correction (the owner, 2026-12-16)
             self.mcaScanTauRead(edata,efit,pileup)
@@ -15966,12 +15972,77 @@ class MainWindow (QMainWindow, BurnTabs):
         tab.set_notify(lambda text:self.notify(text,title='Fit setup',level='info'))
         tabs.insertTab(1,tab,'Fit setup')
         addendumtip.tab_tip(tabs,tab,'Every choice of the MCA fit, from a preset.','mca.fit-setup')
+        # #738 Task 7a: the previews fit the series in the background (the status bar's Cancel stops it), and only
+        # while the sub-tab is on show
+        tab.previews.set_runner(self.runInBackground)
+        tab.previews.set_lazy(True)
         tabs.currentChanged.connect(lambda i:self.mcaFitSetupRefresh() if tabs.widget(i) is tab else None)
         self.mcaFitSetup=tab
         strip=getattr(self,'mcaDataStrip',None)
         if strip is not None:
             strip.changed.connect(self.mcaFitSetupRefresh)
         self.mcaFitSetupRefresh()
+
+    def mcaPreviewsData(self):
+        """#738 Task 7a: the Fit setup previews are to show the spectra selected now (made when the previews need them,
+        mcaPreviewSeries), or say "select a scan"."""
+        prev=getattr(getattr(self,'mcaFitSetup',None),'previews',None)
+        if prev is None:
+            return
+        nums=[n for n in (getattr(self,'selectedMcaScanNums',None) or []) if n in (getattr(self,'nomMcaData',None) or {})]
+        prev.set_series((lambda nums=nums:self.mcaPreviewSeries(nums)) if nums else None)
+
+    def mcaPreviewSeries(self,nums):
+        """The spectra ``nums`` as the Fit setup previews show them (lss_core.fitpreview.Series, #738 Task 7a): in keV,
+        as Fit lines fits them (all of them: the monitor rule is applied by Fit lines, whose own spectra the previews
+        take after it runs); the type of experiment and each point's sum over the window for the default points; Fit
+        lines' plan under the window's settings (the sub-tab writes through to them); the per-element spectra and
+        options, made when the Element choice needs them. None where a spectrum is gone."""
+        from lss_core import fitpreview,mcaelements_fit
+        try:
+            data=[self.mcaKeV(n) for n in nums]
+            pars=[self.mcaPar[n] for n in nums]
+        except (KeyError,TypeError):
+            return None
+        if not data:
+            return None
+        o=self.mcaFitOptions
+        window=o.x_range
+        if window is None:
+            try:
+                k=self.mcaTabScale()
+                window=tuple(sorted(float(t)/k for t in str(self.ui.mcaRanLineEdit.text()).split(':')))
+                window=window if len(window)==2 else None
+            except ValueError:
+                window=None
+        beams=fitlines.pars_beams(pars)
+        centre=mcaelements_fit.centre_of(o)
+        if centre is None and window is not None:
+            centre=0.5*(window[0]+window[1])
+        kind,edge,xs,xname=fitpreview.kind_of(pars,beams,centre,window)
+        sof=getattr(self,'mcaScanOf',{}) or {}
+        strip=getattr(self,'mcaDataStrip',None)
+        extra=(getattr(self,'specFileName',''),tuple(nums),strip.values() if strip is not None else None)
+        on=bool(self.prefs.get('mca_elements',False))
+        off='' if on else 'the per-element fits are off (Checks and output)'
+        if on and self.mcaElementsPlan(nums) is None:
+            off='this file has no per-element spectra'
+
+        def load_elements():
+            eplan=self.mcaElementsPlan(nums)
+            if eplan is None:
+                return None
+            spectra=self.mcaElementsSeries(nums,*eplan)
+            if not spectra:
+                return None
+            dt=fitlines.elements_dt_factors(eplan[0],sorted(spectra))
+            eb=fitlines.elements_beams(eplan[0],self.mcaWavelengths(nums))
+            return spectra,(lambda plan:fitlines.elements_options(plan,dt,eb))
+        return fitpreview.Series(data,kind=kind,levels=fitpreview.levels_of(data,window),edge_index=edge,xs=xs,
+                                 x_name=xname,names=[sof.get(n) for n in nums],
+                                 data_id=fitpreview.data_id_of(data,extra),
+                                 plan_for=lambda _preset:self.mcaLinesPlan(nums,data),
+                                 load_elements=None if off else load_elements,elements_off=off)
 
     def mcaFitSetupStore(self,store):
         """The Fit setup sub-tab saved, renamed or deleted a preset of the user's: the store is kept (the preference

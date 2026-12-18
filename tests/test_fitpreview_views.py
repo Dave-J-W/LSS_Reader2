@@ -1,0 +1,361 @@
+"""#738 Task 7a: the Fit setup sub-tab's preview panels (views/fitpreviews.py; the owner's spec of 2026-12-17,
+"Previews"). Each panel refits one point with the tab's settings as Fit lines would fit it there: the reader's sum fit
+(``fitpreview.refit_point``) or one element of the per-element fit (``fitpreview.refit_element``, #776's one-point
+refit). Only the latest settings are drawn; a spin box refits after 300 ms of quiet, a typed value at once; the panels
+pause while Fit lines runs and take its fit after. Synthetic data only: test_scatter.py's edge scan (three elements, a
+Zn K line under the scatter peak), widened to 12 points, and the suite's synthetic XFNTR file for the window."""
+import copy
+import pickle
+import warnings
+
+import numpy as np
+import pytest
+from PyQt5.QtCore import Qt
+from PyQt5.QtTest import QTest
+
+from lss_core import fitlines, mcaelements_fit
+from lss_core import fitpreview as F
+from lss_core.fitcore import peaks
+from lss_core.fitcore import presets as P
+from test_scatter import LINE, edge_scan
+
+pytestmark = pytest.mark.gui
+warnings.filterwarnings('ignore', category=RuntimeWarning)
+
+BELOW = (-0.2, -0.15, -0.12, -0.08)              # keV from the edge: 4 points below it, 8 above
+ABOVE = (0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6)
+OPTIONS = peaks.FitOptions(x_range=(LINE - 0.4, LINE + 0.4), centres=(LINE,))
+FAST = 'gauss'                                   # no scatter held: the per-element series fits in a fraction of a s
+
+
+@pytest.fixture(scope='module')
+def scan():
+    spectra, total, beams, _, _ = edge_scan(below=BELOW, above=ABOVE)
+    return spectra, total, list(beams)
+
+
+def make_series(scan, elements=True, off=''):
+    spectra, total, beams = scan
+    els = {k + 1: list(sp) for k, sp in enumerate(spectra)}
+    return F.Series(total, kind='energy-edge', edge_index=len(BELOW) - 1, xs=beams, x_name='E, keV',
+                    plan_for=lambda p: F.plan_from_preset(total, p, options=OPTIONS),
+                    elements=els if elements else None,
+                    elements_options_for=(lambda plan: fitlines.elements_options(plan, None, beams)) if elements
+                    else None, elements_off=off)
+
+
+@pytest.fixture
+def synthetic_series(scan):
+    return make_series(scan), 'energy-edge'
+
+
+def _view(series=None, preset_id=None, runner=None):
+    from views.fitpreviews import FitPreviews, run_here
+    v = FitPreviews()
+    calls = []
+    if runner is None:
+        def runner(label, fn, *a, **k):
+            calls.append(fn.__name__)
+            return run_here(label, fn, *a, **k)
+    v.set_runner(runner)
+    v.calls = calls
+    if preset_id:
+        v.set_settings(P.built_in(preset_id), at_once=True)
+    if series is not None:
+        v.set_series(*series) if isinstance(series, tuple) else v.set_series(series)
+    assert v.wait_idle(60)
+    return v
+
+
+def _efit(scan, preset, sum_result):
+    """Fit lines' per-element fit of the scan under ``preset``, after the sum's ``sum_result``."""
+    spectra, total, beams = scan
+    els = {k + 1: list(sp) for k, sp in enumerate(spectra)}
+    plan = F.plan_from_preset(total, preset, options=OPTIONS)
+    return mcaelements_fit.fit_elements(els, total, fitlines.elements_options(plan, None, beams),
+                                        sum_result=sum_result)
+
+
+# ---- the plan's tests (Task 7 Step 1), as built
+
+def test_a_change_during_a_refit_draws_only_the_latest(qapp, recorder, synthetic_series):
+    v = _view(synthetic_series)
+    drawn = []
+    v.refitted.connect(drawn.append)
+    v.set_settings(v.example_settings(step=False))
+    v.set_settings(v.example_settings(step=True))
+    assert v.wait_idle(timeout=60)
+    assert drawn and drawn[-1] == v.generations.current and len(set(drawn)) == 1
+    assert recorder.exceptions == []
+
+
+def test_typed_field_refits_once(qapp, recorder, synthetic_series):
+    v = _view(synthetic_series)
+    n0, c0 = v.refit_count, len(v.calls)
+    for ch in '0.25':
+        v.typing('sum.noise_kev', ch)
+    assert v.refit_count == n0 and not v.busy()          # nothing while typing
+    v.editing_finished('sum.noise_kev')
+    assert v.wait_idle(timeout=60)
+    assert v.refit_count - n0 == v.panels() == 4
+    assert v.calls[c0:] == ['fit_line_series']           # a sum row: the series' sum fitted again, once
+    assert recorder.exceptions == []
+
+
+def test_jog_all_moves_every_panel(qapp, recorder, synthetic_series):
+    v = _view(synthetic_series)
+    v.set_panels(4)
+    before = v.points()
+    v.jog(+1)
+    assert v.points() == [min(p + 1, v.n_points - 1) for p in before]
+    tenth = max(1, round(v.n_points / 10.0))
+    v.jogButtons['Back10'].click()
+    assert v.points() == [max(min(p + 1, v.n_points - 1) - tenth, 0) for p in before]
+    v.jog(-1, which=0)                                   # one panel's ◀
+    assert v.points()[0] == max(max(min(before[0] + 1, v.n_points - 1) - tenth, 0) - 1, 0)
+    assert all(p.result is not None and p.result['point'] == k for p, k in zip(v.panel_widgets(), v.points()))
+    assert recorder.exceptions == []
+
+
+def test_ghost_toggles(qapp, recorder, synthetic_series):
+    v = _view(synthetic_series)
+    v.set_settings(v.example_settings(step=True), at_once=True)       # a second fit: the first is the ghost
+    assert v.wait_idle(60)
+    assert all(len(p.ghost_line.get_xdata()) for p in v.panel_widgets())
+    assert all(p.ghost_line.get_visible() for p in v.panel_widgets())
+    v.ghost(False)
+    assert not any(p.ghost_line.get_visible() for p in v.panel_widgets())
+    assert recorder.exceptions == []
+
+
+# ---- the panels
+
+def test_the_default_points_their_titles_and_1_2_4_panels(qapp, recorder, synthetic_series):
+    v = _view(synthetic_series)
+    s = synthetic_series[0]
+    assert v.points() == [k for _r, k in F.default_points('energy-edge', s.levels, s.edge_index, panels=4)]
+    assert v.roles()[:2] == ['weakest', 'above edge'] and v.points()[1] == len(BELOW)
+    p = v.panel_widgets()[1]
+    assert p.title.text().startswith('above edge · point %d · E ' % (len(BELOW) + 1))
+    assert len(p.menu.actions()) == v.n_points
+    p.menu.actions()[7].trigger()                       # the title picks another point
+    assert v.points()[1] == 7 and p.result['point'] == 7
+    v.set_panels(2)
+    assert v.roles() == ['weakest', 'hottest'] and len(v.panel_widgets()) == 2
+    assert [w.isVisibleTo(v) for w in v._panels] == [True, True, False, False]
+    v.set_panels(1)
+    assert v.roles() == ['hottest']
+    assert recorder.exceptions == []
+
+
+def test_a_panel_shows_the_data_the_model_and_components_that_add_up(qapp, recorder, synthetic_series):
+    v = _view(synthetic_series)
+    p = v.panel_widgets()[-1]
+    x, model = p.result['model']
+    parts = p.result['components']
+    assert np.allclose(sum(parts.values()), model, rtol=0, atol=1e-9 * np.max(np.abs(model)))
+    assert len(p.component_lines) == len(parts) and not p.stack
+    v.ticks['stacked'].setChecked(True)
+    assert len(p.stack) == len(parts) and not p.component_lines
+    v.ticks['components'].setChecked(False)
+    assert not p.stack and not p.component_lines
+    assert p.ax.get_yscale() == 'log'
+    v.ticks['log'].setChecked(False)
+    assert p.ax.get_yscale() == 'linear'
+    assert 'χ²/dof' in p.state.text() and 'area' in p.state.text()
+    assert recorder.exceptions == []
+
+
+def test_no_scan_says_select_a_scan(qapp, recorder, synthetic_series):
+    v = _view(synthetic_series)
+    v.set_series(None)
+    assert v.wait_idle(60)
+    assert v.statusLabel.text() == 'select a scan'
+    assert all(p.state.text() == 'select a scan' and not len(p.model_line.get_xdata()) for p in v._panels)
+    assert recorder.exceptions == []
+
+
+def test_the_sum_preview_equals_fit_lines_at_each_point(qapp, recorder, synthetic_series, scan):
+    """The spec's invariant, through the panels: each panel's area is Fit lines' at that point, to the bit."""
+    v = _view(synthetic_series)
+    result, _held = v.sum_fit()
+    for p in v.panel_widgets():
+        fit = result['each'][p.point]
+        assert p.result['area'] == fit.peaks[result['j']].area
+        assert np.array_equal(p.result['model'][1], fit.model(p.result['model'][0]))
+    assert recorder.exceptions == []
+
+
+def test_a_row_the_sum_does_not_depend_on_refits_only_the_points(qapp, recorder, synthetic_series):
+    v = _view(synthetic_series)
+    c0, n0 = len(v.calls), v.refit_count
+    v.set_settings(v.example_settings(step=True), at_once=True)       # an elements-only row
+    assert v.wait_idle(60)
+    assert v.calls[c0:] == [] and v.refit_count == n0 + 4
+    p = v.example_settings(step=True)
+    P.set_path(p, 'sum.noise_kev', 0.15)
+    v.set_settings(p, at_once=True)
+    assert v.wait_idle(60)
+    assert v.calls[c0:] == ['fit_line_series']
+    v.set_settings(v.example_settings(step=True), at_once=True)       # back: the series' fit is cached
+    assert v.wait_idle(60)
+    assert v.calls[c0:] == ['fit_line_series']
+    assert recorder.exceptions == []
+
+
+# ---- the sum / element selector
+
+def test_the_element_choice_is_greyed_and_says_why(qapp, recorder, scan):
+    from views import fitpreviews as FP
+    off = 'the per-element fits are off (Checks and output)'
+    v = _view(make_series(scan, off=off), FAST)
+    assert v.element_choices() == [('Sum', 'sum', True), ('Element', None, False)]
+    assert v.whichLabel.text() == off
+    v.set_series(make_series(scan, elements=False))
+    assert v.wait_idle(60)
+    assert v.whichLabel.text() == FP.NO_ELEMENT_SPECTRA
+    v.set_series(make_series(scan))
+    assert v.wait_idle(60)
+    assert v.whichLabel.text() == FP.NO_ELEMENT_FIT          # elements, but no per-element fit yet
+    v.set_fitted_elements(_efit(scan, P.built_in(FAST), v.sum_fit()[0]))
+    assert v.wait_idle(60)
+    assert v.element_choices() == [('Sum', 'sum', True), ('Element 1', 1, True), ('Element 2', 2, True),
+                                   ('Element 3', 3, True)]
+    assert v.whichLabel.text() == ''
+    assert recorder.exceptions == []
+
+
+def test_an_element_preview_equals_the_per_element_fit_at_that_point(qapp, recorder, scan):
+    v = _view(make_series(scan), FAST)
+    efit = _efit(scan, P.built_in(FAST), v.sum_fit()[0])
+    pickle.loads(pickle.dumps(efit))                       # its held record comes back from the worker process
+    assert efit.held is not None and not efit.failed
+    v.set_fitted_elements(efit)
+    for e in (1, 3):
+        v.set_choice(e)
+        assert v.wait_idle(60)
+        for p in v.panel_widgets():
+            k = p.point
+            assert p.result['area'] == efit.each[e]['area'][k]
+            fit = efit.each[e]['results'][k]
+            assert np.array_equal(p.result['model'][1], fit.model(p.result['model'][0]))
+            x, model = p.result['model']
+            assert np.allclose(sum(p.result['components'].values()), model, rtol=0,
+                               atol=1e-9 * np.max(np.abs(model)))
+    assert v.calls == ['fit_line_series']                    # the element's series came from "Fit lines"
+    assert recorder.exceptions == []
+
+
+def test_an_element_point_level_change_refits_the_points_alone_and_another_the_series(qapp, recorder, scan):
+    v = _view(make_series(scan), FAST)
+    v.set_fitted_elements(_efit(scan, P.built_in(FAST), v.sum_fit()[0]))
+    v.set_choice(2)
+    assert v.wait_idle(60)
+    c0 = len(v.calls)
+    p = copy.deepcopy(P.built_in(FAST))
+    P.set_path(p, 'line.pull_centre_ev', 25.0)               # a pull: point-level (fit_point, #776)
+    v.set_settings(p, at_once=True)
+    assert v.wait_idle(60)
+    assert v.calls[c0:] == []
+    want = _efit(scan, p, v.sum_fit()[0])                   # the series fitted with it gives the same, to the bit
+    assert [w.result['area'] for w in v.panel_widgets()] == [want.each[2]['area'][k] for k in v.points()]
+    P.set_path(p, 'line.step.on', True)                     # the line's shape: the series is fitted again
+    v.set_settings(p, at_once=True)
+    assert v.wait_idle(60)
+    assert v.calls[c0:] == ['fit_elements_job']
+    want = _efit(scan, p, v.sum_fit()[0])
+    assert [w.result['area'] for w in v.panel_widgets()] == [want.each[2]['area'][k] for k in v.points()]
+    assert recorder.exceptions == []
+
+
+# ---- the Fit setup tab: debounce, portrait
+
+def test_a_spin_box_refits_after_300_ms_and_a_typed_value_at_once(qapp, recorder, scan):
+    from views.fitsetup import FitSetupTab
+    tab = FitSetupTab()
+    v = tab.previews
+    v.set_series(make_series(scan))
+    assert v.wait_idle(60)
+    spin = tab.control('sum.noise_kev').editors[0]
+    n0 = v.refit_count
+    spin.stepBy(1)                                          # an arrow step
+    assert v.pending_ms() == 300 and v.refit_count == n0
+    spin.stepBy(1)                                          # another within the quiet: still one refit
+    assert v.wait_idle(60)
+    assert v.refit_count == n0 + v.panels()
+    n1 = v.refit_count
+    spin.selectAll()
+    QTest.keyClicks(spin, '0.2')                            # typing: nothing yet
+    assert v.refit_count == n1 and v.pending_ms() is None
+    QTest.keyClick(spin, Qt.Key_Return)                     # editing finished: at once
+    assert v.refit_count == n1 + v.panels() and not v.busy()
+    assert tab.preset()['sum']['noise_kev'] == pytest.approx(0.2)
+    assert recorder.exceptions == []
+
+
+def test_portrait_puts_the_previews_below_the_controls(qapp, recorder, monkeypatch):
+    from views.fitsetup import FitSetupTab
+    monkeypatch.setenv('LSS_TEST_SCREEN', 'portrait')
+    tab = FitSetupTab()
+    assert tab.splitter.orientation() == Qt.Vertical and tab.splitter.widget(1) is tab.previewHost
+    assert tab.previews.parent() is tab.previewHost
+    monkeypatch.setenv('LSS_TEST_SCREEN', 'landscape')
+    assert FitSetupTab().splitter.orientation() == Qt.Horizontal
+    assert recorder.exceptions == []
+
+
+def test_the_lock_pauses_the_previews(qapp, recorder, scan):
+    from views.fitsetup import FitSetupTab
+    tab = FitSetupTab()
+    v = tab.previews
+    v.set_series(make_series(scan))
+    assert v.wait_idle(60)
+    shown = [p.result['area'] for p in v.panel_widgets()]
+    tab.set_locked()
+    assert v.paused
+    v.set_settings(v.example_settings(step=True), at_once=True)
+    assert not v.busy() and [p.result['area'] for p in v.panel_widgets()] == shown      # the last state stays
+    tab.set_locked(None)
+    assert not v.paused and v.wait_idle(60)
+    assert v.generations.current == max(p.result['generation'] for p in v.panel_widgets())
+    assert recorder.exceptions == []
+
+
+# ---- in the window: a real Fit lines run
+
+def test_previews_pause_while_fit_lines_runs_and_take_its_fit(window, qapp, tmp_path, recorder):
+    import test_gui_mca_fit_check as FC
+    w = FC._open(window, qapp, tmp_path)
+    tab = w.mcaFitSetup
+    v = tab.previews
+    w.mcaSubTabs.setCurrentWidget(tab)
+    qapp.processEvents()
+    assert v.wait_idle(60)
+    assert v.n_points == len(w.selectedMcaScanNums) and len(v.points()) == 4
+    assert all(p.result is not None and p.result['model'] is not None for p in v.panel_widgets())
+    assert v.whichLabel.text() == 'this file has no per-element spectra'
+    seen = []
+    real = w.runInBackground
+
+    def spy(label, fn, *a, **k):
+        if label == 'Fit lines':
+            seen.append((v.paused, tab.locked() is not None))
+        return real(label, fn, *a, **k)
+    w.runInBackground = spy
+    w.mcaFitLines()
+    assert seen and all(p and locked for p, locked in seen)
+    assert not v.paused and tab.locked() is None
+    w.mcaSubTabs.setCurrentWidget(tab)                       # Fit lines showed the Fit check
+    qapp.processEvents()
+    assert v.wait_idle(60)
+    _ref, each, nums = w.mcaLineFits
+    for p in v.panel_widgets():                              # Fit lines' fit, point by point, to the bit
+        assert p.result['area'] == each[p.point].peaks[w.mcaLineJ].area
+        assert len(p.ghost_line.get_xdata())                 # the ghost: what it replaced
+    w.setPreference('mca_elements', False)                  # the spectra are read again, the selection cleared
+    import sweep
+    sweep._select_images(w, qapp, None)
+    w.mcaSubTabs.setCurrentWidget(tab)
+    assert v.wait_idle(60)
+    assert v.whichLabel.text() == 'the per-element fits are off (Checks and output)'
+    assert recorder.exceptions == []

@@ -5,7 +5,8 @@ docs/superpowers/specs/2026-12-17-mca-fit-setup-design.md), built from the prese
 Left, the controls: the preset bar (the built-ins, the user's presets, Custom; Save as, Rename, Delete), the line
 saying what changed, the model line, then one folding part per ``presets.TABS`` entry but the Data strip's, each with
 its main rows and an Advanced fold for the rest, a "show all Advanced" tick, the last fit's result, Save to workbook
-and Fit lines. Right, ``previewHost``, where the previews go (#738 Task 7). Target has its row (``target.family``,
+and Fit lines. Right, ``previewHost`` and in it ``previews`` (views/fitpreviews.py, #738 Task 7a), which follow the
+tab's settings; on a portrait screen below the controls (``portrait_screen``). Target has its row (``target.family``,
 from file or pinned) and the family the fit guesses today beside it; Inputs is not built from rows (the file's beam,
 edge, dead-time factors, live time and count rates, shown; the overrides greyed until A2). Corrections shows, beside
 the pile-up rows, whether the next Fit lines corrects the files in hand and the scan's own tau (#421's per-scan
@@ -17,12 +18,14 @@ The tab holds the preset it was set to (``set_preset``) and builds the preset no
 an edit compares the two (``mcapresets.changed_rows``) and shows Custom or the preset's name again. It never imports
 mainwindow; the window wires it (#738 Task 5). Signals: ``presetChanged`` (a preset chosen in the combo, saved,
 renamed or deleted), ``settingsChanged`` (any row edited or a preset chosen; ``lastEdited()`` names the row, None
-for a preset chosen), ``userPresetsChanged(dict)`` (the store after Save as, Rename or Delete; the window takes the
-tab's preset with it: Save and Rename keep the settings on show, Delete sets the start preset). ``set_locked(text)``
-greys the controls while Fit lines runs (the owner's answer on #743: locked until it ends). Its words to the user go
+for a preset chosen), ``editingFinished(path)`` (a typed field's editing finished), ``userPresetsChanged(dict)``
+(the store after Save as, Rename or Delete; the window takes the tab's preset with it: Save and Rename keep the
+settings on show, Delete sets the start preset). ``set_locked(text)`` greys the controls while Fit lines runs (the
+owner's answer on #743: locked until it ends) and pauses the previews. Its words to the user go
 to ``set_notify``'s callable (the window's Messages pane), else to a message box.
 """
 import copy
+import os
 
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
@@ -34,6 +37,7 @@ from lss_core.fitcore import presets as P
 from views import addendumtip
 from views import mcapresettips
 from views.collapsible import Collapsible
+from views.fitpreviews import FitPreviews
 from views.fitsetupcontrols import ACTS, control_for
 
 KEY = 'mca.fit-setup'                     # the tab's own entry; each part has 'mca.fit-setup.<part>' (rule 9)
@@ -72,6 +76,23 @@ def part_key(tab):
     return '%s.%s' % (KEY, tab)
 
 
+def portrait_screen(widget=None):
+    """True on a screen taller than wide (``LSS_TEST_SCREEN=portrait`` says so in tests): the previews then go below
+    the controls (the spec's portrait layout)."""
+    want = os.environ.get('LSS_TEST_SCREEN', '').strip().lower()
+    if want == 'portrait':
+        return True
+    if want:
+        return False
+    from PyQt5.QtWidgets import QApplication
+    scr = (widget.screen() if widget is not None and hasattr(widget, 'screen') else None) or \
+        QApplication.primaryScreen()
+    if scr is None:
+        return False
+    g = scr.availableGeometry()
+    return g.height() > g.width()
+
+
 def _law_words(p):
     """The rate blur's law in words: the law file the preset names (fitcore uses it where a detector is named too),
     else the detector's shipped one, else that no law ships (fitcore.presets.DETECTORS empty)."""
@@ -86,6 +107,7 @@ def _law_words(p):
 class FitSetupTab(QWidget):
     presetChanged = pyqtSignal()
     settingsChanged = pyqtSignal()
+    editingFinished = pyqtSignal(str)
     userPresetsChanged = pyqtSignal(dict)
 
     def __init__(self, parent=None, store=None):
@@ -171,11 +193,16 @@ class FitSetupTab(QWidget):
         lv.addLayout(buttons)
         self.previewHost = QWidget(self.splitter)
         self.previewHost.setObjectName('fitSetupPreviewHost')
-        QVBoxLayout(self.previewHost).setContentsMargins(0, 0, 0, 0)
+        hv = QVBoxLayout(self.previewHost)
+        hv.setContentsMargins(0, 0, 0, 0)
+        self.previews = FitPreviews(self.previewHost)
+        hv.addWidget(self.previews)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 2)
         self.set_resolved(None, None)
         self.set_preset(self._base)
+        self.previews.attach(self)
+        self.set_portrait(portrait_screen())
 
     # ---------------------------------------------------------------- building
     def _preset_bar(self, cv):
@@ -212,6 +239,7 @@ class FitSetupTab(QWidget):
     def _add_row(self, form, o, parent):
         c = control_for(o, parent, part_key(o.tab))
         c.edited.connect(lambda path=o.path: self._edited(path))
+        c.finished.connect(lambda path=o.path: self.editingFinished.emit(path))
         self._controls[o.path] = c
         lab = QLabel(self._label(o), parent)
         lab.setWordWrap(True)
@@ -421,6 +449,7 @@ class FitSetupTab(QWidget):
         self.saveWorkbookButton.setEnabled(self._locked is None)
         self.lockLabel.setText(self._locked or '')
         self.lockLabel.setVisible(self._locked is not None)
+        self.previews.pause(self._locked is not None)      # the last state stays on show until the run ends
 
     def locked(self):
         return self._locked

@@ -206,6 +206,10 @@ class ElementsFit:
     total_dI: np.ndarray = None  #: (P,) its error
     point_words: list = None     #: the fit code's words of the sum's fit, per point (``fc.point_flags``)
     failed: str = None           #: why the fit code's stage failed (``each`` is then empty; ``total`` stands)
+    #: what the fit code's series fixes for every point (``elements.held_from`` of its fit), for one point refitted
+    #: alone (``elements.fit_point``; the Fit setup tab's previews, #738); None where the fit carries no such record.
+    #: In memory only
+    held: dict = None
 
 
 def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gain=1.0, errors=None, first_channel=1,
@@ -436,7 +440,15 @@ def from_fitcore(fc, elements, steps, sum_result):
     total_dI = np.array([t.peaks[0].area_err / step_sum if t is not None and t.peaks else np.nan for t in fc.total])
     return ElementsFit(fc.method, sum_result, each, dict(I=comb_I, dI=comb_dI, method=fc.method), flags,
                        total_results=list(fc.total), total_I=total_I, total_dI=total_dI,
-                       point_words=[list(w) for w in fc.point_flags])
+                       point_words=[list(w) for w in fc.point_flags], held=_held_of(fc))
+
+
+def _held_of(fc):
+    """``elements.held_from(fc)``, or None where the fit code's fit carries no record of its series."""
+    try:
+        return elements.held_from(fc)
+    except (ValueError, AttributeError):
+        return None
 
 
 # to_options' words that the reader's own notes already say, in its own terms (fit_elements): the scatter not held
@@ -516,6 +528,57 @@ def _sum_noise(eo, tres):
                 % float(nz['kev'])]
 
 
+def _inputs_of(fo, kw, extra, els, lists, P):
+    """What ``fit_elements`` reads before the fit code's options are made: the escape's mode and scale (#548: the
+    scan's own, as the sum's strip), its note, and the (E, P) dead-time factors, shifts and rates."""
+    mode = fluorescence.escape_mode(kw.get('strip_escapes', True))
+    esc = float(kw.get('escape_scale', 1.0)) if mode != 'none' else 1.0
+    notes = []
+    if mode in ('auto', 'fit'):
+        notes.append("the Si escape is stripped (Reed's fraction%s) for the fit code's fits of the elements and the "
+                     "sum: the method does not fit it (Fit lines' escape setting: %s)"
+                     % (" x %.2f, the scan's own" % esc if esc != 1.0 else '', mode))
+    return dict(mode=mode, esc=esc, notes=notes, dt=dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P),
+                shifts=_per_element_array(extra.get('shifts'), els, P),
+                rates=_per_element_array(extra.get('rate'), els, P))
+
+
+def _options_of(fo, kw, extra, inputs, tres):
+    """(the fit code's ``ElementsOptions``, notes) as ``fit_elements`` makes them: from the preset (``preset_options``
+    and the sum's noise, ``_sum_noise``), else a script's line model (``line_model``)."""
+    mode, esc, dt, shifts, rates = (inputs[k] for k in ('mode', 'esc', 'dt', 'shifts', 'rates'))
+    notes = []
+    pre = extra.get('preset')
+    if pre is not None:
+        eo, said = preset_options(pre, fo, extra.get('beams'), mode, dt, shifts, rates, esc)
+        notes += said
+        eo, said = _sum_noise(eo, tres)
+        notes += said
+    else:
+        shape, scatter, beam_kev, edge_kev, lines, why = line_model(
+            extra.get('shape', DEFAULT_SHAPE), extra.get('scatter', DEFAULT_SCATTER), extra.get('beams'),
+            centre_of(fo), getattr(fo, 'x_range', None), target=kw.get('target'))
+        notes += why
+        kept = {k: extra[k] for k in ('background', 'prior_kev', 'fwhm_bounds') if k in extra}
+        eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', escape_scale=esc, **kept,
+                                      dt_factors=dt,
+                                      shifts_kev=shifts, rates=rates, shape=shape, scatter=scatter,
+                                      beam_kev=beam_kev, edge_kev=edge_kev, scatter_lines=lines)
+    return eo, notes
+
+
+def elements_options_of(spectra, total, options, sum_result):
+    """The fit code's ``ElementsOptions`` that ``fit_elements(spectra, total, options, sum_result=sum_result)`` fits
+    with, made the same way, without fitting: what the Fit setup tab's previews (#738) hand ``elements.fit_point``
+    after an edit, so that a change of only its point-level options refits the shown points alone (any other change
+    makes ``fit_point`` raise ValueError: fit the series again). Raises what making them raises."""
+    fo, kw, extra = _split_options(options)
+    els = sorted(spectra)
+    P = len(total)
+    lists = [(list(spectra[e]) + [None] * P)[:P] for e in els]
+    return _options_of(fo, kw, extra, _inputs_of(fo, kw, extra, els, lists, P), sum_result)[0]
+
+
 def fit_elements(spectra, total, options, progress=None, sum_result=None):
     """The sum fitted as the window fits it (``fluorescence.fit_line_series``, unchanged), then the fit code's
     ``elements.fit_elements`` on the elements and the sum, converted by ``from_fitcore`` (module docs).
@@ -549,33 +612,12 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
         prog.start(1, 'Fitting the elements')
         tres = sum_result
     lists = [(list(spectra[e]) + [None] * P)[:P] for e in els]
-    mode = fluorescence.escape_mode(kw.get('strip_escapes', True))
-    esc = float(kw.get('escape_scale', 1.0)) if mode != 'none' else 1.0     # #548: the scan's own, as the sum's strip
-    notes = []
-    if mode in ('auto', 'fit'):
-        notes.append("the Si escape is stripped (Reed's fraction%s) for the fit code's fits of the elements and the "
-                     "sum: the method does not fit it (Fit lines' escape setting: %s)"
-                     % (" x %.2f, the scan's own" % esc if esc != 1.0 else '', mode))
-    dt = dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P)
-    shifts = _per_element_array(extra.get('shifts'), els, P)
-    rates = _per_element_array(extra.get('rate'), els, P)
-    pre = extra.get('preset')
+    inputs = _inputs_of(fo, kw, extra, els, lists, P)
+    notes = list(inputs['notes'])
     try:
-        if pre is not None:      # inside the try: options fitcore refuses fail this stage alone, the sum stands
-            eo, said = preset_options(pre, fo, extra.get('beams'), mode, dt, shifts, rates, esc)
-            notes += said
-            eo, said = _sum_noise(eo, tres)
-            notes += said
-        else:
-            shape, scatter, beam_kev, edge_kev, lines, why = line_model(
-                extra.get('shape', DEFAULT_SHAPE), extra.get('scatter', DEFAULT_SCATTER), extra.get('beams'),
-                centre_of(fo), getattr(fo, 'x_range', None), target=kw.get('target'))
-            notes += why
-            kept = {k: extra[k] for k in ('background', 'prior_kev', 'fwhm_bounds') if k in extra}
-            eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', escape_scale=esc, **kept,
-                                          dt_factors=dt,
-                                          shifts_kev=shifts, rates=rates, shape=shape, scatter=scatter,
-                                          beam_kev=beam_kev, edge_kev=edge_kev, scatter_lines=lines)
+        # inside the try: options fitcore refuses fail this stage alone, the sum stands
+        eo, said = _options_of(fo, kw, extra, inputs, tres)
+        notes += said
         with prog.stage(1, None, stage_label(eo.scatter)) as st:
             fc = elements.fit_elements(lists, list(total), eo, progress=st)
         steps = {e: np.array([_step(d) for d in lst]) for e, lst in zip(els, lists)}
