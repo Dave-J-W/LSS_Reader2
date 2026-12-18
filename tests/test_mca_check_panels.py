@@ -418,3 +418,21 @@ def test_a_refresh_builds_no_preview_series_and_chooses_the_kind_once(xf, qapp, 
         w.mcaCheckChanged()
     assert built == [] and len(kinds) == 1
     assert recorder.exceptions == []
+
+
+def test_four_panels_in_landscape_keep_the_windows_minimum_height(xf, qapp, recorder):
+    """Review of 7b, finding 8: three panels one above the other right of the Fit check (landscape) must not raise the
+    window's minimum height (a short screen could not hold the window), nor the Fit check page's (here the other MCA
+    sub-tabs set the window's; the page's went from 96 to 566 px before the panels were put in a scroll area)."""
+    w = xf
+    e = _fitted(w, qapp)
+    p = e['panels']
+    p.set_portrait(False)
+    qapp.processEvents()
+    h1, page1 = w.minimumSizeHint().height(), e['page'].minimumSizeHint().height()
+    p.panelButtons[4].click()
+    qapp.processEvents()
+    assert len(p.panel_widgets()) == 3 and p.extras.isVisibleTo(e['page'])
+    assert w.minimumSizeHint().height() == h1
+    assert e['page'].minimumSizeHint().height() == page1
+    assert recorder.exceptions == []

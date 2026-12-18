@@ -1193,15 +1193,25 @@ class McaCheckPanels(QWidget):
         self.box.setSpacing(2)
         host.setParent(self)
         self.box.addWidget(host, 2)
-        self.extras = QWidget(self)
+        # in a scroll area (the review of 7b): three panels one above the other never raise the page's (and the
+        # window's) minimum height; on a short screen the column scrolls
+        from PyQt5.QtWidgets import QFrame, QScrollArea
+        self.extras = QScrollArea(self)
         self.extras.setObjectName('mcaCheckExtras')
-        self.grid = QGridLayout(self.extras)
+        self.extras.setWidgetResizable(True)
+        self.extras.setFrameShape(QFrame.NoFrame)
+        self.extras.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)    # its share by the stretch alone
+        body = QWidget()
+        body.setObjectName('mcaCheckExtrasBody')
+        self.grid = QGridLayout(body)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setSpacing(2)
+        self.extras.setWidget(body)
         self.box.addWidget(self.extras, 1)
         self._panels = []
         for i in range(max(PANELS) - 1):
-            p = PreviewPanel(i, self.extras, prefix='mcaCheckExtra', key=CHECK_KEY, tips=CHECK_TIPS, fixed=True)
+            p = PreviewPanel(i, body, prefix='mcaCheckExtra', key=CHECK_KEY, tips=CHECK_TIPS, fixed=True)
+            p.canvas.setMinimumSize(120, 80)
             p.picked.connect(self._picked)
             p.stepped.connect(lambda i, s: self.jog(s, which=i))
             p.hide()
