@@ -2898,3 +2898,17 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the tail and the step stay the detector's Gaussian whatever the core, and a Lorentzian share and a long
     tail can trade the low side. The Lorentzian core on a Gaussian line reads high (+7 % on the synthetic edge scan
     with the scatter held): compare with the pseudo-Voigt, whose share then goes near 0.
+- **Width from acts on both fits: the per-element line's width** (#739, the one fit engine: its step 3; the owner's
+  ruling of 2026-12-17, "every option should combine with every other, one engine"):
+  - What it does: the preset rows `sum.width`, `sum.fixed_fwhm_kev`, `sum.noise_kev` and `width.from_run` now set the
+    per-element fit's width too (`ElementsOptions.width`): auto keeps its fit of before (the FWHM free at each point,
+    pulled toward the series fit's); sum holds the sum's FWHM at every point at the series' sum's fit and each
+    element's at its own sum's; detector holds every one at the detector's width at the line asked for; a fixed FWHM
+    above 0 holds it there unless the width is the detector's. Every built-in is auto, so their numbers do not change.
+  - When to use it: sum on a series whose width does not change over the scan (it leaves a width fewer to fit at weak
+    points); the detector's where its noise is known. On the owner's scan of steady width the sums' fits agreed with
+    the pulled widths to 1 %.
+  - Caveat: one width for the whole series cannot follow a line that widens with the count rate: on such a real scan
+    the held widths read Combined 3 to 7 % high and fit 8 to 10 times worse than auto. The detector's width is only as
+    good as its noise, which an energy scan cannot measure from its own elastic (the beam moves), and a held width's
+    uncertainty is not in the areas' errors.

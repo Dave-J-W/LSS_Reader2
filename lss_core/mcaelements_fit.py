@@ -486,6 +486,22 @@ def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, ra
     return eo, list(notes) + words
 
 
+def _sum_noise(eo, tres):
+    """(``eo``, notes) with the detector's noise the sum's fit measured from the run's elastic (``tres['noise']``,
+    source 'run'), where the per-element fit holds the detector's width with the noise from the run (#739 step 3):
+    one measurement for both fits, so that the sum and the elements hold the same detector width. Elsewhere ``eo``
+    as it is: where the sum's fit did not measure it, the per-element fit measures it itself where the beam is
+    given (``elements``' module docs, "Where the width comes from")."""
+    if eo.width != 'detector' or not eo.noise_from_run:
+        return eo, []
+    nz = tres.get('noise') if isinstance(tres, dict) else None
+    if not nz or nz.get('source') != 'run':
+        return eo, []
+    eo = replace(eo, noise_kev=float(nz['kev']), noise_from_run=False).check()
+    return eo, ["the detector's width at the noise the sum's fit measured from the run's elastic, %.3g keV"
+                % float(nz['kev'])]
+
+
 def fit_elements(spectra, total, options, progress=None, sum_result=None):
     """The sum fitted as the window fits it (``fluorescence.fit_line_series``, unchanged), then the fit code's
     ``elements.fit_elements`` on the elements and the sum, converted by ``from_fitcore`` (module docs).
@@ -533,6 +549,8 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     try:
         if pre is not None:      # inside the try: options fitcore refuses fail this stage alone, the sum stands
             eo, said = preset_options(pre, fo, extra.get('beams'), mode, dt, shifts, rates, esc)
+            notes += said
+            eo, said = _sum_noise(eo, tres)
             notes += said
         else:
             shape, scatter, beam_kev, edge_kev, lines, why = line_model(

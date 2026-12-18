@@ -286,7 +286,7 @@ def test_components_cover_every_switch():
 
 
 def test_a_fit_section_the_window_does_not_follow_yet_waits_and_is_said():
-    """#739 step 1: the window fits every preset as two models and writes the sum's rows until step 3; a preset
+    """#739 step 1: the window fits every preset as two models and writes the sum's rows until step 9 (the one entry); a preset
     asking otherwise waits there (support), its words say so (to_legacy), and edits names it."""
     assert mp.support(mp.built_in('tail-scatter'))['fit.model'] is None
     r0 = mp.built_in('fit-lines')

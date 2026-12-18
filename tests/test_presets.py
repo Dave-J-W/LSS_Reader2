@@ -49,7 +49,7 @@ def test_the_built_ins_are_rung_0_then_the_stand_ins_six_in_order():
                           'width', 'statistics', 'corrections', 'escape', 'checks', 'strip', 'target'}
         assert p['meta']['version'] == 2
         assert p['meta']['id'] in presets.BUILT_IN_TIPS
-        # rungs 1 to 5 stay what the window does (two models, the sum's rows) until #739's step 3 moves them
+        # rungs 1 to 5 stay what the window does (two models, the sum's rows) until #739's step 9 (the one entry) moves them
         want = 'fit-lines' if p['meta']['id'] == 'fit-lines' else 'two-models'
         assert p['fit'] == {'model': want, 'main': 'sum'}, p['meta']['id']
 

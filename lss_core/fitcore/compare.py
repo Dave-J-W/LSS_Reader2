@@ -279,9 +279,11 @@ def point_stats(fits, dofs, data, window, strip, words=None, scales=None, fitted
 
 
 def _held_count(opt):
-    """The held shape's parameters, fitted once on each element's own sum (``fit_elements``)."""
+    """The held shape's parameters, fitted once on each element's own sum (``fit_elements``), with the width where it
+    is held at that sum's fit (``ElementsOptions.width`` 'sum', #739 step 3; a width held at the detector's or a fixed
+    one is fitted nowhere)."""
     pars = E._pars_of(opt.shape, getattr(opt, 'core', 'gaussian'))
-    return len(pars) - len(E._free_names(opt))
+    return len(pars) - len(E._free_names(opt)) + (getattr(opt, 'width', 'pulled') == 'sum')
 
 
 def _background_extra(opt):

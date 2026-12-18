@@ -44,6 +44,12 @@ CASES = {
     'no scatter, Lorentzian core': dict(NO_SCATTER, core='lorentzian'),
     'no scatter, pseudo-Voigt core, its share free and pulled': dict(NO_SCATTER, shape='gtail', core='pseudo-voigt',
                                                                      shape_free=('eta',), shape_pull={'eta': 0.2}),
+    # where the width comes from (#739 step 3), with the core, the tail and the held scatter
+    "scatter held, pseudo-Voigt core with the tail, the width held at the series' sums'": dict(
+        shape='tail', core='pseudo-voigt', width='sum'),
+    "no scatter, the width held at the detector's": dict(NO_SCATTER, width='detector', noise_kev=0.12),
+    'no scatter, tail, a fixed width, an element absent': dict(NO_SCATTER, shape='gtail', width='fixed',
+                                                               fixed_fwhm_kev=0.19),
 }
 
 
@@ -133,6 +139,8 @@ def test_a_point_level_change_equals_the_series_fitted_with_it(scan, case, name,
     ('fwhm_bounds', (0.05, 0.4)),            # with a tail the series' shapes are fitted within the bounds
     ('escape_scale', 1.3),
     ('core', 'pseudo-voigt'),                # the core changes the shapes fitted on the sums (#739 step 2)
+    ('width', 'sum'),                        # the width held at every point (#739 step 3)
+    ('noise_kev', 0.2),
 ])
 def test_a_series_level_change_is_refused(scan, name, value):
     spectra, total, opt = _series(scan, 'scatter held, tail')
