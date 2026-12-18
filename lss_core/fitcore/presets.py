@@ -950,10 +950,6 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
         words.append("the escape: Reed and Ware's fraction, as the preset asks, not the scan's own scale (%.3g x it)"
                      % esc)
         esc = 1.0
-    if escape in ('auto', 'fit'):
-        words.append("the per-element fits strip the Si escape at %s (they do not fit it); the sum fit's escape: %s"
-                     % ("Reed's fraction" if esc == 1.0 else "the scan's own scale, %.3g x Reed's fraction" % esc,
-                        s['escape']))
     width = ELEMENT_WIDTHS[s['width']]
     if width != 'detector' and s['fixed_fwhm_kev'] > 0:
         width = 'fixed'
@@ -976,7 +972,7 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
         else:
             noise_beam = beam_kev
     eo = ElementsOptions(line_options=fo, background=bg['source'], terms=tuple(bg['terms']), prior_kev=prior,
-                         fwhm_bounds=tuple(li['fwhm_bounds_kev']), strip_escapes=escape is not False,
+                         fwhm_bounds=tuple(li['fwhm_bounds_kev']), strip_escapes=escape,
                          escape_scale=esc, dt_factors=dt_factors, shifts_kev=shifts_kev, rates=rates, shape=shape, shape_free=free,
                          core=s['shape'],
                          scatter=scatter, beam_kev=beam_kev if scatter != 'none' else noise_beam,
