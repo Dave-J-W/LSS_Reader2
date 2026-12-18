@@ -397,7 +397,7 @@ class BackgroundPlot(QWidget):
         self._reset()
 
     def _reset(self):
-        self.drawn, self.names, self.marks, self.labels = {}, [], {}, []
+        self.drawn, self.names, self.marks, self.labels, self.in_fit = {}, [], {}, [], {}
         self.window = self.data_range = self.generation = self.source = None
 
     def blank(self, text):
@@ -414,8 +414,9 @@ class BackgroundPlot(QWidget):
     def draw(self, spectrum, bg, logy=True, generation=None, source=None):
         """Draw ``bg`` (``fitpreview.background_of``'s dict) over ``spectrum`` (N, 3): the data with y clipped to it,
         each piece solid inside the fit window and dashed outside ("not fitted here"), the total, the window shaded,
-        the scatter's shape and sizing windows marked, and the lines the model does not cover labelled. Where the
-        scatter is not held only the polynomial is drawn of the pieces, and the words say so."""
+        the scatter's shape and sizing windows marked, and the lines the model does not cover labelled. Every piece
+        ``pieces()`` gives is drawn, so those in the fit's model add up to the total; where the scatter is not held
+        there is no scatter piece, and ``pieces()``' words say so."""
         from matplotlib.transforms import blended_transform_factory
         x = np.asarray(bg['x_kev'], float)
         if not len(x) or not bg['items']:
@@ -449,11 +450,8 @@ class BackgroundPlot(QWidget):
                            label="the scatter's sizing window" if k == 0 else '_nolegend_')
             self.marks['sizing'] = (float(a), float(b))
         items = bg['items']
-        if not bg['held']:
-            left = [_piece_label(it) for it in items if it['name'] != 'polynomial']
-            items = [it for it in items if it['name'] == 'polynomial']
-            words.append('only the polynomial is drawn' + (' (also left out: %s)' % ', '.join(left) if left else ''))
         wlo, whi = window if window else (hi, lo)
+        in_fit = {it['name']: bool(it['in_fit']) for it in items}
         dashed_any = False
         colours = iter(BG_PIECE_COLOURS * 4)
         rows = [(it['name'], _piece_label(it), it['y'], it['fitted_inside_window'], next(colours), 1.0)
@@ -471,6 +469,7 @@ class BackgroundPlot(QWidget):
                         label='_nolegend_' if np.isfinite(ys).any() else label)
                 dashed_any = True
             self.drawn[name] = dict(x=x, y=y, solid=(x, ys), dashed=(x, yd))
+            self.in_fit[name] = name != 'total' and in_fit.get(name, False)
             self.names.append(name)
         if dashed_any:
             ax.plot([], [], '--', lw=1.0, color='#777777', label=NOT_FITTED)

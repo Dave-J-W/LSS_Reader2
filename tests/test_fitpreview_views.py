@@ -735,7 +735,8 @@ def test_background_plot_toggles_and_draws_each_piece(qapp, recorder, synthetic_
 
 def test_the_sum_s_plot_is_the_hottest_points_fit_over_the_wide_range(qapp, recorder, synthetic_series, scan):
     """Sum: Fit lines' fit at the hottest point (a panel shows it: its refit), from min(line - 1, E0 - 2.4) to
-    E0 + 0.8 keV; the sum fit holds no scatter, which the words say, and only the polynomial is drawn of the pieces."""
+    E0 + 0.8 keV; the sum fit holds no scatter, which the words say, and every piece pieces() gives is drawn (the
+    review's finding 2: only the polynomial was), so the pieces in the fit's model add up to the total drawn."""
     v = _view(synthetic_series)
     v.show_background(True)
     hot = F.hottest_of('energy-edge', v.series().levels, len(BELOW) - 1)
@@ -745,8 +746,27 @@ def test_the_sum_s_plot_is_the_hottest_points_fit_over_the_wide_range(qapp, reco
     x = v.background_drawn()['polynomial']['x']
     assert x[0] <= min(LINE - 1.0, e0 - 2.4) + 0.011 and x[-1] >= e0 + 0.8 - 0.011
     assert 'not held' in v.background_words()
-    assert [n for n in v.background_line_names() if n not in ('data', 'total')] == ['polynomial']
+    _every_piece_drawn_and_adding_up(v)
     assert recorder.exceptions == []
+
+
+def _every_piece_drawn_and_adding_up(v):
+    """Every piece of background_of at the plot's point is drawn, and those in the fit's model add up to the total."""
+    src = v.background_source()
+    s = v.series()
+    if src['choice'] == 'sum':
+        want = F.background_of(v.sum_fit()[0], src['point'], s.data[src['point']], beam_kev=s.xs[src['point']])
+    else:
+        want = None
+    drawn = v.background_drawn()
+    names = [n for n in v.background_line_names() if n not in ('data', 'total')]
+    if want is not None:
+        assert names == [it['name'] for it in want['items']] and len(names) >= 2, names
+    in_fit = [drawn[n]['y'] for n in names if n in drawn and n != 'total' and v.background.in_fit[n]]
+    total = drawn['total']['y']
+    got = np.nansum(in_fit, axis=0)
+    ok = np.isfinite(total)
+    assert np.allclose(got[ok], total[ok], rtol=1e-12, atol=0)
 
 
 def test_each_piece_is_solid_inside_the_window_and_dashed_outside(qapp, recorder, held_scan):
@@ -794,15 +814,19 @@ def test_the_plot_follows_the_element_selector(qapp, recorder, scan):
     assert recorder.exceptions == []
 
 
-def test_where_the_scatter_is_not_held_it_says_so_and_draws_only_the_polynomial(qapp, recorder, scan):
+def test_where_the_scatter_is_not_held_it_says_so_and_draws_every_other_piece(qapp, recorder, scan):
+    """An element fitted without the held scatter: the words say so, no scatter piece or window is drawn, and every
+    other piece is (the review's finding 2: the escape was dropped)."""
     v = _view(make_series(scan), FAST)                       # the Gaussian rung: no scatter held
     _hand_over(v, scan, P.built_in(FAST))
     v.set_choice(1)
     assert v.wait_idle(60)
     v.show_background(True)
     assert 'the scatter is not held' in v.background_words()
-    assert [n for n in v.background_line_names() if n not in ('data', 'total')] == ['polynomial']
+    names = [n for n in v.background_line_names() if n not in ('data', 'total')]
+    assert names[0] == 'polynomial' and 'escape' in names and not {'elastic', 'compton'} & set(names), names
     assert v.background_marks() == {}
+    _every_piece_drawn_and_adding_up(v)
     assert recorder.exceptions == []
 
 

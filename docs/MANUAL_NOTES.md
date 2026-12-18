@@ -2915,7 +2915,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     series' fit the previews hold: never a fit of its own.
   - When to use it: to choose between a polynomial and the held scatter, by seeing which follows the data beyond the
     window.
-  - Caveat: where the scatter is not held (always for the Sum) it draws only the polynomial and says so. The labels
+  - Caveat: where the scatter is not held (always for the Sum) it says so, and only the held scatter is missing
+    from the pieces drawn. The labels
     of peaks not modelled explain the escapes first (the elastic's, a fitted line's or a stronger peak's, the Compton
     peak's); an element is named only as a guess from its energy, with a question mark. A peak beside a strong one
     can go unlabelled. Whether the plot is shown is not kept between sessions.
