@@ -1003,3 +1003,29 @@ def test_while_fit_lines_runs_the_plot_keeps_its_last_drawing(qapp, recorder, sy
     assert v.wait_idle(60)
     assert v.background_generation() == v.generations.current
     assert recorder.exceptions == []
+
+
+def test_the_plot_is_made_again_only_when_the_hottest_points_fit_or_the_choice_changes(qapp, recorder, monkeypatch,
+                                                                                     synthetic_series):
+    """The review's finding 3: the pieces were made again after every panel's draw (14.7 ms an element with the
+    scatter held). A jog of another panel or a log tick now makes nothing again; a new generation does."""
+    calls = []
+    real = F.background_of
+
+    def spy(*a, **k):
+        calls.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(F, 'background_of', spy)
+    v = _view(synthetic_series)
+    v.show_background(True)
+    n = len(calls)
+    assert n >= 1
+    hot = v.background_source()['point']
+    other = next(i for i, k in enumerate(v.points()) if k != hot and k > 0)
+    v.jog(-1, which=other)                                  # another panel moves: the hottest point's fit does not
+    v.ticks['log'].setChecked(False)                        # restyled, not made again
+    assert len(calls) == n and v.background.ax.get_yscale() == 'linear'
+    v.set_settings(v.example_settings(step=True), at_once=True)     # a new generation
+    assert v.wait_idle(60)
+    assert len(calls) == n + 1 and v.background_generation() == v.generations.current
+    assert recorder.exceptions == []

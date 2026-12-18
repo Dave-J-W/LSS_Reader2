@@ -400,6 +400,8 @@ class BackgroundPlot(QWidget):
         self.drawn, self.names, self.marks, self.labels, self.in_fit = {}, [], {}, [], {}
         self.window = self.data_range = self.generation = self.source = None
         self._last = None                   # (spectrum, bg) drawn: restyled for the log tick while paused
+        self.key = None                     # what the drawing is of: (generation, choice, point, the fit's source)
+        self.logy = None
 
     def blank(self, text):
         """Nothing drawn: ``text`` said."""
@@ -410,8 +412,10 @@ class BackgroundPlot(QWidget):
 
     def restyle(self, logy):
         """The last drawing again on a log or linear axis, of the same fit and generation."""
-        if self._last is not None:
+        if self._last is not None and bool(logy) != self.logy:
+            key = self.key
             self.draw(*self._last, logy=logy, generation=self.generation, source=self.source)
+            self.key = key
 
     def legend_texts(self):
         leg = self.ax.get_legend()
@@ -502,7 +506,7 @@ class BackgroundPlot(QWidget):
                 ax.set_ylim(a - pad, b + pad)
         ax.legend(fontsize=6, loc='upper left', ncol=3, framealpha=0.6)
         self.generation, self.source = generation, source
-        self._last = (spectrum, bg)
+        self._last, self.logy = (spectrum, bg), bool(logy)
         self.wordsLabel.setText('; '.join(w for w in words if w))
         self.canvas.draw_idle()
 
@@ -1320,7 +1324,8 @@ class FitPreviews(QWidget):
     def _update_background(self):
         """Draw the Background plot from the fits in hand for the generation now: the refit of the panel on the
         hottest point, else the series' fit there; nothing is fitted here. A series' fit or the hottest point's refit
-        still in flight leaves it blank, saying so."""
+        still in flight leaves it blank, saying so. Made again only when what it is of changes (the generation, the
+        choice, the point, the fit drawn); a log tick restyles it."""
         if not self._bg_on:
             return
         bp = self.background
@@ -1344,6 +1349,12 @@ class FitPreviews(QWidget):
                                                        if i < len(self._points)):
             bp.blank(REFITTING)                      # the hottest point's refit is on its way: drawn when it lands
             return
+        panel = self._panel_at(hot, gen)
+        refit = panel.result if panel is not None else None
+        key = (gen, self._choice, hot, 'series' if refit is None else id(refit))
+        if bp.generation is not None and bp.key == key:      # the hottest point's fit unchanged: nothing made again
+            bp.restyle(self._log)
+            return
         now = self._resolve(s)
         if now is None:
             return
@@ -1351,8 +1362,6 @@ class FitPreviews(QWidget):
         if got is None:
             bp.blank(F.NO_FIT_YET)
             return
-        panel = self._panel_at(hot, gen)
-        refit = panel.result if panel is not None else None
         extra = []
         if self._choice == SUM:
             series_fit, spectrum, element = got[0], s.data[hot], None
@@ -1383,6 +1392,7 @@ class FitPreviews(QWidget):
         bg['words'] = ['point %d, the hottest: %s' % (hot + 1, 'its panel\'s refit' if bg['source'] == 'refit'
                                                        else "the series' fit there")] + bg['words'] + extra
         bp.draw(spectrum, bg, self._log, gen, dict(choice=self._choice, point=hot, source=bg['source']))
+        bp.key = key
 
     def _picked(self, i, k):
         if i < len(self._points):
