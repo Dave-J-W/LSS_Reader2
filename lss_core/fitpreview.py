@@ -356,6 +356,19 @@ def refit_element(task):
     return out
 
 
+def refit_elements_job(progress, tasks):
+    """``refit_element`` of each task, in order, on the worker processes where they are up
+    (``procpool.ordered_map``; the calling thread else): the previews' per-element points, off the window's thread.
+    Stops between points once ``progress`` is cancelled."""
+    from . import procpool
+    out = []
+    for r in procpool.ordered_map(refit_element, tasks):
+        if progress is not None:
+            progress.check()
+        out.append(r)
+    return out
+
+
 # ---- what the previews show: a series, as the window hands it
 
 @dataclasses.dataclass

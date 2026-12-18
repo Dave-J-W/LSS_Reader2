@@ -21,9 +21,9 @@ the selected scans refitted with the tab's settings as Fit lines would fit it th
   own, a thread when worker processes are off; ``set_starter`` replaces it): a QTimer polls it, no nested event loop
   runs. A change that needs another series' fit stops the one in flight; so do the lock (``pause(True)``) and the
   window's close (``cancel``). A jog, a point picked or a panel count refits the points only; one with no series' fit
-  in hand schedules the pass, which alone starts one. The shown points are refitted in this thread, a few ms each
-  (docs/notes/2026-12-17-fit-setup-preview-budget.md; the per-element ``fit_point`` measured in the Addendum's
-  entry). Every change raises the generation (``fitpreview.Generations``); a result of an older one is not drawn.
+  in hand schedules the pass, which alone starts one. The sum's points are refitted in this thread, a few ms each
+  (docs/notes/2026-12-17-fit-setup-preview-budget.md); the per-element points, 35 to 45 ms each with seven elements
+  (the Addendum's entry), on a thread through ``procpool.ordered_map`` (``fitpreview.refit_elements_job``), polled. Every change raises the generation (``fitpreview.Generations``); a result of an older one is not drawn.
 - **When**: a spin box or tick refits 300 ms after the last change (``DEBOUNCE_MS``), a typed field at once on its
   editing finished (``attach``: the tab's ``settingsChanged`` and ``editingFinished``). ``pause(True)`` while Fit lines
   runs (the tab's ``set_locked``); ``set_fitted`` and ``set_fitted_elements`` then file its results under the keys of
@@ -74,6 +74,12 @@ def start_job(fn, args, kwargs):
     which the previews poll. Its progress is tracked, so the status bar may show it with its Cancel."""
     from lss_core import procjob
     return procjob.start(fn, args, kwargs, label=LABEL)
+
+
+def start_thread(fn, args, kwargs):
+    """The per-element points' refits started on a thread, not waited for (``procpool.ordered_map`` inside hands them
+    to the worker processes where they are up): a process of their own would cost more than the refits."""
+    return progressmod.BackgroundTask(fn, args, kwargs, label=LABEL, track=False, name='lss-preview-points')
 
 
 def _fmt(v):
@@ -282,6 +288,8 @@ class FitPreviews(QWidget):
         self._dirty = False
         self._starter = start_job
         self._job = None                    # the series' fit in flight: dict(task, kind, key, poisson, data_id)
+        self._pjob = None                   # the per-element points' refits in flight
+        self._point_starter = start_thread
         self._now = None                    # the pass's plan and keys, for one generation and series
         self._typed = {}
         self._timer = QTimer(self)
@@ -439,6 +447,7 @@ class FitPreviews(QWidget):
         if on:
             self._dirty = self._dirty or self._timer.isActive() or self._job is not None
             self._timer.stop()
+            self._cancel_points()
             self._cancel_job()
             self.statusLabel.setText(PAUSED)
         else:
@@ -449,6 +458,7 @@ class FitPreviews(QWidget):
     def cancel(self):
         """Stop the series' fit in flight, if any (the window's close)."""
         self._timer.stop()
+        self._cancel_points()
         self._cancel_job()
 
     def set_fitted(self, result, plan, series):
@@ -577,8 +587,12 @@ class FitPreviews(QWidget):
         self.set_settings(p, at_once=True)
 
     def busy(self):
-        """A refit is due, or a series' fit is in flight."""
-        return self._timer.isActive() or self._job is not None
+        """A refit is due, or a series' fit or the per-element points' refits are in flight."""
+        return self._timer.isActive() or self._job is not None or self._pjob is not None
+
+    def refitting_points(self):
+        """True while the per-element points' refits run in the background."""
+        return self._pjob is not None
 
     def in_flight(self):
         """The kind of the series' fit in flight ('sum' or 'elements'), or None."""
@@ -795,7 +809,8 @@ class FitPreviews(QWidget):
 
     def _cancel_job(self):
         job, self._job = self._job, None
-        self._poll.stop()
+        if self._pjob is None:
+            self._poll.stop()
         if job is not None and not job['task'].done:
             try:
                 job['task'].cancel()
@@ -803,13 +818,16 @@ class FitPreviews(QWidget):
                 log.info('Fit setup previews: the fit in flight was not stopped', exc_info=True)
 
     def _poll_job(self):
+        self._poll_points()
         job = self._job
         if job is None:
-            self._poll.stop()
+            if self._pjob is None:
+                self._poll.stop()
             return
         if not job['task'].done:
             return
-        self._poll.stop()
+        if self._pjob is None:
+            self._poll.stop()
         self._job = None
         try:
             res = job['task'].get()
@@ -859,18 +877,46 @@ class FitPreviews(QWidget):
             self._schedule(0)
             return
         e = els.index(self._choice)
-        out = []
+        idx = list(idx)
+        tasks = [(gen, self._points[i][1], s.data[self._points[i][1]],
+                  [spectra[el][self._points[i][1]] for el in els], efit.held, e, now['eo']) for i in idx]
+        # 35 to 45 ms a point with seven elements (the Addendum's budget): off the window's thread, on the worker
+        # processes where they are up (procpool.ordered_map); a newer request supersedes this one
+        self._cancel_points()
+        self._pjob = dict(task=self._point_starter(F.refit_elements_job, (tasks,), {}), gen=gen, idx=idx,
+                          el_key=now['el_key'], choice=self._choice, series=s)
+        for i in idx:
+            self._panels[i].begin_wait(REFITTING, self._ghost)
+        self._poll.start()
+
+    def _cancel_points(self):
+        pj, self._pjob = self._pjob, None
+        if pj is not None and not pj['task'].done:
+            pj['task'].cancel()
+
+    def _poll_points(self):
+        pj = self._pjob
+        if pj is None or not pj['task'].done:
+            return
+        self._pjob = None
         try:
-            for i in idx:
-                k = self._points[i][1]
-                out.append((i, F.refit_element((gen, k, s.data[k], [spectra[el][k] for el in els], efit.held, e,
-                                                now['eo']))))
+            res = pj['task'].get()
+        except progressmod.Cancelled:
+            return
         except ValueError:                  # a change fit_point refuses: the series is to be fitted again
-            self._el_cache.pop(now['el_key'], None)
+            self._el_cache.pop(pj['el_key'], None)
             self._schedule(0)
             return
-        self.refit_count += len(out)
-        self._draw(s, out, gen, lambda k: spectra[self._choice][k])
+        except Exception as e:              # noqa: BLE001 (said in the panels)
+            log.info('Fit setup previews: the per-element refits failed', exc_info=True)
+            self._blank('the refit failed: %s' % e)
+            return
+        s = pj['series']
+        if s is not self._series or pj['choice'] != self._choice:
+            return
+        spectra, _ = s.element_inputs()
+        self.refit_count += len(res)
+        self._draw(s, list(zip(pj['idx'], res)), pj['gen'], lambda k: spectra[pj['choice']][k])
 
     def _redraw_points(self, idx):
         """Refit panels ``idx`` at their points with the series' fit in hand. With none in hand, the pass (which

@@ -595,3 +595,36 @@ def test_a_replot_in_the_window_keeps_the_chosen_points(window, qapp, tmp_path, 
     w.updateMcaPlotData()                                    # a live update replots the same spectra
     assert v.wait_idle(60) and v.points() == chosen
     assert recorder.exceptions == []
+
+
+def test_a_jog_reuses_the_plan_and_the_per_element_options(qapp, recorder, scan):
+    """The review's finding 8: a jog or a point picked refits the points with the plan and the per-element options
+    the pass made; neither is made again until something changes."""
+    s = make_series(scan)
+    made = []
+    plan_for = s.plan_for
+    s.plan_for = lambda p: (made.append(1), plan_for(p))[1]
+    v = _view(s, FAST)
+    _hand_over(v, scan, P.built_in(FAST))
+    v.set_choice(1)
+    assert v.wait_idle(60)
+    n = len(made)
+    for step in (+1, +1, -1):
+        v.jog(step)
+    v.panel_widgets()[0].menu.actions()[3].trigger()
+    assert len(made) == n and v.calls == ['fit_line_series']
+    assert recorder.exceptions == []
+
+
+def test_per_element_points_are_refitted_off_the_window_thread(qapp, recorder, scan):
+    """35 to 45 ms a point with seven elements (the Addendum's budget): a jog hands the per-element refits to a
+    thread (procpool.ordered_map inside) and returns; they are drawn when they come, equal to the series' fit."""
+    v = _view(make_series(scan), FAST)
+    efit = _hand_over(v, scan, P.built_in(FAST))
+    v.set_choice(3)
+    assert v.wait_idle(60)
+    v.jog(+1)
+    assert v.refitting_points() and v.statusLabel.text() == ''
+    assert v.wait_idle(60) and not v.refitting_points()
+    assert [w.result['area'] for w in v.panel_widgets()] == [efit.each[3]['area'][k] for k in v.points()]
+    assert recorder.exceptions == []

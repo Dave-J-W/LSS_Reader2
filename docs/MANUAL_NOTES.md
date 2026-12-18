@@ -2900,7 +2900,7 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - When to use it: to see what a setting does to the fit of a weak, an edge and the hottest point before running
     Fit lines.
   - Caveat: the Element choice needs a per-element fit of these spectra (Fit lines makes one); after an edit that is
-    not a pull or the FWHM bounds it fits the per-element series again, which took 24 to 27 s on a synthetic 12-point
+    not a pull or the FWHM bounds it fits the per-element series again, which took 24 to 29 s on a synthetic 12-point
     scan with the scatter held. Before Fit lines the previews show every selected spectrum: Fit lines' monitor rule
     may leave some out, and its own spectra are shown after it runs. The Background plot's button is greyed until
     #738's later step builds it.
