@@ -266,3 +266,22 @@ def test_the_tab_and_the_strip_are_locked_while_fit_lines_runs(qapp, recorder):
     assert s.norm.isEnabled() and s.elementBoxes[0].isEnabled() and s.calibFields[0].isEnabled() == calib
     assert s.locked() is None
     assert recorder.exceptions == []
+
+
+def test_a_decimal_box_steps_by_a_tenth_of_its_values_order(qapp, recorder):
+    """#738 Task 7a's review: an arrow step of the detector noise went from 0.12 to 1.12 keV (a step of 1). A number's
+    step is a tenth of its default's order of magnitude; with a default of 0, by its unit or its range."""
+    from views.fitsetupcontrols import control_for
+    controls = {o.path: control_for(o) for o in P.OPTIONS if o.kind in ('number', 'bounds', 'integer')}
+    step = {p: [e.singleStep() for e in c.editors] for p, c in controls.items()}
+    assert step['sum.noise_kev'] == [pytest.approx(0.01)]
+    assert step['line.pull_centre_ev'] == [pytest.approx(1.0)]
+    assert step['line.pull_share'] == [pytest.approx(0.01)]
+    assert step['checks.partner_ev'] == [pytest.approx(10.0)]
+    assert step['corrections.tau_us'] == [pytest.approx(0.1)]       # 0 by default: a hundredth of its range, 0 to 10
+    assert step['sum.fixed_fwhm_kev'] == [pytest.approx(0.01)]      # 0 by default, unbounded: 10 eV
+    assert step['line.fwhm_bounds_kev'] == [pytest.approx(0.01)] * 2
+    assert step['window.range_kev'] == [pytest.approx(0.01)] * 2
+    ints = [x for o in P.OPTIONS if o.kind == 'integer' for x in step[o.path]]
+    assert ints and set(ints) == {1}
+    assert recorder.exceptions == []
