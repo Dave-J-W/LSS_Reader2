@@ -2916,8 +2916,9 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - When to use it: to choose between a polynomial and the held scatter, by seeing which follows the data beyond the
     window.
   - Caveat: where the scatter is not held (always for the Sum) it draws only the polynomial and says so. The labels
-    of lines not modelled come from energies alone: lines of the table that fall on one peak share a label, and a
-    line beside a strong one can go unlabelled. Whether the plot is shown is not kept between sessions.
+    of peaks not modelled explain the escapes first (the elastic's, a fitted line's or a stronger peak's, the Compton
+    peak's); an element is named only as a guess from its energy, with a question mark. A peak beside a strong one
+    can go unlabelled. Whether the plot is shown is not kept between sessions.
 - **The Fit check's 1 / 2 / 4** (#738, the MCA Fit setup rebuild, its Task 7b; the owner's spec of 2026-12-17,
   "Fit check 1 / 2 / 4"):
   - What it does: a 1 / 2 / 4 switch in the Fit check's row of controls. 1 (the default) is the Fit check as it was;

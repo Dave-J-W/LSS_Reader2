@@ -355,3 +355,19 @@ def test_the_compton_peaks_escape_is_labelled_as_such_on_the_edge_scan():
     assert len(there) == 1 and lo <= there[0]['energy'] + 1.74 <= hi, got
     assert there[0]['label'].startswith('Si escape of the Compton peak'), got
     assert [g for g in got if g['kind'] in ('element', 'unknown') and abs(g['energy'] - 7.65) < 0.1] == [], got
+
+
+def test_the_addendum_states_the_labels_thresholds_and_the_scatter_exclusion():
+    """The Background plot's Addendum entry repeats unmodelled_lines' thresholds and the scatter's region as the code
+    has them (the review's finding 9: it said "within 0.45 keV of the beam"); a changed constant fails here until the
+    entry follows it."""
+    from lss_core import addendum as A
+    A.cached.cache_clear()
+    text = ' '.join(A.cached().entries['mca.fit-setup.background-plot'].text.split())
+    for want in ('%g σ' % F.LINE_Z, 'within %g keV' % (F.LINE_FWHM_KEV / 2),
+                 '%g to %g keV away' % (F.LINE_FWHM_KEV, 2 * F.LINE_FWHM_KEV),
+                 'within %g keV of' % F.LINE_TOL_KEV, '± %g keV' % F.COMPTON_TOL_KEV,
+                 '%g° to %g°' % F.COMPTON_ANGLES,
+                 'from %g keV below the Compton band to %g keV above the beam' % (F.SCATTER_BELOW_KEV,
+                                                                               F.SCATTER_ABOVE_KEV)):
+        assert want in text, want
