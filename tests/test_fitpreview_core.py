@@ -211,3 +211,13 @@ def test_an_elements_components_name_the_lines_core_tail_and_step_and_add_up():
     assert np.allclose(sum(parts.values()), model, rtol=0, atol=1e-9 * np.max(np.abs(model)))
     g = dc.replace(r, line_shape=dict(r.line_shape, kind='gauss'))
     assert set(F.element_components(g, x)) == {'background', 'held scatter', 'core'}
+
+
+def test_an_xfntr_curves_near_qc_point_is_the_one_nearest_qc():
+    """The review's finding 9: "near Qc" was always a third of the way; with the window's Qc it is the nearest."""
+    xf = [{'Q': [0, 0, q]} for q in (0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05, 0.06, 0.08)]
+    kind, near, _xs, _ = F.kind_of(xf, [10.0] * 9, qc=0.0218)
+    assert kind == 'xfntr' and near == 2
+    assert F.kind_of(xf, [10.0] * 9)[1] is None
+    pts = F.default_points('xfntr', [1, 2, 5, 9, 30, 12, 8, 6, 5], edge_index=near, panels=4)
+    assert ('near Qc', 2) in pts

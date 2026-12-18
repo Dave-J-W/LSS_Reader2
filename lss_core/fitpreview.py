@@ -465,12 +465,13 @@ def data_id_of(data, extra=''):
     return h.hexdigest()
 
 
-def kind_of(pars, beams=None, centre=None, window=None):
+def kind_of(pars, beams=None, centre=None, window=None, qc=None):
     """(kind, edge_index, xs, x_name) of the selected spectra for the default points, from their header parameters
     ``pars`` and beam energies ``beams`` (keV, NaN where not known): one spectrum 'single'; a beam that moves, an
     energy scan, 'energy-edge' where it crosses the edge of a line in ``window`` near ``centre``
     (``mcaelements_fit.edge_crossed``; ``edge_index`` its last point below), else 'energy'; an XFNTR curve 'xfntr'
-    (``fitlines.experiment_type``; ``edge_index`` None: a third of the way); else a series in time 'time'. ``xs``:
+    (``fitlines.experiment_type``; ``edge_index`` the point whose Qz is nearest ``qc``, the critical Qz in 1/A, as the
+    Fit check marks it; None without one: a third of the way); else a series in time 'time'. ``xs``:
     the beam energies of an energy scan ('E, keV'), the Qz of an XFNTR curve ('Qz'), else None."""
     from . import fitlines
     n = len(pars)
@@ -488,9 +489,13 @@ def kind_of(pars, beams=None, centre=None, window=None):
     kind, _why = fitlines.experiment_type(pars)
     if kind == 'xfntr':
         try:
-            return 'xfntr', None, [float(p['Q'][2]) for p in pars], 'Qz'
+            qz = [float(p['Q'][2]) for p in pars]
         except (KeyError, IndexError, TypeError, ValueError):
             return 'xfntr', None, None, ''
+        near = None
+        if qc is not None and np.isfinite(qc) and qc > 0:
+            near = int(np.argmin(np.abs(np.asarray(qz) - float(qc))))
+        return 'xfntr', near, qz, 'Qz'
     return 'time', None, None, ''
 
 

@@ -16024,7 +16024,11 @@ class MainWindow (QMainWindow, BurnTabs):
         centre=mcaelements_fit.centre_of(o)
         if centre is None and window is not None:
             centre=0.5*(window[0]+window[1])
-        kind,edge,xs,xname=fitpreview.kind_of(pars,beams,centre,window)
+        try:
+            qc=float(self.ui.refQcLineEdit.text())     # the Qc the Fit check marks: the XFNTR's "near Qc" point
+        except (AttributeError,ValueError):
+            qc=None
+        kind,edge,xs,xname=fitpreview.kind_of(pars,beams,centre,window,qc=qc)
         sof=getattr(self,'mcaScanOf',{}) or {}
         strip=getattr(self,'mcaDataStrip',None)
         extra=(getattr(self,'specFileName',''),tuple(nums),strip.values() if strip is not None else None)
