@@ -652,7 +652,7 @@ def line_index(result, centres=()):
 WEIGHTS = ('poisson', 'data')
 
 
-def _poisson_step(A, y, s, coef, iters=20, k=None):
+def _poisson_step(A, y, s, coef, iters=20, k=None, offset=None):
     """The per-spectrum linear fit by Poisson maximum likelihood (F90 P1,
     an option until the owner's study, 2026-11-24): least squares iterated with σ² = k·model, where
     k = σ²/y is the spectrum's own scale (τ/M for a normalised MCA
@@ -664,7 +664,10 @@ def _poisson_step(A, y, s, coef, iters=20, k=None):
     A spectrum with no count and no σ to give its scale (``noise_sigma``'s placeholder) has no k of its own: it
     takes ``k`` (the caller's, e.g. the series') or 1 (raw counts), and the model is floored at one count per
     channel instead of a tenth, so no weight is infinite (#626: such a spectrum made the whole series' fit raise,
-    "SVD did not converge")."""
+    "SVD did not converge").
+
+    ``offset`` (LSS_Reader2 #739 step 7): counts per channel added to the model and not fitted (the per-element fit's
+    held scatter or held background), or None: the model is A coef + offset, the fit A coef on y - offset."""
     pos = y > 0
     own = float(np.median(s[pos] ** 2 / y[pos])) if pos.any() else float(np.median(s) ** 2)
     if pos.any() or own > 1e-200:
@@ -673,14 +676,51 @@ def _poisson_step(A, y, s, coef, iters=20, k=None):
     else:
         k = float(k) if k is not None and k > 0 else 1.0
         floor = k                                     # no count at all: one count per channel
+    r = y if offset is None else y - offset
     for _ in range(iters):
-        sm = np.sqrt(k * np.maximum(A @ coef, floor))
-        new = np.linalg.lstsq(A / sm[:, None], y / sm, rcond=None)[0]
+        mu = A @ coef if offset is None else A @ coef + offset
+        sm = np.sqrt(k * np.maximum(mu, floor))
+        new = np.linalg.lstsq(A / sm[:, None], r / sm, rcond=None)[0]
         done = np.allclose(new, coef, rtol=1e-10, atol=1e-12 * max(np.abs(coef).max(), 1e-300))
         coef = new
         if done:
             break
-    return coef, np.sqrt(k * np.maximum(A @ coef, floor))
+    mu = A @ coef if offset is None else A @ coef + offset
+    return coef, np.sqrt(k * np.maximum(mu, floor))
+
+
+def series_columns(x, shape_peaks, x0, xs, powers):
+    """Fit lines' per-spectrum columns (``fit_series``; LSS_Reader2 #739 step 7, shared with the per-element fit's
+    linear points): each peak's profile of unit height (``_profile``) at its centre and FWHM, in the order given
+    (``shape_peaks``: anything with ``centre``, ``fwhm``, ``eta`` and ``shape``), then the background's u**j over
+    ``powers``, u = (x - x0) / xs."""
+    u = (x - x0) / xs
+    return [_profile(x, p.centre, p.fwhm, p.eta, p.shape) for p in shape_peaks] + [u ** j for j in powers]
+
+
+def solve_linear(A, y, sigma=None, weights='poisson', offset=None):
+    """Fit lines' per-spectrum linear fit (``fit_series``; LSS_Reader2 #739 step 7: the per-element fit solves its
+    linear points with it too, so that rung 0 through it is Fit lines' fit, bit for bit). ``A``: the columns; ``y``:
+    the spectrum; ``sigma``: its sigma, or None; ``offset``: counts per channel added to the model and not fitted, or
+    None. A start by least squares on ``noise_sigma``'s sigma; then, with sigma given and ``weights`` 'poisson',
+    Poisson maximum likelihood (``_poisson_step``); 'data' stays least squares on sigma. Without sigma the fit is
+    unweighted and its errors are scaled by the residual (LSS_Reader2 #799 lists it). Returns (coefficients,
+    covariance, chi2/dof, errors)."""
+    s = noise_sigma(y, sigma)
+    r = y if offset is None else y - offset
+    Aw = A / s[:, None]
+    coef, *_ = np.linalg.lstsq(Aw, r / s, rcond=None)
+    if sigma is not None and weights == 'poisson':
+        coef, s = _poisson_step(A, y, s, coef, offset=offset)
+        Aw = A / s[:, None]
+    cov = np.linalg.pinv(Aw.T @ Aw)
+    dof = max(len(y) - A.shape[1], 1)
+    mu = A @ coef if offset is None else A @ coef + offset
+    chi2 = float(np.sum(((y - mu) / s) ** 2) / dof)
+    err = np.sqrt(np.clip(np.diag(cov), 0, None))
+    if sigma is None:                                     # unweighted: scale errors by the residual
+        err = err * math.sqrt(chi2)
+    return coef, cov, chi2, err
 
 
 def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templates=None, template_scale=0.0,
@@ -724,7 +764,10 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     series' count scale k = σ²/y (the median over the spectra with counts; 1 without σ) times the channel width,
     since an area is a height times ``x``. One count is the window sum's rule for an empty box, and near the
     Poisson likelihood's 68 % limit for no counts (1.15). Its message says so; the other spectra's fits do not
-    change."""
+    change.
+
+    Each spectrum's columns are ``series_columns`` and its fit ``solve_linear`` (LSS_Reader2 #739 step 7: the
+    per-element fit solves its linear points with the same two, so that rung 0 through it is this fit, bit for bit)."""
     from ._deps import ensure
     if weights not in WEIGHTS:
         raise ValueError('weights %r: use one of %s' % (weights, ', '.join(WEIGHTS)))
@@ -751,9 +794,7 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     xw = x[w]
     powers = background_powers(o)
     nb = len(powers)
-    u = (xw - ref.x0) / ref.xs
-    cols = [_profile(xw, p.centre, p.fwhm, p.eta, p.shape) for p in ref.peaks] + [u ** j for j in powers]
-    A0 = np.column_stack(cols)
+    A0 = np.column_stack(series_columns(xw, ref.peaks, ref.x0, ref.xs, powers))
     poisson = S is not None and weights == 'poisson'
     scale = []
 
@@ -791,18 +832,7 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
         A = A0
         if tk is not None and np.any(np.abs(tk) > 0):
             A = np.column_stack([A0, tk])
-        s = noise_sigma(yk, sk)
-        Aw = A / s[:, None]
-        coef, *_ = np.linalg.lstsq(Aw, yk / s, rcond=None)
-        if sk is not None and weights == 'poisson':
-            coef, s = _poisson_step(A, yk, s, coef)
-            Aw = A / s[:, None]
-        cov = np.linalg.pinv(Aw.T @ Aw)
-        dof = max(len(yk) - A.shape[1], 1)
-        chi2 = float(np.sum(((yk - A @ coef) / s) ** 2) / dof)
-        err = np.sqrt(np.clip(np.diag(cov), 0, None))
-        if sk is None:                                    # unweighted: scale errors by the residual
-            err = err * math.sqrt(chi2)
+        coef, cov, chi2, err = solve_linear(A, yk, sk, weights)     # #739 step 7: shared with the per-element fit
         pk = []
         for j, p in enumerate(ref.peaks):
             h, he = float(coef[j]), float(err[j])
