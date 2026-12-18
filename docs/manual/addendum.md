@@ -2344,7 +2344,7 @@ What the file gives the fit, shown: the beam energy, the edge (from Target), the
 <!-- key: mca.fit-setup.line; controls: fitSetupPart_line, fitSetupAdvanced_line, fitSetup_sum_shape, fitSetup_line_tail_on, fitSetup_line_tail_held, fitSetup_line_step_on, fitSetup_line_step_held, fitSetup_line_pull_centre_ev, fitSetup_line_pull_fwhm_ev, fitSetup_line_fwhm_bounds_kev_0, fitSetup_line_fwhm_bounds_kev_1, fitSetup_line_free_share, fitSetup_line_free_length, fitSetup_line_free_step, fitSetup_line_pull_share -->
 *Main window › MCA tab › Fit setup › Line*
 
-- **Peak shape** (sum fit only): Gaussian, Lorentzian or pseudo-Voigt.
+- **Peak shape**: Gaussian, Lorentzian or pseudo-Voigt, for both fits: the sum fit's peaks and, since step 2 of the one engine (#739), the per-element fit's line core under its tail and step. A pseudo-Voigt's Lorentzian share is fitted on the series' sums and held at each point. The tail and the step stay the detector's Gaussian whatever the core.
 - **Tail** and **Step** (elements only), each on or off, and held (fitted on the series' sums, then held at each point) or free at each point: the tail is charge lost in the detector (in the area), the step a photon absorbed in its front layer (not in the area). See [Tail](#mca.preset-tail-on) for what each did on the studies.
 - Advanced: the soft pulls of the centre and the FWHM toward the series' sum's (15 eV each; 0: no pull), the FWHM's bounds (0.03 to 0.5 keV), the tail's share, its length or the step freed one at a time while the rest stays held, and the share of the pull above which a point is flagged (0.5).
 

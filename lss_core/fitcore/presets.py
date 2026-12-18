@@ -14,7 +14,8 @@ A preset (``SCHEMA_VERSION`` 2) is a JSON-able dict of five sections:
   kind of data): ``model`` (``MODELS``: which sections fit which result) and ``main`` (``MAINS``: the result that is
   the scan's main one; both are always saved). A preset of schema 1 reads as 'two-models' and 'sum', which is what the
   reader did before: the sum by Fit lines' fit, each element by the per-element fit;
-- ``sum``: Fit lines' fit of the window's sum (``fluorescence.fit_line_series``): ``shape`` (``SHAPES``), ``terms``
+- ``sum``: Fit lines' fit of the window's sum (``fluorescence.fit_line_series``): ``shape`` (``SHAPES``; since
+  LSS_Reader2 #739 step 2 also the per-element fit's core, ``ElementsOptions.core``), ``terms``
   (its background, any subset of ``TERMS``), ``half_width_kev`` (0: the window's own), ``fixed_fwhm_kev`` (0: fitted),
   ``width`` (``WIDTHS``: where the line's width comes from), ``noise_kev`` (the detector's), ``escape``
   (``ESCAPES``), ``n_peaks``, ``max_peaks``, ``min_prominence``, ``fix_centres``;
@@ -340,7 +341,8 @@ ALIGN = "#766: the elements' shifts wait for the owner's choice of calibration, 
 # path, kind, allowed, part, label, tab, tier, acts on, filed, status; in the order validate names its fixes (the
 # sections of schema 1 first)
 _ROWS = (
-    ('sum.shape', 'choice', SHAPES, 'model', 'Peak shape', 'line', 'main', 'sum', False, None),
+    # the shape is the per-element fit's core too since #739 step 2 (the one engine): it acts on both fits
+    ('sum.shape', 'choice', SHAPES, 'model', 'Peak shape', 'line', 'main', 'both', False, None),
     ('sum.terms', 'terms', TERMS, 'model', 'Background terms', 'background', 'main', 'sum', False, None),
     ('sum.half_width_kev', 'number', (0.0, None), 'model', "Half-width, keV (0: the window's)", 'window', 'main',
      'sum', False, None),
@@ -844,10 +846,11 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     say where it does not fit, and the fit goes on with it). What cannot be fitted as asked is fitted without it, and
     said.
 
-    The sum section reaches the per-element fit too, through the series fit it is started from (``line_options``:
-    its window, the pulls' centre and FWHM, the starts): its shape, terms, half-width, fixed FWHM, peak search
-    (n_peaks, max_peaks, min_prominence) and fix_centres; its escape sets the per-element strip. Its width and noise
-    reach only Fit lines' sum fit. A pinned range or centres (``window.range_kev``, ``peaks.centres_kev``) replace
+    The sum section's shape is the per-element fit's core too (``ElementsOptions.core``, #739 step 2: one shape for
+    both fits). The sum section reaches the per-element fit also through the series fit it is started from
+    (``line_options``: its window, the pulls' centre and FWHM, the starts): its shape, terms, half-width, fixed FWHM,
+    peak search (n_peaks, max_peaks, min_prominence) and fix_centres; its escape sets the per-element strip. Its
+    width and noise reach only Fit lines' sum fit. A pinned range or centres (``window.range_kev``, ``peaks.centres_kev``) replace
     ``line_options``' own; scaling the errors by sqrt(chi2/dof) is on where either asks it (until the Fit setup tab
     is the one home of the Fit options, #738's B1).
 
@@ -933,6 +936,7 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     eo = ElementsOptions(line_options=fo, background=bg['source'], terms=tuple(bg['terms']), prior_kev=prior,
                          fwhm_bounds=tuple(li['fwhm_bounds_kev']), strip_escapes=escape is not False,
                          escape_scale=esc, dt_factors=dt_factors, shifts_kev=shifts_kev, rates=rates, shape=shape, shape_free=free,
+                         core=s['shape'],
                          scatter=scatter, beam_kev=beam_kev if scatter != 'none' else None,
                          edge_kev=edge_kev if scatter != 'none' else None, rate_law=law,
                          scatter_shapes=scatter_shapes if scatter != 'none' else None, scatter_lines=lines,

@@ -155,7 +155,8 @@ def test_shape_free_stays_in_its_bounds():
     res, truth = fit('tail', 'tail', n=8, shape_free=True)
     for r in res.total + [r for e in res.each for r in e]:
         ls = r.line_shape
-        for nm, (lo, hi) in elements._SHAPE_BOUNDS.items():
+        for nm in elements._SHAPE_PARS['tail']:        # the tail shape's three (eta is a pseudo-Voigt core's)
+            lo, hi = elements._SHAPE_BOUNDS[nm]
             assert lo - 1e-9 <= ls[nm] <= hi + 1e-9
     assert res.line_shape['free'] and 'free at each point' in res.combined[0]['method']
 

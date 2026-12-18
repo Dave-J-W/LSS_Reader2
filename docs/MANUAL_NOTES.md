@@ -2884,3 +2884,15 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     outside the window is said; the fit goes on with the family either way. Pinned to the family the guesses find,
     the numbers are the guessed fit's to the bit (card s94, on the owner's two real scans); pinned where no line was
     asked for, the noise mask gains the family's lines, so the sum's width and areas may move.
+- **Peak shape acts on both fits: the per-element line's core** (#739, the one fit engine: its step 2; the owner's
+  ruling of 2026-12-17, "every option should combine with every other, one engine"):
+  - What it does: the preset row `sum.shape` (Gaussian, Lorentzian or pseudo-Voigt) now sets the per-element fit's
+    line core too (`ElementsOptions.core`), under whatever tail, step, held scatter and background the preset has, on
+    the sum at each point and on each element. A pseudo-Voigt's Lorentzian share is fitted on the series' sums and
+    held at each point, as Fit lines holds its sum's. Every built-in is Gaussian, so their numbers do not change.
+  - When to use it: lines with Lorentzian wings (a natural width comparable to the detector's, or a detector's long
+    wings that the tail does not take). On a pseudo-Voigt line drawn with a 0.4 share, the Gaussian core read the
+    area 10.6 % low (the wings outside the window); the pseudo-Voigt read it within 0.3 %.
+  - Caveat: the tail and the step stay the detector's Gaussian whatever the core, and a Lorentzian share and a long
+    tail can trade the low side. The Lorentzian core on a Gaussian line reads high (+7 % on the synthetic edge scan
+    with the scatter held): compare with the pseudo-Voigt, whose share then goes near 0.

@@ -121,7 +121,7 @@ parameters ``b`` adds per point (array, elements added), ``F`` and ``p`` per poi
 or ``extra`` is not above 0; F is 0 where ``b``'s deviance is not below ``a``'s), ``median_p`` over the points."""
 
 _STATS = ('chi2', 'deviance', 'dof', 'n_params', 'chi2_dof', 'n', 'r1', 'runs_z', 'area', 'area_err', 'centre',
-          'centre_err', 'fwhm', 'fwhm_err', 'tail', 'tail_kev', 'step', 'bg_at_centre', 'elastic', 'compton',
+          'centre_err', 'fwhm', 'fwhm_err', 'tail', 'tail_kev', 'step', 'eta', 'bg_at_centre', 'elastic', 'compton',
           'shift_kev', 'fitdev')
 
 
@@ -254,7 +254,7 @@ def point_stats(fits, dofs, data, window, strip, words=None, scales=None, fitted
             out[name][k] = v
         out['bg_at_centre'][k] = float(r.background_at(np.array([p.centre]))[0])
         ls = getattr(r, 'line_shape', None) or {}
-        for name in ('tail', 'tail_kev', 'step'):
+        for name in ('tail', 'tail_kev', 'step', 'eta'):
             if name in ls:
                 out[name][k] = float(ls[name])
         sc = getattr(r, 'scatter', None) or {}
@@ -280,7 +280,7 @@ def point_stats(fits, dofs, data, window, strip, words=None, scales=None, fitted
 
 def _held_count(opt):
     """The held shape's parameters, fitted once on each element's own sum (``fit_elements``)."""
-    pars = E._SHAPE_PARS[opt.shape]
+    pars = E._pars_of(opt.shape, getattr(opt, 'core', 'gaussian'))
     return len(pars) - len(E._free_names(opt))
 
 
@@ -445,11 +445,11 @@ class Comparison:
         ls = getattr(res, 'line_shape', None) or {'kind': 'gauss'}
         kind = ls.get('kind', 'gauss')
         line = E._line(x, p.height, p.centre, p.fwhm, kind, ls)
-        core = E._line(x, p.height, p.centre, p.fwhm, 'gauss', ls)
+        core = E._line(x, p.height, p.centre, p.fwhm, 'gauss', ls)      # the line's core (#739 step 2: its own)
         step = np.zeros_like(x)
         if kind in E._STEPPED:
             t = float(ls.get('tail', 0.0)) if kind in E._TAILED else 0.0
-            area = p.height * p.fwhm * E._GAREA / (1.0 - t)
+            area = p.height * p.fwhm * E._unit_area(ls) / (1.0 - t)
             from scipy.special import erfc
             step = float(ls['step']) * area * 0.5 * erfc((x - p.centre) / (E._S2 * E._sigma_of(p.fwhm)))
         tail = line - core - step
