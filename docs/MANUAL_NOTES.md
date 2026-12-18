@@ -2858,6 +2858,17 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the MCA level, once changed here, is kept as its own preference; until then it follows File › Preferences
     › Monitor doubt. The Experiment layout's Fluorescence page keeps its own level box. A pinned element the file
     lacks or a calibration pinned on another detector is said under the strip; the sums go on with it.
+- **The MCA tab's Fit setup sub-tab** (#738, the MCA Fit setup rebuild, its Task 4; the owner's spec of 2026-12-17:
+  "the panel has become large enough to be a tab"):
+  - What it does: every choice of the MCA fit, built from the fit presets' table: the preset bar (built-ins, your
+    own, Custom with what changed; Save as, Rename, Delete), the model line (what the last fit used), and one folding
+    part per topic, each with an Advanced fold. A row today's code applies to one fit only says "sum fit only" or
+    "elements only"; Target and Inputs show what the fit guesses and what the file gives. While Fit lines runs, the
+    sub-tab and the Data strip are greyed ("fitting… (Stop to change)") until it ends or is stopped.
+  - When to use it: to choose a preset, see what it sets, change any part of it and keep it as your own.
+  - Caveat: built in Task 4, put into the window by Task 5 (which retires the Fit options panel and moves the MCA
+    fit preferences into it). Target's selector, the Inputs' overrides and the window's other modes are greyed
+    until their code comes (A2, the one engine of #739).
 - **Target: the element and family, chosen once** (#738, the MCA Fit setup rebuild, A2 step 1 of #739's one-engine
   plan; the owner's spec of 2026-12-17, its Precedence 1: "Target fixes the element and family for every fit path,
   replacing the three guesses"):
