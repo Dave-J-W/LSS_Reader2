@@ -88,6 +88,23 @@ def test_pilatus_display_with_an_empty_distance_field(loaded, qapp, recorder, da
     assert np.allclose(loaded.distance, loaded.pilSelected_Dist)
 
 
+def test_cut_script_with_an_empty_distance_field(loaded, qapp, recorder, dataset):
+    """Cut Export's script read the typed distance and direct-beam position with float(), with the SPEC box
+    unticked: an empty field raised (the nightly sweep's random walk, #792). The redraw uses the SPEC values then
+    (typedPilGeometry), so the script leaves distance and db_pos out, which means the SPEC values to exp.cut."""
+    sweep.state_pilatus_one_frame(loaded, qapp, dataset)
+    loaded.ui.pilSpecCheckBox.setChecked(False)
+    loaded.ui.pilSDDistLineEdit.setText('')
+    qapp.processEvents()
+    text = loaded.cutScript('x')
+    assert recorder.exceptions == []
+    assert 'distance=' not in text and 'db_pos=' not in text
+    loaded.ui.pilSDDistLineEdit.setText('1000.5')
+    loaded.ui.pilDBPosLineEdit.setText('10, 20')
+    text = loaded.cutScript('x')
+    assert 'distance=1000.5' in text and 'db_pos=(10.0, 20.0)' in text
+
+
 def test_ref_close_up_with_an_empty_max_field(loaded, qapp, recorder, dataset):
     """refQzListSelectionChanged read the 2-D display's Min and Max with float(): an emptied field raised (the crash
     sweep's walk reached it on 2026-12-18, its draws shifted by #738 Task 5b's controls). Now the close-up is drawn

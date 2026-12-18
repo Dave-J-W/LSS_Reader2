@@ -11595,9 +11595,15 @@ class MainWindow (QMainWindow, BurnTabs):
         else:
             kw.append('monitor_gain=False')     # scripts apply the gain by default since 2026-12-01 (#333)
         if self.ui.pilSpecCheckBox.checkState()==0:
-            kw.append('distance=%r' % float(self.ui.pilSDDistLineEdit.text()))
-            kw.append('db_pos=(%r, %r)' % tuple(float(t) for t in (self.ui.pilDBPosLineEdit.text().split(',')[0],
-                                                                     self.ui.pilDBPosLineEdit.text().split(',')[-1])))
+            try:            # typed fields that are not numbers: the redraw took the SPEC values (typedPilGeometry), so
+                d=float(self.ui.pilSDDistLineEdit.text())       # the script leaves them out, as exp.cut then does (#792)
+                t=self.ui.pilDBPosLineEdit.text().split(',')
+                pos=(float(t[0]),float(t[-1]))
+            except (ValueError,IndexError):
+                d=pos=None
+            if d is not None:
+                kw.append('distance=%r' % d)
+                kw.append('db_pos=(%r, %r)' % pos)
         if self.ui.pilPinholeCheckBox.checkState()==0 and axes in ('Angles','Q'):
             kw.append('pinhole=False')
         if int(self.ui.pilBPCiteSpinBox.value())!=0:
