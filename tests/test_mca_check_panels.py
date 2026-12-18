@@ -2,8 +2,9 @@
 check gets the same switch and panel layout, showing the series fit (not refits) at those points").
 
 With 1 panel the Fit check is as it was. With 2 or 4 the Fit check stays the first panel (its spectrum box, Play and
-click-to-pick unchanged), and 1 or 3 more panels show Fit lines' stored fit of the series at the default points the Fit
-setup previews would pick (``fitpreview.default_points``), each jogged with ◀ ▶; nothing is refitted. The count is a
+click-to-pick unchanged), and 1 or 3 more panels show Fit lines' stored fit of the series at fixed points
+(``fitpreview.check_points``: the hottest; or the previews' four less the last), each jogged with ◀ ▶; nothing is
+refitted. The count is a
 view setting kept in the preferences ('mca_check_panels'). Synthetic XFNTR spectra only (test_gui_mca_fit_check's)."""
 import numpy as np
 import pytest
@@ -58,9 +59,10 @@ def _fitted(w, qapp, panels=None):
     return e
 
 
-def _defaults(w, e, n):
-    s = w.mcaPreviewSeries(e['state']['nums'])
-    return [k for _r, k in F.default_points(s.kind, s.levels, s.edge_index, panels=n)]
+# the extra panels' points on the synthetic XFNTR set (9 points; its Qc falls nearest point 1, which is also low Qz),
+# by the ruling on #738 Task 7b's review: at 2 the hottest (point 4); at 4 the previews' four (low Qz 1, peak 4,
+# another point 6, high Qz 9) less the last in scan order, where Play ends in the Fit check
+XF_POINTS = {2: ([3], ['hottest']), 4: ([0, 3, 5], ['low Qz', 'peak', 'another point'])}
 
 
 def _model_at(e, k):
@@ -92,8 +94,8 @@ def test_two_and_four_show_the_series_fit_at_the_default_points_with_no_refit(xf
     e = _fitted(w, qapp, panels=n)
     p = e['panels']
     assert p.panels() == n and w.prefs['mca_check_panels'] == n
-    want = _defaults(w, e, n)[1:]                         # the Fit check is the first panel; the others the rest
-    assert len(want) == n - 1 and p.points() == want
+    want, roles = XF_POINTS[n]
+    assert p.points() == want and p.roles() == roles
     assert p.extras.isVisibleTo(e['page']) and len(p.panel_widgets()) == n - 1
     for panel, k in zip(p.panel_widgets(), want):
         x, y = panel.model_line.get_data()
@@ -290,3 +292,34 @@ def test_two_spectra_at_four_panels_show_one_extra_panel(xf, qapp, recorder):
     assert all(not pn.isVisibleTo(e['page']) and pn.result is None for pn in p._panels[1:])
     assert p.note.text() == '2 spectra: 2 panels'
     assert recorder.exceptions == []
+
+
+# hand-written: each kind's levels, and the points the ruling gives them (the indices worked out by hand from the
+# spec's roles, not by the code's own calls)
+BY_HAND = [
+    # kind, levels, edge_index, {panels: [(role, index)]}
+    ('energy-edge', [5, 3, 4, 6, 20, 30, 25, 22], 3,          # weakest below the edge 1, above it 4, hottest 5, last 7
+     {2: [('hottest', 5)], 4: [('weakest', 1), ('above edge', 4), ('hottest', 5)]}),
+    ('energy', [1, 2, 3, 4, 5, 9, 7, 8, 6], None,             # first 0, a third 3, two thirds 6, last 8; hottest 5
+     {2: [('hottest', 5)], 4: [('first', 0), ('a third', 3), ('two thirds', 6)]}),
+    ('xfntr', [1, 2, 5, 8, 9, 7, 6, 4, 3], 2,                 # low Qz 0, near Qc 2, peak 4, high Qz 8
+     {2: [('hottest', 4)], 4: [('low Qz', 0), ('near Qc', 2), ('peak', 4)]}),
+    ('time', [5, 6, 9, 4, 3, 2, 1, 1, 1, 1], None,            # first 0, hottest 2, middle 5, last 9
+     {2: [('hottest', 2)], 4: [('first', 0), ('hottest', 2), ('middle', 5)]}),
+    ('single', [7], None, {2: [], 4: []}),                    # one spectrum: the Fit check alone
+    ('energy', [4], None, {2: [], 4: []}),                    # one spectrum of another kind: the same
+    ('energy-edge', [1, 5, 3], 0,                             # 3 spectra at 4: weakest 0, above edge 1 (the hottest), last 2
+     {2: [('hottest', 1)], 4: [('weakest', 0), ('above edge', 1)]}),
+    ('time', [3, 8], None,                                    # 2 spectra at 4: first 0, hottest 1
+     {2: [('hottest', 1)], 4: [('first', 0)]}),
+]
+
+
+@pytest.mark.parametrize('kind, levels, edge, want', BY_HAND)
+def test_the_extra_panels_points_by_hand(kind, levels, edge, want):
+    """The ruling on 7b's review: the extra panels are fixed points, never the Fit check's own. At 2, the hottest (the
+    spec's 1-panel rule); at 4, the previews' four less the last in scan order, where Play ends in the Fit check; with
+    fewer spectra the count drops, and one spectrum has none."""
+    assert F.check_points(kind, levels, edge, panels=1) == []
+    for n, points in want.items():
+        assert F.check_points(kind, levels, edge, panels=n) == points, (kind, n)

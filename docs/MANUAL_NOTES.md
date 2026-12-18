@@ -2908,10 +2908,11 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   "Fit check 1 / 2 / 4"):
   - What it does: a 1 / 2 / 4 switch in the Fit check's row of controls. 1 (the default) is the Fit check as it was;
     2 or 4 put one or three panels beside it (below it on a portrait screen), each showing Fit lines' stored fit at
-    one point, never a refit: the Fit setup previews' default points less the first, left to the Fit check. ◀ ▶ or
-    the title move a panel; Play steps only the Fit check. The count is kept between sessions.
-  - When to use it: to keep the weak, the edge and the hottest points of the last fit in sight while stepping
-    through the others with Play or the spectrum box.
+    one fixed point, never a refit: with 2 the hottest point; with 4 the Fit setup previews' four default points less
+    the last in scan order, where Play ends in the Fit check. With fewer spectra the count drops; one spectrum has no
+    extra panel. ◀ ▶ or the title move a panel; Play steps only the Fit check. The count is kept between sessions.
+  - When to use it: to keep the hottest point, or with 4 the weakest point below the edge, the first above it and
+    the hottest (on an edge scan), in sight while stepping through the others with Play or the spectrum box.
   - Caveat: the panels show the last Fit lines' fits only: before it, and while it runs, they say "no fit yet" (the
     live filling is a later step of #738). Unlike the previews they have no ghost, component or log ticks.
 - **Target: the element and family, chosen once** (#738, the MCA Fit setup rebuild, A2 step 1 of #739's one-engine

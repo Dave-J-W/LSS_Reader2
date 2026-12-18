@@ -263,13 +263,21 @@ def result_of(fit, x, j, generation=None, point=None, words=''):
 
 
 def check_points(kind, levels, edge_index=None, panels=1):
-    """The points of the Fit check's extra panels (#738 Task 7b), [(role, index)]: with ``panels`` 2 or 4 the Fit
-    check itself is the first panel, and the others show the rest of ``default_points`` for that many panels (the
-    first, in index order, left to the Fit check, which starts at the first spectrum). [] for 1 panel; fewer where the
-    scan has fewer points than panels."""
-    if panels <= 1:
+    """The points of the Fit check's extra panels (#738 Task 7b), [(role, index)]. The Fit check itself is the first of
+    ``panels``; the others are fixed points, never the Fit check's own, so nothing jumps while Play steps it (the
+    ruling on 7b's review):
+
+    - 2 panels: the hottest (the spec's rule for one preview);
+    - 4 panels: ``default_points`` for 4 less its last point in scan order, where Play ends in the Fit check (an energy
+      scan crossing an edge keeps its weakest point below the edge);
+    - fewer spectra than panels: the count drops as ``default_points``' does; one spectrum has none ([]).
+
+    [] for 1 panel."""
+    if panels <= 1 or len(levels) < 2 or kind == 'single':
         return []
-    return default_points(kind, levels, edge_index, panels=panels)[1:]
+    if panels == 2:
+        return default_points(kind, levels, edge_index, panels=1)
+    return default_points(kind, levels, edge_index, panels=panels)[:-1]
 
 
 # ---- the per-element fit: what moves its series, and one point of it alone
