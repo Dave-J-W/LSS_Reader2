@@ -221,3 +221,166 @@ def test_an_xfntr_curves_near_qc_point_is_the_one_nearest_qc():
     assert F.kind_of(xf, [10.0] * 9)[1] is None
     pts = F.default_points('xfntr', [1, 2, 5, 9, 30, 12, 8, 6, 5], edge_index=near, panels=4)
     assert ('near Qc', 2) in pts
+
+
+# ---- the Background plot's core (#738 Task 9): the hottest point's fit, never a fit of its own
+
+def test_the_hottest_point_is_the_one_panels_rule_for_every_type_of_experiment():
+    lv = [1, 2, 5, 9, 30, 12, 8, 6, 5, 4, 3, 2]
+    for kind in ('energy-edge', 'energy', 'xfntr', 'time', 'limit'):
+        assert F.hottest_of(kind, lv, edge_index=3) == 4, kind
+    assert F.hottest_of('single', [7.0]) == 0
+    assert F.hottest_of('time', []) is None
+
+
+def test_a_point_s_refit_carries_the_fit_it_drew_and_keeps_its_other_keys():
+    """The Background plot draws the panel's own fit (no fifth fit): the refit hands it over as 'fit'."""
+    data = _series(counts=(2e4, 8e3, 3e4), n=6, width=1.5)
+    r = fluo.fit_line_series(data, _options(), poisson=True)
+    one = F.refit_point((1, 2, data[2], F.held_from(r, poisson=True)))
+    assert {'generation', 'point', 'model', 'components', 'chi2_dof', 'area', 'd_area', 'words'} <= set(one)
+    assert one['fit'].peaks[r['j']].area == r['each'][2].peaks[r['j']].area == one['area']
+
+
+def _scatter_sum():
+    """test_scatter.py's Zn edge scan, its sum fitted by Fit lines (the sum's fit never holds the scatter)."""
+    from test_scatter import LINE as ZN, edge_scan
+    spectra, total, beams, _, shapes = edge_scan()
+    o = peaks.FitOptions(background='quadratic', n_peaks=1, centres=(ZN,), x_range=(ZN - 0.4, ZN + 0.4))
+    return spectra, total, beams, shapes, fluo.fit_line_series(total, o, poisson=True)
+
+
+def test_the_sum_s_background_is_background_pieces_of_fit_lines_result_or_of_the_panel_s_refit():
+    from lss_core.fitcore import background_pieces as B
+    _sp, total, beams, _sh, r = _scatter_sum()
+    k = 5
+    want = B.pieces(r, total[k], k, beam_kev=beams[k])
+    got = F.background_of(r, k, total[k], beam_kev=beams[k])
+    assert got['source'] == 'series' and not got['held']
+    assert [it['name'] for it in got['items']] == [it['name'] for it in want['items']]
+    for a, b in zip(got['items'], want['items']):
+        assert np.array_equal(a['y'], b['y'], equal_nan=True)
+    assert any('not held' in w for w in got['words'])
+    one = F.refit_point((1, k, total[k], F.held_from(r, poisson=True)))
+    via = F.background_of(r, k, total[k], refit=one, beam_kev=beams[k])
+    assert via['source'] == 'refit'
+    assert np.array_equal(via['total'], want['total'], equal_nan=True)       # the refit is Fit lines' fit, to the bit
+
+
+def test_without_a_beam_energy_the_range_is_the_window_widened_by_1_kev_and_says_so():
+    _sp, total, _b, _sh, r = _scatter_sum()
+    got = F.background_of(r, 2, total[2], beam_kev=None)
+    lo, hi = r['options'].x_range
+    x = got['x_kev']
+    assert x[0] >= lo - 1.0 - 1e-9 and x[-1] <= hi + 1.0 + 1e-9 and x[0] < lo - 0.9 and x[-1] > hi + 0.9
+    assert any('no beam energy' in w for w in got['words'])
+
+
+def test_no_series_fit_says_no_fit_yet():
+    got = F.background_of(None, 0, np.zeros((5, 3)))
+    assert got['items'] == [] and got['words'] == [F.NO_FIT_YET]
+
+
+def test_an_element_s_background_through_the_window_s_per_element_fit_equals_background_pieces():
+    """The window's per-element fit (mcaelements_fit.ElementsFit) keeps the record pieces() reads (its held, its count
+    scales); at the hottest point the plot draws the same pieces as pieces() on the fit code's own fit, from the
+    series or from a panel's refit of that point (fit_point, equal there to the bit)."""
+    from lss_core import mcaelements_fit
+    from lss_core.fitcore import background_pieces as B
+    from test_scatter import elements_fit
+    spectra, total, beams, shapes, r = _scatter_sum()
+    fc = elements_fit(spectra, total, beams, shapes, shape='tail')
+    steps = {e: np.full(len(total), 0.01) for e in (1, 2, 3)}
+    efit = mcaelements_fit.from_fitcore(fc, [1, 2, 3], steps, r)
+    k, e = 5, 1
+    want = B.pieces(fc, spectra[e][k], k, element=e)
+    assert {'elastic', 'compton'} <= {it['name'] for it in want['items']}
+    got = F.background_of(efit, k, spectra[e][k], element=e)
+    assert got['held'] and got['scatter_windows'] == want['scatter_windows']
+    for a, b in zip(got['items'], want['items']):
+        assert a['name'] == b['name'] and np.array_equal(a['y'], b['y'], equal_nan=True)
+    one = F.refit_element((1, k, total[k], [spectra[q][k] for q in range(3)], efit.held, e, None))
+    via = F.background_of(efit, k, spectra[e][k], refit=one, element=e)
+    assert via['source'] == 'refit' and np.array_equal(via['total'], want['total'], equal_nan=True)
+
+
+def _gauss_spectrum(lines, bg=50.0, lo=5.0, hi=10.0, sd=0.06, seed=3):
+    """A synthetic spectrum (energy, counts, sigma) on ``lo`` to ``hi`` keV, 0.01 keV channels: a flat background of
+    ``bg`` counts a channel and Gaussian lines ``[(keV, photons)]`` of standard deviation ``sd``, Poisson noise."""
+    e = np.arange(lo, hi, 0.01)
+    lam = np.full(len(e), bg)
+    for c, n in lines:
+        lam = lam + n * 0.01 * np.exp(-0.5 * ((e - c) / sd) ** 2) / (sd * math.sqrt(2 * math.pi))
+    y = np.random.default_rng(seed).poisson(lam).astype(float)
+    return np.column_stack([e, y, np.sqrt(np.maximum(y, 1))])
+
+
+def test_a_line_the_model_does_not_cover_is_labelled_where_it_shows_and_hedged():
+    """A peak 0.026 keV above Fe Kα (6.404 keV) on a flat background: labelled with a question, never a bare element
+    name, and the marker on the peak found, not on the table's energy. The flat part labels nothing; a line the model
+    covers is not labelled."""
+    spec = _gauss_spectrum([(6.43, 4000.0)], bg=300.0, lo=5.0, hi=8.0)
+    got = F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None)
+    assert len(got) == 1, got
+    assert abs(got[0]['energy'] - 6.43) < 0.01 and got[0]['kind'] == 'element'
+    assert got[0]['label'].startswith('not modelled: ') and 'Fe Kα?' in got[0]['label']
+    assert F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None, covered=(6.43,)) == []
+    far = _gauss_spectrum([(6.52, 4000.0)], bg=300.0, lo=5.0, hi=8.0)       # 0.116 keV from Fe Kα: not it
+    assert all('Fe Kα' not in g['label'] for g in F.unmodelled_lines(far, 5.0, 8.0, beam_kev=None))
+    flat = np.column_stack([spec[:, 0], np.full(len(spec), 300.0), np.full(len(spec), math.sqrt(300.0))])
+    assert F.unmodelled_lines(flat, 5.0, 8.0, beam_kev=10.0) == []
+
+
+def test_the_fitted_lines_own_si_escapes_are_named_as_escapes_not_elements():
+    """The review's Cu probe: Cu Kα 8.048 and Kβ 8.905 keV with 0.6 % Si escapes, beam 9.2 keV, the model covering
+    Kα. The Kβ escape (7.165 keV) was labelled "Fe Kβ" and "Dy Lβ1"; it is the escape of the 8.905 keV peak, and the
+    Kα escape (6.308 keV) the fitted line's."""
+    spec = _gauss_spectrum([(8.048, 2e6), (8.905, 2.6e5), (8.048 - 1.74, 1.2e4), (8.905 - 1.74, 1.56e3)])
+    got = F.unmodelled_lines(spec, 5.5, 10.0, beam_kev=9.2, covered=(8.048,))
+    near = {round(g['energy'], 1): g for g in got}
+    assert 'Fe' not in ' '.join(g['label'] for g in got) and 'Dy' not in ' '.join(g['label'] for g in got), got
+    k_b = [g for g in got if abs(g['energy'] - 7.165) < 0.03]
+    k_a = [g for g in got if abs(g['energy'] - 6.308) < 0.03]
+    assert len(k_b) == 1 and k_b[0]['kind'] == 'escape' and '8.9' in k_b[0]['label'], near
+    assert len(k_a) == 1 and k_a[0]['kind'] == 'escape' and 'fitted line' in k_a[0]['label'], near
+
+
+def test_the_compton_peaks_escape_is_labelled_as_such_on_the_edge_scan():
+    """test_scatter.py's edge scan, point 0 (beam 9.539 keV): its peak at 7.65 keV was labelled "Co Kβ / Lu Lα"; it is
+    the Compton peak's Si escape (the angle unknown on the sum fit: a band of angles), with no element guessed."""
+    _sp, total, beams, _sh, r = _scatter_sum()
+    got = F.background_of(r, 0, total[0], beam_kev=beams[0])['unmodelled']
+    lo, hi = F._compton_band(beams[0], None)
+    there = [g for g in got if g['kind'] == 'compton escape']
+    assert len(there) == 1 and lo <= there[0]['energy'] + 1.74 <= hi, got
+    assert there[0]['label'].startswith('Si escape of the Compton peak'), got
+    assert [g for g in got if g['kind'] in ('element', 'unknown') and abs(g['energy'] - 7.65) < 0.1] == [], got
+
+
+def test_the_addendum_states_the_labels_thresholds_and_the_scatter_exclusion():
+    """The Background plot's Addendum entry repeats unmodelled_lines' thresholds and the scatter's region as the code
+    has them (the review's finding 9: it said "within 0.45 keV of the beam"); a changed constant fails here until the
+    entry follows it."""
+    from lss_core import addendum as A
+    A.cached.cache_clear()
+    text = ' '.join(A.cached().entries['mca.fit-setup.background-plot'].text.split())
+    for want in ('%g σ' % F.LINE_Z, 'within %g keV' % (F.LINE_FWHM_KEV / 2),
+                 '%g to %g keV away' % (F.LINE_FWHM_KEV, 2 * F.LINE_FWHM_KEV),
+                 'within %g keV of' % F.LINE_TOL_KEV, '± %g keV' % F.COMPTON_TOL_KEV,
+                 '%g° to %g°' % F.COMPTON_ANGLES,
+                 'from %g keV below the Compton band to %g keV above the beam' % (F.SCATTER_BELOW_KEV,
+                                                                               F.SCATTER_ABOVE_KEV)):
+        assert want in text, want
+
+
+def test_an_element_absent_at_the_point_says_so():
+    """The review's finding 8: an element with no spectrum at the hottest point read "no fit yet"."""
+    from lss_core import mcaelements_fit
+    from test_scatter import elements_fit
+    spectra, total, beams, shapes, r = _scatter_sum()
+    fc = elements_fit(spectra, total, beams, shapes, shape='gauss', scatter='none', beam_kev=None, edge_kev=None,
+                      scatter_shapes=None)
+    efit = mcaelements_fit.from_fitcore(fc, [1, 2, 3], {e: np.full(len(total), 0.01) for e in (1, 2, 3)}, r)
+    got = F.background_of(efit, 5, None, element=1)
+    assert got['items'] == [] and got['words'] == [F.ABSENT]
+    assert F.background_of(None, 5, None, element=1)['words'] == [F.NO_FIT_YET]
