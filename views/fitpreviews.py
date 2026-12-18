@@ -106,6 +106,17 @@ def jogged(k, step, n):
     return int(min(max(k + int(step), 0), n - 1))
 
 
+def _one_sentence(text):
+    """``text`` as a tooltip's short part (rule 9: one sentence, at most ``addendum.LIMIT`` characters)."""
+    from lss_core import addendum
+    t = ' '.join(str(text).split())
+    if addendum.too_long(t):
+        t = t.split('. ')[0]
+        if len(t) > addendum.LIMIT:
+            t = t[:addendum.LIMIT - 1] + '…'
+    return t
+
+
 TIPS = dict(prev='This panel to the point before.', title='The point shown; click to pick another.',
             next='This panel to the point after.',
             state="The refit's state, or its chi2/dof and area beside the ones before.")
@@ -115,7 +126,7 @@ class PreviewPanel(QWidget):
     """One preview: title (a menu of the points), ◀ ▶, the state line, and a matplotlib canvas. ``prefix``, ``key`` and
     ``tips`` (a dict like ``TIPS``): its widgets' names, Addendum entry and tooltips (the Fit check's panels, #738
     Task 7b, have their own); ``fixed``: the title and state line never change the panel's size hint, so that new
-    text never moves a neighbour."""
+    text never moves a neighbour; they are elided to the column's width, their full text the tooltip."""
     picked = pyqtSignal(int, int)          # (panel index, point) chosen from the title's menu
     stepped = pyqtSignal(int, int)         # (panel index, -1 or +1)
 
@@ -124,6 +135,8 @@ class PreviewPanel(QWidget):
         self.index = index
         n = index + 1
         tips = dict(TIPS, **(tips or {}))
+        self.fixed, self.key, self.tips = bool(fixed), key, tips
+        self._full = {'title': '', 'state': ''}       # the texts a fixed panel elides
         self.setObjectName('%sPanel%d' % (prefix, n))
         v = QVBoxLayout(self)
         v.setContentsMargins(2, 2, 2, 2)
@@ -177,7 +190,7 @@ class PreviewPanel(QWidget):
 
     def set_title(self, text, choices, current):
         """The title ``text``, and its menu: ``choices`` [(point, words)], ``current`` checked."""
-        self.title.setText(text)
+        self._set_text('title', text)
         self.menu.clear()
         for k, words in choices:
             a = QAction(words, self.menu)
@@ -193,9 +206,36 @@ class PreviewPanel(QWidget):
             poly.remove()
         self.component_lines, self.stack = [], []
 
+    def _set_text(self, which, text):
+        """The title's or the state line's ``text``: as it is, or (``fixed``) elided to the width, the full text then
+        the tooltip (the fixed tooltip where there is none)."""
+        w = self.title if which == 'title' else self.state
+        if not self.fixed:
+            w.setText(text)
+            return
+        self._full[which] = text or ''
+        addendumtip.tip(w, _one_sentence(text) if text else self.tips[which], self.key)
+        self._elide(which)
+
+    def text_of(self, which):
+        """The full text of the title ('title') or the state line ('state'), however it is elided."""
+        return self._full[which] if self.fixed else (self.title if which == 'title' else self.state).text()
+
+    def _elide(self, which):
+        w = self.title if which == 'title' else self.state
+        text = self._full[which]
+        room = max(w.width() - (26 if which == 'title' else 4), 8)
+        w.setText(w.fontMetrics().elidedText(text, Qt.ElideRight, room) if text else '')
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.fixed:
+            for which in ('title', 'state'):
+                self._elide(which)
+
     def begin_wait(self, text, ghost=True):
         """Waiting for a refit: ``text`` said; the model on show becomes the ghost (dashed), where ghosts are on."""
-        self.state.setText(text)
+        self._set_text('state', text)
         x, y = self.model_line.get_data()
         if len(x):
             self.ghost_line.set_data(x, y)
@@ -206,7 +246,7 @@ class PreviewPanel(QWidget):
 
     def blank(self, text):
         """Nothing to draw: ``text`` said, the plot emptied."""
-        self.state.setText(text)
+        self._set_text('state', text)
         for ln in (self.data_line, self.model_line, self.ghost_line):
             ln.set_data([], [])
         self._clear_parts()
@@ -278,7 +318,7 @@ class PreviewPanel(QWidget):
             else:
                 span = (ymax - ymin) or abs(ymax) or 1.0
                 ax.set_ylim(ymin - 0.05 * span, ymax + 0.05 * span)
-        self.state.setText(self._words(result, before))
+        self._set_text('state', self._words(result, before))
         self.canvas.draw_idle()
 
     @staticmethod

@@ -100,8 +100,8 @@ def test_two_and_four_show_the_series_fit_at_the_default_points_with_no_refit(xf
         x, y = panel.model_line.get_data()
         xs, ys = _model_at(e, k)
         assert np.array_equal(x, xs) and np.array_equal(y, ys)        # the stored fit itself, to the bit
-        assert panel.title.text().startswith('%s · point %d' % (p.roles()[panel.index], k + 1))
-        assert 'χ²/dof' in panel.state.text()
+        assert panel.text_of('title').startswith('%s · point %d' % (p.roles()[panel.index], k + 1))
+        assert 'χ²/dof' in panel.text_of('state')
         f = e['state']['fits'][k]
         assert panel.result['area'] == f.peaks[e['state']['j']].area
     assert no_refits == []
@@ -118,7 +118,7 @@ def test_panels_say_no_fit_yet_before_fit_lines(xf, qapp, recorder, no_refits):
     qapp.processEvents()
     panels = e['panels'].panel_widgets()
     assert len(panels) == 3
-    assert all(pn.state.text() == F.NO_FIT_YET and not len(pn.model_line.get_data()[0]) for pn in panels)
+    assert all(pn.text_of('state') == F.NO_FIT_YET and not len(pn.model_line.get_data()[0]) for pn in panels)
     assert all(len(pn.data_line.get_data()[0]) for pn in panels)          # the spectrum is drawn all the same
     assert no_refits == []
     assert recorder.exceptions == []
@@ -135,7 +135,7 @@ def test_jogging_an_extra_panel(xf, qapp, recorder, no_refits):
     assert p.points() == [max(before[0] - 1, 0)] + before[1:]
     k = p.points()[0]
     assert np.array_equal(first.model_line.get_data()[1], _model_at(e, k)[1])
-    assert first.title.text().split(' · ')[1] == 'point %d' % (k + 1)
+    assert first.text_of('title').split(' · ')[1] == 'point %d' % (k + 1)
     last = p.panel_widgets()[-1]
     for _ in range(len(synth.XF_QZ) + 2):                 # ▶ stops at the last point
         last.nextButton.click()
@@ -334,7 +334,7 @@ def test_after_fit_lines_a_stale_fit_says_so(xf, qapp, recorder):
     w.mcaCheckRefresh()
     assert len(e['state']['spectra']) == 3 and not e['state']['fits']
     panels = e['panels'].panel_widgets()
-    assert panels and all(pn.state.text() == F.FIT_STALE for pn in panels)
+    assert panels and all(pn.text_of('state') == F.FIT_STALE for pn in panels)
     assert recorder.exceptions == []
 
 
@@ -349,11 +349,11 @@ def test_a_point_with_no_fit_in_fit_lines_result_says_so(qapp, recorder):
     p = McaCheckPanels(QWidget(), panels=4, portrait=False)
     p.set_series(s, data, [None] * 4, 0, selection='a')
     assert len(p.panel_widgets()) == 3
-    assert all(pn.state.text() == F.NO_FIT_HERE for pn in p.panel_widgets())
+    assert all(pn.text_of('state') == F.NO_FIT_HERE for pn in p.panel_widgets())
     p.set_series(s, data, [], 0, selection='a')
-    assert all(pn.state.text() == F.NO_FIT_YET for pn in p.panel_widgets())
+    assert all(pn.text_of('state') == F.NO_FIT_YET for pn in p.panel_widgets())
     p.set_series(s, data, [], 0, selection='a', why=F.FIT_STALE)
-    assert all(pn.state.text() == F.FIT_STALE for pn in p.panel_widgets())
+    assert all(pn.text_of('state') == F.FIT_STALE for pn in p.panel_widgets())
     assert recorder.exceptions == []
 
 
@@ -368,4 +368,33 @@ def test_clicking_the_count_already_chosen_does_nothing(xf, qapp, recorder):
     moved = p.points()
     p.panelButtons[4].click()
     assert p.points() == moved and p.panelButtons[4].isChecked() and changed == []
+    assert recorder.exceptions == []
+
+
+def test_titles_and_state_lines_are_elided_and_their_full_text_is_the_tooltip(qapp, recorder):
+    """Review of 7b, finding 6: in a narrow column the title and the state line are cut with an ellipsis, and the
+    full text is the tooltip (one sentence, through addendumtip); wide enough, they show whole."""
+    from PyQt5.QtWidgets import QWidget
+    from views import addendumtip
+    from views.fitpreviews import CHECK_KEY, McaCheckPanels
+    e = np.linspace(5.0, 7.0, 50)
+    data = [np.column_stack([e, 10.0 + k + np.exp(-(e - 6.0) ** 2 / 0.01), np.ones_like(e)]) for k in range(6)]
+    s = F.Series(data, kind='time', names=['a rather long scan name %d' % k for k in range(6)])
+    host = QWidget()
+    host.setMinimumWidth(400)
+    p = McaCheckPanels(host, panels=2, portrait=False)
+    p.resize(520, 400)
+    p.show()
+    p.set_series(s, data, [], 0, selection='a', why=F.FIT_STALE)
+    qapp.processEvents()
+    pn = p.panel_widgets()[0]
+    full = 'hottest · point 6 · scan a rather long scan name 5'
+    assert pn.title.text() != full and pn.title.text().endswith('…')
+    assert pn.state.text() != F.FIT_STALE and pn.state.text().endswith('…')
+    for widget, text in ((pn.title, full), (pn.state, F.FIT_STALE)):
+        assert addendumtip.short_part(widget.toolTip(), True) == text and widget.property('addendum') == CHECK_KEY
+    host.setMinimumWidth(10)
+    p.resize(2400, 400)
+    qapp.processEvents()
+    assert pn.title.text() == full and pn.state.text() == F.FIT_STALE
     assert recorder.exceptions == []
