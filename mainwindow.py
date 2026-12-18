@@ -8815,8 +8815,11 @@ class MainWindow (QMainWindow, BurnTabs):
             self.mon=[self.pilMonc[i] for i in self.selFrameNums]
             self.absnum=[self.pil_AbsNum[i] for i in self.selFrameNums]
             self.noteMixedAbsorbers(self.absnum,'The frames at this Qz')
-            self.vmax=float(self.ui.pilMaxLineEdit.text())
-            self.vmin=float(self.ui.pilMinLineEdit.text())
+            try:            # the 2-D display's limits: an emptied Min or Max raised here (the sweep's walk, 2026-12-18)
+                self.vmax=float(self.ui.pilMaxLineEdit.text())
+                self.vmin=float(self.ui.pilMinLineEdit.text())
+            except ValueError:
+                self.vmax=self.vmin=None        # vmax is set again below, from the close-up; vmin is not read
             self.cen=[cenx,ceny]
             if self.ui.refCenCheckBox.checkState()==0:
                 self.ui.refCenLineEdit.setText(str(self.cen[0])+','+str(self.cen[1]))
