@@ -63,6 +63,6 @@ def test_data_weights_on_the_real_energy_scans(k):
     e_p = np.array([c['area_err'] for c in fcp.combined])
     a_d = np.array([c['area'] for c in fcd.combined])
     d = (a_d - a_p) / e_p
-    print('scan index %d: Combined, data - Poisson, in Poisson\\'s errors: median %+.2f, range %+.2f to %+.2f'
+    print("scan index %d: Combined, data - Poisson, in Poisson's errors: median %+.2f, range %+.2f to %+.2f"
           % (k, np.median(d), d.min(), d.max()))
     assert np.all(np.isfinite(d))
