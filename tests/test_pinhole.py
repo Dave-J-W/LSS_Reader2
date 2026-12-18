@@ -774,6 +774,25 @@ def test_calibrate_distance_recovers_the_true_distance():
     assert cal.centre_deg == pytest.approx(16.65, abs=0.005) and cal.header_mm == 271.0
 
 
+def test_the_calibration_keeps_its_frames_misfit_scale_to_the_bit():
+    """#739 step 6 removed ``FitOptions.scale_errors`` (the owner, 2026-12-18: the sqrt(chi2/dof) scale is not
+    legitimate statistics). The pinhole calibration used it by default, each frame's centre error scaled by its own
+    fit's sqrt(chi2/dof) so that a poorly fitted frame weighs less; that default stays until #799's independent review
+    (``peaks.fit``'s keyword-only ``scale_by_misfit``). The numbers here are main's before the change (fa05c000), to
+    the bit: the same synthetic frames as the test above."""
+    rng = np.random.default_rng(2)
+    line = lambda t: 2e-3 + 4e-2 * np.exp(-0.5 * ((t - 16.65) / 0.07) ** 2)    # noqa: E731
+    fr = _frames(np.arange(14.0, 18.01, 0.1), line, d_p=271.0, d_true=262.0, rng=rng, monitor=300.0)
+    cal = ph.calibrate_distance(fr)
+    assert (cal.distance_mm, cal.error_mm, cal.peak_deg, cal.centre_deg, cal.drift, cal.drift_header) == (
+        261.9263526241862, 0.17071073884318927, 16.63644922694654, 16.65023803543206, -1.6268482776466147e-05,
+        0.03368862008688887)
+    pk = np.asarray(ph.single_frame_peaks(fr, 16.65, 0.4, None, 262.0, None))
+    assert pk.shape == (17, 5)
+    assert [float(pk[:, i].sum()) for i in (1, 2, 3, 4)] == [283.0491779485905, 0.008415205852891992,
+                                                            2.800229463592134, 0.017174897996804737]
+
+
 def test_calibrate_distance_refuses_what_single_frames_cannot_fit():
     """No narrow peak (a flat spectrum): no calibration, with the reason."""
     fr = _frames(np.arange(14.0, 18.01, 0.1), lambda t: 1e-3 + 0 * t, rng=np.random.default_rng(3))

@@ -342,7 +342,7 @@ def test_options_text_leaves_terms_out_while_unset():
     options."""
     assert repr(peaks.FitOptions(background='quadratic', n_peaks=1)) == (
         "FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, "
-        "x_range=None, centres=(), fix_centres=False, fwhm=0.0, scale_errors=False)")
+        "x_range=None, centres=(), fix_centres=False, fwhm=0.0)")          # scale_errors removed, #739 step 6
     for terms in (('constant', 'slope'), ()):
         o = peaks.FitOptions(n_peaks=1, terms=terms)
         assert repr(o).endswith(', terms=%r)' % (terms,))

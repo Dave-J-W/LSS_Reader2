@@ -549,6 +549,8 @@ def _options_of(fo, kw, extra, inputs, tres):
         notes += said
         eo, said = _sum_noise(eo, tres)
         notes += said
+        if not kw.get('poisson', True):               # #739 step 6: the sum's data weights are the elements' too
+            eo = replace(eo, weights='data')
     else:
         shape, scatter, beam_kev, edge_kev, lines, why = line_model(
             extra.get('shape', DEFAULT_SHAPE), extra.get('scatter', DEFAULT_SCATTER), extra.get('beams'),
@@ -558,7 +560,9 @@ def _options_of(fo, kw, extra, inputs, tres):
         eo = elements.ElementsOptions(line_options=fo, strip_escapes=presets.ESCAPES[mode], escape_scale=esc, **kept,
                                       dt_factors=dt,
                                       shifts_kev=shifts, rates=rates, shape=shape, scatter=scatter,
-                                      beam_kev=beam_kev, edge_kev=edge_kev, scatter_lines=lines)
+                                      beam_kev=beam_kev, edge_kev=edge_kev, scatter_lines=lines,
+                                      # #739 step 6: the sum's weights (Fit lines' poisson) are the elements' too
+                                      weights='poisson' if kw.get('poisson', True) else 'data')
     return eo, notes
 
 

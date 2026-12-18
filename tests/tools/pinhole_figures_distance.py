@@ -69,7 +69,8 @@ def profile(f, peak, rows, distance=None, light=None):
     nrow = rows[1] - rows[0] + 1
     x, y, e = x[ok], n[ok] / f.monitor / nrow / lt[ok], np.sqrt(np.maximum(v[ok], 1)) / f.monitor / nrow / lt[ok]
     r = peaks.fit(x, y, e, peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1,
-                                            centres=(float(x[np.argmax(y)]),), window=2 * HALF, scale_errors=True))
+                                            centres=(float(x[np.argmax(y)]),), window=2 * HALF),
+                  scale_by_misfit=True)                    # as pinhole.single_frame_peaks (#799)
     return x, y, e, r
 
 
