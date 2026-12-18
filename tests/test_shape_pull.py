@@ -85,11 +85,15 @@ def _rates(scan):
 
 
 def _on_target(got, want):
-    """A tight pull holds each length on its target: to 1e-6 keV, or to 1e-4 keV where the target sits on a bound
-    (the solver's steps stay strictly inside the bounds, so it stops a little short; 27 meV on CI)."""
+    """A tight pull holds each length on its target: to 1e-6 keV, or to 1e-3 keV on the bound's inner side where the
+    target sits on a bound (the solver's steps stay strictly inside the bounds, and they shrink with the distance left,
+    so it stops a little short by an amount that depends on the CPU's rounding: 0.027 eV and 0.12 eV on two of CI's
+    CPUs, with its BLAS kernel unpinned, #482)."""
     lo, hi = E._SHAPE_BOUNDS['tail_kev']
-    tol = np.where((np.abs(want - lo) < 1e-12) | (np.abs(want - hi) < 1e-12), 1e-4, 1e-6)
+    on_lo, on_hi = np.abs(want - lo) < 1e-12, np.abs(want - hi) < 1e-12
+    tol = np.where(on_lo | on_hi, 1e-3, 1e-6)
     assert np.all(np.abs(got - want) <= tol), (got, want)
+    assert np.all(got[on_lo] >= lo) and np.all(got[on_hi] <= hi), (got, want)      # never past the bound
 
 
 def _lengths(rs):

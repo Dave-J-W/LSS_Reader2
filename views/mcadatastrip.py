@@ -175,12 +175,15 @@ class McaDataStrip(QWidget):
         self.misfit.setWordWrap(True)
         self.misfit.hide()
         v.addWidget(self.misfit)
-        # while Fit lines runs (the owner's answer on #743): the strip greyed, saying so (set_locked)
+        # while Fit lines runs (the owner's answer on #743): the strip greyed, saying so (set_locked). The message
+        # floats over the strip's top right, in no layout: shown or hidden it never changes the strip's size, so the
+        # plots below are neither resized nor redrawn (in a row of the strip it resized the Fit check's canvas at
+        # each Fit lines start and end, and that redraw fell between Play's steps; main's run after #784)
         self.lockLabel = QLabel(self)
         self.lockLabel.setObjectName('mcaDataStripLockLabel')
         self.lockLabel.setStyleSheet('color: #b35c00; font-weight: bold;')
+        self.lockLabel.setAutoFillBackground(True)
         self.lockLabel.hide()
-        v.insertWidget(0, self.lockLabel)
         self._unlocked = None
         self.absorbers_text('')
         self._calib_mode(self.calibCheck.isChecked(), emit=False)
@@ -206,6 +209,20 @@ class McaDataStrip(QWidget):
             self._unlocked = None
         lab.setText(text or '')
         lab.setVisible(bool(text))
+        self._place_lock()
+
+    def _place_lock(self):
+        """The lock's message at the strip's top right, over it (in no layout)."""
+        lab = self.lockLabel
+        if lab.isHidden():
+            return
+        lab.adjustSize()
+        lab.move(max(0, self.width() - lab.width() - 4), 0)
+        lab.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place_lock()
 
     def locked(self):
         lab = self.lockLabel
