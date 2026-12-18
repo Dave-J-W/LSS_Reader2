@@ -19,6 +19,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, 
 from lss_core import mcapresets
 from views import fitfields
 from views import addendumtip
+from views.collapsible import Collapsible
 from views import mcapresettips
 from views.mcapresettips import (BACKGROUND_GROUP_TIP, BACKGROUND_TERMS_TIP, COMBO_TIP, CUSTOM_TERMS, DELETE_TIP,
                                  ESCAPE_TIP, FALLBACK, FALLBACK_KEY, FALLBACK_TIP, HELD_TEXT, LAW_DETECTOR, LAW_FILE,
@@ -91,41 +92,7 @@ def _row(parent, *widgets, indent=0):
     return w
 
 
-class _Collapsible(QWidget):
-    """A group that folds: an arrow button for its title over its content (a form)."""
-
-    def __init__(self, title, name, tip, parent=None):
-        """``tip``: the title's (short, key) pair (mcapresettips); a click on the title folds the group."""
-        super().__init__(parent)
-        self.setObjectName(name)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(2)
-        self.button = b = QToolButton(self)
-        b.setText(title)
-        b.setCheckable(True)
-        b.setChecked(True)
-        b.setAutoRaise(True)
-        b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        b.setArrowType(Qt.DownArrow)
-        addendumtip.tip(b, *tip)
-        self.content = QWidget(self)
-        self.form = QFormLayout(self.content)
-        self.form.setContentsMargins(14, 0, 0, 0)
-        lay.addWidget(b)
-        lay.addWidget(self.content)
-        b.toggled.connect(self._toggled)
-
-    def _toggled(self, on):
-        self.button.setArrowType(Qt.DownArrow if on else Qt.RightArrow)
-        self.content.setVisible(bool(on))
-
-    def setExpanded(self, on):
-        self.button.setChecked(bool(on))
-        self._toggled(bool(on))
-
-    def isExpanded(self):
-        return self.button.isChecked()
+_Collapsible = Collapsible          # moved to views.collapsible (#738: the Fit setup tab folds its parts too)
 
 
 class McaPresetPanel(QWidget):

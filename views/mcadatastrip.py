@@ -175,6 +175,13 @@ class McaDataStrip(QWidget):
         self.misfit.setWordWrap(True)
         self.misfit.hide()
         v.addWidget(self.misfit)
+        # while Fit lines runs (the owner's answer on #743): the strip greyed, saying so (set_locked)
+        self.lockLabel = QLabel(self)
+        self.lockLabel.setObjectName('mcaDataStripLockLabel')
+        self.lockLabel.setStyleSheet('color: #b35c00; font-weight: bold;')
+        self.lockLabel.hide()
+        v.insertWidget(0, self.lockLabel)
+        self._unlocked = None
         self.absorbers_text('')
         self._calib_mode(self.calibCheck.isChecked(), emit=False)
 
@@ -182,6 +189,27 @@ class McaDataStrip(QWidget):
         """A further data control at the end of the elements' row, before its stretch: the slot of #766's "align the
         elements before summing" (the owner, 2026-12-17), whose row comes with the fit code's alignment."""
         self._top.insertWidget(self._top.count() - 1, widget)
+
+    def set_locked(self, text='fitting… (Stop to change)'):
+        """Grey the strip's controls while Fit lines runs, saying ``text`` (None: give them back as they were). The
+        owner's answer on #743, 2026-12-17: the Data strip is locked until the run ends or is stopped."""
+        lab = self.lockLabel
+        if text:
+            if self._unlocked is None:            # the states to give back (a calibration field is off on the file's)
+                self._unlocked = [(w, w.isEnabled()) for w in self.children()
+                                  if isinstance(w, QWidget) and w not in (lab, self.misfit)]
+            for w, _on in self._unlocked:
+                w.setEnabled(False)
+        elif self._unlocked is not None:
+            for w, on in self._unlocked:
+                w.setEnabled(on)
+            self._unlocked = None
+        lab.setText(text or '')
+        lab.setVisible(bool(text))
+
+    def locked(self):
+        lab = self.lockLabel
+        return lab.text() if not lab.isHidden() and lab.text() else None
 
     # ---- values
 
