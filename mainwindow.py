@@ -14976,11 +14976,16 @@ class MainWindow (QMainWindow, BurnTabs):
         canvas.plot_options=(lambda:self.plotOptions('mcaTab'))
         hv.addWidget(canvas)
         hv.addWidget(NavigationToolbar2QT(canvas,host))
-        v.addWidget(host,1)
+        panels=self.mcaCheckPanelsMake(page,host) if layout is mcacheck.FIT_CHECK else None
+        if panels is not None:          # #738 Task 7b: the 1 / 2 / 4 switch, before the row's stretch
+            row.insertWidget(row.count()-1,panels.switch)
+        v.addWidget(host if panels is None else panels,1)
         axes=layout.build(canvas.figure)
         canvas.ax=axes.get('a') or canvas.figure.axes[0]
         entry=dict(layout=layout,page=page,canvas=canvas,axes=axes,pick=pick,play=play,half=half,dirty=True,
-                   pages=list(pages) if pages else None,index=0,picker=picker)
+                   pages=list(pages) if pages else None,index=0,picker=picker,panels=panels)
+        if panels is not None:
+            panels.set_source(lambda e=entry:self.mcaCheckPanelsSource(e))
         self.mcaCheckPages.append(entry)
         i=tabs.addTab(page,name or layout.name)
         key=key or layout.key
@@ -15000,6 +15005,51 @@ class MainWindow (QMainWindow, BurnTabs):
             half.editingFinished.connect(lambda e=entry:self.mcaCheckChanged())
         canvas.mpl_connect('button_press_event',lambda ev,e=entry:self.mcaCheckClicked(e,ev))
         return entry
+
+    def mcaCheckPanelsMake(self,page,host):
+        """#738 Task 7b: the Fit check's 1 / 2 / 4 switch and extra panels (views.fitpreviews.McaCheckPanels), holding
+        ``host`` (its canvas and toolbar); the count is a view setting, kept in the preference 'mca_check_panels'."""
+        from views.fitpreviews import McaCheckPanels
+        n=self.prefs.get('mca_check_panels',1)
+        p=McaCheckPanels(host,page,panels=n if n in (1,2,4) else 1)
+        p.panelsChanged.connect(lambda n:self.setPreference('mca_check_panels',int(n)))
+        return p
+
+    def mcaCheckPanelsSource(self,e):
+        """#738 Task 7b: what the Fit check's extra panels draw: the spectra as fitted and Fit lines' stored fits of
+        them (never a refit; none while Fit lines runs), the default points' series (mcaPreviewSeries), the
+        selection, and why there are no fits where Fit lines' are of other spectra; None without spectra."""
+        from lss_core import fitpreview,mcaelements_fit
+        st=e.get('state')
+        if not st or not st.get('spectra') or not st.get('nums'):
+            return None
+        nums=list(st['nums'])
+        # the points' series is kept per file, scans and window (the review of 7b: not the previews' Series, which
+        # reads and hashes every spectrum, on each refresh)
+        o=self.mcaFitOptions
+        key=(getattr(self,'specFileName',None),tuple(nums),o.x_range,mcaelements_fit.centre_of(o),
+             self.ui.mcaRanLineEdit.text(),self.ui.refQcLineEdit.text())
+        kept=getattr(self,'mcaCheckPanelsKept',None)
+        if kept is None or kept[0]!=key:
+            kept=self.mcaCheckPanelsKept=(key,self.mcaCheckPanelsSeries(nums,st['spectra']))
+        s=kept[1]
+        fits=[] if st.get('live') else st.get('fits') or []
+        stale=not fits and not st.get('live') and getattr(self,'mcaLineFits',None) is not None
+        return s,st['spectra'],fits,st.get('j'),(getattr(self,'specFileName',None),tuple(nums)),\
+            fitpreview.FIT_STALE if stale else None
+
+    def mcaCheckPanelsSeries(self,nums,spectra):
+        """#738 Task 7b: a light fitpreview.Series of ``spectra`` (as fitted) for the extra panels' points and titles:
+        the kind of experiment and each point's sum over the window (mcaPreviewKind), not hashed."""
+        from lss_core import fitpreview
+        try:
+            pars=[self.mcaPar[n] for n in nums]
+        except (KeyError,TypeError):
+            return fitpreview.Series(spectra,data_id='-')
+        kind,edge,xs,xname,window=self.mcaPreviewKind(pars)
+        sof=getattr(self,'mcaScanOf',{}) or {}
+        return fitpreview.Series(spectra,kind=kind,levels=fitpreview.levels_of(spectra,window),edge_index=edge,xs=xs,
+                                 x_name=xname,names=[sof.get(n) for n in nums],data_id='-')
 
     def mcaMetaPageChanged(self,e,k):
         """The page picker of a sub-tab of several pages (#570 meta tabs) chose page ``k``: its layout is built anew on
@@ -15471,6 +15521,8 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaCheckElementsTip(e)
         e['dirty']=False
         e['canvas'].draw_idle()
+        if e.get('panels') is not None:     # #738 Task 7b: the extra panels, where 2 or 4 are shown
+            e['panels'].refresh()
 
     def mcaCheckElementsTip(self,e):
         """The Elements page, or (b) showing an element, says in its tooltip why the kept per-element fits are not
@@ -16009,7 +16061,7 @@ class MainWindow (QMainWindow, BurnTabs):
         take after it runs); the type of experiment and each point's sum over the window for the default points; Fit
         lines' plan under the window's settings (the sub-tab writes through to them); the per-element spectra and
         options, made when the Element choice needs them. None where a spectrum is gone."""
-        from lss_core import fitpreview,mcaelements_fit
+        from lss_core import fitpreview
         try:
             data=[self.mcaKeV(n) for n in nums]
             pars=[self.mcaPar[n] for n in nums]
@@ -16017,24 +16069,7 @@ class MainWindow (QMainWindow, BurnTabs):
             return None
         if not data:
             return None
-        o=self.mcaFitOptions
-        window=o.x_range
-        if window is None:
-            try:
-                k=self.mcaTabScale()
-                window=tuple(sorted(float(t)/k for t in str(self.ui.mcaRanLineEdit.text()).split(':')))
-                window=window if len(window)==2 else None
-            except ValueError:
-                window=None
-        beams=fitlines.pars_beams(pars)
-        centre=mcaelements_fit.centre_of(o)
-        if centre is None and window is not None:
-            centre=0.5*(window[0]+window[1])
-        try:
-            qc=float(self.ui.refQcLineEdit.text())     # the Qc the Fit check marks: the XFNTR's "near Qc" point
-        except (AttributeError,ValueError):
-            qc=None
-        kind,edge,xs,xname=fitpreview.kind_of(pars,beams,centre,window,qc=qc)
+        kind,edge,xs,xname,window=self.mcaPreviewKind(pars)
         sof=getattr(self,'mcaScanOf',{}) or {}
         strip=getattr(self,'mcaDataStrip',None)
         extra=(getattr(self,'specFileName',''),tuple(nums),strip.values() if strip is not None else None)
@@ -16059,6 +16094,30 @@ class MainWindow (QMainWindow, BurnTabs):
                                  data_id=fitpreview.data_id_of(data,extra),
                                  plan_for=lambda _preset:self.mcaLinesPlan(nums,data),
                                  load_elements=load_elements,elements_off=off)
+
+    def mcaPreviewKind(self,pars):
+        """(kind, edge_index, xs, x_name, window) of spectra with the header parameters ``pars``, for the default points
+        (lss_core.fitpreview.kind_of; #738 Task 7a, factored out for 7b): the window is the fit's range, else the Sum
+        All field's (keV); the line's centre, else the window's middle; the Qc the Fit check marks."""
+        from lss_core import fitpreview,mcaelements_fit
+        o=self.mcaFitOptions
+        window=o.x_range
+        if window is None:
+            try:
+                k=self.mcaTabScale()
+                window=tuple(sorted(float(t)/k for t in str(self.ui.mcaRanLineEdit.text()).split(':')))
+                window=window if len(window)==2 else None
+            except ValueError:
+                window=None
+        beams=fitlines.pars_beams(pars)
+        centre=mcaelements_fit.centre_of(o)
+        if centre is None and window is not None:
+            centre=0.5*(window[0]+window[1])
+        try:
+            qc=float(self.ui.refQcLineEdit.text())     # the Qc the Fit check marks: the XFNTR's "near Qc" point
+        except (AttributeError,ValueError):
+            qc=None
+        return fitpreview.kind_of(pars,beams,centre,window,qc=qc)+(window,)
 
     def mcaFitSetupStore(self,store):
         """The Fit setup sub-tab saved, renamed or deleted a preset of the user's: the store is kept (the preference

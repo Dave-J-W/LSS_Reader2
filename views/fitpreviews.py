@@ -30,6 +30,9 @@ the selected scans refitted with the tab's settings as Fit lines would fit it th
   what it fitted (its plan, its spectra), at once, and the panels show them.
   ``set_lazy(True)`` (the window's): nothing is fitted while the panels are hidden, only on their showing.
 
+``McaCheckPanels`` (#738 Task 7b) gives the Fit check sub-tab the same 1 / 2 / 4 switch and panels (``PreviewPanel``,
+``point_words``, ``jogged``), drawing Fit lines' stored fit of the series at the default points, never a refit.
+
 It never imports mainwindow: the window hands it a ``fitpreview.Series`` (or a callable making one).
 """
 import collections
@@ -87,51 +90,91 @@ def _fmt(v):
     return '%.4g' % v if v is not None and np.isfinite(v) else '—'
 
 
+def point_words(s, k):
+    """Point ``k`` of the series ``s`` (a ``fitpreview.Series``) in a panel's title and menu: its number from 1, its
+    beam energy or Qz, and its scan where several are selected (the previews' and the Fit check's panels)."""
+    text = 'point %d' % (k + 1)
+    if s.xs is not None and k < len(s.xs) and s.xs[k] is not None and np.isfinite(s.xs[k]):
+        text += ' · %s %.5g' % (s.x_name.split(',')[0] if s.x_name else '', s.xs[k])
+    if s.names is not None and len(set(s.names)) > 1:
+        text += ' · scan %s' % s.names[k]
+    return text
+
+
+def jogged(k, step, n):
+    """Point ``k`` moved by ``step`` within a scan of ``n`` points."""
+    return int(min(max(k + int(step), 0), n - 1))
+
+
+def _one_sentence(text):
+    """``text`` as a tooltip's short part (rule 9: one sentence, at most ``addendum.LIMIT`` characters)."""
+    from lss_core import addendum
+    t = ' '.join(str(text).split())
+    if addendum.too_long(t):
+        t = t.split('. ')[0]
+        if len(t) > addendum.LIMIT:
+            t = t[:addendum.LIMIT - 1] + '…'
+    return t
+
+
+TIPS = dict(prev='This panel to the point before.', title='The point shown; click to pick another.',
+            next='This panel to the point after.',
+            state="The refit's state, or its chi2/dof and area beside the ones before.")
+
+
 class PreviewPanel(QWidget):
-    """One preview: title (a menu of the points), ◀ ▶, the state line, and a matplotlib canvas."""
+    """One preview: title (a menu of the points), ◀ ▶, the state line, and a matplotlib canvas. ``prefix``, ``key`` and
+    ``tips`` (a dict like ``TIPS``): its widgets' names, Addendum entry and tooltips (the Fit check's panels, #738
+    Task 7b, have their own); ``fixed``: the title and state line never change the panel's size hint, so that new
+    text never moves a neighbour; they are elided to the column's width, their full text the tooltip."""
     picked = pyqtSignal(int, int)          # (panel index, point) chosen from the title's menu
     stepped = pyqtSignal(int, int)         # (panel index, -1 or +1)
 
-    def __init__(self, index, parent=None):
+    def __init__(self, index, parent=None, prefix='fitPreview', key=KEY, tips=None, fixed=False):
         super().__init__(parent)
         self.index = index
         n = index + 1
-        self.setObjectName('fitPreviewPanel%d' % n)
+        tips = dict(TIPS, **(tips or {}))
+        self.fixed, self.key, self.tips = bool(fixed), key, tips
+        self._full = {'title': '', 'state': ''}       # the texts a fixed panel elides
+        self.setObjectName('%sPanel%d' % (prefix, n))
         v = QVBoxLayout(self)
         v.setContentsMargins(2, 2, 2, 2)
         v.setSpacing(1)
         row = QHBoxLayout()
         self.prevButton = QToolButton(self)
         self.prevButton.setText('◀')
-        self.prevButton.setObjectName('fitPreviewPrev%d' % n)
-        addendumtip.tip(self.prevButton, 'This panel to the point before.', KEY)
+        self.prevButton.setObjectName('%sPrev%d' % (prefix, n))
+        addendumtip.tip(self.prevButton, tips['prev'], key)
         self.prevButton.clicked.connect(lambda _c=False: self.stepped.emit(self.index, -1))
         self.title = QToolButton(self)
-        self.title.setObjectName('fitPreviewTitle%d' % n)
+        self.title.setObjectName('%sTitle%d' % (prefix, n))
         self.title.setPopupMode(QToolButton.InstantPopup)
         self.title.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        self.title.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        addendumtip.tip(self.title, 'The point shown; click to pick another.', KEY)
+        self.title.setSizePolicy(QSizePolicy.Ignored if fixed else QSizePolicy.Expanding, QSizePolicy.Fixed)
+        addendumtip.tip(self.title, tips['title'], key)
         self.menu = QMenu(self.title)
         self.title.setMenu(self.menu)
         self.nextButton = QToolButton(self)
         self.nextButton.setText('▶')
-        self.nextButton.setObjectName('fitPreviewNext%d' % n)
-        addendumtip.tip(self.nextButton, 'This panel to the point after.', KEY)
+        self.nextButton.setObjectName('%sNext%d' % (prefix, n))
+        addendumtip.tip(self.nextButton, tips['next'], key)
         self.nextButton.clicked.connect(lambda _c=False: self.stepped.emit(self.index, +1))
         row.addWidget(self.prevButton)
         row.addWidget(self.title, 1)
         row.addWidget(self.nextButton)
         v.addLayout(row)
         self.state = QLabel(self)
-        self.state.setObjectName('fitPreviewState%d' % n)
-        self.state.setWordWrap(True)
-        addendumtip.tip(self.state, "The refit's state, or its chi2/dof and area beside the ones before.", KEY)
+        self.state.setObjectName('%sState%d' % (prefix, n))
+        self.state.setWordWrap(not fixed)
+        if fixed:
+            self.state.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        addendumtip.tip(self.state, tips['state'], key)
         v.addWidget(self.state)
         self.figure = Figure(figsize=(3.2, 2.2), dpi=72)
         self.figure.subplots_adjust(left=0.16, right=0.98, top=0.97, bottom=0.16)
         self.canvas = FigureCanvasQTAgg(self.figure)
-        self.canvas.setObjectName('fitPreviewCanvas%d' % n)
+        self.canvas.setObjectName('%sCanvas%d' % (prefix, n))
         self.canvas.setParent(self)
         self.canvas.setMinimumSize(160, 120)
         v.addWidget(self.canvas, 1)
@@ -147,7 +190,7 @@ class PreviewPanel(QWidget):
 
     def set_title(self, text, choices, current):
         """The title ``text``, and its menu: ``choices`` [(point, words)], ``current`` checked."""
-        self.title.setText(text)
+        self._set_text('title', text)
         self.menu.clear()
         for k, words in choices:
             a = QAction(words, self.menu)
@@ -163,9 +206,36 @@ class PreviewPanel(QWidget):
             poly.remove()
         self.component_lines, self.stack = [], []
 
+    def _set_text(self, which, text):
+        """The title's or the state line's ``text``: as it is, or (``fixed``) elided to the width, the full text then
+        the tooltip (the fixed tooltip where there is none)."""
+        w = self.title if which == 'title' else self.state
+        if not self.fixed:
+            w.setText(text)
+            return
+        self._full[which] = text or ''
+        addendumtip.tip(w, _one_sentence(text) if text else self.tips[which], self.key)
+        self._elide(which)
+
+    def text_of(self, which):
+        """The full text of the title ('title') or the state line ('state'), however it is elided."""
+        return self._full[which] if self.fixed else (self.title if which == 'title' else self.state).text()
+
+    def _elide(self, which):
+        w = self.title if which == 'title' else self.state
+        text = self._full[which]
+        room = max(w.width() - (26 if which == 'title' else 4), 8)
+        w.setText(w.fontMetrics().elidedText(text, Qt.ElideRight, room) if text else '')
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.fixed:
+            for which in ('title', 'state'):
+                self._elide(which)
+
     def begin_wait(self, text, ghost=True):
         """Waiting for a refit: ``text`` said; the model on show becomes the ghost (dashed), where ghosts are on."""
-        self.state.setText(text)
+        self._set_text('state', text)
         x, y = self.model_line.get_data()
         if len(x):
             self.ghost_line.set_data(x, y)
@@ -176,7 +246,7 @@ class PreviewPanel(QWidget):
 
     def blank(self, text):
         """Nothing to draw: ``text`` said, the plot emptied."""
-        self.state.setText(text)
+        self._set_text('state', text)
         for ln in (self.data_line, self.model_line, self.ghost_line):
             ln.set_data([], [])
         self._clear_parts()
@@ -248,7 +318,7 @@ class PreviewPanel(QWidget):
             else:
                 span = (ymax - ymin) or abs(ymax) or 1.0
                 ax.set_ylim(ymin - 0.05 * span, ymax + 0.05 * span)
-        self.state.setText(self._words(result, before))
+        self._set_text('state', self._words(result, before))
         self.canvas.draw_idle()
 
     @staticmethod
@@ -517,7 +587,7 @@ class FitPreviews(QWidget):
         idx = range(len(self._points)) if which is None else [int(which)]
         for i in idx:
             role, k = self._points[i]
-            self._points[i] = (role, int(min(max(k + int(step), 0), self.n_points - 1)))
+            self._points[i] = (role, jogged(k, step, self.n_points))
         self._redraw_points(idx)
 
     def ghost(self, on):
@@ -966,12 +1036,7 @@ class FitPreviews(QWidget):
         return True
 
     def _point_words(self, s, k):
-        text = 'point %d' % (k + 1)
-        if s.xs is not None and k < len(s.xs) and s.xs[k] is not None and np.isfinite(s.xs[k]):
-            text += ' · %s %.5g' % (s.x_name.split(',')[0] if s.x_name else '', s.xs[k])
-        if s.names is not None and len(set(s.names)) > 1:
-            text += ' · scan %s' % s.names[k]
-        return text
+        return point_words(s, k)
 
     def _title(self, s, i, k):
         role = self._points[i][0]
@@ -1052,3 +1117,241 @@ class FitPreviews(QWidget):
         c.setCurrentIndex(i if i >= 0 else 0)
         c.blockSignals(False)
         self.whichLabel.setText(why if why and why != SELECT else '')
+
+
+# ---- the Fit check's 1 / 2 / 4 (#738 Task 7b)
+
+CHECK_KEY = 'mca.check-panels'
+CHECK_TIPS = dict(state="Fit lines' fit at this point: its chi2/dof and the line's area.")
+CHECK_FIT = "Fit lines' fit at this point"
+CHECK_SWITCH_TIPS = {1: 'The Fit check alone.',
+                     2: "The Fit check, and Fit lines' fit at one more point.",
+                     4: "The Fit check, and Fit lines' fit at three more points."}
+
+
+class McaCheckPanels(QWidget):
+    """The Fit check's 1 / 2 / 4 switch and its extra panels (#738 Task 7b; the owner's spec of 2026-12-17, "Fit check
+    1 / 2 / 4": the same switch and panel layout as the previews, "showing the series fit (not refits) at those points").
+
+    It holds ``host`` (the Fit check's canvas and toolbar) and, beside it (below it on a portrait screen), 1 or 3
+    ``PreviewPanel``s. The Fit check stays the first panel, as it was: its spectrum box, Play and click-to-pick are the
+    window's and never touch these. The others show Fit lines' stored fit of the series (``fitpreview.result_of``) at
+    ``fitpreview.check_points``, each stepped with ◀ ▶ or picked from its title; nothing is refitted. With 1 panel they
+    are hidden and nothing is drawn. ``switch``: the 1 / 2 / 4 buttons, for the window's row of controls. Signal
+    ``panelsChanged(n)``: the user's choice, which the window keeps (a view setting, not a preset row).
+
+    The data come from ``set_source(fn)``: ``fn()`` gives (series, spectra, fits, j, selection, why) or None (no
+    spectra):
+    ``series`` a ``fitpreview.Series`` (the default points and the titles), ``spectra`` the spectra as Fit lines fitted
+    them (N, 3), ``fits`` its fit of each ([] before Fit lines), ``j`` the line's index in each fit, ``selection`` what
+    names the spectra (the same again keeps the points the user chose), ``why`` what the panels say with no fits
+    (None: "no fit yet"; ``fitpreview.FIT_STALE`` where Fit lines' fits are of other spectra). A point missing from
+    a list of fits says ``fitpreview.NO_FIT_HERE``. ``refresh()`` reads it again."""
+    panelsChanged = pyqtSignal(int)
+
+    def __init__(self, host, parent=None, panels=1, portrait=None):
+        super().__init__(parent)
+        from views.fitsetup import portrait_screen
+        self.setObjectName('mcaCheckPanels')
+        self.host = host
+        self._n = panels if panels in PANELS else 1
+        self._source = None
+        self._series = None
+        self._spectra = []
+        self._fits = []
+        self._j = None
+        self._why = None
+        self._selection = None
+        self._points = None                 # None: not chosen yet (no data); []: none to show (one spectrum)
+        self.switch = QWidget(parent)
+        self.switch.setObjectName('mcaCheckPanelsSwitch')
+        h = QHBoxLayout(self.switch)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(0)
+        self.panelGroup = QButtonGroup(self)
+        self.panelGroup.setExclusive(True)
+        self.panelButtons = {}
+        for n in PANELS:
+            b = QToolButton(self.switch)
+            b.setText(str(n))
+            b.setCheckable(True)
+            b.setObjectName('mcaCheckPanels%d' % n)
+            addendumtip.tip(b, CHECK_SWITCH_TIPS[n], CHECK_KEY)
+            b.clicked.connect(lambda _c=False, n=n: self.set_panels(n))
+            self.panelGroup.addButton(b)
+            self.panelButtons[n] = b
+            h.addWidget(b)
+        self.panelButtons[self._n].setChecked(True)
+        self.note = QLabel(self.switch)
+        self.note.setObjectName('mcaCheckPanelsNote')
+        addendumtip.tip(self.note, 'Why fewer panels are shown than chosen.', CHECK_KEY)
+        h.addSpacing(4)
+        h.addWidget(self.note)
+        from PyQt5.QtWidgets import QBoxLayout
+        self.box = QBoxLayout(QBoxLayout.LeftToRight, self)
+        self.box.setContentsMargins(0, 0, 0, 0)
+        self.box.setSpacing(2)
+        host.setParent(self)
+        self.box.addWidget(host, 2)
+        # in a scroll area (the review of 7b): three panels one above the other never raise the page's (and the
+        # window's) minimum height; on a short screen the column scrolls
+        from PyQt5.QtWidgets import QFrame, QScrollArea
+        self.extras = QScrollArea(self)
+        self.extras.setObjectName('mcaCheckExtras')
+        self.extras.setWidgetResizable(True)
+        self.extras.setFrameShape(QFrame.NoFrame)
+        self.extras.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)    # its share by the stretch alone
+        body = QWidget()
+        body.setObjectName('mcaCheckExtrasBody')
+        self.grid = QGridLayout(body)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(2)
+        self.extras.setWidget(body)
+        self.box.addWidget(self.extras, 1)
+        self._panels = []
+        for i in range(max(PANELS) - 1):
+            p = PreviewPanel(i, body, prefix='mcaCheckExtra', key=CHECK_KEY, tips=CHECK_TIPS, fixed=True)
+            p.canvas.setMinimumSize(120, 80)
+            p.picked.connect(self._picked)
+            p.stepped.connect(lambda i, s: self.jog(s, which=i))
+            p.hide()
+            self._panels.append(p)
+        self._portrait = portrait_screen(self) if portrait is None else bool(portrait)
+        self._layout()
+
+    # ---------------------------------------------------------------- the interface
+    def panels(self):
+        """The count chosen: 1, 2 or 4 (the Fit check is one of them)."""
+        return self._n
+
+    def set_panels(self, n):
+        """1, 2 or 4 panels, the extra ones at their default points, and ``panelsChanged``; the count already chosen
+        does nothing (the points jogged stay)."""
+        n = int(n)
+        if n not in PANELS:
+            raise ValueError('panels: one of %s' % (PANELS,))
+        self.panelButtons[n].setChecked(True)
+        if n == self._n:
+            return
+        self._n = n
+        self._points = None
+        self.panelsChanged.emit(n)
+        self.refresh()
+
+    def set_source(self, fn):
+        self._source = fn
+
+    def refresh(self):
+        """The data again from the source (the window's Fit check state), drawn where more than 1 panel is shown."""
+        if self._n == 1:
+            self._layout()
+            return
+        got = self._source() if self._source is not None else None
+        if got is None:
+            self.set_series(None, [], [], None)
+        else:
+            self.set_series(*got)
+
+    def set_series(self, series, spectra, fits, j, selection=None, why=None):
+        """Show Fit lines' ``fits`` of ``spectra`` (see the class's docs; ``series`` None: no spectra, the panels say
+        "select a scan"). The same ``selection`` again keeps the points the user chose; ``why``: what the panels say
+        with no fits (None: "no fit yet")."""
+        same = selection is not None and selection == self._selection
+        self._selection = selection
+        self._series = series
+        self._spectra = [np.asarray(d, float) for d in (spectra or [])]
+        self._fits = list(fits or [])
+        self._j = j
+        self._why = why
+        if not same or not all(k < len(self._spectra) for _r, k in self._points or ()):
+            self._points = None
+        if self._n == 1:
+            self._layout()
+            return
+        if series is None or not self._spectra:
+            self._points = None
+            self._layout()
+            for p in self.panel_widgets():
+                p.blank(SELECT)
+                p.set_title('', [], None)
+            return
+        if self._points is None:            # may be []: one spectrum, the Fit check alone
+            self._points = F.check_points(series.kind, series.levels, series.edge_index, panels=self._n)
+        self._layout()
+        self._draw(range(len(self._points)))
+
+    def jog(self, step, which=None):
+        """Move every extra panel (``which`` None) or extra panel ``which`` by ``step`` points, within the scan."""
+        if not self._points or not self._spectra:
+            return
+        idx = range(len(self._points)) if which is None else [int(which)]
+        for i in idx:
+            role, k = self._points[i]
+            self._points[i] = (role, jogged(k, step, len(self._spectra)))
+        self._draw(idx)
+
+    def portrait(self):
+        return self._portrait
+
+    def set_portrait(self, on):
+        """The extra panels below the Fit check, side by side (``on``), or right of it, one above the other."""
+        self._portrait = bool(on)
+        self._layout()
+
+    # ---------------------------------------------------------------- test hooks
+    def points(self):
+        return [k for _r, k in self._points or ()]
+
+    def roles(self):
+        return [r for r, _k in self._points or ()]
+
+    def panel_widgets(self):
+        """The extra panels on show: none with 1 panel; before any data, 1 or 3 blank ones; else one per point (none
+        with one spectrum, fewer where the scan has fewer points than panels)."""
+        if self._n == 1:
+            return []
+        return self._panels[:self._n - 1 if self._points is None else len(self._points)]
+
+    # ---------------------------------------------------------------- inside
+    def _layout(self):
+        from PyQt5.QtWidgets import QBoxLayout
+        self.box.setDirection(QBoxLayout.TopToBottom if self._portrait else QBoxLayout.LeftToRight)
+        show = self.panel_widgets()
+        for p in self._panels:
+            self.grid.removeWidget(p)
+            if p not in show:
+                p.hide()
+                if p.result is not None or p.title.text():      # never an old selection's fit, even hidden
+                    p.blank('')
+                    p.set_title('', [], None)
+        for i, p in enumerate(show):
+            self.grid.addWidget(p, 0 if self._portrait else i, i if self._portrait else 0)
+            p.show()
+        self.extras.setVisible(bool(show))
+        self.note.setText(self._why_fewer())
+
+    def _why_fewer(self):
+        """'' or why fewer panels are shown than chosen: the scan has fewer spectra (the spec: the count drops)."""
+        if self._n == 1 or self._points is None or len(self._points) >= self._n - 1:
+            return ''
+        ns = len(self._spectra)
+        return 'one spectrum: the Fit check alone' if ns <= 1 else '%d spectra: %d panels' % (ns, len(self._points) + 1)
+
+    def _draw(self, idx):
+        s = self._series
+        n = len(self._spectra)
+        menu = [(k, point_words(s, k)) for k in range(n)]
+        for i in idx:
+            role, k = self._points[i]
+            p = self._panels[i]
+            p.point = k
+            p.set_title('%s · %s' % (role, point_words(s, k)), menu, k)
+            fit = self._fits[k] if k < len(self._fits) else None
+            missing = F.NO_FIT_HERE if self._fits else self._why or F.NO_FIT_YET
+            r = F.result_of(fit, self._spectra[k][:, 0], self._j, point=k, words=CHECK_FIT, missing=missing)
+            p.show_fit(self._spectra[k], r, None, ghost=False)
+
+    def _picked(self, i, k):
+        if i < len(self._points or ()):
+            self._points[i] = (self._points[i][0] if self._points[i][1] == k else F.FILLER, int(k))
+            self._draw([i])
