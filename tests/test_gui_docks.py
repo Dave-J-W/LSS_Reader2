@@ -1,6 +1,7 @@
 """The frequent windows are docks (F95 B10; owner, 2026-11-23, Q-UI-B10:
 "Dock the frequent ones (burn, worksheet, fit options as docks or side
-panels)"): the GID worksheet and the fit options on the right, tabbed together; each in a
+panels)"): the GID worksheet and the cut fit's options on the right, tabbed together (the MCA's Fit options were a dock
+too, until #738 Task 5b made them the MCA tab's Fit setup sub-tab); each in a
 scroll area, so a dock never forces the window wider; Close hides the dock;
 a dock can float as a window of its own. The burn test was a dock under the tab area until 2026-11-30; it is a
 tab of its own since (the owner, #302: "Let's make it a full-fledged tab instead")."""
@@ -53,20 +54,22 @@ def test_with_the_panes_on_show_the_burn_test_leaves_them_alone(window, qapp, re
     assert recorder.exceptions == []
 
 
-def test_the_fit_options_are_side_panels_tabbed_together(loaded, qapp, recorder):
+def test_the_fit_options_are_a_side_panel_and_the_mcas_a_sub_tab(loaded, qapp, recorder):
+    """The cut fit's options dock on the right; the MCA's Fit options were docked beside them (tabbed together) until
+    #738 Task 5b, and are the MCA tab's Fit setup sub-tab since, which "Fit options..." brings forward."""
     w = loaded
     w.showCutFitOptions()
     w.showMcaFitOptions()
     qapp.processEvents()
-    cut, mca = w.docks['cutfit'], w.docks['mcafit']
+    cut = w.docks['cutfit']
     host = w.paneHost
-    assert host.dockWidgetArea(cut) == host.dockWidgetArea(mca) == Qt.RightDockWidgetArea
-    assert mca in host.tabifiedDockWidgets(cut)
-    assert mca.isVisible() and w.mcaFitDialog.isVisible()
-    assert cut.windowTitle() == 'Peak fit options' and mca.windowTitle() == 'Fluorescence line fit options'
-    mca.setFloating(True)                                                 # a window of its own, when wanted
+    assert host.dockWidgetArea(cut) == Qt.RightDockWidgetArea and 'mcafit' not in w.docks
+    assert w.ui.PlotWidget.currentWidget() is w.ui.mcaTab and w.mcaSubTabs.currentWidget() is w.mcaFitSetup
+    assert w.mcaFitSetup.isVisible() and cut.windowTitle() == 'Peak fit options'
+    cut.setFloating(True)                                                 # a window of its own, when wanted
     qapp.processEvents()
-    assert mca.isFloating() and w.mcaFitDialog.isVisible()
+    assert cut.isFloating() and w.cutFitDialog.isVisible()
+    cut.setFloating(False)
     w.showCutFitOptions()                                                 # shown again: the same dock, raised
     qapp.processEvents()
     assert w.docks['cutfit'] is cut and cut.isVisible()

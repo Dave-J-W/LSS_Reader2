@@ -71,15 +71,20 @@ def test_scripted_fluorescence_by_element(me7):
 
 
 @pytest.mark.gui
-def test_preferences_selector_reloads_and_is_scripted(window, qapp, recorder, me7, tmp_path):
+def test_the_global_selector_reloads_and_is_scripted(window, qapp, recorder, me7, tmp_path):
+    """The elements summed for every file (the preference mca_channels): Preferences › Fluorescence detector set them
+    until #738 Task 5b; since then the MCA tab's Data strip does, with the per-element fits off (on, its ticks are
+    this file's own choice). The same preference, the same reload and the same script."""
     w = window
+    w.setPreference('mca_elements', False)
     w.openSpecFile(fname=me7)
     w.directory = str(tmp_path)
     sweep._select_scans(w, qapp, [0])
     texts = [w.ui.imageListWidget.item(k).text() for k in range(w.ui.imageListWidget.count())]
     assert len(texts) == NPTS and all(t.endswith('ch 1,2,3,4,5,6,7') for t in texts)
-    d = w.buildPreferences()
-    for k, b in enumerate(d.prefMcaChannelBoxes, 1):
+    assert not hasattr(w.buildPreferences(), 'prefMcaChannelBoxes')
+    boxes = w.mcaElementBoxes
+    for k, b in enumerate(boxes, 1):
         b.setChecked(k == 4)                                              # the central element only
     qapp.processEvents()
     assert w.prefs['mca_channels'] == [4]
@@ -98,8 +103,8 @@ def test_preferences_selector_reloads_and_is_scripted(window, qapp, recorder, me
     _run_script(text.replace(repr(gui), repr(str(tmp_path / 'script'))), tmp_path)
     assert open(gui + '_flu.txt', 'rb').read() == open(str(tmp_path / 'script') + '_flu.txt', 'rb').read()
     from PyQt5.QtWidgets import QPushButton
-    d.findChild(QPushButton, 'prefMcaAllPushButton').click()
+    w.findChild(QPushButton, 'mcaElementsAllPushButton').click()
     assert w.prefs['mca_channels'] == []
-    d.findChild(QPushButton, 'prefMcaCentrePushButton').click()      # element 1 is the central one (owner)
+    w.findChild(QPushButton, 'mcaElementsCentrePushButton').click()  # element 1 is the central one (owner)
     assert w.prefs['mca_channels'] == [1]
     assert recorder.exceptions == []

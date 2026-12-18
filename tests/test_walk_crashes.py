@@ -86,3 +86,19 @@ def test_pilatus_display_with_an_empty_distance_field(loaded, qapp, recorder, da
     assert len(recorder.messages) == 1 and 'SPEC values' in recorder.messages[0]
     assert loaded.ui.pilSDDistLineEdit.text() == ''
     assert np.allclose(loaded.distance, loaded.pilSelected_Dist)
+
+
+def test_ref_close_up_with_an_empty_max_field(loaded, qapp, recorder, dataset):
+    """refQzListSelectionChanged read the 2-D display's Min and Max with float(): an emptied field raised (the crash
+    sweep's walk reached it on 2026-12-18, its draws shifted by #738 Task 5b's controls). Now the close-up is drawn
+    as before, its top from the strip, as test_ref_close_up_with_vertical_background checks."""
+    sweep.state_pilatus_two_scans_all_frames(loaded, qapp, dataset)
+    loaded.ui.pilRefPushButton.click()
+    qapp.processEvents()
+    assert loaded.ui.refQzListWidget.count() > 0
+    loaded.ui.pilMaxLineEdit.setText('')
+    loaded.ui.refQzListWidget.clearSelection()
+    loaded.ui.refQzListWidget.item(0).setSelected(True)
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    assert loaded.vmax is not None and np.isfinite(loaded.vmax)

@@ -924,10 +924,10 @@ def run_xfntr(app, ctx):
         grab_toplevels(app, before, '75b_mca_fit_lines_other_window.png', 'Window opened by Fit lines', 'Synthetic XFNTR', skip=[w])
         w.mcaFitOptionsPushButton.click()
         settle(app)
-        grab_docked(app, w.mcaFitDialog, '76_mca_fit_options_dialog.png',
-                    'MCA Fit options, docked on the right (F95 B10)', 'Synthetic XFNTR')
-        if getattr(w, 'mcaFitDialog', None) is not None:
-            w.mcaFitDialog.close()
+        # since #738 Task 5b "Fit options..." shows the Fit setup sub-tab (the docked panel is gone); the file keeps its name
+        grab_docked(app, w.mcaFitSetup, '76_mca_fit_options_dialog.png',
+                    'MCA tab, the Fit setup sub-tab that Fit options... shows', 'Synthetic XFNTR')
+        w.mcaSubTabs.setCurrentIndex(0)
         arm(ctx, '77_mca_merge_dialog.png', 'MCA > Merge dialog (merge window)', 'Synthetic XFNTR; after Sum All')
         w.ui.mcaMergePushButton.click()
         disarm(ctx)

@@ -15,9 +15,10 @@ The tab has two sub-tabs: **Spectra** (the spectra above, their intensities belo
 
 Spectra are read from `vortex/<spec>_<n>_mca` beside the SPEC file: several spectra per file, one per point.
 
-- **The seven-element detector:** **File → Preferences → Fluorescence detector** chooses the elements summed
-  into one spectrum per point. **All** (the default) is for energy scans; **Centre** selects element 1, the
-  central one, for XFNTR. The same ticks are in the MCA tab's Data strip (below). The frame list
+- **The seven-element detector:** the element ticks of the MCA tab's Data strip (below) choose the elements
+  summed into one spectrum per point. **All** (the default) is for energy scans; **Centre** selects element 1,
+  the central one, for XFNTR. With per-element fits on (Fit setup › Checks and output) the choice is the SPEC
+  file's own; off, it is the choice for every file. The frame list
   shows "ch …" for the elements in use. This detector corrects its
   own dead time.
 - **The single-element detector:** its spectra are corrected for dead time by real over live time.
@@ -25,7 +26,7 @@ Spectra are read from `vortex/<spec>_<n>_mca` beside the SPEC file: several spec
 ## The spectra
 
 - **The tab is in eV.** Every spectrum is drawn in eV, whether the MCA file's `#@CALIB` is in eV or in keV.
-  Type the Range in eV too. Fit options' line energies stay in keV, as do scripts.
+  Type the Range in eV too. The Fit setup sub-tab's energies are in keV, as are scripts'.
 - **The Data strip** above the sub-tabs (#738) holds the data choices, in view on every sub-tab:
   - the element ticks, All and Centre (a file of several elements only; see above);
   - **normalise:** the monitor to divide by: Monc, **Monc Photons** (per incident photon), Monb, Mond, or
@@ -42,7 +43,7 @@ Spectra are read from `vortex/<spec>_<n>_mca` beside the SPEC file: several spec
   built-ins and your own; Custom, with what changed, after an edit), the model the last fit used, and one
   folding part per topic (Line, Width, Escape, Scatter, Background, Statistics and the rest), each with an
   Advanced fold. A preset sets the Data strip too. Every edit is the window's setting at once (the same as
-  Preferences and the Experiment layout read). While Fit lines runs, the sub-tab and the Data strip are
+  the Experiment layout and scripts read). **Fit options…** beside Fit lines shows it. While Fit lines runs, the sub-tab and the Data strip are
   greyed until the fit ends or you press Stop fitting.
 - The absorber of a spectrum is the last `#A` above its scan; the Absorber Ratio field gives the factor.
 - **Offset Factor** stacks the spectra apart; **LogX**, **LogY**, **Grid**, **Legend**.
@@ -83,7 +84,7 @@ again while it runs does nothing but say so.
 Fit lines fits each spectrum two ways, and shows both:
 
 - **The reader's fit** (circles, "#0 reader's fit"; the black dashed curves over the spectra). The silicon
-  escape peaks are handled as Fit options says (stripped by default); the sum of the selected spectra is
+  escape peaks are handled as Fit setup says (stripped by default); the sum of the selected spectra is
   fitted, over the whole Range, for the line's position and width; then every spectrum is fitted for its
   height and background, by Poisson maximum likelihood. By default the shape is a Gaussian on a quadratic
   background, which follows the spill-over of the elastic scatter. **This is the number that is merged and
@@ -92,7 +93,7 @@ Fit lines fits each spectrum two ways, and shows both:
   least squares, as in XeRay, the program familiar from the Lee group. Its intensity and error are listed at
   the end of each line ("XeRay I σ") and exported in `_flu_xeray.txt`.
 
-Both give the line asked for (the first energy in Fit options, which should be the element's; the strongest
+Both give the line asked for (the first centre in Fit setup, which should be the element's; the strongest
 line when none is given) as its area over the channel width: the same units as Sum All, with the background
 removed.
 
@@ -124,7 +125,7 @@ number for every spectrum:
 - **The 95 % limits.** Each spectrum's 95 % interval is kept beside it. Export writes the intervals to
   `<name>_flu_limits.txt`, never into `_flu.txt`. Where an interval reaches zero, quote its upper end only.
 - **Caveat.** The fallback's error assumes the detector's width. Until you have set **Detector noise** in
-  Fit options for your detector, that width is an assumption, and a wrong value moves both the numbers and
+  Fit setup › Width for your detector, that width is an assumption, and a wrong value moves both the numbers and
   the limits.
 
 A line asked for outside the Range gives no number. Where Fit lines still gives no number, the list shows
@@ -142,25 +143,31 @@ the area's error that comes from the uncertainty of that width. It is kept apart
 - It is largest for weak lines and for lines wider than the detector's. It is not shown for the fallback or a
   fixed width (no width was fitted), nor after a Merge or a deleted row.
 
-### Fit options
+### Fit setup
 
-**Fit options...** (docked on the right) sets, for the reader's fit:
+The **Fit setup** sub-tab (**Fit options…** beside Fit lines shows it) holds every choice of the fit, in
+folding parts; each control's tooltip says what it does, and F1 opens its Addendum entry. For the reader's fit:
 
-- the shape and the background;
-- the number of lines, or their energies in keV (the first given is the one reported);
-- the sensitivity;
-- **Line width:** **auto** (the default) takes the detector's width for one spectrum and the sum's for a
+- **Line:** the shape; **Background:** the terms (any set of constant, slope, curvature and cubic);
+- **Peaks and centres:** the number of lines, or their energies in keV (the first given is the one
+  reported), and the sensitivity;
+- **Window:** the range, from the Range field ("from file") or pinned in keV;
+- **Width:** **auto** (the default) takes the detector's width for one spectrum and the sum's for a
   series; **from the detector** fixes it at the detector's resolution at the first energy; **from the sum**
   fits it on the sum of the selected spectra.
 - **Detector noise (FWHM):** the detector's own resolution, used wherever the detector's width is. The
-  0.12 keV default is an assumption: measure it on the detector in use. The reader remembers that you set it.
-- **Si escapes:** **strip** (the default) subtracts each spectrum's escape spectrum before the fit; **auto**
+  0.12 keV default is an assumption: measure it on the detector in use. The reader remembers that you set it,
+  and a preset leaves it as it is.
+- **Escape:** **strip** (the default) subtracts each spectrum's escape spectrum before the fit; **auto**
   fits the escape's size on the sum and keeps it as a term of each fit only where it matters under the line;
   **fitted** always does that; **none** leaves the escapes alone. The Messages pane says what auto did. The
   escape matters most at low beam energies (6 keV), seldom at 10 keV.
 
-The options are kept between sessions, and with the result in the workbook. The command saved with the fit
-says which options were used.
+The per-element fits' line model (tail, step, pulls), the scatter held under the line, their background
+and the pile-up correction (Corrections) are in the same sub-tab. A preset sets them all; an edit makes it
+Custom, and **Save as…** keeps it as a preset of your own. The options are kept between sessions, and with the
+result in the workbook. The command saved with the fit says which options were used. Under Fit lines the
+sub-tab shows the last result and **Save to workbook**.
 
 Fit lines also tests the sum of the selected spectra's raw counts for channel widths that repeat every 2, 3,
 4 or 8 channels (a readout's pattern). The Messages pane says what it finds: the period, and how much each
@@ -170,27 +177,27 @@ and the fit is not changed. A line's area from a box sum barely sees such a patt
 live-time factor (1.00002 times a whole number, say) are not raw counts: the test is then not made, and the
 Messages pane says so as information, not as a warning.
 
-More choices are in **File → Preferences → Reduction options**, all off by default:
+More choices are in the same sub-tab, all off by default (in Preferences › Reduction options before #738):
 
-- **Fit lines: data weights (legacy)** weights each spectrum by its error bars instead of Poisson maximum
+- **Weights: data** (Statistics) weights each spectrum by its error bars instead of Poisson maximum
   likelihood. It reads weak lines low; use it only to reproduce older results.
-- **Fit lines: PyMca beside (SNIP 15)** also fits each spectrum with PyMca and shows its area beside the
+- **PyMca beside** (Preset part) also fits each spectrum with PyMca and shows its area beside the
   reader's ("PyMca" in the list, triangles on the plot, `_flu_pymca.txt` on Export). It is worth a look for
   low-energy lines on real scatter; it fails at 10 keV and its error bars can be too small. It needs PyMca5
-  installed. **PyMca beside: each spectrum alone** fits each spectrum on its own instead of from the series'
+  installed. Its choice **each** fits each spectrum on its own instead of from the series'
   sum; compare it for a series whose line changes a lot, as through the critical angle. The reader's fit stays
   the value plotted and exported.
-- **Choose the fit method from the conditions** (off by default) lets Fit lines recognise the
+- **Method from the conditions** (Statistics) lets Fit lines recognise the
   conditions of the spectra (counts, the scatter, the detector, the type of experiment) and pick among the
   reader's own fits by the fit bench's table. The list's tooltip says what it recognised, what it tried and what
-  ran. Unticked, Fit lines runs the reader's fit exactly as set in the Fit options. On the 10 keV water blanks
+  ran. Unticked, Fit lines runs the reader's fit exactly as set in Fit setup. On the 10 keV water blanks
   its series read worse than that fit, so it is off until it has been tuned there (#488). When it is on, a
 single spectrum is fitted at the detector's width with its own errors, as Fit lines as set fits one
 spectrum, not at a width of its own: with the energy scale a little off, the spectrum's own width ran away
 and read the line about 2.8 times too large (#484).
 
-The old Fit dialog, with Fit, Fit All and Accept, is still there: tick **Fluorescence fit: legacy Fit
-dialog** in Preferences → Reduction options, or Ctrl+click Fit lines.
+The old Fit dialog, with Fit, Fit All and Accept, is still there: tick **Legacy Fit dialog** in Fit setup's
+Preset part, or Ctrl+click Fit lines.
 
 ## Fit check
 

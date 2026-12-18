@@ -521,17 +521,18 @@ def test_a_remake_clears_the_elements_and_an_unpaired_result_is_not_saved_or_exp
 
 
 @pytest.mark.gui
-def test_the_preferences_dialog_shows_only_the_global_default(window, qapp, me7, tmp_path):
+def test_the_files_own_choice_is_not_the_global_default(window, qapp, me7, tmp_path):
+    """With the per-element fits on, the strip's ticks are this file's own choice and the global default
+    (mca_channels) stays; a change of the default leaves the file's own. The Preferences dialog showed and set the
+    default until #738 Task 5b moved the ticks to the MCA tab's Data strip; it shows them no more."""
     w = _open(window, qapp, me7, tmp_path, select=False)
     sweep._select_scans(w, qapp, None)
     from PyQt5.QtWidgets import QPushButton
     w.findChild(QPushButton, 'mcaElementsCentrePushButton').click()
     qapp.processEvents()
     assert w.mcaChannels() == [1] and w.prefs['mca_channels'] == []
-    d = w.buildPreferences()
-    assert all(b.isChecked() for b in d.prefMcaChannelBoxes)             # the global default: all
-    d.prefMcaChannelBoxes[1].setChecked(False)
-    assert w.prefs['mca_channels'] == [1, 3, 4, 5, 6, 7]
+    assert not hasattr(w.buildPreferences(), 'prefMcaChannelBoxes')
+    w.setPreference('mca_channels', [1, 3, 4, 5, 6, 7])                  # the default set elsewhere (a script)
     assert w.mcaChannels() == [1]                                         # the file keeps its own
 
 

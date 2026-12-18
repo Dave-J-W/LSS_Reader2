@@ -375,7 +375,8 @@ def collect(window, qapp, tmp_path, names=None):
     for title, build in (('Preferences', window.buildPreferences), ('GID worksheet', window.buildGIDWorksheet),
                          ('Burn test', window.buildBurnDialog), ('Plot options', window.showPlotOptions)):
         built(title, build)
-    built('MCA Fit options', window.buildMcaPresetPanel)
+    # the MCA Fit options panel (buildMcaPresetPanel) went in #738 Task 5b: its controls are the Fit setup sub-tab's,
+    # built with the main window and collected with it
     built('Cut fit options', lambda: window.buildCutFitDialog('cut'))
 
     def monitor_doubt():
@@ -592,18 +593,20 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     assert 'the Qz jitter, %.0e 1/A' % fluorescence.QZ_JITTER in book.entries['mca.merge-window'].text
     for k in range(1, 8):
         assert '#@CHANNEL %d in the MCA file' % k in book.entries['mca.element-%d' % k].text
-    assert '"%s"' % mcapresettips.CUSTOM_TERMS in book.entries['mca.fit-background'].text
-    assert '%.2f us' % (pileup.TAU_XSPRESS3X_S * 1e6) in book.entries['mca.pileup-tau'].text
-    assert '%.2f us' % (pileup.SIGMA_TAU_XSPRESS3X_S * 1e6) in book.entries['mca.pileup-sigma'].text
-    assert 'tau 0.85 +- %.2f us' % (pileup.SIGMA_TAU_XSPRESS3X_S * 1e6) in book.entries['mca.pileup'].text
+    # #738 Task 5b: the Fit options panel's entries went with it; their explanations are the Fit setup parts' entries
+    # (the panel's legacy background box and its "custom terms" went too: no entry names them)
+    corr = book.entries['mca.fit-setup.corrections'].text
+    assert '%.2f us' % (pileup.TAU_XSPRESS3X_S * 1e6) in corr
+    assert '%.2f us' % (pileup.SIGMA_TAU_XSPRESS3X_S * 1e6) in corr
+    assert 'tau 0.85 +- %.2f us' % (pileup.SIGMA_TAU_XSPRESS3X_S * 1e6) in corr
     comp = {c['name']: c['tooltip'] for c in presets.COMPONENTS}
-    for key, name in (('mca.preset-sum-terms-constant', 'sum'), ('mca.preset-tail-on', 'line.tail'),
-                      ('mca.preset-step-on', 'line.step'), ('mca.preset-pull-centre', 'line.pull'),
-                      ('mca.preset-background-terms-constant', 'background')):
+    for key, name in (('mca.fit-setup', 'sum'), ('mca.fit-setup.line', 'line.tail'),
+                      ('mca.fit-setup.line', 'line.step'), ('mca.fit-setup.line', 'line.pull'),
+                      ('mca.fit-setup.background', 'background')):
         assert comp[name] in book.entries[key].text, key
-    for c in presets.COMPONENTS:                 # each need fitcore names is in the entry the panel's note moved to
+    for c in presets.COMPONENTS:                 # each need fitcore names is in the Scatter part's entry
         for need in c.get('needs') or ():
-            assert 'Needs %s' % need in book.entries['mca.preset-scatter-on'].text, (c['name'], need)
+            assert 'Needs %s' % need in book.entries['mca.fit-setup.scatter'].text, (c['name'], need)
     # #719: the six built-in presets' item tooltips are short sentences pointing at entries that hold fitcore's own
     # BUILT_IN_TIPS, word for word (fitcore's dict stays as it is: other code reads it). The built-ins the window
     # offers (mcapresets.BUILT_IN): fitcore's rung 0 (#739) gets its item tooltip when the window offers it (step 4)
@@ -613,10 +616,9 @@ def test_entries_formatted_from_constants_hold_the_constants_current_values():
     for pid in offered:
         assert presets.BUILT_IN_TIPS[pid] in book.entries[mcapresettips.BUILT_IN_SHORT[pid][1]].text, pid
     scatter = comp['background.scatter']
-    assert scatter.split(' The rate blur')[0].split(' Other lines')[0] in book.entries['mca.preset-scatter-on'].text
+    assert scatter.split(' The rate blur')[0].split(' Other lines')[0] in book.entries['mca.fit-setup.scatter'].text
     assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in scatter
-    assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.preset-scatter-rate-blur'].text
-    assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.preset-detector'].text
+    assert 'Two laws ship, both the 15-ID-C seven-element detector\'s' in book.entries['mca.fit-setup.scatter'].text
     # tranche 6b and task 9: the Fluorescence pages and the main window's MCA sub-tabs say the short text of each and
     # point at these entries (the long texts are the entries', no constant repeats them); an entry must still name
     # what the picker lists and what the layouts say
@@ -671,33 +673,32 @@ def test_the_mca_merge_windows_tooltip_keeps_the_grid_step(window, qapp, recorde
     assert recorder.exceptions == []
 
 
-def test_the_mca_panels_live_notes_stay_in_the_short_tooltip(window, qapp, recorder):
-    # tranche 5a: the preset panel's tooltips say, after the control's sentence, why it is greyed or what is not
-    # fitted as asked; the explanation moved to the entries, the pointer follows
-    from PyQt5.QtWidgets import QCheckBox, QComboBox, QLabel
+def test_the_mca_fit_setups_live_notes_stay_in_the_short_tooltip(window, qapp, recorder):
+    # tranche 5a: the preset panel's tooltips said, after the control's sentence, why it is greyed or what is not
+    # fitted as asked; since #738 Task 5b the Fit setup sub-tab's rows say it, the explanation in the parts' entries,
+    # the pointer after it
     from lss_core import mcapresets
     w = window
     w.showMcaFitOptions()
-    d = w.mcaFitDialog
-    det = d.findChild(QComboBox, 'mcaPresetDetectorComboBox')
-    short = 'The detector whose count-rate law blurs the scatter; greyed: tick "rate blur" first.'
+    t = w.mcaFitSetup
+    det = t.control('background.scatter.detector')
+    short = 'Rate law\'s detector; greyed: tick "Rate blur" first.'
     assert not det.isEnabled() and det.toolTip().startswith(short + addendumtip.SEP)
-    assert det.property('addendum') == 'mca.preset-detector'
+    assert det.property('addendum') == 'mca.fit-setup.scatter'
     assert not A.too_long(addendumtip.short_part(det.toolTip(), True))
     p = mcapresets.built_in('tail-scatter-rate')
     p['background']['scatter']['law_file'] = 'my_rate_law.json'
     w.mcaPresetApply(p, base=('built-in', 'tail-scatter-rate'))
-    blur = d.findChild(QCheckBox, 'mcaPreset_background_scatter_rate_blur')
+    blur = t.control('background.scatter.rate_blur')
     tip = blur.toolTip()
-    assert tip.startswith('Blurs the held scatter by a count-rate law.\n\n') and blur.property('addendum') == \
-        'mca.preset-scatter-rate-blur'
+    assert tip.startswith('Rate blur, elements only.\n\n') and blur.property('addendum') == 'mca.fit-setup.scatter'
     note = addendumtip.short_part(tip, True).split('\n\n', 1)[1]
     assert mcapresets.WAITS in note and 'The rate law named: the file my_rate_law.json' in note
-    assert tip.endswith(A.pointer(A.cached().entries['mca.preset-scatter-rate-blur'], A.cached()))
-    lab = d.findChild(QLabel, 'mcaPresetFallbackLabel')
+    assert tip.endswith(A.pointer(A.cached().entries['mca.fit-setup.scatter'], A.cached()))
+    lab = t.fallbackLabel
     words = mcapresets.to_legacy(p)[3]
-    assert words and lab.toolTip().startswith('Fit lines leaves out: %s.' % '; '.join(words) + addendumtip.SEP)
-    assert lab.property('addendum') == 'mca.preset-fallback'
+    assert words and lab.text() == 'Fit lines leaves out: %s.' % '; '.join(words)
+    assert lab.property('addendum') == 'mca.fit-setup'
     assert recorder.exceptions == []
 
 

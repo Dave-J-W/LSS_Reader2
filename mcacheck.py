@@ -46,7 +46,7 @@ class Layout:
 
 AGAIN = 'fit lines again for these spectra'     # per-element fits kept for other spectra (#570); why: the tooltip
 # the element sub-tabs stay with the per-element fits off (#738, the owner's spec of 2026-12-17) and say so
-ELEMENTS_OFF = 'per-element fits are off (Preferences › Fluorescence detector › Per-element fits)'
+ELEMENTS_OFF = 'per-element fits are off (Fit setup › Checks and output › Per-element fits)'
 
 
 def _empty(ax, text):

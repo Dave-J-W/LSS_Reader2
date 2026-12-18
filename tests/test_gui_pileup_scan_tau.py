@@ -1,6 +1,6 @@
 """#421's per-scan check in the windows (the owner's answer of 2026-12-16: "0.12 + per-scan check"): each busy scan's own
-pile-up tau, read by the core (lss_core.pileup.scan_tau_for_fit, gidder's #707), shown beside the Fit options'
-"Pile-up correction" row of the main window and in the Experiment layout's Fluorescence page, with the same words
+pile-up tau, read by the core (lss_core.pileup.scan_tau_for_fit, gidder's #707), shown under the pile-up rows of the main
+window's Fit setup sub-tab (the Fit options panel's "Pile-up correction" row until #738 Task 5b) and in the Experiment layout's Fluorescence page, with the same words
 (``ScanTau.text``), drawn as a warning and said once in the Messages pane when it differs from the correction's tau
 beyond their errors. A check, not the correction: no number of the fit changes. No statistic is computed in the GUI.
 
@@ -51,7 +51,7 @@ def _fit(w, qapp):
     w.mcaFitLines()
     qapp.processEvents()
     w.showMcaFitOptions()
-    return w.mcaFitDialog
+    return w.mcaFitSetup
 
 
 @pytest.mark.parametrize('tau_s, low, high, flagged', [(0.85e-6, 0.6e-6, 1.1e-6, False),
@@ -67,11 +67,11 @@ def test_fit_lines_on_a_busy_scan_reads_its_loss_and_shows_it(window, qapp, tmp_
     assert st is not None and st.tau_s is not None and st.n_blocks >= 3
     assert low < st.tau_s < high, st.text
     assert st.flagged is flagged
-    assert not d.pileupScanTau.isHidden() and d.pileupScanTau.text() == st.text
-    assert d.pileupScanTau.property('flagged') is flagged and bool(d.pileupScanTau.styleSheet()) is flagged
+    assert not d.scanTauLabel.isHidden() and d.scanTauLabel.text() == st.text
+    assert d.scanTauLabel.property('flagged') is flagged and bool(d.scanTauLabel.styleSheet()) is flagged
     assert len([m for m in recorder.messages if st.text in m]) == int(flagged)
     assert len([m for m in recorder.messages if 'own tau' in m]) == int(flagged)      # none for the unflagged scan
-    assert d.pileupScanTau.toolTip()                           # short, with the pointer; its why is in the Addendum
+    assert d.scanTauLabel.toolTip()                           # short, with the pointer; its why is in the Addendum
     assert recorder.exceptions == []
 
 
@@ -107,15 +107,15 @@ def _injected(w, qapp, tau_s, seed=1):
     w.setPreference('mca_line_options', dict(w.mcaLineOptions(), pileup=True))      # the box ticked: no file needed
     w.showMcaFitOptions()
     w.mcaScanTauRead(edata, efit, corr)
-    return w.mcaFitDialog, w.mcaScanTauNow(), corr
+    return w.mcaFitSetup, w.mcaScanTauNow(), corr
 
 
 def test_a_scan_of_the_correction_s_tau_reads_consistent_and_says_nothing(window, qapp, recorder):
     d, st, corr = _injected(window, qapp, 0.85e-6)
     assert st is not None and not st.flagged and abs(st.tau_s - 0.85e-6) < 3 * st.sigma_tau_s
     assert st.ref_tau_s == corr.tau_s and st.ref_sigma_s == corr.sigma_tau_s
-    assert not d.pileupScanTau.isHidden() and d.pileupScanTau.text() == st.text
-    assert 'consistent with' in d.pileupScanTau.text() and d.pileupScanTau.styleSheet() == ''
+    assert not d.scanTauLabel.isHidden() and d.scanTauLabel.text() == st.text
+    assert 'consistent with' in d.scanTauLabel.text() and d.scanTauLabel.styleSheet() == ''
     assert not [m for m in recorder.messages if 'own tau' in m]
     assert recorder.exceptions == []
 
@@ -123,11 +123,11 @@ def test_a_scan_of_the_correction_s_tau_reads_consistent_and_says_nothing(window
 def test_a_scan_of_another_loss_is_flagged_once_and_drawn_as_a_warning(window, qapp, recorder):
     d, st, _corr = _injected(window, qapp, 1.6e-6)
     assert st is not None and st.flagged and abs(st.tau_s - 1.6e-6) < 3 * st.sigma_tau_s
-    assert d.pileupScanTau.text() == st.text and 'differs from' in st.text
-    assert d.pileupScanTau.property('flagged') is True and 'color' in d.pileupScanTau.styleSheet()
+    assert d.scanTauLabel.text() == st.text and 'differs from' in st.text
+    assert d.scanTauLabel.property('flagged') is True and 'color' in d.scanTauLabel.styleSheet()
     said = [m for m in recorder.messages if st.text in m]
     assert len(said) == 1 and 'Fit lines' in said[0]
-    d.refreshPileup()                                           # showing again says nothing more
+    window.mcaFitSetupPileupRefresh()                           # showing again says nothing more
     assert len([m for m in recorder.messages if st.text in m]) == 1
     assert recorder.exceptions == []
 
@@ -194,24 +194,24 @@ def test_a_quiet_scan_says_it_is_not_read_and_the_correction_off_hides_the_label
     d = _fit(w, qapp)
     st = w.mcaScanTauNow()
     assert st is not None and st.tau_s is None and not st.flagged
-    assert 'not read' in d.pileupScanTau.text() and d.pileupScanTau.text() == st.text
+    assert 'not read' in d.scanTauLabel.text() and d.scanTauLabel.text() == st.text
     assert not [m for m in recorder.messages if 'own tau' in m]
-    d.pileupBox.click()                                         # the correction off: nothing beside its row
-    assert d.pileupScanTau.isHidden() and d.pileupScanTau.text() == ''
-    d.pileupAuto.click()                                        # and on again: the result kept is shown again
-    assert not d.pileupScanTau.isHidden() and 'not read' in d.pileupScanTau.text()
+    d.control('corrections.pileup').set_value('off')            # the correction off: nothing beside its rows
+    assert d.scanTauLabel.isHidden() and d.scanTauLabel.text() == ''
+    d.control('corrections.pileup').set_value('auto')           # and on again: the result kept is shown again
+    assert not d.scanTauLabel.isHidden() and 'not read' in d.scanTauLabel.text()
     assert recorder.exceptions == []
 
 
 def test_no_result_no_label_and_a_new_selection_drops_it(window, qapp, tmp_path, recorder):
     w = _open(window, qapp, _busy(tmp_path, 0.85e-6), tmp_path)
     w.showMcaFitOptions()
-    d = w.mcaFitDialog
-    assert w.mcaScanTauNow() is None and d.pileupScanTau.isHidden()
+    d = w.mcaFitSetup
+    assert w.mcaScanTauNow() is None and d.scanTauLabel.isHidden()
     d = _fit(w, qapp)
-    assert w.mcaScanTauNow() is not None and not d.pileupScanTau.isHidden()
+    assert w.mcaScanTauNow() is not None and not d.scanTauLabel.isHidden()
     w.forgetMcaElements()                                       # a new sum or a merge: the elements go, so does the check
-    assert w.mcaScanTauNow() is None and d.pileupScanTau.isHidden()
+    assert w.mcaScanTauNow() is None and d.scanTauLabel.isHidden()
     assert recorder.exceptions == []
 
 

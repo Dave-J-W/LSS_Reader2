@@ -122,10 +122,10 @@ def test_the_type_when_the_qz_is_not_in_the_parameters(xf):
 
 
 def _toggle_escape(w, qapp):
-    from PyQt5.QtWidgets import QComboBox
+    """The Si escape changed in the Fit setup sub-tab (the Fit options panel's box until #738 Task 5b)."""
     w.showMcaFitOptions()
-    box = w.mcaFitDialog.findChild(QComboBox, 'mcaFitEscapeComboBox')
-    box.setCurrentIndex(box.findData('none' if box.currentData() != 'none' else 'strip'))
+    c = w.mcaFitSetup.control('sum.escape')
+    c.set_value('none' if c.value() != 'none' else 'strip')
     qapp.processEvents()
     return w.prefs['mca_line_options']
 
