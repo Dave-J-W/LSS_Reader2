@@ -26,7 +26,8 @@ the selected scans refitted with the tab's settings as Fit lines would fit it th
   entry). Every change raises the generation (``fitpreview.Generations``); a result of an older one is not drawn.
 - **When**: a spin box or tick refits 300 ms after the last change (``DEBOUNCE_MS``), a typed field at once on its
   editing finished (``attach``: the tab's ``settingsChanged`` and ``editingFinished``). ``pause(True)`` while Fit lines
-  runs (the tab's ``set_locked``); ``set_fitted`` and ``set_fitted_elements`` then make its results the panels' fits.
+  runs (the tab's ``set_locked``); ``set_fitted`` and ``set_fitted_elements`` then file its results under the keys of
+  what it fitted (its plan, its spectra), at once, and the panels show them.
   ``set_lazy(True)`` (the window's): nothing is fitted while the panels are hidden, only on their showing.
 
 It never imports mainwindow: the window hands it a ``fitpreview.Series`` (or a callable making one).
@@ -275,8 +276,7 @@ class FitPreviews(QWidget):
         self._sum_cache = collections.OrderedDict()      # sum_key -> (fit_line_series result, held)
         self._el_cache = collections.OrderedDict()       # element_key -> the reader's ElementsFit
         self._el_data = set()               # data ids with a per-element fit: the Element choice lights up
-        self._pending = None                # Fit lines' results, made the panels' fits at the next pass
-        self._pending_el = None
+        self._fitted = None                 # (data id, sum key) of the last Fit lines result handed over
         self._shown = {}                    # (choice, point) -> the result drawn there: the next ghost
         self._lazy = False
         self._dirty = False
@@ -446,21 +446,35 @@ class FitPreviews(QWidget):
         self._timer.stop()
         self._cancel_job()
 
-    def set_fitted(self, result, poisson, series=None):
-        """Fit lines' fit of the series (``fit_line_series``' result; ``poisson``: its weights) becomes the panels'
-        fit under the settings now, the panels' fits it replaces their ghosts. ``series``: what it fitted (a
-        ``Series`` or a callable), where the panels should change to it."""
-        if series is not None:
+    def set_fitted(self, result, plan, series):
+        """Fit lines' fit (``fit_line_series``' result) made with ``plan`` (its ``fitlines.Plan``) on ``series`` (a
+        ``Series`` of the spectra it fitted): filed at once under the key of what it fitted (``plan_key``), whatever
+        the panels show later, and the panels change to those spectra; the fits it replaces become their ghosts."""
+        if callable(series) and not isinstance(series, F.Series):
+            series = series()
+        if series is None:
+            return
+        key = F.plan_key(plan, series.data_id)
+        self._remember(self._sum_cache, key, (result, F.held_from(result, plan.fit['poisson'])))
+        self._fitted = (series.data_id, key)
+        if self._series is None or self._series.data_id != series.data_id:
             self._source = series
             self._series = None
             self._kind = None
-        self._pending = (result, bool(poisson))
         self._changed(0)
 
-    def set_fitted_elements(self, efit):
-        """Fit lines' per-element fit (``mcaelements_fit.ElementsFit``) of the series shown: kept under the settings
-        now, so that the Element choice shows it."""
-        self._pending_el = efit
+    def set_fitted_elements(self, efit, eopts):
+        """Fit lines' per-element fit (``mcaelements_fit.ElementsFit``), made with ``eopts``
+        (``fitlines.elements_options``' dict) after the sum ``set_fitted`` was last given: filed at once under the key
+        of what it fitted (``elements_key``), so that the Element choice shows it for those spectra only."""
+        fitted = getattr(self, '_fitted', None)
+        if fitted is None or not getattr(efit, 'held', None):
+            return
+        data_id, sum_key = fitted
+        self._remember(self._el_cache, F.elements_key(eopts, sum_key), efit)
+        self._el_data.add(data_id)
+        if self._series is not None:
+            self._fill_which(self._series)
         self._changed(0)
 
     def panels(self):
@@ -513,6 +527,10 @@ class FitPreviews(QWidget):
                 for i in range(self.whichCombo.count())]
 
     # ---------------------------------------------------------------- test hooks
+    def series(self):
+        """The ``Series`` shown, or None."""
+        return self._get_series()
+
     @property
     def n_points(self):
         s = self._series
@@ -693,7 +711,6 @@ class FitPreviews(QWidget):
             return
         gen = self.generations.current
         self._ensure_points(s)
-        self._take_pending(s, self._preset_now())
         now = self._resolve(s)
         if now is None:
             return
@@ -734,26 +751,6 @@ class FitPreviews(QWidget):
             return True
         self._drawn_mark = mark
         return False
-
-    def _take_pending(self, s, preset):
-        """Fit lines' results, kept under the settings now (the tab is locked while it runs: they are its)."""
-        if self._pending is None and self._pending_el is None:
-            return
-        now = self._resolve(s)
-        if now is None:
-            return
-        if self._pending is not None:
-            result, poisson = self._pending
-            self._pending = None
-            self._remember(self._sum_cache, now['sum_key'], (result, F.held_from(result, poisson)))
-        if self._pending_el is not None:
-            efit, self._pending_el = self._pending_el, None
-            got = self._sum_cache.get(now['sum_key'])
-            if getattr(efit, 'held', None) and got is not None and s.element_inputs() is not None:
-                self._resolve_elements(s, now, got)
-                self._remember(self._el_cache, now['el_key'], efit)
-                self._el_data.add(s.data_id)
-                self._fill_which(s)
 
     @staticmethod
     def _remember(cache, key, value):

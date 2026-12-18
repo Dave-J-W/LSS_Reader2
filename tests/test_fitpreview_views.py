@@ -114,12 +114,26 @@ def _fit_lines(scan, preset):
 
 
 def _efit(scan, preset, sum_result):
-    """Fit lines' per-element fit of the scan under ``preset``, after the sum's ``sum_result``."""
+    """Fit lines' per-element fit of the scan under ``preset``, after the sum's ``sum_result``; ``.eopts``: the
+    per-element options it was made with."""
     spectra, total, beams = scan
     els = {k + 1: list(sp) for k, sp in enumerate(spectra)}
     plan = F.plan_from_preset(total, preset, options=OPTIONS)
-    return mcaelements_fit.fit_elements(els, total, fitlines.elements_options(plan, None, beams),
-                                        sum_result=sum_result)
+    eopts = fitlines.elements_options(plan, None, beams)
+    out = mcaelements_fit.fit_elements(els, total, eopts, sum_result=sum_result)
+    out.eopts = eopts
+    return out
+
+
+def _hand_over(v, scan, preset):
+    """As Fit lines does after its run: the sum's fit (the previews' own, here) and then the per-element fit made from
+    it, handed to the previews with the plan and the spectra they were made from. Returns the per-element fit."""
+    plan = F.plan_from_preset(scan[1], preset, options=OPTIONS)
+    res = v.sum_fit()[0]
+    v.set_fitted(res, plan, v.series())
+    efit = _efit(scan, preset, res)
+    v.set_fitted_elements(efit, efit.eopts)
+    return efit
 
 
 # ---- the plan's tests (Task 7 Step 1), as built
@@ -162,7 +176,7 @@ def test_a_jog_never_starts_a_series_fit_itself(qapp, recorder, scan):
     """A per-element fit in hand that fit_point refuses (stale): the jog draws nothing new and starts no fit; the next
     pass starts the one fit, in the background."""
     v = _view(make_series(scan), FAST)
-    v.set_fitted_elements(_efit(scan, P.built_in(FAST), v.sum_fit()[0]))
+    _hand_over(v, scan, P.built_in(FAST))
     v.set_choice(2)
     assert v.wait_idle(60)
     stale = _efit(scan, P.built_in('tail'), v.sum_fit()[0])     # another line shape: refused by fit_point
@@ -304,7 +318,7 @@ def test_the_element_choice_is_greyed_and_says_why(qapp, recorder, scan):
     v.set_series(make_series(scan))
     assert v.wait_idle(60)
     assert v.whichLabel.text() == FP.NO_ELEMENT_FIT          # elements, but no per-element fit yet
-    v.set_fitted_elements(_efit(scan, P.built_in(FAST), v.sum_fit()[0]))
+    _hand_over(v, scan, P.built_in(FAST))
     assert v.wait_idle(60)
     assert v.element_choices() == [('Sum', 'sum', True), ('Element 1', 1, True), ('Element 2', 2, True),
                                    ('Element 3', 3, True)]
@@ -314,10 +328,9 @@ def test_the_element_choice_is_greyed_and_says_why(qapp, recorder, scan):
 
 def test_an_element_preview_equals_the_per_element_fit_at_that_point(qapp, recorder, scan):
     v = _view(make_series(scan), FAST)
-    efit = _efit(scan, P.built_in(FAST), v.sum_fit()[0])
+    efit = _hand_over(v, scan, P.built_in(FAST))
     pickle.loads(pickle.dumps(efit))                       # its held record comes back from the worker process
     assert efit.held is not None and not efit.failed
-    v.set_fitted_elements(efit)
     for e in (1, 3):
         v.set_choice(e)
         assert v.wait_idle(60)
@@ -335,7 +348,7 @@ def test_an_element_preview_equals_the_per_element_fit_at_that_point(qapp, recor
 
 def test_an_element_point_level_change_refits_the_points_alone_and_another_the_series(qapp, recorder, scan):
     v = _view(make_series(scan), FAST)
-    v.set_fitted_elements(_efit(scan, P.built_in(FAST), v.sum_fit()[0]))
+    _hand_over(v, scan, P.built_in(FAST))
     v.set_choice(2)
     assert v.wait_idle(60)
     c0 = len(v.calls)
@@ -416,12 +429,17 @@ def test_previews_pause_while_fit_lines_runs_and_take_its_fit(window, qapp, tmp_
     w = FC._open(window, qapp, tmp_path)
     tab = w.mcaFitSetup
     v = tab.previews
+    from views.fitpreviews import start_job
+    calls = []
+    v.set_starter(lambda fn, a, k: (calls.append(fn.__name__), start_job(fn, a, k))[1])
     w.mcaSubTabs.setCurrentWidget(tab)
     qapp.processEvents()
     assert v.wait_idle(60)
+    assert calls == ['fit_line_series']                      # the previews' own fit of the series, before Fit lines
     assert v.n_points == len(w.selectedMcaScanNums) and len(v.points()) == 4
     assert all(p.result is not None and p.result['model'] is not None for p in v.panel_widgets())
     assert v.whichLabel.text() == 'this file has no per-element spectra'
+    own = {p.point: p.result['area'] for p in v.panel_widgets()}
     seen = []
     real = w.runInBackground
 
@@ -437,11 +455,14 @@ def test_previews_pause_while_fit_lines_runs_and_take_its_fit(window, qapp, tmp_
     qapp.processEvents()
     assert v.wait_idle(60)
     _ref, each, nums = w.mcaLineFits
+    assert calls == ['fit_line_series']                      # Fit lines' fit filed under what it fitted: no new fit
     for p in v.panel_widgets():                              # Fit lines' fit, point by point, to the bit
         assert p.result['area'] == each[p.point].peaks[w.mcaLineJ].area
         assert len(p.ghost_line.get_xdata())                 # the ghost: what it replaced
-    w.setPreference('mca_elements', False)                  # the spectra are read again, the selection cleared
+    # the review's finding 5: the previews' own fit, before Fit lines ran, was Fit lines' at the same points
+    assert own == {k: each[k].peaks[w.mcaLineJ].area for k in own}
     import sweep
+    w.setPreference('mca_elements', False)                  # the spectra are read again, the selection cleared
     sweep._select_images(w, qapp, None)
     w.mcaSubTabs.setCurrentWidget(tab)
     assert v.wait_idle(60)
@@ -492,4 +513,53 @@ def test_settings_shown_from_elsewhere_refit_the_previews(qapp, recorder, scan):
     want = _fit_lines(scan, p)
     assert [w.result['area'] for w in v.panel_widgets()] != before
     assert [w.result['area'] for w in v.panel_widgets()] == [want['each'][k].peaks[want['j']].area for k in v.points()]
+    assert recorder.exceptions == []
+
+
+# ---- Fit lines' results filed under what it fitted (the review's finding 1)
+
+def test_fit_lines_result_is_never_taken_for_another_selections(qapp, recorder, scan):
+    """Fit lines on scans A hands over its fit; the user selects B before the previews show again: they fit B
+    itself, never A's fit on B's spectra."""
+    a = make_series(scan)
+    _s, total, beams, _t, _sh = edge_scan(seed=11, below=BELOW, above=ABOVE, background=4.0)
+    b = F.Series(total, kind='energy-edge', edge_index=len(BELOW) - 1, xs=list(beams), x_name='E, keV',
+                 plan_for=lambda p: F.plan_from_preset(total, p, options=OPTIONS))
+    v = _view(wait=False)
+    v.set_lazy(True)
+    preset = v._preset_now()
+    res_a = _fit_lines(scan, preset)
+    v.set_fitted(res_a, F.plan_from_preset(scan[1], preset, options=OPTIONS), a)    # hidden: on the Fit check
+    v.set_series(b)                                          # another selection, still hidden
+    v.show()
+    assert v.wait_idle(60)
+    assert v.calls == ['fit_line_series'] and v.sum_fit()[0] is not res_a
+    want = _fit_lines((None, total, None), preset)
+    assert [w.result['area'] for w in v.panel_widgets()] == [want['each'][k].peaks[want['j']].area for k in v.points()]
+    v.set_series(a)                                          # back to A: Fit lines' own fit, no fit made
+    assert v.wait_idle(60) and v.calls == ['fit_line_series'] and v.sum_fit()[0] is res_a
+    assert recorder.exceptions == []
+
+
+def test_fit_lines_on_scans_a_then_scans_b_shows_bs_own_fit(window, qapp, tmp_path, recorder):
+    """The review's finding 1, in the window: Fit lines on scans A (it shows the Fit check), then scans B selected
+    there, then back to Fit setup: the panels show B's own fit, as Fit lines would make it on B."""
+    import sweep
+    import test_gui_mca_fit_check as FC
+    from lss_core.fitcore import fluorescence as fluo
+    from views.fitpreviews import start_job
+    w = FC._open(window, qapp, tmp_path)
+    v = w.mcaFitSetup.previews
+    calls = []
+    v.set_starter(lambda fn, a, k: (calls.append(fn.__name__), start_job(fn, a, k))[1])
+    w.mcaFitLines()                                          # on scans A: every spectrum; the Fit check on show
+    assert w.mcaLineFits is not None and calls == []
+    sweep._select_images(w, qapp, list(range(5)))            # scans B, chosen on the Fit check
+    w.mcaSubTabs.setCurrentWidget(w.mcaFitSetup)
+    assert v.wait_idle(60)
+    assert calls == ['fit_line_series'] and v.n_points == 5
+    nums = list(w.selectedMcaScanNums)
+    plan = w.mcaLinesPlan(nums, [w.mcaKeV(n) for n in nums])
+    want = fluo.fit_line_series(plan.data, plan.options, **{k: x for k, x in plan.kwargs().items() if k != 'live'})
+    assert [p.result['area'] for p in v.panel_widgets()] == [want['each'][k].peaks[want['j']].area for k in v.points()]
     assert recorder.exceptions == []

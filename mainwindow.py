@@ -14551,8 +14551,9 @@ class MainWindow (QMainWindow, BurnTabs):
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:
             tab.set_result(self.mcaFitSummary())
-            # #738 Task 7a: Fit lines' fit becomes the previews' (their ghosts: what it replaced), on the spectra it fitted
-            tab.previews.set_fitted(both,plan.fit['poisson'],series=lambda nums=list(nums):self.mcaPreviewSeries(nums))
+            # #738 Task 7a: Fit lines' fit becomes the previews' (their ghosts: what it replaced), filed now under what
+            # it fitted (its plan and spectra), so that a later selection never takes it for its own
+            tab.previews.set_fitted(both,plan,self.mcaPreviewSeries(nums))
         if eplan is not None:        # #570: the sum is fitted and drawn; now the elements (owner, 2026-12-10)
             self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup)
 
@@ -14593,7 +14594,7 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaElementsData=edata
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:         # #738 Task 7a: the previews' Element choice shows this fit
-            tab.previews.set_fitted_elements(efit)
+            tab.previews.set_fitted_elements(efit,options)
         self.mcaScanTau=None
         if pileup is not None:      # #421: this scan's own tau, a check beside the correction (the owner, 2026-12-16)
             self.mcaScanTauRead(edata,efit,pileup)
