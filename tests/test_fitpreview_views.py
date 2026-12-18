@@ -857,21 +857,24 @@ def test_showing_the_plot_makes_no_fit(qapp, recorder, no_fits, scan):
 
 @pytest.fixture
 def no_fits(monkeypatch):
-    """Every fit the plot could make, spied on: the sum's refit (``fitpreview.refit_point``) and the per-element
-    one (``fitcore.elements.fit_point``); the series' fits are the view's ``calls``."""
-    from lss_core.fitcore import elements
+    """Every fit the plot could make, spied on (the review's finding 5: the engines too, not only the refits): the
+    sum's refit (``fitpreview.refit_point``), the per-element one (``fitcore.elements.fit_point``), and the fit
+    engines a direct call would reach: Fit lines' (``fitcore.fluorescence.fit_line_series``), its linear step
+    (``fitcore.peaks.fit_series``) and the per-element fits (``mcaelements_fit.fit_elements``,
+    ``fitcore.elements.fit_elements``). The series' fits started are the view's ``calls``."""
+    from lss_core.fitcore import elements, fluorescence, peaks as fpeaks
     calls = []
-    real_point, real_el = F.refit_point, elements.fit_point
 
-    def spy_point(*a, **k):
-        calls.append('refit_point')
-        return real_point(*a, **k)
+    def spy(owner, name):
+        real = getattr(owner, name)
 
-    def spy_el(*a, **k):
-        calls.append('fit_point')
-        return real_el(*a, **k)
-    monkeypatch.setattr(F, 'refit_point', spy_point)
-    monkeypatch.setattr(elements, 'fit_point', spy_el)
+        def wrapped(*a, **k):
+            calls.append(name)
+            return real(*a, **k)
+        monkeypatch.setattr(owner, name, wrapped)
+    for owner, name in ((F, 'refit_point'), (elements, 'fit_point'), (fluorescence, 'fit_line_series'),
+                        (fpeaks, 'fit_series'), (mcaelements_fit, 'fit_elements'), (elements, 'fit_elements')):
+        spy(owner, name)
     return calls
 
 
