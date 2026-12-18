@@ -342,7 +342,10 @@ def test_a_shape_that_cannot_be_had_holds_nothing_and_says_so(scan2):
     x = spectra[0][-1][:, 0]
     w = (x > WINDOW[0]) & (x < WINDOW[1])
     assert not len(getattr(r.each[0][-1], 'held', ())) and r.each[2][-1].held_at(x[w]).sum() > 0
-    assert all(np.isfinite(c['area']) and c['area'] > 0 for c in r.combined)
+    # every point gives a number with its error; above the edge a positive one. Below it there is no line, and the
+    # element holding nothing fits the scatter as a broad line, its sign as the solver's start falls (#780)
+    assert all(np.isfinite(c['area']) and c['area_err'] > 0 for c in r.combined)
+    assert all(c['area'] > 0 for c, b in zip(r.combined, beams) if b > EDGE)
 
 
 def test_the_parts_asked_reach_held_scatter(monkeypatch, scan5):

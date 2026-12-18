@@ -46,6 +46,7 @@ from scipy.optimize import least_squares
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 from synthetic import mca                                  # noqa: E402
+from lss_core.fitcore.scatter import compton_grid          # noqa: E402
 
 # candidate K lines (keV): Ka (weighted), Kb, K edge  -- X-ray Data Booklet values (from memory)
 KLINES = {
@@ -138,7 +139,7 @@ class ScatterModel:
         beam = mca.Beam(energy=self.e0, angle=P['angle'], compton_model='shells', core_scale=1.0,
                         doppler_scale=P['doppler'])
         ec = beam.compton
-        e1 = np.arange(ec - 3.0, min(ec + 1.0, self.e0), self.de)
+        e1 = compton_grid(self.e0, ec, self.de)       # anchored at E0, as fitcore's model (#780)
         val, core = fast_shell_compton(beam, e1)
         nc = A * math.exp(P['logR'])
         w = nc * (val + P['core'] * core) * self.de
