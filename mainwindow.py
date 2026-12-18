@@ -13468,6 +13468,9 @@ class MainWindow (QMainWindow, BurnTabs):
         if task is not None and not task.done:          # #636: Compare presets ends at once, nothing kept
             self.mcaCompareClosing=True                 # its Cancelled then posts nothing to the closing window
             (task.kill if hasattr(task,'kill') else task.cancel)()
+        prev=getattr(getattr(self,'mcaFitSetup',None),'previews',None)
+        if prev is not None:                            # #738 Task 7a: a preview's series fit in flight stops
+            prev.cancel()
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
             self.flushAutoSave()
@@ -15972,9 +15975,8 @@ class MainWindow (QMainWindow, BurnTabs):
         tab.set_notify(lambda text:self.notify(text,title='Fit setup',level='info'))
         tabs.insertTab(1,tab,'Fit setup')
         addendumtip.tab_tip(tabs,tab,'Every choice of the MCA fit, from a preset.','mca.fit-setup')
-        # #738 Task 7a: the previews fit the series in the background (the status bar's Cancel stops it), and only
-        # while the sub-tab is on show
-        tab.previews.set_runner(self.runInBackground)
+        # #738 Task 7a: the previews fit the series in the background, never waited for (the review's fix round: no
+        # nested runInBackground), and only while the sub-tab is on show
         tab.previews.set_lazy(True)
         tabs.currentChanged.connect(lambda i:self.mcaFitSetupRefresh() if tabs.widget(i) is tab else None)
         self.mcaFitSetup=tab

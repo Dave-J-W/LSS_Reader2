@@ -15,6 +15,7 @@ from PyQt5.QtTest import QTest
 
 from lss_core import fitlines, mcaelements_fit
 from lss_core import fitpreview as F
+from lss_core import progress as progressmod
 from lss_core.fitcore import peaks
 from lss_core.fitcore import presets as P
 from test_scatter import LINE, edge_scan
@@ -49,22 +50,67 @@ def synthetic_series(scan):
     return make_series(scan), 'energy-edge'
 
 
-def _view(series=None, preset_id=None, runner=None):
-    from views.fitpreviews import FitPreviews, run_here
+class Gate:
+    """A series' fit held in flight until the test releases it (the review's fix round: a fit really in flight, not a
+    race against the clock). Polled by the previews like a procjob task."""
+
+    def __init__(self, fn, args, kwargs):
+        self.fn, self.args, self.kwargs = fn, args, kwargs
+        self.done = self.cancelled = False
+        self.result = self.error = None
+
+    def cancel(self):
+        if not self.done:
+            self.cancelled, self.done, self.error = True, True, progressmod.Cancelled()
+
+    def release(self):
+        assert not self.done
+        self.result = self.fn(progressmod.Progress('test', track=False), *self.args, **self.kwargs)
+        self.done = True
+
+    def get(self):
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+def _view(series=None, preset_id=None, gated=False, wait=True):
+    """The previews on their own; ``v.calls``: the series' fits started (their functions' names); ``gated``: each is a
+    ``Gate`` (``v.gates``), held until released."""
+    from views.fitpreviews import FitPreviews, start_job
     v = FitPreviews()
-    calls = []
-    if runner is None:
-        def runner(label, fn, *a, **k):
-            calls.append(fn.__name__)
-            return run_here(label, fn, *a, **k)
-    v.set_runner(runner)
-    v.calls = calls
+    v.calls, v.gates = [], []
+
+    def starter(fn, args, kwargs):
+        v.calls.append(fn.__name__)
+        if gated:
+            v.gates.append(Gate(fn, args, kwargs))
+            return v.gates[-1]
+        return start_job(fn, args, kwargs)
+    v.set_starter(starter)
     if preset_id:
         v.set_settings(P.built_in(preset_id), at_once=True)
     if series is not None:
         v.set_series(*series) if isinstance(series, tuple) else v.set_series(series)
-    assert v.wait_idle(60)
+    if wait:
+        assert v.wait_idle(60)
     return v
+
+
+def _until(qapp, cond, timeout=10.0):
+    """Handle events until ``cond()`` (a timer's work, not a fit's), at most ``timeout`` s."""
+    import time
+    t0 = time.monotonic()
+    while not cond() and time.monotonic() - t0 < timeout:
+        QTest.qWait(5)
+    return cond()
+
+
+def _fit_lines(scan, preset):
+    """Fit lines' own fit of the scan's sum under ``preset`` (fluorescence.fit_line_series, as the window runs it)."""
+    from lss_core.fitcore import fluorescence as fluo
+    plan = F.plan_from_preset(scan[1], preset, options=OPTIONS)
+    return fluo.fit_line_series(plan.data, plan.options, **{k: v for k, v in plan.kwargs().items() if k != 'live'})
 
 
 def _efit(scan, preset, sum_result):
@@ -78,14 +124,55 @@ def _efit(scan, preset, sum_result):
 
 # ---- the plan's tests (Task 7 Step 1), as built
 
-def test_a_change_during_a_refit_draws_only_the_latest(qapp, recorder, synthetic_series):
-    v = _view(synthetic_series)
+def test_a_change_during_a_refit_draws_only_the_latest(qapp, recorder, synthetic_series, scan):
+    """A series' fit really in flight (held by a Gate) when a sum row changes: it is stopped, the new one started, and
+    only the latest settings are drawn, equal to Fit lines' fit under them. The window's thread never waits."""
+    v = _view(synthetic_series, gated=True, wait=False)
+    assert _until(qapp, lambda: len(v.gates) == 1)
+    assert v.in_flight() == 'sum' and v.statusLabel.text() == "refitting the series' sum…"
     drawn = []
     v.refitted.connect(drawn.append)
-    v.set_settings(v.example_settings(step=False))
-    v.set_settings(v.example_settings(step=True))
+    p = v.example_settings()
+    P.set_path(p, 'sum.noise_kev', 0.15)
+    v.set_settings(p)
+    assert _until(qapp, lambda: len(v.gates) == 2)
+    first, second = v.gates
+    assert first.cancelled and not second.done and drawn == []
+    second.release()
     assert v.wait_idle(timeout=60)
-    assert drawn and drawn[-1] == v.generations.current and len(set(drawn)) == 1
+    assert drawn == [v.generations.current] and v.calls == ['fit_line_series'] * 2
+    want = _fit_lines(scan, p)
+    assert [w.result['area'] for w in v.panel_widgets()] == [want['each'][k].peaks[want['j']].area for k in v.points()]
+    assert recorder.exceptions == []
+
+
+def test_the_lock_and_cancel_stop_a_series_fit_in_flight(qapp, recorder, synthetic_series):
+    v = _view(synthetic_series, gated=True, wait=False)
+    assert _until(qapp, lambda: len(v.gates) == 1)
+    v.pause(True)                                            # Fit lines starts
+    assert v.gates[0].cancelled and v.in_flight() is None and not v.busy()
+    v.pause(False)                                           # it ends: the series is fitted again
+    assert _until(qapp, lambda: len(v.gates) == 2)
+    v.cancel()                                               # the window closes
+    assert v.gates[1].cancelled and not v.busy()
+    assert recorder.exceptions == []
+
+
+def test_a_jog_never_starts_a_series_fit_itself(qapp, recorder, scan):
+    """A per-element fit in hand that fit_point refuses (stale): the jog draws nothing new and starts no fit; the next
+    pass starts the one fit, in the background."""
+    v = _view(make_series(scan), FAST)
+    v.set_fitted_elements(_efit(scan, P.built_in(FAST), v.sum_fit()[0]))
+    v.set_choice(2)
+    assert v.wait_idle(60)
+    stale = _efit(scan, P.built_in('tail'), v.sum_fit()[0])     # another line shape: refused by fit_point
+    key = next(iter(v._el_cache))
+    v._el_cache[key] = stale
+    c0 = len(v.calls)
+    v.jog(+1)
+    assert v.calls[c0:] == []                                # nothing started from the jog
+    assert v.wait_idle(60)
+    assert v.calls[c0:] == ['fit_elements_job']              # once, by the pass
     assert recorder.exceptions == []
 
 
@@ -287,8 +374,9 @@ def test_a_spin_box_refits_after_300_ms_and_a_typed_value_at_once(qapp, recorder
     spin.selectAll()
     QTest.keyClicks(spin, '0.2')                            # typing: nothing yet
     assert v.refit_count == n1 and v.pending_ms() is None
-    QTest.keyClick(spin, Qt.Key_Return)                     # editing finished: at once
-    assert v.refit_count == n1 + v.panels() and not v.busy()
+    QTest.keyClick(spin, Qt.Key_Return)                     # editing finished: at once, no 300 ms wait
+    assert v.pending_ms() is None and v.in_flight() == 'sum'      # a sum row: its series' fit started already
+    assert v.wait_idle(60) and v.refit_count == n1 + v.panels()
     assert tab.preset()['sum']['noise_kev'] == pytest.approx(0.2)
     assert recorder.exceptions == []
 

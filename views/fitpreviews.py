@@ -16,16 +16,19 @@ the selected scans refitted with the tab's settings as Fit lines would fit it th
   on refits only the shown points; any other change fits the series again first, in the background, while the panels
   say "refitting the series' sum…" and keep their ghosts. A per-element change ``fit_point`` refuses (ValueError)
   fits that series again too.
-- **Threads**: the series' fit goes to the callable ``set_runner`` gives (the window's ``runInBackground``; without
-  one, a worker thread waited for here, handling events); the shown points are refitted in this thread, a few ms
-  each (docs/notes/2026-12-17-fit-setup-preview-budget.md; the per-element ``fit_point`` measured in the Addendum's
+- **Threads**: the series' fit is started and never waited for (``start_job``: ``procjob.start``, a process of its
+  own, a thread when worker processes are off; ``set_starter`` replaces it): a QTimer polls it, no nested event loop
+  runs. A change that needs another series' fit stops the one in flight; so do the lock (``pause(True)``) and the
+  window's close (``cancel``). A jog, a point picked or a panel count refits the points only; one with no series' fit
+  in hand schedules the pass, which alone starts one. The shown points are refitted in this thread, a few ms each
+  (docs/notes/2026-12-17-fit-setup-preview-budget.md; the per-element ``fit_point`` measured in the Addendum's
   entry). Every change raises the generation (``fitpreview.Generations``); a result of an older one is not drawn.
 - **When**: a spin box or tick refits 300 ms after the last change (``DEBOUNCE_MS``), a typed field at once on its
   editing finished (``attach``: the tab's ``settingsChanged`` and ``editingFinished``). ``pause(True)`` while Fit lines
   runs (the tab's ``set_locked``); ``set_fitted`` and ``set_fitted_elements`` then make its results the panels' fits.
   ``set_lazy(True)`` (the window's): nothing is fitted while the panels are hidden, only on their showing.
 
-It never imports mainwindow: the window hands it a ``fitpreview.Series`` (or a callable making one) and the runner.
+It never imports mainwindow: the window hands it a ``fitpreview.Series`` (or a callable making one).
 """
 import collections
 import copy
@@ -36,7 +39,7 @@ import numpy as np
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal
-from PyQt5.QtWidgets import (QAction, QApplication, QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout,
+from PyQt5.QtWidgets import (QAction, QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout,
                              QLabel, QMenu, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from lss_core import fitpreview as F
@@ -59,19 +62,16 @@ NO_ELEMENT_FIT = 'no per-element fit of these spectra yet: Fit lines makes one'
 NO_ELEMENT_SPECTRA = 'this file has no per-element spectra'
 COMPONENT_COLOURS = ('#7f7f7f', '#2ca02c', '#9467bd', '#8c564b', '#e377c2', '#17becf', '#bcbd22', '#ff7f0e')
 CACHE = 6                      # series' fits kept, of each kind
+POLL_MS = 40                   # how often a series' fit in flight is looked at
+STOPPED = 'stopped: change a setting to refit'
 
 
-def run_here(label, fn, *args, process=False, **kwargs):
-    """The runner without a window: ``fn(progress, *args, **kwargs)`` on a worker thread, waited for here while events
-    are handled (as the window's ``waitForTask``); returns its result or raises what it raised."""
-    task = progressmod.BackgroundTask(fn, args, kwargs, label=label, name='lss-preview')
-    try:
-        while not task.wait(0.02):
-            QApplication.processEvents()
-    finally:
-        if not task.done:
-            task.cancel()
-    return task.get()
+def start_job(fn, args, kwargs):
+    """The series' fit started, not waited for: ``fn(progress, *args, **kwargs)`` in a process of its own
+    (``procjob.start``; a thread when worker processes are off). Returns the task (``done``, ``get()``, ``cancel()``),
+    which the previews poll. Its progress is tracked, so the status bar may show it with its Cancel."""
+    from lss_core import procjob
+    return procjob.start(fn, args, kwargs, label=LABEL)
 
 
 def _fmt(v):
@@ -279,13 +279,16 @@ class FitPreviews(QWidget):
         self._shown = {}                    # (choice, point) -> the result drawn there: the next ghost
         self._lazy = False
         self._dirty = False
-        self._busy = False
-        self._again = False
-        self._runner = run_here
+        self._starter = start_job
+        self._job = None                    # the series' fit in flight: dict(task, kind, key, poisson, data_id)
+        self._now = None                    # the pass's plan and keys, for one generation and series
         self._typed = {}
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._refit_now)
+        self._poll = QTimer(self)           # polls the series' fit in flight: nothing waits for it
+        self._poll.setInterval(POLL_MS)
+        self._poll.timeout.connect(self._poll_job)
         self._ghost, self._components, self._stacked, self._log = True, True, False, True
         self._build()
         self._layout_panels()
@@ -385,10 +388,10 @@ class FitPreviews(QWidget):
             self._panels[i].show()
 
     # ---------------------------------------------------------------- the interface
-    def set_runner(self, runner):
-        """``runner(label, fn, *args, process=True, **kwargs)``: runs ``fn(progress, *args, **kwargs)`` in the background
-        and returns its result (the window's ``runInBackground``); None: ``run_here``."""
-        self._runner = runner or run_here
+    def set_starter(self, starter):
+        """``starter(fn, args, kwargs)``: starts ``fn(progress, *args, **kwargs)`` and returns its task at once
+        (``done``, ``get()``, ``cancel()``), which the previews poll; None: ``start_job``."""
+        self._starter = starter or start_job
 
     def set_lazy(self, on):
         """``on``: fit only while shown; a change while hidden waits for the showing."""
@@ -411,31 +414,36 @@ class FitPreviews(QWidget):
         self._points = []
         if series is None:
             self._fill_which(None)
-        self.generations.next()
-        self._schedule(0)
+        self._changed(0)
 
     def set_settings(self, preset, at_once=False):
         """The settings now (a preset dict): refit after ``DEBOUNCE_MS`` of quiet, or ``at_once``."""
         self._preset = copy.deepcopy(preset)
-        self.generations.next()
-        self._schedule(0 if at_once else DEBOUNCE_MS)
+        self._changed(0 if at_once else DEBOUNCE_MS)
 
     def pause(self, on):
-        """``on``: Fit lines runs; nothing is refitted and the panels keep the last state. Off: a change made
-        meanwhile is refitted."""
+        """``on``: Fit lines runs; a series' fit in flight is stopped, nothing is refitted and the panels keep the last
+        state. Off: what was stopped or changed meanwhile is refitted."""
         on = bool(on)
         if on == self.paused:
             return
         self.paused = on
         self.generations.next()
+        self._now = None
         if on:
-            self._dirty = self._dirty or self._timer.isActive()
+            self._dirty = self._dirty or self._timer.isActive() or self._job is not None
             self._timer.stop()
+            self._cancel_job()
             self.statusLabel.setText(PAUSED)
         else:
             self.statusLabel.setText('')
             if self._dirty:
                 self._schedule(0)
+
+    def cancel(self):
+        """Stop the series' fit in flight, if any (the window's close)."""
+        self._timer.stop()
+        self._cancel_job()
 
     def set_fitted(self, result, poisson, series=None):
         """Fit lines' fit of the series (``fit_line_series``' result; ``poisson``: its weights) becomes the panels'
@@ -446,15 +454,13 @@ class FitPreviews(QWidget):
             self._series = None
             self._kind = None
         self._pending = (result, bool(poisson))
-        self.generations.next()
-        self._schedule(0)
+        self._changed(0)
 
     def set_fitted_elements(self, efit):
         """Fit lines' per-element fit (``mcaelements_fit.ElementsFit``) of the series shown: kept under the settings
         now, so that the Element choice shows it."""
         self._pending_el = efit
-        self.generations.next()
-        self._schedule(0)
+        self._changed(0)
 
     def panels(self):
         return len(self._points) if self._points else min(self._n, max(self.n_points, 1))
@@ -494,8 +500,7 @@ class FitPreviews(QWidget):
         i = self.whichCombo.findData(choice)
         if i >= 0:
             self.whichCombo.setCurrentIndex(i)
-        self.generations.next()
-        self._schedule(0)
+        self._changed(0)
 
     def choice(self):
         return self._choice
@@ -548,7 +553,12 @@ class FitPreviews(QWidget):
         self.set_settings(p, at_once=True)
 
     def busy(self):
-        return self._busy or self._timer.isActive()
+        """A refit is due, or a series' fit is in flight."""
+        return self._timer.isActive() or self._job is not None
+
+    def in_flight(self):
+        """The kind of the series' fit in flight ('sum' or 'elements'), or None."""
+        return None if self._job is None else self._job['kind']
 
     def pending_ms(self):
         """The ms a refit waits for (the debounce's interval), or None where none is due."""
@@ -557,10 +567,10 @@ class FitPreviews(QWidget):
     def sum_fit(self):
         """(Fit lines' fit of the series, held) under the settings now, where fitted; else None."""
         s = self._series
-        return None if s is None else self._sum_cache.get(F.sum_key(self._preset_now(), s.data_id))
+        return None if s is None else self._sum_cache.get(self._sum_key(s, self._preset_now()))
 
     def wait_idle(self, timeout=60):
-        """Wait, handling events, until no refit is due or running (at most ``timeout`` s); True when idle."""
+        """Wait, handling events, until no refit is due or in flight (at most ``timeout`` s); True when idle."""
         from PyQt5.QtTest import QTest
         t0 = time.monotonic()
         while self.busy() and time.monotonic() - t0 < timeout:
@@ -575,6 +585,12 @@ class FitPreviews(QWidget):
             from lss_core import mcapresets
             self._preset = mcapresets.built_in(mcapresets.start_id())
         return self._preset
+
+    def _changed(self, ms):
+        """Something the panels show changed: a new generation, refitted after ``ms``."""
+        self.generations.next()
+        self._now = None
+        self._schedule(ms)
 
     def _schedule(self, ms):
         if self.paused:
@@ -594,26 +610,18 @@ class FitPreviews(QWidget):
             self._schedule(0)
 
     def _refit_now(self):
+        """One pass (``_pass``), in the window's thread; it never waits: a series' fit it needs is started and polled,
+        and the pass runs again when it ends."""
         self._timer.stop()
         if self.paused or (self._lazy and not self.isVisible()):
             self._dirty = True
             return
-        if self._busy:                      # a series' fit is being waited for: go round again after it
-            self._again = True
-            return
-        self._busy = True
+        self._dirty = False
         try:
-            while True:
-                self._again = False
-                self._dirty = False
-                self._pass()
-                if not self._again or self.paused:
-                    break
+            self._pass()
         except Exception as e:              # noqa: BLE001 (a preview never takes the window down)
             log.exception('Fit setup previews: the refit failed')
             self._blank('the refit failed: %s' % e)
-        finally:
-            self._busy = False
 
     def _get_series(self):
         if self._series is None and self._source is not None:
@@ -635,30 +643,74 @@ class FitPreviews(QWidget):
         self._points = F.default_points(s.kind, s.levels, s.edge_index, panels=self._n)
         self._layout_panels()
 
+    def _sum_key(self, s, preset):
+        return F.sum_key(preset, s.data_id)
+
+    def _resolve(self, s):
+        """The plan and the sum's key now (``_now``), or None where the plan is refused (said in the panels)."""
+        gen = self.generations.current
+        now = self._now
+        if now is not None and now['gen'] == gen and now['series'] is s:
+            return now
+        preset = self._preset_now()
+        try:
+            plan = self._plan(s, preset)
+        except Exception as e:              # noqa: BLE001 (fitlines.Refused and what a bad setting raises)
+            self._cancel_job()
+            self._blank(str(e))
+            return None
+        self._now = dict(gen=gen, series=s, preset=preset, plan=plan, sum_key=self._sum_key(s, preset))
+        return self._now
+
+    def _resolve_elements(self, s, now, got):
+        """The per-element options now, in ``now``: the window's options for the plan, their key, and the fit code's
+        options ``fit_point`` is handed."""
+        if 'el_key' in now:
+            return now
+        from lss_core import mcaelements_fit
+        spectra, eopts_for = s.element_inputs()
+        eopts = eopts_for(now['plan'])
+        now['eopts'] = eopts
+        now['el_key'] = F.element_key(now['preset'], s.data_id)
+        now['eo'] = mcaelements_fit.elements_options_of(spectra, s.data, eopts, got[0])
+        return now
+
     def _pass(self):
         s = self._get_series()
-        if s is None:
-            self._blank(SELECT)
-            return
-        if not s.data:
+        if s is None or not s.data:
+            self._cancel_job()
             self._blank(SELECT)
             return
         gen = self.generations.current
-        preset = self._preset_now()
         self._ensure_points(s)
-        self._take_pending(s, preset)
-        self.statusLabel.setText('')
-        got = self._sum_for(s, preset, gen)
+        self._take_pending(s, self._preset_now())
+        now = self._resolve(s)
+        if now is None:
+            return
+        got = self._sum_cache.get(now['sum_key'])
         if got is None:
+            self._start(s, now, 'sum')
             return
-        if not self.generations.is_current(gen):
-            self._again = True
-            return
+        if self._choice != SUM and s.element_inputs() is None:
+            self._choice = SUM
+            self._fill_which(s)
         if self._choice == SUM:
+            self._cancel_job()
+            self.statusLabel.setText('')
             self._refit_sum(s, got[1], gen, range(len(self._points)))
             return
-        if self._element_ready(s, preset, got, gen):
-            self._refit_elements(s, preset, got, gen, range(len(self._points)))
+        try:
+            self._resolve_elements(s, now, got)
+        except Exception as e:              # noqa: BLE001
+            self._blank(str(e))
+            return
+        efit = self._el_cache.get(now['el_key'])
+        if efit is None:
+            self._start(s, now, 'elements', got)
+            return
+        self._cancel_job()
+        self.statusLabel.setText('')
+        self._refit_elements(s, now, efit, gen, range(len(self._points)))
 
     def _take_pending(self, s, preset):
         """Fit lines' results, kept under the settings now (the tab is locked while it runs: they are its)."""
@@ -683,37 +735,75 @@ class FitPreviews(QWidget):
     def _plan(self, s, preset):
         return s.plan_for(preset) if s.plan_for is not None else F.plan_from_preset(s.data, preset)
 
-    def _sum_for(self, s, preset, gen):
-        """(Fit lines' fit of the series, held) under ``preset``: cached, else fitted by the runner. None: not fitted,
-        and the panels say why."""
-        key = F.sum_key(preset, s.data_id)
-        got = self._sum_cache.get(key)
-        if got is not None:
-            self._sum_cache.move_to_end(key)
-            return got
+    # ---------------------------------------------------------------- the series' fits, never waited for
+    def _start(self, s, now, kind, got=None):
+        """Start the series' fit the settings now need (``kind`` 'sum' or 'elements'), unless it is the one in flight;
+        a fit in flight for other settings is stopped first."""
+        key = now['sum_key'] if kind == 'sum' else now['el_key']
+        job = self._job
+        if job is not None and job['key'] == key:
+            return                           # the one in flight is the one needed: it is polled
+        self._cancel_job()
+        plan = now['plan']
+        if kind == 'sum':
+            fn, args, kw = plan.job(), (plan.data, plan.options), plan.kwargs()
+        else:
+            from lss_core import procjob
+            spectra, _ = s.element_inputs()
+            fn, args, kw = procjob.fit_elements_job, (spectra, s.data, now['eopts']), dict(sum_result=got[0])
         try:
-            plan = self._plan(s, preset)
-        except Exception as e:              # noqa: BLE001 (fitlines.Refused and what a bad setting raises)
-            self._blank(str(e))
-            return None
-        self._begin_wait(SUM_REFIT)
+            task = self._starter(fn, args, kw)
+        except Exception as e:              # noqa: BLE001
+            log.info('Fit setup previews: the series fit did not start', exc_info=True)
+            self._blank("the series' fit did not start: %s" % e)
+            return
+        self._job = dict(task=task, kind=kind, key=key, poisson=plan.fit['poisson'], data_id=s.data_id)
+        self._begin_wait(SUM_REFIT if kind == 'sum' else ELEMENTS_REFIT)
+        self._poll.start()
+
+    def _cancel_job(self):
+        job, self._job = self._job, None
+        self._poll.stop()
+        if job is not None and not job['task'].done:
+            try:
+                job['task'].cancel()
+            except Exception:               # noqa: BLE001 (a task already ended)
+                log.info('Fit setup previews: the fit in flight was not stopped', exc_info=True)
+
+    def _poll_job(self):
+        job = self._job
+        if job is None:
+            self._poll.stop()
+            return
+        if not job['task'].done:
+            return
+        self._poll.stop()
+        self._job = None
         try:
-            res = self._runner(LABEL, plan.job(), plan.data, plan.options, process=True, **plan.kwargs())
+            res = job['task'].get()
         except progressmod.Cancelled:
-            self._blank('stopped: change a setting to refit')
-            return None
+            self._blank(STOPPED)
+            return
         except Exception as e:              # noqa: BLE001 (a failed fit is said in the panels)
             log.info('Fit setup previews: the series fit failed', exc_info=True)
             self._blank("the series' fit failed: %s" % e)
-            return None
-        if not isinstance(res, dict):       # the runner refused (the same label running): try again shortly
-            self._dirty = True
-            self._timer.start(250)
-            return None
-        got = (res, F.held_from(res, plan.fit['poisson']))
-        self._remember(self._sum_cache, key, got)
-        return got
+            return
+        if job['kind'] == 'sum':
+            if not isinstance(res, dict):
+                self._blank("the series' fit gave no result")
+                return
+            self._remember(self._sum_cache, job['key'], (res, F.held_from(res, job['poisson'])))
+        else:
+            if not getattr(res, 'held', None):
+                self._blank("the series' per-element fit failed: %s" % (getattr(res, 'failed', '') or 'no record'))
+                return
+            self._remember(self._el_cache, job['key'], res)
+            self._el_data.add(job['data_id'])
+            if self._series is not None:
+                self._fill_which(self._series)
+        self._schedule(0)                    # the pass again: drawn if still current, else what is needed now
 
+    # ---------------------------------------------------------------- the points, in this thread
     def _refit_sum(self, s, held, gen, idx):
         out = []
         for i in idx:
@@ -726,99 +816,58 @@ class FitPreviews(QWidget):
         self.refit_count += len(out)
         self._draw(s, out, gen, lambda k: s.data[k])
 
-    def _element_ready(self, s, preset, got, gen):
-        """The per-element fit of the series under ``preset`` is cached (or fitted now). False: not, said."""
-        inp = s.element_inputs()
-        if inp is None:
-            self._choice = SUM
-            self._fill_which(s)
-            self._refit_sum(s, got[1], gen, range(len(self._points)))
-            return False
-        if self._el_cache.get(F.element_key(preset, s.data_id)) is not None:
-            return True
-        return self._fit_elements(s, preset, got, gen)
-
-    def _fit_elements(self, s, preset, got, gen):
-        spectra, eopts_for = s.element_inputs()
-        try:
-            eopts = eopts_for(self._plan(s, preset))
-        except Exception as e:              # noqa: BLE001
-            self._blank(str(e))
-            return False
-        from lss_core import procjob
-        self._begin_wait(ELEMENTS_REFIT)
-        try:
-            efit = self._runner(LABEL, procjob.fit_elements_job, spectra, s.data, eopts, sum_result=got[0],
-                                process=True)
-        except progressmod.Cancelled:
-            self._blank('stopped: change a setting to refit')
-            return False
-        except Exception as e:              # noqa: BLE001
-            log.info('Fit setup previews: the per-element fit failed', exc_info=True)
-            self._blank("the series' per-element fit failed: %s" % e)
-            return False
-        if not hasattr(efit, 'each'):       # the runner refused: try again shortly
-            self._dirty = True
-            self._timer.start(250)
-            return False
-        if not getattr(efit, 'held', None):
-            self._blank("the series' per-element fit failed: %s" % (getattr(efit, 'failed', '') or 'no record'))
-            return False
-        self._remember(self._el_cache, F.element_key(preset, s.data_id), efit)
-        self._el_data.add(s.data_id)
-        if not self.generations.is_current(gen):
-            self._again = True
-            return False
-        return True
-
-    def _refit_elements(self, s, preset, got, gen, idx, retry=True):
-        from lss_core import mcaelements_fit
-        spectra, eopts_for = s.element_inputs()
+    def _refit_elements(self, s, now, efit, gen, idx):
+        """Panels ``idx`` refitted with the per-element fit ``efit``; a change ``fit_point`` refuses drops it, and the
+        series is fitted again by the next pass (never from here)."""
+        spectra, _ = s.element_inputs()
         els = sorted(spectra)
         if self._choice not in els:
             self._choice = SUM
             self._fill_which(s)
-            self._refit_sum(s, got[1], gen, idx)
+            self._schedule(0)
             return
         e = els.index(self._choice)
-        ekey = F.element_key(preset, s.data_id)
-        efit = self._el_cache[ekey]
-        try:
-            eo = mcaelements_fit.elements_options_of(spectra, s.data, eopts_for(self._plan(s, preset)), got[0])
-        except Exception as ex:             # noqa: BLE001
-            self._blank(str(ex))
-            return
         out = []
         try:
             for i in idx:
                 k = self._points[i][1]
-                out.append((i, F.refit_element((gen, k, s.data[k], [spectra[el][k] for el in els], efit.held, e, eo))))
-        except ValueError:                  # a change fit_point refuses: the series is fitted again
-            self._el_cache.pop(ekey, None)
-            if retry and self._fit_elements(s, preset, got, gen):
-                self._refit_elements(s, preset, got, gen, idx, retry=False)
+                out.append((i, F.refit_element((gen, k, s.data[k], [spectra[el][k] for el in els], efit.held, e,
+                                                now['eo']))))
+        except ValueError:                  # a change fit_point refuses: the series is to be fitted again
+            self._el_cache.pop(now['el_key'], None)
+            self._schedule(0)
             return
         self.refit_count += len(out)
         self._draw(s, out, gen, lambda k: spectra[self._choice][k])
 
     def _redraw_points(self, idx):
-        """Refit panels ``idx`` at their points with the series' fit in hand; none in hand: a whole pass."""
+        """Refit panels ``idx`` at their points with the series' fit in hand. With none in hand, the pass (which
+        starts it, once) is scheduled: a jog, a point picked or a panel count never starts one itself."""
         s = self._series
-        if s is None or self.paused or self._busy:
+        if s is None or self.paused:
             self._schedule(0)
             return
-        preset = self._preset_now()
-        got = self._sum_cache.get(F.sum_key(preset, s.data_id))
+        now = self._resolve(s)
+        if now is None:
+            return
+        got = self._sum_cache.get(now['sum_key'])
         if got is None:
             self._schedule(0)
             return
         gen = self.generations.current
         if self._choice == SUM:
             self._refit_sum(s, got[1], gen, list(idx))
-        elif self._el_cache.get(F.element_key(preset, s.data_id)) is not None:
-            self._refit_elements(s, preset, got, gen, list(idx))
-        else:
+            return
+        try:
+            self._resolve_elements(s, now, got)
+        except Exception:                   # noqa: BLE001 (said by the pass)
             self._schedule(0)
+            return
+        efit = self._el_cache.get(now['el_key'])
+        if efit is None:
+            self._schedule(0)
+            return
+        self._refit_elements(s, now, efit, gen, list(idx))
 
     def _draw(self, s, out, gen, spectrum_of):
         if not self.generations.is_current(gen):
