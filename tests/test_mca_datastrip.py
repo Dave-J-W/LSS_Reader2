@@ -27,9 +27,17 @@ def _spy(signal):
 
 # ---- the strip alone -----------------------------------------------------------------------------------------------
 
+def _built():
+    """The strip's rows the strip shows: those with no ``status`` (the plan's rule for a rows test). A row with a
+    status waits for something before it has a control: ``strip.align`` (#766, aligning the elements before the sum)
+    waits for the owner's choice of where the shifts come from and for the window's wiring, and then joins the strip
+    as a greyed control first."""
+    return tuple(o for o in presets.rows(tab='strip') if o.status is None)
+
+
 @pytest.mark.gui
 def test_the_strip_alone_starts_at_the_built_in_presets_values(strip):
-    today = {o.path.split('.', 1)[1]: o.default for o in presets.rows(tab='strip')}
+    today = {o.path.split('.', 1)[1]: o.default for o in _built()}
     assert strip.values() == today == dict(elements=pinned.FILE, normalise='Monc', calibration=pinned.FILE,
                                            monitor_rule=1)
     assert [b.objectName() for b in strip.elementBoxes] == ['mcaElement%dCheckBox' % k for k in range(1, 8)]
@@ -60,7 +68,7 @@ def test_set_values_round_trips_every_row_and_emits_once(strip):
 
 @pytest.mark.gui
 def test_every_row_a_preset_may_hold_is_a_key_of_the_strip(strip):
-    rows = presets.rows(tab='strip')
+    rows = _built()
     assert sorted(o.path.split('.', 1)[1] for o in rows) == sorted(strip.values())
     for o in rows:
         other = presets.example_other_value(o)
