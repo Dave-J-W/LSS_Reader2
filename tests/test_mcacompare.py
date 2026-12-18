@@ -109,12 +109,12 @@ def test_inputs_are_fit_lines_per_element_inputs(monkeypatch):
 def test_the_gate_on_the_held_scatter_passes_its_beams_edge_and_lines(monkeypatch):
     seen = []
 
-    def gate(shape, scatter, beams, centre, window):
-        seen.append((shape, scatter, list(beams), centre, window))
+    def gate(shape, scatter, beams, centre, window, target=None):     # target: #738 A2, the plan's Target
+        seen.append((shape, scatter, list(beams), centre, window, target))
         return shape, 'model', np.asarray(beams, float), 4.9, [(4.9, [(5.0, 1.0)])], []
     monkeypatch.setattr(MC.mcaelements_fit, 'line_model', gate)
     _plan, _sp, inp = _inputs(monkeypatch, beams=[4.8, 5.0, 5.2])
-    assert seen == [('tail', 'model', [4.8, 5.0, 5.2], 5.0, (4.6, 5.4))]
+    assert seen == [('tail', 'model', [4.8, 5.0, 5.2], 5.0, (4.6, 5.4), None)]
     assert np.allclose(inp.beam_kev, [4.8, 5.0, 5.2]) and inp.edge_kev == 4.9
     assert inp.scatter_lines == [(4.9, [(5.0, 1.0)])]
 

@@ -86,6 +86,7 @@ import numpy as np
 from . import absorbers as absmod
 from . import monitordoubt as md
 from .fitcore import fluorescence as fluo
+from .fitcore.target import BOOKLET_L3 as _MORE_L3
 from .errors import as_model
 
 COLUMNS = ('energy_eV', 'I0', 'IF', 'mu', 'mu_err')
@@ -498,21 +499,18 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
                        glitches=glitches).recut(monc_level, drift_cut, witness_sigma)
 
 
-# Lanthanide L3 edges with their La1 (keV; X-ray data booklet, tables 1-1 and 1-2), the EXAFS view's own: edge_table
-# puts them over fitcore's line table (xrf_lines.TABLE), which holds these families too since #548 with xraylib's
-# values (the same edges within 0.1 eV, La1 within 0.3 eV)
-_MORE_L3 = {'Nd L': (6.208, 5.2302), 'Sm L': (6.7162, 5.6361), 'Eu L': (6.9769, 5.8457), 'Tb L': (7.514, 6.2728),
-            'Dy L': (7.7901, 6.4952)}
+# _MORE_L3 (imported above): lanthanide L3 edges with their La1 (keV; X-ray data booklet, tables 1-1 and 1-2), the
+# EXAFS view's own. edge_table puts them over fitcore's line table (xrf_lines.TABLE), which holds these families too
+# since #548 with xraylib's values (the same edges within 0.1 eV, La1 within 0.3 eV). They live in fitcore.target since
+# #738's Target (A2), which gives the same edges to every fit path
 EDGE_TOLERANCE_KEV = 0.06
 
 
 def edge_table():
     """{family: (its K or L3 edge, its main line Ka1 or La1), keV}: the families of fitcore's line table
-    (``xrf_lines.TABLE``) and the lanthanides of ``_MORE_L3``."""
-    from .fitcore import xrf_lines
-    edges = {k: (v[1], v[2].get('Ka1', v[2].get('La1'))) for k, v in xrf_lines.TABLE.items()}
-    edges.update(_MORE_L3)
-    return edges
+    (``xrf_lines.TABLE``) and the lanthanides of ``_MORE_L3`` (``fitcore.target.edge_table``)."""
+    from .fitcore import target
+    return target.edge_table()
 
 
 def edge_line(e0_kev, tolerance_kev=EDGE_TOLERANCE_KEV):
