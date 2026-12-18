@@ -475,10 +475,24 @@ def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, ra
     po = presets.to_options(p, fo, beam_kev=beam_kev if held != 'none' else None, edge_kev=edge_kev, rates=rates,
                             scatter_lines=lines, dt_factors=dt_factors, shifts_kev=shifts_kev)
     eo = replace(po.elements, line_options=fo, strip_escapes=mode != 'none',
-                 escape_scale=float(escape_scale) if mode != 'none' else 1.0).check()
+                 escape_scale=float(escape_scale) if mode != 'none' else 1.0)
+    # #739 step 4: the series' other peaks as the window's options ask them (they are the line options), and the
+    # family's lines placed under the window's beams where the gate held no scatter (it passed none to to_options)
+    refam = False
+    several = (getattr(fo, 'n_peaks', 1) or 0) > 1 or len(getattr(fo, 'centres', ()) or ()) > 1   # 0: one line, as before
+    eo = replace(eo, peaks='series' if several else 'line')
+    if p['family']['mode'] != 'none' and eo.beam_kev is None and beams is not None:
+        b = np.asarray(beams, float).reshape(-1)
+        if np.any(np.isfinite(b)) and float(np.nanmax(b)) <= 200.0:
+            eo = replace(eo, beam_kev=list(b))
+            if eo.family_lines == 'none':                 # to_options had no beam to guess the family from
+                eo = replace(eo, family_lines=p['family']['mode'], family=tgt)
+                refam = True
+    eo = eo.check()
     gate = asked != 'none' and (held == 'none' or lines is None)
     words = [w for w in po.words
-             if not (w.startswith(_SAID_ESCAPE) or (gate and w.startswith(_SAID_BY_THE_GATE)))]
+             if not (w.startswith(_SAID_ESCAPE) or (gate and w.startswith(_SAID_BY_THE_GATE)) or
+                     (refam and w.startswith("the family's lines at the window's edge: no family given")))]
     if p['background']['scatter']['other_lines'] == 'none':     # the family's lines are not asked for: no loss
         notes = [n for n in notes if "family's own other lines are not in the line table" not in n]
     if tgt:                                     # Target's window check said once, by the gate where it ran

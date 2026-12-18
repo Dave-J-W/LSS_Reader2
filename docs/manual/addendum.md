@@ -2313,10 +2313,11 @@ The element and line family fitted. Today the fit guesses the family from the li
 
 <a id="mca.fit-setup.family"></a>
 ### Family lines (Fit setup)
-<!-- key: mca.fit-setup.family; controls: fitSetupPart_family, fitSetup_family_mode, fitSetup_background_scatter_other_lines -->
+<!-- key: mca.fit-setup.family; controls: fitSetupPart_family, fitSetup_family_mode, fitSetup_family_ratios, fitSetup_background_scatter_other_lines -->
 *Main window › MCA tab › Fit setup › Family lines*
 
-- **Family's lines** (sum fit only): none, or the family's other lines that fall at the window's edge fitted beside the line (#365), the family guessed as Target says.
+- **Family's lines**: none, 'edge' or 'window', the family as Target says (guessed from the line where it is from file). 'edge' (both fits): the family's lines that fall just past the window's edge, fitted beside the line with the window widened past them (#365). 'window' (elements only until the engine fits the sum): the family's strong line groups inside the window, fitted beside the line at each point's sum and element; the sum fit fits those at the window's edge. Since step 4 of the one engine (#739) the per-element fit fits them too, each of the line's shape and following its centre.
+- **Ratios** (elements only): the groups held at the line table's ratios to the line ('table'), one scale on those ratios ('group'), or each group its own height ('free'). The table gives emitted intensities: on a real XFNTR curve the L beta group stood 12 % above the table against the line, so 'table' read the line 3 % high and 'free' fitted best (card s98).
 - **Other lines** (Advanced, elements only): with the scatter held, 'family' sizes the line's family's other lines beside the scatter; 'none' leaves out those the scatter's built-in K and L lines lack, so they are read as scatter.
 
 <a id="mca.fit-setup.window"></a>
@@ -2338,7 +2339,7 @@ What the file gives the fit, shown: the beam energy, the edge (from Target), the
 <!-- key: mca.fit-setup.peaks; controls: fitSetupPart_peaks, fitSetup_sum_n_peaks, fitSetup_sum_max_peaks, fitSetup_sum_min_prominence, fitSetup_sum_fix_centres, fitSetup_peaks_centres_kev, fitSetup_peaks_centres_kev_mode -->
 *Main window › MCA tab › Fit setup › Peaks and centres*
 
-**Peaks**, **Most peaks** and **Least prominence** (sum fit only): how many peaks the sum fit looks for, at most, and how far above the noise one must stand (in sigma). **Fix centres** holds them where they are given. **Centres**: from file (the line's) or pinned, in keV; a pinned centre outside the spectra is said beside it.
+**Peaks**, **Most peaks** and **Least prominence**: how many peaks the sum fit looks for, at most, and how far above the noise one must stand (in sigma). **Fix centres** holds them where they are given. **Centres**: from file (the line's) or pinned, in keV; a pinned centre outside the spectra is said beside it. Since step 4 of the one engine (#739) more than one peak or centre also gives the per-element fit the series' other peaks, each at its centre and width from the series fit and its height free at each point. Free centres can wander where lines overlap (on a real scan one went onto the line's low side); for an element's own lines, Family lines follows the line's centre instead.
 
 <a id="mca.fit-setup.line"></a>
 ### Line (Fit setup)
@@ -3029,6 +3030,15 @@ The owner's check of 2026-12-08 ("confirm that we can fit all the exafs scans ..
 *Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
 
 The owner's way of 2026-12-10 ("fit the sum as best as we can (don't hold parameters fixed, such as location), then use that as a seed to fit the elements, but also don't hold the elements fixed"): at every point of a scan of the 7-element detector, the sum's line fitted with nothing held, then each element's from it, nothing held, the areas added (FluorescenceResult.fit_elements, lss_core.fitcore.elements), beside the window's Fit lines on the sum. Writes elements.csv and elements.png (both areas, their difference in errors, each element's centre and FWHM); without a scan, every escan of the file and summary.csv. With no SPEC file, a synthetic 7-element scan with a known truth. Run it on private data only into a folder outside the repository.
+
+<a id="tools.family-lines-window"></a>
+### One real spectrum with its beta group past the window, fitted two ways (#739 step 4)
+<!-- key: tools.family-lines-window; controls: actionTool_family_lines_window -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Figure s99b: one spectrum of a real XFNTR curve whose beta group sits just above the listed window, fitted by the per-element fit with today's default (the listed window, the family's lines off) and with the window widened past that group and the family's lines fitted (each group's height free), with each fit's residuals; over the curve's strong points the default reads the line 11.5 % low. It reads the committed tables a private script wrote (energies relative to the line, counts scaled to the spectrum's peak; no private file).
+
+It is one spectrum of a private run, allowed since 2026-12-15 (docs/PRIVACY.md), and nothing in it names the run or its element. The finding and the census behind it: docs/notes/2026-12-18-family-lines-window.md and COMPARISONS C155.
 
 <a id="tools.mca-fit-demo"></a>
 ### MCA fit demo: the beam-energy story (F90)
