@@ -15993,7 +15993,9 @@ class MainWindow (QMainWindow, BurnTabs):
         if prev is None:
             return
         nums=[n for n in (getattr(self,'selectedMcaScanNums',None) or []) if n in (getattr(self,'nomMcaData',None) or {})]
-        prev.set_series((lambda nums=nums:self.mcaPreviewSeries(nums)) if nums else None)
+        # a replot of the same scans (a live update, an absorber change) keeps the points the user chose
+        prev.set_series((lambda nums=nums:self.mcaPreviewSeries(nums)) if nums else None,
+                        selection=(getattr(self,'specFileName',None),tuple(nums)))
 
     def mcaPreviewSeries(self,nums):
         """The spectra ``nums`` as the Fit setup previews show them (lss_core.fitpreview.Series, #738 Task 7a): in keV,

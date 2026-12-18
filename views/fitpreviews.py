@@ -406,13 +406,18 @@ class FitPreviews(QWidget):
         if hasattr(tab, 'editingFinished'):
             tab.editingFinished.connect(self._finished)
 
-    def set_series(self, series, kind=None):
+    def set_series(self, series, kind=None, selection=None):
         """Show ``series`` (a ``fitpreview.Series``, a callable making one when it is first needed, or None: no scan
-        selected); ``kind`` (``fitpreview.KINDS``) in place of its own."""
+        selected); ``kind`` (``fitpreview.KINDS``) in place of its own. ``selection``: what names the spectra
+        selected (the file and scans): the same again (a replot, a live update) keeps the points the user chose;
+        another, or None, sets the default points."""
+        same = selection is not None and selection == getattr(self, '_selection', None)
+        self._selection = selection
         self._source = series
         self._series = None
         self._kind = kind
-        self._points = []
+        if not same:
+            self._points = []
         if series is None:
             self._fill_which(None)
         self._changed(0)

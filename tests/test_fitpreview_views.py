@@ -563,3 +563,35 @@ def test_fit_lines_on_scans_a_then_scans_b_shows_bs_own_fit(window, qapp, tmp_pa
     want = fluo.fit_line_series(plan.data, plan.options, **{k: x for k, x in plan.kwargs().items() if k != 'live'})
     assert [p.result['area'] for p in v.panel_widgets()] == [want['each'][k].peaks[want['j']].area for k in v.points()]
     assert recorder.exceptions == []
+
+
+# ---- a replot keeps the user's points (the review's finding 6)
+
+def test_a_replot_keeps_the_chosen_points_and_a_new_selection_resets_them(qapp, recorder, scan):
+    v = _view(wait=False)
+    v.set_series(make_series(scan), selection=('f', (1, 2, 3)))
+    assert v.wait_idle(60)
+    default = v.points()
+    v.panel_widgets()[1].menu.actions()[7].trigger()
+    v.jog(+1, which=0)
+    chosen = v.points()
+    assert chosen != default
+    v.set_series(make_series(scan), selection=('f', (1, 2, 3)))     # the same scans read again
+    assert v.wait_idle(60) and v.points() == chosen
+    assert [w.result['point'] for w in v.panel_widgets()] == chosen
+    v.set_series(make_series(scan), selection=('f', (1, 2)))         # another selection
+    assert v.wait_idle(60) and v.points() == default
+    assert recorder.exceptions == []
+
+
+def test_a_replot_in_the_window_keeps_the_chosen_points(window, qapp, tmp_path, recorder):
+    import test_gui_mca_fit_check as FC
+    w = FC._open(window, qapp, tmp_path)
+    v = w.mcaFitSetup.previews
+    w.mcaSubTabs.setCurrentWidget(w.mcaFitSetup)
+    assert v.wait_idle(60)
+    v.panel_widgets()[0].menu.actions()[2].trigger()
+    chosen = v.points()
+    w.updateMcaPlotData()                                    # a live update replots the same spectra
+    assert v.wait_idle(60) and v.points() == chosen
+    assert recorder.exceptions == []
