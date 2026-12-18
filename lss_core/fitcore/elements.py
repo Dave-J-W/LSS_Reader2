@@ -989,11 +989,12 @@ def _scatter_terms(tot, els, f, window, line, opt, progress=None):
             if full[i][k] is None:
                 continue
             x, n = full[i][k]
-            kern, words = None, []
+            kern, words, added = None, [], None
             if r_src is not None:
                 if np.isfinite(rates[i - 1, k]):
                     step = float(np.median(np.abs(np.diff(x))))
-                    kern = opt.rate_law.kernel((float(rates[i - 1, k]) - r_src) / 1e6, step=step)
+                    added = (float(rates[i - 1, k]) - r_src) / 1e6
+                    kern = opt.rate_law.kernel(added, step=step)
                 else:
                     words.append('scatter: no finite rate at this point: not blurred')
             extra = [g for edge, g in (opt.scatter_lines or ()) if edge is None or beams[k] > float(edge)]
@@ -1006,8 +1007,12 @@ def _scatter_terms(tot, els, f, window, line, opt, progress=None):
                 info[i][k] = dict(words=words + ['scatter: not sized here (%s: %s); nothing held' %
                                                  (type(ex).__name__, str(ex)[:80])])
                 continue
+            # drawn, added (Mcps against the shape's source points) and the line: so that the held scatter can be
+            # drawn again over a wide range (LSS_Reader2 #738's Background plot, background_pieces)
             info[i][k] = dict(shift_kev=hs.shift, elastic=hs.sizes[0], compton=hs.sizes[1], window=hs.window,
-                              fitdev=hs.fitdev, blurred=kern is not None, words=words + list(hs.words))
+                              fitdev=hs.fitdev, blurred=kern is not None, words=words + list(hs.words),
+                              drawn=hs.drawn, added_mcps=added, beam_kev=float(beams[k]), line_kev=float(line),
+                              parts=tuple(opt.scatter_parts or SCATTER_PARTS))
             if hs.ok:
                 held[i][k] = hs.scatter[wins[i][k]]
         sp_size.step()
