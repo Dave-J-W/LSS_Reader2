@@ -207,6 +207,8 @@ def edits(preset):
     for row in _fp.OPTIONS:              # the Fit setup tab's rows (#738 A1b), by their labels
         if row.path in A1B_PATHS and _fp._leaf(p, row.path) != _fp._leaf(b, row.path):
             v = _fp._leaf(p, row.path)
+            if row.filed:                # #738 A1c: from file, or the value pinned
+                v = 'from file' if v.get('mode') == 'file' else v.get('value')
             out.append('%s: %s' % (row.label.split(' (')[0].lower(), 'blank' if v is None else
                                    ('on' if v else 'off') if isinstance(v, bool) else
                                    '-'.join('%g' % t for t in v) if isinstance(v, (list, tuple)) else v))
