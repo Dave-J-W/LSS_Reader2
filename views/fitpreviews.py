@@ -1361,11 +1361,11 @@ class FitPreviews(QWidget):
                 extra.append("the series' fit at this point, made before the point-level edit: put a panel on "
                              "point %d to see the edit" % (hot + 1))
         bg = F.background_of(series_fit, hot, spectrum, refit=refit, element=element, beam_kev=beam)
-        bg['words'] = ['point %d, the hottest: %s' % (hot + 1, 'its panel\'s refit' if bg['source'] == 'refit'
-                                                       else "the series' fit there")] + bg['words'] + extra
-        if spectrum is None:
+        if spectrum is None or not bg['items']:              # nothing drawn: its words alone
             bp.blank('; '.join(bg['words']))
             return
+        bg['words'] = ['point %d, the hottest: %s' % (hot + 1, 'its panel\'s refit' if bg['source'] == 'refit'
+                                                       else "the series' fit there")] + bg['words'] + extra
         bp.draw(spectrum, bg, self._log, gen, dict(choice=self._choice, point=hot, source=bg['source']))
 
     def _picked(self, i, k):

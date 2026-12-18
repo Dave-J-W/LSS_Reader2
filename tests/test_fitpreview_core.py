@@ -371,3 +371,16 @@ def test_the_addendum_states_the_labels_thresholds_and_the_scatter_exclusion():
                  'from %g keV below the Compton band to %g keV above the beam' % (F.SCATTER_BELOW_KEV,
                                                                                F.SCATTER_ABOVE_KEV)):
         assert want in text, want
+
+
+def test_an_element_absent_at_the_point_says_so():
+    """The review's finding 8: an element with no spectrum at the hottest point read "no fit yet"."""
+    from lss_core import mcaelements_fit
+    from test_scatter import elements_fit
+    spectra, total, beams, shapes, r = _scatter_sum()
+    fc = elements_fit(spectra, total, beams, shapes, shape='gauss', scatter='none', beam_kev=None, edge_kev=None,
+                      scatter_shapes=None)
+    efit = mcaelements_fit.from_fitcore(fc, [1, 2, 3], {e: np.full(len(total), 0.01) for e in (1, 2, 3)}, r)
+    got = F.background_of(efit, 5, None, element=1)
+    assert got['items'] == [] and got['words'] == [F.ABSENT]
+    assert F.background_of(None, 5, None, element=1)['words'] == [F.NO_FIT_YET]

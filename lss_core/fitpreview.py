@@ -438,6 +438,7 @@ def refit_elements_job(progress, tasks):
 
 BG_BELOW_WINDOW = BG_ABOVE_WINDOW = 1.0     # keV: without a beam energy, the fit window widened by this each side
 NO_BEAM = 'no beam energy: the fit window widened by 1 keV each side'
+ABSENT = 'this element is absent at the hottest point'      # the Background plot's point is the hottest
 LINE_FWHM_KEV = 0.15        # a line's width for ``unmodelled_lines``' peak search (about the detector's at 6 keV)
 LINE_Z = 5.0                # sigma: a peak "shows" where its channels stand this far above their side bands
 LINE_TOL_KEV = 0.03         # a peak is an escape, or near a table line, within this of its energy
@@ -529,8 +530,11 @@ def background_of(series_fit, point, spectrum, refit=None, element=None, beam_ke
     from .fitcore import background_pieces as B
     empty = dict(x_kev=np.zeros(0), window=None, scatter_windows=None, items=[], total=np.zeros(0), words=[NO_FIT_YET],
                  source=None, held=False, beam_kev=None, unmodelled=[])
-    if series_fit is None or spectrum is None:
+    if series_fit is None:
         return empty
+    if spectrum is None or (element is not None and not isinstance(series_fit, dict)
+                            and _series_point(series_fit, point, element)[0] is None and refit is None):
+        return dict(empty, words=[ABSENT if element is not None else 'no fit at this point'])
     d = np.asarray(spectrum, float)
     use = refit if refit is not None and refit.get('fit') is not None else None
     words = []
@@ -565,7 +569,7 @@ def background_of(series_fit, point, spectrum, refit=None, element=None, beam_ke
                 k = 1.0
                 words.append('the scatter sized without its count scale (not kept with this fit)')
         if fit_k is None:
-            return dict(empty, words=['absent at this point' if element is not None else 'no fit at this point'])
+            return dict(empty, words=[ABSENT if element is not None else 'no fit at this point'])
         view = _ElementsAtPoint(held, point, element, fit_k, k)
         beams = view.options.beam_kev
         e0 = None

@@ -948,3 +948,20 @@ def test_the_plot_follows_the_log_tick(qapp, recorder, synthetic_series):
     span = d[1] - d[0]
     assert lo >= d[0] - 0.1 * span and hi <= d[1] + 0.1 * span
     assert recorder.exceptions == []
+
+
+def test_an_element_absent_at_the_hottest_point_says_so(qapp, recorder, scan):
+    """The review's finding 8: element 2 with no spectrum at the hottest point read "point N, the hottest: the
+    series' fit there; no fit yet"."""
+    spectra, total, beams = scan
+    hot = F.hottest_of('energy-edge', F.levels_of(total), len(BELOW) - 1)
+    gone = [list(sp) for sp in spectra]
+    gone[1][hot] = None
+    lacking = (gone, total, beams)
+    v = _view(make_series(lacking), FAST)
+    _hand_over(v, lacking, P.built_in(FAST))
+    v.set_choice(2)
+    assert v.wait_idle(60)
+    v.show_background(True)
+    assert v.background_words() == F.ABSENT and v.background_line_names() == []
+    assert recorder.exceptions == []
