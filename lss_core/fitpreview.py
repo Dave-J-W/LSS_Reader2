@@ -13,6 +13,7 @@ key of the settings the series' sum depends on. No Qt here: ``refit_point`` runs
 - ``refit_point((generation, point, spectrum, held))``: point ``point``'s spectrum fitted with the series' held
   shapes. It equals Fit lines' fit at that point under the same settings, to the bit (the spec's invariant): the
   same function, ``peaks.fit_series``' linear step, on the same escape-processed spectrum, with the same shapes.
+  Its dict also carries the fit itself ('fit'), for the Background plot.
 - ``Generations``: each settings change raises the generation; a refit of an older one is not drawn.
 - ``sum_key(preset, data_id)``: a hash of the preset rows the series' sum fit depends on (``SUM_ROWS``) and the
   data. The sum is fitted again only when it moves.
@@ -23,6 +24,9 @@ key of the settings the series' sum depends on. No Qt here: ``refit_point`` runs
   the preset's rows (a typed Range, the file's values, a script) move them too.
 - ``refit_element((generation, point, total, spectra, held, element, options))``: one point of the per-element fit
   alone (``fitcore.elements.fit_point``, #776: equal to the series' fit there to the bit), drawn as ``refit_point``'s.
+- The Background plot (#738 Task 9): ``hottest_of`` (its point), ``background_of`` (the pieces of the hottest point's
+  fit over a wide range, ``fitcore.background_pieces``, from the series' fit or a panel's refit: never a fit of its
+  own) and ``unmodelled_lines`` (the lines the model does not cover, where they show).
 - ``Series``: what the previews show, handed them by the window (#738 Task 7a): the sum's spectra per point, the type
   of experiment and each point's intensity, and callables that make Fit lines' plan and the per-element inputs.
   ``kind_of``, ``levels_of`` and ``data_id_of`` help make one; ``plan_from_preset`` is the plan without a window.
@@ -214,7 +218,8 @@ def refit_point(task):
     """Point ``point``'s spectrum refitted with the series' held shapes: ``task`` is (generation, point, spectrum
     (N, 3: energy keV, value, σ), held (``held_from``)). Returns dict(generation, point, model ((x, y) over the
     fitted window, or None), components ({name: y} on that x), chi2_dof, area and d_area (the line's, or None),
-    words (what was fitted, or why nothing was)). Module level and picklable, for ``procpool.ordered_map``."""
+    words (what was fitted, or why nothing was)), and, where it fitted, 'fit' (the ``peaks.FitResult``: what the
+    Background plot draws, #738 Task 9). Module level and picklable, for ``procpool.ordered_map``."""
     from .fitcore import fluorescence as fluo
     from .fitcore import peaks
     generation, point, spectrum, held = task
@@ -236,7 +241,7 @@ def refit_point(task):
         fit = fluo._scale_errors([fit], j, held['error_scale'])[0]
     out.update(result_of(fit, x, j, generation, point),
                words=('fallback: %s' % held['fallback']) if held['fallback'] else
-               "the line's centre and width held from the series' sum")
+               "the line's centre and width held from the series' sum", fit=fit)
     return out
 
 
@@ -385,7 +390,8 @@ def refit_element(task):
     element's there (None where absent; the elements in the series' order), held (``ElementsFit.held``), element (the
     index of the element drawn; None: the fit code's fit of the sum), options (``ElementsOptions`` after an edit, or
     None: the series' own)). Returns ``refit_point``'s dict for that element (model, components, chi2_dof, area and
-    d_area of its line, words). Raises ValueError where ``options`` differ from the series' in more than their
+    d_area of its line, words; where it fitted, 'fit' and 'scale', the fit and its count scale, for the Background
+    plot). Raises ValueError where ``options`` differ from the series' in more than their
     point-level fields (``fitcore.elements.fit_point``: fit the series again)."""
     from .fitcore import elements as fel
     generation, point, total, spectra, held, element, options = task
@@ -410,7 +416,8 @@ def refit_element(task):
     p = fit.peaks[0]
     out.update(model=(xw, fit.model(xw)), components=element_components(fit, xw), chi2_dof=fit.chi2_dof,
                area=p.area, d_area=p.area_err,
-               words='; '.join(str(w) for w in (words or ())) or "the line's shape held from the series' sums")
+               words='; '.join(str(w) for w in (words or ())) or "the line's shape held from the series' sums",
+               fit=fit, scale=pf.scale['total'] if element is None else pf.scale['each'][element])
     return out
 
 
@@ -425,6 +432,227 @@ def refit_elements_job(progress, tasks):
             progress.check()
         out.append(r)
     return out
+
+
+# ---- the Background plot (#738 Task 9): the hottest point's fit over a wide range
+
+BG_BELOW_WINDOW = BG_ABOVE_WINDOW = 1.0     # keV: without a beam energy, the fit window widened by this each side
+NO_BEAM = 'no beam energy: the fit window widened by 1 keV each side'
+LINE_FWHM_KEV = 0.15        # a line's width for ``unmodelled_lines``' test (about the detector's at 6 keV)
+LINE_Z = 5.0                # sigma: a line "shows" where its channels stand this far above their side bands
+LINE_GROUPS = 2             # the first groups of each family looked for: Kα and Kβ, Lα and Lβ1
+LINE_LABELS = 8             # at most this many labels
+ELASTIC_ESCAPE, COMPTON_ESCAPE = 'elastic Si esc', 'Compton Si esc'
+
+
+def hottest_of(kind, levels, edge_index=None):
+    """The hottest point: the one panel's point (``default_points`` with 1 panel), for every type of experiment; None
+    with no points."""
+    pts = default_points(kind, levels, edge_index, panels=1)
+    return pts[0][1] if pts else None
+
+
+class _ElementsAtPoint:
+    """The fit code's ``ElementsFit`` as ``background_pieces.pieces`` reads it, at one point, rebuilt from the
+    window's per-element fit (``mcaelements_fit.ElementsFit``: its ``held``, the fit code's series record, and its
+    count scales): the point's fit of the sum (``element`` None) or of element index ``element``, and its scale ``k``."""
+
+    def __init__(self, held, point, element, fit, k):
+        n = int(held['n_points'])
+        n_el = len(held.get('info_elements') or ()) or (element + 1 if element is not None else 0)
+        self.options = held['options']
+        self.window = tuple(held['window'])
+        self.scatter = held.get('scatter_record') or {}
+        self.total = [None] * n
+        self.each = [[None] * n for _ in range(n_el)]
+        self.scale = {'total': [1.0] * n, 'each': [[1.0] * n for _ in range(n_el)]}
+        if element is None:
+            self.total[point] = fit
+            self.scale['total'][point] = k
+        else:
+            self.each[element][point] = fit
+            self.scale['each'][element][point] = k
+
+
+def _series_point(efit, point, element):
+    """(the fit, its count scale) of the window's per-element fit ``efit`` at ``point``: the sum's (``element``
+    None) or element index ``element``'s (sorted element order); (None, None) where it has none."""
+    if element is None:
+        fits = efit.total_results or []
+        key = 'total'
+    else:
+        els = sorted(efit.each)
+        if element >= len(els):
+            return None, None
+        fits = efit.each[els[element]].get('results') or []
+        key = 'each'
+    fit = fits[point] if point < len(fits) else None
+    sc = (getattr(efit, 'scale', None) or {}).get(key)
+    if sc is None:
+        return fit, None
+    k = sc[point] if element is None else sc[element][point]
+    return fit, (None if k is None else float(k))
+
+
+def same_options(options, base):
+    """True where the per-element ``options`` (``ElementsOptions``, or None: the series' own) are ``base`` in every
+    field (``fitcore.elements._same``), as ``refit_element`` tells the series' own options from an edit."""
+    from .fitcore import elements as fel
+    if options is None:
+        return True
+    return all(fel._same(getattr(options, f.name), getattr(base, f.name)) for f in dataclasses.fields(base))
+
+
+def _peak_centres(fit):
+    return [float(p.centre) for p in getattr(fit, 'peaks', None) or ()]
+
+
+def background_of(series_fit, point, spectrum, refit=None, element=None, beam_kev=None):
+    """What the Background plot draws at ``point`` (the hottest): ``fitcore.background_pieces.pieces`` of the fit there,
+    over min(line - 1, E0 - 2.4) to E0 + 0.8 keV, or, without a beam energy, the fit window widened by 1 keV each side
+    (said in the words). No fit is made here.
+
+    - ``series_fit``: the series' fit the previews hold: Fit lines' result (``fit_line_series``' dict, the Sum; pass
+      the point's ``beam_kev``), or the window's per-element fit (``mcaelements_fit.ElementsFit`` with its ``held`` and
+      ``scale``; ``element`` the index of the element drawn in sorted order, None its sum). None: "no fit yet".
+    - ``refit``: a panel's refit of this point (``refit_point``'s or ``refit_element``'s dict, carrying 'fit' and, for
+      an element, 'scale'), drawn in place of the series' fit there; None: the series' own.
+    - ``spectrum``: the point's spectrum as given to the fit, before any escape strip.
+
+    Returns ``pieces``' dict (x_kev, window, scatter_windows, items, total, words) and: 'source' ('refit' or
+    'series'), 'held' (a piece of the held scatter is drawn), 'beam_kev', and 'unmodelled' (``unmodelled_lines``)."""
+    from .fitcore import background_pieces as B
+    empty = dict(x_kev=np.zeros(0), window=None, scatter_windows=None, items=[], total=np.zeros(0), words=[NO_FIT_YET],
+                 source=None, held=False, beam_kev=None, unmodelled=[])
+    if series_fit is None or spectrum is None:
+        return empty
+    d = np.asarray(spectrum, float)
+    use = refit if refit is not None and refit.get('fit') is not None else None
+    words = []
+    if isinstance(series_fit, dict):
+        fit = series_fit
+        if use is not None:
+            each = list(series_fit.get('each') or [])
+            each += [None] * (point + 1 - len(each))
+            each[point] = use['fit']
+            fit = dict(series_fit, each=each)
+        each = fit.get('each') or []
+        r = each[point] if point < len(each) else None
+        o = fit.get('options')
+        window = tuple(o.x_range) if o is not None and o.x_range else (float(d[0, 0]), float(d[-1, 0]))
+        e0 = None if beam_kev is None or not np.isfinite(beam_kev) else float(beam_kev)
+        lo = hi = None
+        if e0 is None:
+            lo, hi = window[0] - BG_BELOW_WINDOW, window[1] + BG_ABOVE_WINDOW
+            words.append(NO_BEAM)
+        out = B.pieces(fit, d, point, lo_kev=lo, hi_kev=hi, beam_kev=e0)
+        covered = _peak_centres(r)
+    else:
+        held = getattr(series_fit, 'held', None)
+        if not held:
+            return dict(empty, words=['no per-element fit of the series'])
+        if use is not None:
+            fit_k, k = use['fit'], float(use.get('scale') or 1.0)
+        else:
+            fit_k, k = _series_point(series_fit, point, element)
+            if fit_k is not None and k is None:
+                k = 1.0
+                words.append('the scatter sized without its count scale (not kept with this fit)')
+        if fit_k is None:
+            return dict(empty, words=['absent at this point' if element is not None else 'no fit at this point'])
+        view = _ElementsAtPoint(held, point, element, fit_k, k)
+        beams = view.options.beam_kev
+        e0 = None
+        if beams is not None:
+            b = np.broadcast_to(np.asarray(beams, float), (int(held['n_points']),))
+            e0 = float(b[point]) if np.isfinite(b[point]) else None
+        lo = hi = None
+        if e0 is None:
+            lo, hi = view.window[0] - BG_BELOW_WINDOW, view.window[1] + BG_ABOVE_WINDOW
+            words.append(NO_BEAM)
+        out = B.pieces(view, d, point, element=element, lo_kev=lo, hi_kev=hi)
+        covered = _peak_centres(fit_k)
+    out['words'] = list(out['words']) + words
+    names = [it['name'] for it in out['items']]
+    covered += [float(n.split(':', 1)[1]) for n in names if n.startswith('family:')]
+    out.update(source='series' if use is None else 'refit', beam_kev=e0,
+               held=any(n in ('elastic', 'compton', 'scatter (held)') for n in names))
+    x = out['x_kev']
+    fitted_escape = any(it['name'] == 'escape' and it['in_fit'] for it in out['items'])
+    out['unmodelled'] = unmodelled_lines(d, float(x[0]), float(x[-1]), e0, covered,
+                                         escape_covered=fitted_escape) if len(x) else []
+    return out
+
+
+def _candidates(lo, hi, beam_kev):
+    """(energy, label) of the line table's lines in [lo, hi] keV that the beam excites (all where it is unknown):
+    each element's first ``LINE_GROUPS`` groups (Kα, Kβ; Lα, Lβ1), and the elastic's and the Compton peak's Si
+    escapes."""
+    from .fitcore import xrf_lines as XL
+    out = []
+    for key, (_z, edge, energies) in XL.TABLE.items():
+        if beam_kev is not None and beam_kev <= edge:
+            continue
+        symbol, family = key.split()
+        for label, names in XL.GROUPS[family][:LINE_GROUPS]:
+            present = [n for n in names if n in energies]
+            if present and lo <= energies[present[0]] <= hi:
+                out.append((float(energies[present[0]]), '%s %s' % (symbol, label)))
+    if beam_kev is not None:
+        for e, label in ((beam_kev, ELASTIC_ESCAPE), (XL.compton_kev(beam_kev), COMPTON_ESCAPE)):
+            esc = XL.escape_kev(e)
+            if esc is not None and lo <= esc <= hi:
+                out.append((float(esc), label))
+    return sorted(out)
+
+
+def unmodelled_lines(spectrum, lo, hi, beam_kev=None, covered=(), escape_covered=False, fwhm=LINE_FWHM_KEV, z=LINE_Z):
+    """The lines of the line table (``fitcore.xrf_lines``: other elements' lines, #635, the known neighbours' lines;
+    the elastic's and the Compton peak's Si escapes) that show in ``spectrum`` between ``lo`` and ``hi`` keV and that the model does not cover:
+    [{'energy', 'label'}] in energy order, at most ``LINE_LABELS``.
+
+    A line "shows" where the channels within ``fwhm`` / 2 of it stand ``z`` sigma above the mean of its side bands
+    (``fwhm`` to 2 ``fwhm`` away on each side). A line within ``fwhm`` of an energy in ``covered`` (the model's line
+    centres and family lines) is not looked for, nor one within 3 ``fwhm`` of the beam or between the Compton peak and
+    the beam (the scatter, which is not a line); the escapes are left out where the fit fitted the escape
+    (``escape_covered``). Table lines that fall on one peak share one label ("A / B", an escape first: the table's
+    other lines there are only coincidences of energy)."""
+    d = np.asarray(spectrum, float)
+    if d.ndim != 2 or len(d) < 5:
+        return []
+    from .fitcore import xrf_lines as XL
+    x, y = d[:, 0], d[:, 1]
+    s = d[:, 2] if d.shape[1] > 2 else np.sqrt(np.maximum(y, 1.0))
+    keep = []
+    scatter = None
+    if beam_kev is not None:
+        scatter = (XL.compton_kev(beam_kev) - 3 * fwhm, beam_kev + 3 * fwhm)
+    for e, label in _candidates(lo, hi, beam_kev):
+        if any(abs(e - c) < fwhm for c in covered):
+            continue
+        if label in (ELASTIC_ESCAPE, COMPTON_ESCAPE) and escape_covered:
+            continue
+        if scatter is not None and scatter[0] <= e <= scatter[1]:
+            continue
+        peak = np.abs(x - e) <= fwhm / 2
+        side = (np.abs(x - e) >= fwhm) & (np.abs(x - e) <= 2 * fwhm)
+        if peak.sum() < 2 or (side & (x < e)).sum() < 2 or (side & (x > e)).sum() < 2:
+            continue
+        base = float(np.mean(y[side]))
+        var_base = float(np.sum(s[side] ** 2)) / side.sum() ** 2
+        excess = float(np.sum(y[peak] - base))
+        sig = np.sqrt(float(np.sum(s[peak] ** 2)) + peak.sum() ** 2 * var_base)
+        if sig > 0 and excess > z * sig:
+            keep.append((e, label))
+    groups = []
+    for e, label in keep:                  # lines on one peak share a label
+        if groups and e - groups[-1][0] < fwhm / 2:
+            groups[-1][1].append(label)
+        else:
+            groups.append((e, [label]))
+    esc = (ELASTIC_ESCAPE, COMPTON_ESCAPE)
+    return [dict(energy=e, label=' / '.join(sorted(labels, key=lambda t: t not in esc)))
+            for e, labels in groups][:LINE_LABELS]
 
 
 # ---- what the previews show: a series, as the window hands it

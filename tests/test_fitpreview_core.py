@@ -221,3 +221,100 @@ def test_an_xfntr_curves_near_qc_point_is_the_one_nearest_qc():
     assert F.kind_of(xf, [10.0] * 9)[1] is None
     pts = F.default_points('xfntr', [1, 2, 5, 9, 30, 12, 8, 6, 5], edge_index=near, panels=4)
     assert ('near Qc', 2) in pts
+
+
+# ---- the Background plot's core (#738 Task 9): the hottest point's fit, never a fit of its own
+
+def test_the_hottest_point_is_the_one_panels_rule_for_every_type_of_experiment():
+    lv = [1, 2, 5, 9, 30, 12, 8, 6, 5, 4, 3, 2]
+    for kind in ('energy-edge', 'energy', 'xfntr', 'time', 'limit'):
+        assert F.hottest_of(kind, lv, edge_index=3) == 4, kind
+    assert F.hottest_of('single', [7.0]) == 0
+    assert F.hottest_of('time', []) is None
+
+
+def test_a_point_s_refit_carries_the_fit_it_drew_and_keeps_its_other_keys():
+    """The Background plot draws the panel's own fit (no fifth fit): the refit hands it over as 'fit'."""
+    data = _series(counts=(2e4, 8e3, 3e4), n=6, width=1.5)
+    r = fluo.fit_line_series(data, _options(), poisson=True)
+    one = F.refit_point((1, 2, data[2], F.held_from(r, poisson=True)))
+    assert {'generation', 'point', 'model', 'components', 'chi2_dof', 'area', 'd_area', 'words'} <= set(one)
+    assert one['fit'].peaks[r['j']].area == r['each'][2].peaks[r['j']].area == one['area']
+
+
+def _scatter_sum():
+    """test_scatter.py's Zn edge scan, its sum fitted by Fit lines (the sum's fit never holds the scatter)."""
+    from test_scatter import LINE as ZN, edge_scan
+    spectra, total, beams, _, shapes = edge_scan()
+    o = peaks.FitOptions(background='quadratic', n_peaks=1, centres=(ZN,), x_range=(ZN - 0.4, ZN + 0.4))
+    return spectra, total, beams, shapes, fluo.fit_line_series(total, o, poisson=True)
+
+
+def test_the_sum_s_background_is_background_pieces_of_fit_lines_result_or_of_the_panel_s_refit():
+    from lss_core.fitcore import background_pieces as B
+    _sp, total, beams, _sh, r = _scatter_sum()
+    k = 5
+    want = B.pieces(r, total[k], k, beam_kev=beams[k])
+    got = F.background_of(r, k, total[k], beam_kev=beams[k])
+    assert got['source'] == 'series' and not got['held']
+    assert [it['name'] for it in got['items']] == [it['name'] for it in want['items']]
+    for a, b in zip(got['items'], want['items']):
+        assert np.array_equal(a['y'], b['y'], equal_nan=True)
+    assert any('not held' in w for w in got['words'])
+    one = F.refit_point((1, k, total[k], F.held_from(r, poisson=True)))
+    via = F.background_of(r, k, total[k], refit=one, beam_kev=beams[k])
+    assert via['source'] == 'refit'
+    assert np.array_equal(via['total'], want['total'], equal_nan=True)       # the refit is Fit lines' fit, to the bit
+
+
+def test_without_a_beam_energy_the_range_is_the_window_widened_by_1_kev_and_says_so():
+    _sp, total, _b, _sh, r = _scatter_sum()
+    got = F.background_of(r, 2, total[2], beam_kev=None)
+    lo, hi = r['options'].x_range
+    x = got['x_kev']
+    assert x[0] >= lo - 1.0 - 1e-9 and x[-1] <= hi + 1.0 + 1e-9 and x[0] < lo - 0.9 and x[-1] > hi + 0.9
+    assert any('no beam energy' in w for w in got['words'])
+
+
+def test_no_series_fit_says_no_fit_yet():
+    got = F.background_of(None, 0, np.zeros((5, 3)))
+    assert got['items'] == [] and got['words'] == [F.NO_FIT_YET]
+
+
+def test_an_element_s_background_through_the_window_s_per_element_fit_equals_background_pieces():
+    """The window's per-element fit (mcaelements_fit.ElementsFit) keeps the record pieces() reads (its held, its count
+    scales); at the hottest point the plot draws the same pieces as pieces() on the fit code's own fit, from the
+    series or from a panel's refit of that point (fit_point, equal there to the bit)."""
+    from lss_core import mcaelements_fit
+    from lss_core.fitcore import background_pieces as B
+    from test_scatter import elements_fit
+    spectra, total, beams, shapes, r = _scatter_sum()
+    fc = elements_fit(spectra, total, beams, shapes, shape='tail')
+    steps = {e: np.full(len(total), 0.01) for e in (1, 2, 3)}
+    efit = mcaelements_fit.from_fitcore(fc, [1, 2, 3], steps, r)
+    k, e = 5, 1
+    want = B.pieces(fc, spectra[e][k], k, element=e)
+    assert {'elastic', 'compton'} <= {it['name'] for it in want['items']}
+    got = F.background_of(efit, k, spectra[e][k], element=e)
+    assert got['held'] and got['scatter_windows'] == want['scatter_windows']
+    for a, b in zip(got['items'], want['items']):
+        assert a['name'] == b['name'] and np.array_equal(a['y'], b['y'], equal_nan=True)
+    one = F.refit_element((1, k, total[k], [spectra[q][k] for q in range(3)], efit.held, e, None))
+    via = F.background_of(efit, k, spectra[e][k], refit=one, element=e)
+    assert via['source'] == 'refit' and np.array_equal(via['total'], want['total'], equal_nan=True)
+
+
+def test_a_line_the_model_does_not_cover_is_labelled_where_it_shows():
+    """A Fe Kα peak (6.404 keV) on a flat background shows and is labelled; the flat part labels nothing, and a line
+    the model covers is not labelled."""
+    e = np.arange(5.0, 8.0, 0.01)
+    rng = np.random.default_rng(3)
+    lam = 300.0 + 4000.0 * 0.01 * np.exp(-0.5 * ((e - 6.404) / 0.06) ** 2) / (0.06 * math.sqrt(2 * math.pi))
+    y = rng.poisson(lam).astype(float)
+    spec = np.column_stack([e, y, np.sqrt(np.maximum(y, 1))])
+    got = F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None)
+    assert [g['label'] for g in got if abs(g['energy'] - 6.404) < 0.02] != []
+    assert all(abs(g['energy'] - 6.404) < 0.2 for g in got), got
+    assert F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None, covered=(6.40,)) == []
+    flat = np.column_stack([e, np.full(len(e), 300.0), np.full(len(e), math.sqrt(300.0))])
+    assert F.unmodelled_lines(flat, 5.0, 8.0, beam_kev=10.0) == []
