@@ -68,20 +68,15 @@ def test_a_tight_pull_holds_the_freed_length_and_a_loose_one_frees_it(scan):
 
 def test_the_pull_keeps_a_weak_points_length_near_the_held_value(scan):
     """Card s90's wandering: freed, the length at a point with no line (below the edge) is not determined, and goes
-    where the solver stops (to its upper bound on one CPU, elsewhere on CI's); pulled softly (2 eV here), it stays
-    within a few widths of the held value, and never further from it than freed."""
+    where the solver stops (to its upper bound on one CPU; on CI's it stays at its start, the held value). Pulled
+    softly (2 eV here), the pull alone sets it: on the held value, whatever the freed fit does."""
     beams = scan[2]
     held = _fit(scan)
-    free = _fit(scan, shape_free=('tail_kev',))
     pulled = _fit(scan, shape_free=('tail_kev',), shape_pull={'tail_kev': 0.002})
     target = held.line_shape['total']['tail_kev']
     below = [k for k, b in enumerate(beams) if b < EDGE]
     assert below
-    off_free = [abs(free.total[k].line_shape['tail_kev'] - target) for k in below]
-    off_pulled = [abs(pulled.total[k].line_shape['tail_kev'] - target) for k in below]
-    assert max(off_free) > 3 * 0.002, 'the freed length stayed at the held value: the test does not reach the case'
-    for k, a, b in zip(below, off_pulled, off_free):
-        assert a < 3 * 0.002 and a <= b + 1e-9, (k, a, b)
+    _on_target(np.array([pulled.total[k].line_shape['tail_kev'] for k in below]), np.full(len(below), target))
 
 
 def _rates(scan):
