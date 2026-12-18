@@ -39,6 +39,11 @@ CASES = {
     'scatter held, tail length free and pulled toward its law': dict(shape='tail', shape_free=('tail_kev',),
                                                                      shape_pull={'tail_kev': 0.01},
                                                                      shape_pull_target='law'),
+    # the line's core (#739 step 2), with what was in before: the tail, the step and the held scatter; the share freed
+    'scatter held, pseudo-Voigt core with the tail and step': dict(shape='tail', core='pseudo-voigt'),
+    'no scatter, Lorentzian core': dict(NO_SCATTER, core='lorentzian'),
+    'no scatter, pseudo-Voigt core, its share free and pulled': dict(NO_SCATTER, shape='gtail', core='pseudo-voigt',
+                                                                     shape_free=('eta',), shape_pull={'eta': 0.2}),
 }
 
 
@@ -96,6 +101,8 @@ def test_every_point_alone_equals_the_series_fit_to_the_bit(scan, case):
     ('scatter held, gauss', 'fwhm_bounds', (0.05, 0.4)),
     ('scatter held, tail length free and pulled', 'shape_pull', {'tail_kev': 0.001}),
     ('scatter held, tail length free and pulled toward its law', 'shape_pull', {'tail_kev': 0.001}),
+    ('no scatter, Lorentzian core', 'fwhm_bounds', (0.05, 0.4)),     # no shape fitted on the sums: per point
+    ('no scatter, pseudo-Voigt core, its share free and pulled', 'shape_pull', {'eta': 0.01}),
 ])
 def test_a_point_level_change_equals_the_series_fitted_with_it(scan, case, name, value):
     """Changing a point-level option leaves everything held_from fixes as it was, and one point refitted with it
@@ -125,6 +132,7 @@ def test_a_point_level_change_equals_the_series_fitted_with_it(scan, case, name,
     ('scatter_parts', ('elastic',)),
     ('fwhm_bounds', (0.05, 0.4)),            # with a tail the series' shapes are fitted within the bounds
     ('escape_scale', 1.3),
+    ('core', 'pseudo-voigt'),                # the core changes the shapes fitted on the sums (#739 step 2)
 ])
 def test_a_series_level_change_is_refused(scan, name, value):
     spectra, total, opt = _series(scan, 'scatter held, tail')

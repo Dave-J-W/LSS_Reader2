@@ -171,6 +171,28 @@ combination"; ``presets.py`` maps a preset onto these options). Each default bel
   record keeps both sizes;
 - ``prior_kev`` with ``math.inf`` for one width: no pull on that one (its residual is 0 and it adds no information).
 
+**The line's core** (``ElementsOptions.core``; LSS_Reader2 #739 step 2, the one engine: the owner, 2026-12-17, "every
+option should combine with every other, one engine"). The line's core is one of Fit lines' three shapes
+(``peaks.SHAPES``): ``'gaussian'`` (the default, today's fit, bit for bit), ``'lorentzian'``, 1 / (1 + (2 d / w)^2),
+or ``'pseudo-voigt'``, eta times that Lorentzian plus 1 - eta times the Gaussian, both of the one FWHM w (Fit lines'
+profiles and areas, ``peaks._profile`` and ``peaks._area``: the core's area is h w pi / 2 for the Lorentzian, the
+whole curve's, also where its wings run beyond the window). Each core takes every rung's tail and step, the held
+scatter, every background and the pulls; the sum at each point and each element alike. A pseudo-Voigt's
+Lorentzian share ``eta`` (0 to 1, started at 0.5 as Fit lines' is) is one of the shape's parameters: fitted on the
+series' sum and on each element's own sum, held at each point (as Fit lines holds the sum's), or freed there with
+``shape_free`` (True, or a tuple naming ``'eta'``) and pulled with ``shape_pull`` as the others. Caveats:
+- the tail and the step are the detector's (charge lost on the way): they keep the Gaussian of the line's FWHM
+  whatever the core, and their shares are of the line's area as before. A Lorentzian part is the line's own width
+  (or a stand-in for the detector's long wings), not the detector's resolution, so the tail is not convolved with
+  it. Between a heavy Lorentzian share and a long tail the fit may trade the low side;
+- the series fit that starts each point and centres the pull on the centre and the FWHM takes the line options'
+  shape (``line_options.shape``); presets give both the one shape (``presets.to_options``). Where they differ the
+  notes say so: a Gaussian's FWHM is not a Lorentzian's;
+- the scatter's sizing window and the 'held' background's side bands (further than 1.5 FWHM from the line) are as
+  before: a Lorentzian line's wings reach into both.
+The known-truth checks are in tests/test_core_shape.py (a pseudo-Voigt line with a tail on a straight background,
+and the pseudo-Voigt core with the tail and the held scatter on test_scatter.py's edge scan).
+
 Not here yet: other peaks of the series' sum (only the element's line is fitted; a note says so), the escape fitted
 rather than stripped.
 """
@@ -206,19 +228,32 @@ SCATTERS = {'none': 'not held (the straight background takes it)',
 ESCAPE_IN_WINDOW = 0.25   # keV: the scatter's Si escape is fitted in its shape only when it peaks this far inside the
 #                           shape's window (E0 - 1.74 keV above E0 - lo); otherwise nothing there sets it, and it is
 #                           held (at 0 after the escape strip, else at Reed's fraction)
+#: the line's core (``ElementsOptions.core``; LSS_Reader2 #739 step 2, module docs "The line's core"): the names are
+#: Fit lines' shapes (``peaks.SHAPES``), so that a preset's one shape sets both fits
+CORES = {'gaussian': 'a Gaussian', 'lorentzian': 'a Lorentzian',
+         'pseudo-voigt': 'a pseudo-Voigt (a share eta Lorentzian, the rest Gaussian, of one FWHM)'}
 _SHAPE_PARS = {'gauss': (), 'gstep': ('step',), 'gtail': ('tail', 'tail_kev'), 'tail': ('tail', 'tail_kev', 'step')}
 _TAILED = ('gtail', 'tail')
 _STEPPED = ('gstep', 'tail')
 # the study's bounds (LSS_Reader2 #565, card s48's table): a tail share up to 0.8, its length 5 to 500 eV, a step up
-# to 1 per keV (raised from 0.2 at card s43 so that no shape is held back by it)
-_SHAPE_BOUNDS = {'tail': (0.0, 0.8), 'tail_kev': (0.005, 0.5), 'step': (0.0, 1.0)}
+# to 1 per keV (raised from 0.2 at card s43 so that no shape is held back by it); a pseudo-Voigt's Lorentzian share
+# eta 0 to 1 (Fit lines' bounds, peaks.fit)
+_SHAPE_BOUNDS = {'tail': (0.0, 0.8), 'tail_kev': (0.005, 0.5), 'step': (0.0, 1.0), 'eta': (0.0, 1.0)}
 #: what ``ElementsOptions.shape_pull`` pulls toward (``shape_pull_target``)
 PULL_TARGETS = ('held', 'law')
-_SHAPE_STARTS = {'tail': (0.02, 0.1, 0.3), 'tail_kev': (0.02, 0.05, 0.15), 'step': (1e-3,)}
+# eta starts at 0.5, as in Fit lines' fit (peaks.fit)
+_SHAPE_STARTS = {'tail': (0.02, 0.1, 0.3), 'tail_kev': (0.02, 0.05, 0.15), 'step': (1e-3,), 'eta': (0.5,)}
 _G = 4 * math.log(2)
 _FLOOR = 1e-9
 _S2 = math.sqrt(2.0)
 _GAREA = math.sqrt(math.pi / _G)                 # the area of a Gaussian of unit height and unit FWHM
+_LAREA = math.pi / 2                             # the area of a Lorentzian of unit height and unit FWHM
+
+
+def _pars_of(shape, core='gaussian'):
+    """The line's shape parameters for the shape ``shape`` (``LINE_SHAPES``) on the core ``core`` (``CORES``): the
+    shape's own (``_SHAPE_PARS``) and, for a pseudo-Voigt core, its Lorentzian share ``eta`` last."""
+    return _SHAPE_PARS[shape] + (('eta',) if core == 'pseudo-voigt' else ())
 
 
 @dataclass
@@ -246,7 +281,9 @@ class ElementsOptions:
     ``shape_pull_target``: what the pulls pull toward, ``'held'`` (the held values above) or ``'law'`` (each series'
     own law: a first pass with nothing pulled, then at each point the value its strong points give there, a smooth
     curve in the input rate, ``_pull_targets``; card s92: the held value moves with what goes into the series' sum,
-    the law does not)."""
+    the law does not); ``core``: the line's core under the shape's tail and step, one of ``CORES`` (module docs,
+    "The line's core"; 'gaussian', the default, is today's fit, bit for bit; a pseudo-Voigt's ``eta`` is one of the
+    shape's parameters, held or freed as the others)."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
@@ -269,6 +306,7 @@ class ElementsOptions:
     scatter_parts: tuple = SCATTER_PARTS
     shape_pull: object = None
     shape_pull_target: str = 'held'
+    core: str = 'gaussian'
 
     def check(self):
         if not (np.isfinite(self.escape_scale) and self.escape_scale > 0):
@@ -277,6 +315,9 @@ class ElementsOptions:
             raise ValueError('background %r: use one of %s' % (self.background, ', '.join(BACKGROUNDS)))
         if self.shape not in LINE_SHAPES:
             raise ValueError('shape %r: use one of %s' % (self.shape, ', '.join(LINE_SHAPES)))
+        if self.core not in CORES:
+            raise ValueError('core %r: use one of %s' % (self.core, ', '.join(CORES)))
+        pars = _pars_of(self.shape, self.core)
         if self.scatter not in SCATTERS:
             raise ValueError('scatter %r: use one of %s' % (self.scatter, ', '.join(SCATTERS)))
         # sets of names are lists or tuples: a string is refused, and a dict or an iterator would be used up by the
@@ -287,9 +328,9 @@ class ElementsOptions:
                                                                                          ', '.join(TERMS)))
         if not isinstance(self.shape_free, bool) and self.shape_free is not None:
             if not isinstance(self.shape_free, (list, tuple)) or \
-                    any(nm not in _SHAPE_PARS[self.shape] for nm in self.shape_free):
-                raise ValueError('shape_free %r: True, False or a tuple of names among %s (shape %r)' % (
-                    self.shape_free, ', '.join(_SHAPE_PARS[self.shape]) or 'none', self.shape))
+                    any(nm not in pars for nm in self.shape_free):
+                raise ValueError('shape_free %r: True, False or a tuple of names among %s (shape %r, core %r)' % (
+                    self.shape_free, ', '.join(pars) or 'none', self.shape, self.core))
         if not isinstance(self.scatter_parts, (list, tuple)) or \
                 any(q not in SCATTER_PARTS for q in self.scatter_parts) or \
                 len(set(self.scatter_parts)) != len(self.scatter_parts):
@@ -307,11 +348,10 @@ class ElementsOptions:
             if self.edge_kev is not None and not 0.0 < float(self.edge_kev) < 200.0:
                 raise ValueError('edge_kev %r: give it in keV, finite and positive' % (self.edge_kev,))
         if self.shape_pull is not None:
-            if not isinstance(self.shape_pull, dict) or any(nm not in _SHAPE_PARS[self.shape] or
-                                                            not (np.isfinite(v) and v > 0)
+            if not isinstance(self.shape_pull, dict) or any(nm not in pars or not (np.isfinite(v) and v > 0)
                                                             for nm, v in self.shape_pull.items()):
-                raise ValueError('shape_pull %r: a dict of positive widths by the names among %s (shape %r)' % (
-                    self.shape_pull, ', '.join(_SHAPE_PARS[self.shape]) or 'none', self.shape))
+                raise ValueError('shape_pull %r: a dict of positive widths by the names among %s (shape %r, core %r)'
+                                 % (self.shape_pull, ', '.join(pars) or 'none', self.shape, self.core))
         if self.shape_pull_target not in PULL_TARGETS:
             raise ValueError('shape_pull_target %r: one of %s' % (self.shape_pull_target, ', '.join(PULL_TARGETS)))
         if self.prior_kev is not None and (len(self.prior_kev) != 2 or min(self.prior_kev) <= 0):
@@ -352,9 +392,11 @@ class ElementsFit:
 
 @dataclass
 class ShapedFitResult(peaks.FitResult):
-    """A ``peaks.FitResult`` whose line has a step and maybe a low-side tail (``line_shape``: ``kind`` and its
-    parameters ``tail``, ``tail_kev``, ``step``), so that ``model`` draws them. Its peak's ``height`` is the Gaussian
-    core's, its ``area`` the line's (the core and the tail, never the step: module docs). With the scatter held
+    """A ``peaks.FitResult`` whose line has a step and maybe a low-side tail, or a core other than a Gaussian
+    (``line_shape``: ``kind`` and its parameters ``tail``, ``tail_kev``, ``step``; ``core`` and ``eta`` where the core
+    is not a Gaussian), so that ``model`` draws them. Its peak's ``height`` is the core's, its ``shape`` and ``eta``
+    the core's (as Fit lines' peaks), its ``area`` the line's (the core and the tail, never the step: module docs).
+    With the scatter held
     (``held``: its energies and values in the spectrum's units on the window; ``scatter``: its shift, sizes and
     sizing fit), ``model`` adds it, ``held_at`` gives it alone, and ``background_at`` stays the straight background."""
     line_shape: dict = field(default_factory=dict)
@@ -410,12 +452,39 @@ def _dense(coef, powers):
 
 
 def _free_names(opt):
-    """The shape's parameters freed at each point (``ElementsOptions.shape_free``), in ``_SHAPE_PARS`` order."""
+    """The shape's parameters freed at each point (``ElementsOptions.shape_free``), in ``_pars_of`` order."""
     if opt.shape_free is True:
-        return _SHAPE_PARS[opt.shape]
+        return _pars_of(opt.shape, opt.core)
     if not opt.shape_free:
         return ()
-    return tuple(nm for nm in _SHAPE_PARS[opt.shape] if nm in opt.shape_free)
+    return tuple(nm for nm in _pars_of(opt.shape, opt.core) if nm in opt.shape_free)
+
+
+def _unit_area(sp):
+    """The line's core's area per unit height and unit FWHM, for the shape parameters ``sp`` (``core``, absent for a
+    Gaussian, and a pseudo-Voigt's ``eta``): the Gaussian's, the Lorentzian's (pi / 2), or the pseudo-Voigt's mix of
+    the two (Fit lines' areas, ``peaks._area``)."""
+    core = sp.get('core', 'gaussian')
+    if core == 'gaussian':
+        return _GAREA
+    if core == 'lorentzian':
+        return _LAREA
+    eta = float(sp['eta'])
+    return eta * _LAREA + (1.0 - eta) * _GAREA
+
+
+def _core_profile(d, w, g, sp):
+    """The core of unit height at the distances ``d`` from its centre, of FWHM ``w``, for ``sp``'s core: the Gaussian
+    ``g`` itself, the Lorentzian 1 / (1 + (2 d / w)^2), or the pseudo-Voigt eta L + (1 - eta) g (Fit lines' profiles,
+    ``peaks._profile``)."""
+    core = sp.get('core', 'gaussian')
+    if core == 'gaussian':
+        return g
+    lor = 1.0 / (1.0 + (2.0 * d / w) ** 2)
+    if core == 'lorentzian':
+        return lor
+    eta = float(sp['eta'])
+    return eta * lor + (1.0 - eta) * g
 
 
 def _pull_words(pr):
@@ -426,17 +495,22 @@ def _pull_words(pr):
 
 
 def _line(x, h, c, w, kind, sp):
-    """The line's counts per channel at ``x``: a Gaussian core of height ``h``, centre ``c`` and FWHM ``w``, with the
-    shape ``kind``'s step and tail (``sp``: ``tail``, ``tail_kev``, ``step``). The line's area L (the core and the
-    tail) is h w _GAREA / (1 - tail); the step's height below the line is step x L per keV; the tail is the Hypermet
-    exponential convolved with the core, t L exp(d/b + s^2/2b^2) erfc(d/(sqrt2 s) + s/(sqrt2 b)) / 2b, written as
-    exp(-d^2/2s^2) erfcx(z) where z >= 0 so that it cannot overflow (the two forms are equal)."""
+    """The line's counts per channel at ``x``: a core of height ``h``, centre ``c`` and FWHM ``w`` (``sp``'s ``core``:
+    a Gaussian where absent, a Lorentzian, or a pseudo-Voigt of Lorentzian share ``eta``), with the shape ``kind``'s
+    step and tail (``sp``: ``tail``, ``tail_kev``, ``step``). The line's area L (the core and the tail) is
+    h w a / (1 - tail), a the core's area per unit height and FWHM (``_unit_area``); the step's height below the line
+    is step x L per keV; the tail is the Hypermet exponential convolved with the Gaussian of the line's FWHM,
+    t L exp(d/b + s^2/2b^2) erfc(d/(sqrt2 s) + s/(sqrt2 b)) / 2b, written as exp(-d^2/2s^2) erfcx(z) where z >= 0 so
+    that it cannot overflow (the two forms are equal). The step and the tail are the detector's, so they keep that
+    Gaussian whatever the core (module docs, "The line's core")."""
     d = x - c
     g = np.exp(-_G * d ** 2 / w ** 2)
+    if 'core' in sp:
+        g = _core_profile(d, w, g, sp)
     if kind == 'gauss':
         return h * g
     t = float(sp.get('tail', 0.0)) if kind in _TAILED else 0.0
-    area = h * w * _GAREA / (1.0 - t)
+    area = h * w * _unit_area(sp) / (1.0 - t)
     s = _sigma_of(w)
     out = h * g + float(sp['step']) * area * 0.5 * erfc(d / (_S2 * s)) if kind in _STEPPED else h * g
     if kind in _TAILED:
@@ -453,12 +527,13 @@ def _line(x, h, c, w, kind, sp):
 class _Model:
     """mu = line(x; h, c, w, shape) + background (counts), u = (x - x0) / xs. ``kind`` 'own': sum_p b_p u^p over
     ``powers`` (today's, (0, 1): b0 + b1 u); 'scale': beta B(u), B the sum's background over the same powers with
-    coefficients ``B``; 'held': s B(u) with s held. ``shape``: one of ``LINE_SHAPES`` ('gauss': h g, today's
-    model, with its analytic derivatives); ``sp``: the shape's held parameters; ``free``: the shape's parameters
-    fitted instead, appended to theta after the background's in this order; ``fixed``: counts per channel added and
-    not fitted (the held scatter), or None."""
+    coefficients ``B``; 'held': s B(u) with s held. ``shape``: one of ``LINE_SHAPES`` ('gauss' on the Gaussian
+    core: h g, today's model, with its analytic derivatives); ``core``: one of ``CORES``; ``sp``: the shape's held
+    parameters; ``free``: the shape's parameters fitted instead, appended to theta after the background's in this
+    order; ``fixed``: counts per channel added and not fitted (the held scatter), or None."""
 
-    def __init__(self, x, u, kind, B=None, held=None, shape='gauss', sp=None, free=(), fixed=None, powers=(0, 1)):
+    def __init__(self, x, u, kind, B=None, held=None, shape='gauss', sp=None, free=(), fixed=None, powers=(0, 1),
+                 core='gaussian'):
         self.x, self.u, self.kind = x, u, kind
         self.fixed = None if fixed is None else np.asarray(fixed, float)
         self.powers = tuple(powers)
@@ -466,11 +541,16 @@ class _Model:
         self.B = None if B is None else _poly(B, self.cols, u)
         self.Bc, self.held = B, held
         self.shape, self.sp, self.free = shape, dict(sp or {}), tuple(free)
+        self.core = core
+        self.plain = shape == 'gauss' and core == 'gaussian'        # today's model, with its analytic derivatives
         self.nb = {'own': len(self.powers), 'scale': 1, 'held': 0}[kind]
 
     def shape_of(self, th):
-        """The shape's parameters at ``th`` (held and free), with ``kind``."""
+        """The shape's parameters at ``th`` (held and free), with ``kind`` (and ``core`` where it is not a
+        Gaussian)."""
         sp = dict(self.sp, kind=self.shape)
+        if self.core != 'gaussian':
+            sp['core'] = self.core
         for i, nm in enumerate(self.free):
             sp[nm] = float(th[3 + self.nb + i])
         return sp
@@ -487,11 +567,14 @@ class _Model:
         h, w = th[0], th[2]
         sp = self.shape_of(th)
         t = sp.get('tail', 0.0) if self.shape in _TAILED else 0.0
+        a = _unit_area(sp)
         g = np.zeros(len(th))
-        g[0], g[2] = w * _GAREA / (1 - t), h * _GAREA / (1 - t)
+        g[0], g[2] = w * a / (1 - t), h * a / (1 - t)
         if 'tail' in self.free:
-            g[3 + self.nb + self.free.index('tail')] = h * w * _GAREA / (1 - t) ** 2
-        return h * w * _GAREA / (1 - t), g
+            g[3 + self.nb + self.free.index('tail')] = h * w * a / (1 - t) ** 2
+        if 'eta' in self.free:
+            g[3 + self.nb + self.free.index('eta')] = h * w * (_LAREA - _GAREA) / (1 - t)
+        return h * w * a / (1 - t), g
 
     def parts(self, th):
         h, c, w = th[0], th[1], th[2]
@@ -505,7 +588,7 @@ class _Model:
         return h, c, w, g, bg
 
     def mu(self, th):
-        if self.shape != 'gauss':
+        if not self.plain:
             out = _line(self.x, th[0], th[1], th[2], self.shape, self.shape_of(th)) + self._bg(th)
         else:
             h, c, w, g, bg = self.parts(th)
@@ -513,7 +596,7 @@ class _Model:
         return out if self.fixed is None else out + self.fixed
 
     def jac(self, th):
-        if self.shape != 'gauss':
+        if not self.plain:
             return self._jac_shaped(th)
         h, c, w, g, bg = self.parts(th)
         d = self.x - c
@@ -717,7 +800,7 @@ def _data_start(m, n, th):
 
 
 def _area_and_error(th, cov, k, m=None):
-    if m is not None and m.shape != 'gauss':
+    if m is not None and not m.plain:
         a, g = m.area(th)
         return a * k, math.sqrt(max(float(g @ cov @ g), 0.0)) * k
     h, w = th[0], th[2]
@@ -730,27 +813,30 @@ def _area_and_error(th, cov, k, m=None):
 def _result(m, th, cov, chi2, dof, k, x0, xs, window, words, options, extra_err=0.0, held=None):
     area, area_err = _area_and_error(th, cov, k, m)
     area_err = math.sqrt(area_err ** 2 + extra_err ** 2)
+    sp = m.shape_of(th)
+    eta = {'gaussian': 0.0, 'lorentzian': 1.0}.get(m.core, None)       # Fit lines' convention (peaks.fit)
+    eta = float(sp['eta']) if eta is None else eta
     p = peaks.Peak(float(th[1]), math.sqrt(max(cov[1, 1], 0.0)), float(th[2]), math.sqrt(max(cov[2, 2], 0.0)),
-                   float(th[0] * k), math.sqrt(max(cov[0, 0], 0.0)) * k, float(area), float(area_err), 'gaussian', 0.0)
+                   float(th[0] * k), math.sqrt(max(cov[0, 0], 0.0)) * k, float(area), float(area_err), m.core, eta)
     args = ([p], m.background_coef(th) * k, x0, xs, chi2, tuple(window), int(len(m.x)), True, '; '.join(words), options)
-    if m.shape == 'gauss' and m.fixed is None:
+    if m.plain and m.fixed is None:
         return peaks.FitResult(*args)
     extra = {} if m.fixed is None else dict(held=(np.asarray(m.x, float), m.fixed * k), scatter=dict(held or {}))
-    return ShapedFitResult(*args, line_shape=m.shape_of(th), **extra)
+    return ShapedFitResult(*args, line_shape=sp, **extra)
 
 
-def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 1)):
+def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 1), core='gaussian'):
     """The line's shape on a series' sum (``n``: counts on ``x``): every parameter free, a background of ``powers``
-    (today's straight one: (0, 1)), from each start of ``_SHAPE_STARTS``. Kept: the converged start of the best
-    deviance (of any start if none converged; a start whose fit is not finite is never kept). Returns (the shape's
-    parameters, words: any at a bound or not converged). ``fixed``: counts on ``x`` held in the model (the summed
-    scatter), or None."""
+    (today's straight one: (0, 1)), on the core ``core``, from each start of ``_SHAPE_STARTS``. Kept: the converged
+    start of the best deviance (of any start if none converged; a start whose fit is not finite is never kept). Returns
+    (the shape's parameters, words: any at a bound or not converged). ``fixed``: counts on ``x`` held in the model (the
+    summed scatter), or None."""
     wm = (x >= window[0]) & (x <= window[1])
     xw, nw = x[wm], n[wm]
     fw = None if fixed is None else np.asarray(fixed, float)[wm]
     x0, xs = 0.5 * (window[0] + window[1]), 0.5 * (window[1] - window[0])
     u = (xw - x0) / xs
-    free = _SHAPE_PARS[shape]
+    free = _pars_of(shape, core)
     rest = nw if fw is None else nw - fw
     side = np.r_[rest[:5], rest[-5:]] if len(rest) >= 10 else rest
     b0 = float(np.median(side))
@@ -763,7 +849,7 @@ def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 
     bs = [b0 if p == 0 else 0.0 for p in powers]
     got = []
     for st in starts:
-        m = _Model(xw, u, 'own', shape=shape, free=free, fixed=fw, powers=powers)
+        m = _Model(xw, u, 'own', shape=shape, free=free, fixed=fw, powers=powers, core=core)
         th, cov, chi2, dof, at, ok, share = _poisson_map(m, nw, [h0, c0, w0] + bs + st, lo, hi, None)
         mu = np.maximum(m.mu(th), _FLOOR)
         dev = float(2 * np.sum(mu - nw + np.where(nw > 0, nw * np.log(np.maximum(nw, _FLOOR) / mu), 0.0)))
@@ -911,7 +997,8 @@ def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None):
                 _summed(fq, lo_w, hi_w)[1])
     powers = _powers(opt.terms)
     (xt, nt), ft = with_held(tq, tf)
-    sp_t, words = _fit_shape(xt, nt, window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=ft, powers=powers)
+    sp_t, words = _fit_shape(xt, nt, window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=ft, powers=powers,
+                             core=opt.core)
     notes = ['the sum: ' + w for w in words]
     sp_e = []
     for e in range(n_el):
@@ -920,7 +1007,7 @@ def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None):
             sp_e.append(dict(sp_t))
             continue
         sp, words = _fit_shape(got[0], got[1], window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=fe_,
-                               powers=powers)
+                               powers=powers, core=opt.core)
         sp_e.append(sp)
         notes += ['element %d: %s' % (e + 1, w) for w in words]
     return sp_t, sp_e, notes
@@ -1210,15 +1297,21 @@ def _method(opt, powers, free, sc_rec):
                 method += ' (%s part only; both sized)' % ' and '.join(opt.scatter_parts)
             if n_held < n_here:
                 method += ' (not at every point and element: the flags say where)'
-    if opt.shape != 'gauss':
-        if free and len(free) < len(_SHAPE_PARS[opt.shape]):
+    if opt.shape != 'gauss' or opt.core != 'gaussian':
+        pars = _pars_of(opt.shape, opt.core)
+        if free and len(free) < len(pars):
             how = "%s free at each point, the rest held at the series' sum's (each element's own sum's)" % \
                 ', '.join(free)
         elif free:
             how = 'its shape free at each point'
-        else:
+        elif pars:
             how = "its shape held at the series' sum's (each element's own sum's)"
-        method += '; line: %s, %s' % (LINE_SHAPES[opt.shape], how)
+        else:
+            how = ''
+        line = LINE_SHAPES[opt.shape]
+        if opt.core != 'gaussian':
+            line = line.replace('a Gaussian', CORES[opt.core], 1)
+        method += '; line: %s%s' % (line, ', ' + how if how else '')
         pulled = [(nm, w) for nm, w in (opt.shape_pull or {}).items() if nm in free]
         if pulled:
             toward = ("each one's own law in rate from a first pass" if opt.shape_pull_target == 'law'
@@ -1353,7 +1446,7 @@ def _point(k, d, els_k, opt, s):
     n = yw / kt
     u = (xw - x0) / xs
     ft = None if held_t is None else held_t[k]
-    ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=ft, powers=powers)
+    ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=ft, powers=powers, core=opt.core)
     if starts is not None:
         r0 = starts[k]
         h0 = r0.peaks[j].height / kt
@@ -1405,7 +1498,7 @@ def _point(k, d, els_k, opt, s):
         B = ths[3:3 + nb_t] * r_kt                           # the sum's background in this element's counts
         kind = info_e[e][k].get('background', s['background_kind'])
         me = _Model(xe, ue, kind, B=B, held=side_e, shape=opt.shape, sp=sp_e[e], free=free, fixed=fe_,
-                    powers=powers)
+                    powers=powers, core=opt.core)
         seed = [ths[0] * r_kt * share_e, ct, wt]
         t0 = seed + {'own': [ths[3 + i] * r_kt * side_e for i in range(nb_t)], 'scale': [side_e],
                      'held': []}[kind]
@@ -1420,7 +1513,7 @@ def _point(k, d, els_k, opt, s):
             dd = []
             for i, dp in enumerate(perts):
                 mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
-                            free=free, fixed=fe_, powers=powers)
+                            free=free, fixed=fe_, powers=powers, core=opt.core)
                 thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e, sh_e)[0]
                 dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
             d_bg += np.array(dd)
@@ -1448,7 +1541,8 @@ def _fit_elements(spectra, total, opt, series, prog):
     # each part's weight: roughly its share of the time (with the scatter held, its shapes and its sizing take most
     # of it)
     w_scatter = 80 if opt.scatter != 'none' else 0
-    w_shapes = 5 if opt.shape != 'gauss' else 0
+    shaped = bool(_pars_of(opt.shape, opt.core))             # the shape has parameters to fit on the series' sums
+    w_shapes = 5 if shaped else 0
     law = opt.shape_pull_target == 'law' and bool(_free_names(opt))
     w_first = 10 if law and opt.shape_pull else 0           # the law's first pass, when a pull follows it
     prog.start(5 + w_scatter + w_shapes + w_first + 10, 'Fitting the elements')
@@ -1470,6 +1564,9 @@ def _fit_elements(spectra, total, opt, series, prog):
     if not powers and opt.background != 'own':
         notes.append("background %r with no term: there is no background to %s, so the sum and each element are "
                      "fitted with none" % (opt.background, 'scale' if opt.background == 'scale' else 'hold'))
+    if opt.core != 'gaussian' and o.shape != opt.core:
+        notes.append("the series fit that starts the line and centres its pull is a %s, the line's core a %s"
+                     % (o.shape, opt.core))
     if n_other:
         notes.append('%d other peak(s) of the series\' sum are not fitted here' % n_other)
     n_el = len(els)
@@ -1491,7 +1588,7 @@ def _fit_elements(spectra, total, opt, series, prog):
         first = []
     notes = first + notes
     sp_t, sp_e = {}, [{} for _ in range(n_el)]
-    if opt.shape != 'gauss':
+    if shaped:
         with prog.stage(w_shapes, text="the line's shape"):
             sp_t, sp_e, shape_notes = _series_shapes(tot, els, f, window, shape, opt, held_t, held_e)
         notes += shape_notes
@@ -1513,6 +1610,8 @@ def _fit_elements(spectra, total, opt, series, prog):
     total_fits, point_flags, each, combined, flags, dof_t, dof_e, np_t, np_e, k_t, k_e = got
     prog.finish()
     line_shape = dict(kind=opt.shape, free=bool(free), free_names=tuple(free), total=sp_t, elements=sp_e)
+    if opt.core != 'gaussian':
+        line_shape['core'] = opt.core
     return ElementsFit(method, total_fits, each, combined, flags, point_flags, (float(shape[0]), float(shape[1])),
                        (float(lo_w), float(hi_w)), opt, '; '.join(notes), line_shape, sc_rec,
                        dict(total=dof_t, each=dof_e), dict(total=np_t, each=np_e), dict(total=k_t, each=k_e), s)
@@ -1572,11 +1671,13 @@ def point_options(options):
     """The names of ``ElementsOptions`` that only the per-point step reads, for these options: ``prior_kev``,
     ``pull_share`` and ``shape_pull``, and ``fwhm_bounds`` where the line is a Gaussian (with another shape the series'
     shapes are fitted within it too). With the law target (``shape_pull_target`` 'law' and a shape freed at each
-    point) ``prior_kev`` is not among them: the first pass that sets the law fits every point with it."""
+    point) ``prior_kev`` is not among them: the first pass that sets the law fits every point with it. "A Gaussian"
+    here: a line whose shape has no parameters to fit on the series' sums (the Gaussian or the Lorentzian core with no
+    tail or step)."""
     names = POINT_OPTIONS
     if options.shape_pull_target == 'law' and _free_names(options):
         names = tuple(nm for nm in names if nm != 'prior_kev')
-    return names + (('fwhm_bounds',) if options.shape == 'gauss' else ())
+    return names + (('fwhm_bounds',) if not _pars_of(options.shape, options.core) else ())
 
 
 def held_from(fit):
