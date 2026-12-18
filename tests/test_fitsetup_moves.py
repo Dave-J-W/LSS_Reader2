@@ -96,6 +96,25 @@ def test_experiment_layout_gets_the_tabs_values(window, recorder):
     assert recorder.exceptions == []
 
 
+def test_the_lock_does_not_move_the_plots(window, qapp, tmp_path, recorder):
+    """The Data strip sits above every sub-tab: its lock message must not change its height, or each Fit lines start
+    and end would resize the Fit check's canvas and queue a full redraw (one landed between two Play steps, main's
+    run after #784)."""
+    w = _open(window, qapp, tmp_path)
+    w.resize(1200, 900)
+    w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
+    qapp.processEvents()
+    cv = w.mcaCheckPages[0]['canvas']
+    before = (w.mcaDataStrip.height(), cv.size())
+    w.mcaFitLock(True)
+    qapp.processEvents()
+    assert (w.mcaDataStrip.height(), cv.size()) == before
+    w.mcaFitLock(False)
+    qapp.processEvents()
+    assert (w.mcaDataStrip.height(), cv.size()) == before
+    assert recorder.exceptions == []
+
+
 def test_the_tab_and_the_strip_are_locked_while_fit_lines_runs(window, qapp, tmp_path, recorder, monkeypatch):
     """The owner's answer on #743: start a fit, the panel is greyed; stop it (or let it end), it is usable again."""
     import threading
