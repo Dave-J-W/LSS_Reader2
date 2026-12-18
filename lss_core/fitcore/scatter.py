@@ -956,7 +956,9 @@ class HeldScatter:
     the parts held, both by default, at their fitted sizes), ``shift`` (keV, where the scatter sat on the point's
     scale), ``sizes`` (elastic A, Compton R A), ``window`` (keV) and ``fitdev`` (the sizing's deviance per degree of
     freedom there), ``words``: what to flag; ``ok``: False when the point could not be sized (its ``scatter`` zeros,
-    the words saying why), so that nothing is held there."""
+    the words saying why), so that nothing is held there; ``drawn``: (low, high) keV over which the parts were drawn
+    (``scatter_parts``' range; zero outside it), so that they can be drawn again over a wide range (LSS_Reader2
+    #738's Background plot, ``background_pieces``)."""
     scatter: np.ndarray
     shift: float
     sizes: tuple
@@ -964,6 +966,7 @@ class HeldScatter:
     fitdev: float
     words: list = field(default_factory=list)
     ok: bool = True
+    drawn: tuple = ()
 
 
 def held_scatter(x, counts, e0, line, shape, kernel=None, shift=None, extra_lines=None, parts=None):
@@ -1026,4 +1029,5 @@ def held_scatter(x, counts, e0, line, shape, kernel=None, shift=None, extra_line
     held = (coef[0] * me + coef[1] * mc if pe and pc else coef[0] * me if pe else coef[1] * mc if pc else
             np.zeros(len(x)))
     return HeldScatter(held, s0 + d, (float(coef[0]), float(coef[1])),
-                       (float(xm[0]), float(xm[-1])), dev / max(int(mask.sum()) - nfree, 1), words)
+                       (float(xm[0]), float(xm[-1])), dev / max(int(mask.sum()) - nfree, 1), words,
+                       drawn=(float(e0 - lo_m), float(e0 + SIZE_HI + 0.005)))
