@@ -727,6 +727,7 @@ class FitPreviews(QWidget):
             return
         gen = self.generations.current
         self._ensure_points(s)
+        self._fill_which(s)                  # the per-element fits ticked or not since: the selector says it now
         now = self._resolve(s)
         if now is None:
             return
@@ -1027,8 +1028,8 @@ class FitPreviews(QWidget):
         els = []
         if s is None:
             why = SELECT
-        elif s.elements_off:
-            why = s.elements_off
+        elif s.off():
+            why = s.off()
         elif s.elements is None and s.load_elements is None:
             why = NO_ELEMENT_SPECTRA
         elif s.data_id not in self._el_data:

@@ -651,3 +651,35 @@ def test_the_ghost_follows_its_spectrum_when_points_are_left_out(qapp, recorder,
     gx, gy = v.panel_widgets()[0].ghost_line.get_data()
     assert np.array_equal(gx, drawn[0]) and np.array_equal(gy, drawn[1])
     assert recorder.exceptions == []
+
+
+def test_the_per_element_reason_follows_the_setting_now(qapp, recorder, scan):
+    """The review's finding 9: "the per-element fits are off" stayed on show after they were ticked (the reason was
+    fixed when the series was made); now it is asked at each pass."""
+    from views import fitpreviews as FP
+    state = dict(on=False)
+    s = make_series(scan)
+    s.elements_off = lambda: '' if state['on'] else 'the per-element fits are off (Checks and output)'
+    v = _view(s, FAST)
+    assert v.whichLabel.text() == 'the per-element fits are off (Checks and output)'
+    state['on'] = True                                       # ticked in Checks and output: a settings change
+    v.set_settings(P.built_in(FAST), at_once=True)
+    assert v.wait_idle(60)
+    assert v.whichLabel.text() == FP.NO_ELEMENT_FIT
+    assert recorder.exceptions == []
+
+
+def test_ticking_the_per_element_fits_in_the_window_updates_the_reason(window, qapp, tmp_path, recorder):
+    import test_gui_mca_fit_check as FC
+    w = FC._open(window, qapp, tmp_path)
+    w.setPreference('mca_elements', False)
+    import sweep
+    sweep._select_images(w, qapp, None)
+    tab = w.mcaFitSetup
+    w.mcaSubTabs.setCurrentWidget(tab)
+    assert tab.previews.wait_idle(60)
+    assert tab.previews.whichLabel.text() == 'the per-element fits are off (Checks and output)'
+    tab.control('checks.elements').set_value(True)           # ticked in the tab
+    assert tab.previews.wait_idle(60)
+    assert tab.previews.whichLabel.text() == 'this file has no per-element spectra'
+    assert recorder.exceptions == []

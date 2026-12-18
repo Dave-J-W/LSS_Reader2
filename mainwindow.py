@@ -16028,10 +16028,10 @@ class MainWindow (QMainWindow, BurnTabs):
         sof=getattr(self,'mcaScanOf',{}) or {}
         strip=getattr(self,'mcaDataStrip',None)
         extra=(getattr(self,'specFileName',''),tuple(nums),strip.values() if strip is not None else None)
-        on=bool(self.prefs.get('mca_elements',False))
-        off='' if on else 'the per-element fits are off (Checks and output)'
-        if on and self.mcaElementsPlan(nums) is None:
-            off='this file has no per-element spectra'
+        def off():                      # asked at each pass: ticking the per-element fits shows at once
+            if not self.prefs.get('mca_elements',False):
+                return 'the per-element fits are off (Checks and output)'
+            return 'this file has no per-element spectra' if self.mcaElementsPlan(nums) is None else ''
 
         def load_elements():
             eplan=self.mcaElementsPlan(nums)
@@ -16048,7 +16048,7 @@ class MainWindow (QMainWindow, BurnTabs):
                                  ids=[(getattr(self,'specFileName',None),n) for n in nums],
                                  data_id=fitpreview.data_id_of(data,extra),
                                  plan_for=lambda _preset:self.mcaLinesPlan(nums,data),
-                                 load_elements=None if off else load_elements,elements_off=off)
+                                 load_elements=load_elements,elements_off=off)
 
     def mcaFitSetupStore(self,store):
         """The Fit setup sub-tab saved, renamed or deleted a preset of the user's: the store is kept (the preference
