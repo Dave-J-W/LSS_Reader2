@@ -223,6 +223,10 @@ does the same). The fit runs in a process of its own, so the window stays as qui
   Qz range are drawn in their own colours, and Qc is dotted on the Qz axis.
 - **(d) The partner line's ratio** (Kβ/Kα or Lβ1/Lα) for every spectrum, with the tabulated ratio for K
   lines. **partner ±** sets the partner's fit window (300 eV by default).
+- **1 / 2 / 4**, at the end of the row of controls: the Fit check alone (1), or beside one or three panels
+  showing Fit lines' fit at more points (2, 4), the Fit setup previews' default points less the first, which is
+  left to the Fit check. Each panel's ◀ ▶ or title picks another point; nothing is refitted, Play steps only the
+  Fit check, and before Fit lines the panels say "no fit yet". The choice is kept between sessions.
 
 Use it to see a misfit before you trust a curve. The ratio is a check, not a measurement: the side-band sum
 reads low when the partner sits in a band, and the tabulated ratio leaves out the detector's efficiency.

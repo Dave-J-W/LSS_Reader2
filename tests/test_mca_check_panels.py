@@ -1,0 +1,258 @@
+"""#738 Task 7b: the Fit check's 1 / 2 / 4 switch (the owner's spec of 2026-12-17, "Fit check 1 / 2 / 4": "The Fit
+check gets the same switch and panel layout, showing the series fit (not refits) at those points").
+
+With 1 panel the Fit check is as it was. With 2 or 4 the Fit check stays the first panel (its spectrum box, Play and
+click-to-pick unchanged), and 1 or 3 more panels show Fit lines' stored fit of the series at the default points the Fit
+setup previews would pick (``fitpreview.default_points``), each jogged with ◀ ▶; nothing is refitted. The count is a
+view setting kept in the preferences ('mca_check_panels'). Synthetic XFNTR spectra only (test_gui_mca_fit_check's)."""
+import numpy as np
+import pytest
+from PyQt5.QtCore import QEvent, QObject, QTimer
+
+import synth
+from lss_core import fitpreview as F
+from lss_core import preferences
+from test_gui_mca_fit_check import _open
+
+pytestmark = pytest.mark.gui
+
+
+@pytest.fixture
+def xf(window, qapp, tmp_path):
+    return _open(window, qapp, tmp_path)
+
+
+@pytest.fixture
+def no_refits(monkeypatch):
+    """Every refit a panel could make, spied on: the sum's (``fitpreview.refit_point``) and the per-element fit's
+    (``fitcore.elements.fit_point``, which ``fitpreview.refit_element`` calls)."""
+    from lss_core.fitcore import elements
+    calls = []
+    real_point, real_el = F.refit_point, elements.fit_point
+
+    def spy_point(*a, **k):
+        calls.append('refit_point')
+        return real_point(*a, **k)
+
+    def spy_el(*a, **k):
+        calls.append('fit_point')
+        return real_el(*a, **k)
+    monkeypatch.setattr(F, 'refit_point', spy_point)
+    monkeypatch.setattr(elements, 'fit_point', spy_el)
+    return calls
+
+
+def _check(w):
+    return w.mcaCheckPages[0]
+
+
+def _fitted(w, qapp, panels=None):
+    """The Fit check on show after Fit lines, its play stopped; ``panels``: the switch clicked first."""
+    e = _check(w)
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    if panels is not None:
+        e['panels'].panelButtons[panels].click()
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    w.mcaCheckTimer.stop()
+    return e
+
+
+def _defaults(w, e, n):
+    s = w.mcaPreviewSeries(e['state']['nums'])
+    return [k for _r, k in F.default_points(s.kind, s.levels, s.edge_index, panels=n)]
+
+
+def _model_at(e, k):
+    """Fit lines' stored fit of spectrum ``k`` over its window, on the spectrum's points, as a panel draws it."""
+    st = e['state']
+    f, d = st['fits'][k], st['spectra'][k]
+    lo, hi = f.window
+    x = d[(d[:, 0] >= lo) & (d[:, 0] <= hi), 0]
+    return x, f.model(x)
+
+
+def test_one_panel_is_the_fit_check_as_it_was(xf, qapp, recorder):
+    """The default: 1, the switch in the row of controls, no more panels shown; the Fit check fills its page."""
+    w = xf
+    e = _fitted(w, qapp)
+    p = e['panels']
+    assert p.panels() == 1 and p.panelButtons[1].isChecked()
+    assert 'mca_check_panels' not in w.prefs
+    assert not p.extras.isVisibleTo(e['page']) and p.panel_widgets() == []
+    for n, b in p.panelButtons.items():
+        assert b.toolTip() and b.isVisibleTo(e['page'])
+    assert e['canvas'].isVisibleTo(e['page']) and e['state'] and len(e['state']['fits']) == len(synth.XF_QZ)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('n', [2, 4])
+def test_two_and_four_show_the_series_fit_at_the_default_points_with_no_refit(xf, qapp, recorder, no_refits, n):
+    w = xf
+    e = _fitted(w, qapp, panels=n)
+    p = e['panels']
+    assert p.panels() == n and w.prefs['mca_check_panels'] == n
+    want = _defaults(w, e, n)[1:]                         # the Fit check is the first panel; the others the rest
+    assert len(want) == n - 1 and p.points() == want
+    assert p.extras.isVisibleTo(e['page']) and len(p.panel_widgets()) == n - 1
+    for panel, k in zip(p.panel_widgets(), want):
+        x, y = panel.model_line.get_data()
+        xs, ys = _model_at(e, k)
+        assert np.array_equal(x, xs) and np.array_equal(y, ys)        # the stored fit itself, to the bit
+        assert panel.title.text().startswith('%s · point %d' % (p.roles()[panel.index], k + 1))
+        assert 'χ²/dof' in panel.state.text()
+        f = e['state']['fits'][k]
+        assert panel.result['area'] == f.peaks[e['state']['j']].area
+    assert no_refits == []
+    p.panelButtons[1].click()                             # back to the Fit check alone
+    assert not p.extras.isVisibleTo(e['page']) and w.prefs['mca_check_panels'] == 1
+    assert recorder.exceptions == []
+
+
+def test_panels_say_no_fit_yet_before_fit_lines(xf, qapp, recorder, no_refits):
+    w = xf
+    e = _check(w)
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    e['panels'].panelButtons[4].click()
+    qapp.processEvents()
+    panels = e['panels'].panel_widgets()
+    assert len(panels) == 3
+    assert all(pn.state.text() == F.NO_FIT_YET and not len(pn.model_line.get_data()[0]) for pn in panels)
+    assert all(len(pn.data_line.get_data()[0]) for pn in panels)          # the spectrum is drawn all the same
+    assert no_refits == []
+    assert recorder.exceptions == []
+
+
+def test_jogging_an_extra_panel(xf, qapp, recorder, no_refits):
+    w = xf
+    e = _fitted(w, qapp, panels=4)
+    p = e['panels']
+    picked = w.mcaCheckPicked
+    before = p.points()
+    first = p.panel_widgets()[0]
+    first.prevButton.click()                              # ◀ on the first extra panel: one point back
+    assert p.points() == [max(before[0] - 1, 0)] + before[1:]
+    k = p.points()[0]
+    assert np.array_equal(first.model_line.get_data()[1], _model_at(e, k)[1])
+    assert first.title.text().split(' · ')[1] == 'point %d' % (k + 1)
+    last = p.panel_widgets()[-1]
+    for _ in range(len(synth.XF_QZ) + 2):                 # ▶ stops at the last point
+        last.nextButton.click()
+    assert p.points()[-1] == len(synth.XF_QZ) - 1
+    last.menu.actions()[2].trigger()                      # the title picks another point
+    assert p.points()[-1] == 2 and np.array_equal(last.model_line.get_data()[1], _model_at(e, 2)[1])
+    p.jog(+1)                                             # every extra panel at once
+    assert p.points()[-1] == 3
+    assert w.mcaCheckPicked == picked                     # the Fit check's own spectrum does not move
+    assert no_refits == []
+    w.mcaCheckChanged()                                   # a redraw of the same spectra keeps the points chosen
+    assert p.points()[-1] == 3
+    assert recorder.exceptions == []
+
+
+def test_the_count_is_kept_between_sessions(xf, qapp, recorder):
+    from mainwindow import MainWindow
+    w = xf
+    _check(w)['panels'].panelButtons[4].click()
+    assert preferences.load()['mca_check_panels'] == 4
+    w2 = MainWindow()                                     # the next session
+    p2 = w2.mcaCheckPages[0]['panels']
+    assert p2.panels() == 4 and p2.panelButtons[4].isChecked()
+    p2.panelButtons[2].click()
+    assert preferences.load()['mca_check_panels'] == 2
+    assert recorder.exceptions == []
+
+
+class _Resizes(QObject):
+    def __init__(self):
+        super().__init__()
+        self.seen = []
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Resize:
+            self.seen.append((obj.objectName(), ev.size().width(), ev.size().height()))
+        return False
+
+
+def test_play_with_four_panels_keeps_its_timing_and_never_resizes_a_canvas(xf, qapp, recorder):
+    """#786 (a timing test that went red when a layout change resized the canvas between Play steps): with 4 panels,
+    Play steps the Fit check only; no canvas is resized between its steps, the extra panels are not redrawn, and
+    the window's own events run between steps, which come at least MCA_CHECK_GAP_MS apart."""
+    import time
+    w = xf
+    w.resize(1400, 1000)
+    e = _fitted(w, qapp, panels=4)
+    qapp.processEvents()
+    p = e['panels']
+    canvases = [e['canvas']] + [pn.canvas for pn in p.panel_widgets()]
+    sizes = [c.size() for c in canvases]
+    drawn = [pn.result for pn in p.panel_widgets()]
+    spy = _Resizes()
+    for c in canvases:
+        c.installEventFilter(spy)
+    steps, beats = [], []
+    real_step = w.mcaCheckStep
+
+    def step():
+        steps.append(time.perf_counter())
+        real_step()
+    w.mcaCheckTimer.timeout.disconnect()
+    w.mcaCheckTimer.timeout.connect(step)
+    beat = QTimer()
+    beat.setInterval(10)
+    beat.timeout.connect(lambda: beats.append(time.perf_counter()))
+    beat.start()
+    e['play'].click()
+    end = time.perf_counter() + 6.0
+    while time.perf_counter() < end and (w.mcaCheckTimer.isActive() or not steps):
+        qapp.processEvents()
+    beat.stop()
+    w.mcaCheckTimer.stop()
+    assert len(steps) == len(synth.XF_QZ) - 1 and w.mcaCheckPicked == len(synth.XF_QZ) - 1
+    for a, b in zip(steps, steps[1:]):
+        assert b - a >= 0.8 * w.MCA_CHECK_GAP_MS / 1000.0, (a, b)
+        assert any(a < t < b for t in beats)              # the window's own events ran in between
+    assert spy.seen == [] and [c.size() for c in canvases] == sizes
+    assert [pn.result for pn in p.panel_widgets()] == drawn        # the same objects: not redrawn
+    assert recorder.exceptions == []
+
+
+def test_portrait_puts_the_extra_panels_below_the_fit_check(xf, qapp, recorder, monkeypatch):
+    from PyQt5.QtWidgets import QBoxLayout
+    from views.fitpreviews import McaCheckPanels
+    from views.fitsetup import portrait_screen
+    w = xf
+    p = _fitted(w, qapp, panels=4)['panels']
+    assert p.portrait() == portrait_screen()              # the window's screen decides (LSS_TEST_SCREEN in tests)
+    p.set_portrait(True)
+    assert p.box.direction() == QBoxLayout.TopToBottom
+    assert p.grid.itemAtPosition(0, 2) is not None        # the three panels side by side, under the Fit check
+    p.set_portrait(False)
+    assert p.box.direction() == QBoxLayout.LeftToRight
+    assert p.grid.itemAtPosition(2, 0) is not None        # one above the other, right of it
+    monkeypatch.setenv('LSS_TEST_SCREEN', 'portrait')
+    from PyQt5.QtWidgets import QWidget
+    assert McaCheckPanels(QWidget()).portrait()
+    monkeypatch.setenv('LSS_TEST_SCREEN', 'landscape')
+    assert not McaCheckPanels(QWidget()).portrait()
+    assert recorder.exceptions == []
+
+
+def test_result_of_is_refit_points_drawing_of_a_fit(recorder):
+    """The one dict both draw from: ``refit_point``'s result is ``result_of`` its refitted fit (unchanged by 7b)."""
+    from lss_core.fitcore import fluorescence as fluo
+    from test_fitpreview_views import BELOW, ABOVE, OPTIONS
+    from test_scatter import edge_scan
+    _sp, total, _b, _, _ = edge_scan(below=BELOW, above=ABOVE)
+    from lss_core import mcapresets
+    plan = F.plan_from_preset(total, mcapresets.built_in(mcapresets.start_id()), options=OPTIONS)
+    res = fluo.fit_line_series(plan.data, plan.options, **{k: v for k, v in plan.kwargs().items() if k != 'live'})
+    held = F.held_from(res, plan.fit['poisson'])
+    k = 6
+    r = F.refit_point((1, k, total[k], held))
+    d = np.asarray(total[k], float)
+    mine = F.result_of(res['each'][k], d[:, 0], res['j'])
+    assert np.array_equal(r['model'][0], mine['model'][0]) and np.array_equal(r['model'][1], mine['model'][1])
+    assert r['area'] == mine['area'] and r['chi2_dof'] == mine['chi2_dof']
+    assert set(r['components']) == set(mine['components'])
+    assert F.result_of(None, d[:, 0], res['j'])['words'] == F.NO_FIT_YET

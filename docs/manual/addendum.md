@@ -2646,6 +2646,18 @@ Show every fit in the single-fit panel, one after another (250 ms each), as the 
 
 Each step is drawn before the next is armed, and the next comes at least 100 ms after it is drawn. A slow drawing slows the play down, and the window stays usable between steps. Before #743, a step took longer to draw than the 250 ms between steps, and the window froze while the fits played. A step redraws only the single-fit panel and its pulls, over the picture of the last full drawing. The other panels are not touched, and a pick by hand or a new result draws the whole page again.
 
+<a id="mca.check-panels"></a>
+### 1 / 2 / 4 (MCA Fit check)
+<!-- key: mca.check-panels; controls: mcaCheckPanels, mcaCheckPanelsSwitch, mcaCheckPanels1, mcaCheckPanels2, mcaCheckPanels4, mcaCheckExtras, mcaCheckExtraPanel1, mcaCheckExtraPanel2, mcaCheckExtraPanel3, mcaCheckExtraTitle1, mcaCheckExtraTitle2, mcaCheckExtraTitle3, mcaCheckExtraPrev1, mcaCheckExtraPrev2, mcaCheckExtraPrev3, mcaCheckExtraNext1, mcaCheckExtraNext2, mcaCheckExtraNext3, mcaCheckExtraState1, mcaCheckExtraState2, mcaCheckExtraState3, mcaCheckExtraCanvas1, mcaCheckExtraCanvas2, mcaCheckExtraCanvas3 -->
+*Main window › MCA tab › Fit check sub-tab, the row of controls at the top; the extra panels right of the Fit check (below it on a portrait screen)*
+
+The Fit check alone (1, the default), or beside one or three panels showing Fit lines' fit of the series at more points (2, 4), as the Fit setup previews show theirs (#738, the MCA Fit setup rebuild; the owner's spec of 2026-12-17, "Fit check 1 / 2 / 4").
+
+- **The Fit check stays the first panel**, as it was: its spectrum box, Play, a click in (c) and its single-fit panel (b) are unchanged, and Play steps it alone; the extra panels are not redrawn while it plays.
+- **The points.** The extra panels take the [previews'](#mca.fit-setup.previews) default points for 2 or 4 panels, by the type of experiment, less the first in scan order, which is left to the Fit check (it starts at the first spectrum): with 2, the hottest (or the weakest, where it comes later in the scan); with 4 on an XFNTR curve, near Qc, the peak and high Qz. Each title names the role, the point, its beam energy or Qz and, with several scans, its scan; clicking it picks another point, and ◀ ▶ step that panel. A redraw of the same spectra keeps the points chosen; other spectra take the default points again.
+- **What is drawn** is Fit lines' own fit at that point, the one the Fit check draws in (b), never a refit: the spectrum as fitted, the model over the fit window and its parts (the background and each line), on a log intensity axis, with chi2/dof and the line's area and error above the plot. Before Fit lines, and while it runs, the panels show the spectrum and say "no fit yet".
+- **Kept** between sessions, as a view setting of the window (not a preset row).
+
 <a id="mca.fit-lines"></a>
 ### Fit lines (MCA)
 <!-- key: mca.fit-lines; controls: mcaFitLinesPushButton, fluoFitPushButton; also: 8 -->
@@ -3004,7 +3016,7 @@ Write the result as the main window's Export writes it: _flu.txt and its compani
 <!-- key: exp.fluo.check-card; controls: fluoCheckCard, mcaCheckPage0 -->
 *Experiment layout › Fluorescence › Reduce & fit, the Fit check tab; Main window › MCA tab › the Fit check sub-tab (its tooltip)*
 
-The fit, checked four ways (#354): (a) the sum of the selected spectra as fitted, log y, the fit windows shaded and the line, its partner, the elastic and their Si escapes marked; (b) one fit with its pulls, (data − model)/σ (pick it with the spin box or by clicking a point in (c); after Fit lines it steps through every fit as they come in); (c) the result, the line's intensity, with XeRay (×) and a window sum minus side bands (+) as independent checks, repeats in their own colours and Qc dotted; (d) the partner line's ratio (Kβ/Kα, Lβ1/Lα) with the tabulated ratio. Drawn only while shown.
+The fit, checked four ways (#354): (a) the sum of the selected spectra as fitted, log y, the fit windows shaded and the line, its partner, the elastic and their Si escapes marked; (b) one fit with its pulls, (data − model)/σ (pick it with the spin box or by clicking a point in (c); after Fit lines it steps through every fit as they come in); (c) the result, the line's intensity, with XeRay (×) and a window sum minus side bands (+) as independent checks, repeats in their own colours and Qc dotted; (d) the partner line's ratio (Kβ/Kα, Lβ1/Lα) with the tabulated ratio. Drawn only while shown. In the main window, [1 / 2 / 4](#mca.check-panels) shows Fit lines' fit at one or three more points beside it.
 
 <a id="exp.fluo.elements-card"></a>
 ### Each element at the spectrum picked (Fluorescence)

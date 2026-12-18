@@ -14976,11 +14976,16 @@ class MainWindow (QMainWindow, BurnTabs):
         canvas.plot_options=(lambda:self.plotOptions('mcaTab'))
         hv.addWidget(canvas)
         hv.addWidget(NavigationToolbar2QT(canvas,host))
-        v.addWidget(host,1)
+        panels=self.mcaCheckPanelsMake(page,host) if layout is mcacheck.FIT_CHECK else None
+        if panels is not None:          # #738 Task 7b: the 1 / 2 / 4 switch, before the row's stretch
+            row.insertWidget(row.count()-1,panels.switch)
+        v.addWidget(host if panels is None else panels,1)
         axes=layout.build(canvas.figure)
         canvas.ax=axes.get('a') or canvas.figure.axes[0]
         entry=dict(layout=layout,page=page,canvas=canvas,axes=axes,pick=pick,play=play,half=half,dirty=True,
-                   pages=list(pages) if pages else None,index=0,picker=picker)
+                   pages=list(pages) if pages else None,index=0,picker=picker,panels=panels)
+        if panels is not None:
+            panels.set_source(lambda e=entry:self.mcaCheckPanelsSource(e))
         self.mcaCheckPages.append(entry)
         i=tabs.addTab(page,name or layout.name)
         key=key or layout.key
@@ -15000,6 +15005,28 @@ class MainWindow (QMainWindow, BurnTabs):
             half.editingFinished.connect(lambda e=entry:self.mcaCheckChanged())
         canvas.mpl_connect('button_press_event',lambda ev,e=entry:self.mcaCheckClicked(e,ev))
         return entry
+
+    def mcaCheckPanelsMake(self,page,host):
+        """#738 Task 7b: the Fit check's 1 / 2 / 4 switch and extra panels (views.fitpreviews.McaCheckPanels), holding
+        ``host`` (its canvas and toolbar); the count is a view setting, kept in the preference 'mca_check_panels'."""
+        from views.fitpreviews import McaCheckPanels
+        n=self.prefs.get('mca_check_panels',1)
+        p=McaCheckPanels(host,page,panels=n if n in (1,2,4) else 1)
+        p.panelsChanged.connect(lambda n:self.setPreference('mca_check_panels',int(n)))
+        return p
+
+    def mcaCheckPanelsSource(self,e):
+        """#738 Task 7b: what the Fit check's extra panels draw: the spectra as fitted and Fit lines' stored fits of
+        them (never a refit; none while Fit lines runs), the default points' series (mcaPreviewSeries) and the
+        selection; None without spectra."""
+        from lss_core import fitpreview
+        st=e.get('state')
+        if not st or not st.get('spectra') or not st.get('nums'):
+            return None
+        nums=list(st['nums'])
+        s=self.mcaPreviewSeries(nums) or fitpreview.Series(st['spectra'])
+        fits=[] if st.get('live') else st.get('fits') or []
+        return s,st['spectra'],fits,st.get('j'),(getattr(self,'specFileName',None),tuple(nums))
 
     def mcaMetaPageChanged(self,e,k):
         """The page picker of a sub-tab of several pages (#570 meta tabs) chose page ``k``: its layout is built anew on
@@ -15471,6 +15498,8 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaCheckElementsTip(e)
         e['dirty']=False
         e['canvas'].draw_idle()
+        if e.get('panels') is not None:     # #738 Task 7b: the extra panels, where 2 or 4 are shown
+            e['panels'].refresh()
 
     def mcaCheckElementsTip(self,e):
         """The Elements page, or (b) showing an element, says in its tooltip why the kept per-element fits are not

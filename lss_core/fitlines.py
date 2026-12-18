@@ -1177,6 +1177,7 @@ def check_fits(st, each, j, rows, x_index, half_kev=0.3, partner_fits=None, targ
         st['partner_why'] = 'run Fit lines (the reader\'s fit) for the ratio'
         return st
     st['fits'] = each
+    st['j'] = j                     # the line's index in each fit (the Fit check's extra panels, #738 Task 7b)
     main = each[0].peaks[j]
     st['windows'].append((each[0].window[0], each[0].window[1], 'tab:blue', 'fit window'))
     st['markers'] += [(main.centre, 'line'), (xrf_lines.escape_kev(main.centre), 'line esc')]

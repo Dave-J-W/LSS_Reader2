@@ -184,6 +184,9 @@ OPTIONAL = {
     # the MCA's own monitor rule (#738, the MCA tab's Data strip; the owner's spec of 2026-12-17): its level, 0-3,
     # for Sum All and Fit lines; absent, the MCA follows 'monitor_doubt' (monitor_doubt_mca)
     'monitor_doubt_mca': int,
+    # the MCA Fit check's panels, 1, 2 or 4 (#738 Task 7b; views.fitpreviews.McaCheckPanels): a view setting, absent
+    # until chosen (1: the Fit check alone)
+    'mca_check_panels': int,
 }
 
 
