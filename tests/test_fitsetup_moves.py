@@ -96,6 +96,51 @@ def test_experiment_layout_gets_the_tabs_values(window, recorder):
     assert recorder.exceptions == []
 
 
+def test_preferences_dialog_no_longer_shows_moved_settings(window, recorder):
+    """#738 Task 5b (the plan's test): the settings the Fit setup sub-tab and the Data strip hold are not rows of the
+    Preferences dialog any more; they stay preferences (NOT_IN_DIALOG says where each is set), and the dialog keeps
+    its own."""
+    import prefsdialog
+    names = prefsdialog.setting_names()
+    for k in ('mca_fit_data_weights', 'mca_fit_recommended', 'mca_elements', 'mca_channels',
+              'mca_pymca_beside', 'mca_pymca_each', 'mca_fit_legacy'):
+        where = prefsdialog.NOT_IN_DIALOG[k]
+        assert k not in names and ('Fit setup' in where or 'Data strip' in where), k
+    assert 'monitor_doubt' in names
+    d = window.buildPreferences()
+    for name in ('prefMcaElementsCheckBox', 'prefMcaFitLegacyCheckBox', 'prefMcaFitDataWeightsCheckBox',
+                 'prefMcaPymcaCheckBox', 'prefMcaPymcaEachCheckBox', 'prefMcaFitRecommendedCheckBox',
+                 'prefMcaChannel1CheckBox', 'prefMcaAllPushButton'):
+        assert not hasattr(d, name) and d.findChild(object, name) is None, name
+    window.setPreference('mca_fit_legacy', True)              # their effects stay (BEFORE_SAVE: the legacy buttons)
+    assert window.mcaFitLinesPushButton.text() == 'Fit (legacy)'
+    assert window.mcaFitSetup.control('code.legacy_dialog').value() is True
+    window.setPreference('mca_fit_legacy', False)
+    assert recorder.exceptions == []
+
+
+def test_fit_options_shows_the_sub_tab_and_a_preset_saved_is_the_windows_base(window, recorder, monkeypatch):
+    """#738 Task 5b: "Fit options..." brings the MCA tab and its Fit setup sub-tab forward (the panel went); a preset
+    saved in the sub-tab is the window's base at once, its words go to the Messages pane, and the noise is set only by
+    its own row (a preset chosen keeps the detector's, as the panel's rule was)."""
+    from PyQt5.QtWidgets import QInputDialog
+    w = window
+    w.mcaFitOptionsPushButton.click()
+    t = w.mcaFitSetup
+    assert w.ui.PlotWidget.currentWidget() is w.ui.mcaTab and w.mcaSubTabs.currentWidget() is t
+    t.control('line.step.on').set_value(False)
+    monkeypatch.setattr(QInputDialog, 'getText', staticmethod(lambda *a, **k: ('mine', True)))
+    t._save()
+    assert w.mcaPresetBase == ('user', 'mine') and t.presetName() == 'mine'
+    assert w.prefs['mca_preset']['meta']['name'] == 'mine' and list(w.prefs['mca_presets']) == ['mine']
+    monkeypatch.setattr(QInputDialog, 'getText', staticmethod(lambda *a, **k: ('gauss', True)))
+    t._save()                                                   # refused: said in the Messages pane
+    assert any("built-in preset's name" in m for m in recorder.messages)
+    t.control('sum.noise_kev').set_value(0.2)
+    assert w.prefs['mca_line_options']['noise_set'] is True and t.presetName() == 'mine'
+    assert recorder.exceptions == []
+
+
 def test_the_lock_does_not_move_the_plots(window, qapp, tmp_path, recorder):
     """The Data strip sits above every sub-tab: its lock message must not change its height, or each Fit lines start
     and end would resize the Fit check's canvas and queue a full redraw (one landed between two Play steps, main's
