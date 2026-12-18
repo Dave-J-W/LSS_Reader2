@@ -124,7 +124,9 @@ Existing rows get `tab`/`tier`/`acts_on`:
 - `sum.*` → `acts_on='sum'`, with tabs: shape→line, terms→background, half_width_kev→window, fixed_fwhm_kev/width/noise_kev→width, escape→escape, n_peaks/max_peaks/min_prominence/fix_centres→peaks;
 - `line.*` → `acts_on='elements'`, tab line;
 - `background.*` → elements, tabs background/scatter (scatter.* → scatter);
-- `fit.model`/`fit.main` → preset/checks.
+- `fit.model` → preset, Advanced, shown read-only. It is not a choice for the user: the owner ruled one engine on
+  2026-12-17 (#739: "every option should combine with every other, one engine"), and the row goes when that engine
+  lands. `fit.main` → checks.
 
 Tiers follow the spec's table.
 
@@ -898,7 +900,8 @@ real-data test where numbers move (rule 16). Their acceptance tests are fixed he
 | Beam and edge overrides | an overridden beam changes the scatter's position in the fit, and the recipe records it |
 | Per-element live time | a synthetic element with half the live time gives twice the rate, and the per-element series uses #@CTIME |
 | Count rates input (Load rates…) | with rates loaded, the rate blur fits instead of waiting, and `WAITS` no longer lists it |
-| #739's one model (shape, width, escape, scatter, terms for every fit; main result) | every preset fits the sum, each element, a one-element file and a single spectrum; `fit-lines` (rung 0) stays bit-identical to today; Combined as the main result has its `OUTPUT_DECISIONS` row and its real-data test |
+| #739's one engine (shape, width, escape, scatter, terms for every fit; main result) | every preset fits the sum, each element, a one-element file and a single spectrum; every option combines with every other (owner, 2026-12-17: "one engine"), e.g. pseudo-Voigt with the tail and the held scatter; `fit-lines` (rung 0) stays bit-identical to today; Combined as the main result has its `OUTPUT_DECISIONS` row and its real-data test |
+| #766, align the elements before summing (Data strip) | card first (the sum's area and width with and without, against Combined, by rate band); off by default leaves every golden fit bit-identical; on a synthetic seven-element point with known offsets, the aligned sum's width equals one element's; a private real-data test (rule 16) |
 
 ## Order and dependencies
 
