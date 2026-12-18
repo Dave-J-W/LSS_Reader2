@@ -1029,3 +1029,18 @@ def test_the_plot_is_made_again_only_when_the_hottest_points_fit_or_the_choice_c
     assert v.wait_idle(60)
     assert len(calls) == n + 1 and v.background_generation() == v.generations.current
     assert recorder.exceptions == []
+
+
+def test_the_legend_stands_outside_the_plot_clear_of_its_data_and_labels(qapp, recorder, held_scan):
+    """The review's finding 4: the legend (about ten rows with the scatter held) sat in the upper left, on the labels
+    and on the low-energy end, where the polynomial runs off. It now stands right of the axes."""
+    v, _efit = _held_view(held_scan)
+    _shown(v, qapp)
+    v.show_background(True)
+    fig = v.background.figure
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    leg = v.background.ax.get_legend().get_window_extent(r)
+    ax = v.background.ax.get_window_extent(r)
+    assert leg.x0 >= ax.x1, (leg, ax)
+    assert recorder.exceptions == []

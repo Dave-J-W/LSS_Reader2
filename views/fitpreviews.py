@@ -379,7 +379,7 @@ class BackgroundPlot(QWidget):
         v.setContentsMargins(2, 2, 2, 2)
         v.setSpacing(1)
         self.figure = Figure(figsize=(6.4, 2.4), dpi=72)
-        self.figure.subplots_adjust(left=0.08, right=0.99, top=0.97, bottom=0.14)
+        self.figure.subplots_adjust(left=0.08, right=0.78, top=0.97, bottom=0.14)    # the legend right of it
         self.canvas = FigureCanvasQTAgg(self.figure)
         self.canvas.setObjectName('fitPreviewBackgroundCanvas')
         self.canvas.setParent(self)
@@ -504,7 +504,8 @@ class BackgroundPlot(QWidget):
             else:
                 pad = 0.05 * ((b - a) or abs(b) or 1.0)
                 ax.set_ylim(a - pad, b + pad)
-        ax.legend(fontsize=6, loc='upper left', ncol=3, framealpha=0.6)
+        # right of the axes: clear of the low-energy end, where the polynomial runs off, and of the labels
+        ax.legend(fontsize=6, loc='upper left', bbox_to_anchor=(1.005, 1.0), borderaxespad=0.0, framealpha=0.6)
         self.generation, self.source = generation, source
         self._last, self.logy = (spectrum, bg), bool(logy)
         self.wordsLabel.setText('; '.join(w for w in words if w))
