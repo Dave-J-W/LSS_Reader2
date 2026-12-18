@@ -2,7 +2,9 @@
 centre of 8070, typed as eV, was used as 8070 keV, so Fit lines found no line on any spectrum and only XeRay's results
 showed; "Fix it completely"). The tab has worked in eV since 2026-12-01; the fit works in keV. So the dialog shows and
 reads eV, the options are kept in keV and saved with ``x_units`` 'keV', and options saved without it whose energies
-can only be eV are read as eV, and the reader says so. Synthetic XFNTR spectra: a line at 6.40 keV."""
+can only be eV are read as eV, and the reader says so. Since #738 Task 5b the options are the Fit setup sub-tab's rows,
+whose labels say keV, and they show and read keV (a deliberate change; the Range field stays in the tab's eV).
+Synthetic XFNTR spectra: a line at 6.40 keV."""
 import numpy as np
 import pytest
 
@@ -41,39 +43,52 @@ def _fit(w, qapp):
     return np.array(w.mcaIntData, float) if len(w.mcaIntData) else np.zeros((0, 7))
 
 
-def test_the_dialog_reads_ev_and_the_fit_gets_kev(xf, qapp, recorder):
-    from PyQt5.QtWidgets import QDoubleSpinBox
+def test_the_tab_pins_kev_and_the_fit_gets_it(xf, qapp, recorder):
+    """The Fit options panel showed and read the tab's eV ("This fit"'s range and centres, the fixed FWHM). Since #738
+    Task 5b they are the Fit setup sub-tab's rows, in keV as their labels say (a deliberate change: the owner's spec
+    builds every row from the presets' table, whose energies are keV): the range and the centres pinned there reach
+    the FitOptions, which are kept and saved in keV as before."""
+    from lss_core.fitcore import pinned
     w = xf
     w.showMcaFitOptions()
-    d = w.mcaFitDialog
-    _type(d.cutFitCentresLineEdit, '6400')
-    _type(d.cutFitRangeLineEdit, '5600:7200')
-    fw = d.findChild(QDoubleSpinBox, 'cutFitFwhmSpinBox')
-    fw.setValue(0.0)
+    t = w.mcaFitSetup
+    t.control('peaks.centres_kev').set_value(pinned.pinned('6.4'))
+    t.control('window.range_kev').set_value(pinned.pinned([5.6, 7.2]))
+    t.control('sum.fixed_fwhm_kev').set_value(0.0)
     assert w.mcaFitOptions.centres == pytest.approx((6.4,)) and w.mcaFitOptions.x_range == pytest.approx((5.6, 7.2))
     saved = w.prefs['mca_fit']
     assert saved['x_units'] == 'keV' and saved['centres'] == pytest.approx([6.4])
-    form = d.cutFitCentresLineEdit.parentWidget().layout()     # the preset panel's "This fit" form (#636)
-    assert 'eV' in form.labelForField(d.cutFitCentresLineEdit).text()
-    assert 'eV' in form.labelForField(d.cutFitRangeLineEdit).text()
+    for path in ('peaks.centres_kev', 'window.range_kev'):
+        c = t.control(path)
+        assert 'keV' in c.parentWidget().layout().labelForField(c).text()
     rows = _fit(w, qapp)
     assert len(rows) and np.all(np.isfinite(rows[:, 3]))         # the reader's fit on every spectrum
     assert 'line at 6.4' in w.command
+    # back to "from file": the window's own again, the Range field and the line found by the fit
+    t.control('window.range_kev').set_value(pinned.FILE)
+    t.control('peaks.centres_kev').set_value(pinned.FILE)
+    assert w.mcaFitOptions.x_range is None and w.mcaFitOptions.centres == ()
     assert recorder.exceptions == []
 
 
-def test_the_dialog_shows_the_options_in_ev_and_keeps_them(xf, qapp, recorder):
-    """The options as the fit holds them (keV) show in eV, also when they change after the dialog was built, and
-    a change elsewhere in the dialog keeps them exactly."""
-    from PyQt5.QtWidgets import QComboBox
+def test_the_tab_shows_the_options_in_kev_and_keeps_them(xf, qapp, recorder):
+    """The options as the fit holds them (keV) show on "from file" as the window uses them, also when they change
+    after the sub-tab was built, and a change elsewhere in the sub-tab keeps them exactly."""
+    from lss_core.fitcore import pinned
     w = xf
     w.showMcaFitOptions()
-    d = w.mcaFitDialog
+    t = w.mcaFitSetup
     w.mcaFitOptions = peaks.FitOptions(centres=(6.40123,), x_range=(5.6, 7.2), n_peaks=1, background='quadratic')
     w.showMcaFitOptions()
-    assert d.cutFitCentresLineEdit.text() == '6401.23' and d.cutFitRangeLineEdit.text() == '5600:7200'
-    d.findChild(QComboBox, 'cutFitBackgroundComboBox').setCurrentText('linear')
+    cen, rng = t.control('peaks.centres_kev'), t.control('window.range_kev')
+    assert cen.value() == pinned.FILE and cen.editors[0].text() == '6.40123'
+    assert rng.value() == pinned.FILE and [e.value() for e in rng.editors] == pytest.approx([5.6, 7.2])
+    t.control('sum.terms').set_value(['constant', 'slope'])
     assert w.mcaFitOptions.background == 'linear' and w.mcaFitOptions.centres == (6.40123,)
+    assert w.mcaFitOptions.x_range == (5.6, 7.2)
+    w.mcaFitOptions = peaks.FitOptions(n_peaks=1, background='quadratic')      # no range: the Range field's, keV
+    w.showMcaFitOptions()
+    assert [e.value() for e in rng.editors] == pytest.approx([5.6, 7.2]) and cen.editors[0].text() == ''
     assert recorder.exceptions == []
 
 

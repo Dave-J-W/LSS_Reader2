@@ -2868,9 +2868,26 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - When to use it: to choose a preset, see what it sets, change any part of it and keep it as your own.
   - Caveat: since Task 5a the sub-tab follows Spectra and writes every edit through to the settings the window and
     the Experiment layout read (the preset kept, data weights, the recommender, the per-element fits, PyMca beside,
-    the legacy dialog, the pile-up correction, the Data strip); the Fit options panel stays beside it until Task 5b
+    the legacy dialog, the pile-up correction, the Data strip); the Fit options panel stayed beside it until Task 5b
     retires it. Target's selector, the Inputs' overrides and the window's other modes are greyed until their code
     comes (A2, the one engine of #739).
+- **The Fit options panel retired into the Fit setup sub-tab** (#738, the MCA Fit setup rebuild, its Task 5b):
+  - What it does: the MCA tab's "Fit options…" button now shows the Fit setup sub-tab; the docked panel is gone, and
+    what only it had is on the sub-tab: the pile-up correction's line saying whether the next Fit lines corrects, and
+    the scan's own tau (Corrections); "This fit"'s range and centres as the rows Window › Range and Peaks › Centres
+    (from file they show what Fit lines uses; pinned they are what it fits); the last result and Save to workbook
+    under Fit lines; the orange "Fit lines leaves out" line; the notes after a control's own sentence in its tooltip
+    (not fitted as asked, unused terms, the rate law). The settings of the data weights, the recommender, the
+    per-element fits, PyMca beside (and each), the legacy dialog and the global elements left the Preferences dialog:
+    they are on the sub-tab (the elements on the Data strip), and their effects are unchanged. Target's greyed
+    selector went: its row (Element and family) is live since A2 step 1.
+  - When to use it: as before, "Fit options…" or the sub-tab itself; F1 over a row opens its part's Addendum entry,
+    which now holds the panel's explanations.
+  - Caveat: energies are in keV on the sub-tab (the panel typed them in the tab's units, eV). Some panel behaviours
+    have no counterpart: the per-element groups no longer fold by the file's element count, the background-name box
+    ("custom terms") is gone (the terms are ticks), choosing another preset no longer asks to discard edits, a preset
+    of yours is renamed or deleted only while not Custom, and the global elements can be set only with the
+    per-element fits off (on, the strip's ticks are the file's own).
 - **Target: the element and family, chosen once** (#738, the MCA Fit setup rebuild, A2 step 1 of #739's one-engine
   plan; the owner's spec of 2026-12-17, its Precedence 1: "Target fixes the element and family for every fit path,
   replacing the three guesses"):
@@ -2900,7 +2917,7 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     with the scatter held): compare with the pseudo-Voigt, whose share then goes near 0.
 - **Si escapes acts on both fits: the per-element fit strips, leaves or fits the escape** (#739, the one fit engine:
   its step 5; the owner's ruling of 2026-12-17, "every option should combine with every other, one engine"):
-  - What it does: the preset row Si escapes (`sum.escape`, the MCA Fit options' Si escapes) now sets the per-element
+  - What it does: the preset row Si escapes (`sum.escape`, the Fit setup's Escape) now sets the per-element
     fit too (`ElementsOptions.strip_escapes`). strip (the default) takes the escape off every spectrum at Reed's
     fraction times the scan's scale, as before; none leaves it; fit finds the escape's size and place on the series'
     sum, then fits its size at each point, the sum's and each element's, with the escape's template a free term (none

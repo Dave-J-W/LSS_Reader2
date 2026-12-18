@@ -40,7 +40,8 @@ def test_every_preference_is_a_row_or_says_where_it_is_set():
 
 def test_groups_rows_and_names_fit_together():
     titles = [g.title for g in prefsdialog.GROUPS]
-    assert len(titles) == len(set(titles)) == 10                                # Monitor doubt (#601)
+    # Monitor doubt (#601) made 10; Fluorescence detector went to the MCA tab's Data strip (#738 Task 5b)
+    assert len(titles) == len(set(titles)) == 9
     assert sorted({g.column for g in prefsdialog.GROUPS}) == [0, 1, 2]         # #479: three columns
     assert {r.group for r in prefsdialog.ROWS} == set(titles)                  # every group holds a row
     names = [r.name for r in prefsdialog.ROWS if r.name]

@@ -1341,6 +1341,19 @@ TOOLS = (
          ),
          repo_out='docs/figures/mca_fit_demo', seconds=17.0),
 
+    Tool('family_lines_window', "One real spectrum with its beta group past the window, fitted two ways (#739 step 4)",
+         'fluo', 'figures', 'tests/tools/family_lines_window_fig.py',
+         "Figure s99b: one spectrum of a real XFNTR curve whose beta group sits just above the listed window, fitted "
+         "by the per-element fit with today's default (the listed window, the family's lines off) and with the window "
+         "widened past that group and the family's lines fitted (each group's height free), with each fit's "
+         "residuals; over the curve's strong points the default reads the line 11.5 % low. It reads the committed "
+         "tables a private script wrote (energies relative to the line, counts scaled to the spectrum's peak; no "
+         "private file).",
+         committed=('docs/figures/family_lines',),
+         docs=('docs/notes/2026-12-18-family-lines-window.md', 'docs/COMPARISONS.md#| C155 |'),
+         inputs=('docs/figures/family_lines/s99b_curves.csv', 'docs/figures/family_lines/s99b_numbers.csv'),
+         data='public', defaults={'--out': OUT}, repo_out='docs/figures/family_lines', seconds=3),
+
     Tool('mca_study', 'Study B figures: MCA line intensities (F90)', 'fluo', 'figures',
          'tests/tools/mca_study.py',
          'The owner\'s study of how to measure an MCA line (F90): the anatomy of the hard case, replicates with '

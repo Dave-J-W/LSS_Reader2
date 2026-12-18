@@ -65,7 +65,7 @@ Observations section is by hand and is kept.
 | `73_mca_peak_fit_dialog.png` | MCA > Fit window (peak fit of one spectrum) | Synthetic XFNTR; frame 5; Fit clicked |
 | `74_mca_peak_fit_dialog_fitted.png` | MCA peak-fit window after Fit | Range 5.6:7.2, guess 6.3 keV |
 | `75_mca_fit_lines_result.png` | MCA tab after Fit lines (fluorescence result) | Synthetic XFNTR; all spectra; Fit lines clicked |
-| `76_mca_fit_options_dialog.png` | MCA Fit options, docked on the right (F95 B10) | Synthetic XFNTR |
+| `76_mca_fit_options_dialog.png` | MCA tab, the Fit setup sub-tab that Fit options... shows (#738) | Synthetic XFNTR |
 | `77_mca_merge_dialog.png` | MCA > Merge dialog (merge window) | Synthetic XFNTR; after Sum All |
 | `80_plot_empty.png` | The Plot tab (page and its controls) with nothing loaded | No SPEC file; crop of the tab widget |
 | `80b_plot_two_files.png` | Plot tab, whole window, two files from disk plotted | Files: a patched NX reflectivity export (if available) and a synthetic peak (Qz, I, error) |

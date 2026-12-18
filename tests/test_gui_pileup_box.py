@@ -1,6 +1,9 @@
-"""#421: the pile-up correction's row in the Fit options (views/mcapresetpanel.py, the Sum fit group) and what it does
-to Fit lines in the main window. On by default ('auto') for the seven-element Xspress3X: the box is ticked for such a
-file, a user's untick is kept as False, "Automatic" goes back to the default, and a typed tau is the one used. The
+"""#421: the pile-up correction's rows and what they do to Fit lines in the main window. Until #738 Task 5b they were a
+row of the Fit options panel (views/mcapresetpanel.py: a box ticked as the next Fit lines corrects, tau, its error and
+"Automatic"); since then they are the Fit setup sub-tab's Corrections part: Pile-up auto / on / off, tau and its
+error, and a line saying whether the next Fit lines corrects the files in hand. On by default ('auto') for the
+seven-element Xspress3X: such a file is corrected, a user's "off" is kept as False, "auto" goes back to the default
+(the panel's Automatic button), and a typed tau is the one used. The
 corrected rows are the core's (lss_core.fitlines.pileup_for, FluorescenceResult.apply_pileup's factors); the export
 writes the factors apart in _flu_pileup.txt. No statistic is computed in the GUI: the tests compare with the core.
 
@@ -16,8 +19,14 @@ pytestmark = pytest.mark.gui
 
 
 def _panel(w):
+    """The Fit setup sub-tab, brought forward by "Fit options..." (the panel's place until #738 Task 5b)."""
     w.showMcaFitOptions()
-    return w.mcaFitDialog
+    return w.mcaFitSetup
+
+
+def _corrected(t):
+    """What the Corrections part says of the files in hand: True where the next Fit lines corrects them."""
+    return t.pileupWantedLabel.property('wanted')
 
 
 def _seven(window, qapp, tmp_path, elements=False):
@@ -50,8 +59,9 @@ def test_the_box_is_ticked_for_the_seven_element_file(window, qapp, tmp_path, re
     d = _panel(w)
     st = w.mcaPileupState()
     assert st['mode'] == 'auto' and st['wanted'] and st['tau'] is None
-    assert d.pileupBox.isChecked() and not d.pileupAuto.isEnabled()
-    assert d.pileupTau.text().strip() == 'measured' and d.pileupBox.toolTip()
+    assert _corrected(d) is True and d.control('corrections.pileup').value() == 'auto'
+    assert d.control('corrections.tau_us').value() == 0.0 and d.control('corrections.pileup').toolTip()
+    assert 'corrects these files' in d.pileupWantedLabel.text() and d.pileupWantedLabel.toolTip()
     assert 'pileup' not in (w.prefs.get('mca_line_options') or {})          # the default writes nothing
     assert recorder.exceptions == []
 
@@ -63,7 +73,7 @@ def test_the_box_is_unticked_for_another_detector(loaded, qapp, recorder):
     qapp.processEvents()
     d = _panel(w)
     assert w.mcaPileupState()['mode'] == 'auto' and not w.mcaPileupState()['wanted']
-    assert not d.pileupBox.isChecked()
+    assert _corrected(d) is False and 'not corrected' in d.pileupWantedLabel.text()
     assert recorder.exceptions == []
 
 
@@ -78,8 +88,8 @@ def test_fit_lines_rows_are_the_core_s_corrected_rows(window, qapp, tmp_path, re
     assert pu is not None and w.mcaLinePileup is not None
     np.testing.assert_allclose(w.mcaLinePileup.sum_factor, pu.sum_factor, rtol=1e-12)
     d = _panel(w)
-    d.pileupBox.click()                                                     # the user's untick
-    assert w.prefs['mca_line_options']['pileup'] is False and not d.pileupBox.isChecked()
+    d.control('corrections.pileup').set_value('off')                       # the user's untick
+    assert w.prefs['mca_line_options']['pileup'] is False and _corrected(d) is False
     off = _fit(w, qapp)
     assert 'pile-up corrected' in cmd_on and 'pile-up corrected' not in str(w.command)
     assert w.mcaLinePileup is None
@@ -93,30 +103,32 @@ def test_fit_lines_rows_are_the_core_s_corrected_rows(window, qapp, tmp_path, re
 def test_an_untick_is_kept_and_automatic_resets_it(window, qapp, tmp_path, recorder):
     w = _seven(window, qapp, tmp_path)
     d = _panel(w)
-    d.pileupBox.click()
-    assert w.prefs['mca_line_options']['pileup'] is False and d.pileupAuto.isEnabled()
+    d.control('corrections.pileup').set_value('off')
+    assert w.prefs['mca_line_options']['pileup'] is False and d.control('corrections.pileup').value() == 'off'
     w.mcaRebuildSpectra()                                                   # the same file again: still off
     qapp.processEvents()
-    d.refreshPileup()
-    assert not d.pileupBox.isChecked() and w.mcaPileupState()['mode'] is False
-    d.pileupAuto.click()
-    assert 'pileup' not in w.prefs['mca_line_options'] and d.pileupBox.isChecked()
-    assert not d.pileupAuto.isEnabled()
+    assert _corrected(d) is False and w.mcaPileupState()['mode'] is False
+    assert d.control('corrections.pileup').value() == 'off'
+    d.control('corrections.pileup').set_value('auto')                      # the panel's "Automatic"
+    assert 'pileup' not in w.prefs['mca_line_options'] and _corrected(d) is True
+    assert d.control('corrections.pileup').value() == 'auto'
     assert recorder.exceptions == []
 
 
 def test_a_typed_tau_is_the_one_used(window, qapp, tmp_path, recorder):
     w = _seven(window, qapp, tmp_path)
     d = _panel(w)
-    d.pileupTau.setValue(1.2)
-    assert w.prefs['mca_line_options']['pileup_tau_us'] == pytest.approx(1.2) and d.pileupSigma.isEnabled()
-    d.pileupSigma.setValue(0.05)
+    sigma = d.control('corrections.sigma_tau_us')
+    assert not sigma.isEnabled()                                            # with the detector's tau: greyed
+    d.control('corrections.tau_us').set_value(1.2)
+    assert w.prefs['mca_line_options']['pileup_tau_us'] == pytest.approx(1.2) and sigma.isEnabled()
+    sigma.set_value(0.05)
     assert w.prefs['mca_line_options']['pileup_sigma_tau_us'] == pytest.approx(0.05)
     _fit(w, qapp)
     pu = w.mcaLinePileup
     assert pu is not None and pu.tau_s == pytest.approx(1.2e-6) and pu.sigma_tau_s == pytest.approx(0.05e-6)
-    d.pileupTau.setValue(0.0)                                               # 0 reads "measured": the key goes
-    assert 'pileup_tau_us' not in w.prefs['mca_line_options'] and not d.pileupSigma.isEnabled()
+    d.control('corrections.tau_us').set_value(0.0)                          # 0 is the detector's: the key goes
+    assert 'pileup_tau_us' not in w.prefs['mca_line_options'] and not sigma.isEnabled()
     assert recorder.exceptions == []
 
 

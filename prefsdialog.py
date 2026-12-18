@@ -126,9 +126,6 @@ GROUPS = (
     Group('Absorber foils', 1, 'vbox'),
     Group('Ref Patch', 1, 'grid'),           # two rows: a column of the dialog is not as wide as the row of four was
     Group('Reflectivity errors', 2, 'vbox'),    # #597: in the middle column (1) the dialog was too tall on the portrait monitor
-    Group('Fluorescence detector', 1, 'grid',
-          tip='The detector elements summed into one spectrum per point, for plotting and reduction.',
-          entry='prefs.fluorescence-detector'),
     Group('Saving', 2, 'vbox',
           tip='Where the Save buttons put results: the SPEC file\'s workbook.', entry='prefs.saving'),
     # F25, #148: the owner the .ort files name (owner, 2026-11-27)
@@ -184,11 +181,6 @@ ROWS = (
         spin=(0.0, 100.0, 0.5, 1, ' background counts per box'), read='lowBackground',
         tip='Below this mean background count per box, a reflectivity point\'s error gets one count more in each box.',
         entry='prefs.low-background'),
-    Row('mca_channels', 'custom', 'Fluorescence detector', build='mca_channels'),
-    Row('mca_elements', 'check', 'Fluorescence detector', 'Per-element fits', name='prefMcaElementsCheckBox',
-        cell=(2, 0, 1, 7),
-        tip='Fit lines also fits each chosen detector element, and the MCA tab gets a row to choose them.',
-        entry='prefs.per-element-fits'),
     Row('save_asks_note', 'check', 'Saving', 'Ask for a note on every Save', name='prefSaveNoteCheckBox',
         tip='Whether every Save asks for a short note, kept with that version in the workbook.',
         entry='prefs.save-note'),
@@ -238,25 +230,6 @@ ROWS = (
         name='prefRefKeepSaturatedCheckBox',
         tip='Keep reflectivity points whose boxes hold a saturated pixel, as before, instead of leaving them out.',
         entry='prefs.ref-keep-saturated'),
-    Row('mca_fit_legacy', 'check', 'Reduction options', 'Fluorescence fit: legacy Fit dialog',
-        name='prefMcaFitLegacyCheckBox',
-        tip='Fit runs the legacy fit dialog instead of the new line fit, and its buttons show.',
-        entry='prefs.mca-fit-legacy'),
-    Row('mca_fit_data_weights', 'check', 'Reduction options', 'Fit lines: data weights (legacy)',
-        name='prefMcaFitDataWeightsCheckBox',
-        tip='Fit lines weights by each spectrum\'s error bars, as before, instead of Poisson likelihood.',
-        entry='prefs.mca-fit-data-weights'),
-    Row('mca_pymca_beside', 'check', 'Reduction options', 'Fit lines: PyMca beside (SNIP 0.15 keV)',
-        name='prefMcaPymcaCheckBox',
-        tip='Fit lines also fits each spectrum with PyMca and shows its main line\'s area beside the reader\'s.',
-        entry='prefs.mca-pymca'),
-    Row('mca_pymca_each', 'check', 'Reduction options', 'PyMca beside: each spectrum alone',
-        name='prefMcaPymcaEachCheckBox',
-        tip='PyMca beside fits each spectrum alone, not with the series step.', entry='prefs.mca-pymca-each'),
-    Row('mca_fit_recommended', 'check', 'Reduction options', 'Choose the fit method from the conditions',
-        name='prefMcaFitRecommendedCheckBox',
-        tip='Fit lines picks its method from the spectra\'s conditions, by the fit bench\'s rule table.',
-        entry='prefs.mca-fit-recommended'),
     Row('burn_legacy_tab', 'check', 'Reduction options', 'Burn test: show the Legacy tab',
         name='prefBurnLegacyCheckBox',
         tip='Also show the burn dialog\'s Legacy tab, the original plots.', entry='prefs.burn-legacy-tab'),
@@ -276,12 +249,12 @@ NOT_IN_DIALOG = {
     'ref_qoff_mode': 'Reflectivity tab, the Qoff mode (refQoffModeChanged)',
     'live_on_open': 'the Live box (setupLive)',
     'peak_fit': 'the line cuts\' Fit options dialog (buildCutFitDialog)',
-    'mca_fit': 'the MCA Fit options panel (views/mcapresetpanel.py, through mcaPresetApply)',
+    'mca_fit': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged and mcaPresetApply)',
     'export_orso': 'Reflectivity Export, "+ ORSO" (setupRefCovarianceBox)',
     'live_interval_s': 'nowhere: the default, read by the live updates',
     'burn': 'the burn dialog\'s options (burnOptionsChanged)',
     'select_whole_series': 'the scan list\'s whole-series box (setupSeriesBox)',
-    'mca_line_options': 'the MCA Fit options panel (views/mcapresetpanel.py, through mcaPresetApply)',
+    'mca_line_options': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged and mcaPresetApply)',
     'panes_shown': 'the View menu\'s panes (rememberPane)',
     'pil_display': 'the Pilatus frames display (pilSaveDisplay)',
     'fit_residuals': 'the residual panels (setFitResiduals)',
@@ -296,9 +269,24 @@ NOT_IN_DIALOG = {
     'gid_background_patch': 'nowhere: the preferences file only (gidBackgroundStart reads it)',
     'export_legacy': 'Reflectivity Export, "+ legacy" (setupRefCovarianceBox)',
     'expgui_scan_selector': 'the Experiment layout\'s View > Every scan in Input (expgui.base.set_scan_selector)',
+    # #738 Task 5b (the owner's spec of 2026-12-17: every preference that changes an MCA fit moves into the Fit
+    # setup sub-tab): kept as preferences, written by the sub-tab and the Data strip; their BEFORE_SAVE and
+    # AFTER_SAVE effects stay
+    'mca_elements': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged, Checks and output: Per-element fits)',
+    'mca_fit_data_weights': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged, Statistics: Weights)',
+    'mca_fit_recommended': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged, Statistics: Method from the conditions)',
+    'mca_pymca_beside': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged, Preset: PyMca beside)',
+    'mca_pymca_each': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged, Preset: PyMca beside, each)',
+    'mca_fit_legacy': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged, Preset: Legacy Fit dialog)',
+    'mca_channels': 'the MCA tab\'s Data strip, its element ticks with the per-element fits off (mcaElementsBoxChanged)',
 }
 
 GROUP = {g.title: g for g in GROUPS}
+
+
+def setting_names():
+    """The preferences the dialog shows, by key (#738 Task 5b: the MCA fit's moved to the Fit setup sub-tab)."""
+    return {r.key for r in ROWS if r.key}
 
 
 def _foil_table(window, d, g, gl):
@@ -329,49 +317,6 @@ def _foil_table(window, d, g, gl):
     t.setMinimumHeight(t.verticalHeader().length()+t.horizontalHeader().height()+6)
     gl.addWidget(t)
     return t
-
-
-def _mca_channels(window, d, g, gl):
-    """The seven elements in a row, All and Centre under them (gl is the group's grid)."""
-    boxes=[]
-    sel=window.mcaChannelsPreference()     # the global default, not this file's own selection (#570)
-    for k in range(1,8):
-        b=WrappingCheckBox(str(k),g)
-        b.setObjectName('prefMcaChannel%dCheckBox' % k)
-        b.setChecked(not sel or k in sel)
-        b.setToolTip('Element %d (#@CHANNEL %d in the MCA file)' % (k,k))
-        gl.addWidget(b,0,k-1)
-        boxes.append(b)
-    allb=QPushButton('All',g)
-    allb.setObjectName('prefMcaAllPushButton')
-    allb.setToolTip('Sum all elements (EXAFS)')
-    gl.addWidget(allb,1,0,1,3)
-    centreb=QPushButton('Centre',g)
-    centreb.setObjectName('prefMcaCentrePushButton')
-    centreb.setToolTip('The central element only, element 1 (XFNTR; owner, 2026-11-19)')
-    gl.addWidget(centreb,1,3,1,4)
-
-    def channels_changed(*_):
-        chosen=[k for k,b in enumerate(boxes,1) if b.isChecked()]
-        window.setPreference('mca_channels',[] if len(chosen) in (0,7) else chosen)
-
-    def all_on():
-        for b in boxes:
-            b.blockSignals(True)
-            b.setChecked(True)
-            b.blockSignals(False)
-        channels_changed()
-    def centre_only():
-        for k,b in enumerate(boxes,1):
-            b.blockSignals(True)
-            b.setChecked(k==1)
-            b.blockSignals(False)
-        channels_changed()
-    for b in boxes:
-        b.toggled.connect(channels_changed)
-    allb.clicked.connect(all_on)
-    centreb.clicked.connect(centre_only)
-    d.prefMcaChannelBoxes=boxes
 
 
 MONITOR_THRESHOLDS = (     # (Settings field, label, short tooltip, Addendum key or ''): the thresholds the small
@@ -484,7 +429,7 @@ def _monitor_doubt_dialog(window, parent, write):
     return dlg
 
 
-BUILDERS = {'foil_table': _foil_table, 'mca_channels': _mca_channels, 'monitor_doubt': _monitor_doubt}
+BUILDERS = {'foil_table': _foil_table, 'monitor_doubt': _monitor_doubt}
 
 
 def _value(window, row):

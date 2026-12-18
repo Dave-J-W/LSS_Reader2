@@ -7,7 +7,7 @@ while a filed row is on 'from file'), ``set_misfit(text)`` and the signal ``edit
 ``set_value`` without ``quiet``) changes the value. A filed row (``Option.filed``) has a "from file / pinned" combo in
 front of its editor and stores ``{'mode': 'file'}`` or ``pinned.pinned(value)``. Never imports mainwindow.
 """
-from PyQt5.QtCore import pyqtSignal
+from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QLineEdit, QSpinBox, QWidget)
 
 from lss_core.fitcore import pinned as pinning
@@ -22,6 +22,13 @@ ACTS = {'sum': 'sum fit only', 'elements': 'elements only', 'check': 'check/outp
 
 def _name(path):
     return 'fitSetup_' + path.replace('.', '_')
+
+
+def choice_note(path, value):
+    """The fit code's short note on one value of a choice row (``presets.CHOICE_NOTES``, (path, value) -> note: what
+    today's code does with it, 'elements only until the engine fits the sum'), or None. Shown after the value in the
+    combo's item and as the item's tooltip; read when the control is built."""
+    return (getattr(P, 'CHOICE_NOTES', None) or {}).get((path, value))
 
 
 def short_tip(option):
@@ -40,6 +47,7 @@ class Control(QWidget):
         self.key = key
         self._quiet = False
         self._extra = None                    # a pinned value's detector_id, kept as it came
+        self._exact = {}                      # a decimal box's index: the value it was given, finer than it shows
         self.setObjectName(_name(option.path))
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
@@ -62,6 +70,7 @@ class Control(QWidget):
         h.addStretch(1)
         self._tip = short_tip(option)
         self._greyed = None
+        self._note = None
         self.set_greyed(option.status)
         self.set_value(option.default, quiet=True)
 
@@ -82,7 +91,10 @@ class Control(QWidget):
         if kind == 'choice':
             c = QComboBox(self)
             for v in o.allowed:
-                c.addItem(str(v), v)
+                note = choice_note(o.path, v)
+                c.addItem('%s (%s)' % (v, note) if note else str(v), v)
+                if note:
+                    c.setItemData(c.count() - 1, note, Qt.ToolTipRole)
             c.currentIndexChanged.connect(self._changed)
             self.editors = [c]
         elif kind in ('number', 'integer'):
@@ -114,6 +126,23 @@ class Control(QWidget):
                 h.addWidget(QLabel('to', self))
 
     # ---------------------------------------------------------------- values
+    def _num(self, k):
+        """Decimal box ``k``'s number: the value it was given while it still shows that value as it rounds it
+        (DECIMALS places), so that an edit of another row never writes this one rounded (a script's half-width of
+        0.00015 keV, a tau of 0.851234 us); the box's own value once it shows another (typed or stepped). The panel
+        kept its fields so too (``fitfields.read``)."""
+        e = self.editors[k]
+        shown = float(e.value())
+        given = self._exact.get(k)
+        if given is not None and abs(round(given, e.decimals()) - shown) < 0.5 * 10.0 ** -e.decimals():
+            return given
+        return shown
+
+    def _keep(self, k, v):
+        """Show ``v`` in decimal box ``k`` and keep it exactly (``_num``)."""
+        self._exact[k] = float(v)
+        self.editors[k].setValue(float(v))
+
     def _inner(self):
         kind, e = self.option.kind, self.editors
         if kind == 'choice':
@@ -121,11 +150,11 @@ class Control(QWidget):
         if kind == 'integer':
             return int(e[0].value())
         if kind == 'number':
-            return float(e[0].value())
+            return self._num(0)
         if kind == 'flag':
             return bool(e[0].isChecked())
         if kind == 'bounds':
-            return [float(e[0].value()), float(e[1].value())]
+            return [self._num(0), self._num(1)]
         if kind == 'terms':
             return [t for t, c in zip(P.TERMS, e) if c.isChecked()]
         text = e[0].text().strip()
@@ -139,15 +168,18 @@ class Control(QWidget):
                 e[0].addItem(str(v), v)          # a value the table does not list: shown as it is
                 i = e[0].count() - 1
             e[0].setCurrentIndex(max(i, 0))
-        elif kind in ('number', 'integer'):
+        elif kind == 'integer':
             if v is not None:
-                e[0].setValue(int(v) if kind == 'integer' else float(v))
+                e[0].setValue(int(v))
+        elif kind == 'number':
+            if v is not None:
+                self._keep(0, v)
         elif kind == 'flag':
             e[0].setChecked(bool(v))
         elif kind == 'bounds':
             if v is not None and len(v) == 2:
-                e[0].setValue(float(v[0]))
-                e[1].setValue(float(v[1]))
+                self._keep(0, v[0])
+                self._keep(1, v[1])
         elif kind == 'terms':
             for t, c in zip(P.TERMS, e):
                 c.setChecked(t in (v or ()))
@@ -214,7 +246,21 @@ class Control(QWidget):
         """Grey the control with ``reason`` as its tooltip (None: light it, its own tooltip again)."""
         self._greyed = reason
         self.setEnabled(reason is None)
-        text = reason if reason else self._tip
+        self._show_tip()
+
+    def set_note(self, note):
+        """A live note after the control's tooltip (why it is not fitted as asked, the rate law named); None: none.
+        The note follows the sentence on a line of its own; the entry pointer stays last."""
+        self._note = note or None
+        self._show_tip()
+
+    def note(self):
+        return self._note
+
+    def _show_tip(self):
+        text = self._greyed if self._greyed else self._tip
+        if self._note:
+            text = text + '\n\n' + self._note
         if self.key:
             addendumtip.tip(self, text, self.key)
             for e in self.editors + ([self.mode] if self.mode is not None else []):

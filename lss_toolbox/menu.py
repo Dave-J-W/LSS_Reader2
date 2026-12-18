@@ -100,6 +100,7 @@ SHORT = {
     'xrf_shootout': "Compares the reader's line fits with PyMca, PyXRF, Larch and XeRay on synthetic spectra of known truth.",
     'exafs_batch': 'Fits every energy scan of a SPEC file as EXAFS and draws its reduced curves.',
     'fit_elements_scan': "Fits each element of the seven-element detector one by one at every point and compares the sum of its areas with Fit lines.",
+    'family_lines_window': "Draws one real spectrum whose beta group sits just past the window, fitted by today's default and with the family's lines.",
     'xrf_blanks': 'Scores every shootout method on synthetic lines injected into the ten clean real scatter-only blanks.',
     'xrf_escape_limits': 'Tests Fit lines on real blanks with synthetic lines: the Si escape fitted or not, and the upper limit where no line is credible.',
     'xrf_models_scatter': 'Fits every committed blank with three scatter models and measures the misfit in the line boxes.',

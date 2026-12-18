@@ -9,9 +9,10 @@ import sweep
 pytestmark = pytest.mark.gui
 
 SWITCHES = {'prefSumAllLegacyCheckBox': 'sum_all_legacy_average', 'prefGisaxsRawCheckBox': 'gisaxs_raw_counts',
-            'prefRepeatsLegacyCheckBox': 'repeats_legacy_average',
-            'prefMcaFitLegacyCheckBox': 'mca_fit_legacy', 'prefBurnLegacyCheckBox': 'burn_legacy_tab',
-            'prefMcaFitDataWeightsCheckBox': 'mca_fit_data_weights'}   # F90: P1 the default, data weights legacy (2026-11-24)
+            'prefRepeatsLegacyCheckBox': 'repeats_legacy_average', 'prefBurnLegacyCheckBox': 'burn_legacy_tab'}
+# the MCA fit's two legacy switches moved to the Fit setup sub-tab (#738 Task 5b): its rows write the same preferences
+FIT_SETUP_SWITCHES = {'code.legacy_dialog': ('mca_fit_legacy', True),
+                      'statistics.weights': ('mca_fit_data_weights', 'data')}   # F90: P1 the default (2026-11-24)
 
 
 def test_the_page_comes_first_and_holds_the_switches(window, recorder):
@@ -23,6 +24,14 @@ def test_the_page_comes_first_and_holds_the_switches(window, recorder):
         box = getattr(d, name)
         assert box.parentWidget() is d.prefReductionGroup and not box.isChecked() and box.toolTip()
         box.setChecked(True)
+        assert window.prefs[key] is True
+    for name in ('prefMcaFitLegacyCheckBox', 'prefMcaFitDataWeightsCheckBox'):
+        assert not hasattr(d, name)
+    t = window.mcaFitSetup
+    for path, (key, on) in FIT_SETUP_SWITCHES.items():
+        c = t.control(path)
+        assert window.prefs.get(key, False) is False and c.toolTip()
+        c.set_value(on)
         assert window.prefs[key] is True
     assert recorder.exceptions == []
 

@@ -518,16 +518,19 @@ def test_the_elements_page_titles_show_fitbenchs_words_and_name_the_summing_cost
 
 
 @pytest.mark.gui
-def test_the_preference_row_names_fitbenchs_method(window, qapp, recorder):
+def test_the_per_element_row_names_fitbenchs_method(window, qapp, recorder):
+    """The switch was Preferences' row until #738 Task 5b; it is the Fit setup sub-tab's Checks and output row since,
+    pointing at that part's entry, and the per-element fits' own entry keeps the method's words."""
     from PyQt5.QtWidgets import QCheckBox
-    d = window.buildPreferences()
-    b = d.findChild(QCheckBox, 'prefMcaElementsCheckBox')
-    assert b.text() == 'Per-element fits'
+    assert window.buildPreferences().findChild(QCheckBox, 'prefMcaElementsCheckBox') is None
+    c = window.mcaFitSetup.control('checks.elements')
+    assert c.parentWidget().layout().labelForField(c).text().startswith('Per-element fits')
     # #647 (the manual's Addendum): the explanation moved from the tooltip to the control's entry
     from lss_core import addendum
     text = addendum.cached().entries['prefs.per-element-fits'].text
     assert 'lss_core.fitcore.elements' in text and 'stand-in' not in text
-    assert b.property('addendum') == 'prefs.per-element-fits'
+    assert 'fitSetup_checks_elements' in addendum.cached().entries['prefs.per-element-fits'].controls
+    assert c.property('addendum') == 'mca.fit-setup.checks'
     assert recorder.exceptions == []
 
 

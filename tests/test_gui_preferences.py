@@ -136,10 +136,10 @@ def test_calibrated_foils_at_10_kev_and_the_switch(loaded, qapp, recorder):
 PREF_CONTROLS = (
     'prefCalibratedCheckBox', 'prefFoilTable', 'prefFoilRangeLabel', 'prefPatchAutoCheckBox',
     'prefPatchThresholdSpinBox', 'prefPatchFoilPriorCheckBox', 'prefPatchBetweenScansCheckBox',
-    'prefPatchMethodComboBox', 'prefPatchOutputComboBox', 'prefLowBackgroundSpinBox', 'prefMcaAllPushButton',
-    'prefMcaCentrePushButton', 'prefOrsoNameLineEdit', 'prefOrsoAffiliationLineEdit', 'prefMapDisplayComboBox',
+    'prefPatchMethodComboBox', 'prefPatchOutputComboBox', 'prefLowBackgroundSpinBox',
+    'prefOrsoNameLineEdit', 'prefOrsoAffiliationLineEdit', 'prefMapDisplayComboBox',
     'prefMapExportComboBox', 'prefClosePushButton',
-) + tuple('prefMcaChannel%dCheckBox' % k for k in range(1, 8))
+)   # the element ticks, All and Centre went to the MCA tab's Data strip (#738 Task 5b; the owner's spec)
 
 
 def test_the_dialog_is_three_columns_wide_rather_than_tall(window, qapp, recorder):
@@ -154,7 +154,7 @@ def test_the_dialog_is_three_columns_wide_rather_than_tall(window, qapp, recorde
     for name in PREF_CONTROLS:                                  # none renamed or lost
         assert d.findChild(QWidget, name) is not None, name
     groups = {g.title(): g for g in d.findChildren(QGroupBox)}
-    assert len(groups) == 10                                    # Monitor doubt (#601)
+    assert len(groups) == 9     # Monitor doubt (#601) added one; the Fluorescence detector group went in #738 Task 5b
     xs = sorted({g.mapTo(d.prefContent, g.rect().topLeft()).x() for g in groups.values()})
     assert len(xs) == 3                                         # three columns
     close = d.findChild(QWidget, 'prefClosePushButton')

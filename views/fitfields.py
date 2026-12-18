@@ -1,9 +1,10 @@
-"""The fields of a peak fit's options (lss_core.fitcore.peaks.FitOptions), shared by the line cuts' "Fit peaks"
-options (MainWindow.buildCutFitDialog) and the MCA's preset panel (views/mcapresetpanel.py, #636).
+"""The fields of a peak fit's options (lss_core.fitcore.peaks.FitOptions) for the line cuts' "Fit peaks" options
+(MainWindow.buildCutFitDialog). The MCA's preset panel (views/mcapresetpanel.py, #636) shared them until #738 Task 5b
+moved the MCA fit options into the Fit setup sub-tab (views/fitsetup.py), built from the presets' rows.
 
 ``fields`` makes the ten widgets with their objectNames (and the short tooltips of six; the other four get theirs from
-the window, CUT_ENTRIES or MCA_ENTRIES); ``show`` puts options in them, the energies
-times ``k`` (the MCA tab shows eV or channels, the fit keeps keV); ``read`` reads the typed energies back. An energy
+the window, CUT_ENTRIES); ``show`` puts options in them, the energies
+times ``k`` (1 for a cut; the MCA panel showed eV or channels while the fit kept keV); ``read`` reads the typed energies back. An energy
 field left as it was shown keeps the stored value exactly, so a round trip through the shown digits never moves it.
 """
 from PyQt5.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QLineEdit, QSpinBox
@@ -17,25 +18,13 @@ LABELS = {'shape': 'Shape', 'bg': 'Background', 'npk': 'Peaks per cut (0 = autom
 
 
 # The short tooltips of the fields that carry a long explanation, and their Addendum entries (the explanations are
-# there). ``fields`` sets none of these four: each window sets its own, the cut-fit dialog's from CUT_ENTRIES and the
-# MCA preset panel's from MCA_ENTRIES.
+# there). ``fields`` sets none of these four: the cut-fit dialog sets them from CUT_ENTRIES.
 CUT_ENTRIES = {
     'shape': ('The shape of each fitted peak: Gaussian, Lorentzian or pseudo-Voigt.', 'cuts.fit-shape'),
     'bg': ('The polynomial background under the peaks, over each fit window.', 'cuts.fit-background'),
     'prom': ('How many sigma a peak must stand above the running-median background to be found.',
              'cuts.fit-prominence'),
     'win': ('Half width of each peak\'s fit window, in the cut\'s x units; 0 is automatic.', 'cuts.fit-window'),
-}
-MCA_ENTRIES = {
-    'shape': ('The shape of each fitted line: Gaussian, Lorentzian or pseudo-Voigt.', 'mca.fit-shape'),
-    'bg': ('The polynomial background under the lines, over each fit window.', 'mca.fit-background'),
-    'prom': ('How many sigma a line must stand above the running-median background to be found.',
-             'mca.fit-sensitivity'),
-    'win': ('Half width of each line\'s fit window, in the tab\'s units; 0 is automatic.', 'mca.fit-window'),
-    'fw': ('A fixed FWHM for every line, in the tab\'s units; 0 is fitted.', 'mca.fit-fwhm'),
-    'rng': ('The energy range to fit, min:max in the tab\'s units; empty is the Range field\'s.',
-            'mca.fit-this-range'),
-    'cen': ('Line energies to start from, comma-separated; empty is found automatically.', 'mca.fit-centres'),
 }
 
 
