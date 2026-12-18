@@ -965,3 +965,19 @@ def test_an_element_absent_at_the_hottest_point_says_so(qapp, recorder, scan):
     v.show_background(True)
     assert v.background_words() == F.ABSENT and v.background_line_names() == []
     assert recorder.exceptions == []
+
+
+def test_the_plot_takes_a_panels_refit_only_of_the_choice_on_show(qapp, recorder, scan):
+    """The review's finding 6: the panel on the hottest point was matched by its generation alone, so an element's
+    refit could be handed to the Sum's pieces where the choice moved within one generation."""
+    from views.fitpreviews import SUM
+    v = _view(make_series(scan), FAST)
+    _hand_over(v, scan, P.built_in(FAST))
+    v.set_choice(2)
+    assert v.wait_idle(60)
+    hot = F.hottest_of('energy-edge', v.series().levels, len(BELOW) - 1)
+    gen = v.generations.current
+    assert v._panel_at(hot, gen) is not None
+    v._choice = SUM                                          # moved without a new generation (_pass's reset)
+    assert v._panel_at(hot, gen) is None
+    assert recorder.exceptions == []

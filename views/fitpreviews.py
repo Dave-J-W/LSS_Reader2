@@ -1255,6 +1255,7 @@ class FitPreviews(QWidget):
             k = r['point']
             p = self._panels[i]
             p.point = k
+            p.choice = self._choice               # the choice its refit is of (the Background plot checks it)
             sid = (self._choice, s.id_of(k))      # by the spectrum, not its place: Fit lines may leave some out
             before = self._shown.get(sid)
             p.set_title(self._title(s, i, k), [(j, self._point_words(s, j)) for j in range(len(s.data))], k)
@@ -1300,10 +1301,12 @@ class FitPreviews(QWidget):
         return float(b) if b is not None and np.isfinite(b) else None
 
     def _panel_at(self, k, gen):
-        """The panel showing point ``k`` with this generation's refit (its fit carried), or None."""
+        """The panel showing point ``k`` with this generation's refit of the choice on show (its fit carried), or
+        None."""
         for p in self.panel_widgets():
             r = p.result
-            if p.point == k and r is not None and r.get('generation') == gen and r.get('fit') is not None:
+            if p.point == k and r is not None and r.get('generation') == gen and r.get('fit') is not None and \
+                    getattr(p, 'choice', None) == self._choice:
                 return p
         return None
 
