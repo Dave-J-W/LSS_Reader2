@@ -2902,8 +2902,22 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the Element choice needs a per-element fit of these spectra (Fit lines makes one); after an edit that is
     not a pull or the FWHM bounds it fits the per-element series again, which took 24 to 29 s on a synthetic 12-point
     scan with the scatter held. Before Fit lines the previews show every selected spectrum: Fit lines' monitor rule
-    may leave some out, and its own spectra are shown after it runs. The Background plot's button is greyed until
-    #738's later step builds it.
+    may leave some out, and its own spectra are shown after it runs.
+- **The Fit setup Background plot** (#738, the MCA Fit setup rebuild, its Task 9; the owner's spec of 2026-12-17,
+  "Previews": "makes it apparent how the background options can model the excitation scatter over a larger energy
+  range"):
+  - What it does: the Background button beside the previews' 1 / 2 / 4 shows a wide plot below the panels: the
+    hottest point's fit (Sum or the element chosen) from min(line - 1, E0 - 2.4) to E0 + 0.8 keV (without a beam
+    energy, the fit window +- 1 keV), each background piece from lss_core.fitcore.background_pieces on its own
+    (polynomial, held elastic and Compton, family lines, escape), solid inside the fit window and dashed outside
+    ("not fitted here"), the total, the window shaded, the scatter's shape and sizing windows marked, and the line
+    table's lines the model does not cover labelled where they show. It draws the hottest panel's refit or the
+    series' fit the previews hold: never a fit of its own.
+  - When to use it: to choose between a polynomial and the held scatter, by seeing which follows the data beyond the
+    window.
+  - Caveat: where the scatter is not held (always for the Sum) it draws only the polynomial and says so. The labels
+    of lines not modelled come from energies alone: lines of the table that fall on one peak share a label, and a
+    line beside a strong one can go unlabelled. Whether the plot is shown is not kept between sessions.
 - **The Fit check's 1 / 2 / 4** (#738, the MCA Fit setup rebuild, its Task 7b; the owner's spec of 2026-12-17,
   "Fit check 1 / 2 / 4"):
   - What it does: a 1 / 2 / 4 switch in the Fit check's row of controls. 1 (the default) is the Fit check as it was;
