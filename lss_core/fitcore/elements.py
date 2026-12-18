@@ -281,8 +281,33 @@ weights every error is the covariance's. The series fit that starts each point t
 Poisson (sums of many counts, where the two agree). No error is scaled by the fit's chi2/dof (the owner,
 2026-12-18: "I don't believe the sqrt(chi-squared/dof) is legit statistics"). The known-truth checks are in
 tests/test_fit_elements_weights.py.
+
+**The centre and the linear solver** (``ElementsOptions.centre``; #739 step 7). ``centre`` ``'pulled'`` (the
+default: today's fit, bit for bit) leaves the line's centre free at each point, pulled toward the series fit's;
+``'held'`` holds it at the series' shape's centre at every point, the sum's and each element's alike (one shape, as
+Fit lines holds it for every spectrum). Where the width is held too (``width`` 'sum', 'detector' or 'fixed') and no
+shape parameter is freed, every parameter left at a point is linear: the line's height, the background, the family's
+groups' heights (or their one scale times the height), the series' other peaks' heights, the escape's size, a scaled
+background's scale. Such a point is solved by Fit lines' own per-spectrum step: ``peaks.series_columns`` for a line
+and the series' peaks without a tail or step (``peaks._profile``, in the series' order, then u^p), the line's own
+shape where it has a tail or step, and ``peaks.solve_linear`` (least squares on sigma, then Poisson likelihood under
+Poisson weights), in the spectrum's own units, the held scatter and a held background added and not fitted. Its
+areas are ``peaks._area``'s and its errors the covariance's, from the heights alone (the centre and the width are not
+fitted; the model is linear, so there is no floor and no profile). So rung 0's model (the line held at the series'
+shape, its heights and the background free, nothing pulled) through this engine is Fit lines' fit at every point, bit
+for bit, given the same shape: the gate of tests/test_linear_solver.py. Elsewhere (the width free, or a shape
+parameter freed) a held centre is left out of the Poisson fit as a held width is (step 3).
+
+Until #739's step 8 makes the engine choose the series' shape itself with Fit lines' line test and fallback,
+``fit_elements``' ``held_shape`` hands it in (interim): a ``HeldShape``, the shape only (each peak's centre and FWHM
+with their errors, its profile and eta, which peak is the line, the window, Fit lines' fallback kind), never an area,
+a height or an error of one, e.g. Fit lines' own (``HeldShape.of(fit_line_series(...)['ref'])``). Neither it nor
+``centre`` is a fit option of the window: no recipe, preset or control holds them (the owner decides whether users
+get a "centre held" row). Fit lines' fallback kind 'scaled' (each error times sqrt(chi2/dof), #799) is not
+reproduced: the engine's errors stay the covariance's.
 """
 import math
+from collections import namedtuple
 from dataclasses import dataclass, field, fields, replace
 
 import numpy as np
@@ -347,6 +372,9 @@ PULL_TARGETS = ('held', 'law')
 #: how each point is weighted (``ElementsOptions.weights``; #739 step 6, module docs "The weights"): Fit lines'
 #: names (``peaks.WEIGHTS``)
 WEIGHTS = {'poisson': 'Poisson likelihood', 'data': "least squares on the spectrum's own sigma"}
+#: where the line's centre is at each point (``ElementsOptions.centre``; #739 step 7, module docs "The centre and the
+#: linear solver"); no preset row holds it
+CENTRES = {'pulled': "free at each point, pulled toward the series fit's", 'held': "held at the series' shape"}
 # eta starts at 0.5, as in Fit lines' fit (peaks.fit)
 _SHAPE_STARTS = {'tail': (0.02, 0.1, 0.3), 'tail_kev': (0.02, 0.05, 0.15), 'step': (1e-3,), 'eta': (0.5,)}
 _G = 4 * math.log(2)
@@ -401,7 +429,8 @@ class ElementsOptions:
     ``family_ratios``: one of ``FAMILY_RATIOS`` (module docs, "Several peaks and the family's lines"; 'line' and 'none',
     the defaults, are today's fit, bit for bit; the family's lines need ``beam_kev``, each point's beam energy);
     ``weights``: one of ``WEIGHTS`` (module docs, "The weights"; 'poisson', the default, is today's fit, bit for
-    bit)."""
+    bit); ``centre``: one of ``CENTRES`` (module docs, "The centre and the linear solver"; 'pulled', the default, is
+    today's fit, bit for bit; no preset row holds it)."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
@@ -434,6 +463,7 @@ class ElementsOptions:
     family: object = None
     family_ratios: str = 'table'
     weights: str = 'poisson'
+    centre: str = 'pulled'
 
     def check(self):
         escape_mode(self.strip_escapes)                  # True, False or one of ESCAPE_MODES; raises otherwise
@@ -496,7 +526,7 @@ class ElementsOptions:
             raise ValueError("noise_kev %r: the detector's noise FWHM, keV, 0 or above" % (self.noise_kev,))
         for name, value, allowed in (('peaks', self.peaks, PEAKS), ('family_lines', self.family_lines, FAMILY_MODES),
                                      ('family_ratios', self.family_ratios, FAMILY_RATIOS),
-                                     ('weights', self.weights, WEIGHTS)):
+                                     ('weights', self.weights, WEIGHTS), ('centre', self.centre, CENTRES)):
             if value not in allowed:
                 raise ValueError('%s %r: use one of %s' % (name, value, ', '.join(allowed)))
         if self.family is not None and not targets.known(self.family):
@@ -506,6 +536,45 @@ class ElementsOptions:
             if np.any(np.isfinite(b)) and float(np.nanmax(b)) > 200.0:
                 raise ValueError('beam_kev up to %g: give it in keV (it looks like eV)' % float(np.nanmax(b)))
         return self
+
+
+#: one peak of a ``HeldShape``: its centre and FWHM with their errors (keV), its profile (``peaks._profile``'s name)
+#: and eta
+ShapePeak = namedtuple('ShapePeak', 'centre centre_err fwhm fwhm_err shape eta')
+
+
+@dataclass(frozen=True)
+class HeldShape:
+    """The series' shape handed in to ``fit_elements`` (``held_shape``), for the line's centre held
+    (``ElementsOptions.centre`` 'held'; module docs, "The centre and the linear solver").
+
+    INTERIM: until step 8, when the engine chooses the shape itself (#739). Step 8's pull request removes it or makes
+    it test-only, and says which. It is no fit option: no ``FitOptions``, recipe, preset, control or Addendum entry
+    holds it.
+
+    The shape only, never an area, a height or an error of one: ``peaks``, each a ``ShapePeak`` (centre and FWHM with
+    their errors, as Fit lines' spectra carry the series sum's, #627; the profile and eta), in the series fit's order;
+    ``line``, the line's index among them; ``window`` and ``x0``, ``xs`` (the background's scale, u = (x - x0) / xs);
+    ``fix_centres``, the centres held at the asked energies (Fit lines' fallback: their errors nan, as Fit lines');
+    ``fallback``, Fit lines' fallback kind ('' none, 'asked', 'centre', 'scaled'), for the words."""
+    peaks: tuple
+    line: int
+    window: tuple
+    x0: float
+    xs: float
+    fix_centres: bool = False
+    fallback: str = ''
+
+    @classmethod
+    def of(cls, fit, line=None, fallback=''):
+        """The shape of ``fit``, a ``peaks.FitResult`` (e.g. Fit lines' sum, ``fit_line_series``' 'ref'), with its line
+        at index ``line`` (None: ``peaks.line_index`` of its options' centres) and Fit lines' ``fallback`` kind."""
+        o = fit.options
+        j = peaks.line_index(fit, o.centres if o is not None else ()) if line is None else int(line)
+        return cls(tuple(ShapePeak(float(p.centre), float(p.centre_err), float(p.fwhm), float(p.fwhm_err), p.shape,
+                                   float(p.eta)) for p in fit.peaks),
+                   j, (float(fit.window[0]), float(fit.window[1])), float(fit.x0), float(fit.xs),
+                   bool(o is not None and o.fix_centres), str(fallback or ''))
 
 
 @dataclass
@@ -704,8 +773,9 @@ class _Model:
     cut and its error came out 0. Theta holds the size times ``t_scale``: ``esc_size`` and ``esc_param`` convert."""
 
     def __init__(self, x, u, kind, B=None, held=None, shape='gauss', sp=None, free=(), fixed=None, powers=(0, 1),
-                 core='gaussian', held_w=None, comp=None, others=(), tmpl=None):
+                 core='gaussian', held_w=None, comp=None, others=(), tmpl=None, held_c=None):
         self.x, self.u, self.kind = x, u, kind
+        self.held_c = None if held_c is None else float(held_c)     # #739 step 7: the centre held, or None
         self.fixed = None if fixed is None else np.asarray(fixed, float)
         self.powers = tuple(powers)
         self.cols = _columns(u, self.powers)
@@ -854,7 +924,11 @@ class _Model:
 
     def jac(self, th):
         J = self._jac_line(th)
-        return J if self.tmpl is None else np.column_stack([J, self.tmpl])
+        J = J if self.tmpl is None else np.column_stack([J, self.tmpl])
+        if self.held_c is not None:                      # #739 step 7: a held centre is no parameter, as a held FWHM
+            J = np.array(J, float)
+            J[:, 1] = 0.0
+        return J
 
     def _jac_line(self, th):
         """Every column of the Jacobian but the escape's (``jac``)."""
@@ -947,15 +1021,21 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None, sig=None):
     added the same way. Returns (theta, covariance, chi2/dof (Pearson), dof, [indices at a bound], converged, the
     prior's share of the centre's and of the FWHM's information). A model with its FWHM held (``m.held_w``, #739 step
     3) leaves the FWHM out: theta holds the held value there, the covariance's row and column are 0, the dof count
-    one parameter fewer, and the prior pulls the centre only."""
+    one parameter fewer, and the prior pulls the centre only. A held centre (``m.held_c``, #739 step 7) is left out
+    the same way, and the prior pulls the FWHM only."""
     from scipy.optimize import least_squares
     held_w = getattr(m, 'held_w', None)
-    keep = None                                      # the parameters fitted: all, or all but a held FWHM
-    if held_w is not None:
+    held_c = getattr(m, 'held_c', None)
+    keep = None                                      # the parameters fitted: all, or all but a held FWHM or centre
+    if held_w is not None or held_c is not None:
         keep = np.ones(len(th0), bool)
-        keep[2] = False
+        if held_w is not None:
+            keep[2] = False
+        if held_c is not None:
+            keep[1] = False
         if prior is not None:
-            prior = (prior[0], held_w, prior[2], math.inf)
+            prior = (prior[0], held_w if held_w is not None else prior[1],
+                     math.inf if held_c is not None else prior[2], math.inf if held_w is not None else prior[3])
 
     def res(th):
         raw = np.asarray(m.mu(th), float)
@@ -978,6 +1058,8 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None, sig=None):
     span = np.where(np.isfinite(hi - lo), hi - lo, 0.0)
     inside = lambda t: np.clip(np.asarray(t, float), lo + 1e-6 * span, hi - 1e-6 * span)   # noqa: E731
     th0 = inside(th0)
+    if held_c is not None:                           # the held centre stays exactly where it is held
+        th0[1] = held_c
     if sig is None and _floored(m, n, th0, every=True):     # #705: a start on the floor's plateau never moves
         th0 = inside(_data_start(m, n, th0))
 
@@ -1026,7 +1108,7 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None, sig=None):
     if prior is not None:
         share = (float(pinfo[1, 1] / max(info[1, 1] + pinfo[1, 1], 1e-300)),
                  float(pinfo[2, 2] / max(info[2, 2] + pinfo[2, 2], 1e-300)))
-    dof = max(len(n) - len(th) + (held_w is not None), 1)
+    dof = max(len(n) - len(th) + (held_w is not None) + (held_c is not None), 1)
     if sig is not None:
         chi2 = float(np.sum(((n - raw) / sig) ** 2) / dof)
     else:
@@ -1039,6 +1121,13 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None, sig=None):
         cov[2, :] = 0.0
         cov[:, 2] = 0.0
         at = [i for i in at if i != 2]
+    if held_c is not None:
+        th = np.array(th, float)
+        th[1] = held_c
+        cov = np.array(cov, float)
+        cov[1, :] = 0.0
+        cov[:, 1] = 0.0
+        at = [i for i in at if i != 1]
     return th, cov, chi2, dof, at, ok, share
 
 
@@ -1862,7 +1951,7 @@ def _reconcile_held(held, info, full, wins, ks, tot, els, background):
                                    "of the sum's"])
 
 
-def fit_elements(spectra, total, options=None, series=None, progress=None):
+def fit_elements(spectra, total, options=None, series=None, progress=None, held_shape=None):
     """The sum fitted with nothing held, then each element started from it, nothing held (with a line shape other
     than the Gaussian, the shape held unless ``shape_free``; module docs).
     ``spectra``: per element, the series of normalised spectra (each an (N, 3) array energy keV / value / sigma,
@@ -1873,11 +1962,16 @@ def fit_elements(spectra, total, options=None, series=None, progress=None):
     stepped through the parts (the series' sum fit, the scatter's shapes and sizing, the line's shapes, each point);
     ``Cancelled`` is raised between them once it is cancelled. It is finished however the fit ends, an error or
     ``Cancelled`` included, so a caller's stage counts its weight. The result does not depend on it, nor on the
-    number of threads the scatter's fits run on (``_deps.parallel_map``). Returns an ``ElementsFit``."""
+    number of threads the scatter's fits run on (``_deps.parallel_map``). Returns an ``ElementsFit``.
+    ``held_shape``: INTERIM, until step 8, when the engine chooses the shape itself (#739): a ``HeldShape``, the
+    series' shape handed in (the shape only) for the centre held (``centre`` 'held'), or None (the engine's own series
+    fit). It is no fit option (module docs, "The centre and the linear solver")."""
     opt = (options or ElementsOptions()).check()
+    if held_shape is not None and opt.centre != 'held':
+        raise ValueError("held_shape is for the centre held (ElementsOptions centre 'held'), not %r" % opt.centre)
     prog = ensure(progress)
     with prog:
-        return _fit_elements(spectra, total, opt, series, prog)
+        return _fit_elements(spectra, total, opt, series, prog, held_shape)
 
 
 def _prep(opt, escape=None):
@@ -1943,6 +2037,8 @@ def _method(opt, powers, free, sc_rec, fam_rec=None, esc_rec=None):
     pr = opt.prior_kev
     if opt.width != 'pulled' and pr is not None:         # a held width: the pull on the FWHM does nothing
         pr = (pr[0], math.inf)
+    if opt.centre == 'held' and pr is not None:          # a held centre: nor the pull on the centre (#739 step 7)
+        pr = (math.inf, pr[1])
     method = '%s; background: %s; %s' % (METHOD, bg_words, _pull_words(pr))
     if opt.width != 'pulled':
         method += '; width: %s' % (WIDTHS[opt.width] if opt.width != 'fixed' else
@@ -1992,6 +2088,10 @@ def _method(opt, powers, free, sc_rec, fam_rec=None, esc_rec=None):
                                                                                      esc_rec['scale']))
     if opt.weights != 'poisson':                         # #739 step 6
         method += '; weights: %s' % WEIGHTS[opt.weights]
+    if opt.centre != 'pulled':                           # #739 step 7
+        method += '; centre: %s' % CENTRES[opt.centre]
+        if opt.width != 'pulled' and not free:
+            method += "; each point solved linearly (Fit lines' step)"
     return method
 
 
@@ -2110,6 +2210,8 @@ def _point(k, d, els_k, opt, s):
     options; ``s``: what the series fixes (``ElementsFit.series``). Returns (the sum's result, its words, [each
     element's result or None], [each element's flags], the combined row, (dof, fitted, scale) of the sum, [(dof,
     fitted, scale) of each element, or None where absent])."""
+    if s.get('linear'):                                  # #739 step 7: every parameter left is linear
+        return _linear_point(k, d, els_k, opt, s)
     o, x0, xs, (lo_w, hi_w), shape = s['line_options'], s['x0'], s['xs'], s['window'], s['shape']
     f, powers, nb_t, free, names = s['dt_factors'], s['powers'], s['n_terms'], s['free'], s['names']
     sp_t, sp_e, info_t, info_e = s['shape_total'], s['shape_elements'], s['info_total'], s['info_elements']
@@ -2129,8 +2231,9 @@ def _point(k, d, els_k, opt, s):
     esc = s.get('escape')                                # #739 step 5: the escape fitted on the series' sum, or None
     esc = esc if esc is not None and esc.get('used') else None
     tm = None if esc is None else _live_column(_escape_column(d, esc, lo_w, hi_w, kt))
+    hc = float(shape[0]) if opt.centre == 'held' else None  # #739 step 7: the centre held, with the width free
     ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=ft, powers=powers, core=opt.core,
-                held_w=None if hw is None else hw['total'], comp=comp, others=others, tmpl=tm)
+                held_w=None if hw is None else hw['total'], comp=comp, others=others, tmpl=tm, held_c=hc)
     if starts is not None:
         r0 = starts[k]
         h0 = r0.peaks[j].height / kt
@@ -2154,7 +2257,7 @@ def _point(k, d, els_k, opt, s):
     xn = _extra_names(ms)
     words = _words(at, names['own'] + xn, ok, share, opt.pull_share) + list(info_t[k].get('words', []))
     rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k], escape=esc)
-    at_t = (int(dof), len(ths) - (hw is not None), float(kt))
+    at_t = (int(dof), len(ths) - (hw is not None) - (hc is not None), float(kt))
     ct, wt = ths[1], ths[2]
     sidemask = np.abs(xw - ct) > 1.5 * wt
     if comp is not None:                                 # the side bands leave out the companions too (#739 step 4)
@@ -2196,7 +2299,8 @@ def _point(k, d, els_k, opt, s):
         w_e = None if hw is None else hw['elements'][e]
         tme = None if esc is None else _live_column(_escape_column(de, esc, lo_w, hi_w, ke))
         me = _Model(xe, ue, kind, B=B, held=side_e, shape=opt.shape, sp=sp_e[e], free=free, fixed=fe_,
-                    powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others, tmpl=tme)
+                    powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others, tmpl=tme,
+                    held_c=None if hc is None else ct)
         seed = [ths[0] * r_kt * share_e, ct, wt]
         t0 = seed + {'own': [ths[3 + i] * r_kt * side_e for i in range(nb_t)], 'scale': [side_e],
                      'held': []}[kind]
@@ -2220,7 +2324,7 @@ def _point(k, d, els_k, opt, s):
             for i, dp in enumerate(perts):
                 mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
                             free=free, fixed=fe_, powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others,
-                            tmpl=tme)
+                            tmpl=tme, held_c=None if hc is None else ct)
                 thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e, sh_e, sig=sig_e)[0]
                 dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
             d_bg += np.array(dd)
@@ -2230,7 +2334,7 @@ def _point(k, d, els_k, opt, s):
                       held=info_e[e][k], escape=esc)
         each_k.append(re_)
         flags_k.append(we_words)
-        at_e.append((int(dofe), len(the) - (hw is not None), float(ke)))
+        at_e.append((int(dofe), len(the) - (hw is not None) - (hc is not None), float(ke)))
         stat = _area_and_error(the, cove, ke, me)[1]
         areas.append(re_.peaks[0].area)
         errs.append(stat)
@@ -2243,7 +2347,262 @@ def _point(k, d, els_k, opt, s):
     return rt, words, each_k, flags_k, combined, at_t, at_e
 
 
-def _fit_elements(spectra, total, opt, series, prog):
+def _profile_name(core):
+    """``peaks._profile``'s and ``peaks._area``'s name of a line's core."""
+    return core if core in ('gaussian', 'lorentzian') else 'pseudo-voigt'
+
+
+def _escape_data(d, esc, lo_w, hi_w):
+    """Spectrum ``d``'s Si escape template on the window's channels, in the spectrum's own units (as Fit lines hands
+    it to ``peaks.fit_series``; ``_escape_column`` is it over the count scale), or None where it is empty there."""
+    x = d[:, 0]
+    return _live_column(escape_template(d, float(esc['shift']))[(x >= lo_w) & (x <= hi_w)])
+
+
+def _linear_fit(x, y, sig, k, c, w, opt, sp, s, comp, kind='own', bd=None, bdense=None, held=None, scat=None,
+                tmpl=None, errs=(math.nan, math.nan), info=None, esc=None, words=(), eta=None):
+    """One spectrum at a linear point (#739 step 7; module docs, "The centre and the linear solver"): the line held at
+    centre ``c`` and FWHM ``w``; its height, the family's groups (``comp``), the series' other peaks, the background
+    and the escape's size solved by Fit lines' step (``peaks.solve_linear``), in the spectrum's own units (``y``,
+    ``sig``; ``k``, its count scale). ``sp``: the shape's held parameters. ``kind``: the background 'own' (u^p over the
+    powers), 'scale' (``bd``, the sum's background on these channels, times a fitted scale) or 'held' (``held`` times
+    ``bd``, added and not fitted); ``bdense``: the sum's background's coefficients (dense, its units), which 'scale'
+    and 'held' report scaled; ``scat``: the held scatter in the spectrum's units, added and not fitted, or None;
+    ``tmpl``: the escape's template in the spectrum's units, or None; ``errs``: the centre's and the FWHM's errors to
+    report (the held shape's); ``eta``: a pseudo-Voigt's eta (None: ``sp``'s, the spectrum's own held one). Returns
+    (the result, dict(area, area_err (the line's, from its height alone), bg_cov (the 'own' background's covariance),
+    dof, solved))."""
+    powers = s['powers']
+    j = s.get('j')
+    o_idx = list(s.get('other_index') or ())
+    others = tuple(s.get('others') or ())
+    shapes = s.get('peak_shapes')                         # per series peak: (profile name, eta), or None
+    perrs = s.get('peak_errs')
+    plain = opt.shape == 'gauss'                          # no tail or step: Fit lines' profiles
+    name = _profile_name(opt.core)
+    if eta is None:                                       # a pseudo-Voigt's eta: this spectrum's own held one
+        eta = float(sp.get('eta', s.get('line_eta', 0.5))) if opt.core == 'pseudo-voigt' else \
+            float(s.get('line_eta', 0.0))
+    spk = dict(sp, kind=opt.shape)
+    if opt.core != 'gaussian':
+        spk['core'] = opt.core
+        if opt.core == 'pseudo-voigt':
+            spk['eta'] = eta
+    t = float(spk.get('tail', 0.0)) if opt.shape in _TAILED else 0.0
+
+    def unit(xc, wc, nm, et):
+        """A line of unit height at ``xc``, FWHM ``wc``."""
+        if plain:
+            return peaks._profile(x, xc, wc, et, nm)
+        return _line(x, 1.0, xc, wc, opt.shape, spk)
+
+    def area(h, wc, nm, et):
+        """A line's area for height ``h``."""
+        if plain:
+            return peaks._area(h, wc, et, nm)
+        return h * wc * _unit_area(spk) / (1.0 - t)
+
+    # the line and the series' other peaks in the series' order (Fit lines' columns), then the family's groups
+    order = sorted([(0 if j is None else j, None)] + [(i, n) for n, i in enumerate(o_idx)], key=lambda q: q[0])
+    cols, roles = [], []
+    for i, n in order:
+        if n is None:
+            col = unit(c, w, name, eta)
+            if comp is not None and comp['how'] == 'table':      # the groups at the table's ratios to the line
+                for de, ra, sg in zip(comp['de'], comp['ratio'], comp['s']):
+                    col = col + (float(ra) / float(sg)) * unit(c + de, w * sg, name, eta)
+            roles.append(('line', None))
+        else:
+            nm, et = shapes[i] if shapes is not None else (name, eta)
+            col = unit(others[n][0], others[n][1], nm, et)
+            roles.append(('other', n))
+        cols.append(col)
+    if comp is not None and comp['how'] == 'group':               # one scale on the table's ratios, times the height
+        grp = None
+        for de, ra, sg in zip(comp['de'], comp['ratio'], comp['s']):
+            term = (float(ra) / float(sg)) * unit(c + de, w * sg, name, eta)
+            grp = term if grp is None else grp + term
+        cols.append(grp)
+        roles.append(('group', None))
+    elif comp is not None and comp['how'] == 'free':
+        for g, (de, sg) in enumerate(zip(comp['de'], comp['s'])):
+            cols.append(unit(c + de, w * sg, name, eta))
+            roles.append(('free', g))
+    n_lines = len(cols)
+    u = (x - s['x0']) / s['xs']
+    if kind == 'own':
+        cols += [u ** p for p in powers]
+    elif kind == 'scale':
+        cols.append(bd)
+    nb = len(cols) - n_lines
+    if tmpl is not None:
+        cols.append(tmpl)
+    off = scat
+    if kind == 'held':
+        hb = float(held) * bd
+        off = hb if off is None else off + hb
+    A = np.column_stack(cols)
+    n_par = A.shape[1]
+    if not np.any(y):                                     # no count (#626): heights 0, each line's error one count
+        one = float(k) * (float(np.median(np.abs(np.diff(x)))) if len(x) > 1 else 1.0)
+        coef, chi2 = np.zeros(n_par), 0.0
+        err = np.zeros(n_par)
+        for q, (role, _) in enumerate(roles):
+            per = abs(area(1.0, w, name, eta)) if role != 'other' else 0.0
+            err[q] = one / per if per > 0 else 0.0
+        cov = np.diag(err ** 2)
+    else:
+        sk = sig
+        if opt.weights == 'data':                         # #739 step 6's rule where no sigma can be had: one count
+            se = peaks.noise_sigma(y, sig)
+            if not (np.all(np.isfinite(se)) and float(np.min(se)) > 1e-200):
+                sk = np.full(len(y), float(k))
+        coef, cov, chi2, err = peaks.solve_linear(A, y, sk, opt.weights, offset=off)
+    eta_r = {'gaussian': 0.0, 'lorentzian': 1.0}.get(opt.core, eta)
+    li = roles.index(('line', None))
+    h, he = float(coef[li]), float(err[li])
+    a_line, e_line = area(h, w, name, eta), abs(area(he, w, name, eta))
+    line = peaks.Peak(float(c), errs[0], float(w), errs[1], h, he, a_line, e_line, opt.core, eta_r)
+    more = []
+    if comp is not None:                                  # the family's groups, then the other peaks (as _result)
+        for g, (de, ra, sg) in enumerate(zip(comp['de'], comp['ratio'], comp['s'])):
+            if comp['how'] == 'table':
+                hg, eg = h * float(ra) / float(sg), he * float(ra) / float(sg)
+            elif comp['how'] == 'group':
+                q = roles.index(('group', None))
+                hg, eg = float(coef[q]) * float(ra) / float(sg), float(err[q]) * float(ra) / float(sg)
+            else:
+                q = roles.index(('free', g))
+                hg, eg = float(coef[q]), float(err[q])
+            wg = float(w * sg)
+            more.append(peaks.Peak(float(c + de), 0.0, wg, 0.0, hg, abs(eg), area(hg, wg, name, eta),
+                                   abs(area(eg, wg, name, eta)), opt.core, eta_r))
+    for n, (co, wo) in enumerate(others):
+        i = o_idx[n]
+        q = roles.index(('other', n))
+        nm, et = shapes[i] if shapes is not None else (name, eta)
+        ce, we = perrs[i] if perrs is not None else (0.0, 0.0)
+        ho, eo = float(coef[q]), float(err[q])
+        more.append(peaks.Peak(float(co), ce, float(wo), we, ho, eo, area(ho, wo, nm, et), abs(area(eo, wo, nm, et)),
+                               nm if shapes is not None else opt.core, et if shapes is not None else eta_r))
+    if kind == 'own':
+        bgc = peaks._dense(coef[n_lines:n_lines + nb], powers)
+    else:
+        bgc = (float(coef[n_lines]) if kind == 'scale' else float(held)) * np.asarray(bdense, float)
+    dof = max(len(y) - n_par, 1)
+    args = ([line] + more, bgc, s['x0'], s['xs'], chi2, tuple(s['window']), int(len(x)), True, '; '.join(words),
+            s['line_options'])
+    if plain and scat is None and tmpl is None:
+        res = peaks.FitResult(*args)
+    else:
+        extra = {} if scat is None else dict(held=(np.asarray(x, float), scat), scatter=dict(info or {}))
+        if tmpl is not None:                              # the escape's term, in the spectrum's units
+            extra['escape'] = dict(x=np.asarray(x, float), y=float(coef[-1]) * tmpl, size=float(coef[-1]),
+                                   error=float(err[-1]), shift=float((esc or {}).get('shift', 0.0)))
+        res = ShapedFitResult(*args, line_shape=spk, **extra)
+    bg_cov = cov[n_lines:n_lines + nb, n_lines:n_lines + nb] if kind == 'own' else None
+    return res, dict(area=a_line, area_err=e_line, bg_cov=bg_cov, dof=dof, solved=n_par)
+
+
+def _linear_point(k, d, els_k, opt, s):
+    """``_point`` where every parameter left is linear (#739 step 7; module docs, "The centre and the linear
+    solver"): the sum, then each element, by Fit lines' step (``_linear_fit``), with the side bands, the held
+    background's perturbations and the combined row as ``_point`` makes them. Returns what ``_point`` does."""
+    lo_w, hi_w = s['window']
+    f, powers = s['dt_factors'], s['powers']
+    sp_t, sp_e, info_t, info_e = s['shape_total'], s['shape_elements'], s['info_total'], s['info_elements']
+    held_t, held_e, hw = s['held_total'], s['held_elements'], s['held_width']
+    comps = s.get('companions')
+    comp = None if not comps else comps[k]
+    others = tuple(s.get('others') or ())
+    esc = s.get('escape')
+    esc = esc if esc is not None and esc.get('used') else None
+    n_el = len(els_k)
+    xw, yw, sw, kt = _total_counts(d, 0, [[q] for q in els_k], None if f is None else f[:, k:k + 1], lo_w, hi_w)
+    c, w_t = float(s['shape'][0]), float(hw['total'])
+    ft = None if held_t is None else held_t[k]
+    words = list(info_t[k].get('words', []))
+    rt, got_t = _linear_fit(xw, yw, sw, kt, c, w_t, opt, sp_t, s, comp, 'own',
+                            scat=None if ft is None else np.asarray(ft, float) * kt,
+                            tmpl=None if esc is None else _escape_data(d, esc, lo_w, hi_w), errs=s['line_errs'],
+                            info=info_t[k], esc=esc, words=words, eta=s['line_eta'])
+    at_t = (int(got_t['dof']), int(got_t['solved']), float(kt))
+    bg_t = np.asarray(rt.background, float)               # the sum's background, dense, in its units
+    sidemask = np.abs(xw - c) > 1.5 * w_t
+    if comp is not None:
+        for de, sg in zip(comp['de'], comp['s']):
+            sidemask &= np.abs(xw - c - de) > 1.5 * w_t * sg
+    for co, wo in others:
+        sidemask &= np.abs(xw - co) > 1.5 * wo
+    perts = []
+    if got_t['bg_cov'] is not None and len(powers):
+        lam, vec = np.linalg.eigh(got_t['bg_cov'])
+        perts = [np.sqrt(max(l_, 0.0)) * vec[:, i] for i, l_ in enumerate(lam)]
+
+    def bg_on(coef, ue):
+        """A background's coefficients (dense) on channels at ``ue``."""
+        out = np.zeros_like(ue)
+        for p in powers:
+            out = out + float(coef[p]) * ue ** p
+        return out
+    areas, errs, offsets, excess, d_bg = [], [], [], [], np.zeros(len(perts))
+    each_k, flags_k, at_e = [], [], []
+    for e in range(n_el):
+        de = els_k[e]
+        if de is None:                                   # the element is absent at this point
+            each_k.append(None)
+            flags_k.append(['absent'])
+            at_e.append(None)
+            continue
+        xe, ye, se, ke = _element_counts(de, f[e, k] if f is not None else 1.0, lo_w, hi_w)
+        tsum = float(yw.sum())
+        share_e = float(ye.sum() / tsum) if tsum > 0 else 1.0 / n_el
+        fe_ = None if held_e is None else held_e[e][k]
+        ys_, yws = ye, yw
+        if fe_ is not None and ft is not None and len(ye) == len(yw):
+            ys_, yws = ye - fe_ * ke, yw - ft * kt               # the side bands' straight background only
+        if sidemask.any() and float(yws[sidemask].sum()) > 0 and len(ye) == len(yw):
+            side_e = float(ys_[sidemask].sum() / yws[sidemask].sum())
+        else:
+            side_e = share_e
+        kind = info_e[e][k].get('background', s['background_kind'])
+        ue = (xe - s['x0']) / s['xs']
+        bd = bg_on(bg_t, ue) if kind != 'own' else None
+        we = list(info_e[e][k].get('words', []))
+        kw = dict(kind=kind, bd=bd, bdense=bg_t, held=side_e,
+                  scat=None if fe_ is None else np.asarray(fe_, float) * ke,
+                  tmpl=None if esc is None else _escape_data(de, esc, lo_w, hi_w), errs=s['line_errs'],
+                  info=info_e[e][k], esc=esc, words=we)
+        re_, got_e = _linear_fit(xe, ye, se, ke, c, float(hw['elements'][e]), opt, sp_e[e], s, comp, **kw)
+        extra = 0.0
+        if kind == 'held' and perts:                     # the sum's background's error, carried through (as _point)
+            dd = []
+            for dp in perts:
+                dpd = np.zeros_like(bg_t)
+                dpd[list(powers)] = dp
+                kp = dict(kw, bd=bg_on(bg_t + dpd, ue), bdense=bg_t + dpd)
+                dd.append(_linear_fit(xe, ye, se, ke, c, float(hw['elements'][e]), opt, sp_e[e], s, comp,
+                                      **kp)[1]['area'] - got_e['area'])
+            d_bg += np.array(dd)
+            extra = math.sqrt(float(np.sum(np.square(dd))))
+            p0 = re_.peaks[0]
+            re_ = replace(re_, peaks=[replace(p0, area_err=float(math.sqrt(p0.area_err ** 2 + extra ** 2)))] +
+                          list(re_.peaks[1:]))
+        each_k.append(re_)
+        flags_k.append(we)
+        at_e.append((int(got_e['dof']), int(got_e['solved']), float(ke)))
+        areas.append(re_.peaks[0].area)
+        errs.append(got_e['area_err'])
+        offsets.append(0.0)                              # every element at the held centre
+        excess.append(re_.chi2_dof - 1)
+    bg_err = float(np.sqrt(np.sum(d_bg ** 2)))
+    combined = dict(area=float(np.sum(areas)), area_err=float(math.sqrt(np.sum(np.square(errs)) + bg_err ** 2)),
+                    bg_err=bg_err, method=s['method'], n_elements=len(areas), centre_offsets_ev=offsets,
+                    excess_elements=float(np.sum(excess)), excess_total=float(rt.chi2_dof - 1))
+    return rt, words, each_k, flags_k, combined, at_t, at_e
+
+
+def _fit_elements(spectra, total, opt, series, prog, held_shape=None):
     """``fit_elements``' work, with its checked options; ``prog`` is started here."""
     # each part's weight: roughly its share of the time (with the scatter held, its shapes and its sizing take most
     # of it)
@@ -2271,8 +2630,17 @@ def _fit_elements(spectra, total, opt, series, prog):
         if series is None:                      # Fit lines' own series fit with the escape
             shape, window, starts, j, n_other = _series(tot, o, [escape_template(d, escape['shift']) for d in tot],
                                                         escape['scale'], weights=opt.weights)
+    ref_peaks = None if starts is None else starts[0].peaks  # the series' peaks: its fit's, or the shape handed in
+    hs = held_shape
+    if hs is not None:                          # INTERIM until step 8 (#739 step 7): the series' shape handed in
+        box = _window(tot[0][:, 0], o)[1]
+        shape = (float(hs.peaks[hs.line].centre), float(hs.peaks[hs.line].fwhm))
+        window = (max(float(hs.window[0]), box[0]), min(float(hs.window[1]), box[1]))
+        j, n_other, starts, ref_peaks = hs.line, len(hs.peaks) - 1, None, hs.peaks
     lo_w, hi_w = window
     x0, xs = 0.5 * (lo_w + hi_w), 0.5 * (hi_w - lo_w)
+    if hs is not None:
+        x0, xs = float(hs.x0), float(hs.xs)
     f = None if opt.dt_factors is None else np.asarray(opt.dt_factors, float)
     powers = _powers(opt.terms)
     nb_t = len(powers)
@@ -2304,17 +2672,17 @@ def _fit_elements(spectra, total, opt, series, prog):
             comps = None
     fw0 = detector_fwhm(float(shape[0]), opt.noise_kev)
     taken = []                                              # the series' peaks that are the family's groups
-    if starts is not None and n_other:
-        for i, pk in enumerate(starts[0].peaks):
+    if ref_peaks is not None and n_other:
+        for i, pk in enumerate(ref_peaks):
             if i != j and comps is not None and any(
                     abs(pk.centre - shape[0] - float(np.median(fam_plan['groups'][g]['kev'])) +
                         float(np.median(fam_plan['groups'][fam_plan['main']]['kev']))) <= 0.5 * fw0
                     for g in fam_plan['selected']):
                 taken.append(i)
         if opt.peaks == 'series':
-            o_idx = [i for i in range(len(starts[0].peaks)) if i != j and i not in taken]
-            others = tuple((float(starts[0].peaks[i].centre), float(starts[0].peaks[i].fwhm)) for i in o_idx)
-    elif opt.peaks == 'series' and starts is None:
+            o_idx = [i for i in range(len(ref_peaks)) if i != j and i not in taken]
+            others = tuple((float(ref_peaks[i].centre), float(ref_peaks[i].fwhm)) for i in o_idx)
+    elif opt.peaks == 'series' and ref_peaks is None:
         notes.append("peaks 'series': the series fit found no peaks, so none but the line is fitted")
     left = n_other - len(taken) - len(others)
     if left:
@@ -2367,8 +2735,35 @@ def _fit_elements(spectra, total, opt, series, prog):
             if n_el else '')]
     elif held_w is not None:
         held_width = dict(total=held_w, elements=[held_w] * n_el)
+    if hs is not None and opt.width == 'sum':              # the sum's width at each point: the shape handed in
+        held_width['total'] = float(shape[1])
+        width_notes = ["the width held at the series' shape handed in, %.4g keV, for the sum; each element's at its "
+                       "own sum's fit" % shape[1]]
     if held_width is not None:
         notes += width_notes + ["a held width is not fitted: the areas' errors leave out its own uncertainty"]
+    linear = opt.centre == 'held' and held_width is not None and not free     # #739 step 7
+    line_errs, peak_shapes, peak_errs, line_eta = (math.nan, math.nan), None, None, 0.0
+    if opt.centre == 'held':
+        if hs is not None:
+            lp = hs.peaks[hs.line]
+            line_errs = (math.nan if hs.fix_centres else float(lp.centre_err), float(lp.fwhm_err))
+            peak_shapes = [(p.shape, float(p.eta)) for p in hs.peaks]
+            peak_errs = [(math.nan if hs.fix_centres else float(p.centre_err), float(p.fwhm_err)) for p in hs.peaks]
+        elif starts is not None and j is not None:          # the series fit's errors, as Fit lines' spectra (#627)
+            line_errs = (float(starts[0].peaks[j].centre_err), float(starts[0].peaks[j].fwhm_err))
+            peak_errs = [(float(p.centre_err), float(p.fwhm_err)) for p in starts[0].peaks]
+        if opt.width in ('detector', 'fixed'):
+            line_errs = (line_errs[0], 0.0)                 # held there by choice
+        elif opt.width == 'sum' and hs is None:
+            line_errs = (line_errs[0], math.nan)            # the sums' shape fits record no error
+        if opt.core == 'lorentzian':
+            line_eta = 1.0
+        elif opt.core != 'gaussian':
+            line_eta = float(hs.peaks[hs.line].eta) if hs is not None else float(sp_t.get('eta', 0.5))
+        notes.append("the line's centre held at the series' shape, %.4f keV, at every point%s%s" % (
+            shape[0], "; each point solved linearly by Fit lines' step" if linear else '',
+            '' if hs is None else "; the shape handed in (interim, #739 step 7%s)" % (
+                ": Fit lines' fallback '%s'" % hs.fallback if hs.fallback else '')))
     method = _method(opt, powers, free, sc_rec, fam_rec, escape)
     names = {kd: v + list(free) for kd, v in names.items()}
     # what the series fixes for every point (held_from, fit_point)
@@ -2376,7 +2771,8 @@ def _fit_elements(spectra, total, opt, series, prog):
              powers=powers, n_terms=nb_t, background_kind=bg_kind, names=names, free=free, held_total=held_t,
              held_elements=held_e, info_total=info_t, info_elements=info_e, shape_total=sp_t, shape_elements=sp_e,
              scatter_record=sc_rec, method=method, n_points=len(tot), held_width=held_width, companions=comps,
-             others=others, other_index=o_idx, family_record=fam_rec, escape=escape)
+             others=others, other_index=o_idx, family_record=fam_rec, escape=escape, linear=linear,
+             line_errs=line_errs, peak_shapes=peak_shapes, peak_errs=peak_errs, line_eta=line_eta)
     if law:                                                 # card s92: a first pass with nothing pulled
         first = _points(tot, els, replace(opt, shape_pull=None), s,
                         prog.stage(w_first or 10, len(tot), 'each point, first pass'))
