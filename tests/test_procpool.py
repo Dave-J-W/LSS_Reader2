@@ -1,6 +1,7 @@
 """The pool of worker processes started with the program (#424, ``lss_core.procpool``): how many, results in item
 order from other processes, an item's error where a loop would raise it, leaving early, a pool that breaks, and the
 burn test's frame fits on it, the same bit for bit as in the loop (invariant I48)."""
+import dataclasses
 import math
 import multiprocessing
 import os
@@ -145,7 +146,11 @@ def _plain(result):
 
 def _same_bits(a, b):
     """Equal bit for bit, all the way down: arrays by their bytes, floats by their 8 bytes (a NaN equals the same
-    NaN, -0.0 differs from 0.0), dicts in the same order."""
+    NaN, -0.0 differs from 0.0), dicts in the same order, dataclasses (a preview refit's 'fit', #738 Task 9) field by
+    field."""
+    if dataclasses.is_dataclass(a) and not isinstance(a, type):
+        return (type(a) is type(b) and
+                all(_same_bits(getattr(a, f.name), getattr(b, f.name)) for f in dataclasses.fields(a)))
     if isinstance(a, dict):
         return isinstance(b, dict) and list(a) == list(b) and all(_same_bits(a[k], b[k]) for k in a)
     if isinstance(a, (list, tuple)):

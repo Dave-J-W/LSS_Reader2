@@ -6,9 +6,16 @@ the selected scans refitted with the tab's settings as Fit lines would fit it th
   selected; clicking it picks another point), ◀ ▶ to step it, a state line ("refitting…", the χ²/dof and the area
   beside the one before), and the plot: the data, the model, its components (lines, or stacked areas) and the ghost
   (dashed: the model it replaced).
-- **Above the panels**: 1 / 2 / 4, the Background plot's button (a later task: shown greyed), one selector for every
-  panel (the reader's sum fit, or one element of the per-element fit), "jog all" ◀◀ ◀ ▶ ▶▶ (a tenth of the scan or one
-  point), and the ticks ghost, components, stacked and log.
+- **Above the panels**: 1 / 2 / 4, the **Background** button, one selector for every panel (the reader's sum fit, or
+  one element of the per-element fit), "jog all" ◀◀ ◀ ▶ ▶▶ (a tenth of the scan or one point), and the ticks ghost,
+  components, stacked and log.
+- **The Background plot** (#738 Task 9; ``BackgroundPlot``), below the panels while the button is down: the hottest
+  point's fit (``fitpreview.hottest_of``) over a wide range, each background piece on its own
+  (``fitpreview.background_of``, ``fitcore.background_pieces``), solid inside the fit window and dashed outside. It
+  makes no fit: it draws the refit of the panel on the hottest point, or, where no panel shows it, the series' fit the
+  previews hold there; it follows the selector and redraws with each generation's fit, never an older one's. Hidden,
+  it takes no room: the panels' canvases keep their size. Its button is a preview control, not a preset row; its state
+  lasts the session.
 - **Which refit**: the sum is ``lss_core.fitpreview.refit_point`` with the held shapes of Fit lines' fit of the series
   (``held_from``); an element is ``fitpreview.refit_element`` (``fitcore.elements.fit_point``, #776) with the
   per-element fit's ``held``. Both equal the series' fit at that point to the bit. The series' fits are cached, the
@@ -70,6 +77,10 @@ CACHE = 6                      # series' fits kept, of each kind
 GHOSTS = 256                   # the fits kept as ghosts, by spectrum
 POLL_MS = 40                   # how often a series' fit in flight is looked at
 STOPPED = 'stopped: change a setting to refit'
+BG_KEY = 'mca.fit-setup.background-plot'
+NOT_FITTED = 'not fitted here'
+BG_TOTAL_COLOUR = '#1f5fbf'
+BG_PIECE_COLOURS = ('#7f7f7f', '#ff7f0e', '#2ca02c', '#9467bd', '#8c564b', '#e377c2', '#17becf', '#bcbd22')
 
 
 def start_job(fn, args, kwargs):
@@ -332,6 +343,175 @@ class PreviewPanel(QWidget):
         return text
 
 
+def _piece_label(it):
+    """A piece's name in the legend: 'family:8.905' as 'family line 8.905 keV'; a stripped escape says so."""
+    name = it['name']
+    if name.startswith('family:'):
+        return 'family line %s keV' % name.split(':', 1)[1]
+    if name == 'escape' and not it['in_fit']:
+        return 'escape (stripped before the fit)'
+    return name
+
+
+def _split_at(x, inside):
+    """(solid, dashed) masks of ``x``: solid where ``inside``, dashed elsewhere and at the samples beside the
+    window's edges, so that the two parts meet."""
+    inside = np.asarray(inside, bool)
+    dashed = ~inside
+    near = np.zeros(len(x), bool)
+    near[:-1] |= dashed[1:]
+    near[1:] |= dashed[:-1]
+    return inside, dashed | (inside & near)
+
+
+class BackgroundPlot(QWidget):
+    """The Background plot (#738 Task 9; the owner's spec of 2026-12-17, "Previews"): one wide canvas, and a line of
+    words under it. ``draw`` takes ``fitpreview.background_of``'s dict; ``blank`` says why nothing is drawn. Its size
+    policy ignores its size hint, so that on show it shares the panels' room by stretch and never raises the
+    window's minimum size. Test hooks: ``drawn`` ({name: {'x', 'y', 'solid', 'dashed'}}), ``names``, ``marks``,
+    ``labels``, ``window``, ``data_range``, ``generation``, ``source``."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName('fitPreviewBackground')
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(2, 2, 2, 2)
+        v.setSpacing(1)
+        self.figure = Figure(figsize=(6.4, 2.4), dpi=72)
+        self.figure.subplots_adjust(left=0.08, right=0.78, top=0.97, bottom=0.14)    # the legend right of it
+        self.canvas = FigureCanvasQTAgg(self.figure)
+        self.canvas.setObjectName('fitPreviewBackgroundCanvas')
+        self.canvas.setParent(self)
+        self.canvas.setMinimumSize(160, 80)
+        self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
+        addendumtip.tip(self.canvas, "The hottest point's background pieces over a wide range.", BG_KEY)
+        v.addWidget(self.canvas, 1)
+        self.wordsLabel = QLabel(self)
+        self.wordsLabel.setObjectName('fitPreviewBackgroundWordsLabel')
+        self.wordsLabel.setWordWrap(True)
+        self.wordsLabel.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        addendumtip.tip(self.wordsLabel, 'What the Background plot shows, and what it leaves out.', BG_KEY)
+        v.addWidget(self.wordsLabel)
+        self.ax = self.figure.add_subplot(111)
+        self._reset()
+
+    def _reset(self):
+        self.drawn, self.names, self.marks, self.labels, self.in_fit = {}, [], {}, [], {}
+        self.window = self.data_range = self.generation = self.source = None
+        self._last = None                   # (spectrum, bg) drawn: restyled for the log tick while paused
+        self.key = None                     # what the drawing is of: (generation, choice, point, the fit's source)
+        self.logy = None
+
+    def blank(self, text):
+        """Nothing drawn: ``text`` said."""
+        self.ax.clear()
+        self._reset()
+        self.wordsLabel.setText(text or '')
+        self.canvas.draw_idle()
+
+    def restyle(self, logy):
+        """The last drawing again on a log or linear axis, of the same fit and generation."""
+        if self._last is not None and bool(logy) != self.logy:
+            key = self.key
+            self.draw(*self._last, logy=logy, generation=self.generation, source=self.source)
+            self.key = key
+
+    def legend_texts(self):
+        leg = self.ax.get_legend()
+        return [t.get_text() for t in leg.get_texts()] if leg is not None else []
+
+    def draw(self, spectrum, bg, logy=True, generation=None, source=None):
+        """Draw ``bg`` (``fitpreview.background_of``'s dict) over ``spectrum`` (N, 3): the data with y clipped to it,
+        each piece solid inside the fit window and dashed outside ("not fitted here"), the total, the window shaded,
+        the scatter's shape and sizing windows marked, and the lines the model does not cover labelled. Every piece
+        ``pieces()`` gives is drawn, so those in the fit's model add up to the total; where the scatter is not held
+        there is no scatter piece, and ``pieces()``' words say so."""
+        from matplotlib.transforms import blended_transform_factory
+        x = np.asarray(bg['x_kev'], float)
+        if not len(x) or not bg['items']:
+            self.blank('; '.join(bg['words']) or 'nothing to draw')
+            return
+        ax = self.ax
+        ax.clear()
+        self._reset()
+        ax.tick_params(labelsize=7)
+        ax.set_xlabel('energy, keV', fontsize=7)
+        lo, hi = float(x[0]), float(x[-1])
+        d = np.asarray(spectrum, float)
+        m = (d[:, 0] >= lo) & (d[:, 0] <= hi)
+        ax.plot(d[m, 0], d[m, 1], '.', ms=2.5, color='#333333', label='data', zorder=2)
+        self.names.append('data')
+        words = list(bg['words'])
+        window = bg['window']
+        self.window = tuple(window) if window else None
+        if window:
+            ax.axvspan(window[0], window[1], color=BG_TOTAL_COLOUR, alpha=0.10, lw=0, label='fit window', zorder=0)
+        sw = bg.get('scatter_windows') or {}
+        if sw.get('shape'):
+            a, b = sw['shape']
+            ax.axvspan(a, b, facecolor='none', edgecolor='#ff7f0e', hatch='//', alpha=0.25, lw=0,
+                       label="the scatter's shape window", zorder=0)
+            self.marks['shape'] = (float(a), float(b))
+        if sw.get('sizing') and len(sw['sizing']) == 2:
+            a, b = sw['sizing']
+            for k, e in enumerate((a, b)):
+                ax.axvline(e, color='#d62728', ls='-.', lw=0.9, zorder=1,
+                           label="the scatter's sizing window" if k == 0 else '_nolegend_')
+            self.marks['sizing'] = (float(a), float(b))
+        items = bg['items']
+        wlo, whi = window if window else (hi, lo)
+        in_fit = {it['name']: bool(it['in_fit']) for it in items}
+        dashed_any = False
+        colours = iter(BG_PIECE_COLOURS * 4)
+        rows = [(it['name'], _piece_label(it), it['y'], it['fitted_inside_window'], next(colours), 1.0)
+                for it in items]
+        rows.append(('total', 'total', np.asarray(bg['total'], float), True, BG_TOTAL_COLOUR, 1.6))
+        for name, label, y, fitted, colour, lw in rows:
+            y = np.asarray(y, float)
+            inside = (x >= wlo) & (x <= whi) & bool(fitted)
+            solid, dashed = _split_at(x, inside)
+            ys, yd = np.where(solid, y, np.nan), np.where(dashed, y, np.nan)
+            if np.isfinite(ys).any():
+                ax.plot(x, ys, '-', lw=lw, color=colour, label=label, zorder=3)
+            if np.isfinite(yd).any():
+                ax.plot(x, yd, '--', lw=lw, color=colour, zorder=3,
+                        label='_nolegend_' if np.isfinite(ys).any() else label)
+                dashed_any = True
+            self.drawn[name] = dict(x=x, y=y, solid=(x, ys), dashed=(x, yd))
+            self.in_fit[name] = name != 'total' and in_fit.get(name, False)
+            self.names.append(name)
+        if dashed_any:
+            ax.plot([], [], '--', lw=1.0, color='#777777', label=NOT_FITTED)
+        ys = d[m, 1]
+        ys = ys[np.isfinite(ys)]
+        if logy:
+            ys = ys[ys > 0]
+        trans = blended_transform_factory(ax.transData, ax.transAxes)
+        for u in bg.get('unmodelled') or ():
+            text = u['label']               # hedged, or an escape's (fitpreview.unmodelled_lines)
+            ax.axvline(u['energy'], color='#999999', ls=':', lw=0.8, zorder=1)
+            ax.text(u['energy'], 0.97, text, transform=trans, rotation=90, va='top', ha='right', fontsize=6,
+                    color='#555555')
+            self.labels.append(text)
+        ax.set_yscale('log', nonpositive='mask') if logy else ax.set_yscale('linear')
+        ax.set_xlim(lo, hi)
+        if len(ys):
+            a, b = float(ys.min()), float(ys.max())
+            self.data_range = (a, b)
+            if logy:
+                ax.set_ylim(a / 1.3, b * 1.3)
+            else:
+                pad = 0.05 * ((b - a) or abs(b) or 1.0)
+                ax.set_ylim(a - pad, b + pad)
+        # right of the axes: clear of the low-energy end, where the polynomial runs off, and of the labels
+        ax.legend(fontsize=6, loc='upper left', bbox_to_anchor=(1.005, 1.0), borderaxespad=0.0, framealpha=0.6)
+        self.generation, self.source = generation, source
+        self._last, self.logy = (spectrum, bg), bool(logy)
+        self.wordsLabel.setText('; '.join(w for w in words if w))
+        self.canvas.draw_idle()
+
+
 class FitPreviews(QWidget):
     """The previews (module docs). Signal ``refitted(generation)``: the panels were drawn for that generation."""
     refitted = pyqtSignal(int)
@@ -359,7 +539,7 @@ class FitPreviews(QWidget):
         self._dirty = False
         self._starter = start_job
         self._job = None                    # the series' fit in flight: dict(task, kind, key, poisson, data_id)
-        self._pjob = None                   # the per-element points' refits in flight
+        self._pjobs = []                    # the per-element points' refits in flight, each for some panels
         self._point_starter = start_thread
         self._now = None                    # the pass's plan and keys, for one generation and series
         self._typed = {}
@@ -370,6 +550,7 @@ class FitPreviews(QWidget):
         self._poll.setInterval(POLL_MS)
         self._poll.timeout.connect(self._poll_job)
         self._ghost, self._components, self._stacked, self._log = True, True, False, True
+        self._bg_on = False                 # the Background plot on show (a view setting, kept for the session)
         self._build()
         self._layout_panels()
         self._blank(SELECT)
@@ -396,8 +577,10 @@ class FitPreviews(QWidget):
         self.panelButtons[self._n].setChecked(True)
         self.backgroundButton = QPushButton('Background', self)
         self.backgroundButton.setObjectName('fitPreviewBackgroundPushButton')
-        self.backgroundButton.setEnabled(False)
-        addendumtip.tip(self.backgroundButton, 'The wide-range Background plot; it comes in a later build.', KEY)
+        self.backgroundButton.setCheckable(True)
+        addendumtip.tip(self.backgroundButton, "Shows the hottest point's background pieces over a wide energy range, "
+                                               "below the previews.", BG_KEY)
+        self.backgroundButton.toggled.connect(self.show_background)
         bar.addWidget(self.backgroundButton)
         self.whichCombo = QComboBox(self)
         self.whichCombo.setObjectName('fitPreviewWhichComboBox')
@@ -445,9 +628,16 @@ class FitPreviews(QWidget):
         addendumtip.tip(self.statusLabel, 'What the previews are doing, or why they show nothing.', KEY)
         ticks.addWidget(self.statusLabel, 1)
         v.addLayout(ticks)
+        body = QVBoxLayout()                          # no spacing: the hidden plot adds nothing, not even a gap
+        body.setSpacing(0)
         self.grid = QGridLayout()
         self.grid.setSpacing(2)
-        v.addLayout(self.grid, 1)
+        body.addLayout(self.grid, 1)
+        self.background = BackgroundPlot(self)        # hidden: no room taken, the panels' canvases as without it
+        self.background.hide()
+        body.addWidget(self.background, 1)
+        v.addLayout(body, 1)
+        self.background_canvas = self.background.canvas
         self._panels = []
         for i in range(max(PANELS)):
             p = PreviewPanel(i, self)
@@ -606,6 +796,22 @@ class FitPreviews(QWidget):
     def choice(self):
         return self._choice
 
+    def show_background(self, on):
+        """The Background plot below the panels (``on``), drawn from the fits in hand (never a fit of its own), or
+        hidden (the panels take its room back)."""
+        on = bool(on)
+        if self.backgroundButton.isChecked() != on:
+            self.backgroundButton.blockSignals(True)
+            self.backgroundButton.setChecked(on)
+            self.backgroundButton.blockSignals(False)
+        self._bg_on = on
+        self.background.setVisible(on)
+        if on:
+            self._update_background()
+
+    def background_shown(self):
+        return self._bg_on
+
     def element_choices(self):
         """[(text, data, enabled)] of the selector."""
         m = self.whichCombo.model()
@@ -613,6 +819,43 @@ class FitPreviews(QWidget):
                 for i in range(self.whichCombo.count())]
 
     # ---------------------------------------------------------------- test hooks
+    def background_line_names(self):
+        """The Background plot's lines: 'data', each piece drawn, 'total' ([] where nothing is drawn)."""
+        return list(self.background.names)
+
+    def background_drawn(self):
+        return self.background.drawn
+
+    def background_ylim(self):
+        return tuple(self.background.ax.get_ylim())
+
+    def background_data_range(self):
+        """(least, greatest) of the data drawn (positive ones on a log axis)."""
+        return self.background.data_range
+
+    def background_window(self):
+        return self.background.window
+
+    def background_marks(self):
+        return dict(self.background.marks)
+
+    def background_labels(self):
+        return list(self.background.labels)
+
+    def background_legend(self):
+        return self.background.legend_texts()
+
+    def background_words(self):
+        return self.background.wordsLabel.text()
+
+    def background_generation(self):
+        """The generation the plot shows, or None where it shows none."""
+        return self.background.generation
+
+    def background_source(self):
+        """dict(choice, point, source ('refit': a panel's; 'series': the series' fit)) of what the plot shows."""
+        return self.background.source
+
     def series(self):
         """The ``Series`` shown, or None."""
         return self._get_series()
@@ -659,11 +902,11 @@ class FitPreviews(QWidget):
 
     def busy(self):
         """A refit is due, or a series' fit or the per-element points' refits are in flight."""
-        return self._timer.isActive() or self._job is not None or self._pjob is not None
+        return self._timer.isActive() or self._job is not None or bool(self._pjobs)
 
     def refitting_points(self):
         """True while the per-element points' refits run in the background."""
-        return self._pjob is not None
+        return bool(self._pjobs)
 
     def in_flight(self):
         """The kind of the series' fit in flight ('sum' or 'elements'), or None."""
@@ -877,7 +1120,7 @@ class FitPreviews(QWidget):
 
     def _cancel_job(self):
         job, self._job = self._job, None
-        if self._pjob is None:
+        if not self._pjobs:
             self._poll.stop()
         if job is not None and not job['task'].done:
             try:
@@ -889,12 +1132,12 @@ class FitPreviews(QWidget):
         self._poll_points()
         job = self._job
         if job is None:
-            if self._pjob is None:
+            if not self._pjobs:
                 self._poll.stop()
             return
         if not job['task'].done:
             return
-        if self._pjob is None:
+        if not self._pjobs:
             self._poll.stop()
         self._job = None
         try:
@@ -949,24 +1192,38 @@ class FitPreviews(QWidget):
         tasks = [(gen, self._points[i][1], s.data[self._points[i][1]],
                   [spectra[el][self._points[i][1]] for el in els], efit.held, e, now['eo']) for i in idx]
         # 35 to 45 ms a point with seven elements (the Addendum's budget): off the window's thread, on the worker
-        # processes where they are up (procpool.ordered_map); a newer request supersedes this one
-        self._cancel_points()
-        self._pjob = dict(task=self._point_starter(F.refit_elements_job, (tasks,), {}), gen=gen, idx=idx,
-                          el_key=now['el_key'], choice=self._choice, series=s)
+        # processes where they are up (procpool.ordered_map). A newer request supersedes an older one for its panels
+        # only (a jog of one panel leaves the others' refits running); one of an older generation, or left with no
+        # panel, is stopped
+        for pj in list(self._pjobs):
+            pj['idx'] = [i for i in pj['idx'] if i not in idx]
+            if pj['gen'] != gen or not pj['idx']:
+                self._pjobs.remove(pj)
+                if not pj['task'].done:
+                    pj['task'].cancel()
+        self._pjobs.append(dict(task=self._point_starter(F.refit_elements_job, (tasks,), {}), gen=gen, idx=idx,
+                                pos={i: q for q, i in enumerate(idx)}, el_key=now['el_key'], choice=self._choice,
+                                series=s))
         for i in idx:
             self._panels[i].begin_wait(REFITTING, self._ghost)
+        if self.background.generation != gen:
+            self._update_background()
         self._poll.start()
 
     def _cancel_points(self):
-        pj, self._pjob = self._pjob, None
-        if pj is not None and not pj['task'].done:
-            pj['task'].cancel()
+        pjs, self._pjobs = self._pjobs, []
+        for pj in pjs:
+            if not pj['task'].done:
+                pj['task'].cancel()
 
     def _poll_points(self):
-        pj = self._pjob
-        if pj is None or not pj['task'].done:
-            return
-        self._pjob = None
+        for pj in [p for p in self._pjobs if p['task'].done]:
+            if pj in self._pjobs:
+                self._pjobs.remove(pj)
+                self._land_points(pj)
+
+    def _land_points(self, pj):
+        """Draw a finished request's refits for the panels still its own (``pj['idx']``)."""
         try:
             res = pj['task'].get()
         except progressmod.Cancelled:
@@ -980,11 +1237,12 @@ class FitPreviews(QWidget):
             self._blank('the refit failed: %s' % e)
             return
         s = pj['series']
-        if s is not self._series or pj['choice'] != self._choice:
+        if s is not self._series or pj['choice'] != self._choice or not pj['idx']:
             return
         spectra, _ = s.element_inputs()
         self.refit_count += len(res)
-        self._draw(s, list(zip(pj['idx'], res)), pj['gen'], lambda k: spectra[pj['choice']][k])
+        out = [(i, res[pj['pos'][i]]) for i in pj['idx']]
+        self._draw(s, out, pj['gen'], lambda k: spectra[pj['choice']][k])
 
     def _redraw_points(self, idx):
         """Refit panels ``idx`` at their points with the series' fit in hand. With none in hand, the pass (which
@@ -1022,16 +1280,18 @@ class FitPreviews(QWidget):
             k = r['point']
             p = self._panels[i]
             p.point = k
+            p.choice = self._choice               # the choice its refit is of (the Background plot checks it)
             sid = (self._choice, s.id_of(k))      # by the spectrum, not its place: Fit lines may leave some out
             before = self._shown.get(sid)
             p.set_title(self._title(s, i, k), [(j, self._point_words(s, j)) for j in range(len(s.data))], k)
             p.show_fit(spectrum_of(k), r, before, ghost=self._ghost, components=self._components,
                        stacked=self._stacked, logy=self._log)
-            self._shown[sid] = r
+            self._shown[sid] = {key: val for key, val in r.items() if key not in ('fit', 'scale')}
             self._shown.move_to_end(sid)
             while len(self._shown) > GHOSTS:
                 self._shown.popitem(last=False)
         self.statusLabel.setText(PAUSED if self.paused else '')
+        self._update_background()
         self.refitted.emit(gen)
         return True
 
@@ -1046,12 +1306,106 @@ class FitPreviews(QWidget):
         self.statusLabel.setText(text)
         for p in self.panel_widgets():
             p.begin_wait(text, self._ghost)
+        self.background.blank(text)                  # never an older generation's fit
 
     def _blank(self, text):
         self.statusLabel.setText(text)
         for p in self._panels:
             p.blank(text)
             p.set_title('', [], None)
+        self.background.blank(text)
+
+    # ---------------------------------------------------------------- the Background plot (#738 Task 9)
+    def _beam_at(self, s, now, k):
+        """Point ``k``'s beam energy (keV, or None): the energy scan's own, else the plan's."""
+        if s.xs is not None and s.x_name.startswith('E') and k < len(s.xs):
+            b = s.xs[k]
+            if b is not None and np.isfinite(b):
+                return float(b)
+        b = getattr(now['plan'], 'beam_kev', None)
+        return float(b) if b is not None and np.isfinite(b) else None
+
+    def _panel_at(self, k, gen):
+        """The panel showing point ``k`` with this generation's refit of the choice on show (its fit carried), or
+        None."""
+        for p in self.panel_widgets():
+            r = p.result
+            if p.point == k and r is not None and r.get('generation') == gen and r.get('fit') is not None and \
+                    getattr(p, 'choice', None) == self._choice:
+                return p
+        return None
+
+    def _update_background(self):
+        """Draw the Background plot from the fits in hand for the generation now: the refit of the panel on the
+        hottest point, else the series' fit there; nothing is fitted here. A series' fit or the hottest point's refit
+        still in flight leaves it blank, saying so. Made again only when what it is of changes (the generation, the
+        choice, the point, the fit drawn); a log tick restyles it."""
+        if not self._bg_on:
+            return
+        bp = self.background
+        if self.paused:                              # Fit lines runs: the last drawing stays, as the panels' do
+            if bp.generation is not None:
+                bp.restyle(self._log)
+            else:
+                bp.blank(PAUSED)
+            return
+        gen = self.generations.current
+        s = self._series
+        if s is None or not s.data:
+            bp.blank(SELECT)
+            return
+        if self._job is not None:
+            bp.blank(SUM_REFIT if self._job['kind'] == 'sum' else ELEMENTS_REFIT)
+            return
+        hot = F.hottest_of(s.kind, s.levels, s.edge_index)
+        if any(pj['gen'] == gen and any(self._points[i][1] == hot for i in pj['idx'] if i < len(self._points))
+               for pj in self._pjobs):
+            bp.blank(REFITTING)                      # the hottest point's refit is on its way: drawn when it lands
+            return
+        panel = self._panel_at(hot, gen)
+        refit = panel.result if panel is not None else None
+        key = (gen, self._choice, hot, 'series' if refit is None else id(refit))
+        if bp.generation is not None and bp.key == key:      # the hottest point's fit unchanged: nothing made again
+            bp.restyle(self._log)
+            return
+        now = self._resolve(s)
+        if now is None:
+            return
+        got = self._sum_cache.get(now['sum_key'])
+        if got is None:
+            bp.blank(F.NO_FIT_YET)
+            return
+        extra = []
+        if self._choice == SUM:
+            series_fit, spectrum, element = got[0], s.data[hot], None
+            beam = self._beam_at(s, now, hot)
+        else:
+            inp = s.element_inputs()
+            if inp is None:
+                bp.blank(s.off() or NO_ELEMENT_SPECTRA)
+                return
+            try:
+                self._resolve_elements(s, now, got)
+            except Exception as e:          # noqa: BLE001 (said in the plot, as the panels say it)
+                bp.blank(str(e))
+                return
+            series_fit = self._el_cache.get(now['el_key'])
+            els = sorted(inp[0]) if inp else []
+            if series_fit is None or self._choice not in els:
+                bp.blank(F.NO_FIT_YET)
+                return
+            element, spectrum, beam = els.index(self._choice), inp[0][self._choice][hot], None
+            if refit is None and not F.same_options(now['eo'], series_fit.held['options']):
+                extra.append("the series' fit at this point, made before the point-level edit: put a panel on "
+                             "point %d to see the edit" % (hot + 1))
+        bg = F.background_of(series_fit, hot, spectrum, refit=refit, element=element, beam_kev=beam)
+        if spectrum is None or not bg['items']:              # nothing drawn: its words alone
+            bp.blank('; '.join(bg['words']))
+            return
+        bg['words'] = ['point %d, the hottest: %s' % (hot + 1, 'its panel\'s refit' if bg['source'] == 'refit'
+                                                       else "the series' fit there")] + bg['words'] + extra
+        bp.draw(spectrum, bg, self._log, gen, dict(choice=self._choice, point=hot, source=bg['source']))
+        bp.key = key
 
     def _picked(self, i, k):
         if i < len(self._points):
@@ -1071,6 +1425,8 @@ class FitPreviews(QWidget):
         s = self._series
         if s is None:
             return
+        if attr == 'log':
+            self._update_background()
         for i, p in enumerate(self.panel_widgets()):
             if p.result is not None and p.point is not None:
                 spec = s.data[p.point] if self._choice == SUM else (s.elements or {}).get(self._choice, [None] *

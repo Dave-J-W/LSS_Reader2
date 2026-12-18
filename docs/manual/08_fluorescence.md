@@ -168,6 +168,10 @@ folding parts; each control's tooltip says what it does, and F1 opens its Addend
   one element. Click a panel's title to pick another point; ◀ ▶ and "jog all" move them. A change refits
   after 300 ms of quiet (a typed value at once); the dashed ghost is the fit it replaced. They pause while
   Fit lines runs, then show its fit. See the Addendum's "Previews (Fit setup)".
+- **Background** (beside 1 / 2 / 4) shows the Background plot below the previews: the hottest point's fit
+  from below the line to above the beam, each background piece on its own, solid inside the fit window and
+  dashed outside it ("not fitted here"), so you see how the polynomial or the held scatter carries on
+  beyond the window. It makes no fit of its own. See the Addendum's "Background plot (Fit setup)".
 
 The per-element fits' line model (tail, step, pulls), the scatter held under the line, their background
 and the pile-up correction (Corrections) are in the same sub-tab. A preset sets them all; an edit makes it

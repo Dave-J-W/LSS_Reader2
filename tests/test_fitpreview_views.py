@@ -35,10 +35,10 @@ def scan():
     return spectra, total, list(beams)
 
 
-def make_series(scan, elements=True, off=''):
+def make_series(scan, elements=True, off='', edge_index=len(BELOW) - 1):
     spectra, total, beams = scan
     els = {k + 1: list(sp) for k, sp in enumerate(spectra)}
-    return F.Series(total, kind='energy-edge', edge_index=len(BELOW) - 1, xs=beams, x_name='E, keV',
+    return F.Series(total, kind='energy-edge', edge_index=edge_index, xs=beams, x_name='E, keV',
                     plan_for=lambda p: F.plan_from_preset(total, p, options=OPTIONS),
                     elements=els if elements else None,
                     elements_options_for=(lambda plan: fitlines.elements_options(plan, None, beams)) if elements
@@ -682,4 +682,401 @@ def test_ticking_the_per_element_fits_in_the_window_updates_the_reason(window, q
     tab.control('checks.elements').set_value(True)           # ticked in the tab
     assert tab.previews.wait_idle(60)
     assert tab.previews.whichLabel.text() == 'this file has no per-element spectra'
+    assert recorder.exceptions == []
+
+
+# ---- the Background plot (#738 Task 9): the hottest point's fit over a wide range, below the panels
+
+HELD = 'gauss-scatter'                           # the per-element fit holds the scatter: elastic and Compton pieces
+
+
+@pytest.fixture(scope='module')
+def held_scan():
+    """test_scatter.py's edge scan as it is (6 points, 2 below the edge): the per-element fit with the scatter held
+    takes about 5 s on it."""
+    spectra, total, beams, _, _ = edge_scan()
+    return spectra, total, list(beams)
+
+
+def _held_view(held_scan, choice=1):
+    v = _view(make_series(held_scan, edge_index=1), HELD)
+    efit = _hand_over(v, held_scan, P.built_in(HELD))
+    v.set_choice(choice)
+    assert v.wait_idle(60)
+    return v, efit
+
+
+def _shown(v, qapp, w=900, h=760):
+    v.resize(w, h)
+    v.show()
+    QTest.qWait(30)
+    assert v.wait_idle(60)
+
+
+def test_background_plot_toggles_and_draws_each_piece(qapp, recorder, synthetic_series):
+    """The plan's test (Task 9 Step 1), on the real hooks: the data, the polynomial and the total, y clipped to the
+    data, and the canvas hidden again."""
+    v = _view(synthetic_series)
+    _shown(v, qapp)
+    assert not v.background_canvas.isVisible() and not v.backgroundButton.isChecked()
+    v.show_background(True)
+    assert v.background_canvas.isVisible() and v.backgroundButton.isChecked()
+    names = v.background_line_names()
+    assert {'data', 'polynomial', 'total'} <= set(names)
+    lo, hi = v.background_ylim()
+    d = v.background_data_range()
+    assert lo >= d[0] * 0.5 and hi <= d[1] * 2.0           # y clipped to the data
+    v.show_background(False)
+    assert not v.background_canvas.isVisible()
+    v.backgroundButton.click()                              # the button is the toggle
+    assert v.background_canvas.isVisible()
+    assert recorder.exceptions == []
+
+
+def test_the_sum_s_plot_is_the_hottest_points_fit_over_the_wide_range(qapp, recorder, synthetic_series, scan):
+    """Sum: Fit lines' fit at the hottest point (a panel shows it: its refit), from min(line - 1, E0 - 2.4) to
+    E0 + 0.8 keV; the sum fit holds no scatter, which the words say, and every piece pieces() gives is drawn (the
+    review's finding 2: only the polynomial was), so the pieces in the fit's model add up to the total drawn."""
+    v = _view(synthetic_series)
+    v.show_background(True)
+    hot = F.hottest_of('energy-edge', v.series().levels, len(BELOW) - 1)
+    src = v.background_source()
+    assert src['choice'] == 'sum' and src['point'] == hot and src['source'] == 'refit' and hot in v.points()
+    e0 = scan[2][hot]
+    x = v.background_drawn()['polynomial']['x']
+    assert x[0] <= min(LINE - 1.0, e0 - 2.4) + 0.011 and x[-1] >= e0 + 0.8 - 0.011
+    assert 'not held' in v.background_words()
+    _every_piece_drawn_and_adding_up(v)
+    assert recorder.exceptions == []
+
+
+def _every_piece_drawn_and_adding_up(v):
+    """Every piece of background_of at the plot's point is drawn, and those in the fit's model add up to the total."""
+    src = v.background_source()
+    s = v.series()
+    if src['choice'] == 'sum':
+        want = F.background_of(v.sum_fit()[0], src['point'], s.data[src['point']], beam_kev=s.xs[src['point']])
+    else:
+        want = None
+    drawn = v.background_drawn()
+    names = [n for n in v.background_line_names() if n not in ('data', 'total')]
+    if want is not None:
+        assert names == [it['name'] for it in want['items']] and len(names) >= 2, names
+    in_fit = [drawn[n]['y'] for n in names if n in drawn and n != 'total' and v.background.in_fit[n]]
+    total = drawn['total']['y']
+    got = np.nansum(in_fit, axis=0)
+    ok = np.isfinite(total)
+    assert np.allclose(got[ok], total[ok], rtol=1e-12, atol=0)
+
+
+def test_each_piece_is_solid_inside_the_window_and_dashed_outside(qapp, recorder, held_scan):
+    """An element of the per-element fit with the scatter held: the polynomial, the held elastic and Compton each over
+    their own range, solid inside the fit window and dashed outside, "not fitted here" once in the legend; the window
+    shaded, and the scatter's shape and sizing windows marked."""
+    v, _efit = _held_view(held_scan)
+    v.show_background(True)
+    drawn = v.background_drawn()
+    assert {'polynomial', 'elastic', 'compton', 'total'} <= set(drawn)
+    lo, hi = v.background_window()
+    for name in ('polynomial', 'elastic', 'compton', 'total'):
+        solid, dashed = drawn[name]['solid'], drawn[name]['dashed']
+        xs = solid[0][np.isfinite(solid[1])]
+        xd = dashed[0][np.isfinite(dashed[1])]
+        assert len(xd) and np.all((xd <= lo + 0.011) | (xd >= hi - 0.011)), name
+        if len(xs):
+            assert np.all((xs >= lo - 0.011) & (xs <= hi + 0.011)), name
+    assert len(drawn['polynomial']['solid'][0][np.isfinite(drawn['polynomial']['solid'][1])])
+    legend = v.background_legend()
+    assert legend.count('not fitted here') == 1 and 'fit window' in legend
+    assert set(v.background_marks()) == {'shape', 'sizing'}
+    assert 'not held' not in v.background_words()
+    assert recorder.exceptions == []
+
+
+def test_the_plot_follows_the_element_selector(qapp, recorder, scan):
+    """Element 2 chosen: the plot is element 2's fit at the hottest point (its polynomial is that fit's background);
+    back to Sum, the sum's."""
+    v = _view(make_series(scan), FAST)
+    efit = _hand_over(v, scan, P.built_in(FAST))
+    v.show_background(True)
+    assert v.background_source()['choice'] == 'sum'
+    v.set_choice(2)
+    assert v.wait_idle(60)
+    src = v.background_source()
+    assert src['choice'] == 2 and src['source'] == 'refit'
+    poly = v.background_drawn()['polynomial']
+    x = poly['x']
+    want = efit.each[2]['results'][src['point']].background_at(x)
+    assert np.allclose(poly['y'], want, rtol=1e-12, atol=0)
+    v.set_choice('sum')
+    assert v.wait_idle(60)
+    assert v.background_source()['choice'] == 'sum'
+    assert recorder.exceptions == []
+
+
+def test_where_the_scatter_is_not_held_it_says_so_and_draws_every_other_piece(qapp, recorder, scan):
+    """An element fitted without the held scatter: the words say so, no scatter piece or window is drawn, and every
+    other piece is (the review's finding 2: the escape was dropped)."""
+    v = _view(make_series(scan), FAST)                       # the Gaussian rung: no scatter held
+    _hand_over(v, scan, P.built_in(FAST))
+    v.set_choice(1)
+    assert v.wait_idle(60)
+    v.show_background(True)
+    assert 'the scatter is not held' in v.background_words()
+    names = [n for n in v.background_line_names() if n not in ('data', 'total')]
+    assert names[0] == 'polynomial' and 'escape' in names and not {'elastic', 'compton'} & set(names), names
+    assert v.background_marks() == {}
+    _every_piece_drawn_and_adding_up(v)
+    assert recorder.exceptions == []
+
+
+def test_showing_the_plot_makes_no_fit(qapp, recorder, no_fits, scan):
+    """Shared, not a fifth fit: showing, hiding and redrawing the plot calls neither refit nor a series' fit, for the
+    sum and an element, nor where no panel shows the hottest point (the series' fit there is drawn)."""
+    v = _view(make_series(scan), FAST)
+    _hand_over(v, scan, P.built_in(FAST))
+    for choice in ('sum', 1):
+        v.set_choice(choice)
+        assert v.wait_idle(60)
+        v.set_panels(1)
+        assert v.wait_idle(60)
+        v.jog(-1)                                            # the one panel off the hottest point
+        assert v.wait_idle(60)
+        n0, c0, f0 = v.refit_count, len(v.calls), len(no_fits)
+        v.show_background(True)
+        assert v.background_source()['source'] == 'series' and v.background_line_names()
+        v.ticks['log'].setChecked(False)
+        v.show_background(False)
+        v.show_background(True)
+        v.ticks['log'].setChecked(True)
+        assert not v.busy()
+        assert (v.refit_count, len(v.calls), len(no_fits)) == (n0, c0, f0), choice
+        v.show_background(False)
+    assert recorder.exceptions == []
+
+
+@pytest.fixture
+def no_fits(monkeypatch):
+    """Every fit the plot could make, spied on (the review's finding 5: the engines too, not only the refits): the
+    sum's refit (``fitpreview.refit_point``), the per-element one (``fitcore.elements.fit_point``), and the fit
+    engines a direct call would reach: Fit lines' (``fitcore.fluorescence.fit_line_series``), its linear step
+    (``fitcore.peaks.fit_series``) and the per-element fits (``mcaelements_fit.fit_elements``,
+    ``fitcore.elements.fit_elements``). The series' fits started are the view's ``calls``."""
+    from lss_core.fitcore import elements, fluorescence, peaks as fpeaks
+    calls = []
+
+    def spy(owner, name):
+        real = getattr(owner, name)
+
+        def wrapped(*a, **k):
+            calls.append(name)
+            return real(*a, **k)
+        monkeypatch.setattr(owner, name, wrapped)
+    for owner, name in ((F, 'refit_point'), (elements, 'fit_point'), (fluorescence, 'fit_line_series'),
+                        (fpeaks, 'fit_series'), (mcaelements_fit, 'fit_elements'), (elements, 'fit_elements')):
+        spy(owner, name)
+    return calls
+
+
+def test_a_stale_generation_is_never_drawn(qapp, recorder, synthetic_series):
+    """A sum row changed while the plot is on show: until the new series' fit lands the plot shows no fit (it says
+    the sum is refitted), never the older settings' one; then it draws the new generation's."""
+    v = _view(synthetic_series, gated=True, wait=False)
+    assert _until(qapp, lambda: len(v.gates) == 1)
+    v.show_background(True)
+    assert v.background_generation() is None and v.background_line_names() == []
+    v.gates[0].release()
+    assert v.wait_idle(60)
+    first = v.background_generation()
+    assert first == v.generations.current
+    p = v.example_settings()
+    P.set_path(p, 'sum.noise_kev', 0.15)
+    v.set_settings(p, at_once=True)
+    assert _until(qapp, lambda: len(v.gates) == 2)
+    assert v.background_generation() is None and v.background_line_names() == []
+    assert v.background_words() == "refitting the series' sum…"
+    v.gates[1].release()
+    assert v.wait_idle(60)
+    assert v.background_generation() == v.generations.current > first
+    hot = v.background_source()['point']
+    want = F.background_of(v.sum_fit()[0], hot, v.series().data[hot], beam_kev=v.series().xs[hot])
+    assert np.array_equal(v.background_drawn()['total']['y'], want['total'], equal_nan=True)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('screen', ['portrait', 'landscape'])
+def test_the_plot_sits_below_the_panels_on_either_screen(qapp, recorder, monkeypatch, screen, synthetic_series):
+    from views.fitsetup import FitSetupTab
+    monkeypatch.setenv('LSS_TEST_SCREEN', screen)
+    tab = FitSetupTab()
+    tab.resize(*((760, 1300) if screen == 'portrait' else (1400, 800)))
+    tab.setVisible(True)                                    # FitSetupTab.show(preset, base) shows a preset
+    v = tab.previews
+    v.set_series(*synthetic_series)
+    assert v.wait_idle(60)
+    QTest.qWait(30)
+    hint = tab.minimumSizeHint()
+    v.show_background(True)
+    QTest.qWait(30)
+    bottom = max(p.mapTo(v, p.rect().bottomLeft()).y() for p in v.panel_widgets())
+    assert v.background.mapTo(v, v.background.rect().topLeft()).y() >= bottom
+    assert tab.minimumSizeHint() == hint                    # the window's minimum size is not raised
+    assert recorder.exceptions == []
+
+
+def test_the_panels_canvases_keep_their_size_while_the_plot_is_hidden(qapp, recorder, synthetic_series):
+    """Hidden, the plot takes no room: the panels' canvases are as without it; shown, they shrink to make room;
+    hidden again, they are as before."""
+    v = _view(synthetic_series)
+    _shown(v, qapp)
+    before = [p.canvas.size() for p in v.panel_widgets()]
+    v.show_background(True)
+    QTest.qWait(30)
+    shown = [p.canvas.size() for p in v.panel_widgets()]
+    assert all(s.height() < b.height() for s, b in zip(shown, before))
+    v.show_background(False)
+    QTest.qWait(30)
+    assert [p.canvas.size() for p in v.panel_widgets()] == before
+    assert recorder.exceptions == []
+
+
+def test_the_plot_follows_the_log_tick(qapp, recorder, synthetic_series):
+    v = _view(synthetic_series)
+    v.show_background(True)
+    assert v.background.ax.get_yscale() == 'log'
+    v.ticks['log'].setChecked(False)
+    assert v.background.ax.get_yscale() == 'linear'
+    lo, hi = v.background_ylim()
+    d = v.background_data_range()
+    span = d[1] - d[0]
+    assert lo >= d[0] - 0.1 * span and hi <= d[1] + 0.1 * span
+    assert recorder.exceptions == []
+
+
+def test_an_element_absent_at_the_hottest_point_says_so(qapp, recorder, scan):
+    """The review's finding 8: element 2 with no spectrum at the hottest point read "point N, the hottest: the
+    series' fit there; no fit yet"."""
+    spectra, total, beams = scan
+    hot = F.hottest_of('energy-edge', F.levels_of(total), len(BELOW) - 1)
+    gone = [list(sp) for sp in spectra]
+    gone[1][hot] = None
+    lacking = (gone, total, beams)
+    v = _view(make_series(lacking), FAST)
+    _hand_over(v, lacking, P.built_in(FAST))
+    v.set_choice(2)
+    assert v.wait_idle(60)
+    v.show_background(True)
+    assert v.background_words() == F.ABSENT and v.background_line_names() == []
+    assert recorder.exceptions == []
+
+
+def test_the_plot_takes_a_panels_refit_only_of_the_choice_on_show(qapp, recorder, scan):
+    """The review's finding 6: the panel on the hottest point was matched by its generation alone, so an element's
+    refit could be handed to the Sum's pieces where the choice moved within one generation."""
+    from views.fitpreviews import SUM
+    v = _view(make_series(scan), FAST)
+    _hand_over(v, scan, P.built_in(FAST))
+    v.set_choice(2)
+    assert v.wait_idle(60)
+    hot = F.hottest_of('energy-edge', v.series().levels, len(BELOW) - 1)
+    gen = v.generations.current
+    assert v._panel_at(hot, gen) is not None
+    v._choice = SUM                                          # moved without a new generation (_pass's reset)
+    assert v._panel_at(hot, gen) is None
+    assert recorder.exceptions == []
+
+
+def test_while_fit_lines_runs_the_plot_keeps_its_last_drawing(qapp, recorder, synthetic_series):
+    """The review's finding 7: paused (Fit lines runs), a log tick or showing the plot again drew under the new
+    generation; now it keeps its last drawing, as the panels do (the log tick restyles it), until the pause ends."""
+    v = _view(synthetic_series)
+    v.show_background(True)
+    gen = v.background_generation()
+    total = v.background_drawn()['total']['y']
+    v.pause(True)
+    assert v.generations.current != gen
+    v.ticks['log'].setChecked(False)
+    assert v.background_generation() == gen and v.background.ax.get_yscale() == 'linear'
+    v.show_background(False)
+    v.show_background(True)
+    assert v.background_generation() == gen
+    assert np.array_equal(v.background_drawn()['total']['y'], total, equal_nan=True)
+    v.pause(False)
+    v.refresh()                                              # the next pass draws anew
+    assert v.wait_idle(60)
+    assert v.background_generation() == v.generations.current
+    assert recorder.exceptions == []
+
+
+def test_the_plot_is_made_again_only_when_the_hottest_points_fit_or_the_choice_changes(qapp, recorder, monkeypatch,
+                                                                                     synthetic_series):
+    """The review's finding 3: the pieces were made again after every panel's draw (14.7 ms an element with the
+    scatter held). A jog of another panel or a log tick now makes nothing again; a new generation does."""
+    calls = []
+    real = F.background_of
+
+    def spy(*a, **k):
+        calls.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(F, 'background_of', spy)
+    v = _view(synthetic_series)
+    v.show_background(True)
+    n = len(calls)
+    assert n >= 1
+    hot = v.background_source()['point']
+    other = next(i for i, k in enumerate(v.points()) if k != hot and k > 0)
+    v.jog(-1, which=other)                                  # another panel moves: the hottest point's fit does not
+    v.ticks['log'].setChecked(False)                        # restyled, not made again
+    assert len(calls) == n and v.background.ax.get_yscale() == 'linear'
+    v.set_settings(v.example_settings(step=True), at_once=True)     # a new generation
+    assert v.wait_idle(60)
+    assert len(calls) == n + 1 and v.background_generation() == v.generations.current
+    assert recorder.exceptions == []
+
+
+def test_the_legend_stands_outside_the_plot_clear_of_its_data_and_labels(qapp, recorder, held_scan):
+    """The review's finding 4: the legend (about ten rows with the scatter held) sat in the upper left, on the labels
+    and on the low-energy end, where the polynomial runs off. It now stands right of the axes."""
+    v, _efit = _held_view(held_scan)
+    _shown(v, qapp)
+    v.show_background(True)
+    fig = v.background.figure
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    leg = v.background.ax.get_legend().get_window_extent(r)
+    ax = v.background.ax.get_window_extent(r)
+    assert leg.x0 >= ax.x1, (leg, ax)
+    assert recorder.exceptions == []
+
+
+def test_a_jog_while_the_element_points_refit_supersedes_only_the_jogged_panel(qapp, recorder, scan):
+    """Task 7a's bug, noticed in Task 9's review: a jog of one panel while the four panels' per-element refits were
+    in flight cancelled them all, leaving the other three on "refitting…". Now only the jogged panel's request is
+    superseded: the first refits, really in flight (held by a Gate), still land for the other panels, and the jogged
+    panel shows its new point's refit, whichever lands first."""
+    from views.fitpreviews import REFITTING
+    v = _view(make_series(scan), FAST)
+    _hand_over(v, scan, P.built_in(FAST))
+    gates = []
+
+    def starter(fn, args, kwargs):
+        gates.append(Gate(fn, args, kwargs))
+        return gates[-1]
+    v._point_starter = starter
+    v.set_choice(2)
+    assert _until(qapp, lambda: len(gates) == 1)
+    assert v.refitting_points()
+    other = 1
+    v.jog(+1, which=other)
+    assert len(gates) == 2 and not gates[0].cancelled
+    gates[1].release()                                       # the jogged panel's lands first
+    assert _until(qapp, lambda: v.panel_widgets()[other].result is not None
+                  and v.panel_widgets()[other].result['point'] == v.points()[other])
+    assert v.refitting_points()                              # the others' still in flight
+    gates[0].release()
+    assert v.wait_idle(60)
+    gen = v.generations.current
+    for i, p in enumerate(v.panel_widgets()):
+        assert p.text_of('state') != REFITTING, i
+        assert p.result['generation'] == gen and p.result['point'] == v.points()[i] == p.point, i
     assert recorder.exceptions == []

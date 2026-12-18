@@ -210,6 +210,10 @@ class ElementsFit:
     #: alone (``elements.fit_point``; the Fit setup tab's previews, #738); None where the fit carries no such record.
     #: In memory only
     held: dict = None
+    #: each fit's count scale k (the fit code's ``ElementsFit.scale``: 'total' per point, 'each' [element][point]), which
+    #: the Fit setup tab's Background plot (#738 Task 9, ``fitcore.background_pieces``) sizes the held scatter with. In
+    #: memory only
+    scale: dict = None
 
 
 def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gain=1.0, errors=None, first_channel=1,
@@ -440,7 +444,8 @@ def from_fitcore(fc, elements, steps, sum_result):
     total_dI = np.array([t.peaks[0].area_err / step_sum if t is not None and t.peaks else np.nan for t in fc.total])
     return ElementsFit(fc.method, sum_result, each, dict(I=comb_I, dI=comb_dI, method=fc.method), flags,
                        total_results=list(fc.total), total_I=total_I, total_dI=total_dI,
-                       point_words=[list(w) for w in fc.point_flags], held=_held_of(fc))
+                       point_words=[list(w) for w in fc.point_flags], held=_held_of(fc),
+                       scale=dict(getattr(fc, 'scale', None) or {}))
 
 
 def _held_of(fc):
