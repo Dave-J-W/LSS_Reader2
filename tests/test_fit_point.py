@@ -36,6 +36,9 @@ CASES = {
                                                                  background='held'),
     'scatter held, tail length free and pulled': dict(shape='tail', shape_free=('tail_kev',),
                                                       shape_pull={'tail_kev': 0.01}),
+    'scatter held, tail length free and pulled toward its law': dict(shape='tail', shape_free=('tail_kev',),
+                                                                     shape_pull={'tail_kev': 0.01},
+                                                                     shape_pull_target='law'),
 }
 
 
@@ -92,6 +95,7 @@ def test_every_point_alone_equals_the_series_fit_to_the_bit(scan, case):
     ('scatter held, tail', 'pull_share', 1.0),           # never flagged: the weak points lose their words
     ('scatter held, gauss', 'fwhm_bounds', (0.05, 0.4)),
     ('scatter held, tail length free and pulled', 'shape_pull', {'tail_kev': 0.001}),
+    ('scatter held, tail length free and pulled toward its law', 'shape_pull', {'tail_kev': 0.001}),
 ])
 def test_a_point_level_change_equals_the_series_fitted_with_it(scan, case, name, value):
     """Changing a point-level option leaves everything held_from fixes as it was, and one point refitted with it
@@ -127,6 +131,16 @@ def test_a_series_level_change_is_refused(scan, name, value):
     fit = E.fit_elements(spectra, total, opt)
     with pytest.raises(ValueError, match=name):
         E.fit_point(total[0], [sp[0] for sp in spectra], E.held_from(fit), 0, dataclasses.replace(opt, **{name: value}))
+
+
+def test_with_the_law_target_the_centre_pull_is_series_level(scan):
+    """The law's first pass fits every point with prior_kev, so a law series refuses one point with another."""
+    spectra, total, opt = _series(scan, 'scatter held, tail length free and pulled toward its law')
+    assert 'prior_kev' not in E.point_options(opt) and 'shape_pull' in E.point_options(opt)
+    fit = E.fit_elements(spectra, total, opt)
+    with pytest.raises(ValueError, match='prior_kev'):
+        E.fit_point(total[0], [sp[0] for sp in spectra], E.held_from(fit), 0,
+                    dataclasses.replace(opt, prior_kev=(0.005, 0.03)))
 
 
 def test_a_fit_without_its_series_record_and_a_point_outside_it_are_refused(scan):

@@ -212,6 +212,8 @@ _STEPPED = ('gstep', 'tail')
 # the study's bounds (LSS_Reader2 #565, card s48's table): a tail share up to 0.8, its length 5 to 500 eV, a step up
 # to 1 per keV (raised from 0.2 at card s43 so that no shape is held back by it)
 _SHAPE_BOUNDS = {'tail': (0.0, 0.8), 'tail_kev': (0.005, 0.5), 'step': (0.0, 1.0)}
+#: what ``ElementsOptions.shape_pull`` pulls toward (``shape_pull_target``)
+PULL_TARGETS = ('held', 'law')
 _SHAPE_STARTS = {'tail': (0.02, 0.1, 0.3), 'tail_kev': (0.02, 0.05, 0.15), 'step': (1e-3,)}
 _G = 4 * math.log(2)
 _FLOOR = 1e-9
@@ -240,7 +242,11 @@ class ElementsOptions:
     (``strip_escapes``) takes, the scan's own from ``fluorescence.escape_scale`` (#548; 1: Reed's); ``shape_pull``:
     None, or {name: width} soft pulls on the shape's parameters freed at each point (``shape_free``), each toward the
     value held from the series' sum (the sum's fit) or the element's own sum (the element's), in the parameter's
-    units, e.g. ``{'tail_kev': 0.01}`` (LSS_Reader2 #773: a freed tail length wanders at the weakest points)."""
+    units, e.g. ``{'tail_kev': 0.01}`` (LSS_Reader2 #773: a freed tail length wanders at the weakest points);
+    ``shape_pull_target``: what the pulls pull toward, ``'held'`` (the held values above) or ``'law'`` (each series'
+    own law: a first pass with nothing pulled, then at each point the value its strong points give there, a smooth
+    curve in the input rate, ``_pull_targets``; card s92: the held value moves with what goes into the series' sum,
+    the law does not)."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
@@ -262,6 +268,7 @@ class ElementsOptions:
     terms: tuple = ('constant', 'slope')
     scatter_parts: tuple = SCATTER_PARTS
     shape_pull: object = None
+    shape_pull_target: str = 'held'
 
     def check(self):
         if not (np.isfinite(self.escape_scale) and self.escape_scale > 0):
@@ -305,6 +312,8 @@ class ElementsOptions:
                                                             for nm, v in self.shape_pull.items()):
                 raise ValueError('shape_pull %r: a dict of positive widths by the names among %s (shape %r)' % (
                     self.shape_pull, ', '.join(_SHAPE_PARS[self.shape]) or 'none', self.shape))
+        if self.shape_pull_target not in PULL_TARGETS:
+            raise ValueError('shape_pull_target %r: one of %s' % (self.shape_pull_target, ', '.join(PULL_TARGETS)))
         if self.prior_kev is not None and (len(self.prior_kev) != 2 or min(self.prior_kev) <= 0):
             raise ValueError('prior_kev %r: two positive widths (keV), or None' % (self.prior_kev,))
         lo, hi = self.fwhm_bounds
@@ -1212,18 +1221,120 @@ def _method(opt, powers, free, sc_rec):
         method += '; line: %s, %s' % (LINE_SHAPES[opt.shape], how)
         pulled = [(nm, w) for nm, w in (opt.shape_pull or {}).items() if nm in free]
         if pulled:
-            method += ' (pulled toward the held values: %s)' % ', '.join(
-                '%s %g' % (nm, w) if nm != 'tail_kev' else 'tail length %.0f eV' % (1e3 * w) for nm, w in pulled)
+            toward = ("each one's own law in rate from a first pass" if opt.shape_pull_target == 'law'
+                      else 'the held values')
+            method += ' (pulled toward %s: %s)' % (toward, ', '.join(
+                '%s %g' % (nm, w) if nm != 'tail_kev' else 'tail length %.0f eV' % (1e3 * w) for nm, w in pulled))
     return method
 
 
-def _shape_prior(opt, free, first, held):
-    """The pulls on the freed shape parameters (``opt.shape_pull``): [(index, the held value, width)], the freed
-    parameters starting at index ``first``; None without any."""
+def _shape_prior(opt, free, first, held, target=None):
+    """The pulls on the freed shape parameters (``opt.shape_pull``): [(index, its target, width)], the freed
+    parameters starting at index ``first``; the target is this point's from ``target`` ({name: value}, the law's,
+    ``_pull_targets``) where it has a finite one, else the held value. None without any."""
     if not opt.shape_pull:
         return None
-    out = [(first + free.index(nm), float(held[nm]), float(w)) for nm, w in opt.shape_pull.items() if nm in free]
+    out = []
+    for nm, w in opt.shape_pull.items():
+        if nm in free:
+            t = None if not target else target.get(nm)
+            out.append((first + free.index(nm), float(t) if t is not None and np.isfinite(t) else float(held[nm]),
+                        float(w)))
     return out or None
+
+
+def _point_targets(s, which, k):
+    """Point ``k``'s law targets ({name: value}) of the sum (``which`` 'total') or element ``which``, from what the
+    series fixes (``s['pull_targets']``); None where the series has none."""
+    tg = s.get('pull_targets')
+    if not tg:
+        return None
+    got = tg['total'] if which == 'total' else tg['elements'][which]
+    return {nm: a[k] for nm, a in got.items()} or None
+
+
+def _law(x, y, w):
+    """A smooth law of ``y`` (a freed shape parameter at each point) in ``x`` (each point's input rate, or None),
+    from the points with a weight ``w`` (the line's area where the sum's line stands, else NaN) above half their
+    median: a quadratic in x weighted by sqrt(w) (a straight line with 3 to 5 distinct rates; the weighted mean with
+    fewer, or with no x), held flat beyond the rates it was fitted on, and the weighted mean where x is not finite.
+    Returns (the law's value at every point, its degree), or (None, None) with no usable point."""
+    y, w = np.asarray(y, float), np.asarray(w, float)
+    ok = np.isfinite(y) & np.isfinite(w) & (w > 0)
+    if not ok.any():
+        return None, None
+    ok &= w >= 0.5 * float(np.median(w[ok]))
+    mean = float(np.sum(w[ok] * y[ok]) / np.sum(w[ok]))
+    if x is None:
+        return np.full(len(y), mean), 0
+    x = np.asarray(x, float)
+    okx = ok & np.isfinite(x)
+    n_x = len(np.unique(x[okx]))
+    deg = 2 if n_x >= 6 else 1 if n_x >= 3 else 0
+    if deg == 0:
+        return np.full(len(y), mean), 0
+    m, sd = float(np.mean(x[okx])), float(np.std(x[okx]))
+    c = np.polyfit((x[okx] - m) / sd, y[okx], deg, w=np.sqrt(w[okx]))
+    lo, hi = float(np.min(x[okx])), float(np.max(x[okx]))
+    fin = np.isfinite(x)
+    out = np.full(len(y), mean)
+    out[fin] = np.polyval(c, (np.clip(x[fin], lo, hi) - m) / sd)
+    return out, deg
+
+
+def _pull_targets(opt, s, first, f):
+    """The law targets (``shape_pull_target`` 'law', card s92): from a first pass with nothing pulled (``first``:
+    (the sum's results, [each element's results]) at every point), each series' law (``_law``) of each freed
+    parameter in its input rate: the element's own (``opt.rates``, elements x points, counts/s), the sum's the
+    elements' added; without rates, the dead-time factor (``f``, which rises with the rate); without either, a
+    constant. The points are those where the sum's line stands (its area above 20 of its errors in the first pass),
+    weighted by the series' own area there. Returns ({'total': {name: (P,)}, 'elements': [{name: (P,)}]}, notes)."""
+    total1, each1 = first
+    n_el, n_pt = len(each1), len(total1)
+    names = list(s['free'])            # every freed one, so that one point may take a pull the series had not
+
+    def area(r):
+        return (np.nan, np.nan) if r is None or not r.peaks else (r.peaks[0].area, r.peaks[0].area_err)
+
+    def par(rs, nm):
+        return np.array([np.nan if r is None else float((getattr(r, 'line_shape', None) or {}).get(nm, np.nan))
+                         for r in rs])
+    at = np.array([area(r) for r in total1], float).reshape(n_pt, 2)
+    strong = at[:, 0] > 20 * at[:, 1]
+    r = None if opt.rates is None else np.asarray(opt.rates, float)
+    if r is not None and r.shape == (n_el, n_pt) and np.isfinite(r).any():
+        xe, how = r, 'the input rate'
+        xt = np.where(np.isfinite(r).any(axis=0), np.nansum(np.where(np.isfinite(r), r, 0.0), axis=0), np.nan)
+    elif f is not None and np.shape(f) == (n_el, n_pt) and np.isfinite(f).any():
+        xe, how = f, 'the dead-time factor (no rates given)'
+        cnt = np.isfinite(f).sum(axis=0)
+        xt = np.where(cnt > 0, np.nansum(np.where(np.isfinite(f), f, 0.0), axis=0) / np.maximum(cnt, 1), np.nan)
+    else:
+        xe, xt, how = None, None, 'none: a constant (no rates nor dead-time factors given)'
+    out = dict(total={}, elements=[{} for _ in range(n_el)])
+    degs, missing = set(), []
+    for nm in names:
+        law, deg = _law(xt, par(total1, nm), np.where(strong, at[:, 0], np.nan))
+        if law is None:
+            missing.append('the sum')
+        else:
+            out['total'][nm] = np.clip(law, *_SHAPE_BOUNDS[nm])
+            degs.add(deg)
+        for e in range(n_el):
+            ae = np.array([area(rr)[0] for rr in each1[e]], float)
+            law, deg = _law(None if xe is None else xe[e], par(each1[e], nm), np.where(strong, ae, np.nan))
+            if law is None:
+                missing.append('element %d' % (e + 1))
+            else:
+                out['elements'][e][nm] = np.clip(law, *_SHAPE_BOUNDS[nm])
+                degs.add(deg)
+    notes = ['shape pull: %s each law over %s from a first pass (degree %s)'
+             % ('toward' if opt.shape_pull else 'none asked; kept for one point\'s pull:', how,
+                ', '.join(str(d) for d in sorted(degs)) or 'none')]
+    if missing:
+        notes.append('shape pull: no point where the line stands for %s: pulled toward the held value there'
+                     % ', '.join(sorted(set(missing))))
+    return out, notes
 
 
 def _point(k, d, els_k, opt, s):
@@ -1256,8 +1367,8 @@ def _point(k, d, els_k, opt, s):
     prior = None if pr is None else (shape[0], shape[1], pr[0], pr[1])
     th0 = [h0, shape[0], min(max(shape[1], opt.fwhm_bounds[0]), opt.fwhm_bounds[1])] + bs
     th0 += [sp_t[nm] for nm in free]
-    ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior, _shape_prior(opt, free, 3 + nb_t,
-                                                                                                sp_t))
+    ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior, _shape_prior(
+        opt, free, 3 + nb_t, sp_t, _point_targets(s, 'total', k)))
     words = _words(at, names['own'], ok, share, opt.pull_share) + list(info_t[k].get('words', []))
     rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k])
     at_t = (int(dof), len(ths), float(kt))
@@ -1300,7 +1411,8 @@ def _point(k, d, els_k, opt, s):
                      'held': []}[kind]
         t0 += [sp_e[e][nm] for nm in free]
         lo_e, hi_e = _bounds(kind, s['window'], opt.fwhm_bounds, free, nb_t)
-        sh_e = _shape_prior(opt, free, 3 + {'own': nb_t, 'scale': 1, 'held': 0}[kind], sp_e[e])
+        sh_e = _shape_prior(opt, free, 3 + {'own': nb_t, 'scale': 1, 'held': 0}[kind], sp_e[e],
+                            _point_targets(s, e, k))
         the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e, sh_e)
         extra = 0.0
         if kind == 'held':
@@ -1337,7 +1449,9 @@ def _fit_elements(spectra, total, opt, series, prog):
     # of it)
     w_scatter = 80 if opt.scatter != 'none' else 0
     w_shapes = 5 if opt.shape != 'gauss' else 0
-    prog.start(5 + w_scatter + w_shapes + 10, 'Fitting the elements')
+    law = opt.shape_pull_target == 'law' and bool(_free_names(opt))
+    w_first = 10 if law and opt.shape_pull else 0           # the law's first pass, when a pull follows it
+    prog.start(5 + w_scatter + w_shapes + w_first + 10, 'Fitting the elements')
     o = opt.line_options or peaks.FitOptions(n_peaks=1)
     prep = _prep(opt)
     tot = [prep(d) for d in total]
@@ -1388,13 +1502,33 @@ def _fit_elements(spectra, total, opt, series, prog):
              powers=powers, n_terms=nb_t, background_kind=bg_kind, names=names, free=free, held_total=held_t,
              held_elements=held_e, info_total=info_t, info_elements=info_e, shape_total=sp_t, shape_elements=sp_e,
              scatter_record=sc_rec, method=method, n_points=len(tot))
+    if law:                                                 # card s92: a first pass with nothing pulled
+        first = _points(tot, els, replace(opt, shape_pull=None), s,
+                        prog.stage(w_first or 10, len(tot), 'each point, first pass'))
+        s['pull_targets'], law_notes = _pull_targets(opt, s, (first[0], first[2]), f)
+        notes += law_notes
+        got = _points(tot, els, opt, s, prog.stage(10, len(tot), 'each point')) if opt.shape_pull else first
+    else:
+        got = _points(tot, els, opt, s, prog.stage(10, len(tot), 'each point'))
+    total_fits, point_flags, each, combined, flags, dof_t, dof_e, np_t, np_e, k_t, k_e = got
+    prog.finish()
+    line_shape = dict(kind=opt.shape, free=bool(free), free_names=tuple(free), total=sp_t, elements=sp_e)
+    return ElementsFit(method, total_fits, each, combined, flags, point_flags, (float(shape[0]), float(shape[1])),
+                       (float(lo_w), float(hi_w)), opt, '; '.join(notes), line_shape, sc_rec,
+                       dict(total=dof_t, each=dof_e), dict(total=np_t, each=np_e), dict(total=k_t, each=k_e), s)
+
+
+def _points(tot, els, opt, s, sp_points):
+    """Every point of the series (``_point``), stepping ``sp_points``. Returns (the sum's results, its words, [each
+    element's results], the combined rows, [each element's flags], and the sum's and each element's dof, number fitted
+    and scale)."""
+    n_el = len(els)
     total_fits, point_flags, combined = [], [], []
     each = [[] for _ in range(n_el)]
     flags = [[] for _ in range(n_el)]
     dof_t, dof_e = [], [[] for _ in range(n_el)]
     np_t, np_e = [], [[] for _ in range(n_el)]
     k_t, k_e = [], [[] for _ in range(n_el)]
-    sp_points = prog.stage(10, len(tot), 'each point')
     for k, d in enumerate(tot):
         if k:
             sp_points.step()
@@ -1412,11 +1546,7 @@ def _fit_elements(spectra, total, opt, series, prog):
             k_e[e].append(None if at_e[e] is None else at_e[e][2])
         combined.append(comb)
     sp_points.finish()
-    prog.finish()
-    line_shape = dict(kind=opt.shape, free=bool(free), free_names=tuple(free), total=sp_t, elements=sp_e)
-    return ElementsFit(method, total_fits, each, combined, flags, point_flags, (float(shape[0]), float(shape[1])),
-                       (float(lo_w), float(hi_w)), opt, '; '.join(notes), line_shape, sc_rec,
-                       dict(total=dof_t, each=dof_e), dict(total=np_t, each=np_e), dict(total=k_t, each=k_e), s)
+    return total_fits, point_flags, each, combined, flags, dof_t, dof_e, np_t, np_e, k_t, k_e
 
 
 # --- one point alone (LSS_Reader2 #738: the Fit setup panel's previews refit a few points of a fitted series) ---
@@ -1441,8 +1571,12 @@ class PointFit:
 def point_options(options):
     """The names of ``ElementsOptions`` that only the per-point step reads, for these options: ``prior_kev``,
     ``pull_share`` and ``shape_pull``, and ``fwhm_bounds`` where the line is a Gaussian (with another shape the series'
-    shapes are fitted within it too)."""
-    return POINT_OPTIONS + (('fwhm_bounds',) if options.shape == 'gauss' else ())
+    shapes are fitted within it too). With the law target (``shape_pull_target`` 'law' and a shape freed at each
+    point) ``prior_kev`` is not among them: the first pass that sets the law fits every point with it."""
+    names = POINT_OPTIONS
+    if options.shape_pull_target == 'law' and _free_names(options):
+        names = tuple(nm for nm in names if nm != 'prior_kev')
+    return names + (('fwhm_bounds',) if options.shape == 'gauss' else ())
 
 
 def held_from(fit):
@@ -1478,7 +1612,8 @@ def fit_point(total_k, spectra_k, held, k, options=None):
     each element's ``spectra_k`` as ``fit_elements`` takes them at that point ((N, 3) energy keV / value / sigma, None
     where an element is absent), with what the series fixes, ``held`` (``held_from``). ``options``: None (the
     series' own), or ``ElementsOptions`` that differ from the series' only in ``point_options`` (``prior_kev``,
-    ``pull_share``; ``fwhm_bounds`` with a Gaussian line). Any other difference raises ValueError naming it: those
+    ``pull_share``, ``shape_pull``; ``fwhm_bounds`` with a Gaussian line). Any other difference raises ValueError
+    naming it: those
     change what the series fixes, so fit the series again and take ``held_from`` of the new fit.
     With the series' own options the result equals ``fit_elements``' at point k to the bit; with point-level changes
     it equals what ``fit_elements`` with those options gives at k. Returns a ``PointFit``."""
