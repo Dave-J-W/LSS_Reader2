@@ -120,8 +120,8 @@ needs:
   starting 0.45 keV above the line: all of them at a fixed beam, but on a moving beam only the points of one beam
   (within a channel; the band with the most counts), since the line, fixed in energy, would smear into the window
   if the others were moved and added (``_one_beam``). Where the shape's window stops short of the scatter's Si escape
-  (E0 - 1.74 keV), nothing there sets the escape, so it is held: at 0 after the escape strip (``strip_escapes``),
-  else at Reed's fraction (``ESCAPE_IN_WINDOW``);
+  (E0 - 1.74 keV), nothing there sets the escape, so it is held: at 0 after the escape strip or with the escape
+  fitted (``strip_escapes`` other than 'none'), else at Reed's fraction (``ESCAPE_IN_WINDOW``);
 - ``scatter_lines`` (optional, and on the real scans it mattered): the line's own family and any other line in the
   sizing window that ``scatter.KLINES`` and ``scatter.LLINES`` lack, or they are read as scatter;
 - ``scatter_shapes`` (optional): shapes already fitted, to skip the shape fits.
@@ -244,7 +244,29 @@ The series' sums' shape fits hold them too, at the point of the median beam's ra
 the per-element fit's only until the engine fits the sum (#739 steps 7 and 9); Fit lines' sum fit takes the window's
 'edge'. The known-truth checks are in tests/test_family_lines.py.
 
-Not here yet: the escape fitted rather than stripped.
+**The Si escape** (``ElementsOptions.strip_escapes``, #739 step 5; Fit lines' ``strip_escapes``, with its names).
+True or ``'strip'`` (the default: today's fit, bit for bit) takes the escape off every spectrum at Reed's fraction
+times ``escape_scale`` before anything is fitted; False or ``'none'`` leaves it; ``'fit'`` fits its size and its offset
+on the series' sum as given, as Fit lines does (``fluorescence.fit_escape``: the line, the escape's template and a
+cubic, by Poisson likelihood, for each offset in ``ESCAPE_SHIFTS``, in the line options' box, else the series'
+window); ``'auto'`` does so where the escape matters and stands apart from the line (``fit_escape``'s gate), else
+strips. With the escape fitted, every fit takes the spectra as given, with the escape's template
+(``fluorescence.escape_template`` at the sum's offset, in its counts) as one free term, its size started at the sum's:
+the series fit that starts each point is Fit lines' own (``peaks.fit_series`` with the templates: the series' sum less
+the sum's escape, each spectrum its template free), the line's shapes on the series' sums take the summed template
+free, and each point's fit, the sum's and each element's, its own. The scatter's shapes and sizing alone see the
+spectra stripped at Reed's fraction times ``escape_scale``, the scatter's own escape held at 0 there, so the template
+carries the whole spectrum's escape, the scatter's included, and nothing is counted twice (subtracting the sum's
+escape fit instead, Fit lines' simple model, took 3.6 x Reed's fraction off where the points found 1.4 on a synthetic
+Fe K scan with its Kbeta in the window: the sums' counts went below zero there and every shape fit took the slow path
+of the model at its floor). Each result's ``escape`` holds that term on the window (its size, error and offset), and its
+``model`` draws it. A point whose template is empty in the window (an energy scan's beam too low for anything to
+escape into it) gets no term: there its size would be no number, and on a real scan an element's empty template came
+out at its start with an error of 0. The model holds the template scaled to a peak of 1, so that a tiny one is never
+cut by the pseudo-inverse either. The size is bounded below at 0: an escape is never negative, and unbounded, a real
+scan's size went to -634 x Reed's fraction where the line's shape left a hole, digging the model below zero, where the
+floor rule (#705) drops those channels from the information and the size's error came out 0. A forced fit that finds no escape under the box strips at Reed's fraction times
+``escape_scale``, as Fit lines does. The known-truth checks are in tests/test_escape_fit.py.
 """
 import math
 from dataclasses import dataclass, field, fields, replace
@@ -257,6 +279,7 @@ from ._deps import Cancelled, ensure, parallel_map
 from . import scatter as scatter_model
 from . import target as targets
 from .fluorescence import EDGE_STRENGTH, detector_fwhm, edge_lines, family_rows, guess_family, measure_run_noise,     strip_escape
+from .fluorescence import escape_mode, escape_template, fit_escape
 
 METHOD = 'the sum free, then each element from it, free (the owner, 2026-12-10)'
 # 'own' with the default terms (a constant and a slope) is the straight background the method's words named before
@@ -339,7 +362,10 @@ class ElementsOptions:
     fit's ``ElementsFit.scatter['shapes']``), so that they are not fitted again (None: fitted here);
     ``scatter_lines``: more lines in the scatter's sizing window, [(edge keV or None, [(keV, relative intensity),
     ...]), ...], each group one column at the points whose beam is above its edge (e.g. the line's own family, subshell
-    by subshell: ``scatter.py``'s caveats); ``escape_scale``: the factor on Reed's fraction that the escape strip
+    by subshell: ``scatter.py``'s caveats); ``strip_escapes``: the Si escape (module docs, "The Si escape"; Fit
+    lines' names): True or 'strip' (the default) strips it, False or 'none' leaves it, 'fit' fits it on the series'
+    sum and frees its size at each point, 'auto' fits it where it matters and stands apart from the line, else strips
+    it; ``escape_scale``: the factor on Reed's fraction that the escape strip
     (``strip_escapes``) takes, the scan's own from ``fluorescence.escape_scale`` (#548; 1: Reed's); ``shape_pull``:
     None, or {name: width} soft pulls on the shape's parameters freed at each point (``shape_free``), each toward the
     value held from the series' sum (the sum's fit) or the element's own sum (the element's), in the parameter's
@@ -361,7 +387,7 @@ class ElementsOptions:
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
     fwhm_bounds: tuple = (0.03, 0.5)
-    strip_escapes: bool = True
+    strip_escapes: object = True
     escape_scale: float = 1.0
     dt_factors: object = None
     shifts_kev: object = None
@@ -390,6 +416,7 @@ class ElementsOptions:
     family_ratios: str = 'table'
 
     def check(self):
+        escape_mode(self.strip_escapes)                  # True, False or one of ESCAPE_MODES; raises otherwise
         if not (np.isfinite(self.escape_scale) and self.escape_scale > 0):
             raise ValueError('escape_scale %r: a factor on Reed\'s fraction above 0' % (self.escape_scale,))
         if self.background not in BACKGROUNDS:
@@ -496,10 +523,14 @@ class ShapedFitResult(peaks.FitResult):
     the core's (as Fit lines' peaks), its ``area`` the line's (the core and the tail, never the step: module docs).
     With the scatter held
     (``held``: its energies and values in the spectrum's units on the window; ``scatter``: its shift, sizes and
-    sizing fit), ``model`` adds it, ``held_at`` gives it alone, and ``background_at`` stays the straight background."""
+    sizing fit), ``model`` adds it, ``held_at`` gives it alone, and ``background_at`` stays the straight background.
+    With the Si escape fitted (#739 step 5; ``escape``: x and y, its term on the window in the spectrum's units; size,
+    the factor on Reed's fraction, and its error; shift, keV from Reed's place), ``model`` adds it too and
+    ``escape_at`` gives it alone."""
     line_shape: dict = field(default_factory=dict)
     held: tuple = ()
     scatter: dict = field(default_factory=dict)
+    escape: dict = field(default_factory=dict)
 
     def held_at(self, x):
         x = np.asarray(x, float)
@@ -507,13 +538,21 @@ class ShapedFitResult(peaks.FitResult):
             return np.zeros_like(x)
         return np.interp(x, self.held[0], self.held[1], left=0.0, right=0.0)
 
+    def escape_at(self, x):
+        """The fitted Si escape's term at ``x`` (zeros without one, and outside the window)."""
+        x = np.asarray(x, float)
+        if not self.escape:
+            return np.zeros_like(x)
+        return np.interp(x, self.escape['x'], self.escape['y'], left=0.0, right=0.0)
+
     def model(self, x):
         x = np.asarray(x, float)
         p = self.peaks[0]
         out = self.background_at(x) + _line(x, p.height, p.centre, p.fwhm, self.line_shape['kind'], self.line_shape)
         for q in self.peaks[1:]:                        # #739 step 4: the family's groups and the other peaks
             out = out + _line(x, q.height, q.centre, q.fwhm, self.line_shape['kind'], self.line_shape)
-        return out + self.held_at(x)
+        out = out + self.held_at(x)
+        return out + self.escape_at(x) if self.escape else out
 
 
 def _sigma_of(w):
@@ -636,10 +675,15 @@ class _Model:
     the line's centre, moving with it), ratio (the table's intensity over the line's at this point), s (the detector
     width's ratio there over the line's), how (``FAMILY_RATIOS``)), or None; ``others``: other peaks of the series'
     sum, [(centre, FWHM)] held, each its own height. Their parameters follow the shape's in theta: a height per group
-    ('free') or one scale ('group'; 'table' adds none), then a height per other peak. Each takes the line's shape."""
+    ('free') or one scale ('group'; 'table' adds none), then a height per other peak. Each takes the line's shape.
+    ``tmpl``: the Si escape's template on the window, in the fit's counts (#739 step 5: ``fluorescence.escape_template``
+    at the series' sum's offset), or None; its parameter is theta's last (``t_idx``), after all the others. The model
+    holds the template scaled to a peak of 1 (``t_scale``, ``_t_scale``), so that its column weighs like the others':
+    unscaled, a template of a few hundredths of a count (an energy scan's low beams) fell under the pseudo-inverse's
+    cut and its error came out 0. Theta holds the size times ``t_scale``: ``esc_size`` and ``esc_param`` convert."""
 
     def __init__(self, x, u, kind, B=None, held=None, shape='gauss', sp=None, free=(), fixed=None, powers=(0, 1),
-                 core='gaussian', held_w=None, comp=None, others=()):
+                 core='gaussian', held_w=None, comp=None, others=(), tmpl=None):
         self.x, self.u, self.kind = x, u, kind
         self.fixed = None if fixed is None else np.asarray(fixed, float)
         self.powers = tuple(powers)
@@ -656,8 +700,19 @@ class _Model:
         self.n_comp = 0 if self.comp is None else {'table': 0, 'free': len(self.comp['de']), 'group': 1}[
             self.comp['how']]
         self.extra0 = 3 + self.nb + len(self.free)            # theta's first companion parameter
+        self.t_scale = 1.0 if tmpl is None else _t_scale(tmpl)
+        self.tmpl = None if tmpl is None else np.asarray(tmpl, float) / self.t_scale
+        self.t_idx = self.extra0 + self.n_comp + len(self.others)    # the escape's size, where there is a template
         if self.comp is not None or self.others:
             self.plain = False
+
+    def esc_size(self, th):
+        """The escape's size at ``th`` (the template's factor: x Reed's fraction where the template is his)."""
+        return float(th[self.t_idx]) / self.t_scale
+
+    def esc_param(self, size):
+        """Theta's escape parameter for the size ``size``."""
+        return float(size) * self.t_scale
 
     def comp_heights(self, th):
         """Each family group's height at ``th``."""
@@ -772,9 +827,16 @@ class _Model:
         else:
             h, c, w, g, bg = self.parts(th)
             out = h * g + bg
+        if self.tmpl is not None:                        # #739 step 5: the escape's term, its size theta's last
+            out = out + th[self.t_idx] * self.tmpl
         return out if self.fixed is None else out + self.fixed
 
     def jac(self, th):
+        J = self._jac_line(th)
+        return J if self.tmpl is None else np.column_stack([J, self.tmpl])
+
+    def _jac_line(self, th):
+        """Every column of the Jacobian but the escape's (``jac``)."""
         if self.comp is not None or self.others:
             return self._jac_extra(th)
         if not self.plain:
@@ -818,7 +880,7 @@ class _Model:
         """With companions: every line parameter (the height, centre, FWHM, the free shape's, the companions') by
         central differences of the line and its companions (``_jac_shaped``'s steps), the background's analytic."""
         th = np.asarray(th, float)
-        idx = [0, 1, 2] + list(range(3 + self.nb, len(th)))
+        idx = [0, 1, 2] + list(range(3 + self.nb, self.t_idx))
         num = {2: np.zeros(len(self.x))} if self.held_w is not None else {}
         for i in idx:
             if i in num:
@@ -833,7 +895,7 @@ class _Model:
             cols += self.cols
         elif self.kind == 'scale':
             cols += [self.B]
-        cols += [num[i] for i in range(3 + self.nb, len(th))]
+        cols += [num[i] for i in range(3 + self.nb, self.t_idx)]
         return np.column_stack(cols)
 
     def background_coef(self, th):
@@ -973,7 +1035,16 @@ def _profiled(res, th, cov, lo, hi, keep=None):
     scan. The height's error becomes the larger of the information's and the profile likelihood's half-width (the
     deviance up by 1, the other parameters refitted, the wider side: errors that err large, as the owner prefers), and
     the covariance's row and column of the height are scaled to it, keeping its correlations. ``keep``: the parameters
-    fitted (None: all; a held FWHM is left out, #739 step 3)."""
+    fitted (None: all; a held FWHM is left out, #739 step 3).
+
+    #789 (a fit must never refuse): each refit starts from the fit's own parameters, nudged 1e-6 of their span inside
+    their bounds. Where one sits on its bound with a steep deviance (a synthetic edge scan with a wide box: deviance
+    1.2e7, a shape parameter at 0.5), that nudge alone cost 1.94, the refit could not climb back, and the profile at
+    the fitted height read +0.94 above the fit plus 1 instead of -1: ``brentq`` got no sign change and raised. So the
+    refit at the fitted height is done first, and where it lands more than half a unit above the fit, the profile is
+    measured from it (like with like; elsewhere the reference is the fit's own deviance, as before, to the bit). A
+    bracket that has no sign change all the same takes the half-width as far as it was followed, as a flat profile
+    does: it errs large, never refuses."""
     from scipy.optimize import brentq, least_squares
     sd = math.sqrt(max(float(cov[0, 0]), 0.0))
     step = sd if np.isfinite(sd) and sd > 0 else max(abs(float(th[0])), 1.0) * 1e-3
@@ -1000,6 +1071,9 @@ def _profiled(res, th, cov, lo, hi, keep=None):
             return float(np.sum(r.fun ** 2)) - d0 - 1.0
         except (ValueError, np.linalg.LinAlgError):
             return 1e300
+    base = excess(float(th[0]))                  # #789: the refit at the fitted height, -1 where it finds the fit again
+    if -0.5 < base < 1e299:                      # it lands above the fit: the profile is measured from it
+        d0 += base + 1.0
     half = 0.0
     for sgn in (1.0, -1.0):
         g = 1.0
@@ -1010,8 +1084,11 @@ def _profiled(res, th, cov, lo, hi, keep=None):
                 break
             g *= 2
         if e >= 0:
-            f = brentq(lambda f: excess(height(sgn, f)), g / 2 if g > 1 else 0.0, g, xtol=0.05)
-            half = max(half, abs(height(sgn, f) - float(th[0])))
+            try:
+                f = brentq(lambda f: excess(height(sgn, f)), g / 2 if g > 1 else 0.0, g, xtol=0.05)
+                half = max(half, abs(height(sgn, f) - float(th[0])))
+            except ValueError:                   # #789: no sign change after all: as far as it was followed
+                half = max(half, abs(h - float(th[0])))
         else:                                    # flat to a bound, or very far: as far as it was followed
             half = max(half, abs(h - float(th[0])))
     if half <= sd:
@@ -1053,7 +1130,7 @@ def _area_and_error(th, cov, k, m=None):
     return a * h * w * k, math.sqrt(max(float(g @ cov @ g), 0.0)) * k
 
 
-def _result(m, th, cov, chi2, dof, k, x0, xs, window, words, options, extra_err=0.0, held=None):
+def _result(m, th, cov, chi2, dof, k, x0, xs, window, words, options, extra_err=0.0, held=None, escape=None):
     area, area_err = _area_and_error(th, cov, k, m)
     area_err = math.sqrt(area_err ** 2 + extra_err ** 2)
     sp = m.shape_of(th)
@@ -1067,35 +1144,46 @@ def _result(m, th, cov, chi2, dof, k, x0, xs, window, words, options, extra_err=
                 for c, ce, w, we, h, he, a, ae in m.extra_peaks(th, cov)]
     args = ([p] + more, m.background_coef(th) * k, x0, xs, chi2, tuple(window), int(len(m.x)), True, '; '.join(words),
             options)
-    if m.plain and m.fixed is None:
+    if m.plain and m.fixed is None and m.tmpl is None:
         return peaks.FitResult(*args)
     extra = {} if m.fixed is None else dict(held=(np.asarray(m.x, float), m.fixed * k), scatter=dict(held or {}))
+    if m.tmpl is not None:                              # #739 step 5: the escape's term, in the spectrum's units
+        t = m.t_idx
+        extra['escape'] = dict(x=np.asarray(m.x, float), y=float(th[t]) * m.tmpl * k, size=m.esc_size(th),
+                               error=math.sqrt(max(float(cov[t, t]), 0.0)) / m.t_scale,
+                               shift=float((escape or {}).get('shift', 0.0)))
     return ShapedFitResult(*args, line_shape=sp, **extra)
 
 
 def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 1), core='gaussian', held_w=None,
-               with_width=False, comp=None, others=()):
+               with_width=False, comp=None, others=(), tmpl=None, tmpl0=1.0):
     """The line's shape on a series' sum (``n``: counts on ``x``): every parameter free, a background of ``powers``
     (today's straight one: (0, 1)), on the core ``core``, from each start of ``_SHAPE_STARTS``. Kept: the converged
     start of the best deviance (of any start if none converged; a start whose fit is not finite is never kept). Returns
     (the shape's parameters, words: any at a bound or not converged), and with ``with_width`` the FWHM fitted too
     (keV; the held one where ``held_w`` is given). ``fixed``: counts on ``x`` held in the model (the summed scatter),
     or None; ``held_w``: the FWHM held (keV, #739 step 3), or None (fitted); ``comp``, ``others``: the family's groups
-    and the series' other peaks fitted beside the line (``_Model``; #739 step 4), or None and ()."""
+    and the series' other peaks fitted beside the line (``_Model``; #739 step 4), or None and (); ``tmpl``: the
+    summed Si escape template on ``x`` (#739 step 5), a free term started at ``tmpl0``, or None."""
     wm = (x >= window[0]) & (x <= window[1])
     xw, nw = x[wm], n[wm]
     fw = None if fixed is None else np.asarray(fixed, float)[wm]
+    tw = None if tmpl is None else _live_column(np.asarray(tmpl, float)[wm])
     x0, xs = 0.5 * (window[0] + window[1]), 0.5 * (window[1] - window[0])
     u = (xw - x0) / xs
     free = _pars_of(shape, core)
     rest = nw if fw is None else nw - fw
+    tmpl0 = max(float(tmpl0), 0.0)                # the escape's size is never negative (module docs)
+    rest = rest if tw is None else rest - tmpl0 * tw
     side = np.r_[rest[:5], rest[-5:]] if len(rest) >= 10 else rest
     b0 = float(np.median(side))
     w0 = min(max(w0, fwhm_bounds[0]), fwhm_bounds[1])
     h0 = max(float(nw.max() - (b0 if 0 in powers else 0.0)), 1.0)
     ex = _extra_start(comp, others, h0, [max(float(nw[int(np.argmin(np.abs(xw - co)))]) - b0, 1.0)
-                                         for co, _ in others])
+                                         for co, _ in others]) + ([] if tw is None else [float(tmpl0) * _t_scale(tw)])
     lo, hi = _bounds('own', window, fwhm_bounds, free, len(powers), len(ex))
+    if tw is not None:
+        lo[-1] = 0.0                                # the escape's size, theta's last
     starts = [[]]
     for nm in free:
         starts = [s + [v] for s in starts for v in _SHAPE_STARTS[nm]]
@@ -1103,7 +1191,7 @@ def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 
     got = []
     for st in starts:
         m = _Model(xw, u, 'own', shape=shape, free=free, fixed=fw, powers=powers, core=core, held_w=held_w,
-                   comp=comp, others=others)
+                   comp=comp, others=others, tmpl=tw)
         th, cov, chi2, dof, at, ok, share = _poisson_map(m, nw, [h0, c0, w0] + bs + st + ex, lo, hi, None)
         mu = np.maximum(m.mu(th), _FLOOR)
         dev = float(2 * np.sum(mu - nw + np.where(nw > 0, nw * np.log(np.maximum(nw, _FLOOR) / mu), 0.0)))
@@ -1142,7 +1230,8 @@ def _extra_names(m):
     if m.comp is not None:
         names += {'table': [], 'group': ["the family's scale"],
                   'free': ['%s height' % nm for nm in m.comp.get('names', [''] * len(m.comp['de']))]}[m.comp['how']]
-    return names + ['peak at %.3f keV height' % co for co, _ in m.others]
+    names += ['peak at %.3f keV height' % co for co, _ in m.others]
+    return names + (["the escape's size"] if getattr(m, 'tmpl', None) is not None else [])
 
 
 def _family_groups(fam, beams, noise_kev):
@@ -1332,13 +1421,16 @@ def _window(x, o):
     return o, (float(np.min(x)), float(np.max(x)))
 
 
-def _series(total, o):
+def _series(total, o, templates=None, template_scale=0.0):
     """The series fit on the sum's spectra (the reader's fit today): the shape (centre, FWHM), the window and the
-    start per point (height, background at x), or None where there is no line in the series' sum."""
+    start per point (height, background at x), or None where there is no line in the series' sum. ``templates``,
+    ``template_scale``: the escape fitted (#739 step 5), as Fit lines passes them to ``peaks.fit_series``."""
     x = total[0][:, 0]
     o, box = _window(x, o)
     try:
-        ref, each = peaks.fit_series(x, [d[:, 1] for d in total], [d[:, 2] for d in total], o, weights='poisson')
+        ref, each = peaks.fit_series(x, [d[:, 1] for d in total], [d[:, 2] for d in total], o, weights='poisson',
+                                     **({} if templates is None else dict(templates=templates,
+                                                                          template_scale=template_scale)))
     except Exception:                                   # the start only: never let it stop the fit
         ref, each = None, []
     if ref is not None and ref.ok and ref.peaks and each:
@@ -1410,28 +1502,35 @@ def _element_counts(de, f_ek, lo_w, hi_w):
     return xe, ye, se, _scale_k(ye, se) * f_ek
 
 
-def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None, held_w=None, comp=None, others=()):
+def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None, held_w=None, comp=None, others=(),
+                   escape=None):
     """The line's shape on the series' sum and on each element's own sum (module docs, "The line's shape"): (the
     sum's parameters, [each element's], notes, (the sum's FWHM, [each element's])). An element absent at every point
     takes the sum's. ``held_t``, ``held_e``: the held scatter per point on the window (the sum's; [element][point]),
     summed and held in the shape's fits too, or None; ``held_w``: the FWHM held in them (keV; #739 step 3, the width
     'detector' or 'fixed'), or None (fitted: the widths returned are the fits'); ``comp``, ``others``: the family's
-    groups (at one point's ratios) and the series' other peaks fitted beside the line (#739 step 4), or None and ()."""
+    groups (at one point's ratios) and the series' other peaks fitted beside the line (#739 step 4), or None and ();
+    ``escape``: the Si escape fitted on the series' sum (``fit_escape``'s record, used; #739 step 5): each sum's
+    template added over the same points, a free term in its shape's fit, or None."""
     lo_w, hi_w = window
     n_el = len(els)
     tq, eq, tf, ef = [], [[] for _ in range(n_el)], [], [[] for _ in range(n_el)]
+    ttq, tte = [], [[] for _ in range(n_el)]               # the escape's templates, where it is fitted
     for k, d in enumerate(tot):
         xw, yw, sw, kt = _total_counts(d, k, els, f, lo_w, hi_w)
         tq.append((xw, yw / kt))
         tf.append(None if held_t is None or held_t[k] is None else (xw, held_t[k]))
+        ttq.append(None if escape is None else (xw, _escape_column(d, escape, lo_w, hi_w, kt)))
         for e in range(n_el):
             de = els[e][k]
             if de is None:
                 eq[e].append(None)
                 ef[e].append(None)
+                tte[e].append(None)
                 continue
             xe, ye, se, ke = _element_counts(de, f[e, k] if f is not None else 1.0, lo_w, hi_w)
             eq[e].append((xe, ye / ke))
+            tte[e].append(None if escape is None else (xe, _escape_column(de, escape, lo_w, hi_w, ke)))
             ef[e].append(None if held_e is None or held_e[e][k] is None else (xe, held_e[e][k]))
 
     def with_held(q, fq):
@@ -1441,11 +1540,20 @@ def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None, he
             return _summed(q, lo_w, hi_w), None
         return (_summed([v if h is not None else None for v, h in zip(q, fq)], lo_w, hi_w),
                 _summed(fq, lo_w, hi_w)[1])
+
+    def tmpl_of(q, fq, tq_):
+        """The escape's templates added over the points ``with_held`` adds (#739 step 5), or None without it."""
+        if escape is None:
+            return None
+        use = q if not any(v is not None for v in fq) else [v if h is not None else None for v, h in zip(q, fq)]
+        got = _summed([t if v is not None else None for t, v in zip(tq_, use)], lo_w, hi_w)
+        return None if got is None else got[1]
+    t0 = 1.0 if escape is None else float(escape['scale'])
     powers = _powers(opt.terms)
     (xt, nt), ft = with_held(tq, tf)
     sp_t, words, w_t = _fit_shape(xt, nt, window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=ft,
                                   powers=powers, core=opt.core, held_w=held_w, with_width=True, comp=comp,
-                                  others=others)
+                                  others=others, tmpl=tmpl_of(tq, tf, ttq), tmpl0=t0)
     notes = ['the sum: ' + w for w in words]
     sp_e, w_e = [], []
     for e in range(n_el):
@@ -1456,14 +1564,14 @@ def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None, he
             continue
         sp, words, we = _fit_shape(got[0], got[1], window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=fe_,
                                    powers=powers, core=opt.core, held_w=held_w, with_width=True, comp=comp,
-                                   others=others)
+                                   others=others, tmpl=tmpl_of(eq[e], ef[e], tte[e]), tmpl0=t0)
         sp_e.append(sp)
         w_e.append(we)
         notes += ['element %d: %s' % (e + 1, w) for w in words]
     return sp_t, sp_e, notes, (w_t, w_e)
 
 
-def _scatter_terms(tot, els, f, window, line, opt, progress=None):
+def _scatter_terms(tot, els, f, window, line, opt, progress=None, escape_fitted=False):
     """The held scatter (module docs, "The scatter peak held under the line"; ``scatter.py``): (the sum's per
     point, [element][point] (None where absent), each on its window's channels in the fit's counts; per point the
     sum's and [element][point] sizing records; the ``ElementsFit.scatter`` record; notes). ``progress``: a
@@ -1505,7 +1613,7 @@ def _scatter_terms(tot, els, f, window, line, opt, progress=None):
     rec = dict(kind=opt.scatter, rung5=rung5, sources=[], shapes=[])
     held = [[None] * n_pt for _ in range(n_el + 1)]
     info = [[{} for _ in range(n_pt)] for _ in range(n_el + 1)]
-    plans = [_scatter_source(i, full[i], beams, line, opt) for i in range(n_el + 1)]
+    plans = [_scatter_source(i, full[i], beams, line, opt, escape_fitted) for i in range(n_el + 1)]
     prog = ensure(progress)
     # The sum's shape first (it starts the elements'), then the elements' shapes side by side on threads (each the
     # same fit, alone, as in a plain loop; the results put back in source order: nothing depends on the threads).
@@ -1591,7 +1699,7 @@ def _scatter_terms(tot, els, f, window, line, opt, progress=None):
     return held[0], held[1:], info[0], info[1:], rec, notes
 
 
-def _scatter_source(i, full_i, beams, line, opt):
+def _scatter_source(i, full_i, beams, line, opt, escape_fitted=False):
     """Where source ``i``'s scatter shape comes from (index 0 the sum; ``_scatter_terms``): None when it is absent
     at every point, else {i, src: ``below_edge_sum``'s (x, counts, e0, points), lo: the shape's window below e0
     (keV), how: its words, used: the points, esc: the escape held (None: free), given: True when
@@ -1620,10 +1728,14 @@ def _scatter_source(i, full_i, beams, line, opt):
     if given:
         shape = opt.scatter_shapes[i]
         how += ', the shape given'
+    elif escape_fitted:                                 # #739 step 5: the escape's template carries the scatter's too
+        esc = 0.0
+        how += "; the escape held at 0 (stripped before; the fit's escape term carries it)"
     elif lo < scatter_model.SI_KA_KEV + ESCAPE_IN_WINDOW:  # the escape peaks below the shape's window
-        esc = 0.0 if opt.strip_escapes else 1.0
+        stripped = escape_mode(opt.strip_escapes) != 'none'    # stripped, or fitted and taken off (#739 step 5)
+        esc = 0.0 if stripped else 1.0
         how += ("; the escape held at %g x Reed's fraction (%s), its peaks below the window" %
-                (esc, 'stripped before' if opt.strip_escapes else 'not stripped'))
+                (esc, 'stripped before' if stripped else 'not stripped'))
     return dict(i=i, src=src, lo=lo, how=how, used=used, esc=esc, given=given, shape=shape)
 
 
@@ -1722,18 +1834,65 @@ def fit_elements(spectra, total, options=None, series=None, progress=None):
         return _fit_elements(spectra, total, opt, series, prog)
 
 
-def _prep(opt):
-    """The spectra as the fit takes them: the Si escape stripped (Reed's fraction times ``escape_scale``) where
-    ``strip_escapes``, else as given."""
-    if opt.strip_escapes:
-        return lambda d: strip_escape(np.asarray(d, float), opt.escape_scale)
-    return lambda d: np.asarray(d, float)
+def _prep(opt, escape=None):
+    """The spectra as each point's fit takes them: the Si escape stripped (Reed's fraction times ``escape_scale``)
+    unless ``strip_escapes`` is 'none'; as given there, and where the escape was fitted on the series' sum (``escape``,
+    ``fit_escape``'s record, used: its template is then a free term at each point, #739 step 5)."""
+    if escape_mode(opt.strip_escapes) == 'none' or (escape is not None and escape.get('used')):
+        return lambda d: np.asarray(d, float)
+    return lambda d: strip_escape(np.asarray(d, float), opt.escape_scale)
 
 
-def _method(opt, powers, free, sc_rec, fam_rec=None):
+def _series_escape(total, opt, o, shape, window):
+    """``strip_escapes`` 'fit' and 'auto' (module docs, "The Si escape"; #739 step 5): the Si escape fitted on the
+    series' sum of the spectra as given (``fit_escape``), at the line asked for (else the series fit's centre) with
+    the detector's width there (the noise ``noise_kev``), in the line options' box (else the series' window), as Fit
+    lines fits it: 'fit' forced, 'auto' through the gate. Returns (``fit_escape``'s record, or None for 'strip' and
+    'none'; notes)."""
+    mode = escape_mode(opt.strip_escapes)
+    if mode not in ('fit', 'auto'):
+        return None, []
+    arrays = [np.asarray(d, float) for d in total]
+    tot = np.column_stack([arrays[0][:, 0], np.sum([d[:, 1] for d in arrays], axis=0),
+                           np.sqrt(np.sum([d[:, 2] ** 2 for d in arrays], axis=0))])
+    centre = float(o.centres[0]) if o.centres else float(shape[0])
+    box = (float(min(o.x_range)), float(max(o.x_range))) if o.x_range else (float(window[0]), float(window[1]))
+    esc = fit_escape(tot, centre, detector_fwhm(centre, opt.noise_kev), box, force=mode == 'fit')
+    if esc['used']:
+        why = esc['why'] + "; its size free at each point, the sum's and each element's, where its template reaches the window"
+    else:
+        why = esc['why'] if 'stripped' in esc['why'] else esc['why'] + '; stripped'
+        if opt.escape_scale != 1.0:
+            why += " at %.3g x Reed's fraction" % opt.escape_scale
+    return esc, ['the Si escape (%s): %s' % (mode, why)]
+
+
+def _escape_column(d, esc, lo_w, hi_w, k):
+    """Spectrum ``d``'s Si escape template (``escape_template`` at the series' sum's offset) on the window's
+    channels, in the fit's counts (over the count scale ``k``): the escape's term at a point (#739 step 5)."""
+    x = d[:, 0]
+    return escape_template(d, float(esc['shift']))[(x >= lo_w) & (x <= hi_w)] / k
+
+
+def _live_column(t):
+    """The escape's template ``t`` where it has counts in the window, else None: no term there (#739 step 5). An
+    empty template (an energy scan's beam too low for anything to escape into the window) leaves the fit as it is, and
+    its size would be no number at all."""
+    t = np.asarray(t, float)
+    return t if t.size and np.all(np.isfinite(t)) and np.any(np.abs(t) > 0) else None
+
+
+def _t_scale(t):
+    """The escape template's peak (``_Model``'s ``t_scale``): its largest absolute value, or 1 where that is 0."""
+    s = float(np.max(np.abs(t))) if np.size(t) else 0.0
+    return s if s > 0 and np.isfinite(s) else 1.0
+
+
+def _method(opt, powers, free, sc_rec, fam_rec=None, esc_rec=None):
     """The method's words, as every combined row carries them: the background, the pull, the scatter held (from the
-    scatter's record ``sc_rec``), the line's shape, and the family's lines and the other peaks fitted (``fam_rec``,
-    #739 step 4: dict(family, groups, ratios, others), or None)."""
+    scatter's record ``sc_rec``), the line's shape, the family's lines and the other peaks fitted (``fam_rec``,
+    #739 step 4: dict(family, groups, ratios, others), or None), and the Si escape fitted (``esc_rec``, #739 step 5:
+    ``fit_escape``'s record, or None)."""
     bg_words = OWN_TERMS if opt.background == 'own' and powers != (0, 1) else BACKGROUNDS[opt.background]
     pr = opt.prior_kev
     if opt.width != 'pulled' and pr is not None:         # a held width: the pull on the FWHM does nothing
@@ -1781,6 +1940,10 @@ def _method(opt, powers, free, sc_rec, fam_rec=None):
     if fam_rec and fam_rec.get('others'):
         method += "; %d other peak(s) of the series' sum, each at its centre and width from the series fit" % \
             fam_rec['others']
+    if esc_rec is not None and esc_rec.get('used'):
+        method += ("; the Si escape fitted on the series' sum (%+.0f eV from Reed's place, %.2f x his fraction), its "
+                   "size free at each point where its template reaches the window" % (1e3 * esc_rec['shift'],
+                                                                                     esc_rec['scale']))
     return method
 
 
@@ -1913,8 +2076,11 @@ def _point(k, d, els_k, opt, s):
     comps = s.get('companions')                          # #739 step 4: the family's groups at each point, and
     comp = None if not comps else comps[k]               # the series' other peaks
     others, o_idx = tuple(s.get('others') or ()), list(s.get('other_index') or ())
+    esc = s.get('escape')                                # #739 step 5: the escape fitted on the series' sum, or None
+    esc = esc if esc is not None and esc.get('used') else None
+    tm = None if esc is None else _live_column(_escape_column(d, esc, lo_w, hi_w, kt))
     ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=ft, powers=powers, core=opt.core,
-                held_w=None if hw is None else hw['total'], comp=comp, others=others)
+                held_w=None if hw is None else hw['total'], comp=comp, others=others, tmpl=tm)
     if starts is not None:
         r0 = starts[k]
         h0 = r0.peaks[j].height / kt
@@ -1926,8 +2092,10 @@ def _point(k, d, els_k, opt, s):
         bs = [b0 if p == 0 else 0.0 for p in powers]
         h0 = max(float(n.max() - (b0 if 0 in powers else 0.0)), 1.0)
         ho = [max(float(n[int(np.argmin(np.abs(xw - co)))]) - b0, 1.0) for co, _ in others]
-    ex = _extra_start(comp, others, h0, ho)
+    ex = _extra_start(comp, others, h0, ho) + ([] if tm is None else [ms.esc_param(max(esc['scale'], 0.0))])
     lo, hi = _bounds('own', s['window'], opt.fwhm_bounds, free, nb_t, len(ex))
+    if tm is not None:
+        lo[ms.t_idx] = 0.0                               # the escape's size is never negative (module docs)
     prior = None if pr is None else (shape[0], shape[1], pr[0], pr[1])
     th0 = [h0, shape[0], min(max(shape[1], opt.fwhm_bounds[0]), opt.fwhm_bounds[1])] + bs
     th0 += [sp_t[nm] for nm in free] + ex
@@ -1935,7 +2103,7 @@ def _point(k, d, els_k, opt, s):
         opt, free, 3 + nb_t, sp_t, _point_targets(s, 'total', k)))
     xn = _extra_names(ms)
     words = _words(at, names['own'] + xn, ok, share, opt.pull_share) + list(info_t[k].get('words', []))
-    rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k])
+    rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k], escape=esc)
     at_t = (int(dof), len(ths) - (hw is not None), float(kt))
     ct, wt = ths[1], ths[2]
     sidemask = np.abs(xw - ct) > 1.5 * wt
@@ -1975,16 +2143,22 @@ def _point(k, d, els_k, opt, s):
         B = ths[3:3 + nb_t] * r_kt                           # the sum's background in this element's counts
         kind = info_e[e][k].get('background', s['background_kind'])
         w_e = None if hw is None else hw['elements'][e]
+        tme = None if esc is None else _live_column(_escape_column(de, esc, lo_w, hi_w, ke))
         me = _Model(xe, ue, kind, B=B, held=side_e, shape=opt.shape, sp=sp_e[e], free=free, fixed=fe_,
-                    powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others)
+                    powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others, tmpl=tme)
         seed = [ths[0] * r_kt * share_e, ct, wt]
         t0 = seed + {'own': [ths[3 + i] * r_kt * side_e for i in range(nb_t)], 'scale': [side_e],
                      'held': []}[kind]
         t0 += [sp_e[e][nm] for nm in free]
         # the companions from the sum's: a scale as it is, heights in this element's counts at its share
         t0 += [v if comp is not None and comp['how'] == 'group' and i == 0 else v * r_kt * share_e
-               for i, v in enumerate(ths[ms.extra0:])]
-        lo_e, hi_e = _bounds(kind, s['window'], opt.fwhm_bounds, free, nb_t, len(ths) - ms.extra0)
+               for i, v in enumerate(ths[ms.extra0:ms.t_idx])]
+        # the escape's size from the sum's (a factor, the same in any counts), or the series' where the sum had none
+        t0 += [] if tme is None else [me.esc_param(max(ms.esc_size(ths) if tm is not None else esc['scale'], 0.0))]
+        lo_e, hi_e = _bounds(kind, s['window'], opt.fwhm_bounds, free, nb_t,
+                             len(ths) - ms.extra0 - (tm is not None) + (tme is not None))
+        if tme is not None:
+            lo_e[me.t_idx] = 0.0
         sh_e = _shape_prior(opt, free, 3 + {'own': nb_t, 'scale': 1, 'held': 0}[kind], sp_e[e],
                             _point_targets(s, e, k))
         the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e, sh_e)
@@ -1994,14 +2168,15 @@ def _point(k, d, els_k, opt, s):
             dd = []
             for i, dp in enumerate(perts):
                 mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
-                            free=free, fixed=fe_, powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others)
+                            free=free, fixed=fe_, powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others,
+                            tmpl=tme)
                 thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e, sh_e)[0]
                 dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
             d_bg += np.array(dd)
             extra = math.sqrt(float(np.sum(np.square(dd))))
         we_words = _words(ate, names[kind] + xn, oke, sharee, opt.pull_share) + list(info_e[e][k].get('words', []))
         re_ = _result(me, the, cove, chi2e, dofe, ke, x0, xs, s['window'], we_words, o, extra_err=extra,
-                      held=info_e[e][k])
+                      held=info_e[e][k], escape=esc)
         each_k.append(re_)
         flags_k.append(we_words)
         at_e.append((int(dofe), len(the) - (hw is not None), float(ke)))
@@ -2035,6 +2210,16 @@ def _fit_elements(spectra, total, opt, series, prog):
     fam_plan, o, fam_notes = _family(opt, o, tot[0][:, 0], len(tot), None if series is None else series[1])
     with prog.stage(5, text="the series' sum"):
         shape, window, starts, j, n_other = series if series is not None else _series(tot, o)
+    escape, esc_notes = _series_escape(total, opt, o, shape, window)     # #739 step 5: 'fit' and 'auto'
+    tot_s, els_s, fitted_esc = tot, els, None   # the scatter's spectra (stripped); the escape where it is fitted
+    if escape is not None and escape['used']:   # every other fit takes the spectra as given, the template free
+        fitted_esc = escape
+        prep = _prep(opt, escape)
+        tot = [prep(d) for d in total]
+        els = [[None if d is None else prep(d) for d in sp] for sp in spectra]
+        if series is None:                      # Fit lines' own series fit with the escape
+            shape, window, starts, j, n_other = _series(tot, o, [escape_template(d, escape['shift']) for d in tot],
+                                                        escape['scale'])
     lo_w, hi_w = window
     x0, xs = 0.5 * (lo_w + hi_w), 0.5 * (hi_w - lo_w)
     f = None if opt.dt_factors is None else np.asarray(opt.dt_factors, float)
@@ -2088,7 +2273,7 @@ def _fit_elements(spectra, total, opt, series, prog):
     if others:
         notes.append("%d other peak(s) of the series' sum fitted at each point, each at the series fit's centre and "
                      "width, its height its own" % len(others))
-    notes += fam_notes
+    notes += fam_notes + esc_notes
     if comps is not None or others:
         fam_rec = dict(family=None if comps is None else fam_plan['family'], ratios=opt.family_ratios,
                        groups=[] if comps is None else [fam_plan['groups'][g]['name'] for g in fam_plan['selected']],
@@ -2099,8 +2284,9 @@ def _fit_elements(spectra, total, opt, series, prog):
     info_t, info_e, sc_rec = [{}] * len(tot), [[{}] * len(tot) for _ in range(n_el)], {}
     if opt.scatter != 'none':
         with prog.stage(w_scatter, 4, 'the scatter peak') as sp:
-            held_t, held_e, info_t, info_e, sc_rec, sc_notes = _scatter_terms(tot, els, f, window, shape[0], opt,
-                                                                              progress=sp)
+            held_t, held_e, info_t, info_e, sc_rec, sc_notes = _scatter_terms(tot_s, els_s, f, window, shape[0], opt,
+                                                                              progress=sp,
+                                                                              escape_fitted=fitted_esc is not None)
         notes += sc_notes
     if opt.rates is not None and sc_rec.get('rung5'):
         first = ["rates: used for the scatter's rate blur (rung 5) only, not to align the line"]
@@ -2118,7 +2304,8 @@ def _fit_elements(spectra, total, opt, series, prog):
         with prog.stage(w_shapes, text="the line's shape"):
             k_mid = 0 if comps is None else int(np.argsort(fam_plan['beams'], kind='stable')[len(tot) // 2])
             sp_t, sp_e, shape_notes, widths = _series_shapes(tot, els, f, window, shape, opt, held_t, held_e, held_w,
-                                                             None if comps is None else comps[k_mid], others)
+                                                             None if comps is None else comps[k_mid], others,
+                                                             fitted_esc)
         notes += shape_notes
     held_width = None                                       # #739 step 3: the FWHM held at every point, or None
     if opt.width == 'sum':
@@ -2131,14 +2318,14 @@ def _fit_elements(spectra, total, opt, series, prog):
         held_width = dict(total=held_w, elements=[held_w] * n_el)
     if held_width is not None:
         notes += width_notes + ["a held width is not fitted: the areas' errors leave out its own uncertainty"]
-    method = _method(opt, powers, free, sc_rec, fam_rec)
+    method = _method(opt, powers, free, sc_rec, fam_rec, escape)
     names = {kd: v + list(free) for kd, v in names.items()}
     # what the series fixes for every point (held_from, fit_point)
     s = dict(line_options=o, window=(lo_w, hi_w), x0=x0, xs=xs, shape=shape, starts=starts, j=j, dt_factors=f,
              powers=powers, n_terms=nb_t, background_kind=bg_kind, names=names, free=free, held_total=held_t,
              held_elements=held_e, info_total=info_t, info_elements=info_e, shape_total=sp_t, shape_elements=sp_e,
              scatter_record=sc_rec, method=method, n_points=len(tot), held_width=held_width, companions=comps,
-             others=others, other_index=o_idx, family_record=fam_rec)
+             others=others, other_index=o_idx, family_record=fam_rec, escape=escape)
     if law:                                                 # card s92: a first pass with nothing pulled
         first = _points(tot, els, replace(opt, shape_pull=None), s,
                         prog.stage(w_first or 10, len(tot), 'each point, first pass'))
@@ -2277,8 +2464,8 @@ def fit_point(total_k, spectra_k, held, k, options=None):
     s = held
     if opt is not base and not (_same(opt.prior_kev, base.prior_kev) and _same(opt.shape_pull, base.shape_pull)):
         s = dict(held, method=_method(opt, held['powers'], held['free'], held['scatter_record'],
-                                      held.get('family_record')))
-    prep = _prep(opt)
+                                      held.get('family_record'), held.get('escape')))
+    prep = _prep(opt, held.get('escape'))
     d = prep(total_k)
     els_k = [None if q is None else prep(q) for q in spectra_k]
     rt, words, each_k, flags_k, comb, at_t, at_e = _point(k, d, els_k, opt, s)

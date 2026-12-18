@@ -2931,6 +2931,22 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the tail and the step stay the detector's Gaussian whatever the core, and a Lorentzian share and a long
     tail can trade the low side. The Lorentzian core on a Gaussian line reads high (+7 % on the synthetic edge scan
     with the scatter held): compare with the pseudo-Voigt, whose share then goes near 0.
+- **Si escapes acts on both fits: the per-element fit strips, leaves or fits the escape** (#739, the one fit engine:
+  its step 5; the owner's ruling of 2026-12-17, "every option should combine with every other, one engine"):
+  - What it does: the preset row Si escapes (`sum.escape`, the Fit setup's Escape) now sets the per-element
+    fit too (`ElementsOptions.strip_escapes`). strip (the default) takes the escape off every spectrum at Reed's
+    fraction times the scan's scale, as before; none leaves it; fit finds the escape's size and place on the series'
+    sum, then fits its size at each point, the sum's and each element's, with the escape's template a free term (none
+    at a point whose template is empty in the window); auto fits it only where it is strong on the sum and stands
+    apart from the line, else strips. Every built-in strips, so their numbers do not change.
+  - When to use it: where the escape sits under or near the line and its size is not known. Reed's fraction is a
+    formula: the public 6.1 keV blanks' escape stands at 1.2 to 1.4 times it. On a synthetic line one detector width
+    above the scatter peak's escape, drawn at 1.3 times Reed's fraction, the fitted escape read the line without bias,
+    stripping at Reed's fraction read it about one error low, and none about six errors high.
+  - Caveat: the escape is found on the series' sum, and in an energy scan the scatter's escape moves with the beam, so
+    the sum can misread it: on the owner's two real energy scans the sum's fit gave a negative size, 40 to 60 eV from
+    Reed's place. auto declined there and kept the default; a forced fit moved the strongest points' areas by up to a
+    few per cent without fitting them better. Prefer auto, and force fit only where the escape is clearly seen.
 - **The family's lines and several peaks in the per-element fit** (#739, the one fit engine: its step 4; the owner's
   ruling of 2026-12-17, "every option should combine with every other, one engine"):
   - What it does: the preset rows Family lines (`family.mode`), Ratios (`family.ratios`, new) and Peaks and centres

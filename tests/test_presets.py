@@ -325,20 +325,24 @@ def test_background_terms_any_subset_for_the_elements_and_the_sum():
         assert (o.background, o.terms) == (name, None)
 
 
-def test_a_fitted_escape_is_stripped_in_the_elements_and_said():
+def test_a_fitted_escape_reaches_the_elements_too():
+    """#739 step 5: the per-element fit fits the escape where the preset asks it (until then it stripped it at
+    Reed's fraction, and the words said so)."""
     po = opts(with_('gauss', 'sum.escape', 'fit'))
-    assert po.sum['strip_escapes'] == 'fit' and po.elements.strip_escapes is True and 'Reed' in po.words[0]
+    assert po.sum['strip_escapes'] == 'fit' and po.elements.strip_escapes == 'fit'
+    assert not any('Reed' in w for w in po.words)
     po = opts(with_('gauss', 'sum.escape', 'none'))
     assert po.sum['strip_escapes'] is False and po.elements.strip_escapes is False
 
 
 def test_the_scans_own_escape_scale_goes_to_the_elements_where_they_strip():
-    """#753: ``escape_scale`` (the scan's own, Fit lines' #548) reaches the per-element fit where the preset strips
-    the escape, and the words say it; where it does not strip, the scale is Reed's (1, unused)."""
+    """#753: ``escape_scale`` (the scan's own, Fit lines' #548) reaches the per-element fit where the preset may
+    strip the escape ('strip'; 'auto' and 'fit' strip at it where the escape is not fitted, #739 step 5); where it
+    does not strip, the scale is Reed's (1, unused)."""
     assert opts('gauss').elements.escape_scale == 1.0
+    assert opts(with_('gauss', 'sum.escape', 'strip'), escape_scale=0.83).elements.escape_scale == 0.83
     po = opts(with_('gauss', 'sum.escape', 'fit'), escape_scale=0.83)
-    assert po.elements.strip_escapes is True and po.elements.escape_scale == 0.83
-    assert "the scan's own scale, 0.83 x Reed's fraction" in po.words[0]
+    assert po.elements.strip_escapes == 'fit' and po.elements.escape_scale == 0.83
     po = opts(with_('gauss', 'sum.escape', 'none'), escape_scale=0.83)
     assert po.elements.strip_escapes is False and po.elements.escape_scale == 1.0
 
