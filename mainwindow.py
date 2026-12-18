@@ -11680,6 +11680,7 @@ class MainWindow (QMainWindow, BurnTabs):
                                                             peaks.FitOptions(background='quadratic',n_peaks=1))
         self.mcaPreset,self.mcaPresetBase=self.mcaPresetInitial()        # #636: the options are a preset's
         self.mcaFitOptions=dataclasses.replace(self.mcaFitOptions,**mcapresets.to_legacy(self.mcaPreset)[0])
+        self.mcaFitSetupRefresh()          # #738: the Fit setup sub-tab shows it, where it is built already
         if note:                # keV from here on; the preference is saved marked at the dialog's next change
             self.log.info('Preferences: %s' % note)
         self.cutFitResults=[]
@@ -14352,9 +14353,28 @@ class MainWindow (QMainWindow, BurnTabs):
         legacy=bool(self.prefs.get('mca_fit_legacy',False))
         for b in (self.ui.mcaFitPushButton,self.ui.mcaFitAllPushButton,self.ui.mcaAcceptPushButton):
             b.setVisible(legacy)
-        fl=getattr(self,'mcaFitLinesPushButton',None)
-        if fl is not None:
-            fl.setText('Fit (legacy)' if legacy else 'Fit lines')
+        tab=getattr(self,'mcaFitSetup',None)
+        for fl in (getattr(self,'mcaFitLinesPushButton',None),tab.fitLinesButton if tab is not None else None):
+            if fl is not None:
+                fl.setText('Fit (legacy)' if legacy else 'Fit lines')
+        for w in (tab,getattr(self,'mcaDataStrip',None)):     # unlocked: Fit lines ended or was stopped (#743)
+            if w is not None and w.locked():
+                w.set_locked(None)
+
+    MCA_FIT_LOCKED='fitting… (Stop to change)'
+
+    def mcaFitLock(self,on=True):
+        """While Fit lines runs, its buttons read "Stop fitting" and the Fit setup sub-tab and the Data strip are greyed,
+        saying so (the owner's answer on #743, 2026-12-17: locked until it ends); applyMcaFitMode, in Fit lines'
+        ``finally``, gives them back. The rest of the window stays usable."""
+        tab=getattr(self,'mcaFitSetup',None)
+        if on:
+            for fl in (getattr(self,'mcaFitLinesPushButton',None),tab.fitLinesButton if tab is not None else None):
+                if fl is not None:
+                    fl.setText('Stop fitting')
+        for w in (tab,getattr(self,'mcaDataStrip',None)):
+            if w is not None:
+                w.set_locked(self.MCA_FIT_LOCKED if on else None)
 
     def mcaFitAction(self):
         """Fit lines, or the legacy fit when the Reduction options say so; Ctrl+click: the other, once. While Fit
@@ -14465,9 +14485,7 @@ class MainWindow (QMainWindow, BurnTabs):
             if not spectra:
                 self.notify(fitlines.NO_ELEMENT_SPECTRA,title='Fit lines',level='info')
                 eplan=None
-        fl=getattr(self,'mcaFitLinesPushButton',None)
-        if fl is not None:
-            fl.setText('Stop fitting')            # mcaFitAction stops it (owner, 2026-12-08)
+        self.mcaFitLock(True)                     # "Stop fitting": mcaFitAction stops it (owner, 2026-12-08)
         eopts=(fitlines.elements_options(plan,dt,fitlines.elements_beams(eplan[0],self.mcaWavelengths(nums)))
                if eplan is not None else None)
         try:
@@ -14542,9 +14560,7 @@ class MainWindow (QMainWindow, BurnTabs):
         rows=self.mcaIntData
         key=self.mcaElementsKeyOf(nums)
         self.notify(fitlines.ELEMENTS_START % len(spectra),title='Fit lines',level='info')
-        fl=getattr(self,'mcaFitLinesPushButton',None)
-        if fl is not None:
-            fl.setText('Stop fitting')
+        self.mcaFitLock(True)
         try:
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
                                       process=True)
@@ -14845,6 +14861,7 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaCheckPages=[]
         for layout in mcacheck.LAYOUTS:
             self.makeMcaCheckPage(tabs,layout)
+        self.setupMcaFitSetup(tabs)        # #738: Fit setup, after Spectra (the Fit check finds its pages by widget)
         strip=getattr(self,'mcaDataStrip',None)
         if strip is not None:              # #738: the Data strip above every sub-tab
             box=QWidget(self.ui.mcaTab)
@@ -15563,8 +15580,8 @@ class MainWindow (QMainWindow, BurnTabs):
         pages=getattr(self,'mcaCheckPages',None) or []
         if tabs is None or not pages:
             return None
-        if tabs.currentIndex()!=1:
-            tabs.setCurrentIndex(1)
+        if tabs.currentWidget() is not pages[0]['page']:     # by its page: Fit setup comes before it (#738)
+            tabs.setCurrentWidget(pages[0]['page'])
         return pages[0]
 
     def mcaLiveStart(self,nums):
@@ -15913,6 +15930,7 @@ class MainWindow (QMainWindow, BurnTabs):
             self.notify('Fit options: %s.' % text,title='Fit options',level='info')
         if self.mcaFitDialog is not None:
             self.mcaFitDialog.refreshFields(own_edit=own_edit)
+        self.mcaFitSetupRefresh()
 
     def mcaPresetSettings(self):
         """The workbook's 'mca_preset' section (#636): the preset on show in full, as JSON."""
@@ -15941,6 +15959,119 @@ class MainWindow (QMainWindow, BurnTabs):
         """The per-element fit's options from the preset (fitlines.plan's elements_extra): ``{'preset': the validated
         preset}``, which mcaelements_fit.fit_elements turns into ElementsOptions with fitcore.presets.to_options."""
         return mcapresets.to_legacy(self.mcaPreset)[2]
+
+    # the preferences the Fit setup sub-tab shows and writes (#738 Task 5a); a change of one, from anywhere, shows
+    # in the sub-tab (prefsdialog.set_preference)
+    MCA_FIT_SETUP_KEYS=('mca_preset','mca_presets','mca_fit','mca_line_options','mca_elements','mca_fit_data_weights',
+                        'mca_fit_recommended','mca_pymca_beside','mca_pymca_each','mca_fit_legacy','mca_channels',
+                        'monitor_doubt_mca')
+    MCA_STRIP_ROWS=('elements','normalise','calibration','monitor_rule')
+
+    def setupMcaFitSetup(self,tabs):
+        """#738 (the owner's spec of 2026-12-17: "the panel has become large enough to be a tab"): the Fit setup
+        sub-tab (views/fitsetup.py), inserted after Spectra. It shows the window's settings as one preset
+        (mcaFitSetupPreset) and writes every edit through to them (mcaFitSetupChanged); its Fit lines button is the
+        MCA tab's."""
+        from views.fitsetup import FitSetupTab
+        store={k:v for k,v in (self.prefs.get('mca_presets') or {}).items() if isinstance(v,dict)}
+        tab=FitSetupTab(None,store=store)
+        tab.settingsChanged.connect(self.mcaFitSetupChanged)
+        tab.userPresetsChanged.connect(lambda s:self.setPreference('mca_presets',dict(s)))
+        tab.fitLinesButton.clicked.connect(self.mcaFitAction)
+        tabs.insertTab(1,tab,'Fit setup')
+        addendumtip.tab_tip(tabs,tab,'Every choice of the MCA fit, from a preset.','mca.fit-setup')
+        self.mcaFitSetup=tab
+        strip=getattr(self,'mcaDataStrip',None)
+        if strip is not None:
+            strip.changed.connect(self.mcaFitSetupRefresh)
+        self.mcaFitSetupRefresh()
+
+    def mcaPresetBasePreset(self):
+        """The preset the window's is compared with: its base (mcaPresetBase), the built-in or the user's preset of
+        that name; the start preset where that is gone."""
+        kind,name=tuple(getattr(self,'mcaPresetBase',None) or ('built-in',mcapresets.start_id()))
+        store=self.prefs.get('mca_presets') or {}
+        if kind=='user' and isinstance(store.get(name),dict):
+            p=mcapresets.validate(store[name])[0]
+            p['meta'].update(name=name,kind='user')
+            return p
+        return mcapresets.built_in(name if kind=='built-in' and mcapresets.built_in(name or '') else
+                                   mcapresets.start_id())
+
+    def mcaFitSetupPreset(self):
+        """The window's MCA fit settings as one preset: the preset in force (mcaPreset, following options set
+        elsewhere), with the rows the window keeps in preferences of their own (data weights, the recommender, the
+        per-element fits, PyMca beside, the legacy dialog, the pile-up correction) and the Data strip's as they are."""
+        fp=mcapresets.source()
+        self.mcaPresetSync()
+        p=copy.deepcopy(self.mcaPreset)
+        pr=self.prefs
+        fp.set_path(p,'statistics.weights','data' if pr.get('mca_fit_data_weights',False) else 'poisson')
+        fp.set_path(p,'statistics.recommend',bool(pr.get('mca_fit_recommended',False)))
+        fp.set_path(p,'checks.elements',bool(pr.get('mca_elements',False)))
+        fp.set_path(p,'beside.pymca',('each' if pr.get('mca_pymca_each',False) else 'series')
+                    if pr.get('mca_pymca_beside',False) else 'off')
+        fp.set_path(p,'code.legacy_dialog',bool(pr.get('mca_fit_legacy',False)))
+        lo=self.mcaLineOptions()
+        fp.set_path(p,'corrections.pileup',{'auto':'auto',True:'on',False:'off'}.get(fitlines.pileup_mode(lo),'auto'))
+        fp.set_path(p,'corrections.tau_us',float(lo.get('pileup_tau_us') or 0.0))
+        fp.set_path(p,'corrections.sigma_tau_us',float(lo.get('pileup_sigma_tau_us') or 0.0))
+        strip=getattr(self,'mcaDataStrip',None)
+        if strip is not None:
+            vals=strip.values()
+            for k in self.MCA_STRIP_ROWS:
+                fp.set_path(p,'strip.'+k,vals[k])
+        return mcapresets.validate(p)[0]
+
+    def mcaFitSetupRefresh(self,*_):
+        """The Fit setup sub-tab shows the window's settings now (not while it writes them itself)."""
+        tab=getattr(self,'mcaFitSetup',None)
+        if tab is None or getattr(self,'mcaFitSetupWriting',False) or not hasattr(self,'mcaPreset'):
+            return                     # before the window's preset is made (mcaPresetInitial), nothing to show
+        store={k:v for k,v in (self.prefs.get('mca_presets') or {}).items() if isinstance(v,dict)}
+        tab.set_user_presets(store)
+        tab.show(self.mcaFitSetupPreset(),self.mcaPresetBasePreset())
+        strip=getattr(self,'mcaDataStrip',None)
+        if strip is not None and strip.facts is not None:
+            tab.set_file_facts(strip.facts)
+
+    def mcaFitSetupChanged(self):
+        """A row of the Fit setup sub-tab changed, or a preset was chosen there: the window takes it. The rows the
+        window keeps in preferences of their own are written first, then the Data strip's rows go to the strip, then
+        the preset goes through mcaPresetApply (mca_preset, mca_fit, mca_line_options), as the Fit options panel's
+        edits do. A detector noise typed in the sub-tab is kept as set (the panel's rule)."""
+        tab=getattr(self,'mcaFitSetup',None)
+        if tab is None:
+            return
+        fp=mcapresets.source()
+        p=tab.preset()
+        leaf=lambda path:fp._leaf(p,path)
+        b=tab.base()['meta']
+        base=('user',b['name']) if b.get('kind')=='user' else ('built-in',b.get('id') or mcapresets.start_id())
+        self.mcaFitSetupWriting=True
+        try:
+            self.setPreference('mca_fit_data_weights',leaf('statistics.weights')=='data')
+            self.setPreference('mca_fit_recommended',bool(leaf('statistics.recommend')))
+            beside=leaf('beside.pymca')
+            self.setPreference('mca_pymca_beside',beside!='off')
+            if beside!='off':
+                self.setPreference('mca_pymca_each',beside=='each')
+            self.setPreference('mca_fit_legacy',bool(leaf('code.legacy_dialog')))
+            mode={'auto':'auto','on':True,'off':False}[leaf('corrections.pileup')]
+            self.mcaSetPileup(mode=mode,tau=leaf('corrections.tau_us'),sigma=leaf('corrections.sigma_tau_us'))
+            self.setPreference('mca_elements',bool(leaf('checks.elements')))
+            strip=getattr(self,'mcaDataStrip',None)
+            if strip is not None:
+                try:
+                    strip.set_values({k:leaf('strip.'+k) for k in self.MCA_STRIP_ROWS})
+                except ValueError as e:
+                    self.notify('Fit setup: the Data strip kept its values (%s).' % e,title='Fit setup',level='info')
+            noise=float(self.mcaLineOptions()['noise_kev'])
+            typed=abs(float(leaf('sum.noise_kev'))-noise)>1e-12
+            self.mcaPresetApply(p,base=base,noise_set=True if typed else None)
+        finally:
+            self.mcaFitSetupWriting=False
+        self.mcaFitSetupRefresh()
 
     def updateCutPlotData(self):
         if self.det!='Pilatus':   # no cut plotted: display options do nothing

@@ -82,7 +82,7 @@ def test_the_sub_tab_shows_exactly_with_the_elements_page_after_the_others(windo
     tabs, names = _names(w)
     # the existing sub-tabs keep their order and names; this one comes after every one of them (and Compare presets,
     # #636 §4, after it)
-    assert names == ['Spectra'] + [l.name for l in mcacheck.LAYOUTS] + ['Elements', NAME, ALT]
+    assert names == ['Spectra', 'Fit setup'] + [l.name for l in mcacheck.LAYOUTS] + ['Elements', NAME, ALT]     # Fit setup: #738
     i = names.index(NAME)
     assert tabs.isTabVisible(i) and tabs.isTabVisible(names.index('Elements'))
     from lss_core import addendum
@@ -359,5 +359,5 @@ def test_live_fits_play_and_a_row_click_with_the_page_on_show(window, qapp, tmp_
     # a click on a result row brings the Fit check forward with that spectrum
     w.mcaIntRowClicked(1)
     qapp.processEvents()
-    assert w.mcaSubTabs.currentIndex() == 1 and w.mcaCheckPicked == 1
+    assert w.mcaSubTabs.currentWidget() is w.mcaCheckPages[0]['page'] and w.mcaCheckPicked == 1
     assert recorder.exceptions == []

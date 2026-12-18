@@ -67,6 +67,7 @@ class FitSetupTab(QWidget):
         self.setObjectName('mcaFitSetup')
         self._store = dict(store or {})
         self._base = P.built_in(mcapresets.start_id())
+        self._rest = copy.deepcopy(self._base)
         self._base_label = P.LABELS[self._base['meta']['id']]
         self._controls = {}
         self._parts = {}
@@ -114,10 +115,11 @@ class FitSetupTab(QWidget):
         bv.addStretch(1)
         scroll.setWidget(body)
         cv.addWidget(scroll, 1)
-        self.fitLinesButton = QPushButton('Fit lines', self.controlsBox)
+        # outside the controls, so that it stays usable while they are locked: it reads "Stop fitting" then
+        self.fitLinesButton = QPushButton('Fit lines', left)
         self.fitLinesButton.setObjectName('fitSetupFitLinesPushButton')
         addendumtip.tip(self.fitLinesButton, 'Fits the selected scans with these settings.', KEY)
-        cv.addWidget(self.fitLinesButton)
+        lv.addWidget(self.fitLinesButton)
         self.previewHost = QWidget(self.splitter)
         self.previewHost.setObjectName('fitSetupPreviewHost')
         QVBoxLayout(self.previewHost).setContentsMargins(0, 0, 0, 0)
@@ -249,8 +251,9 @@ class FitSetupTab(QWidget):
             self.showAllAdvanced.blockSignals(False)
 
     def preset(self):
-        """The preset now: the one set, with every control's value (the Data strip's rows as set)."""
-        p = copy.deepcopy(self._base)
+        """The preset now: the one set or shown (``set_preset``, ``show``), with every control's value; its rows
+        without a control here (the Data strip's) as it gave them."""
+        p = copy.deepcopy(self._rest)
         for path, c in self._controls.items():
             P.set_path(p, path, c.value())
         return p
@@ -259,10 +262,25 @@ class FitSetupTab(QWidget):
         """Show ``preset`` (validated first) in every control, quietly; it becomes the one edits compare with."""
         p, _ = mcapresets.validate(preset)
         self._base = p
+        self._rest = copy.deepcopy(p)
         m = p.get('meta', {})
         self._base_label = (P.LABELS.get(m.get('id')) if m.get('kind') == 'built-in' else None) or m.get('name') or ''
         for path, c in self._controls.items():
             c.set_value(P._leaf(p, path), quiet=True)
+        self._refresh()
+
+    def show(self, preset, base):
+        """Show ``preset`` in the controls, compared with ``base`` (the built-in or user preset it came from), quietly:
+        the window's state shown, Custom where the two differ."""
+        b, _ = mcapresets.validate(base)
+        p, _ = mcapresets.validate(preset)
+        self._base = b
+        self._rest = p
+        m = b.get('meta', {})
+        self._base_label = (P.LABELS.get(m.get('id')) if m.get('kind') == 'built-in' else None) or m.get('name') or ''
+        for path, c in self._controls.items():
+            c.set_value(P._leaf(p, path), quiet=True)
+        self._misfits()
         self._refresh()
 
     def base(self):

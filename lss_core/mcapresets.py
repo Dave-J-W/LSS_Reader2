@@ -64,9 +64,14 @@ WAITS_MAIN = "the window writes the sum's rows until #739's step 3"
 # a Fit setup row the window applies from its own setting until the Fit setup tab is that setting's one home (#738's
 # B1 moves the preferences into the tab, writing through to them)
 WAITS_WINDOW = "the window uses its own setting until the Fit setup tab (#738's B1)"
-# the rows of fitcore's WINDOW_PATHS that the window does not yet read from the preset (fitlines.plan applies the
-# recommender's switch and the escape's scale itself)
-WINDOW_OWN = tuple(p for p in _fp.WINDOW_PATHS if p not in ('statistics.recommend', 'escape.scale'))
+# the rows of fitcore's WINDOW_PATHS that the window applies: the recommender's switch and the escape's scale
+# (fitlines.plan), and since #738 Task 5a the rows the Fit setup sub-tab writes through to the window's own
+# preferences and its Data strip (MainWindow.mcaFitSetupChanged)
+WINDOW_TAKEN = ('statistics.recommend', 'escape.scale', 'code.legacy_dialog', 'beside.pymca', 'corrections.pileup',
+                'corrections.tau_us', 'corrections.sigma_tau_us', 'checks.elements', 'strip.elements',
+                'strip.normalise', 'strip.calibration', 'strip.monitor_rule')
+# the rows of WINDOW_PATHS that the window does not yet read from the preset
+WINDOW_OWN = tuple(p for p in _fp.WINDOW_PATHS if p not in WINDOW_TAKEN)
 
 # support()'s components: every switch of COMPONENTS that a reason could be given for, and the Fit setup rows the
 # window takes from its own settings (WINDOW_OWN)
