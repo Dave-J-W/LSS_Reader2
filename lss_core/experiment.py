@@ -472,7 +472,7 @@ class FluorescenceResult:
     def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0,
                   progress=None, noise_set=None, family=None, beam_kev=None, pileup=None, escape_scale=1.0,
-                  fallback=True, limits_when_refused=True, width_from_run=True):
+                  fallback=True, limits_when_refused=True, width_from_run=True, target=None):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fitcore.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
@@ -506,14 +506,17 @@ class FluorescenceResult:
         records it. ``escape_scale`` (#548): the factor on Reed's fraction the escape strip takes, an energy scan's own
         (``lss_core.fitlines.scan_escape``, which the window and the Experiment layout use; 1: Reed's).
         ``fallback``, ``limits_when_refused``, ``width_from_run``: fit_line_series' switches, which a preset's Fit
-        setup rows set (#738; on by default, as every recipe before them)."""
+        setup rows set (#738; on by default, as every recipe before them). ``target``: the family the user chose
+        ('Nd L'; #738 A2's Target, ``lss_core.fitcore.target``), the noise mask's in place of the one guessed from the
+        line asked for (fit_line_series'); None, as before."""
         from .fitcore import peaks
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
         both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
                                     detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
                                     credible=credible, progress=progress, noise_set=noise_set, family=family,
                                     beam_kev=beam_kev, escape_scale=escape_scale, fallback=fallback,
-                                    limits_when_refused=limits_when_refused, width_from_run=width_from_run)
+                                    limits_when_refused=limits_when_refused, width_from_run=width_from_run,
+                                    target=target)
         self.take_lines(both, error_scale)
         if pileup:
             self.apply_pileup(pileup)
@@ -619,7 +622,7 @@ class FluorescenceResult:
 
     def fit_elements(self, options=None, background='own', prior_kev=(0.015, 0.015), fwhm_bounds=(0.03, 0.5),
                      strip_escapes=True, dt_factors='file', pull_share=0.5, shape=None, scatter=None, beams='rows',
-                     pileup=None):
+                     pileup=None, target=None):
         """Each element's line fitted alone at every point, after the sum's (#570; the owner, 2026-12-10: "fit the
         sum as best as we can (don't hold parameters fixed, such as location), then use that as a seed to fit the
         elements, but also don't hold the elements fixed"): lss_core.fitcore.elements.fit_elements. Needs a result
@@ -647,7 +650,8 @@ class FluorescenceResult:
         below it and its main line in the window: ``mcaelements_fit.edge_crossed``; else it is not held and a note
         says why). None takes the window's default, rung 3 + 4 (the owner, 2026-12-13): ``mcaelements_fit``'s
         ``DEFAULT_SHAPE`` and ``DEFAULT_SCATTER``. ``beams``: each point's beam energy (keV): 'rows' (the default)
-        the rows' energies, None none, or an array of the points.
+        the rows' energies, None none, or an array of the points. ``target``: a family of the line table ('Nd L';
+        #738 A2's Target): the edge the scatter is held against, in place of ``edge_crossed``'s guess (``line_model``).
 
         The rows become [frame, qz, energy, I, dI]: I the elements' areas added, over the channel step (counts, as
         ``fit_lines``' rows), dI their errors in quadrature with the held background's correlated part. It never
@@ -683,7 +687,7 @@ class FluorescenceResult:
             beams = [r[2] for r in self.rows]
         shape, scatter, beam_kev, edge_kev, lines, why = mef.line_model(
             mef.DEFAULT_SHAPE if shape is None else shape, mef.DEFAULT_SCATTER if scatter is None else scatter,
-            beams, mef.centre_of(o), o.x_range)
+            beams, mef.centre_of(o), o.x_range, target=target)
         opt = fe.ElementsOptions(line_options=o, background=background, prior_kev=prior_kev, fwhm_bounds=fwhm_bounds,
                                  strip_escapes=strip_escapes, dt_factors=dt_factors, pull_share=pull_share,
                                  shape=shape, scatter=scatter, beam_kev=beam_kev, edge_kev=edge_kev,

@@ -43,9 +43,10 @@ def test_the_built_ins_are_rung_0_then_the_stand_ins_six_in_order():
         out, words = presets.validate(p)
         assert out == p and words == [], p['meta']['id']
         assert p['meta']['note'] == presets.LABELS[p['meta']['id']]
-        # the four sections of the older panel and, since #738 A1b, the Fit setup tab's (a section needs no schema)
+        # the four sections of the older panel and, since #738 A1b, the Fit setup tab's (a section needs no schema);
+        # since #738 A2, Target's
         assert set(p) == {'meta', 'sum', 'line', 'background', 'fit', 'code', 'beside', 'family', 'window', 'peaks',
-                          'width', 'statistics', 'corrections', 'escape', 'checks', 'strip'}
+                          'width', 'statistics', 'corrections', 'escape', 'checks', 'strip', 'target'}
         assert p['meta']['version'] == 2
         assert p['meta']['id'] in presets.BUILT_IN_TIPS
         # rungs 1 to 5 stay what the window does (two models, the sum's rows) until #739's step 3 moves them
@@ -77,7 +78,9 @@ def test_options_list_every_choice_once_with_todays_default():
         assert o.default == leaves[o.path], o.path
         assert o.part in presets.PARTS and o.label and o.kind in ('choice', 'number', 'integer', 'flag', 'terms',
                                                                   'bounds', 'name'), o.path
-        if o.kind == 'choice':
+        if o.kind == 'choice' and o.filed:      # #738 A2's Target: from file by default, else pinned to one of allowed
+            assert o.default == {'mode': 'file'} and len(o.allowed) > 1, o.path
+        elif o.kind == 'choice':
             assert o.default in o.allowed, o.path
     assert {o.path for o in presets.OPTIONS if o.part == 'result'} == {'fit.model', 'fit.main'}
     assert set(presets.SECTIONS) == {p.split('.')[0] for p in paths}
@@ -87,13 +90,14 @@ def test_a_row_added_to_options_is_read_by_its_rules(monkeypatch):
     """A new choice is one row (module docs): validate reads it by its kind, with words, and keeps its default where
     the preset lacks it. Here a trial row, not shipped."""
     row = presets.Option('fit.trial', 'number', 1.0, (0.0, 2.0), 'advanced', 'Trial')
-    # a row that opens a section of its own (main man: Target, Family lines and Window may come so), no new schema
-    target = presets.Option('target.edge_kev', 'number', 0.0, (0.0, 200.0), 'inputs', 'Edge, keV (0: the line\'s)')
-    monkeypatch.setattr(presets, 'OPTIONS', presets.OPTIONS + (row, target))
+    # a row that opens a section of its own (main man: Target, Family lines and Window may come so), no new schema;
+    # since #738 A2 Target has its section, so the trial's is 'trial'
+    other = presets.Option('trial.edge_kev', 'number', 0.0, (0.0, 200.0), 'inputs', 'Edge, keV (0: the line\'s)')
+    monkeypatch.setattr(presets, 'OPTIONS', presets.OPTIONS + (row, other))
     out, words = presets.validate({'meta': {'version': 2}, 'fit': {'trial': 5}})
     assert out['fit']['trial'] == 2.0 and any('fit.trial 5 is out of range' in w for w in words)
     out, words = presets.validate(presets.built_in('gauss'))          # saved before the rows: their defaults, silent
-    assert words == [] and out['fit']['trial'] == 1.0 and out['target'] == {'edge_kev': 0.0}
+    assert words == [] and out['fit']['trial'] == 1.0 and out['trial'] == {'edge_kev': 0.0}
     later = presets.built_in('tail')
     later['sides'] = {'low_kev': [0.3, 0.4]}                          # a later reader's section: left out, silent
     later['window']['sides_kev'] = [0.3, 0.4]                         # and a later reader's key in a known one

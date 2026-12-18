@@ -177,7 +177,8 @@ def inputs(presets, plan, spectra, dt=None, beams=None, reference=None):
     els = sorted(spectra or {})
     lists = [(list(spectra[e]) + [None] * P)[:P] for e in els] if els else None
     _shape, held, beam_kev, edge_kev, lines, notes = mcaelements_fit.line_model(
-        'tail', 'model', beams, mcaelements_fit.centre_of(fo), getattr(fo, 'x_range', None))
+        'tail', 'model', beams, mcaelements_fit.centre_of(fo), getattr(fo, 'x_range', None),
+        target=(plan.fit or {}).get('target'))           # #738 A2: Fit lines' Target, the gate's family
     if held == 'none':
         beam_kev = edge_kev = lines = None
     dtf = mcaelements_fit.dt_factors_of(dt, els, dict(zip(els, lists)), P) if (els and dt is not None) else None

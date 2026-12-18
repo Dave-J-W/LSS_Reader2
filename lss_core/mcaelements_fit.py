@@ -42,6 +42,8 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from .fitcore import align, elements, fluorescence, presets
+from .fitcore import pinned as pinning
+from .fitcore import target as fit_targets
 from .progress import Cancelled, ensure
 
 _KEYS = ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background')
@@ -116,7 +118,7 @@ def stage_label(scatter):
     return 'Fitting the elements'
 
 
-def line_model(shape, scatter, beams, centre, window=None):
+def line_model(shape, scatter, beams, centre, window=None, target=None):
     """What the per-element fit is given for its line model (#632): (shape, scatter, beam_kev, edge_kev,
     scatter_lines, notes).
 
@@ -136,7 +138,11 @@ def line_model(shape, scatter, beams, centre, window=None):
     also between its L3 and L1 edges, its L3-M1 line among them). Where the line table has no rows for a family
     (none the EXAFS view knows today), none are given and a note says so: in xrf-fitbench's study on real scans the
     held scatter's share of the line's window then moved by up to 0.11 % of its counts (95 %; fitcore.scatter's
-    caveats)."""
+    caveats).
+
+    ``target``: a pinned Target's family ('Nd L'; #738 A2, ``fitcore.target``): the gate takes its edge, where the
+    scan crosses it, in place of ``edge_crossed``'s guess, and says so where the scan does not cross it (no scatter is
+    held then) or its main line lies outside the window (the scatter is held all the same)."""
     notes = []
     if scatter == 'none':
         return shape, 'none', None, None, None, notes
@@ -145,7 +151,15 @@ def line_model(shape, scatter, beams, centre, window=None):
     if b is None or not len(b) or not np.all(np.isfinite(b)) or not np.all(b > 0):
         notes.append(NO_SCATTER % ('no beam energy for every point', rung))
         return shape, 'none', None, None, None, notes
-    hit = edge_crossed(b, centre, window)
+    if target:
+        hit = fit_targets.crossed(b, target)
+        if hit is None:
+            notes.append(NO_SCATTER % ('; '.join(fit_targets.checks(target, b, None)) or
+                                       'Target %s: the scan does not cross its edge' % target, rung))
+            return shape, 'none', None, None, None, notes
+        notes += fit_targets.checks(target, None, window)
+    else:
+        hit = edge_crossed(b, centre, window)
     if hit is None:
         above = _families(b, centre, window, False)
         if centre is None and window is None:
@@ -447,12 +461,15 @@ def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, ra
     ``fo``: the window's FitOptions, with which the sum was fitted; they stay the line options (the window's are the
     preset's sum section, ``mcapresets.to_legacy``'s fields). ``mode``: the window's escape mode
     (``fluorescence.escape_mode``), whose strip is kept as before. The notes: the gate's, and ``to_options``' words
-    that the gate has not said already."""
+    that the gate has not said already. A pinned Target (#738 A2) is the gate's family (``line_model``'s
+    ``target``)."""
     p, _ = presets.validate(preset)
     shape, _free = presets.line_shape(p['line'])
     asked = 'model' if p['background']['scatter']['on'] else 'none'
+    stored = p['target']['family']                    # #738 A2: a pinned Target, the gate's family
+    tgt = pinning.value_of(stored) if pinning.mode(stored) == 'pinned' else None
     _, held, beam_kev, edge_kev, lines, notes = line_model(shape, asked, beams, centre_of(fo),
-                                                            getattr(fo, 'x_range', None))
+                                                            getattr(fo, 'x_range', None), target=tgt)
     # belt and braces: line_model already returns no beams where it holds no scatter; the guard keeps fitcore from
     # holding one there even if that ever changed
     po = presets.to_options(p, fo, beam_kev=beam_kev if held != 'none' else None, edge_kev=edge_kev, rates=rates,
@@ -464,6 +481,8 @@ def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, ra
              if not (w.startswith(_SAID_ESCAPE) or (gate and w.startswith(_SAID_BY_THE_GATE)))]
     if p['background']['scatter']['other_lines'] == 'none':     # the family's lines are not asked for: no loss
         notes = [n for n in notes if "family's own other lines are not in the line table" not in n]
+    if tgt:                                     # Target's window check said once, by the gate where it ran
+        words = [w for w in words if not (w.startswith('Target ') and any(w.startswith(n) for n in notes))]
     return eo, list(notes) + words
 
 
@@ -518,7 +537,7 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
         else:
             shape, scatter, beam_kev, edge_kev, lines, why = line_model(
                 extra.get('shape', DEFAULT_SHAPE), extra.get('scatter', DEFAULT_SCATTER), extra.get('beams'),
-                centre_of(fo), getattr(fo, 'x_range', None))
+                centre_of(fo), getattr(fo, 'x_range', None), target=kw.get('target'))
             notes += why
             kept = {k: extra[k] for k in ('background', 'prior_kev', 'fwhm_bounds') if k in extra}
             eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', escape_scale=esc, **kept,

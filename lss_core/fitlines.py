@@ -26,6 +26,7 @@ from . import mcapresets
 from . import preferences as prefs_store
 from . import procjob
 from .fitcore import fluorescence, mca_checks, peaks
+from .fitcore import target as fit_targets
 
 # the Fit options' line width (#344): the choice -> fit_line_series' detector_width
 WIDTHS = {'auto': None, 'detector': True, 'sum': False}
@@ -45,8 +46,9 @@ ENERGIES = ('centres', 'x_range', 'fwhm', 'window')
 EV_FROM = {'centres': 100.0, 'x_range': 100.0, 'fwhm': 2.0, 'window': 5.0}
 # fit_lines' keywords among the recipe's settings (Outcome.lines_fit), for FluorescenceResult.fit_lines(**...)
 FIT_LINES_KEYS = ('options', 'poisson', 'detector_width', 'noise_kev', 'strip_escapes', 'credible', 'error_scale',
-                  'noise_set', 'beam_kev',    # and 'pileup' (#421), in lines_fit only when the correction is on, and
-                  #                             'escape_scale' (#548) only where the scan's own scale is not 1
+                  'noise_set', 'beam_kev',    # and 'pileup' (#421), in lines_fit only when the correction is on,
+                  #                             'escape_scale' (#548) only where the scan's own scale is not 1, and
+                  #                             'target' (#738 A2, fitcore.target) only where Target is pinned
                   'family', 'fallback', 'limits_when_refused', 'width_from_run')   # the preset's (#738 A1b)
 # those four at the values every recipe before #738 was made with: a recipe names one only where it differs
 PRESET_FIT_DEFAULTS = {'family': None, 'fallback': True, 'limits_when_refused': True, 'width_from_run': True}
@@ -354,7 +356,10 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
     The preset's Fit setup rows (#738 A1b, ``fitcore.presets.to_options``' ``extra`` and ``window``) act here: a
     pinned range or centres replace the options' own; the family's lines at the window's edge, the fallback, the
     limits when refused and the noise from the elastic go to the fit (the recommender's fit chooses those itself, and
-    a notice says so); the escape at Reed and Ware's fraction skips the scan's own scale. Data weights and the method
+    a notice says so); the escape at Reed and Ware's fraction skips the scan's own scale. A pinned Target (#738 A2,
+    ``fitcore.target``) is the family of the noise mask, of the family's lines at the window's edge and of the scan's
+    escape scale's edge, with no guess made; where the selected spectra do not cross its edge, or its main line is
+    outside the range, a notice says so and the fit goes on with it. Data weights and the method
     from the conditions are used where the preset or the window (its preferences, ``poisson`` and ``recommended``)
     asks for them, until the Fit setup tab is their one home (#738's B1)."""
     if any(len(d) != len(data[0]) or not np.allclose(d[:, 0], data[0][:, 0]) for d in data):
@@ -365,7 +370,8 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
         from .fitcore import presets as fit_presets
         po = fit_presets.to_options(preset, line_options=options)      # no beam: the scatter is the elements' fit's
         fo = po.sum['options']
-        if po.window and fit_presets.validate(preset)[0]['family']['mode'] == 'edge' and beam[0]:
+        if (po.window and fit_presets.validate(preset)[0]['family']['mode'] == 'edge' and beam[0]
+                and po.extra.get('target') is None):         # #738 A2: a pinned Target is the family, no guess
             fam = fluorescence.guess_family(fo.centres[0] if fo.centres else None, beam[0])
             if fam:
                 po = po._replace(extra=dict(po.extra, family=fam),
@@ -424,8 +430,14 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
                 notices.append(('Fit lines: ' + w + '.', 'info'))
         if guessed:
             notices.append((guessed, 'info'))
+    tgt = po.extra.get('target') if po is not None else None
+    if tgt:                                   # #738 A2: Target's data checks, on the spectra and range as fitted
+        fit['target'] = tgt                   # every path takes it, the recommender's fit too
+        notices += [('Fit lines: %s; fitted with it.' % w, 'warning')
+                    for w in fit_targets.checks(tgt, pars_beams(list(pars)), o.x_range)]
     reed_ware = po is not None and po.window['escape.scale'] == 'reed-ware'
-    escape = None if reed_ware else scan_escape(data, pars, o, lopt['strip_escape'])   # #548 part 2: the scan's own
+    escape = None if reed_ware else scan_escape(data, pars, o, lopt['strip_escape'],     # #548 part 2: the scan's
+                                                target=tgt)                              # own
     if escape is not None:
         if escape['used']:
             fit['escape_scale'] = escape['scale']
@@ -441,7 +453,7 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
                 escape=escape)
 
 
-def scan_escape(data, pars, options, strip_escape):
+def scan_escape(data, pars, options, strip_escape, target=None):
     """#548 part 2, the owner's rule (2026-12-09, by menu on the private card s29): an energy scan's own Si escape
     scale, fitted where the escape is alone below the edge and held along the scan (``fluorescence.escape_scale``),
     for spectra ``data`` (keV) with header parameters ``pars`` (each one's ``#Energy``, ``pars_beams``) and the Fit
@@ -449,14 +461,18 @@ def scan_escape(data, pars, options, strip_escape):
     per-element fits' rule). None where the escape is not stripped (``strip_escape`` 'none' or 'fit'), a beam energy
     is missing, or the spectra cross no edge whose main line is in the range: a fixed beam keeps Reed's fraction, its
     numbers and words as before. Else ``escape_scale``'s dict (its scale 1.0, Reed's, where too few points lie below
-    the edge or the fit is unsure; ``why`` says which) with 'edge' (family, edge keV, main line keV)."""
+    the edge or the fit is unsure; ``why`` says which) with 'edge' (family, edge keV, main line keV). ``target``: a
+    pinned Target's family (#738 A2): its edge, where the spectra cross it, in place of ``edge_crossed``'s guess."""
     if escape_key(strip_escape) not in ('strip', 'auto') or not len(data):
         return None
     beams = np.asarray(pars_beams(list(pars)), float)
     if len(beams) != len(data) or not np.all(np.isfinite(beams)):
         return None
-    from . import mcaelements_fit
-    hit = mcaelements_fit.edge_crossed(beams, mcaelements_fit.centre_of(options), getattr(options, 'x_range', None))
+    if target:
+        hit = fit_targets.crossed(beams, target)
+    else:
+        from . import mcaelements_fit
+        hit = mcaelements_fit.edge_crossed(beams, mcaelements_fit.centre_of(options), getattr(options, 'x_range', None))
     if hit is None:
         return None
     out = fluorescence.escape_scale(data, beams, hit[1])
@@ -636,7 +652,9 @@ def outcome(plan, both, frames, pars, scans):
                          noise_used=float((both.get('noise') or {}).get('kev', lopt['noise_kev'])))
     # the preset's fit keywords (#738 A1b), as fitted: the recommender's fit chose its own (Plan.kwargs)
     for key, default in PRESET_FIT_DEFAULTS.items():
-        out.lines_fit[key] = default if plan.recommended else fit.get(key, default)
+        out.lines_fit[key] = default if plan.recommended and key in NOT_RECOMMENDED else fit.get(key, default)
+    if fit.get('target'):   # #738 A2: a pinned Target, named only then (an unpinned recipe's settings stay as before)
+        out.lines_fit['target'] = fit['target']
     esc = float(both.get('escape_scale', 1.0))
     if esc != 1.0:          # #548: the scan's own escape scale, so that a remake strips as this fit did
         out.lines_fit['escape_scale'] = esc
@@ -750,13 +768,16 @@ def preset_keywords(preset, line_options=None, family=None):
     """``FluorescenceResult.fit_lines``' keywords that ``preset`` sets (#738 A1b; ``fitcore.presets.to_options``: the
     sum's four and its ``extra``), as a recipe carries them: ``options`` (``line_options`` with the preset's sum
     section and pins), ``poisson``, ``detector_width``, ``noise_kev``, ``strip_escapes`` (the window's form, True for
-    'strip'), ``family``, ``fallback``, ``limits_when_refused``, ``width_from_run``. ``family``: the line's family for
-    the family's lines at the window's edge (None: as ``to_options`` guesses it)."""
+    'strip'), ``family``, ``fallback``, ``limits_when_refused``, ``width_from_run``, and ``target`` where Target is
+    pinned (#738 A2). ``family``: the line's family for the family's lines at the window's edge (None: as
+    ``to_options`` guesses it)."""
     from .fitcore import presets as fit_presets
     po = fit_presets.to_options(preset, line_options=line_options, family=family)
     kw = dict(options=po.sum['options'], poisson=po.extra['poisson'], detector_width=po.sum['detector_width'],
               noise_kev=float(po.sum['noise_kev']), strip_escapes=ESCAPES[escape_key(po.sum['strip_escapes'])])
     kw.update({k: po.extra[k] for k in PRESET_FIT_DEFAULTS})
+    if po.extra.get('target'):
+        kw['target'] = po.extra['target']
     return kw
 
 
@@ -780,6 +801,7 @@ def recipe_line(lines_fit, pymca=None):
                                       float(lf.get('escape_scale', 1.0)) != 1.0)) if on)          # scan's own
     chosen += ''.join(', %s=%r' % (k, lf.get(k, d)) for k, d in PRESET_FIT_DEFAULTS.items()     # #738 A1b: the
                       if lf.get(k, d) != d)                                                       # preset's
+    chosen += ', target=%r' % lf['target'] if lf.get('target') else ''        # #738 A2: a pinned Target
     note = '# preset: %s\n' % mcapresets.to_json(lf['preset']) if lf.get('preset') else ''    # ast drops it (live.parse)
     return note + 'flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s%s)\n' % (
         lf['options'], lf['poisson'], lf['detector_width'], lf['noise_kev'], lf['strip_escapes'], chosen,
@@ -1141,12 +1163,15 @@ def check_base(spectra, frames, qz, scans, k=1000.0, beam_kev=None, qc=None, str
     return st
 
 
-def check_fits(st, each, j, rows, x_index, half_kev=0.3, partner_fits=None):
+def check_fits(st, each, j, rows, x_index, half_kev=0.3, partner_fits=None, target=None):
     """The Fit check's state after Fit lines (``st``: check_base's, filled in and returned): the fits ``each`` and
     the line index ``j`` (none: says to run Fit lines), the fit window and the line marked, the result ``rows``
     ([frame, qz, energy, I, dI, I_xeray, dI_xeray]) with a side-band window sum beside them (check_x: against the
     column ``x_index``), the partner line's ratio from ``partner_fits(pl, half, main_fwhm, main_kev)`` ((areas,
-    errors) or None; partner_areas) in windows of ±``half_kev``, and the view."""
+    errors) or None; partner_areas) in windows of ±``half_kev``, and the view. ``target``: a pinned Target's family
+    (#738 A2, the result's ``lines_fit['target']``): its partner, from the line table, in place of the one nearest the
+    line fitted (``fluorescence.partner_line``); where its main line lies more than 0.15 keV from the line fitted,
+    ``st['partner_note']`` says so."""
     from .fitcore import xrf_lines
     if not each or j is None:
         st['partner_why'] = 'run Fit lines (the reader\'s fit) for the ratio'
@@ -1161,8 +1186,17 @@ def check_fits(st, each, j, rows, x_index, half_kev=0.3, partner_fits=None):
         net = np.array([fluorescence.window_net(d, *each[0].window)[0] for d in st['spectra']])
         st['rows'] = dict(y=rows[:, 3], dy=rows[:, 4], xeray=rows[:, 5], net=net)
         check_x(st, rows, x_index)
-    pl = fluorescence.partner_line(main.centre)
-    if pl is None:
+    if target:
+        pl = fit_targets.partner(target)
+        if pl is not None and abs(pl['main_kev'] - main.centre) > 0.15:
+            st['partner_note'] = ("Target %s: its %s (%.4g keV) is %.3g keV from the line fitted at %.4g keV"
+                                  % (target, pl['main'], pl['main_kev'], abs(pl['main_kev'] - main.centre),
+                                     main.centre))
+    else:
+        pl = fluorescence.partner_line(main.centre)
+    if pl is None and target:
+        st['partner_why'] = "Target %s: the line table has no main line or partner for it" % target
+    elif pl is None:
         st['partner_why'] = 'no Kα or Lα in the table within 0.15 keV of the line at %.4g keV' % main.centre
     elif st.get('rows') is None:
         st['partner_why'] = 'the result rows no longer match the fits (a merge or an edit)'
