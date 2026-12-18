@@ -21,20 +21,21 @@ It returns a dict:
   - 'polynomial': the fitted background, drawn everywhere (outside the window it is the polynomial carried on);
   - 'elastic' and 'compton': the held scatter's parts, each at its fitted size, where the scatter was drawn;
   - 'family:<keV>': a line of the family fitted at the window's edge (Fit lines' sum fit, #365);
-  - 'escape': the Si escape the fit stripped before fitting (``in_fit`` False: it is added back here);
+  - 'escape': the Si escape the fit stripped before fitting (``in_fit`` False: it is added back here), or, where the
+    per-element fit fitted it (#739 step 5), its fitted term at this point (``in_fit`` True);
   each ``y`` is NaN outside ``defined``;
 - ``total``: the pieces in the fit's model added (``in_fit``), NaN where none is defined;
 - ``words``: what is not drawn, and why (e.g. "the scatter is not held at this point").
 
-Inside the window the pieces in the fit's model add up to the fit's background (``background_at`` and the held
-scatter), to rounding. The held scatter is drawn again from its shape, its shift and its sizes, as
+Inside the window the pieces in the fit's model add up to the fit's background (``background_at``, the held
+scatter and a fitted escape), to rounding. The held scatter is drawn again from its shape, its shift and its sizes, as
 ``scatter.held_scatter`` drew it, over the range it was drawn on; where it cannot be (the sum's held scatter made of
 its elements'), the fit's own, inside the window, is given instead and the words say so.
 """
 import numpy as np
 
 from . import scatter as scatter_model
-from .fluorescence import strip_escape
+from .fluorescence import escape_mode, escape_template, strip_escape
 
 SHAPE_WINDOW = (2.4, 0.6)      # keV below and above E0: the scatter's shape window (scatter.fit_scatter_shape)
 BELOW_LINE, BELOW_BEAM, ABOVE_BEAM = 1.0, 2.4, 0.8    # the default range's margins, keV
@@ -131,7 +132,13 @@ def _elements(fit, spec, point, element, lo_kev, hi_kev):
     else:
         why = [w for w in info.get('words', ()) if w.startswith('scatter')]
         words.append('the scatter is not held at this point' + (' (%s)' % why[0] if why else ''))
-    if opt.strip_escapes:
+    esc = getattr(r, 'escape', None) or {}
+    if esc:                                              # #739 step 5: the escape fitted, a term of the fit's model
+        d = np.asarray(spec, float)
+        y = float(esc['size']) * escape_template(d, float(esc['shift']))
+        defined = (float(np.min(d[:, 0])), float(np.max(d[:, 0])) - scatter_model.SI_KA_KEV)
+        out['items'].append(_item('escape', x, y[sel], defined, True, True))
+    elif escape_mode(opt.strip_escapes) != 'none':
         y, defined = _escape(spec, opt.escape_scale)
         out['items'].append(_item('escape', x, y[sel], defined, False, False))
     out['total'] = _total(out['items'], len(x))

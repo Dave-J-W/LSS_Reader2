@@ -110,7 +110,7 @@ import numpy as np
 from . import elements as E
 from . import presets as P
 from ._deps import Cancelled, ensure
-from .fluorescence import strip_escape
+from .fluorescence import escape_mode, strip_escape
 
 RECOMMEND_MARGIN = 2.0       # QAIC: a preset with fewer parameters within this of the lowest is recommended instead
 LINE_P = 0.05                # D4's line: the 95 % point of the reference distribution
@@ -181,9 +181,13 @@ def lag1(r):
 
 
 def _strip_of(fit):
-    """How a fit's spectra were prepared: 0.0 where the escape was not stripped, else the factor on Reed's fraction
-    it was stripped at (``ElementsOptions.escape_scale``, #548; 1.0 before)."""
-    return float(getattr(fit.options, 'escape_scale', 1.0)) if fit.options.strip_escapes else 0.0
+    """How a fit's spectra were prepared: 0.0 where the escape was not stripped (left, or fitted on the series' sum
+    and free at each point, #739 step 5), else the factor on Reed's fraction it was stripped at
+    (``ElementsOptions.escape_scale``, #548; 1.0 before)."""
+    esc = (getattr(fit, 'series', None) or {}).get('escape')
+    if escape_mode(fit.options.strip_escapes) == 'none' or (esc is not None and esc.get('used')):
+        return 0.0
+    return float(getattr(fit.options, 'escape_scale', 1.0))
 
 
 def _window_data(d, window, strip):
@@ -429,7 +433,8 @@ class Comparison:
         element's: 'x', 'data', 'sigma' (as fitted: the escape stripped where the fit stripped it), 'model',
         'background' (the polynomial), 'held' (the held scatter, elastic and Compton together; zeros where none),
         'core', 'tail', 'step' (the line's parts; zeros where the shape has none), 'extra' (the family's line groups
-        and the series' other peaks, #739 step 4, each of the line's shape; zeros where none), 'pearson' (the fit's own Pearson
+        and the series' other peaks, #739 step 4, each of the line's shape; zeros where none), 'escape' (the Si escape's
+        term where the fit fitted it, #739 step 5; zeros where none), 'pearson' (the fit's own Pearson
         residuals, (data - model) / sqrt(k model), k its count scale: squared and added they give its chi2_dof x
         dof). None where the preset or the point has no fit; KeyError for a name that is no preset of the compare."""
         r = self.row(name)
@@ -462,13 +467,16 @@ class Comparison:
             extra = extra + E._line(x, q.height, q.centre, q.fwhm, kind, ls)
         if len(res.peaks) > 1:
             model = model + extra
+        esc = res.escape_at(x) if getattr(res, 'escape', None) else np.zeros_like(x)
+        if getattr(res, 'escape', None):                # #739 step 5: the escape fitted, a term of the model
+            model = model + esc
         sc = r.fit.scale or {}
         kk = (sc.get('total') or [None] * (point + 1))[point] if element is None else \
             (sc.get('each') or [[None] * (point + 1)] * (element + 1))[element][point]
         if kk is None:
             kk = E._scale_k(y, s)
         return dict(x=x, data=y, sigma=s, model=model, background=bg, held=held, core=core, tail=tail, step=step,
-                    extra=extra, pearson=pearson_residuals(y, model, kk))
+                    extra=extra, escape=esc, pearson=pearson_residuals(y, model, kk))
 
     def curve(self, row, point, element=None):
         """``(x, model, background)`` at ``point`` for ``row`` (a Row or a name), the sum's fit or an element's; None

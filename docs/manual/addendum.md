@@ -2362,7 +2362,7 @@ Where the line's width comes from, in both fits (since #739 step 3): auto, the d
 <!-- key: mca.fit-setup.escape; controls: fitSetupPart_escape, fitSetup_sum_escape, fitSetup_escape_scale -->
 *Main window › MCA tab › Fit setup › Escape*
 
-The Si escape peaks, 1.74 keV below each line: none, stripped (taken off at Reed's fraction), auto (stripped where the fit finds one) or fitted. The per-element fits strip it only until #739's one engine. **Escape's scale**: one per energy scan (the scan's own factor on Reed's fraction) or Reed and Ware's fraction as it is.
+The Si escape peaks, 1.74 keV below each line: none, stripped (taken off at Reed's fraction), auto (fitted where it matters and stands apart from the line, else stripped) or fitted. The per-element fits take the same choice (#739 step 5): auto and fitted fit the escape's offset and size on the series' sum, then free its size at each point, the sum's and each element's; where it is not fitted it is stripped at the escape's scale. **Escape's scale**: one per energy scan (the scan's own factor on Reed's fraction) or Reed and Ware's fraction as it is.
 
 <a id="mca.fit-setup.scatter"></a>
 ### Scatter (Fit setup)
@@ -2669,7 +2669,7 @@ The energy range to fit, "min:max"; empty: the Range field's ([Range (MCA)](#mca
 <!-- key: mca.fit-escape; controls: mcaFitEscapeComboBox -->
 *MCA Fit options panel (Fit options... in the MCA tab), Sum fit group*
 
-The reader's fit (not XeRay's): the Si K escape peaks. "Strip", the default until the owner chooses (#261): before fitting, subtract each spectrum's escape spectrum, what was measured 1.740 keV higher times Reed's escape fraction (about 0.1 % at 10 keV; constants from memory). Under 10 keV the elastic's escape peak at 8.26 keV sits under Zn Ka (C42). "Auto": the escape's size and offset fitted on the series' sum, and then kept as a free term of each spectrum, only where it is large under the line's box and apart from the line (the gate, set on the ten public blanks); elsewhere the strip. On the 6.1 keV blanks it took the Ti K bias from -8 % to +1 % and the limits' coverage from 0.60 to 0.96; at 9.2 and 10 keV it never fits the escape (C92). "Fitted": always fitted (worse where the line sits on the escape, Ni K at 9.2 keV). "None": no escape treatment. What was done is said in the Messages pane.
+The reader's fit (not XeRay's): the Si K escape peaks. "Strip", the default until the owner chooses (#261): before fitting, subtract each spectrum's escape spectrum, what was measured 1.740 keV higher times Reed's escape fraction (about 0.1 % at 10 keV; constants from memory). Under 10 keV the elastic's escape peak at 8.26 keV sits under Zn Ka (C42). "Auto": the escape's size and offset fitted on the series' sum, and then kept as a free term of each spectrum, only where it is large under the line's box and apart from the line (the gate, set on the ten public blanks); elsewhere the strip. On the 6.1 keV blanks it took the Ti K bias from -8 % to +1 % and the limits' coverage from 0.60 to 0.96; at 9.2 and 10 keV it never fits the escape (C92). "Fitted": always fitted (worse where the line sits on the escape, Ni K at 9.2 keV). "None": no escape treatment. What was done is said in the Messages pane. The per-element fits take the same setting since #739 step 5.
 
 <a id="mca.fit-width"></a>
 ### Line width (MCA Fit options)

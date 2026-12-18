@@ -440,10 +440,9 @@ def from_fitcore(fc, elements, steps, sum_result):
 
 
 # to_options' words that the reader's own notes already say, in its own terms (fit_elements): the scatter not held
-# where the reader's gate (line_model) held none, the family's lines missing, the escape stripped
+# where the reader's gate (line_model) held none, the family's lines missing
 _SAID_BY_THE_GATE = ("the scatter: the points' beam energies are not known",
                      "the scatter: other lines 'family' asked, but the scan gave none")
-_SAID_ESCAPE = "the per-element fits strip the Si escape"
 
 
 def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, rates=None, escape_scale=1.0):
@@ -460,7 +459,7 @@ def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, ra
 
     ``fo``: the window's FitOptions, with which the sum was fitted; they stay the line options (the window's are the
     preset's sum section, ``mcapresets.to_legacy``'s fields). ``mode``: the window's escape mode
-    (``fluorescence.escape_mode``), whose strip is kept as before. The notes: the gate's, and ``to_options``' words
+    (``fluorescence.escape_mode``), which the per-element fit takes too (#739 step 5). The notes: the gate's, and ``to_options``' words
     that the gate has not said already. A pinned Target (#738 A2) is the gate's family (``line_model``'s
     ``target``)."""
     p, _ = presets.validate(preset)
@@ -474,7 +473,7 @@ def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, ra
     # holding one there even if that ever changed
     po = presets.to_options(p, fo, beam_kev=beam_kev if held != 'none' else None, edge_kev=edge_kev, rates=rates,
                             scatter_lines=lines, dt_factors=dt_factors, shifts_kev=shifts_kev)
-    eo = replace(po.elements, line_options=fo, strip_escapes=mode != 'none',
+    eo = replace(po.elements, line_options=fo, strip_escapes=presets.ESCAPES[mode],    # #739 step 5: fitted too
                  escape_scale=float(escape_scale) if mode != 'none' else 1.0)
     # #739 step 4: the series' other peaks as the window's options ask them (they are the line options), and the
     # family's lines placed under the window's beams where the gate held no scatter (it passed none to to_options)
@@ -491,7 +490,7 @@ def preset_options(preset, fo, beams, mode, dt_factors=None, shifts_kev=None, ra
     eo = eo.check()
     gate = asked != 'none' and (held == 'none' or lines is None)
     words = [w for w in po.words
-             if not (w.startswith(_SAID_ESCAPE) or (gate and w.startswith(_SAID_BY_THE_GATE)) or
+             if not ((gate and w.startswith(_SAID_BY_THE_GATE)) or
                      (refam and w.startswith("the family's lines at the window's edge: no family given")))]
     if p['background']['scatter']['other_lines'] == 'none':     # the family's lines are not asked for: no loss
         notes = [n for n in notes if "family's own other lines are not in the line table" not in n]
@@ -552,10 +551,6 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     mode = fluorescence.escape_mode(kw.get('strip_escapes', True))
     esc = float(kw.get('escape_scale', 1.0)) if mode != 'none' else 1.0     # #548: the scan's own, as the sum's strip
     notes = []
-    if mode in ('auto', 'fit'):
-        notes.append("the Si escape is stripped (Reed's fraction%s) for the fit code's fits of the elements and the "
-                     "sum: the method does not fit it (Fit lines' escape setting: %s)"
-                     % (" x %.2f, the scan's own" % esc if esc != 1.0 else '', mode))
     dt = dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P)
     shifts = _per_element_array(extra.get('shifts'), els, P)
     rates = _per_element_array(extra.get('rate'), els, P)
@@ -572,7 +567,7 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
                 centre_of(fo), getattr(fo, 'x_range', None), target=kw.get('target'))
             notes += why
             kept = {k: extra[k] for k in ('background', 'prior_kev', 'fwhm_bounds') if k in extra}
-            eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none', escape_scale=esc, **kept,
+            eo = elements.ElementsOptions(line_options=fo, strip_escapes=presets.ESCAPES[mode], escape_scale=esc, **kept,
                                           dt_factors=dt,
                                           shifts_kev=shifts, rates=rates, shape=shape, scatter=scatter,
                                           beam_kev=beam_kev, edge_kev=edge_kev, scatter_lines=lines)
