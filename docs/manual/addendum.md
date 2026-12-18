@@ -3036,7 +3036,9 @@ The owner's way of 2026-12-10 ("fit the sum as best as we can (don't hold parame
 <!-- key: tools.family-lines-window; controls: actionTool_family_lines_window -->
 *Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
 
-Figure s99b: one spectrum of a real XFNTR curve whose beta group sits just above the listed window, fitted by the per-element fit with today's default (the listed window, the family's lines off) and with the window widened past that group and the family's lines fitted (each group's height free), with each fit's residuals. Over the curve's strong points the default reads the line 11.5 % low (docs/notes/2026-12-18-family-lines-window.md, COMPARISONS C155). It reads the committed tables a private script wrote: energies relative to the line and counts scaled to the spectrum's peak, one spectrum of a private run (allowed since 2026-12-15, docs/PRIVACY.md), with nothing naming the run or its element.
+Figure s99b: one spectrum of a real XFNTR curve whose beta group sits just above the listed window, fitted by the per-element fit with today's default (the listed window, the family's lines off) and with the window widened past that group and the family's lines fitted (each group's height free), with each fit's residuals; over the curve's strong points the default reads the line 11.5 % low. It reads the committed tables a private script wrote (energies relative to the line, counts scaled to the spectrum's peak; no private file).
+
+It is one spectrum of a private run, allowed since 2026-12-15 (docs/PRIVACY.md), and nothing in it names the run or its element. The finding and the census behind it: docs/notes/2026-12-18-family-lines-window.md and COMPARISONS C155.
 
 <a id="tools.mca-fit-demo"></a>
 ### MCA fit demo: the beam-energy story (F90)
