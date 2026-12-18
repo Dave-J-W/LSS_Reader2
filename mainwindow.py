@@ -15707,7 +15707,8 @@ class MainWindow (QMainWindow, BurnTabs):
         half=(e['half'].value() if e and e.get('half') is not None else 300.0)/1000.0
         return fitlines.check_fits(st,cur['each'] if cur else None,cur['j'] if cur else None,
                                    getattr(self,'mcaIntData',[]) or [],self.ui.mcaXAxisComboBox.currentIndex(),half,
-                                   lambda pl,h,fw,c:self.mcaPartnerFits(nums,spectra,pl,h,fw,c))
+                                   lambda pl,h,fw,c:self.mcaPartnerFits(nums,spectra,pl,h,fw,c),
+                                   target=lf.get('target'))     # #738 A2: a pinned Target's partner
 
     def mcaPartnerFits(self,nums,spectra,pl,half,main_fwhm,main_kev):
         """The partner line's areas and errors per spectrum, by Fit lines' fit in its own window (cached), or None

@@ -565,7 +565,7 @@ def line_delta_chi2(x, fdata, templates, scale, ref, j, at=None):
 def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                     credible=True, limits_when_refused=True, progress=None, fallback=True, noise_set=None,
                     family=None, beam_kev=None, width_from_run=True, measured_noise=None, on_fit=None, on_xeray=None,
-                    escape_scale=1.0):
+                    escape_scale=1.0, target=None):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -614,6 +614,11 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     check, the escape's fit and the fallback (which puts it at the detector's width too). XeRay and the limits keep
     the box as given, with the one line. Without ``family`` or ``beam_kev`` (the default), or with no such line,
     nothing changes. ``edge_lines`` in the result says which were added.
+
+    **Target** (``target``, a family of the line table, 'Nd L'; LSS_Reader2 #738's A2, ``fitcore.target``): the
+    element and family the user chose. It is the noise mask's family (below) in place of the one
+    ``guess_family`` would guess from the line asked for; ``family``, where also given, stays the family whose lines
+    at the box's edge are fitted, and the mask's. None (the default): as before.
 
     ``strip_escapes``: True ('strip', the default) takes the Si escape off at
     Reed's fraction and place (``strip_escape``); False ('none') leaves it;
@@ -735,7 +740,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     noise_measured, noise_source = None, 'set' if noise_set else 'given' if given else 'default'
     if width_from_run and beam_kev and not noise_set:      # #459: the detector's width measured from the run
         noise_measured = measured_noise if measured_noise is not None else \
-            measure_run_noise(x, data, beam_kev, options, family)
+            measure_run_noise(x, data, beam_kev, options, family or target)
         if noise_measured['used']:
             noise_kev, noise_source = noise_measured['noise_kev'], 'run'
     box, edges = options.x_range, []
@@ -1288,7 +1293,8 @@ def _level_words(rules, axis, level):
 
 def fit_line_series_recommended(data, options, poisson=True, detector_width=False, noise_kev=0.12,
                                 strip_escapes=True, credible=True, beam_kev=None, experiment_type=None,
-                                rules=None, angle_deg=90.0, noise_set=False, progress=None, escape_scale=1.0):
+                                rules=None, angle_deg=90.0, noise_set=False, progress=None, escape_scale=1.0,
+                                target=None):
     """``fit_line_series`` with its method chosen from the conditions (on by default in the window since
     2026-12-06, the owner, LSS_Reader2 #485: the preference 'mca_fit_recommended'; fitbench phase 6, task 4). The
     inputs are
@@ -1301,7 +1307,8 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
     the measurement is used. Two things here still take ``noise_kev`` and ``noise_set`` as given: the resolution
     the conditions are recognised with (step 1), and the refusal of the detector-width fits where the noise is not
     set (step 3; its words, ``DETECTOR_WIDTH_NEEDS``, say so). ``progress`` (#398) is passed to each fit tried (it
-    starts again with each); ``Cancelled`` is never caught here.
+    starts again with each); ``Cancelled`` is never caught here. ``target``: the family the user chose
+    (``fit_line_series``', LSS_Reader2 #738's A2), the run's width measured with its lines masked.
 
     1. **Recognise the conditions** (fitcore.xrf_conditions.recognise) from what the reader knows: the energy
        axis, the counts (normalised, with their σ), the line (``options.centres[0]``; when none is given, the line
@@ -1357,7 +1364,7 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
         """The run's width, measured once for every fit here (#459; C5 of its second review); None where it is not
         measured (the noise set, or no beam energy), as ``fit_line_series`` would not measure it then."""
         if not run_noise:
-            run_noise.append(measure_run_noise(np.asarray(data[0], float)[:, 0], data, beam_kev, options)
+            run_noise.append(measure_run_noise(np.asarray(data[0], float)[:, 0], data, beam_kev, options, target)
                              if beam_kev and not noise_set else None)
         return run_noise[0]
 

@@ -281,7 +281,8 @@ def fluo_job(exp, scans, st, progress=None):
             return fitlines.partner_areas(plan.data, pl, half, fwhm, centre, oc.lines_fit, plan.options)
         except fitlines.FAILURES:
             return None
-    out.check = fitlines.check_fits(st0, oc.each, oc.j, flu.rows, X_KEYS.index('qz'), 0.3, partner)
+    out.check = fitlines.check_fits(st0, oc.each, oc.j, flu.rows, X_KEYS.index('qz'), 0.3, partner,
+                                    target=oc.lines_fit.get('target'))      # #738 A2: Target's partner
     if out.check.get('rows') is not None:       # each x column the page may draw against, made here (display only)
         out.check_rows = {x: fitlines.check_x(dict(rows=dict(out.check['rows'])), flu.rows, i)['rows']
                           for i, x in enumerate(X_KEYS)}

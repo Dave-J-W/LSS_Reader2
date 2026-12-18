@@ -72,6 +72,7 @@ import numpy as np
 from . import peaks
 from . import pinned as pinning
 from . import scatter as scatter_model
+from . import target as targets
 from .elements import ElementsOptions, SCATTER_PARTS
 
 SCHEMA_VERSION = 2
@@ -134,6 +135,7 @@ def _today():
         # fits as before. The rows that may come from the file hold a mode (A1c, ``pinned``): from file here
         'code': {'fitting': 'reader', 'legacy_dialog': False},
         'beside': {'pymca': 'off', 'pymca_snip_kev': 0.15, 'pymca_lines': 'main'},
+        'target': {'family': dict(pinning.FILE)},
         'family': {'mode': 'none'},
         'window': {'mode': 'fixed', 'range_kev': dict(pinning.FILE)},
         'peaks': {'centres_kev': dict(pinning.FILE)},
@@ -297,7 +299,7 @@ PresetOptions.__doc__ = """What ``to_options`` gives: ``sum``, the keywords for 
 ``elements.ElementsOptions``; ``words``, what was not fitted as asked, and why; ``fit``, the preset's fit section
 (``model``, ``main``): which of the two a result comes from, and the scan's main result;
 ``extra``, ``fit_line_series``' other keywords the preset sets (``EXTRA_KEYS``: ``poisson``, ``width_from_run``,
-``fallback``, ``limits_when_refused``, ``family``); ``window``, the settings the window applies around the fits, by
+``fallback``, ``limits_when_refused``, ``family``, ``target``); ``window``, the settings the window applies around the fits, by
 path (``WINDOW_PATHS``: PyMca beside, the legacy dialog, the recommender, the pile-up correction, the escape's scale,
 the checks and the Data strip)."""
 
@@ -393,6 +395,10 @@ _ROWS = (
      'sum', False, None),
     ('beside.pymca_lines', 'choice', ('main', 'family'), 'advanced', "PyMca's area", 'preset', 'advanced', 'sum',
      False, None),
+    # Target (#738 A2 step 1, fitcore.target): from file, each fit path guesses the family as before; pinned, the one
+    # family every path takes
+    ('target.family', 'choice', targets.FAMILIES, 'model', 'Element and family', 'target', 'main', 'both', True,
+     None),
     ('family.mode', 'choice', ('none', 'edge'), 'model', "Family's lines", 'family', 'main', 'sum', False, None),
     ('window.mode', 'choice', ('fixed',), 'model', 'Window', 'window', 'main', 'both', False, ENGINE),
     ('window.range_kev', 'bounds', None, 'model', 'Range, keV (blank: the Range field)', 'window', 'main', 'both',
@@ -449,7 +455,8 @@ TAB_ONLY = ('line.free_share', 'line.free_length', 'line.free_step', 'line.pull_
     tuple(_PATHS[_PATHS.index('code.fitting'):])
 # fit_line_series' keywords the preset sets beyond the sum's four (PresetOptions.extra), by path
 EXTRA_KEYS = {'statistics.weights': 'poisson', 'width.from_run': 'width_from_run',
-              'statistics.fallback': 'fallback', 'statistics.limits': 'limits_when_refused', 'family.mode': 'family'}
+              'statistics.fallback': 'fallback', 'statistics.limits': 'limits_when_refused', 'family.mode': 'family',
+              'target.family': 'target'}
 # the rows the window applies around the fits (PresetOptions.window; LSS_Reader2 #738's B1 wires their controls)
 WINDOW_PATHS = tuple(o.path for o in OPTIONS
                      if o.tab in ('strip', 'corrections') or o.acts_on == 'check' or o.path in (
@@ -829,7 +836,9 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     ``scatter_shapes``, ``escape_scale``: as ``ElementsOptions`` (``escape_scale``: the scan's own factor on Reed's
     fraction, Fit lines' ``fitlines.scan_escape``, #548; used only where the preset strips the escape, #753, and its
     escape's scale is the scan's own); ``family``: the line's family ('Cu K'), for the family's lines at the window's
-    edge (None: guessed from the line's centre and the beam, ``fluorescence.guess_family``); ``file_facts``: what is
+    edge (None: the preset's Target where pinned, else guessed from the line's centre and the beam,
+    ``fluorescence.guess_family``; given, it wins over a pinned Target, and the words say so where they differ);
+    ``file_facts``: what is
     known of the file (``pinned.FileFacts``), from which a row on 'from file' takes its suggested value (None: the
     window's own, as before the modes), and against which a pinned value is checked (``pinned.misfit``: the words
     say where it does not fit, and the fit goes on with it). What cannot be fitted as asked is fitted without it, and
@@ -840,7 +849,14 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     (n_peaks, max_peaks, min_prominence) and fix_centres; its escape sets the per-element strip. Its width and noise
     reach only Fit lines' sum fit. A pinned range or centres (``window.range_kev``, ``peaks.centres_kev``) replace
     ``line_options``' own; scaling the errors by sqrt(chi2/dof) is on where either asks it (until the Fit setup tab
-    is the one home of the Fit options, #738's B1)."""
+    is the one home of the Fit options, #738's B1).
+
+    **Target** (``target.family``, #738 A2 step 1, ``fitcore.target``): pinned, it is ``extra['target']``, the one
+    family every fit path takes (the noise mask's, the scatter gate's and the escape scale's edge, the Fit check's
+    partner), and the family whose lines at the window's edge are fitted, with no guess made; its data checks
+    (``target.checks``: the scan does not cross its edge, its main line is outside the window) are in the words, and
+    the fit goes on with it. From file (every built-in), ``extra['target']`` is None and each path guesses as before;
+    a family the file suggests is the window's to show, not a Target."""
     p, words = validate(preset)
     words = list(words)
     s, li, bg, st = p['sum'], p['line'], p['background'], p['statistics']
@@ -861,6 +877,8 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     centres = numbers(filed['peaks.centres_kev'], 'peaks.centres_kev', words)
     if centres is not None:
         pins['centres'] = centres
+    stored = _leaf(p, 'target.family')
+    tgt = pinning.value_of(stored) if pinning.mode(stored) == 'pinned' else None
     if st['scale_errors']:
         pins['scale_errors'] = True
     fo = replace(base, shape=s['shape'], background=order, terms=sum_terms, n_peaks=s['n_peaks'],
@@ -922,9 +940,16 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     for key, part in (('free_share', 'tail'), ('free_length', 'tail'), ('free_step', 'step')):
         if li[key] and not li[part]['on']:
             words.append("the line: %s asked, but the %s is off" % (key.replace('_', ' '), part))
+    if tgt is not None:
+        words += ['%s; fitted with it' % w for w in targets.checks(tgt, beam_kev, fo.x_range)]
     fam = None
     if p['family']['mode'] == 'edge':
         fam = family
+        if tgt is not None:
+            if fam is not None and fam != tgt:
+                words.append("the family's lines at the window's edge: the family given, %s, not Target's %s"
+                             % (fam, tgt))
+            fam = tgt if fam is None else fam
         if fam is None:
             from .fluorescence import guess_family
             b = None
@@ -938,7 +963,7 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                 'no family given, and none could be guessed (it needs the line asked for and the beam energy in '
                 'keV), so none is fitted'))
     extra = dict(poisson=st['weights'] == 'poisson', width_from_run=bool(p['width']['from_run']),
-                 fallback=bool(st['fallback']), limits_when_refused=bool(st['limits']), family=fam)
+                 fallback=bool(st['fallback']), limits_when_refused=bool(st['limits']), family=fam, target=tgt)
     window = {path: copy.deepcopy(filed[path] if path in filed else _leaf(p, path)) for path in WINDOW_PATHS}
     return PresetOptions(sum_kw, eo.check(), words, dict(p['fit']), extra, window)
 

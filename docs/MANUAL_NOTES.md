@@ -2871,3 +2871,18 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     the legacy dialog, the pile-up correction, the Data strip); the Fit options panel stays beside it until Task 5b
     retires it. Target's selector, the Inputs' overrides and the window's other modes are greyed until their code
     comes (A2, the one engine of #739).
+- **Target: the element and family, chosen once** (#738, the MCA Fit setup rebuild, A2 step 1 of #739's one-engine
+  plan; the owner's spec of 2026-12-17, its Precedence 1: "Target fixes the element and family for every fit path,
+  replacing the three guesses"):
+  - What it does: the preset row `target.family`, from file or pinned to one of the line table's 27 families ('Cu K',
+    'Nd L'; an L family is one family, its L3, L2 and L1 not apart). Pinned, every fit path takes that family: the
+    noise mask where the detector's width is measured from the elastic, the family's lines at the window's edge, the
+    edge the scatter is held against and the scan's own escape scale is fitted below, and the Fit check's partner
+    line. From file (every built-in), each path guesses as before, with the same numbers.
+  - When to use it: where two families' main lines lie close (Co Kα and Er Lα, 18 eV apart; As Kα and Pb Lα above
+    Pb's L3 edge) and the guesses could pick the wrong one, or where no line is asked for and the noise mask then
+    masks no family.
+  - Caveat: the scan is still checked: a scan that does not cross the family's edge holds no scatter, and a main line
+    outside the window is said; the fit goes on with the family either way. Pinned to the family the guesses find,
+    the numbers are the guessed fit's to the bit (card s94, on the owner's two real scans); pinned where no line was
+    asked for, the noise mask gains the family's lines, so the sum's width and areas may move.
