@@ -378,8 +378,7 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
                                  words=[w for w in po.words if not w.startswith("the family's lines")])
                 guessed = ("Fit lines: the family's lines at the window's edge: %s, the family guessed from the line "
                            "asked for." % fam)
-        options = dataclasses.replace(options, x_range=fo.x_range, centres=fo.centres,
-                                      scale_errors=fo.scale_errors)
+        options = dataclasses.replace(options, x_range=fo.x_range, centres=fo.centres)
         poisson = bool(poisson) and po.extra['poisson']
         recommended = bool(recommended) or bool(po.window['statistics.recommend'])
     # pileup: the pile-up correction (pileup_for(...)[0], one point per spectrum, #421) applied after the fit, or None

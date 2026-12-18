@@ -151,13 +151,13 @@ def test_a_row_acting_on_one_fit_says_which(qapp, recorder):
     from PyQt5.QtWidgets import QLabel
     from views.fitsetup import FitSetupTab
     t = FitSetupTab()
-    # the weights act on the sum fit only until #739 step 6; the peak shape (step 2, the per-element fit's core) and
-    # the width's source (step 3), the examples before, act on both fits
-    c = t.control('statistics.weights')
+    # the recommender acts on the sum fit only; the peak shape (#739 step 2, the per-element fit's core), the width's
+    # source (step 3) and the weights (step 6), the examples before, act on both fits
+    c = t.control('statistics.recommend')
     lab = c.parentWidget().layout().labelForField(c)
-    assert isinstance(lab, QLabel) and lab.text() == 'Weights · sum fit only'
-    assert c.toolTip().startswith('Weights, sum fit only.')
-    for path, label in (('sum.shape', 'Peak shape'), ('sum.width', 'Width from')):
+    assert isinstance(lab, QLabel) and lab.text() == 'Method from the conditions · sum fit only'
+    assert c.toolTip().startswith('Method from the conditions, sum fit only.')
+    for path, label in (('sum.shape', 'Peak shape'), ('sum.width', 'Width from'), ('statistics.weights', 'Weights')):
         s = t.control(path)
         assert s.parentWidget().layout().labelForField(s).text() == label
     assert recorder.exceptions == []

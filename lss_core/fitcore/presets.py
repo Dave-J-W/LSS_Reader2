@@ -146,8 +146,7 @@ def _today():
         'window': {'mode': 'fixed', 'range_kev': dict(pinning.FILE)},
         'peaks': {'centres_kev': dict(pinning.FILE)},
         'width': {'from_run': True},
-        'statistics': {'weights': 'poisson', 'recommend': False, 'fallback': True, 'limits': True,
-                       'scale_errors': False},
+        'statistics': {'weights': 'poisson', 'recommend': False, 'fallback': True, 'limits': True},
         'corrections': {'pileup': 'auto', 'tau_us': 0.0, 'sigma_tau_us': 0.0},
         'escape': {'scale': 'scan'},
         'checks': {'elements': True, 'partner_ev': 300.0, 'merge_fraction': 0.1},
@@ -421,15 +420,13 @@ _ROWS = (
     ('peaks.centres_kev', 'name', None, 'model', "Centres, keV (blank: the line's)", 'peaks', 'main', 'both', True,
      None),
     ('width.from_run', 'flag', None, 'advanced', 'Noise from the elastic', 'width', 'advanced', 'both', False, None),
-    ('statistics.weights', 'choice', ('poisson', 'data'), 'model', 'Weights', 'statistics', 'main', 'sum', False,
+    ('statistics.weights', 'choice', ('poisson', 'data'), 'model', 'Weights', 'statistics', 'main', 'both', False,
      None),
     ('statistics.recommend', 'flag', None, 'model', 'Method from the conditions', 'statistics', 'main', 'sum', False,
      None),
     ('statistics.fallback', 'flag', None, 'advanced', 'Fallback', 'statistics', 'advanced', 'sum', False, None),
     ('statistics.limits', 'flag', None, 'advanced', 'Limits when refused', 'statistics', 'advanced', 'sum', False,
      None),
-    ('statistics.scale_errors', 'flag', None, 'advanced', 'Scale errors by sqrt(chi2/dof)', 'statistics',
-     'advanced', 'both', False, None),
     ('corrections.pileup', 'choice', ('auto', 'on', 'off'), 'model', 'Pile-up', 'corrections', 'main', 'both',
      False, None),
     ('corrections.tau_us', 'number', (0.0, 10.0), 'model', "Pile-up tau, us (0: the detector's)", 'corrections',
@@ -463,6 +460,9 @@ def _leaf(d, path):
 #: a note for one choice of a row that acts on both fits where that choice acts on one only (#767's interim labels:
 #: they say what today's code does); the Fit setup tab shows it beside the choice
 CHOICE_NOTES = {('family.mode', 'window'): 'elements only until the engine fits the sum'}
+#: rows that are gone, and the word a stored preset that still sets them on gets (``validate``): the value is ignored
+REMOVED = {'statistics.scale_errors': "Scale errors by sqrt(chi2/dof): removed on 2026-12-18 (the owner: not "
+                                      "legitimate statistics), so it is ignored; the errors are each fit's own"}
 
 OPTIONS = tuple(Option(path, kind, copy.deepcopy(_leaf(_today(), path)), allowed, part, label, tab, tier, acts_on,
                        filed, status)
@@ -735,6 +735,12 @@ def validate(preset):
     for name in ('tail', 'step'):
         if not out['line'][name]['on']:
             out['line'][name]['held'] = True
+    for path, why in REMOVED.items():                # #739 step 6: a stored preset that sets a removed row loads
+        src = p
+        for k in path.split('.'):
+            src = src.get(k) if isinstance(src, dict) else None
+        if src:
+            words.append(why)
     return out, words
 
 
@@ -872,8 +878,9 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     is started from (``line_options``: its window, the pulls' centre and FWHM, the starts): its shape, terms,
     half-width, fixed FWHM, peak search (n_peaks, max_peaks, min_prominence) and fix_centres; its escape sets the
     per-element strip. A pinned range or centres (``window.range_kev``, ``peaks.centres_kev``) replace
-    ``line_options``' own; scaling the errors by sqrt(chi2/dof) is on where either asks it (until the Fit setup tab
-    is the one home of the Fit options, #738's B1).
+    ``line_options``' own. The weights are both fits' (``ElementsOptions.weights``, #739 step 6); no row scales the
+    errors by sqrt(chi2/dof) any more (removed in step 6, the owner's ruling of 2026-12-18; a stored preset that sets
+    it gets a word, ``REMOVED``).
 
     **Target** (``target.family``, #738 A2 step 1, ``fitcore.target``): pinned, it is ``extra['target']``, the one
     family every fit path takes (the noise mask's, the scatter gate's and the escape scale's edge, the Fit check's
@@ -903,8 +910,6 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
         pins['centres'] = centres
     stored = _leaf(p, 'target.family')
     tgt = pinning.value_of(stored) if pinning.mode(stored) == 'pinned' else None
-    if st['scale_errors']:
-        pins['scale_errors'] = True
     fo = replace(base, shape=s['shape'], background=order, terms=sum_terms, n_peaks=s['n_peaks'],
                  max_peaks=s['max_peaks'], min_prominence=s['min_prominence'], window=s['half_width_kev'],
                  fwhm=s['fixed_fwhm_kev'], fix_centres=s['fix_centres'], **pins)
@@ -980,7 +985,8 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                          scatter_shapes=scatter_shapes if scatter != 'none' else None, scatter_lines=lines,
                          scatter_parts=parts, pull_share=float(li['pull_share']), width=width,
                          fixed_fwhm_kev=float(s['fixed_fwhm_kev']), noise_kev=float(s['noise_kev']),
-                         noise_from_run=from_run and width == 'detector')   # read only there: built-ins as before
+                         noise_from_run=from_run and width == 'detector',   # read only there: built-ins as before
+                         weights=st['weights'])                             # #739 step 6: both fits'
     for key, part in (('free_share', 'tail'), ('free_length', 'tail'), ('free_step', 'step')):
         if li[key] and not li[part]['on']:
             words.append("the line: %s asked, but the %s is off" % (key.replace('_', ' '), part))

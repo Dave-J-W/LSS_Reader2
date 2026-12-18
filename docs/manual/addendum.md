@@ -2408,10 +2408,12 @@ The background's terms, any of constant, slope, curvature and cubic in any combi
 
 <a id="mca.fit-setup.statistics"></a>
 ### Statistics (Fit setup)
-<!-- key: mca.fit-setup.statistics; controls: fitSetupPart_statistics, fitSetupAdvanced_statistics, fitSetup_statistics_weights, fitSetup_statistics_recommend, fitSetup_statistics_fallback, fitSetup_statistics_limits, fitSetup_statistics_scale_errors -->
+<!-- key: mca.fit-setup.statistics; controls: fitSetupPart_statistics, fitSetupAdvanced_statistics, fitSetup_statistics_weights, fitSetup_statistics_recommend, fitSetup_statistics_fallback, fitSetup_statistics_limits -->
 *Main window › MCA tab › Fit setup › Statistics*
 
-**Weights** (sum fit only; the per-element fit is always Poisson): Poisson (Cash) or the data's own weights. **Method from the conditions**: the recommender chooses the method from the scan's conditions. Advanced: the **Fallback** fit where the first is refused, **Limits when refused** (an upper limit in place of an area), and errors scaled by sqrt(chi2/dof).
+**Weights**, in both fits (#739 step 6): Poisson (Cash) or the data's own weights. Fit lines fits each spectrum by Poisson likelihood or by least squares on its sigma column, and the per-element fit fits each point's sum and each element the same way. Data weights read a weak line low (about -19 counts over N on Fit lines' study, COMPARISONS C47), which is why Poisson is the default. With data weights a channel whose sigma is 0 (no counts) takes the median sigma of the others, a spectrum with none takes the scatter of neighbouring channels, and one with no counts at all one count per channel, so a fit always has a number and a finite error. The MCA files hold counts only: the sigma column is each channel's root count times the normalisation, with the monitor's term. **Method from the conditions**: the recommender chooses the method from the scan's conditions. Advanced: the **Fallback** fit where the first is refused, and **Limits when refused** (an upper limit in place of an area).
+
+The row **Scale errors by sqrt(chi2/dof)** was removed on 2026-12-18 (the owner: "I don't believe the sqrt(chi-squared/dof) is legit statistics. It was a legacy effect but not worth preserving"). It had scaled only the sum fit's centre and width errors, up or down, and no area error. Each fit's errors are now its own; an older recipe, script or preset that sets it still loads, and the preset's check says it is ignored.
 
 <a id="mca.fit-setup.checks"></a>
 ### Checks and output (Fit setup)

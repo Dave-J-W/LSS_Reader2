@@ -2958,6 +2958,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     the sum can misread it: on the owner's two real energy scans the sum's fit gave a negative size, 40 to 60 eV from
     Reed's place. auto declined there and kept the default; a forced fit moved the strongest points' areas by up to a
     few per cent without fitting them better. Prefer auto, and force fit only where the escape is clearly seen.
+- **Weights acts on both fits; Scale errors removed** (#739, the one fit engine: its step 6; the owner's rulings of
+  2026-12-17, "every option should combine with every other, one engine", and of 2026-12-18 on the scale, "I don't believe the sqrt(chi-squared/dof) is legit statistics. It was a legacy effect but not worth preserving"):
+  - What it does: the preset row Weights (`statistics.weights`, the Fit setup's Statistics) now sets the per-element
+    fit too (`ElementsOptions.weights`): Poisson (the default, as before) or least squares on each spectrum's own
+    sigma column, for each point's sum and each element. The row Scale errors by sqrt(chi2/dof)
+    (`statistics.scale_errors`, `FitOptions.scale_errors`) is gone: it scaled only the sum fit's centre and width
+    errors, up or down, and no area error. An old recipe or script that passes it still loads (ignored; a warning when
+    it was on), and so does a stored preset (its check says the row is ignored).
+  - When to use it: data weights only to compare with an older result fitted that way.
+  - Caveat: data weights read a weak line low (Fit lines' study, C47), and a channel with no counts takes the median
+    sigma of the others. The defaults' numbers do not change. The error inflations by the misfit that remain by
+    default (the fallback's scaled kind, the width's profile, the escape's, the pinhole calibration's frame weighting,
+    the unweighted fits) are untouched here; #799, the task to remove them, waits on an independent statistics review.
 - **The family's lines and several peaks in the per-element fit** (#739, the one fit engine: its step 4; the owner's
   ruling of 2026-12-17, "every option should combine with every other, one engine"):
   - What it does: the preset rows Family lines (`family.mode`), Ratios (`family.ratios`, new) and Peaks and centres
