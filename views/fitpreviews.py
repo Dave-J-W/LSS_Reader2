@@ -12,7 +12,8 @@ the selected scans refitted with the tab's settings as Fit lines would fit it th
 - **Which refit**: the sum is ``lss_core.fitpreview.refit_point`` with the held shapes of Fit lines' fit of the series
   (``held_from``); an element is ``fitpreview.refit_element`` (``fitcore.elements.fit_point``, #776) with the
   per-element fit's ``held``. Both equal the series' fit at that point to the bit. The series' fits are cached, the
-  sum's by ``fitpreview.sum_key`` and the elements' by ``fitpreview.element_key``: a change of a row neither depends
+  sum's by ``fitpreview.plan_key`` and the elements' by ``fitpreview.elements_key``, made from what the fits receive
+  (the plan, the per-element options), not from the preset's rows alone: a change of a row neither depends
   on refits only the shown points; any other change fits the series again first, in the background, while the panels
   say "refitting the series' sum…" and keep their ghosts. A per-element change ``fit_point`` refuses (ValueError)
   fits that series again too.
@@ -605,8 +606,16 @@ class FitPreviews(QWidget):
             self._refit_now()
 
     def showEvent(self, event):
+        """On show, the pass again: the window's settings may have moved while hidden (a typed Range, a script), and
+        the keys, made from the plan, tell whether anything is to refit."""
         super().showEvent(event)
-        if self._dirty and not self.paused:
+        self.refresh()
+
+    def refresh(self):
+        """The window's settings may have changed outside the tab's rows (the tab shown again, a script): the plan is
+        made again and, where its keys moved, the series refitted. A refit already due keeps its time."""
+        self._now = None
+        if not self.paused and not self._timer.isActive():
             self._schedule(0)
 
     def _refit_now(self):
@@ -643,8 +652,9 @@ class FitPreviews(QWidget):
         self._points = F.default_points(s.kind, s.levels, s.edge_index, panels=self._n)
         self._layout_panels()
 
-    def _sum_key(self, s, preset):
-        return F.sum_key(preset, s.data_id)
+    def _sum_key(self, s, preset, plan=None):
+        """The sum's key: of what its fit receives (``fitpreview.plan_key``)."""
+        return F.plan_key(plan if plan is not None else self._plan(s, preset), s.data_id)
 
     def _resolve(self, s):
         """The plan and the sum's key now (``_now``), or None where the plan is refused (said in the panels)."""
@@ -659,7 +669,7 @@ class FitPreviews(QWidget):
             self._cancel_job()
             self._blank(str(e))
             return None
-        self._now = dict(gen=gen, series=s, preset=preset, plan=plan, sum_key=self._sum_key(s, preset))
+        self._now = dict(gen=gen, series=s, preset=preset, plan=plan, sum_key=self._sum_key(s, preset, plan))
         return self._now
 
     def _resolve_elements(self, s, now, got):
@@ -671,7 +681,7 @@ class FitPreviews(QWidget):
         spectra, eopts_for = s.element_inputs()
         eopts = eopts_for(now['plan'])
         now['eopts'] = eopts
-        now['el_key'] = F.element_key(now['preset'], s.data_id)
+        now['el_key'] = F.elements_key(eopts, now['sum_key'])
         now['eo'] = mcaelements_fit.elements_options_of(spectra, s.data, eopts, got[0])
         return now
 
@@ -696,6 +706,8 @@ class FitPreviews(QWidget):
             self._fill_which(s)
         if self._choice == SUM:
             self._cancel_job()
+            if self._unmoved(now):
+                return
             self.statusLabel.setText('')
             self._refit_sum(s, got[1], gen, range(len(self._points)))
             return
@@ -709,19 +721,37 @@ class FitPreviews(QWidget):
             self._start(s, now, 'elements', got)
             return
         self._cancel_job()
+        if self._unmoved(now):
+            return
         self.statusLabel.setText('')
         self._refit_elements(s, now, efit, gen, range(len(self._points)))
 
+    def _unmoved(self, now):
+        """True where the panels already show this generation's fits, keys and points (a refresh that found nothing
+        moved); else these are noted as drawn."""
+        mark = (now['gen'], now['sum_key'], now.get('el_key'), self._choice, tuple(self._points))
+        if mark == getattr(self, '_drawn_mark', None):
+            return True
+        self._drawn_mark = mark
+        return False
+
     def _take_pending(self, s, preset):
         """Fit lines' results, kept under the settings now (the tab is locked while it runs: they are its)."""
+        if self._pending is None and self._pending_el is None:
+            return
+        now = self._resolve(s)
+        if now is None:
+            return
         if self._pending is not None:
             result, poisson = self._pending
             self._pending = None
-            self._remember(self._sum_cache, F.sum_key(preset, s.data_id), (result, F.held_from(result, poisson)))
+            self._remember(self._sum_cache, now['sum_key'], (result, F.held_from(result, poisson)))
         if self._pending_el is not None:
             efit, self._pending_el = self._pending_el, None
-            if getattr(efit, 'held', None):
-                self._remember(self._el_cache, F.element_key(preset, s.data_id), efit)
+            got = self._sum_cache.get(now['sum_key'])
+            if getattr(efit, 'held', None) and got is not None and s.element_inputs() is not None:
+                self._resolve_elements(s, now, got)
+                self._remember(self._el_cache, now['el_key'], efit)
                 self._el_data.add(s.data_id)
                 self._fill_which(s)
 

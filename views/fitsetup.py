@@ -372,6 +372,7 @@ class FitSetupTab(QWidget):
             c.set_value(P._leaf(p, path), quiet=True)
         self._misfits()
         self._refresh()
+        self.previews.refresh()           # settings set elsewhere (a script, the window): the previews follow
 
     def base(self):
         return copy.deepcopy(self._base)

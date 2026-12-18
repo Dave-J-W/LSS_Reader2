@@ -16,6 +16,9 @@ key of the settings the series' sum depends on. No Qt here: ``refit_point`` runs
   data. The sum is fitted again only when it moves.
 - ``element_key(preset, data_id)``: the same for the per-element fit, every row it reads but its point-level ones
   (``ELEMENT_POINT_ROWS``), and the sum's.
+- ``plan_key(plan, data_id)`` and ``elements_key(eopts, sum_key)``: the keys the previews file the series' fits
+  under, made from what the fit actually receives (the plan; the per-element options), so that settings made outside
+  the preset's rows (a typed Range, the file's values, a script) move them too.
 - ``refit_element((generation, point, total, spectra, held, element, options))``: one point of the per-element fit
   alone (``fitcore.elements.fit_point``, #776: equal to the series' fit there to the bit), drawn as ``refit_point``'s.
 - ``Series``: what the previews show, handed them by the window (#738 Task 7a): the sum's spectra per point, the type
@@ -266,6 +269,40 @@ def element_key(preset, data_id):
     before can be used again, its point-level rows aside."""
     values = [(p, _get(preset, p)) for p in ELEMENT_ROWS]
     text = json.dumps(['elements', str(data_id), values], sort_keys=True, default=repr)
+    return hashlib.sha1(text.encode('utf-8')).hexdigest()
+
+
+def _plain(v):
+    """``v`` for a hash: arrays as full lists, dataclasses and other objects by their repr."""
+    if hasattr(v, 'tolist'):
+        return v.tolist()
+    if isinstance(v, dict):
+        return {str(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return v
+    return repr(v)
+
+
+def plan_key(plan, data_id):
+    """A hash of what Fit lines' job receives from ``plan`` (a ``fitlines.Plan``): its function, its FitOptions (the
+    range and centres as resolved: a typed Range, a pinned row or the file's) and its keywords (the noise, the beam,
+    the weights, the escape and its scan's own scale, the preset's fit keywords), with ``data_id``. Made from the plan
+    itself, not from the preset's rows, so that a setting made outside the tab moves it too (#738 Task 7a's review)."""
+    kw = {k: v for k, v in plan.kwargs().items() if k != 'live'}
+    text = json.dumps(['sum', str(data_id), plan.job().__name__, repr(plan.options), _plain(kw)], sort_keys=True)
+    return hashlib.sha1(text.encode('utf-8')).hexdigest()
+
+
+def elements_key(eopts, sum_key_):
+    """A hash of the per-element fit's inputs: ``eopts`` (``fitlines.elements_options``' dict: the sum's options and
+    keywords, the dead-time factors, the beams, the preset) with the preset reduced to its ``ELEMENT_ROWS`` (its
+    point-level rows left out), and the key of the sum's fit it starts from (``plan_key``)."""
+    d = dict(eopts)
+    pre = d.pop('preset', None)
+    rows = [(p, _get(pre, p)) for p in ELEMENT_ROWS] if pre is not None else None
+    text = json.dumps(['elements', str(sum_key_), _plain(d), _plain(rows)], sort_keys=True)
     return hashlib.sha1(text.encode('utf-8')).hexdigest()
 
 

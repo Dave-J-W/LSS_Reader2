@@ -447,3 +447,49 @@ def test_previews_pause_while_fit_lines_runs_and_take_its_fit(window, qapp, tmp_
     assert v.wait_idle(60)
     assert v.whichLabel.text() == 'the per-element fits are off (Checks and output)'
     assert recorder.exceptions == []
+
+
+# ---- the keys: what the fit receives, not the preset's rows alone (the review's finding 2)
+
+def test_a_window_setting_outside_the_rows_refits_on_showing(qapp, recorder, scan):
+    """The plan reads the window (here a typed range, as the Spectra tab's Range field with the window from file):
+    showing the previews again makes the plan again, and its key moves, so the series is fitted in the new window."""
+    spectra, total, beams = scan
+    state = dict(options=OPTIONS)
+    s = F.Series(total, kind='energy-edge', edge_index=len(BELOW) - 1, xs=beams, x_name='E, keV',
+                 plan_for=lambda p: F.plan_from_preset(total, p, options=state['options']))
+    v = _view(wait=False)
+    v.set_lazy(True)
+    v.set_series(s)
+    v.show()
+    assert v.wait_idle(60) and v.calls == ['fit_line_series']
+    v.hide()
+    state['options'] = peaks.FitOptions(x_range=(LINE - 0.25, LINE + 0.25), centres=(LINE,))
+    v.show()
+    assert v.wait_idle(60)
+    assert v.calls == ['fit_line_series'] * 2
+    x = np.concatenate([w.result['model'][0] for w in v.panel_widgets()])
+    assert x.min() >= LINE - 0.25 - 1e-9 and x.max() <= LINE + 0.25 + 1e-9
+    v.hide()
+    v.show()                                              # nothing moved: no fit, nothing redrawn
+    n = v.refit_count
+    assert v.wait_idle(60) and v.calls == ['fit_line_series'] * 2 and v.refit_count == n
+    assert recorder.exceptions == []
+
+
+def test_settings_shown_from_elsewhere_refit_the_previews(qapp, recorder, scan):
+    """A preset set from outside the tab (a script, the window: FitSetupTab.show, quietly) still refits."""
+    from views.fitsetup import FitSetupTab
+    tab = FitSetupTab()
+    v = tab.previews
+    v.set_series(make_series(scan))
+    assert v.wait_idle(60)
+    before = [w.result['area'] for w in v.panel_widgets()]
+    p = tab.preset()
+    P.set_path(p, 'sum.terms', ['constant', 'slope'])          # the sum's background: its fit moves
+    tab.show(p, tab.base())
+    assert v.wait_idle(60)
+    want = _fit_lines(scan, p)
+    assert [w.result['area'] for w in v.panel_widgets()] != before
+    assert [w.result['area'] for w in v.panel_widgets()] == [want['each'][k].peaks[want['j']].area for k in v.points()]
+    assert recorder.exceptions == []
