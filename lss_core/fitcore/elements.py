@@ -1035,7 +1035,16 @@ def _profiled(res, th, cov, lo, hi, keep=None):
     scan. The height's error becomes the larger of the information's and the profile likelihood's half-width (the
     deviance up by 1, the other parameters refitted, the wider side: errors that err large, as the owner prefers), and
     the covariance's row and column of the height are scaled to it, keeping its correlations. ``keep``: the parameters
-    fitted (None: all; a held FWHM is left out, #739 step 3)."""
+    fitted (None: all; a held FWHM is left out, #739 step 3).
+
+    #789 (a fit must never refuse): each refit starts from the fit's own parameters, nudged 1e-6 of their span inside
+    their bounds. Where one sits on its bound with a steep deviance (a synthetic edge scan with a wide box: deviance
+    1.2e7, a shape parameter at 0.5), that nudge alone cost 1.94, the refit could not climb back, and the profile at
+    the fitted height read +0.94 above the fit plus 1 instead of -1: ``brentq`` got no sign change and raised. So the
+    refit at the fitted height is done first, and where it lands more than half a unit above the fit, the profile is
+    measured from it (like with like; elsewhere the reference is the fit's own deviance, as before, to the bit). A
+    bracket that has no sign change all the same takes the half-width as far as it was followed, as a flat profile
+    does: it errs large, never refuses."""
     from scipy.optimize import brentq, least_squares
     sd = math.sqrt(max(float(cov[0, 0]), 0.0))
     step = sd if np.isfinite(sd) and sd > 0 else max(abs(float(th[0])), 1.0) * 1e-3
@@ -1062,6 +1071,9 @@ def _profiled(res, th, cov, lo, hi, keep=None):
             return float(np.sum(r.fun ** 2)) - d0 - 1.0
         except (ValueError, np.linalg.LinAlgError):
             return 1e300
+    base = excess(float(th[0]))                  # #789: the refit at the fitted height, -1 where it finds the fit again
+    if -0.5 < base < 1e299:                      # it lands above the fit: the profile is measured from it
+        d0 += base + 1.0
     half = 0.0
     for sgn in (1.0, -1.0):
         g = 1.0
@@ -1072,8 +1084,11 @@ def _profiled(res, th, cov, lo, hi, keep=None):
                 break
             g *= 2
         if e >= 0:
-            f = brentq(lambda f: excess(height(sgn, f)), g / 2 if g > 1 else 0.0, g, xtol=0.05)
-            half = max(half, abs(height(sgn, f) - float(th[0])))
+            try:
+                f = brentq(lambda f: excess(height(sgn, f)), g / 2 if g > 1 else 0.0, g, xtol=0.05)
+                half = max(half, abs(height(sgn, f) - float(th[0])))
+            except ValueError:                   # #789: no sign change after all: as far as it was followed
+                half = max(half, abs(h - float(th[0])))
         else:                                    # flat to a bound, or very far: as far as it was followed
             half = max(half, abs(h - float(th[0])))
     if half <= sd:
