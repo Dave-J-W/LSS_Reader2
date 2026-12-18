@@ -112,13 +112,19 @@ The code names come from the surveys, which give file:line for each. "Cost" says
 - **engine:** new fit code (a module constant becomes a parameter, or a new feature);
 - **greyed:** not built, shown greyed with the reason.
 
-Until #739 lands, the sum fit and the per-element fit are two models. A control that acts on only one of them says so
-("sum fit only", "elements only"), and the Background part keeps two rows of terms. Once #739 lands, the labels and
-the second row go.
+**One engine** (the owner, 2026-12-17, on #739, the one fit model: "every option should combine with every other, one
+engine"). The sum fit and the per-element fit become one engine: rung 0's options (shape, several peaks, fitted
+escape, fixed or detector width, fallback) go into the per-element engine, and rung 0 stays a preset of it. So the
+panel never greys a control because of the engine. A control is greyed only when an input is missing (the rate blur
+without count rates) or the feature is not built.
+
+Until that engine lands, today's code still fits the sum and the elements apart. A control that today's code applies
+to only one of them says so ("sum fit only", "elements only"), and the Background part keeps two rows of terms. These
+labels say what the code does now. They are not a design choice: each goes when the one engine takes that option in.
 
 | Part | Main controls | Advanced | Cost |
 |---|---|---|---|
-| **Preset** | preset drop-down, Save as / Rename / Delete; fit model (`fit.model`: two models today, one model after #739); fitting code (Reader; PyMca and Larch greyed until #751); beside: XeRay always, PyMca on/off with series or each spectrum; legacy Fit dialog (`mca_fit_legacy`) | PyMca SNIP width (0.15 keV), lines (main) | row (PyMca, legacy); fitting code greyed (#751) |
+| **Preset** | preset drop-down, Save as / Rename / Delete; fitting code (Reader; PyMca and Larch greyed until #751); beside: XeRay always, PyMca on/off with series or each spectrum; legacy Fit dialog (`mca_fit_legacy`) | PyMca SNIP width (0.15 keV), lines (main) | row (PyMca, legacy); fitting code greyed (#751) |
 | **Target** | element from the line table's 27 families: K for Ca–Y (with its gaps), L for La, Nd, Sm, Eu, Gd, Tb, Dy, Er, Lu, Pb. The line choice depends on the element: K, or L as one family (L3 / L2 / L1 apart are greyed "not in the line table"); other elements greyed "not in the line table". Edge from the table, with an override; from file / suggested (from the scan's edge crossing) or pinned | — | engine (one choice feeds the noise mask, the scatter gate, the Fit check partner and `family=`) |
 | **Family lines** | fit: none / at the window's edge (#365) / all in the window; ratios: table held / free / one scale per group; tick each line (lines ≥ 1 % of the strongest) | edge spill (1 detector width) and strength (0.3); beside the scatter: family / none (today's "Other lines") | at the edge: row (the sum fit only, `family` added to `FIT_LINES_KEYS`; until Target lands its family comes from `guess_family`, and the model line says so); all in the window, with table ratios: engine; spill and strength: engine |
 | **Window** | box: line ± keV / line ± N FWHM / fixed range; low and high side apart, with the resulting range shown; from file / pinned | scatter shape (E0 −2.4 / +0.6 keV), scatter sizing (−0.5 / +0.6, gap 0.45), below-edge margins (0.03 keV for the scatter, 0.020 for the escape scale), escape fit (−0.30 / +0.15) and scale (−0.25 / +0.15) windows, elastic window for noise (−0.6 / +0.4), held-background side bands (> 1.5 FWHM) | box: row (x_range, half width); every Advanced window: engine; "shrink the high side until the area plateaus": greyed (#567) |
@@ -135,7 +141,11 @@ the second row go.
 
 The **Data strip** (above the sub-tabs) holds the element ticks, All and Centre (from file / pinned), normalisation
 (Monc, Monc Photons, Monb, Mond, None), calibration (from file / pinned; per-element calibration in its Advanced) and
-the MCA monitor rule. Gain matching and a bad-channel mask are greyed (not built). Their cost is a row each in the
+the MCA monitor rule. It also holds **align the elements before summing** (the owner, 2026-12-17, on #766, each
+element's energy calibration: "add it as a control. It would be an obvious improvement when the summed elements are
+fit"). Each element of each point is moved by its energy offset and rate law (card s53), then the elements are added.
+The control is on/off plus the offsets' source: provisionally the scan's own low-rate points, else a table per
+beamtime. Its row comes with gidder's code (cost: engine). Gain matching and a bad-channel mask are greyed (not built). Their cost is a row each in the
 recipe and preset.
 
 Defaults are today's, except where #739 or a decision above changes them. "Show all Advanced" opens every fold. A
