@@ -8,6 +8,8 @@ key of the settings the series' sum depends on. No Qt here: ``refit_point`` runs
 - ``held_from(result, poisson)``: what a point's refit takes from Fit lines' fit of the series
   (``fluorescence.fit_line_series``' result): the sum's line shapes and window, the options as used, the escape and
   the fallback. Picklable.
+- ``result_of(fit, x, j)``: what a panel draws of one fit (``refit_point``'s dict); ``check_points``: the default points
+  of the Fit check's extra panels (#738 Task 7b), which draw Fit lines' stored fits through ``result_of``.
 - ``refit_point((generation, point, spectrum, held))``: point ``point``'s spectrum fitted with the series' held
   shapes. It equals Fit lines' fit at that point under the same settings, to the bit (the spec's invariant): the
   same function, ``peaks.fit_series``' linear step, on the same escape-processed spectrum, with the same shapes.
@@ -232,14 +234,53 @@ def refit_point(task):
         fit = fluo._times_sqrt_chi2(fit)
     if held['error_scale'] != 1.0:                    # the recommender's cell
         fit = fluo._scale_errors([fit], j, held['error_scale'])[0]
+    out.update(result_of(fit, x, j, generation, point),
+               words=('fallback: %s' % held['fallback']) if held['fallback'] else
+               "the line's centre and width held from the series' sum")
+    return out
+
+
+NO_FIT_YET = 'no fit yet'          # a point with no fit of the series to draw (the Fit check's panels, #738 Task 7b)
+NO_FIT_HERE = 'no fit at this point'                  # Fit lines' result holds no fit for this point
+FIT_STALE = 'the fit is of other spectra: fit lines again'      # Fit lines' result is not of the spectra on show
+
+
+def result_of(fit, x, j, generation=None, point=None, words='', missing=NO_FIT_YET):
+    """What a panel draws of ``fit`` (a ``peaks.FitResult``) on a spectrum whose energies are ``x``: ``refit_point``'s
+    dict, the model and its components over the fit's window, chi2/dof, and line ``j``'s area and error. For the Fit
+    check's panels (#738 Task 7b) ``fit`` is Fit lines' stored fit of the series at that point, never a refit; None, a
+    fit with no ``background_at`` (XeRay's while Fit lines runs) or ``j`` None gives no model and the words
+    ``missing`` (``NO_FIT_YET``; ``NO_FIT_HERE`` or ``FIT_STALE`` where the caller knows why)."""
+    out = dict(generation=generation, point=point, model=None, components={}, chi2_dof=None, area=None, d_area=None,
+               words=words)
+    if fit is None or j is None or not hasattr(fit, 'background_at'):
+        out['words'] = missing
+        return out
+    x = np.asarray(x, float)
     lo, hi = fit.window
     xw = x[(x >= lo) & (x <= hi)]
     p = fit.peaks[j]
     out.update(model=(xw, fit.model(xw)), components=components(fit, xw), chi2_dof=fit.chi2_dof, area=p.area,
-               d_area=p.area_err,
-               words=('fallback: %s' % held['fallback']) if held['fallback'] else
-               "the line's centre and width held from the series' sum")
+               d_area=p.area_err)
     return out
+
+
+def check_points(kind, levels, edge_index=None, panels=1):
+    """The points of the Fit check's extra panels (#738 Task 7b), [(role, index)]. The Fit check itself is the first of
+    ``panels``; the others are fixed points, never the Fit check's own, so nothing jumps while Play steps it (the
+    ruling on 7b's review):
+
+    - 2 panels: the hottest (the spec's rule for one preview);
+    - 4 panels: ``default_points`` for 4 less its last point in scan order, where Play ends in the Fit check (an energy
+      scan crossing an edge keeps its weakest point below the edge);
+    - fewer spectra than panels: the count drops as ``default_points``' does; one spectrum has none ([]).
+
+    [] for 1 panel."""
+    if panels <= 1 or len(levels) < 2 or kind == 'single':
+        return []
+    if panels == 2:
+        return default_points(kind, levels, edge_index, panels=1)
+    return default_points(kind, levels, edge_index, panels=panels)[:-1]
 
 
 # ---- the per-element fit: what moves its series, and one point of it alone
