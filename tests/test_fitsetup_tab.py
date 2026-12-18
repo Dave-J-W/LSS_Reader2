@@ -53,6 +53,11 @@ def test_model_line_reads_the_resolved_options_and_the_words():
     assert text.endswith('Fit notes: a note')
     rung0 = M.model_line(P.to_options(P.built_in('fit-lines')))
     assert 'Each element' not in rung0
+    assert 'Target' not in text                         # from file, no family known: nothing said of Target
+    p = P.built_in('tail-scatter')                      # #738 Task 5b: a pinned Target in fitcore.target's words
+    fam = P.rows(tab='target')[0].allowed[0]
+    P.set_path(p, 'target.family', pinned.pinned(fam))
+    assert ('Target %s (asked).' % fam) in M.model_line(P.to_options(p))
 
 
 def test_editing_back_returns_to_the_preset_name(qapp, recorder):
@@ -168,7 +173,65 @@ def test_status_rows_are_greyed_with_their_reason(qapp, recorder):
             assert not c.isEnabled() and o.status in c.toolTip()
             n += 1
     assert n >= 2                                     # code.fitting (#751) and window.mode (the one engine)
-    assert not t.targetCombo.isEnabled() and not t.loadRatesButton.isEnabled()
+    assert not t.loadRatesButton.isEnabled()
+    # #738 Task 5b: Target's greyed stand-in went; the row target.family (gidder's #783, the Target code) is its
+    # control, lit, from file or pinned, with the family guessed shown beside it
+    target = t.control('target.family')
+    assert target.isEnabled() and target.mode is not None and t.targetGuess.text().startswith('guessed: ')
+    assert recorder.exceptions == []
+
+
+def test_the_panels_live_notes_are_the_tabs(qapp, recorder):
+    """#738 Task 5b: what the Fit options panel said live is said here. A row under an unticked tick is greyed and
+    says which tick; the rate blur, which no input count rates reach yet, says so and names its law; the line under
+    the preset bar says what Fit lines leaves out; the per-element terms say when the sum's background is taken."""
+    from views.fitsetup import FitSetupTab
+    t = FitSetupTab()
+    t.set_preset(P.built_in('gauss'))
+    held = t.control('line.step.held')
+    assert not held.isEnabled() and 'greyed: tick "Step" first' in held.toolTip()
+    t.control('line.step.on').set_value(True)
+    assert held.isEnabled() and 'greyed' not in held.toolTip()
+    sigma = t.control('corrections.sigma_tau_us')
+    assert not sigma.isEnabled() and 'type a tau first' in sigma.toolTip()
+    t.control('corrections.tau_us').set_value(1.2)
+    assert sigma.isEnabled()
+    assert t.fallbackLabel.isHidden()
+    t.set_preset(P.built_in('tail-scatter-rate'))
+    blur = t.control('background.scatter.rate_blur')
+    assert M.WAITS in blur.toolTip() and blur.isEnabled()
+    assert not t.fallbackLabel.isHidden() and 'the rate blur' in t.fallbackLabel.text()
+    det = t.control('background.scatter.detector')
+    assert det.isEnabled()                                   # under the rate blur, ticked
+    t.control('background.scatter.rate_blur').set_value(False)
+    assert not det.isEnabled() and t.fallbackLabel.isHidden()
+    t.control('background.source').set_value('scale')
+    assert 'Unused' in t.control('background.terms').toolTip()
+    assert recorder.exceptions == []
+
+
+def test_the_preset_items_say_what_each_is_and_a_choice_note_follows_its_value(qapp, recorder, monkeypatch):
+    from PyQt5.QtCore import Qt
+    from views import mcapresettips
+    from views.fitsetup import FitSetupTab
+    from views import fitsetupcontrols
+    store, _ = M.save_user({}, 'mine', P.built_in('gauss'))
+    store['mine']['meta']['note'] = 'my own note'
+    t = FitSetupTab(store=store)
+    c = t.presetCombo
+    for p in M.BUILT_IN:
+        pid = p['meta']['id']
+        i = c.findText(P.LABELS[pid])
+        assert c.itemData(i, Qt.ToolTipRole) == mcapresettips.built_in_tip(pid)
+    assert c.itemData(c.findText('mine'), Qt.ToolTipRole) == 'my own note'
+    assert c.itemData(len(M.BUILT_IN), Qt.AccessibleDescriptionRole) == 'separator'
+    # the fit code's notes on a choice (presets.CHOICE_NOTES, gidder's #739 step 4) follow the value
+    row = next(o for o in P.OPTIONS if o.kind == 'choice' and o.tab != 'strip')
+    monkeypatch.setattr(P, 'CHOICE_NOTES', {(row.path, row.allowed[0]): 'a note'}, raising=False)
+    ctl = fitsetupcontrols.control_for(row)
+    box = ctl.editors[0]
+    assert box.itemText(0) == '%s (a note)' % row.allowed[0] and box.itemData(0, Qt.ToolTipRole) == 'a note'
+    assert box.itemData(0) == row.allowed[0]
     assert recorder.exceptions == []
 
 

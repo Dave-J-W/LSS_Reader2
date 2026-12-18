@@ -1,5 +1,5 @@
 """A group that folds: an arrow button for its title over its content (a form). Used by the MCA tab's Fit setup
-sub-tab (#738: each part, and each part's Advanced fold) and the older Fit options panel (``views.mcapresetpanel``)."""
+sub-tab (#738: each part, and each part's Advanced fold)."""
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QFormLayout, QToolButton, QVBoxLayout, QWidget
 

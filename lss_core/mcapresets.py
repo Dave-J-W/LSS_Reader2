@@ -467,6 +467,9 @@ def model_line(resolved, notes=None):
     fit = resolved.fit or {}
     extra = resolved.extra or {}
     parts = ['Model: %s; main result: %s.' % (fit.get('model', 'two-models'), fit.get('main', 'sum'))]
+    from lss_core.fitcore import target as _target        # #738 Task 5b: Target asked, and the family fitted
+    if extra.get('target') or extra.get('family'):       # from file with no family known: each path guesses its own
+        parts.append('%s.' % _target.describe(extra.get('target'), extra.get('family')))
     if fo is not None:
         terms = fo.terms if getattr(fo, 'terms', None) else _fp.LEGACY_TERMS.get(fo.background, ())
         width = {None: 'chosen by the fit', True: "the detector's", False: "the series sum's"}.get(

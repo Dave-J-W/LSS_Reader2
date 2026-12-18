@@ -83,8 +83,15 @@ def test_mca_fit_lines_and_save(loaded, qapp, dataset, recorder):
     loaded.saveButtons['mca'].click()
     r = _book(loaded).results(kind='fluorescence')[0]
     assert len(_book(loaded).fits(rid=r['id'])) == 3          # the sum and the two spectra
+    # "Fit options..." shows the Fit setup sub-tab (the docked panel until #738 Task 5b), with the result and its own
+    # Save to workbook, the same as the MCA tab's Save
     loaded.mcaFitOptionsPushButton.click()
-    assert loaded.mcaFitDialog.isVisible()
+    t = loaded.mcaFitSetup
+    assert loaded.mcaSubTabs.currentWidget() is t and t.isVisible()
+    assert t.resultLabel.text() == loaded.mcaFitSummary() and 'Sum of 2 spectra' in t.resultLabel.text()
+    n = len(_book(loaded).results(kind='fluorescence'))
+    t.saveWorkbookButton.click()
+    assert len(_book(loaded).results(kind='fluorescence')) == n + 1
 
 
 def test_fit_lines_reports_the_elements_line_not_the_tallest(loaded, qapp, dataset, recorder, monkeypatch):
@@ -141,14 +148,11 @@ def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, reco
     centre = loaded.mcaLineFits[0].peaks[0].centre
     loaded.mcaFitOptions = peaks.FitOptions(centres=(centre,), n_peaks=1, background='quadratic')
     loaded.showMcaFitOptions()
-    d = loaded.mcaFitDialog
-    from PyQt5.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox
-    d.findChild(QDoubleSpinBox, 'mcaFitNoiseSpinBox').setValue(0.15)
-    w = d.findChild(QComboBox, 'mcaFitWidthComboBox')
-    w.setCurrentIndex(w.findData('detector'))
-    e = d.findChild(QComboBox, 'mcaFitEscapeComboBox')
-    e.setCurrentIndex(e.findData('none'))
-    e.setCurrentIndex(e.findData('strip'))
+    d = loaded.mcaFitSetup                                # the Fit setup sub-tab (the panel until #738 Task 5b)
+    d.control('sum.noise_kev').set_value(0.15)
+    d.control('sum.width').set_value('detector')
+    d.control('sum.escape').set_value('none')
+    d.control('sum.escape').set_value('strip')
     # 'noise_set': the dialog records that the user set the noise (fitbench phase 6: the fit chosen from the
     # conditions uses a width from the detector only then), a deliberate new key
     assert loaded.prefs['mca_line_options'] == {'width': 'detector', 'noise_kev': 0.15, 'strip_escape': True,
@@ -175,7 +179,6 @@ def test_fit_lines_width_choice_defaults_to_auto(loaded, qapp, dataset, recorder
     """#344: the Fit options' Line width is a choice; 'auto' (the default, the core's of #334) passes
     detector_width=None, which the Script pane writes; options kept before #344 still read (True: the
     detector; False, the old box's default: auto); 'from the sum' writes False."""
-    from PyQt5.QtWidgets import QComboBox
     loaded.setPreference('mca_fit_recommended', False)   # the Fit options as set, not the method from the conditions (#485)
     assert loaded.mcaLineOptions()['width'] == 'auto' and loaded.mcaLineOptions()['detector_width'] is None
     loaded.setPreference('mca_line_options', {'detector_width': True, 'noise_kev': 0.12, 'strip_escape': True})
@@ -188,9 +191,9 @@ def test_fit_lines_width_choice_defaults_to_auto(loaded, qapp, dataset, recorder
     assert loaded.mcaLinesFit['detector_width'] is None
     assert 'detector_width=None' in loaded.fluorescenceScript('x')
     loaded.showMcaFitOptions()
-    box = loaded.mcaFitDialog.findChild(QComboBox, 'mcaFitWidthComboBox')
-    assert box.currentData() == 'auto' and box.toolTip()
-    box.setCurrentIndex(box.findData('sum'))
+    box = loaded.mcaFitSetup.control('sum.width')        # the Fit setup sub-tab (the panel until #738 Task 5b)
+    assert box.value() == 'auto' and box.toolTip()
+    box.set_value('sum')
     assert loaded.prefs['mca_line_options']['width'] == 'sum' and loaded.mcaLineOptions()['detector_width'] is False
     loaded.mcaFitLinesPushButton.click()
     qapp.processEvents()
@@ -202,7 +205,6 @@ def test_fit_lines_width_choice_defaults_to_auto(loaded, qapp, dataset, recorder
 def test_fit_lines_escape_choice_and_its_recipe(loaded, qapp, dataset, recorder):
     """#366: the Si escape is a choice (strip, the default; auto; fitted; none); the value reaches the fit, the
     command and the Script pane, and a recipe with a string value remakes the same numbers."""
-    from PyQt5.QtWidgets import QComboBox
     from lss_core.experiment import Experiment
     import mainwindow
     loaded.setPreference('mca_fit_recommended', False)   # the Fit options as set, not the method from the conditions (#485)
@@ -210,11 +212,12 @@ def test_fit_lines_escape_choice_and_its_recipe(loaded, qapp, dataset, recorder)
     assert mainwindow.escape_key('auto') == 'auto' and mainwindow.escape_key('junk') == 'strip'
     sweep.state_mca_frames(loaded, qapp, dataset)
     loaded.showMcaFitOptions()
-    box = loaded.mcaFitDialog.findChild(QComboBox, 'mcaFitEscapeComboBox')
+    box = loaded.mcaFitSetup.control('sum.escape')       # the Fit setup sub-tab (the panel until #738 Task 5b)
     from lss_core import addendum      # the tooltip is short now (rule 9); the words about "Auto" are the entry's
-    assert box.currentData() == 'strip' and '"Auto": the escape\'s size' in addendum.cached().entries[
-        'mca.fit-escape'].text and box.property('addendum') == 'mca.fit-escape'
-    box.setCurrentIndex(box.findData('auto'))
+    # the Si escape's explanation moved with its control into the Escape part's entry (#738 Task 5b)
+    assert box.value() == 'strip' and '"Auto": the escape\'s size' in addendum.cached().entries[
+        'mca.fit-setup.escape'].text and box.property('addendum') == 'mca.fit-setup.escape'
+    box.set_value('auto')
     assert loaded.prefs['mca_line_options']['strip_escape'] == 'auto'
     loaded.mcaFitLinesPushButton.click()
     qapp.processEvents()
@@ -227,7 +230,7 @@ def test_fit_lines_escape_choice_and_its_recipe(loaded, qapp, dataset, recorder)
     got = [r[3] for r in ns['flu'].rows] if hasattr(ns['flu'], 'rows') else None
     if got is not None:
         assert got == pytest.approx([r[3] for r in loaded.mcaIntData], rel=1e-9, nan_ok=True)
-    box.setCurrentIndex(box.findData('none'))
+    box.set_value('none')
     assert loaded.prefs['mca_line_options']['strip_escape'] is False
     assert recorder.exceptions == []
 

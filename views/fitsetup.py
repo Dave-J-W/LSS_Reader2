@@ -4,17 +4,22 @@ docs/superpowers/specs/2026-12-17-mca-fit-setup-design.md), built from the prese
 
 Left, the controls: the preset bar (the built-ins, the user's presets, Custom; Save as, Rename, Delete), the line
 saying what changed, the model line, then one folding part per ``presets.TABS`` entry but the Data strip's, each with
-its main rows and an Advanced fold for the rest, a "show all Advanced" tick, and Fit lines. Right, ``previewHost``,
-where the previews go (#738 Task 7). Two parts are not built from rows: Target (the family the fit guesses, its
-selector greyed until A2) and Inputs (the file's beam, edge, dead-time factors, live time and count rates, shown; the
-overrides greyed until A2).
+its main rows and an Advanced fold for the rest, a "show all Advanced" tick, the last fit's result, Save to workbook
+and Fit lines. Right, ``previewHost``, where the previews go (#738 Task 7). Target has its row (``target.family``,
+from file or pinned) and the family the fit guesses today beside it; Inputs is not built from rows (the file's beam,
+edge, dead-time factors, live time and count rates, shown; the overrides greyed until A2). Corrections shows, beside
+the pile-up rows, whether the next Fit lines corrects the files in hand and the scan's own tau (#421's per-scan
+check). Since #738 Task 5b this tab is the one home of the MCA fit options: the older Fit options panel
+(views/mcapresetpanel.py) is gone, and its live notes are here: what Fit lines leaves out of these settings
+(``mcapresets.support``), a row greyed until the tick it sits under is ticked, and the rate law named.
 
 The tab holds the preset it was set to (``set_preset``) and builds the preset now from its controls (``preset()``):
 an edit compares the two (``mcapresets.changed_rows``) and shows Custom or the preset's name again. It never imports
 mainwindow; the window wires it (#738 Task 5). Signals: ``presetChanged`` (a preset chosen in the combo, saved,
-renamed or deleted), ``settingsChanged`` (any row edited or a preset chosen), ``userPresetsChanged(dict)`` (the store
-after Save as, Rename or Delete). ``set_locked(text)`` greys the controls while Fit lines runs (the owner's answer on
-#743: locked until it ends).
+renamed or deleted), ``settingsChanged`` (any row edited or a preset chosen; ``lastEdited()`` names the row, None
+for a preset chosen), ``userPresetsChanged(dict)`` (the store after Save as, Rename or Delete). ``set_locked(text)``
+greys the controls while Fit lines runs (the owner's answer on #743: locked until it ends). Its words to the user go
+to ``set_notify``'s callable (the window's Messages pane), else to a message box.
 """
 import copy
 
@@ -26,14 +31,24 @@ from lss_core import mcapresets
 from lss_core.fitcore import pinned as pinning
 from lss_core.fitcore import presets as P
 from views import addendumtip
+from views import mcapresettips
 from views.collapsible import Collapsible
 from views.fitsetupcontrols import ACTS, control_for
 
 KEY = 'mca.fit-setup'                     # the tab's own entry; each part has 'mca.fit-setup.<part>' (rule 9)
 CUSTOM = 'Custom'
 LOCKED = 'fitting… (Stop to change)'
-TARGET_WAITS = 'engine: Target (A2)'
 INPUTS_WAITS = 'engine (A2)'
+NO_RESULT = 'not fitted yet'
+# a row greyed while the tick it sits under is off (the Fit options panel's rule, #636): row -> its ticks
+PARENTS = {'line.tail.held': ('line.tail.on',), 'line.step.held': ('line.step.on',),
+           'background.scatter.elastic': ('background.scatter.on',),
+           'background.scatter.compton': ('background.scatter.on',),
+           'background.scatter.rate_blur': ('background.scatter.on',),
+           'background.scatter.detector': ('background.scatter.on', 'background.scatter.rate_blur'),
+           'background.scatter.law_file': ('background.scatter.on', 'background.scatter.rate_blur'),
+           'corrections.sigma_tau_us': ('corrections.tau_us',)}
+PILEUP_WANTED = {True: 'the next Fit lines corrects these files', False: 'these files are not corrected'}
 PART_TIPS = {
     'preset': 'The preset, the fitting code and what runs beside it.',
     'target': 'The element and line family fitted.',
@@ -56,6 +71,17 @@ def part_key(tab):
     return '%s.%s' % (KEY, tab)
 
 
+def _law_words(p):
+    """The rate blur's law in words: the law file the preset names (fitcore uses it where a detector is named too),
+    else the detector's shipped one, else that no law ships (fitcore.presets.DETECTORS empty)."""
+    sc = p['background']['scatter']
+    if sc.get('law_file'):
+        return mcapresettips.LAW_FILE % sc['law_file']
+    if sc.get('detector') in (mcapresets.DETECTORS or ()):
+        return mcapresettips.LAW_DETECTOR % sc['detector']
+    return '' if mcapresets.DETECTORS else mcapresettips.NO_LAW
+
+
 class FitSetupTab(QWidget):
     presetChanged = pyqtSignal()
     settingsChanged = pyqtSignal()
@@ -74,6 +100,8 @@ class FitSetupTab(QWidget):
         self._folds = []
         self._facts = None
         self._locked = None
+        self._notify = None
+        self._last = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         self.splitter = QSplitter(Qt.Horizontal, self)
@@ -92,6 +120,13 @@ class FitSetupTab(QWidget):
         cv.setContentsMargins(0, 0, 0, 0)
         lv.addWidget(self.controlsBox, 1)
         self._preset_bar(cv)
+        self.fallbackLabel = QLabel(self.controlsBox)
+        self.fallbackLabel.setObjectName('fitSetupFallbackLabel')
+        self.fallbackLabel.setWordWrap(True)
+        self.fallbackLabel.setStyleSheet('color: #b35c00;')
+        addendumtip.tip(self.fallbackLabel, 'What Fit lines leaves out of these settings, and why.', KEY)
+        self.fallbackLabel.hide()
+        cv.addWidget(self.fallbackLabel)
         self.modelLabel = QLabel(self.controlsBox)
         self.modelLabel.setObjectName('fitSetupModelLabel')
         self.modelLabel.setWordWrap(True)
@@ -115,11 +150,24 @@ class FitSetupTab(QWidget):
         bv.addStretch(1)
         scroll.setWidget(body)
         cv.addWidget(scroll, 1)
+        self.resultLabel = QLabel(NO_RESULT, left)
+        self.resultLabel.setObjectName('fitSetupResultLabel')
+        self.resultLabel.setWordWrap(True)
+        self.resultLabel.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        addendumtip.tip(self.resultLabel, 'The last fit of the sum and of each spectrum; also in the Messages pane.', KEY)
+        lv.addWidget(self.resultLabel)
+        buttons = QHBoxLayout()
         # outside the controls, so that it stays usable while they are locked: it reads "Stop fitting" then
         self.fitLinesButton = QPushButton('Fit lines', left)
         self.fitLinesButton.setObjectName('fitSetupFitLinesPushButton')
         addendumtip.tip(self.fitLinesButton, 'Fits the selected scans with these settings.', KEY)
-        lv.addWidget(self.fitLinesButton)
+        buttons.addWidget(self.fitLinesButton, 1)
+        self.saveWorkbookButton = QPushButton('Save to workbook', left)
+        self.saveWorkbookButton.setObjectName('fitSetupSaveWorkbookPushButton')
+        addendumtip.tip(self.saveWorkbookButton, "Saves the last fit into this SPEC file's workbook, as the MCA tab's "
+                                                 "Save button does.", KEY)
+        buttons.addWidget(self.saveWorkbookButton)
+        lv.addLayout(buttons)
         self.previewHost = QWidget(self.splitter)
         self.previewHost.setObjectName('fitSetupPreviewHost')
         QVBoxLayout(self.previewHost).setContentsMargins(0, 0, 0, 0)
@@ -162,7 +210,7 @@ class FitSetupTab(QWidget):
 
     def _add_row(self, form, o, parent):
         c = control_for(o, parent, part_key(o.tab))
-        c.edited.connect(self._edited)
+        c.edited.connect(lambda path=o.path: self._edited(path))
         self._controls[o.path] = c
         lab = QLabel(self._label(o), parent)
         lab.setWordWrap(True)
@@ -182,6 +230,8 @@ class FitSetupTab(QWidget):
             g.form.addRow(QLabel('Dead time', g.content), dt)
         for o in P.rows(tab=tab, tier='main'):
             self._add_row(g.form, o, g.content)
+        if tab == 'corrections':
+            self._pileup_rows(g)
         adv = P.rows(tab=tab, tier='advanced')
         if adv:
             f = Collapsible('Advanced', 'fitSetupAdvanced_' + tab, ('More settings of this part.', part_key(tab)),
@@ -196,14 +246,24 @@ class FitSetupTab(QWidget):
         key = part_key('target')
         self.targetGuess = QLabel('guessed: by the fit, from the line asked for', g.content)
         self.targetGuess.setObjectName('fitSetupTargetGuessLabel')
-        addendumtip.tip(self.targetGuess, 'The family the fit guesses today.', key)
-        g.form.addRow(QLabel('Family', g.content), self.targetGuess)
-        self.targetCombo = QComboBox(g.content)
-        self.targetCombo.setObjectName('fitSetupTargetComboBox')
-        self.targetCombo.addItem('from file / suggested')
-        self.targetCombo.setEnabled(False)
-        addendumtip.tip(self.targetCombo, TARGET_WAITS, key)
-        g.form.addRow(QLabel('Element and family', g.content), self.targetCombo)
+        addendumtip.tip(self.targetGuess, 'The family the fit guesses where Target is from file.', key)
+        g.form.addRow(QLabel('Guessed', g.content), self.targetGuess)
+
+    def _pileup_rows(self, g):
+        """#421, under the pile-up rows: whether the next Fit lines corrects the files in hand ('auto' resolves by the
+        detector), and the scan's own tau read from the last per-element fit (a check, not the correction)."""
+        key = part_key('corrections')
+        self.pileupWantedLabel = QLabel(g.content)
+        self.pileupWantedLabel.setObjectName('fitSetupPileupWantedLabel')
+        addendumtip.tip(self.pileupWantedLabel, 'Whether the next Fit lines corrects the files in hand for pile-up.',
+                        key)
+        g.form.addRow(QLabel('For these files', g.content), self.pileupWantedLabel)
+        self.scanTauLabel = QLabel(g.content)
+        self.scanTauLabel.setObjectName('fitSetupScanTauLabel')
+        self.scanTauLabel.setWordWrap(True)
+        addendumtip.tip(self.scanTauLabel, *mcapresettips.SCAN_TAU_TIP)
+        g.form.addRow(self.scanTauLabel)
+        self.set_pileup(None)
 
     def _inputs_rows(self, g):
         key = part_key('inputs')
@@ -261,6 +321,7 @@ class FitSetupTab(QWidget):
     def set_preset(self, preset):
         """Show ``preset`` (validated first) in every control, quietly; it becomes the one edits compare with."""
         p, _ = mcapresets.validate(preset)
+        self._last = None                     # a preset set, not a row edited
         self._base = p
         self._rest = copy.deepcopy(p)
         m = p.get('meta', {})
@@ -330,11 +391,33 @@ class FitSetupTab(QWidget):
         self.inputLabels['live_time'].setText(say(live_time, 's'))
         self.inputLabels['rates'].setText(say(rates) if rates else 'none in file')
 
+    def set_result(self, text):
+        """The last fit's result in words (the window's ``mcaFitSummary``; None: not fitted yet)."""
+        self.resultLabel.setText(text or NO_RESULT)
+
+    def set_pileup(self, wanted, scan_tau=None):
+        """#421: whether the next Fit lines corrects the files in hand (None: no file to say it of), and the scan's own
+        tau (``lss_core.pileup.ScanTau``) shown under it while the correction is on; None: the label hidden."""
+        self.pileupWantedLabel.setText(PILEUP_WANTED.get(wanted, 'no files read yet') if wanted is not None
+                                       else 'no files read yet')
+        self.pileupWantedLabel.setProperty('wanted', wanted)
+        mcapresettips.show_scan_tau(self.scanTauLabel, scan_tau if wanted else None)
+
+    def set_notify(self, notify):
+        """Where the tab's words to the user go (``notify(text)``: the window's Messages pane); None: a message box."""
+        self._notify = notify
+
+    def lastEdited(self):
+        """The row whose edit sent the last ``settingsChanged``; None where a preset was chosen (or nothing yet)."""
+        return self._last
+
     def set_locked(self, text=LOCKED):
         """Grey every control while Fit lines runs, saying ``text`` (None: light them again). The owner's answer on
-        #743, 2026-12-17: the Fit setup sub-tab is locked until the run ends or is stopped."""
+        #743, 2026-12-17: the Fit setup sub-tab is locked until the run ends or is stopped. Save to workbook waits too:
+        the result it would save is being made."""
         self._locked = text or None
         self.controlsBox.setEnabled(self._locked is None)
+        self.saveWorkbookButton.setEnabled(self._locked is None)
         self.lockLabel.setText(self._locked or '')
         self.lockLabel.setVisible(self._locked is not None)
 
@@ -351,23 +434,65 @@ class FitSetupTab(QWidget):
             if c.option.filed:
                 c.set_misfit(pinning.misfit(c.option, c.value(), self._facts))
 
-    def _edited(self):
+    def _edited(self, path=None):
+        self._last = path
         self._misfits()
         self._refresh()
         self.settingsChanged.emit()
 
+    def _live(self, p):
+        """The Fit options panel's live notes (#636), on the preset now ``p``: a row greyed while a tick it sits under
+        is off (``PARENTS``; the sigma of pile-up's tau while tau is the detector's), the reason ``mcapresets.support``
+        gives for a part not fitted as asked, the rate law named under the rate blur, the per-element terms unused
+        with the sum's background, and the line saying what Fit lines leaves out."""
+        sup = mcapresets.support(p)
+        for path, c in self._controls.items():
+            o = c.option
+            if o.status:
+                continue                                  # greyed with its own reason (control_for)
+            off = []
+            for q in PARENTS.get(path, ()):
+                v = P._leaf(p, q)
+                if not v:
+                    off.append(q)
+            if off:
+                lab = self._controls[off[0]].option.label.split(' (')[0].split(',')[0]
+                c.set_greyed('%s; greyed: %s first.' % (o.label.split(' (')[0].rstrip('.'),
+                                                       'type a tau' if off[0] == 'corrections.tau_us'
+                                                       else 'tick "%s"' % lab))
+            elif c.greyed():
+                c.set_greyed(None)
+            why = sup.get(path) or sup.get(path.rsplit('.', 1)[0])
+            note = 'Not fitted: %s; fitted without it.' % why if why else None
+            if path == 'background.terms' and P._leaf(p, 'background.source') in ('scale', 'held'):
+                note = "Unused: with the source '%s' the per-element fit takes the sum fit's background." % \
+                    P._leaf(p, 'background.source')
+            if path == 'background.scatter.rate_blur':
+                note = ' '.join(t for t in (note, _law_words(p)) if t) or None
+            c.set_note(note)
+        words = mcapresets.to_legacy(p)[3][len(mcapresets.validate(p)[1]):]      # support's, not validate's fixes
+        self.fallbackLabel.setText('Fit lines leaves out: %s.' % '; '.join(words) if words else '')
+        self.fallbackLabel.setVisible(bool(words))
+
     def _refresh(self):
         rows = self.changed()
+        now = self.preset()
         name = CUSTOM if rows else self._base_label
-        self.changedLabel.setText(mcapresets.changed_line(self._base_label, rows, self.preset()) if rows else '')
+        self.changedLabel.setText(mcapresets.changed_line(self._base_label, rows, now) if rows else '')
+        self._live(now)
         c = self.presetCombo
         c.blockSignals(True)
         c.clear()
         for b in mcapresets.BUILT_IN:
             pid = b['meta']['id']
             c.addItem(P.LABELS[pid], ('built-in', pid))
+            if pid in mcapresettips.BUILT_IN_SHORT:          # #719: the short sentence and the pointer to its entry
+                c.setItemData(c.count() - 1, mcapresettips.built_in_tip(pid), Qt.ToolTipRole)
+        if self._store:
+            c.insertSeparator(c.count())
         for n in mcapresets.user_names(self._store):
             c.addItem(n, ('user', n))
+            c.setItemData(c.count() - 1, (self._store[n].get('meta') or {}).get('note', ''), Qt.ToolTipRole)
         names = [c.itemText(i) for i in range(c.count())]
         if name not in names:
             c.addItem(name, ('custom', None) if rows else ('other', None))
@@ -386,12 +511,20 @@ class FitSetupTab(QWidget):
             self.set_preset(self._store[what])
         else:
             return
+        self._last = None
         self.presetChanged.emit()
         self.settingsChanged.emit()
 
     def _ask(self, title, label, text=''):
         name, ok = QInputDialog.getText(self, title, label, QLineEdit.Normal, text)
         return name.strip() if ok and name else None
+
+    def _say(self, title, text):
+        """Tell the user ``text``: through ``set_notify``'s callable (the Messages pane), else a message box."""
+        if self._notify is not None:
+            self._notify('%s: %s.' % (title, text))
+        else:
+            QMessageBox.information(self, title, text)
 
     def _save(self):
         name = self._ask('Save preset', 'Name of the preset:')
@@ -402,7 +535,7 @@ class FitSetupTab(QWidget):
             return None
         store, why = mcapresets.save_user(self._store, name, self.preset())
         if why:
-            QMessageBox.information(self, 'Save preset', why)
+            self._say('Save preset', why)
             return why
         self._store = store
         self.set_preset(store[name])
@@ -419,7 +552,7 @@ class FitSetupTab(QWidget):
             return None
         store, why = mcapresets.rename_user(self._store, old, new)
         if why:
-            QMessageBox.information(self, 'Rename preset', why)
+            self._say('Rename preset', why)
             return why
         self._store = store
         self.set_preset(store[new])
