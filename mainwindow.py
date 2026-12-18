@@ -16045,6 +16045,7 @@ class MainWindow (QMainWindow, BurnTabs):
             return spectra,(lambda plan:fitlines.elements_options(plan,dt,eb))
         return fitpreview.Series(data,kind=kind,levels=fitpreview.levels_of(data,window),edge_index=edge,xs=xs,
                                  x_name=xname,names=[sof.get(n) for n in nums],
+                                 ids=[(getattr(self,'specFileName',None),n) for n in nums],
                                  data_id=fitpreview.data_id_of(data,extra),
                                  plan_for=lambda _preset:self.mcaLinesPlan(nums,data),
                                  load_elements=None if off else load_elements,elements_off=off)

@@ -397,7 +397,8 @@ class Series:
     (``data_id_of``). ``plan_for(preset)``: Fit lines' plan (``fitlines.Plan``) under the settings now; it may
     raise ``fitlines.Refused``. The per-element fit: ``elements`` ({element: [spectrum or None per point]}) and
     ``elements_options_for(plan)`` (``fitlines.elements_options``' dict), or ``load_elements()`` giving both (or
-    None), called once when first needed; ``elements_off``: why there is none to show ('' where there is)."""
+    None), called once when first needed; ``elements_off``: why there is none to show ('' where there is). ``ids``:
+    each point's spectrum's name (the file and its number), which the ghosts follow (``id_of``)."""
     data: list
     kind: str = 'time'
     levels: list = None
@@ -411,6 +412,7 @@ class Series:
     elements_options_for: object = None
     load_elements: object = None
     elements_off: str = ''
+    ids: list = None
 
     def __post_init__(self):
         self.data = [np.asarray(d, float) for d in self.data]
@@ -418,6 +420,11 @@ class Series:
             self.levels = levels_of(self.data)
         if not self.data_id:
             self.data_id = data_id_of(self.data)
+
+    def id_of(self, k):
+        """Point ``k``'s spectrum's name (``ids``: the file and its number in the list), so that a ghost follows its
+        spectrum when the series loses or gains points; its index where ``ids`` is not given."""
+        return self.ids[k] if self.ids is not None and k < len(self.ids) else k
 
     def element_inputs(self):
         """({element: [spectrum per point]}, elements_options_for) or None, loading them once (``load_elements``)."""

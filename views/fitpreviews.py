@@ -64,6 +64,7 @@ NO_ELEMENT_FIT = 'no per-element fit of these spectra yet: Fit lines makes one'
 NO_ELEMENT_SPECTRA = 'this file has no per-element spectra'
 COMPONENT_COLOURS = ('#7f7f7f', '#2ca02c', '#9467bd', '#8c564b', '#e377c2', '#17becf', '#bcbd22', '#ff7f0e')
 CACHE = 6                      # series' fits kept, of each kind
+GHOSTS = 256                   # the fits kept as ghosts, by spectrum
 POLL_MS = 40                   # how often a series' fit in flight is looked at
 STOPPED = 'stopped: change a setting to refit'
 
@@ -283,7 +284,7 @@ class FitPreviews(QWidget):
         self._el_cache = collections.OrderedDict()       # element_key -> the reader's ElementsFit
         self._el_data = set()               # data ids with a per-element fit: the Element choice lights up
         self._fitted = None                 # (data id, sum key) of the last Fit lines result handed over
-        self._shown = {}                    # (choice, point) -> the result drawn there: the next ghost
+        self._shown = collections.OrderedDict()     # (choice, spectrum id) -> the result drawn there: the next ghost
         self._lazy = False
         self._dirty = False
         self._starter = start_job
@@ -675,11 +676,7 @@ class FitPreviews(QWidget):
             s = src() if callable(src) and not isinstance(src, F.Series) else src
             if s is not None and self._kind:
                 s.kind = self._kind
-            old = getattr(self, '_last_id', None)
             self._series = s
-            self._last_id = None if s is None else s.data_id
-            if self._last_id != old:
-                self._shown = {}
             self._fill_which(s)
         return self._series
 
@@ -954,11 +951,15 @@ class FitPreviews(QWidget):
             k = r['point']
             p = self._panels[i]
             p.point = k
-            before = self._shown.get((self._choice, k))
+            sid = (self._choice, s.id_of(k))      # by the spectrum, not its place: Fit lines may leave some out
+            before = self._shown.get(sid)
             p.set_title(self._title(s, i, k), [(j, self._point_words(s, j)) for j in range(len(s.data))], k)
             p.show_fit(spectrum_of(k), r, before, ghost=self._ghost, components=self._components,
                        stacked=self._stacked, logy=self._log)
-            self._shown[(self._choice, k)] = r
+            self._shown[sid] = r
+            self._shown.move_to_end(sid)
+            while len(self._shown) > GHOSTS:
+                self._shown.popitem(last=False)
         self.statusLabel.setText(PAUSED if self.paused else '')
         self.refitted.emit(gen)
         return True

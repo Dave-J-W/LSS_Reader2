@@ -628,3 +628,26 @@ def test_per_element_points_are_refitted_off_the_window_thread(qapp, recorder, s
     assert v.wait_idle(60) and not v.refitting_points()
     assert [w.result['area'] for w in v.panel_widgets()] == [efit.each[3]['area'][k] for k in v.points()]
     assert recorder.exceptions == []
+
+
+def test_the_ghost_follows_its_spectrum_when_points_are_left_out(qapp, recorder, scan):
+    """The review's finding 9: Fit lines' monitor rule may leave spectra out; the ghost of a spectrum still on show is
+    the fit it had, though its place in the series moved."""
+    spectra, total, beams = scan
+    ids = [('f', n) for n in range(len(total))]
+
+    def series(keep):
+        data = [total[k] for k in keep]
+        return F.Series(data, kind='energy', xs=[beams[k] for k in keep], x_name='E, keV', ids=[ids[k] for k in keep],
+                        plan_for=lambda p: F.plan_from_preset(data, p, options=OPTIONS))
+    v = _view(series(range(len(total))))
+    v.set_panels(1)                                          # the hottest: the last spectrum
+    assert v.wait_idle(60)
+    hot = v.points()[0]
+    drawn = v.panel_widgets()[0].result['model']
+    v.set_series(series(range(1, len(total))))               # the first left out: every place moves by one
+    assert v.wait_idle(60)
+    assert v.points()[0] == hot - 1
+    gx, gy = v.panel_widgets()[0].ghost_line.get_data()
+    assert np.array_equal(gx, drawn[0]) and np.array_equal(gy, drawn[1])
+    assert recorder.exceptions == []
