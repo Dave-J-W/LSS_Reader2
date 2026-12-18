@@ -398,3 +398,23 @@ def test_titles_and_state_lines_are_elided_and_their_full_text_is_the_tooltip(qa
     qapp.processEvents()
     assert pn.title.text() == full and pn.state.text() == F.FIT_STALE
     assert recorder.exceptions == []
+
+
+def test_a_refresh_builds_no_preview_series_and_chooses_the_kind_once(xf, qapp, recorder, monkeypatch):
+    """Review of 7b, finding 7: the panels' points come from a light series kept per file, scans and window; a refresh
+    neither builds the previews' Series (which reads and hashes every spectrum) nor works out the kind again."""
+    w = xf
+    e = _fitted(w, qapp, panels=4)
+    built, kinds = [], []
+    real_kind = F.kind_of
+    monkeypatch.setattr(w, 'mcaPreviewSeries', lambda nums: built.append(nums))
+    monkeypatch.setattr(F, 'kind_of', lambda *a, **k: (kinds.append(1), real_kind(*a, **k))[1])
+    for _ in range(3):
+        w.mcaCheckChanged()
+    assert built == [] and kinds == []
+    assert e['panels'].points() == XF_POINTS[4][0]
+    w.ui.mcaRanLineEdit.setText('5700:7100')             # another window: the kind worked out again, once
+    for _ in range(2):
+        w.mcaCheckChanged()
+    assert built == [] and len(kinds) == 1
+    assert recorder.exceptions == []
