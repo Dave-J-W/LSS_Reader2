@@ -355,3 +355,17 @@ def test_a_point_with_no_fit_in_fit_lines_result_says_so(qapp, recorder):
     p.set_series(s, data, [], 0, selection='a', why=F.FIT_STALE)
     assert all(pn.state.text() == F.FIT_STALE for pn in p.panel_widgets())
     assert recorder.exceptions == []
+
+
+def test_clicking_the_count_already_chosen_does_nothing(xf, qapp, recorder):
+    """Review of 7b, finding 5: the count already chosen, clicked again, keeps the points jogged."""
+    w = xf
+    e = _fitted(w, qapp, panels=4)
+    p = e['panels']
+    changed = []
+    p.panelsChanged.connect(changed.append)
+    p.jog(+1)
+    moved = p.points()
+    p.panelButtons[4].click()
+    assert p.points() == moved and p.panelButtons[4].isChecked() and changed == []
+    assert recorder.exceptions == []

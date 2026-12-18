@@ -1175,16 +1175,17 @@ class McaCheckPanels(QWidget):
         return self._n
 
     def set_panels(self, n):
-        """1, 2 or 4 panels, the extra ones at their default points; ``panelsChanged`` where the count changed."""
+        """1, 2 or 4 panels, the extra ones at their default points, and ``panelsChanged``; the count already chosen
+        does nothing (the points jogged stay)."""
         n = int(n)
         if n not in PANELS:
             raise ValueError('panels: one of %s' % (PANELS,))
-        changed = n != self._n
-        self._n = n
         self.panelButtons[n].setChecked(True)
+        if n == self._n:
+            return
+        self._n = n
         self._points = None
-        if changed:
-            self.panelsChanged.emit(n)
+        self.panelsChanged.emit(n)
         self.refresh()
 
     def set_source(self, fn):
