@@ -2866,6 +2866,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     "elements only"; Target and Inputs show what the fit guesses and what the file gives. While Fit lines runs, the
     sub-tab and the Data strip are greyed ("fitting… (Stop to change)") until it ends or is stopped.
   - When to use it: to choose a preset, see what it sets, change any part of it and keep it as your own.
-  - Caveat: built in Task 4, put into the window by Task 5 (which retires the Fit options panel and moves the MCA
-    fit preferences into it). Target's selector, the Inputs' overrides and the window's other modes are greyed
-    until their code comes (A2, the one engine of #739).
+  - Caveat: since Task 5a the sub-tab follows Spectra and writes every edit through to the settings the window and
+    the Experiment layout read (the preset kept, data weights, the recommender, the per-element fits, PyMca beside,
+    the legacy dialog, the pile-up correction, the Data strip); the Fit options panel stays beside it until Task 5b
+    retires it. Target's selector, the Inputs' overrides and the window's other modes are greyed until their code
+    comes (A2, the one engine of #739).

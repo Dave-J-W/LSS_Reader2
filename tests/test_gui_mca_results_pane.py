@@ -71,18 +71,19 @@ def test_fit_lines_brings_the_fit_check_forward_and_a_row_click_picks_its_fit(wi
     real = w.runInBackground
 
     def spy(label, fn, *a, **k):                                 # what is on show while the fits run
-        seen.append(w.mcaSubTabs.currentIndex())
+        seen.append(w.mcaSubTabs.currentWidget())
         return real(label, fn, *a, **k)
     w.runInBackground = spy
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
-    assert seen and seen[0] == 1 and w.mcaSubTabs.currentIndex() == 1
+    check = w.mcaCheckPages[0]['page']                          # the Fit check (by its page: #738's Fit setup is 1)
+    assert seen and seen[0] is check and w.mcaSubTabs.currentWidget() is check
     w.mcaSubTabs.setCurrentIndex(0)                              # back to the spectra, then a click on row 4
     lw = w.ui.mcaDataListWidget
     lw.rowClicked.emit(4)
     qapp.processEvents()
     e = w.mcaCheckPages[0]
-    assert w.mcaSubTabs.currentIndex() == 1
+    assert w.mcaSubTabs.currentWidget() is check
     assert e['pick'].value() == 5 and w.mcaCheckPicked == 4 and e['state']['picked'] == 4
     assert not w.mcaCheckTimer.isActive()                        # a pick stops Play, as the spectrum box does
     assert recorder.exceptions == []

@@ -38,6 +38,12 @@ Spectra are read from `vortex/<spec>_<n>_mca` beside the SPEC file: several spec
   - **monitor rule (MCA):** the level of the monitor rule for Sum All and Fit lines, the MCA's own once
     changed here (until then the level of File › Preferences › Monitor doubt);
   - the absorber model in use, shown, with a link to Preferences, where it is set.
+- **The Fit setup sub-tab** (after Spectra, #738) holds every choice of the fit: a preset drop-down (the
+  built-ins and your own; Custom, with what changed, after an edit), the model the last fit used, and one
+  folding part per topic (Line, Width, Escape, Scatter, Background, Statistics and the rest), each with an
+  Advanced fold. A preset sets the Data strip too. Every edit is the window's setting at once (the same as
+  Preferences and the Experiment layout read). While Fit lines runs, the sub-tab and the Data strip are
+  greyed until the fit ends or you press Stop fitting.
 - The absorber of a spectrum is the last `#A` above its scan; the Absorber Ratio field gives the factor.
 - **Offset Factor** stacks the spectra apart; **LogX**, **LogY**, **Grid**, **Legend**.
 - **Lines** (beside the legend's place; "No lines" by default) marks where lines fall on the spectrum, so

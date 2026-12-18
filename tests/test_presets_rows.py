@@ -113,7 +113,7 @@ def test_today_built_ins_give_today_fit_keywords():
         assert po.window['statistics.recommend'] == preferences.DEFAULTS['mca_fit_recommended']
         assert po.window['code.legacy_dialog'] == preferences.DEFAULTS['mca_fit_legacy']
         assert po.window['beside.pymca'] == 'off' and not preferences.DEFAULTS['mca_pymca_beside']
-        assert mcapresets.support(b)['beside.pymca'] is None
+        assert mcapresets.support(b)['checks.partner_ev'] is None
 
 
 def test_pinned_range_and_centres_replace_the_scan_own():
@@ -160,9 +160,14 @@ def test_reed_ware_scale_holds_reed_fraction():
 
 def test_a_window_row_away_from_its_default_is_said_until_the_tab_wires_it():
     p = P.built_in('gauss')
+    P.set_path(p, 'beside.pymca_snip_kev', 0.3)
+    assert mcapresets.support(p)['beside.pymca_snip_kev'] == mcapresets.WAITS_WINDOW
+    assert any("PyMca's SNIP width" in w for w in mcapresets.to_legacy(p)[3])
+    # #738 Task 5a: the Fit setup sub-tab writes PyMca beside through to the window's preferences, so it is no
+    # longer said to wait; edits() still names it
     P.set_path(p, 'beside.pymca', 'series')
-    assert mcapresets.support(p)['beside.pymca'] == mcapresets.WAITS_WINDOW
-    assert any('PyMca beside' in w for w in mcapresets.to_legacy(p)[3])
+    assert 'beside.pymca' not in mcapresets.support(p)
+    assert not any('PyMca beside' in w for w in mcapresets.to_legacy(p)[3])
     assert 'pymca beside: series' in mcapresets.edits(p)
 
 

@@ -147,7 +147,7 @@ def test_the_sub_tab_replaces_the_alternative_fits_and_shows_with_element_checks
                                                                                 recorder):
     w = T._open(window, qapp, T._spec(tmp_path), tmp_path, on=True)
     tabs, names = _names(w)
-    assert names == ['Spectra'] + [l.name for l in mcacheck.LAYOUTS] + ['Elements', 'Element checks', NAME]
+    assert names == ['Spectra', 'Fit setup'] + [l.name for l in mcacheck.LAYOUTS] + ['Elements', 'Element checks', NAME]  # #738
     i = names.index(NAME)
     assert tabs.isTabVisible(i) and tabs.tabToolTip(i).startswith(CV.TAB_TIP + addendumtip.SEP)
     assert w.mcaComparePage['page'].property('addendum') == CV.TAB_KEY

@@ -286,12 +286,11 @@ def test_the_fit_check_finds_its_pages_by_widget_with_a_sub_tab_put_before_them(
     """#738: Fit setup goes after Spectra, before every layout's sub-tab. ``mcaCheckShown`` finds the page on show by
     its widget, so a page put in between shifts nothing (until then it read the page from the tab's position)."""
     import mcacheck
-    from PyQt5.QtWidgets import QWidget
     w = T._open(window, qapp, T._spec(tmp_path), tmp_path, on=True)
     tabs = w.mcaSubTabs
     w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
-    tabs.insertTab(1, QWidget(), 'Dummy')
-    tabs.setCurrentIndex(1)
+    assert tabs.indexOf(w.mcaFitSetup) == 1                  # Fit setup, put in by #738 Task 5a
+    tabs.setCurrentWidget(w.mcaFitSetup)
     qapp.processEvents()
     assert w.mcaCheckShown() is None                         # a sub-tab of no layout
     tabs.setCurrentIndex(0)
@@ -334,7 +333,7 @@ def test_the_elements_page_draws_eight_panels_and_a_click_opens_one_in_b(window,
     ev = MouseEvent('button_press_event', e['canvas'], (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2, 1)
     w.mcaCheckClicked(e, ev)
     qapp.processEvents()
-    assert tabs.currentIndex() == 1
+    assert tabs.currentWidget() is w.mcaCheckPages[0]['page']
     b = w.mcaCheckPages[0]['axes']['b']
     assert 'element 3' in b.get_title() and b.containers
     # a pick of another spectrum goes back to the sum's own fit
@@ -369,7 +368,7 @@ def test_a_press_that_starts_a_zoom_or_a_pan_stays_on_the_elements_page(window, 
     assert not str(tb.mode)
     w.mcaCheckClicked(e, MouseEvent('button_press_event', e['canvas'], (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2, 1))
     qapp.processEvents()
-    assert tabs.currentIndex() == 1 and w.mcaCheckElement == 3     # no tool on: a click opens it in (b), as before
+    assert tabs.currentWidget() is w.mcaCheckPages[0]['page'] and w.mcaCheckElement == 3     # no tool on: (b)
     assert recorder.exceptions == []
 
 

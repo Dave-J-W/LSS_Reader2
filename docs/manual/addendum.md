@@ -2290,7 +2290,8 @@ Every choice of the MCA fit in one sub-tab, built from the fit presets' table: t
 - **Sum fit only, elements only.** Until the one engine of #739 (the owner, 2026-12-17: "every option should combine with every other, one engine"), the reader fits the series' sum (Fit lines' fit) and each detector element (the per-element fit) with two codes. A row that today's code applies to only one of them says so beside its label; the words go as the one engine takes each option in. "check/output" marks a row that changes a check or what is written, not a fit.
 - **Greyed** controls give their reason in their tooltip: "engine: …" waits for the one engine, "#751: …" for a feature not built, "(A2)" for the Target and Inputs code to come. A control is never greyed because of the engine alone.
 - **While Fit lines runs** the sub-tab and the Data strip are greyed and say "fitting… (Stop to change)", until the run ends or is stopped (the owner's answer on #743, 2026-12-17: locked until it ends). The rest of the window stays usable.
-- **Fit lines** fits the selected scans with these settings.
+- **One source of truth.** Every edit goes to the settings the rest of the window, the Experiment layout and the scripts read: the preset kept, and the preferences of the data weights, the recommender, the per-element fits, PyMca beside, the legacy dialog and the pile-up correction, and the Data strip. A change of one of them elsewhere (Preferences, the Fit options panel, the strip) shows here at once, as Custom where it differs from the preset.
+- **Fit lines** fits the selected scans with these settings; while it runs it reads "Stop fitting" and stops it.
 
 <a id="mca.fit-setup.preset"></a>
 ### Preset (Fit setup)
