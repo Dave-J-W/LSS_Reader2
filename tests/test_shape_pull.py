@@ -114,9 +114,16 @@ def test_a_tight_pull_holds_the_freed_length_and_a_loose_one_frees_it(scan):
         lines += int((np.abs(b) > 0.2 * np.max(np.abs(b))).sum())
     assert lines, 'no point has a line: the check never meets one'
     assert 'pulled toward the held values: tail length 0 eV' in tight.method
-    # freed, the length moves far from the held one (10 eV and more), so the length check above can tell a pull that
-    # does not hold; the areas can not: here they move by under 0.04 of their error when the length is freed
-    assert np.nanmax(np.abs(_lengths(free.total) - held.line_shape['total']['tail_kev'])) > 0.01
+    # freed (free, tight, loose), the length is a fitted parameter at every point of the sum and each element, one more
+    # than held, so the checks above compare a freed fit with a held one. On this scan the freed length leaves the
+    # held one only where the solver wanders (where it starts on a bound or is not determined, card s90: to the 0.5 keV
+    # bound on one CPU, nowhere on CI's; where the held length is inside its bounds, freeing it moves it under 0.1 eV),
+    # so no check that is the same on every CPU can show the length check catching a pull that does not hold; the
+    # parameter count, the same on every CPU, is that check's premise instead
+    for fit in (free, tight, loose):
+        assert [f - h for f, h in zip(fit.fitted['total'], held.fitted['total'])] == [1] * len(held.total)
+        for fe, he in zip(fit.fitted['each'], held.fitted['each']):
+            assert all(f - h == 1 for f, h in zip(fe, he) if f is not None and h is not None)
 
 
 def test_the_pull_keeps_a_weak_points_length_near_the_held_value(scan):
