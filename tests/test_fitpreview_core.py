@@ -187,3 +187,27 @@ def test_the_type_of_experiment_from_the_headers_and_beams():
     assert kind == 'energy-edge' and edge == 1 and xs == beams
     assert F.kind_of([{}] * 3, [12.0, 12.5, 13.0], centre=LINE, window=(7.5, 8.5))[0] == 'energy'
     assert F.levels_of([np.array([[1.0, 2, 1], [2.0, 3, 1], [3.0, 4, 1]])], (1.5, 3.5)) == [7.0]
+
+
+def test_an_elements_components_name_the_lines_core_tail_and_step_and_add_up():
+    """The spec's Previews: components core, tail, step, background, held scatter, family lines (#738 Task 7a's
+    review: core, tail and step were one line). test_scatter.py's synthetic edge scan, the tail shape."""
+    import dataclasses as dc
+    from lss_core.fitcore import elements as E
+    from test_scatter import EDGE, LINE as ZN, edge_scan
+    spectra, total, beams, _, shapes = edge_scan()
+    line = peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1, max_peaks=1,
+                            x_range=(ZN - 0.4, ZN + 0.4), centres=(ZN,))
+    fit = E.fit_elements(spectra, total, E.ElementsOptions(line_options=line, strip_escapes=False, shape='tail',
+                                                           scatter='model', beam_kev=beams, edge_kev=EDGE,
+                                                           scatter_shapes=shapes))
+    r = fit.each[0][5]
+    x = total[5][:, 0]
+    x = x[(x >= r.window[0]) & (x <= r.window[1])]
+    parts = F.element_components(r, x)
+    assert {'background', 'held scatter', 'core', 'tail', 'step'} <= set(parts)
+    assert all(np.max(np.abs(parts[n])) > 0 for n in ('core', 'tail', 'step'))
+    model = r.model(x)
+    assert np.allclose(sum(parts.values()), model, rtol=0, atol=1e-9 * np.max(np.abs(model)))
+    g = dc.replace(r, line_shape=dict(r.line_shape, kind='gauss'))
+    assert set(F.element_components(g, x)) == {'background', 'held scatter', 'core'}

@@ -307,8 +307,10 @@ def elements_key(eopts, sum_key_):
 
 
 def element_components(fit, x):
-    """Each part of a per-element fit's result ``fit`` at ``x``: 'background', 'held scatter' (where the scatter is
-    held), and 'line 1', 'line 2', … with the line's shape (core, tail and step). They add up to ``fit.model(x)``."""
+    """Each part of a per-element fit's result ``fit`` at ``x``, as the spec's Previews list them: 'background',
+    'held scatter' (where the scatter is held), the line's 'core', 'tail' and 'step' (each where its shape has it),
+    and 'family or other line 2', 3, … (the family's line groups and the series' other peaks, #739 step 4, each
+    whole). They add up to ``fit.model(x)``."""
     from .fitcore import elements as fel
     from .fitcore import peaks
     x = np.asarray(x, float)
@@ -317,8 +319,23 @@ def element_components(fit, x):
     if getattr(fit, 'held', ()):
         out['held scatter'] = fit.held_at(x)
     for k, p in enumerate(fit.peaks, 1):
-        out['line %d' % k] = (fel._line(x, p.height, p.centre, p.fwhm, shape['kind'], shape) if shape else
-                              peaks._profile(x, p.centre, p.fwhm, p.eta, p.shape) * p.height)
+        if not shape:
+            whole = peaks._profile(x, p.centre, p.fwhm, p.eta, p.shape) * p.height
+        else:
+            whole = fel._line(x, p.height, p.centre, p.fwhm, shape['kind'], shape)
+        if k > 1:
+            out['family or other line %d' % k] = whole
+            continue
+        if not shape or shape['kind'] == 'gauss':
+            out['core'] = whole
+            continue
+        core = fel._line(x, p.height, p.centre, p.fwhm, 'gauss', shape)
+        no_step = fel._line(x, p.height, p.centre, p.fwhm, shape['kind'], dict(shape, step=0.0))
+        out['core'] = core
+        if shape['kind'] in fel._TAILED:
+            out['tail'] = no_step - core
+        if shape['kind'] in fel._STEPPED:
+            out['step'] = whole - no_step
     return out
 
 
