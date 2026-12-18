@@ -241,17 +241,20 @@ def refit_point(task):
 
 
 NO_FIT_YET = 'no fit yet'          # a point with no fit of the series to draw (the Fit check's panels, #738 Task 7b)
+NO_FIT_HERE = 'no fit at this point'                  # Fit lines' result holds no fit for this point
+FIT_STALE = 'the fit is of other spectra: fit lines again'      # Fit lines' result is not of the spectra on show
 
 
-def result_of(fit, x, j, generation=None, point=None, words=''):
+def result_of(fit, x, j, generation=None, point=None, words='', missing=NO_FIT_YET):
     """What a panel draws of ``fit`` (a ``peaks.FitResult``) on a spectrum whose energies are ``x``: ``refit_point``'s
     dict, the model and its components over the fit's window, chi2/dof, and line ``j``'s area and error. For the Fit
     check's panels (#738 Task 7b) ``fit`` is Fit lines' stored fit of the series at that point, never a refit; None, a
-    fit with no ``background_at`` (XeRay's while Fit lines runs) or ``j`` None gives no model and ``NO_FIT_YET``."""
+    fit with no ``background_at`` (XeRay's while Fit lines runs) or ``j`` None gives no model and the words
+    ``missing`` (``NO_FIT_YET``; ``NO_FIT_HERE`` or ``FIT_STALE`` where the caller knows why)."""
     out = dict(generation=generation, point=point, model=None, components={}, chi2_dof=None, area=None, d_area=None,
                words=words)
     if fit is None or j is None or not hasattr(fit, 'background_at'):
-        out['words'] = NO_FIT_YET
+        out['words'] = missing
         return out
     x = np.asarray(x, float)
     lo, hi = fit.window

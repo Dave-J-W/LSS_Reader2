@@ -15017,8 +15017,8 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def mcaCheckPanelsSource(self,e):
         """#738 Task 7b: what the Fit check's extra panels draw: the spectra as fitted and Fit lines' stored fits of
-        them (never a refit; none while Fit lines runs), the default points' series (mcaPreviewSeries) and the
-        selection; None without spectra."""
+        them (never a refit; none while Fit lines runs), the default points' series (mcaPreviewSeries), the
+        selection, and why there are no fits where Fit lines' are of other spectra; None without spectra."""
         from lss_core import fitpreview
         st=e.get('state')
         if not st or not st.get('spectra') or not st.get('nums'):
@@ -15026,7 +15026,9 @@ class MainWindow (QMainWindow, BurnTabs):
         nums=list(st['nums'])
         s=self.mcaPreviewSeries(nums) or fitpreview.Series(st['spectra'])
         fits=[] if st.get('live') else st.get('fits') or []
-        return s,st['spectra'],fits,st.get('j'),(getattr(self,'specFileName',None),tuple(nums))
+        stale=not fits and not st.get('live') and getattr(self,'mcaLineFits',None) is not None
+        return s,st['spectra'],fits,st.get('j'),(getattr(self,'specFileName',None),tuple(nums)),\
+            fitpreview.FIT_STALE if stale else None
 
     def mcaMetaPageChanged(self,e,k):
         """The page picker of a sub-tab of several pages (#570 meta tabs) chose page ``k``: its layout is built anew on

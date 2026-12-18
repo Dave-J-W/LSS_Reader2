@@ -4,8 +4,7 @@ check gets the same switch and panel layout, showing the series fit (not refits)
 With 1 panel the Fit check is as it was. With 2 or 4 the Fit check stays the first panel (its spectrum box, Play and
 click-to-pick unchanged), and 1 or 3 more panels show Fit lines' stored fit of the series at fixed points
 (``fitpreview.check_points``: the hottest; or the previews' four less the last), each jogged with ◀ ▶; nothing is
-refitted. The count is a
-view setting kept in the preferences ('mca_check_panels'). Synthetic XFNTR spectra only (test_gui_mca_fit_check's)."""
+refitted. The count is a view setting kept in the preferences ('mca_check_panels'). Synthetic XFNTR spectra only (test_gui_mca_fit_check's)."""
 import numpy as np
 import pytest
 from PyQt5.QtCore import QEvent, QObject, QTimer
@@ -323,3 +322,36 @@ def test_the_extra_panels_points_by_hand(kind, levels, edge, want):
     assert F.check_points(kind, levels, edge, panels=1) == []
     for n, points in want.items():
         assert F.check_points(kind, levels, edge, panels=n) == points, (kind, n)
+
+
+def test_after_fit_lines_a_stale_fit_says_so(xf, qapp, recorder):
+    """Review of 7b, finding 4: after Fit lines, spectra its fits are not of (other images selected) say so, not
+    "no fit yet"."""
+    import sweep
+    w = xf
+    e = _fitted(w, qapp, panels=4)
+    sweep._select_images(w, qapp, [0, 1, 2])
+    w.mcaCheckRefresh()
+    assert len(e['state']['spectra']) == 3 and not e['state']['fits']
+    panels = e['panels'].panel_widgets()
+    assert panels and all(pn.state.text() == F.FIT_STALE for pn in panels)
+    assert recorder.exceptions == []
+
+
+def test_a_point_with_no_fit_in_fit_lines_result_says_so(qapp, recorder):
+    """A point Fit lines gave no fit for (None in its list, or past its end) says "no fit at this point"; with no
+    result at all, "no fit yet"."""
+    from PyQt5.QtWidgets import QWidget
+    from views.fitpreviews import McaCheckPanels
+    e = np.linspace(5.0, 7.0, 50)
+    data = [np.column_stack([e, 10.0 + k + np.exp(-(e - 6.0) ** 2 / 0.01), np.ones_like(e)]) for k in range(6)]
+    s = F.Series(data, kind='time')
+    p = McaCheckPanels(QWidget(), panels=4, portrait=False)
+    p.set_series(s, data, [None] * 4, 0, selection='a')
+    assert len(p.panel_widgets()) == 3
+    assert all(pn.state.text() == F.NO_FIT_HERE for pn in p.panel_widgets())
+    p.set_series(s, data, [], 0, selection='a')
+    assert all(pn.state.text() == F.NO_FIT_YET for pn in p.panel_widgets())
+    p.set_series(s, data, [], 0, selection='a', why=F.FIT_STALE)
+    assert all(pn.state.text() == F.FIT_STALE for pn in p.panel_widgets())
+    assert recorder.exceptions == []

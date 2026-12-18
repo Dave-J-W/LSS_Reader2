@@ -1100,10 +1100,13 @@ class McaCheckPanels(QWidget):
     are hidden and nothing is drawn. ``switch``: the 1 / 2 / 4 buttons, for the window's row of controls. Signal
     ``panelsChanged(n)``: the user's choice, which the window keeps (a view setting, not a preset row).
 
-    The data come from ``set_source(fn)``: ``fn()`` gives (series, spectra, fits, j, selection) or None (no spectra):
+    The data come from ``set_source(fn)``: ``fn()`` gives (series, spectra, fits, j, selection, why) or None (no
+    spectra):
     ``series`` a ``fitpreview.Series`` (the default points and the titles), ``spectra`` the spectra as Fit lines fitted
     them (N, 3), ``fits`` its fit of each ([] before Fit lines), ``j`` the line's index in each fit, ``selection`` what
-    names the spectra (the same again keeps the points the user chose). ``refresh()`` reads it again."""
+    names the spectra (the same again keeps the points the user chose), ``why`` what the panels say with no fits
+    (None: "no fit yet"; ``fitpreview.FIT_STALE`` where Fit lines' fits are of other spectra). A point missing from
+    a list of fits says ``fitpreview.NO_FIT_HERE``. ``refresh()`` reads it again."""
     panelsChanged = pyqtSignal(int)
 
     def __init__(self, host, parent=None, panels=1, portrait=None):
@@ -1117,6 +1120,7 @@ class McaCheckPanels(QWidget):
         self._spectra = []
         self._fits = []
         self._j = None
+        self._why = None
         self._selection = None
         self._points = None                 # None: not chosen yet (no data); []: none to show (one spectrum)
         self.switch = QWidget(parent)
@@ -1197,15 +1201,17 @@ class McaCheckPanels(QWidget):
         else:
             self.set_series(*got)
 
-    def set_series(self, series, spectra, fits, j, selection=None):
+    def set_series(self, series, spectra, fits, j, selection=None, why=None):
         """Show Fit lines' ``fits`` of ``spectra`` (see the class's docs; ``series`` None: no spectra, the panels say
-        "select a scan"). The same ``selection`` again keeps the points the user chose."""
+        "select a scan"). The same ``selection`` again keeps the points the user chose; ``why``: what the panels say
+        with no fits (None: "no fit yet")."""
         same = selection is not None and selection == self._selection
         self._selection = selection
         self._series = series
         self._spectra = [np.asarray(d, float) for d in (spectra or [])]
         self._fits = list(fits or [])
         self._j = j
+        self._why = why
         if not same or not all(k < len(self._spectra) for _r, k in self._points or ()):
             self._points = None
         if self._n == 1:
@@ -1290,7 +1296,8 @@ class McaCheckPanels(QWidget):
             p.point = k
             p.set_title('%s · %s' % (role, point_words(s, k)), menu, k)
             fit = self._fits[k] if k < len(self._fits) else None
-            r = F.result_of(fit, self._spectra[k][:, 0], self._j, point=k, words=CHECK_FIT)
+            missing = F.NO_FIT_HERE if self._fits else self._why or F.NO_FIT_YET
+            r = F.result_of(fit, self._spectra[k][:, 0], self._j, point=k, words=CHECK_FIT, missing=missing)
             p.show_fit(self._spectra[k], r, None, ghost=False)
 
     def _picked(self, i, k):
