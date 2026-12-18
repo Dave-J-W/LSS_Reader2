@@ -16105,29 +16105,43 @@ class MainWindow (QMainWindow, BurnTabs):
             # the noise is set only where its own row was edited: a preset chosen keeps the detector's (#636)
             noise=float(self.mcaLineOptions()['noise_kev'])
             typed=tab.lastEdited()=='sum.noise_kev' and abs(float(leaf('sum.noise_kev'))-noise)>1e-12
-            self.mcaPresetApply(p,base=base,noise_set=True if typed else None,this_fit=self.mcaFitSetupThisFit(p))
+            # the range and centres from the preset as validate() leaves it, which mcaPresetApply takes: a pinned value
+            # it refuses (a range from 0 keV) is the file's in the fit too, as the preset and the Messages pane say
+            self.mcaPresetApply(p,base=base,noise_set=True if typed else None,
+                                this_fit=self.mcaFitSetupThisFit(mcapresets.validate(p)[0]))
         finally:
             self.mcaFitSetupWriting=False
         self.mcaFitSetupRefresh()
 
     def mcaFitSetupThisFit(self,p):
-        """(x_range, centres), keV, for the window's FitOptions from the preset ``p`` the Fit setup sub-tab shows:
-        the Fit options panel's "This fit" (#636) is the filed rows window.range_kev and peaks.centres_kev now. A row
-        pinned gives its value; one set back from pinned to "from file" gives the window's own again (the Range field;
-        the line's centres, found by the fit); one left on "from file" keeps what the window has (a restored
+        """(x_range, centres), keV, for the window's FitOptions from the preset ``p`` the Fit setup sub-tab shows
+        (validated): the Fit options panel's "This fit" (#636) is the filed rows window.range_kev and peaks.centres_kev
+        now. A row pinned gives its value; pinned to text that is not numbers, the window's own (the Range field; the
+        line's centres, found by the fit), as the per-element fit then takes the file's, said once in the Messages
+        pane. A row from file gives the window's own where what is in force was pinned: the preset in force says so,
+        or the window still fits the value this sub-tab last pinned; else it keeps what the window has (a restored
         workbook's, a script's)."""
         from lss_core.fitcore import pinned
         fp=mcapresets.source()
         o=self.mcaFitOptions
         out=[o.x_range,tuple(o.centres)]
+        put=getattr(self,'mcaFitSetupPinned',None) or {}
         for k,(path,own) in enumerate((('window.range_kev',None),('peaks.centres_kev',()))):
             v,was=fp._leaf(p,path),fp._leaf(self.mcaPreset,path)
             if pinned.mode(v)=='pinned':
-                got=fp.numbers(pinned.value_of(v),path,[],count=2 if k==0 else None)
-                if got is not None:
+                words=[]
+                got=fp.numbers(pinned.value_of(v),path,words,count=2 if k==0 else None)
+                if got is None:
+                    out[k]=own
+                    if v!=was:
+                        for text in words:
+                            self.notify('Fit options: %s.' % text,title='Fit options',level='info')
+                else:
                     out[k]=tuple(sorted(got)) if k==0 else tuple(got)
-            elif pinned.mode(was)=='pinned':
+            elif pinned.mode(was)=='pinned' or (path in put and out[k]==put[path]):
                 out[k]=own
+            put[path]=out[k] if pinned.mode(v)=='pinned' else None
+        self.mcaFitSetupPinned=put
         return tuple(out)
 
     def updateCutPlotData(self):

@@ -17,7 +17,8 @@ The tab holds the preset it was set to (``set_preset``) and builds the preset no
 an edit compares the two (``mcapresets.changed_rows``) and shows Custom or the preset's name again. It never imports
 mainwindow; the window wires it (#738 Task 5). Signals: ``presetChanged`` (a preset chosen in the combo, saved,
 renamed or deleted), ``settingsChanged`` (any row edited or a preset chosen; ``lastEdited()`` names the row, None
-for a preset chosen), ``userPresetsChanged(dict)`` (the store after Save as, Rename or Delete). ``set_locked(text)``
+for a preset chosen), ``userPresetsChanged(dict)`` (the store after Save as, Rename or Delete; the window takes the
+tab's preset with it: Save and Rename keep the settings on show, Delete sets the start preset). ``set_locked(text)``
 greys the controls while Fit lines runs (the owner's answer on #743: locked until it ends). Its words to the user go
 to ``set_notify``'s callable (the window's Messages pane), else to a message box.
 """
@@ -527,7 +528,8 @@ class FitSetupTab(QWidget):
             QMessageBox.information(self, title, text)
 
     def _save(self):
-        name = self._ask('Save preset', 'Name of the preset:')
+        m = self._base.get('meta', {})                 # a preset of yours chosen: its name offered, as the panel did
+        name = self._ask('Save preset', 'Name of the preset:', m.get('name', '') if m.get('kind') == 'user' else '')
         if not name:
             return None
         old = mcapresets.user_match(self._store, name)
@@ -555,7 +557,10 @@ class FitSetupTab(QWidget):
             self._say('Rename preset', why)
             return why
         self._store = store
-        self.set_preset(store[new])
+        now = self.preset()                    # the settings on show stay, under the new name (the panel renamed the
+        now['meta'] = copy.deepcopy(store[new]['meta'])     # window's preset): pinned values edited since Save too
+        self.show(now, store[new])
+        self._last = None
         self.userPresetsChanged.emit(dict(store))
         self.presetChanged.emit()
         return None
@@ -568,6 +573,5 @@ class FitSetupTab(QWidget):
             return
         self._store = mcapresets.delete_user(self._store, name)
         self.set_preset(P.built_in(mcapresets.start_id()))
-        self.userPresetsChanged.emit(dict(self._store))
+        self.userPresetsChanged.emit(dict(self._store))     # the window takes the start preset with the store, once
         self.presetChanged.emit()
-        self.settingsChanged.emit()
