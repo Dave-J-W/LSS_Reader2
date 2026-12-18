@@ -28,6 +28,9 @@ def _options(beams, shapes, **kw):
 
 
 NO_SCATTER = dict(scatter='none', beam_kev=None, edge_kev=None, scatter_shapes=None)
+# the window widened to the line's Kbeta, 0.94 keV above it (#739 step 4's cases)
+WIDE = peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1, max_peaks=1,
+                        x_range=(LINE - 0.4, LINE + 1.0), centres=(LINE,))
 CASES = {
     'scatter held, tail': dict(shape='tail'),
     'scatter held, gauss': dict(shape='gauss'),
@@ -50,6 +53,16 @@ CASES = {
     "no scatter, the width held at the detector's": dict(NO_SCATTER, width='detector', noise_kev=0.12),
     'no scatter, tail, a fixed width, an element absent': dict(NO_SCATTER, shape='gtail', width='fixed',
                                                                fixed_fwhm_kev=0.19),
+    # several peaks and the family's lines (#739 step 4), the window widened to take Kbeta in (under the scatter peak),
+    # with the tail and the held scatter
+    "scatter held, tail, the family's lines with their ratios free, an element absent": dict(
+        shape='tail', family='Zn K', family_lines='window', family_ratios='free', line_options=WIDE),
+    "scatter held, the family's lines at the table's ratios, the family guessed": dict(
+        family_lines='window', line_options=WIDE),
+    "no scatter, tail, the series' other peak fitted": dict(
+        NO_SCATTER, shape='gtail', peaks='series',
+        line_options=peaks.FitOptions(shape='gaussian', background='linear', n_peaks=2, max_peaks=2,
+                                      x_range=(LINE - 0.4, LINE + 1.0), centres=(LINE, 9.572))),
 }
 
 

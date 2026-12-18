@@ -217,8 +217,34 @@ fitted width. Fit lines' ``'auto'`` (the detector's width for a single spectrum,
 of these: presets map it to ``'pulled'`` (``presets.to_options``), the fit of every built-in, also on a series of one
 point. The known-truth checks are in tests/test_width_source.py.
 
-Not here yet: other peaks of the series' sum (only the element's line is fitted; a note says so), the escape fitted
-rather than stripped.
+**Several peaks and the family's lines** (``ElementsOptions.peaks``, ``family_lines``; LSS_Reader2 #739 step 4, the
+one engine). With the defaults (``'line'``, ``'none'``: today's fit, bit for bit) only the element's line is fitted,
+and the series' sum's other peaks are left to the background (a note says how many). Otherwise, at each point, on the
+sum and each element alike:
+- ``peaks`` ``'series'``: every other peak the series fit found in the window (``line_options``: its centres, its
+  search), each at the series fit's centre and FWHM, held, with its own height (Fit lines' sum fit does the same for
+  its one series);
+- ``family_lines`` ``'edge'``: the line's family's groups just beyond the window, by Fit lines' rule
+  (``fluorescence.edge_lines``, #365), the window widened one detector width past them and their energies added to the
+  series fit's centres, as Fit lines does; ``'window'``: those and the family's groups inside the window (their
+  energies added to the series fit's centres too, so that the series fit that starts the line and centres its pull
+  sees them). The family is ``family`` (a key of the line table, Target's), else the one ``fluorescence.guess_family``
+  guesses from the line asked for and the beam; its lines are ``fluorescence.family_rows`` under each point's beam
+  (``beam_kev``), so an L family's ratios follow the beam across its edges. Lines the detector cannot part (each within
+  half a detector width of the one before) are one group, at their intensity-weighted energy; the line's own group
+  (the one holding the line nearest the line asked for) is the element's line, as today, and a group weaker than
+  ``FAMILY_MIN`` of the family's strongest at that point is left out there. Each group is a peak of the line's shape
+  (its core, tail and step) at its table distance from the line's fitted centre (it moves with the line, as a gain
+  error would move it), of the line's FWHM times the detector model's ratio between the two energies, its height by
+  ``family_ratios``: ``'table'`` the line's height times the table's ratio (over the width ratio, so that the areas
+  keep the table's ratio; no new parameter), ``'free'`` its own, ``'group'`` one scale on the table's ratios.
+The element's area stays its line's (its group's); each result's further peaks (``peaks[1:]``: the family's groups,
+then the other peaks) carry their own areas and errors (by the covariance), and the result's ``model`` draws them.
+The series' sums' shape fits hold them too, at the point of the median beam's ratios. ``'window'`` and the ratios are
+the per-element fit's only until the engine fits the sum (#739 steps 7 and 9); Fit lines' sum fit takes the window's
+'edge'. The known-truth checks are in tests/test_family_lines.py.
+
+Not here yet: the escape fitted rather than stripped.
 """
 import math
 from dataclasses import dataclass, field, fields, replace
@@ -229,7 +255,8 @@ from scipy.special import erfc, erfcx
 from . import peaks
 from ._deps import Cancelled, ensure, parallel_map
 from . import scatter as scatter_model
-from .fluorescence import detector_fwhm, measure_run_noise, strip_escape
+from . import target as targets
+from .fluorescence import EDGE_STRENGTH, detector_fwhm, edge_lines, family_rows, guess_family, measure_run_noise,     strip_escape
 
 METHOD = 'the sum free, then each element from it, free (the owner, 2026-12-10)'
 # 'own' with the default terms (a constant and a slope) is the straight background the method's words named before
@@ -261,6 +288,16 @@ WIDTHS = {'pulled': "free at each point, pulled toward the series fit's",
           'sum': "held at the series' sum's (each element's own sum's)",
           'detector': "held at the detector's (Fano and the noise)",
           'fixed': 'held at a fixed FWHM'}
+# several peaks and the family's lines (module docs, "Several peaks and the family's lines"; #739 step 4)
+PEAKS = {'line': "the element's line only (the series' sum's other peaks left to the background)",
+         'series': "the series' sum's other peaks too, each at its centre and width from the series fit"}
+FAMILY_MODES = {'none': 'not fitted',
+                'edge': "the family's line groups just beyond the window (Fit lines' rule, #365), the window widened "
+                        "one detector width past them",
+                'window': "the family's line groups inside the window, and those just beyond it (as 'edge')"}
+FAMILY_RATIOS = {'table': "held at the line table's ratios to the line", 'free': 'each group its own height',
+                 'group': "one scale on the line table's ratios"}
+FAMILY_MIN = 0.01        # of the family's strongest group: weaker groups are left to the background (the spec's 1 %)
 _SHAPE_PARS = {'gauss': (), 'gstep': ('step',), 'gtail': ('tail', 'tail_kev'), 'tail': ('tail', 'tail_kev', 'step')}
 _TAILED = ('gtail', 'tail')
 _STEPPED = ('gstep', 'tail')
@@ -316,7 +353,10 @@ class ElementsOptions:
     (module docs, "Where the width comes from"; 'pulled', the default, is today's fit, bit for bit), with
     ``fixed_fwhm_kev`` (keV, 'fixed''s width), ``noise_kev`` (keV, the detector's electronic noise FWHM, for
     'detector') and ``noise_from_run`` ('detector': the noise measured from the elastic peak on the series' sum where
-    ``beam_kev`` is given)."""
+    ``beam_kev`` is given); ``peaks``: one of ``PEAKS``, ``family_lines``: one of ``FAMILY_MODES``, ``family``: the
+    line's family (a key of the line table, 'Cu K', 'Nd L'; None: guessed from the line asked for and the beam),
+    ``family_ratios``: one of ``FAMILY_RATIOS`` (module docs, "Several peaks and the family's lines"; 'line' and 'none',
+    the defaults, are today's fit, bit for bit; the family's lines need ``beam_kev``, each point's beam energy)."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
@@ -344,6 +384,10 @@ class ElementsOptions:
     fixed_fwhm_kev: float = 0.0
     noise_kev: float = 0.12
     noise_from_run: bool = False
+    peaks: str = 'line'
+    family_lines: str = 'none'
+    family: object = None
+    family_ratios: str = 'table'
 
     def check(self):
         if not (np.isfinite(self.escape_scale) and self.escape_scale > 0):
@@ -403,6 +447,16 @@ class ElementsOptions:
                              % (self.fixed_fwhm_kev,))
         if not (np.isfinite(self.noise_kev) and self.noise_kev >= 0):
             raise ValueError("noise_kev %r: the detector's noise FWHM, keV, 0 or above" % (self.noise_kev,))
+        for name, value, allowed in (('peaks', self.peaks, PEAKS), ('family_lines', self.family_lines, FAMILY_MODES),
+                                     ('family_ratios', self.family_ratios, FAMILY_RATIOS)):
+            if value not in allowed:
+                raise ValueError('%s %r: use one of %s' % (name, value, ', '.join(allowed)))
+        if self.family is not None and not targets.known(self.family):
+            raise ValueError("family %r: a family of the line table ('Cu K', 'Nd L'), or None" % (self.family,))
+        if self.family_lines != 'none' and self.beam_kev is not None:
+            b = np.asarray(self.beam_kev, float)
+            if np.any(np.isfinite(b)) and float(np.nanmax(b)) > 200.0:
+                raise ValueError('beam_kev up to %g: give it in keV (it looks like eV)' % float(np.nanmax(b)))
         return self
 
 
@@ -456,8 +510,10 @@ class ShapedFitResult(peaks.FitResult):
     def model(self, x):
         x = np.asarray(x, float)
         p = self.peaks[0]
-        return (self.background_at(x) + _line(x, p.height, p.centre, p.fwhm, self.line_shape['kind'], self.line_shape)
-                + self.held_at(x))
+        out = self.background_at(x) + _line(x, p.height, p.centre, p.fwhm, self.line_shape['kind'], self.line_shape)
+        for q in self.peaks[1:]:                        # #739 step 4: the family's groups and the other peaks
+            out = out + _line(x, q.height, q.centre, q.fwhm, self.line_shape['kind'], self.line_shape)
+        return out + self.held_at(x)
 
 
 def _sigma_of(w):
@@ -576,10 +632,14 @@ class _Model:
     parameters; ``free``: the shape's parameters fitted instead, appended to theta after the background's in this
     order; ``fixed``: counts per channel added and not fitted (the held scatter), or None; ``held_w``: the FWHM held
     (keV; theta keeps its place, the model ignores it and its derivative is 0: ``_poisson_map`` leaves it out of
-    the fit), or None (fitted)."""
+    the fit), or None (fitted); ``comp``: the family's line groups beside the line (#739 step 4), dict(de (keV from
+    the line's centre, moving with it), ratio (the table's intensity over the line's at this point), s (the detector
+    width's ratio there over the line's), how (``FAMILY_RATIOS``)), or None; ``others``: other peaks of the series'
+    sum, [(centre, FWHM)] held, each its own height. Their parameters follow the shape's in theta: a height per group
+    ('free') or one scale ('group'; 'table' adds none), then a height per other peak. Each takes the line's shape."""
 
     def __init__(self, x, u, kind, B=None, held=None, shape='gauss', sp=None, free=(), fixed=None, powers=(0, 1),
-                 core='gaussian', held_w=None):
+                 core='gaussian', held_w=None, comp=None, others=()):
         self.x, self.u, self.kind = x, u, kind
         self.fixed = None if fixed is None else np.asarray(fixed, float)
         self.powers = tuple(powers)
@@ -591,6 +651,73 @@ class _Model:
         self.plain = shape == 'gauss' and core == 'gaussian'        # today's model, with its analytic derivatives
         self.nb = {'own': len(self.powers), 'scale': 1, 'held': 0}[kind]
         self.held_w = None if held_w is None else float(held_w)
+        self.comp = comp if comp is not None and len(comp['de']) else None
+        self.others = tuple(others)
+        self.n_comp = 0 if self.comp is None else {'table': 0, 'free': len(self.comp['de']), 'group': 1}[
+            self.comp['how']]
+        self.extra0 = 3 + self.nb + len(self.free)            # theta's first companion parameter
+        if self.comp is not None or self.others:
+            self.plain = False
+
+    def comp_heights(self, th):
+        """Each family group's height at ``th``."""
+        c = self.comp
+        base = th[0] * np.asarray(c['ratio'], float) / np.asarray(c['s'], float)
+        if c['how'] == 'table':
+            return base
+        if c['how'] == 'group':
+            return th[self.extra0] * base
+        return np.asarray(th[self.extra0:self.extra0 + len(c['de'])], float)
+
+    def _lines(self, th):
+        """The line and its companions, counts per channel."""
+        w, sp = self._w(th), self.shape_of(th)
+        out = _line(self.x, th[0], th[1], w, self.shape, sp)
+        if self.comp is not None:
+            for hg, de, sg in zip(self.comp_heights(th), self.comp['de'], self.comp['s']):
+                out = out + _line(self.x, hg, th[1] + de, w * sg, self.shape, sp)
+        for i, (co, wo) in enumerate(self.others):
+            out = out + _line(self.x, th[self.extra0 + self.n_comp + i], co, wo, self.shape, sp)
+        return out
+
+    def extra_peaks(self, th, cov):
+        """[(centre, its error, FWHM, its error, height, its error, area, its error)] of the companions (the family's
+        groups, then the other peaks), counts per channel; the errors from the covariance by the gradients (central
+        differences)."""
+        th = np.asarray(th, float)
+        sp = self.shape_of(th)
+        out = []
+
+        def grad(f):
+            g = np.zeros(len(th))
+            for i in range(len(th)):
+                step = 1e-6 * max(abs(th[i]), 1e-3)
+                qp, qm = th.copy(), th.copy()
+                qp[i] += step
+                qm[i] -= step
+                g[i] = (f(qp) - f(qm)) / (2 * step)
+            return g
+
+        def err(f):
+            g = grad(f)
+            return math.sqrt(max(float(g @ cov @ g), 0.0))
+
+        def area_of(h, w, q):
+            sq = self.shape_of(q)
+            t = sq.get('tail', 0.0) if self.shape in _TAILED else 0.0
+            return h * w * _unit_area(sq) / (1.0 - t)
+        if self.comp is not None:
+            for g, (de, sg) in enumerate(zip(self.comp['de'], self.comp['s'])):
+                fh = lambda q, g=g: float(self.comp_heights(q)[g])                       # noqa: E731
+                fa = lambda q, g=g, sg=sg: area_of(fh(q), self._w(q) * sg, q)            # noqa: E731
+                out.append((float(th[1] + de), math.sqrt(max(float(cov[1, 1]), 0.0)), float(self._w(th) * sg),
+                            float(sg) * math.sqrt(max(float(cov[2, 2]), 0.0)), fh(th), err(fh), fa(th), err(fa)))
+        for i, (co, wo) in enumerate(self.others):
+            k = self.extra0 + self.n_comp + i
+            fa = lambda q, k=k, wo=wo: area_of(q[k], wo, q)                              # noqa: E731
+            out.append((float(co), 0.0, float(wo), 0.0, float(th[k]), math.sqrt(max(float(cov[k, k]), 0.0)),
+                        fa(th), err(fa)))
+        return out
 
     def _w(self, th):
         return th[2] if self.held_w is None else self.held_w
@@ -638,7 +765,9 @@ class _Model:
         return h, c, w, g, bg
 
     def mu(self, th):
-        if not self.plain:
+        if self.comp is not None or self.others:
+            out = self._lines(th) + self._bg(th)
+        elif not self.plain:
             out = _line(self.x, th[0], th[1], self._w(th), self.shape, self.shape_of(th)) + self._bg(th)
         else:
             h, c, w, g, bg = self.parts(th)
@@ -646,6 +775,8 @@ class _Model:
         return out if self.fixed is None else out + self.fixed
 
     def jac(self, th):
+        if self.comp is not None or self.others:
+            return self._jac_extra(th)
         if not self.plain:
             return self._jac_shaped(th)
         h, c, w, g, bg = self.parts(th)
@@ -683,6 +814,28 @@ class _Model:
         cols += [num[i] for i in idx[2:]]
         return np.column_stack(cols)
 
+    def _jac_extra(self, th):
+        """With companions: every line parameter (the height, centre, FWHM, the free shape's, the companions') by
+        central differences of the line and its companions (``_jac_shaped``'s steps), the background's analytic."""
+        th = np.asarray(th, float)
+        idx = [0, 1, 2] + list(range(3 + self.nb, len(th)))
+        num = {2: np.zeros(len(self.x))} if self.held_w is not None else {}
+        for i in idx:
+            if i in num:
+                continue
+            step = 1e-6 * max(abs(th[i]), 1e-3)
+            qp, qm = th.copy(), th.copy()
+            qp[i] += step
+            qm[i] -= step
+            num[i] = (self._lines(qp) - self._lines(qm)) / (2 * step)
+        cols = [num[0], num[1], num[2]]
+        if self.kind == 'own':
+            cols += self.cols
+        elif self.kind == 'scale':
+            cols += [self.B]
+        cols += [num[i] for i in range(3 + self.nb, len(th))]
+        return np.column_stack(cols)
+
     def background_coef(self, th):
         """The background's coefficients in u from power 0 up, counts (zeros for a power left out)."""
         if self.kind == 'own':
@@ -691,12 +844,13 @@ class _Model:
         return s * _dense(self.Bc, self.powers)
 
 
-def _bounds(kind, window, fwhm_bounds, free=(), n_own=2):
-    """Each parameter's bounds; ``n_own``: the 'own' background's number of terms."""
+def _bounds(kind, window, fwhm_bounds, free=(), n_own=2, n_extra=0):
+    """Each parameter's bounds; ``n_own``: the 'own' background's number of terms; ``n_extra``: the companions'
+    parameters after the shape's (unbounded: heights and a scale may go negative, as the line's height)."""
     lo = [-np.inf, window[0], fwhm_bounds[0]] + {'own': [-np.inf] * n_own, 'scale': [-np.inf], 'held': []}[kind]
     hi = [np.inf, window[1], fwhm_bounds[1]] + {'own': [np.inf] * n_own, 'scale': [np.inf], 'held': []}[kind]
-    lo += [_SHAPE_BOUNDS[nm][0] for nm in free]
-    hi += [_SHAPE_BOUNDS[nm][1] for nm in free]
+    lo += [_SHAPE_BOUNDS[nm][0] for nm in free] + [-np.inf] * n_extra
+    hi += [_SHAPE_BOUNDS[nm][1] for nm in free] + [np.inf] * n_extra
     return np.array(lo, float), np.array(hi, float)
 
 
@@ -907,7 +1061,12 @@ def _result(m, th, cov, chi2, dof, k, x0, xs, window, words, options, extra_err=
     eta = float(sp['eta']) if eta is None else eta
     p = peaks.Peak(float(th[1]), math.sqrt(max(cov[1, 1], 0.0)), float(th[2]), math.sqrt(max(cov[2, 2], 0.0)),
                    float(th[0] * k), math.sqrt(max(cov[0, 0], 0.0)) * k, float(area), float(area_err), m.core, eta)
-    args = ([p], m.background_coef(th) * k, x0, xs, chi2, tuple(window), int(len(m.x)), True, '; '.join(words), options)
+    more = []
+    if m.comp is not None or m.others:                  # #739 step 4: the family's groups, then the other peaks
+        more = [peaks.Peak(c, ce, w, we, h * k, he * k, a * k, ae * k, m.core, eta)
+                for c, ce, w, we, h, he, a, ae in m.extra_peaks(th, cov)]
+    args = ([p] + more, m.background_coef(th) * k, x0, xs, chi2, tuple(window), int(len(m.x)), True, '; '.join(words),
+            options)
     if m.plain and m.fixed is None:
         return peaks.FitResult(*args)
     extra = {} if m.fixed is None else dict(held=(np.asarray(m.x, float), m.fixed * k), scatter=dict(held or {}))
@@ -915,13 +1074,14 @@ def _result(m, th, cov, chi2, dof, k, x0, xs, window, words, options, extra_err=
 
 
 def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 1), core='gaussian', held_w=None,
-               with_width=False):
+               with_width=False, comp=None, others=()):
     """The line's shape on a series' sum (``n``: counts on ``x``): every parameter free, a background of ``powers``
     (today's straight one: (0, 1)), on the core ``core``, from each start of ``_SHAPE_STARTS``. Kept: the converged
     start of the best deviance (of any start if none converged; a start whose fit is not finite is never kept). Returns
     (the shape's parameters, words: any at a bound or not converged), and with ``with_width`` the FWHM fitted too
     (keV; the held one where ``held_w`` is given). ``fixed``: counts on ``x`` held in the model (the summed scatter),
-    or None; ``held_w``: the FWHM held (keV, #739 step 3), or None (fitted)."""
+    or None; ``held_w``: the FWHM held (keV, #739 step 3), or None (fitted); ``comp``, ``others``: the family's groups
+    and the series' other peaks fitted beside the line (``_Model``; #739 step 4), or None and ()."""
     wm = (x >= window[0]) & (x <= window[1])
     xw, nw = x[wm], n[wm]
     fw = None if fixed is None else np.asarray(fixed, float)[wm]
@@ -933,15 +1093,18 @@ def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 
     b0 = float(np.median(side))
     w0 = min(max(w0, fwhm_bounds[0]), fwhm_bounds[1])
     h0 = max(float(nw.max() - (b0 if 0 in powers else 0.0)), 1.0)
-    lo, hi = _bounds('own', window, fwhm_bounds, free, len(powers))
+    ex = _extra_start(comp, others, h0, [max(float(nw[int(np.argmin(np.abs(xw - co)))]) - b0, 1.0)
+                                         for co, _ in others])
+    lo, hi = _bounds('own', window, fwhm_bounds, free, len(powers), len(ex))
     starts = [[]]
     for nm in free:
         starts = [s + [v] for s in starts for v in _SHAPE_STARTS[nm]]
     bs = [b0 if p == 0 else 0.0 for p in powers]
     got = []
     for st in starts:
-        m = _Model(xw, u, 'own', shape=shape, free=free, fixed=fw, powers=powers, core=core, held_w=held_w)
-        th, cov, chi2, dof, at, ok, share = _poisson_map(m, nw, [h0, c0, w0] + bs + st, lo, hi, None)
+        m = _Model(xw, u, 'own', shape=shape, free=free, fixed=fw, powers=powers, core=core, held_w=held_w,
+                   comp=comp, others=others)
+        th, cov, chi2, dof, at, ok, share = _poisson_map(m, nw, [h0, c0, w0] + bs + st + ex, lo, hi, None)
         mu = np.maximum(m.mu(th), _FLOOR)
         dev = float(2 * np.sum(mu - nw + np.where(nw > 0, nw * np.log(np.maximum(nw, _FLOOR) / mu), 0.0)))
         if np.isfinite(dev) and np.all(np.isfinite(th)):
@@ -953,11 +1116,167 @@ def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 
     pool = [g for g in got if g[4]] or got
     dev, m, th, at, ok = min(pool, key=lambda g: g[0])
     sp = m.shape_of(th)
-    names = ['height', 'centre', 'fwhm'] + ['b%d' % p for p in powers] + list(free)
+    names = ['height', 'centre', 'fwhm'] + ['b%d' % p for p in powers] + list(free) + _extra_names(m)
     words = ['the shape on the sum: ' + w for w in _words(at, names, ok, (0.0, 0.0), 1.0)]
     if with_width:
         return {nm: sp[nm] for nm in free}, words, float(th[2])
     return {nm: sp[nm] for nm in free}, words
+
+
+def _extra_start(comp, others, h0, other_heights):
+    """The companions' starting parameters (``_Model``'s order): the family's groups' (none at the table's ratios;
+    one scale 1 for 'group'; each group's table height for 'free', from the line's start ``h0``), then the other peaks'
+    heights ``other_heights``."""
+    out = []
+    if comp is not None and len(comp['de']):
+        if comp['how'] == 'group':
+            out.append(1.0)
+        elif comp['how'] == 'free':
+            out += [h0 * r / sg for r, sg in zip(comp['ratio'], comp['s'])]
+    return out + [float(v) for v in other_heights]
+
+
+def _extra_names(m):
+    """The names of ``m``'s companion parameters, for the words (they are unbounded, so a name is never at a bound)."""
+    names = []
+    if m.comp is not None:
+        names += {'table': [], 'group': ["the family's scale"],
+                  'free': ['%s height' % nm for nm in m.comp.get('names', [''] * len(m.comp['de']))]}[m.comp['how']]
+    return names + ['peak at %.3f keV height' % co for co, _ in m.others]
+
+
+def _family_groups(fam, beams, noise_kev):
+    """The family ``fam``'s lines under each point's beam (``beams``, keV; ``fluorescence.family_rows``), gathered into
+    the groups the detector cannot part: sorted by energy, a line within half a detector width (``detector_fwhm`` at
+    its energy, ``noise_kev``) of the one before joins its group. Returns [dict(name (its strongest line's), kev (each
+    point's intensity-weighted energy; the group's mean over the points where it is absent), inten (each point's
+    summed relative intensity, 0 where absent))], or None where the family has no line under any point's beam."""
+    rows_at = {}
+    for b in beams:
+        key = round(float(b), 4) if np.isfinite(b) else None
+        if key not in rows_at:
+            rows_at[key] = family_rows(fam, key) if key is not None else []
+    energy, strength = {}, {}
+    for rows in rows_at.values():
+        for nm, e, i in rows:
+            energy.setdefault(nm, float(e))
+            strength[nm] = max(strength.get(nm, 0.0), float(i))
+    if not energy:
+        return None
+    order = sorted(energy, key=lambda nm: energy[nm])
+    members = [[order[0]]]
+    for nm in order[1:]:
+        if energy[nm] - energy[members[-1][-1]] <= 0.5 * detector_fwhm(energy[nm], noise_kev):
+            members[-1].append(nm)
+        else:
+            members.append([nm])
+    out = []
+    for grp in members:
+        kev, inten = np.full(len(beams), np.nan), np.zeros(len(beams))
+        for k, b in enumerate(beams):
+            rows = {nm: (e, i) for nm, e, i in rows_at[round(float(b), 4) if np.isfinite(b) else None]}
+            got = [rows[nm] for nm in grp if nm in rows]
+            if got and sum(i for _, i in got) > 0:
+                inten[k] = sum(i for _, i in got)
+                kev[k] = sum(e * i for e, i in got) / inten[k]
+        mean = np.nanmean(kev) if np.any(np.isfinite(kev)) else float(np.mean([energy[nm] for nm in grp]))
+        kev[~np.isfinite(kev)] = mean
+        out.append(dict(name=max(grp, key=lambda nm: strength[nm]), kev=kev, inten=inten))
+    return out
+
+
+def _family(opt, o, x, n_points, given_window=None):
+    """The family's lines for this fit (module docs, "Several peaks and the family's lines"): (the plan, or None where
+    none is fitted; the line options, for 'edge' and 'window' with the box widened one detector width past the groups
+    just beyond it and the groups' energies added to the series fit's centres, as Fit lines does (#365); notes).
+    ``given_window``: the window of a series fit given to ``fit_elements``, which is kept (nothing beyond it can be
+    fitted). The plan: dict(family, groups (``_family_groups``), main (the line's group), selected (the groups fitted),
+    top (each point's strongest group's intensity))."""
+    if opt.family_lines == 'none':
+        return None, o, []
+    say = "the family's lines (%s): " % opt.family_lines
+    if not o.centres:
+        return None, o, [say + 'no line asked for, so none is fitted (they are placed from it)']
+    centre = float(o.centres[0])
+    b = None if opt.beam_kev is None else np.asarray(opt.beam_kev, float).ravel()
+    if b is None or not np.any(np.isfinite(b)):
+        return None, o, [say + 'no beam energy given, so none is fitted (the line table needs it)']
+    beams = b if len(b) == n_points else np.full(n_points, float(np.nanmedian(b)))
+    med = float(np.nanmedian(beams))
+    fam, how = opt.family, ''
+    if fam is None:
+        fam, how = guess_family(centre, med), ', the family guessed from the line asked for'
+    if fam is None:
+        return None, o, [say + 'no family given, and none could be guessed from the line asked for, so none is fitted']
+    groups = _family_groups(fam, beams, opt.noise_kev)
+    if groups is None:
+        return None, o, [say + '%s has no line under the beam, so none is fitted' % fam]
+    main = int(min(range(len(groups)), key=lambda g: abs(float(np.median(groups[g]['kev'])) - centre)))
+    top = np.max([g['inten'] for g in groups], axis=0)
+    at = [float(np.median(g['kev'])) for g in groups]
+    strong = [g for g in range(len(groups)) if g != main and
+              np.any(groups[g]['inten'] >= FAMILY_MIN * np.where(top > 0, top, np.inf))]
+    fw = detector_fwhm(centre, opt.noise_kev)
+    notes, selected, edges = [], [], []
+    if given_window is not None:
+        box = tuple(given_window)
+        notes.append(say + "the series fit was given, so its window is kept: the family's groups beyond it are not "
+                           "fitted")
+    else:
+        box = _window(x, o)[1]
+        if o.x_range:
+            for e in edge_lines(centre, o.x_range, fam, med, opt.noise_kev):
+                if not all(abs(e - float(c)) > 0.5 * fw for c in o.centres):
+                    continue
+                g = min(strong, key=lambda q: abs(at[q] - e)) if strong else None
+                if g is not None and abs(at[g] - e) <= 0.5 * fw and g not in selected:
+                    selected.append(g)
+                    edges.append(e)
+    if opt.family_lines == 'window':
+        selected += [g for g in strong if box[0] <= at[g] <= box[1] and g not in selected]
+    if edges:
+        lo, hi = min(o.x_range), max(o.x_range)
+        for e in edges:
+            lo, hi = min(lo, e - fw), max(hi, e + fw)
+        o = replace(o, x_range=(lo, hi), centres=tuple(o.centres) + tuple(edges),
+                    n_peaks=max(o.n_peaks, 1) + len(edges))            # 0 (as many as found) is the one line here
+    inside = [at[g] for g in selected if at[g] not in edges and all(abs(at[g] - float(c)) > 0.5 * fw
+                                                                     for c in o.centres)]
+    if inside:
+        o = replace(o, centres=tuple(o.centres) + tuple(inside), n_peaks=max(o.n_peaks, 1) + len(inside))
+    if not selected:
+        notes.append(say + '%s%s: %s, so none is fitted' % (
+            fam, how, 'no group of it at least %g %% of its strongest inside or just beyond the window'
+            % (100 * FAMILY_MIN) if opt.family_lines == 'window' else
+            "no group of it just beyond the window by Fit lines' rule (#365: within a detector width, at least %g of "
+            "its strongest)" % EDGE_STRENGTH))
+        return None, o, notes
+    notes.append(say + '%s%s: the %s group(s) at %s keV, %s%s' % (
+        fam, how, ', '.join(groups[g]['name'] for g in selected), ', '.join('%.3f' % at[g] for g in selected),
+        FAMILY_RATIOS[opt.family_ratios], '; the window widened to %.3f to %.3f keV' % o.x_range if edges else ''))
+    return dict(family=fam, groups=groups, main=main, selected=selected, top=top, beams=beams), o, notes
+
+
+def _companions_at(plan, k, how, noise_kev):
+    """The family's groups beside the line at point ``k`` (``_Model``'s ``comp``): each selected group present there
+    at least ``FAMILY_MIN`` of the strongest, its distance from the line's group, its intensity's ratio to it and the
+    detector width's ratio; None where none is, or the line's own group is not excited at that point."""
+    if plan is None:
+        return None
+    g0 = plan['groups'][plan['main']]
+    i0, e0 = float(g0['inten'][k]), float(g0['kev'][k])
+    if not i0 > 0:
+        return None
+    de, ratio, sw, names = [], [], [], []
+    for g in plan['selected']:
+        gr = plan['groups'][g]
+        if not gr['inten'][k] >= FAMILY_MIN * plan['top'][k]:
+            continue
+        de.append(float(gr['kev'][k]) - e0)
+        ratio.append(float(gr['inten'][k]) / i0)
+        sw.append(detector_fwhm(float(gr['kev'][k]), noise_kev) / detector_fwhm(e0, noise_kev))
+        names.append(gr['name'])
+    return dict(de=de, ratio=ratio, s=sw, how=how, names=names) if de else None
 
 
 def _summed(series, lo_w, hi_w):
@@ -1091,12 +1410,13 @@ def _element_counts(de, f_ek, lo_w, hi_w):
     return xe, ye, se, _scale_k(ye, se) * f_ek
 
 
-def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None, held_w=None):
+def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None, held_w=None, comp=None, others=()):
     """The line's shape on the series' sum and on each element's own sum (module docs, "The line's shape"): (the
     sum's parameters, [each element's], notes, (the sum's FWHM, [each element's])). An element absent at every point
     takes the sum's. ``held_t``, ``held_e``: the held scatter per point on the window (the sum's; [element][point]),
     summed and held in the shape's fits too, or None; ``held_w``: the FWHM held in them (keV; #739 step 3, the width
-    'detector' or 'fixed'), or None (fitted: the widths returned are the fits')."""
+    'detector' or 'fixed'), or None (fitted: the widths returned are the fits'); ``comp``, ``others``: the family's
+    groups (at one point's ratios) and the series' other peaks fitted beside the line (#739 step 4), or None and ()."""
     lo_w, hi_w = window
     n_el = len(els)
     tq, eq, tf, ef = [], [[] for _ in range(n_el)], [], [[] for _ in range(n_el)]
@@ -1124,7 +1444,8 @@ def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None, he
     powers = _powers(opt.terms)
     (xt, nt), ft = with_held(tq, tf)
     sp_t, words, w_t = _fit_shape(xt, nt, window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=ft,
-                                  powers=powers, core=opt.core, held_w=held_w, with_width=True)
+                                  powers=powers, core=opt.core, held_w=held_w, with_width=True, comp=comp,
+                                  others=others)
     notes = ['the sum: ' + w for w in words]
     sp_e, w_e = [], []
     for e in range(n_el):
@@ -1134,7 +1455,8 @@ def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None, he
             w_e.append(w_t)
             continue
         sp, words, we = _fit_shape(got[0], got[1], window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=fe_,
-                                   powers=powers, core=opt.core, held_w=held_w, with_width=True)
+                                   powers=powers, core=opt.core, held_w=held_w, with_width=True, comp=comp,
+                                   others=others)
         sp_e.append(sp)
         w_e.append(we)
         notes += ['element %d: %s' % (e + 1, w) for w in words]
@@ -1408,9 +1730,10 @@ def _prep(opt):
     return lambda d: np.asarray(d, float)
 
 
-def _method(opt, powers, free, sc_rec):
+def _method(opt, powers, free, sc_rec, fam_rec=None):
     """The method's words, as every combined row carries them: the background, the pull, the scatter held (from the
-    scatter's record ``sc_rec``) and the line's shape."""
+    scatter's record ``sc_rec``), the line's shape, and the family's lines and the other peaks fitted (``fam_rec``,
+    #739 step 4: dict(family, groups, ratios, others), or None)."""
     bg_words = OWN_TERMS if opt.background == 'own' and powers != (0, 1) else BACKGROUNDS[opt.background]
     pr = opt.prior_kev
     if opt.width != 'pulled' and pr is not None:         # a held width: the pull on the FWHM does nothing
@@ -1452,6 +1775,12 @@ def _method(opt, powers, free, sc_rec):
                       else 'the held values')
             method += ' (pulled toward %s: %s)' % (toward, ', '.join(
                 '%s %g' % (nm, w) if nm != 'tail_kev' else 'tail length %.0f eV' % (1e3 * w) for nm, w in pulled))
+    if fam_rec and fam_rec.get('groups'):
+        method += "; the family's lines: %s's %s, %s" % (fam_rec['family'], ', '.join(fam_rec['groups']),
+                                                         FAMILY_RATIOS[fam_rec['ratios']])
+    if fam_rec and fam_rec.get('others'):
+        method += "; %d other peak(s) of the series' sum, each at its centre and width from the series fit" % \
+            fam_rec['others']
     return method
 
 
@@ -1581,28 +1910,40 @@ def _point(k, d, els_k, opt, s):
     u = (xw - x0) / xs
     ft = None if held_t is None else held_t[k]
     hw = s.get('held_width')                             # #739 step 3: the FWHM held at every point, or None
+    comps = s.get('companions')                          # #739 step 4: the family's groups at each point, and
+    comp = None if not comps else comps[k]               # the series' other peaks
+    others, o_idx = tuple(s.get('others') or ()), list(s.get('other_index') or ())
     ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=ft, powers=powers, core=opt.core,
-                held_w=None if hw is None else hw['total'])
+                held_w=None if hw is None else hw['total'], comp=comp, others=others)
     if starts is not None:
         r0 = starts[k]
         h0 = r0.peaks[j].height / kt
+        ho = [r0.peaks[i].height / kt for i in o_idx]
         bgs = r0.background_at(xw) / kt - (0.0 if ft is None else ft)
         bs = list(np.linalg.lstsq(np.column_stack(_columns(u, powers)), bgs, rcond=None)[0]) if powers else []
     else:
         b0 = float(np.median(n))
         bs = [b0 if p == 0 else 0.0 for p in powers]
         h0 = max(float(n.max() - (b0 if 0 in powers else 0.0)), 1.0)
-    lo, hi = _bounds('own', s['window'], opt.fwhm_bounds, free, nb_t)
+        ho = [max(float(n[int(np.argmin(np.abs(xw - co)))]) - b0, 1.0) for co, _ in others]
+    ex = _extra_start(comp, others, h0, ho)
+    lo, hi = _bounds('own', s['window'], opt.fwhm_bounds, free, nb_t, len(ex))
     prior = None if pr is None else (shape[0], shape[1], pr[0], pr[1])
     th0 = [h0, shape[0], min(max(shape[1], opt.fwhm_bounds[0]), opt.fwhm_bounds[1])] + bs
-    th0 += [sp_t[nm] for nm in free]
+    th0 += [sp_t[nm] for nm in free] + ex
     ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior, _shape_prior(
         opt, free, 3 + nb_t, sp_t, _point_targets(s, 'total', k)))
-    words = _words(at, names['own'], ok, share, opt.pull_share) + list(info_t[k].get('words', []))
+    xn = _extra_names(ms)
+    words = _words(at, names['own'] + xn, ok, share, opt.pull_share) + list(info_t[k].get('words', []))
     rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k])
     at_t = (int(dof), len(ths) - (hw is not None), float(kt))
     ct, wt = ths[1], ths[2]
     sidemask = np.abs(xw - ct) > 1.5 * wt
+    if comp is not None:                                 # the side bands leave out the companions too (#739 step 4)
+        for de, sg in zip(comp['de'], comp['s']):
+            sidemask &= np.abs(xw - ct - de) > 1.5 * wt * sg
+    for co, wo in others:
+        sidemask &= np.abs(xw - co) > 1.5 * wo
     prior_e = None if pr is None else (ct, wt, pr[0], pr[1])
     perts = []
     if nb_t:
@@ -1635,12 +1976,15 @@ def _point(k, d, els_k, opt, s):
         kind = info_e[e][k].get('background', s['background_kind'])
         w_e = None if hw is None else hw['elements'][e]
         me = _Model(xe, ue, kind, B=B, held=side_e, shape=opt.shape, sp=sp_e[e], free=free, fixed=fe_,
-                    powers=powers, core=opt.core, held_w=w_e)
+                    powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others)
         seed = [ths[0] * r_kt * share_e, ct, wt]
         t0 = seed + {'own': [ths[3 + i] * r_kt * side_e for i in range(nb_t)], 'scale': [side_e],
                      'held': []}[kind]
         t0 += [sp_e[e][nm] for nm in free]
-        lo_e, hi_e = _bounds(kind, s['window'], opt.fwhm_bounds, free, nb_t)
+        # the companions from the sum's: a scale as it is, heights in this element's counts at its share
+        t0 += [v if comp is not None and comp['how'] == 'group' and i == 0 else v * r_kt * share_e
+               for i, v in enumerate(ths[ms.extra0:])]
+        lo_e, hi_e = _bounds(kind, s['window'], opt.fwhm_bounds, free, nb_t, len(ths) - ms.extra0)
         sh_e = _shape_prior(opt, free, 3 + {'own': nb_t, 'scale': 1, 'held': 0}[kind], sp_e[e],
                             _point_targets(s, e, k))
         the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e, sh_e)
@@ -1650,12 +1994,12 @@ def _point(k, d, els_k, opt, s):
             dd = []
             for i, dp in enumerate(perts):
                 mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
-                            free=free, fixed=fe_, powers=powers, core=opt.core, held_w=w_e)
+                            free=free, fixed=fe_, powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others)
                 thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e, sh_e)[0]
                 dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
             d_bg += np.array(dd)
             extra = math.sqrt(float(np.sum(np.square(dd))))
-        we_words = _words(ate, names[kind], oke, sharee, opt.pull_share) + list(info_e[e][k].get('words', []))
+        we_words = _words(ate, names[kind] + xn, oke, sharee, opt.pull_share) + list(info_e[e][k].get('words', []))
         re_ = _result(me, the, cove, chi2e, dofe, ke, x0, xs, s['window'], we_words, o, extra_err=extra,
                       held=info_e[e][k])
         each_k.append(re_)
@@ -1688,6 +2032,7 @@ def _fit_elements(spectra, total, opt, series, prog):
     prep = _prep(opt)
     tot = [prep(d) for d in total]
     els = [[None if d is None else prep(d) for d in sp] for sp in spectra]
+    fam_plan, o, fam_notes = _family(opt, o, tot[0][:, 0], len(tot), None if series is None else series[1])
     with prog.stage(5, text="the series' sum"):
         shape, window, starts, j, n_other = series if series is not None else _series(tot, o)
     lo_w, hi_w = window
@@ -1705,8 +2050,49 @@ def _fit_elements(spectra, total, opt, series, prog):
     if opt.core != 'gaussian' and o.shape != opt.core:
         notes.append("the series fit that starts the line and centres its pull is a %s, the line's core a %s"
                      % (o.shape, opt.core))
-    if n_other:
-        notes.append('%d other peak(s) of the series\' sum are not fitted here' % n_other)
+    comps, others, o_idx, fam_rec = None, (), [], None      # #739 step 4: the family's groups, the other peaks
+    if fam_plan is not None:
+        line_g = fam_plan['groups'][fam_plan['main']]
+        e0 = float(np.median(line_g['kev']))
+        kept = [g for g in fam_plan['selected']
+                if lo_w <= shape[0] + float(np.median(fam_plan['groups'][g]['kev'])) - e0 <= hi_w]
+        if len(kept) < len(fam_plan['selected']):
+            fam_notes.append("the family's lines: %s left out, beyond the series' window" % ', '.join(
+                fam_plan['groups'][g]['name'] for g in fam_plan['selected'] if g not in kept))
+        fam_plan = dict(fam_plan, selected=kept) if kept else None
+    if fam_plan is not None:
+        comps = [_companions_at(fam_plan, k, opt.family_ratios, opt.noise_kev) for k in range(len(tot))]
+        if not any(c is not None for c in comps):
+            fam_notes.append("the family's lines: none at least %g of the strongest at any point, so none is fitted"
+                             % FAMILY_MIN)
+            comps = None
+    fw0 = detector_fwhm(float(shape[0]), opt.noise_kev)
+    taken = []                                              # the series' peaks that are the family's groups
+    if starts is not None and n_other:
+        for i, pk in enumerate(starts[0].peaks):
+            if i != j and comps is not None and any(
+                    abs(pk.centre - shape[0] - float(np.median(fam_plan['groups'][g]['kev'])) +
+                        float(np.median(fam_plan['groups'][fam_plan['main']]['kev']))) <= 0.5 * fw0
+                    for g in fam_plan['selected']):
+                taken.append(i)
+        if opt.peaks == 'series':
+            o_idx = [i for i in range(len(starts[0].peaks)) if i != j and i not in taken]
+            others = tuple((float(starts[0].peaks[i].centre), float(starts[0].peaks[i].fwhm)) for i in o_idx)
+    elif opt.peaks == 'series' and starts is None:
+        notes.append("peaks 'series': the series fit found no peaks, so none but the line is fitted")
+    left = n_other - len(taken) - len(others)
+    if left:
+        notes.append('%d other peak(s) of the series\' sum are not fitted here' % left)
+    if taken:
+        notes.append("%d peak(s) of the series' sum fitted as the family's lines" % len(taken))
+    if others:
+        notes.append("%d other peak(s) of the series' sum fitted at each point, each at the series fit's centre and "
+                     "width, its height its own" % len(others))
+    notes += fam_notes
+    if comps is not None or others:
+        fam_rec = dict(family=None if comps is None else fam_plan['family'], ratios=opt.family_ratios,
+                       groups=[] if comps is None else [fam_plan['groups'][g]['name'] for g in fam_plan['selected']],
+                       others=len(others))
     n_el = len(els)
     free = _free_names(opt)
     held_t = held_e = None
@@ -1730,7 +2116,9 @@ def _fit_elements(spectra, total, opt, series, prog):
     widths = None
     if shaped:
         with prog.stage(w_shapes, text="the line's shape"):
-            sp_t, sp_e, shape_notes, widths = _series_shapes(tot, els, f, window, shape, opt, held_t, held_e, held_w)
+            k_mid = 0 if comps is None else int(np.argsort(fam_plan['beams'], kind='stable')[len(tot) // 2])
+            sp_t, sp_e, shape_notes, widths = _series_shapes(tot, els, f, window, shape, opt, held_t, held_e, held_w,
+                                                             None if comps is None else comps[k_mid], others)
         notes += shape_notes
     held_width = None                                       # #739 step 3: the FWHM held at every point, or None
     if opt.width == 'sum':
@@ -1743,13 +2131,14 @@ def _fit_elements(spectra, total, opt, series, prog):
         held_width = dict(total=held_w, elements=[held_w] * n_el)
     if held_width is not None:
         notes += width_notes + ["a held width is not fitted: the areas' errors leave out its own uncertainty"]
-    method = _method(opt, powers, free, sc_rec)
+    method = _method(opt, powers, free, sc_rec, fam_rec)
     names = {kd: v + list(free) for kd, v in names.items()}
     # what the series fixes for every point (held_from, fit_point)
     s = dict(line_options=o, window=(lo_w, hi_w), x0=x0, xs=xs, shape=shape, starts=starts, j=j, dt_factors=f,
              powers=powers, n_terms=nb_t, background_kind=bg_kind, names=names, free=free, held_total=held_t,
              held_elements=held_e, info_total=info_t, info_elements=info_e, shape_total=sp_t, shape_elements=sp_e,
-             scatter_record=sc_rec, method=method, n_points=len(tot), held_width=held_width)
+             scatter_record=sc_rec, method=method, n_points=len(tot), held_width=held_width, companions=comps,
+             others=others, other_index=o_idx, family_record=fam_rec)
     if law:                                                 # card s92: a first pass with nothing pulled
         first = _points(tot, els, replace(opt, shape_pull=None), s,
                         prog.stage(w_first or 10, len(tot), 'each point, first pass'))
@@ -1887,7 +2276,8 @@ def fit_point(total_k, spectra_k, held, k, options=None):
         raise IndexError('point %r: the series has points 0 to %d' % (k, held['n_points'] - 1))
     s = held
     if opt is not base and not (_same(opt.prior_kev, base.prior_kev) and _same(opt.shape_pull, base.shape_pull)):
-        s = dict(held, method=_method(opt, held['powers'], held['free'], held['scatter_record']))
+        s = dict(held, method=_method(opt, held['powers'], held['free'], held['scatter_record'],
+                                      held.get('family_record')))
     prep = _prep(opt)
     d = prep(total_k)
     els_k = [None if q is None else prep(q) for q in spectra_k]

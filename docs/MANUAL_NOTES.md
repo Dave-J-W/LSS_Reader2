@@ -2898,6 +2898,24 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the tail and the step stay the detector's Gaussian whatever the core, and a Lorentzian share and a long
     tail can trade the low side. The Lorentzian core on a Gaussian line reads high (+7 % on the synthetic edge scan
     with the scatter held): compare with the pseudo-Voigt, whose share then goes near 0.
+- **The family's lines and several peaks in the per-element fit** (#739, the one fit engine: its step 4; the owner's
+  ruling of 2026-12-17, "every option should combine with every other, one engine"):
+  - What it does: the preset rows Family lines (`family.mode`), Ratios (`family.ratios`, new) and Peaks and centres
+    (`sum.n_peaks`, `sum.max_peaks`, `sum.min_prominence`, `sum.fix_centres`) now set the per-element fit too.
+    'edge' fits the family's lines just past the window's edge, with the window widened past them, as Fit lines does;
+    'window' fits the family's strong line groups inside the window, in the per-element fit only (labelled "elements
+    only until the engine fits the sum"). Ratios holds them at the line table's ratios to the line ('table'), one
+    scale on those ratios ('group') or each group its own height ('free'). More than one peak or centre fits the
+    series' other peaks too, each at its centre and width from the series fit. The defaults ('none', one peak) keep
+    the fit of before.
+  - When to use it: where another line of the same element sits inside or just past the window, such as an L line's
+    beta group. On a real XFNTR curve whose beta group lay one FWHM past the window, the default read the line 11.5 %
+    low and fitted 27 times worse than the wide window with the family's lines free.
+  - Caveat: the table's ratios are emitted intensities. On those real curves the beta group stood 12 % above the
+    table against the line (likely the absorption on the way to the detector), so 'table' read the line 3 % high and
+    'free' fitted best. 'edge' widens the window past the lines it adds, which can take in a further group it does
+    not fit. The series' other peaks keep the series fit's centres, which can wander where lines overlap; the
+    family's lines follow the line's own centre.
 - **Width from acts on both fits: the per-element line's width** (#739, the one fit engine: its step 3; the owner's
   ruling of 2026-12-17, "every option should combine with every other, one engine"):
   - What it does: the preset rows `sum.width`, `sum.fixed_fwhm_kev`, `sum.noise_kev` and `width.from_run` now set the

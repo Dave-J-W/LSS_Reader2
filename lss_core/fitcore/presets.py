@@ -142,7 +142,7 @@ def _today():
         'code': {'fitting': 'reader', 'legacy_dialog': False},
         'beside': {'pymca': 'off', 'pymca_snip_kev': 0.15, 'pymca_lines': 'main'},
         'target': {'family': dict(pinning.FILE)},
-        'family': {'mode': 'none'},
+        'family': {'mode': 'none', 'ratios': 'table'},
         'window': {'mode': 'fixed', 'range_kev': dict(pinning.FILE)},
         'peaks': {'centres_kev': dict(pinning.FILE)},
         'width': {'from_run': True},
@@ -357,11 +357,13 @@ _ROWS = (
     ('sum.width', 'choice', tuple(WIDTHS), 'model', 'Width from', 'width', 'main', 'both', False, None),
     ('sum.noise_kev', 'number', (0.0, None), 'model', 'Detector noise, keV', 'width', 'main', 'both', False, None),
     ('sum.escape', 'choice', tuple(ESCAPES), 'model', 'Si escape', 'escape', 'main', 'both', False, None),
-    ('sum.n_peaks', 'integer', (0, None), 'advanced', 'Peaks', 'peaks', 'main', 'sum', False, None),
-    ('sum.max_peaks', 'integer', (1, None), 'advanced', 'Most peaks', 'peaks', 'main', 'sum', False, None),
-    ('sum.min_prominence', 'number', (0.0, None), 'advanced', 'Least prominence', 'peaks', 'main', 'sum', False,
+    # the series fit's peaks: the per-element fit fits the others too since #739 step 4 (ElementsOptions.peaks
+    # 'series' where more than one is asked): they act on both fits
+    ('sum.n_peaks', 'integer', (0, None), 'advanced', 'Peaks', 'peaks', 'main', 'both', False, None),
+    ('sum.max_peaks', 'integer', (1, None), 'advanced', 'Most peaks', 'peaks', 'main', 'both', False, None),
+    ('sum.min_prominence', 'number', (0.0, None), 'advanced', 'Least prominence', 'peaks', 'main', 'both', False,
      None),
-    ('sum.fix_centres', 'flag', None, 'advanced', 'Fix centres', 'peaks', 'main', 'sum', False, None),
+    ('sum.fix_centres', 'flag', None, 'advanced', 'Fix centres', 'peaks', 'main', 'both', False, None),
     ('line.tail.on', 'flag', None, 'model', 'Tail', 'line', 'main', 'elements', False, None),
     ('line.tail.held', 'flag', None, 'model', 'Tail held', 'line', 'main', 'elements', False, None),
     ('line.step.on', 'flag', None, 'model', 'Step', 'line', 'main', 'elements', False, None),
@@ -407,7 +409,12 @@ _ROWS = (
     # family every path takes
     ('target.family', 'choice', targets.FAMILIES, 'model', 'Element and family', 'target', 'main', 'both', True,
      None),
-    ('family.mode', 'choice', ('none', 'edge'), 'model', "Family's lines", 'family', 'main', 'sum', False, None),
+    # the family's lines (#739 step 4): 'edge' on both fits; 'window' adds those inside the window in the per-element
+    # fit only (CHOICE_NOTES), Fit lines' sum fit taking the edge's; the ratios are the per-element fit's
+    ('family.mode', 'choice', ('none', 'edge', 'window'), 'model', "Family's lines", 'family', 'main', 'both', False,
+     None),
+    ('family.ratios', 'choice', ('table', 'free', 'group'), 'model', 'Ratios', 'family', 'main', 'elements', False,
+     None),
     ('window.mode', 'choice', ('fixed',), 'model', 'Window', 'window', 'main', 'both', False, ENGINE),
     ('window.range_kev', 'bounds', None, 'model', 'Range, keV (blank: the Range field)', 'window', 'main', 'both',
      True, None),
@@ -452,6 +459,10 @@ def _leaf(d, path):
         d = d[k]
     return d
 
+
+#: a note for one choice of a row that acts on both fits where that choice acts on one only (#767's interim labels:
+#: they say what today's code does); the Fit setup tab shows it beside the choice
+CHOICE_NOTES = {('family.mode', 'window'): 'elements only until the engine fits the sum'}
 
 OPTIONS = tuple(Option(path, kind, copy.deepcopy(_leaf(_today(), path)), allowed, part, label, tab, tier, acts_on,
                        filed, status)
@@ -947,17 +958,21 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     if width != 'detector' and s['fixed_fwhm_kev'] > 0:
         width = 'fixed'
     from_run = bool(p['width']['from_run'])
-    noise_beam = None                                 # the run's noise needs the beam where no scatter takes it
-    if width == 'detector' and from_run and scatter == 'none' and beam_kev is not None:
+    fam_mode = p['family']['mode']
+    noise_beam = None           # the run's noise and the family's lines need the beam where no scatter takes it
+    needs = [w for w, on in (('the noise from the run', width == 'detector' and from_run),
+                             ("the family's lines", fam_mode != 'none')) if on]
+    if needs and scatter == 'none' and beam_kev is not None:
         try:
             b = np.asarray(beam_kev, float)
         except (TypeError, ValueError):
             b = np.array([np.nan])
+        lost = {'the noise from the run': 'so the noise as set', "the family's lines": 'so none is fitted'}
         if not np.any(np.isfinite(b)):
-            words.append("the noise from the run: the points' beam energies are not numbers, so the noise as set")
+            words += ["%s: the points' beam energies are not numbers, %s" % (w, lost[w]) for w in needs]
         elif float(np.nanmax(b)) > 200.0:
-            words.append("the noise from the run: the points' beam energies run to %g, which looks like eV (keV "
-                         "wanted), so the noise as set" % float(np.nanmax(b)))
+            words += ["%s: the points' beam energies run to %g, which looks like eV (keV wanted), %s"
+                      % (w, float(np.nanmax(b)), lost[w]) for w in needs]
         else:
             noise_beam = beam_kev
     eo = ElementsOptions(line_options=fo, background=bg['source'], terms=tuple(bg['terms']), prior_kev=prior,
@@ -976,7 +991,7 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     if tgt is not None:
         words += ['%s; fitted with it' % w for w in targets.checks(tgt, beam_kev, fo.x_range)]
     fam = None
-    if p['family']['mode'] == 'edge':
+    if fam_mode in ('edge', 'window'):
         fam = family
         if tgt is not None:
             if fam is not None and fam != tgt:
@@ -995,6 +1010,14 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                 '%s, the family guessed from the line asked for' % fam if fam else
                 'no family given, and none could be guessed (it needs the line asked for and the beam energy in '
                 'keV), so none is fitted'))
+        if fam_mode == 'window':
+            words.append("the family's lines inside the window: the per-element fit only (%s); the sum fit fits "
+                         "those at the window's edge" % CHOICE_NOTES[('family.mode', 'window')])
+    # #739 step 4: the series' other peaks too, where two or more peaks or centres are asked (0, as many as the sum
+    # fit finds, keeps one line in the per-element fit, as before)
+    several = s['n_peaks'] > 1 or len(fo.centres or ()) > 1
+    eo = replace(eo, peaks='series' if several else 'line', family_lines=fam_mode if fam else 'none', family=fam,
+                 family_ratios=p['family']['ratios'])
     extra = dict(poisson=st['weights'] == 'poisson', width_from_run=bool(p['width']['from_run']),
                  fallback=bool(st['fallback']), limits_when_refused=bool(st['limits']), family=fam, target=tgt)
     window = {path: copy.deepcopy(filed[path] if path in filed else _leaf(p, path)) for path in WINDOW_PATHS}

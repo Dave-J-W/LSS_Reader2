@@ -428,7 +428,8 @@ class Comparison:
         """The one-point plot's arrays (D1) for preset ``name`` at ``point``, the sum's fit (``element`` None) or an
         element's: 'x', 'data', 'sigma' (as fitted: the escape stripped where the fit stripped it), 'model',
         'background' (the polynomial), 'held' (the held scatter, elastic and Compton together; zeros where none),
-        'core', 'tail', 'step' (the line's parts; zeros where the shape has none), 'pearson' (the fit's own Pearson
+        'core', 'tail', 'step' (the line's parts; zeros where the shape has none), 'extra' (the family's line groups
+        and the series' other peaks, #739 step 4, each of the line's shape; zeros where none), 'pearson' (the fit's own Pearson
         residuals, (data - model) / sqrt(k model), k its count scale: squared and added they give its chi2_dof x
         dof). None where the preset or the point has no fit; KeyError for a name that is no preset of the compare."""
         r = self.row(name)
@@ -456,13 +457,18 @@ class Comparison:
             step = float(ls['step']) * area * 0.5 * erfc((x - p.centre) / (E._S2 * E._sigma_of(p.fwhm)))
         tail = line - core - step
         model = bg + line + held
+        extra = np.zeros_like(x)
+        for q in res.peaks[1:]:                         # #739 step 4: the family's groups and the other peaks
+            extra = extra + E._line(x, q.height, q.centre, q.fwhm, kind, ls)
+        if len(res.peaks) > 1:
+            model = model + extra
         sc = r.fit.scale or {}
         kk = (sc.get('total') or [None] * (point + 1))[point] if element is None else \
             (sc.get('each') or [[None] * (point + 1)] * (element + 1))[element][point]
         if kk is None:
             kk = E._scale_k(y, s)
         return dict(x=x, data=y, sigma=s, model=model, background=bg, held=held, core=core, tail=tail, step=step,
-                    pearson=pearson_residuals(y, model, kk))
+                    extra=extra, pearson=pearson_residuals(y, model, kk))
 
     def curve(self, row, point, element=None):
         """``(x, model, background)`` at ``point`` for ``row`` (a Row or a name), the sum's fit or an element's; None
