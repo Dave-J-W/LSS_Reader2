@@ -1,0 +1,285 @@
+"""Several peaks and the family's lines in the per-element fit (lss_core/fitcore/elements.py, ``ElementsOptions.peaks``,
+``family_lines``, ``family``, ``family_ratios``; LSS_Reader2 #739 step 4 of the one engine, the owner 2026-12-17: "every
+option should combine with every other, one engine"). Known truth, drawn the way the model draws its lines (a Gaussian
+per group the detector cannot part, at the group's intensity-weighted energy, of the detector model's width there):
+
+- Cu K under a 10 keV beam, its Kbeta group inside the window at the line table's ratio to Kalpha (the plan's
+  acceptance test, #739 comment 7828410255: "the area of Kalpha is unbiased (pull mean within +-0.1) and the ratio held
+  equals the table's"; the +-0.1 over 800 pulls is the slow test, run nightly);
+- La L under a 6.1 keV beam, its Lbeta1 just beyond the window's edge (#365's case, Fit lines' 'edge');
+- a peak of another element in the window (``peaks='series'``);
+- test_scatter.py's edge scan (Zn K, its Kbeta under the scatter peak), the window widened to take Kbeta in, with the
+  scatter held and the tail, on the sum and each element (the generator draws Kbeta at 17/151 of Kalpha, not the
+  table's ratio, so the ratio is fitted free there)."""
+import math
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from lss_core.fitcore import compare as C
+from lss_core.fitcore import elements as E
+from lss_core.fitcore import peaks
+from lss_core.fitcore import presets as P
+from lss_core.fitcore.fluorescence import detector_fwhm, family_rows
+
+DX = 0.01
+SHARES = (0.40, 0.35, 0.25)
+
+
+def groups(family, beam, main, other):
+    """(energy, intensity) of the line's group (``main``: the names of its lines) and of one other group
+    (``other``), from the line table, written out apart from the code."""
+    rows = family_rows(family, beam)
+
+    def one(names):
+        got = [(e, i) for n, e, i in rows if n in names]
+        i = sum(i for _, i in got)
+        return sum(e * i for e, i in got) / i, i
+    return one(main), one(other)
+
+
+CU_A, CU_B = groups('Cu K', 10.0, ('Ka1', 'Ka2'), ('Kb1', 'Kb3'))
+CU_RATIO = CU_B[1] / CU_A[1]
+LA_A, LA_B = groups('La L', 6.1, ('La1', 'La2'), ('Lb1',))
+LA_RATIO = LA_B[1] / LA_A[1]
+
+
+def gauss(x, c, w):
+    s = w / math.sqrt(8 * math.log(2))
+    return np.exp(-0.5 * ((x - c) / s) ** 2) / (s * math.sqrt(2 * math.pi))
+
+
+def series(x, lines, seed=0, n=8, counts=40000.0, bg=(30.0, -8.0)):
+    """n points of three elements (``SHARES``): the line's area rising from 0.3 to 1.2 of ``counts`` (in counts),
+    ``lines`` [(keV, area relative to the line's)] each a Gaussian of the detector's width there, on a straight
+    background. Returns (spectra, total, the line's true area per point, in the fit's units)."""
+    rng = np.random.default_rng(seed)
+    u = (x - x.mean()) / (x.max() - x.mean())
+    spectra = [[] for _ in SHARES]
+    total, truth = [], []
+    shape = sum(r * gauss(x, c, detector_fwhm(c)) for c, r in lines)
+    for k in range(n):
+        a = counts * (0.3 + k / n)
+        ys, vs = 0.0, 0.0
+        for e, sh in enumerate(SHARES):
+            mu = sh * (a * DX * shape + bg[0] + bg[1] * u)
+            c = rng.poisson(mu).astype(float)
+            s = np.sqrt(np.maximum(c, 1.0))
+            spectra[e].append(np.column_stack([x, c, s]))
+            ys, vs = ys + c, vs + s ** 2
+        total.append(np.column_stack([x, ys, np.sqrt(vs)]))
+        truth.append(a * DX)
+    return spectra, total, np.array(truth)
+
+
+X_CU = np.round(np.arange(7.40, 9.30 + 1e-9, DX), 4)
+CU_LINES = [(CU_A[0], 1.0), (CU_B[0], CU_RATIO)]
+
+
+def cu_options(n, box=(7.40, 9.30), **kw):
+    return E.ElementsOptions(line_options=peaks.FitOptions(x_range=box, centres=(CU_A[0],), n_peaks=1),
+                             strip_escapes=False, beam_kev=[10.0] * n, **kw)
+
+
+def pulls(fit, truth):
+    """The combined's and the sum's pulls, (area - truth) / error, at every point."""
+    ca = np.array([c['area'] for c in fit.combined])
+    ce = np.array([c['area_err'] for c in fit.combined])
+    ta = np.array([q.peaks[0].area for q in fit.total])
+    te = np.array([q.peaks[0].area_err for q in fit.total])
+    return (ca - truth) / ce, (ta - truth) / te
+
+
+def many(n_series, lines=CU_LINES, x=X_CU, opt=cu_options, **kw):
+    pc, pt = [], []
+    for seed in range(n_series):
+        d = series(x, lines, seed=seed)
+        f = E.fit_elements(d[0], d[1], opt(len(d[1]), **kw))
+        a, b = pulls(f, d[2])
+        pc += list(a)
+        pt += list(b)
+    return np.array(pc), np.array(pt), f
+
+
+@pytest.fixture(scope='module')
+def cu():
+    return series(X_CU, CU_LINES, seed=11)
+
+
+def test_the_defaults_are_todays_fit_and_a_family_that_cannot_be_placed_changes_nothing(cu):
+    """'line' and 'none' are today's fit; the family's lines asked where they cannot be placed (no beam energy, no
+    line asked for, a family with no line under the beam) are left out with a note, and the fit is the default's to
+    the bit. A fit never refuses."""
+    sp, tot, _ = cu
+    base = E.fit_elements(sp, tot, cu_options(len(tot)))
+    same = E.fit_elements(sp, tot, cu_options(len(tot), peaks='line', family_lines='none', family_ratios='table'))
+    assert [c['area'] for c in base.combined] == [c['area'] for c in same.combined]
+    assert all(len(q.peaks) == 1 for q in base.total) and "family's lines" not in base.method
+    for kw, why in ((dict(beam_kev=None), 'no beam energy given'),
+                    (dict(line_options=peaks.FitOptions(x_range=(7.4, 9.3), n_peaks=1)), 'no line asked for'),
+                    (dict(family='Pb L'), 'has no line under the beam')):
+        opt = replace(cu_options(len(tot), family_lines='window', family='Cu K'), **kw).check()
+        got = E.fit_elements(sp, tot, opt)
+        assert why in got.notes, got.notes
+        ref = base if 'line_options' not in kw else E.fit_elements(sp, tot, replace(cu_options(len(tot)), **kw))
+        assert [c['area'] for c in got.combined] == [c['area'] for c in ref.combined]
+
+
+def test_kalpha_is_unbiased_with_kbeta_held_at_the_tables_ratio_and_not_without_it():
+    """Kbeta in the window at the table's ratio: fitted beside the line at that ratio, the combined's and the sum's
+    pull means are near 0 (6 series of 8 points: within +-0.45, 3 standard errors; the +-0.1 of the plan is the slow
+    test's) and their spreads near 1; left to the background (the default) they are off by more than 2. The ratio held
+    is the table's to the bit, at every point, on the sum and each element."""
+    pc, pt, f = many(6, family_lines='window', family='Cu K')
+    assert abs(pc.mean()) < 0.45 and abs(pt.mean()) < 0.45, (pc.mean(), pt.mean())
+    assert 0.8 < pc.std() < 1.25 and 0.8 < pt.std() < 1.25, (pc.std(), pt.std())
+    for rs in [f.total] + f.each:
+        for r in rs:
+            assert len(r.peaks) == 2
+            assert r.peaks[1].area / r.peaks[0].area == pytest.approx(CU_RATIO, rel=1e-9)
+            assert r.peaks[1].centre - r.peaks[0].centre == pytest.approx(CU_B[0] - CU_A[0], abs=1e-12)
+            assert r.peaks[1].fwhm / r.peaks[0].fwhm == pytest.approx(detector_fwhm(CU_B[0]) / detector_fwhm(CU_A[0]),
+                                                                      rel=1e-12)
+    assert "the family's lines: Cu K's Kb1, held at the line table's ratios to the line" in f.method
+    pc0, pt0, f0 = many(3)
+    assert pc0.mean() < -2 and pt0.mean() < -2, (pc0.mean(), pt0.mean())
+
+
+@pytest.mark.slow
+def test_the_plans_acceptance_kalpha_pull_mean_within_a_tenth():
+    """The plan's acceptance test over 100 series of 8 points (800 pulls; the pull mean's standard error 0.035):
+    held at the table's ratio, and with each group's height free, the combined's and the sum's pull means within
+    +-0.1 and their spreads within 0.9 to 1.15."""
+    for kw in (dict(family_lines='window', family='Cu K'),
+               dict(family_lines='window', family='Cu K', family_ratios='free')):
+        pc, pt, _ = many(100, **kw)
+        assert abs(pc.mean()) <= 0.1 and abs(pt.mean()) <= 0.1, (kw, pc.mean(), pt.mean())
+        assert 0.9 < pc.std() < 1.15 and 0.9 < pt.std() < 1.15, (kw, pc.std(), pt.std())
+
+
+def test_free_and_one_scale_ratios_find_the_tables_ratio_again(cu):
+    """With one group, one scale on the table's ratio is the group's own height: the same areas; both find the ratio
+    drawn (the table's) within 3 of its errors at the strongest points."""
+    sp, tot, truth = cu
+    free = E.fit_elements(sp, tot, cu_options(len(tot), family_lines='window', family='Cu K', family_ratios='free'))
+    grp = E.fit_elements(sp, tot, cu_options(len(tot), family_lines='window', family='Cu K', family_ratios='group'))
+    np.testing.assert_allclose([c['area'] for c in free.combined], [c['area'] for c in grp.combined], rtol=1e-6)
+    for r in free.total[-3:]:
+        ratio = r.peaks[1].area / r.peaks[0].area
+        err = ratio * math.hypot(r.peaks[1].area_err / r.peaks[1].area, r.peaks[0].area_err / r.peaks[0].area)
+        assert abs(ratio - CU_RATIO) < 3 * err, (ratio, err)
+    assert 'each group its own height' in free.method and "one scale on the line table's ratios" in grp.method
+
+
+X_LA = np.round(np.arange(4.00, 5.40 + 1e-9, DX), 4)
+LA_LINES = [(LA_A[0], 1.0), (LA_B[0], LA_RATIO)]
+
+
+def la_options(n, **kw):
+    return E.ElementsOptions(line_options=peaks.FitOptions(x_range=(4.20, 5.00), centres=(LA_A[0],), n_peaks=1),
+                             strip_escapes=False, beam_kev=[6.1] * n, **kw)
+
+
+def test_the_familys_group_just_beyond_the_window_widens_it_as_fit_lines_does():
+    """La L's Lbeta1 0.04 keV beyond the window (#365): 'edge' adds it, the window widened one detector width past it
+    (Fit lines' rule, ``fluorescence.edge_lines``), and La's area is unbiased; with the window as given, Lbeta1's
+    spill biases it (here low, by about 20 errors: the straight background rises to take the spill; in #365 Fit
+    lines' free-width peak took part of it and read high)."""
+    pc, pt, f = many(4, lines=LA_LINES, x=X_LA, opt=la_options, family_lines='edge', family='La L')
+    assert abs(pc.mean()) < 0.6 and abs(pt.mean()) < 0.6, (pc.mean(), pt.mean())
+    assert f.window[1] == pytest.approx(LA_B[0] + detector_fwhm(LA_A[0]), abs=0.011)
+    assert all(len(r.peaks) == 2 for r in f.total)
+    assert 'the window widened to' in f.notes and 'the Lb1 group(s) at 5.042 keV' in f.notes
+    pc0, _, f0 = many(2, lines=LA_LINES, x=X_LA, opt=la_options)
+    assert f0.window[1] <= 5.0 and abs(pc0.mean()) > 2, pc0.mean()
+
+
+def test_the_series_other_peaks_are_fitted_at_their_centres_and_widths():
+    """A peak of another element at 8.45 keV inside the window, found by the series fit (its centre given): 'series'
+    fits it at each point, at the series fit's centre and width, its height its own, and the line is unbiased; 'line'
+    (the default) leaves it to the background, with a note."""
+    lines = CU_LINES[:1] + [(8.45, 0.5)]
+    box = (7.40, 8.75)
+
+    def opt(n, **kw):
+        return E.ElementsOptions(line_options=peaks.FitOptions(x_range=box, centres=(CU_A[0], 8.45), n_peaks=2),
+                                 strip_escapes=False, **kw)
+    pc, pt, f = many(4, lines=lines, opt=opt, peaks='series')
+    assert abs(pc.mean()) < 0.6 and abs(pt.mean()) < 0.6, (pc.mean(), pt.mean())
+    assert all(len(r.peaks) == 2 and r.peaks[1].centre == pytest.approx(8.45, abs=0.02) for r in f.total)
+    assert "1 other peak(s) of the series' sum fitted at each point" in f.notes
+    assert "1 other peak(s) of the series' sum, each at its centre and width from the series fit" in f.method
+    _, _, f0 = many(1, lines=lines, opt=opt)
+    assert "1 other peak(s) of the series' sum are not fitted here" in f0.notes
+
+
+def test_a_preset_asks_it_and_the_drawn_parts_add_to_the_model(cu):
+    """Through a preset (the Fit setup tab's Family lines row, 'window', and its ratios): the per-element fit takes
+    the family's lines, Fit lines' sum fit the edge's (its words say so), and the compare's one-point plot (D1) draws
+    the family's groups as 'extra', which with the line's parts and the background add up to the model."""
+    sp, tot, _ = cu
+    p = P.built_in('gauss')
+    p['sum']['escape'] = 'none'
+    P.set_path(p, 'family.mode', 'window')
+    P.set_path(p, 'family.ratios', 'free')
+    po = P.to_options(p, peaks.FitOptions(x_range=(7.40, 9.30), centres=(CU_A[0],)), beam_kev=[10.0] * len(tot))
+    eo = po.elements
+    assert (eo.family_lines, eo.family, eo.family_ratios, eo.peaks) == ('window', 'Cu K', 'free', 'line')
+    assert po.extra['family'] == 'Cu K'
+    assert any('the per-element fit only (elements only until the engine fits the sum)' in w for w in po.words)
+    c = C.compare([p], tot, elements=sp, line_options=peaks.FitOptions(x_range=(7.40, 9.30), centres=(CU_A[0],)),
+                  beam_kev=[10.0] * len(tot))
+    for element in (None, 1):
+        d = c.curves('gauss', 5, element)
+        np.testing.assert_allclose(d['core'] + d['tail'] + d['step'] + d['background'] + d['held'] + d['extra'],
+                                   d['model'], rtol=1e-10, atol=1e-12)
+        assert np.max(d['extra']) > 0.05 * np.max(d['core'])
+    assert P.CHOICE_NOTES[('family.mode', 'window')] == 'elements only until the engine fits the sum'
+    rows = {o.path: o for o in P.OPTIONS}
+    assert rows['family.mode'].acts_on == 'both' and rows['family.ratios'].acts_on == 'elements'
+    assert all(rows[q].acts_on == 'both' for q in ('sum.n_peaks', 'sum.max_peaks', 'sum.min_prominence',
+                                                     'sum.fix_centres'))
+
+
+def test_as_many_peaks_as_found_keeps_one_line_in_the_per_element_fit():
+    """Peaks 0 (as many as the sum fit finds; ``FitOptions``' own default, which scripts and the private tests pass)
+    keeps one line in the per-element fit, as before this step: the series' other peaks only where two or more peaks
+    or centres are asked. (The private test caught it on the owner's real scans, whose scripts' options leave
+    ``n_peaks`` at 0: the per-element fit had switched to the series' peaks.)"""
+    from lss_core import mcaelements_fit as F
+    p = P.built_in('tail-scatter')
+    for n, centres, want in ((0, (CU_A[0],), 'line'), (1, (CU_A[0],), 'line'), (2, (CU_A[0],), 'series'),
+                             (0, (CU_A[0], CU_B[0]), 'series'), (0, (), 'line')):
+        fo = peaks.FitOptions(x_range=(7.40, 9.30), centres=centres, n_peaks=n)
+        p['sum']['n_peaks'] = n
+        assert P.to_options(p, fo).elements.peaks == want, (n, centres)
+        eo, _notes = F.preset_options(p, fo, None, 'strip')
+        assert eo.peaks == want, (n, centres)
+
+def test_with_the_scatter_held_and_the_tail_on_the_sum_and_each_element():
+    """test_scatter.py's edge scan, its window widened to take Kbeta (under the scatter peak) in, the scatter held
+    and the tail: the family's Kbeta group fitted on the sum and on each element above the edge (free ratio: the
+    generator's Kbeta is 17/151 of Kalpha, the table's 0.134), the combined within 1 % and 2 errors of the truth; held
+    at the table's ratio instead, the wrong ratio reads it low."""
+    import test_scatter as T
+    from test_fit_point import _options
+    sp, tot, beams, truth, shapes = T.edge_scan()
+    tp = np.asarray(truth[1], float)
+    up = tp > 0
+
+    def run(**kw):
+        opt = _options(beams, shapes, shape='tail', family='Zn K', family_lines='window', **kw)
+        opt = replace(opt, line_options=replace(opt.line_options, x_range=(T.LINE - 0.4, T.LINE + 1.0)))
+        return E.fit_elements(sp, tot, opt)
+    free = run(family_ratios='free')
+    ca = np.array([c['area'] for c in free.combined])
+    ce = np.array([c['area_err'] for c in free.combined])
+    assert np.all(np.abs(ca[up] / tp[up] - 1) < 0.01) and np.all(np.abs((ca[up] - tp[up]) / ce[up]) < 2)
+    for rs in [free.total] + free.each:
+        assert all(len(rs[k].peaks) == 2 for k in np.flatnonzero(up))      # above the edge: Kbeta beside the line
+        assert all(len(rs[k].peaks) == 1 for k in np.flatnonzero(~up))     # below it: no line, no family
+    assert free.line_shape['kind'] == 'tail' and free.scatter.get('held') is not None
+    table = run()
+    ct = np.array([c['area'] for c in table.combined])
+    assert np.mean(ct[up] / tp[up] - 1) < np.mean(ca[up] / tp[up] - 1)

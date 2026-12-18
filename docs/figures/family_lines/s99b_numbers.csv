@@ -1,0 +1,10 @@
+quantity,value
+default_window_low_kev,-0.526721
+default_window_high_kev,0.423279
+wide_window_low_kev,-0.526721
+wide_window_high_kev,0.693279
+default_chi2_dof,37.4199
+wide_chi2_dof,1.24705
+default_below_wide_percent,11.5018
+default_chi2_dof_median,30.7741
+wide_chi2_dof_median,1.14809
