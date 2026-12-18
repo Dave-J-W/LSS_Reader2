@@ -1047,3 +1047,36 @@ def test_the_legend_stands_outside_the_plot_clear_of_its_data_and_labels(qapp, r
     ax = v.background.ax.get_window_extent(r)
     assert leg.x0 >= ax.x1, (leg, ax)
     assert recorder.exceptions == []
+
+
+def test_a_jog_while_the_element_points_refit_supersedes_only_the_jogged_panel(qapp, recorder, scan):
+    """Task 7a's bug, noticed in Task 9's review: a jog of one panel while the four panels' per-element refits were
+    in flight cancelled them all, leaving the other three on "refitting…". Now only the jogged panel's request is
+    superseded: the first refits, really in flight (held by a Gate), still land for the other panels, and the jogged
+    panel shows its new point's refit, whichever lands first."""
+    from views.fitpreviews import REFITTING
+    v = _view(make_series(scan), FAST)
+    _hand_over(v, scan, P.built_in(FAST))
+    gates = []
+
+    def starter(fn, args, kwargs):
+        gates.append(Gate(fn, args, kwargs))
+        return gates[-1]
+    v._point_starter = starter
+    v.set_choice(2)
+    assert _until(qapp, lambda: len(gates) == 1)
+    assert v.refitting_points()
+    other = 1
+    v.jog(+1, which=other)
+    assert len(gates) == 2 and not gates[0].cancelled
+    gates[1].release()                                       # the jogged panel's lands first
+    assert _until(qapp, lambda: v.panel_widgets()[other].result is not None
+                  and v.panel_widgets()[other].result['point'] == v.points()[other])
+    assert v.refitting_points()                              # the others' still in flight
+    gates[0].release()
+    assert v.wait_idle(60)
+    gen = v.generations.current
+    for i, p in enumerate(v.panel_widgets()):
+        assert p.text_of('state') != REFITTING, i
+        assert p.result['generation'] == gen and p.result['point'] == v.points()[i] == p.point, i
+    assert recorder.exceptions == []

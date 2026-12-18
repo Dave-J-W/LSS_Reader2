@@ -539,7 +539,7 @@ class FitPreviews(QWidget):
         self._dirty = False
         self._starter = start_job
         self._job = None                    # the series' fit in flight: dict(task, kind, key, poisson, data_id)
-        self._pjob = None                   # the per-element points' refits in flight
+        self._pjobs = []                    # the per-element points' refits in flight, each for some panels
         self._point_starter = start_thread
         self._now = None                    # the pass's plan and keys, for one generation and series
         self._typed = {}
@@ -902,11 +902,11 @@ class FitPreviews(QWidget):
 
     def busy(self):
         """A refit is due, or a series' fit or the per-element points' refits are in flight."""
-        return self._timer.isActive() or self._job is not None or self._pjob is not None
+        return self._timer.isActive() or self._job is not None or bool(self._pjobs)
 
     def refitting_points(self):
         """True while the per-element points' refits run in the background."""
-        return self._pjob is not None
+        return bool(self._pjobs)
 
     def in_flight(self):
         """The kind of the series' fit in flight ('sum' or 'elements'), or None."""
@@ -1120,7 +1120,7 @@ class FitPreviews(QWidget):
 
     def _cancel_job(self):
         job, self._job = self._job, None
-        if self._pjob is None:
+        if not self._pjobs:
             self._poll.stop()
         if job is not None and not job['task'].done:
             try:
@@ -1132,12 +1132,12 @@ class FitPreviews(QWidget):
         self._poll_points()
         job = self._job
         if job is None:
-            if self._pjob is None:
+            if not self._pjobs:
                 self._poll.stop()
             return
         if not job['task'].done:
             return
-        if self._pjob is None:
+        if not self._pjobs:
             self._poll.stop()
         self._job = None
         try:
@@ -1192,10 +1192,18 @@ class FitPreviews(QWidget):
         tasks = [(gen, self._points[i][1], s.data[self._points[i][1]],
                   [spectra[el][self._points[i][1]] for el in els], efit.held, e, now['eo']) for i in idx]
         # 35 to 45 ms a point with seven elements (the Addendum's budget): off the window's thread, on the worker
-        # processes where they are up (procpool.ordered_map); a newer request supersedes this one
-        self._cancel_points()
-        self._pjob = dict(task=self._point_starter(F.refit_elements_job, (tasks,), {}), gen=gen, idx=idx,
-                          el_key=now['el_key'], choice=self._choice, series=s)
+        # processes where they are up (procpool.ordered_map). A newer request supersedes an older one for its panels
+        # only (a jog of one panel leaves the others' refits running); one of an older generation, or left with no
+        # panel, is stopped
+        for pj in list(self._pjobs):
+            pj['idx'] = [i for i in pj['idx'] if i not in idx]
+            if pj['gen'] != gen or not pj['idx']:
+                self._pjobs.remove(pj)
+                if not pj['task'].done:
+                    pj['task'].cancel()
+        self._pjobs.append(dict(task=self._point_starter(F.refit_elements_job, (tasks,), {}), gen=gen, idx=idx,
+                                pos={i: q for q, i in enumerate(idx)}, el_key=now['el_key'], choice=self._choice,
+                                series=s))
         for i in idx:
             self._panels[i].begin_wait(REFITTING, self._ghost)
         if self.background.generation != gen:
@@ -1203,15 +1211,19 @@ class FitPreviews(QWidget):
         self._poll.start()
 
     def _cancel_points(self):
-        pj, self._pjob = self._pjob, None
-        if pj is not None and not pj['task'].done:
-            pj['task'].cancel()
+        pjs, self._pjobs = self._pjobs, []
+        for pj in pjs:
+            if not pj['task'].done:
+                pj['task'].cancel()
 
     def _poll_points(self):
-        pj = self._pjob
-        if pj is None or not pj['task'].done:
-            return
-        self._pjob = None
+        for pj in [p for p in self._pjobs if p['task'].done]:
+            if pj in self._pjobs:
+                self._pjobs.remove(pj)
+                self._land_points(pj)
+
+    def _land_points(self, pj):
+        """Draw a finished request's refits for the panels still its own (``pj['idx']``)."""
         try:
             res = pj['task'].get()
         except progressmod.Cancelled:
@@ -1225,11 +1237,12 @@ class FitPreviews(QWidget):
             self._blank('the refit failed: %s' % e)
             return
         s = pj['series']
-        if s is not self._series or pj['choice'] != self._choice:
+        if s is not self._series or pj['choice'] != self._choice or not pj['idx']:
             return
         spectra, _ = s.element_inputs()
         self.refit_count += len(res)
-        self._draw(s, list(zip(pj['idx'], res)), pj['gen'], lambda k: spectra[pj['choice']][k])
+        out = [(i, res[pj['pos'][i]]) for i in pj['idx']]
+        self._draw(s, out, pj['gen'], lambda k: spectra[pj['choice']][k])
 
     def _redraw_points(self, idx):
         """Refit panels ``idx`` at their points with the series' fit in hand. With none in hand, the pass (which
@@ -1345,9 +1358,8 @@ class FitPreviews(QWidget):
             bp.blank(SUM_REFIT if self._job['kind'] == 'sum' else ELEMENTS_REFIT)
             return
         hot = F.hottest_of(s.kind, s.levels, s.edge_index)
-        pj = self._pjob
-        if pj is not None and pj['gen'] == gen and any(self._points[i][1] == hot for i in pj['idx']
-                                                       if i < len(self._points)):
+        if any(pj['gen'] == gen and any(self._points[i][1] == hot for i in pj['idx'] if i < len(self._points))
+               for pj in self._pjobs):
             bp.blank(REFITTING)                      # the hottest point's refit is on its way: drawn when it lands
             return
         panel = self._panel_at(hot, gen)
