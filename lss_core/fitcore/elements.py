@@ -333,9 +333,11 @@ centre held, the width from the sum, the series' peaks, ``line_test`` 'on') thro
 every point, bit for bit (tests/test_line_test.py). Where Fit lines gives no number the engine does not refuse (the
 owner: a fit never refuses): the line asked for outside the box gives the area at the asked energy with its error and
 a note; a fallback whose error comes out zero or not finite is solved here with its errors floored (above). It stops,
-with Fit lines' reason, only on missing input (no line energy or no box, and no line in the sum) or with ``fallback``
-False. The record is ``ElementsFit.line_test``. Neither ``line_test`` nor its fields are fit options of the window
-yet: #739's step 9 maps rung 0's preset to them.
+with Fit lines' reason, only on missing input (no line energy or no box, and no line in the sum). With ``fallback``
+False, where Fit lines refuses, it gives the unchecked fit's number (the sum's line as found, else the line at the
+detector's width at the asked energy) and says so: "line test failed; fallback off; this number is the unchecked fit"
+(main man, 2026-12-18). The record is ``ElementsFit.line_test``. Neither ``line_test`` nor its fields are fit options
+of the window yet: #739's step 9 maps rung 0's preset to them.
 """
 import math
 from collections import namedtuple
@@ -410,6 +412,8 @@ CENTRES = {'pulled': "free at each point, pulled toward the series fit's", 'held
 #: the line test (``ElementsOptions.line_test``; #739 step 8, module docs "The line test, the fallback and the
 #: limits"); no preset row holds it yet
 LINE_TESTS = {'off': "the series fit's line as found", 'on': "Fit lines' check, line test, fallback and limits"}
+#: the note where the fallback is off and the line test failed (main man, 2026-12-18: never a refusal)
+UNCHECKED = 'line test failed; fallback off; this number is the unchecked fit'
 # eta starts at 0.5, as in Fit lines' fit (peaks.fit)
 _SHAPE_STARTS = {'tail': (0.02, 0.1, 0.3), 'tail_kev': (0.02, 0.05, 0.15), 'step': (1e-3,), 'eta': (0.5,)}
 _G = 4 * math.log(2)
@@ -467,10 +471,10 @@ class ElementsOptions:
     bit); ``centre``: one of ``CENTRES`` (module docs, "The centre and the linear solver"; 'pulled', the default, is
     today's fit, bit for bit; no preset row holds it). ``line_test``: one of ``LINE_TESTS`` (module docs, "The line
     test, the fallback and the limits"; 'off', the default, is today's fit); with 'on', ``fallback`` (Fit lines'
-    fallback where the sum's line is refused; False stops there, with the reason), ``limits`` (the sum's 95 % limits
-    where it is refused or falls back) and ``noise_set`` (True where the noise is the user's; None: a ``noise_kev``
-    other than 0.12 keV counts as set) act as Fit lines' ``fallback``, ``limits_when_refused`` and ``noise_set``, and
-    ``noise_from_run`` as its ``width_from_run``. No preset row holds them yet."""
+    fallback where the sum's line is refused; False: the unchecked fit there, with a note), ``limits`` (the sum's
+    95 % limits where it is refused or falls back) and ``noise_set`` (True where the noise is the user's; None: a
+    ``noise_kev`` other than 0.12 keV counts as set) act as Fit lines' ``fallback``, ``limits_when_refused`` and
+    ``noise_set``, and ``noise_from_run`` as its ``width_from_run``. No preset row holds them yet."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
@@ -649,8 +653,10 @@ class ElementsFit:
     # the line test's record (#739 step 8; empty with line_test 'off'): refused (Fit lines' reason where the sum's
     # line was not used, as Fit lines reports it: '' where its fallback gave a number), fallback (its words),
     # fallback_kind ('', 'asked', 'centre', 'scaled'), fit_lines_refuses (Fit lines would give no number here; the
-    # engine does), delta_chi2, limits (``line_limits``' rows, the sum's), width_err (the sum's per point, or None),
-    # width_err_each ([element][point], or None), noise (dict kev, source, measured), edge_lines (keV), notes
+    # engine does), unchecked ('' or, with the fallback off where the line test failed, 'found': the sum's line as
+    # found, 'asked': at the asked energy), delta_chi2, limits (``line_limits``' rows, the sum's), width_err (the sum's
+    # per point, or None), width_err_each ([element][point], or None), noise (dict kev, source, measured), edge_lines
+    # (keV), notes
     line_test: dict = field(default_factory=dict)
 
 
@@ -2099,31 +2105,42 @@ def _line_test(spectra, total, opt):
     asked = centre is not None and bool(o1.x_range)
     kind, words, fl_refused, fl_no_number = '', '', '', False
     changes = {}
-    if used:
+    msg = getattr(ref, 'message', '') if ref is not None else ''
+    why = refused or ('no line in the sum (%s)' % msg if msg else 'no line in the sum')
+    unchecked = ''                     # the fallback off (main man, 2026-12-18): the unchecked fit, never a refusal
+    if not used and not opt.fallback:
+        unchecked = 'found' if each and j is not None else 'asked'
+    if used or unchecked == 'found':
         hs = _Shape.of(ref, j) if opt.centre == 'held' else None
+        if unchecked:                                            # Fit lines refuses here: the sum's line as found
+            fl_no_number, fl_refused = True, why
+            notes.append("%s: %s; the line as the sum's fit found it (%.4g keV, %.3g keV wide), not checked (#739 "
+                         "step 8)" % (UNCHECKED, why, ref.peaks[j].centre, ref.peaks[j].fwhm))
         lo_b, hi_b = _window(x, o)[1]                            # as _series: the box, or the data's range
         lo_r, hi_r = ref.window
         series = ((ref.peaks[j].centre, ref.peaks[j].fwhm), (max(lo_r, lo_b), min(hi_r, hi_b)), each, j,
                   len(ref.peaks) - 1)
         r_w, o_w, j_w, e_w = ref, o, j, width_at
     else:
-        msg = getattr(ref, 'message', '') if ref is not None else ''
-        why = refused or ('no line in the sum (%s)' % msg if msg else 'no line in the sum')
         if not asked:                                            # missing input: Fit lines' reason
             raise ValueError('line test: %s, and no line energy or no box to fall back on' % why)
         lo, hi = min(o1.x_range), max(o1.x_range)
         if not np.any((x >= lo) & (x <= hi)):
             raise ValueError('line test: %s, and the box (%.4g to %.4g keV) holds no channel' % (why, lo, hi))
-        if not opt.fallback:                                     # the fallback switched off: Fit lines' refusal
-            raise ValueError('line test: %s; the fallback is off, so there is no number (as Fit lines)' % why)
         if not _fl._in_box(centre, box, noise):                  # Fit lines refuses here; the engine does not
             fl_no_number = True
             why = fl_refused = _fl.OUTSIDE_BOX % (centre, min(box), max(box))
             notes.append("line test: in Fit lines %s; here the area at the asked energy with its error, from what the "
                          "box holds of the line (#739 step 8)" % why)
-        got = _fl._fallback_fits(x, fdata, templates, o1, centre, noise, poisson, why, found_at=found_at,
-                                 noise_set=noise_set, measured=measured)
-        if isinstance(got, str):                                 # no number in Fit lines: solved here, floored
+        got = None if unchecked else _fl._fallback_fits(x, fdata, templates, o1, centre, noise, poisson, why,
+                                                        found_at=found_at, noise_set=noise_set, measured=measured)
+        if unchecked:                                            # no line in the sum, the fallback off: Fit lines
+            fl_no_number, fl_refused = True, fl_refused or why   # refuses; the line at the asked energy, unchecked
+            o_fb, ref_fb = _fl.fallback_shape(x, o1, centre, noise)
+            e_used = float(centre)
+            notes.append("%s: %s; the line at the detector's width (%.3g keV) at the asked energy (%.4g keV), not "
+                         "checked (#739 step 8)" % (UNCHECKED, why, detector_fwhm(centre, noise), centre))
+        elif isinstance(got, str):                               # no number in Fit lines: solved here, floored
             fl_no_number = True
             fl_refused = fl_refused or '%s; %s' % (why, got)
             o_fb, ref_fb = _fl.fallback_shape(x, o1, centre, noise)
@@ -2136,9 +2153,11 @@ def _line_test(spectra, total, opt):
         hs = _Shape.of(ref_fb, 0, kind)
         fw_e = detector_fwhm(e_used, noise)
         changes = dict(centre='held', width='fixed', fixed_fwhm_kev=fw_e)
-        notes.append("fallback ('%s'): %s" % (kind, words))
-        notes.append("the fallback holds the line's centre at %.4g keV and its width at the detector's, %.4g keV, for "
-                     "the sum and every element%s" % (e_used, fw_e, '' if opt.peaks == 'series' else
+        if not unchecked:
+            notes.append("fallback ('%s'): %s" % (kind, words))
+        notes.append("the %s holds the line's centre at %.4g keV and its width at the detector's, %.4g keV, for "
+                     "the sum and every element%s" % ('unchecked fit' if unchecked else 'fallback', e_used, fw_e,
+                                                       '' if opt.peaks == 'series' else
                                                        "; the other lines asked for are fitted with peaks 'series'"))
         lo_r, hi_r = ref_fb.window
         series = ((float(e_used), fw_e), (max(lo_r, lo), min(hi_r, hi)), None, 0, len(ref_fb.peaks) - 1)
@@ -2152,7 +2171,7 @@ def _line_test(spectra, total, opt):
         except Exception as exc:
             notes.append('line test: the limits could not be made (%s)' % exc)
     width_err = width_err_each = None
-    if used and not o.fwhm:                                      # #420: the sum's width, fitted, has an error
+    if (used or unchecked == 'found') and not o.fwhm:            # #420: the sum's width, fitted, has an error
         width_err = _fl.width_errors(x, fdata, templates, scale, o, ref, j, poisson)
     elif source == 'run' and e_w is not None:                    # #459: the width measured from the run
         sw = _fl.measured_fwhm_err(e_w, measured)                # #799 item 2: its error holds measure_noise's scale
@@ -2176,10 +2195,11 @@ def _line_test(spectra, total, opt):
         notes.append("line test: width_err is the sum's; each element's width is its own sum's fit, which records no "
                      "error, so it has none")
     opt2 = replace(opt, line_options=o1, noise_kev=noise, noise_from_run=False, **changes)
-    if not used and opt.core != 'gaussian':                      # the fallback's line is a Gaussian, as Fit lines'
+    if not used and unchecked != 'found' and opt.core != 'gaussian':     # the fallback's line is a Gaussian
         opt2 = _no_core(opt2, 'gaussian')
         notes.append("the fallback's line is a Gaussian, as Fit lines': the core %r set aside" % opt.core)
     rec = dict(refused=fl_refused, fallback=words, fallback_kind=kind, fit_lines_refuses=fl_no_number,
+               unchecked=unchecked,
                delta_chi2=delta, limits=limits, width_err=width_err, width_err_each=width_err_each,
                noise=dict(kev=float(noise), source=source, measured=measured), edge_lines=list(edges), notes=notes,
                escape=escape, escape_notes=esc_notes)
@@ -2200,7 +2220,7 @@ def fit_elements(spectra, total, options=None, series=None, progress=None):
     number of threads the scatter's fits run on (``_deps.parallel_map``). Returns an ``ElementsFit``.
     With ``line_test`` 'on' (module docs, "The line test, the fallback and the limits") the series is Fit lines' own
     and ``series`` must be None; that may stop, with Fit lines' reason, only on missing input (no line energy or no
-    box and no line in the sum) or with ``fallback`` False (ValueError)."""
+    box and no line in the sum; ValueError)."""
     opt = (options or ElementsOptions()).check()
     hs = lt = None
     if opt.line_test == 'on':

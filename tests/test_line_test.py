@@ -18,7 +18,8 @@ with every other in one engine (the owner, 2026-12-17); main man's decisions of 
   - the family's line at the box's edge.
 - **Where Fit lines gives no number, the engine gives one** (the owner: a fit never refuses): the line outside the
   box, and a fallback whose error comes out zero. There it gives a finite area and a non-zero error, with a note.
-  It stops only on missing input, or with the fallback off.
+  It stops only on missing input. With the fallback off it gives the unchecked fit's number and says so (main
+  man, 2026-12-18).
 - **'scaled' scales the sum only, as Fit lines does.** The elements' errors are not scaled (#799's review decides).
 - **The fallback's line is a Gaussian, as Fit lines' is,** and the notes say so where it sets the user's core aside.
 - **Combinations with steps 1 to 7 under 'on':** a number and a finite error at every point, both where the sum's
@@ -63,6 +64,16 @@ def gen(n=6, seed=2, centre=5.0, factor=1.8, area=4e4, shares=(0.4, 0.35, 0.25),
             sp[e].append(np.column_stack([x, y, s]))
             ys, vs = ys + y, vs + s ** 2
         tot.append(np.column_stack([x, ys, np.sqrt(vs)]))
+    return sp, tot
+
+
+def flat(n=6, shares=(0.4, 0.35, 0.25)):
+    """n points of three elements, a flat background without noise: the sum's fit finds no line at all."""
+    x = np.arange(4.5, 5.5, 0.01)
+    sp = [[np.column_stack([x, np.full(len(x), sh * (0.3 + 0.001 * k)), np.full(len(x), 0.05 * sh)])
+           for k in range(n)] for sh in shares]
+    tot = [np.column_stack([x, sum(s[k][:, 1] for s in sp), np.sqrt(sum(s[k][:, 2] ** 2 for s in sp))])
+           for k in range(n)]
     return sp, tot
 
 
@@ -221,18 +232,41 @@ def test_where_fit_lines_refuses_the_engine_gives_a_number_with_a_note():
             assert np.isfinite(r.peaks[0].area_err) and r.peaks[0].area_err > 0
 
 
-def test_it_stops_only_on_missing_input_or_with_the_fallback_off():
+def test_it_stops_only_on_missing_input():
     sp, tot = gen(area=0.0)
     with pytest.raises(ValueError, match='no line energy or no box'):
         _engine(sp, tot, peaks.FitOptions(background='linear', n_peaks=1, x_range=(4.5, 5.5)), {}, True)
-    with pytest.raises(ValueError, match='the fallback is off'):
-        _engine(sp, tot, fo(), {}, True, fallback=False)
     with pytest.raises(ValueError, match='line_test'):
         E.ElementsOptions(line_test='maybe').check()
     with pytest.raises(ValueError, match='series'):
         E.fit_elements(sp, tot, E.ElementsOptions(line_options=fo(), line_test='on'), series=((5.0, 0.2), (4.5, 5.5),
                                                                                               None, 0, 0))
     assert E.ElementsOptions().line_test == 'off' and E.ElementsOptions().fallback and E.ElementsOptions().limits
+
+
+@pytest.mark.parametrize('case', ['refused', 'no line'])
+def test_with_the_fallback_off_the_unchecked_fit_gives_a_number_and_says_so(case):
+    """Main man, 2026-12-18: the owner's rule has no exception for the fallback off. Where the line test fails and
+    Fit lines (fallback False) gives no number, the engine gives the unchecked fit's: at the sum's line as found where
+    the sum shows one (the line test refused it), else at the asked energy; a finite area, a non-zero error, the note."""
+    sp, tot = TF.series(n=6)[:2] if case == 'refused' else flat()
+    o = TF.OPT if case == 'refused' else fo()
+    fl = fluo.fit_line_series(tot, o, fallback=False)
+    assert not fl['each'] and fl['refused']
+    for poisson in (True, False):
+        fe = _engine(sp, tot, o, {}, poisson, fallback=False)
+        lt = fe.line_test
+        assert lt['fit_lines_refuses'] and lt['refused'] == fl['refused'] and lt['fallback_kind'] == ''
+        assert lt['unchecked'] == ('found' if case == 'refused' else 'asked')
+        assert 'line test failed; fallback off; this number is the unchecked fit' in fe.notes
+        if case == 'refused':                           # the line the sum's fit found, not checked
+            assert len(fl['ref'].peaks) == 1 and fe.shape[0] == fl['ref'].peaks[0].centre
+        else:
+            assert fe.shape[0] == 5.0
+        assert lt['limits'] and len(lt['limits']) == len(tot)
+        for rs in [fe.total] + fe.each:
+            for r in rs:
+                assert np.isfinite(r.peaks[0].area) and np.isfinite(r.peaks[0].area_err) and r.peaks[0].area_err > 0
 
 
 def test_one_point_alone_equals_the_series_fit_under_the_line_test():
