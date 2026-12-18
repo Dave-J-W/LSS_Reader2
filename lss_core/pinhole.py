@@ -1253,9 +1253,12 @@ def single_frame_peaks(level, peak_deg, half_deg=0.4, rows=None, distance=None, 
             continue
         nrow = r1 - r0 + 1
         x, y, e = x[ok], n[ok] / f.monitor / nrow / lt[ok], np.sqrt(np.maximum(v[ok], 1)) / f.monitor / nrow / lt[ok]
+        # #799 (fitcore's default error inflations driven by the misfit, kept until an independent statistics review
+        # decides): each frame's centre error scaled by its fit's sqrt(chi2/dof), so a frame whose fit is poor weighs
+        # less in the distance; the one caller of scale_by_misfit
         r = peaks.fit(x, y, e, peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1,
-                                                centres=(float(x[np.argmax(y)]),), window=2 * half_deg,
-                                                scale_errors=True))
+                                                centres=(float(x[np.argmax(y)]),), window=2 * half_deg),
+                      scale_by_misfit=True)
         if not r.ok or not r.peaks:
             continue
         p = r.peaks[0]

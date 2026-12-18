@@ -39,7 +39,8 @@ and shape; each spectrum is then a linear least-squares problem for the
 heights and the background, which cannot fail to converge.
 """
 import math
-from dataclasses import dataclass, field, fields, replace
+import warnings
+from dataclasses import InitVar, dataclass, field, fields, replace
 
 import numpy as np
 
@@ -62,9 +63,10 @@ class FitOptions:
     half width of a peak's fit window in x units (0: 3 × its estimated
     FWHM, at least 6 points); ``x_range``: (low, high) of x to use (None:
     all); ``fwhm``: a fixed FWHM for every peak (0: fitted);
-    ``scale_errors``: scale the errors by √(χ²/dof) even when σ is given
-    (when the model may not describe every point; the distance calibration
-    uses it, so that a frame whose own fit is poor weighs less);
+    ``scale_errors``: removed (LSS_Reader2 #739 step 6; the owner, 2026-12-18, "I don't believe the sqrt(chi-squared/dof) is legit statistics. It was a legacy effect but not worth preserving"): no error
+    is scaled by the fit's χ²/dof any more. An old recipe or script that
+    passes it still runs, the value ignored (a true one with a warning), and
+    the options' text no longer holds it;
     ``terms``: the background's terms, a list or tuple of names from
     ``TERMS`` (``()``: none), fitted instead of ``background``'s whole order
     (None, the default: every power up to ``background``'s order, as
@@ -84,8 +86,13 @@ class FitOptions:
     centres: tuple = ()
     fix_centres: bool = False
     fwhm: float = 0.0
-    scale_errors: bool = False
+    scale_errors: InitVar[object] = None          # removed (#739 step 6): accepted from old recipes, ignored
     terms: tuple = None
+
+    def __post_init__(self, scale_errors):
+        if scale_errors:
+            warnings.warn('FitOptions(scale_errors=True): scaling the errors by sqrt(chi2/dof) was removed on '
+                          '2026-12-18 (LSS_Reader2 #739); the errors are the fit\'s own', stacklevel=3)
 
     def __repr__(self):
         """The dataclass's text, with ``terms`` left out while it is None (the default). The reader writes this text
@@ -307,13 +314,20 @@ def _groups(found, window_of):
     return groups
 
 
-def fit(x, y, sigma=None, options=None, multistart=False):
+def fit(x, y, sigma=None, options=None, multistart=False, *, scale_by_misfit=False):
     """Find (unless ``options.centres``) and fit peaks; returns a
     ``FitResult`` with every peak found. Peaks are fitted in groups that
     share a window; with several groups each has its own background, and
     the result's background is the strongest group's (``results``: use
-    ``fit_all`` for one result per group). ``multistart``: see ``_fit_group``."""
-    res = fit_all(x, y, sigma, options, multistart=multistart)
+    ``fit_all`` for one result per group). ``multistart``: see ``_fit_group``.
+    ``scale_by_misfit`` (keyword only; LSS_Reader2 #799, fitcore's default
+    error inflations driven by the misfit, kept until an independent
+    statistics review decides): with σ given, every error times
+    √(χ²/dof), up or down (curve_fit's ``absolute_sigma`` off), and no
+    misfit note. Only the pinhole calibration passes it
+    (``pinhole.single_frame_peaks``: a frame whose fit is poor weighs less);
+    it is not a fit option, and no recipe or control holds it."""
+    res = fit_all(x, y, sigma, options, multistart=multistart, scale_by_misfit=scale_by_misfit)
     if len(res) == 1:
         return res[0]
     good = [r for r in res if r.ok]
@@ -325,8 +339,8 @@ def fit(x, y, sigma=None, options=None, multistart=False):
     return replace(best, peaks=pk, message='; '.join(bad), found=res[0].found)
 
 
-def fit_all(x, y, sigma=None, options=None, multistart=False):
-    """Like ``fit``, one ``FitResult`` per group of peaks sharing a window."""
+def fit_all(x, y, sigma=None, options=None, multistart=False, *, scale_by_misfit=False):
+    """Like ``fit``, one ``FitResult`` per group of peaks sharing a window (``scale_by_misfit``: ``fit``'s, #799)."""
     o = (options or FitOptions()).check()
     x, y = np.asarray(x, float), np.asarray(y, float)
     given = sigma is not None and np.any(np.asarray(sigma, float) > 0)
@@ -375,7 +389,7 @@ def fit_all(x, y, sigma=None, options=None, multistart=False):
         lo = min(d['centre'] - half(d) for d in grp)
         hi = max(d['centre'] + half(d) for d in grp)
         w = (xx >= lo) & (xx <= hi)
-        out.append(_fit_group(xx[w], yy[w], ss[w], given, grp, o, abs(step), multistart))
+        out.append(_fit_group(xx[w], yy[w], ss[w], given, grp, o, abs(step), multistart, scale_by_misfit))
         out[-1].found = found
     return out
 
@@ -414,7 +428,7 @@ SUM_FIT_TOL = 1e-12
 GRID_MAX_NFEV_PEAKS = 500
 
 
-def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
+def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_misfit=False):
     """One group of peaks sharing a window. ``multistart`` (the sum of a series, ``fit_series``; the owner's rule of
     2026-12-04, LSS_Reader2 #441 and #446): with the widths free, the fit is started from the seeds as found, then
     from a fixed grid (``START_CENTRES`` × ``START_WIDTHS``, the order fixed), each grid start with the heights and
@@ -520,7 +534,7 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
                 unw = None
         try:
             popt, pcov = curve_fit(model, x, y, p0=p0, sigma=s,
-                                   absolute_sigma=bool(weighted) and not o.scale_errors,
+                                   absolute_sigma=bool(weighted) and not scale_by_misfit,
                                    bounds=(lo, hi), x_scale='jac', max_nfev=cap, **tight)
         except (RuntimeError, ValueError) as e:
             if unw is None:
@@ -608,7 +622,7 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
         if h <= floor:                     # #407: a height of 5e-323 is none either
             msgs.append('peak at %.5g has no height' % c)
     out.sort(key=lambda p: -p.height)
-    if weighted and not o.scale_errors and chi2 > MISFIT_CHI2:
+    if weighted and not scale_by_misfit and chi2 > MISFIT_CHI2:
         notes.append('the model does not describe the data (chi2/dof %.3g): try another shape or background' % chi2)
     return FitResult(out, _dense(b, powers), x0, xs, chi2, (float(x.min()), float(x.max())), len(x), not msgs,
                      '; '.join(msgs + notes), o)

@@ -267,6 +267,20 @@ cut by the pseudo-inverse either. The size is bounded below at 0: an escape is n
 scan's size went to -634 x Reed's fraction where the line's shape left a hole, digging the model below zero, where the
 floor rule (#705) drops those channels from the information and the size's error came out 0. A forced fit that finds no escape under the box strips at Reed's fraction times
 ``escape_scale``, as Fit lines does. The known-truth checks are in tests/test_escape_fit.py.
+
+**The weights** (``ElementsOptions.weights``; #739 step 6; Fit lines' ``poisson``). ``weights`` ``'poisson'`` (the
+default: today's fit, bit for bit) fits each point, the sum's and each element's, by Poisson likelihood as above;
+``'data'`` by least squares weighted by the spectrum's own sigma column, as Fit lines' data weights fit each spectrum
+(``peaks.fit_series``; that reads a weak line low, -19/N on Fit lines' study, COMPARISONS C47, which is why Poisson
+is the default). A channel whose sigma is not a positive number takes the median of those that are
+(``peaks.noise_sigma``, Fit lines' rule); a spectrum with none takes the scatter of neighbouring channels, and where
+even that is 0 (no counts at all), one count per channel, so that the fit always has a number and a finite error.
+Least squares has no model floor, so #705's floor rule and its profile error (#789) are Poisson's alone; with data
+weights every error is the covariance's. The series fit that starts each point takes the same weights
+(``peaks.fit_series``' ``weights``); the line's shapes on the series' sums and the scatter's shapes and sizing stay
+Poisson (sums of many counts, where the two agree). No error is scaled by the fit's chi2/dof (the owner,
+2026-12-18: "I don't believe the sqrt(chi-squared/dof) is legit statistics"). The known-truth checks are in
+tests/test_fit_elements_weights.py.
 """
 import math
 from dataclasses import dataclass, field, fields, replace
@@ -330,6 +344,9 @@ _STEPPED = ('gstep', 'tail')
 _SHAPE_BOUNDS = {'tail': (0.0, 0.8), 'tail_kev': (0.005, 0.5), 'step': (0.0, 1.0), 'eta': (0.0, 1.0)}
 #: what ``ElementsOptions.shape_pull`` pulls toward (``shape_pull_target``)
 PULL_TARGETS = ('held', 'law')
+#: how each point is weighted (``ElementsOptions.weights``; #739 step 6, module docs "The weights"): Fit lines'
+#: names (``peaks.WEIGHTS``)
+WEIGHTS = {'poisson': 'Poisson likelihood', 'data': "least squares on the spectrum's own sigma"}
 # eta starts at 0.5, as in Fit lines' fit (peaks.fit)
 _SHAPE_STARTS = {'tail': (0.02, 0.1, 0.3), 'tail_kev': (0.02, 0.05, 0.15), 'step': (1e-3,), 'eta': (0.5,)}
 _G = 4 * math.log(2)
@@ -382,7 +399,9 @@ class ElementsOptions:
     ``beam_kev`` is given); ``peaks``: one of ``PEAKS``, ``family_lines``: one of ``FAMILY_MODES``, ``family``: the
     line's family (a key of the line table, 'Cu K', 'Nd L'; None: guessed from the line asked for and the beam),
     ``family_ratios``: one of ``FAMILY_RATIOS`` (module docs, "Several peaks and the family's lines"; 'line' and 'none',
-    the defaults, are today's fit, bit for bit; the family's lines need ``beam_kev``, each point's beam energy)."""
+    the defaults, are today's fit, bit for bit; the family's lines need ``beam_kev``, each point's beam energy);
+    ``weights``: one of ``WEIGHTS`` (module docs, "The weights"; 'poisson', the default, is today's fit, bit for
+    bit)."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
@@ -414,6 +433,7 @@ class ElementsOptions:
     family_lines: str = 'none'
     family: object = None
     family_ratios: str = 'table'
+    weights: str = 'poisson'
 
     def check(self):
         escape_mode(self.strip_escapes)                  # True, False or one of ESCAPE_MODES; raises otherwise
@@ -475,7 +495,8 @@ class ElementsOptions:
         if not (np.isfinite(self.noise_kev) and self.noise_kev >= 0):
             raise ValueError("noise_kev %r: the detector's noise FWHM, keV, 0 or above" % (self.noise_kev,))
         for name, value, allowed in (('peaks', self.peaks, PEAKS), ('family_lines', self.family_lines, FAMILY_MODES),
-                                     ('family_ratios', self.family_ratios, FAMILY_RATIOS)):
+                                     ('family_ratios', self.family_ratios, FAMILY_RATIOS),
+                                     ('weights', self.weights, WEIGHTS)):
             if value not in allowed:
                 raise ValueError('%s %r: use one of %s' % (name, value, ', '.join(allowed)))
         if self.family is not None and not targets.known(self.family):
@@ -916,9 +937,12 @@ def _bounds(kind, window, fwhm_bounds, free=(), n_own=2, n_extra=0):
     return np.array(lo, float), np.array(hi, float)
 
 
-def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None):
+def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None, sig=None):
     """Poisson maximum likelihood of ``m`` on counts ``n`` from ``th0``, with ``prior`` (c0, w0, sc, sw) or None: least
     squares on the deviance residuals (their sum of squares is the Cash statistic less a constant) plus the prior's.
+    ``sig``: None (Poisson), or each channel's sigma in the same counts (#739 step 6, the weights 'data',
+    ``_data_sigma``): least squares on (n - model) / sig instead, with no floor (#705's rule and its profile are
+    Poisson's), the chi2/dof the weighted one.
     ``shape_prior``: None, or [(index, target, width)] pulls on freed shape parameters (``ElementsOptions.shape_pull``),
     added the same way. Returns (theta, covariance, chi2/dof (Pearson), dof, [indices at a bound], converged, the
     prior's share of the centre's and of the FWHM's information). A model with its FWHM held (``m.held_w``, #739 step
@@ -935,13 +959,16 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None):
 
     def res(th):
         raw = np.asarray(m.mu(th), float)
-        mu = np.maximum(raw, _FLOOR)
-        t = np.where(n > 0, n * np.log(np.maximum(n, _FLOOR) / mu), 0.0)
-        d = np.maximum(2 * (mu - n + t), 0.0)
-        r = np.sign(n - mu) * np.sqrt(d)
-        under = raw < _FLOOR                     # #705: below the floor, a model the data cannot have costs more
-        if under.any():                          # the further it goes (as above it), so the fit is pushed back
-            r = np.where(under, np.where(n > 0, 1.0, -1.0) * np.sqrt(d + 2 * np.maximum(_FLOOR - raw, 0.0)), r)
+        if sig is not None:                      # #739 step 6: data weights, no floor
+            r = (n - raw) / sig
+        else:
+            mu = np.maximum(raw, _FLOOR)
+            t = np.where(n > 0, n * np.log(np.maximum(n, _FLOOR) / mu), 0.0)
+            d = np.maximum(2 * (mu - n + t), 0.0)
+            r = np.sign(n - mu) * np.sqrt(d)
+            under = raw < _FLOOR                 # #705: below the floor, a model the data cannot have costs more
+            if under.any():                      # the further it goes (as above it), so the fit is pushed back
+                r = np.where(under, np.where(n > 0, 1.0, -1.0) * np.sqrt(d + 2 * np.maximum(_FLOOR - raw, 0.0)), r)
         if prior is not None:
             r = np.concatenate([r, [(th[1] - prior[0]) / prior[2], (th[2] - prior[1]) / prior[3]]])
         if shape_prior:
@@ -951,7 +978,7 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None):
     span = np.where(np.isfinite(hi - lo), hi - lo, 0.0)
     inside = lambda t: np.clip(np.asarray(t, float), lo + 1e-6 * span, hi - 1e-6 * span)   # noqa: E731
     th0 = inside(th0)
-    if _floored(m, n, th0, every=True):          # #705: a start on the floor's plateau never moves
+    if sig is None and _floored(m, n, th0, every=True):     # #705: a start on the floor's plateau never moves
         th0 = inside(_data_start(m, n, th0))
 
     def fit(t):
@@ -972,7 +999,7 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None):
         except (ValueError, np.linalg.LinAlgError):
             return t, False
     th, ok = fit(th0)
-    if _floored(m, n, th):                       # #705: still on the floor where there are counts: from the data
+    if sig is None and _floored(m, n, th):       # #705: still on the floor where there are counts: from the data
         th2, ok2 = fit(inside(_data_start(m, n, th)))
         if not _floored(m, n, th2) or np.sum(res(th2) ** 2) < np.sum(res(th) ** 2):
             th, ok = th2, ok2
@@ -980,8 +1007,10 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None):
     raw = np.asarray(m.mu(th), float)
     mu = np.maximum(raw, _FLOOR)
     J = m.jac(th)
-    live = _live(raw)
-    if live.all():
+    live = _live(raw) if sig is None else np.ones(len(raw), bool)
+    if sig is not None:                          # #739 step 6: data weights' information
+        info = J.T @ (J / (sig * sig)[:, None])
+    elif live.all():
         info = J.T @ (J / mu[:, None])
     else:                                        # #705: a channel on the floor adds no curvature to the fit's objective
         info = J[live].T @ (J[live] / mu[live, None])
@@ -998,7 +1027,10 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None):
         share = (float(pinfo[1, 1] / max(info[1, 1] + pinfo[1, 1], 1e-300)),
                  float(pinfo[2, 2] / max(info[2, 2] + pinfo[2, 2], 1e-300)))
     dof = max(len(n) - len(th) + (held_w is not None), 1)
-    chi2 = float(np.sum((n - mu) ** 2 / mu) / dof)
+    if sig is not None:
+        chi2 = float(np.sum(((n - raw) / sig) ** 2) / dof)
+    else:
+        chi2 = float(np.sum((n - mu) ** 2 / mu) / dof)
     at = [i for i in range(len(th)) if span[i] > 0 and (th[i] - lo[i] < 1e-5 * span[i] or hi[i] - th[i] < 1e-5 * span[i])]
     if held_w is not None:
         th = np.array(th, float)
@@ -1421,14 +1453,15 @@ def _window(x, o):
     return o, (float(np.min(x)), float(np.max(x)))
 
 
-def _series(total, o, templates=None, template_scale=0.0):
+def _series(total, o, templates=None, template_scale=0.0, weights='poisson'):
     """The series fit on the sum's spectra (the reader's fit today): the shape (centre, FWHM), the window and the
     start per point (height, background at x), or None where there is no line in the series' sum. ``templates``,
-    ``template_scale``: the escape fitted (#739 step 5), as Fit lines passes them to ``peaks.fit_series``."""
+    ``template_scale``: the escape fitted (#739 step 5), as Fit lines passes them to ``peaks.fit_series``;
+    ``weights``: ``peaks.fit_series``' (#739 step 6: the per-element fit's own)."""
     x = total[0][:, 0]
     o, box = _window(x, o)
     try:
-        ref, each = peaks.fit_series(x, [d[:, 1] for d in total], [d[:, 2] for d in total], o, weights='poisson',
+        ref, each = peaks.fit_series(x, [d[:, 1] for d in total], [d[:, 2] for d in total], o, weights=weights,
                                      **({} if templates is None else dict(templates=templates,
                                                                           template_scale=template_scale)))
     except Exception:                                   # the start only: never let it stop the fit
@@ -1476,6 +1509,19 @@ def _width_source(opt, o, shape, total):
 def _scale_k(y, s):
     pos = (y > 0) & (s > 0)
     return float(np.median(s[pos] ** 2 / y[pos])) if pos.any() else float(np.median(s) ** 2 or 1.0)
+
+
+def _data_sigma(y, s, k):
+    """#739 step 6, the weights 'data': each channel's sigma in the fit's counts (value / ``k``) from the spectrum's
+    own ``s``: where not a positive number, the median of those that are (``peaks.noise_sigma``, Fit lines' rule); with
+    none, the scatter of neighbouring channels; where even that is 0 (no counts at all), one count per channel, so that
+    the fit always has a number and a finite error (module docs, "The weights")."""
+    n = np.asarray(y, float) / k
+    s = np.asarray(s, float) / k
+    out = peaks.noise_sigma(n, s)
+    if not (np.all(np.isfinite(out)) and float(np.min(out)) > 1e-200):     # noise_sigma's last resort: 1e-300
+        out = np.ones(len(n))
+    return out
 
 
 def _total_counts(d, k, els, f, lo_w, hi_w):
@@ -1944,6 +1990,8 @@ def _method(opt, powers, free, sc_rec, fam_rec=None, esc_rec=None):
         method += ("; the Si escape fitted on the series' sum (%+.0f eV from Reed's place, %.2f x his fraction), its "
                    "size free at each point where its template reaches the window" % (1e3 * esc_rec['shift'],
                                                                                      esc_rec['scale']))
+    if opt.weights != 'poisson':                         # #739 step 6
+        method += '; weights: %s' % WEIGHTS[opt.weights]
     return method
 
 
@@ -2070,6 +2118,8 @@ def _point(k, d, els_k, opt, s):
     n_el = len(els_k)
     xw, yw, sw, kt = _total_counts(d, 0, [[q] for q in els_k], None if f is None else f[:, k:k + 1], lo_w, hi_w)
     n = yw / kt
+    data_w = opt.weights == 'data'                       # #739 step 6: each channel's sigma, in the fit's counts
+    sig_t = _data_sigma(yw, sw, kt) if data_w else None
     u = (xw - x0) / xs
     ft = None if held_t is None else held_t[k]
     hw = s.get('held_width')                             # #739 step 3: the FWHM held at every point, or None
@@ -2100,7 +2150,7 @@ def _point(k, d, els_k, opt, s):
     th0 = [h0, shape[0], min(max(shape[1], opt.fwhm_bounds[0]), opt.fwhm_bounds[1])] + bs
     th0 += [sp_t[nm] for nm in free] + ex
     ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior, _shape_prior(
-        opt, free, 3 + nb_t, sp_t, _point_targets(s, 'total', k)))
+        opt, free, 3 + nb_t, sp_t, _point_targets(s, 'total', k)), sig=sig_t)
     xn = _extra_names(ms)
     words = _words(at, names['own'] + xn, ok, share, opt.pull_share) + list(info_t[k].get('words', []))
     rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k], escape=esc)
@@ -2128,6 +2178,7 @@ def _point(k, d, els_k, opt, s):
             continue
         xe, ye, se, ke = _element_counts(de, f[e, k] if f is not None else 1.0, lo_w, hi_w)
         ne = ye / ke
+        sig_e = _data_sigma(ye, se, ke) if data_w else None
         ue = (xe - x0) / xs
         tsum = float(yw.sum())
         share_e = float(ye.sum() / tsum) if tsum > 0 else 1.0 / n_el
@@ -2161,7 +2212,7 @@ def _point(k, d, els_k, opt, s):
             lo_e[me.t_idx] = 0.0
         sh_e = _shape_prior(opt, free, 3 + {'own': nb_t, 'scale': 1, 'held': 0}[kind], sp_e[e],
                             _point_targets(s, e, k))
-        the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e, sh_e)
+        the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e, sh_e, sig=sig_e)
         extra = 0.0
         if kind == 'held':
             a_e = _area_and_error(the, cove, ke, me)[0]
@@ -2170,7 +2221,7 @@ def _point(k, d, els_k, opt, s):
                 mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
                             free=free, fixed=fe_, powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others,
                             tmpl=tme)
-                thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e, sh_e)[0]
+                thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e, sh_e, sig=sig_e)[0]
                 dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
             d_bg += np.array(dd)
             extra = math.sqrt(float(np.sum(np.square(dd))))
@@ -2209,7 +2260,7 @@ def _fit_elements(spectra, total, opt, series, prog):
     els = [[None if d is None else prep(d) for d in sp] for sp in spectra]
     fam_plan, o, fam_notes = _family(opt, o, tot[0][:, 0], len(tot), None if series is None else series[1])
     with prog.stage(5, text="the series' sum"):
-        shape, window, starts, j, n_other = series if series is not None else _series(tot, o)
+        shape, window, starts, j, n_other = series if series is not None else _series(tot, o, weights=opt.weights)
     escape, esc_notes = _series_escape(total, opt, o, shape, window)     # #739 step 5: 'fit' and 'auto'
     tot_s, els_s, fitted_esc = tot, els, None   # the scatter's spectra (stripped); the escape where it is fitted
     if escape is not None and escape['used']:   # every other fit takes the spectra as given, the template free
@@ -2219,7 +2270,7 @@ def _fit_elements(spectra, total, opt, series, prog):
         els = [[None if d is None else prep(d) for d in sp] for sp in spectra]
         if series is None:                      # Fit lines' own series fit with the escape
             shape, window, starts, j, n_other = _series(tot, o, [escape_template(d, escape['shift']) for d in tot],
-                                                        escape['scale'])
+                                                        escape['scale'], weights=opt.weights)
     lo_w, hi_w = window
     x0, xs = 0.5 * (lo_w + hi_w), 0.5 * (hi_w - lo_w)
     f = None if opt.dt_factors is None else np.asarray(opt.dt_factors, float)
