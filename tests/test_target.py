@@ -91,6 +91,9 @@ def test_the_data_checks_say_what_does_not_fit_the_scan():
     above = T.checks('Er L', np.full(3, 10.0))
     assert len(above) == 1 and 'does not cross its L3 edge' in above[0] and 'every point is above it' in above[0]
     assert 'every point is below it' in T.checks('Cu K', BEAMS)[0]
+    e = T.edge('Er L')[0]
+    assert 'every point is below it' in T.checks('Er L', [e - 0.02, e - 0.01])[0]    # inside the margin, not above
+    assert 'no point is far enough below it' in T.checks('Er L', [e - 0.02, e + 0.1])[0]
     out = T.checks('Cu K', None, WINDOW)
     assert len(out) == 1 and 'main line (8.048 keV) lies outside the window' in out[0]
     assert T.checks('Er L', [10000.0, 10200.0]) == []            # eV, not keV: nothing is said from them

@@ -110,7 +110,7 @@ def checks(family, beams=None, window=None):
     words = []
     b = _kev(beams)
     if b and crossed(b, family) is None:
-        where = ('every point is above it' if min(b) >= e - BELOW_MARGIN_KEV else
+        where = ('every point is above it' if min(b) > e else
                  'every point is below it' if max(b) <= e else 'no point is far enough below it')
         words.append("Target %s: the scan does not cross its %s edge (%.4g keV; %s)"
                      % (family, 'K' if family.endswith(' K') else 'L3', e, where))
