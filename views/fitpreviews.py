@@ -1118,7 +1118,7 @@ class McaCheckPanels(QWidget):
         self._fits = []
         self._j = None
         self._selection = None
-        self._points = []
+        self._points = None                 # None: not chosen yet (no data); []: none to show (one spectrum)
         self.switch = QWidget(parent)
         self.switch.setObjectName('mcaCheckPanelsSwitch')
         h = QHBoxLayout(self.switch)
@@ -1138,6 +1138,11 @@ class McaCheckPanels(QWidget):
             self.panelButtons[n] = b
             h.addWidget(b)
         self.panelButtons[self._n].setChecked(True)
+        self.note = QLabel(self.switch)
+        self.note.setObjectName('mcaCheckPanelsNote')
+        addendumtip.tip(self.note, 'Why fewer panels are shown than chosen.', CHECK_KEY)
+        h.addSpacing(4)
+        h.addWidget(self.note)
         from PyQt5.QtWidgets import QBoxLayout
         self.box = QBoxLayout(QBoxLayout.LeftToRight, self)
         self.box.setContentsMargins(0, 0, 0, 0)
@@ -1173,7 +1178,7 @@ class McaCheckPanels(QWidget):
         changed = n != self._n
         self._n = n
         self.panelButtons[n].setChecked(True)
-        self._points = []
+        self._points = None
         if changed:
             self.panelsChanged.emit(n)
         self.refresh()
@@ -1201,19 +1206,19 @@ class McaCheckPanels(QWidget):
         self._spectra = [np.asarray(d, float) for d in (spectra or [])]
         self._fits = list(fits or [])
         self._j = j
-        if not same or not all(k < len(self._spectra) for _r, k in self._points):
-            self._points = []
+        if not same or not all(k < len(self._spectra) for _r, k in self._points or ()):
+            self._points = None
         if self._n == 1:
             self._layout()
             return
         if series is None or not self._spectra:
-            self._points = []
+            self._points = None
             self._layout()
             for p in self.panel_widgets():
                 p.blank(SELECT)
                 p.set_title('', [], None)
             return
-        if not self._points:
+        if self._points is None:            # may be []: one spectrum, the Fit check alone
             self._points = F.check_points(series.kind, series.levels, series.edge_index, panels=self._n)
         self._layout()
         self._draw(range(len(self._points)))
@@ -1238,16 +1243,17 @@ class McaCheckPanels(QWidget):
 
     # ---------------------------------------------------------------- test hooks
     def points(self):
-        return [k for _r, k in self._points]
+        return [k for _r, k in self._points or ()]
 
     def roles(self):
-        return [r for r, _k in self._points]
+        return [r for r, _k in self._points or ()]
 
     def panel_widgets(self):
-        """The extra panels on show."""
+        """The extra panels on show: none with 1 panel; before any data, 1 or 3 blank ones; else one per point (none
+        with one spectrum, fewer where the scan has fewer points than panels)."""
         if self._n == 1:
             return []
-        return self._panels[:len(self._points) if self._points else self._n - 1]
+        return self._panels[:self._n - 1 if self._points is None else len(self._points)]
 
     # ---------------------------------------------------------------- inside
     def _layout(self):
@@ -1258,10 +1264,21 @@ class McaCheckPanels(QWidget):
             self.grid.removeWidget(p)
             if p not in show:
                 p.hide()
+                if p.result is not None or p.title.text():      # never an old selection's fit, even hidden
+                    p.blank('')
+                    p.set_title('', [], None)
         for i, p in enumerate(show):
             self.grid.addWidget(p, 0 if self._portrait else i, i if self._portrait else 0)
             p.show()
         self.extras.setVisible(bool(show))
+        self.note.setText(self._why_fewer())
+
+    def _why_fewer(self):
+        """'' or why fewer panels are shown than chosen: the scan has fewer spectra (the spec: the count drops)."""
+        if self._n == 1 or self._points is None or len(self._points) >= self._n - 1:
+            return ''
+        ns = len(self._spectra)
+        return 'one spectrum: the Fit check alone' if ns <= 1 else '%d spectra: %d panels' % (ns, len(self._points) + 1)
 
     def _draw(self, idx):
         s = self._series
@@ -1277,6 +1294,6 @@ class McaCheckPanels(QWidget):
             p.show_fit(self._spectra[k], r, None, ghost=False)
 
     def _picked(self, i, k):
-        if i < len(self._points):
+        if i < len(self._points or ()):
             self._points[i] = (self._points[i][0] if self._points[i][1] == k else F.FILLER, int(k))
             self._draw([i])

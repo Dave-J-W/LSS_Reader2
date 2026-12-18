@@ -256,3 +256,37 @@ def test_result_of_is_refit_points_drawing_of_a_fit(recorder):
     assert r['area'] == mine['area'] and r['chi2_dof'] == mine['chi2_dof']
     assert set(r['components']) == set(mine['components'])
     assert F.result_of(None, d[:, 0], res['j'])['words'] == F.NO_FIT_YET
+
+
+@pytest.mark.parametrize('n', [2, 4])
+def test_one_spectrum_shows_no_extra_panel_and_keeps_no_old_fit(xf, qapp, recorder, n):
+    """Review of 7b, finding 1: with one spectrum selected after a fit at 2 or 4 panels, no extra panel is shown, and
+    none keeps the fit of a spectrum no longer on show; the note beside the switch says why."""
+    import sweep
+    w = xf
+    e = _fitted(w, qapp, panels=n)
+    p = e['panels']
+    assert len(p.panel_widgets()) == n - 1
+    sweep._select_images(w, qapp, [0])
+    w.mcaCheckRefresh()
+    assert len(e['state']['spectra']) == 1
+    assert p.points() == [] and p.panel_widgets() == []
+    assert not p.extras.isVisibleTo(e['page'])
+    for pn in p._panels:                                  # hidden, and cleared: no old title, curve or numbers
+        assert pn.title.text() == '' and not len(pn.model_line.get_data()[0]) and pn.result is None
+    assert p.note.text() == 'one spectrum: the Fit check alone' and p.note.toolTip()
+    assert recorder.exceptions == []
+
+
+def test_two_spectra_at_four_panels_show_one_extra_panel(xf, qapp, recorder):
+    import sweep
+    w = xf
+    e = _fitted(w, qapp, panels=4)
+    p = e['panels']
+    sweep._select_images(w, qapp, [0, 1])
+    w.mcaCheckRefresh()
+    assert len(e['state']['spectra']) == 2
+    assert len(p.panel_widgets()) == 1 and p.extras.isVisibleTo(e['page'])
+    assert all(not pn.isVisibleTo(e['page']) and pn.result is None for pn in p._panels[1:])
+    assert p.note.text() == '2 spectra: 2 panels'
+    assert recorder.exceptions == []
