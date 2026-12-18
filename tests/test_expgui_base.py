@@ -196,6 +196,28 @@ def test_ensure_reduces_once_and_leaves_a_reduction_of_the_same_scans_to_land(qa
     assert recorder.exceptions == []
 
 
+def test_ensure_reduces_a_result_of_the_same_scans_made_with_other_settings(qapp, recorder, echo):
+    """#757: a run of the series on show let to land by ``select`` (the same scans again runs on) lands with the
+    settings it started with. When it lands before a page's deferred ``ensure`` (Fluorescence's Reduce & fit calls it
+    from a zero-delay timer), the settings set meanwhile must still be reduced: CI saw an EXAFS page keep a curve made
+    without its box."""
+    echo.select([1])
+    GATE.clear()
+    assert echo.ensure() and echo.running                           # the run started on show, width 1
+    echo.settings['width'] = 2.0                                    # set before the series is put on show again
+    echo.select([1])                                                # the same series: its run is let to land
+    GATE.set()
+    _settle(qapp, echo)                                             # it lands first, made with width 1
+    assert echo.result == [1] and not echo.current()
+    assert echo.ensure()                                            # the page's deferred call: reduced again
+    _settle(qapp, echo)
+    assert [c[1:] for c in CALLS] == [([1], 1.0), ([1], 2.0)] and echo.current()
+    assert not echo.ensure() and len(CALLS) == 2                    # current now: nothing to do
+    echo.result, echo.made_with = [9], None                         # a result set by hand: left alone
+    assert not echo.ensure() and len(CALLS) == 2
+    assert recorder.exceptions == []
+
+
 def test_auto_save_once_per_settings_never_while_pending_nor_when_off(qapp, recorder, echo):
     echo.reduce_series([1])
     _settle(qapp, echo)

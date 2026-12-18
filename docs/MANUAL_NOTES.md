@@ -2846,3 +2846,15 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     to turn them on.
   - Caveat: a file of one element still has no element sub-tabs. Compare presets needs the per-element spectra, so
     with the switch off it says why it can't compare.
+- **The MCA tab's Data strip** (#738, the MCA Fit setup rebuild, its Task 3; the owner's spec of 2026-12-17: the data
+  choices in a strip above all MCA sub-tabs):
+  - What it does: one strip above Spectra, Fit check and the other sub-tabs holds the element ticks (with All, Centre,
+    and "from file" or "pinned"), Normalise, the calibration ("from file", or three numbers typed), the MCA's own
+    monitor rule level, and the absorber model, shown with a link to Preferences. The ticks show for any file of
+    several elements: with the per-element fits on they are the file's own choice, off they set the Preferences'
+    elements to sum.
+  - When to use it: to see and change what is summed and how it is divided while looking at any sub-tab, and to give
+    the MCA a monitor rule level of its own (for Sum All and Fit lines) apart from the reflectivity's and GID's.
+  - Caveat: the MCA level, once changed here, is kept as its own preference; until then it follows File › Preferences
+    › Monitor doubt. The Experiment layout's Fluorescence page keeps its own level box. A pinned element the file
+    lacks or a calibration pinned on another detector is said under the strip; the sums go on with it.
