@@ -1,0 +1,200 @@
+"""The MCA tab's Fit setup sub-tab built from the presets' rows (#738 Task 4, B1b): the words of a Custom preset, the
+model line, every row's control, the parts and their Advanced folds, greyed rows, and the lock while Fit lines runs
+(the owner's answer on #743, 2026-12-17)."""
+import pytest
+
+from lss_core import mcapresets as M
+from lss_core.fitcore import pinned
+from lss_core.fitcore import presets as P
+
+
+def test_changed_rows_ignores_file_values_and_compares_modes():
+    base = P.built_in('tail-scatter')
+    cur = P.built_in('tail-scatter')
+    assert M.changed_rows(base, cur) == []
+    P.set_path(cur, 'window.range_kev', {'mode': 'pinned', 'value': (5.0, 5.6)})
+    assert M.changed_rows(base, cur) == ['window.range_kev']
+    other = P.built_in('tail-scatter')
+    P.set_path(other, 'window.range_kev', {'mode': 'pinned', 'value': (7.0, 7.9)})
+    assert M.changed_rows(cur, other) == []                         # two pins compare by mode, not value
+
+
+def test_changed_rows_lists_every_row_in_the_tables_order():
+    base = P.built_in('gauss')
+    cur = P.built_in('gauss')
+    want = []
+    for o in P.OPTIONS:
+        v = P.example_other_value(o)
+        if v is not None and not o.status:
+            P.set_path(cur, o.path, v)
+            want.append(o.path)
+    got = M.changed_rows(base, cur)
+    # validate() keeps a shape that is off 'held', so the held ticks of an off tail and step read unchanged
+    assert [p for p in want if p not in got] in ([], ['line.tail.held', 'line.step.held'])
+    assert got == [p for p in want if p in got]
+
+
+def test_changed_line_lists_three_then_counts():
+    rows = ['line.step.on', 'width.from_run', 'statistics.fallback', 'checks.partner_ev', 'escape.mode']
+    text = M.changed_line('Tail, scatter held', rows)
+    assert text.startswith('from Tail, scatter held · changed: ') and text.endswith('and 2 more')
+    cur = P.built_in('tail-scatter')
+    P.set_path(cur, 'line.step.on', False)
+    assert M.changed_line('Tail, scatter held', ['line.step.on'], cur) == 'from Tail, scatter held · changed: step off'
+
+
+def test_model_line_reads_the_resolved_options_and_the_words():
+    assert 'no fit yet' in M.model_line(None)
+    r = P.to_options(P.built_in('tail-scatter'))
+    text = M.model_line(r, ['a note'])
+    assert text.startswith('Model: two-models; main result: sum.')
+    assert 'Each element: a Gaussian with a tail and a step' in text
+    assert 'Not as asked: ' in text and "beam energies" in text          # no beam given: no scatter, said
+    assert text.endswith('Fit notes: a note')
+    rung0 = M.model_line(P.to_options(P.built_in('fit-lines')))
+    assert 'Each element' not in rung0
+
+
+def test_editing_back_returns_to_the_preset_name(qapp, recorder):
+    from views.fitsetup import FitSetupTab
+    t = FitSetupTab()
+    t.set_preset(P.built_in('tail-scatter'))
+    t.control('line.step.on').set_value(False)
+    assert t.presetName() == 'Custom'
+    assert t.presetCombo.currentText() == 'Custom'
+    assert t.changedLabel.text() == 'from %s · changed: step off' % P.LABELS['tail-scatter']
+    t.control('line.step.on').set_value(True)
+    assert t.presetName() == P.LABELS['tail-scatter']
+    assert t.presetCombo.currentText() == P.LABELS['tail-scatter'] and t.changedLabel.text() == ''
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('pid', [p['meta']['id'] for p in P.BUILT_IN])
+def test_every_built_in_round_trips_through_the_tab(qapp, recorder, pid):
+    from views.fitsetup import FitSetupTab
+    t = FitSetupTab()
+    t.set_preset(P.built_in(pid))
+    assert M.changed_rows(P.built_in(pid), t.preset()) == []
+    assert t.presetName() == P.LABELS[pid]
+    assert recorder.exceptions == []
+
+
+def test_every_row_but_the_strips_has_a_control_that_takes_another_value(qapp, recorder):
+    from views.fitsetup import FitSetupTab
+    t = FitSetupTab()
+    for o in P.OPTIONS:
+        if o.tab == 'strip':
+            continue
+        c = t.control(o.path)
+        v = P.example_other_value(o)
+        if v is None or o.status:
+            continue
+        c.set_value(v)
+        got = P._leaf(P.validate(t.preset())[0], o.path)
+        want = P._leaf(P.validate(P.set_path(t.base(), o.path, v))[0], o.path)
+        assert got == want or (o.filed and pinned.mode(got) == pinned.mode(want)), o.path
+    assert recorder.exceptions == []
+
+
+def test_choosing_a_preset_in_the_combo_sets_every_row_and_says_so(qapp, recorder):
+    from views.fitsetup import FitSetupTab
+    t = FitSetupTab()
+    seen = []
+    t.presetChanged.connect(lambda: seen.append('preset'))
+    t.settingsChanged.connect(lambda: seen.append('settings'))
+    i = t.presetCombo.findText(P.LABELS['gauss'])
+    t.presetCombo.setCurrentIndex(i)
+    t.presetCombo.activated.emit(i)
+    assert seen == ['preset', 'settings']
+    assert M.changed_rows(P.built_in('gauss'), t.preset()) == []
+    assert recorder.exceptions == []
+
+
+def test_user_presets_save_rename_and_delete(qapp, recorder, monkeypatch):
+    from PyQt5.QtWidgets import QInputDialog, QMessageBox
+    from views.fitsetup import FitSetupTab
+    t = FitSetupTab()
+    stores = []
+    t.userPresetsChanged.connect(stores.append)
+    t.control('line.step.on').set_value(False)
+    monkeypatch.setattr(QInputDialog, 'getText', staticmethod(lambda *a, **k: ('mine', True)))
+    t._save()
+    assert list(stores[-1]) == ['mine'] and t.presetName() == 'mine' and t.deleteButton.isEnabled()
+    assert stores[-1]['mine']['line']['step']['on'] is False
+    monkeypatch.setattr(QInputDialog, 'getText', staticmethod(lambda *a, **k: ('ours', True)))
+    t._rename()
+    assert list(stores[-1]) == ['ours'] and t.presetName() == 'ours'
+    monkeypatch.setattr(QMessageBox, 'question', staticmethod(lambda *a, **k: QMessageBox.Yes))
+    t._delete()
+    assert stores[-1] == {} and t.presetName() == P.LABELS[M.start_id()]
+    assert recorder.exceptions == []
+
+
+def test_every_tab_part_and_advanced_fold_exists(qapp, recorder):
+    from views.fitsetup import FitSetupTab
+    t = FitSetupTab()
+    for tab in P.TABS:
+        if tab != 'strip':
+            assert t.part(tab) is not None, tab
+    assert t.advancedFolds() and not any(f.isExpanded() for f in t.advancedFolds())
+    t.show_all_advanced(True)
+    assert all(f.isExpanded() for f in t.advancedFolds()) and t.showAllAdvanced.isChecked()
+    assert recorder.exceptions == []
+
+
+def test_a_row_acting_on_one_fit_says_which(qapp, recorder):
+    from PyQt5.QtWidgets import QLabel
+    from views.fitsetup import FitSetupTab
+    t = FitSetupTab()
+    c = t.control('sum.shape')
+    lab = c.parentWidget().layout().labelForField(c)
+    assert isinstance(lab, QLabel) and lab.text() == 'Peak shape · sum fit only'
+    assert c.toolTip().startswith('Peak shape, sum fit only.')
+    assert recorder.exceptions == []
+
+
+def test_status_rows_are_greyed_with_their_reason(qapp, recorder):
+    from views.fitsetup import FitSetupTab
+    t = FitSetupTab()
+    n = 0
+    for o in P.OPTIONS:
+        if o.status and o.tab != 'strip':
+            c = t.control(o.path)
+            assert not c.isEnabled() and o.status in c.toolTip()
+            n += 1
+    assert n >= 2                                     # code.fitting (#751) and window.mode (the one engine)
+    assert not t.targetCombo.isEnabled() and not t.loadRatesButton.isEnabled()
+    assert recorder.exceptions == []
+
+
+def test_a_filed_row_shows_the_files_value_and_says_a_misfit(qapp, recorder):
+    from views.fitsetup import FitSetupTab
+    t = FitSetupTab()
+    c = t.control('window.range_kev')
+    t.set_file_facts(pinned.FileFacts(spectrum_kev=(1.0, 10.0), suggested={'window.range_kev': (7.8, 8.4)}))
+    assert c.value() == pinned.FILE and [e.value() for e in c.editors] == [7.8, 8.4]
+    assert not c.editors[0].isEnabled()
+    c.set_value(pinned.pinned([11.0, 12.0]))
+    assert t.presetName() == 'Custom' and c.editors[0].isEnabled()
+    assert 'outside the spectra' in c.misfit.text() and not c.misfit.isHidden()
+    c.set_value(pinned.FILE)
+    assert c.misfit.isHidden() and t.presetName() != 'Custom'
+    assert recorder.exceptions == []
+
+
+def test_the_tab_and_the_strip_are_locked_while_fit_lines_runs(qapp, recorder):
+    from views.fitsetup import FitSetupTab
+    from views.mcadatastrip import McaDataStrip
+    t, s = FitSetupTab(), McaDataStrip()
+    calib = s.calibFields[0].isEnabled()                  # off while the calibration is the file's
+    t.set_locked()
+    s.set_locked()
+    assert not t.controlsBox.isEnabled() and not t.control('line.step.on').isEnabled()
+    assert t.locked() == 'fitting… (Stop to change)' and not t.lockLabel.isHidden()
+    assert not s.norm.isEnabled() and not s.elementBoxes[0].isEnabled() and s.locked() == t.locked()
+    t.set_locked(None)
+    s.set_locked(None)
+    assert t.controlsBox.isEnabled() and t.locked() is None and t.lockLabel.isHidden()
+    assert s.norm.isEnabled() and s.elementBoxes[0].isEnabled() and s.calibFields[0].isEnabled() == calib
+    assert s.locked() is None
+    assert recorder.exceptions == []

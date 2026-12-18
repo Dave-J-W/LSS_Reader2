@@ -183,6 +183,8 @@ control that acts on nothing for this file stays visible and says why.
 - **Before any fit**, the previews fit their points with the preset's settings, and the sum is fitted first where the
   settings need it. With no scan selected, they say "select a scan".
 - **While Fit lines runs**, the previews pause and show the last state. Fit lines' results then replace their ghosts.
+  The Fit setup sub-tab and the Data strip are greyed, showing "fitting… (Stop to change)", until the run ends or is
+  stopped; the rest of the window stays usable (the owner's answer on #743, 2026-12-17: "Locked until it ends").
 - **Ghost.** While a panel waits it shows "refitting…" and the ghost of its previous fit (dashed; toggled off by
   "ghost"). It redraws with χ²/dof and the area beside the previous area.
 - **Components** on each panel as lines (core, tail, step, background, held scatter, escape, family lines), with

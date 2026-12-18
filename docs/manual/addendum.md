@@ -2266,7 +2266,7 @@ Multi-element detector (7-element Xspress3): the elements summed into one spectr
 
 <a id="mca.data-strip"></a>
 ### Data strip (MCA)
-<!-- key: mca.data-strip; controls: mcaDataStrip, mcaElementsModeComboBox, mcaElementsAllPushButton, mcaElementsCentrePushButton, mcaCalibCheckBox, mcaMonitorRuleComboBox, mcaAbsorbersLabel -->
+<!-- key: mca.data-strip; controls: mcaDataStrip, mcaElementsModeComboBox, mcaElementsAllPushButton, mcaElementsCentrePushButton, mcaCalibCheckBox, mcaMonitorRuleComboBox, mcaAbsorbersLabel, mcaDataStripLockLabel -->
 *Main window › MCA tab, the strip above the sub-tabs (#738; the owner's spec of 2026-12-17)*
 
 The data choices, in view on every MCA sub-tab: the detector elements summed, the monitor the spectra are divided by, the energy calibration, the MCA's own monitor rule, and the absorber model. A fit preset (Fit setup) may hold the first four; none of them changes how a spectrum is fitted, only which spectrum.
@@ -2277,7 +2277,125 @@ The data choices, in view on every MCA sub-tab: the detector elements summed, th
 - **Monitor rule (MCA)**: the level of the monitor rule (0 none, 1 steps, 2 drifts, 3 strict: [Level](#prefs.monitor-doubt-level)) for the MCA tab's Sum All and Fit lines, kept as the preference monitor_doubt_mca. Until it is changed here it follows the window's level (File › Preferences › Monitor doubt); its tests and thresholds are always the window's. The Experiment layout's Fluorescence page keeps its own level box.
 - **Absorbers**: the absorber model in use, shown only; it is set in Preferences (the link) or by the Absorber factor field, for every tab, and a preset does not set it.
 
-A pinned value that does not fit the file in hand (an element the detector lacks, a calibration pinned on another detector) is said in orange under the strip; the sums and fits go on with it.
+A pinned value that does not fit the file in hand (an element the detector lacks, a calibration pinned on another detector) is said in orange under the strip; the sums and fits go on with it. While Fit lines runs, the strip is greyed with the [Fit setup](#mca.fit-setup) sub-tab and says "fitting… (Stop to change)", until the run ends or is stopped.
+
+<a id="mca.fit-setup"></a>
+### Fit setup (MCA)
+<!-- key: mca.fit-setup; controls: mcaFitSetup, fitSetupModelLabel, fitSetupShowAllAdvancedCheckBox, fitSetupFitLinesPushButton, fitSetupLockLabel -->
+*Main window › MCA tab › Fit setup (#738; the owner's spec of 2026-12-17)*
+
+Every choice of the MCA fit in one sub-tab, built from the fit presets' table: the preset bar at the top, then one folding part per topic (Preset, Target, Family lines, Window, Inputs, Peaks and centres, Line, Width, Escape, Scatter, Background, Corrections, Statistics, Checks and output), each with its main controls and an Advanced fold for the rest. "show all Advanced" opens every fold. The data choices (elements, normalisation, calibration, the MCA monitor rule) are in the [Data strip](#mca.data-strip) above the sub-tabs; a preset sets them too.
+
+- **The model line** says what the last fit or refit actually used, built from the options it was given and its notes, never from the controls. Where the controls ask for something the code cannot do yet, both show: what was asked is after "Not as asked".
+- **Sum fit only, elements only.** Until the one engine of #739 (the owner, 2026-12-17: "every option should combine with every other, one engine"), the reader fits the series' sum (Fit lines' fit) and each detector element (the per-element fit) with two codes. A row that today's code applies to only one of them says so beside its label; the words go as the one engine takes each option in. "check/output" marks a row that changes a check or what is written, not a fit.
+- **Greyed** controls give their reason in their tooltip: "engine: …" waits for the one engine, "#751: …" for a feature not built, "(A2)" for the Target and Inputs code to come. A control is never greyed because of the engine alone.
+- **While Fit lines runs** the sub-tab and the Data strip are greyed and say "fitting… (Stop to change)", until the run ends or is stopped (the owner's answer on #743, 2026-12-17: locked until it ends). The rest of the window stays usable.
+- **Fit lines** fits the selected scans with these settings.
+
+<a id="mca.fit-setup.preset"></a>
+### Preset (Fit setup)
+<!-- key: mca.fit-setup.preset; controls: fitSetupPresetComboBox, fitSetupChangedLabel, fitSetupSaveAsPushButton, fitSetupRenamePushButton, fitSetupDeletePushButton, fitSetupPart_preset, fitSetup_fit_model, fitSetup_code_fitting, fitSetup_code_legacy_dialog, fitSetup_beside_pymca, fitSetup_beside_pymca_snip_kev, fitSetup_beside_pymca_lines -->
+*Main window › MCA tab › Fit setup, the preset bar and the Preset part*
+
+A preset sets every control on the sub-tab and in the Data strip: "a preset just changes what visible controls are set to, this ensuring all options are open to user" (the owner, 2026-12-17). The drop-down holds the built-ins (their ladder of line models: [Preset](#mca.preset-choose)) and your own.
+
+- **Custom.** An edit makes the name Custom, with a line saying what changed, "from Tail, scatter held · changed: step off" (at most three, then "and N more"). Editing a row back gives the preset's name again. The rows that may come from the file (range, centres, elements, calibration) compare by their mode, from file or pinned, not by value, so a new file never makes a preset Custom.
+- **Save as…** keeps the settings as a preset of yours, every row's value as it is now, so that a later change of a default never alters it; **Rename…** and **Delete** act on the preset of yours chosen. A built-in's name or label cannot be taken.
+- **Model**: which fit makes which result (two models: the sum by Fit lines' fit, each element by the per-element fit; Fit lines: the sum alone; per-element: everything by the per-element fit). **Fitting code**: the reader's; PyMca and Larch as the fitting code are not built (#751). **Legacy Fit dialog**: the older dialog in place of this sub-tab. **PyMca beside**: a PyMca fit beside the reader's, of the series' sum or of each spectrum; Advanced: its SNIP width (0.15 keV) and whether its area is the main line's or the family's.
+
+<a id="mca.fit-setup.target"></a>
+### Target (Fit setup)
+<!-- key: mca.fit-setup.target; controls: fitSetupPart_target, fitSetupTargetGuessLabel, fitSetupTargetComboBox -->
+*Main window › MCA tab › Fit setup › Target*
+
+The element and line family fitted. Today the fit guesses the family from the line asked for and the beam energy (the line table's family whose strongest line lies nearest), and this part shows the guess. Choosing the element and family yourself (K for Ca to Y, L as one family for the rare earths and Pb), from the file's suggestion or pinned, comes with the Target code (A2); until then the selector is greyed.
+
+<a id="mca.fit-setup.family"></a>
+### Family lines (Fit setup)
+<!-- key: mca.fit-setup.family; controls: fitSetupPart_family, fitSetup_family_mode, fitSetup_background_scatter_other_lines -->
+*Main window › MCA tab › Fit setup › Family lines*
+
+- **Family's lines** (sum fit only): none, or the family's other lines that fall at the window's edge fitted beside the line (#365), the family guessed as Target says.
+- **Other lines** (Advanced, elements only): with the scatter held, 'family' sizes the line's family's other lines beside the scatter; 'none' leaves out those the scatter's built-in K and L lines lack, so they are read as scatter.
+
+<a id="mca.fit-setup.window"></a>
+### Window (Fit setup)
+<!-- key: mca.fit-setup.window; controls: fitSetupPart_window, fitSetup_sum_half_width_kev, fitSetup_window_mode, fitSetup_window_range_kev, fitSetup_window_range_kev_mode -->
+*Main window › MCA tab › Fit setup › Window*
+
+The energy range fitted. **Range**: from file (the MCA tab's Range field; its value shows greyed) or pinned to two energies in keV. A pinned range outside the spectra is said beside it, and the fit goes on with it. **Half-width** (sum fit only): the window around each peak, 0 for the window's own. **Window**'s other modes (line ± keV, line ± N FWHM) wait for the one engine and are greyed.
+
+<a id="mca.fit-setup.inputs"></a>
+### Inputs (Fit setup)
+<!-- key: mca.fit-setup.inputs; controls: fitSetupPart_inputs, fitSetupInput_beam, fitSetupInput_edge, fitSetupInput_dead_time, fitSetupInput_live_time, fitSetupInput_rates, fitSetupBeamOverrideLineEdit, fitSetupLoadRatesPushButton -->
+*Main window › MCA tab › Fit setup › Inputs*
+
+What the file gives the fit, shown: the beam energy, the edge (from Target), the dead-time factors (the MCA file's #@DCT, always applied), the live time (#@CTIME) and the count rates ("none in file": the rate blur needs them). The beam's override and Load rates… come with the Inputs code (A2) and are greyed until then.
+
+<a id="mca.fit-setup.peaks"></a>
+### Peaks and centres (Fit setup)
+<!-- key: mca.fit-setup.peaks; controls: fitSetupPart_peaks, fitSetup_sum_n_peaks, fitSetup_sum_max_peaks, fitSetup_sum_min_prominence, fitSetup_sum_fix_centres, fitSetup_peaks_centres_kev, fitSetup_peaks_centres_kev_mode -->
+*Main window › MCA tab › Fit setup › Peaks and centres*
+
+**Peaks**, **Most peaks** and **Least prominence** (sum fit only): how many peaks the sum fit looks for, at most, and how far above the noise one must stand (in sigma). **Fix centres** holds them where they are given. **Centres**: from file (the line's) or pinned, in keV; a pinned centre outside the spectra is said beside it.
+
+<a id="mca.fit-setup.line"></a>
+### Line (Fit setup)
+<!-- key: mca.fit-setup.line; controls: fitSetupPart_line, fitSetupAdvanced_line, fitSetup_sum_shape, fitSetup_line_tail_on, fitSetup_line_tail_held, fitSetup_line_step_on, fitSetup_line_step_held, fitSetup_line_pull_centre_ev, fitSetup_line_pull_fwhm_ev, fitSetup_line_fwhm_bounds_kev_0, fitSetup_line_fwhm_bounds_kev_1, fitSetup_line_free_share, fitSetup_line_free_length, fitSetup_line_free_step, fitSetup_line_pull_share -->
+*Main window › MCA tab › Fit setup › Line*
+
+- **Peak shape** (sum fit only): Gaussian, Lorentzian or pseudo-Voigt.
+- **Tail** and **Step** (elements only), each on or off, and held (fitted on the series' sums, then held at each point) or free at each point: the tail is charge lost in the detector (in the area), the step a photon absorbed in its front layer (not in the area). See [Tail](#mca.preset-tail-on) for what each did on the studies.
+- Advanced: the soft pulls of the centre and the FWHM toward the series' sum's (15 eV each; 0: no pull), the FWHM's bounds (0.03 to 0.5 keV), the tail's share, its length or the step freed one at a time while the rest stays held, and the share of the pull above which a point is flagged (0.5).
+
+<a id="mca.fit-setup.width"></a>
+### Width (Fit setup)
+<!-- key: mca.fit-setup.width; controls: fitSetupPart_width, fitSetupAdvanced_width, fitSetup_sum_fixed_fwhm_kev, fitSetup_sum_width, fitSetup_sum_noise_kev, fitSetup_width_from_run -->
+*Main window › MCA tab › Fit setup › Width*
+
+Where the line's width comes from in the sum fit (sum fit only): auto (chosen by the fit), the detector's (from its noise and the Si Fano factor) or the series sum's. **Detector noise**: the detector's electronic noise (0.12 keV). **Fixed FWHM**: a width held, 0 for fitted. Advanced: **Noise from the elastic**, the noise measured from the elastic peak where the scan has one.
+
+<a id="mca.fit-setup.escape"></a>
+### Escape (Fit setup)
+<!-- key: mca.fit-setup.escape; controls: fitSetupPart_escape, fitSetup_sum_escape, fitSetup_escape_scale -->
+*Main window › MCA tab › Fit setup › Escape*
+
+The Si escape peaks, 1.74 keV below each line: none, stripped (taken off at Reed's fraction), auto (stripped where the fit finds one) or fitted. The per-element fits strip it only until #739's one engine. **Escape's scale**: one per energy scan (the scan's own factor on Reed's fraction) or Reed and Ware's fraction as it is.
+
+<a id="mca.fit-setup.scatter"></a>
+### Scatter (Fit setup)
+<!-- key: mca.fit-setup.scatter; controls: fitSetupPart_scatter, fitSetupAdvanced_scatter, fitSetup_background_scatter_on, fitSetup_background_scatter_elastic, fitSetup_background_scatter_compton, fitSetup_background_scatter_rate_blur, fitSetup_background_scatter_detector, fitSetup_background_scatter_law_file -->
+*Main window › MCA tab › Fit setup › Scatter*
+
+The elastic and Compton scatter held under the line (elements only): its shape fitted where there is no line, sized at each point away from it, and held as a fixed term. **Elastic** and **Compton** choose which parts are held (both are always sized). **Rate blur** blurs the held scatter by a count-rate law, a detector's shipped one (**Rate law's detector**) or a file of your own (Advanced: **Rate-law file**); without the count rates it is left out and the model line says so. It needs the points' beam energies, and takes about half a minute a scan.
+
+<a id="mca.fit-setup.background"></a>
+### Background (Fit setup)
+<!-- key: mca.fit-setup.background; controls: fitSetupPart_background, fitSetup_sum_terms_0, fitSetup_sum_terms_1, fitSetup_sum_terms_2, fitSetup_sum_terms_3, fitSetup_background_source, fitSetup_background_terms_0, fitSetup_background_terms_1, fitSetup_background_terms_2, fitSetup_background_terms_3 -->
+*Main window › MCA tab › Fit setup › Background*
+
+The background's terms, any of constant, slope, curvature and cubic in any combination (the terms left out are held at 0), in two rows until #739's one engine: the sum fit's and the per-element fit's. **Background source** (elements only): each element its own, the sum's times a fitted scale, or the sum's times a held scale (the element's share of the side bands, the sum's background error carried).
+
+<a id="mca.fit-setup.corrections"></a>
+### Corrections (Fit setup)
+<!-- key: mca.fit-setup.corrections; controls: fitSetupPart_corrections, fitSetupDeadTimeLabel, fitSetup_corrections_pileup, fitSetup_corrections_tau_us, fitSetup_corrections_sigma_tau_us -->
+*Main window › MCA tab › Fit setup › Corrections*
+
+**Dead time** is shown only: the MCA file's #@DCT factors are always applied. **Pile-up**: auto, on or off, with its time constant tau and tau's error in microseconds (0: the detector's), as [Pile-up](#mca.pileup) says.
+
+<a id="mca.fit-setup.statistics"></a>
+### Statistics (Fit setup)
+<!-- key: mca.fit-setup.statistics; controls: fitSetupPart_statistics, fitSetupAdvanced_statistics, fitSetup_statistics_weights, fitSetup_statistics_recommend, fitSetup_statistics_fallback, fitSetup_statistics_limits, fitSetup_statistics_scale_errors -->
+*Main window › MCA tab › Fit setup › Statistics*
+
+**Weights** (sum fit only; the per-element fit is always Poisson): Poisson (Cash) or the data's own weights. **Method from the conditions**: the recommender chooses the method from the scan's conditions. Advanced: the **Fallback** fit where the first is refused, **Limits when refused** (an upper limit in place of an area), and errors scaled by sqrt(chi2/dof).
+
+<a id="mca.fit-setup.checks"></a>
+### Checks and output (Fit setup)
+<!-- key: mca.fit-setup.checks; controls: fitSetupPart_checks, fitSetup_fit_main, fitSetup_checks_elements, fitSetup_checks_partner_ev, fitSetup_checks_merge_fraction -->
+*Main window › MCA tab › Fit setup › Checks and output*
+
+**Main result**: the sum's fit or Combined (the elements' fits added, where the file has two elements or more); both are always saved. **Per-element fits**: fit each detector element too. **Fit check partner** (check/output): the Fit check's partner line within this many eV (300). **Merge window** (check/output): points closer than this share of the grid step are merged (0.1).
 
 <a id="mca.show-combined"></a>
 ### Combined (MCA)
