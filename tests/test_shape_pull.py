@@ -9,7 +9,7 @@ import pytest
 
 from lss_core.fitcore import elements as E
 from test_fit_point import NO_SCATTER, _options
-from test_scatter import edge_scan
+from test_scatter import EDGE, edge_scan
 
 
 @pytest.fixture(scope='module')
@@ -58,7 +58,7 @@ def test_a_tight_pull_holds_the_freed_length_and_a_loose_one_frees_it(scan):
         a = np.array([r.peaks[0].area for r in lo_s])
         b = np.array([r.peaks[0].area for r in fr_s])
         off = np.abs(b) > 0.2 * np.max(np.abs(b))                    # a line is there
-        np.testing.assert_allclose(a[off], b[off], rtol=1e-5)          # the optimiser stops ~3e-6 apart
+        np.testing.assert_allclose(a[off], b[off], rtol=1e-4)          # where the solver stops: up to 5e-5 apart on CI
         np.testing.assert_allclose(a[~off], b[~off], atol=1e-3 * np.max(np.abs(b)))
         strict += int(off.sum())
     assert strict, 'no point has a line: the strict half of the check never runs'
@@ -66,23 +66,35 @@ def test_a_tight_pull_holds_the_freed_length_and_a_loose_one_frees_it(scan):
     assert not np.allclose(_areas(free)[0], ch, rtol=1e-6)   # freeing the length moves the areas: the test can tell
 
 
-def test_the_pull_keeps_a_weak_points_length_off_its_bound(scan):
-    """Card s90's wandering: freed, the length of a point with no line (below the edge) runs to its bound; pulled
-    softly (2 eV here), it stays within a few widths of the held value."""
+def test_the_pull_keeps_a_weak_points_length_near_the_held_value(scan):
+    """Card s90's wandering: freed, the length at a point with no line (below the edge) is not determined, and goes
+    where the solver stops (to its upper bound on one CPU, elsewhere on CI's); pulled softly (2 eV here), it stays
+    within a few widths of the held value, and never further from it than freed."""
+    beams = scan[2]
     held = _fit(scan)
     free = _fit(scan, shape_free=('tail_kev',))
     pulled = _fit(scan, shape_free=('tail_kev',), shape_pull={'tail_kev': 0.002})
-    hi = E._SHAPE_BOUNDS['tail_kev'][1]
     target = held.line_shape['total']['tail_kev']
-    ran = [k for k in range(len(free.total)) if free.total[k].line_shape['tail_kev'] > 0.9 * hi]
-    assert ran, 'no point ran to the bound: the test does not reach the case'
-    for k in ran:
-        assert abs(pulled.total[k].line_shape['tail_kev'] - target) < 3 * 0.002, k
+    below = [k for k, b in enumerate(beams) if b < EDGE]
+    assert below
+    off_free = [abs(free.total[k].line_shape['tail_kev'] - target) for k in below]
+    off_pulled = [abs(pulled.total[k].line_shape['tail_kev'] - target) for k in below]
+    assert max(off_free) > 3 * 0.002, 'the freed length stayed at the held value: the test does not reach the case'
+    for k, a, b in zip(below, off_pulled, off_free):
+        assert a < 3 * 0.002 and a <= b + 1e-9, (k, a, b)
 
 
 def _rates(scan):
     n_pt = len(scan[1])
     return np.outer([1.0, 1.2, 0.8], np.linspace(1e5, 6e5, n_pt))     # made up, rising along the scan
+
+
+def _on_target(got, want):
+    """A tight pull holds each length on its target: to 1e-6 keV, or to 1e-4 keV where the target sits on a bound
+    (the solver's steps stay strictly inside the bounds, so it stops a little short; 27 meV on CI)."""
+    lo, hi = E._SHAPE_BOUNDS['tail_kev']
+    tol = np.where((np.abs(want - lo) < 1e-12) | (np.abs(want - hi) < 1e-12), 1e-4, 1e-6)
+    assert np.all(np.abs(got - want) <= tol), (got, want)
 
 
 def _lengths(rs):
@@ -116,8 +128,8 @@ def test_a_tight_pull_holds_each_point_at_its_law_made_from_the_free_lengths(sca
         want_e, _ = E._law(rates[e], _lengths(free.each[e]), np.where(strong, ae, np.nan))
         np.testing.assert_allclose(tg['elements'][e]['tail_kev'], np.clip(want_e, *E._SHAPE_BOUNDS['tail_kev']),
                                    rtol=1e-12)
-        np.testing.assert_allclose(_lengths(law.each[e]), tg['elements'][e]['tail_kev'], atol=1e-6)
-    np.testing.assert_allclose(_lengths(law.total), tg['total']['tail_kev'], atol=1e-6)
+        _on_target(_lengths(law.each[e]), tg['elements'][e]['tail_kev'])
+    _on_target(_lengths(law.total), tg['total']['tail_kev'])
     assert "pulled toward each one's own law in rate from a first pass: tail length 0 eV" in law.method
     assert 'over the input rate' in law.notes and 'degree 1' in law.notes
 
