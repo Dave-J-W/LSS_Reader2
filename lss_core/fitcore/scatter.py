@@ -165,6 +165,20 @@ def compton_energy(e0, angle_deg):
     return e0 / (1.0 + e0 / ME_C2_KEV * (1.0 - math.cos(math.radians(angle_deg))))
 
 
+def compton_grid(e0, ec, de):
+    """The energies (keV, rising) at which the scatter model sums the Compton photons: every ``de`` keV counted down
+    from the beam ``e0`` (``e0`` - ``de``, ``e0`` - 2 ``de``, ...), from ``ec`` - 3 keV up to below min(``ec`` + 1,
+    ``e0``), ``ec`` the Compton energy. Anchored at ``e0`` (#780), the points stay put as the angle moves ``ec``, so
+    none crosses a water shell's cutoff (``shell_compton``: ``e0`` less its binding) and the model is continuous in
+    the angle. Counted from ``ec`` (np.arange, before #780), a point crossing a cutoff switched a whole cell of that
+    shell's photons on or off: the deviance jumped by up to 1.4e3 on a real scan, and the shape fit stopped on such a
+    step (card s95). Points still enter and leave at the far ends, where the profile is negligible."""
+    top, lo = min(ec + 1.0, e0), ec - 3.0
+    k_max = int(math.floor((e0 - lo) / de))
+    k_min = int(math.floor((e0 - top) / de)) + 1
+    return e0 - de * np.arange(k_max, k_min - 1, -1, dtype=float)
+
+
 def compton_pz(e0, e1, angle_deg):
     """The electron's momentum along the scattering vector (atomic units) for a photon scattered from ``e0`` to
     ``e1`` keV through ``angle_deg`` (the impulse approximation; synthetic/mca.py)."""
@@ -372,8 +386,7 @@ class _Scatter:
         edges = self.edges0 + P['offset']
         out = {}
         out['elastic'] = _response(edges, [self.e0], [math.exp(P['logA'])], P)
-        ec = compton_energy(self.e0, P['angle'])
-        e1 = np.arange(ec - 3.0, min(ec + 1.0, self.e0), self.de)
+        e1 = compton_grid(self.e0, compton_energy(self.e0, P['angle']), self.de)
         val, core = shell_compton(self.e0, P['angle'], P['doppler'], e1)
         nc = math.exp(P['logA']) * math.exp(P['logR'])
         out['compton'] = _response(edges, e1, nc * (val + P['core'] * core) * self.de, P)
@@ -427,8 +440,7 @@ class _Scatter:
         U, dU = rows([self.e0])
         el = A * U[0]
         add(np.array([A]), dU)
-        ec = compton_energy(self.e0, P['angle'])
-        e1 = np.arange(ec - 3.0, min(ec + 1.0, self.e0), self.de)
+        e1 = compton_grid(self.e0, compton_energy(self.e0, P['angle']), self.de)
         val, core = shell_compton(self.e0, P['angle'], P['doppler'], e1)
         nc = A * math.exp(P['logR'])
         U, dU = rows(e1)
