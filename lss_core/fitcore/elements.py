@@ -193,6 +193,30 @@ series' sum and on each element's own sum, held at each point (as Fit lines hold
 The known-truth checks are in tests/test_core_shape.py (a pseudo-Voigt line with a tail on a straight background,
 and the pseudo-Voigt core with the tail and the held scatter on test_scatter.py's edge scan).
 
+**Where the width comes from** (``ElementsOptions.width``; LSS_Reader2 #739 step 3, the one engine). One of
+``WIDTHS``, for the sum at each point and each element alike:
+- ``'pulled'`` (the default, today's fit, bit for bit): the FWHM free at each point, pulled by ``prior_kev``'s
+  second width toward the series fit's (the sum's at each point toward the series' sum's, each element toward its
+  point's sum's), within ``fwhm_bounds``;
+- ``'sum'``: held at every point at the width fitted on the series' sum, with the line's own model (its core, its
+  tail and step, the held scatter, the background's terms): the sum's at each point at the series' sum's, each element
+  at its own sum's (an element absent at every point at the sum's). Fit lines' ``detector_width`` False does the
+  same for its one series;
+- ``'detector'``: held at the detector model's FWHM (``fluorescence.detector_fwhm``: Fano and ``noise_kev``) at the
+  line asked for (``line_options.centres[0]``; with none, the series fit's centre), the sum and every element alike.
+  With ``noise_from_run`` the noise is measured from the elastic peak on the series' sum where the beam energy is
+  given (``beam_kev``; ``fluorescence.measure_run_noise``, as Fit lines' ``width_from_run``) and stays within half
+  a detector width over the series (in an energy scan the elastic peaks on the sum are smeared over the scan's
+  range), else ``noise_kev``, and the notes say which;
+- ``'fixed'``: held at ``fixed_fwhm_kev``.
+A held width is not a parameter: the points' fits and the shape's fits on the series' sums (which hold it too, so
+that their tail and step are fitted at that width; with ``'sum'`` they are where it is fitted) leave it out of their
+degrees of freedom and their covariance, so the areas' errors do not hold the width's own uncertainty (Fit lines'
+``width_err``, its own column, is not made here), and the pull on the FWHM does nothing. ``fwhm_bounds`` bound only a
+fitted width. Fit lines' ``'auto'`` (the detector's width for a single spectrum, the sum's for a series) is not one
+of these: presets map it to ``'pulled'`` (``presets.to_options``), the fit of every built-in, also on a series of one
+point. The known-truth checks are in tests/test_width_source.py.
+
 Not here yet: other peaks of the series' sum (only the element's line is fitted; a note says so), the escape fitted
 rather than stripped.
 """
@@ -205,7 +229,7 @@ from scipy.special import erfc, erfcx
 from . import peaks
 from ._deps import Cancelled, ensure, parallel_map
 from . import scatter as scatter_model
-from .fluorescence import detector_fwhm, strip_escape
+from .fluorescence import detector_fwhm, measure_run_noise, strip_escape
 
 METHOD = 'the sum free, then each element from it, free (the owner, 2026-12-10)'
 # 'own' with the default terms (a constant and a slope) is the straight background the method's words named before
@@ -232,6 +256,11 @@ ESCAPE_IN_WINDOW = 0.25   # keV: the scatter's Si escape is fitted in its shape 
 #: Fit lines' shapes (``peaks.SHAPES``), so that a preset's one shape sets both fits
 CORES = {'gaussian': 'a Gaussian', 'lorentzian': 'a Lorentzian',
          'pseudo-voigt': 'a pseudo-Voigt (a share eta Lorentzian, the rest Gaussian, of one FWHM)'}
+# where the line's width comes from (module docs, "Where the width comes from"; #739 step 3)
+WIDTHS = {'pulled': "free at each point, pulled toward the series fit's",
+          'sum': "held at the series' sum's (each element's own sum's)",
+          'detector': "held at the detector's (Fano and the noise)",
+          'fixed': 'held at a fixed FWHM'}
 _SHAPE_PARS = {'gauss': (), 'gstep': ('step',), 'gtail': ('tail', 'tail_kev'), 'tail': ('tail', 'tail_kev', 'step')}
 _TAILED = ('gtail', 'tail')
 _STEPPED = ('gstep', 'tail')
@@ -283,7 +312,11 @@ class ElementsOptions:
     curve in the input rate, ``_pull_targets``; card s92: the held value moves with what goes into the series' sum,
     the law does not); ``core``: the line's core under the shape's tail and step, one of ``CORES`` (module docs,
     "The line's core"; 'gaussian', the default, is today's fit, bit for bit; a pseudo-Voigt's ``eta`` is one of the
-    shape's parameters, held or freed as the others)."""
+    shape's parameters, held or freed as the others); ``width``: where the line's width comes from, one of ``WIDTHS``
+    (module docs, "Where the width comes from"; 'pulled', the default, is today's fit, bit for bit), with
+    ``fixed_fwhm_kev`` (keV, 'fixed''s width), ``noise_kev`` (keV, the detector's electronic noise FWHM, for
+    'detector') and ``noise_from_run`` ('detector': the noise measured from the elastic peak on the series' sum where
+    ``beam_kev`` is given)."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
@@ -307,6 +340,10 @@ class ElementsOptions:
     shape_pull: object = None
     shape_pull_target: str = 'held'
     core: str = 'gaussian'
+    width: str = 'pulled'
+    fixed_fwhm_kev: float = 0.0
+    noise_kev: float = 0.12
+    noise_from_run: bool = False
 
     def check(self):
         if not (np.isfinite(self.escape_scale) and self.escape_scale > 0):
@@ -359,6 +396,13 @@ class ElementsOptions:
         lo, hi = self.fwhm_bounds
         if not 0 < lo < hi:
             raise ValueError('fwhm_bounds %r: 0 < low < high' % (self.fwhm_bounds,))
+        if self.width not in WIDTHS:
+            raise ValueError('width %r: use one of %s' % (self.width, ', '.join(WIDTHS)))
+        if self.width == 'fixed' and not (np.isfinite(self.fixed_fwhm_kev) and self.fixed_fwhm_kev > 0):
+            raise ValueError("width 'fixed' with fixed_fwhm_kev %r: give the FWHM, keV, above 0"
+                             % (self.fixed_fwhm_kev,))
+        if not (np.isfinite(self.noise_kev) and self.noise_kev >= 0):
+            raise ValueError("noise_kev %r: the detector's noise FWHM, keV, 0 or above" % (self.noise_kev,))
         return self
 
 
@@ -530,10 +574,12 @@ class _Model:
     coefficients ``B``; 'held': s B(u) with s held. ``shape``: one of ``LINE_SHAPES`` ('gauss' on the Gaussian
     core: h g, today's model, with its analytic derivatives); ``core``: one of ``CORES``; ``sp``: the shape's held
     parameters; ``free``: the shape's parameters fitted instead, appended to theta after the background's in this
-    order; ``fixed``: counts per channel added and not fitted (the held scatter), or None."""
+    order; ``fixed``: counts per channel added and not fitted (the held scatter), or None; ``held_w``: the FWHM held
+    (keV; theta keeps its place, the model ignores it and its derivative is 0: ``_poisson_map`` leaves it out of
+    the fit), or None (fitted)."""
 
     def __init__(self, x, u, kind, B=None, held=None, shape='gauss', sp=None, free=(), fixed=None, powers=(0, 1),
-                 core='gaussian'):
+                 core='gaussian', held_w=None):
         self.x, self.u, self.kind = x, u, kind
         self.fixed = None if fixed is None else np.asarray(fixed, float)
         self.powers = tuple(powers)
@@ -544,6 +590,10 @@ class _Model:
         self.core = core
         self.plain = shape == 'gauss' and core == 'gaussian'        # today's model, with its analytic derivatives
         self.nb = {'own': len(self.powers), 'scale': 1, 'held': 0}[kind]
+        self.held_w = None if held_w is None else float(held_w)
+
+    def _w(self, th):
+        return th[2] if self.held_w is None else self.held_w
 
     def shape_of(self, th):
         """The shape's parameters at ``th`` (held and free), with ``kind`` (and ``core`` where it is not a
@@ -564,12 +614,12 @@ class _Model:
 
     def area(self, th):
         """The line's area (counts x keV per channel, as peaks') and its gradient in theta."""
-        h, w = th[0], th[2]
+        h, w = th[0], self._w(th)
         sp = self.shape_of(th)
         t = sp.get('tail', 0.0) if self.shape in _TAILED else 0.0
         a = _unit_area(sp)
         g = np.zeros(len(th))
-        g[0], g[2] = w * a / (1 - t), h * a / (1 - t)
+        g[0], g[2] = w * a / (1 - t), (h * a / (1 - t) if self.held_w is None else 0.0)
         if 'tail' in self.free:
             g[3 + self.nb + self.free.index('tail')] = h * w * a / (1 - t) ** 2
         if 'eta' in self.free:
@@ -577,7 +627,7 @@ class _Model:
         return h * w * a / (1 - t), g
 
     def parts(self, th):
-        h, c, w = th[0], th[1], th[2]
+        h, c, w = th[0], th[1], self._w(th)
         g = np.exp(-_G * (self.x - c) ** 2 / w ** 2)
         if self.kind == 'own':
             bg = _poly(th[3:3 + self.nb], self.cols, self.u)
@@ -589,7 +639,7 @@ class _Model:
 
     def mu(self, th):
         if not self.plain:
-            out = _line(self.x, th[0], th[1], th[2], self.shape, self.shape_of(th)) + self._bg(th)
+            out = _line(self.x, th[0], th[1], self._w(th), self.shape, self.shape_of(th)) + self._bg(th)
         else:
             h, c, w, g, bg = self.parts(th)
             out = h * g + bg
@@ -600,7 +650,8 @@ class _Model:
             return self._jac_shaped(th)
         h, c, w, g, bg = self.parts(th)
         d = self.x - c
-        cols = [g, h * g * 2 * _G * d / w ** 2, h * g * 2 * _G * d ** 2 / w ** 3]
+        cols = [g, h * g * 2 * _G * d / w ** 2,
+                h * g * 2 * _G * d ** 2 / w ** 3 if self.held_w is None else np.zeros(len(self.x))]
         if self.kind == 'own':
             cols += self.cols
         elif self.kind == 'scale':
@@ -612,11 +663,13 @@ class _Model:
         of the parameter's scale, at least 1e-9; the line is smooth in each, also just past a bound)."""
         th = np.asarray(th, float)
         sp = self.shape_of(th)
-        line = lambda q: _line(self.x, q[0], q[1], q[2], self.shape, self.shape_of(q))   # noqa: E731
-        cols = [_line(self.x, 1.0, th[1], th[2], self.shape, sp)]
+        line = lambda q: _line(self.x, q[0], q[1], self._w(q), self.shape, self.shape_of(q))   # noqa: E731
+        cols = [_line(self.x, 1.0, th[1], self._w(th), self.shape, sp)]
         idx = [1, 2] + [3 + self.nb + i for i in range(len(self.free))]
-        num = {}
+        num = {2: np.zeros(len(self.x))} if self.held_w is not None else {}
         for i in idx:
+            if i in num:
+                continue
             step = 1e-6 * max(abs(th[i]), 1e-3)
             qp, qm = th.copy(), th.copy()
             qp[i] += step
@@ -652,8 +705,17 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None):
     squares on the deviance residuals (their sum of squares is the Cash statistic less a constant) plus the prior's.
     ``shape_prior``: None, or [(index, target, width)] pulls on freed shape parameters (``ElementsOptions.shape_pull``),
     added the same way. Returns (theta, covariance, chi2/dof (Pearson), dof, [indices at a bound], converged, the
-    prior's share of the centre's and of the FWHM's information)."""
+    prior's share of the centre's and of the FWHM's information). A model with its FWHM held (``m.held_w``, #739 step
+    3) leaves the FWHM out: theta holds the held value there, the covariance's row and column are 0, the dof count
+    one parameter fewer, and the prior pulls the centre only."""
     from scipy.optimize import least_squares
+    held_w = getattr(m, 'held_w', None)
+    keep = None                                      # the parameters fitted: all, or all but a held FWHM
+    if held_w is not None:
+        keep = np.ones(len(th0), bool)
+        keep[2] = False
+        if prior is not None:
+            prior = (prior[0], held_w, prior[2], math.inf)
 
     def res(th):
         raw = np.asarray(m.mu(th), float)
@@ -678,8 +740,19 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None):
 
     def fit(t):
         try:
-            r = least_squares(res, t, bounds=(lo, hi), method='trf', x_scale='jac', max_nfev=4000)
-            return r.x, bool(r.success)
+            if keep is None:
+                r = least_squares(res, t, bounds=(lo, hi), method='trf', x_scale='jac', max_nfev=4000)
+                return r.x, bool(r.success)
+            full = np.array(t, float)                # a held FWHM is no parameter: a constant column slows trf
+
+            def res_k(q):
+                full[keep] = q
+                return res(full)
+            r = least_squares(res_k, full[keep], bounds=(lo[keep], hi[keep]), method='trf', x_scale='jac',
+                              max_nfev=4000)
+            out = np.array(t, float)
+            out[keep] = r.x
+            return out, bool(r.success)
         except (ValueError, np.linalg.LinAlgError):
             return t, False
     th, ok = fit(th0)
@@ -703,14 +776,21 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None):
         pinfo[i, i] += 1 / sw ** 2
     cov = np.linalg.pinv(info + pinfo)
     if not live.all():
-        cov = _profiled(res, th, cov, lo, hi)
+        cov = _profiled(res, th, cov, lo, hi, keep)
     share = (0.0, 0.0)
     if prior is not None:
         share = (float(pinfo[1, 1] / max(info[1, 1] + pinfo[1, 1], 1e-300)),
                  float(pinfo[2, 2] / max(info[2, 2] + pinfo[2, 2], 1e-300)))
-    dof = max(len(n) - len(th), 1)
+    dof = max(len(n) - len(th) + (held_w is not None), 1)
     chi2 = float(np.sum((n - mu) ** 2 / mu) / dof)
     at = [i for i in range(len(th)) if span[i] > 0 and (th[i] - lo[i] < 1e-5 * span[i] or hi[i] - th[i] < 1e-5 * span[i])]
+    if held_w is not None:
+        th = np.array(th, float)
+        th[2] = held_w
+        cov = np.array(cov, float)
+        cov[2, :] = 0.0
+        cov[:, 2] = 0.0
+        at = [i for i in at if i != 2]
     return th, cov, chi2, dof, at, ok, share
 
 
@@ -732,27 +812,36 @@ def _live(raw):
     return np.asarray(raw, float) > _FLOOR
 
 
-def _profiled(res, th, cov, lo, hi):
+def _profiled(res, th, cov, lo, hi, keep=None):
     """#705: the covariance ``cov`` of the fit at ``th`` (residuals ``res``, bounds ``lo``, ``hi``) where the model
     reached its floor somewhere. There the deviance is not quadratic in the line's height (a negative line dug into
     channels with no counts at almost no cost), and the information's error was up to 11 times too small on a real
     scan. The height's error becomes the larger of the information's and the profile likelihood's half-width (the
     deviance up by 1, the other parameters refitted, the wider side: errors that err large, as the owner prefers), and
-    the covariance's row and column of the height are scaled to it, keeping its correlations."""
+    the covariance's row and column of the height are scaled to it, keeping its correlations. ``keep``: the parameters
+    fitted (None: all; a held FWHM is left out, #739 step 3)."""
     from scipy.optimize import brentq, least_squares
     sd = math.sqrt(max(float(cov[0, 0]), 0.0))
     step = sd if np.isfinite(sd) and sd > 0 else max(abs(float(th[0])), 1.0) * 1e-3
     d0 = float(np.sum(res(th) ** 2))
     span = np.where(np.isfinite(hi - lo), hi - lo, 0.0)
-    lo1, hi1 = np.asarray(lo, float)[1:], np.asarray(hi, float)[1:]
-    st = np.clip(np.asarray(th, float)[1:], lo1 + 1e-6 * span[1:], hi1 - 1e-6 * span[1:])
+    idx = np.arange(1, len(th)) if keep is None else np.flatnonzero(np.asarray(keep, bool)[1:]) + 1
+    lo1, hi1 = np.asarray(lo, float)[idx], np.asarray(hi, float)[idx]
+    st = np.clip(np.asarray(th, float)[idx], lo1 + 1e-6 * span[idx], hi1 - 1e-6 * span[idx])
+
+    def at(h, t):
+        if keep is None:
+            return np.r_[h, t]
+        q = np.array(th, float)
+        q[0], q[idx] = h, t
+        return q
 
     def height(sgn, f):
         return min(max(float(th[0]) + sgn * f * step, float(lo[0])), float(hi[0]))
 
     def excess(h):
         try:
-            r = least_squares(lambda t: res(np.r_[h, t]), st, bounds=(lo1, hi1), method='trf', x_scale='jac',
+            r = least_squares(lambda t: res(at(h, t)), st, bounds=(lo1, hi1), method='trf', x_scale='jac',
                               max_nfev=2000)
             return float(np.sum(r.fun ** 2)) - d0 - 1.0
         except (ValueError, np.linalg.LinAlgError):
@@ -825,12 +914,14 @@ def _result(m, th, cov, chi2, dof, k, x0, xs, window, words, options, extra_err=
     return ShapedFitResult(*args, line_shape=sp, **extra)
 
 
-def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 1), core='gaussian'):
+def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 1), core='gaussian', held_w=None,
+               with_width=False):
     """The line's shape on a series' sum (``n``: counts on ``x``): every parameter free, a background of ``powers``
     (today's straight one: (0, 1)), on the core ``core``, from each start of ``_SHAPE_STARTS``. Kept: the converged
     start of the best deviance (of any start if none converged; a start whose fit is not finite is never kept). Returns
-    (the shape's parameters, words: any at a bound or not converged). ``fixed``: counts on ``x`` held in the model (the
-    summed scatter), or None."""
+    (the shape's parameters, words: any at a bound or not converged), and with ``with_width`` the FWHM fitted too
+    (keV; the held one where ``held_w`` is given). ``fixed``: counts on ``x`` held in the model (the summed scatter),
+    or None; ``held_w``: the FWHM held (keV, #739 step 3), or None (fitted)."""
     wm = (x >= window[0]) & (x <= window[1])
     xw, nw = x[wm], n[wm]
     fw = None if fixed is None else np.asarray(fixed, float)[wm]
@@ -849,7 +940,7 @@ def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 
     bs = [b0 if p == 0 else 0.0 for p in powers]
     got = []
     for st in starts:
-        m = _Model(xw, u, 'own', shape=shape, free=free, fixed=fw, powers=powers, core=core)
+        m = _Model(xw, u, 'own', shape=shape, free=free, fixed=fw, powers=powers, core=core, held_w=held_w)
         th, cov, chi2, dof, at, ok, share = _poisson_map(m, nw, [h0, c0, w0] + bs + st, lo, hi, None)
         mu = np.maximum(m.mu(th), _FLOOR)
         dev = float(2 * np.sum(mu - nw + np.where(nw > 0, nw * np.log(np.maximum(nw, _FLOOR) / mu), 0.0)))
@@ -857,12 +948,15 @@ def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 
             got.append((dev, m, th, at, ok))
     if not got:                                 # never a refusal: the shape's starts, as words say
         sp0 = {nm: _SHAPE_STARTS[nm][0] for nm in free}
-        return sp0, ['the shape on the sum: no start gave a finite fit; held at its starting values']
+        words = ['the shape on the sum: no start gave a finite fit; held at its starting values']
+        return (sp0, words, held_w if held_w is not None else w0) if with_width else (sp0, words)
     pool = [g for g in got if g[4]] or got
     dev, m, th, at, ok = min(pool, key=lambda g: g[0])
     sp = m.shape_of(th)
     names = ['height', 'centre', 'fwhm'] + ['b%d' % p for p in powers] + list(free)
     words = ['the shape on the sum: ' + w for w in _words(at, names, ok, (0.0, 0.0), 1.0)]
+    if with_width:
+        return {nm: sp[nm] for nm in free}, words, float(th[2])
     return {nm: sp[nm] for nm in free}, words
 
 
@@ -937,6 +1031,37 @@ def _series(total, o):
     return (c, detector_fwhm(c)), box, None, None, 0
 
 
+def _width_source(opt, o, shape, total):
+    """The FWHM held at every point by the width 'detector' or 'fixed' (module docs, "Where the width comes from";
+    #739 step 3), or None ('pulled', 'sum'), and its notes. ``o``: the line options; ``shape``: the series fit's
+    (centre, FWHM); ``total``: the sum's spectra as given (the elastic's width is measured on them, as Fit lines'
+    ``width_from_run`` measures it before the escape's strip)."""
+    if opt.width == 'fixed':
+        return float(opt.fixed_fwhm_kev), ['the width held at %.4g keV, fixed' % opt.fixed_fwhm_kev]
+    if opt.width != 'detector':
+        return None, []
+    noise, how = float(opt.noise_kev), 'as set'
+    if opt.noise_from_run:
+        b = None if opt.beam_kev is None else np.asarray(opt.beam_kev, float).ravel()
+        b = None if b is None else b[np.isfinite(b)]
+        if b is None or not len(b):
+            how = 'as set: the noise from the run was asked, but no beam energy was given'
+        elif float(b.max() - b.min()) > 0.5 * detector_fwhm(float(np.median(b)), noise):
+            how = ("as set: the beam moves over the series (%.3g keV), so its elastic peak on the series' sum is not "
+                   "one peak" % float(b.max() - b.min()))
+        else:
+            arrays = [np.asarray(d, float) for d in total]
+            got = measure_run_noise(arrays[0][:, 0], arrays, float(np.median(b)), o)
+            if got.get('used'):
+                noise, how = float(got['noise_kev']), "measured from the elastic peak on the series' sum"
+            else:
+                how = 'as set: the elastic peak gave no measurement (%s)' % (got.get('why') or 'no reason given')
+    at = float(o.centres[0]) if o.centres else float(shape[0])
+    w = detector_fwhm(at, noise)
+    return w, ["the width held at the detector's, %.4g keV FWHM at %.4g keV (the noise %.3g keV, %s)"
+               % (w, at, noise, how)]
+
+
 def _scale_k(y, s):
     pos = (y > 0) & (s > 0)
     return float(np.median(s[pos] ** 2 / y[pos])) if pos.any() else float(np.median(s) ** 2 or 1.0)
@@ -966,11 +1091,12 @@ def _element_counts(de, f_ek, lo_w, hi_w):
     return xe, ye, se, _scale_k(ye, se) * f_ek
 
 
-def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None):
+def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None, held_w=None):
     """The line's shape on the series' sum and on each element's own sum (module docs, "The line's shape"): (the
-    sum's parameters, [each element's], notes). An element absent at every point takes the sum's. ``held_t``,
-    ``held_e``: the held scatter per point on the window (the sum's; [element][point]), summed and held in the
-    shape's fits too, or None."""
+    sum's parameters, [each element's], notes, (the sum's FWHM, [each element's])). An element absent at every point
+    takes the sum's. ``held_t``, ``held_e``: the held scatter per point on the window (the sum's; [element][point]),
+    summed and held in the shape's fits too, or None; ``held_w``: the FWHM held in them (keV; #739 step 3, the width
+    'detector' or 'fixed'), or None (fitted: the widths returned are the fits')."""
     lo_w, hi_w = window
     n_el = len(els)
     tq, eq, tf, ef = [], [[] for _ in range(n_el)], [], [[] for _ in range(n_el)]
@@ -997,20 +1123,22 @@ def _series_shapes(tot, els, f, window, shape, opt, held_t=None, held_e=None):
                 _summed(fq, lo_w, hi_w)[1])
     powers = _powers(opt.terms)
     (xt, nt), ft = with_held(tq, tf)
-    sp_t, words = _fit_shape(xt, nt, window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=ft, powers=powers,
-                             core=opt.core)
+    sp_t, words, w_t = _fit_shape(xt, nt, window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=ft,
+                                  powers=powers, core=opt.core, held_w=held_w, with_width=True)
     notes = ['the sum: ' + w for w in words]
-    sp_e = []
+    sp_e, w_e = [], []
     for e in range(n_el):
         got, fe_ = with_held(eq[e], ef[e])
         if got is None:
             sp_e.append(dict(sp_t))
+            w_e.append(w_t)
             continue
-        sp, words = _fit_shape(got[0], got[1], window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=fe_,
-                               powers=powers, core=opt.core)
+        sp, words, we = _fit_shape(got[0], got[1], window, opt.shape, shape[0], shape[1], opt.fwhm_bounds, fixed=fe_,
+                                   powers=powers, core=opt.core, held_w=held_w, with_width=True)
         sp_e.append(sp)
+        w_e.append(we)
         notes += ['element %d: %s' % (e + 1, w) for w in words]
-    return sp_t, sp_e, notes
+    return sp_t, sp_e, notes, (w_t, w_e)
 
 
 def _scatter_terms(tot, els, f, window, line, opt, progress=None):
@@ -1284,7 +1412,13 @@ def _method(opt, powers, free, sc_rec):
     """The method's words, as every combined row carries them: the background, the pull, the scatter held (from the
     scatter's record ``sc_rec``) and the line's shape."""
     bg_words = OWN_TERMS if opt.background == 'own' and powers != (0, 1) else BACKGROUNDS[opt.background]
-    method = '%s; background: %s; %s' % (METHOD, bg_words, _pull_words(opt.prior_kev))
+    pr = opt.prior_kev
+    if opt.width != 'pulled' and pr is not None:         # a held width: the pull on the FWHM does nothing
+        pr = (pr[0], math.inf)
+    method = '%s; background: %s; %s' % (METHOD, bg_words, _pull_words(pr))
+    if opt.width != 'pulled':
+        method += '; width: %s' % (WIDTHS[opt.width] if opt.width != 'fixed' else
+                                   'held at %.4g keV' % opt.fixed_fwhm_kev)
     if powers != (0, 1):
         method += '; background terms: %s' % (', '.join(t for t in TERMS if t in opt.terms) or 'none')
     if opt.scatter != 'none':
@@ -1446,7 +1580,9 @@ def _point(k, d, els_k, opt, s):
     n = yw / kt
     u = (xw - x0) / xs
     ft = None if held_t is None else held_t[k]
-    ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=ft, powers=powers, core=opt.core)
+    hw = s.get('held_width')                             # #739 step 3: the FWHM held at every point, or None
+    ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=ft, powers=powers, core=opt.core,
+                held_w=None if hw is None else hw['total'])
     if starts is not None:
         r0 = starts[k]
         h0 = r0.peaks[j].height / kt
@@ -1464,7 +1600,7 @@ def _point(k, d, els_k, opt, s):
         opt, free, 3 + nb_t, sp_t, _point_targets(s, 'total', k)))
     words = _words(at, names['own'], ok, share, opt.pull_share) + list(info_t[k].get('words', []))
     rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k])
-    at_t = (int(dof), len(ths), float(kt))
+    at_t = (int(dof), len(ths) - (hw is not None), float(kt))
     ct, wt = ths[1], ths[2]
     sidemask = np.abs(xw - ct) > 1.5 * wt
     prior_e = None if pr is None else (ct, wt, pr[0], pr[1])
@@ -1497,8 +1633,9 @@ def _point(k, d, els_k, opt, s):
         r_kt = kt / ke
         B = ths[3:3 + nb_t] * r_kt                           # the sum's background in this element's counts
         kind = info_e[e][k].get('background', s['background_kind'])
+        w_e = None if hw is None else hw['elements'][e]
         me = _Model(xe, ue, kind, B=B, held=side_e, shape=opt.shape, sp=sp_e[e], free=free, fixed=fe_,
-                    powers=powers, core=opt.core)
+                    powers=powers, core=opt.core, held_w=w_e)
         seed = [ths[0] * r_kt * share_e, ct, wt]
         t0 = seed + {'own': [ths[3 + i] * r_kt * side_e for i in range(nb_t)], 'scale': [side_e],
                      'held': []}[kind]
@@ -1513,7 +1650,7 @@ def _point(k, d, els_k, opt, s):
             dd = []
             for i, dp in enumerate(perts):
                 mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
-                            free=free, fixed=fe_, powers=powers, core=opt.core)
+                            free=free, fixed=fe_, powers=powers, core=opt.core, held_w=w_e)
                 thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e, sh_e)[0]
                 dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
             d_bg += np.array(dd)
@@ -1523,7 +1660,7 @@ def _point(k, d, els_k, opt, s):
                       held=info_e[e][k])
         each_k.append(re_)
         flags_k.append(we_words)
-        at_e.append((int(dofe), len(the), float(ke)))
+        at_e.append((int(dofe), len(the) - (hw is not None), float(ke)))
         stat = _area_and_error(the, cove, ke, me)[1]
         areas.append(re_.peaks[0].area)
         errs.append(stat)
@@ -1542,6 +1679,7 @@ def _fit_elements(spectra, total, opt, series, prog):
     # of it)
     w_scatter = 80 if opt.scatter != 'none' else 0
     shaped = bool(_pars_of(opt.shape, opt.core))             # the shape has parameters to fit on the series' sums
+    shaped = shaped or opt.width == 'sum'                    # or the width is fitted there (#739 step 3)
     w_shapes = 5 if shaped else 0
     law = opt.shape_pull_target == 'law' and bool(_free_names(opt))
     w_first = 10 if law and opt.shape_pull else 0           # the law's first pass, when a pull follows it
@@ -1588,17 +1726,30 @@ def _fit_elements(spectra, total, opt, series, prog):
         first = []
     notes = first + notes
     sp_t, sp_e = {}, [{} for _ in range(n_el)]
+    held_w, width_notes = _width_source(opt, o, shape, total)
+    widths = None
     if shaped:
         with prog.stage(w_shapes, text="the line's shape"):
-            sp_t, sp_e, shape_notes = _series_shapes(tot, els, f, window, shape, opt, held_t, held_e)
+            sp_t, sp_e, shape_notes, widths = _series_shapes(tot, els, f, window, shape, opt, held_t, held_e, held_w)
         notes += shape_notes
+    held_width = None                                       # #739 step 3: the FWHM held at every point, or None
+    if opt.width == 'sum':
+        held_width = dict(total=float(widths[0]), elements=[float(w) for w in widths[1]])
+        width_notes = ["the width held at the series' sums' fits: the sum's %.4g keV%s" % (
+            held_width['total'], ', the elements\' %.4g to %.4g keV' % (min(held_width['elements']),
+                                                                       max(held_width['elements']))
+            if n_el else '')]
+    elif held_w is not None:
+        held_width = dict(total=held_w, elements=[held_w] * n_el)
+    if held_width is not None:
+        notes += width_notes + ["a held width is not fitted: the areas' errors leave out its own uncertainty"]
     method = _method(opt, powers, free, sc_rec)
     names = {kd: v + list(free) for kd, v in names.items()}
     # what the series fixes for every point (held_from, fit_point)
     s = dict(line_options=o, window=(lo_w, hi_w), x0=x0, xs=xs, shape=shape, starts=starts, j=j, dt_factors=f,
              powers=powers, n_terms=nb_t, background_kind=bg_kind, names=names, free=free, held_total=held_t,
              held_elements=held_e, info_total=info_t, info_elements=info_e, shape_total=sp_t, shape_elements=sp_e,
-             scatter_record=sc_rec, method=method, n_points=len(tot))
+             scatter_record=sc_rec, method=method, n_points=len(tot), held_width=held_width)
     if law:                                                 # card s92: a first pass with nothing pulled
         first = _points(tot, els, replace(opt, shape_pull=None), s,
                         prog.stage(w_first or 10, len(tot), 'each point, first pass'))
@@ -1673,11 +1824,13 @@ def point_options(options):
     shapes are fitted within it too). With the law target (``shape_pull_target`` 'law' and a shape freed at each
     point) ``prior_kev`` is not among them: the first pass that sets the law fits every point with it. "A Gaussian"
     here: a line whose shape has no parameters to fit on the series' sums (the Gaussian or the Lorentzian core with no
-    tail or step)."""
+    tail or step), and whose width is not fitted there (``width`` 'sum' fits it on the series' sums within the bounds,
+    #739 step 3)."""
     names = POINT_OPTIONS
     if options.shape_pull_target == 'law' and _free_names(options):
         names = tuple(nm for nm in names if nm != 'prior_kev')
-    return names + (('fwhm_bounds',) if not _pars_of(options.shape, options.core) else ())
+    plain = not _pars_of(options.shape, options.core) and getattr(options, 'width', 'pulled') != 'sum'
+    return names + (('fwhm_bounds',) if plain else ())
 
 
 def held_from(fit):

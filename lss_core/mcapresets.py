@@ -6,7 +6,7 @@ offers: the sum fit's shape, background and escape handling (``sum``), the line 
 (``line``), the per-element background with its held scatter (``background``), and since schema 2 (#739, piece A of
 #736: one fit model for every kind of data) which fit makes which result and the scan's main result (``fit``). Six
 built-in presets (``BUILT_IN``: fitcore's seventh, rung 0 'fit-lines', is not offered until the window fits the sum
-alone for it, #739's step 4), and the
+alone for it, #739's step 9, the one entry), and the
 user's own (a dict of name -> preset kept in a preference), are chosen in the panel. Built-in ``gauss`` (``TODAY``) is
 the fit before #632's ladder, rung 1; ``DEFAULT``, 'tail-scatter', is the reader's per-element default since #640
 (the tail shape with the scatter peak held, ``mcaelements_fit.DEFAULT_SHAPE``/``DEFAULT_SCATTER``), with the window's
@@ -19,7 +19,7 @@ reader's own: the user-preset store, ``from_legacy`` (the options kept before pr
 
 ``support(preset)`` says, for each component, whether the reader can give fitcore what it needs from the preset alone
 (None) or why not (``WAITS``, ``WAITS_MODEL``, ``WAITS_MAIN``). The window fits every preset as 'two-models' and
-writes the sum's rows until #739's step 3, so a preset asking another model or Combined as its main result waits there
+writes the sum's rows until #739's step 9 (the one entry), so a preset asking another model or Combined as its main result waits there
 too. Since the sync every part is fitted as asked (any background terms, the tail without
 its step, shapes free at each point, a single scatter part, other lines 'none'), except the rate blur: no input
 count rates reach the per-element fit from the window or the layout yet, so in the reader it always waits, whatever
@@ -45,7 +45,7 @@ SOURCES = _fp.SOURCES
 OTHER_LINES = _fp.OTHER_LINES
 
 # fitcore's built-ins that the window fits as they say: all but rung 0 ('fit-lines', #739), which the window offers
-# once it can fit the sum alone for it (#739's step 4); until then the window runs the per-element fit beside every sum
+# once it can fit the sum alone for it (#739's step 9, the one entry); until then the window runs the per-element fit beside every sum
 BUILT_IN = [p for p in _fp.BUILT_IN if p['fit']['model'] == 'two-models']
 MODELS = _fp.MODELS
 MAINS = _fp.MAINS
@@ -58,9 +58,9 @@ _LABELS = _fp.LABELS
 
 # the one part of a preset the reader cannot fit from the preset alone (support)
 WAITS = "no input count rates reach the fit from the window yet"
-# a preset's fit section the window does not follow yet (#739's step 3 makes the rows and the export follow it)
-WAITS_MODEL = "the window fits the sum by Fit lines and each element by the per-element fit until #739's step 3"
-WAITS_MAIN = "the window writes the sum's rows until #739's step 3"
+# a preset's fit section the window does not follow yet (#739's step 9, the one entry, makes the rows and the export follow it)
+WAITS_MODEL = "the window fits the sum by Fit lines and each element by the per-element fit until #739's step 9"
+WAITS_MAIN = "the window writes the sum's rows until #739's step 9"
 # a Fit setup row the window applies from its own setting until the Fit setup tab is that setting's one home (#738's
 # B1 moves the preferences into the tab, writing through to them)
 WAITS_WINDOW = "the window uses its own setting until the Fit setup tab (#738's B1)"

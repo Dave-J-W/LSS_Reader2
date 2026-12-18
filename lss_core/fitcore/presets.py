@@ -17,7 +17,9 @@ A preset (``SCHEMA_VERSION`` 2) is a JSON-able dict of five sections:
 - ``sum``: Fit lines' fit of the window's sum (``fluorescence.fit_line_series``): ``shape`` (``SHAPES``; since
   LSS_Reader2 #739 step 2 also the per-element fit's core, ``ElementsOptions.core``), ``terms``
   (its background, any subset of ``TERMS``), ``half_width_kev`` (0: the window's own), ``fixed_fwhm_kev`` (0: fitted),
-  ``width`` (``WIDTHS``: where the line's width comes from), ``noise_kev`` (the detector's), ``escape``
+  ``width`` (``WIDTHS``: where the line's width comes from), ``noise_kev`` (the detector's; these three, with
+  ``width.from_run``, are the per-element fit's width too since LSS_Reader2 #739 step 3: ``ElementsOptions.width``,
+  ``to_options``), ``escape``
   (``ESCAPES``), ``n_peaks``, ``max_peaks``, ``min_prominence``, ``fix_centres``;
 - ``line``: the per-element fit's line (``elements.fit_elements``): ``tail`` and ``step``, each ``{'on', 'held'}``
   (held: fitted on the series' sums and held at each point; else free at each point), ``pull_centre_ev``,
@@ -91,6 +93,9 @@ LEGACY_TERMS = {'none': (), 'constant': ('constant',), 'linear': ('constant', 's
                 'quadratic': ('constant', 'slope', 'curvature'), 'cubic': ('constant', 'slope', 'curvature', 'cubic')}
 SHAPES = ('gaussian', 'lorentzian', 'pseudo-voigt')
 WIDTHS = {'auto': None, 'detector': True, 'sum': False}                  # fit_line_series' detector_width
+# the per-element fit's width for each (ElementsOptions.width, #739 step 3): 'auto' is its fit of today, the width
+# pulled toward the series fit's; a fixed FWHM above 0 holds it there unless the width is the detector's, as in Fit lines
+ELEMENT_WIDTHS = {'auto': 'pulled', 'detector': 'detector', 'sum': 'sum'}
 ESCAPES = {'none': False, 'strip': True, 'auto': 'auto', 'fit': 'fit'}   # fit_line_series' strip_escapes
 SOURCES = ('own', 'scale', 'held')
 OTHER_LINES = ('family', 'none')
@@ -214,7 +219,7 @@ def _make_built_ins():
     tsr = copy.deepcopy(ts)
     tsr['background']['scatter'].update(rate_blur=True, detector=DEFAULT_DETECTOR)
     out = []
-    # rungs 1 to 5 keep 'two-models' and the sum as the main result: what the reader's window does until #739's step 3
+    # rungs 1 to 5 keep 'two-models' and the sum as the main result: what the reader's window does until #739's step 9
     # (the readers of the result) moves them, with its OUTPUT_DECISIONS row
     for pid, p in (('fit-lines', rung0), ('gauss', gauss), ('gauss-step', step), ('tail', tail),
                    ('gauss-scatter', gs), ('tail-scatter', ts), ('tail-scatter-rate', tsr)):
@@ -346,10 +351,11 @@ _ROWS = (
     ('sum.terms', 'terms', TERMS, 'model', 'Background terms', 'background', 'main', 'sum', False, None),
     ('sum.half_width_kev', 'number', (0.0, None), 'model', "Half-width, keV (0: the window's)", 'window', 'main',
      'sum', False, None),
-    ('sum.fixed_fwhm_kev', 'number', (0.0, None), 'model', 'Fixed FWHM, keV (0: fitted)', 'width', 'main', 'sum',
+    # the width's rows set the per-element fit's width too since #739 step 3 (ELEMENT_WIDTHS): they act on both fits
+    ('sum.fixed_fwhm_kev', 'number', (0.0, None), 'model', 'Fixed FWHM, keV (0: fitted)', 'width', 'main', 'both',
      False, None),
-    ('sum.width', 'choice', tuple(WIDTHS), 'model', 'Width from', 'width', 'main', 'sum', False, None),
-    ('sum.noise_kev', 'number', (0.0, None), 'model', 'Detector noise, keV', 'width', 'main', 'sum', False, None),
+    ('sum.width', 'choice', tuple(WIDTHS), 'model', 'Width from', 'width', 'main', 'both', False, None),
+    ('sum.noise_kev', 'number', (0.0, None), 'model', 'Detector noise, keV', 'width', 'main', 'both', False, None),
     ('sum.escape', 'choice', tuple(ESCAPES), 'model', 'Si escape', 'escape', 'main', 'both', False, None),
     ('sum.n_peaks', 'integer', (0, None), 'advanced', 'Peaks', 'peaks', 'main', 'sum', False, None),
     ('sum.max_peaks', 'integer', (1, None), 'advanced', 'Most peaks', 'peaks', 'main', 'sum', False, None),
@@ -407,7 +413,7 @@ _ROWS = (
      True, None),
     ('peaks.centres_kev', 'name', None, 'model', "Centres, keV (blank: the line's)", 'peaks', 'main', 'both', True,
      None),
-    ('width.from_run', 'flag', None, 'advanced', 'Noise from the elastic', 'width', 'advanced', 'sum', False, None),
+    ('width.from_run', 'flag', None, 'advanced', 'Noise from the elastic', 'width', 'advanced', 'both', False, None),
     ('statistics.weights', 'choice', ('poisson', 'data'), 'model', 'Weights', 'statistics', 'main', 'sum', False,
      None),
     ('statistics.recommend', 'flag', None, 'model', 'Method from the conditions', 'statistics', 'main', 'sum', False,
@@ -847,10 +853,14 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     said.
 
     The sum section's shape is the per-element fit's core too (``ElementsOptions.core``, #739 step 2: one shape for
-    both fits). The sum section reaches the per-element fit also through the series fit it is started from
-    (``line_options``: its window, the pulls' centre and FWHM, the starts): its shape, terms, half-width, fixed FWHM,
-    peak search (n_peaks, max_peaks, min_prominence) and fix_centres; its escape sets the per-element strip. Its
-    width and noise reach only Fit lines' sum fit. A pinned range or centres (``window.range_kev``, ``peaks.centres_kev``) replace
+    both fits), and its width the per-element fit's width (``ElementsOptions.width``, #739 step 3; ``ELEMENT_WIDTHS``):
+    'auto' the width pulled toward the series fit's (every built-in's, today's fit), 'sum' held at the series' sums'
+    fits, 'detector' held at the detector's (``noise_kev``, or the noise measured from the run's elastic where
+    ``width.from_run`` asks it and the beam energies are given), and a fixed FWHM above 0 held there unless the width
+    is the detector's (as Fit lines does). The sum section reaches the per-element fit also through the series fit it
+    is started from (``line_options``: its window, the pulls' centre and FWHM, the starts): its shape, terms,
+    half-width, fixed FWHM, peak search (n_peaks, max_peaks, min_prominence) and fix_centres; its escape sets the
+    per-element strip. A pinned range or centres (``window.range_kev``, ``peaks.centres_kev``) replace
     ``line_options``' own; scaling the errors by sqrt(chi2/dof) is on where either asks it (until the Fit setup tab
     is the one home of the Fit options, #738's B1).
 
@@ -933,14 +943,33 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
         words.append("the per-element fits strip the Si escape at %s (they do not fit it); the sum fit's escape: %s"
                      % ("Reed's fraction" if esc == 1.0 else "the scan's own scale, %.3g x Reed's fraction" % esc,
                         s['escape']))
+    width = ELEMENT_WIDTHS[s['width']]
+    if width != 'detector' and s['fixed_fwhm_kev'] > 0:
+        width = 'fixed'
+    from_run = bool(p['width']['from_run'])
+    noise_beam = None                                 # the run's noise needs the beam where no scatter takes it
+    if width == 'detector' and from_run and scatter == 'none' and beam_kev is not None:
+        try:
+            b = np.asarray(beam_kev, float)
+        except (TypeError, ValueError):
+            b = np.array([np.nan])
+        if not np.any(np.isfinite(b)):
+            words.append("the noise from the run: the points' beam energies are not numbers, so the noise as set")
+        elif float(np.nanmax(b)) > 200.0:
+            words.append("the noise from the run: the points' beam energies run to %g, which looks like eV (keV "
+                         "wanted), so the noise as set" % float(np.nanmax(b)))
+        else:
+            noise_beam = beam_kev
     eo = ElementsOptions(line_options=fo, background=bg['source'], terms=tuple(bg['terms']), prior_kev=prior,
                          fwhm_bounds=tuple(li['fwhm_bounds_kev']), strip_escapes=escape is not False,
                          escape_scale=esc, dt_factors=dt_factors, shifts_kev=shifts_kev, rates=rates, shape=shape, shape_free=free,
                          core=s['shape'],
-                         scatter=scatter, beam_kev=beam_kev if scatter != 'none' else None,
+                         scatter=scatter, beam_kev=beam_kev if scatter != 'none' else noise_beam,
                          edge_kev=edge_kev if scatter != 'none' else None, rate_law=law,
                          scatter_shapes=scatter_shapes if scatter != 'none' else None, scatter_lines=lines,
-                         scatter_parts=parts, pull_share=float(li['pull_share']))
+                         scatter_parts=parts, pull_share=float(li['pull_share']), width=width,
+                         fixed_fwhm_kev=float(s['fixed_fwhm_kev']), noise_kev=float(s['noise_kev']),
+                         noise_from_run=from_run and width == 'detector')   # read only there: built-ins as before
     for key, part in (('free_share', 'tail'), ('free_length', 'tail'), ('free_step', 'step')):
         if li[key] and not li[part]['on']:
             words.append("the line: %s asked, but the %s is off" % (key.replace('_', ' '), part))
@@ -988,6 +1017,13 @@ def describe(preset):
             'the %s %s' % (n, 'held' if li[n]['held'] else 'free at each point') for n in on))
     else:
         out.append('Each element: a Gaussian.')
+    ew = ELEMENT_WIDTHS[s['width']]
+    if ew != 'detector' and s['fixed_fwhm_kev'] > 0:
+        ew = 'fixed'
+    if ew != 'pulled':                                # #739 step 3: the width's rows act on both fits
+        out.append("Each element's width: %s, and the sum's at each point alike." % {
+            'sum': "held at its own sum's fit", 'detector': "held at the detector's",
+            'fixed': 'held at %g keV' % s['fixed_fwhm_kev']}[ew])
     src = {'own': 'its own', 'scale': "the sum's times a fitted scale", 'held': "the sum's times a held scale"}
     out.append('The background: %s, of %s.' % (src[bg['source']], ', '.join(bg['terms']) or 'no term'))
     sc = bg['scatter']
