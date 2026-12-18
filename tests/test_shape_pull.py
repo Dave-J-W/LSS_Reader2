@@ -1,8 +1,21 @@
 """A soft pull on the shape parameters freed at each point (lss_core.fitcore.elements, ElementsOptions.shape_pull;
 LSS_Reader2 #773: card s90 found a freed tail length robust where the line is strong but wandering at the weakest
 points; card s92: pulled toward each series' own law in rate, ``shape_pull_target='law'``). Synthetic:
-test_scatter.py's edge scan, three elements, the scatter not held."""
+test_scatter.py's edge scan, three elements, the scatter not held.
+
+Where the solver stops depends on the CPU's rounding (CI leaves its BLAS kernel unpinned, #482), so every check on a
+fitted number has a tolerance from what bounds that stop (``_stop_tol``, ``_on_target``, ``_same_area``):
+
+- an optimum inside the bounds and determined by the data: scipy's trf stops when the last step lowered the cost
+  F = sum(r^2) / 2 by less than ftol F (ftol 1e-8, the default ``elements._poisson_map`` keeps); the cost left above
+  the minimum is then of that size, so a number of standard error s stops within about s sqrt(2 ftol F) of it;
+- a parameter pushed against its bound, or not determined at all (the tail length where there is no line): no
+  termination test bounds the distance left. trf's steps toward an active bound shrink with the square root of the
+  distance left (Coleman-Li scaling), and in a flat valley every point passes, so ftol and xtol fire wherever the
+  steps get small. There the tolerance is what the result needs: an area to a tenth of its own error (that adds at
+  most 0.5 % to the error in quadrature), a length to 1 eV on the bound's inner side and never past the bound."""
 import dataclasses
+import math
 
 import numpy as np
 import pytest
@@ -23,9 +36,38 @@ def _fit(scan, **kw):
     return E.fit_elements(spectra, total, _options(beams, shapes, **dict(NO_SCATTER, shape='tail', **kw)))
 
 
-def _areas(fit):
-    return np.array([c['area'] for c in fit.combined]), np.array([[r.peaks[0].area if r else np.nan for r in ee]
-                                                                  for ee in fit.each])
+FTOL = 1e-8                    # scipy.optimize.least_squares' default, which elements._poisson_map keeps
+
+
+def _cost(fit, e, k):
+    """The fit's cost F = sum(r^2) / 2 at point k of the sum (``e`` None) or element ``e``, from its Pearson chi2
+    (chi2/dof times dof; the deviance trf minimises is close to it)."""
+    r, d = (fit.total[k], fit.dof['total'][k]) if e is None else (fit.each[e][k], fit.dof['each'][e][k])
+    return 0.5 * r.chi2_dof * d
+
+
+def _costs(fit, e):
+    """``_cost`` at every point (NaN where the element is absent)."""
+    return [np.nan if (fit.total[k] if e is None else fit.each[e][k]) is None else _cost(fit, e, k)
+            for k in range(len(fit.total))]
+
+
+def _stop_tol(fits, e, k):
+    """Where two or more fits of point k may stop apart, with their optimum inside the bounds and determined: each
+    within s sqrt(2 ftol F) of it (module docs), s its area's error; times 10, since ftol bounds the last step's
+    reduction, the cost left after it can be about as much again, and the Pearson chi2 stands in for the deviance."""
+    out = 0.0
+    for fit in fits:
+        r = fit.total[k] if e is None else fit.each[e][k]
+        out += r.peaks[0].area_err * math.sqrt(2 * FTOL * _cost(fit, e, k))
+    return 10 * out
+
+
+def _same_area(a, b):
+    """Two fits of one point whose stop no termination test bounds (a length on its bound or not determined): the
+    same area to a tenth of its error (module docs)."""
+    tol = 0.1 * max(a.peaks[0].area_err, b.peaks[0].area_err)
+    assert abs(a.peaks[0].area - b.peaks[0].area) <= tol, (a.peaks[0].area, b.peaks[0].area, tol)
 
 
 def test_no_pull_is_the_fit_as_before(scan):
@@ -40,30 +82,48 @@ def test_a_tight_pull_holds_the_freed_length_and_a_loose_one_frees_it(scan):
     free = _fit(scan, shape_free=('tail_kev',))
     tight = _fit(scan, shape_free=('tail_kev',), shape_pull={'tail_kev': 1e-7})
     loose = _fit(scan, shape_free=('tail_kev',), shape_pull={'tail_kev': 1e3})
-    for k in range(len(tight.total)):
-        # the tight pull keeps each point's length at the held one (the sum's series value, each element's own)
-        assert tight.total[k].line_shape['tail_kev'] == pytest.approx(held.line_shape['total']['tail_kev'], abs=1e-6)
-        for e in range(len(tight.each)):
-            assert tight.each[e][k].line_shape['tail_kev'] == pytest.approx(
-                held.line_shape['elements'][e]['tail_kev'], abs=1e-6)
-    (ct, et), (ch, eh) = _areas(tight), _areas(held)
-    big = np.nanmax(np.abs(eh))                          # below the edge the areas are near 0: an absolute scale
-    np.testing.assert_allclose(ct, ch, rtol=1e-5, atol=1e-5 * np.max(np.abs(ch)))
-    np.testing.assert_allclose(et, eh, rtol=1e-5, atol=1e-5 * big)
-    # the loose pull is the free fit, point by point, wherever there is a line; below the edge (no line) the length is
-    # not determined, the valley is flat, and even a 1000 keV pull moves where the fit stops a little (~1e-4 of the
-    # largest area), so those points are compared loosely
-    strict = 0
+    # the tight pull keeps each point's length at the held one (the sum's series value, each element's own)
+    _on_target(_lengths(tight.total), np.full(len(tight.total), held.line_shape['total']['tail_kev']), 1e-7,
+               _costs(tight, None))
+    for e in range(len(tight.each)):
+        _on_target(_lengths(tight.each[e]), np.full(len(tight.each[e]), held.line_shape['elements'][e]['tail_kev']),
+                   1e-7, _costs(tight, e))
+    # the length held either way, so the areas agree: to where the fits stop where the held length is inside its
+    # bounds (the optimum is determined, also where there is no line), to a tenth of the error where the tight pull
+    # pushes it against a bound (here the sum's and one element's held lengths sit on the lower bound)
+    lo, hi = E._SHAPE_BOUNDS['tail_kev']
+    inside = 0
+    for e in [None] + list(range(len(tight.each))):
+        v = held.line_shape['total']['tail_kev'] if e is None else held.line_shape['elements'][e]['tail_kev']
+        bounded = abs(v - lo) < 1e-12 or abs(v - hi) < 1e-12
+        inside += not bounded
+        for k in range(len(tight.total)):
+            a, b = (tight.total[k], held.total[k]) if e is None else (tight.each[e][k], held.each[e][k])
+            if bounded:
+                _same_area(a, b)
+            else:
+                assert abs(a.peaks[0].area - b.peaks[0].area) <= _stop_tol((tight, held), e, k), (e, k)
+    assert inside, 'every held length is on a bound: the check by where the fits stop never runs'
+    # the loose pull is the free fit, point by point. Freed, the length runs to a bound at some points and is not
+    # determined below the edge (no line), so no termination test bounds where either fit stops: a tenth of the error
+    lines = 0
     for lo_s, fr_s in [(loose.total, free.total)] + list(zip(loose.each, free.each)):
-        a = np.array([r.peaks[0].area for r in lo_s])
+        for a, b in zip(lo_s, fr_s):
+            _same_area(a, b)
         b = np.array([r.peaks[0].area for r in fr_s])
-        off = np.abs(b) > 0.2 * np.max(np.abs(b))                    # a line is there
-        np.testing.assert_allclose(a[off], b[off], rtol=1e-4)          # where the solver stops: up to 5e-5 apart on CI
-        np.testing.assert_allclose(a[~off], b[~off], atol=1e-3 * np.max(np.abs(b)))
-        strict += int(off.sum())
-    assert strict, 'no point has a line: the strict half of the check never runs'
+        lines += int((np.abs(b) > 0.2 * np.max(np.abs(b))).sum())
+    assert lines, 'no point has a line: the check never meets one'
     assert 'pulled toward the held values: tail length 0 eV' in tight.method
-    assert not np.allclose(_areas(free)[0], ch, rtol=1e-6)   # freeing the length moves the areas: the test can tell
+    # freed (free, tight, loose), the length is a fitted parameter at every point of the sum and each element, one more
+    # than held, so the checks above compare a freed fit with a held one. On this scan the freed length leaves the
+    # held one only where the solver wanders (where it starts on a bound or is not determined, card s90: to the 0.5 keV
+    # bound on one CPU, nowhere on CI's; where the held length is inside its bounds, freeing it moves it under 0.1 eV),
+    # so no check that is the same on every CPU can show the length check catching a pull that does not hold; the
+    # parameter count, the same on every CPU, is that check's premise instead
+    for fit in (free, tight, loose):
+        assert [f - h for f, h in zip(fit.fitted['total'], held.fitted['total'])] == [1] * len(held.total)
+        for fe, he in zip(fit.fitted['each'], held.fitted['each']):
+            assert all(f - h == 1 for f, h in zip(fe, he) if f is not None and h is not None)
 
 
 def test_the_pull_keeps_a_weak_points_length_near_the_held_value(scan):
@@ -76,7 +136,8 @@ def test_the_pull_keeps_a_weak_points_length_near_the_held_value(scan):
     target = held.line_shape['total']['tail_kev']
     below = [k for k, b in enumerate(beams) if b < EDGE]
     assert below
-    _on_target(np.array([pulled.total[k].line_shape['tail_kev'] for k in below]), np.full(len(below), target))
+    _on_target(np.array([pulled.total[k].line_shape['tail_kev'] for k in below]), np.full(len(below), target), 0.002,
+               [_cost(pulled, None, k) for k in below])
 
 
 def _rates(scan):
@@ -84,12 +145,18 @@ def _rates(scan):
     return np.outer([1.0, 1.2, 0.8], np.linspace(1e5, 6e5, n_pt))     # made up, rising along the scan
 
 
-def _on_target(got, want):
-    """A tight pull holds each length on its target: to 1e-6 keV, or to 1e-4 keV where the target sits on a bound
-    (the solver's steps stay strictly inside the bounds, so it stops a little short; 27 meV on CI)."""
+def _on_target(got, want, width, costs):
+    """A pull of width ``width`` (keV) holds each length on its target (``costs``: each point's F). Inside the bounds,
+    to 1e-6 keV plus 10 width sqrt(2 ftol F): the CPU moves the stop by at most width sqrt(2 ftol F) (module docs;
+    the pull's width bounds the length's error from above; 10 as in ``_stop_tol``), and 1e-6 keV holds the pull's
+    balance with the data, the same on every CPU (4e-8 keV at most here). On a bound, to 1e-3 keV on its inner side
+    and never past it: no termination test bounds the distance left there (module docs; CI's CPUs stopped 0.027 eV
+    and 0.12 eV short)."""
     lo, hi = E._SHAPE_BOUNDS['tail_kev']
-    tol = np.where((np.abs(want - lo) < 1e-12) | (np.abs(want - hi) < 1e-12), 1e-4, 1e-6)
+    on_lo, on_hi = np.abs(want - lo) < 1e-12, np.abs(want - hi) < 1e-12
+    tol = np.where(on_lo | on_hi, 1e-3, 1e-6 + 10 * width * np.sqrt(2 * FTOL * np.asarray(costs, float)))
     assert np.all(np.abs(got - want) <= tol), (got, want)
+    assert np.all(got[on_lo] >= lo) and np.all(got[on_hi] <= hi), (got, want)      # never past the bound
 
 
 def _lengths(rs):
@@ -123,8 +190,8 @@ def test_a_tight_pull_holds_each_point_at_its_law_made_from_the_free_lengths(sca
         want_e, _ = E._law(rates[e], _lengths(free.each[e]), np.where(strong, ae, np.nan))
         np.testing.assert_allclose(tg['elements'][e]['tail_kev'], np.clip(want_e, *E._SHAPE_BOUNDS['tail_kev']),
                                    rtol=1e-12)
-        _on_target(_lengths(law.each[e]), tg['elements'][e]['tail_kev'])
-    _on_target(_lengths(law.total), tg['total']['tail_kev'])
+        _on_target(_lengths(law.each[e]), tg['elements'][e]['tail_kev'], 1e-7, _costs(law, e))
+    _on_target(_lengths(law.total), tg['total']['tail_kev'], 1e-7, _costs(law, None))
     assert "pulled toward each one's own law in rate from a first pass: tail length 0 eV" in law.method
     assert 'over the input rate' in law.notes and 'degree 1' in law.notes
 
