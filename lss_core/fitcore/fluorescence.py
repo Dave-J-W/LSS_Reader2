@@ -743,17 +743,8 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
             measure_run_noise(x, data, beam_kev, options, family or target)
         if noise_measured['used']:
             noise_kev, noise_source = noise_measured['noise_kev'], 'run'
-    box, edges = options.x_range, []
-    if family and beam_kev and centre is not None and options.x_range:     # #365: the family's lines at the edge
-        fw = detector_fwhm(centre, noise_kev)
-        edges = [e for e in edge_lines(centre, options.x_range, family, beam_kev, noise_kev)
-                 if all(abs(e - float(c)) > 0.5 * fw for c in options.centres)]
-        if edges:
-            lo, hi = min(options.x_range), max(options.x_range)
-            for e in edges:
-                lo, hi = min(lo, e - fw), max(hi, e + fw)
-            options = dataclasses.replace(options, x_range=(lo, hi), centres=tuple(options.centres) + tuple(edges),
-                                          n_peaks=options.n_peaks + len(edges))
+    box = options.x_range
+    options, edges = edge_options(options, family, beam_kev, noise_kev)     # #365: the family's lines at the edge
     mode = escape_mode(strip_escapes)
     escape = None
     if mode in ('auto', 'fit') and centre is not None and options.x_range:
@@ -792,11 +783,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
             fw = detector_fwhm(centre, noise_kev)
             delta_chi2 = line_delta_chi2(x, fdata, templates, scale, ref, j, at=(centre, fw))
             if not delta_chi2 > LINE_DELTA_CHI2:      # the owner's rule (#441, #446): the fallback, unless 5 sigma better
-                refused = ('the line found in the sum (%.4g keV, %.3g keV wide, %.2f x the detector\'s %.3g keV) '
-                           'lowers its chi2 by %.3g against the line at the detector\'s width at the asked %.4g keV, '
-                           'not more than %g (about 5 sigma): its shape is not shown to differ from the detector\'s'
-                           % (ref.peaks[j].centre, ref.peaks[j].fwhm, ref.peaks[j].fwhm / fw, fw, delta_chi2, centre,
-                              LINE_DELTA_CHI2))
+                refused = line_test_refusal(ref, j, fw, delta_chi2, centre)
         if refused:                                   # the sum's shape is not the element's line (#259)
             found_at = float(ref.peaks[j].centre)     # kept for the fallback where the fit at the asked energy fails
             ref, each, j = dataclasses.replace(ref, ok=False, message=refused), [], None
@@ -980,6 +967,66 @@ def _times_sqrt_chi2(r):
                                          for p in r.peaks])
 
 
+def edge_options(options, family, beam_kev, noise_kev):
+    """#365, the family's lines at the box's edge (``fit_line_series``' ``family`` and ``beam_kev``; LSS_Reader2 #739
+    step 8: the per-element fit's line test calls it too): ``options`` (``peaks.FitOptions``) with each strong line of
+    ``family`` just beyond the box (``edge_lines``, not within half a detector width of a line asked for) appended to
+    its centres as a peak of its own, and the box widened to one detector width (``detector_fwhm`` at ``noise_kev``)
+    past it. Returns (the options, [keV] of the lines added); without ``family``, ``beam_kev``, a line asked for or a
+    box, or with no such line, the options as given and []."""
+    import dataclasses
+    centre = options.centres[0] if options.centres else None
+    edges = []
+    if family and beam_kev and centre is not None and options.x_range:
+        fw = detector_fwhm(centre, noise_kev)
+        edges = [e for e in edge_lines(centre, options.x_range, family, beam_kev, noise_kev)
+                 if all(abs(e - float(c)) > 0.5 * fw for c in options.centres)]
+        if edges:
+            lo, hi = min(options.x_range), max(options.x_range)
+            for e in edges:
+                lo, hi = min(lo, e - fw), max(hi, e + fw)
+            options = dataclasses.replace(options, x_range=(lo, hi), centres=tuple(options.centres) + tuple(edges),
+                                          n_peaks=options.n_peaks + len(edges))
+    return options, edges
+
+
+def line_test_refusal(ref, j, fw, delta_chi2, centre):
+    """The words of the line test's refusal (``LINE_DELTA_CHI2``; the owner's rule, #441, #446): the sum's line
+    ``j`` of ``ref`` lowers the chi2 by only ``delta_chi2`` against a line at the detector's width ``fw`` at the
+    asked ``centre``. ``fit_line_series`` and the per-element fit's line test (LSS_Reader2 #739 step 8) say the
+    same."""
+    return ('the line found in the sum (%.4g keV, %.3g keV wide, %.2f x the detector\'s %.3g keV) '
+            'lowers its chi2 by %.3g against the line at the detector\'s width at the asked %.4g keV, '
+            'not more than %g (about 5 sigma): its shape is not shown to differ from the detector\'s'
+            % (ref.peaks[j].centre, ref.peaks[j].fwhm, ref.peaks[j].fwhm / fw, fw, delta_chi2, centre,
+               LINE_DELTA_CHI2))
+
+
+def fallback_shape(x, options, e, noise_kev):
+    """The fallback's fixed shape at the energy ``e`` (``_fallback_fits``; LSS_Reader2 #739 step 8: the per-element
+    fit's line test calls it too): the options it fits with (a Gaussian of the detector's width, ``detector_fwhm`` at
+    ``noise_kev``, at ``e``, any other line asked for inside the box ``options.x_range`` at its own detector width, the
+    centres held, the window from ``e`` to both edges of the box) and the shape (``peaks.FitResult``, its peaks'
+    heights and areas 0, the centres given and so with no error, over the box's channels of ``x``). Returns
+    (options, shape)."""
+    import dataclasses
+    from . import peaks
+    lo, hi = min(options.x_range), max(options.x_range)
+    w = (x >= lo) & (x <= hi) & np.isfinite(x)
+    xw = x[w]
+    others = [float(c) for c in options.centres[1:] if lo <= c <= hi]
+    lines = [float(e)] + others
+    reach = max(abs(e - lo), abs(hi - e))
+    o = dataclasses.replace(options, shape='gaussian', fwhm=detector_fwhm(e, noise_kev), fix_centres=True,
+                            n_peaks=len(lines), centres=(float(e),) + tuple(options.centres[1:]), window=reach)
+    pk = [peaks.Peak(c, float('nan'), detector_fwhm(c, noise_kev), 0.0, 0.0, 0.0, 0.0, 0.0, 'gaussian', 0.0)
+          for c in lines]                         # #627: a given centre, never fitted: no error, not an exact 0.0
+    shape = peaks.FitResult(pk, np.zeros(0), float(0.5 * (xw.min() + xw.max())),
+                            float(max(0.5 * (xw.max() - xw.min()), 1e-300)), float('nan'),
+                            (float(xw.min()), float(xw.max())), int(w.sum()), True, '', o)
+    return o, shape
+
+
 def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, progress=None, found_at=None,
                    noise_set=None, measured=None, on_fit=None):
     """Fit lines' fallback (#407; xrf-fitbench's never-refuse rung, its PR #4, in its simplest form), where
@@ -1020,15 +1067,7 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
     prog.start(3)
 
     def at(e, sp):
-        lines = [float(e)] + others
-        reach = max(abs(e - lo), abs(hi - e))
-        o = dataclasses.replace(options, shape='gaussian', fwhm=detector_fwhm(e, noise_kev), fix_centres=True,
-                                n_peaks=len(lines), centres=(float(e),) + tuple(options.centres[1:]), window=reach)
-        pk = [peaks.Peak(c, float('nan'), detector_fwhm(c, noise_kev), 0.0, 0.0, 0.0, 0.0, 0.0, 'gaussian', 0.0)
-              for c in lines]                     # #627: a given centre, never fitted: no error, not an exact 0.0
-        shape = peaks.FitResult(pk, np.zeros(0), float(0.5 * (xw.min() + xw.max())),
-                                float(max(0.5 * (xw.max() - xw.min()), 1e-300)), float('nan'),
-                                (float(xw.min()), float(xw.max())), int(w.sum()), True, '', o)
+        o, shape = fallback_shape(x, options, e, noise_kev)
         return peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
                                 weights='poisson' if poisson else 'data', templates=templates, progress=sp,
                                 reference=shape, on_fit=on_fit) + (o,)
