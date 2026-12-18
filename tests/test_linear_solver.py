@@ -2,7 +2,8 @@
 solver"). #739 is the one fit engine: every fit option combines with every other (the owner's ruling of 2026-12-17).
 
 - **The gate:** rung 0's model (the line held at the series' shape, its heights and the background free, nothing
-  pulled) through the per-element engine, given Fit lines' own shape (``HeldShape``: the shape only), is Fit lines'
+  pulled) through the per-element engine, which finds Fit lines' shape itself with the line test (``line_test`` 'on',
+  #739 step 8; step 7 handed the shape in, ``HeldShape``, which step 8 removed), is Fit lines'
   fit at every point, bit for bit: every peak's area, height and their errors, chi2/dof and the background, under both
   weights, with Fit lines' fallback's shape and with its plain one. The engine solves the heights itself with the
   shared step (``peaks.solve_linear``), so this tests the solver, not a copy.
@@ -75,10 +76,10 @@ def test_rung_0_through_the_engine_is_fit_lines_fit_at_every_point_to_the_bit(ca
     sp, tot, fo, kind = GATE[case]()
     fl = fluo.fit_line_series(tot, fo, poisson=poisson)
     assert (fl['fallback_kind'] or '') == kind and fl['each']
-    hs = E.HeldShape.of(fl['ref'], fl['j'], fallback=fl['fallback_kind'])
     fe = E.fit_elements(sp, tot, E.ElementsOptions(line_options=fo, centre='held', width='sum', peaks='series',
-                                                   weights='poisson' if poisson else 'data'), held_shape=hs)
+                                                   line_test='on', weights='poisson' if poisson else 'data'))
     assert fe.series['linear'] and "each point solved linearly (Fit lines' step)" in fe.method
+    assert fe.line_test['fallback_kind'] == kind
     j = fl['j']
     order = [j] + [i for i in range(len(fl['ref'].peaks)) if i != j]     # the engine's: the line first, then the rest
     assert len(fe.total) == len(fl['each'])
@@ -259,30 +260,29 @@ def test_a_spectrum_with_no_counts_at_a_linear_point_has_a_number_and_a_finite_e
         assert np.isfinite(fe.combined[1]['area_err'])
 
 
-def test_the_options_and_the_held_shape_are_checked():
+def test_the_options_are_checked_and_the_series_shape_holds_no_area():
     with pytest.raises(ValueError, match='centre'):
         E.ElementsOptions(centre='free').check()
     sp, tot = wide()
     fl = fluo.fit_line_series(tot, FO)
-    hs = E.HeldShape.of(fl['ref'], fl['j'])
-    with pytest.raises(ValueError, match='held_shape'):
-        E.fit_elements(sp, tot, E.ElementsOptions(line_options=FO), held_shape=hs)
+    hs = E._Shape.of(fl['ref'], fl['j'])                # private since #739 step 8: the line test fills it
+    assert not hasattr(E, 'HeldShape') and 'held_shape' not in E.fit_elements.__code__.co_varnames
     # the shape only: no area, height or error of one anywhere in it
-    names = {f.name for f in dataclasses.fields(E.HeldShape)} | set(E.ShapePeak._fields)
+    names = {f.name for f in dataclasses.fields(E._Shape)} | set(E._ShapePeak._fields)
     assert not any('area' in n or 'height' in n for n in names)
     assert hs.peaks[hs.line].centre == fl['ref'].peaks[fl['j']].centre and not hs.fix_centres
     with pytest.raises(dataclasses.FrozenInstanceError):
         hs.line = 0
 
 
-def test_neither_the_centre_nor_the_held_shape_reaches_a_recipe_a_preset_a_control_or_the_addendum():
-    """Main man's conditions for step 7: ``centre`` 'held' stays internal (no preset row, no tooltip: the owner
-    decides on a "centre held" row), and the interim ``held_shape`` appears in no ``FitOptions``, recipe, Fit setup
-    control or Addendum entry."""
+def test_neither_the_centre_nor_the_line_test_reaches_a_recipe_a_preset_a_control_or_the_addendum():
+    """Main man's conditions for steps 7 and 8: ``centre`` 'held' stays internal (no preset row, no tooltip: the owner
+    decides on a "centre held" row), the interim ``held_shape`` is gone, and ``line_test`` waits for step 9's mapping:
+    none appears in a ``FitOptions``, recipe, Fit setup control or Addendum entry."""
     from lss_core.fitcore import presets as P
-    assert not any(o.path.endswith('.centre') or o.path == 'line.centre' for o in P.OPTIONS)
+    assert not any(o.path.endswith('.centre') or o.path == 'line.centre' or 'line_test' in o.path for o in P.OPTIONS)
     assert 'held_shape' not in {f.name for f in dataclasses.fields(peaks.FitOptions)}
     for rel in ('lss_core/mcaelements_fit.py', 'lss_core/fitlines.py', 'lss_core/fitcore/presets.py',
                 'views/fitsetupcontrols.py', 'mainwindow.py', 'docs/manual/addendum.md'):
         text = (ROOT / rel).read_text(encoding='utf-8')
-        assert not re.search(r'held_shape|HeldShape|centre=.held', text), rel
+        assert not re.search(r'held_shape|HeldShape|centre=.held|line_test', text), rel
