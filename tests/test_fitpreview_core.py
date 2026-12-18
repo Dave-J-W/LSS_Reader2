@@ -158,3 +158,66 @@ def test_the_refit_does_not_depend_on_the_order_or_the_other_points():
     a = [F.refit_point((1, k, data[k], held))['area'] for k in range(6)]
     b = [F.refit_point((1, k, data[k], held))['area'] for k in reversed(range(6))][::-1]
     assert a == b
+
+
+# ---- the per-element fit's key and the type of experiment (#738 Task 7a)
+
+def test_the_element_key_ignores_the_point_level_rows_and_moves_with_the_rest():
+    p = P.built_in('tail-scatter')
+    q = P.built_in('tail-scatter')
+    P.set_path(q, 'line.pull_share', 0.3)                     # point-level (fitcore.elements.point_options)
+    P.set_path(q, 'line.pull_centre_ev', 25.0)
+    P.set_path(q, 'corrections.pileup', 'off')                # after the fit
+    assert F.element_key(p, 'd') == F.element_key(q, 'd')
+    P.set_path(q, 'line.step.on', not P.built_in('tail-scatter')['line']['step']['on'])
+    assert F.element_key(p, 'd') != F.element_key(q, 'd')
+    assert F.element_key(p, 'd') != F.element_key(p, 'e')
+    assert 'sum.noise_kev' in F.ELEMENT_ROWS and not set(F.ELEMENT_POINT_ROWS) & set(F.ELEMENT_ROWS)
+
+
+def test_the_type_of_experiment_from_the_headers_and_beams():
+    assert F.kind_of([{}])[0] == 'single'
+    flat = [{'Q': [0, 0, 0.02]}] * 5
+    assert F.kind_of(flat, [10.0] * 5)[:2] == ('time', None)
+    xf = [{'Q': [0, 0, q]} for q in (0.01, 0.015, 0.02, 0.03)]
+    kind, _edge, xs, name = F.kind_of(xf, [10.0] * 4)
+    assert kind == 'xfntr' and xs == [0.01, 0.015, 0.02, 0.03] and name == 'Qz'
+    beams = [8.9, 8.95, 9.0, 9.1, 9.3, 9.5]                   # across the Cu K edge, 8.98 keV, Cu Ka in the window
+    kind, edge, xs, _ = F.kind_of([{}] * 6, beams, centre=LINE, window=(7.5, 8.5))
+    assert kind == 'energy-edge' and edge == 1 and xs == beams
+    assert F.kind_of([{}] * 3, [12.0, 12.5, 13.0], centre=LINE, window=(7.5, 8.5))[0] == 'energy'
+    assert F.levels_of([np.array([[1.0, 2, 1], [2.0, 3, 1], [3.0, 4, 1]])], (1.5, 3.5)) == [7.0]
+
+
+def test_an_elements_components_name_the_lines_core_tail_and_step_and_add_up():
+    """The spec's Previews: components core, tail, step, background, held scatter, family lines (#738 Task 7a's
+    review: core, tail and step were one line). test_scatter.py's synthetic edge scan, the tail shape."""
+    import dataclasses as dc
+    from lss_core.fitcore import elements as E
+    from test_scatter import EDGE, LINE as ZN, edge_scan
+    spectra, total, beams, _, shapes = edge_scan()
+    line = peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1, max_peaks=1,
+                            x_range=(ZN - 0.4, ZN + 0.4), centres=(ZN,))
+    fit = E.fit_elements(spectra, total, E.ElementsOptions(line_options=line, strip_escapes=False, shape='tail',
+                                                           scatter='model', beam_kev=beams, edge_kev=EDGE,
+                                                           scatter_shapes=shapes))
+    r = fit.each[0][5]
+    x = total[5][:, 0]
+    x = x[(x >= r.window[0]) & (x <= r.window[1])]
+    parts = F.element_components(r, x)
+    assert {'background', 'held scatter', 'core', 'tail', 'step'} <= set(parts)
+    assert all(np.max(np.abs(parts[n])) > 0 for n in ('core', 'tail', 'step'))
+    model = r.model(x)
+    assert np.allclose(sum(parts.values()), model, rtol=0, atol=1e-9 * np.max(np.abs(model)))
+    g = dc.replace(r, line_shape=dict(r.line_shape, kind='gauss'))
+    assert set(F.element_components(g, x)) == {'background', 'held scatter', 'core'}
+
+
+def test_an_xfntr_curves_near_qc_point_is_the_one_nearest_qc():
+    """The review's finding 9: "near Qc" was always a third of the way; with the window's Qc it is the nearest."""
+    xf = [{'Q': [0, 0, q]} for q in (0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05, 0.06, 0.08)]
+    kind, near, _xs, _ = F.kind_of(xf, [10.0] * 9, qc=0.0218)
+    assert kind == 'xfntr' and near == 2
+    assert F.kind_of(xf, [10.0] * 9)[1] is None
+    pts = F.default_points('xfntr', [1, 2, 5, 9, 30, 12, 8, 6, 5], edge_index=near, panels=4)
+    assert ('near Qc', 2) in pts

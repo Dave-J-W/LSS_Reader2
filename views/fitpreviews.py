@@ -1,0 +1,1054 @@
+"""The Fit setup sub-tab's previews (#738 Task 7a; the owner's spec of 2026-12-17,
+docs/superpowers/specs/2026-12-17-mca-fit-setup-design.md, "Previews"): 1, 2 or 4 panels, each showing one point of
+the selected scans refitted with the tab's settings as Fit lines would fit it there.
+
+- **What a panel shows**: its title (the point's role, its number, its beam energy or Qz, its scan where several are
+  selected; clicking it picks another point), ◀ ▶ to step it, a state line ("refitting…", the χ²/dof and the area
+  beside the one before), and the plot: the data, the model, its components (lines, or stacked areas) and the ghost
+  (dashed: the model it replaced).
+- **Above the panels**: 1 / 2 / 4, the Background plot's button (a later task: shown greyed), one selector for every
+  panel (the reader's sum fit, or one element of the per-element fit), "jog all" ◀◀ ◀ ▶ ▶▶ (a tenth of the scan or one
+  point), and the ticks ghost, components, stacked and log.
+- **Which refit**: the sum is ``lss_core.fitpreview.refit_point`` with the held shapes of Fit lines' fit of the series
+  (``held_from``); an element is ``fitpreview.refit_element`` (``fitcore.elements.fit_point``, #776) with the
+  per-element fit's ``held``. Both equal the series' fit at that point to the bit. The series' fits are cached, the
+  sum's by ``fitpreview.plan_key`` and the elements' by ``fitpreview.elements_key``, made from what the fits receive
+  (the plan, the per-element options), not from the preset's rows alone: a change of a row neither depends
+  on refits only the shown points; any other change fits the series again first, in the background, while the panels
+  say "refitting the series' sum…" and keep their ghosts. A per-element change ``fit_point`` refuses (ValueError)
+  fits that series again too.
+- **Threads**: the series' fit is started and never waited for (``start_job``: ``procjob.start``, a process of its
+  own, a thread when worker processes are off; ``set_starter`` replaces it): a QTimer polls it, no nested event loop
+  runs. A change that needs another series' fit stops the one in flight; so do the lock (``pause(True)``) and the
+  window's close (``cancel``). A jog, a point picked or a panel count refits the points only; one with no series' fit
+  in hand schedules the pass, which alone starts one. The sum's points are refitted in this thread, a few ms each
+  (docs/notes/2026-12-17-fit-setup-preview-budget.md); the per-element points, 35 to 45 ms each with seven elements
+  (the Addendum's entry), on a thread through ``procpool.ordered_map`` (``fitpreview.refit_elements_job``), polled. Every change raises the generation (``fitpreview.Generations``); a result of an older one is not drawn.
+- **When**: a spin box or tick refits 300 ms after the last change (``DEBOUNCE_MS``), a typed field at once on its
+  editing finished (``attach``: the tab's ``settingsChanged`` and ``editingFinished``). ``pause(True)`` while Fit lines
+  runs (the tab's ``set_locked``); ``set_fitted`` and ``set_fitted_elements`` then file its results under the keys of
+  what it fitted (its plan, its spectra), at once, and the panels show them.
+  ``set_lazy(True)`` (the window's): nothing is fitted while the panels are hidden, only on their showing.
+
+It never imports mainwindow: the window hands it a ``fitpreview.Series`` (or a callable making one).
+"""
+import collections
+import copy
+import logging
+import time
+
+import numpy as np
+from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
+from matplotlib.figure import Figure
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal
+from PyQt5.QtWidgets import (QAction, QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout,
+                             QLabel, QMenu, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+
+from lss_core import fitpreview as F
+from lss_core import progress as progressmod
+from views import addendumtip
+
+log = logging.getLogger(__name__)
+
+KEY = 'mca.fit-setup.previews'
+DEBOUNCE_MS = 300              # a spin box or tick refits this long after the last change (the owner's spec)
+LABEL = 'Fit setup preview'    # the runner's label: the status bar shows it while the series is fitted
+SELECT = 'select a scan'
+REFITTING = 'refitting…'
+SUM_REFIT = "refitting the series' sum…"
+ELEMENTS_REFIT = "refitting the series' per-element fit…"
+PAUSED = 'paused while Fit lines runs'
+SUM = 'sum'
+PANELS = (1, 2, 4)
+NO_ELEMENT_FIT = 'no per-element fit of these spectra yet: Fit lines makes one'
+NO_ELEMENT_SPECTRA = 'this file has no per-element spectra'
+COMPONENT_COLOURS = ('#7f7f7f', '#2ca02c', '#9467bd', '#8c564b', '#e377c2', '#17becf', '#bcbd22', '#ff7f0e')
+CACHE = 6                      # series' fits kept, of each kind
+GHOSTS = 256                   # the fits kept as ghosts, by spectrum
+POLL_MS = 40                   # how often a series' fit in flight is looked at
+STOPPED = 'stopped: change a setting to refit'
+
+
+def start_job(fn, args, kwargs):
+    """The series' fit started, not waited for: ``fn(progress, *args, **kwargs)`` in a process of its own
+    (``procjob.start``; a thread when worker processes are off). Returns the task (``done``, ``get()``, ``cancel()``),
+    which the previews poll. Its progress is tracked, so the status bar may show it with its Cancel."""
+    from lss_core import procjob
+    return procjob.start(fn, args, kwargs, label=LABEL)
+
+
+def start_thread(fn, args, kwargs):
+    """The per-element points' refits started on a thread, not waited for (``procpool.ordered_map`` inside hands them
+    to the worker processes where they are up): a process of their own would cost more than the refits."""
+    return progressmod.BackgroundTask(fn, args, kwargs, label=LABEL, track=False, name='lss-preview-points')
+
+
+def _fmt(v):
+    return '%.4g' % v if v is not None and np.isfinite(v) else '—'
+
+
+class PreviewPanel(QWidget):
+    """One preview: title (a menu of the points), ◀ ▶, the state line, and a matplotlib canvas."""
+    picked = pyqtSignal(int, int)          # (panel index, point) chosen from the title's menu
+    stepped = pyqtSignal(int, int)         # (panel index, -1 or +1)
+
+    def __init__(self, index, parent=None):
+        super().__init__(parent)
+        self.index = index
+        n = index + 1
+        self.setObjectName('fitPreviewPanel%d' % n)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(2, 2, 2, 2)
+        v.setSpacing(1)
+        row = QHBoxLayout()
+        self.prevButton = QToolButton(self)
+        self.prevButton.setText('◀')
+        self.prevButton.setObjectName('fitPreviewPrev%d' % n)
+        addendumtip.tip(self.prevButton, 'This panel to the point before.', KEY)
+        self.prevButton.clicked.connect(lambda _c=False: self.stepped.emit(self.index, -1))
+        self.title = QToolButton(self)
+        self.title.setObjectName('fitPreviewTitle%d' % n)
+        self.title.setPopupMode(QToolButton.InstantPopup)
+        self.title.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.title.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        addendumtip.tip(self.title, 'The point shown; click to pick another.', KEY)
+        self.menu = QMenu(self.title)
+        self.title.setMenu(self.menu)
+        self.nextButton = QToolButton(self)
+        self.nextButton.setText('▶')
+        self.nextButton.setObjectName('fitPreviewNext%d' % n)
+        addendumtip.tip(self.nextButton, 'This panel to the point after.', KEY)
+        self.nextButton.clicked.connect(lambda _c=False: self.stepped.emit(self.index, +1))
+        row.addWidget(self.prevButton)
+        row.addWidget(self.title, 1)
+        row.addWidget(self.nextButton)
+        v.addLayout(row)
+        self.state = QLabel(self)
+        self.state.setObjectName('fitPreviewState%d' % n)
+        self.state.setWordWrap(True)
+        addendumtip.tip(self.state, "The refit's state, or its chi2/dof and area beside the ones before.", KEY)
+        v.addWidget(self.state)
+        self.figure = Figure(figsize=(3.2, 2.2), dpi=72)
+        self.figure.subplots_adjust(left=0.16, right=0.98, top=0.97, bottom=0.16)
+        self.canvas = FigureCanvasQTAgg(self.figure)
+        self.canvas.setObjectName('fitPreviewCanvas%d' % n)
+        self.canvas.setParent(self)
+        self.canvas.setMinimumSize(160, 120)
+        v.addWidget(self.canvas, 1)
+        self.ax = self.figure.add_subplot(111)
+        self.ax.tick_params(labelsize=7)
+        self.data_line, = self.ax.plot([], [], '.', ms=3, color='#333333', zorder=2)
+        self.model_line, = self.ax.plot([], [], '-', lw=1.6, color='#1f5fbf', zorder=4)
+        self.ghost_line, = self.ax.plot([], [], '--', lw=1.3, color='#999999', zorder=3)
+        self.component_lines = []
+        self.stack = []
+        self.point = None
+        self.result = None
+
+    def set_title(self, text, choices, current):
+        """The title ``text``, and its menu: ``choices`` [(point, words)], ``current`` checked."""
+        self.title.setText(text)
+        self.menu.clear()
+        for k, words in choices:
+            a = QAction(words, self.menu)
+            a.setCheckable(True)
+            a.setChecked(k == current)
+            a.triggered.connect(lambda _c=False, k=k: self.picked.emit(self.index, k))
+            self.menu.addAction(a)
+
+    def _clear_parts(self):
+        for ln in self.component_lines:
+            ln.remove()
+        for poly in self.stack:
+            poly.remove()
+        self.component_lines, self.stack = [], []
+
+    def begin_wait(self, text, ghost=True):
+        """Waiting for a refit: ``text`` said; the model on show becomes the ghost (dashed), where ghosts are on."""
+        self.state.setText(text)
+        x, y = self.model_line.get_data()
+        if len(x):
+            self.ghost_line.set_data(x, y)
+        self.ghost_line.set_visible(bool(ghost))
+        self.model_line.set_data([], [])
+        self._clear_parts()
+        self.canvas.draw_idle()
+
+    def blank(self, text):
+        """Nothing to draw: ``text`` said, the plot emptied."""
+        self.state.setText(text)
+        for ln in (self.data_line, self.model_line, self.ghost_line):
+            ln.set_data([], [])
+        self._clear_parts()
+        self.result = None
+        self.canvas.draw_idle()
+
+    def show_fit(self, spectrum, result, before, ghost=True, components=True, stacked=False, logy=True):
+        """Draw ``result`` (``refit_point``'s or ``refit_element``'s dict) on ``spectrum`` (N, 3), with ``before`` (the
+        result it replaced at this point, or None) as the ghost."""
+        self.result = result
+        ax = self.ax
+        self._clear_parts()
+        d = None if spectrum is None else np.asarray(spectrum, float)
+        model = result.get('model')
+        if model is not None and len(model[0]):
+            lo, hi = float(np.min(model[0])), float(np.max(model[0]))
+            pad = 0.15 * (hi - lo) if hi > lo else 0.05
+            lo, hi = lo - pad, hi + pad
+        elif d is not None and len(d):
+            lo, hi = float(np.nanmin(d[:, 0])), float(np.nanmax(d[:, 0]))
+        else:
+            lo, hi = 0.0, 1.0
+        ys = []
+        if d is not None and len(d):
+            m = (d[:, 0] >= lo) & (d[:, 0] <= hi)
+            self.data_line.set_data(d[m, 0], d[m, 1])
+            ys.append(d[m, 1])
+        else:
+            self.data_line.set_data([], [])
+        if model is not None:
+            self.model_line.set_data(model[0], model[1])
+            ys.append(np.asarray(model[1], float))
+        else:
+            self.model_line.set_data([], [])
+        prev = (before or {}).get('model') if before is not None else None
+        if prev is not None:
+            self.ghost_line.set_data(prev[0], prev[1])
+        else:
+            self.ghost_line.set_data([], [])
+        self.ghost_line.set_visible(bool(ghost))
+        comps = result.get('components') or {}
+        if components and model is not None and comps:
+            x = model[0]
+            if stacked:
+                base = np.zeros(len(x))
+                for k, (name, y) in enumerate(comps.items()):
+                    top = base + np.asarray(y, float)
+                    self.stack.append(ax.fill_between(x, base, top, color=COMPONENT_COLOURS[k % len(COMPONENT_COLOURS)],
+                                                      alpha=0.35, lw=0, label=name, zorder=1))
+                    base = top
+            else:
+                for k, (name, y) in enumerate(comps.items()):
+                    ln, = ax.plot(x, y, '-', lw=0.9, color=COMPONENT_COLOURS[k % len(COMPONENT_COLOURS)], label=name,
+                                  zorder=3)
+                    self.component_lines.append(ln)
+        if logy:
+            ax.set_yscale('log', nonpositive='mask')
+        else:
+            ax.set_yscale('linear')
+        ax.set_xlim(lo, hi)
+        y = np.concatenate([np.asarray(a, float).ravel() for a in ys]) if ys else np.zeros(0)
+        y = y[np.isfinite(y)]
+        if logy:
+            y = y[y > 0]
+        if len(y):
+            ymin, ymax = float(y.min()), float(y.max())
+            if logy:
+                ax.set_ylim(ymin / 1.5, ymax * 1.5)
+            else:
+                span = (ymax - ymin) or abs(ymax) or 1.0
+                ax.set_ylim(ymin - 0.05 * span, ymax + 0.05 * span)
+        self.state.setText(self._words(result, before))
+        self.canvas.draw_idle()
+
+    @staticmethod
+    def _words(result, before):
+        if result.get('model') is None:
+            return result.get('words') or 'no fit'
+        text = 'χ²/dof %s · area %s ± %s' % (_fmt(result.get('chi2_dof')), _fmt(result.get('area')),
+                                              _fmt(result.get('d_area')))
+        if before is not None and before.get('area') is not None:
+            text += ' (was %s)' % _fmt(before['area'])
+        return text
+
+
+class FitPreviews(QWidget):
+    """The previews (module docs). Signal ``refitted(generation)``: the panels were drawn for that generation."""
+    refitted = pyqtSignal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName('fitPreviews')
+        self.generations = F.Generations()
+        self.paused = False
+        self.refit_count = 0                # points refitted, every panel's (a test hook)
+        self._source = None                 # a Series, a callable making one, or None (no scan selected)
+        self._series = None
+        self._kind = None
+        self._preset = None
+        self._tab = None
+        self._points = []                   # [(role, point)] per panel shown
+        self._n = 4
+        self._choice = SUM
+        self._sum_cache = collections.OrderedDict()      # sum_key -> (fit_line_series result, held)
+        self._el_cache = collections.OrderedDict()       # element_key -> the reader's ElementsFit
+        self._el_data = set()               # data ids with a per-element fit: the Element choice lights up
+        self._fitted = None                 # (data id, sum key) of the last Fit lines result handed over
+        self._shown = collections.OrderedDict()     # (choice, spectrum id) -> the result drawn there: the next ghost
+        self._lazy = False
+        self._dirty = False
+        self._starter = start_job
+        self._job = None                    # the series' fit in flight: dict(task, kind, key, poisson, data_id)
+        self._pjob = None                   # the per-element points' refits in flight
+        self._point_starter = start_thread
+        self._now = None                    # the pass's plan and keys, for one generation and series
+        self._typed = {}
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._refit_now)
+        self._poll = QTimer(self)           # polls the series' fit in flight: nothing waits for it
+        self._poll.setInterval(POLL_MS)
+        self._poll.timeout.connect(self._poll_job)
+        self._ghost, self._components, self._stacked, self._log = True, True, False, True
+        self._build()
+        self._layout_panels()
+        self._blank(SELECT)
+
+    # ---------------------------------------------------------------- building
+    def _build(self):
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(2)
+        bar = QHBoxLayout()
+        self.panelGroup = QButtonGroup(self)
+        self.panelGroup.setExclusive(True)
+        self.panelButtons = {}
+        for n in PANELS:
+            b = QToolButton(self)
+            b.setText(str(n))
+            b.setCheckable(True)
+            b.setObjectName('fitPreviewPanels%d' % n)
+            addendumtip.tip(b, 'Show %d preview%s.' % (n, '' if n == 1 else 's'), KEY)
+            b.clicked.connect(lambda _c=False, n=n: self.set_panels(n))
+            self.panelGroup.addButton(b)
+            self.panelButtons[n] = b
+            bar.addWidget(b)
+        self.panelButtons[self._n].setChecked(True)
+        self.backgroundButton = QPushButton('Background', self)
+        self.backgroundButton.setObjectName('fitPreviewBackgroundPushButton')
+        self.backgroundButton.setEnabled(False)
+        addendumtip.tip(self.backgroundButton, 'The wide-range Background plot; it comes in a later build.', KEY)
+        bar.addWidget(self.backgroundButton)
+        self.whichCombo = QComboBox(self)
+        self.whichCombo.setObjectName('fitPreviewWhichComboBox')
+        addendumtip.tip(self.whichCombo, "Every panel shows the reader's sum fit or one element's fit.", KEY)
+        self.whichCombo.activated.connect(lambda i: self.set_choice(self.whichCombo.itemData(i)))
+        bar.addWidget(self.whichCombo)
+        self.whichLabel = QLabel(self)
+        self.whichLabel.setObjectName('fitPreviewWhichLabel')
+        self.whichLabel.setStyleSheet('color: #777777;')
+        addendumtip.tip(self.whichLabel, 'Why the Element choice is greyed.', KEY)
+        bar.addWidget(self.whichLabel)
+        bar.addStretch(1)
+        bar.addWidget(QLabel('jog all', self))
+        self.jogButtons = {}
+        for name, text, tip, step in (('Back10', '◀◀', 'Every panel back by a tenth of the scan.', -10),
+                                      ('Back', '◀', 'Every panel back by one point.', -1),
+                                      ('Forward', '▶', 'Every panel on by one point.', +1),
+                                      ('Forward10', '▶▶', 'Every panel on by a tenth of the scan.', +10)):
+            b = QToolButton(self)
+            b.setText(text)
+            b.setObjectName('fitPreviewJog' + name)
+            addendumtip.tip(b, tip, KEY)
+            b.clicked.connect(lambda _c=False, s=step: self.jog(s if abs(s) == 1 else self._tenth(s)))
+            self.jogButtons[name] = b
+            bar.addWidget(b)
+        v.addLayout(bar)
+        ticks = QHBoxLayout()
+        self.ticks = {}
+        for attr, text, tip, on in (('ghost', 'ghost', 'Draws the fit each refit replaced, dashed.', self._ghost),
+                                    ('components', 'components', "Draws the fit's parts: background, lines, scatter.",
+                                     self._components),
+                                    ('stacked', 'stacked', 'Draws the parts as stacked areas.', self._stacked),
+                                    ('log', 'log', 'A log intensity axis.', self._log)):
+            c = QCheckBox(text, self)
+            c.setObjectName('fitPreview%sCheckBox' % attr.capitalize())
+            c.setChecked(on)
+            addendumtip.tip(c, tip, KEY)
+            c.toggled.connect(lambda checked, a=attr: self._tick(a, checked))
+            self.ticks[attr] = c
+            ticks.addWidget(c)
+        ticks.addStretch(1)
+        self.statusLabel = QLabel(self)
+        self.statusLabel.setObjectName('fitPreviewStatusLabel')
+        self.statusLabel.setWordWrap(True)
+        addendumtip.tip(self.statusLabel, 'What the previews are doing, or why they show nothing.', KEY)
+        ticks.addWidget(self.statusLabel, 1)
+        v.addLayout(ticks)
+        self.grid = QGridLayout()
+        self.grid.setSpacing(2)
+        v.addLayout(self.grid, 1)
+        self._panels = []
+        for i in range(max(PANELS)):
+            p = PreviewPanel(i, self)
+            p.picked.connect(self._picked)
+            p.stepped.connect(lambda i, s: self.jog(s, which=i))
+            self._panels.append(p)
+        self._fill_which(None)
+
+    def _layout_panels(self):
+        for p in self._panels:
+            self.grid.removeWidget(p)
+            p.hide()
+        n = len(self._points) if self._points else self._n
+        n = max(1, min(n, self._n))
+        cols = 1 if n == 1 else 2
+        for i in range(n):
+            self.grid.addWidget(self._panels[i], i // cols, i % cols)
+            self._panels[i].show()
+
+    # ---------------------------------------------------------------- the interface
+    def set_starter(self, starter):
+        """``starter(fn, args, kwargs)``: starts ``fn(progress, *args, **kwargs)`` and returns its task at once
+        (``done``, ``get()``, ``cancel()``), which the previews poll; None: ``start_job``."""
+        self._starter = starter or start_job
+
+    def set_lazy(self, on):
+        """``on``: fit only while shown; a change while hidden waits for the showing."""
+        self._lazy = bool(on)
+
+    def attach(self, tab):
+        """Follow a Fit setup tab: its ``settingsChanged`` refits after ``DEBOUNCE_MS``, its ``editingFinished`` at once;
+        its ``preset()`` is the settings."""
+        self._tab = tab
+        tab.settingsChanged.connect(lambda: self.set_settings(tab.preset()))
+        if hasattr(tab, 'editingFinished'):
+            tab.editingFinished.connect(self._finished)
+
+    def set_series(self, series, kind=None, selection=None):
+        """Show ``series`` (a ``fitpreview.Series``, a callable making one when it is first needed, or None: no scan
+        selected); ``kind`` (``fitpreview.KINDS``) in place of its own. ``selection``: what names the spectra
+        selected (the file and scans): the same again (a replot, a live update) keeps the points the user chose;
+        another, or None, sets the default points."""
+        same = selection is not None and selection == getattr(self, '_selection', None)
+        self._selection = selection
+        self._source = series
+        self._series = None
+        self._kind = kind
+        if not same:
+            self._points = []
+        if series is None:
+            self._fill_which(None)
+        self._changed(0)
+
+    def set_settings(self, preset, at_once=False):
+        """The settings now (a preset dict): refit after ``DEBOUNCE_MS`` of quiet, or ``at_once``."""
+        self._preset = copy.deepcopy(preset)
+        self._changed(0 if at_once else DEBOUNCE_MS)
+
+    def pause(self, on):
+        """``on``: Fit lines runs; a series' fit in flight is stopped, nothing is refitted and the panels keep the last
+        state. Off: what was stopped or changed meanwhile is refitted."""
+        on = bool(on)
+        if on == self.paused:
+            return
+        self.paused = on
+        self.generations.next()
+        self._now = None
+        if on:
+            self._dirty = self._dirty or self._timer.isActive() or self._job is not None
+            self._timer.stop()
+            self._cancel_points()
+            self._cancel_job()
+            self.statusLabel.setText(PAUSED)
+        else:
+            self.statusLabel.setText('')
+            if self._dirty:
+                self._schedule(0)
+
+    def cancel(self):
+        """Stop the series' fit in flight, if any (the window's close)."""
+        self._timer.stop()
+        self._cancel_points()
+        self._cancel_job()
+
+    def set_fitted(self, result, plan, series):
+        """Fit lines' fit (``fit_line_series``' result) made with ``plan`` (its ``fitlines.Plan``) on ``series`` (a
+        ``Series`` of the spectra it fitted): filed at once under the key of what it fitted (``plan_key``), whatever
+        the panels show later, and the panels change to those spectra; the fits it replaces become their ghosts."""
+        if callable(series) and not isinstance(series, F.Series):
+            series = series()
+        if series is None:
+            return
+        key = F.plan_key(plan, series.data_id)
+        self._remember(self._sum_cache, key, (result, F.held_from(result, plan.fit['poisson'])))
+        self._fitted = (series.data_id, key)
+        if self._series is None or self._series.data_id != series.data_id:
+            self._source = series
+            self._series = None
+            self._kind = None
+        self._changed(0)
+
+    def set_fitted_elements(self, efit, eopts):
+        """Fit lines' per-element fit (``mcaelements_fit.ElementsFit``), made with ``eopts``
+        (``fitlines.elements_options``' dict) after the sum ``set_fitted`` was last given: filed at once under the key
+        of what it fitted (``elements_key``), so that the Element choice shows it for those spectra only."""
+        fitted = getattr(self, '_fitted', None)
+        if fitted is None or not getattr(efit, 'held', None):
+            return
+        data_id, sum_key = fitted
+        self._remember(self._el_cache, F.elements_key(eopts, sum_key), efit)
+        self._el_data.add(data_id)
+        if self._series is not None:
+            self._fill_which(self._series)
+        self._changed(0)
+
+    def panels(self):
+        return len(self._points) if self._points else min(self._n, max(self.n_points, 1))
+
+    def set_panels(self, n):
+        """1, 2 or 4 panels, at the default points for that many."""
+        n = int(n)
+        if n not in PANELS:
+            raise ValueError('panels: one of %s' % (PANELS,))
+        self._n = n
+        self.panelButtons[n].setChecked(True)
+        self._points = []
+        s = self._series
+        if s is not None:
+            self._ensure_points(s)
+        self._layout_panels()
+        self._redraw_points(range(len(self._points)))
+
+    def jog(self, step, which=None):
+        """Move every panel (``which`` None) or panel ``which`` by ``step`` points, within the scan."""
+        if not self._points or not self.n_points:
+            return
+        idx = range(len(self._points)) if which is None else [int(which)]
+        for i in idx:
+            role, k = self._points[i]
+            self._points[i] = (role, int(min(max(k + int(step), 0), self.n_points - 1)))
+        self._redraw_points(idx)
+
+    def ghost(self, on):
+        self.ticks['ghost'].setChecked(bool(on))
+
+    def set_choice(self, choice):
+        """``'sum'`` (the reader's sum fit) or an element number (its per-element fit), for every panel."""
+        if choice is None:
+            return
+        self._choice = choice
+        i = self.whichCombo.findData(choice)
+        if i >= 0:
+            self.whichCombo.setCurrentIndex(i)
+        self._changed(0)
+
+    def choice(self):
+        return self._choice
+
+    def element_choices(self):
+        """[(text, data, enabled)] of the selector."""
+        m = self.whichCombo.model()
+        return [(self.whichCombo.itemText(i), self.whichCombo.itemData(i), m.item(i).isEnabled())
+                for i in range(self.whichCombo.count())]
+
+    # ---------------------------------------------------------------- test hooks
+    def series(self):
+        """The ``Series`` shown, or None."""
+        return self._get_series()
+
+    @property
+    def n_points(self):
+        s = self._series
+        return len(s.data) if s is not None else 0
+
+    def points(self):
+        return [k for _r, k in self._points]
+
+    def roles(self):
+        return [r for r, _k in self._points]
+
+    def panel_widgets(self):
+        return self._panels[:len(self._points)] if self._points else self._panels[:self.panels()]
+
+    def example_settings(self, step=False):
+        """The settings now with the line's step ``step`` (a row the sum does not depend on)."""
+        from lss_core.fitcore import presets as P
+        p = copy.deepcopy(self._preset_now())
+        P.set_path(p, 'line.step.on', bool(step))
+        return p
+
+    def typing(self, path, ch):
+        """Type ``ch`` into row ``path``'s field, not finished: nothing is refitted yet."""
+        if self._tab is not None:
+            from PyQt5.QtTest import QTest
+            QTest.keyClicks(self._tab.control(path).editors[0], ch)
+            return
+        self._typed[path] = self._typed.get(path, '') + ch
+
+    def editing_finished(self, path):
+        """Row ``path``'s typing finished: refit at once."""
+        if self._tab is not None:
+            from PyQt5.QtTest import QTest
+            QTest.keyClick(self._tab.control(path).editors[0], Qt.Key_Return)
+            return
+        from lss_core.fitcore import presets as P
+        p = copy.deepcopy(self._preset_now())
+        P.set_path(p, path, float(self._typed.pop(path, '0') or 0))
+        self.set_settings(p, at_once=True)
+
+    def busy(self):
+        """A refit is due, or a series' fit or the per-element points' refits are in flight."""
+        return self._timer.isActive() or self._job is not None or self._pjob is not None
+
+    def refitting_points(self):
+        """True while the per-element points' refits run in the background."""
+        return self._pjob is not None
+
+    def in_flight(self):
+        """The kind of the series' fit in flight ('sum' or 'elements'), or None."""
+        return None if self._job is None else self._job['kind']
+
+    def pending_ms(self):
+        """The ms a refit waits for (the debounce's interval), or None where none is due."""
+        return self._timer.interval() if self._timer.isActive() else None
+
+    def sum_fit(self):
+        """(Fit lines' fit of the series, held) under the settings now, where fitted; else None."""
+        s = self._series
+        return None if s is None else self._sum_cache.get(self._sum_key(s, self._preset_now()))
+
+    def wait_idle(self, timeout=60):
+        """Wait, handling events, until no refit is due or in flight (at most ``timeout`` s); True when idle."""
+        from PyQt5.QtTest import QTest
+        t0 = time.monotonic()
+        while self.busy() and time.monotonic() - t0 < timeout:
+            QTest.qWait(10)
+        return not self.busy()
+
+    # ---------------------------------------------------------------- the refits
+    def _preset_now(self):
+        if self._tab is not None:
+            return self._tab.preset()
+        if self._preset is None:
+            from lss_core import mcapresets
+            self._preset = mcapresets.built_in(mcapresets.start_id())
+        return self._preset
+
+    def _changed(self, ms):
+        """Something the panels show changed: a new generation, refitted after ``ms``."""
+        self.generations.next()
+        self._now = None
+        self._schedule(ms)
+
+    def _schedule(self, ms):
+        if self.paused:
+            self._dirty = True
+            return
+        self._timer.start(int(ms))
+
+    def _finished(self, _path=None):
+        """A typed field's editing finished: a refit waiting for the quiet runs now."""
+        if self._timer.isActive():
+            self._timer.stop()
+            self._refit_now()
+
+    def showEvent(self, event):
+        """On show, the pass again: the window's settings may have moved while hidden (a typed Range, a script), and
+        the keys, made from the plan, tell whether anything is to refit."""
+        super().showEvent(event)
+        self.refresh()
+
+    def refresh(self):
+        """The window's settings may have changed outside the tab's rows (the tab shown again, a script): the plan is
+        made again and, where its keys moved, the series refitted. A refit already due keeps its time."""
+        self._now = None
+        if not self.paused and not self._timer.isActive():
+            self._schedule(0)
+
+    def _refit_now(self):
+        """One pass (``_pass``), in the window's thread; it never waits: a series' fit it needs is started and polled,
+        and the pass runs again when it ends."""
+        self._timer.stop()
+        if self.paused or (self._lazy and not self.isVisible()):
+            self._dirty = True
+            return
+        self._dirty = False
+        try:
+            self._pass()
+        except Exception as e:              # noqa: BLE001 (a preview never takes the window down)
+            log.exception('Fit setup previews: the refit failed')
+            self._blank('the refit failed: %s' % e)
+
+    def _get_series(self):
+        if self._series is None and self._source is not None:
+            src = self._source
+            s = src() if callable(src) and not isinstance(src, F.Series) else src
+            if s is not None and self._kind:
+                s.kind = self._kind
+            self._series = s
+            self._fill_which(s)
+        return self._series
+
+    def _ensure_points(self, s):
+        if self._points and all(k < len(s.data) for _r, k in self._points):
+            return
+        self._points = F.default_points(s.kind, s.levels, s.edge_index, panels=self._n)
+        self._layout_panels()
+
+    def _sum_key(self, s, preset, plan=None):
+        """The sum's key: of what its fit receives (``fitpreview.plan_key``)."""
+        return F.plan_key(plan if plan is not None else self._plan(s, preset), s.data_id)
+
+    def _resolve(self, s):
+        """The plan and the sum's key now (``_now``), or None where the plan is refused (said in the panels)."""
+        gen = self.generations.current
+        now = self._now
+        if now is not None and now['gen'] == gen and now['series'] is s:
+            return now
+        preset = self._preset_now()
+        try:
+            plan = self._plan(s, preset)
+        except Exception as e:              # noqa: BLE001 (fitlines.Refused and what a bad setting raises)
+            self._cancel_job()
+            self._blank(str(e))
+            return None
+        self._now = dict(gen=gen, series=s, preset=preset, plan=plan, sum_key=self._sum_key(s, preset, plan))
+        return self._now
+
+    def _resolve_elements(self, s, now, got):
+        """The per-element options now, in ``now``: the window's options for the plan, their key, and the fit code's
+        options ``fit_point`` is handed."""
+        if 'el_key' in now:
+            return now
+        from lss_core import mcaelements_fit
+        spectra, eopts_for = s.element_inputs()
+        eopts = eopts_for(now['plan'])
+        now['eopts'] = eopts
+        now['el_key'] = F.elements_key(eopts, now['sum_key'])
+        now['eo'] = mcaelements_fit.elements_options_of(spectra, s.data, eopts, got[0])
+        return now
+
+    def _pass(self):
+        s = self._get_series()
+        if s is None or not s.data:
+            self._cancel_job()
+            self._blank(SELECT)
+            return
+        gen = self.generations.current
+        self._ensure_points(s)
+        self._fill_which(s)                  # the per-element fits ticked or not since: the selector says it now
+        now = self._resolve(s)
+        if now is None:
+            return
+        got = self._sum_cache.get(now['sum_key'])
+        if got is None:
+            self._start(s, now, 'sum')
+            return
+        if self._choice != SUM and s.element_inputs() is None:
+            self._choice = SUM
+            self._fill_which(s)
+        if self._choice == SUM:
+            self._cancel_job()
+            if self._unmoved(now):
+                return
+            self.statusLabel.setText('')
+            self._refit_sum(s, got[1], gen, range(len(self._points)))
+            return
+        try:
+            self._resolve_elements(s, now, got)
+        except Exception as e:              # noqa: BLE001
+            self._blank(str(e))
+            return
+        efit = self._el_cache.get(now['el_key'])
+        if efit is None:
+            self._start(s, now, 'elements', got)
+            return
+        self._cancel_job()
+        if self._unmoved(now):
+            return
+        self.statusLabel.setText('')
+        self._refit_elements(s, now, efit, gen, range(len(self._points)))
+
+    def _unmoved(self, now):
+        """True where the panels already show this generation's fits, keys and points (a refresh that found nothing
+        moved); else these are noted as drawn."""
+        mark = (now['gen'], now['sum_key'], now.get('el_key'), self._choice, tuple(self._points))
+        if mark == getattr(self, '_drawn_mark', None):
+            return True
+        self._drawn_mark = mark
+        return False
+
+    @staticmethod
+    def _remember(cache, key, value):
+        cache[key] = value
+        cache.move_to_end(key)
+        while len(cache) > CACHE:
+            cache.popitem(last=False)
+
+    def _plan(self, s, preset):
+        return s.plan_for(preset) if s.plan_for is not None else F.plan_from_preset(s.data, preset)
+
+    # ---------------------------------------------------------------- the series' fits, never waited for
+    def _start(self, s, now, kind, got=None):
+        """Start the series' fit the settings now need (``kind`` 'sum' or 'elements'), unless it is the one in flight;
+        a fit in flight for other settings is stopped first."""
+        key = now['sum_key'] if kind == 'sum' else now['el_key']
+        job = self._job
+        if job is not None and job['key'] == key:
+            return                           # the one in flight is the one needed: it is polled
+        self._cancel_job()
+        plan = now['plan']
+        if kind == 'sum':
+            fn, args, kw = plan.job(), (plan.data, plan.options), plan.kwargs()
+        else:
+            from lss_core import procjob
+            spectra, _ = s.element_inputs()
+            fn, args, kw = procjob.fit_elements_job, (spectra, s.data, now['eopts']), dict(sum_result=got[0])
+        try:
+            task = self._starter(fn, args, kw)
+        except Exception as e:              # noqa: BLE001
+            log.info('Fit setup previews: the series fit did not start', exc_info=True)
+            self._blank("the series' fit did not start: %s" % e)
+            return
+        self._job = dict(task=task, kind=kind, key=key, poisson=plan.fit['poisson'], data_id=s.data_id)
+        self._begin_wait(SUM_REFIT if kind == 'sum' else ELEMENTS_REFIT)
+        self._poll.start()
+
+    def _cancel_job(self):
+        job, self._job = self._job, None
+        if self._pjob is None:
+            self._poll.stop()
+        if job is not None and not job['task'].done:
+            try:
+                job['task'].cancel()
+            except Exception:               # noqa: BLE001 (a task already ended)
+                log.info('Fit setup previews: the fit in flight was not stopped', exc_info=True)
+
+    def _poll_job(self):
+        self._poll_points()
+        job = self._job
+        if job is None:
+            if self._pjob is None:
+                self._poll.stop()
+            return
+        if not job['task'].done:
+            return
+        if self._pjob is None:
+            self._poll.stop()
+        self._job = None
+        try:
+            res = job['task'].get()
+        except progressmod.Cancelled:
+            self._blank(STOPPED)
+            return
+        except Exception as e:              # noqa: BLE001 (a failed fit is said in the panels)
+            log.info('Fit setup previews: the series fit failed', exc_info=True)
+            self._blank("the series' fit failed: %s" % e)
+            return
+        if job['kind'] == 'sum':
+            if not isinstance(res, dict):
+                self._blank("the series' fit gave no result")
+                return
+            self._remember(self._sum_cache, job['key'], (res, F.held_from(res, job['poisson'])))
+        else:
+            if not getattr(res, 'held', None):
+                self._blank("the series' per-element fit failed: %s" % (getattr(res, 'failed', '') or 'no record'))
+                return
+            self._remember(self._el_cache, job['key'], res)
+            self._el_data.add(job['data_id'])
+            if self._series is not None:
+                self._fill_which(self._series)
+        self._schedule(0)                    # the pass again: drawn if still current, else what is needed now
+
+    # ---------------------------------------------------------------- the points, in this thread
+    def _refit_sum(self, s, held, gen, idx):
+        out = []
+        for i in idx:
+            k = self._points[i][1]
+            try:
+                r = F.refit_point((gen, k, s.data[k], held))
+            except Exception as e:          # noqa: BLE001 (a point the fit refuses says so)
+                r = dict(generation=gen, point=k, model=None, components={}, area=None, words='refit failed: %s' % e)
+            out.append((i, r))
+        self.refit_count += len(out)
+        self._draw(s, out, gen, lambda k: s.data[k])
+
+    def _refit_elements(self, s, now, efit, gen, idx):
+        """Panels ``idx`` refitted with the per-element fit ``efit``; a change ``fit_point`` refuses drops it, and the
+        series is fitted again by the next pass (never from here)."""
+        spectra, _ = s.element_inputs()
+        els = sorted(spectra)
+        if self._choice not in els:
+            self._choice = SUM
+            self._fill_which(s)
+            self._schedule(0)
+            return
+        e = els.index(self._choice)
+        idx = list(idx)
+        tasks = [(gen, self._points[i][1], s.data[self._points[i][1]],
+                  [spectra[el][self._points[i][1]] for el in els], efit.held, e, now['eo']) for i in idx]
+        # 35 to 45 ms a point with seven elements (the Addendum's budget): off the window's thread, on the worker
+        # processes where they are up (procpool.ordered_map); a newer request supersedes this one
+        self._cancel_points()
+        self._pjob = dict(task=self._point_starter(F.refit_elements_job, (tasks,), {}), gen=gen, idx=idx,
+                          el_key=now['el_key'], choice=self._choice, series=s)
+        for i in idx:
+            self._panels[i].begin_wait(REFITTING, self._ghost)
+        self._poll.start()
+
+    def _cancel_points(self):
+        pj, self._pjob = self._pjob, None
+        if pj is not None and not pj['task'].done:
+            pj['task'].cancel()
+
+    def _poll_points(self):
+        pj = self._pjob
+        if pj is None or not pj['task'].done:
+            return
+        self._pjob = None
+        try:
+            res = pj['task'].get()
+        except progressmod.Cancelled:
+            return
+        except ValueError:                  # a change fit_point refuses: the series is to be fitted again
+            self._el_cache.pop(pj['el_key'], None)
+            self._schedule(0)
+            return
+        except Exception as e:              # noqa: BLE001 (said in the panels)
+            log.info('Fit setup previews: the per-element refits failed', exc_info=True)
+            self._blank('the refit failed: %s' % e)
+            return
+        s = pj['series']
+        if s is not self._series or pj['choice'] != self._choice:
+            return
+        spectra, _ = s.element_inputs()
+        self.refit_count += len(res)
+        self._draw(s, list(zip(pj['idx'], res)), pj['gen'], lambda k: spectra[pj['choice']][k])
+
+    def _redraw_points(self, idx):
+        """Refit panels ``idx`` at their points with the series' fit in hand. With none in hand, the pass (which
+        starts it, once) is scheduled: a jog, a point picked or a panel count never starts one itself."""
+        s = self._series
+        if s is None or self.paused:
+            self._schedule(0)
+            return
+        now = self._resolve(s)
+        if now is None:
+            return
+        got = self._sum_cache.get(now['sum_key'])
+        if got is None:
+            self._schedule(0)
+            return
+        gen = self.generations.current
+        if self._choice == SUM:
+            self._refit_sum(s, got[1], gen, list(idx))
+            return
+        try:
+            self._resolve_elements(s, now, got)
+        except Exception:                   # noqa: BLE001 (said by the pass)
+            self._schedule(0)
+            return
+        efit = self._el_cache.get(now['el_key'])
+        if efit is None:
+            self._schedule(0)
+            return
+        self._refit_elements(s, now, efit, gen, list(idx))
+
+    def _draw(self, s, out, gen, spectrum_of):
+        if not self.generations.is_current(gen):
+            return False                     # an older generation's: not drawn
+        for i, r in out:
+            k = r['point']
+            p = self._panels[i]
+            p.point = k
+            sid = (self._choice, s.id_of(k))      # by the spectrum, not its place: Fit lines may leave some out
+            before = self._shown.get(sid)
+            p.set_title(self._title(s, i, k), [(j, self._point_words(s, j)) for j in range(len(s.data))], k)
+            p.show_fit(spectrum_of(k), r, before, ghost=self._ghost, components=self._components,
+                       stacked=self._stacked, logy=self._log)
+            self._shown[sid] = r
+            self._shown.move_to_end(sid)
+            while len(self._shown) > GHOSTS:
+                self._shown.popitem(last=False)
+        self.statusLabel.setText(PAUSED if self.paused else '')
+        self.refitted.emit(gen)
+        return True
+
+    def _point_words(self, s, k):
+        text = 'point %d' % (k + 1)
+        if s.xs is not None and k < len(s.xs) and s.xs[k] is not None and np.isfinite(s.xs[k]):
+            text += ' · %s %.5g' % (s.x_name.split(',')[0] if s.x_name else '', s.xs[k])
+        if s.names is not None and len(set(s.names)) > 1:
+            text += ' · scan %s' % s.names[k]
+        return text
+
+    def _title(self, s, i, k):
+        role = self._points[i][0]
+        return '%s · %s' % (role, self._point_words(s, k))
+
+    def _begin_wait(self, text):
+        self.statusLabel.setText(text)
+        for p in self.panel_widgets():
+            p.begin_wait(text, self._ghost)
+
+    def _blank(self, text):
+        self.statusLabel.setText(text)
+        for p in self._panels:
+            p.blank(text)
+            p.set_title('', [], None)
+
+    def _picked(self, i, k):
+        if i < len(self._points):
+            self._points[i] = (self._points[i][0] if self._points[i][1] == k else F.FILLER, int(k))
+            self._redraw_points([i])
+
+    def _tenth(self, sign):
+        return (1 if sign > 0 else -1) * max(1, int(round(self.n_points / 10.0)))
+
+    def _tick(self, attr, on):
+        setattr(self, '_' + attr, bool(on))
+        if attr == 'ghost':
+            for p in self._panels:
+                p.ghost_line.set_visible(bool(on))
+                p.canvas.draw_idle()
+            return
+        s = self._series
+        if s is None:
+            return
+        for i, p in enumerate(self.panel_widgets()):
+            if p.result is not None and p.point is not None:
+                spec = s.data[p.point] if self._choice == SUM else (s.elements or {}).get(self._choice, [None] *
+                                                                                          len(s.data))[p.point]
+                p.show_fit(spec, p.result, self._shown_before(p), ghost=self._ghost, components=self._components,
+                           stacked=self._stacked, logy=self._log)
+
+    def _shown_before(self, p):
+        """The ghost a redraw keeps: what the panel shows as its ghost now."""
+        x, y = p.ghost_line.get_data()
+        return dict(model=(x, y)) if len(x) else None
+
+    def _fill_which(self, s):
+        """The selector: Sum, then each element, greyed with the reason where the per-element fit cannot be shown."""
+        c = self.whichCombo
+        c.blockSignals(True)
+        c.clear()
+        c.addItem('Sum', SUM)
+        why = ''
+        els = []
+        if s is None:
+            why = SELECT
+        elif s.off():
+            why = s.off()
+        elif s.elements is None and s.load_elements is None:
+            why = NO_ELEMENT_SPECTRA
+        elif s.data_id not in self._el_data:
+            why = NO_ELEMENT_FIT
+        if s is not None and not why:
+            inp = s.element_inputs()
+            els = sorted(inp[0]) if inp else []
+            if not els:
+                why = NO_ELEMENT_SPECTRA
+        for e in els:
+            c.addItem('Element %s' % e, e)
+        if why:
+            c.addItem('Element', None)
+            item = c.model().item(c.count() - 1)
+            item.setEnabled(False)
+            c.setItemData(c.count() - 1, why, Qt.ToolTipRole)
+            if self._choice != SUM:
+                self._choice = SUM
+        i = c.findData(self._choice)
+        c.setCurrentIndex(i if i >= 0 else 0)
+        c.blockSignals(False)
+        self.whichLabel.setText(why if why and why != SELECT else '')

@@ -14,10 +14,20 @@ key of the settings the series' sum depends on. No Qt here: ``refit_point`` runs
 - ``Generations``: each settings change raises the generation; a refit of an older one is not drawn.
 - ``sum_key(preset, data_id)``: a hash of the preset rows the series' sum fit depends on (``SUM_ROWS``) and the
   data. The sum is fitted again only when it moves.
+- ``element_key(preset, data_id)``: the same for the per-element fit, every row it reads but its point-level ones
+  (``ELEMENT_POINT_ROWS``), and the sum's.
+- ``plan_key(plan, data_id)`` and ``elements_key(eopts, sum_key)``: the keys the previews file the series' fits
+  under, made from what the fit actually receives (the plan; the per-element options), so that settings made outside
+  the preset's rows (a typed Range, the file's values, a script) move them too.
+- ``refit_element((generation, point, total, spectra, held, element, options))``: one point of the per-element fit
+  alone (``fitcore.elements.fit_point``, #776: equal to the series' fit there to the bit), drawn as ``refit_point``'s.
+- ``Series``: what the previews show, handed them by the window (#738 Task 7a): the sum's spectra per point, the type
+  of experiment and each point's intensity, and callables that make Fit lines' plan and the per-element inputs.
+  ``kind_of``, ``levels_of`` and ``data_id_of`` help make one; ``plan_from_preset`` is the plan without a window.
 
-What it previews is Fit lines' reader fit, the "Sum" result. The per-element fit holds a scatter built across the
-whole series and has no fit of one point alone yet, so its preview waits for one from the fit code (#738).
+What it previews is Fit lines' reader fit, the "Sum" result, and the per-element fit of one element.
 """
+import dataclasses
 import hashlib
 import json
 
@@ -230,3 +240,276 @@ def refit_point(task):
                words=('fallback: %s' % held['fallback']) if held['fallback'] else
                "the line's centre and width held from the series' sum")
     return out
+
+
+# ---- the per-element fit: what moves its series, and one point of it alone
+
+#: the preset rows that set only the per-element fit's point-level options (``fitcore.elements.point_options``: the
+#: pulls' prior and share, and the FWHM's bounds with a Gaussian line): a change of only these refits the shown
+#: points alone. Where one of them is not point-level for the options in force (the law target; a line with a shape),
+#: ``fit_point`` raises ValueError and the series is fitted again
+ELEMENT_POINT_ROWS = ('line.pull_centre_ev', 'line.pull_fwhm_ev', 'line.pull_share', 'line.fwhm_bounds_kev')
+_AFTER = ('corrections.', 'beside.', 'fit.main', 'code.legacy_dialog', 'checks.partner_ev', 'checks.merge_fraction')
+
+
+def _element_rows():
+    """Every preset row the per-element fit may read (``Option.acts_on`` 'elements', 'sum' or 'both': it starts from
+    the sum's fit), less those applied after the fit or beside it and the point-level ones (``ELEMENT_POINT_ROWS``)."""
+    from .fitcore import presets
+    return tuple(o.path for o in presets.OPTIONS
+                 if o.acts_on in ('elements', 'sum', 'both') and o.path not in ELEMENT_POINT_ROWS
+                 and not any(o.path.startswith(a) for a in _AFTER))
+
+
+ELEMENT_ROWS = _element_rows()
+
+
+def element_key(preset, data_id):
+    """A hash of the preset's ``ELEMENT_ROWS`` and ``data_id``: equal where a per-element fit of the series made
+    before can be used again, its point-level rows aside."""
+    values = [(p, _get(preset, p)) for p in ELEMENT_ROWS]
+    text = json.dumps(['elements', str(data_id), values], sort_keys=True, default=repr)
+    return hashlib.sha1(text.encode('utf-8')).hexdigest()
+
+
+def _plain(v):
+    """``v`` for a hash: arrays as full lists, dataclasses and other objects by their repr."""
+    if hasattr(v, 'tolist'):
+        return v.tolist()
+    if isinstance(v, dict):
+        return {str(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return v
+    return repr(v)
+
+
+def plan_key(plan, data_id):
+    """A hash of what Fit lines' job receives from ``plan`` (a ``fitlines.Plan``): its function, its FitOptions (the
+    range and centres as resolved: a typed Range, a pinned row or the file's) and its keywords (the noise, the beam,
+    the weights, the escape and its scan's own scale, the preset's fit keywords), with ``data_id``. Made from the plan
+    itself, not from the preset's rows, so that a setting made outside the tab moves it too (#738 Task 7a's review)."""
+    kw = {k: v for k, v in plan.kwargs().items() if k != 'live'}
+    text = json.dumps(['sum', str(data_id), plan.job().__name__, repr(plan.options), _plain(kw)], sort_keys=True)
+    return hashlib.sha1(text.encode('utf-8')).hexdigest()
+
+
+def elements_key(eopts, sum_key_):
+    """A hash of the per-element fit's inputs: ``eopts`` (``fitlines.elements_options``' dict: the sum's options and
+    keywords, the dead-time factors, the beams, the preset) with the preset reduced to its ``ELEMENT_ROWS`` (its
+    point-level rows left out), and the key of the sum's fit it starts from (``plan_key``)."""
+    d = dict(eopts)
+    pre = d.pop('preset', None)
+    rows = [(p, _get(pre, p)) for p in ELEMENT_ROWS] if pre is not None else None
+    text = json.dumps(['elements', str(sum_key_), _plain(d), _plain(rows)], sort_keys=True)
+    return hashlib.sha1(text.encode('utf-8')).hexdigest()
+
+
+def element_components(fit, x):
+    """Each part of a per-element fit's result ``fit`` at ``x``, as the spec's Previews list them: 'background',
+    'held scatter' (where the scatter is held), the line's 'core', 'tail' and 'step' (each where its shape has it),
+    and 'family or other line 2', 3, … (the family's line groups and the series' other peaks, #739 step 4, each
+    whole). They add up to ``fit.model(x)``."""
+    from .fitcore import elements as fel
+    from .fitcore import peaks
+    x = np.asarray(x, float)
+    out = {'background': fit.background_at(x)}
+    shape = getattr(fit, 'line_shape', None)
+    if getattr(fit, 'held', ()):
+        out['held scatter'] = fit.held_at(x)
+    for k, p in enumerate(fit.peaks, 1):
+        if not shape:
+            whole = peaks._profile(x, p.centre, p.fwhm, p.eta, p.shape) * p.height
+        else:
+            whole = fel._line(x, p.height, p.centre, p.fwhm, shape['kind'], shape)
+        if k > 1:
+            out['family or other line %d' % k] = whole
+            continue
+        if not shape or shape['kind'] == 'gauss':
+            out['core'] = whole
+            continue
+        core = fel._line(x, p.height, p.centre, p.fwhm, 'gauss', shape)
+        no_step = fel._line(x, p.height, p.centre, p.fwhm, shape['kind'], dict(shape, step=0.0))
+        out['core'] = core
+        if shape['kind'] in fel._TAILED:
+            out['tail'] = no_step - core
+        if shape['kind'] in fel._STEPPED:
+            out['step'] = whole - no_step
+    return out
+
+
+def refit_element(task):
+    """One point of the per-element fit alone: ``task`` is (generation, point, the sum's spectrum there (N, 3), each
+    element's there (None where absent; the elements in the series' order), held (``ElementsFit.held``), element (the
+    index of the element drawn; None: the fit code's fit of the sum), options (``ElementsOptions`` after an edit, or
+    None: the series' own)). Returns ``refit_point``'s dict for that element (model, components, chi2_dof, area and
+    d_area of its line, words). Raises ValueError where ``options`` differ from the series' in more than their
+    point-level fields (``fitcore.elements.fit_point``: fit the series again)."""
+    from .fitcore import elements as fel
+    generation, point, total, spectra, held, element, options = task
+    out = dict(generation=generation, point=point, model=None, components={}, chi2_dof=None, area=None, d_area=None,
+               words='')
+    if not held:
+        out['words'] = 'no per-element fit of the series'
+        return out
+    base = held['options']
+    if options is not None and all(fel._same(getattr(options, f.name), getattr(base, f.name))
+                                   for f in dataclasses.fields(base)):
+        options = None                                   # the series' own: its fit at this point, to the bit
+    pf = fel.fit_point(total, spectra, held, point, options=options)
+    fit = pf.total if element is None else pf.each[element]
+    words = pf.point_flags if element is None else pf.flags[element]
+    if fit is None:
+        out['words'] = 'absent at this point' if element is not None else 'no fit at this point'
+        return out
+    lo, hi = fit.window
+    x = np.asarray((total if element is None else spectra[element])[:, 0], float)
+    xw = x[(x >= lo) & (x <= hi)]
+    p = fit.peaks[0]
+    out.update(model=(xw, fit.model(xw)), components=element_components(fit, xw), chi2_dof=fit.chi2_dof,
+               area=p.area, d_area=p.area_err,
+               words='; '.join(str(w) for w in (words or ())) or "the line's shape held from the series' sums")
+    return out
+
+
+def refit_elements_job(progress, tasks):
+    """``refit_element`` of each task, in order, on the worker processes where they are up
+    (``procpool.ordered_map``; the calling thread else): the previews' per-element points, off the window's thread.
+    Stops between points once ``progress`` is cancelled."""
+    from . import procpool
+    out = []
+    for r in procpool.ordered_map(refit_element, tasks):
+        if progress is not None:
+            progress.check()
+        out.append(r)
+    return out
+
+
+# ---- what the previews show: a series, as the window hands it
+
+@dataclasses.dataclass
+class Series:
+    """The selected spectra as the previews show them (#738 Task 7a). ``data``: the sum's spectrum per point, (N, 3)
+    energy keV / value / σ, as Fit lines fits them. ``kind`` (``KINDS``), ``levels`` (each point's intensity) and
+    ``edge_index`` choose the default points; ``xs`` and ``x_name`` (each point's beam energy in keV, or Qz) and
+    ``names`` (each point's scan, where several are selected) go in the titles. ``data_id``: what names the data
+    (``data_id_of``). ``plan_for(preset)``: Fit lines' plan (``fitlines.Plan``) under the settings now; it may
+    raise ``fitlines.Refused``. The per-element fit: ``elements`` ({element: [spectrum or None per point]}) and
+    ``elements_options_for(plan)`` (``fitlines.elements_options``' dict), or ``load_elements()`` giving both (or
+    None), called once when first needed; ``elements_off``: why there is none to show ('' where there is), or a
+    callable saying it now (``off``). ``ids``:
+    each point's spectrum's name (the file and its number), which the ghosts follow (``id_of``)."""
+    data: list
+    kind: str = 'time'
+    levels: list = None
+    edge_index: int = None
+    xs: list = None
+    x_name: str = ''
+    names: list = None
+    data_id: str = ''
+    plan_for: object = None
+    elements: dict = None
+    elements_options_for: object = None
+    load_elements: object = None
+    elements_off: str = ''
+    ids: list = None
+
+    def __post_init__(self):
+        self.data = [np.asarray(d, float) for d in self.data]
+        if self.levels is None:
+            self.levels = levels_of(self.data)
+        if not self.data_id:
+            self.data_id = data_id_of(self.data)
+
+    def id_of(self, k):
+        """Point ``k``'s spectrum's name (``ids``: the file and its number in the list), so that a ghost follows its
+        spectrum when the series loses or gains points; its index where ``ids`` is not given."""
+        return self.ids[k] if self.ids is not None and k < len(self.ids) else k
+
+    def off(self):
+        """Why there is no per-element fit to show now ('' where there may be): ``elements_off``, called where it is a
+        callable (the window's: the preference as it is now)."""
+        v = self.elements_off
+        return (v() if callable(v) else v) or ''
+
+    def element_inputs(self):
+        """({element: [spectrum per point]}, elements_options_for) or None, loading them once (``load_elements``)."""
+        if self.off():
+            return None
+        if self.elements is None and self.load_elements is not None:
+            got, self.load_elements = self.load_elements(), None
+            if got:
+                self.elements, self.elements_options_for = got
+        if not self.elements or self.elements_options_for is None:
+            return None
+        return self.elements, self.elements_options_for
+
+
+def levels_of(data, window=None):
+    """Each spectrum's intensity for the default points: its values summed over ``window`` (lo, hi keV; None: all)."""
+    out = []
+    for d in data:
+        d = np.asarray(d, float)
+        m = np.ones(len(d), bool) if window is None else (d[:, 0] >= min(window)) & (d[:, 0] <= max(window))
+        out.append(float(np.nansum(d[m, 1])) if m.any() else float('nan'))
+    return out
+
+
+def data_id_of(data, extra=''):
+    """A hash of the spectra ``data`` (every value) and ``extra`` (the file, scans, elements): the data's name in
+    ``sum_key``, so that another normalisation or calibration moves it."""
+    h = hashlib.sha1(str(extra).encode('utf-8'))
+    for d in data:
+        h.update(np.ascontiguousarray(np.asarray(d, float)).tobytes())
+    return h.hexdigest()
+
+
+def kind_of(pars, beams=None, centre=None, window=None, qc=None):
+    """(kind, edge_index, xs, x_name) of the selected spectra for the default points, from their header parameters
+    ``pars`` and beam energies ``beams`` (keV, NaN where not known): one spectrum 'single'; a beam that moves, an
+    energy scan, 'energy-edge' where it crosses the edge of a line in ``window`` near ``centre``
+    (``mcaelements_fit.edge_crossed``; ``edge_index`` its last point below), else 'energy'; an XFNTR curve 'xfntr'
+    (``fitlines.experiment_type``; ``edge_index`` the point whose Qz is nearest ``qc``, the critical Qz in 1/A, as the
+    Fit check marks it; None without one: a third of the way); else a series in time 'time'. ``xs``:
+    the beam energies of an energy scan ('E, keV'), the Qz of an XFNTR curve ('Qz'), else None."""
+    from . import fitlines
+    n = len(pars)
+    if n <= 1:
+        return 'single', None, None, ''
+    b = np.asarray(beams if beams is not None else [np.nan] * n, float)
+    if np.isfinite(b).all() and float(np.ptp(b)) > fitlines.BEAM_MOVES_KEV:
+        from . import mcaelements_fit
+        hit = mcaelements_fit.edge_crossed(b, centre, window)
+        if hit is not None:
+            below = np.nonzero(b < hit[1])[0]
+            if len(below):
+                return 'energy-edge', int(below.max()), list(b), 'E, keV'
+        return 'energy', None, list(b), 'E, keV'
+    kind, _why = fitlines.experiment_type(pars)
+    if kind == 'xfntr':
+        try:
+            qz = [float(p['Q'][2]) for p in pars]
+        except (KeyError, IndexError, TypeError, ValueError):
+            return 'xfntr', None, None, ''
+        near = None
+        if qc is not None and np.isfinite(qc) and qc > 0:
+            near = int(np.argmin(np.abs(np.asarray(qz) - float(qc))))
+        return 'xfntr', near, qz, 'Qz'
+    return 'time', None, None, ''
+
+
+def plan_from_preset(data, preset, pars=None, options=None, poisson=None):
+    """Fit lines' plan (``fitlines.plan``) of ``data`` under ``preset`` alone, as the window would make it with that
+    preset in force: the sum's options and line options from ``mcapresets.to_legacy``, the range and centres from
+    ``options`` (``peaks.FitOptions``) where the preset takes them from the file. For the previews without a window
+    (tests, scripts)."""
+    from . import fitlines, mcapresets
+    from .fitcore import peaks
+    fields, lo, extra, _ = mcapresets.to_legacy(preset)
+    o = dataclasses.replace(options or peaks.FitOptions(), **fields)
+    lopt = fitlines.line_options({'mca_line_options': dict(lo, noise_set=True)})
+    weights = _get(mcapresets.validate(preset)[0], 'statistics.weights')
+    return fitlines.plan(data, list(pars) if pars is not None else [{} for _ in data], o, line_opts=lopt,
+                         poisson=(weights != 'data') if poisson is None else bool(poisson), elements_extra=extra,
+                         preset=preset)
