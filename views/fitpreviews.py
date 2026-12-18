@@ -399,6 +399,7 @@ class BackgroundPlot(QWidget):
     def _reset(self):
         self.drawn, self.names, self.marks, self.labels, self.in_fit = {}, [], {}, [], {}
         self.window = self.data_range = self.generation = self.source = None
+        self._last = None                   # (spectrum, bg) drawn: restyled for the log tick while paused
 
     def blank(self, text):
         """Nothing drawn: ``text`` said."""
@@ -406,6 +407,11 @@ class BackgroundPlot(QWidget):
         self._reset()
         self.wordsLabel.setText(text or '')
         self.canvas.draw_idle()
+
+    def restyle(self, logy):
+        """The last drawing again on a log or linear axis, of the same fit and generation."""
+        if self._last is not None:
+            self.draw(*self._last, logy=logy, generation=self.generation, source=self.source)
 
     def legend_texts(self):
         leg = self.ax.get_legend()
@@ -496,6 +502,7 @@ class BackgroundPlot(QWidget):
                 ax.set_ylim(a - pad, b + pad)
         ax.legend(fontsize=6, loc='upper left', ncol=3, framealpha=0.6)
         self.generation, self.source = generation, source
+        self._last = (spectrum, bg)
         self.wordsLabel.setText('; '.join(w for w in words if w))
         self.canvas.draw_idle()
 
@@ -1317,6 +1324,12 @@ class FitPreviews(QWidget):
         if not self._bg_on:
             return
         bp = self.background
+        if self.paused:                              # Fit lines runs: the last drawing stays, as the panels' do
+            if bp.generation is not None:
+                bp.restyle(self._log)
+            else:
+                bp.blank(PAUSED)
+            return
         gen = self.generations.current
         s = self._series
         if s is None or not s.data:

@@ -981,3 +981,25 @@ def test_the_plot_takes_a_panels_refit_only_of_the_choice_on_show(qapp, recorder
     v._choice = SUM                                          # moved without a new generation (_pass's reset)
     assert v._panel_at(hot, gen) is None
     assert recorder.exceptions == []
+
+
+def test_while_fit_lines_runs_the_plot_keeps_its_last_drawing(qapp, recorder, synthetic_series):
+    """The review's finding 7: paused (Fit lines runs), a log tick or showing the plot again drew under the new
+    generation; now it keeps its last drawing, as the panels do (the log tick restyles it), until the pause ends."""
+    v = _view(synthetic_series)
+    v.show_background(True)
+    gen = v.background_generation()
+    total = v.background_drawn()['total']['y']
+    v.pause(True)
+    assert v.generations.current != gen
+    v.ticks['log'].setChecked(False)
+    assert v.background_generation() == gen and v.background.ax.get_yscale() == 'linear'
+    v.show_background(False)
+    v.show_background(True)
+    assert v.background_generation() == gen
+    assert np.array_equal(v.background_drawn()['total']['y'], total, equal_nan=True)
+    v.pause(False)
+    v.refresh()                                              # the next pass draws anew
+    assert v.wait_idle(60)
+    assert v.background_generation() == v.generations.current
+    assert recorder.exceptions == []
