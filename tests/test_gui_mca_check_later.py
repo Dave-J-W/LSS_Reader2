@@ -247,6 +247,21 @@ def test_the_first_play_step_waits_its_gap_after_a_full_draw(xf, qapp, recorder)
     assert recorder.exceptions == []
 
 
+def test_the_play_timer_is_wired_to_the_tick(xf, qapp, recorder):
+    """The play timer's timeout goes to mcaCheckTick, not straight to mcaCheckStep: fired right after a full draw, it
+    arms the step again and takes none."""
+    w = xf
+    e = w.mcaCheckPages[0]
+    e['play'].click()
+    assert w.mcaCheckPicked == 0
+    e['canvas'].draw()
+    w.mcaCheckTimer.timeout.emit()
+    assert w.mcaCheckPicked == 0 and w.mcaCheckTimer.isActive()
+    assert 0 < w.mcaCheckTimer.interval() <= w.MCA_CHECK_GAP_MS
+    w.mcaCheckTimer.stop()
+    assert recorder.exceptions == []
+
+
 def test_the_wait_handles_the_events_between_a_drawing_and_the_next_live_fits(window, qapp, monkeypatch):
     """A slow drawing posted while the live fits are handed over (as draw_idle posts the Fit check's) runs in the
     wait's next pass; the next batch is handed over only after the window's events have run again (a timer of the
