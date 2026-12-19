@@ -1049,6 +1049,13 @@ ELEMENTS_RECOMMENDED = ('Fit lines: the per-element fits are the fit code\'s met
                         'method.')
 
 
+def elements_recommended_notice(both):
+    """``ELEMENTS_RECOMMENDED`` where the sum was chosen from the conditions and the elements were not: under
+    'two-models' only; under the others the recommender runs the engine for both (the review's M2 of #739 step 9).
+    '' otherwise."""
+    return ELEMENTS_RECOMMENDED if (both or {}).get('model', 'two-models') == 'two-models' else ''
+
+
 def elements_failed_text(exc):
     """What Fit lines says when the per-element fits raised ``exc``: they are skipped, the sum stands."""
     return 'Fit lines: the per-element fits failed (%s) and are skipped; the sum is as it was fitted.' % exc
@@ -1097,6 +1104,9 @@ def remake_refusal(lines_fit):
     return '' if model == 'two-models' else REMAKE_REFUSED % model
 
 
+# the files' words for the result the rows hold: what was written, plainly (the review's M2 of #739 step 9; the
+# preset's choice labels, presets.MAINS, also say when each applies)
+MAIN_WORDS = {'sum': "the sum's fit", 'combined': "Combined (the elements' fits added)"}
 # why Combined, asked, was not written (the review's S1 of #739 step 9): the elements' stage did not give it
 MAIN_NOT_WRITTEN = {'stopped': 'the per-element fits were stopped', 'failed': 'the per-element fits failed',
                     'dropped': 'the per-element fits were dropped (the rows changed meanwhile)'}
@@ -1104,14 +1114,13 @@ MAIN_NOT_WRITTEN = {'stopped': 'the per-element fits were stopped', 'failed': 't
 
 def main_line(both, written=None, why=''):
     """The files' line naming the scan's main result (#736's A: "the export names which one it wrote"; #739 step 9):
-    'main result: ' and its words (``presets.MAINS``). ``written``: the result the rows hold ('sum' or 'combined';
+    'main result: ' and its words (``MAIN_WORDS``). ``written``: the result the rows hold ('sum' or 'combined';
     None: ``both['main']``, the entry's); where Combined was asked and the sum's are written, why: ``why`` (a key of
     ``MAIN_NOT_WRITTEN``: the elements' stage stopped, failed or dropped) or the entry's word (fewer than two elements
     fitted). '' where Fit lines named nothing (no Fit lines result)."""
-    from .fitcore import presets as fit_presets
     both = both or {}
     main = written if written is not None else both.get('main')
-    if main not in fit_presets.MAINS or ('main' not in both and 'main_asked' not in both):
+    if main not in MAIN_WORDS or ('main' not in both and 'main_asked' not in both):
         return ''
     lead = 'the main result: '
     said = ''
@@ -1121,7 +1130,7 @@ def main_line(both, written=None, why=''):
         else:
             words = [w for w in (both.get('words') or []) if str(w).startswith(lead)]
             said = words[-1][len(lead):] if words else ''
-    return 'main result: %s%s' % (fit_presets.MAINS[main], ' (%s)' % said if said else '')
+    return 'main result: %s%s' % (MAIN_WORDS[main], ' (%s)' % said if said else '')
 
 
 def main_rows(rows, edata):

@@ -337,8 +337,9 @@ def fluo_job(exp, scans, st, progress=None):
                                                              if sp[i] is not None}, out.check_strip)
                               for i in range(len(frames))]
         out.meta = mcameta.element_checks(d, np.asarray(flu.rows, float))
-        if plan.recommended:
-            out.notices.append((fitlines.ELEMENTS_RECOMMENDED, 'info'))
+        said = fitlines.elements_recommended_notice(both) if plan.recommended else ''
+        if said:                                     # the review's M2: not where the engine ran both
+            out.notices.append((said, 'info'))
     return out
 
 

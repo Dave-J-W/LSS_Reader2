@@ -216,7 +216,8 @@ def test_the_files_line_names_the_main_result():
                                "is the scan's"]
     assert fitlines.main_line({'main': 'sum', 'main_asked': 'combined', 'words': words}) == (
         "main result: the sum's fit (Combined asked, but only one element was fitted, so the sum's fit is the scan's)")
-    assert fitlines.main_line({'main': 'combined'}).startswith('main result: Combined, the elements')
+    # the review's M2 (deliberate): the files say what was written, plainly, not the choice's label
+    assert fitlines.main_line({'main': 'combined'}) == "main result: Combined (the elements' fits added)"
     # S1 of the review: what was written, and why Combined (asked) was not
     assert fitlines.main_line({'main': 'combined', 'main_asked': 'combined'}, 'sum', 'stopped') == (
         "main result: the sum's fit (Combined asked, but the per-element fits were stopped)")
@@ -264,7 +265,9 @@ def test_combined_as_the_main_result_takes_the_rows_and_keeps_the_sums(window, q
     assert not np.array_equal(rows[:, 3], sums[:, 3])
     assert w.mcaElementsPaired() is d                               # the elements still go with these rows
     lines = _export(w, tmp_path, monkeypatch)
-    assert lines[2].startswith('#main result: Combined, the elements')
+    assert lines[2] == "#main result: Combined (the elements' fits added)"
+    with open(str(tmp_path / 'run') + '_flu_xeray.txt') as f:              # the review's M2: says where each is
+        assert "the _flu.txt beside it holds Combined; the reader's fit of the sum is in run_sum_flu.txt" in f.readline()
     main, beside = _saved(w)
     assert main['settings']['main'].startswith('main result: Combined') and not main['recipe']
     assert np.array_equal(main['data'][:, 3], d.combined_I, equal_nan=True)
@@ -576,3 +579,11 @@ def test_the_previews_keys_and_refits_follow_the_model(tmp_path):
     a = procjob.fit_elements_job(pg.Progress(), spectra, one.data, eo, sum_result=ready)
     b = procjob.fit_elements_job(pg.Progress(), spectra, one.data, other, sum_result=ready)
     assert not np.array_equal(a.combined['I'], b.combined['I'])              # refitted for the new settings
+
+
+def test_the_recommended_notice_only_where_the_elements_differ_in_method():
+    """M2 of the review: ELEMENTS_RECOMMENDED says the sum and Combined differ in method; under another model the
+    recommender runs the engine for both, so it is not said."""
+    assert fitlines.elements_recommended_notice({'model': 'two-models'}) == fitlines.ELEMENTS_RECOMMENDED
+    assert fitlines.elements_recommended_notice({}) == fitlines.ELEMENTS_RECOMMENDED
+    assert fitlines.elements_recommended_notice({'model': 'per-element'}) == ''

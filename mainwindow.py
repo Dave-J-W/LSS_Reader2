@@ -4282,7 +4282,11 @@ class MainWindow (QMainWindow, BurnTabs):
             if len(self.mcaIntData) and len(self.mcaIntData[0])>=7:   # F110: XeRay beside (rows may be an array)
                 col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
                 with open(self.saveFileName+'_flu_xeray.txt','w') as f2:
-                    f2.write('#'+str(self.command)+' -- XeRay\'s fit (the _flu.txt beside it holds the reader\'s)\n')
+                    f2.write('#'+str(self.command)+(
+                        ' -- XeRay\'s fit (the _flu.txt beside it holds the reader\'s)\n' if not getattr(
+                            self,'mcaMainCombined',False) else      # the review's M2: under Combined, say where each is
+                        ' -- XeRay\'s fit of the sum (the _flu.txt beside it holds Combined; the reader\'s fit of the '
+                        'sum is in %s_sum_flu.txt)\n' % os.path.basename(self.saveFileName)))
                     for r in self.mcaIntData:
                         if np.isfinite(r[5]):                 # an accepted single fit has no XeRay fit
                             f2.write(str(r[col])+'\t'+str(r[5])+'\t'+str(r[6])+'\n')
@@ -14645,8 +14649,9 @@ class MainWindow (QMainWindow, BurnTabs):
             self.mcaMainNotWritten(both,'failed')
             return
         fitlines.take_main(both,rest)            # #739 step 9: the main result named, once the elements are kept
-        if recommended:
-            self.notify(fitlines.ELEMENTS_RECOMMENDED,title='Fit lines',level='info')
+        said=fitlines.elements_recommended_notice(both) if recommended else ''
+        if said:                    # the review's M2: not where the recommender ran the engine for both
+            self.notify(said,title='Fit lines',level='info')
         edata.key=key               # what they are of: drawn, saved and exported only while current
         self.mcaElementsData=edata
         if both.get('main')=='combined':     # #736's A, #739 step 9: Combined is the scan's main result
