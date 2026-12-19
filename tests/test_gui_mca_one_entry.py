@@ -551,3 +551,28 @@ def test_the_layout_under_combined_says_it_writes_the_sum(qapp, recorder, tmp_pa
     finally:
         w.close()
     assert recorder.exceptions == []
+
+
+def test_the_previews_keys_and_refits_follow_the_model(tmp_path):
+    """S6 of the review: the previews filed the engine's sum (Model 'per-element') under Fit lines' key, and an
+    element-only edit then started the elements' job on that sum, which only named the main result and returned the
+    old engine elements. The sum's key now holds the preset's fit section, and the previews' elements job always
+    refits (fitpreview.elements_sum: the sum with no elements, as 'two-models')."""
+    from lss_core import fitpreview as FP
+    two, spectra, eo = _elements_plan(tmp_path)
+    one = _elements_plan(tmp_path, fit={'model': 'per-element', 'main': 'sum'})[0]
+    comb = _elements_plan(tmp_path, fit={'model': 'two-models', 'main': 'combined'})[0]
+    keys = {FP.plan_key(p, 'd') for p in (two, one, comb)}
+    assert len(keys) == 3
+    both = procjob.fit_line_series(pg.Progress(), one.data, one.options,
+                                   **one.engine_kwargs(spectra=spectra, element_options=eo))
+    assert both['model'] == 'per-element' and both['elements'] is not None
+    ready = FP.elements_sum(both)
+    assert ready['elements'] is None and ready['model'] == 'two-models' and both['elements'] is not None
+    import copy
+    other = copy.deepcopy(eo)
+    other['preset'] = copy.deepcopy(other['preset'])
+    other['preset']['line']['step']['on'] = not other['preset']['line']['step']['on']
+    a = procjob.fit_elements_job(pg.Progress(), spectra, one.data, eo, sum_result=ready)
+    b = procjob.fit_elements_job(pg.Progress(), spectra, one.data, other, sum_result=ready)
+    assert not np.array_equal(a.combined['I'], b.combined['I'])              # refitted for the new settings

@@ -335,10 +335,22 @@ def plan_key(plan, data_id):
     """A hash of what Fit lines' job receives from ``plan`` (a ``fitlines.Plan``): its function, its FitOptions (the
     range and centres as resolved: a typed Range, a pinned row or the file's) and its keywords (the noise, the beam,
     the weights, the escape and its scan's own scale, the preset's fit keywords), with ``data_id``. Made from the plan
-    itself, not from the preset's rows, so that a setting made outside the tab moves it too (#738 Task 7a's review)."""
+    itself, not from the preset's rows, so that a setting made outside the tab moves it too (#738 Task 7a's review).
+    With the preset's fit section (``fit.model``, ``fit.main``; the review's S6 of #739 step 9): Fit lines under
+    another model hands over the engine's sum, not Fit lines', and it is filed under a key of its own."""
     kw = {k: v for k, v in plan.kwargs().items() if k != 'live'}
-    text = json.dumps(['sum', str(data_id), plan.job().__name__, repr(plan.options), _plain(kw)], sort_keys=True)
+    fit = _get(plan.preset, 'fit') if plan.preset else None
+    text = json.dumps(['sum', str(data_id), plan.job().__name__, repr(plan.options), _plain(kw), _plain(fit)],
+                      sort_keys=True)
     return hashlib.sha1(text.encode('utf-8')).hexdigest()
+
+
+def elements_sum(sum_result):
+    """The sum's result the previews' elements job starts from (``procjob.fit_elements_job``'s ``sum_result``): a copy
+    with no elements, as 'two-models', so that the job always fits the elements for the settings now; a sum of
+    another model (the engine's, its elements made in the first half) would otherwise only have its main result named,
+    its old elements kept (the review's S6 of #739 step 9)."""
+    return dict(sum_result, elements=None, model='two-models')
 
 
 def elements_key(eopts, sum_key_):
