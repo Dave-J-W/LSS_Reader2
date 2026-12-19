@@ -681,7 +681,9 @@ def fit_rest(spectra, total, options, both, po=None, progress=None):
     others the engine ran in ``fit_sum`` and only the main result is named. The engine's fit is converted by
     ``from_fitcore`` as before; a failure of the engine's stage (or of the conversion) leaves the sum standing (the
     ``ElementsFit``'s ``failed`` says why) and the main result the sum's. ``options``: as ``fit_elements``'; ``po``:
-    the entry's options (``fitlines.Plan.engine_options``; None where ``options`` give the elements' own).
+    the entry's options (``fitlines.Plan.engine_options``; None where ``options`` give the elements' own). ``both`` is
+    never written into (the entry completes a copy): one sum result serves several calls, the previews' refits with
+    worker processes off among them (the review's B1).
 
     Returns {'elements': the reader's ``ElementsFit``, 'main': 'sum' or 'combined', 'main_asked', 'model', 'words':
     the entry's words}."""
@@ -699,10 +701,11 @@ def fit_rest(spectra, total, options, both, po=None, progress=None):
             eo, said = _options_of(fo, kw, extra, inputs, tres)
             notes += said
             with prog.stage(1, None, stage_label(eo.scatter)) as st:
-                both = model.fit_rest(both, po, lists, list(total), elements_options=eo, progress=st)
+                both = model.fit_rest(dict(tres, elements=None), po, lists, list(total), elements_options=eo,
+                                      progress=st)
         else:
             notes += list(both.get('elements_notes') or [])
-            both = model.fit_rest(both, po, lists, list(total))
+            both = model.fit_rest(dict(both), po, lists, list(total))
         steps = {e: np.array([_step(d) for d in lst]) for e, lst in zip(els, lists)}
         out = from_fitcore(both['elements'], els, steps, tres)
     except Cancelled:

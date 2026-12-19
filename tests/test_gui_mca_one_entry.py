@@ -288,3 +288,44 @@ def test_combined_asked_with_one_element_names_the_sum_and_says_why(window, qapp
     assert lines[2] == ("#main result: the sum's fit (Combined asked, but no element was fitted, so the sum's fit is "
                         "the scan's)")
     assert recorder.exceptions == []
+
+
+# ---- the fix round of the review (B1 ...) ----------------------------------------------------------------------------
+
+def _elements_plan(tmp_path, preset_id=None, fit=None):
+    from test_fitlines_window import _elements_spec
+    from lss_core.experiment import Experiment
+    spec = _elements_spec(tmp_path)
+    exp = Experiment(spec)
+    scans = sorted(exp.scans)
+    flu = exp.fluorescence(scans, elements=True)
+    pars = [p for _s, _n, _d, p in exp.spectra(scans)]
+    pre = mcapresets.built_in(preset_id or mcapresets.DEFAULT)
+    if fit:
+        pre['fit'] = dict(fit)
+    p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='4600:5400',
+                      line_opts=fitlines.line_options({}), preset=pre, elements_extra=mcapresets.to_legacy(pre)[2])
+    spectra, dt = fitlines.elements_inputs(flu)
+    eo = fitlines.elements_options(p, dt, fitlines.pars_beams(pars))
+    return p, spectra, eo
+
+
+def test_the_elements_job_never_writes_into_the_sum_result_it_is_given(tmp_path):
+    """B1 of the review: the second half (mcaelements_fit.fit_rest) handed the caller's sum result to model.fit_rest,
+    which wrote the elements and the main result into it; a second call on the same sum (the previews' refit after an
+    edit, worker processes off) then returned the first call's elements. Each call now fits on its own copy."""
+    import copy
+    p, spectra, eo = _elements_plan(tmp_path)
+    both = fitlines.run(p)
+    keys = sorted(both)
+    first = procjob.fit_elements_job(pg.Progress(), spectra, p.data, eo, sum_result=both)
+    assert sorted(both) == keys and both.get('elements') is None and 'main' not in both
+    other = copy.deepcopy(eo)
+    pre = copy.deepcopy(other['preset'])
+    pre['line']['step']['on'] = not pre['line']['step']['on']
+    other['preset'] = pre
+    again = procjob.fit_elements_job(pg.Progress(), spectra, p.data, other, sum_result=both)
+    fresh = procjob.fit_elements_job(pg.Progress(), spectra, p.data, other, sum_result=fitlines.run(p))
+    assert np.array_equal(again.combined['I'], fresh.combined['I'])
+    assert not np.array_equal(again.combined['I'], first.combined['I'])
+    assert sorted(both) == keys
