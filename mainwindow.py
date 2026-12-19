@@ -1532,16 +1532,41 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def scanPointsKnown(self):
         """scanPoints with every count known, for the paths that need them (the save's series points, remakeStale):
-        the count job under way is waited for and landed (its stale check made once this turn is over: the caller
-        may be writing the workbook); a count still unknown with no job left is counted here, as before. None when no
-        file was read."""
+        the count job under way is waited for as the window waits for its other work (mcaCountWait: waitForTask,
+        events handled, a busy bar in the status bar) and landed here (its stale check made once this turn is over:
+        the caller may be writing the workbook); a count still unknown with no job left (a job dropped, or the wait
+        cancelled: the job is then dropped) is counted here, as before. None when no file was read. Raises
+        RuntimeError when another SPEC file was opened during the wait (the caller's counts would be of that file)."""
         if getattr(self,'scanPoints',None) is None:
             return None
-        if getattr(self,'mcaCount',None) is not None and self.mcaCountTake(wait=True,check=False):
-            QTimer.singleShot(0,self.mcaCountStaleCheckLater)
-        if self.scanPointsPending():         # (a job dropped as not current: no job is under way now)
+        if getattr(self,'mcaCount',None) is not None:
+            spec=os.path.abspath(self.specFileName)
+            self.mcaCountWait()
+            if os.path.abspath(self.specFileName)!=spec:
+                raise RuntimeError('another SPEC file was opened while waiting for the MCA spectra counts')
+            if self.mcaCountTake(check=False):
+                QTimer.singleShot(0,self.mcaCountStaleCheckLater)
+        if self.scanPointsPending():         # (no job left, or a wait cancelled: counted here, as before)
+            self.mcaCountDrop()
             self.scanPoints=self.dataCounts(self._scanPointsFrom)
         return self.scanPoints
+
+    MCA_COUNT_WAIT_LABEL='MCA files: waiting for the spectra count'
+
+    def mcaCountWait(self):
+        """Wait for the current count job, if it is under way, through waitForTask (events handled every 20 ms, a
+        busy bar and its Cancel in the status bar), as the window waits for its other work. The landing's timer does
+        not land it meanwhile (mcaCountPoll: not inside waitForTask), so the caller takes the result itself. Cancel
+        ends the wait only: the job goes on, and the caller decides (scanPointsKnown counts the files itself)."""
+        job=getattr(self,'mcaCount',None)
+        if job is None or not self.mcaCountCurrent(job) or job['task'].done:
+            return
+        task=job['task']
+
+        def waiting(progress):
+            while not task.wait(0.05):
+                progress.check()            # Cancel in the status bar: the wait ends (Cancelled), the job does not
+        self.waitForTask(progressmod.BackgroundTask(waiting,label=self.MCA_COUNT_WAIT_LABEL,name='lss-mca-count-wait'))
 
     def liveTick(self):
         """L1: the file grew: read it again, keep the selection (L3), stop at the end (L4)."""

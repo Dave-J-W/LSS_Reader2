@@ -557,3 +557,45 @@ def test_closing_with_an_automatic_save_takes_the_jobs_counts(window, qapp, reco
     assert saved == [TRUE] and on_main == []
     assert w.mcaCount is None and job['task'].done and _timer_idle(w)
     assert recorder.exceptions == []
+
+
+def test_the_saves_wait_handles_events_and_shows_a_busy_bar(window, qapp, recorder, tmp_path, gates):
+    """Review L3: the save's wait for the counts is the window's usual wait (waitForTask): events are handled and the
+    status bar shows a busy bar while it lasts; the job lands in the waiter, not in the poll's timer (review M1);
+    Cancel ends the wait and the window counts the files itself, as before #828 (b), never saving without them."""
+    from PyQt5.QtCore import QTimer
+    from lss_core import progress as progressmod
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.prefs['auto_save'] = False
+    seen = []
+
+    def during():                                               # an event handled during the wait
+        seen.append((getattr(w, 'waitingForTask', 0),
+                     [p.label for p in progressmod.tracked() if p.label == w.MCA_COUNT_WAIT_LABEL],
+                     w.mcaCount is not None))
+        g['event'].set()
+    for step in ('ends', 'cancelled'):
+        w.mcaCountCache = {}
+        g = gates.hold()
+        _open(w, spec)
+        w.seriesAll = [SERIES]
+        seen.clear()
+        if step == 'ends':
+            QTimer.singleShot(100, during)
+        else:
+            def cancel():
+                seen.append('cancel')
+                for p in progressmod.tracked():
+                    if p.label == w.MCA_COUNT_WAIT_LABEL:
+                        p.cancel()
+            QTimer.singleShot(100, cancel)
+        got = w.scanPointsKnown()
+        assert got == TRUE and w.scanPointsPending() == set() and w.mcaCount is None
+        if step == 'ends':
+            assert seen == [(1, [w.MCA_COUNT_WAIT_LABEL], True)]   # in the wait, its busy bar shown, not landed
+        else:
+            assert seen == ['cancel']                             # the job still held: counted here, the job dropped
+        g['event'].set()
+        assert not [p for p in progressmod.tracked() if p.label == w.MCA_COUNT_WAIT_LABEL]
+    assert recorder.exceptions == []
