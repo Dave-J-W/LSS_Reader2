@@ -26,7 +26,12 @@ What is checked, on synthetic files only:
   job's read (told by the file's size), and SPEC points gained on a tick while the job runs (the landing counts
   against the SPEC points when the job started); the selection following the scan is redrawn;
 - the landing never runs inside waitForTask's event loop (review M1);
-- the save and remakeStale called while the job is under way wait for it and use the complete counts;
+- the save and remakeStale called while the job is under way wait for it and use the complete counts; the save's
+  wait is the window's usual one, events handled and a busy bar shown, and Cancel counts here (review L3); closing
+  the window with an automatic save to write takes the job's counts (review L2);
+- counts left unknown with no job (a job that raises, a landing that fails) are counted by the next caller that
+  needs them: the stale check, the save, a live tick (review L4);
+- with the heartbeat on, the landing is a section of the opening's run;
 - the opening's turn does not call ``mcafiles.count_spectra`` on the window's thread when deferring, nor does the
   landing for files that did not change.
 """
