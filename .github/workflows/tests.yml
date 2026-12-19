@@ -27,7 +27,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # #511: the quick suite as four jobs side by side, each with every fourth test (LSS_SHARD, tests/conftest.py).
+  # #511: the quick suite as four jobs side by side (LSS_SHARD, tests/conftest.py); since #673 each part takes whole
+  # modules, filled longest first from tests/quick_durations.json, where it took every fourth test before.
   # Three parts at first took a run from 17-20 min to 6-7 min; by 2026-12-15 the slowest had grown to a median of
   # 11 min (8.4 min on 12-08; #516, docs/notes/2026-12-15-ci-week-after-the-gate.md), hence four. The job "quick" at
   # the end is green only when every part is, under the check name that the skills and merges wait on.
