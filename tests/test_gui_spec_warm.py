@@ -1,16 +1,21 @@
-"""#743 step 4: the window's Experiment of its SPEC file read ahead, on a thread, when the file is opened.
+"""#743 step 4: the window's Experiment of its SPEC file read ahead, off the window's thread, when the file is opened.
 
 Step 0 of #743's fourth step found that the monitor rule's time in the first Fit lines or Sum All was the session's
 first full reading of the SPEC file (``specExperiment`` -> ``experimentNow(spec, None)`` -> ``Experiment(spec)``), not
-the rule. ``openSpecFile`` now starts that reading on a thread (``MainWindow.specWarmStart``, ``experimentWarm``) and
-the window takes the finished (key, Experiment) pair over when it is done (``specWarmPoll``); ``specExperiment`` waits
-for one still under way (what is left of it is never more than a new reading) and then calls ``experimentNow`` as
-before, so that a file that changed since is brought up to date as always.
+the rule. ``openSpecFile`` now starts that reading (``MainWindow.specWarmStart``: ``procjob.read_experiment`` by
+``procjob.start``, in a process of its own when worker processes are on, else on a thread) and the window takes the
+finished (key, Experiment) pair over when it is done (``specWarmPoll``); ``specExperiment`` waits for one still under
+way (what is left of it is never more than a new reading) and then calls ``experimentNow`` as before, so that a file
+that changed since is brought up to date as always.
+
+The suite runs with worker processes off (a thread); the tests that take ``mode`` run in both, worker processes made
+"on" for the second (procpool's state; the spare processes ended afterwards). The tests that hold a reading at a gate
+replace ``procjob.read_experiment`` in this process, so they use the thread.
 
 What is checked, on synthetic data only:
 - the pair taken over is ``experimentNow``'s own (its key the path and stat) and holds what a new
-  ``Experiment(spec)`` holds, bit for bit (``test_experiment_refresh._holds_the_same``); the file is read in full
-  once;
+  ``Experiment(spec)`` holds, bit for bit (``test_experiment_refresh._holds_the_same``: values, dtypes and strides),
+  across the pickle too; the file is read in full once;
 - a file that gains a scan after the reading ahead gives the same Experiment as a new reading of the grown file;
 - the monitor rule's left-out spectra and its note in Messages are the same with and without the reading ahead, on a
   synthetic MCA scan with a Monc dip that the rule leaves out at level 2;
@@ -21,9 +26,11 @@ What is checked, on synthetic data only:
   kept and brought up to date, as on main) or when the timeline is on show at the opening (its reading gives the pair);
 - ``specExperiment`` before the reading ahead is done waits for it and takes it (one full reading, not two); one that
   failed is dropped and the window reads the file itself;
-- the window closed while it runs: no exception, no timer left running.
+- the window closed while it runs, or another file opened: no exception, no timer left running, and in a process the
+  process ended.
 """
 import os
+import pickle
 import threading
 import time
 
@@ -33,6 +40,7 @@ import pytest
 import mainwindow
 import synth
 from lss_core import experiment as expmod
+from lss_core import procjob
 from synthetic import mca_elements as me
 from test_experiment_refresh import _holds_the_same
 
@@ -77,17 +85,45 @@ class _Gates:
 def gates(monkeypatch):
     """The readings ahead held at will (_Gates); every gate is set at the end, so that no thread is left waiting."""
     out = _Gates()
-    real = mainwindow.experimentWarm
+    real = procjob.read_experiment
 
     def warm(progress, spec):
         g = out.take(spec)
         if g is not None and not g.wait(30):
             raise TimeoutError('the test never opened the gate of %s' % spec)
         return real(progress, spec)
-    monkeypatch.setattr(mainwindow, 'experimentWarm', warm)
+    monkeypatch.setattr(procjob, 'read_experiment', warm)
     yield out
     for g in out.all:
         g.set()
+
+
+def _end_spares():
+    """The spare processes the tasks started: their starts waited for, then ended."""
+    for t in threading.enumerate():
+        if t.name == 'lss-job-warm':
+            t.join(60)
+    procjob.stop()
+
+
+@pytest.fixture(params=['thread', 'process'])
+def mode(request, monkeypatch):
+    """How the reading ahead runs: on a thread (worker processes off, the suite's way) or in a process of its own
+    (procpool's state made other than 'off', as with worker processes on)."""
+    if request.param == 'thread':
+        yield 'thread'
+        return
+    from lss_core import procpool
+    procjob.stop()
+    monkeypatch.setattr(procpool, 'state', lambda: 'ready')
+    try:
+        yield 'process'
+    finally:
+        _end_spares()
+
+
+def _ran_as(task, mode):
+    return isinstance(task, procjob.ProcessTask) == (mode == 'process')
 
 
 def _until(qapp, cond, timeout=20.0):
@@ -102,8 +138,8 @@ def _arrived(w, qapp, job=None):
     """Wait for reading ahead ``job`` (default: the one under way) to be taken over by the window's timer
     (specWarmPoll)."""
     job = job or w.specWarm
-    assert job is not None and job['task'].wait(30)
-    assert _until(qapp, lambda: w.specWarm is None)
+    assert job is not None and job['task'].wait(120)       # a process: its start and imports on a slow runner
+    assert _until(qapp, lambda: w.specWarm is None, timeout=60)
     return job
 
 
@@ -113,23 +149,25 @@ def _timer_idle(w):
 
 
 def test_the_pair_read_ahead_is_experiment_nows_and_a_new_reading_bit_for_bit(window, qapp, recorder, tmp_path,
-                                                                                made):
+                                                                                made, mode):
     spec = synth.make_dataset(tmp_path / 'data')
     w = window
     w.openSpecFile(fname=spec)
+    assert _ran_as(w.specWarm['task'], mode)
     job = _arrived(w, qapp)
     pair = w._specExperiment
     assert pair is job['task'].result and _timer_idle(w)
     st = os.stat(spec)
     assert pair[0] == (os.path.abspath(spec), st.st_mtime_ns, st.st_size)
-    assert made == [os.path.abspath(spec)]                    # read in full once, by the thread
-    assert w.specExperiment() is pair[1] and len(made) == 1   # taken as it is: the file has not changed
-    _holds_the_same(pair[1], expmod.Experiment(spec))
+    here = [os.path.abspath(spec)] if mode == 'thread' else []    # (a process's reading is not counted here)
+    assert made == here                                         # read in full once, by the worker
+    assert w.specExperiment() is pair[1] and made == here       # taken as it is: the file has not changed
+    _holds_the_same(pair[1], expmod.Experiment(spec))           # across the pickle too: values, dtypes, strides
     assert recorder.exceptions == []
 
 
 def test_a_scan_gained_after_the_reading_ahead_gives_what_a_new_reading_gives(window, qapp, recorder, tmp_path,
-                                                                             made):
+                                                                             made, mode):
     spec = synth.make_dataset(tmp_path / 'data')
     text = open(spec, encoding='utf-8').read()
     cut = text.rindex('#S ')
@@ -137,16 +175,35 @@ def test_a_scan_gained_after_the_reading_ahead_gives_what_a_new_reading_gives(wi
         f.write(text[:cut])
     w = window
     w.openSpecFile(fname=spec)
+    assert _ran_as(w.specWarm['task'], mode)
     _arrived(w, qapp)
     warm = w._specExperiment[1]
     n = len(warm.scans)
+    reads = len(made)
     with open(spec, 'a', encoding='utf-8', newline='') as f:      # the run goes on: the scan is written
         f.write(text[cut:])
     grown = w.specExperiment()                                  # as the first Fit lines or Sum All asks for it
     assert grown is not warm and len(grown.scans) == n + 1 and len(warm.scans) == n
-    assert len(made) == 1                                       # brought up to date, not read again in full
+    assert len(made) == reads                                   # brought up to date (refreshed), not read in full
     _holds_the_same(grown, expmod.Experiment(spec))
     assert recorder.exceptions == []
+
+
+def test_the_pair_sent_back_from_a_process_keeps_its_arrays_layout(tmp_path):
+    """procjob._ViewsKept (what read_experiment sends back from a process): a scan's columns, views of one array in a
+    new reading, are views again when loaded, with their strides; a plain pickle would make each a copy."""
+    spec = synth.make_dataset(tmp_path / 'data')
+    pair = expmod.experiment_now(spec, None)
+    back = pickle.loads(pickle.dumps(procjob._ViewsKept(pair)))
+    assert back[0] == pair[0]
+    _holds_the_same(back[1], expmod.Experiment(spec))
+    _holds_the_same(back[1].refreshed(), expmod.Experiment(spec))
+    n = next(iter(pair[1].scans))
+    c = next(iter(pair[1].scans[n].columns))
+    v = pair[1].scans[n].columns[c]
+    assert v.base is not None                                   # (a view in a new reading, so the test means it)
+    plain = pickle.loads(pickle.dumps(pair))[1].scans[n].columns[c]
+    assert plain.strides != v.strides and back[1].scans[n].columns[c].strides == v.strides
 
 
 def _dip_spec(root, npts=7, name='m'):
@@ -167,9 +224,10 @@ def _dip_spec(root, npts=7, name='m'):
     return spec
 
 
-def _rule(w, qapp, recorder, spec, tmp_path):
+def _rule(w, qapp, recorder, spec, tmp_path, mode=None):
     """Open ``spec`` on the MCA tab with every spectrum on show, and run Sum All's monitor rule: (the spectra it
-    leaves out, its settings, the rule's messages), and the pair the rule's Experiment came from."""
+    leaves out, its settings, the rule's messages), and the pair the rule's Experiment came from. ``mode``: how a
+    reading ahead, if one starts, must run."""
     import sweep
     from test_fitlines_window import EL_RANGE
     w.prefs['auto_save'] = False
@@ -182,6 +240,7 @@ def _rule(w, qapp, recorder, spec, tmp_path):
     sweep._select_images(w, qapp, None)
     w.ui.mcaRanLineEdit.setText(EL_RANGE)
     if job is not None:
+        assert mode is None or _ran_as(job['task'], mode)
         _arrived(w, qapp, job)
         assert w._specExperiment is job['task'].result       # the reading ahead, taken over before the rule
     before = len(recorder.messages)
@@ -190,7 +249,7 @@ def _rule(w, qapp, recorder, spec, tmp_path):
 
 
 def test_the_monitor_rule_leaves_out_and_says_the_same_with_the_reading_ahead(window, qapp, recorder, tmp_path,
-                                                                            monkeypatch, made):
+                                                                            monkeypatch, made, mode):
     spec = _dip_spec(tmp_path / 'm')
     w = window
     w.prefs['monitor_doubt_mca'] = 2
@@ -199,8 +258,9 @@ def test_the_monitor_rule_leaves_out_and_says_the_same_with_the_reading_ahead(wi
         plain, used = _rule(w, qapp, recorder, spec, tmp_path)
     assert getattr(w, 'specWarm', None) is None and len(made) == 1   # read by the rule, on the window's thread
     w._specExperiment = None                                    # as in a new session: no pair of the file held, so
-    ahead, warm = _rule(w, qapp, recorder, spec, tmp_path)      # the opening reads ahead, and it is taken over
-    assert warm is not used and len(made) == 2                  # the second reading: the thread's, not the rule's
+    ahead, warm = _rule(w, qapp, recorder, spec, tmp_path, mode)   # the opening reads ahead, and it is taken over
+    # the second reading: the worker's, not the rule's (a process's is not counted here)
+    assert warm is not used and len(made) == (2 if mode == 'thread' else 1)
     assert plain[0] and len(plain[0]) == 1                      # the dip's spectrum left out
     assert ahead == plain                                       # the same spectra, settings and words
     assert len(plain[2]) == 1 and 'level 2' in plain[2][0]
@@ -253,7 +313,7 @@ def test_opening_a_again_starts_a_new_reading_ahead_and_drops_the_first(window, 
 
 
 def test_opening_the_same_file_again_keeps_the_windows_experiment_and_its_caches(window, qapp, recorder, tmp_path,
-                                                                                made):
+                                                                                made, mode):
     spec = synth.make_dataset(tmp_path / 'data')
     text = open(spec, encoding='utf-8').read()
     cut = text.rindex('#S ')
@@ -261,17 +321,19 @@ def test_opening_the_same_file_again_keeps_the_windows_experiment_and_its_caches
         f.write(text[:cut])
     w = window
     w.openSpecFile(fname=spec)
+    assert _ran_as(w.specWarm['task'], mode)
     _arrived(w, qapp)
     exp = w.specExperiment()
+    reads = len(made)
     exp._beam_fits['the test'] = 'a beam fit worked out'        # a cache filled by a burn dose or the timeline
     w.openSpecFile(fname=spec)                                  # unchanged: the same object
-    assert w.specWarm is None and w.specExperiment() is exp and len(made) == 1
+    assert w.specWarm is None and w.specExperiment() is exp and len(made) == reads
     with open(spec, 'a', encoding='utf-8', newline='') as f:      # the scan written
         f.write(text[cut:])
     w.openSpecFile(fname=spec)                                  # grown: brought up to date, its caches kept
     assert w.specWarm is None
     grown = w.specExperiment()
-    assert grown is not exp and grown._beam_fits is exp._beam_fits and len(made) == 1
+    assert grown is not exp and grown._beam_fits is exp._beam_fits and len(made) == reads
     assert len(grown.scans) == len(exp.scans) + 1
     assert recorder.exceptions == []
 
@@ -389,7 +451,7 @@ def test_a_reading_ahead_that_fails_is_dropped_and_the_window_reads_the_file(win
 
     def failing(progress, path):
         raise OSError('the test\'s failed reading')
-    monkeypatch.setattr(mainwindow, 'experimentWarm', failing)
+    monkeypatch.setattr(procjob, 'read_experiment', failing)
     w = window
     w.openSpecFile(fname=spec)
     assert w.specWarm['task'].wait(30)
@@ -413,4 +475,60 @@ def test_the_window_closed_while_it_reads_ahead(window, qapp, recorder, tmp_path
     assert job['task'].wait(30) and job['task'].error is None
     _until(qapp, lambda: False, timeout=0.2)                    # the window's events for a while: nothing happens
     assert getattr(w, '_specExperiment', None) is held and _timer_idle(w)
+    assert recorder.exceptions == []
+
+
+@pytest.fixture
+def processes(monkeypatch):
+    """Worker processes on (procpool's state), no spare waiting at the start (a job then starts its own process, which
+    takes a while: the window acts before it has read anything); the spares ended afterwards."""
+    from lss_core import procpool
+    procjob.stop()
+    monkeypatch.setattr(procpool, 'state', lambda: 'ready')
+    try:
+        yield
+    finally:
+        _end_spares()
+
+
+def _process_ended(task):
+    """The task is done (ended, or done first) and its process is gone."""
+    return task.wait(120) and not task.process.is_alive()
+
+
+def test_in_a_process_the_window_closed_mid_reading_leaves_no_process_or_timer(window, qapp, recorder, tmp_path,
+                                                                              processes):
+    spec = synth.make_dataset(tmp_path / 'data')
+    w = window
+    w.openSpecFile(fname=spec)
+    task = w.specWarm['task']
+    assert isinstance(task, procjob.ProcessTask) and not _timer_idle(w)
+    held = getattr(w, '_specExperiment', None)
+    t = time.monotonic()
+    w.close()
+    assert time.monotonic() - t < 5.0                           # the window does not wait for the process to end
+    assert w.specWarm is None and _timer_idle(w)
+    assert _process_ended(task)
+    assert task.cancelled and task.result is None               # ended (a new process takes far longer to start)
+    _until(qapp, lambda: False, timeout=0.2)
+    assert getattr(w, '_specExperiment', None) is held and _timer_idle(w)
+    assert recorder.exceptions == []
+
+
+def test_in_a_process_another_file_opened_mid_reading_ends_the_first(window, qapp, recorder, tmp_path, processes):
+    a = synth.make_dataset(tmp_path / 'a')
+    b = synth.make_burn_dataset(tmp_path / 'b')
+    w = window
+    w.openSpecFile(fname=a)
+    first = w.specWarm['task']
+    w.openSpecFile(fname=b)                                     # A's process still starting or reading
+    second = w.specWarm
+    assert isinstance(first, procjob.ProcessTask) and isinstance(second['task'], procjob.ProcessTask)
+    assert _process_ended(first)
+    assert first.cancelled and first.result is None             # ended, its result never sent
+    _arrived(w, qapp, second)
+    pair = w._specExperiment
+    assert pair is second['task'].result and pair[0][0] == os.path.abspath(b) and _timer_idle(w)
+    _holds_the_same(pair[1], expmod.Experiment(b))
+    assert _process_ended(second['task'])
     assert recorder.exceptions == []

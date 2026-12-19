@@ -156,13 +156,6 @@ def experimentNow(spec,held=None):
     return experiment_now(spec,held)
 
 
-def experimentWarm(progress,spec):
-    """The window's (key, Experiment) of SPEC file ``spec``, read ahead when the file is opened (#743 step 4) on a
-    worker: experimentNow(spec, None), built here alone and handed to the window once, finished. No Qt; module-level,
-    its argument and result plain data, so that a process could run it in place of a thread."""
-    return experimentNow(spec,None)
-
-
 def timelineWork(progress,spec,held,fit_cache,want,rows,data,build_cache=None):
     """The timeline tab's reading (#477), on a worker: no Qt object is touched. ``held``: the window's (key,
     Experiment) of ``spec`` (experimentNow); ``fit_cache``: its sample-height fits (lss_core.timeline.build); ``want``:
@@ -774,8 +767,8 @@ class MainWindow (QMainWindow, BurnTabs):
         self.updateBadges()                   # #292: the monitor badge says when the file records no gain
         self.liveAtOpen()                     # #434: Live on by default
         timeline=self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None)
-        if not timeline:                      # #743 step 4: the window's Experiment read ahead, on a thread (the
-            try:                              # timeline on show reads it itself, just below)
+        if not timeline:                      # #743 step 4: the window's Experiment read ahead, off the window's
+            try:                              # thread (the timeline on show reads it itself, just below)
                 self.specWarmStart()
             except Exception:                 # noqa: BLE001 (no reading ahead: the first use reads the file, as before)
                 self.log.info('the reading ahead of %s not started',self.specFileName,exc_info=True)
@@ -7440,9 +7433,12 @@ class MainWindow (QMainWindow, BurnTabs):
 
     # #743 step 4: the session's first full reading of the SPEC file (Experiment(spec)) was made by the first
     # reduction that asked for the window's Experiment: on the MCA path, the monitor rule of the first Fit lines or Sum
-    # All, on the window's thread. It is now started on a thread when the file is opened (specWarmStart) and taken
-    # over when it is done (specWarmPoll, every SPEC_WARM_POLL_MS); the window goes on meanwhile and never touches the
-    # object being built. The pair is experimentNow's own, so specExperiment still brings it up to date (the file
+    # All, on the window's thread. It is now started when the file is opened (specWarmStart: procjob.read_experiment,
+    # by procjob.start) and taken over when it is done (specWarmPoll, every SPEC_WARM_POLL_MS); the window goes on
+    # meanwhile and never touches the object being built. It runs in a worker process when worker processes are on
+    # (a thread's parse shares the window's GIL, and on a real scan it lengthened the window's own work at the
+    # opening), else on a thread (procjob.start's fallback, as runInBackground's). The pair pickles back. The pair is
+    # experimentNow's own (lss_core.experiment.experiment_now), so specExperiment still brings it up to date (the file
     # stat'ed, what it gained read). A reading ahead whose generation is not the current one (another file opened,
     # the same file opened again, the window closed), whose path is not the open file's, or that finds the window's
     # pair changed since it started (the timeline took one meanwhile) is dropped. None is started when the window
@@ -7453,16 +7449,18 @@ class MainWindow (QMainWindow, BurnTabs):
     SPEC_WARM_LABEL='SPEC file: read ahead'
 
     def specWarmStart(self):
-        """Start reading the open SPEC file's Experiment ahead, on a thread (experimentWarm); a reading ahead still
-        under way is dropped first. None when the window already holds a pair of this file (the file opened again):
-        specExperiment brings that one up to date, its caches (the beam fits, the series) kept, as before."""
+        """Start reading the open SPEC file's Experiment ahead (procjob.read_experiment): in a worker process of its
+        own when worker processes are on (procjob.start takes the spare and starts the next one at once), else on a
+        thread; no status-bar line either way. A reading ahead still under way is dropped first. None when the window
+        already holds a pair of this file (the file opened again): specExperiment brings that one up to date, its
+        caches (the beam fits, the series) kept, as before."""
         self.specWarmDrop()
         spec=os.path.abspath(self.specFileName)
         held=getattr(self,'_specExperiment',None)
         if held is not None and held[0][0]==spec:
             return
-        task=progressmod.BackgroundTask(experimentWarm,(spec,),label=self.SPEC_WARM_LABEL,track=False,
-                                        name='lss-spec-warm')
+        task=procjob.start(procjob.read_experiment,(spec,),label=self.SPEC_WARM_LABEL,
+                           progress=progressmod.Progress(self.SPEC_WARM_LABEL,track=False))
         self.specWarm=dict(gen=self.specWarmGen,spec=spec,held=held,task=task)
         timer=getattr(self,'specWarmTimer',None)
         if timer is None:
@@ -7472,8 +7470,10 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def specWarmDrop(self):
         """Drop the reading ahead under way, if any: the generation moves on so that its result is never used, and
-        its timer stops. The thread ends by itself (a reading cannot be stopped half way)."""
+        its timer stops. A process still reading is ended (ProcessTask.kill: its watcher thread ends it, the window
+        does not wait); a thread ends by itself (a reading cannot be stopped half way)."""
         self.specWarmGen=getattr(self,'specWarmGen',0)+1
+        job=getattr(self,'specWarm',None)
         self.specWarm=None
         timer=getattr(self,'specWarmTimer',None)
         if timer is not None:
@@ -7481,6 +7481,9 @@ class MainWindow (QMainWindow, BurnTabs):
                 timer.stop()
             except RuntimeError:            # the window is being deleted
                 pass
+        t=job['task'] if job is not None else None
+        if t is not None and not t.done and hasattr(t,'kill'):
+            t.kill()
 
     def specWarmCurrent(self,job):
         """Whether reading ahead ``job`` still belongs to the open file: its generation the current one and its path
@@ -7493,8 +7496,10 @@ class MainWindow (QMainWindow, BurnTabs):
         """The reading ahead's pair made the window's (``_specExperiment``) once it is done, when it is still current
         (specWarmCurrent) and the window's pair is the one it found when it started; else dropped, before any wait.
         ``wait``: when it is current but not done, wait for it (specExperiment: what is left of a reading under way is
-        never more than a new reading, and the worker needs nothing from the window's thread). A reading that failed
-        is dropped and logged; the caller's own reading then says what is wrong, as before. True when taken."""
+        not more than a new reading, plus, in a process, the pair sent back and, without a spare process waiting, the
+        process's start; the worker needs nothing from the window's thread). A reading that failed (a process that
+        ended without a result too) is dropped and logged; the caller's own reading then says what is wrong, as
+        before. True when taken."""
         job=getattr(self,'specWarm',None)
         if job is None:
             return False
