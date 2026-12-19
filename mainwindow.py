@@ -726,6 +726,13 @@ class MainWindow (QMainWindow, BurnTabs):
             fname=QFileDialog.getOpenFileName(caption='Open Spec File')[0]
         if fname=='':
             return
+        return self.openSpecFileNamed(fname)
+
+    @heartbeat.run          # #828: opening a SPEC file is a run of the heartbeat (views.heartbeat), when it is on
+    def openSpecFileNamed(self,fname):
+        """openSpecFile's work once the file is named (File > Open after its dialog, the Tools menu, a test): a run of
+        the heartbeat, so that its sections ('Open: ...', 'Read: ...', 'Series: ...') are recorded; the file dialog,
+        which waits for the user, stays outside it."""
         if not is_spec_file(fname):
             # leave whatever is loaded untouched
             self.notify('"'+str(fname)+'" is not a SPEC file (it does not start with #F), or it cannot be read. Nothing was changed.')
@@ -734,16 +741,20 @@ class MainWindow (QMainWindow, BurnTabs):
         self.specFileName=fname
         self.specWarmDrop()                   # #743 step 4: the last opening's reading ahead is never taken now
         if self.specFileName!='':
-            self.clearAll()
-            self.pilDisplayForFile(self.specFileName)   # a new SPEC file resets the display (F88)
+            with heartbeat.section('Open: window cleared (clearAll)'):
+                self.clearAll()
+            with heartbeat.section('Open: the detector display reset (pilDisplayForFile)'):
+                self.pilDisplayForFile(self.specFileName)   # a new SPEC file resets the display (F88)
             self.directory=str(QFileInfo(self.specFileName).absolutePath())
             self.directory_old=self.directory
-            logpath,fallback=reader_log.attach_spec_log(self.specFileName)
+            with heartbeat.section('Open: the log attached'):
+                logpath,fallback=reader_log.attach_spec_log(self.specFileName)
             if fallback and logpath is not None:
                 self.notify('The folder of the SPEC file cannot be written to. The log for this file is kept at '+logpath,title='Log')
             elif logpath is None:
                 self.notify('No log file could be opened for this SPEC file.',title='Log')
-            self.takeReaderLockAtOpen()        # D1, the owner's revised Q5 (2026-11-25): the lock on opening
+            with heartbeat.section('Open: the reader lock taken'):
+                self.takeReaderLockAtOpen()        # D1, the owner's revised Q5 (2026-11-25): the lock on opening
         else:
             try:
                 self.directory=self.directory_old
@@ -757,15 +768,22 @@ class MainWindow (QMainWindow, BurnTabs):
         self.specPar={}
         self.startLineNum=0
         self.endScanNum=0
-        self.readSpecFile()
+        with heartbeat.section('Open: readSpecFile'):
+            self.readSpecFile()
         self.ui.specFileLabel.setText('SpecFile: '+paths.base(self.specFileName))
         self.scriptLine('exp = Experiment(%r)' % os.path.abspath(self.specFileName))
-        self.resetMcaElements()               # #570: a new file's own selection, none yet
-        self.mcaFitSetupResolved(None)        # #738: no fit with this file yet: the model line says so
-        self.restoreWorkbookSettings()        # #145: the settings this file was last reduced with
-        self.restoreMcaElementsData()
-        self.updateBadges()                   # #292: the monitor badge says when the file records no gain
-        self.liveAtOpen()                     # #434: Live on by default
+        with heartbeat.section('Open: MCA elements reset'):
+            self.resetMcaElements()               # #570: a new file's own selection, none yet
+        with heartbeat.section('Open: Fit setup model line'):
+            self.mcaFitSetupResolved(None)        # #738: no fit with this file yet: the model line says so
+        with heartbeat.section('Open: workbook settings restored'):
+            self.restoreWorkbookSettings()        # #145: the settings this file was last reduced with
+        with heartbeat.section('Open: MCA elements data restored'):
+            self.restoreMcaElementsData()
+        with heartbeat.section('Open: badges'):
+            self.updateBadges()                   # #292: the monitor badge says when the file records no gain
+        with heartbeat.section('Open: Live at opening'):
+            self.liveAtOpen()                     # #434: Live on by default
         timeline=self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None)
         if not timeline:                      # #743 step 4: the window's Experiment read ahead, off the window's
             try:                              # thread (the timeline on show reads it itself, just below)
@@ -846,13 +864,15 @@ class MainWindow (QMainWindow, BurnTabs):
             progress.setMinimum(1)
             mirror=statusprogress.MirroredDialog(progress,self.startProgress('Reading SPEC file'),self.repaintProgress)
             try:
-                self.specRead=specread(self.specFileName,startLineNum=self.startLineNum, endScanNum=self.endScanNum, beamline=self.beamline,data=self.specData,par=self.specPar,progress=mirror)
+                with heartbeat.section('Read: specread (the SPEC file parsed)'):
+                    self.specRead=specread(self.specFileName,startLineNum=self.startLineNum, endScanNum=self.endScanNum, beamline=self.beamline,data=self.specData,par=self.specPar,progress=mirror)
             finally:
                 mirror.finish()
         else:
             self.messageBox('Warning: There is no SPEC loaded!')
             return
-        self.clearAll()
+        with heartbeat.section('Read: window cleared again (clearAll)'):
+            self.clearAll()
         if self.startLineNum==0:
             inipil=0
         else:
@@ -892,7 +912,8 @@ class MainWindow (QMainWindow, BurnTabs):
                             title='SPEC file',level='info')
             self.scanlines=[self.specData[i]['ScanLine'] for i in scannums]
             first=self.ui.scanListWidget.count()
-            self.ui.scanListWidget.addItems(self.scanlines)
+            with heartbeat.section('Read: scan list filled'):
+                self.ui.scanListWidget.addItems(self.scanlines)
             for k,n in enumerate(scannums):
                 self.ui.scanListWidget.item(first+k).setData(SCAN_ROLE,int(n))
             if np.any([self.specPar[i]['Detector']=='Vortex' for i in scannums]):
@@ -910,7 +931,8 @@ class MainWindow (QMainWindow, BurnTabs):
             if np.any([self.specPar[i]['Detector']=='Pilatus' for i in scannums]):
                 if inipil==0:
                     self.pilDirs={}          # a new file: its folders are looked up again
-                self.resolvePilatusFolders(scannums)      # F17 (#237): pilatus/ for the 100K, pilatus1m/ for the 1M
+                with heartbeat.section('Read: Pilatus folders resolved'):
+                    self.resolvePilatusFolders(scannums)      # F17 (#237): pilatus/ for the 100K, pilatus1m/ for the 1M
                 self.pilftail='.tif'
                 print ("Pilatus Images Found!!")
                 if inipil==0:
@@ -919,8 +941,10 @@ class MainWindow (QMainWindow, BurnTabs):
                     self.ui.refQcLineEdit.setText('0.0217') #preset the critical q
                     if not self.absFacEnergyCheckBox.isChecked():   # with "from E", the scans' energy sets it
                         self.ui.AbsFacLineEdit.setText(str(ABSFAC_10KEV)) # 50 um Al at 10 keV (was '1.42')
-            self.updateSeries()             # after the folders are known: it counts the frames and spectra on disk
-            self.checkStaleResults()
+            with heartbeat.section('Read: series (frames and spectra counted on disk)'):
+                self.updateSeries()             # after the folders are known: it counts the frames and spectra on disk
+            with heartbeat.section('Read: stale results checked'):
+                self.checkStaleResults()
         self.ui.statusBar.showMessage('Done')
         self.scanCenter={}
 
@@ -1002,13 +1026,16 @@ class MainWindow (QMainWindow, BurnTabs):
         cache=self.__dict__.setdefault('_scanInfoCache',{})
         growing=self.liveOn()
         try:
-            info=seriesmod.scan_info(self.specData,self.specPar,cache)
-            self.scanPoints=self.dataCounts({x.num:x.points for x in info})
+            with heartbeat.section('Series: scan_info'):
+                info=seriesmod.scan_info(self.specData,self.specPar,cache)
+            with heartbeat.section('Series: dataCounts (frames and spectra on disk)'):
+                self.scanPoints=self.dataCounts({x.num:x.points for x in info})
             last=getattr(self,'_seriesFrom',None)
             if live and last is not None and last[0]==info and last[1]==growing:
                 found=last[2]                        # no scan changed: the same series
             else:
-                found=seriesmod.all_series(info,growing=growing)   # live: the last series may be in progress
+                with heartbeat.section('Series: all_series'):
+                    found=seriesmod.all_series(info,growing=growing)   # live: the last series may be in progress
             self._seriesFrom=(info,growing,found)
         except Exception as e:                       # a nicety: the list works without it
             self.log.info('series not found: %s',e)
@@ -1273,7 +1300,8 @@ class MainWindow (QMainWindow, BurnTabs):
                 out[n]=0 if out[n] else out[n]
                 continue
             if cache.get(path,(None,))[0]!=size:
-                cache[path]=(size,self.countSpectra(path))
+                with heartbeat.section('Series: countSpectra (an MCA file read)'):
+                    cache[path]=(size,self.countSpectra(path))
             k=cache[path][1]
             out[n]=k if not out[n] else min(out[n],k)
         return out
@@ -1281,19 +1309,10 @@ class MainWindow (QMainWindow, BurnTabs):
     @staticmethod
     def countSpectra(path):
         """Spectra in an MCA file: one '#S' block each (a multi-element file
-        holds one block per element and point: its distinct 'Point:' values)."""
-        blocks,pointset=0,set()
-        try:
-            with open(path,errors='replace') as f:
-                for line in f:
-                    if line.startswith('#S'):
-                        blocks+=1
-                        for w in line.split():
-                            if w.startswith('Point:'):
-                                pointset.add(w)
-        except OSError:
-            return 0
-        return len(pointset) if pointset else blocks
+        holds one block per element and point: its distinct 'Point:' values).
+        #828: counted at the byte level, the same count as the line-by-line
+        read it replaces (lss_core.mcafiles.count_spectra)."""
+        return mcafiles.count_spectra(path)
 
     def liveTick(self):
         """L1: the file grew: read it again, keep the selection (L3), stop at the end (L4)."""
