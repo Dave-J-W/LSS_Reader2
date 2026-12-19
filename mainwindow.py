@@ -1456,7 +1456,24 @@ class MainWindow (QMainWindow, BurnTabs):
                 return False
             task.wait()
         self.mcaCountDrop()
-        self.mcaCountLand(task,check,job)
+        try:
+            self.mcaCountLand(task,check,job)
+        except Exception:                   # noqa: BLE001 (review L4: the next caller that needs them counts them)
+            self.log.exception('the MCA spectra counts of %s could not be landed',job['spec'])
+            return False
+        return True
+
+    def mcaCountsOnDemand(self):
+        """Counts still unknown with no current job to bring them (it failed, was dropped, or its landing failed:
+        review L4) counted here, on the window's thread, as before #828 (b). True when every count is known; False
+        while a current job is under way (its landing brings them)."""
+        if not self.scanPointsPending():
+            return True
+        job=getattr(self,'mcaCount',None)
+        if job is not None and self.mcaCountCurrent(job):
+            return False
+        self.mcaCountDrop()
+        self.scanPoints=self.dataCounts(self._scanPointsFrom)
         return True
 
     def mcaCountLand(self,task,check=True,job=None):
@@ -1548,7 +1565,7 @@ class MainWindow (QMainWindow, BurnTabs):
                 QTimer.singleShot(0,self.mcaCountStaleCheckLater)
         if self.scanPointsPending():         # (no job left, or a wait cancelled: counted here, as before)
             self.mcaCountDrop()
-            self.scanPoints=self.dataCounts(self._scanPointsFrom)
+            self.mcaCountsOnDemand()
         return self.scanPoints
 
     MCA_COUNT_WAIT_LABEL='MCA files: waiting for the spectra count'
@@ -14010,8 +14027,9 @@ class MainWindow (QMainWindow, BurnTabs):
         #828 (b): not made while a count is unknown (scanPointsPending: the opening's count job under way), and made
         when the counts land (mcaCountLand). mark_stale writes every row's whole reason, the points' part with the
         rest, so a check without the counts would clear a 'points' mark it cannot judge; waiting here would bring the
-        opening's freeze back."""
-        if self.scanPointsPending():
+        opening's freeze back. Unknown counts with no job to bring them (review L4) are counted here first
+        (mcaCountsOnDemand), as before."""
+        if self.scanPointsPending() and not self.mcaCountsOnDemand():
             self.log.info('stale check left until the MCA spectra counts land')
             return
         try:

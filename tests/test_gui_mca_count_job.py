@@ -599,3 +599,42 @@ def test_the_saves_wait_handles_events_and_shows_a_busy_bar(window, qapp, record
         g['event'].set()
         assert not [p for p in progressmod.tracked() if p.label == w.MCA_COUNT_WAIT_LABEL]
     assert recorder.exceptions == []
+
+
+def test_counts_left_unknown_with_no_job_are_counted_by_the_next_caller(window, qapp, recorder, tmp_path,
+                                                                       monkeypatch):
+    """Review L4: never unknown for good. A job that raises: its landing counts here, as before. A landing that
+    raises, or a job dropped as not current, leaves the counts unknown with no job: the next caller that needs them
+    (the stale check, the save, a live tick) counts them here."""
+    spec = _make(tmp_path / 'data')
+    w = window
+
+    def boom(progress, paths):
+        raise RuntimeError('the share went away')
+    real_job = procjob.count_spectra_paths
+    monkeypatch.setattr(procjob, 'count_spectra_paths', boom)
+    w.mcaCountCache = {}
+    _open(w, spec)
+    assert w.scanPointsPending() == {1, 2, 3, 4}
+    _landed(w, qapp)
+    assert w.scanPoints == TRUE                                  # the job failed: counted at its landing
+    monkeypatch.setattr(procjob, 'count_spectra_paths', real_job)
+    real_land = w.mcaCountLand
+
+    def land_fails(*a, **k):
+        raise RuntimeError('a landing that fails')
+    for caller in ('stale check', 'save', 'live tick'):
+        w.mcaCountCache = {}
+        w.mcaCountLand = land_fails
+        _open(w, spec)
+        _landed(w, qapp)                                         # the landing failed: no job, counts unknown
+        assert w.mcaCount is None and w.scanPointsPending() == {1, 2, 3, 4}
+        w.mcaCountLand = real_land
+        if caller == 'stale check':
+            w.checkStaleResults()
+        elif caller == 'save':
+            assert w.scanPointsKnown() == TRUE
+        else:
+            assert w.liveRead() == ([], [])                     # no growth from an unknown count either
+        assert w.scanPoints == TRUE and w.scanPointsPending() == set()
+    assert recorder.exceptions == []
