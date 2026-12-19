@@ -1,34 +1,76 @@
 {
  "bad_pixels": {
   "angles": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "calibrate",
-     "response": "beam"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "calibrate",
+      "response": "beam"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Angles",
+      "bad_pixel_factor": 3,
+      "bad_pixel_iterations": 2,
+      "params": "<call GIDParams>"
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Angles",
-     "bad_pixel_factor": 3,
-     "bad_pixel_iterations": 2,
-     "params": "<call GIDParams>"
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   },
   "changed": [
    "response",
@@ -36,103 +78,199 @@
    "beam_levels"
   ],
   "params": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "absfac": null,
-     "angles": "exact",
-     "apply_joins": true,
-     "area_correction": true,
-     "arm_correction": true,
-     "beam_centre_mm": null,
-     "beam_fwhm_um": 0.0,
-     "beam_h_fwhm_mm": 1.0,
-     "beam_levels": "shared",
-     "columns": 3,
-     "distance": "calibrate",
-     "dth_decimals": 3,
-     "footprint": "exact",
-     "hard_slit_offset_mm": 32.0,
-     "join_estimator": "ml",
-     "join_method": "chain",
-     "min_frames": 2,
-     "normalise": "monitor",
-     "pinhole": true,
-     "pinhole_distance_mm": 0.0,
-     "polarisation": true,
-     "qz_decimals": 3,
-     "response": "beam",
-     "row_max": 486,
-     "row_min": 15,
-     "transverse": "intersection",
-     "unmatched_levels": "refuse",
-     "vjoin_kind": "cubic"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "absfac": null,
+      "angles": "exact",
+      "apply_joins": true,
+      "area_correction": true,
+      "arm_correction": true,
+      "beam_centre_mm": null,
+      "beam_fwhm_um": 0.0,
+      "beam_h_fwhm_mm": 1.0,
+      "beam_levels": "shared",
+      "columns": 3,
+      "distance": "calibrate",
+      "dth_decimals": 3,
+      "footprint": "exact",
+      "hard_slit_offset_mm": 32.0,
+      "join_estimator": "ml",
+      "join_method": "chain",
+      "min_frames": 2,
+      "normalise": "monitor",
+      "pinhole": true,
+      "pinhole_distance_mm": 0.0,
+      "polarisation": true,
+      "qz_decimals": 3,
+      "response": "beam",
+      "row_max": 486,
+      "row_min": 15,
+      "transverse": "intersection",
+      "unmatched_levels": "refuse",
+      "vjoin_kind": "cubic"
+     }
     }
-   }
+   },
+   "statements": [
+    {
+     "kind": "expr",
+     "value": {
+      "args": [],
+      "call": "GIDParams",
+      "nargs": 0
+     }
+    }
+   ]
   },
   "script": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "calibrate",
-     "response": "beam"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "calibrate",
+      "response": "beam"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Q",
+      "bad_pixel_factor": 3,
+      "bad_pixel_iterations": 2,
+      "params": "<call GIDParams>"
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Q",
-     "bad_pixel_factor": 3,
-     "bad_pixel_iterations": 2,
-     "params": "<call GIDParams>"
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   }
  },
  "db_pos": {
   "angles": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "calibrate",
-     "response": "beam"
-    }
-   },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
-     ]
-    ],
-    "kw": {
-     "axes": "Angles",
-     "db_pos": [
-      47.0,
-      53.0
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "calibrate",
+      "response": "beam"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
      ],
-     "params": "<call GIDParams>"
+     "kw": {
+      "axes": "Angles",
+      "db_pos": [
+       47.0,
+       53.0
+      ],
+      "params": "<call GIDParams>"
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
+     ]
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
+    }
+   ]
   },
   "changed": [
    "response",
@@ -140,101 +278,197 @@
    "beam_levels"
   ],
   "params": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "absfac": null,
-     "angles": "exact",
-     "apply_joins": true,
-     "area_correction": true,
-     "arm_correction": true,
-     "beam_centre_mm": null,
-     "beam_fwhm_um": 0.0,
-     "beam_h_fwhm_mm": 1.0,
-     "beam_levels": "shared",
-     "columns": 3,
-     "distance": "calibrate",
-     "dth_decimals": 3,
-     "footprint": "exact",
-     "hard_slit_offset_mm": 32.0,
-     "join_estimator": "ml",
-     "join_method": "chain",
-     "min_frames": 2,
-     "normalise": "monitor",
-     "pinhole": true,
-     "pinhole_distance_mm": 0.0,
-     "polarisation": true,
-     "qz_decimals": 3,
-     "response": "beam",
-     "row_max": 486,
-     "row_min": 15,
-     "transverse": "intersection",
-     "unmatched_levels": "refuse",
-     "vjoin_kind": "cubic"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "absfac": null,
+      "angles": "exact",
+      "apply_joins": true,
+      "area_correction": true,
+      "arm_correction": true,
+      "beam_centre_mm": null,
+      "beam_fwhm_um": 0.0,
+      "beam_h_fwhm_mm": 1.0,
+      "beam_levels": "shared",
+      "columns": 3,
+      "distance": "calibrate",
+      "dth_decimals": 3,
+      "footprint": "exact",
+      "hard_slit_offset_mm": 32.0,
+      "join_estimator": "ml",
+      "join_method": "chain",
+      "min_frames": 2,
+      "normalise": "monitor",
+      "pinhole": true,
+      "pinhole_distance_mm": 0.0,
+      "polarisation": true,
+      "qz_decimals": 3,
+      "response": "beam",
+      "row_max": 486,
+      "row_min": 15,
+      "transverse": "intersection",
+      "unmatched_levels": "refuse",
+      "vjoin_kind": "cubic"
+     }
     }
-   }
+   },
+   "statements": [
+    {
+     "kind": "expr",
+     "value": {
+      "args": [],
+      "call": "GIDParams",
+      "nargs": 0
+     }
+    }
+   ]
   },
   "script": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "calibrate",
-     "response": "beam"
-    }
-   },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
-     ]
-    ],
-    "kw": {
-     "axes": "Q",
-     "db_pos": [
-      47.0,
-      53.0
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "calibrate",
+      "response": "beam"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
      ],
-     "params": "<call GIDParams>"
+     "kw": {
+      "axes": "Q",
+      "db_pos": [
+       47.0,
+       53.0
+      ],
+      "params": "<call GIDParams>"
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
+     ]
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
+    }
+   ]
   }
  },
  "default": {
   "angles": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "calibrate",
-     "response": "beam"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "calibrate",
+      "response": "beam"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Angles",
+      "params": "<call GIDParams>"
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Angles",
-     "params": "<call GIDParams>"
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   },
   "changed": [
    "response",
@@ -242,67 +476,121 @@
    "beam_levels"
   ],
   "params": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "absfac": null,
-     "angles": "exact",
-     "apply_joins": true,
-     "area_correction": true,
-     "arm_correction": true,
-     "beam_centre_mm": null,
-     "beam_fwhm_um": 0.0,
-     "beam_h_fwhm_mm": 1.0,
-     "beam_levels": "shared",
-     "columns": 3,
-     "distance": "calibrate",
-     "dth_decimals": 3,
-     "footprint": "exact",
-     "hard_slit_offset_mm": 32.0,
-     "join_estimator": "ml",
-     "join_method": "chain",
-     "min_frames": 2,
-     "normalise": "monitor",
-     "pinhole": true,
-     "pinhole_distance_mm": 0.0,
-     "polarisation": true,
-     "qz_decimals": 3,
-     "response": "beam",
-     "row_max": 486,
-     "row_min": 15,
-     "transverse": "intersection",
-     "unmatched_levels": "refuse",
-     "vjoin_kind": "cubic"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "absfac": null,
+      "angles": "exact",
+      "apply_joins": true,
+      "area_correction": true,
+      "arm_correction": true,
+      "beam_centre_mm": null,
+      "beam_fwhm_um": 0.0,
+      "beam_h_fwhm_mm": 1.0,
+      "beam_levels": "shared",
+      "columns": 3,
+      "distance": "calibrate",
+      "dth_decimals": 3,
+      "footprint": "exact",
+      "hard_slit_offset_mm": 32.0,
+      "join_estimator": "ml",
+      "join_method": "chain",
+      "min_frames": 2,
+      "normalise": "monitor",
+      "pinhole": true,
+      "pinhole_distance_mm": 0.0,
+      "polarisation": true,
+      "qz_decimals": 3,
+      "response": "beam",
+      "row_max": 486,
+      "row_min": 15,
+      "transverse": "intersection",
+      "unmatched_levels": "refuse",
+      "vjoin_kind": "cubic"
+     }
     }
-   }
+   },
+   "statements": [
+    {
+     "kind": "expr",
+     "value": {
+      "args": [],
+      "call": "GIDParams",
+      "nargs": 0
+     }
+    }
+   ]
   },
   "script": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "calibrate",
-     "response": "beam"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "calibrate",
+      "response": "beam"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Q",
+      "params": "<call GIDParams>"
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Q",
-     "params": "<call GIDParams>"
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   },
   "text": {
    "angles": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Angles', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'))\ngid.save('result')",
@@ -312,139 +600,277 @@
  },
  "legacy": {
   "angles": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "pinhole": false
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "pinhole": false
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Angles",
+      "errors": {
+       "counting_scale": 1.08,
+       "excess_fraction": 0.00135,
+       "kind": "gaussian",
+       "mode": "budget",
+       "sigma": 0.0004
+      },
+      "params": "<call GIDParams>"
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Angles",
-     "errors": {
-      "counting_scale": 1.08,
-      "excess_fraction": 0.00135,
-      "kind": "gaussian",
-      "mode": "budget",
-      "sigma": 0.0004
-     },
-     "params": "<call GIDParams>"
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   },
   "changed": [
    "pinhole"
   ],
   "params": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "absfac": null,
-     "angles": "exact",
-     "apply_joins": true,
-     "area_correction": true,
-     "arm_correction": true,
-     "beam_centre_mm": null,
-     "beam_fwhm_um": 0.0,
-     "beam_h_fwhm_mm": 1.0,
-     "beam_levels": "shared",
-     "columns": 3,
-     "distance": "calibrate",
-     "dth_decimals": 3,
-     "footprint": "exact",
-     "hard_slit_offset_mm": 32.0,
-     "join_estimator": "ml",
-     "join_method": "chain",
-     "min_frames": 2,
-     "normalise": "monitor",
-     "pinhole": false,
-     "pinhole_distance_mm": 0.0,
-     "polarisation": true,
-     "qz_decimals": 3,
-     "response": "beam",
-     "row_max": 486,
-     "row_min": 15,
-     "transverse": "intersection",
-     "unmatched_levels": "refuse",
-     "vjoin_kind": "cubic"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "absfac": null,
+      "angles": "exact",
+      "apply_joins": true,
+      "area_correction": true,
+      "arm_correction": true,
+      "beam_centre_mm": null,
+      "beam_fwhm_um": 0.0,
+      "beam_h_fwhm_mm": 1.0,
+      "beam_levels": "shared",
+      "columns": 3,
+      "distance": "calibrate",
+      "dth_decimals": 3,
+      "footprint": "exact",
+      "hard_slit_offset_mm": 32.0,
+      "join_estimator": "ml",
+      "join_method": "chain",
+      "min_frames": 2,
+      "normalise": "monitor",
+      "pinhole": false,
+      "pinhole_distance_mm": 0.0,
+      "polarisation": true,
+      "qz_decimals": 3,
+      "response": "beam",
+      "row_max": 486,
+      "row_min": 15,
+      "transverse": "intersection",
+      "unmatched_levels": "refuse",
+      "vjoin_kind": "cubic"
+     }
     }
-   }
+   },
+   "statements": [
+    {
+     "kind": "expr",
+     "value": {
+      "args": [],
+      "call": "GIDParams",
+      "nargs": 0
+     }
+    }
+   ]
   },
   "script": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "pinhole": false
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "pinhole": false
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Q",
+      "errors": {
+       "counting_scale": 1.08,
+       "excess_fraction": 0.00135,
+       "kind": "gaussian",
+       "mode": "budget",
+       "sigma": 0.0004
+      },
+      "params": "<call GIDParams>"
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Q",
-     "errors": {
-      "counting_scale": 1.08,
-      "excess_fraction": 0.00135,
-      "kind": "gaussian",
-      "mode": "budget",
-      "sigma": 0.0004
-     },
-     "params": "<call GIDParams>"
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   }
  },
  "relax": {
   "angles": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "calibrate",
-     "response": "beam"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "calibrate",
+      "response": "beam"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Angles",
+      "params": "<call GIDParams>",
+      "relax": true
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Angles",
-     "params": "<call GIDParams>",
-     "relax": true
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   },
   "changed": [
    "response",
@@ -452,98 +878,194 @@
    "beam_levels"
   ],
   "params": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "absfac": null,
-     "angles": "exact",
-     "apply_joins": true,
-     "area_correction": true,
-     "arm_correction": true,
-     "beam_centre_mm": null,
-     "beam_fwhm_um": 0.0,
-     "beam_h_fwhm_mm": 1.0,
-     "beam_levels": "shared",
-     "columns": 3,
-     "distance": "calibrate",
-     "dth_decimals": 3,
-     "footprint": "exact",
-     "hard_slit_offset_mm": 32.0,
-     "join_estimator": "ml",
-     "join_method": "chain",
-     "min_frames": 2,
-     "normalise": "monitor",
-     "pinhole": true,
-     "pinhole_distance_mm": 0.0,
-     "polarisation": true,
-     "qz_decimals": 3,
-     "response": "beam",
-     "row_max": 486,
-     "row_min": 15,
-     "transverse": "intersection",
-     "unmatched_levels": "refuse",
-     "vjoin_kind": "cubic"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "absfac": null,
+      "angles": "exact",
+      "apply_joins": true,
+      "area_correction": true,
+      "arm_correction": true,
+      "beam_centre_mm": null,
+      "beam_fwhm_um": 0.0,
+      "beam_h_fwhm_mm": 1.0,
+      "beam_levels": "shared",
+      "columns": 3,
+      "distance": "calibrate",
+      "dth_decimals": 3,
+      "footprint": "exact",
+      "hard_slit_offset_mm": 32.0,
+      "join_estimator": "ml",
+      "join_method": "chain",
+      "min_frames": 2,
+      "normalise": "monitor",
+      "pinhole": true,
+      "pinhole_distance_mm": 0.0,
+      "polarisation": true,
+      "qz_decimals": 3,
+      "response": "beam",
+      "row_max": 486,
+      "row_min": 15,
+      "transverse": "intersection",
+      "unmatched_levels": "refuse",
+      "vjoin_kind": "cubic"
+     }
     }
-   }
+   },
+   "statements": [
+    {
+     "kind": "expr",
+     "value": {
+      "args": [],
+      "call": "GIDParams",
+      "nargs": 0
+     }
+    }
+   ]
   },
   "script": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "calibrate",
-     "response": "beam"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "calibrate",
+      "response": "beam"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Q",
+      "params": "<call GIDParams>",
+      "relax": true
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Q",
-     "params": "<call GIDParams>",
-     "relax": true
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   }
  },
  "response_distance": {
   "angles": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "header",
-     "response": "physical"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "header",
+      "response": "physical"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Angles",
+      "params": "<call GIDParams>"
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Angles",
-     "params": "<call GIDParams>"
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   },
   "changed": [
    "response",
@@ -551,114 +1073,210 @@
    "beam_levels"
   ],
   "params": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "absfac": null,
-     "angles": "exact",
-     "apply_joins": true,
-     "area_correction": true,
-     "arm_correction": true,
-     "beam_centre_mm": null,
-     "beam_fwhm_um": 0.0,
-     "beam_h_fwhm_mm": 1.0,
-     "beam_levels": "shared",
-     "columns": 3,
-     "distance": "header",
-     "dth_decimals": 3,
-     "footprint": "exact",
-     "hard_slit_offset_mm": 32.0,
-     "join_estimator": "ml",
-     "join_method": "chain",
-     "min_frames": 2,
-     "normalise": "monitor",
-     "pinhole": true,
-     "pinhole_distance_mm": 0.0,
-     "polarisation": true,
-     "qz_decimals": 3,
-     "response": "physical",
-     "row_max": 486,
-     "row_min": 15,
-     "transverse": "intersection",
-     "unmatched_levels": "refuse",
-     "vjoin_kind": "cubic"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "absfac": null,
+      "angles": "exact",
+      "apply_joins": true,
+      "area_correction": true,
+      "arm_correction": true,
+      "beam_centre_mm": null,
+      "beam_fwhm_um": 0.0,
+      "beam_h_fwhm_mm": 1.0,
+      "beam_levels": "shared",
+      "columns": 3,
+      "distance": "header",
+      "dth_decimals": 3,
+      "footprint": "exact",
+      "hard_slit_offset_mm": 32.0,
+      "join_estimator": "ml",
+      "join_method": "chain",
+      "min_frames": 2,
+      "normalise": "monitor",
+      "pinhole": true,
+      "pinhole_distance_mm": 0.0,
+      "polarisation": true,
+      "qz_decimals": 3,
+      "response": "physical",
+      "row_max": 486,
+      "row_min": 15,
+      "transverse": "intersection",
+      "unmatched_levels": "refuse",
+      "vjoin_kind": "cubic"
+     }
     }
-   }
+   },
+   "statements": [
+    {
+     "kind": "expr",
+     "value": {
+      "args": [],
+      "call": "GIDParams",
+      "nargs": 0
+     }
+    }
+   ]
   },
   "script": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "header",
-     "response": "physical"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "header",
+      "response": "physical"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Q",
+      "params": "<call GIDParams>"
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Q",
-     "params": "<call GIDParams>"
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   }
  },
  "subset": {
   "angles": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "calibrate",
-     "response": "beam"
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "calibrate",
+      "response": "beam"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Angles",
+      "params": "<call GIDParams>",
+      "points": {
+       "1": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10
+       ],
+       "2": [
+        1,
+        3,
+        5,
+        7,
+        9
+       ]
+      }
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
     }
    },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
      ]
-    ],
-    "kw": {
-     "axes": "Angles",
-     "params": "<call GIDParams>",
-     "points": {
-      "1": [
-       0,
-       2,
-       4,
-       6,
-       8,
-       10
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
       ],
-      "2": [
-       1,
-       3,
-       5,
-       7,
-       9
-      ]
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
      }
     }
-   },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   ]
   },
   "changed": [
    "response",
@@ -666,84 +1284,138 @@
    "beam_levels"
   ],
   "params": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "absfac": null,
-     "angles": "exact",
-     "apply_joins": true,
-     "area_correction": true,
-     "arm_correction": true,
-     "beam_centre_mm": null,
-     "beam_fwhm_um": 0.0,
-     "beam_h_fwhm_mm": 1.0,
-     "beam_levels": "shared",
-     "columns": 3,
-     "distance": "calibrate",
-     "dth_decimals": 3,
-     "footprint": "exact",
-     "hard_slit_offset_mm": 32.0,
-     "join_estimator": "ml",
-     "join_method": "chain",
-     "min_frames": 2,
-     "normalise": "monitor",
-     "pinhole": true,
-     "pinhole_distance_mm": 0.0,
-     "polarisation": true,
-     "qz_decimals": 3,
-     "response": "beam",
-     "row_max": 486,
-     "row_min": 15,
-     "transverse": "intersection",
-     "unmatched_levels": "refuse",
-     "vjoin_kind": "cubic"
-    }
-   }
-  },
-  "script": {
-   "GIDParams": {
-    "args": [],
-    "kw": {
-     "beam_levels": "shared",
-     "distance": "calibrate",
-     "response": "beam"
-    }
-   },
-   "exp.gid": {
-    "args": [
-     [
-      1,
-      2
-     ]
-    ],
-    "kw": {
-     "axes": "Q",
-     "params": "<call GIDParams>",
-     "points": {
-      "1": [
-       0,
-       2,
-       4,
-       6,
-       8,
-       10
-      ],
-      "2": [
-       1,
-       3,
-       5,
-       7,
-       9
-      ]
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "absfac": null,
+      "angles": "exact",
+      "apply_joins": true,
+      "area_correction": true,
+      "arm_correction": true,
+      "beam_centre_mm": null,
+      "beam_fwhm_um": 0.0,
+      "beam_h_fwhm_mm": 1.0,
+      "beam_levels": "shared",
+      "columns": 3,
+      "distance": "calibrate",
+      "dth_decimals": 3,
+      "footprint": "exact",
+      "hard_slit_offset_mm": 32.0,
+      "join_estimator": "ml",
+      "join_method": "chain",
+      "min_frames": 2,
+      "normalise": "monitor",
+      "pinhole": true,
+      "pinhole_distance_mm": 0.0,
+      "polarisation": true,
+      "qz_decimals": 3,
+      "response": "beam",
+      "row_max": 486,
+      "row_min": 15,
+      "transverse": "intersection",
+      "unmatched_levels": "refuse",
+      "vjoin_kind": "cubic"
      }
     }
    },
-   "gid.save": {
-    "args": [
-     "result"
-    ],
-    "kw": {}
-   }
+   "statements": [
+    {
+     "kind": "expr",
+     "value": {
+      "args": [],
+      "call": "GIDParams",
+      "nargs": 0
+     }
+    }
+   ]
+  },
+  "script": {
+   "calls": {
+    "GIDParams()": {
+     "args": [],
+     "kw": {
+      "beam_levels": "shared",
+      "distance": "calibrate",
+      "response": "beam"
+     }
+    },
+    "exp.gid()": {
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "kw": {
+      "axes": "Q",
+      "params": "<call GIDParams>",
+      "points": {
+       "1": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10
+       ],
+       "2": [
+        1,
+        3,
+        5,
+        7,
+        9
+       ]
+      }
+     }
+    },
+    "gid.save()": {
+     "args": [
+      "result"
+     ],
+     "kw": {}
+    }
+   },
+   "statements": [
+    {
+     "kind": "from",
+     "level": 0,
+     "module": "lss_core.gid",
+     "names": [
+      "GIDParams"
+     ]
+    },
+    {
+     "kind": "assign",
+     "targets": [
+      "gid"
+     ],
+     "value": {
+      "args": [
+       {
+        "literal": [
+         1,
+         2
+        ]
+       }
+      ],
+      "call": "exp.gid",
+      "nargs": 1
+     }
+    },
+    {
+     "kind": "expr",
+     "value": {
+      "args": [
+       {
+        "literal": "result"
+       }
+      ],
+      "call": "gid.save",
+      "nargs": 1
+     }
+    }
+   ]
   }
  }
 }

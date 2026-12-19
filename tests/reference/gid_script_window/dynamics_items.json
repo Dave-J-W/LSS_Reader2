@@ -31,39 +31,68 @@
     },
     "label": "Dynamics (F115), peak 1 at 1.523 1/A: area and height over time",
     "recipe": {
-     "FitOptions": {
-      "args": [],
-      "kw": {
-       "background": "linear",
-       "centres": [],
-       "fix_centres": false,
-       "fwhm": 0.0,
-       "max_peaks": 3,
-       "min_prominence": 5.0,
-       "n_peaks": 0,
-       "shape": "gaussian",
-       "window": 0.0,
-       "x_range": null
+     "calls": {
+      "FitOptions()": {
+       "args": [],
+       "kw": {
+        "background": "linear",
+        "centres": [],
+        "fix_centres": false,
+        "fwhm": 0.0,
+        "max_peaks": 3,
+        "min_prominence": 5.0,
+        "n_peaks": 0,
+        "shape": "gaussian",
+        "window": 0.0,
+        "x_range": null
+       }
+      },
+      "exp.dynamics()": {
+       "args": [
+        [
+         1
+        ]
+       ],
+       "kw": {
+        "dose": "photons",
+        "errors": {
+         "counting_scale": 1.08,
+         "excess_fraction": 0.00135,
+         "kind": "gaussian",
+         "mode": "budget",
+         "sigma": 0.0004
+        },
+        "fit": "<call FitOptions>"
+       }
       }
      },
-     "exp.dynamics": {
-      "args": [
-       [
-        1
+     "statements": [
+      {
+       "kind": "from",
+       "level": 0,
+       "module": "lss_core.fitcore.peaks",
+       "names": [
+        "FitOptions"
        ]
-      ],
-      "kw": {
-       "dose": "photons",
-       "errors": {
-        "counting_scale": 1.08,
-        "excess_fraction": 0.00135,
-        "kind": "gaussian",
-        "mode": "budget",
-        "sigma": 0.0004
-       },
-       "fit": "<call FitOptions>"
+      },
+      {
+       "kind": "assign",
+       "targets": [
+        "run"
+       ],
+       "value": {
+        "args": [
+         {
+          "literal": [
+           1
+          ]
+         }
+        ],
+        "call": "exp.dynamics",
+        "nargs": 1
+       }
       }
-     }
+     ]
     },
     "recipe_text": "from lss_core.fitcore.peaks import FitOptions\nrun = exp.dynamics([1], fit=FitOptions(shape='gaussian', background='linear', n_peaks=0, max_peaks=3, min_prominence=5.0, window=0.0, x_range=None, centres=(), fix_centres=False, fwhm=0.0), dose='photons', errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})",
     "scans": [
@@ -108,39 +137,68 @@
     },
     "label": "Dynamics (F115), peak 1 at 1.523 1/A: centre and fwhm over time",
     "recipe": {
-     "FitOptions": {
-      "args": [],
-      "kw": {
-       "background": "linear",
-       "centres": [],
-       "fix_centres": false,
-       "fwhm": 0.0,
-       "max_peaks": 3,
-       "min_prominence": 5.0,
-       "n_peaks": 0,
-       "shape": "gaussian",
-       "window": 0.0,
-       "x_range": null
+     "calls": {
+      "FitOptions()": {
+       "args": [],
+       "kw": {
+        "background": "linear",
+        "centres": [],
+        "fix_centres": false,
+        "fwhm": 0.0,
+        "max_peaks": 3,
+        "min_prominence": 5.0,
+        "n_peaks": 0,
+        "shape": "gaussian",
+        "window": 0.0,
+        "x_range": null
+       }
+      },
+      "exp.dynamics()": {
+       "args": [
+        [
+         1
+        ]
+       ],
+       "kw": {
+        "dose": "photons",
+        "errors": {
+         "counting_scale": 1.08,
+         "excess_fraction": 0.00135,
+         "kind": "gaussian",
+         "mode": "budget",
+         "sigma": 0.0004
+        },
+        "fit": "<call FitOptions>"
+       }
       }
      },
-     "exp.dynamics": {
-      "args": [
-       [
-        1
+     "statements": [
+      {
+       "kind": "from",
+       "level": 0,
+       "module": "lss_core.fitcore.peaks",
+       "names": [
+        "FitOptions"
        ]
-      ],
-      "kw": {
-       "dose": "photons",
-       "errors": {
-        "counting_scale": 1.08,
-        "excess_fraction": 0.00135,
-        "kind": "gaussian",
-        "mode": "budget",
-        "sigma": 0.0004
-       },
-       "fit": "<call FitOptions>"
+      },
+      {
+       "kind": "assign",
+       "targets": [
+        "run"
+       ],
+       "value": {
+        "args": [
+         {
+          "literal": [
+           1
+          ]
+         }
+        ],
+        "call": "exp.dynamics",
+        "nargs": 1
+       }
       }
-     }
+     ]
     },
     "scans": [
      1

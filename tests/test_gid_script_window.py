@@ -12,13 +12,21 @@ under which they lie (``fitted``). A bool matches a bool alone, an integer an in
 
 Since #819 (the owner, 2026-12-18, on #779: "Goldens hold numbers within a tolerance, not incidental structure", as
 #796 did for the Fit lines window's goldens) the goldens hold the recipes as values, not as text: each recipe parsed
-by tests/recipe_values.py into its calls, each call's positional and keyword arguments (GIDParams(...), FitOptions(...),
-monitor_doubt={...}, errors={...}, db_pos, points) as values. A call's keyword arguments, and every dict inside them,
-are compared on the keys the golden holds: a new keyword, GIDParams or FitOptions field or monitor_doubt threshold
-passes; a changed value, a lost key, a changed type or a list of another length fails, and so does a call added or
-lost. One recipe text per golden file stays exact (``TEXT``): the ``default`` case of gid_script.json (its script,
-angles and params), the fitted H cut's item of gid_cut_items.json, the ``reflectivity`` burn of burn_script.json and
-the first item of dynamics_items.json. What each other case is there to show is asserted in its test."""
+by tests/recipe_values.py into its skeleton (its statements in order: kinds, assignment targets, imports, the called
+functions' names, the positional arguments' count and literal values, any if/for/with around them), held exactly,
+and its calls, each call's keyword arguments (GIDParams(...), FitOptions(...), monitor_doubt={...}, errors={...},
+db_pos, points) as values. The keyword arguments, and every dict inside them, are compared on the keys the golden
+holds: in the parsed values a new keyword, GIDParams or FitOptions field or monitor_doubt threshold passes; a changed
+value, a lost key, a changed type or a list of another length fails, and so does any change of the skeleton (a
+dropped import, a renamed target, a reordered statement, a call left unassigned, a call added or lost). One recipe
+text per golden file stays exact (``TEXT``): the ``default`` case of gid_script.json (its script, angles and
+params), the fitted H cut's item of gid_cut_items.json, the ``reflectivity`` burn of burn_script.json and the first
+item of dynamics_items.json. So a new field still changes one text in each golden file that holds it: a GIDParams
+field gid_script.json's default params (and gid_cut_items.json's kept recipe where the script names it), a
+monitor_doubt threshold burn_script.json's and gid_cut_items.json's kept texts, a FitOptions field
+gid_cut_items.json's and dynamics_items.json's kept texts; rewrite them with LSS_UPDATE_GID_GOLDEN=1. What each
+other case is there to show is asserted in its test, and every recipe is checked to be one lss_core.live.parse
+remakes."""
 import dataclasses
 import json
 import os
@@ -29,6 +37,7 @@ import pytest
 
 import gidkeep
 import recipe_values
+from lss_core import live
 import sweep
 import synth
 from synthetic import gid_pinhole as gp
@@ -245,6 +254,13 @@ def _the_cases_points(w, got, every_other):
         assert list(params[case]) == ['GIDParams'] and args == [], case
         assert q['GIDParams'] == ([], {k: fields[k] for k in d['changed']}), case
         assert q['exp.gid'][0] == [[1, 2]] and q['gid.save'] == (['result'], {}), case
+        # review H1: every case's recipe has the default's statements (its import, `gid = exp.gid(...)`,
+        # `gid.save(...)`, in that order), its Angles recipe too, and each is a recipe live.parse remakes
+        want = recipe_values.skeleton(got['default']['script'])
+        assert recipe_values.skeleton(d['script']) == want == recipe_values.skeleton(d['angles']), case
+        for text, axes in ((d['script'], 'Q'), (d['angles'], 'Angles')):
+            call = live.parse(text)
+            assert call.method == 'gid' and call.kwargs['axes'] == axes and call.gid_cut is None, (case, text)
 
     def changed(case, gid=None, gidparams=None, fields=None):
         """``case`` is the default with these keywords added to exp.gid, GIDParams' keywords these, and the params'
@@ -323,6 +339,20 @@ def test_the_gid_cut_items_and_recipes_are_as_before(gidset, qapp, recorder, mon
     assert hi_item['settings']['direction'].startswith('Q H Cut') and v_item['settings']['direction'].startswith(
         'Q V Cut'), (hi_item['settings'], v_item['settings'])
     assert hi_item['settings']['range'] == '%r:%r' % h_range and v_item['settings']['range'] == '%r:%r' % v_range
+    # review H1: the statements a cut's recipe needs to remake: the V cut's are the map's import, `gid = exp.gid(...)`
+    # and `gid.save(...)`, then `cut = gid.cut(...)`; the H cut's the same with the peaks import first and
+    # `fits = gid.fit_cut(...)` last; live.parse remakes each, the H cut fitted and the V cut not
+    hs, vs = recipe_values.skeleton(hi_item['recipe']), recipe_values.skeleton(v_item['recipe'])
+    assert len(hs) == 6 and len(vs) == 4 and hs[1:4] == vs[:3], (hs, vs)
+    assert hs[0] == dict(kind='from', module='lss_core.fitcore', level=0, names=['peaks']), hs[0]
+    assert vs[0] == dict(kind='from', module='lss_core.gid', level=0, names=['GIDParams']), vs[0]
+    assert [(st['kind'], st.get('targets'), st['value']['call']) for st in vs[1:]] == [
+        ('assign', ['gid'], 'exp.gid'), ('expr', None, 'gid.save'), ('assign', ['cut'], 'gid.cut')], vs
+    assert (hs[4]['targets'], hs[4]['value']['call'], hs[5]['targets'], hs[5]['value']['call']) == (
+        ['cut'], 'gid.cut', ['fits'], 'gid.fit_cut'), hs
+    for item, direction, rng, fitted in ((hi_item, 'Q H', h_range, True), (v_item, 'Q V', v_range, False)):
+        call = live.parse(item['recipe'])
+        assert call.method == 'gid' and call.gid_cut == ([direction, rng], {}) and call.fitted is fitted, item
     _golden('gid_cut_items', _parsed_items(got, TEXT['gid_cut_items']), fitted=CUT_FITTED)
     assert recorder.exceptions == []
 
@@ -393,6 +423,13 @@ def test_the_burn_recipe_is_as_before(window, qapp, recorder, tmp_path):
         assert kw['estimator'] == 'separated' and kw['monitor_doubt'] == window.monitorDoubt(), (kind, s)
         assert kw['errors'] == errors and calls['print'] == (['<call burn.summary>'], {}), (kind, s)
     assert recipe_values.calls(got['gid']) == recipe_values.calls(got['reflectivity']), got
+    # review H1: both are `burn = exp.burn(1, ...)` then `print(burn.summary())`, and live.parse remakes each
+    for kind, s in got.items():
+        assert [(st['kind'], st.get('targets'), st['value']['call']) for st in recipe_values.skeleton(s)] == [
+            ('assign', ['burn'], 'exp.burn'), ('expr', None, 'print')], (kind, s)
+        call = live.parse(s)
+        assert call.method == 'burn' and call.args == [1], (kind, s)
+    assert recipe_values.skeleton(got['gid']) == recipe_values.skeleton(got['reflectivity']), got
     _golden('burn_script', dict({k: recipe_values.parse(s) for k, s in got.items()},
                                 **{TEXT['burn_script'] + '_text': got[TEXT['burn_script']]}))
     assert recorder.exceptions == []
@@ -417,15 +454,26 @@ def test_the_dynamics_items_are_as_before(window, qapp, recorder, tmp_path, monk
     assert got and got[0][0] == 'other'
     # one run, so one recipe for every item (#819: the golden keeps the first item's text alone)
     assert len(got) == 1 and len({it['recipe'] for it in got[0][1]}) == 1, got
+    # review H1: the recipe is the FitOptions import and `run = exp.dynamics(...)`, and live.parse remakes it
+    recipe = got[0][1][0]['recipe']
+    sk = recipe_values.skeleton(recipe)
+    assert sk[0] == dict(kind='from', module='lss_core.fitcore.peaks', level=0, names=['FitOptions']), sk
+    assert [(st['kind'], st.get('targets'), st['value']['call']) for st in sk[1:]] == [
+        ('assign', ['run'], 'exp.dynamics')], sk
+    call = live.parse(recipe)
+    assert call.method == 'dynamics' and call.args == [[1]], recipe
     _golden('dynamics_items', _parsed_items(got, TEXT['dynamics_items']), fitted=DYN_FITTED)
     assert recorder.exceptions == []
 
 
 def test_the_recipes_compared_as_values_are_no_loophole():
-    """#819's relaxation on copies of the goldens (no window): a new keyword, GIDParams field or monitor_doubt
-    threshold passes; a changed value, a number moved past its tolerance, a lost key, a changed type, a list of
-    another length, a call added or lost, a new key outside the keyword arguments and a changed word or number of a
-    kept text all fail."""
+    """#819's relaxation on copies of the goldens (no window): in the parsed values a new keyword, GIDParams field or
+    monitor_doubt threshold passes; a changed value, a number moved past its tolerance, a lost key, a changed type, a
+    list of another length, a call added or lost, a change of a recipe's statements (review H1: a dropped import, a
+    renamed target, a call left unassigned, statements reordered, a statement added or put under an if), a new key
+    outside the keyword arguments and a changed word or number of a kept text all fail. recipe_values.held is pinned
+    to the paths below a call's '().kw' (review L3), and a recipe that is not Python or holds a literal Python cannot
+    evaluate fails with an AssertionError (review I1, I2)."""
     import copy
 
     def load(name):
@@ -449,9 +497,10 @@ def test_the_recipes_compared_as_values_are_no_loophole():
                 g = g[k]
             g[last] *= factor
         return edit
-    q = ('db_pos', 'script', 'exp.gid', 'kw')
-    fields = ('default', 'params', 'GIDParams', 'kw')
-    doubt = ('h_fitted', 0, 1, 0, 'recipe', 'exp.gid', 'kw', 'monitor_doubt')
+    q = ('db_pos', 'script', 'calls', 'exp.gid()', 'kw')
+    fields = ('default', 'params', 'calls', 'GIDParams()', 'kw')
+    h_recipe = ('h_fitted', 0, 1, 0, 'recipe')
+    doubt = h_recipe + ('calls', 'exp.gid()', 'kw', 'monitor_doubt')
 
     def at(path, f):
         def edit(g):
@@ -463,48 +512,93 @@ def test_the_recipes_compared_as_values_are_no_loophole():
     # a monitor_doubt threshold, a burn keyword
     assert passes(gid, at(q, lambda d: d.update(new_keyword=1.0)))
     assert passes(gid, at(fields, lambda d: d.update(new_field='x')))
-    assert passes(gid, at(('default', 'script', 'GIDParams', 'kw'), lambda d: d.update(new_field=2)))
-    assert passes(cut, at(('h_fitted', 0, 1, 0, 'recipe', 'peaks.FitOptions', 'kw'), lambda d: d.update(new=1)),
-                  CUT_FITTED)
+    assert passes(gid, at(('default', 'script', 'calls', 'GIDParams()', 'kw'), lambda d: d.update(new_field=2)))
+    assert passes(cut, at(h_recipe + ('calls', 'peaks.FitOptions()', 'kw'), lambda d: d.update(new=1)), CUT_FITTED)
     assert passes(cut, at(doubt, lambda d: d.update(new_threshold=0.5)), CUT_FITTED)
-    assert passes(burn, at(('gid', 'exp.burn', 'kw'), lambda d: d.update(new_keyword=None)))
+    assert passes(burn, at(('gid', 'calls', 'exp.burn()', 'kw'), lambda d: d.update(new_keyword=None)))
     # a changed value fails: a word, a number past REL (1e-9) in the recipe and the params, past FIT_REL (1e-6) in
-    # the cut's recipe; within them it passes
+    # the cut's recipe (in its calls and in its statements); within them it passes
     assert not passes(gid, at(fields, lambda d: d.update(response='physical')))
     assert not passes(gid, moved(q + ('db_pos', 0), 1 + 1e-8))
     assert passes(gid, moved(q + ('db_pos', 0), 1 + 1e-11))
     assert not passes(gid, moved(fields + ('hard_slit_offset_mm',), 1 + 1e-8))
     assert not passes(cut, moved(doubt + ('monc_drop',), 1 + 1e-5), CUT_FITTED)
     assert passes(cut, moved(doubt + ('monc_drop',), 1 + 1e-7), CUT_FITTED)
-    assert not passes(cut, moved(('h_fitted', 0, 1, 0, 'recipe', 'gid.cut', 'args', 1, 0), 1 + 1e-5), CUT_FITTED)
-    assert not passes(burn, moved(('gid', 'exp.burn', 'kw', 'errors', 'sigma'), 1 + 1e-8))
+    assert not passes(cut, moved(h_recipe + ('calls', 'gid.cut()', 'args', 1, 0), 1 + 1e-5), CUT_FITTED)
+    cut_range = h_recipe + ('statements', 4, 'value', 'args', 1, 'literal', 0)
+    assert not passes(cut, moved(cut_range, 1 + 1e-5), CUT_FITTED)
+    assert passes(cut, moved(cut_range, 1 + 1e-7), CUT_FITTED)
+    assert not passes(burn, moved(('gid', 'calls', 'exp.burn()', 'kw', 'errors', 'sigma'), 1 + 1e-8))
     # a lost key fails: a GIDParams keyword, a params field, a monitor_doubt threshold, a burn keyword
-    assert not passes(gid, at(('default', 'script', 'GIDParams', 'kw'), lambda d: d.pop('beam_levels')))
+    assert not passes(gid, at(('default', 'script', 'calls', 'GIDParams()', 'kw'), lambda d: d.pop('beam_levels')))
     assert not passes(gid, at(fields, lambda d: d.pop('row_max')))
     assert not passes(cut, at(doubt, lambda d: d.pop('spike')), CUT_FITTED)
-    assert not passes(burn, at(('gid', 'exp.burn', 'kw'), lambda d: d.pop('beam_mm')))
+    assert not passes(burn, at(('gid', 'calls', 'exp.burn()', 'kw'), lambda d: d.pop('beam_mm')))
     # a changed type fails: a bool for its integer and an integer for its bool, an integer for its float and a float
     # for its integer, a dict for a scalar
     assert not passes(gid, at(fields, lambda d: d.update(pinhole=1)))
     assert not passes(gid, at(fields, lambda d: d.update(columns=True)))
     assert not passes(gid, at(fields, lambda d: d.update(hard_slit_offset_mm=32)))
     assert not passes(gid, at(fields, lambda d: d.update(columns=3.0)))
-    assert not passes(gid, at(('relax', 'script', 'exp.gid', 'kw'), lambda d: d.update(relax=1)))
-    assert not passes(gid, at(('bad_pixels', 'script', 'exp.gid', 'kw'), lambda d: d.update(bad_pixel_factor=3.0)))
+    assert not passes(gid, at(('relax', 'script', 'calls', 'exp.gid()', 'kw'), lambda d: d.update(relax=1)))
+    assert not passes(gid, at(('bad_pixels', 'script', 'calls', 'exp.gid()', 'kw'),
+                              lambda d: d.update(bad_pixel_factor=3.0)))
     assert not passes(cut, at(doubt, lambda d: d.update(level={'level': 1})), CUT_FITTED)
     # a list of another length fails: db_pos, monitor_doubt's tests, the scans, a subset's points
     assert not passes(gid, at(q + ('db_pos',), lambda d: d.append(1.0)))
     assert not passes(cut, at(doubt + ('tests',), lambda d: d.pop()), CUT_FITTED)
-    assert not passes(gid, at(('default', 'script', 'exp.gid', 'args', 0), lambda d: d.append(3)))
-    assert not passes(gid, at(('subset', 'script', 'exp.gid', 'kw', 'points', '1'), lambda d: d.pop()))
+    assert not passes(gid, at(('default', 'script', 'calls', 'exp.gid()', 'args', 0), lambda d: d.append(3)))
+    assert not passes(gid, at(('subset', 'script', 'calls', 'exp.gid()', 'kw', 'points', '1'), lambda d: d.pop()))
     # a call added or lost fails, and so does a new key beside a call's args and kw, a case's or an item's new key
-    assert not passes(gid, at(('default', 'script'), lambda d: d.update(new_call=dict(args=[], kw={}))))
-    assert not passes(gid, at(('default', 'script'), lambda d: d.pop('gid.save')))
-    assert not passes(cut, at(('v', 0, 1, 0, 'recipe'), lambda d: d.update(cut_again=dict(args=[], kw={}))),
+    assert not passes(gid, at(('default', 'script', 'calls'), lambda d: d.update({'new()': dict(args=[], kw={})})))
+    assert not passes(gid, at(('default', 'script', 'calls'), lambda d: d.pop('gid.save()')))
+    assert not passes(cut, at(('v', 0, 1, 0, 'recipe', 'calls'), lambda d: d.update({'again()': dict(args=[], kw={})})),
                       CUT_FITTED)
-    assert not passes(gid, at(('default', 'script', 'exp.gid'), lambda d: d.update(more=1)))
+    assert not passes(gid, at(('default', 'script', 'calls', 'exp.gid()'), lambda d: d.update(more=1)))
     assert not passes(gid, at(('default',), lambda d: d.update(new_key=1)))
     assert not passes(cut, at(('v', 0, 1, 0), lambda d: d.update(new_key=1)), CUT_FITTED)
+    # review H1, the reviewer's three mutations on the parsed goldens: legacy's import line dropped, relax's
+    # `gid = exp.gid(` made `g = exp.gid(`, the V cut's `cut = gid.cut(` left unassigned (`gid.cut(`)
+    assert not passes(gid, at(('legacy', 'script', 'statements'), lambda d: d.pop(0)))
+    assert not passes(gid, at(('relax', 'script', 'statements', 1), lambda d: d.update(targets=['g'])))
+    assert not passes(cut, at(('v', 0, 1, 0, 'recipe', 'statements', 3),
+                              lambda d: (d.pop('targets'), d.update(kind='expr'))), CUT_FITTED)
+    # and on the kept texts, through the parser: the same three, statements reordered, a statement added, one under
+    # an if; a new keyword in the text still passes
+    default, h_text = gid['default']['text']['script'], cut['h_fitted'][0][1][0]['recipe_text']
+    want_default, want_h = gid['default']['script'], cut['h_fitted'][0][1][0]['recipe']
+
+    def text_passes(text, want, fitted=()):
+        try:
+            _same(recipe_values.parse(text), want, fitted=fitted)
+        except AssertionError:
+            return False
+        return True
+    lines = default.split('\n')
+    assert text_passes(default, want_default) and text_passes(h_text, want_h, CUT_FITTED)
+    assert text_passes(default.replace("axes='Q'", "axes='Q', new_keyword=1"), want_default)
+    assert lines[0] == 'from lss_core.gid import GIDParams' and lines[1].startswith('gid = exp.gid(')
+    for mutated in ('\n'.join(lines[1:]), default.replace('gid = exp.gid(', 'g = exp.gid('),
+                    '\n'.join([lines[0], lines[2], lines[1]]), default + '\nimport os', default + '\nx = 5',
+                    '\n'.join(lines[:1] + ['if False:'] + ['    ' + s for s in lines[1:]])):
+        assert not text_passes(mutated, want_default), mutated
+    assert '\ncut = gid.cut(' in h_text
+    assert not text_passes(h_text.replace('\ncut = gid.cut(', '\ngid.cut('), want_h, CUT_FITTED)
+    # held is pinned: below a call's '().kw' only, never a call named '...kw', a positional dict's key 'kw', a
+    # keyword named 'kwargs' or a path without the call's '()'
+    held = recipe_values.held
+    assert held('$.c.script.calls.exp.gid().kw') and held('$.c.script.calls.exp.gid().kw.monitor_doubt')
+    assert held('$.c.script.calls.f().kw.errors.sigma')
+    for where in ('$.c.script.calls.x.kw()', '$.c.script.calls.f().args[0].kw', '$.c.script.calls.f().kwargs',
+                  '$.c.script.calls.f().kw_extra', '$.c.script.kw', '$.c.kw.x', '$.c.script.statements[0].value',
+                  '$.c.script.calls', '$.c.script.calls.exp.gid()'):
+        assert not held(where), where
+    assert not passes(gid, at(('default', 'script', 'statements', 1), lambda d: d.update(kw=1)))
+    # a recipe that is not Python, or a literal with an unhashable key: an AssertionError that says so
+    with pytest.raises(AssertionError, match='not Python'):
+        recipe_values.parse('gid = exp.gid([1, 2]')
+    with pytest.raises(AssertionError, match='cannot be evaluated'):
+        recipe_values.parse('f(x={[1]: 2})')
     # the kept texts: a word or a number of the default's script and of the reflectivity burn's text
     assert not passes(gid, at(('default', 'text'), lambda d: d.update(script=d['script'].replace("'Q'", "'Qz'"))))
     assert not passes(gid, at(('default', 'text'), lambda d: d.update(script=d['script'].replace('[1, 2]', '[1, 3]'))))

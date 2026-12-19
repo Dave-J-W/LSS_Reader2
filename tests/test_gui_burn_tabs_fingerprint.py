@@ -20,13 +20,11 @@ What differs between platforms is left out:
 The words, the layout and the order are compared exactly. The values themselves are lss_core's, which the move does
 not touch, and the burn tests check them.
 
-The burn test's script is held as values, not as text (#819, as tests/test_gid_script_window.py's burn recipe golden;
-the owner, 2026-12-18: "Goldens hold numbers within a tolerance, not incidental structure"): parsed by
-tests/recipe_values.py into its calls and their arguments, its numbers exact as before, a call's keyword arguments and
-the dicts in them (monitor_doubt, errors) compared on the keys the reference holds, so a new keyword or threshold
-passes and a lost one fails. tests/reference/gid_script_window/burn_script.json holds the same recipe text, but of
-other runs (the GID burn here starts by itself, on another seed), so the scripts stay here, parsed. Every leaf's type
-is compared too (a bool is not an integer, an integer not a float).
+The burn test's script is held as values (#819, as tests/test_gid_script_window.py's burn recipe golden; the owner,
+2026-12-18: "Goldens hold numbers within a tolerance, not incidental structure"): parsed by tests/recipe_values.py
+into its statements, held exactly, and its calls, its numbers exact as before, a call's keyword arguments and the
+dicts in them (monitor_doubt, errors) compared on the keys the reference holds. Each script is checked to be one
+lss_core.live.parse remakes. Every leaf's type is compared too (a bool is not an integer, an integer not a float).
 
 Rewrite the reference only for a deliberate change of these tabs, and say so in the commit (rule 2):
     LSS_UPDATE_BURN_TABS=1 pytest tests/test_gui_burn_tabs_fingerprint.py -n0
@@ -256,32 +254,42 @@ def _diff(a, b, path, out, limit=12):
 
 def test_the_burn_test_tab_after_a_pilatus_burn_is_as_built(window, qapp, recorder, tmp_path):
     _check('pilatus_burn', _pilatus_burn(window, qapp, tmp_path))
+    _remakes(window.burnScript)
     assert recorder.exceptions == []
 
 
 def test_the_gid_and_burn_test_tabs_after_a_gid_burn_are_as_built(window, qapp, recorder, tmp_path, monkeypatch):
     _check('gid_burn', _gid_burn(window, qapp, tmp_path, monkeypatch))
+    _remakes(window.burnScript)
     assert recorder.exceptions == []
+
+
+def _remakes(script):
+    """``script`` is a burn test's recipe lss_core.live.parse remakes: `burn = exp.burn(1, ...)` (review H1 of #819)."""
+    from lss_core import live
+    call = live.parse(script)
+    assert call.method == 'burn' and call.args == [1], script
 
 
 def test_the_script_compared_as_values_is_no_loophole():
     """#819's relaxation on a copy of the reference (no window): a new keyword of the burn or a new monitor_doubt
-    threshold passes; a changed or lost value, a value of another type, a list of another length, a call added or
-    lost, and a new key outside the keyword arguments differ."""
+    threshold passes in the parsed values; a changed or lost value, a value of another type, a list of another
+    length, a call added or lost, a change of the statements (a renamed target, a call left unassigned, a statement
+    added) and a new key outside the keyword arguments differ."""
     import copy
     with open(REF, encoding='utf-8') as f:
         ref = json.load(f)['pilatus_burn']
 
-    def diffs(edit):
+    def diffs(edit, ref=ref, name='pilatus_burn'):
         now = copy.deepcopy(ref)
         edit(now)
         out = []
-        _diff(ref, now, 'pilatus_burn', out)
+        _diff(ref, now, name, out)
         return out
 
     def kw(f):
-        return lambda s: f(s['script']['exp.burn']['kw'])
-    assert isinstance(ref['script'], dict) and 'exp.burn' in ref['script']
+        return lambda s: f(s['script']['calls']['exp.burn()']['kw'])
+    assert isinstance(ref['script'], dict) and 'exp.burn()' in ref['script']['calls']
     assert diffs(kw(lambda d: d.update(new_keyword=1))) == []
     assert diffs(kw(lambda d: d['monitor_doubt'].update(new_threshold=0.5))) == []
     assert diffs(kw(lambda d: d.update(estimator='stretched'))) != []
@@ -292,8 +300,13 @@ def test_the_script_compared_as_values_is_no_loophole():
     assert diffs(kw(lambda d: d['monitor_doubt'].update(neighbours=5.0))) != []
     assert diffs(kw(lambda d: d['monitor_doubt']['tests'].pop())) != []
     assert diffs(kw(lambda d: d['beam_mm'].append(1.0))) != []
-    assert diffs(lambda s: s['script']['exp.burn']['args'].append(2)) != []
-    assert diffs(lambda s: s['script'].update(new_call=dict(args=[], kw={}))) != []
-    assert diffs(lambda s: s['script'].pop('print')) != []
-    assert diffs(lambda s: s['script']['exp.burn'].update(more=1)) != []
+    assert diffs(lambda s: s['script']['calls']['exp.burn()']['args'].append(2)) != []
+    assert diffs(lambda s: s['script']['calls'].update({'new()': dict(args=[], kw={})})) != []
+    assert diffs(lambda s: s['script']['calls'].pop('print()')) != []
+    assert diffs(lambda s: s['script']['calls']['exp.burn()'].update(more=1)) != []
     assert diffs(lambda s: s.update(new_key=1)) != []
+    # review H1: the statements are exact
+    assert diffs(lambda s: s['script']['statements'][0].update(targets=['b'])) != []
+    assert diffs(lambda s: s['script']['statements'][0].update(kind='expr')) != []
+    assert diffs(lambda s: s['script']['statements'].append(dict(kind='import', names=['os']))) != []
+    assert diffs(lambda s: s['script']['statements'][0]['value']['args'][0].update(literal=2)) != []
