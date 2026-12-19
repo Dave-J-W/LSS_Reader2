@@ -109,7 +109,7 @@ cannot run on a current SciPy.
 | `test_walk_crashes.py` | Three crashes the sweep's random walks reached (2026-11-23), each fixed: the Ref Patch close-up with vertical background, SpecPlot's log scale with nothing positive, an empty typed Pilatus distance. |
 | `test_test_infrastructure.py` | The suite's own machinery: windows really freed, nothing left on disk, the parallel defaults. |
 | `test_plot_speed.py`, `test_mcafiles.py`, `test_gid_redraw.py` | Plots drawn fast and the same (MCA error bars as one path, `pcolor` maps as one mesh); MCA files parsed once per file version; the GID map regridded to Q once per map, not on every redraw (2026-11-23). |
-| `test_mca_count_spectra.py` | An MCA file's spectra counted at the byte level give the old line-by-line count to the bit (#828): its edge cases, random files, every generated MCA file and the public sample files, read and memory-mapped. |
+| `test_mca_count_spectra.py` | An MCA file's spectra counted at the byte level give the old line-by-line count to the bit (#828): its edge cases, random files, every generated MCA file and the public sample files, read whole and in blocks, with named cases on a block's edge and a read that fails midway. |
 | `test_fresnel.py`, `test_twod_detector.py`, `test_parsers.py`, `test_stitching.py`, `test_gid_area.py` | Unit tests of the numerics, including the analytic invariants in `physics_notes.md`. |
 | `test_gui_workflows.py`, `test_gui_cuts.py` | Reduce the synthetic data set through the real widgets and compare with the curve it was generated from. |
 | `test_real_nx_school.py`, `reference/` | Real NX school data: SPEC inventory, reflectivity scans 6–9 and GID scan 11 against stored curves produced by this program. |

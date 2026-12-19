@@ -6,8 +6,9 @@ counted both ways and compared: the edge cases named in #828 (a '#S' not at a li
 formats around 'Point:', a partial last line, an empty file, bytes the encoding cannot decode, the three newlines,
 multi-element files, a file being written), seeded random files, every MCA file the synthetic generators write and
 every text file of the public sample_data/NX_school (it holds no MCA file; its SPEC file has real '#S' lines).
-Each is counted through a plain read and through a memory map (``MMAP_FROM``)."""
-import mmap
+Each is counted through a plain read and read in blocks (``CHUNKED_FROM``, ``CHUNK``) of 7 bytes, so that every case
+also crosses block edges; named cases put each piece that could be split exactly on a block's edge."""
+import io
 import os
 import random
 
@@ -112,11 +113,12 @@ def _fuzz(seed, size):
     return b''.join(out)
 
 
-@pytest.fixture(params=['read', 'mmap'])
+@pytest.fixture(params=['read', 'chunked'])
 def mode(request, monkeypatch):
-    """Count through a plain read (the default threshold) or through a memory map (threshold 0: every file)."""
-    if request.param == 'mmap':
-        monkeypatch.setattr(mcafiles, 'MMAP_FROM', 0)
+    """Count through a plain read (the default threshold) or in blocks of 7 bytes (threshold 0: every file)."""
+    if request.param == 'chunked':
+        monkeypatch.setattr(mcafiles, 'CHUNKED_FROM', 0)
+        monkeypatch.setattr(mcafiles, 'CHUNK', 7)
     return request.param
 
 
@@ -190,26 +192,167 @@ def test_unreadable_paths_count_zero(tmp_path):
         assert mcafiles.count_spectra(p) == _count_spectra_main(p) == 0
 
 
-def test_the_memory_map_is_used_from_the_threshold_and_an_empty_file_is_read(monkeypatch, tmp_path):
-    """From ``MMAP_FROM`` bytes the file is mapped (and the view closed); below it, and for an empty file, which
-    cannot be mapped on Windows, it is read."""
-    made = []
-    real = mmap.mmap
+def test_blocks_are_read_from_the_threshold_and_an_empty_file_counts_zero(monkeypatch, tmp_path):
+    """From ``CHUNKED_FROM`` bytes the file is read in blocks of ``CHUNK`` (several searches, none longer than a block
+    plus its carried line); below it, it is read whole (one search of the whole file). An empty file counts 0 both
+    ways. No memory map is made (#828 review: a mapped view that fails to page in kills the process)."""
+    import mmap
 
-    def spy(*a, **k):
-        view = real(*a, **k)
-        made.append(view)
-        return view
-    monkeypatch.setattr(mcafiles.mmap, 'mmap', spy)
+    def boom(*a, **k):
+        raise AssertionError('memory map made')
+    monkeypatch.setattr(mmap, 'mmap', boom)
+    searched = []
+    real = mcafiles._heads_in
+
+    def spy(data, encoding):
+        searched.append(len(data))
+        return real(data, encoding)
+    monkeypatch.setattr(mcafiles, '_heads_in', spy)
     data = CASES['point words'][0]
     p = _write(tmp_path, data)
-    monkeypatch.setattr(mcafiles, 'MMAP_FROM', len(data) + 1)
-    assert mcafiles.count_spectra(p) == 7 and made == []
-    monkeypatch.setattr(mcafiles, 'MMAP_FROM', len(data))
-    assert mcafiles.count_spectra(p) == 7 and len(made) == 1 and made[0].closed
-    monkeypatch.setattr(mcafiles, 'MMAP_FROM', 0)
-    e = _write(tmp_path, b'', 'empty_mca')
-    assert mcafiles.count_spectra(e) == 0
+    monkeypatch.setattr(mcafiles, 'CHUNK', 7)
+    monkeypatch.setattr(mcafiles, 'CHUNKED_FROM', len(data) + 1)
+    assert mcafiles.count_spectra(p) == 7 and searched == [len(data)]
+    del searched[:]
+    monkeypatch.setattr(mcafiles, 'CHUNKED_FROM', len(data))
+    assert mcafiles.count_spectra(p) == 7 and len(searched) > 1 and sum(searched) == len(data)
+    assert max(searched) < 7 + max(len(line) + 1 for line in data.split(b'\n'))
+    for threshold in (0, 1):
+        monkeypatch.setattr(mcafiles, 'CHUNKED_FROM', threshold)
+        e = _write(tmp_path, b'', 'empty_mca')
+        assert mcafiles.count_spectra(e) == _count_spectra_main(e) == 0
+
+
+@pytest.mark.parametrize('block', range(1, 17))
+def test_edge_cases_count_as_main_at_every_small_block_size(block, monkeypatch, tmp_path):
+    """Every edge case read in blocks of 1 to 16 bytes, so that each of its bytes falls on a block's edge."""
+    monkeypatch.setattr(mcafiles, 'CHUNKED_FROM', 0)
+    monkeypatch.setattr(mcafiles, 'CHUNK', block)
+    for k, name in enumerate(sorted(CASES)):
+        p = _write(tmp_path, CASES[name][0], 'f%d_mca' % k)
+        for enc in (None, 'utf-8', 'latin-1', 'cp1252'):
+            assert mcafiles.count_spectra(p, enc) == _count_spectra_main_in(p, enc), (name, enc)
+
+
+B = 16
+"""The block size of the named block-edge cases: the edge they sit on is at byte B."""
+
+
+def _on_edge(monkeypatch, tmp_path, data, pair):
+    """``data`` counted in blocks of ``B`` bytes, with ``pair`` the two bytes either side of the first edge; returns
+    the old count after checking that the new one is the same (under the locale and three named encodings)."""
+    assert data[B - 1:B + 1] == pair, (data[B - 1:B + 1], pair)
+    monkeypatch.setattr(mcafiles, 'CHUNKED_FROM', 0)
+    monkeypatch.setattr(mcafiles, 'CHUNK', B)
+    p = _write(tmp_path, data, 'edge_mca')
+    for enc in ('utf-8', 'latin-1', 'cp1252'):
+        assert mcafiles.count_spectra(p, enc) == _count_spectra_main_in(p, enc), enc
+    old = _count_spectra_main(p)
+    assert mcafiles.count_spectra(p) == old
+    return old
+
+
+def test_a_line_ending_exactly_at_a_block_edge(monkeypatch, tmp_path):
+    """The newline is a block's last byte and the next '#S' line starts the next block (the byte before that '#S' is
+    then the previous block's last)."""
+    data = b'#S 1 Point:1 ab\n#S 2 Point:2\n#S 3 Point:2\n'
+    assert _on_edge(monkeypatch, tmp_path, data, b'\n#') == 2
+    data = b'#S 1 Point:1 ab\r#S 2 Point:2\r#S 3 Point:2\r'
+    assert _on_edge(monkeypatch, tmp_path, data, b'\r#') == 2
+
+
+def test_a_crlf_pair_split_at_a_block_edge(monkeypatch, tmp_path):
+    """'\\r' ends one block and '\\n' starts the next."""
+    data = b'#S 1 Point:1 ab\r\n#S 2 Point:2\r\n#S 3 Point:2\r\n'
+    assert _on_edge(monkeypatch, tmp_path, data, b'\r\n') == 2
+
+
+def test_a_hash_s_split_at_a_block_edge(monkeypatch, tmp_path):
+    """'#' is a block's last byte and 'S' the next one's first: counted where a newline precedes the '#', not where
+    another byte does."""
+    data = b'@A 1 2 3 4 5 6\n#S 1 Point:1\n#S 2 Point:2\n'
+    assert _on_edge(monkeypatch, tmp_path, data, b'#S') == 2
+    data = b'@A 1 2 3 4 5 6\r#S 1 Point:1\r#S 2 Point:2\r'
+    assert _on_edge(monkeypatch, tmp_path, data, b'#S') == 2
+    data = b'@A 1 2 3 4 5 6x#S 9 Point:9\n#S 1 Point:1\n'
+    assert _on_edge(monkeypatch, tmp_path, data, b'#S') == 1
+
+
+def test_the_byte_before_a_hash_s_on_a_block_edge(monkeypatch, tmp_path):
+    """The byte before '#S' is a block's last byte and '#S' starts the next: a newline there counts it, any other
+    byte does not."""
+    assert _on_edge(monkeypatch, tmp_path, b'@A 1 2 3 4 5 6 \n#S 1\n#S 2\n', b'\n#') == 2
+    assert _on_edge(monkeypatch, tmp_path, b'@A 1 2 3 4 5 6 x#S 1\n#S 2\n', b'x#') == 1
+    assert _on_edge(monkeypatch, tmp_path, b'@A 1 2 3 4 5 6 \t#S 1\n#S 2\n', b'\t#') == 1
+
+
+def test_a_point_line_split_at_every_byte_by_a_block_edge(monkeypatch, tmp_path):
+    """A '#S ... Point:N' line placed so that the block edge falls before each of its bytes in turn, inside the word
+    'Point:' among them: the same count as the old one, and that line's point is never lost or cut."""
+    line = b'#S 3 Point:42\n'
+    inside = set()
+    for k in range(1, len(line)):
+        data = b'@' * (B - k - 1) + b'\n' + line + b'#S 4 Point:7\n#S 5 Point:42\n'
+        if line[k - 1:k + 1] in b'Point:':
+            inside.add(k)
+        assert _on_edge(monkeypatch, tmp_path, data, line[k - 1:k + 1]) == 2, k
+    assert inside == {6, 7, 8, 9, 10}          # edges inside 'Point:': P|oint:, Po|int:, Poi|nt:, Poin|t:, Point|:
+
+
+def test_a_line_longer_than_a_block(monkeypatch, tmp_path):
+    """A '#S' line, and a line with a '#S' inside it, each several blocks long; blocks with no newline at all grow the
+    carried line, whose first byte still starts a line."""
+    long_head = b'#S 1 Point:1 ' + b'x' * (3 * B + 5) + b'\n'
+    long_other = b'@A ' + b'y' * (B + 3) + b'#S 9 Point:9 ' + b'z' * (2 * B) + b'\r\n'
+    for data, n in ((long_head + b'#S 2 Point:2\n', 2), (long_other + b'#S 2 Point:2\n', 1),
+                    (long_head + long_other + long_head, 1), (long_head[:-1], 1), (b'z' * (5 * B) + b'#S 1\n', 0),
+                    (b'#S 1 Point:1 ' + b'x' * (5 * B), 1)):
+        assert _on_edge(monkeypatch, tmp_path, data, data[B - 1:B + 1]) == n, data[:20]
+
+
+class _BreaksAfter(io.BufferedReader):
+    """A file whose reads raise OSError after ``ok`` of them succeed, as a network share that drops mid-read."""
+
+    ok = 0
+
+    def _check(self):
+        if type(self).ok <= 0:
+            raise OSError('the share dropped')
+        type(self).ok -= 1
+
+    def read(self, *a):
+        self._check()
+        return super().read(*a)
+
+    def read1(self, *a):
+        self._check()
+        return super().read1(*a)
+
+    def readinto(self, *a):
+        self._check()
+        return super().readinto(*a)
+
+
+def _breaking_open(path, *a, encoding=None, errors=None, **k):
+    return io.TextIOWrapper(_BreaksAfter(io.FileIO(path)), encoding=encoding, errors=errors)
+
+
+@pytest.mark.parametrize('chunked, ok', [(False, 0), (True, 1), (True, 3)])
+def test_an_error_mid_read_counts_zero_as_main(chunked, ok, monkeypatch, tmp_path):
+    """An OSError raised by a read in the middle of the file (read whole, or after some blocks) gives 0, as the old
+    line-by-line read did with the same failing file."""
+    data = _fuzz(4, 20000) + b'\n#S 1\n'
+    p = _write(tmp_path, data)
+    assert _count_spectra_main(p) > 0
+    if chunked:
+        monkeypatch.setattr(mcafiles, 'CHUNKED_FROM', 0)
+        monkeypatch.setattr(mcafiles, 'CHUNK', 7)
+    monkeypatch.setattr(mcafiles, 'open', _breaking_open, raising=False)
+    monkeypatch.setitem(globals(), 'open', _breaking_open)
+    monkeypatch.setattr(_BreaksAfter, 'ok', ok)
+    assert mcafiles.count_spectra(p) == 0
+    monkeypatch.setattr(_BreaksAfter, 'ok', max(ok, 1))     # the old read: its first 8192-byte chunk, then the error
+    assert _count_spectra_main(p) == 0
 
 
 def _generated(root):

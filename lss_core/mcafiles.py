@@ -12,7 +12,6 @@ being written is read again). Callers get copies and may change them.
 window's frames-and-spectra count of each scan.
 """
 import codecs
-import mmap
 import os
 import re
 import sys
@@ -110,11 +109,14 @@ def preread(progress, paths, beamline='APS-15IDC', elements=False):
     return out
 
 
-MMAP_FROM = 64 * 1024 * 1024
-"""``count_spectra``: a file of this many bytes or more is searched through a read-only memory map, so that the memory
-it takes stays with the operating system's page cache. A smaller one is read whole: one allocation, freed at once, and
-no mapped view held on a file that SPEC may be rewriting (Windows refuses to shorten a file while a view of it is
-mapped). Both give the same count."""
+CHUNKED_FROM = 64 * 1024 * 1024
+"""``count_spectra``: a file of this many bytes or more is read in blocks of ``CHUNK`` bytes, so that the memory it
+takes stays bounded; a smaller one is read whole (one allocation, freed at once). Both give the same count. No memory
+map is used: a mapped view that fails to page in (a network share that drops on Windows, a file shortened while mapped
+on Linux) kills the process, where a read raises OSError and the count is 0, as before."""
+
+CHUNK = 16 * 1024 * 1024
+"""``count_spectra``: the block size, in bytes, of a file read in blocks (``CHUNKED_FROM``)."""
 
 _HEAD = re.compile(rb'#S[^\n\r]*')       # a literal start: the regex engine's fast search, not a lookbehind (#828)
 _BYTEWISE = {}
@@ -155,20 +157,33 @@ def bytewise(encoding):
 def _head_lines(raw, encoding):
     """The '#S' lines of the binary file ``raw``, each decoded alone: every match of '#S' up to the end of its line
     that starts the file or follows \\n or \\r (text mode's newlines: \\n, \\r\\n and a lone \\r). A '#S' inside a line
-    takes the rest of that line only, so it never hides one that starts the next line."""
-    view = None
-    if os.fstat(raw.fileno()).st_size >= MMAP_FROM:
-        try:
-            view = mmap.mmap(raw.fileno(), 0, access=mmap.ACCESS_READ)
-        except (OSError, ValueError):      # cannot be mapped (emptied since, a device): read instead
-            view = None
-    try:
-        data = raw.read() if view is None else view
-        return [m.group().decode(encoding, 'replace') for m in _HEAD.finditer(data)
-                if m.start() == 0 or data[m.start() - 1] in (10, 13)]
-    finally:
-        if view is not None:
-            view.close()
+    takes the rest of that line only, so it never hides one that starts the next line.
+
+    From ``CHUNKED_FROM`` bytes the file is read in blocks of ``CHUNK``. Each block is searched up to and including
+    its last \\n or \\r; the bytes after that are carried into the next block (and grow while blocks hold no newline,
+    so a line longer than a block stays whole). So no line, '#S' or byte before a '#S' is split at a block's edge, and
+    the carried bytes always start a line (they follow a newline, or the file's start), which is the rule at
+    position 0."""
+    if os.fstat(raw.fileno()).st_size < CHUNKED_FROM:
+        return _heads_in(raw.read(), encoding)
+    heads, tail = [], bytearray()
+    while True:
+        block = raw.read(CHUNK)
+        if not block:
+            return heads + _heads_in(tail, encoding)
+        cut = max(block.rfind(b'\n'), block.rfind(b'\r'))
+        if cut < 0:
+            tail += block
+            continue
+        tail += block[:cut + 1]
+        heads += _heads_in(tail, encoding)
+        tail = bytearray(block[cut + 1:])
+
+
+def _heads_in(data, encoding):
+    """The '#S' lines of ``data``, whose first byte starts a line, each decoded alone (see ``_head_lines``)."""
+    return [m.group().decode(encoding, 'replace') for m in _HEAD.finditer(data)
+            if m.start() == 0 or data[m.start() - 1] in (10, 13)]
 
 
 def count_spectra(path, encoding=None):
