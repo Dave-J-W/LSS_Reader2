@@ -9,6 +9,8 @@
   the bit; its error scale (#799 item 6) multiplies the Sum's errors only.
 - **'per-element'** gives the engine's sum as the Sum; the main result is Combined only with two elements or more.
 - **on_point** is called once per point, in order, with the result's own objects, and changes nothing.
+- **on_xeray** (for Fit lines' window through ``fit_sum``) hands over each XeRay fit once, in order, the very object
+  the result's 'xeray' holds, under every model, and changes nothing; with the recommender on it is not called.
 
 Since #739 step 9b Fit lines itself is the engine's rung 0, so rung 0 and 'nocheck' are held to its chain as it ran
 before (``tests/fit_lines_chain.py``); the default's Sum is Fit lines as it is now.
@@ -205,6 +207,34 @@ def test_model_fit_passes_on_point_and_on_fit():
               on_fit=lambda k, f: fits.append((k, f)))
     assert pts == list(range(len(tot))) and [k for k, _ in fits] == pts
     assert all(f is r['each'][k] for k, f in fits)
+
+
+@pytest.mark.parametrize('pid, paths', [('gauss', {}), ('tail-scatter', dict(fit__model='per-element')),
+                                        ('fit-lines', {})], ids=['two-models', 'per-element', 'fit-lines'])
+def test_fit_sum_hands_over_each_xeray_fit_as_fit_lines_does(pid, paths):
+    # gui man's window PR runs Fit lines through fit_sum: XeRay's fits are drawn live until the Sum's replace them,
+    # as fit_line_series' on_xeray did
+    sp, tot = T.gen()
+    po = M.options_of(_preset(pid, **paths), T.fo())
+    seen = []
+    r = M.fit_sum(tot, po, elements=sp, on_xeray=lambda k, f: seen.append((k, f)))
+    plain = M.fit_sum(tot, po, elements=sp)
+    assert r['model'] == po.fit['model'] and [k for k, _ in seen] == list(range(len(tot)))
+    assert all(f is r['xeray'][k] for k, f in seen)
+    assert [f.area for f in r['xeray']] == [f.area for f in plain['xeray']]       # the hook changes nothing
+    assert [f.peaks[r['j']].area for f in r['each']] == [f.peaks[plain['j']].area for f in plain['each']]
+    assert [f.peaks[r['j']].area_err for f in r['each']] == [f.peaks[plain['j']].area_err for f in plain['each']]
+
+
+@pytest.mark.parametrize('pid', ['gauss', 'fit-lines'], ids=['two-models', 'fit-lines'])
+def test_model_fit_passes_on_xeray_but_not_with_the_recommender(pid):
+    sp, tot = T.gen()
+    on, off = [], []
+    r = M.fit(tot, _preset(pid), elements=sp, line_options=T.fo(), on_xeray=lambda k, f: on.append((k, f)))
+    M.fit(tot, _preset(pid), elements=sp, line_options=T.fo(), beam_kev=10.0, recommend=True,
+          on_xeray=lambda k, f: off.append(k))
+    assert [k for k, _ in on] == list(range(len(tot))) and all(f is r['xeray'][k] for k, f in on)
+    assert off == []
 
 
 def test_the_fallbacks_core_is_fit_lines_gaussian_unless_preset_is_asked():
