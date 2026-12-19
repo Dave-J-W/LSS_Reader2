@@ -15928,19 +15928,21 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def mcaShowFitCheck(self,later=False):
         """The Fit check sub-tab brought forward (owner, 2026-12-08: "Bring the Fit check pane forward when fitting
-        starts"); its entry, or None without the sub-tabs. ``later`` (Fit lines, #743 step 3): the page is not redrawn
-        as it comes forward but in a later pass of the event loop (mcaCheckLater), where the live start's redraw
+        starts"); its entry, or None without the sub-tabs. ``later`` (Fit lines, #743 step 3): a new run takes the Fit
+        check over, so the last run's redraw still to come is dropped (its play never started), and the page comes
+        forward and is redrawn in a later pass of the event loop (mcaCheckLater), where the live start's redraw
         replaces it; before, it was drawn with the last run's fits and drawn again at once for the live start."""
         tabs=getattr(self,'mcaSubTabs',None)
         pages=getattr(self,'mcaCheckPages',None) or []
         if tabs is None or not pages:
             return None
-        if tabs.currentWidget() is not pages[0]['page']:     # by its page: Fit setup comes before it (#738)
-            if later:
-                self.mcaCheckForward=True
-                self.mcaCheckLater(self.mcaCheckForwardRefresh)
-            else:
-                tabs.setCurrentWidget(pages[0]['page'])
+        shown=tabs.currentWidget() is pages[0]['page']       # by its page: Fit setup comes before it (#738)
+        if later:
+            self.mcaCheckLaterDrop()
+            self.mcaCheckForward=not shown
+            self.mcaCheckLater(self.mcaCheckForwardRefresh)
+        elif not shown:
+            tabs.setCurrentWidget(pages[0]['page'])
         return pages[0]
 
     def mcaCheckForwardNow(self):

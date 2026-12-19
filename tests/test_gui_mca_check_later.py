@@ -302,3 +302,21 @@ def test_a_failure_while_the_elements_are_taken_still_redraws_the_fit_check(wind
     with pytest.raises(RuntimeError, match='result list'):
         w.mcaFitLines()
     assert w.mcaCheckHeld == 0 and not e['dirty'] and not e['state'].get('live')
+
+
+def test_a_recommended_run_drops_the_last_runs_redraw_too(xf, qapp, recorder, monkeypatch):
+    """A run with the recommended fit (no live display, so no live start): the last run's result redraw and play,
+    still to come, are dropped as it takes the Fit check over; the page is redrawn by the new run instead."""
+    w = xf
+    e = w.mcaCheckPages[0]
+    scheduled, made = _ran(w, monkeypatch)
+    w.mcaFitLinesPushButton.click()
+    first = [k for k in scheduled if k not in made]           # still to come after the first run
+    assert first
+    w.prefs['mca_fit_recommended'] = True
+    w.mcaFitLines()                                           # before the window's next passes
+    assert w.mcaLive is None
+    _pump(w, qapp)
+    assert not set(made) & set(first), (made, first)
+    assert not e['dirty'] and not e['state'].get('live')
+    assert recorder.exceptions == []
