@@ -1302,19 +1302,10 @@ class MainWindow (QMainWindow, BurnTabs):
     @staticmethod
     def countSpectra(path):
         """Spectra in an MCA file: one '#S' block each (a multi-element file
-        holds one block per element and point: its distinct 'Point:' values)."""
-        blocks,pointset=0,set()
-        try:
-            with open(path,errors='replace') as f:
-                for line in f:
-                    if line.startswith('#S'):
-                        blocks+=1
-                        for w in line.split():
-                            if w.startswith('Point:'):
-                                pointset.add(w)
-        except OSError:
-            return 0
-        return len(pointset) if pointset else blocks
+        holds one block per element and point: its distinct 'Point:' values).
+        #828: counted at the byte level, the same count as the line-by-line
+        read it replaces (lss_core.mcafiles.count_spectra)."""
+        return mcafiles.count_spectra(path)
 
     def liveTick(self):
         """L1: the file grew: read it again, keep the selection (L3), stop at the end (L4)."""
