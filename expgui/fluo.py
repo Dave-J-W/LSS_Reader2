@@ -255,8 +255,16 @@ def fluo_job(exp, scans, st, progress=None):
                          elements_extra=st.get('elements_extra') or {}, preset=st.get('preset'), pileup=pu)
     out.plan = plan
     out.notices += plan.notices
+    # #739 step 9: the one entry's two halves (fitcore.model), as the window: the sum (fitlines.run), then the
+    # elements and the main result (fitlines.run_elements, or fitlines.name_main where no element is fitted). The
+    # elements' inputs are made first: under 'per-element' and 'fit-lines' the first half fits them too
+    inputs = fitlines.elements_inputs(flu) if elements else None
+    eopts = fitlines.elements_options(plan, inputs[1], out.beams) if inputs is not None else None   # #642, #658
     try:
-        both = fitlines.run(plan, progress)
+        if inputs is not None and plan.fits_elements_first():
+            both = fitlines.run(plan, progress, inputs[0], eopts)
+        else:
+            both = fitlines.run(plan, progress)
     except (procjob.JobFailed,) + fitlines.FAILURES as e:
         raise FitFailed(fitlines.failure_text(plan, e)) from e
     oc = fitlines.outcome(plan, both, frames, pars, scans)
@@ -281,18 +289,18 @@ def fluo_job(exp, scans, st, progress=None):
             return fitlines.partner_areas(plan.data, pl, half, fwhm, centre, oc.lines_fit, plan.options)
         except fitlines.FAILURES:
             return None
+    if inputs is None:
+        fitlines.name_main(both, plan, plan.data)
     out.check = fitlines.check_fits(st0, oc.each, oc.j, flu.rows, X_KEYS.index('qz'), 0.3, partner,
                                     target=oc.lines_fit.get('target'))      # #738 A2: Target's partner
     if out.check.get('rows') is not None:       # each x column the page may draw against, made here (display only)
         out.check_rows = {x: fitlines.check_x(dict(rows=dict(out.check['rows'])), flu.rows, i)['rows']
                           for i, x in enumerate(X_KEYS)}
-    inputs = fitlines.elements_inputs(flu) if elements else None
     if inputs is None:
         return out
     out.notices.append((fitlines.ELEMENTS_START % len(inputs[0]), 'info'))
     try:
-        eopts = fitlines.elements_options(plan, inputs[1], out.beams)   # #642, #658: the beams, as the window
-        efit = fitlines.run_elements(inputs[0], plan.data, eopts, both, progress)
+        efit = fitlines.run_elements(inputs[0], plan.data, eopts, both, progress)     # #739 step 9: names the main
     except progressmod.Cancelled:
         out.notices.append((fitlines.ELEMENTS_STOPPED, 'info'))
         out.stopped = True

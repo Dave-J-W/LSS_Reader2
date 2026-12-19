@@ -29,6 +29,9 @@ Either gives the same numbers: the same function on the same data.
 ``('fit', k, peaks.FitResult)`` (``fluorescence.fit_line_series``' ``on_xeray`` and ``on_fit``), for the window to
 draw before the job ends; the result does not depend on it. ``fit_line_series_recommended`` takes ``live`` and
 ignores it: its core function has no such hooks yet.
+Since #739 step 9 Fit lines runs them through the one entry of the fit (``fitcore.model``): given ``po`` they call its
+first half, ``fit_sum``, and ``fit_elements_job`` its second, ``fit_rest`` (``lss_core.fitlines.Plan.engine_kwargs``);
+the entry emits the reader's fits only (``('fit', k, FitResult)``).
 
 A spare process is kept waiting, its imports made (``WARM``), so that a job does not wait the 1-2 s a process takes to
 start on Windows: ``warm()`` starts one (the window does at its start, when worker processes are on); a job takes it,
@@ -361,9 +364,21 @@ def start(fn, args=(), kwargs=None, label='', soft_stop_s=None, progress=None):
 
 # ---- the jobs: module-level, so that they pickle --------------------------------------------------------------
 
-def fit_line_series(progress, data, options, live=False, **kwargs):
+def fit_line_series(progress, data, options, live=False, po=None, spectra=None, element_options=None, **kwargs):
     """``fluorescence.fit_line_series(data, options, progress=progress, **kwargs)``: the MCA tab's Fit lines.
-    ``live``: each fit emitted as it is made (``progress.emit``; the module's docstring)."""
+    ``live``: each fit emitted as it is made (``progress.emit``; the module's docstring).
+
+    With ``po`` (the one entry's options, ``fitlines.Plan.engine_options``; #739 step 9): the first half of the one
+    entry instead, ``fitcore.model.fit_sum`` (``mcaelements_fit.fit_sum``), as the window and the Experiment layout
+    run Fit lines since; ``kwargs`` are then its keywords (``fitlines.Plan.engine_kwargs``), ``spectra`` and
+    ``element_options`` the elements and the window's options for them, used where the preset's model fits the
+    elements in this half. ``options`` is the plan's (``po``'s sum options are the same). ``live`` emits only the
+    reader's fits, ``('fit', k, FitResult)``: the entry has no hook for XeRay's."""
+    if po is not None:
+        from . import mcaelements_fit
+        if live:
+            kwargs['on_fit'] = lambda k, fit: progress.emit(('fit', k, fit))
+        return mcaelements_fit.fit_sum(data, po, spectra, element_options, progress=progress, **kwargs)
     from .fitcore import fluorescence
     if live:
         kwargs['on_xeray'] = lambda k, fit: progress.emit(('xeray', k, fit))
@@ -371,20 +386,32 @@ def fit_line_series(progress, data, options, live=False, **kwargs):
     return fluorescence.fit_line_series(data, options, progress=progress, **kwargs)
 
 
-def fit_line_series_recommended(progress, data, options, live=False, **kwargs):
+def fit_line_series_recommended(progress, data, options, live=False, po=None, spectra=None, element_options=None,
+                                **kwargs):
     """``fluorescence.fit_line_series_recommended(..., progress=progress)``: Fit lines with the method from the
-    conditions (#485). ``live`` is ignored: the core function has no hooks for it."""
+    conditions (#485). ``live`` is ignored: the core function has no hooks for it. With ``po``: through the one
+    entry, as ``fit_line_series`` (``kwargs`` then carry ``recommend=True``)."""
+    if po is not None:
+        from . import mcaelements_fit
+        return mcaelements_fit.fit_sum(data, po, spectra, element_options, progress=progress, **kwargs)
     from .fitcore import fluorescence
     return fluorescence.fit_line_series_recommended(data, options, progress=progress, **kwargs)
 
 
-def fit_elements_job(progress, spectra, total, options, sum_result=None):
-    """``mcaelements_fit.fit_elements(spectra, total, options, progress=progress)``: the seven MCA elements and their
-    sum (#570). Two stages: the sum, as Fit lines fits it (stepped per spectrum), then the fit code's per-element fit
-    (``lss_core.fitcore.elements``), stepped through its parts since xrf-fitbench #56 (the pull request that made the
-    scatter's fits faster and passed them the progress): Cancel stops the job between any of them (a job in a process
-    of its own is ended at once all the same). A failure of
-    the fit code's stage returns the sum with no elements and ``failed`` saying why (``mcaelements_fit.fit_elements``).
-    ``sum_result``: the sum's fit already made and drawn (Fit lines, owner 2026-12-10): only the fit code's stage runs."""
+def fit_elements_job(progress, spectra, total, options, sum_result=None, po=None, named=False):
+    """Fit lines' second half (#570; #739 step 9): the elements of ``spectra`` after the sum ``total``, from the sum's
+    result ``sum_result`` (made and drawn first, owner 2026-12-10: not fitted again), through the one entry
+    (``mcaelements_fit.fit_rest``, ``fitcore.model.fit_rest``), which also names the main result. Under 'two-models'
+    the fit code's per-element fit runs here, stepped through its parts since xrf-fitbench #56 (the pull request that
+    made the scatter's fits faster and passed them the progress): Cancel stops the job between any of them (a job in
+    a process of its own is ended at once all the same). A failure of the fit code's stage returns the sum with no
+    elements and ``failed`` saying why. ``po``: the entry's options (``fitlines.Plan.engine_options``). Returns the
+    ``ElementsFit``; with ``named`` (Fit lines' run: the window, ``fitlines.run_elements``) ``fit_rest``'s dict:
+    'elements' (the ``ElementsFit``), 'main', 'main_asked', 'model', 'words' (``fitlines.take_main``).
+    ``sum_result`` None (a script's): the sum is fitted first, ``mcaelements_fit.fit_elements``, and its
+    ``ElementsFit`` returned."""
     from . import mcaelements_fit
-    return mcaelements_fit.fit_elements(spectra, total, options, progress=progress, sum_result=sum_result)
+    if sum_result is None:
+        return mcaelements_fit.fit_elements(spectra, total, options, progress=progress)
+    out = mcaelements_fit.fit_rest(spectra, total, options, sum_result, po, progress=progress)
+    return out if named else out['elements']

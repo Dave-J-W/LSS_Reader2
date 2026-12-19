@@ -14500,9 +14500,11 @@ class MainWindow (QMainWindow, BurnTabs):
         try:
             if not plan.recommended:
                 self.mcaLiveStart(nums)        # each fit drawn in the Fit check as it comes (owner, 2026-12-08)
+            # #739 step 9: the one entry's first half (fitcore.model.fit_sum), the plan's decisions as its options
             both=self.runInBackground('Fit lines',plan.job(),plan.data,plan.options,process=True,   # #398
                                       on_partial=None if plan.recommended else self.mcaLiveFits,
-                                      **plan.kwargs(live=not plan.recommended))
+                                      **plan.engine_kwargs(live=not plan.recommended,spectra=spectra,
+                                                           element_options=eopts))
             if both is statusprogress.BUSY:
                 return
         except progressmod.Cancelled:
@@ -14533,6 +14535,8 @@ class MainWindow (QMainWindow, BurnTabs):
                            listed==self.ui.imageListWidget.count())         # a recipe: remade live (#145)
         self.mcaDoubtUsed=self.mcaDoubtJudged     # #621: the rule these rows were made with, for the recipe
         self.mcaLinesFit=out.lines_fit
+        if eplan is None:            # #739 step 9: no element to fit after the sum: the main result named now
+            fitlines.name_main(both,plan,plan.data)
         self.mcaLineLimits=out.limits
         self.mcaLineWidthErr=out.width_err
         self.mcaLinePileup=out.pileup           # #421: the correction applied to these rows, or None (_flu_pileup.txt)
@@ -14561,22 +14565,25 @@ class MainWindow (QMainWindow, BurnTabs):
             # it fitted (its plan and spectra), so that a later selection never takes it for its own
             tab.previews.set_fitted(both,plan,self.mcaPreviewSeries(nums))
         if eplan is not None:        # #570: the sum is fitted and drawn; now the elements (owner, 2026-12-10)
-            self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup)
+            self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup,
+                                        po=plan.engine_options())
 
-    def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False,pileup=None):
+    def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False,pileup=None,po=None):
         """Fit lines' second job (#570; owner, 2026-12-10: "do the individual fits after the sum and sum fit results
         plotting"): the fit code's per-element fits of spectra ``nums``, run once the sum is fitted and drawn, from the
         sum's own result ``both`` (the sum is not fitted again). The button reads "Stop fitting" again and stops only
         this stage: the sum stays. Its results are drawn when they come, and only if the rows they go with are still
         the ones on show (another Sum All or a merge meanwhile: they are dropped, and said). Fit lines' automatic
-        save comes after this stage, so the elements are saved with the sum."""
+        save comes after this stage, so the elements are saved with the sum. Since #739 step 9 the stage is the one
+        entry's second half (fitcore.model.fit_rest, procjob.fit_elements_job; ``po``: the plan's engine_options),
+        which also names the main result in ``both`` (fitlines.take_main)."""
         rows=self.mcaIntData
         key=self.mcaElementsKeyOf(nums)
         self.notify(fitlines.ELEMENTS_START % len(spectra),title='Fit lines',level='info')
         self.mcaFitLock(True)
         try:
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
-                                      process=True)
+                                      po=po,named=True,process=True)
         except progressmod.Cancelled:
             self.notify(fitlines.ELEMENTS_STOPPED,title='Fit lines',level='info')
             return
@@ -14588,6 +14595,7 @@ class MainWindow (QMainWindow, BurnTabs):
             self.applyMcaFitMode()                # the button reads Fit lines again
         if efit is statusprogress.BUSY:
             return
+        efit=fitlines.take_main(both,efit)       # #739 step 9: the main result named, the ElementsFit
         if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
             self.notify(fitlines.ELEMENTS_DROPPED,title='Fit lines',level='info')
             return
@@ -15664,7 +15672,8 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def mcaLiveFits(self,items):
         """``items``: (kind, k, fit) as Fit lines makes them (lss_core.procjob, live): 'xeray' then 'fit' (the
-        reader's, which replaces XeRay's). The newest is shown in panel (b), its spectrum picked; on another tab or
+        reader's, which replaces XeRay's); through the one entry (#739 step 9) only 'fit', the entry having no hook
+        for XeRay's. The newest is shown in panel (b), its spectrum picked; on another tab or
         sub-tab nothing is drawn, and the result plays when the fits are done."""
         live=getattr(self,'mcaLive',None)
         if not live:

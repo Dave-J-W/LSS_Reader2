@@ -285,20 +285,22 @@ def test_components_cover_every_switch():
     assert 'background' in mp.BUILT_IN_TIPS['gauss'].lower() and 'quadratic' in mp.BUILT_IN_TIPS['gauss']
 
 
-def test_a_fit_section_the_window_does_not_follow_yet_waits_and_is_said():
-    """#739 step 1: the window fits every preset as two models and writes the sum's rows until step 9 (the one entry); a preset
-    asking otherwise waits there (support), its words say so (to_legacy), and edits names it."""
+def test_a_fit_section_is_followed_by_the_window_and_named_in_edits():
+    """#739 step 1 made a preset asking another model or Combined as its main result wait (support's WAITS_MODEL and
+    WAITS_MAIN), its words saying so. Changed deliberately by #739 step 9 (the window's move onto the one entry,
+    fitcore.model): the window fits each preset's model and writes its main result, so neither waits nor is said as
+    left out; edits still names them."""
     assert mp.support(mp.built_in('tail-scatter'))['fit.model'] is None
     r0 = mp.built_in('fit-lines')
-    assert mp.support(r0)['fit.model'] == mp.WAITS_MODEL and mp.support(r0)['fit.main'] is None
-    assert not mp.fittable(r0) and mp.base_of(r0)['meta']['id'] == mp.DEFAULT
+    assert mp.support(r0)['fit.model'] is None and mp.support(r0)['fit.main'] is None
+    assert mp.fittable(r0) and mp.base_of(r0)['meta']['id'] == mp.DEFAULT
+    assert not hasattr(mp, 'WAITS_MODEL') and not hasattr(mp, 'WAITS_MAIN')
     p = mp.built_in('tail')
     p['fit'] = {'model': 'per-element', 'main': 'combined'}
     sup = mp.support(p)
-    assert (sup['fit.model'], sup['fit.main']) == (mp.WAITS_MODEL, mp.WAITS_MAIN)
+    assert (sup['fit.model'], sup['fit.main']) == (None, None) and mp.fittable(p)
     words = mp.to_legacy(p)[3]
-    assert any(w.startswith("the model 'per-element': ") for w in words)
-    assert any(w.startswith("the main result 'combined': ") for w in words)
+    assert not any(w.startswith(("the model 'per-element': ", "the main result 'combined': ")) for w in words)
     assert mp.edits(p) == ['model: per-element', 'main result: combined']
     # rung 0's sum options are the window's of before, as every built-in's
     assert mp.to_legacy(r0)[:2] == mp.to_legacy(mp.built_in('gauss'))[:2] == mp.to_legacy(mp.from_legacy(None, None))[:2]
