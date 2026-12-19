@@ -726,6 +726,13 @@ class MainWindow (QMainWindow, BurnTabs):
             fname=QFileDialog.getOpenFileName(caption='Open Spec File')[0]
         if fname=='':
             return
+        return self.openSpecFileNamed(fname)
+
+    @heartbeat.run          # #828: opening a SPEC file is a run of the heartbeat (views.heartbeat), when it is on
+    def openSpecFileNamed(self,fname):
+        """openSpecFile's work once the file is named (File > Open after its dialog, the Tools menu, a test): a run of
+        the heartbeat, so that its sections ('Open: ...', 'Read: ...', 'Series: ...') are recorded; the file dialog,
+        which waits for the user, stays outside it."""
         if not is_spec_file(fname):
             # leave whatever is loaded untouched
             self.notify('"'+str(fname)+'" is not a SPEC file (it does not start with #F), or it cannot be read. Nothing was changed.')
