@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'too
 from fitstudies import xrf_blanks as xb          # noqa: E402
 from fitstudies import xrf_shootout as xs        # noqa: E402
 from lss_core.fitcore import fluorescence as fluo, peaks   # noqa: E402
+from lss_core.fitcore.elements import UNCHECKED   # noqa: E402
 from lss_core.experiment import FluorescenceResult  # noqa: E402
 
 WEAK = 'E10-k|Zn K|1000|0.1'     # the line's photons 10 % of the background in its box: the detection limit
@@ -39,9 +40,10 @@ def _pulls(both, truth):
 
 @pytest.mark.parametrize('rep', [13, 14])
 def test_a_degenerate_sum_is_not_used(rep, monkeypatch):
-    """#259: the degenerate sum's shape is not used. Without the fallback (``fallback=False``, as before #407)
-    there is no number; by default (#407) every spectrum is fitted at the detector's width and the asked energy,
-    flagged with the check's words, ``refused`` empty, and the limits beside.
+    """#259: the degenerate sum's shape is not used. Without the fallback (``fallback=False``) the number is the
+    unchecked fit's, the sum's line as found, said so (#739 step 9b, a deliberate change: before, no number); by
+    default (#407) every spectrum is fitted at the detector's width and the asked energy, flagged with the check's
+    words, ``refused`` empty, and the limits beside.
     Since the sum's fit starts from a grid (#441, xrf-fitbench's sum-fit rule) it no longer stops on these
     degenerate lines (test_the_grid_finds_no_degenerate_line), so the check is tested on the sum's single start
     of before the grid (``START_WIDTHS`` empty), where the defect reproduces on reps 13 and 14 (lines 0.19 and
@@ -54,11 +56,14 @@ def test_a_degenerate_sum_is_not_used(rep, monkeypatch):
     p = old['ref'].peaks[old['j']]
     assert p.fwhm < 0.5 * fluo.detector_fwhm(o.centres[0])               # a line narrower than the detector makes
     bare = fluo.fit_line_series(data, o, strip_escapes=False, fallback=False)
-    assert bare['each'] == [] and bare['j'] is None and not bare['ref'].ok and bare['fallback'] == ''
-    assert 'not the element' in bare['refused'] and bare['ref'].message == bare['refused']
+    assert bare['refused'] == '' and bare['j'] == 0 and bare['fallback'].startswith(UNCHECKED)   # #739 step 9b
+    assert 'not the element' in bare['fit_lines_refused'] and bare['fallback_kind'] == ''
+    assert [(r.peaks[0].area, r.peaks[0].area_err) for r in bare['each']] == \
+        [(r.peaks[old['j']].area, r.peaks[old['j']].area_err) for r in old['each']]    # the sum's line, unchecked
     assert len(bare['xeray']) == len(data)                              # XeRay is reported either way
     new = fluo.fit_line_series(data, o, strip_escapes=False)
-    assert new['refused'] == '' and new['fallback'].startswith(bare['refused'] + '; ') and len(new['each']) == len(data)
+    assert new['refused'] == '' and new['fallback'].startswith(bare['fit_lines_refused'] + '; ')
+    assert len(new['each']) == len(data)
     assert 'conditional on that width' in new['fallback'] and 'noise not set: the width is assumed' in new['fallback']
     assert new['fallback_kind'] == 'asked'
     q = new['ref'].peaks[new['j']]
@@ -270,8 +275,9 @@ def test_the_fallback_reads_no_line_as_zero_with_its_sign():
 
 @pytest.mark.parametrize('what', ['no energy', 'no box', 'fallback=False'])
 def test_the_fallback_needs_an_energy_and_a_box(what):
-    """Without an asked energy or a box (or with ``fallback=False``) there is no fallback: as before #407, no
-    number and the reason in ``refused``. The data: no line, and a sum whose line the check refuses."""
+    """Without an asked energy or a box there is no fallback: as before #407, no number and the reason in
+    ``refused``. With ``fallback=False`` the number is the unchecked fit's, said so (#739 step 9b, a deliberate
+    change: before, no number there either). The data: no line, and a sum whose line the check refuses."""
     data = _curved(np.random.default_rng([4072, 0, 0]), 0)
     o = _box_options()
     kw = {}
@@ -282,8 +288,13 @@ def test_the_fallback_needs_an_energy_and_a_box(what):
     else:
         kw = dict(fallback=False)
     b = fluo.fit_line_series(data, o, strip_escapes=False, **kw)
-    assert b['fallback'] == '' and b['fallback_kind'] == ''
-    assert b['each'] == [] and b['refused'] and b['j'] is None
+    assert b['fallback_kind'] == ''
+    if what == 'fallback=False':
+        assert b['each'] and b['refused'] == '' and b['j'] == 0 and b['fallback'].startswith(UNCHECKED)
+        assert b['fit_lines_refused'] and all(np.isfinite(r.peaks[0].area) and r.peaks[0].area_err > 0
+                                              for r in b['each'])
+    else:
+        assert b['each'] == [] and b['refused'] and b['j'] is None and b['fallback'] == ''
 
 
 def test_the_fallback_passes_progress_and_does_not_depend_on_it(monkeypatch):
@@ -367,18 +378,24 @@ def test_a_blank_like_misfit_below_the_gate_is_left_alone():
     assert b['fallback_kind'] == 'asked' and b['ref'].chi2_dof < 2
 
 
-def test_a_line_outside_the_box_gives_no_number():
+def test_a_line_outside_the_box_gets_the_area_at_the_asked_energy():
     """#407 review: the line asked for outside the box (widened by one detector width either side) has nothing of
-    itself in the box: no fallback (it read 0 ± 0), no limits, and ``refused`` says why."""
+    itself in the box. Before #739 step 9b Fit lines gave no number there (its fallback read 0 ± 0), no limits, and
+    ``refused`` said why. Since 9b (a deliberate change; the owner: a fit never refuses) the area at the asked
+    energy, from what the box holds of the line: finite, with a non-zero error, flagged with the old reason."""
     data = _curved(np.random.default_rng([4072, 0, 2]), 0)
     o = peaks.FitOptions(background='quadratic', n_peaks=1, centres=(9.0,), x_range=_box_options().x_range)
     b = fluo.fit_line_series(data, o, strip_escapes=False)
-    assert b['each'] == [] and b['limits'] == [] and b['fallback'] == ''
-    assert b['refused'].startswith('the line asked for (9 keV) is outside the box')
+    assert b['refused'] == '' and b['fit_lines_refused'].startswith('the line asked for (9 keV) is outside the box')
+    assert b['fit_lines_refused'] in b['fallback'] and b['fallback_kind'] == 'asked' and len(b['each']) == len(data)
+    assert all(np.isfinite(r.peaks[0].area) and r.peaks[0].area_err > 0 and r.peaks[0].centre == 9.0
+               for r in b['each'])
 
 
-def test_no_fallback_number_with_a_zero_error(monkeypatch):
-    """Any zero (or not finite) fallback error gives no number, with the reason in ``refused``."""
+def test_a_zero_fallback_error_gets_a_floored_number(monkeypatch):
+    """Before #739 step 9b any zero (or not finite) fallback error gave no number, the reason in ``refused``. Since
+    9b (a deliberate change) each point is the line at the detector's width at the asked energy, any error that comes
+    out zero floored at the line's own information, with the reason."""
     import dataclasses
     real = peaks.fit_series
 
@@ -389,15 +406,20 @@ def test_no_fallback_number_with_a_zero_error(monkeypatch):
         return ref, each
     monkeypatch.setattr(peaks, 'fit_series', zero)
     b = fluo.fit_line_series(_curved(np.random.default_rng([4072, 0, 3]), 0), _box_options(), strip_escapes=False)
-    assert b['each'] == [] and b['fallback'] == '' and 'zero or not finite' in b['refused']
+    assert b['each'] and b['refused'] == '' and 'zero or not finite' in b['fit_lines_refused']
+    assert 'floored' in b['fallback'] and all(np.isfinite(r.peaks[0].area_err) and r.peaks[0].area_err > 0
+                                              for r in b['each'])
 
 
-def test_no_fallback_number_where_the_box_is_too_small():
-    """A box of three channels: neither the sum's fit nor the fallback's can run; ``refused`` says why."""
+def test_a_box_too_small_for_the_fallback_still_gets_a_number():
+    """A box of three channels: neither the sum's fit nor the fallback's can run. Before #739 step 9b: no number,
+    ``refused`` said why. Since 9b (a deliberate change) the line at the detector's width at the asked energy, with a
+    non-zero error, the reason kept."""
     data = _curved(np.random.default_rng([4072, 0, 4]), 0)
     o = peaks.FitOptions(background='quadratic', n_peaks=1, centres=(LINE,), x_range=(LINE - 0.011, LINE + 0.011))
     b = fluo.fit_line_series(data, o, strip_escapes=False)
-    assert b['each'] == [] and 'too few channels' in b['refused']
+    assert b['each'] and b['refused'] == '' and 'too few channels' in b['fit_lines_refused']
+    assert all(np.isfinite(r.peaks[0].area) and r.peaks[0].area_err > 0 for r in b['each'])
 
 
 def test_the_fallback_says_when_it_sets_aside_the_options_and_when_the_noise_is_set():

@@ -2,16 +2,17 @@
 series of several elements, a one-element detector and a single spectrum, with the main result.
 
 The owner, 2026-12-17, on #739: "every option should combine with every other, one engine". The engine is the
-per-element fit (``fitcore.elements``), which since #739's steps 1 to 8 takes every option of Fit lines' fit too. This
-module is its one entry; the window still calls Fit lines and the per-element fit itself until gui man's pull request
-after 9a moves it here (main man, 2026-12-18).
+per-element fit (``fitcore.elements``), which since #739's steps 1 to 8 takes every option of Fit lines' fit too, and
+since step 9b is Fit lines' fit itself (``fluorescence.fit_line_series`` runs the engine's rung 0). This module is its
+one entry; the window still calls Fit lines and the per-element fit itself until gui man's pull request after 9a moves
+it here (main man, 2026-12-18).
 
 **The models** (the preset's ``fit.model``, ``presets.MODELS``). The default stays 'two-models', every built-in's, so
 no number moves (main man's answer to Q2, 2026-12-18; the owner picks the default in main man's batch):
 
 - **'two-models'**: the Sum is Fit lines' fit (``fluorescence.fit_line_series``, or the recommender's
-  ``fit_line_series_recommended``) with the preset's sum section; each element and Combined are the engine's
-  (``elements.fit_elements``) with its line and background sections. Step 9b puts Fit lines itself through the engine.
+  ``fit_line_series_recommended``) with the preset's sum section, which since step 9b is the engine's rung 0; each
+  element and Combined are the engine's (``elements.fit_elements``) with its line and background sections.
 - **'per-element'**, the one model: one engine run fits the sum at each point, each element and Combined, with the
   line and background sections. The Sum is that run's sum. (The value is the one the presets already had, so stored
   presets read as they are.)
@@ -29,10 +30,12 @@ drawn before the elements are fitted (the owner, 2026-12-10).
 reader's ``fitlines.outcome``) reads it unchanged: 'xeray', 'ref', 'each', 'j', 'step', 'options', 'width_at',
 'refused', 'fallback', 'fallback_kind', 'escape', 'escape_mode', 'limits', 'escape_scale', 'width_err',
 'edge_lines', 'delta_chi2', 'noise', and with the recommender its own keys ('method', 'tried', 'error_scale', ...).
-From an engine run (``_sum_of``): 'each' is the engine's sum at each point (``ElementsFit.total``), the line first
-('j' 0); 'ref' the series fit of the sum (``ElementsFit.series_ref``); the line test's record gives 'refused',
-'fallback', 'fallback_kind', 'limits', 'width_err', 'edge_lines', 'delta_chi2' and 'noise'; XeRay runs beside it, its
-own code (the owner, CONSIDERED on #739, 2026-12-18). It adds:
+From an engine run (``fluorescence.engine_result``, as Fit lines builds its own since step 9b): 'each' is the
+engine's sum at each point (``ElementsFit.total``), the line first ('j' 0); 'ref' the series fit of the sum
+(``ElementsFit.series_ref``), its line first; the line test's record gives 'options', 'width_at', 'fallback',
+'fallback_kind', 'limits', 'width_err', 'edge_lines', 'delta_chi2', 'noise', 'fit_lines_refused' and 'notes', and
+'refused' is '' (there is a number); XeRay runs beside it, its own code (the owner, CONSIDERED on #739, 2026-12-18).
+It adds:
 
 - 'model' (as asked) and 'main' (the scan's result: 'sum' or 'combined'), 'main_asked' (the preset's ``fit.main``):
   'combined' is the main result only where two elements or more were fitted, else the sum's, and 'words' says so.
@@ -82,22 +85,15 @@ def rung0_options(po, n_spectra, beam_kev=None, noise_set=None, escape_scale=1.0
     escape, weights, fallback and limits, the noise from the run where asked. ``method``: a bench method's options
     (``fluorescence.reader_method``: poisson, detector_width, strip_escapes, credible), which replace the preset's."""
     s, x = po.sum, po.extra
-    fo = s['options']
     poisson, dw, strip, credible = x['poisson'], s['detector_width'], s['strip_escapes'], True
     if method is not None:
         poisson, dw, strip, credible = (method['poisson'], method['detector_width'], method['strip_escapes'],
                                         method['credible'])
-    if dw is None:                                      # 'auto': the detector's width for one spectrum (#334)
-        dw = n_spectra == 1
-    terms = tuple(fo.terms) if getattr(fo, 'terms', None) else P.LEGACY_TERMS.get(fo.background, ('constant', 'slope'))
-    return E.ElementsOptions(line_options=fo, centre='held', width='detector' if dw else 'sum', peaks='series',
-                             line_test='on' if credible else 'nocheck', core=fo.shape, shape='gauss', terms=terms,
-                             background='own', scatter='none', strip_escapes=strip,
-                             escape_scale=float(escape_scale) if strip is not False else 1.0,
-                             noise_kev=float(s['noise_kev']), noise_set=noise_set,
-                             noise_from_run=bool(x['width_from_run']), beam_kev=beam_kev, family=x['family'],
-                             weights='poisson' if poisson else 'data', fallback=bool(x['fallback']),
-                             limits=bool(x['limits_when_refused'])).check()
+    return E.fit_lines_options(s['options'], poisson=poisson, detector_width=dw, noise_kev=s['noise_kev'],
+                               strip_escapes=strip, credible=credible, limits_when_refused=x['limits_when_refused'],
+                               fallback=x['fallback'], noise_set=noise_set, family=x['family'], beam_kev=beam_kev,
+                               width_from_run=x['width_from_run'], escape_scale=escape_scale,
+                               target=x.get('target'), n_spectra=n_spectra)
 
 
 def _xeray(data, fo):
@@ -109,20 +105,7 @@ def _xeray(data, fo):
 def _sum_of(fe, data, eo, xr):
     """The Sum of an engine run ``fe`` (an ``ElementsFit``) as ``fit_line_series``' dict (module docs)."""
     x = np.asarray(data[0], float)[:, 0]
-    lt = fe.line_test or {}
-    mode = fl.escape_mode(eo.strip_escapes)
-    esc = (fe.series or {}).get('escape')
-    fallen = bool(lt.get('fallen'))
-    noise = lt.get('noise') or dict(kev=float(eo.noise_kev), source='set' if eo.noise_set else 'given', measured=None)
-    return dict(xeray=xr, ref=fe.series_ref, each=list(fe.total), j=0, step=float(np.median(np.abs(np.diff(x)))),
-                options=fe.options.line_options,
-                width_at=float(fe.shape[0]) if (eo.width == 'detector' or fallen) else None,
-                refused=lt.get('refused', ''), fallback=lt.get('fallback', ''),
-                fallback_kind=lt.get('fallback_kind', ''),
-                escape=esc, escape_mode=mode, limits=list(lt.get('limits') or []),
-                escape_scale=float(eo.escape_scale) if mode in ('strip', 'auto') else 1.0,
-                width_err=lt.get('width_err'), edge_lines=list(lt.get('edge_lines') or []),
-                delta_chi2=lt.get('delta_chi2'), noise=noise)
+    return fl.engine_result(fe, xr, float(np.median(np.abs(np.diff(x)))), eo.strip_escapes, eo.escape_scale)
 
 
 def _engine_options(po, model, n_spectra, elements_options, beam_kev, noise_set, escape_scale):

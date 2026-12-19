@@ -26,6 +26,8 @@ with every other in one engine (the owner, 2026-12-17); main man's decisions of 
   line is kept and where it falls back.
 - **``line_test`` 'off'** (the default) is today's fit; ``tests/test_linear_solver.py`` and the same-numbers check
   hold it to main's numbers.
+- **The reference** (#739 step 9b): since 9b ``fluorescence.fit_line_series`` is this engine's rung 0, so "Fit lines"
+  here is its chain as it ran before (``tests/fit_lines_chain.py``), what the engine was built to equal.
 
 Public synthetic data and the public blanks only."""
 import dataclasses
@@ -40,6 +42,7 @@ from lss_core.fitcore import peaks
 import test_escape_fit as TE
 import test_fit_elements as TF
 import test_fitcore_run_width as RW
+from fit_lines_chain import fit_line_series_before_9b as fit_lines
 
 Q = ('constant', 'slope', 'curvature')                  # a quadratic background, as Fit lines' 'quadratic'
 
@@ -139,7 +142,7 @@ def _engine(sp, tot, o, ekw, poisson, **more):
 def test_rung_0_with_the_line_test_is_fit_lines_at_every_point_to_the_bit(case, poisson):
     make, kind = CASES[case]
     sp, tot, o, fkw, ekw = make()
-    fl = fluo.fit_line_series(tot, o, poisson=poisson, **fkw)
+    fl = fit_lines(tot, o, poisson=poisson, **fkw)
     assert fl['each'] and (fl['fallback_kind'] or '') == kind
     fe = _engine(sp, tot, o, ekw, poisson)
     lt = fe.line_test
@@ -212,7 +215,7 @@ def test_where_fit_lines_refuses_the_engine_gives_a_number_with_a_note():
     floored at the line's own information where they come out zero."""
     sp, tot = gen(area=0.0)
     out = fo(centre=5.8)
-    fl = fluo.fit_line_series(tot, out)
+    fl = fit_lines(tot, out)
     assert not fl['each'] and 'outside the box' in fl['refused']
     for poisson in (True, False):
         fe = _engine(sp, tot, out, {}, poisson)
@@ -223,7 +226,7 @@ def test_where_fit_lines_refuses_the_engine_gives_a_number_with_a_note():
                 assert np.isfinite(r.peaks[0].area) and np.isfinite(r.peaks[0].area_err) and r.peaks[0].area_err > 0
                 assert r.peaks[0].centre == 5.8
     tiny = fo(box=(4.995, 5.015))                        # two channels: too few for the fallback's own fit
-    fl = fluo.fit_line_series(tot, tiny)
+    fl = fit_lines(tot, tiny)
     assert not fl['each'] and 'too few channels' in fl['refused']
     fe = _engine(sp, tot, tiny, {}, True)
     assert fe.line_test['fit_lines_refuses']
@@ -251,7 +254,7 @@ def test_with_the_fallback_off_the_unchecked_fit_gives_a_number_and_says_so(case
     the sum shows one (the line test refused it), else at the asked energy; a finite area, a non-zero error, the note."""
     sp, tot = TF.series(n=6)[:2] if case == 'refused' else flat()
     o = TF.OPT if case == 'refused' else fo()
-    fl = fluo.fit_line_series(tot, o, fallback=False)
+    fl = fit_lines(tot, o, fallback=False)
     assert not fl['each'] and fl['refused']
     for poisson in (True, False):
         fe = _engine(sp, tot, o, {}, poisson, fallback=False)
