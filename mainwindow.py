@@ -14651,16 +14651,20 @@ class MainWindow (QMainWindow, BurnTabs):
             self.mcaPymca=self.mcaPymcaFit(data,both,plan.options)
         self.keepMcaRange()
         # #743 step 3: the result list and the spectra each redrew the Fit check too; held, it is redrawn once, later
-        with self.mcaCheckHolding():
-            with heartbeat.section('Fit lines: result list and pane (updateMcaInt)'):
-                self.updateMcaInt()
-            with heartbeat.section('Fit lines: fit curves made'):
-                self.mcaFitCurves=self.mcaFitCurvesOf(nums,out.each,out.xeray)
-            try:
-                with heartbeat.section('Fit lines: spectra redrawn'):
-                    self.redrawMcaKeepingView()
-            except Exception:
-                self.log.exception('Fit lines: the fits were not drawn')
+        try:
+            with self.mcaCheckHolding():
+                with heartbeat.section('Fit lines: result list and pane (updateMcaInt)'):
+                    self.updateMcaInt()
+                with heartbeat.section('Fit lines: fit curves made'):
+                    self.mcaFitCurves=self.mcaFitCurvesOf(nums,out.each,out.xeray)
+                try:
+                    with heartbeat.section('Fit lines: spectra redrawn'):
+                        self.redrawMcaKeepingView()
+                except Exception:
+                    self.log.exception('Fit lines: the fits were not drawn')
+        except Exception:
+            self.mcaCheckChangedLater()     # a failure in the held block: the Fit check redrawn all the same, not played
+            raise
         # #743: the partner areas asked for now wait for the per-element stage that follows (mcaPartnerHeld)
         self.mcaPartnerHeld='the per-element fits' if eplan is not None else None
         with heartbeat.section('Fit lines: Fit check redrawn and played'):
@@ -14783,12 +14787,17 @@ class MainWindow (QMainWindow, BurnTabs):
         if pileup is not None:      # #421: this scan's own tau, a check beside the correction (the owner, 2026-12-16)
             with heartbeat.section("Fit lines, elements: the scan's own pile-up tau"):
                 self.mcaScanTauRead(edata,efit,pileup)
-        with self.mcaCheckHolding():    # #743 step 3: the Fit check redrawn once (below), not by each of these
-            with heartbeat.section('Fit lines, elements: result list and pane (updateMcaInt)'):
-                self.updateMcaInt()     # the list's tooltips (the fit code's words per point) and the result pane
-            if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',None):
-                with heartbeat.section('Fit lines, elements: spectra redrawn'):
-                    self.mcaPlotSettings(view='keep')   # the picked point's elements on the spectra panel
+        try:
+            with self.mcaCheckHolding():    # #743 step 3: the Fit check redrawn once (below), not by each of these
+                with heartbeat.section('Fit lines, elements: result list and pane (updateMcaInt)'):
+                    self.updateMcaInt()     # the list's tooltips (the fit code's words per point) and the result pane
+                if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',
+                                                                                                        None):
+                    with heartbeat.section('Fit lines, elements: spectra redrawn'):
+                        self.mcaPlotSettings(view='keep')   # the picked point's elements on the spectra panel
+        except Exception:
+            self.mcaCheckChanged()          # a failure in the held block: the Fit check redrawn all the same
+            raise
         with heartbeat.section('Fit lines, elements: Fit check redrawn'):
             # the Fit check's Elements page. #743 step 3: in this turn, not a later one: its result panel shows the rows,
             # which the elements' stage may have just made Combined's, and the list beside it shows them already

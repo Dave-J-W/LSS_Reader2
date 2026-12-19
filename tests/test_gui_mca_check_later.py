@@ -265,3 +265,40 @@ def test_the_wait_handles_the_events_between_a_drawing_and_the_next_live_fits(wi
             assert any(s1 <= b <= later[0] for b in beats), (s1, later[0])
             checked += 1
     assert checked >= 1
+
+
+def test_a_failure_while_the_result_is_taken_still_redraws_the_fit_check(xf, qapp, recorder, monkeypatch):
+    """Something in the held block raising as the sum's result is taken (the fit curves here): the hold is released,
+    and the Fit check is still redrawn, in a later pass and not played, as the result list's own call redrew it
+    before the hold."""
+    w = xf
+    e = w.mcaCheckPages[0]
+
+    def broken(*a, **k):
+        raise RuntimeError('a bug in the fit curves')
+    monkeypatch.setattr(w, 'mcaFitCurvesOf', broken)
+    with pytest.raises(RuntimeError, match='fit curves'):
+        w.mcaFitLines()
+    assert w.mcaCheckHeld == 0 and w.mcaCheckLaterCalls and e['dirty']
+    _pump(w, qapp)
+    assert not e['dirty'] and not e['state'].get('live') and not w.mcaCheckTimer.isActive()
+
+
+def test_a_failure_while_the_elements_are_taken_still_redraws_the_fit_check(window, qapp, tmp_path, recorder,
+                                                                            monkeypatch):
+    """The seven-element scan: the result list raising once it has taken the elements' result (the Fit check marked
+    to be redrawn, under the hold). The hold is released and the Fit check is redrawn in that turn, as the elements'
+    stage redraws it."""
+    w, e = _elements(window, qapp, tmp_path, monkeypatch)
+    real = w.updateMcaInt
+
+    def update():
+        out = real()
+        if getattr(w, 'mcaElementsData', None) is not None:
+            assert e['dirty']
+            raise RuntimeError('a bug in the result list')
+        return out
+    monkeypatch.setattr(w, 'updateMcaInt', update)
+    with pytest.raises(RuntimeError, match='result list'):
+        w.mcaFitLines()
+    assert w.mcaCheckHeld == 0 and not e['dirty'] and not e['state'].get('live')
