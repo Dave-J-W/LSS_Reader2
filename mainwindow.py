@@ -14500,13 +14500,20 @@ class MainWindow (QMainWindow, BurnTabs):
         mcaWidthCheck said and its result (Fit lines'), or ('', None) for none. ``pileup``: the pile-up factors
         (fitlines.pileup_for, #421, the pile-up correction of the Xspress3X) Fit lines passes; the compare view passes
         none (the factor scales every preset alike). Raises fitlines.Refused (a ValueError) when the spectra do not
-        share one energy axis."""
-        return fitlines.plan(data,[self.mcaPar[n] for n in nums],self.mcaFitOptions,
+        share one energy axis. Each spectrum's beam energy goes with it (fitlines.pars_beams with its scan's
+        wavelength and counts, #658), for the reader's gate on the held scatter (the plan's engine options, after
+        #809)."""
+        pars=[self.mcaPar[n] for n in nums]
+        sof=getattr(self,'mcaScanOf',{})
+        beams=fitlines.pars_beams(pars,self.mcaWavelengths(nums),[getattr(self,'mcaData',{}).get(n) for n in nums],
+                                  [sof.get(n) for n in nums])
+        return fitlines.plan(data,pars,self.mcaFitOptions,
                              typed_range=self.ui.mcaRanLineEdit.text(),k=self.mcaTabScale(),unit=self.mcaUnitName(),
                              line_opts=self.mcaLineOptions(),poisson=self.mcaFitPoisson(),
                              beam=self.mcaBeamEnergy(nums),
                              recommended=bool(self.prefs.get('mca_fit_recommended',False)),
-                             width=width,elements_extra=self.mcaPresetExtra(),preset=self.mcaPreset,pileup=pileup)
+                             width=width,elements_extra=self.mcaPresetExtra(),preset=self.mcaPreset,pileup=pileup,
+                             beams=beams)
 
     def mcaFitLines(self):
         """Fit the selected spectra's line two ways (F110, owner 2026-11-26, revised the same day): the

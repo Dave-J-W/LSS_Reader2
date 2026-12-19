@@ -571,6 +571,18 @@ def _options_of(fo, kw, extra, inputs, tres):
     return eo, notes
 
 
+def gated_options(options, P):
+    """(the fit code's ``ElementsOptions``, notes) for ``options`` (``fitlines.elements_options``) on a series of
+    ``P`` points with no elements given and no sum's result yet: made as ``fit_sum`` makes them for the engine's
+    models (``_options_of``: the preset behind the reader's gate on the held scatter, ``preset_options``, with the
+    options' beams). What ``fitlines.Plan.engine_options`` resolves, so that its words and the elements' part are
+    the gate's (after #809), and the options the engine fits the sum alone with under 'per-element'."""
+    fo, kw, extra = _split_options(options)
+    inputs = _inputs_of(fo, kw, extra, [], [], P)
+    eo, said = _options_of(fo, kw, extra, inputs, None)
+    return eo, list(inputs['notes']) + list(said)
+
+
 def elements_options_of(spectra, total, options, sum_result):
     """The fit code's ``ElementsOptions`` that ``fit_elements(spectra, total, options, sum_result=sum_result)`` fits
     with, made the same way, without fitting: what the Fit setup tab's previews (#738) hand ``elements.fit_point``
