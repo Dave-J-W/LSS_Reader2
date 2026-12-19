@@ -138,15 +138,18 @@
   (`specWarmStart`; `experimentWarm`, a module-level function that returns `experimentNow(spec, None)`, Qt-free, so
   that a process could run it later) and goes on at once. A 30 ms timer (`specWarmPoll`) takes the finished
   (key, Experiment) pair over as the window's own. It is no task of the user's: no status-bar line, no Cancel, and it
-  blocks no later Fit lines or Sum All.
+  blocks no later Fit lines or Sum All. None is started when the window already holds a pair of the file (the same
+  file opened again: that Experiment and its caches, the beam fits and the series, are kept and brought up to date
+  at first use, as before) or when the timeline tab is on show at the opening (its own reading gives the pair).
 - **The guards:**
   - through `experimentNow`, never around it: the pair taken over is `experimentNow`'s own, and `specExperiment`
     still calls `experimentNow(spec, held)`, so a file that grew or changed after the reading ahead is brought up to
     date as before;
-  - dropped if stale: each reading ahead has a generation; opening another file or the same file again, or closing
-    the window, moves it on, and a result whose generation is not the current one, whose path is not the open
-    file's, or that finds the window's pair changed since it started (the timeline took one meanwhile) is dropped,
-    never put over a newer pair;
+  - dropped if stale: each reading ahead has a generation; opening another file or the same file again (as soon as
+    the file is accepted, before its reading runs the event loop), or closing the window, moves it on, and a result
+    whose generation is not the current one, whose path is not the open file's, or that finds the window's pair
+    changed since it started (the timeline took one meanwhile) is dropped, never put over a newer pair, and never
+    waited for;
   - nothing shared: the thread builds the object alone and hands it over once, finished;
   - a press before the reading ahead is done: `specExperiment` waits for it, then takes it (what is left of a reading
     under way is never more than a new reading, and the thread needs nothing from the window's), rather than reading
@@ -160,6 +163,6 @@
 - **Measured on the synthetic seven-element scan:** its SPEC file is small, so its first reading takes well under a
   millisecond and the monitor rule's total hardly moves there. With the reading ahead, its `specExperiment` section
   is only the file's stat. The real scan's totals are in the pull request (#743).
-- **Left as it is:** a Python thread gives the window turns while it reads but does not read in parallel with it
-  (the GIL); with the timeline tab on show at opening, its own reading of the file runs beside the reading ahead
-  (whichever finishes first is kept, the other dropped).
+- **The cost at opening:** the reading ahead is a second parse of the file at opening (after the window's own), on a
+  thread that shares the GIL with the window; on a real scan it was measured not to lengthen the opening's stalls,
+  neither the longest nor their sum.
