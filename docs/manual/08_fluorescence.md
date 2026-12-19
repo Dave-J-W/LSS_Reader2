@@ -270,7 +270,9 @@ The words depend on the Model row (Preset part). Under **per-element** and **fit
 "elements only" words go, because there one fit applies the row to the sum and the elements alike. They stay,
 under every model, on the rows that act on one fit by their nature: Legacy Fit dialog, PyMca beside and its two
 Advanced rows, Background source and Per-element fits. Change the Model, or choose a preset of another model, and
-the labels follow at once.
+the labels follow at once. Under **fit-lines** the fit takes only the sum's settings, so the rows it does not read
+(the Line part's tail, step, pulls and bounds, the elements' Background terms, the Scatter part, Ratios, Line test
+and Fallback's core) are greyed, their tooltip saying "fit-lines (rung 0) fits with the sum's settings."
 
 One choice acts on one fit only within a row that acts on both: Family's lines **window** reads "(elements only
 until the engine fits the sum)". Fallback and Limits act on the elements only with Line test on, and say so in
