@@ -38,7 +38,7 @@ from views import addendumtip
 from views import mcapresettips
 from views.collapsible import Collapsible
 from views.fitpreviews import FitPreviews
-from views.fitsetupcontrols import TWO_MODELS, acts_words, control_for
+from views.fitsetupcontrols import FIT_LINES, RUNG0_REASON, RUNG0_UNREAD, TWO_MODELS, acts_words, control_for
 
 KEY = 'mca.fit-setup'                     # the tab's own entry; each part has 'mca.fit-setup.<part>' (rule 9)
 CUSTOM = 'Custom'
@@ -480,10 +480,15 @@ class FitSetupTab(QWidget):
         gives for a part not fitted as asked, the rate law named under the rate blur, the per-element terms unused
         with the sum's background, and the line saying what Fit lines leaves out."""
         sup = mcapresets.support(p)
+        rung0 = P._leaf(p, 'fit.model') == FIT_LINES
         for path, c in self._controls.items():
             o = c.option
             if o.status:
                 continue                                  # greyed with its own reason (control_for)
+            if rung0 and path in RUNG0_UNREAD:           # rung 0 reads the sum's settings only (rung0_options)
+                c.set_greyed(RUNG0_REASON)
+                c.set_note(None)
+                continue
             off = []
             for q in PARENTS.get(path, ()):
                 v = P._leaf(p, q)

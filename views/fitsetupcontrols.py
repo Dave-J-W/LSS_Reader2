@@ -29,6 +29,20 @@ ACTS = {'sum': 'sum fit only', 'elements': 'elements only', 'check': 'check/outp
 BY_NATURE = ('code.legacy_dialog', 'beside.pymca', 'beside.pymca_snip_kev', 'beside.pymca_lines',
              'background.source', 'checks.elements')
 TWO_MODELS = 'two-models'
+# under 'fit-lines' the engine fits with rung 0's options (fitcore.model.rung0_options), which read only the preset's sum
+# section and its extras (presets.to_options' PresetOptions.sum: the FitOptions of sum.* with the pinned range and
+# centres, sum.width, sum.noise_kev, sum.escape; .extra: statistics.weights, width.from_run, statistics.fallback,
+# statistics.limits, family.mode's family, target.family). The rows below feed only PresetOptions.elements, so
+# rung 0 never reads them: greyed there, with this reason (the window's own rows, the checks and BY_NATURE aside)
+RUNG0_UNREAD = ('line.tail.on', 'line.tail.held', 'line.step.on', 'line.step.held', 'line.pull_centre_ev',
+                'line.pull_fwhm_ev', 'line.fwhm_bounds_kev', 'line.free_share', 'line.free_length', 'line.free_step',
+                'line.pull_share', 'line.pull_length_ev', 'line.pull_target', 'background.terms',
+                'background.scatter.on', 'background.scatter.elastic', 'background.scatter.compton',
+                'background.scatter.rate_blur', 'background.scatter.detector', 'background.scatter.law_file',
+                'background.scatter.other_lines', 'family.ratios', 'statistics.line_test',
+                'statistics.fallback_core')
+FIT_LINES = 'fit-lines'
+RUNG0_REASON = "fit-lines (rung 0) fits with the sum's settings."
 
 
 def _name(path):
