@@ -217,6 +217,7 @@ def test_every_fit_shown_as_it_comes_in(xf, qapp, recorder):
     w.mcaCheckTimer.timeout.disconnect()                                       # stepped by hand (a timer races)
     e = _check(w)
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now
     assert w.mcaCheckTimer.isActive() and w.mcaCheckPicked == 0
     seen = [e['pick'].value()]
     for _ in range(len(synth.XF_QZ) + 2):
@@ -369,6 +370,7 @@ def test_a_play_step_redraws_only_the_single_fit_panel_and_draws_it_as_a_full_dr
     w = xf
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now
     w.mcaCheckTimer.stop()
     w.mcaCheckTimer.timeout.disconnect()                                       # stepped by hand (a timer races)
     e = _check(w)
@@ -407,6 +409,7 @@ def test_a_click_in_the_result_picks_the_spectrum(xf, qapp, recorder):
     w.resize(1400, 1000)
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now
     w.mcaCheckTimer.stop()
     e = _check(w)
     e['canvas'].draw()

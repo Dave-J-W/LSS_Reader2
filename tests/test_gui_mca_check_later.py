@@ -1,0 +1,267 @@
+"""#743, the third step against the window freezing while Fit lines runs: the Fit check's redraws at Fit lines' start
+and at the end of its sum stage are made in a pass of the event loop of their own (``MainWindow.mcaCheckLater``),
+after the rest of the turn that asked for them; at the end of each stage the result list and the spectra, which
+redrew the Fit check's state and layout too, are held meanwhile (``mcaCheckHolding``), so that it is built once. The play's first step waits its gap after
+the page's full draw (``mcaCheckTick``), and the wait for a worker handles the window's events once more before it
+hands the live fits over (``waitForTask``).
+
+What is checked, on synthetic data only:
+- a run on the synthetic seven-element scan builds the Fit check's state and layout fewer times than before (counted
+  on main before this step: 7 builds and 4 full canvas draws), makes no more full canvas draws, and ends with a
+  picture equal to the pixel to a full draw forced then;
+- each redraw still to come is dropped, never made, when the run is stopped, a new run starts, the rows it was asked
+  for are replaced, or the window closes in between; a spectrum picked by hand meanwhile is not taken back by the
+  play;
+- the play's tick right after a full draw waits for the rest of the gap, then steps;
+- a drawing posted in one pass of the wait and the next batch of live fits never run back to back.
+"""
+import threading
+import time
+
+import numpy as np
+import pytest
+
+import test_fitlines_window as tfw
+import test_gui_mca_fit_check as tfc
+
+pytestmark = pytest.mark.gui
+
+# counted on main before this step (5298a323), with this file's run: the Fit check page's state built (mcaCheckState
+# for it) 7 times (the live start, the result list, the spectra, the play, the elements' result list, the elements'
+# own call, the partner's arrival) and its canvas drawn whole 4 times (the live start, the result, the elements, the
+# partner)
+BASELINE_BUILDS = 7
+BASELINE_DRAWS = 4
+
+
+def _pause(s):
+    threading.Event().wait(s)          # the recorder fixture makes time.sleep a no-op
+
+
+def _pump(w, qapp, timeout=60.0):
+    """Handle events, as the window does, until nothing of the run is to come (heartbeatPending: the redraws still to
+    come, the partner's worker, the play's timer), at most ``timeout`` s."""
+    end = time.monotonic() + timeout
+    while w.heartbeatPending() and time.monotonic() < end:
+        qapp.processEvents()
+        _pause(0.005)
+    qapp.processEvents()
+    return not w.heartbeatPending()
+
+
+def _counting(w, monkeypatch, e):
+    """The Fit check page ``e``'s state builds (mcaCheckState for it) and its canvas's full draws, counted."""
+    builds, draws = [], []
+    real_state = w.mcaCheckState
+
+    def state(page=None):
+        if page is e:
+            builds.append(1)
+        return real_state(page)
+    monkeypatch.setattr(w, 'mcaCheckState', state)
+    cv = e['canvas']
+    real_draw = cv.draw
+
+    def draw():
+        if not (cv.defer_hidden and cv.hidden_in_shown_window()):
+            draws.append(1)
+        return real_draw()
+    monkeypatch.setattr(cv, 'draw', draw)
+    return builds, draws
+
+
+def _elements(window, qapp, tmp_path, monkeypatch):
+    """The seven-element scan, the Fit check on show and drawn, its play not stepped, and no live fits handed over
+    (whether a batch comes before the fits end depends on the machine's speed; the first can be drawn whole, and the
+    count would depend on it: the live fits' drawing is test_gui_mca_check_blit's)."""
+    w = tfw._open_elements(window, qapp, tmp_path)
+    monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 1e9)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    e = w.mcaCheckPages[0]
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    qapp.processEvents()
+    e['canvas'].draw()
+    w.mcaCheckTimer.timeout.disconnect()          # no play steps: the page's own redraws are counted
+    return w, e
+
+
+def test_a_run_builds_the_fit_check_fewer_times_and_ends_as_a_full_draw(window, qapp, tmp_path, recorder,
+                                                                          monkeypatch):
+    """The seven-element scan, the Fit check on show: Fit lines, its per-element stage and the partner's arrival
+    build the page's state and layout 4 times (the live start, the result, the elements, the partner), against 7 on
+    main; the canvas is drawn whole no more often; once settled, its picture is that of a full draw forced then."""
+    w, e = _elements(window, qapp, tmp_path, monkeypatch)
+    builds, draws = _counting(w, monkeypatch, e)
+    w.mcaFitLines()
+    assert w.mcaElementsData is not None
+    assert _pump(w, qapp)
+    assert e['state'].get('partner') is not None and not e['dirty']
+    assert len(builds) < BASELINE_BUILDS and len(builds) == 4, builds
+    assert len(draws) <= BASELINE_DRAWS, draws
+    cv = e['canvas']
+    if cv._draw_pending:
+        cv.draw()
+    settled = np.asarray(cv.buffer_rgba()).copy()
+    type(cv).draw(cv)                             # a full draw forced now, its layout engine run again
+    forced = np.asarray(cv.buffer_rgba()).copy()
+    assert settled.shape == forced.shape
+    assert np.array_equal(settled, forced), '%d pixels differ' % int((settled != forced).any(axis=2).sum())
+    assert recorder.exceptions == []
+
+
+def _ran(w, monkeypatch):
+    """Every redraw mcaCheckLater is given, numbered in order; returns (scheduled, made): made lists the numbers of
+    those whose function ran."""
+    scheduled, made = [], []
+    real = w.mcaCheckLater
+
+    def later(fn):
+        k = len(scheduled)
+        scheduled.append(k)
+        return real(lambda: (made.append(k), fn())[1])
+    monkeypatch.setattr(w, 'mcaCheckLater', later)
+    return scheduled, made
+
+
+@pytest.fixture
+def xf(window, qapp, tmp_path):
+    """The plain synthetic XFNTR series (no per-element stage), the Fit check on show, fitted once and settled."""
+    w = tfc._open(window, qapp, tmp_path)
+    w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()
+    assert w.mcaPartnerWait()
+    w.mcaCheckTimer.stop()
+    return w
+
+
+def test_the_live_start_redraw_is_dropped_when_the_run_is_stopped(xf, qapp, recorder, monkeypatch):
+    w = xf
+    e = w.mcaCheckPages[0]
+    scheduled, made = _ran(w, monkeypatch)
+    w.mcaLiveStart(list(w.mcaFitsCurrent()['nums']))
+    assert scheduled == [0] and w.mcaCheckLaterCalls
+    w.mcaLiveEnd(redraw=True)                     # stopped before the window's next passes
+    assert w.mcaCheckLaterCalls == []
+    _pump(w, qapp)
+    assert made == [] and not e['state'].get('live')         # never drawn as live after the stop
+    assert recorder.exceptions == []
+
+
+def test_the_results_redraw_is_dropped_when_a_new_run_starts(xf, qapp, recorder, monkeypatch):
+    """Fit lines again: its result's redraw and play are still to come when a new run's live start comes; they are
+    never made, the new run's redraw is."""
+    w = xf
+    e = w.mcaCheckPages[0]
+    scheduled, made = _ran(w, monkeypatch)
+    w.mcaFitLinesPushButton.click()
+    first = list(scheduled)
+    assert first and w.mcaCheckLaterCalls
+    w.mcaLiveStart(list(w.mcaFitsCurrent()['nums']))          # a new run starts before the window's next passes
+    assert len(w.mcaCheckLaterCalls) == 1
+    _pump(w, qapp)
+    assert not set(made) & set(first), (made, first)
+    assert e['state'].get('live') and not w.mcaCheckTimer.isActive()   # the new run's redraw; no play of the old
+    w.mcaLiveEnd(redraw=True)
+    assert recorder.exceptions == []
+
+
+def test_the_results_redraw_is_dropped_when_its_rows_are_replaced(xf, qapp, recorder, monkeypatch):
+    """The rows replaced before the result's redraw comes (another Sum All, a merge): it is not made, and the play is
+    not started on the other rows."""
+    w = xf
+    e = w.mcaCheckPages[0]
+    w.mcaFitLinesPushButton.click()
+    assert w.mcaCheckLaterCalls and e['dirty']
+    w.mcaIntData = [list(r) for r in w.mcaIntData]            # other rows (a new object), as a merge leaves them
+    builds, _draws = _counting(w, monkeypatch, e)
+    _pump(w, qapp)
+    assert builds == [] and e['dirty'] and not w.mcaCheckTimer.isActive()
+    assert recorder.exceptions == []
+
+
+def test_a_pick_by_hand_before_the_results_redraw_is_kept(xf, qapp, recorder):
+    """A spectrum picked by hand after Fit lines and before its redraw comes: the redraw is made and the play, which
+    the pick would have stopped, is not started."""
+    w = xf
+    e = w.mcaCheckPages[0]
+    w.mcaFitLinesPushButton.click()
+    assert w.mcaCheckLaterCalls
+    e['pick'].setValue(4)                         # by hand: spectrum 4
+    _pump(w, qapp)
+    assert w.mcaCheckPicked == 3 and e['pick'].value() == 4 and not w.mcaCheckTimer.isActive()
+    assert not e['dirty'] and '(b) spectrum 4 of' in e['axes']['b'].get_title()
+    assert recorder.exceptions == []
+
+
+def test_the_redraws_are_dropped_when_the_window_closes(xf, qapp, recorder, monkeypatch):
+    from conftest import free_windows
+    w = xf
+    scheduled, made = _ran(w, monkeypatch)
+    w.mcaFitLinesPushButton.click()
+    assert scheduled and w.mcaCheckLaterCalls
+    w.close()
+    assert w.mcaCheckLaterCalls == []
+    raised = free_windows(qapp)
+    for _ in range(5):
+        qapp.processEvents()
+    assert made == [] and raised == [] and recorder.exceptions == []
+
+
+def test_the_first_play_step_waits_its_gap_after_a_full_draw(xf, qapp, recorder):
+    """The play's tick right after the page's full draw (Fit lines' result, drawn in the pass before) arms the step
+    again for the rest of MCA_CHECK_GAP_MS; the tick after that steps."""
+    w = xf
+    e = w.mcaCheckPages[0]
+    e['play'].click()
+    assert w.mcaCheckPicked == 0 and w.mcaCheckTimer.isActive()
+    e['canvas'].draw()
+    w.mcaCheckTick()
+    assert w.mcaCheckPicked == 0 and w.mcaCheckTimer.isActive()
+    assert 0 < w.mcaCheckTimer.interval() <= w.MCA_CHECK_GAP_MS
+    _pause(w.MCA_CHECK_GAP_MS / 1000.0 + 0.02)
+    w.mcaCheckTick()
+    assert w.mcaCheckPicked == 1
+    w.mcaCheckTimer.stop()
+    assert recorder.exceptions == []
+
+
+def test_the_wait_handles_the_events_between_a_drawing_and_the_next_live_fits(window, qapp, monkeypatch):
+    """A slow drawing posted while the live fits are handed over (as draw_idle posts the Fit check's) runs in the
+    wait's next pass; the next batch is handed over only after the window's events have run again (a timer of the
+    window fires between the two)."""
+    from PyQt5.QtCore import QTimer
+    w = window
+    monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 0.0)
+    spans, calls, beats = [], [], []
+
+    def job(progress):
+        for k in range(4):
+            _pause(0.08)
+            progress.emit(k)
+        _pause(0.08)
+        return 'done'
+
+    def slow():
+        s = time.perf_counter()
+        _pause(0.15)
+        spans.append((s, time.perf_counter()))
+
+    def on_partial(items):
+        calls.append(time.perf_counter())
+        QTimer.singleShot(0, slow)
+    beat = QTimer()
+    beat.setInterval(10)
+    beat.timeout.connect(lambda: beats.append(time.perf_counter()))
+    beat.start()
+    try:
+        assert w.runInBackground('Steps', job, on_partial=on_partial) == 'done'
+    finally:
+        beat.stop()
+    checked = 0
+    for s0, s1 in spans:
+        later = [c for c in calls if c >= s1]
+        if later:
+            assert any(s1 <= b <= later[0] for b in beats), (s1, later[0])
+            checked += 1
+    assert checked >= 1

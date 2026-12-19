@@ -129,6 +129,7 @@ def test_meanwhile_the_partner_is_said_to_be_coming_then_drawn_as_before(xf_kb, 
     w = xf_kb
     w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: the Fit check's redraw, made in a later pass, now
     e = w.mcaCheckPages[0]
     st = e['state']
     assert st.get('partner') is None and st['partner_pending']
@@ -169,6 +170,7 @@ def _asked(w, qapp):
     """Fit lines on the plain series with the Fit check on show: the partner asked for, not yet started."""
     w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: the Fit check's redraw (it asks), made now
     job = w.mcaPartnerJob
     assert job is not None and job['task'] is None
     return job
@@ -267,10 +269,10 @@ def test_the_window_closes_while_the_worker_runs(tfc_xf, qapp, recorder, monkeyp
 
 
 def _settle(w, qapp, timeout=60.0):
-    """Handle events, as the window does, until the partner request is gone (its timer started the worker and took
-    its result), at most ``timeout`` s."""
+    """Handle events, as the window does, until the Fit check's redraws still to come are made (#743 step 3) and the
+    partner request is gone (its timer started the worker and took its result), at most ``timeout`` s."""
     end = time.monotonic() + timeout
-    while w.mcaPartnerJob is not None and time.monotonic() < end:
+    while (w.mcaPartnerJob is not None or w.mcaCheckLaterCalls) and time.monotonic() < end:
         qapp.processEvents()
         threading.Event().wait(0.005)
     qapp.processEvents()
@@ -343,6 +345,7 @@ def test_during_the_per_element_fits_the_partner_is_said_to_wait(window, qapp, t
 
     def watch(label, fn, *a, **k):
         if fn is procjob.fit_elements_job:          # the per-element stage starts: what (d) says, what runs
+            w.mcaCheckSettle()                      # #743 step 3: the sum's redraw, made in the stage's first passes
             st = w.mcaCheckPages[0]['state']
             seen.append((st.get('partner_pending'), st.get('partner_why'), w.mcaPartnerJob['task']))
         return real(label, fn, *a, **k)
@@ -431,6 +434,7 @@ def test_with_worker_processes_on_the_partner_fit_runs_in_a_process(xf_kb, qapp,
     w = xf_kb
     w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: the Fit check's redraw (it asks), made now
     job = w.mcaPartnerJob
     assert job is not None and job['task'] is None and job['args'][5] and job['args'][5] == dict(w.mcaLinesFit)
     pickle.dumps(job['args'])                       # what the process is sent
