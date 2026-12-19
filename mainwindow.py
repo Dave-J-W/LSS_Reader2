@@ -4307,13 +4307,18 @@ class MainWindow (QMainWindow, BurnTabs):
         """The lss_core call for the last fluorescence export, when there is one. ``export``: the Script pane's line
         of an export, which also says, in a comment, that the per-element results written beside it are not scripted
         (#570); the workbook's recipe of the sum leaves it out, so that it is the same with the preference on or off.
-        Rows that are Combined (the main result, mcaMainCombine) have no recipe yet; ``sum_rows``: the recipe of the
-        sum's rows kept beside them."""
-        if getattr(self,'mcaMainCombined',False) and not sum_rows:
+        Rows that are Combined (the main result, mcaMainCombine) and rows of Model 'per-element' or 'fit-lines' are
+        remade through the one entry, from the preset (#809 item 2: fitlines.recipe_line, elements=True where the
+        elements were fitted); ``sum_rows``: the recipe of the sum's rows kept beside Combined's."""
+        lf=getattr(self,'mcaLinesFit',None)
+        combined=bool(getattr(self,'mcaMainCombined',False)) and not sum_rows
+        if combined and not fitlines.engine_route((lf or {}).get('preset'),True):
             return '# these intensities are Combined, the per-element fits added (the main result); not scriptable yet'
-        why=fitlines.remake_refusal(getattr(self,'mcaLinesFit',None))   # the review's B2: another model's rows
+        why=fitlines.remake_refusal(lf,combined)   # the review's B2 of #739 step 9, narrowed by #809 item 2
         if why:
-            model=mcapresets.validate(self.mcaLinesFit['preset'])[0]['fit']['model']
+            if combined:
+                return '# these intensities are Combined, the per-element fits added (the main result); %s' % why
+            model=mcapresets.validate(lf['preset'])[0]['fit']['model']
             return "# these intensities are the %r model's; %s" % (model,why)
         if not getattr(self,'mcaSumScript',None):
             return '# these intensities came from peak fits or were edited; not scriptable yet'
@@ -4333,15 +4338,16 @@ class MainWindow (QMainWindow, BurnTabs):
         kw=fitlines.fluorescence_keywords((lo,hi),monitor=None if mon=='None' else mon,calibration=calib,
                                           errors=self.errorModel,absfac=absfac,
                                           gain=getattr(self,'mcaGainUsed',False) or None,channels=chans,
-                                          monitor_doubt=getattr(self,'mcaDoubtUsed',None))    # #621
+                                          monitor_doubt=getattr(self,'mcaDoubtUsed',None),    # #621
+                                          elements=fitlines.recipe_elements(lf,combined))     # #809 item 2
         x=['frame','qz','energy'][self.ui.mcaXAxisComboBox.currentIndex()]
         head='from lss_core import absorbers\n' if isinstance(getattr(self,'mcaAbsfacUsed',None),absorbers.Foils) else ''
-        lf=getattr(self,'mcaLinesFit',None)
         lines=''
         if lf:                  # after Fit lines (#145): the same fit, the reader's first and XeRay's beside
             head+='from lss_core.fitcore import peaks\n'
             pm=self.mcaPymcaAligned()
-            lines=fitlines.recipe_line(lf,(self.mcaPymca['group'],self.mcaPymca.get('mode')) if pm is not None else None)
+            beside=(self.mcaPymca['group'],self.mcaPymca.get('mode')) if pm is not None else None
+            lines=fitlines.recipe_line(lf,beside,combined=combined)
         merges=''.join('flu.merge(%r, x=%r)\n' % m for m in getattr(self,'mcaMerges',[]))
         elements=''
         if export and self.prefs.get('mca_elements',False) and self.mcaElementsPaired() is not None:     # #570
@@ -14678,7 +14684,7 @@ class MainWindow (QMainWindow, BurnTabs):
         #739 step 9): the result rows (drawn, listed, saved as 'fluorescence' and exported as _flu.txt) take its I and
         dI (fitlines.main_rows), XeRay's beside as before. The sum's rows are kept (``mcaSumRows``) and saved beside
         them in the workbook (saveMcaToWorkbook); its limits, width error and pile-up factors, which are the sum's,
-        are not written for these rows. Combined has no recipe yet, so these rows are not scripted."""
+        are not written for these rows. Their recipe remakes them through the one entry (#809 item 2)."""
         self.mcaSumRows=self.mcaIntData
         self.mcaIntData=fitlines.main_rows(self.mcaIntData,edata)
         self.mcaMainCombined=True

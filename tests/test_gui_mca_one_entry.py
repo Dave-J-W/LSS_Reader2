@@ -246,7 +246,8 @@ def test_combined_as_the_main_result_takes_the_rows_and_keeps_the_sums(window, q
                                                                        monkeypatch):
     """A preset whose main result is Combined (no longer greyed since #739 step 9): after the elements, the result
     rows take Combined's I and dI (XeRay's beside), _flu.txt and the workbook name it, and the sum's rows are kept and
-    saved beside (both always saved). Combined has no recipe yet: its rows are not scripted, the sum's are."""
+    saved beside (both always saved). Both are scripted (#809 item 2; before, Combined's rows had no recipe): Combined's
+    recipe carries the preset and makes the elements, and Live remakes its rows to the bit."""
     import copy
     from test_fitlines_window import _open_elements
     w = _open_elements(window, qapp, tmp_path)
@@ -269,11 +270,17 @@ def test_combined_as_the_main_result_takes_the_rows_and_keeps_the_sums(window, q
     with open(str(tmp_path / 'run') + '_flu_xeray.txt') as f:              # the review's M2: says where each is
         assert "the _flu.txt beside it holds Combined; the reader's fit of the sum is in run_sum_flu.txt" in f.readline()
     main, beside = _saved(w)
-    assert main['settings']['main'].startswith('main result: Combined') and not main['recipe']
+    assert main['settings']['main'].startswith('main result: Combined')
+    assert '\n    preset={' in main['recipe'] and 'elements=True' in main['recipe']
     assert np.array_equal(main['data'][:, 3], d.combined_I, equal_nan=True)
     assert 'not the main result' in beside['label'] and beside['recipe']
+    assert 'preset=' not in beside['recipe'].replace('# preset:', '') and 'elements=True' not in beside['recipe']
     assert np.array_equal(beside['data'], sums, equal_nan=True)
-    assert w.fluorescenceScript('x').startswith('# these intensities are Combined')
+    res = _remade(w, main['recipe'])
+    assert np.array_equal(np.asarray(res.rows, float), rows, equal_nan=True)
+    assert res.main == "main result: Combined (the elements' fits added)"
+    res = _remade(w, beside['recipe'])                              # the sum's, as before
+    assert np.array_equal(np.asarray(res.rows, float), sums, equal_nan=True)
     w.mcaSumAll()                                                   # new rows: no main result named
     assert not w.mcaMainCombined and w.mcaMainLine() == ''
     assert recorder.exceptions == []
@@ -338,20 +345,31 @@ def test_the_elements_job_never_writes_into_the_sum_result_it_is_given(tmp_path)
     assert sorted(both) == keys
 
 
-def test_rows_of_another_model_are_not_scripted_and_say_why(tmp_path):
+def test_rows_of_another_model_are_scripted_but_the_recommenders_choice_says_why(tmp_path):
     """B2 of the review: rows of Model 'per-element' or 'fit-lines' (selectable since step 9) were scripted and remade
-    by Live as Fit lines' two-models sum, another method. Until a script can remake the model they have no recipe,
-    and the refusal says so (fitlines.remake_refusal); the default keeps its recipe."""
+    by Live as Fit lines' two-models sum, another method, and were refused a recipe until scripts could remake the
+    model. Since #809 item 2 a recipe remakes them through the one entry (tests/test_fit_lines_preset_recipe.py), so
+    there is no refusal; the method chosen from the conditions there keeps one, and says why (fitlines.remake_refusal).
+    The default keeps its recipe."""
     p, spectra, eo = _elements_plan(tmp_path, fit={'model': 'per-element', 'main': 'sum'})
-    lf = {'preset': p.preset}
-    why = fitlines.remake_refusal(lf)
-    assert why == "scripts can't remake the 'per-element' model yet"
+    assert fitlines.remake_refusal({'preset': p.preset}) == ''
+    assert fitlines.remake_refusal({'preset': p.preset, 'recommended': True}) == \
+        "scripts can't remake the method chosen from the conditions under the 'per-element' model yet"
     assert fitlines.remake_refusal({'preset': mcapresets.built_in(mcapresets.DEFAULT)}) == ''
     assert fitlines.remake_refusal({}) == '' and fitlines.remake_refusal(None) == ''
 
 
+def _remade(w, recipe):
+    from lss_core import live
+    from lss_core.experiment import Experiment
+    return live.remake(recipe, w.mcaSumScript[0], Experiment(w.specFileName))[1]
+
+
 @pytest.mark.gui
-def test_the_windows_rows_of_another_model_have_no_recipe(window, qapp, tmp_path, recorder):
+def test_the_windows_rows_of_another_model_remake_from_their_recipe(window, qapp, tmp_path, recorder):
+    """#809 item 2 (before, B2 of the review: no recipe, and Fit lines said so): the window's rows under 'per-element'
+    are scripted, the preset as the recipe's preset= keyword and the elements made (elements=True), saved with that
+    recipe, and Live remakes them to the bit."""
     import copy
     from test_fitlines_window import _open_elements
     w = _open_elements(window, qapp, tmp_path)
@@ -361,16 +379,23 @@ def test_the_windows_rows_of_another_model_have_no_recipe(window, qapp, tmp_path
     w.mcaFitLines()
     qapp.processEvents()
     assert recorder.exceptions == []
-    assert w.fluorescenceScript('x') == "# these intensities are the 'per-element' model's; scripts can't remake " \
-                                       "the 'per-element' model yet"
-    assert w.recipe(w.fluorescenceScript) == ''
-    assert any("scripts can't remake the 'per-element' model yet" in str(m) for m in recorder.messages)
+    recipe = w.recipe(w.fluorescenceScript)
+    assert '\n    preset={' in recipe and 'elements=True' in recipe and '# preset:' not in recipe
+    assert not any("can't remake" in str(m) for m in recorder.messages)
+    res = _remade(w, recipe)
+    assert np.array_equal(np.asarray(res.rows, float), np.asarray(w.mcaIntData, float), equal_nan=True)
+    assert res.preset == mcapresets.validate(w.mcaLinesFit['preset'])[0]
     items = _saved(w)
-    assert items and not items[0]['recipe']
+    assert items and items[0]['recipe'] == recipe
     assert recorder.exceptions == []
 
 
-def test_the_layouts_rows_of_another_model_are_saved_without_a_recipe(qapp, recorder, tmp_path):
+def test_the_layouts_rows_of_another_model_are_saved_with_a_recipe_that_remakes_them(qapp, recorder, tmp_path):
+    """#809 item 2 (before, B2 of the review: saved without a recipe): the Experiment layout's rows under 'per-element'
+    are saved with their recipe, the preset as its preset= keyword and the elements made where the layout fitted
+    them, and Live remakes the rows to the bit."""
+    from lss_core import live
+    from lss_core.experiment import Experiment
     from test_expgui_fluo import _reduce_page, _window
     from test_fitlines_window import _elements_spec
     spec = _elements_spec(tmp_path)
@@ -383,10 +408,14 @@ def test_the_layouts_rows_of_another_model_are_saved_without_a_recipe(qapp, reco
         m.settings['elements_extra'] = mcapresets.to_legacy(pre)[2]
         _reduce_page(qapp, w, m, sorted(m.exp.scans), '4600:5400')
         r = m.result
-        assert r.outcome is not None and r.no_remake == "scripts can't remake the 'per-element' model yet"
-        assert any(r.no_remake in t for t, _lv in r.notices)
+        assert r.outcome is not None and r.no_remake == ''
+        assert not any("can't remake" in t for t, _lv in r.notices)
         items = m.items()
-        assert items and items[0][0] == 'fluorescence' and items[0][1]['recipe'] == ''
+        assert items and items[0][0] == 'fluorescence'
+        recipe = items[0][1]['recipe']
+        assert '\n    preset={' in recipe and ('elements=True' in recipe) == bool(r.flu.elements)
+        _call, res, _used, _pts = live.remake(recipe, r.scans, Experiment(spec))
+        assert np.array_equal(np.asarray(res.rows, float), np.asarray(r.flu.rows, float), equal_nan=True)
     finally:
         w.close()
     assert recorder.exceptions == []

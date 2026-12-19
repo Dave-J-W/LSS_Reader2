@@ -222,10 +222,20 @@ def carry_points(points, then, now):
 
 
 def recipe_preset(recipe):
-    """The MCA fit preset a fluorescence recipe records in its '# preset: <json>' comment line
-    (``fitlines.recipe_line``, #636), validated; None when there is none or it cannot be read. ``parse`` cannot see
-    it: ast drops comments."""
+    """The MCA fit preset a fluorescence recipe records, validated: its ``flu.fit_lines(..., preset=...)`` keyword
+    where its rows go through the one entry (``fitlines.recipe_line``, #809 item 2), else its '# preset: <json>'
+    comment line (#636; ``parse`` cannot see it: ast drops comments); None when there is none or it cannot be
+    read."""
     from . import mcapresets
+    try:
+        lines = parse(recipe).lines
+    except (RecipeError, SyntaxError, ValueError, TypeError):
+        lines = None
+    if lines and lines.get('preset') is not None:
+        try:
+            return mcapresets.validate(lines['preset'])[0]
+        except (ValueError, TypeError, AttributeError, KeyError):
+            return None
     for line in (recipe or '').splitlines():
         line = line.strip()
         if line.startswith('# preset:'):
