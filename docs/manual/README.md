@@ -22,7 +22,7 @@ defined in the [glossary](glossary.md).
 | 5 | [Reflectivity](05_reflectivity.md) | The counted box, Ref Patch and its joins, dropped points, R/R_F, Qc and Qoff, Export |
 | 6 | [Grazing-incidence diffraction (GID)](06_gid.md) | GID Patch, the worksheet, the map, Export GID |
 | 7 | [Line and area cuts, and diffuse scattering](07_cuts.md) | Cuts of frames and maps, I against β or β − α, fitting peaks in cuts |
-| 8 | [Fluorescence: the MCA tab](08_fluorescence.md) | Spectra, Sum All, Fit lines (the reader's fit and XeRay), merging, XFNTR and energy scans |
+| 8 | [Fluorescence: the MCA tab](08_fluorescence.md) | Spectra, the Data strip, Sum All, Fit lines (the reader's fit and XeRay), Fit setup and its previews, the Fit check, merging, XFNTR and energy scans |
 | 9 | [Burn tests](09_burn_tests.md) | Does the beam change the sample? Trends, the 5 % time, dose, beam damage or a sample changing by itself |
 | 10 | [Timeline and Compare](10_timeline_compare.md) | The session on one time axis; saved curves overlaid |
 | 11 | [Saving, exporting and the workbook](11_saving.md) | Export against Save, the workbook, automatic saving, live remakes, every output file |

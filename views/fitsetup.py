@@ -38,7 +38,8 @@ from views import addendumtip
 from views import mcapresettips
 from views.collapsible import Collapsible
 from views.fitpreviews import FitPreviews
-from views.fitsetupcontrols import ACTS, control_for
+from views.fitsetupcontrols import (FIT_LINES, RUNG0_REASON, RUNG0_UNREAD, RUNG0_UNREAD_BY_NATURE, TWO_MODELS,
+                                    acts_words, control_for)
 
 KEY = 'mca.fit-setup'                     # the tab's own entry; each part has 'mca.fit-setup.<part>' (rule 9)
 CUSTOM = 'Custom'
@@ -119,6 +120,8 @@ class FitSetupTab(QWidget):
         self._rest = copy.deepcopy(self._base)
         self._base_label = P.LABELS[self._base['meta']['id']]
         self._controls = {}
+        self._labels = {}                     # row -> its label, whose words follow the preset's fit.model
+        self._model = TWO_MODELS              # the model the labels say (``_follow_model``)
         self._parts = {}
         self._folds = []
         self._facts = None
@@ -154,7 +157,7 @@ class FitSetupTab(QWidget):
         self.modelLabel.setObjectName('fitSetupModelLabel')
         self.modelLabel.setWordWrap(True)
         self.modelLabel.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        addendumtip.tip(self.modelLabel, 'What the last fit or refit used, with what it could not do as asked.', KEY)
+        addendumtip.tip(self.modelLabel, 'What the last Fit lines run used, with what it could not do as asked.', KEY)
         cv.addWidget(self.modelLabel)
         self.showAllAdvanced = QCheckBox('show all Advanced', self.controlsBox)
         self.showAllAdvanced.setObjectName('fitSetupShowAllAdvancedCheckBox')
@@ -232,8 +235,8 @@ class FitSetupTab(QWidget):
             row.addWidget(b)
         cv.addLayout(row)
 
-    def _label(self, o):
-        acts = ACTS.get(o.acts_on)
+    def _label(self, o, model=TWO_MODELS):
+        acts = acts_words(o, model)
         return o.label + (' · ' + acts if acts else '')
 
     def _add_row(self, form, o, parent):
@@ -241,8 +244,9 @@ class FitSetupTab(QWidget):
         c.edited.connect(lambda path=o.path: self._edited(path))
         c.finished.connect(lambda path=o.path: self.editingFinished.emit(path))
         self._controls[o.path] = c
-        lab = QLabel(self._label(o), parent)
+        lab = QLabel(self._label(o, self._model), parent)
         lab.setWordWrap(True)
+        self._labels[o.path] = lab
         form.addRow(lab, c)
 
     def _part(self, tab, parent):
@@ -477,10 +481,15 @@ class FitSetupTab(QWidget):
         gives for a part not fitted as asked, the rate law named under the rate blur, the per-element terms unused
         with the sum's background, and the line saying what Fit lines leaves out."""
         sup = mcapresets.support(p)
+        rung0 = P._leaf(p, 'fit.model') == FIT_LINES
         for path, c in self._controls.items():
             o = c.option
             if o.status:
                 continue                                  # greyed with its own reason (control_for)
+            if rung0 and (path in RUNG0_UNREAD or path in RUNG0_UNREAD_BY_NATURE):    # rung 0 reads the sum's only
+                c.set_greyed(RUNG0_REASON)
+                c.set_note(None)
+                continue
             off = []
             for q in PARENTS.get(path, ()):
                 v = P._leaf(p, q)
@@ -505,9 +514,26 @@ class FitSetupTab(QWidget):
         self.fallbackLabel.setText('Fit lines leaves out: %s.' % '; '.join(words) if words else '')
         self.fallbackLabel.setVisible(bool(words))
 
+    def _follow_model(self, p):
+        """The labels and tooltips of the rows acting on one fit follow the preset's ``fit.model`` (main man,
+        2026-12-18): "sum fit only" or "elements only" under 'two-models'; gone under 'per-element' and 'fit-lines',
+        where the engine applies the row to both fits (``fitsetupcontrols.acts_words``)."""
+        model = P._leaf(p, 'fit.model')
+        if model == self._model:
+            return
+        self._model = model
+        for path, c in self._controls.items():
+            self._labels[path].setText(self._label(c.option, model))
+            c.set_model(model)
+
+    def model_words(self):
+        """The model the rows' labels follow now."""
+        return self._model
+
     def _refresh(self):
         rows = self.changed()
         now = self.preset()
+        self._follow_model(now)
         name = CUSTOM if rows else self._base_label
         self.changedLabel.setText(mcapresets.changed_line(self._base_label, rows, now) if rows else '')
         self._live(now)

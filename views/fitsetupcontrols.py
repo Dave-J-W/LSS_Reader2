@@ -22,6 +22,30 @@ FROM_FILE, PINNED = 'from file', 'pinned'
 BIG = 1e6                      # a spin box's bound where the row has none
 DECIMALS = 4
 ACTS = {'sum': 'sum fit only', 'elements': 'elements only', 'check': 'check/output'}
+# the rows acting on one fit by nature, whatever the model: comparison fits and dialogs beside the sum, the per-element
+# background's source relative to the sum's, and the switch of the per-element fits (#739 step 9's inventory, its
+# "stay, by nature"). Every other row acting on one fit does so only under 'two-models': under 'per-element' and
+# 'fit-lines' the engine applies it to both fits (main man, 2026-12-18), so its label goes there
+BY_NATURE = ('code.legacy_dialog', 'beside.pymca', 'beside.pymca_snip_kev', 'beside.pymca_lines',
+             'background.source', 'checks.elements')
+TWO_MODELS = 'two-models'
+# under 'fit-lines' the engine fits with rung 0's options (fitcore.model.rung0_options), which read only the preset's sum
+# section and its extras (presets.to_options' PresetOptions.sum: the FitOptions of sum.* with the pinned range and
+# centres, sum.width, sum.noise_kev, sum.escape; .extra: statistics.weights, width.from_run, statistics.fallback,
+# statistics.limits, family.mode's family, target.family). The rows below feed only PresetOptions.elements, so
+# rung 0 never reads them: greyed there, with this reason (the window's own rows, the checks and BY_NATURE aside)
+RUNG0_UNREAD = ('line.tail.on', 'line.tail.held', 'line.step.on', 'line.step.held', 'line.pull_centre_ev',
+                'line.pull_fwhm_ev', 'line.fwhm_bounds_kev', 'line.free_share', 'line.free_length', 'line.free_step',
+                'line.pull_share', 'line.pull_length_ev', 'line.pull_target', 'background.terms',
+                'background.scatter.on', 'background.scatter.elastic', 'background.scatter.compton',
+                'background.scatter.rate_blur', 'background.scatter.detector', 'background.scatter.law_file',
+                'background.scatter.other_lines', 'family.ratios', 'statistics.line_test',
+                'statistics.fallback_core')
+# the one row acting on one fit by nature that rung 0 ignores too: the per-element background's source (the per-element
+# fit is rung 0's under 'fit-lines'). It keeps its "elements only" words but is greyed there, never live and inert
+RUNG0_UNREAD_BY_NATURE = ('background.source',)
+FIT_LINES = 'fit-lines'
+RUNG0_REASON = "fit-lines (rung 0) fits with the sum's settings."
 
 
 def _name(path):
@@ -35,10 +59,19 @@ def choice_note(path, value):
     return (getattr(P, 'CHOICE_NOTES', None) or {}).get((path, value))
 
 
-def short_tip(option):
-    """The row's one-sentence tooltip: its label and, where today's code applies it to one fit only, which (#738's
-    spec: those words go when the one engine of #739 takes the option in)."""
-    acts = ACTS.get(option.acts_on)
+def acts_words(option, model=TWO_MODELS):
+    """The words saying which fit the row acts on, under the preset's ``fit.model``: 'check/output' for a check or
+    output row; 'sum fit only' or 'elements only' for a row acting on one fit, under 'two-models', or under any model
+    for a row of ``BY_NATURE``; else None (the row acts on both fits)."""
+    if option.acts_on == 'check' or model == TWO_MODELS or option.path in BY_NATURE:
+        return ACTS.get(option.acts_on)
+    return None
+
+
+def short_tip(option, model=TWO_MODELS):
+    """The row's one-sentence tooltip: its label and, where it acts on one fit under ``model`` (``acts_words``),
+    which (#738's spec: those words go when the one engine of #739 takes the option in)."""
+    acts = acts_words(option, model)
     return '%s%s.' % (option.label, ', ' + acts if acts else '')
 
 
@@ -254,6 +287,13 @@ class Control(QWidget):
             self.finished.emit()
 
     # ---------------------------------------------------------------- greyed, misfit
+    def set_model(self, model):
+        """The preset's ``fit.model`` now: the tooltip says which fit the row acts on under it (``short_tip``)."""
+        tip = short_tip(self.option, model)
+        if tip != self._tip:
+            self._tip = tip
+            self._show_tip()
+
     def set_greyed(self, reason):
         """Grey the control with ``reason`` as its tooltip (None: light it, its own tooltip again)."""
         self._greyed = reason
