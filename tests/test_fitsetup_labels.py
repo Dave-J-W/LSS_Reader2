@@ -99,6 +99,7 @@ def test_the_rows_greyed_under_fit_lines_are_those_rung0_does_not_read():
             unread.add(o.path)
     assert unread - set(NOT_ENGINE) == set(C.RUNG0_UNREAD)
     assert not set(C.RUNG0_UNREAD) & set(C.BY_NATURE)
+    assert set(C.RUNG0_UNREAD_BY_NATURE) <= unread       # rung 0 ignores the background's source too
 
 
 @pytest.mark.parametrize('model', ['two-models', 'per-element', 'fit-lines'])
@@ -120,7 +121,9 @@ def test_rows_rung0_does_not_read_are_greyed_under_fit_lines_only(qapp, recorder
         assert c.greyed() is None and c.isEnabled(), (path, model)    # rung 0 reads them: live
     if model == 'fit-lines':
         assert _label(t, 'sum.terms')[0] == 'Background terms'           # live, with no one-fit words
-        assert _label(t, 'background.source')[0] == 'Background source · elements only'   # by nature: as before
+        assert _label(t, 'background.source')[0] == 'Background source · elements only'   # by nature: its words
+        assert t.control('background.source').greyed() == C.RUNG0_REASON          # but rung 0 ignores it: greyed
+    else:
         assert t.control('background.source').greyed() is None
     if model == 'two-models':
         assert t.control('line.tail.on').greyed() is None and t.control('line.tail.held').greyed() is None

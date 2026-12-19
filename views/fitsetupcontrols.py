@@ -41,6 +41,9 @@ RUNG0_UNREAD = ('line.tail.on', 'line.tail.held', 'line.step.on', 'line.step.hel
                 'background.scatter.rate_blur', 'background.scatter.detector', 'background.scatter.law_file',
                 'background.scatter.other_lines', 'family.ratios', 'statistics.line_test',
                 'statistics.fallback_core')
+# the one row acting on one fit by nature that rung 0 ignores too: the per-element background's source (the per-element
+# fit is rung 0's under 'fit-lines'). It keeps its "elements only" words but is greyed there, never live and inert
+RUNG0_UNREAD_BY_NATURE = ('background.source',)
 FIT_LINES = 'fit-lines'
 RUNG0_REASON = "fit-lines (rung 0) fits with the sum's settings."
 

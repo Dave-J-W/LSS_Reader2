@@ -38,7 +38,8 @@ from views import addendumtip
 from views import mcapresettips
 from views.collapsible import Collapsible
 from views.fitpreviews import FitPreviews
-from views.fitsetupcontrols import FIT_LINES, RUNG0_REASON, RUNG0_UNREAD, TWO_MODELS, acts_words, control_for
+from views.fitsetupcontrols import (FIT_LINES, RUNG0_REASON, RUNG0_UNREAD, RUNG0_UNREAD_BY_NATURE, TWO_MODELS,
+                                    acts_words, control_for)
 
 KEY = 'mca.fit-setup'                     # the tab's own entry; each part has 'mca.fit-setup.<part>' (rule 9)
 CUSTOM = 'Custom'
@@ -485,7 +486,7 @@ class FitSetupTab(QWidget):
             o = c.option
             if o.status:
                 continue                                  # greyed with its own reason (control_for)
-            if rung0 and path in RUNG0_UNREAD:           # rung 0 reads the sum's settings only (rung0_options)
+            if rung0 and (path in RUNG0_UNREAD or path in RUNG0_UNREAD_BY_NATURE):    # rung 0 reads the sum's only
                 c.set_greyed(RUNG0_REASON)
                 c.set_note(None)
                 continue
