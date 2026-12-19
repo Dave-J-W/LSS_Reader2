@@ -1,4 +1,195 @@
 {
- "gid": "burn = exp.burn(1, estimator='separated', monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5}, beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())",
- "reflectivity": "burn = exp.burn(1, estimator='separated', monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5}, beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())"
+ "gid": {
+  "calls": {
+   "burn.summary()": {
+    "args": [],
+    "kw": {}
+   },
+   "exp.burn()": {
+    "args": [
+     1
+    ],
+    "kw": {
+     "beam_mm": [
+      1.0,
+      0.04
+     ],
+     "errors": {
+      "counting_scale": 1.08,
+      "excess_fraction": 0.00135,
+      "kind": "gaussian",
+      "mode": "budget",
+      "sigma": 0.0004
+     },
+     "estimator": "separated",
+     "monitor_doubt": {
+      "beam": 0.1,
+      "beam_strict": 0.02,
+      "drift": 0.1,
+      "drift_min_points": 8,
+      "drift_strict": 0.05,
+      "glitch_scans": 2,
+      "glitch_share": 0.5,
+      "level": 1,
+      "monc_drop": 0.05,
+      "neighbours": 5,
+      "ratio_drift": 0.1,
+      "ratio_drift_strict": 0.05,
+      "ratio_floor": 0.002,
+      "ratio_sigma": 4.0,
+      "ratio_step": 0.03,
+      "spike": 0.1,
+      "tests": [
+       "off",
+       "empty",
+       "step",
+       "ratio",
+       "beam",
+       "glitch",
+       "spike",
+       "drop",
+       "drift",
+       "ratio drift"
+      ],
+      "witness_floor": 0.005,
+      "witness_sigma": 4.0
+     }
+    }
+   },
+   "print()": {
+    "args": [
+     "<call burn.summary>"
+    ],
+    "kw": {}
+   }
+  },
+  "statements": [
+   {
+    "kind": "assign",
+    "targets": [
+     "burn"
+    ],
+    "value": {
+     "args": [
+      {
+       "literal": 1
+      }
+     ],
+     "call": "exp.burn",
+     "nargs": 1
+    }
+   },
+   {
+    "kind": "expr",
+    "value": {
+     "args": [
+      {
+       "args": [],
+       "call": "burn.summary",
+       "nargs": 0
+      }
+     ],
+     "call": "print",
+     "nargs": 1
+    }
+   }
+  ]
+ },
+ "reflectivity": {
+  "calls": {
+   "burn.summary()": {
+    "args": [],
+    "kw": {}
+   },
+   "exp.burn()": {
+    "args": [
+     1
+    ],
+    "kw": {
+     "beam_mm": [
+      1.0,
+      0.04
+     ],
+     "errors": {
+      "counting_scale": 1.08,
+      "excess_fraction": 0.00135,
+      "kind": "gaussian",
+      "mode": "budget",
+      "sigma": 0.0004
+     },
+     "estimator": "separated",
+     "monitor_doubt": {
+      "beam": 0.1,
+      "beam_strict": 0.02,
+      "drift": 0.1,
+      "drift_min_points": 8,
+      "drift_strict": 0.05,
+      "glitch_scans": 2,
+      "glitch_share": 0.5,
+      "level": 1,
+      "monc_drop": 0.05,
+      "neighbours": 5,
+      "ratio_drift": 0.1,
+      "ratio_drift_strict": 0.05,
+      "ratio_floor": 0.002,
+      "ratio_sigma": 4.0,
+      "ratio_step": 0.03,
+      "spike": 0.1,
+      "tests": [
+       "off",
+       "empty",
+       "step",
+       "ratio",
+       "beam",
+       "glitch",
+       "spike",
+       "drop",
+       "drift",
+       "ratio drift"
+      ],
+      "witness_floor": 0.005,
+      "witness_sigma": 4.0
+     }
+    }
+   },
+   "print()": {
+    "args": [
+     "<call burn.summary>"
+    ],
+    "kw": {}
+   }
+  },
+  "statements": [
+   {
+    "kind": "assign",
+    "targets": [
+     "burn"
+    ],
+    "value": {
+     "args": [
+      {
+       "literal": 1
+      }
+     ],
+     "call": "exp.burn",
+     "nargs": 1
+    }
+   },
+   {
+    "kind": "expr",
+    "value": {
+     "args": [
+      {
+       "args": [],
+       "call": "burn.summary",
+       "nargs": 0
+      }
+     ],
+     "call": "print",
+     "nargs": 1
+    }
+   }
+  ]
+ },
+ "reflectivity_text": "burn = exp.burn(1, estimator='separated', monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5}, beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())"
 }

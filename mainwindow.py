@@ -1,5 +1,6 @@
 from PyQt5 import uic, Qt#, QtGui, QtCore
 import copy
+import contextlib
 import dataclasses
 # from PyQt5.QtCore import *
 # from PyQt5.QtGui import *
@@ -41,6 +42,7 @@ from lss_core import residuals
 from views import plot as V
 from views import addendumtip
 from views import mcapresettips
+from views import heartbeat      # #743: a developer's instrument, off unless LSS_GUI_HEARTBEAT is set
 from lss_core import plotstyle
 from lss_core import gid as gidmod
 from lss_core import pinhole
@@ -444,6 +446,8 @@ class MainWindow (QMainWindow, BurnTabs):
         self.nguiWindow=None
         if self.prefs.get('ngui',False):
             self.setNgui(True)
+        # #743: where the window stalls during Fit lines, measured; nothing is made unless LSS_GUI_HEARTBEAT is set
+        heartbeat.install(self,pending=self.heartbeatPending,labels=self.heartbeatLabels)
 
 
     def init_signals(self):
@@ -2753,10 +2757,13 @@ class MainWindow (QMainWindow, BurnTabs):
         series={e:v[0] for e,v in self.mcaElementsSeries([n],[ent],list(d.elements)).items() if v[0] is not None}
         return fitlines.elements_point(d,n,series,strip)
 
-    def mcaElementsTip(self,i):
+    def mcaElementsTip(self,i,paired=False):
         """Row ``i``'s per-element words for the result list's tooltip: the fit code's flags of each element at that point
-        and the summing cost, or '' where there are no per-element results for the row."""
-        d=self.mcaElementsPaired() if self.mcaElementsViewOn() else None
+        and the summing cost, or '' where there are no per-element results for the row. ``paired``: the result
+        ``mcaElementsPaired()`` gives now when the view is on (None when off), as updateMcaInt passes it once for every
+        row (#743: finding it again for each row digested every spectrum each time, which grows as the square of the
+        rows and froze the window for over a second on a real seven-element scan); False: find it here."""
+        d=paired if paired is not False else (self.mcaElementsPaired() if self.mcaElementsViewOn() else None)
         if d is None or i>=len(d.frame):
             return ''
         lines=['Per-element fits, method: %s' % d.method]
@@ -3230,8 +3237,9 @@ class MainWindow (QMainWindow, BurnTabs):
     def saveMcaElementsToWorkbook(self,scans,note=''):
         """The per-element result to the workbook (kind 'fluorescence elements'; the item: lss_core.fitlines.
         elements_item, #399)."""
-        item=fitlines.elements_item(self.mcaElementsData,scans,getattr(self,'command',''),extra=self.mcaUsedExtra(),
-                                    preset=self.mcaUsedPreset())
+        with heartbeat.section('Save: per-element item built'):
+            item=fitlines.elements_item(self.mcaElementsData,scans,getattr(self,'command',''),extra=self.mcaUsedExtra(),
+                                        preset=self.mcaUsedPreset())
         return self.saveToWorkbook('fluorescence elements',[item],auto=getattr(self,'autoSaving',False),note=note)
 
     def restoreMcaElementsData(self):
@@ -4147,6 +4155,7 @@ class MainWindow (QMainWindow, BurnTabs):
             return
         try:
             self.ui.mcaDataListWidget.clear()
+            paired=self.mcaElementsPaired() if self.mcaElementsViewOn() else None    # once, not once a row (#743)
             for i in range(len(self.mcaIntData)):
                 if self.ui.mcaXAxisComboBox.currentIndex()==0:
                     string=str(self.mcaIntData[i][0])+'\t'+'%.4e'%self.mcaIntData[i][3]+'\t'+'%.4e'%self.mcaIntData[i][4] 
@@ -4175,7 +4184,7 @@ class MainWindow (QMainWindow, BurnTabs):
                     tip=self.mcaLimitTip(lim) if lim is not None else self.mcaFallbackTip(fb)
                 elif wid is not None:
                     tip=self.MCA_WIDTH_TIP
-                etip=self.mcaElementsTip(i)        # #570: the fit code's words per element at this point
+                etip=self.mcaElementsTip(i,paired)        # #570: the fit code's words per element at this point
                 if etip:
                     tip=tip+'\n\n'+etip if tip else etip
                 if tip:
@@ -4724,6 +4733,7 @@ class MainWindow (QMainWindow, BurnTabs):
         it, so that its pictures are the same from run to run)."""
         return time.strftime('%H:%M:%S')
 
+    @heartbeat.timed('Messages: notify')
     def notify(self,text,title='Warning',level='warning',show=None):
         """Tell the user something without stopping them, and log it. Every message is kept in the Messages
         pane. A warning or an error goes to the message row beside the badges, its red dot flashing twice;
@@ -4956,25 +4966,33 @@ class MainWindow (QMainWindow, BurnTabs):
         at most every PARTIAL_EVERY_S, so that the window draws results as they come (owner, 2026-12-08: "Original
         LSS-reader showed the data and then the fit as it was being done"). What is left when the task ends is not
         handed over: the caller shows the result. A callback that raises is logged and not called again; the task
-        runs on."""
+        runs on. Before each call the events are handled once more (#743 step 3), so that a drawing made in the last
+        pass and the callback's own never run back to back."""
         self.waitingForTask=getattr(self,'waitingForTask',0)+1
         last=time.monotonic()
         try:
-            while not task.wait(0.02):
-                if dialog is not None and dialog.wasCanceled():
-                    task.cancel()
-                self.statusProgress.refresh()
-                if on_partial is not None and time.monotonic()-last>=self.PARTIAL_EVERY_S:
-                    got=self.taskPartials(task)
-                    if got:
-                        try:
-                            on_partial(got)
-                        except Exception:
-                            self.log.exception('%s: a result could not be shown as it came',
-                                               getattr(task,'label','task'))
-                            on_partial=None
-                    last=time.monotonic()
-                QApplication.processEvents()
+            # #743's heartbeat: the loop's waits are charged to no section, and what it handles to itself
+            with heartbeat.event_loop():
+                while not task.wait(0.02):
+                    if dialog is not None and dialog.wasCanceled():
+                        task.cancel()
+                    with heartbeat.section('Status bar: progress refreshed'):
+                        self.statusProgress.refresh()
+                    if on_partial is not None and time.monotonic()-last>=self.PARTIAL_EVERY_S:
+                        got=self.taskPartials(task)
+                        if got:
+                            # #743 step 3: a pass of the event loop first, so that a drawing the last pass made (the
+                            # Fit check's full draw at the live start) and this one never run back to back without
+                            # the window's own events between them
+                            QApplication.processEvents()
+                            try:
+                                on_partial(got)
+                            except Exception:
+                                self.log.exception('%s: a result could not be shown as it came',
+                                                   getattr(task,'label','task'))
+                                on_partial=None
+                        last=time.monotonic()
+                    QApplication.processEvents()
         finally:
             self.waitingForTask-=1
             if not task.done:
@@ -13038,33 +13056,36 @@ class MainWindow (QMainWindow, BurnTabs):
                     return []
                 self.lastSaveNote=note
         try:
-            wb=self.openWorkbook()
+            with heartbeat.section('Save: workbook opened (read again if changed)'):
+                wb=self.openWorkbook()
             if auto:
-                kept=[]
-                for it in items:
-                    same=wb.find_content(workbookmod.content_key(kind,**it))
-                    if same is None:
-                        kept.append(it)
-                    elif self.isShownItem(kind,it):
-                        self.shownResults[kind]=same      # on screen: the result already stored
-                items=kept
+                with heartbeat.section('Save: already saved? (content looked up)'):
+                    kept=[]
+                    for it in items:
+                        same=wb.find_content(workbookmod.content_key(kind,**it))
+                        if same is None:
+                            kept.append(it)
+                        elif self.isShownItem(kind,it):
+                            self.shownResults[kind]=same      # on screen: the result already stored
+                    items=kept
                 if not items:
                     return []
-            wb.set_scans(workbookmod.scan_rows(self.specData,self.specPar))
-            wb.set_settings('peak_fit',peaks.options_to_dict(self.peakFitOptions))
-            wb.set_settings('mca_fit',self.mcaFitOptionsDict())
-            wb.set_settings('mca_preset',self.mcaPresetSettings())       # #636: the preset in full
-            wb.set_settings('reduction',self.reductionSettings())
-            wb.set_settings('reflectivity',self.reflectivityFieldSettings())   # #145
-            if self.prefs.get('mca_elements',False) and self.mcaElementsMulti:     # #570: the file's own selection
-                sec=dict(wb.settings('mca_elements'))       # merged: a key this window does not set now is kept
-                sec.update({k:v for k,v in self.mcaElementsSettings().items() if not (k=='elements' and v is None)})
-                wb.set_settings('mca_elements',sec)
-            for it in items:
-                if 'series' not in it:
-                    it['series']=workbookmod.series_for(it.get('scans',[]),getattr(self,'seriesAll',[]),
-                                                        getattr(self,'scanPoints',None))
-            ids=[wb.add_result(kind,note=note,origin='auto' if auto else 'user',**it) for it in items]
+            with heartbeat.section('Save: workbook tables built (scans, settings, results)'):
+                wb.set_scans(workbookmod.scan_rows(self.specData,self.specPar))
+                wb.set_settings('peak_fit',peaks.options_to_dict(self.peakFitOptions))
+                wb.set_settings('mca_fit',self.mcaFitOptionsDict())
+                wb.set_settings('mca_preset',self.mcaPresetSettings())       # #636: the preset in full
+                wb.set_settings('reduction',self.reductionSettings())
+                wb.set_settings('reflectivity',self.reflectivityFieldSettings())   # #145
+                if self.prefs.get('mca_elements',False) and self.mcaElementsMulti:     # #570: the file's own selection
+                    sec=dict(wb.settings('mca_elements'))       # merged: a key this window does not set now is kept
+                    sec.update({k:v for k,v in self.mcaElementsSettings().items() if not (k=='elements' and v is None)})
+                    wb.set_settings('mca_elements',sec)
+                for it in items:
+                    if 'series' not in it:
+                        it['series']=workbookmod.series_for(it.get('scans',[]),getattr(self,'seriesAll',[]),
+                                                            getattr(self,'scanPoints',None))
+                ids=[wb.add_result(kind,note=note,origin='auto' if auto else 'user',**it) for it in items]
             self.saveWorkbook(wb)
             for it,i in zip(items,ids):
                 if self.isShownItem(kind,it):
@@ -13093,7 +13114,8 @@ class MainWindow (QMainWindow, BurnTabs):
             self.log.info(text)
         else:
             self.notify(text,title='Save',level='info')
-        self.compareChanged()           # F105: the Compare tab follows what is saved
+        with heartbeat.section('Save: Compare tab refreshed'):
+            self.compareChanged()           # F105: the Compare tab follows what is saved
         return ids
 
     AUTO_SAVE_AFTER={'updateRefPlotData':'ref','updatePilCutData':'cut','updatePilGIDCutData':'cut','fitCuts':'cut',
@@ -13511,6 +13533,9 @@ class MainWindow (QMainWindow, BurnTabs):
         prev=getattr(getattr(self,'mcaFitSetup',None),'previews',None)
         if prev is not None:                            # #738 Task 7a: a preview's series fit in flight stops
             prev.cancel()
+        self.mcaPartnerDrop()           # #743: the Fit check's partner worker, if any, is ended and its result dropped
+        self.mcaCheckLaterDrop()        # #743 step 3: and the Fit check's redraws still to come are not made
+        self.mcaCheckForward=False
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
             self.flushAutoSave()
@@ -13519,9 +13544,11 @@ class MainWindow (QMainWindow, BurnTabs):
         super().closeEvent(event)
 
     def saveWorkbook(self,wb):
-        wb.save()
+        with heartbeat.section('Save: workbook written to disk (openpyxl)'):
+            wb.save()
         self.workbookCache=(wb.path,os.path.getmtime(wb.path),wb)
-        self.timelineBookCache().clear()                     # #477: the timeline's saved results read again
+        with heartbeat.section('Save: timeline cache cleared'):
+            self.timelineBookCache().clear()                     # #477: the timeline's saved results read again
 
     def isShownItem(self,kind,item):
         """Whether a saved item is what a display shows (a reflectivity's 'R',
@@ -13580,7 +13607,8 @@ class MainWindow (QMainWindow, BurnTabs):
                  'gid':self.saveGIDToWorkbook,'burn':self.saveBurnToWorkbook}[which]
         self.autoSaving=True
         try:
-            handler()
+            with heartbeat.section('Save: automatic save (%s)' % which):
+                handler()
         except Exception as e:                  # saving must never break the reduction it follows
             self.log.info('automatic save (%s) failed: %s',which,e)
         finally:
@@ -14260,9 +14288,10 @@ class MainWindow (QMainWindow, BurnTabs):
         main=self.mcaMainLine()
         if main:                    # #739 step 9: which result the rows are
             settings['main']=main
-        items=[dict(scans=scans,data=np.asarray(rows,float),columns=cols,
-                    label=str(getattr(self,'command','')),fits=fits,settings=settings,
-                    recipe=self.recipe(self.fluorescenceScript))]       # Fit lines too (#145)
+        with heartbeat.section('Save: fluorescence item and its recipe built'):
+            items=[dict(scans=scans,data=np.asarray(rows,float),columns=cols,
+                        label=str(getattr(self,'command','')),fits=fits,settings=settings,
+                        recipe=self.recipe(self.fluorescenceScript))]       # Fit lines too (#145)
         sums=getattr(self,'mcaSumRows',None)
         if getattr(self,'mcaMainCombined',False) and sums is not None and len(sums)!=len(rows):
             # the review's M3: said, not dropped silently
@@ -14271,11 +14300,12 @@ class MainWindow (QMainWindow, BurnTabs):
                         level='info')
         if getattr(self,'mcaMainCombined',False) and sums is not None and len(sums)==len(rows):
             # Combined is the main result: the sum's rows are saved beside it (both always saved, #736's A)
-            items.append(dict(scans=scans,data=np.asarray(sums,float),columns=cols,
-                              label=str(getattr(self,'command',''))+" -- the sum's fit (not the main result)",
-                              fits=fits,settings=dict(command=str(getattr(self,'command','')),beside=True,
-                                                      main="the sum's fit, beside the main result"),
-                              recipe=self.recipe(lambda name:self.fluorescenceScript(name,sum_rows=True))))
+            with heartbeat.section("Save: the sum's item beside Combined and its recipe built"):
+                items.append(dict(scans=scans,data=np.asarray(sums,float),columns=cols,
+                                  label=str(getattr(self,'command',''))+" -- the sum's fit (not the main result)",
+                                  fits=fits,settings=dict(command=str(getattr(self,'command','')),beside=True,
+                                                          main="the sum's fit, beside the main result"),
+                                  recipe=self.recipe(lambda name:self.fluorescenceScript(name,sum_rows=True))))
         ids=self.saveToWorkbook('fluorescence',items,auto=getattr(self,'autoSaving',False))
         if (self.prefs.get('mca_elements',False) and self.mcaElementsPaired() is not None
                 and (ids or getattr(self,'autoSaving',False))):
@@ -14515,29 +14545,35 @@ class MainWindow (QMainWindow, BurnTabs):
                              width=width,elements_extra=self.mcaPresetExtra(),preset=self.mcaPreset,pileup=pileup,
                              beams=beams)
 
+    @heartbeat.run          # #743: a run of the heartbeat (views.heartbeat), when it is on
     def mcaFitLines(self):
         """Fit the selected spectra's line two ways (F110, owner 2026-11-26, revised the same day): the
         reader's Poisson fit (lss_core.fitcore.peaks.fit_series: the width from the sum, Si escapes stripped), the
         default and the value plotted, merged and exported, and XeRay beside it with its error
-        (lss_core.fitcore.fluorescence.fit_line_series)."""
+        (lss_core.fitcore.fluorescence.fit_line_series). The ``heartbeat.section`` blocks only measure (#743)."""
         nums=list(getattr(self,'selectedMcaScanNums',[]) or [])
         if not nums or not all(n in self.nomMcaData for n in nums):
             self.messageBox('Select and plot MCA spectra first.')
             return
         listed=len(nums)                                # the selection, for the recipe's "every spectrum" (#145)
-        gone=self.mcaDoubtApply('Fit lines')            # #621: the spectra the monitor rule leaves out
+        with heartbeat.section('Fit lines: monitor rule'):
+            gone=self.mcaDoubtApply('Fit lines')        # #621: the spectra the monitor rule leaves out
         nums=[n for n in nums if n not in gone]
         if not nums:
             self.notify('Fit lines: the monitor rule left out every selected spectrum (Preferences > Monitor doubt).',
                         title='Fit lines')
             return
         data=[self.mcaKeV(n) for n in nums]             # the fits count in keV
-        width=self.mcaWidthCheck(nums)                  # #458: kept in mcaWidthResult, as before
+        with heartbeat.section('Fit lines: width check'):
+            width=self.mcaWidthCheck(nums)              # #458: kept in mcaWidthResult, as before
         self.mcaPresetSync()                            # a script-set mcaFitOptions must not leave a stale preset name
-        pu,pwords=fitlines.pileup_for(self.mcaPileupEnts(nums),self.mcaLineOptions(),list(self.mcaChannels()) or None,
-                                      times_s=self.mcaPileupTimes(nums))     # #728: the per-scan check's drift term
+        with heartbeat.section('Fit lines: pile-up factors'):
+            pu,pwords=fitlines.pileup_for(self.mcaPileupEnts(nums),self.mcaLineOptions(),
+                                          list(self.mcaChannels()) or None,
+                                          times_s=self.mcaPileupTimes(nums))     # #728: the per-scan check's drift term
         try:
-            plan=self.mcaLinesPlan(nums,data,(width,self.mcaWidthResult),pileup=pu)
+            with heartbeat.section('Fit lines: plan'):
+                plan=self.mcaLinesPlan(nums,data,(width,self.mcaWidthResult),pileup=pu)
         except fitlines.Refused as e:
             self.messageBox(str(e))
             return
@@ -14545,22 +14581,26 @@ class MainWindow (QMainWindow, BurnTabs):
             self.notify(pwords,title='Fit lines',level='warning')
         for text,level in plan.notices:
             self.notify(text,title='Fit lines',level=level)
-        self.mcaShowFitCheck()         # owner, 2026-12-08: the Fit check on show while the fits run, then played
+        with heartbeat.section('Fit lines: Fit check brought forward'):
+            self.mcaShowFitCheck(later=True)     # owner, 2026-12-08: on show while the fits run, then played
         both=None
-        eplan=self.mcaElementsPlan(nums)     # #570: the elements, fitted once the sum is fitted and drawn
-        spectra=dt=None
-        if eplan is not None:
-            spectra=self.mcaElementsSeries(nums,*eplan)
-            dt=fitlines.elements_dt_factors(eplan[0],sorted(spectra))
-            if not spectra:
-                self.notify(fitlines.NO_ELEMENT_SPECTRA,title='Fit lines',level='info')
-                eplan=None
-        self.mcaFitLock(True)                     # "Stop fitting": mcaFitAction stops it (owner, 2026-12-08)
+        with heartbeat.section('Fit lines: element spectra'):
+            eplan=self.mcaElementsPlan(nums)     # #570: the elements, fitted once the sum is fitted and drawn
+            spectra=dt=None
+            if eplan is not None:
+                spectra=self.mcaElementsSeries(nums,*eplan)
+                dt=fitlines.elements_dt_factors(eplan[0],sorted(spectra))
+                if not spectra:
+                    self.notify(fitlines.NO_ELEMENT_SPECTRA,title='Fit lines',level='info')
+                    eplan=None
+        with heartbeat.section('Fit lines: Fit setup and Data strip locked'):
+            self.mcaFitLock(True)                 # "Stop fitting": mcaFitAction stops it (owner, 2026-12-08)
         eopts=(fitlines.elements_options(plan,dt,fitlines.elements_beams(eplan[0],self.mcaWavelengths(nums)))
                if eplan is not None else None)
         try:
             if not plan.recommended:
-                self.mcaLiveStart(nums)        # each fit drawn in the Fit check as it comes (owner, 2026-12-08)
+                with heartbeat.section('Fit lines: live start (Fit check redrawn)'):
+                    self.mcaLiveStart(nums)    # each fit drawn in the Fit check as it comes (owner, 2026-12-08)
             # #739 step 9: the one entry's first half (fitcore.model.fit_sum), the plan's decisions as its options
             both=self.runInBackground('Fit lines',plan.job(),plan.data,plan.options,process=True,   # #398
                                       on_partial=None if plan.recommended else self.mcaLiveFits,
@@ -14577,48 +14617,68 @@ class MainWindow (QMainWindow, BurnTabs):
             self.notify(fitlines.failure_text(plan,e),title='Fit lines')
             return
         finally:
-            self.applyMcaFitMode()                # the button reads Fit lines again
-            self.mcaLiveEnd(redraw=not isinstance(both,dict))     # stopped or failed: the Fit check as it was
-        out=fitlines.outcome(plan,both,nums,[self.mcaPar[n] for n in nums],self.selectedScanNums)
-        base=self.restoreMcaListToolTip()
-        if out.tooltip:                 # the choice and why, then what the list always says
-            self.ui.mcaDataListWidget.setToolTip(out.tooltip+('\n\n'+base if base else ''))
+            with heartbeat.section('Fit lines: unlocked, live display ended'):
+                self.applyMcaFitMode()                # the button reads Fit lines again
+                self.mcaLiveEnd(redraw=not isinstance(both,dict))     # stopped or failed: the Fit check as it was
+        with heartbeat.section('Fit lines: outcome (rows, command, notices)'):
+            out=fitlines.outcome(plan,both,nums,[self.mcaPar[n] for n in nums],self.selectedScanNums)
+        with heartbeat.section('Fit lines: list tooltip'):
+            base=self.restoreMcaListToolTip()
+            if out.tooltip:                 # the choice and why, then what the list always says
+                self.ui.mcaDataListWidget.setToolTip(out.tooltip+('\n\n'+base if base else ''))
         if out.empty:
             self.notify(out.empty,title='Fit lines')
             return
-        self.mcaIntData=out.rows
-        self.noteMcaIntOrigin()
-        self.forgetMcaElements()
-        self.ui.mcaDataListWidget.clear()
-        lo,hi=plan.options.x_range if plan.options.x_range is not None else (float(data[0][:,0].min()),
-                                                                             float(data[0][:,0].max()))
-        self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(lo),float(hi),
-                           listed==self.ui.imageListWidget.count())         # a recipe: remade live (#145)
-        self.mcaDoubtUsed=self.mcaDoubtJudged     # #621: the rule these rows were made with, for the recipe
-        self.mcaLinesFit=out.lines_fit
-        if eplan is None:            # #739 step 9: no element to fit after the sum: the main result named now
-            fitlines.name_main(both,plan,plan.data)
-        self.mcaMainResult=both      # its 'main' (named above, or by the elements' stage) names the files' result
-        self.mcaMainCombined=False   # the rows are the sum's until the elements' stage makes Combined's the main
-        self.mcaMainWhy=''           # why Combined, asked, was not written (fitlines.MAIN_NOT_WRITTEN), or ''
-        self.mcaLineLimits=out.limits
-        self.mcaLineWidthErr=out.width_err
-        self.mcaLinePileup=out.pileup           # #421: the correction applied to these rows, or None (_flu_pileup.txt)
-        self.mcaLimitsRows=self.mcaIntData
-        self.mcaLineFallback=out.fallback
-        self.mcaMerges=[]
-        self.mcaLineFits=(out.ref,out.each,nums) if out.each else None
-        self.mcaLineJ=out.j
-        self.mcaXeRayFits=(out.xeray,nums)
-        self.mcaPymca=self.mcaPymcaFit(data,both,plan.options)
+        with heartbeat.section('Fit lines: the result kept'):
+            self.mcaIntData=out.rows
+            self.noteMcaIntOrigin()
+            self.forgetMcaElements()
+            self.ui.mcaDataListWidget.clear()
+            lo,hi=plan.options.x_range if plan.options.x_range is not None else (float(data[0][:,0].min()),
+                                                                                 float(data[0][:,0].max()))
+            self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(lo),float(hi),
+                               listed==self.ui.imageListWidget.count())         # a recipe: remade live (#145)
+            self.mcaDoubtUsed=self.mcaDoubtJudged     # #621: the rule these rows were made with, for the recipe
+            self.mcaLinesFit=out.lines_fit
+            if eplan is None:            # #739 step 9: no element to fit after the sum: the main result named now
+                fitlines.name_main(both,plan,plan.data)
+            self.mcaMainResult=both      # its 'main' (named above, or by the elements' stage) names the files' result
+            self.mcaMainCombined=False   # the rows are the sum's until the elements' stage makes Combined's the main
+            self.mcaMainWhy=''           # why Combined, asked, was not written (fitlines.MAIN_NOT_WRITTEN), or ''
+            self.mcaLineLimits=out.limits
+            self.mcaLineWidthErr=out.width_err
+            self.mcaLinePileup=out.pileup           # #421: the correction applied to these rows, or None (_flu_pileup.txt)
+            self.mcaLimitsRows=self.mcaIntData
+            self.mcaLineFallback=out.fallback
+            self.mcaMerges=[]
+            self.mcaLineFits=(out.ref,out.each,nums) if out.each else None
+            self.mcaLineJ=out.j
+            self.mcaXeRayFits=(out.xeray,nums)
+        with heartbeat.section('Fit lines: PyMca beside'):
+            self.mcaPymca=self.mcaPymcaFit(data,both,plan.options)
         self.keepMcaRange()
-        self.updateMcaInt()
-        self.mcaFitCurves=self.mcaFitCurvesOf(nums,out.each,out.xeray)
+        # #743 step 3: the result list and the spectra each redrew the Fit check too; held, it is redrawn once, later
         try:
-            self.redrawMcaKeepingView()
+            with self.mcaCheckHolding():
+                with heartbeat.section('Fit lines: result list and pane (updateMcaInt)'):
+                    self.updateMcaInt()
+                with heartbeat.section('Fit lines: fit curves made'):
+                    self.mcaFitCurves=self.mcaFitCurvesOf(nums,out.each,out.xeray)
+                try:
+                    with heartbeat.section('Fit lines: spectra redrawn'):
+                        self.redrawMcaKeepingView()
+                except Exception:
+                    self.log.exception('Fit lines: the fits were not drawn')
         except Exception:
-            self.log.exception('Fit lines: the fits were not drawn')
-        self.mcaCheckChanged(play=True)         # #354: the Fit check shows each fit as it comes in
+            self.mcaCheckChangedLater()     # a failure in the held block: the Fit check redrawn all the same, not played
+            raise
+        # #743: the partner areas asked for now wait for the per-element stage that follows (mcaPartnerHeld)
+        self.mcaPartnerHeld='the per-element fits' if eplan is not None else None
+        with heartbeat.section('Fit lines: Fit check redrawn and played'):
+            # #354: the Fit check shows each fit as it comes in; #743 step 3: redrawn and played in a later pass, while
+            # these fits are still the ones kept
+            self.mcaCheckChangedLater(play=True,current=lambda fits=self.mcaLineFits,rows=self.mcaIntData:
+                                      self.mcaLineFits is fits and self.mcaIntData is rows)
         self.command=out.command
         for text,level in out.notices:
             self.notify(text,title='Fit lines',level=level)
@@ -14628,11 +14688,13 @@ class MainWindow (QMainWindow, BurnTabs):
                         title='Fit lines',level='info')
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:
-            tab.set_result(self.mcaFitSummary())
-            self.mcaFitSetupResolved(plan.engine_options(),both)     # #738: the model line, as the run resolved it
+            with heartbeat.section('Fit lines: Fit setup result and model line'):
+                tab.set_result(self.mcaFitSummary())
+                self.mcaFitSetupResolved(plan.engine_options(),both)     # #738: the model line, as the run resolved it
             # #738 Task 7a: Fit lines' fit becomes the previews' (their ghosts: what it replaced), filed now under what
             # it fitted (its plan and spectra), so that a later selection never takes it for its own
-            tab.previews.set_fitted(both,plan,self.mcaPreviewSeries(nums))
+            with heartbeat.section('Fit lines: previews take the fit'):
+                tab.previews.set_fitted(both,plan,self.mcaPreviewSeries(nums))
         if eplan is not None:        # #570: the sum is fitted and drawn; now the elements (owner, 2026-12-10)
             self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup,
                                         po=plan.engine_options())
@@ -14671,11 +14733,13 @@ class MainWindow (QMainWindow, BurnTabs):
         the ones on show (another Sum All or a merge meanwhile: they are dropped, and said). Fit lines' automatic
         save comes after this stage, so the elements are saved with the sum. Since #739 step 9 the stage is the one
         entry's second half (fitcore.model.fit_rest, procjob.fit_elements_job; ``po``: the plan's engine_options),
-        which also names the main result in ``both`` (fitlines.take_main)."""
+        which also names the main result in ``both`` (fitlines.take_main). The ``heartbeat.section`` blocks only
+        measure (#743)."""
         rows=self.mcaIntData
         key=self.mcaElementsKeyOf(nums)
         self.notify(fitlines.ELEMENTS_START % len(spectra),title='Fit lines',level='info')
-        self.mcaFitLock(True)
+        with heartbeat.section('Fit lines: Fit setup and Data strip locked'):
+            self.mcaFitLock(True)
         try:
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
                                       po=po,named=True,process=True)
@@ -14689,7 +14753,9 @@ class MainWindow (QMainWindow, BurnTabs):
             self.notify(fitlines.elements_failed_text(e),title='Fit lines')
             return
         finally:
-            self.applyMcaFitMode()                # the button reads Fit lines again
+            self.mcaPartnerHeld=None                  # #743: the partner areas' worker may start now
+            with heartbeat.section('Fit lines, elements: unlocked'):
+                self.applyMcaFitMode()                # the button reads Fit lines again
         if efit is statusprogress.BUSY:
             return
         rest,efit=efit,efit['elements'] if isinstance(efit,dict) else efit
@@ -14697,36 +14763,52 @@ class MainWindow (QMainWindow, BurnTabs):
             self.mcaMainNotWritten(both,'dropped')
             self.notify(fitlines.ELEMENTS_DROPPED,title='Fit lines',level='info')
             return
-        edata=self.mcaElementsRows(efit,nums,pileup=pileup)[1]      # the one place that reads an ElementsFit
+        with heartbeat.section('Fit lines, elements: rows'):
+            edata=self.mcaElementsRows(efit,nums,pileup=pileup)[1]      # the one place that reads an ElementsFit
         if edata is None:
             self.mcaMainNotWritten(both,'failed')
             return
-        fitlines.take_main(both,rest)            # #739 step 9: the main result named, once the elements are kept
-        said=fitlines.elements_recommended_notice(both) if recommended else ''
-        if said:                    # the review's M2: not where the recommender ran the engine for both
-            self.notify(said,title='Fit lines',level='info')
-        edata.key=key               # what they are of: drawn, saved and exported only while current
-        self.mcaElementsData=edata
-        if both.get('main')=='combined':     # #736's A, #739 step 9: Combined is the scan's main result
-            self.mcaMainCombine(edata)
+        with heartbeat.section('Fit lines, elements: main result'):
+            fitlines.take_main(both,rest)            # #739 step 9: the main result named, once the elements are kept
+            said=fitlines.elements_recommended_notice(both) if recommended else ''
+            if said:                    # the review's M2: not where the recommender ran the engine for both
+                self.notify(said,title='Fit lines',level='info')
+            edata.key=key               # what they are of: drawn, saved and exported only while current
+            self.mcaElementsData=edata
+            if both.get('main')=='combined':     # #736's A, #739 step 9: Combined is the scan's main result
+                self.mcaMainCombine(edata)
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:         # #738 Task 7a: the previews' Element choice shows this fit
-            tab.previews.set_fitted_elements(efit,options)
+            with heartbeat.section('Fit lines, elements: previews take the fit'):
+                tab.previews.set_fitted_elements(efit,options)
             if po is not None:      # #738: the model line again, with the elements' options and the main result's words
-                try:
-                    from lss_core import mcaelements_fit
-                    eo=mcaelements_fit.elements_options_of(spectra,data,options,both)
-                except Exception:   # the line only: the elements' options as the preset resolves them
-                    self.log.info('Fit lines: the per-element options for the model line',exc_info=True)
-                    eo=po.elements
-                self.mcaFitSetupResolved(po,both,elements=eo)
+                with heartbeat.section('Fit lines, elements: model line'):
+                    try:
+                        from lss_core import mcaelements_fit
+                        eo=mcaelements_fit.elements_options_of(spectra,data,options,both)
+                    except Exception:   # the line only: the elements' options as the preset resolves them
+                        self.log.info('Fit lines: the per-element options for the model line',exc_info=True)
+                        eo=po.elements
+                    self.mcaFitSetupResolved(po,both,elements=eo)
         self.mcaScanTau=None
         if pileup is not None:      # #421: this scan's own tau, a check beside the correction (the owner, 2026-12-16)
-            self.mcaScanTauRead(edata,efit,pileup)
-        self.updateMcaInt()         # the list's tooltips (the fit code's words per point) and the result pane
-        if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',None):
-            self.mcaPlotSettings(view='keep')       # the picked point's elements on the spectra panel
-        self.mcaCheckChanged()      # the Fit check's Elements page
+            with heartbeat.section("Fit lines, elements: the scan's own pile-up tau"):
+                self.mcaScanTauRead(edata,efit,pileup)
+        try:
+            with self.mcaCheckHolding():    # #743 step 3: the Fit check redrawn once (below), not by each of these
+                with heartbeat.section('Fit lines, elements: result list and pane (updateMcaInt)'):
+                    self.updateMcaInt()     # the list's tooltips (the fit code's words per point) and the result pane
+                if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',
+                                                                                                        None):
+                    with heartbeat.section('Fit lines, elements: spectra redrawn'):
+                        self.mcaPlotSettings(view='keep')   # the picked point's elements on the spectra panel
+        except Exception:
+            self.mcaCheckChanged()          # a failure in the held block: the Fit check redrawn all the same
+            raise
+        with heartbeat.section('Fit lines, elements: Fit check redrawn'):
+            # the Fit check's Elements page. #743 step 3: in this turn, not a later one: its result panel shows the rows,
+            # which the elements' stage may have just made Combined's, and the list beside it shows them already
+            self.mcaCheckChanged()
 
     def mcaMainCombine(self,edata):
         """Combined, the elements' fits added, becomes the scan's main result (the preset's Main result, #736's A;
@@ -15079,7 +15161,7 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaCheckTimer=QTimer(self)
         self.mcaCheckTimer.setSingleShot(True)      # #743: each step arms the next once it is drawn (mcaCheckStep)
         self.mcaCheckTimer.setInterval(self.MCA_CHECK_STEP_MS)
-        self.mcaCheckTimer.timeout.connect(self.mcaCheckStep)
+        self.mcaCheckTimer.timeout.connect(self.mcaCheckTick)     # #743 step 3: mcaCheckStep, after a full draw's gap
         tabs.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
         self.ui.PlotWidget.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
 
@@ -15678,7 +15760,13 @@ class MainWindow (QMainWindow, BurnTabs):
         if play:
             self.mcaCheckPlay(e)
 
-    def mcaCheckRefresh(self):
+    @heartbeat.timed('Fit check: refresh')
+    def mcaCheckRefresh(self,panels=True):
+        """Redraw the layout on show if it is to be redrawn (``dirty``). ``panels`` False (#743, the partner areas
+        arrived): the Fit check's extra panels are left as they are; they draw no partner. Nothing while held
+        (mcaCheckHolding, #743 step 3: the page stays marked, and is redrawn once, later)."""
+        if getattr(self,'mcaCheckHeld',0):
+            return
         e=self.mcaCheckShown()
         if e is not None and e.get('compare') and not (getattr(self,'backgroundTasks',None) or {}).get(
                 self.COMPARE_LABEL):
@@ -15686,7 +15774,9 @@ class MainWindow (QMainWindow, BurnTabs):
             self.mcaCompareButtonState()
         if e is None or not e['dirty']:
             return
-        st=self.mcaCheckState(e)
+        # #743: the partner areas are only asked for here (a worker computes them; mcaPartnerPoll draws them)
+        with heartbeat.section('Fit check: state built (mcaCheckState; the partner areas asked for)'):
+            st=self.mcaCheckState(e)
         import mcacheck
         if st is None and e['layout'] is mcacheck.ELEMENTS and self.mcaElementsTabsOn() and not self.mcaElementsViewOn():
             st=dict(elements_off=True)  # no spectra on show (the list rebuilt as the switch went off): still says so (#738)
@@ -15701,12 +15791,14 @@ class MainWindow (QMainWindow, BurnTabs):
         if st:
             st['picked']=self.mcaCheckPicked
         e['state']=st
-        e['layout'].draw(e['axes'],st)
+        with heartbeat.section('Fit check: layout drawn (artists, before the canvas draw)'):
+            e['layout'].draw(e['axes'],st)
         self.mcaCheckElementsTip(e)
         e['dirty']=False
         e['canvas'].draw_idle()
-        if e.get('panels') is not None:     # #738 Task 7b: the extra panels, where 2 or 4 are shown
-            e['panels'].refresh()
+        if panels and e.get('panels') is not None:     # #738 Task 7b: the extra panels, where 2 or 4 are shown
+            with heartbeat.section('Fit check: extra panels refreshed'):
+                e['panels'].refresh()
 
     def mcaCheckElementsTip(self,e):
         """The Elements page, or (b) showing an element, says in its tooltip why the kept per-element fits are not
@@ -15725,12 +15817,15 @@ class MainWindow (QMainWindow, BurnTabs):
             e['canvas'].setToolTip('')
             e['elementsTip']=False
 
+    @heartbeat.timed('Fit check: a spectrum picked')
     def mcaCheckPick(self,e,i,stop=True,now=False):
-        """Show spectrum ``i`` (from 0) in the single-fit panel. ``now`` (a step of Play, #743): drawn before this
-        returns, and only the single-fit panel where the layout can (its ``part_axes``): a full draw of the Fit check
-        took ~0.35 s, longer than a step, and the window had no time between steps."""
+        """Show spectrum ``i`` (from 0) in the single-fit panel. ``now`` (a step of Play or a live fit, #743): drawn
+        before this returns, and only the single-fit panel where the layout can (its ``part_axes``; the canvas's
+        draw_part blits them over the rest of the last full picture): a full draw of the Fit check took ~0.35 s,
+        longer than a step, and the window had no time between steps."""
         if stop:
             self.mcaCheckTimer.stop()
+            self.mcaCheckStops=getattr(self,'mcaCheckStops',0)+1    # #743 step 3: a play asked for before is not started
         if e.get('pick') is None:               # a sub-tab of no one spectrum (the meta pages): nothing to pick here
             return
         self.mcaCheckPicked=int(i)
@@ -15751,7 +15846,8 @@ class MainWindow (QMainWindow, BurnTabs):
         part=[e['axes'][n] for n in getattr(e['layout'],'part_axes',()) if n in e['axes']] if now else []
         if part:
             e['canvas'].note_part(part)         # the area the panel covers now, to be painted over
-        e['layout'].draw(e['axes'],st,part='b')
+        with heartbeat.section('Fit check: layout drew panel (b) (artists, before the canvas draw)'):
+            e['layout'].draw(e['axes'],st,part='b')
         self.mcaCheckElementsTip(e)
         if part:
             e['canvas'].draw_part(part)
@@ -15772,6 +15868,21 @@ class MainWindow (QMainWindow, BurnTabs):
         if len(st['fits'])>1:
             self.mcaCheckTimer.start(self.MCA_CHECK_STEP_MS)
 
+    def mcaCheckTick(self):
+        """The play timer's tick: the next step (mcaCheckStep), unless a full draw of the page on show ended less than
+        MCA_CHECK_GAP_MS ago (#743 step 3: the page drawn whole with Fit lines' result in the pass before the play's first
+        step, or after the partner's arrival); then the step comes MCA_CHECK_GAP_MS after that draw, as after a step's
+        own drawing, so that the window has its time between the two. A tick that fires a few ms early (Qt's coarse
+        timers may, by up to 5 %) is taken as on time: within 10 ms of the gap's end the step is made."""
+        e=getattr(self,'mcaCheckPlaying',None)
+        cv=e.get('canvas') if e else None
+        since=time.monotonic()-getattr(cv,'_lss_drawn_at',float('-inf'))
+        if 0<=since<self.MCA_CHECK_GAP_MS/1000.0-0.01:
+            self.mcaCheckTimer.start(max(1,int(round(self.MCA_CHECK_GAP_MS-1000.0*since))))
+            return
+        self.mcaCheckStep()
+
+    @heartbeat.timed('Fit check: play step')     # the play timer's tick (timeout passes no argument)
     def mcaCheckStep(self):
         """One step of Play. #743: drawn before the next is armed (the timer is single-shot), and the next comes
         MCA_CHECK_STEP_MS after this one began, or MCA_CHECK_GAP_MS after it was drawn if that is later, so that a
@@ -15823,29 +15934,152 @@ class MainWindow (QMainWindow, BurnTabs):
         e['pick'].blockSignals(False)
         self.mcaCheckPick(e,i)
 
-    def mcaShowFitCheck(self):
+    def mcaShowFitCheck(self,later=False):
         """The Fit check sub-tab brought forward (owner, 2026-12-08: "Bring the Fit check pane forward when fitting
-        starts"); its entry, or None without the sub-tabs."""
+        starts"); its entry, or None without the sub-tabs. ``later`` (Fit lines, #743 step 3): a new run takes the Fit
+        check over, so the last run's redraw still to come is dropped (its play never started), and the page comes
+        forward and is redrawn in a later pass of the event loop (mcaCheckLater), where the live start's redraw
+        replaces it; before, it was drawn with the last run's fits and drawn again at once for the live start."""
         tabs=getattr(self,'mcaSubTabs',None)
         pages=getattr(self,'mcaCheckPages',None) or []
         if tabs is None or not pages:
             return None
-        if tabs.currentWidget() is not pages[0]['page']:     # by its page: Fit setup comes before it (#738)
+        shown=tabs.currentWidget() is pages[0]['page']       # by its page: Fit setup comes before it (#738)
+        if later:
+            self.mcaCheckLaterDrop()
+            self.mcaCheckForward=not shown
+            self.mcaCheckLater(self.mcaCheckForwardRefresh)
+        elif not shown:
             tabs.setCurrentWidget(pages[0]['page'])
         return pages[0]
+
+    def mcaCheckForwardNow(self):
+        """Bring the Fit check forward now, without redrawing it, if Fit lines asked for it later (#743 step 3,
+        mcaShowFitCheck(later=True)): the page comes forward in the pass that redraws it, so that the draw its resize
+        asks for and the redraw's are one, of the new state. True when it came forward now."""
+        if not getattr(self,'mcaCheckForward',False):
+            return False
+        self.mcaCheckForward=False
+        tabs=getattr(self,'mcaSubTabs',None)
+        pages=getattr(self,'mcaCheckPages',None) or []
+        if tabs is None or not pages or tabs.currentWidget() is pages[0]['page']:
+            return False
+        with self.mcaCheckHolding():
+            tabs.setCurrentWidget(pages[0]['page'])
+        return True
+
+    def mcaCheckForwardRefresh(self):
+        """The Fit check brought forward if Fit lines asked for it (mcaCheckForwardNow), then the page on show redrawn
+        if it is to be (mcaCheckRefresh)."""
+        self.mcaCheckForwardNow()
+        self.mcaCheckRefresh()
+
+    @contextlib.contextmanager
+    def mcaCheckHolding(self):
+        """``with self.mcaCheckHolding():`` mcaCheckRefresh draws nothing (#743 step 3): the pages stay marked to be
+        redrawn, and the caller has them redrawn once, after (mcaCheckChanged, mcaCheckChangedLater). Fit lines' result
+        reaches the result list, the spectra and the Fit check's own call, and each redrew the Fit check's state and
+        layout."""
+        self.mcaCheckHeld=getattr(self,'mcaCheckHeld',0)+1
+        try:
+            yield
+        finally:
+            self.mcaCheckHeld-=1
+
+    # #743 step 3: the Fit check's redraws at Fit lines' start and at the end of its sum stage are each made in a pass
+    # of the event loop of their own, after the rest of the turn that asks for them (the monitor rule and the plan;
+    # the result applied to the rows, lists and spectra), and its draw in the pass after that. The canvas's pixels
+    # changed only at its draw before too, which draw_idle left to the next pass; they now change two passes later
+    # (tens of ms), and the Fit check comes forward at Fit lines' start with its first redraw, as late. Meanwhile the
+    # page shows the picture it had (the last run's at the start, the live fits at the end of the sum), never one half
+    # redrawn. Each redraw is dropped (never made) when a newer one replaces it (mcaCheckLaterDrop: the live start, the
+    # live display's end, the window's close), and checks that the results it was asked for are still on show.
+
+    def mcaCheckLater(self,fn):
+        """Call ``fn()`` two passes of the window's event loop after the one running now (a zero-time single shot
+        posted, which posts another), so that the window can handle its own events (input, paints, timers) between
+        this turn's work and ``fn``'s. Kept in ``mcaCheckLaterCalls`` until it runs; dropped by mcaCheckLaterDrop; made
+        at once by mcaCheckSettle."""
+        call=dict(gen=getattr(self,'mcaCheckLaterGen',0),fn=fn)
+        self.__dict__.setdefault('mcaCheckLaterCalls',[]).append(call)
+        QTimer.singleShot(0,lambda:QTimer.singleShot(0,lambda:self.mcaCheckLaterRun(call)))
+        return call
+
+    def mcaCheckLaterRun(self,call):
+        """Make ``call`` (mcaCheckLater's) if it is still to be made: not run yet, not dropped since, the window not
+        deleted."""
+        from PyQt5 import sip
+        if sip.isdeleted(self):
+            return
+        calls=getattr(self,'mcaCheckLaterCalls',None) or []
+        if not any(c is call for c in calls):
+            return
+        calls[:]=[c for c in calls if c is not call]
+        if call['gen']==getattr(self,'mcaCheckLaterGen',0):
+            call['fn']()
+
+    def mcaCheckLaterDrop(self):
+        """Drop every redraw mcaCheckLater still holds: none of them is made."""
+        self.mcaCheckLaterGen=getattr(self,'mcaCheckLaterGen',0)+1
+        self.mcaCheckLaterCalls=[]
+
+    def mcaCheckSettle(self):
+        """Make now, in order, every redraw mcaCheckLater still holds: for callers that read the settled Fit check at
+        once (tests, mcaPartnerWait). True when there was one."""
+        calls=list(getattr(self,'mcaCheckLaterCalls',None) or [])
+        for call in calls:
+            self.mcaCheckLaterRun(call)
+        return bool(calls)
+
+    def mcaCheckChangedLater(self,play=False,current=None):
+        """mcaCheckChanged in two turns (#743 step 3): every layout marked to be redrawn and the play stopped now, so
+        that anything drawn meanwhile draws the new results; the layout on show redrawn (and ``play``ed) in a later pass
+        (mcaCheckLater), unless Fit lines is running again or ``current()`` says the results it was asked for are no
+        longer the ones on show (whatever replaced them redrew the Fit check). The play is not started where a spectrum
+        was picked by hand meanwhile (mcaCheckPick with ``stop``, which stops a play already started)."""
+        for e in getattr(self,'mcaCheckPages',[]):
+            e['dirty']=True
+        if getattr(self,'mcaCheckTimer',None) is not None:
+            self.mcaCheckTimer.stop()
+        stops=getattr(self,'mcaCheckStops',0)
+
+        def redraw():
+            forward=self.mcaCheckForwardNow()
+            if getattr(self,'mcaLive',None) or (current is not None and not current()):
+                if forward:             # brought forward now: drawn as it is
+                    self.mcaCheckRefresh()
+                return
+            e=self.mcaCheckShown()
+            if e is None:
+                return
+            playing=play and getattr(self,'mcaCheckStops',0)==stops
+            if playing:
+                self.mcaCheckPicked=0
+            self.mcaCheckRefresh()
+            if playing:
+                self.mcaCheckPlay(e)
+        return self.mcaCheckLater(redraw)
 
     def mcaLiveStart(self,nums):
         """Fit lines starts: the Fit check's single-fit panel (b) is to show each spectrum's fit as it comes in
         (mcaLiveFits), XeRay's first and the reader's in its place, the spectra and their sum as now; the last run's
-        fits, results and ratios are not shown meanwhile, as they are about to be replaced."""
+        fits, results and ratios are not shown meanwhile, as they are about to be replaced. The page is redrawn in a later
+        pass of the event loop (#743 step 3, mcaCheckLater)."""
         self.mcaLive=dict(nums=list(nums),fits=[None]*len(nums),reader=[False]*len(nums),last=None)
+        self.mcaPartnerDrop()               # #743: the last run's partner areas, if still computing, are not used
+        self.mcaPartnerHeld=None
         for e in getattr(self,'mcaCheckPages',[]):
             e['dirty']=True
         if getattr(self,'mcaCheckTimer',None) is not None:
             self.mcaCheckTimer.stop()
         self.mcaCheckPicked=0
-        self.mcaCheckRefresh()
+        # #743 step 3: redrawn in a pass of its own, after the rest of Fit lines' first turn; it replaces any redraw
+        # still to come (the page brought forward, the last run's), and is dropped if this run ends first
+        live=self.mcaLive
+        self.mcaCheckLaterDrop()
+        self.mcaCheckLater(lambda:self.mcaCheckForwardRefresh() if getattr(self,'mcaLive',None) is live else None)
 
+    @heartbeat.timed('Fit lines: live fits (each as it comes)')
     def mcaLiveFits(self,items):
         """``items``: (kind, k, fit) as Fit lines makes them (lss_core.procjob, live): 'xeray' then 'fit' (the
         reader's, which replaces XeRay's), also through the one entry (#739 step 9; its ``on_xeray``, #807).
@@ -15869,12 +16103,13 @@ class MainWindow (QMainWindow, BurnTabs):
             else:
                 continue
             live['last']=k
+        self.mcaCheckForwardNow()           # #743 step 3: a fit came before the live start's redraw: on show now
         e=self.mcaCheckShown()
         if live['last'] is None or e is None or e.get('pick') is None or e.get('pages'):
             return                          # the meta pages (#570) draw no live fits: no redraw per batch
         if not (e.get('state') or {}).get('live'):
             e['dirty']=True                 # shown since the start: built from the live fits now
-        self.mcaCheckPick(e,live['last'])
+        self.mcaCheckPick(e,live['last'],now=True)     # #743 step 2: (b) alone, blitted, as a step of Play
 
     def mcaLiveEnd(self,redraw=False):
         """Fit lines ended. ``redraw``: it gave no result (stopped, failed), so the Fit check shows the last run's
@@ -15882,11 +16117,44 @@ class MainWindow (QMainWindow, BurnTabs):
         if getattr(self,'mcaLive',None) is None:
             return
         self.mcaLive=None
+        self.mcaPartnerDrop()               # #743: nothing asked before the run ended is used after it
+        self.mcaCheckLaterDrop()            # #743 step 3: nor the live start's redraw, if it is still to come
         if redraw:
+            self.mcaCheckForwardNow()       # brought forward, if that was still to come, and drawn as it was
             self.mcaCheckChanged()
         else:
             for e in getattr(self,'mcaCheckPages',[]):
                 e['dirty']=True
+            if getattr(self,'mcaCheckForward',False):           # still to come: brought forward with the result
+                self.mcaCheckLater(self.mcaCheckForwardRefresh)
+
+    def heartbeatPending(self):
+        """#743's heartbeat (views.heartbeat, a developer's instrument): True while something of a Fit lines run is
+        still to come after mcaFitLines returned (its automatic save, the Fit check's play, the partner areas' worker
+        and their redraw), so that the run's recording waits for it."""
+        t=getattr(self,'mcaCheckTimer',None)
+        try:
+            playing=t is not None and t.isActive()
+        except RuntimeError:            # the window is being deleted
+            playing=False
+        return (bool(getattr(self,'autoSavePending',None)) or playing or getattr(self,'mcaPartnerJob',None) is not None
+                or bool(getattr(self,'mcaCheckLaterCalls',None)))     # #743 step 3: a Fit check redraw to come
+
+    def heartbeatLabels(self):
+        """#743's heartbeat: the plots' names for its sections ({canvas or view: name}); the others are named by
+        their object names."""
+        out={}
+        tabs=getattr(self,'mcaSubTabs',None)
+        for e in getattr(self,'mcaCheckPages',None) or []:
+            name=tabs.tabText(tabs.indexOf(e['page'])) if tabs is not None else ''
+            out[e['canvas']]='MCA %s' % (name or 'check page')
+        mw=getattr(self.ui,'mcaIntPlotMplWidget',None)
+        if mw is not None:
+            out[mw.canvas]='MCA result pane'
+        sp=getattr(self,'mcaSpectra',None)
+        if sp is not None:
+            out[sp.glw]='MCA spectra (pyqtgraph)'
+        return out
 
     def mcaIntRowClicked(self,row):
         """A click on result row ``row`` shows that spectrum's fit in the Fit check, as its spectrum box does (owner,
@@ -15956,26 +16224,226 @@ class MainWindow (QMainWindow, BurnTabs):
             st.update(fits=live['fits'],live=True,partner_why='Fit lines is running')
             return st
         half=(e['half'].value() if e and e.get('half') is not None else 300.0)/1000.0
-        return fitlines.check_fits(st,cur['each'] if cur else None,cur['j'] if cur else None,
-                                   getattr(self,'mcaIntData',[]) or [],self.ui.mcaXAxisComboBox.currentIndex(),half,
-                                   lambda pl,h,fw,c:self.mcaPartnerFits(nums,spectra,pl,h,fw,c),
-                                   target=lf.get('target'))     # #738 A2: a pinned Target's partner
+        pending=[]
 
-    def mcaPartnerFits(self,nums,spectra,pl,half,main_fwhm,main_kev):
+        def partner(pl,h,fw,c):
+            out=self.mcaPartnerFits(nums,spectra,pl,h,fw,c,e=e)
+            if out is self.PARTNER_PENDING:     # #743: a worker computes them; check_fits takes it as no number yet
+                pending.append(pl)
+                return None
+            return out
+        st=fitlines.check_fits(st,cur['each'] if cur else None,cur['j'] if cur else None,
+                               getattr(self,'mcaIntData',[]) or [],self.ui.mcaXAxisComboBox.currentIndex(),half,
+                               partner,target=lf.get('target'))     # #738 A2: a pinned Target's partner
+        if pending:                             # said as still to come in panel (d), never as a fit with no number
+            pl=pending[0]
+            st['partner_why']=self.mcaPartnerWhy(pl)
+            st['partner_pending']=True
+        return st
+
+    def mcaPartnerWhy(self,pl):
+        """What panel (d) says while the partner areas of ``pl`` (fluorescence.partner_line's dict) are to come (#743):
+        that their fit waits, while its worker has not started because the window waits for other work (the
+        per-element fits that follow Fit lines' sum: mcaPartnerHeld; another job: its name), else that it runs (its
+        worker starts at the next tick of the partner timer, mcaPartnerPoll)."""
+        job=getattr(self,'mcaPartnerJob',None)
+        fit='the %s fit at %.4g keV' % (pl['partner'],pl['partner_kev'])
+        ratio='the %s/%s ratio is drawn here when' % (pl['partner'],pl['main'])
+        if job is None or job.get('task') is None:
+            held=getattr(self,'mcaPartnerHeld',None)
+            if held:
+                return '%s waits for %s; %s they are done' % (fit,held,ratio)
+            if getattr(self,'waitingForTask',0):
+                names=sorted(getattr(self,'backgroundLabels',None) or [])
+                return '%s waits for %s; %s it is done' % (fit,', '.join(names) or 'the work under way',ratio)
+        return '%s is running; %s it is done' % (fit,ratio)
+
+    # #743: the partner areas (one fitlines.partner_areas call, about 1 s on a real scan) are computed by a worker,
+    # a process of its own when worker processes are on (lss_core.procjob, as Fit lines: the fit's Python loops
+    # would hold the GIL on a thread), else a thread. The window asks (mcaPartnerFits), draws the Fit check without
+    # the partner meanwhile, and redraws it once they arrive (mcaPartnerPoll). The worker starts at the timer's next
+    # tick, not inside the drawing that asked, and never while the window waits for other work (waitingForTask): Fit
+    # lines' per-element stage, which follows the Fit check's first drawing at once, keeps the spare process
+    # (procjob.WARM) that it would otherwise have to wait for.
+    PARTNER_PENDING=object()        # mcaPartnerFits' answer while the worker runs
+    MCA_PARTNER_POLL_MS=30          # ms between two looks for the worker's result
+    PARTNER_LABEL='Fit check: partner areas'
+
+    def mcaPartnerFits(self,nums,spectra,pl,half,main_fwhm,main_kev,e=None):
         """The partner line's areas and errors per spectrum, by Fit lines' fit in its own window (cached), or None
-        (the fit: lss_core.fitlines.partner_areas, #399, on the spectra as read, not ``spectra`` as shown)."""
-        lf=getattr(self,'mcaLinesFit',None) or {}
-        key=(id(getattr(self,'mcaLineFits',None)),pl['element'],round(half,6))
+        (the fit: lss_core.fitlines.partner_areas, #399, on the spectra as read, not ``spectra`` as shown).
+        #743: computed by a worker (mcaPartnerAsk); PARTNER_PENDING until its result is taken (mcaPartnerTake).
+        A second ask for the same key while it runs starts no second worker. ``e``: the page that asks (its partner
+        box is checked when the result comes)."""
+        fits=getattr(self,'mcaLineFits',None)
+        key=(id(fits),pl['element'],round(half,6))
         if key in self.mcaCheckCache:
             return self.mcaCheckCache[key]
-        out=None
+        job=getattr(self,'mcaPartnerJob',None)
+        same=job is not None and job['key']==key and job['fits'] is fits and job['nums']==list(nums)
+        if same and job['task'] is not None and job['task'].done:   # done, not yet looked at: taken now, drawn now
+            self.mcaPartnerTake()
+            if key in self.mcaCheckCache:
+                return self.mcaCheckCache[key]
+            same=False
+        if not same:
+            self.mcaPartnerAsk(key,nums,pl,half,main_fwhm,main_kev,e)
+        return self.PARTNER_PENDING
+
+    def mcaPartnerAsk(self,key,nums,pl,half,main_fwhm,main_kev,e):
+        """The request for ``key`` (mcaPartnerFits' cache key), with fitlines.partner_areas' arguments as the window
+        passed them before #743; its worker starts at the timer's next tick (mcaPartnerPoll). A request for another
+        key is dropped first. Each request has a generation of its own: a result whose generation is no longer the
+        current one is dropped."""
+        self.mcaPartnerDrop()
+        lf=dict(getattr(self,'mcaLinesFit',None) or {})     # a copy: the worker never sees the window's own dict
+        args=([self.mcaKeV(n) for n in nums],pl,half,main_fwhm,main_kev,lf,self.mcaFitOptions)
+        self.mcaPartnerJob=dict(key=key,gen=self.mcaPartnerGen,task=None,args=args,
+                                fits=getattr(self,'mcaLineFits',None),nums=list(nums),page=e)
+        timer=getattr(self,'mcaPartnerTimer',None)
+        if timer is None:
+            timer=self.mcaPartnerTimer=QTimer(self)
+            timer.timeout.connect(self.mcaPartnerPoll)
+        timer.start(self.MCA_PARTNER_POLL_MS)
+
+    def mcaPartnerStart(self,job):
+        """Start ``job``'s worker (procjob.partner_areas: fitlines.partner_areas, unchanged), with no status-bar line."""
+        self.mcaPartnerHeld=None                    # whatever held it is over (a stage that ended without saying so)
+        job['task']=procjob.start(procjob.partner_areas,job.pop('args'),label=self.PARTNER_LABEL,
+                                  progress=progressmod.Progress(self.PARTNER_LABEL,track=False))
+
+    def mcaPartnerDrop(self):
+        """Drop the partner request under way, if any (a new request, a new Fit lines run, its end, the window's
+        close): the generation moves on, so that its result is never used; a process is ended, a thread ends by
+        itself."""
+        self.mcaPartnerGen=getattr(self,'mcaPartnerGen',0)+1
+        job=getattr(self,'mcaPartnerJob',None)
+        self.mcaPartnerJob=None
+        timer=getattr(self,'mcaPartnerTimer',None)
+        if timer is not None:
+            try:
+                timer.stop()
+            except RuntimeError:            # the window is being deleted
+                pass
+        t=job['task'] if job is not None else None
+        if t is not None and not t.done:
+            (t.kill if hasattr(t,'kill') else t.cancel)()
+
+    def mcaPartnerCurrent(self,job):
+        """Whether ``job``'s result still belongs to what the Fit check shows: its generation the current one, no Fit
+        lines running, the same fits of the same spectra, and the asking page's partner window the same."""
+        if job.get('gen')!=getattr(self,'mcaPartnerGen',None) or getattr(self,'mcaLive',None):
+            return False
+        if job['fits'] is not getattr(self,'mcaLineFits',None):
+            return False
+        cur=self.mcaFitsCurrent()
+        if cur is None or list(cur['nums'])!=job['nums']:
+            return False
+        e=job.get('page')
+        box=e.get('half') if e else None
         try:
-            out=fitlines.partner_areas([self.mcaKeV(n) for n in nums],pl,half,main_fwhm,main_kev,lf,
-                                       self.mcaFitOptions)
-        except fitlines.FAILURES:
-            self.log.info('Fit check: the partner fit failed',exc_info=True)
-        self.mcaCheckCache={key:out}
-        return out
+            half=(box.value() if box is not None else 300.0)/1000.0
+        except RuntimeError:                # the box is being deleted with the window
+            return False
+        return round(half,6)==job['key'][2]
+
+    def mcaPartnerTake(self):
+        """The worker's result, once it is done, cached under its key when it is still current (mcaPartnerCurrent),
+        else dropped; True when cached. A failed fit (fitlines.FAILURES) is cached as None and logged, as before
+        #743; a worker process that ended without a result (procjob.JobFailed) too, at WARNING. Any other error is
+        a bug, raised here, on the window's thread, as the call on it raised before #743 (the excepthook shows it),
+        after None is cached so that the Fit check says no number rather than asking again."""
+        job=getattr(self,'mcaPartnerJob',None)
+        task=job['task'] if job is not None else None
+        if task is None or not task.done:
+            return False
+        self.mcaPartnerJob=None
+        timer=getattr(self,'mcaPartnerTimer',None)
+        if timer is not None:
+            timer.stop()
+        if isinstance(task.error,progressmod.Cancelled) or not self.mcaPartnerCurrent(job):
+            return False
+        out=None
+        if task.error is None:
+            out=task.result
+        elif isinstance(task.error,procjob.JobFailed):
+            self.log.warning('Fit check: the partner fit\'s process ended without a result',exc_info=task.error)
+        elif isinstance(task.error,fitlines.FAILURES):
+            self.log.info('Fit check: the partner fit failed',exc_info=task.error)
+        self.mcaCheckCache={job['key']:out}
+        for p in getattr(self,'mcaCheckPages',[]):    # a refresh that takes it: the other pages that show it as
+            if (p.get('state') or {}).get('partner_pending'):     # still to come are drawn again when shown
+                p['dirty']=True
+        if task.error is not None and not isinstance(task.error,fitlines.FAILURES):
+            raise task.error
+        return True
+
+    @heartbeat.timed('Fit check: partner areas started or arrived (Fit check redrawn)')
+    def mcaPartnerPoll(self,force=False):
+        """The partner request's timer: its worker started (mcaPartnerStart) if it is still current, else the request
+        dropped; once the worker is done, its result taken (mcaPartnerTake). Either way the pages that showed the
+        partner as still to come are then redrawn, the one on show now (a request dropped: they ask again for what
+        they show now). Nothing while the window waits for other work (waitingForTask), whose events would redraw in
+        the middle of it, unless ``force`` (mcaPartnerWait)."""
+        job=getattr(self,'mcaPartnerJob',None)
+        if job is None:
+            timer=getattr(self,'mcaPartnerTimer',None)
+            if timer is not None:
+                timer.stop()
+            return
+        if getattr(self,'waitingForTask',0) and not force:
+            return
+        if job['task'] is None:
+            if self.mcaPartnerCurrent(job):
+                self.mcaPartnerStart(job)
+                return
+            self.mcaPartnerDrop()
+        elif not job['task'].done:
+            return
+        else:
+            try:
+                self.mcaPartnerTake()           # an error that is a bug is raised from here, the timer's slot
+            finally:
+                self.mcaPartnerRedraw()
+            return
+        self.mcaPartnerRedraw()
+
+    def mcaPartnerRedraw(self):
+        """The pages that show the partner as still to come are to be redrawn; the one on show now."""
+        for p in getattr(self,'mcaCheckPages',[]):
+            if (p.get('state') or {}).get('partner_pending'):
+                p['dirty']=True
+        # the whole page, not (d) alone: the layout engine moves the other panels once (d) has its labels, ticks and
+        # title (#743 step 2, measured on the synthetic series), so a part redraw would not show what a full one shows
+        self.mcaCheckRefresh(panels=False)
+        timer=getattr(self,'mcaCheckTimer',None)
+        e=getattr(self,'mcaCheckPlaying',None)
+        if timer is not None and timer.isActive() and e:
+            # the areas arrived during Play: the page's full drawing is done now and the next step armed again
+            # MCA_CHECK_GAP_MS after it, as mcaCheckStep arms it after its own drawing, so that the step armed before
+            # does not fire as soon as this drawing ends and the window keeps its time between the two (#743)
+            cv=e.get('canvas')
+            if cv is not None and getattr(cv,'_draw_pending',False):
+                cv.draw()
+                cv.update()
+            timer.start(self.MCA_CHECK_GAP_MS)
+
+    def mcaPartnerWait(self,timeout=120.0):
+        """Wait for the partner request under way, if any (started now if it waits for the timer), and take and draw
+        its result (mcaPartnerPoll), until none is left or ``timeout`` s have passed: for callers that read the
+        settled Fit check at once (tests). Waits without handling events: the worker needs none. True when none is
+        left (settled), False when ``timeout`` passed first. The Fit check's redraws still to come (mcaCheckLater, #743
+        step 3) are made first (mcaCheckSettle): they may ask for the partner areas."""
+        self.mcaCheckSettle()
+        end=time.monotonic()+timeout
+        while getattr(self,'mcaPartnerJob',None) is not None and time.monotonic()<end:
+            job=self.mcaPartnerJob
+            if job['task'] is None:
+                self.mcaPartnerPoll(force=True)
+                continue
+            job['task'].wait(max(0.0,end-time.monotonic()))
+            self.mcaPartnerPoll(force=True)
+        return getattr(self,'mcaPartnerJob',None) is None
 
     def mcaPymcaFit(self,data,both,o):
         """PyMca beside the reader's fit when the preference says so (the owner, 2026-11-29: an option only;

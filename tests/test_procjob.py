@@ -223,3 +223,27 @@ def test_fit_lines_in_a_process_gives_the_threads_numbers(tmp_path, no_spare):
     b = [f.peaks[there['j']].area for f in there['each']]
     assert np.array_equal(a, b) and len(a) == len(synth.XF_QZ)
     assert [f.area for f in here['xeray']] == [f.area for f in there['xeray']]
+
+
+def test_the_fit_checks_partner_areas_in_a_process_are_those_of_the_call(no_spare):
+    """#743: the Fit check's partner areas as a job (procjob.partner_areas) in a process of their own: the numbers
+    of fitlines.partner_areas called directly, to the bit (the window's worker when worker processes are on)."""
+    from lss_core import fitlines
+    from lss_core.fitcore import fluorescence
+    data = []
+    for q in synth.XF_QZ:
+        raw, line = synth.xfntr_spectrum(q)
+        ch = np.arange(1, synth.XF_CHANNELS + 1)
+        kb = np.exp(-(ch - 7.058 / synth.XF_CALIB[1]) ** 2 / 2.0 / synth.XF_PEAK_SIGMA ** 2)
+        raw = raw + np.round(0.12 * line.sum() * kb / kb.sum())     # a Kβ beside the line (test_gui_mca_fit_check)
+        e = synth.XF_CALIB[0] + synth.XF_CALIB[1] * ch
+        data.append(np.column_stack([e, raw, np.sqrt(np.maximum(raw, 1.0))]))
+    o = peaks.FitOptions(x_range=(5.6, 7.2))
+    pl = fluorescence.partner_line(6.40)
+    args = (data, pl, 0.3, 0.28, 6.40, {}, o)
+    here = fitlines.partner_areas(*args)
+    t = procjob.ProcessTask(procjob.partner_areas, args, label='Fit check: partner areas', track=False)
+    there = t.get(120)
+    assert here is not None and len(here[0]) == len(synth.XF_QZ)
+    for a, b in zip(here, there):
+        assert a.dtype == b.dtype and np.array_equal(a, b)

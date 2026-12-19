@@ -14,7 +14,22 @@
   "noise_kev": 0.12,
   "noise_set": false,
   "noise_used": 0.12,
-  "options": "FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(5.6, 7.2), centres=(), fix_centres=False, fwhm=0.0)",
+  "options": {
+   "background": "quadratic",
+   "centres": [],
+   "fix_centres": false,
+   "fwhm": 0.0,
+   "max_peaks": 3,
+   "min_prominence": 5.0,
+   "n_peaks": 1,
+   "shape": "gaussian",
+   "terms": null,
+   "window": 0.0,
+   "x_range": [
+    5.6,
+    7.2
+   ]
+  },
   "poisson": true,
   "preset": {
    "background": {
@@ -152,10 +167,6 @@
   "strip_escapes": true,
   "width_from_run": true
  },
- "messages": [
-  "Fit lines: the detector's width was not measured from the run (the spectra do not reach the elastic peak (9.4 to 10.4 keV about the 10 keV beam)); the fit used 0.12 keV.",
-  "Fit lines, 9 spectra: the reader's fit (the default; plotted, merged and exported) (sum: peak 1: centre 6.4 \u00b1 0.00028, FWHM 0.28264 \u00b1 0.00052, area 0.020218 \u00b1 6.9e-05; chi2/dof 0.01); XeRay beside it. XeRay's error is sqrt(counts in the window), too small where the background is large."
- ],
  "rows": [
   [
    1,
@@ -240,6 +251,19 @@
   ]
  ],
  "script": "from lss_core import absorbers\nfrom lss_core.fitcore import peaks\nflu = exp.fluorescence([1, 2, 3, 4, 5, 6, 7, 8, 9], window=(5.6, 7.2), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135}, monitor_gain=True, monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5})\n# preset: {\"background\":{\"scatter\":{\"compton\":true,\"detector\":null,\"elastic\":true,\"law_file\":null,\"on\":true,\"other_lines\":\"family\",\"rate_blur\":false},\"source\":\"own\",\"terms\":[\"constant\",\"slope\"]},\"beside\":{\"pymca\":\"off\",\"pymca_lines\":\"main\",\"pymca_snip_kev\":0.15},\"checks\":{\"elements\":true,\"merge_fraction\":0.1,\"partner_ev\":300.0},\"code\":{\"fitting\":\"reader\",\"legacy_dialog\":false},\"corrections\":{\"pileup\":\"auto\",\"sigma_tau_us\":0.0,\"tau_us\":0.0},\"escape\":{\"scale\":\"scan\"},\"family\":{\"mode\":\"none\",\"ratios\":\"table\"},\"fit\":{\"main\":\"sum\",\"model\":\"two-models\"},\"line\":{\"free_length\":false,\"free_share\":false,\"free_step\":false,\"fwhm_bounds_kev\":[0.03,0.5],\"pull_centre_ev\":15.0,\"pull_fwhm_ev\":15.0,\"pull_length_ev\":0.0,\"pull_share\":0.5,\"pull_target\":\"held\",\"step\":{\"held\":true,\"on\":true},\"tail\":{\"held\":true,\"on\":true}},\"meta\":{\"fitcore\":\"\",\"id\":\"tail-scatter\",\"kind\":\"built-in\",\"name\":\"tail-scatter\",\"note\":\"\",\"version\":2},\"peaks\":{\"centres_kev\":{\"mode\":\"file\"}},\"statistics\":{\"fallback\":true,\"fallback_core\":\"gaussian\",\"limits\":true,\"line_test\":\"off\",\"recommend\":false,\"weights\":\"poisson\"},\"strip\":{\"align\":\"off\",\"calibration\":{\"mode\":\"file\"},\"elements\":{\"mode\":\"file\"},\"monitor_rule\":1,\"normalise\":\"Monc\"},\"sum\":{\"escape\":\"strip\",\"fix_centres\":false,\"fixed_fwhm_kev\":0.0,\"half_width_kev\":0.0,\"max_peaks\":3,\"min_prominence\":5.0,\"n_peaks\":1,\"noise_kev\":0.12,\"shape\":\"gaussian\",\"terms\":[\"constant\",\"slope\",\"curvature\"],\"width\":\"auto\"},\"target\":{\"family\":{\"mode\":\"file\"}},\"width\":{\"from_run\":true},\"window\":{\"mode\":\"fixed\",\"range_kev\":{\"mode\":\"file\"}}}\nflu.fit_lines(peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(5.6, 7.2), centres=(), fix_centres=False, fwhm=0.0), poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True, beam_kev=10.0)\nflu.save('golden', x='energy')",
+ "sum_fit": {
+  "chi2_dof": 0.007230098179446716,
+  "peaks": [
+   {
+    "area": 0.020217668334400033,
+    "area_err": 6.945707295095431e-05,
+    "centre": 6.399999998540523,
+    "centre_err": 0.000284549924043566,
+    "fwhm": 0.28264402850970427,
+    "fwhm_err": 0.0005194497292746328
+   }
+  ]
+ },
  "tooltip": "",
  "width_err": [
   [

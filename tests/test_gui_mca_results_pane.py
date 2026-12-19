@@ -68,12 +68,14 @@ def test_fit_lines_brings_the_fit_check_forward_and_a_row_click_picks_its_fit(wi
     w = _open(window, qapp, tmp_path)
     assert w.mcaSubTabs.currentIndex() == 0
     seen = []
-    real = w.runInBackground
+    real = w.waitForTask
 
-    def spy(label, fn, *a, **k):                                 # what is on show while the fits run
+    def spy(task, *a, **k):     # what is on show while the fits run (#743 step 3: the Fit check comes forward with
+        for _ in range(3):              # the live start's redraw, in the first passes of their wait, as here)
+            qapp.processEvents()
         seen.append(w.mcaSubTabs.currentWidget())
-        return real(label, fn, *a, **k)
-    w.runInBackground = spy
+        return real(task, *a, **k)
+    w.waitForTask = spy
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     check = w.mcaCheckPages[0]['page']                          # the Fit check (by its page: #738's Fit setup is 1)

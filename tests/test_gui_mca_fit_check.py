@@ -3,6 +3,8 @@ ratio plot, a place to put a single fit for close inspection with residuals, and
 "the legacy fit dialog showed every fit as it came in and i expect to see the same in the sub-tab"). Synthetic
 XFNTR spectra only: a line at 6.40 keV (Fe Kα in the table) on a flat background, with a Kβ added at 0.12 of its
 area."""
+import time
+
 import numpy as np
 import pytest
 
@@ -91,6 +93,9 @@ def test_sub_tabs_and_the_layouts_list(xf, qapp, recorder):
     w.mcaFitLinesPushButton.click()                 # owner, 2026-12-08: Fit lines brings the Fit check forward
     qapp.processEvents()
     assert tabs.currentWidget() is e['page']        # the Fit check, by its page (#738: Fit setup is index 1)
+    deadline = time.monotonic() + 10                # #743 step 3: the result's redraw comes a pass or two later, by
+    while (e['dirty'] or w.__dict__.get('mcaCheckLaterCalls')) and time.monotonic() < deadline:   # itself: the event
+        qapp.processEvents()                        # loop runs until it has (one pass was too few on a slow runner)
     assert not e['dirty'] and e['state'] and len(e['state']['fits']) == len(synth.XF_QZ)
     assert recorder.exceptions == []
 
@@ -160,6 +165,7 @@ def test_the_four_panels(xf_kb, qapp, recorder):
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
+    assert w.mcaPartnerWait()                  # #743: the partner areas come from a worker; drawn once they are taken
     e = _check(w)
     st, ax = e['state'], e['axes']
     n = len(synth.XF_QZ)
@@ -200,6 +206,7 @@ def test_one_line_alone_the_three_agree_and_no_ratio(xf, qapp, recorder):
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
+    assert w.mcaPartnerWait()                  # #743: the partner areas come from a worker; drawn once they are taken
     st = _check(w)['state']
     r = st['rows']
     assert np.allclose(r['net'], r['y'], rtol=0.03) and np.allclose(r['xeray'], r['y'], rtol=0.03)
@@ -215,6 +222,7 @@ def test_every_fit_shown_as_it_comes_in(xf, qapp, recorder):
     w.mcaCheckTimer.timeout.disconnect()                                       # stepped by hand (a timer races)
     e = _check(w)
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now
     assert w.mcaCheckTimer.isActive() and w.mcaCheckPicked == 0
     seen = [e['pick'].value()]
     for _ in range(len(synth.XF_QZ) + 2):
@@ -243,7 +251,8 @@ def test_play_leaves_the_window_time_between_steps_however_slow_a_drawing(xf, qa
     w = xf
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
-    w.mcaCheckTimer.stop()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now, so a
+    w.mcaCheckTimer.stop()                          # play it starts cannot come in the middle of the measured one
     e = _check(w)
     cv = e['canvas']
     cv.draw()
@@ -290,6 +299,69 @@ def test_play_leaves_the_window_time_between_steps_however_slow_a_drawing(xf, qa
     assert recorder.exceptions == []
 
 
+
+def test_the_partner_arriving_during_play_still_leaves_the_window_its_time(xf_kb, qapp, recorder):
+    """#743 step 2: the partner areas come from a worker, so they can arrive while Play runs. Their full drawing must
+    not run into the step armed before it: the next step is armed again MCA_CHECK_GAP_MS after that drawing. Before
+    this, the armed step fired as soon as the arrival's (slow) drawing ended, with no time for the window between
+    them (seen on CI as 6 ms)."""
+    import time
+    from PyQt5.QtCore import QTimer
+    w = xf_kb
+    w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert w.mcaPartnerWait()
+    w.mcaCheckTimer.stop()
+    e = _check(w)
+    cv = e['canvas']
+    cv.draw()
+    spans, steps, arrivals = [], [], []
+
+    def slow(real):
+        def run(*a, **k):
+            s = time.perf_counter()
+            time.sleep(SLOW_DRAW_S)
+            try:
+                return real(*a, **k)
+            finally:
+                spans.append((s, time.perf_counter()))
+        return run
+    cv.draw = slow(cv.draw)
+    cv.draw_part = slow(cv.draw_part)
+    real_step = w.mcaCheckStep
+
+    def step():
+        s = time.perf_counter()
+        try:
+            real_step()
+        finally:
+            steps.append(s)
+            spans.append((s, time.perf_counter()))
+    w.mcaCheckTimer.timeout.disconnect()
+    w.mcaCheckTimer.timeout.connect(step)
+
+    def arrive():                       # the areas arriving while a step is armed: the redraw the poll makes
+        if w.mcaCheckTimer.isActive():
+            s = time.perf_counter()
+            e['dirty'] = True           # as a real arrival marks the page that showed the partner as still to come
+            w.mcaPartnerRedraw()
+            arrivals.append((s, time.perf_counter()))
+            spans.append(arrivals[-1])
+    e['play'].click()
+    QTimer.singleShot(700, arrive)
+    end = time.perf_counter() + 4.0
+    while time.perf_counter() < end and (w.mcaCheckTimer.isActive() or not steps):
+        qapp.processEvents()
+        time.sleep(0.002)
+    w.mcaCheckTimer.stop()
+    assert arrivals, 'the arrival came while no step was armed: lengthen the play or move the arrival'
+    assert len(steps) >= 3
+    for a, b in zip(steps, steps[1:]):
+        busy = max(t1 for t0, t1 in spans if t1 <= b)
+        assert b - busy >= 0.8 * w.MCA_CHECK_GAP_MS / 1000.0, (a, b, busy, arrivals)
+    assert recorder.exceptions == []
+
 def _region(buf, ax, canvas):
     """The pixels of ``ax`` with its labels, title and legend, from an RGBA buffer of ``canvas``'s picture."""
     bb = ax.get_tightbbox(canvas.get_renderer())
@@ -304,6 +376,7 @@ def test_a_play_step_redraws_only_the_single_fit_panel_and_draws_it_as_a_full_dr
     w = xf
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now
     w.mcaCheckTimer.stop()
     w.mcaCheckTimer.timeout.disconnect()                                       # stepped by hand (a timer races)
     e = _check(w)
@@ -342,6 +415,7 @@ def test_a_click_in_the_result_picks_the_spectrum(xf, qapp, recorder):
     w.resize(1400, 1000)
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now
     w.mcaCheckTimer.stop()
     e = _check(w)
     e['canvas'].draw()
