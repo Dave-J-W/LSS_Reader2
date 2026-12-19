@@ -81,10 +81,20 @@ jobs:
           python -c "import numpy; numpy.show_config()" 2>/dev/null | grep -iE 'openblas|architecture|cpu' | head -8 || true
       # --durations: the 40 slowest test phases over 5 s are listed at the end of the log, so the suite's
       # growth (#417: 10-18 min a run on 2026-12-03) can be read off CI's own run.
+      # --junitxml (#673, balancing the four parts by measured time): every test's time on CI's own runners, kept
+      # as an artifact, so tests/quick_durations.json (the module times the parts are filled from) can be
+      # refreshed from them with tests/tools/quick_durations.py (docs/TESTING.md).
       - name: Quick suite
         run: |
           if [ "$OPENBLAS_CORETYPE" = unpinned ]; then unset OPENBLAS_CORETYPE; fi
-          python -m pytest -q -p no:cacheprovider -rfE --tb=short --durations=40 --durations-min=5
+          python -m pytest -q -p no:cacheprovider -rfE --tb=short --durations=40 --durations-min=5 --junitxml=quick-${{ matrix.shard }}.xml
+      - name: Keep the test times
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-junit-${{ matrix.shard }}
+          path: quick-${{ matrix.shard }}.xml
+          retention-days: 14
 
   # AGENTS.md rule 17 (owner, 2026-12-16: "I want more breadcrumbs and the cards are the main one"): a pull request
   # that changes the fit code or the fit studies, or adds a row to OUTPUT_DECISIONS, COMPARISONS or UNCERTAINTY,
