@@ -107,6 +107,40 @@ def test_the_beam_changing_during_a_point():
     assert _reasons(d, 2) == {} and 'beam' not in _reasons(d, 3).values()   # level 3's 'drop' is #559's strict
 
 
+def test_a_dump_just_before_the_beam_went_off():
+    """#831: the beam fell to a quarter during point 3, then went off (Monc below 2000 counts/s). Only three points
+    with beam on stand beside the dump, so each of their lines (three neighbours) held it: they read 0.5 to 0.9 (ln)
+    off, the beam test took the dump for a step and kept it. Each line is now kept clear of the larger excursions
+    beside it: the dump is left out at level 2, and the good points read no deviation of their own (too few
+    neighbours once the dump leaves their lines). Level 1, which runs no beam test, is unchanged. Monc's own line
+    (level 3's 'drop') is bent the same way and is left as it is: it also feeds level 1's step test (#831)."""
+    monc, monp, wit = _series()
+    monc[3] *= 0.24
+    monp[3] *= 0.24
+    monc[4:] = 70.0                     # counts/s: the beam off
+    monp[4:] = 70.0
+    on = monc >= md.MIN_MONITOR_CPS
+    d = md.judge(X, np.where(on, monc, np.nan), np.where(on, monp, np.nan), None)
+    d.off = ~on
+    assert 3 in _reasons(d, 2) and _reasons(d, 2)[3] == 'beam'
+    assert not ({0, 1, 2} & set(_reasons(d, 2)))
+    assert 'beam' not in {_reasons(d, 3).get(k) for k in (0, 1, 2)}    # level 3's 'drop' reads Monc's own line: #831
+    assert np.all(np.isnan(d.d_beam[:3])) and d.d_beam[3] == pytest.approx(np.log(0.24), abs=0.01)
+    assert md.local_deviation(np.where(on, monp, np.nan), X)[2] > 0.5      # as it was: the dump bent their lines
+    assert {k for k in _reasons(d, 1) if k < 4} == set()
+
+
+def test_one_excursion_among_ten_neighbours_is_judged_as_before():
+    """#831: a line of five neighbours or more takes one excursion in its stride and is left as it was, to the bit:
+    only lines of three or four neighbours are kept clear of the larger excursions in them."""
+    monc, monp, wit = _series()
+    monc[15] *= 0.70
+    monp[15] *= 0.70
+    np.testing.assert_array_equal(md.excursion_deviation(monp, X), md.local_deviation(monp, X))
+    d = md.judge(X, monc, monp, wit)
+    assert _reasons(d, 2) == {15: 'beam'}
+
+
 def test_glitches_across_a_set():
     """A beam dip at the same energy in two of three scans is a glitch: every scan's point there is left out at level
     2, the third scan's too; a dip in one scan of three is not."""
