@@ -15865,11 +15865,12 @@ class MainWindow (QMainWindow, BurnTabs):
         """The play timer's tick: the next step (mcaCheckStep), unless a full draw of the page on show ended less than
         MCA_CHECK_GAP_MS ago (#743 step 3: the page drawn whole with Fit lines' result in the pass before the play's first
         step, or after the partner's arrival); then the step comes MCA_CHECK_GAP_MS after that draw, as after a step's
-        own drawing, so that the window has its time between the two."""
+        own drawing, so that the window has its time between the two. A tick that fires a few ms early (Qt's coarse
+        timers may, by up to 5 %) is taken as on time: within 10 ms of the gap's end the step is made."""
         e=getattr(self,'mcaCheckPlaying',None)
         cv=e.get('canvas') if e else None
         since=time.monotonic()-getattr(cv,'_lss_drawn_at',float('-inf'))
-        if 0<=since<self.MCA_CHECK_GAP_MS/1000.0:
+        if 0<=since<self.MCA_CHECK_GAP_MS/1000.0-0.01:
             self.mcaCheckTimer.start(max(1,int(round(self.MCA_CHECK_GAP_MS-1000.0*since))))
             return
         self.mcaCheckStep()
@@ -15988,11 +15989,10 @@ class MainWindow (QMainWindow, BurnTabs):
     # live display's end, the window's close), and checks that the results it was asked for are still on show.
 
     def mcaCheckLater(self,fn):
-        """Call ``fn()`` in a later pass of the window's event loop than the one running now, so that the window
-        handles its own events (input, paints, timers) between this turn's work and ``fn``'s. A call posted from this
-        turn runs at the start of the next pass, before the timers that came due meanwhile; posted again from there, it
-        runs a pass later, after them. Kept in ``mcaCheckLaterCalls`` until it runs; dropped by mcaCheckLaterDrop;
-        made at once by mcaCheckSettle."""
+        """Call ``fn()`` two passes of the window's event loop after the one running now (a zero-time single shot
+        posted, which posts another), so that the window can handle its own events (input, paints, timers) between
+        this turn's work and ``fn``'s. Kept in ``mcaCheckLaterCalls`` until it runs; dropped by mcaCheckLaterDrop; made
+        at once by mcaCheckSettle."""
         call=dict(gen=getattr(self,'mcaCheckLaterGen',0),fn=fn)
         self.__dict__.setdefault('mcaCheckLaterCalls',[]).append(call)
         QTimer.singleShot(0,lambda:QTimer.singleShot(0,lambda:self.mcaCheckLaterRun(call)))
