@@ -42,7 +42,7 @@ def _fitted(w, qapp, case):
     else:
         w.mcaFitLines()
     qapp.processEvents()
-    w.mcaPartnerWait()
+    assert w.mcaPartnerWait()
     qapp.processEvents()
     e['canvas'].draw()
     return e

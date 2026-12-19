@@ -16244,7 +16244,8 @@ class MainWindow (QMainWindow, BurnTabs):
     def mcaPartnerWait(self,timeout=120.0):
         """Wait for the partner request under way, if any (started now if it waits for the timer), and take and draw
         its result (mcaPartnerPoll), until none is left or ``timeout`` s have passed: for callers that read the
-        settled Fit check at once (tests). Waits without handling events: the worker needs none."""
+        settled Fit check at once (tests). Waits without handling events: the worker needs none. True when none is
+        left (settled), False when ``timeout`` passed first."""
         end=time.monotonic()+timeout
         while getattr(self,'mcaPartnerJob',None) is not None and time.monotonic()<end:
             job=self.mcaPartnerJob
@@ -16253,6 +16254,7 @@ class MainWindow (QMainWindow, BurnTabs):
                 continue
             job['task'].wait(max(0.0,end-time.monotonic()))
             self.mcaPartnerPoll(force=True)
+        return getattr(self,'mcaPartnerJob',None) is None
 
     def mcaPymcaFit(self,data,both,o):
         """PyMca beside the reader's fit when the preference says so (the owner, 2026-11-29: an option only;

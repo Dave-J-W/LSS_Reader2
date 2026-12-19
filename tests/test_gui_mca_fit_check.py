@@ -160,7 +160,7 @@ def test_the_four_panels(xf_kb, qapp, recorder):
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
-    w.mcaPartnerWait()                  # #743: the partner areas come from a worker; drawn once they are taken
+    assert w.mcaPartnerWait()                  # #743: the partner areas come from a worker; drawn once they are taken
     e = _check(w)
     st, ax = e['state'], e['axes']
     n = len(synth.XF_QZ)
@@ -201,7 +201,7 @@ def test_one_line_alone_the_three_agree_and_no_ratio(xf, qapp, recorder):
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
-    w.mcaPartnerWait()                  # #743: the partner areas come from a worker; drawn once they are taken
+    assert w.mcaPartnerWait()                  # #743: the partner areas come from a worker; drawn once they are taken
     st = _check(w)['state']
     r = st['rows']
     assert np.allclose(r['net'], r['y'], rtol=0.03) and np.allclose(r['xeray'], r['y'], rtol=0.03)

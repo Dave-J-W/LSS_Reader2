@@ -106,7 +106,7 @@ def _settled_against_synchronous(w, monkeypatch):
     window's thread as before #743: the same to the bit. Returns the settled state."""
     e = w.mcaCheckPages[0]
     assert e['layout'] is mcacheck.FIT_CHECK and w.mcaCheckShown() is e
-    w.mcaPartnerWait()
+    assert w.mcaPartnerWait()
     assert w.mcaPartnerJob is None and not e['dirty']
     new = _drawn(e)
     assert new['state'].get('partner') is not None and not new['state'].get('partner_pending')
@@ -140,7 +140,7 @@ def test_meanwhile_the_partner_is_said_to_be_coming_then_drawn_as_before(xf_kb, 
         w.mcaCheckState(e)
     job = w.mcaPartnerJob
     assert job is not None and len(starts) <= 1
-    w.mcaPartnerWait()
+    assert w.mcaPartnerWait()
     assert len(starts) == 1 and starts[0] is job['task']
     st = _settled_against_synchronous(w, monkeypatch)
     p = st['partner']
@@ -194,7 +194,7 @@ def test_a_stale_result_is_dropped(tfc_xf, qapp, recorder, starts):
     # the page showed it as coming, so it asked again for what it shows now: the new window
     again = w.mcaPartnerJob
     assert again is not None and again['key'][2] == 0.5 and again['gen'] > job['gen']
-    w.mcaPartnerWait()
+    assert w.mcaPartnerWait()
     assert list(w.mcaCheckCache) == [again['key']] and e['state']['partner'] is not None
     e['half'].setValue(300.0)
     w.mcaCheckChanged()
@@ -213,7 +213,7 @@ def test_a_stale_result_is_dropped(tfc_xf, qapp, recorder, starts):
     w.mcaLiveEnd(redraw=True)
     assert job['key'] not in w.mcaCheckCache
     # an old request's result put back (as if it arrived after a newer request): its generation is not the current
-    w.mcaPartnerWait()
+    assert w.mcaPartnerWait()
     cached = dict(w.mcaCheckCache)
     w.mcaCheckCache = {}
     e['dirty'] = True
@@ -227,7 +227,7 @@ def test_a_stale_result_is_dropped(tfc_xf, qapp, recorder, starts):
     w.mcaPartnerJob = old
     assert w.mcaPartnerTake() is False and w.mcaCheckCache == {}
     w.mcaPartnerJob = newer
-    w.mcaPartnerWait()
+    assert w.mcaPartnerWait()
     _same(w.mcaCheckCache, cached, 'cache')         # the newer request's areas: the same numbers
     assert recorder.exceptions == []
 
@@ -397,4 +397,24 @@ def test_a_result_taken_by_another_pages_refresh_marks_the_waiting_pages(window,
     assert e['dirty']
     w.mcaCheckRefresh()
     assert e['state'].get('partner') is not None and not e['dirty']
+    assert recorder.exceptions == []
+
+
+def test_waiting_for_the_partner_says_whether_it_settled(tfc_xf, qapp, recorder, monkeypatch):
+    """mcaPartnerWait: False when its timeout passes with the worker still running, True once the result is taken
+    (and True at once with nothing to wait for)."""
+    release = threading.Event()
+    real = procjob.partner_areas
+
+    def slow(progress, *args):
+        release.wait(60)
+        return real(progress, *args)
+    monkeypatch.setattr(procjob, 'partner_areas', slow)
+    w = tfc_xf
+    _asked(w, qapp)
+    assert w.mcaPartnerWait(timeout=0.3) is False and w.mcaPartnerJob is not None
+    release.set()
+    assert w.mcaPartnerWait() is True and w.mcaPartnerJob is None
+    assert w.mcaCheckPages[0]['state'].get('partner') is not None
+    assert w.mcaPartnerWait(timeout=0.0) is True
     assert recorder.exceptions == []
