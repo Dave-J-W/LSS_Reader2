@@ -53,3 +53,27 @@ def test_the_rows_set_the_partner_box_and_the_merge_window(window, qapp, tmp_pat
     qapp.processEvents()
     assert _partner(w) == 300.0
     assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_partner_typed_in_the_box_stays_through_other_edits(window, qapp, tmp_path, recorder):
+    """The review's M1: only a change of the preset's own Fit check partner sets the box. A value the user typed there
+    survives an edit of another row and a workbook's preset restored with the same partner."""
+    from lss_core import mcapresets
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+    tab = w.mcaFitSetup
+    w.mcaCheckPages[0]['half'].setValue(450.0)                      # the user types a partner in the Fit check
+    tab.control('sum.noise_kev').set_value(0.15)                    # then edits another row in Fit setup
+    qapp.processEvents()
+    assert _partner(w) == 450.0
+    tab.control('line.step.on').set_value(not tab.control('line.step.on').value())
+    qapp.processEvents()
+    assert _partner(w) == 450.0
+    assert w.mcaPresetRestore(mcapresets.to_json(w.mcaPreset))      # the workbook's preset, the same partner
+    qapp.processEvents()
+    assert _partner(w) == 450.0
+    tab.control('checks.partner_ev').set_value(600.0)               # the row itself: the box follows
+    qapp.processEvents()
+    assert _partner(w) == 600.0
+    assert recorder.exceptions == []

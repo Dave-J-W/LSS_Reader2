@@ -15119,6 +15119,7 @@ class MainWindow (QMainWindow, BurnTabs):
           half.setSingleStep(50.0)
           half.setDecimals(0)
           half.setValue(self.mcaPresetChecks()[0])     # #738: the preset's Fit check partner (300 eV by default)
+          self.mcaCheckPartnerApplied=half.value()     # the preset's value the box last took (mcaCheckPartnerFromPreset)
           half.setPrefix('partner ± ')
           half.setSuffix(' eV')
           addendumtip.tip(half,'Half the window in which the partner line (Kβ or Lβ1) is fitted, for the ratio panel.',
@@ -16119,13 +16120,20 @@ class MainWindow (QMainWindow, BurnTabs):
         return float(c.get('partner_ev',300.0)),float(c.get('merge_fraction',fluorescence.MATCH_FRACTION))
 
     def mcaCheckPartnerFromPreset(self):
-        """The Fit check's partner box takes the preset's Fit check partner (#738's manual, fix round); the Fit check
-        is drawn again where the value changed. The box stays the user's to change for the session."""
+        """The Fit check's partner box takes the preset's Fit check partner (#738's manual, fix round), but only where
+        that value itself changed since the box last took it: another preset with another partner, or the row edited.
+        Any other edit, or a workbook's preset restored with the same partner, leaves the box alone: a value typed in it
+        stays the user's for the session (the review's M1). The Fit check is drawn again where the box moved."""
         want=self.mcaPresetChecks()[0]
+        if want==getattr(self,'mcaCheckPartnerApplied',None):
+            return
+        boxes=[e['half'] for e in getattr(self,'mcaCheckPages',None) or [] if e.get('half') is not None]
+        if not boxes:               # the Fit check is not built yet: it is built at the preset's value
+            return
+        self.mcaCheckPartnerApplied=want
         moved=False
-        for e in getattr(self,'mcaCheckPages',None) or []:
-            half=e.get('half')
-            if half is not None and half.value()!=want:
+        for half in boxes:
+            if half.value()!=want:
                 half.setValue(want)
                 moved=True
         if moved:
