@@ -71,10 +71,10 @@ def test_fit_lines_brings_the_fit_check_forward_and_a_row_click_picks_its_fit(wi
     real = w.waitForTask
 
     def spy(task, *a, **k):     # what is on show while the fits run (#743 step 3: the Fit check comes forward with
-        out = real(task, *a, **k)       # the live start's redraw, in the first passes of their wait; these fits may end
-        w.mcaCheckSettle()              # before those passes, so what they would have made is made here, before the end)
+        for _ in range(3):              # the live start's redraw, in the first passes of their wait, as here)
+            qapp.processEvents()
         seen.append(w.mcaSubTabs.currentWidget())
-        return out
+        return real(task, *a, **k)
     w.waitForTask = spy
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()

@@ -345,7 +345,12 @@ def test_during_the_per_element_fits_the_partner_is_said_to_wait(window, qapp, t
 
     def watch(label, fn, *a, **k):
         if fn is procjob.fit_elements_job:          # the per-element stage starts: what (d) says, what runs
-            w.mcaCheckSettle()                      # #743 step 3: the sum's redraw, made in the stage's first passes
+            w.waitingForTask += 1                   # #743 step 3: the sum's redraw, made in the stage's first passes
+            try:                                    # of its wait (the window waiting), as here
+                for _ in range(3):
+                    qapp.processEvents()
+            finally:
+                w.waitingForTask -= 1
             st = w.mcaCheckPages[0]['state']
             seen.append((st.get('partner_pending'), st.get('partner_why'), w.mcaPartnerJob['task']))
         return real(label, fn, *a, **k)
