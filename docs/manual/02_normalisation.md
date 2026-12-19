@@ -145,13 +145,12 @@ options** chooses which each action uses:
 | GISAXS | Per Monc | Raw counts |
 | PILATUS3 | The flat field applied exactly, camserver's errors ([above](#the-error-model)) | The values as stored, √(value) errors |
 | Ref Patch: saturated points | A point whose box holds a saturated PILATUS3 pixel is left out, with a message | Kept ([chapter 5](05_reflectivity.md)) |
-| Fluorescence fit | Fit lines | The old Fit dialog, with its Fit, Fit All and Accept buttons |
-| Fit lines weights | Poisson maximum likelihood | Least squares weighted by the error bars, which reads weak lines low |
 | Burn test | The Trends tab only | Also the Legacy tab with the original plots |
 
-The same group holds three options for Fit lines that are off by default (PyMca beside the reader's fit,
-PyMca on each spectrum alone, and the fit method chosen from the conditions, [chapter 8](08_fluorescence.md)),
-and **Fits on worker processes** ([chapter 1](01_window.md#preferences)).
+The same group holds **Fits on worker processes** ([chapter 1](01_window.md#preferences)). The fluorescence
+fit's old methods (the old Fit dialog, data weights) and its other options (PyMca beside, the method chosen from
+the conditions) are on the MCA tab's Fit setup sub-tab, not here
+([chapter 8](08_fluorescence.md#older-choices-on-fit-setup)).
 
 **Ctrl+click** on Ref Patch or Fit lines runs the other method once, and the Messages pane says so.
 

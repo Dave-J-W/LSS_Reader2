@@ -1799,6 +1799,12 @@ TOOLS = (
                        'data.', 'tests/tools/gui_screens.py', skip_slow=True),),
          inputs=UI + ('docs/gui/screens/README.md',), seconds=None,
          volatile=(r'last run took', r'drawing took [0-9.]+ s')),          # README.md's timings
+    Tool('manual_screens', "The manual's pictures of the MCA Fit setup", 'gui', 'figures',
+         'tests/tools/manual_screens.py',
+         "The manual's MCA Fit setup, Background plot and Fit check at four panels, portrait, on synthetic spectra.",
+         committed=('docs/manual/figures/mca_*.png',), docs=('docs/manual/08_fluorescence.md#### The previews',),
+         data='synthetic', defaults={'--out': OUT}, repo_out='docs/manual/figures',
+         inputs=UI + ('views/fitsetup.py', 'views/fitpreviews.py')),
     Tool('plot_speed_mca', 'Plot speed: MCA spectra', 'gui', 'text',
          'tests/tools/plot_speed.py',
          'How long the real window takes to plot N MCA spectra (linear and log y, and switching log y on) on '

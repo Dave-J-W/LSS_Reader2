@@ -8,43 +8,58 @@ one intensity: a sum over a window, or a fitted line. Plotted against Qz this is
 
 ![The MCA tab after Fit lines](../gui/screens/75_mca_fit_lines_result.png)
 
-The tab has two sub-tabs: **Spectra** (the spectra above, their intensities below) and **Fit check**
-([below](#fit-check)), which shows how Fit lines fitted each spectrum.
+The **Data strip** across the top of the tab holds the data choices ([below](#the-data-strip)). Under it are
+the sub-tabs:
+
+- **Spectra:** the spectra, and below them their intensities.
+- **Fit setup:** every choice of the fit, with previews of it ([below](#fit-setup)).
+- **Fit check:** how Fit lines fitted each spectrum ([below](#fit-check)).
+- For a file of several detector elements, also **Elements**, **Element checks** and **Compare presets**, for
+  the per-element fits ([Per-element fits](addendum.md#prefs.per-element-fits) in the Addendum).
+
+A typical session: choose the scans; set the Range on Spectra; check the Data strip; choose a preset on Fit
+setup and look at the previews; press **Fit lines**; look at the Fit check; then Export or Save.
 
 ## The detector
 
 Spectra are read from `vortex/<spec>_<n>_mca` beside the SPEC file: several spectra per file, one per point.
 
-- **The seven-element detector:** the element ticks of the MCA tab's Data strip (below) choose the elements
-  summed into one spectrum per point. **All** (the default) is for energy scans; **Centre** selects element 1,
-  the central one, for XFNTR. With per-element fits on (Fit setup › Checks and output) the choice is the SPEC
-  file's own; off, it is the choice for every file. The frame list
-  shows "ch …" for the elements in use. This detector corrects its
-  own dead time.
+- **The seven-element detector:** the element ticks of the Data strip choose the elements summed into one
+  spectrum per point. **All** (the default) is for energy scans; **Centre** selects element 1, the central
+  one, for XFNTR. The frame list shows "ch …" for the elements in use. This detector corrects its own dead
+  time.
 - **The single-element detector:** its spectra are corrected for dead time by real over live time.
+
+## The Data strip
+
+The strip above the sub-tabs stays in view on every one of them. It says which spectrum is fitted, never how.
+From left to right:
+
+1. **elements** (a file of several elements only): the seven ticks, **All** and **Centre**, and "from file"
+   (every element the file has) or "pinned" (the ticked ones). An element the file lacks is greyed. With the
+   per-element fits on (Fit setup › Checks and output) the choice is this SPEC file's own; with them off, it
+   is the choice for every file.
+2. **normalise:** the monitor to divide by: Monc, **Monc Photons** (per incident photon), Monb, Mond, or None
+   for raw counts. Monc uses the gain correction of the monitor badge in the status bar, and Monc Photons is
+   one setting for the whole window ([chapter 2](02_normalisation.md#the-monitor)).
+3. **calibration, from file** (ticked): the energy calibration from the MCA file, energy = a + b·x + c·x².
+   The three fields show the file's numbers. The channels are counted from the first channel of the file's
+   `#@CHANN` line (from 1 when the file has none). Untick to type your own; with 0, 1, 0 the axis is in
+   channels.
+4. **monitor rule (MCA):** the level of the monitor rule for Sum All and Fit lines: 0 none, 1 steps, 2
+   drifts, 3 strict. Until you change it here it follows File › Preferences › Monitor doubt; once changed, the
+   MCA keeps its own level.
+5. **absorbers:** the absorber model in use, shown only. The **Preferences** link opens the window where it is
+   set.
+
+A preset (Fit setup) sets the first four. A pinned value that does not suit the file in hand (an element the
+detector lacks, a calibration pinned on another detector) is said in orange under the strip; the sums and fits
+go on with it. The details are in the Addendum's [Data strip](addendum.md#mca.data-strip).
 
 ## The spectra
 
 - **The tab is in eV.** Every spectrum is drawn in eV, whether the MCA file's `#@CALIB` is in eV or in keV.
   Type the Range in eV too. The Fit setup sub-tab's energies are in keV, as are scripts'.
-- **The Data strip** above the sub-tabs (#738) holds the data choices, in view on every sub-tab:
-  - the element ticks, All and Centre (a file of several elements only; see above);
-  - **normalise:** the monitor to divide by: Monc, **Monc Photons** (per incident photon), Monb, Mond, or
-    None for raw counts. Monc uses the gain correction of the monitor badge in the status bar, and Monc
-    Photons is one setting for the whole window ([chapter 2](02_normalisation.md#the-monitor));
-  - **calibration, from file** (ticked): the energy calibration from the MCA file, energy = a + b·x + c·x².
-    The three fields show the file's numbers as written. The channels are counted from the first channel of
-    the file's `#@CHANN` line (from 1 when the file has none). Untick to type your own; with 0, 1, 0 the axis
-    is in channels;
-  - **monitor rule (MCA):** the level of the monitor rule for Sum All and Fit lines, the MCA's own once
-    changed here (until then the level of File › Preferences › Monitor doubt);
-  - the absorber model in use, shown, with a link to Preferences, where it is set.
-- **The Fit setup sub-tab** (after Spectra, #738) holds every choice of the fit: a preset drop-down (the
-  built-ins and your own; Custom, with what changed, after an edit), the model the last fit used, and one
-  folding part per topic (Line, Width, Escape, Scatter, Background, Statistics and the rest), each with an
-  Advanced fold. A preset sets the Data strip too. Every edit is the window's setting at once (the same as
-  the Experiment layout and scripts read). **Fit options…** beside Fit lines shows it. While Fit lines runs, the sub-tab and the Data strip are
-  greyed until the fit ends or you press Stop fitting.
 - The absorber of a spectrum is the last `#A` above its scan; the Absorber Ratio field gives the factor.
 - **Offset Factor** stacks the spectra apart; **LogX**, **LogY**, **Grid**, **Legend**.
 - **Lines** (beside the legend's place; "No lines" by default) marks where lines fall on the spectrum, so
@@ -70,14 +85,14 @@ files and sessions: one value for all files. Then:
 
 - **Sum All** adds each spectrum's counts inside the window: the simplest measure, which includes the
   background under the line.
-- **Fit lines** fits the line in every selected spectrum. Use it when the background under the line matters,
-  which is usual.
+- **Fit lines** fits the line in every selected spectrum, with the settings of the Fit setup sub-tab. Use it
+  when the background under the line matters, which is usual.
 
 The results are listed (x, intensity, error) and plotted below the spectra.
 
-Fit lines runs in the background, so the window stays usable. The status bar shows how far it has got,
-with a **Cancel** button; a cancelled fit leaves the list and the plots as they were. Pressing Fit lines
-again while it runs does nothing but say so.
+Fit lines runs in the background, so the window stays usable. When it starts, the Fit check comes forward. While
+it runs, the button reads **Stop fitting**: a click stops it at once. The status bar shows how far it has got,
+with a **Cancel** button that does the same. A stopped fit leaves the list and the plots as they were.
 
 ### Fit lines: the reader's fit and XeRay
 
@@ -86,9 +101,8 @@ Fit lines fits each spectrum two ways, and shows both:
 - **The reader's fit** (circles, "#0 reader's fit"; the black dashed curves over the spectra). The silicon
   escape peaks are handled as Fit setup says (stripped by default); the sum of the selected spectra is
   fitted, over the whole Range, for the line's position and width; then every spectrum is fitted for its
-  height and background, by Poisson maximum likelihood. By default the shape is a Gaussian on a quadratic
-  background, which follows the spill-over of the elastic scatter. **This is the number that is merged and
-  exported in `_flu.txt`.**
+  height and background, by Poisson maximum likelihood. **This is the number that is merged and exported in
+  `_flu.txt`**, unless the preset asks for Combined ([The main result](#the-main-result-the-sum-or-combined)).
 - **XeRay** (squares, "#0 XeRay"; the red dotted curves). One Gaussian on a straight line, by unweighted
   least squares, as in XeRay, the program familiar from the Lee group. Its intensity and error are listed at
   the end of each line ("XeRay I σ") and exported in `_flu_xeray.txt`.
@@ -96,6 +110,9 @@ Fit lines fits each spectrum two ways, and shows both:
 Both give the line asked for (the first centre in Fit setup, which should be the element's; the strongest
 line when none is given) as its area over the channel width: the same units as Sum All, with the background
 removed.
+
+With a file of several elements and the per-element fits on, Fit lines then fits each element too. The
+Messages pane and the element sub-tabs show those fits.
 
 The fitted curves are drawn over each fit's window and stay through redraws (Plot options, Log, Legend);
 they go when the selection changes or the spectra's values change.
@@ -108,6 +125,14 @@ earlier work.
 Before fitting, Fit lines checks each spectrum's `#@CHANN` line against the channels it holds. If they
 disagree, or the line gives a reduction other than 1, the Messages pane says so once: the energies may be
 shifted or stretched. The fit runs as usual.
+
+Fit lines also tests the sum of the selected spectra's raw counts for channel widths that repeat every 2, 3,
+4 or 8 channels (a readout's pattern). The Messages pane says what it finds: the period, and how much each
+class of channels holds over their common level; when it cannot test (counts that are not whole numbers, or
+whose scatter is not Poisson's) it says why. This is a warning only: nothing is said when it finds nothing,
+and the fit is not changed. A line's area from a box sum barely sees such a pattern. Counts scaled by a
+live-time factor (1.00002 times a whole number, say) are not raw counts: the test is then not made, and the
+Messages pane says so as information, not as a warning.
 
 ### When the sum shows no credible line
 
@@ -145,53 +170,216 @@ the area's error that comes from the uncertainty of that width. It is kept apart
 - It is largest for weak lines and for lines wider than the detector's. It is not shown for the fallback or a
   fixed width (no width was fitted), nor after a Merge or a deleted row.
 
-### Fit setup
+## Fit setup
 
-The **Fit setup** sub-tab (**Fit options…** beside Fit lines shows it) holds every choice of the fit, in
-folding parts; each control's tooltip says what it does, and F1 opens its Addendum entry. For the reader's fit:
+The **Fit setup** sub-tab, after Spectra, holds every choice of the fit. **Fit options…** beside Fit lines on
+Spectra brings it forward. Each control's tooltip says what it does; F1 over it opens its Addendum entry, which
+says why.
 
-- **Line:** the shape; **Background:** the terms (any set of constant, slope, curvature and cubic);
-- **Peaks and centres:** the number of lines, or their energies in keV (the first given is the one
-  reported), and the sensitivity;
-- **Window:** the range, from the Range field ("from file") or pinned in keV;
-- **Width:** **auto** (the default) takes the detector's width for one spectrum and the sum's for a
-  series; **from the detector** fixes it at the detector's resolution at the first energy; **from the sum**
-  fits it on the sum of the selected spectra.
-- **Detector noise (FWHM):** the detector's own resolution, used wherever the detector's width is. The
-  0.12 keV default is an assumption: measure it on the detector in use. The reader remembers that you set it,
-  and a preset leaves it as it is.
-- **Escape:** **strip** (the default) subtracts each spectrum's escape spectrum before the fit; **auto**
-  fits the escape's size on the sum and keeps it as a term of each fit only where it matters under the line;
-  **fitted** always does that; **none** leaves the escapes alone. The Messages pane says what auto did. The
-  escape matters most at low beam energies (6 keV), seldom at 10 keV.
+![The Fit setup sub-tab after Fit lines, on a portrait screen: the Data strip at the top, the preset bar and the parts, the last result and Fit lines, then the four previews](figures/mca_fit_setup.png)
 
-- **Previews** (right of the controls, below them on a portrait screen): 1, 2 or 4 panels, each refitting
-  one point of the selected scans with these settings as Fit lines would fit it there, for the sum fit or
-  one element. Click a panel's title to pick another point; ◀ ▶ and "jog all" move them. A change refits
-  after 300 ms of quiet (a typed value at once); the dashed ghost is the fit it replaced. They pause while
-  Fit lines runs, then show its fit. See the Addendum's "Previews (Fit setup)".
-- **Background** (beside 1 / 2 / 4) shows the Background plot below the previews: the hottest point's fit
-  from below the line to above the beam, each background piece on its own, solid inside the fit window and
-  dashed outside it ("not fitted here"), so you see how the polynomial or the held scatter carries on
-  beyond the window. It makes no fit of its own. See the Addendum's "Background plot (Fit setup)".
+The controls are on the left, and the previews on the right. On a portrait screen the previews are below the
+controls, as here. Every edit is the window's setting at once: the Experiment layout and scripts read the
+same settings, and a change made there shows here.
 
-The per-element fits' line model (tail, step, pulls), the scatter held under the line, their background
-and the pile-up correction (Corrections) are in the same sub-tab. Under Advanced, Line has a pull on the
-tail's freed length (0, the default: none) and what it pulls toward, and Statistics the per-element fit's
-line test (off by default) and its fallback's core. A preset sets them all; an edit makes it
-Custom, and **Save as…** keeps it as a preset of your own. The options are kept between sessions, and with the
-result in the workbook. The command saved with the fit says which options were used. Under Fit lines the
-sub-tab shows the last result and **Save to workbook**.
+### The preset bar
 
-Fit lines also tests the sum of the selected spectra's raw counts for channel widths that repeat every 2, 3,
-4 or 8 channels (a readout's pattern). The Messages pane says what it finds: the period, and how much each
-class of channels holds over their common level; when it cannot test (counts that are not whole numbers, or
-whose scatter is not Poisson's) it says why. This is a warning only: nothing is said when it finds nothing,
-and the fit is not changed. A line's area from a box sum barely sees such a pattern. Counts scaled by a
-live-time factor (1.00002 times a whole number, say) are not raw counts: the test is then not made, and the
-Messages pane says so as information, not as a warning.
+1. **Preset:** choose one. The built-ins come first, a ladder of line models from "Gaussian, straight
+   background" to "Tail, scatter held with the rate blur"; the window starts at "Tail, scatter held". Your own
+   presets follow them, after a line. Each item's tooltip says what it is. A preset sets every control on the
+   sub-tab and in the Data strip, but not the **Detector noise** or the **Pile-up** correction: those belong to
+   the detector, not the method.
+2. **Custom and the "changed:" line.** Change any control and the name becomes **Custom**, with a line saying
+   what changed, such as "from Tail, scatter held · changed: step off". Change it back and the preset's name
+   returns. A new file never makes a preset Custom: rows that come from the file (the range, the centres, the
+   elements, the calibration) are compared by "from file" or "pinned", not by value.
+3. **Save as…** keeps the settings as a preset of yours, under a name you type (a built-in's name cannot be
+   taken; an existing one of yours is replaced after you confirm). **Rename…** and **Delete** act on a preset
+   of yours while it is chosen and not Custom; Delete asks first. Your presets are kept in the preferences.
 
-More choices are in the same sub-tab, all off by default (in Preferences › Reduction options before #738):
+Choosing another preset drops your edits without asking: press Save as… first to keep them.
+
+The **model line** below the bar says what the last Fit lines run used, not what the controls ask: the model and
+the main result, the sum's fit (its peak shape, background terms, width, escape and weights), each element's
+line model as their fit used it, and after "Not as asked" anything it could not do as asked (such as Combined
+asked on a file of one element). It fills after the sum's fit, and again with the elements' part after their fit;
+a file of one element gets the sum's part only. A file just opened reads "no fit yet". An orange line, **Fit lines leaves out: …**, appears only when the
+settings ask for something Fit lines cannot do yet (today the rate blur, which needs count rates the files
+do not give).
+
+### The parts
+
+Under the bar, one folding part per topic. Click a part's title to fold or open it. Each part shows its main
+rows; the rest are in its **Advanced** fold. **show all Advanced** opens every fold at once.
+
+| Part | What it controls | Main rows | In Advanced |
+|---|---|---|---|
+| Preset | Which fit makes which result, and what runs beside it | Model, Fitting code (greyed: only the reader's is built), Legacy Fit dialog, PyMca beside | PyMca's SNIP width and area |
+| Target | The element and line family fitted | Element and family; "Guessed" shows what the fit guesses from file | |
+| Family lines | The family's other lines | Family's lines (none, edge, window), Ratios | Other lines |
+| Window | The energy range fitted | Half-width, Window (greyed), Range in keV | |
+| Inputs | What the file gives: beam, edge, dead-time factors, live time, count rates | Shown only; the overrides are greyed | |
+| Peaks and centres | The peaks looked for and their centres | Peaks, Most peaks, Least prominence, Fix centres, Centres in keV | |
+| Line | The line's shape | Peak shape, Tail, Tail held, Step, Step held | The pulls, the FWHM bounds, freeing the tail or step, the tail length's pull |
+| Width | Where the line's width comes from | Fixed FWHM, Width from, Detector noise | Noise from the elastic |
+| Escape | The Si escape peaks | Si escape (none, strip, auto, fit), Escape's scale | |
+| Scatter | The elastic and Compton scatter held under the line | Scatter held, Elastic, Compton, Rate blur, Rate law's detector | Rate-law file |
+| Background | The background under the line | Background terms (the sum's), Background source, Background terms (the elements') | |
+| Corrections | Dead time and pile-up | Dead time (shown), Pile-up, tau, its error; whether the next Fit lines corrects these files | |
+| Statistics | Weights and the tests on each point | Weights, Method from the conditions | Fallback, Limits, Line test, Fallback's core |
+| Checks and output | The main result and the checks | Main result, Per-element fits, Fit check partner, Merge window | |
+
+A few things to know when you use them:
+
+- **"from file" or "pinned".** Range, Centres, Element and family, and the Data strip's elements and calibration
+  have a small drop-down in front. "from file" takes the value from the data (the Range field, the line asked
+  for); the value shows greyed. "pinned" fits the value you type, in keV, in place of the file's. A pinned value
+  that does not suit the file is said beside it.
+- **Greyed controls** say why in their tooltip: a feature not built yet, or a control that acts only with
+  another ticked (Elastic, Compton and Rate blur need Scatter held; Tail held needs Tail).
+- **Detector noise** (Width) is the detector's own resolution. The 0.12 keV default is an assumption: measure it
+  on the detector in use. The reader remembers that you set it.
+- **Escape:** strip (the default) subtracts each spectrum's escape spectrum before the fit; auto fits the
+  escape's size where it matters under the line; fit always does; none leaves the escapes alone. The escape
+  matters most at low beam energies (6 keV), seldom at 10 keV.
+
+Each part's Addendum entry explains its rows: [Preset](addendum.md#mca.fit-setup.preset),
+[Target](addendum.md#mca.fit-setup.target), [Family lines](addendum.md#mca.fit-setup.family),
+[Window](addendum.md#mca.fit-setup.window), [Inputs](addendum.md#mca.fit-setup.inputs),
+[Peaks and centres](addendum.md#mca.fit-setup.peaks), [Line](addendum.md#mca.fit-setup.line),
+[Width](addendum.md#mca.fit-setup.width), [Escape](addendum.md#mca.fit-setup.escape),
+[Scatter](addendum.md#mca.fit-setup.scatter), [Background](addendum.md#mca.fit-setup.background),
+[Corrections](addendum.md#mca.fit-setup.corrections), [Statistics](addendum.md#mca.fit-setup.statistics) and
+[Checks and output](addendum.md#mca.fit-setup.checks).
+
+### Rows that act on one fit only
+
+Fit lines fits the sum of the series, and with a file of several elements each element too (the per-element
+fit). Most rows now set both fits, and they carry no label. Under the default Model, **two-models**, a row that
+still acts on one fit says so after its label and in its tooltip:
+
+- **"· sum fit only":** Legacy Fit dialog, PyMca beside (and its Advanced rows), Window's Half-width, the first
+  Background terms row, and Method from the conditions.
+- **"· elements only":** the Line part's Tail, Tail held, Step, Step held and every Advanced row; the whole
+  Scatter part; Ratios and Other lines (Family lines); Background source and the second Background terms row;
+  Line test and Fallback's core (Statistics); and Per-element fits.
+- **"· check/output":** Fit check partner and Merge window, which set a check, not a fit: the Fit check's
+  **partner ±** box and the share of the Qz grid step the Merge window proposes.
+
+The words depend on the Model row (Preset part). Under **per-element** and **fit-lines** the "sum fit only" and
+"elements only" words go, because there one fit applies the row to the sum and the elements alike. They stay,
+under every model, on the rows that act on one fit by their nature: Legacy Fit dialog, PyMca beside and its two
+Advanced rows, Background source and Per-element fits. Change the Model, or choose a preset of another model, and
+the labels follow at once. Under **fit-lines** the fit takes only the sum's settings, so the rows it does not read
+(the Line part's Tail, Tail held, Step, Step held and all its Advanced rows; the elements' Background terms and
+Background source; the whole Scatter part; Other lines and Ratios in Family lines; Line test and Fallback's core)
+are greyed, their tooltip saying "fit-lines (rung 0) fits with the sum's settings."
+
+One choice acts on one fit only within a row that acts on both: Family's lines **window** reads "(elements only
+until the engine fits the sum)". Fallback and Limits act on the elements only with Line test on, and say so in
+their labels.
+
+### Fit lines on this sub-tab, and the lock
+
+Under the parts are the last result (the sum's fit and each spectrum's, also in the Messages pane), **Fit
+lines** and **Save to workbook**. Fit lines here is the same as on Spectra. Save to workbook saves the last fit
+into this SPEC file's workbook, as Save does on Spectra.
+
+While Fit lines runs:
+
+- the window brings the Fit check forward;
+- the Fit lines button reads **Stop fitting**;
+- on Fit setup, the parts, the preset bar and Save to workbook are greyed, and an orange line reads
+  **fitting… (Stop to change)**; the Data strip is greyed and says the same;
+- the previews pause and keep what they show.
+
+The settings stay locked until the fit ends or you press Stop fitting. The rest of the window stays usable.
+
+### The previews
+
+The previews show what the settings do to the fit before you run Fit lines. Each panel refits one point of the
+selected scans with the settings on the left, as the Model in force fits it there. Under **two-models** the Sum
+panels are Fit lines' sum fit and the Element panels the per-element fit; under **per-element** and **fit-lines**
+both are the one engine's fit, its Sum and its elements, as Fit lines then makes them. Each panel equals the
+series' fit at that point.
+
+- **1, 2, 4** choose how many panels. The sub-tab starts at 4.
+- **The points.** By default they depend on the type of experiment:
+
+  | Experiment | The four points |
+  |---|---|
+  | Energy scan crossing an edge | the weakest point below the edge, the first above it, the hottest, the last |
+  | Energy scan with no edge | the first, a third, two thirds, the last |
+  | XFNTR curve | low Qz, near Qc, the peak, high Qz |
+  | Series in time | the first, the hottest, the middle, the last |
+
+  With two panels they are the weakest and the hottest point; with one, the hottest. One spectrum gets one
+  panel. Where two roles fall on one point, a panel shows "another point".
+- **Moving them.** Each panel's title names its role, the point, its beam energy or Qz and, with several scans
+  selected, its scan. Click the title to pick another point from a list; its ◀ ▶ step that panel. **jog all**
+  moves every panel together: ◀ ▶ by one point, ◀◀ ▶▶ by a tenth of the scan.
+- **Sum or Element.** One drop-down for all panels: **Sum** shows the fit of the series' sum, as Fit lines makes
+  it under the Model in force; **Element N** shows that element's fit. Element is greyed, with the reason beside
+  it, while the per-element fits are off, the file has no per-element spectra, or no per-element fit of these
+  spectra has been made yet. Fit lines makes one.
+- **What each panel draws.** The data and the model over the fitted window. Above the plot: χ²/dof and the
+  line's area with its error. **ghost** draws, dashed, the fit the last refit replaced, so you see what your
+  change did. **components** draws the model's parts (the background and each line; for an element also the
+  held scatter and the line's core, tail and step); **stacked** draws them as stacked areas. **log** sets a log
+  intensity axis. Ghost, components and log are ticked at first.
+
+**What a refit is, and when it happens.** A panel refits its point with the line's shape held from the fit of
+the whole series, as the Model in force fits that point. A change to a setting that the series' fit depends on (most
+settings of the sum's fit) first fits the series again, in the background; meanwhile the panels say
+"refitting the series' sum…" and keep their ghosts. A change of a drop-down, tick or spin box refits 300 ms after
+your last change; a typed value refits when you press Enter or leave the field. Jogging or picking a point
+refits only the panels on show.
+
+The previews fit only while Fit setup is on show. With no scan selected they say "select a scan". While Fit
+lines runs they pause; afterwards they show Fit lines' own fits, with ghosts of what they replaced. Before Fit
+lines they show every selected spectrum: Fit lines' monitor rule may leave some out.
+
+The Addendum's [Previews](addendum.md#mca.fit-setup.previews) gives the timings and the details.
+
+### The Background plot
+
+![The Fit setup sub-tab with the Background plot shown below the previews: the data from below the line to above the beam, the polynomial solid inside the fit window and dashed outside it, and the stripped escape peak](figures/mca_fit_setup_background.png)
+
+A fit's background is fitted inside its window only. The Background plot shows "how the background options
+can model the excitation scatter over a larger energy range" (the owner's words). Use it to choose between a
+polynomial and the held scatter: see which one follows the data beyond the window.
+
+1. Press **Background**, beside 1 / 2 / 4. The plot opens below the panels; press again to hide it.
+2. It shows the hottest point's fit, for Sum or for the element the drop-down shows. It makes no fit of its
+   own: it draws the fit the previews already hold.
+3. It runs from 1 keV below the line or 2.4 keV below the beam, whichever is lower, to 0.8 keV above the
+   beam energy. Without a beam energy, it is the fit window widened by 1 keV each side.
+
+What it draws:
+
+- the data;
+- each background piece on its own: the polynomial, the held elastic and Compton peaks, the family's lines at
+  the window's edge, and the Si escape ("stripped before the fit" where it was stripped);
+- their total, with the fit window shaded and the scatter's windows marked.
+
+**Solid and dashed.** A piece is solid inside the fit window, where it was fitted, and **dashed** outside it,
+marked "not fitted here" in the legend. Outside the window a piece is only carried on from the fit inside.
+
+**Peaks the model does not cover** are marked with a dotted line and labelled. The known ones are named first:
+the Si escape of the elastic peak, of a fitted line, of a stronger peak, or of the Compton peak, with
+"(stripped before the fit)" or "(not modelled)". Any other peak gets the table's lines near its energy, each
+with a question mark ("not modelled: Fe Kβ?"), or "not modelled: a peak at … keV". The energy alone cannot
+tell two lines apart, so a name is only a guess.
+
+The line under the plot says which fit it shows. For the Sum it says the scatter is not held (the sum's fit
+carries the scatter in its polynomial); the other pieces are still drawn. Whether the plot is shown is not kept
+between sessions. The Addendum's [Background plot](addendum.md#mca.fit-setup.background-plot) has the
+thresholds and the details.
+
+### Older choices on Fit setup
+
+These settings were in Preferences › Reduction options before the Fit setup sub-tab came. All are off by
+default:
 
 - **Weights: data** (Statistics) weights each spectrum by its error bars instead of Poisson maximum
   likelihood. It reads weak lines low; use it only to reproduce older results.
@@ -201,24 +389,45 @@ More choices are in the same sub-tab, all off by default (in Preferences › Red
   installed. Its choice **each** fits each spectrum on its own instead of from the series'
   sum; compare it for a series whose line changes a lot, as through the critical angle. The reader's fit stays
   the value plotted and exported.
-- **Method from the conditions** (Statistics) lets Fit lines recognise the
-  conditions of the spectra (counts, the scatter, the detector, the type of experiment) and pick among the
-  reader's own fits by the fit bench's table. The list's tooltip says what it recognised, what it tried and what
-  ran. Unticked, Fit lines runs the reader's fit exactly as set in Fit setup. On the 10 keV water blanks
-  its series read worse than that fit, so it is off until it has been tuned there (#488). When it is on, a
-single spectrum is fitted at the detector's width with its own errors, as Fit lines as set fits one
-spectrum, not at a width of its own: with the energy scale a little off, the spectrum's own width ran away
-and read the line about 2.8 times too large (#484).
+- **Method from the conditions** (Statistics) lets Fit lines recognise the conditions of the spectra (counts,
+  the scatter, the detector, the type of experiment) and pick among the reader's own fits by the fit bench's
+  table. The list's tooltip says what it recognised, what it tried and what ran. On the 10 keV water blanks its
+  series read worse than the reader's fit as set, so it stays off until it has been tuned there.
+- **Legacy Fit dialog** (Preset part) brings back the old Fit dialog, with Fit, Fit All and Accept; Fit lines
+  then reads **Fit (legacy)**. Ctrl+click on Fit lines runs the other one once.
 
-The old Fit dialog, with Fit, Fit All and Accept, is still there: tick **Legacy Fit dialog** in Fit setup's
-Preset part, or Ctrl+click Fit lines.
+## The main result: the sum or Combined
+
+**Checks and output › Main result** chooses which result the list, the plot and `_flu.txt` hold:
+
+- **the sum's fit** (every built-in): the reader's fit of each spectrum's sum over the elements;
+- **Combined**: the elements' fits added. It needs a file of two elements or more, with the per-element fits on.
+
+Both are always saved. After Fit lines:
+
+- `_flu.txt` has a line `#main result: …` after its `#preset:` line, saying which it holds: "the sum's fit",
+  or "Combined (the elements' fits added)". Where Combined was asked but fewer than two elements were fitted,
+  or the elements' fits were stopped, it says the sum's and why.
+- The workbook's fluorescence result names it the same way in its settings.
+- Under Combined, Save keeps the sum's rows beside Combined's in the workbook, labelled "the sum's fit (not the
+  main result)". Export writes them to `<name>_sum_flu.txt`, with the sum's limits, width error and pile-up
+  factors as `<name>_sum_flu_limits.txt`, `_sum_flu_width.txt` and `_sum_flu_pileup.txt`. After a Merge or a
+  deleted row the two no longer pair, and Save says it leaves the sum's out.
+
+**What cannot be scripted yet.** Since #809 a result made with Preset › Model **per-element** or
+**fit-lines**, or with Main result **Combined**, is scripted like any other: its recipe carries the preset
+(`flu.fit_lines(..., preset=...)`, with `elements=True` where the elements were fitted), and Live mode remakes
+it. Only with **Method from the conditions** on (Fit setup › Statistics) are those rows not remade yet. The
+Script pane says so, and for those two models so does Fit lines, in the Messages pane
+([chapter 11](11_saving.md#results-that-go-out-of-date)). The default model, **two-models**, with the sum as
+the main result, is scripted and remade as before. The Experiment layout writes the sum's rows whatever Main
+result says.
 
 ## Fit check
 
-The **Fit check** sub-tab checks Fit lines four ways. It is drawn only while it is shown; Fit lines brings it
-forward when it starts, and steps through the fits when they are in. While Fit lines runs, its button reads
-**Stop fitting**: a click stops it at once and leaves the fits and plots as they were (the status bar's Cancel
-does the same). The fit runs in a process of its own, so the window stays as quick as before meanwhile.
+The **Fit check** sub-tab, after Fit setup, checks Fit lines four ways. It is drawn only while it is shown;
+Fit lines brings it forward when it starts, and steps through the fits when they are in. The fit runs in a
+process of its own, so the window stays as quick as before meanwhile.
 
 - **(a) The sum** of the selected spectra as fitted, on a log scale, with the fit window, the line, its
   partner (Kβ for Kα, Lβ1 for Lα), the elastic line and their escapes marked.
@@ -230,22 +439,38 @@ does the same). The fit runs in a process of its own, so the window stays as qui
 - **(c) The result:** the reader's fit, with XeRay and a window sum less side bands beside it. Passes over the
   Qz range are drawn in their own colours, and Qc is dotted on the Qz axis.
 - **(d) The partner line's ratio** (Kβ/Kα or Lβ1/Lα) for every spectrum, with the tabulated ratio for K
-  lines. **partner ±** sets the partner's fit window (300 eV by default).
-- **1 / 2 / 4**, at the end of the row of controls: the Fit check alone (1), or beside one or three panels
-  showing Fit lines' fit at fixed points (2, 4). With 2 the extra panel shows the hottest point; with 4 the extra
-  three show the Fit setup previews' four default points less the last in scan order, where Play ends in the Fit
-  check (an energy scan crossing an edge keeps its weakest point below the edge). With fewer spectra the count
-  drops; one spectrum has no extra panel. Each panel's ◀ ▶ or title picks another point; nothing is refitted, Play
-  steps only the Fit check, and before Fit lines the panels say "no fit yet". The choice is kept between sessions.
+  lines. **partner ±** sets the partner's fit window: 300 eV by default, or what Fit setup › Checks and output ›
+  Fit check partner says. The box takes that row's value whenever a preset is applied or the row edited; you may
+  still change it here for the session.
 
 Use it to see a misfit before you trust a curve. The ratio is a check, not a measurement: the side-band sum
 reads low when the partner sits in a band, and the tabulated ratio leaves out the detector's efficiency.
 
+### 1 / 2 / 4: fixed points beside the Fit check
+
+![The Fit check at 4 panels, on a portrait screen: the four plots of the Fit check, and below them three panels at fixed points](figures/mca_fit_check_4.png)
+
+The **1 / 2 / 4** switch, at the end of the Fit check's row of controls, keeps some points in sight while you
+step through the others:
+
+- **1** (the default): the Fit check alone.
+- **2**: one more panel, at the hottest point.
+- **4**: three more panels, at the previews' four default points less the last in scan order, where Play ends
+  in the Fit check. On an energy scan across an edge these are the weakest point below the edge, the first
+  above it and the hottest.
+
+The panels are beside the Fit check, or below it on a portrait screen. Each panel's ◀ ▶ or title picks
+another point. With fewer spectra there are fewer panels; one spectrum has none.
+
+These panels show the fits Fit lines stored; nothing is refitted. They are not previews: they do not follow
+the Fit setup's settings, and they have no ghost, components or log ticks. Before Fit lines, and while it runs,
+they say "no fit yet". Play steps only the Fit check. The choice of 1, 2 or 4 is kept between sessions.
+
 ## Merging points
 
 Repeated scans give several points at the same Qz. **Merge** merges the points closer than a window on the
-x axis into one measurement. The default window is 0.1 × the Qz grid step on the Qz axis (0 otherwise). A
-small jitter in Qz (3 × 10⁻⁵ Å⁻¹) is allowed for in the error bars, through the curve's slope at each point.
+x axis into one measurement. The window proposed is 0.1 × the Qz grid step on the Qz axis (0 otherwise); Fit
+setup › Checks and output › Merge window sets that share. A small jitter in Qz (3 × 10⁻⁵ Å⁻¹) is allowed for in the error bars, through the curve's slope at each point.
 Choose which scans to merge yourself: one run, one energy, one sample, the same line shape. A Merge drops the
 limits and dI_width of Fit lines, which belong to the rows it made.
 
@@ -258,15 +483,13 @@ rows from the list (Ctrl-click or Shift-click picks several).
 ## Export and Save
 
 - **Export Integral** writes `<name>_flu.txt` (x, I, σ, with x as chosen in X-axis; its first line is a `#`
-  comment saying how it was made). After Fit lines a `#main result:` line says which result the rows are:
-  the sum's fit, or Combined (the elements' fits added) where the preset's Main result asks it and two
-  elements or more were fitted; where Combined was asked but fewer were fitted it says so and why. With
-  Combined the main result, the list, the plot and `_flu.txt` hold Combined's numbers; Save keeps the
-  sum's beside them in the workbook, and Export writes them to `<name>_sum_flu.txt`, with the sum's limits,
-  width error and pile-up factors as `<name>_sum_flu_limits.txt`, `_width` and `_pileup`. After Fit lines it also writes, as they apply:
+  comment saying how it was made). After Fit lines a `#main result:` line says which result the rows are
+  ([above](#the-main-result-the-sum-or-combined)); under Combined the sum's rows go to `<name>_sum_flu.txt`.
+  After Fit lines it also writes, as they apply:
   - `<name>_flu_xeray.txt`, XeRay's fit in the same three columns;
   - `<name>_flu_limits.txt`, the 95 % intervals, where the sum's line was not used;
   - `<name>_flu_width.txt`, x, I, dI and dI_width, where the width was fitted on the sum;
+  - `<name>_flu_pileup.txt`, x, the pile-up factor F, its error σ_F and the intensity's error from tau, I·σ_F/F, where the pile-up correction ran;
   - `<name>_flu_pymca.txt`, with PyMca beside on.
 - **Save** stores the result, with all three x columns, any line fits (XeRay's included), and the settings,
   in the workbook. Sums, line fits and merges are saved automatically anyway, and in Live mode a Fit lines

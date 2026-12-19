@@ -146,8 +146,8 @@ need. With a mixed selection, or any other kind, everything stays enabled.
 **Plot options...**, at the right end of the tab bar, sets the look of the plots on the tab on show:
 fonts, ticks, grid, legends, line widths, labels and ranges ([chapter 12](12_plots.md#plot-options)).
 
-**Docked windows.** The GID worksheet and the fit options of the cuts and of the MCA tab open on the right
-of the tab area. Close hides one; drag its title bar to another edge, or double-click it to float it as a
+**Docked windows.** The GID worksheet and the fit options of the cuts open on the right of the tab area. (The
+MCA tab's fit options are its own Fit setup sub-tab, [chapter 8](08_fluorescence.md#fit-setup).) Close hides one; drag its title bar to another edge, or double-click it to float it as a
 separate window. (The burn test, docked under the tabs until 2026-11-30, is now the Burn test tab.)
 
 ## The panes at the bottom
@@ -234,9 +234,10 @@ status bar, whose tooltip names who has the file open.
 ## Preferences
 
 **File → Preferences** holds the settings kept between sessions, in one window: a table of groups in three
-columns, with the explanations in the tooltips. Reduction options is the first column; Absorber foils, Ref
-Patch, Reflectivity errors and Fluorescence detector the second; Saving, ORSO header, Layout and Plotting the
-third.
+columns, with the explanations in the tooltips. Reduction options and Monitor doubt are the first column;
+Absorber foils and Ref Patch the second; Reflectivity errors, Saving, ORSO header, Layout and Plotting the
+third. The MCA fit's settings and the detector elements summed are not here: they are on the MCA tab's Fit
+setup sub-tab and its Data strip ([chapter 8](08_fluorescence.md#fit-setup)).
 
 | Group | What it sets |
 |---|---|
@@ -244,7 +245,7 @@ third.
 | Absorber foils | Whether the calibrated foil thicknesses are used, at every energy of the aluminium foils ([chapter 2](02_normalisation.md#absorbers)) |
 | Ref Patch | When a join uses the foils' known ratio instead of its fitted factor; the foil prior; the between-scan error, on by default ([chapter 5](05_reflectivity.md#the-known-ratio)) |
 | Reflectivity errors | "One count more per box below" N background counts per box (3.5 by default; 0 turns it off): a point whose background boxes hold fewer counts than that gets one count more in each box's counting error, so its error bar is not 0 or too small. Values never change; the legacy error model ignores it |
-| Fluorescence detector | Which elements of the seven-element detector are summed ([chapter 8](08_fluorescence.md#the-detector)) |
+| Monitor doubt | The monitor rule: which points are left out where the monitor or the detector misbehaved (level 0 to 3), and its tests and thresholds. The MCA tab can keep a level of its own ([chapter 8](08_fluorescence.md#the-data-strip)) |
 | Saving | Whether Save asks for a note, whether reductions save themselves, and whether a file's own settings come back when it is opened ([chapter 11](11_saving.md)) |
 | ORSO header | The name and affiliation written in the header of the `.ort` files ([chapter 5](05_reflectivity.md)) |
 | Layout | The state badges; the new-layout prototype |

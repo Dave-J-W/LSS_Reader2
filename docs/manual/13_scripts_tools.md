@@ -22,7 +22,10 @@ Run scripts from the repository folder, or put it on `sys.path`. The same object
 
 **The Script pane** (View → Script) writes the call for what you just did: opening the file, a patch with
 your drops, merges and settings, an export, a GID map, a cut, a fluorescence sum or Fit lines
-(`flu.fit_lines(...)`, with the Fit options used), File → Export all. Copy it into a script to repeat the
+(`flu.fit_lines(...)`, with the Fit setup's settings), File → Export all. A Fit lines result made with the Fit
+setup's Model "per-element" or "fit-lines", or whose main result is Combined, is scripted too, with the preset as
+the call's `preset=`; only with Method from the conditions on is it not scriptable yet, and the pane says so in
+a comment ([chapter 8](08_fluorescence.md#the-main-result-the-sum-or-combined)). Copy it into a script to repeat the
 reduction on other scans or files. It is also written to the log. The same calls are the recipes the workbook
 keeps, by which Live mode remakes a result ([chapter 11](11_saving.md#results-that-go-out-of-date)).
 

@@ -23,7 +23,8 @@ anything with x, y and (optionally) an error column.
 - **Gradient** plots the derivative dy/dx of the selected file; **Export Gradient** writes it (`_der.txt`).
 - **Save** stores the selected files, as read, in the workbook.
 
-The MCA tab's legacy **Fit** opens the same fit window on one spectrum.
+The MCA tab's legacy **Fit** (shown with Legacy Fit dialog ticked on its Fit setup sub-tab) opens the same fit
+window on one spectrum.
 
 ## The 2D_Plot tab
 

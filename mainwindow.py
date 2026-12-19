@@ -761,6 +761,7 @@ class MainWindow (QMainWindow, BurnTabs):
         self.ui.specFileLabel.setText('SpecFile: '+paths.base(self.specFileName))
         self.scriptLine('exp = Experiment(%r)' % os.path.abspath(self.specFileName))
         self.resetMcaElements()               # #570: a new file's own selection, none yet
+        self.mcaFitSetupResolved(None)        # #738: no fit with this file yet: the model line says so
         self.restoreWorkbookSettings()        # #145: the settings this file was last reduced with
         self.restoreMcaElementsData()
         self.updateBadges()                   # #292: the monitor badge says when the file records no gain
@@ -4189,11 +4190,17 @@ class MainWindow (QMainWindow, BurnTabs):
         self.uimcamerge.label.setText('Merge window')
         x=['frame','qz','energy'][self.ui.mcaXAxisComboBox.currentIndex()]
         rows=getattr(self,'mcaIntData',None)
-        default=fluorescence.default_merge_window(rows,x) if rows is not None and len(rows) else 0.0
+        frac=self.mcaPresetChecks()[1]        # #738: the preset's Merge window (Checks and output), 0.1 by default
+        default=self.mcaMergeWindowDefault(rows,x,frac)
         self.uimcamerge.resLineEdit.setText('%.6g' % default)
+        step=None
+        if x=='qz' and default and frac:
+            step=default/frac
+        elif x=='qz' and rows is not None and len(rows):     # a share of 0: the step, known, said all the same
+            step=fluorescence.grid_step([r[1] for r in rows]) or None
         addendumtip.tip(self.uimcamerge.resLineEdit,
-            'Points closer than this on the x axis are merged; on the Qz axis the default is 0.1 x the Qz grid step '
-            '(%s).' % ('%.4g 1/A' % (default/0.1) if x=='qz' and default else 'not known'),'mca.merge-window')
+            'Points closer than this on the x axis are merged; on the Qz axis the default is %g x the Qz grid step '
+            '(%s).' % (frac,'%.4g 1/A' % step if step else 'not known'),'mca.merge-window')
         self.uimcamerge.show()
         self.uimcamerge.cancelPushButton.clicked.connect(self.mcaMergeDiaClose)
         self.uimcamerge.okPushButton.clicked.connect(self.mcaIntMerge)
@@ -14615,12 +14622,39 @@ class MainWindow (QMainWindow, BurnTabs):
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:
             tab.set_result(self.mcaFitSummary())
+            self.mcaFitSetupResolved(plan.engine_options(),both)     # #738: the model line, as the run resolved it
             # #738 Task 7a: Fit lines' fit becomes the previews' (their ghosts: what it replaced), filed now under what
             # it fitted (its plan and spectra), so that a later selection never takes it for its own
             tab.previews.set_fitted(both,plan,self.mcaPreviewSeries(nums))
         if eplan is not None:        # #570: the sum is fitted and drawn; now the elements (owner, 2026-12-10)
             self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup,
                                         po=plan.engine_options())
+
+    # the plan's words that the per-element fit's own gate decides (mcaelements_fit.preset_options: the scatter held
+    # only where the scan crosses an edge, with the points' beams): the plan resolves the preset without the beams, so
+    # it says them whether or not the elements' fit holds the scatter
+    MCA_ELEMENTS_WORDS=('the scatter:','the rate blur')
+
+    def mcaFitSetupResolved(self,po,both=None,elements=None):
+        """The Fit setup sub-tab's model line from what a Fit lines run used (#738's manual, fix round): ``po``, the
+        plan's ``presets.PresetOptions`` (None: no fit, "no fit yet"), with the run's words (``both['words']``: the
+        preset's and the engine's, the main result's among them once the elements are in). The sum's part is the
+        plan's. The elements' part is ``elements``, the ``ElementsOptions`` their fit used, after the per-element fit;
+        before it (or with no element fitted) none is said, unless the run fitted the elements itself (``both``'s
+        'elements', the 'per-element' model). The words the elements' gate decides (``MCA_ELEMENTS_WORDS``) are left
+        out: the plan says them without the points' beams."""
+        tab=getattr(self,'mcaFitSetup',None)
+        if tab is None:
+            return
+        if po is not None:
+            words=(both or {}).get('words')
+            words=list(po.words if words is None else words)
+            if elements is None and (both or {}).get('elements') is None:
+                po=po._replace(elements=None)
+            elif elements is not None:
+                po=po._replace(elements=elements)
+            po=po._replace(words=[w for w in words if not str(w).startswith(self.MCA_ELEMENTS_WORDS)])
+        tab.set_resolved(po)
 
     def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False,pileup=None,po=None):
         """Fit lines' second job (#570; owner, 2026-12-10: "do the individual fits after the sum and sum fit results
@@ -14671,6 +14705,14 @@ class MainWindow (QMainWindow, BurnTabs):
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:         # #738 Task 7a: the previews' Element choice shows this fit
             tab.previews.set_fitted_elements(efit,options)
+            if po is not None:      # #738: the model line again, with the elements' options and the main result's words
+                try:
+                    from lss_core import mcaelements_fit
+                    eo=mcaelements_fit.elements_options_of(spectra,data,options,both)
+                except Exception:   # the line only: the elements' options as the preset resolves them
+                    self.log.info('Fit lines: the per-element options for the model line',exc_info=True)
+                    eo=po.elements
+                self.mcaFitSetupResolved(po,both,elements=eo)
         self.mcaScanTau=None
         if pileup is not None:      # #421: this scan's own tau, a check beside the correction (the owner, 2026-12-16)
             self.mcaScanTauRead(edata,efit,pileup)
@@ -15086,7 +15128,8 @@ class MainWindow (QMainWindow, BurnTabs):
           half.setRange(50.0,2000.0)
           half.setSingleStep(50.0)
           half.setDecimals(0)
-          half.setValue(300.0)
+          half.setValue(self.mcaPresetChecks()[0])     # #738: the preset's Fit check partner (300 eV by default)
+          self.mcaCheckPartnerApplied=half.value()     # the preset's value the box last took (mcaCheckPartnerFromPreset)
           half.setPrefix('partner ± ')
           half.setSuffix(' eV')
           addendumtip.tip(half,'Half the window in which the partner line (Kβ or Lβ1) is fitted, for the ratio panel.',
@@ -16080,6 +16123,46 @@ class MainWindow (QMainWindow, BurnTabs):
 
     PILEUP_KEYS=('pileup','pileup_tau_us','pileup_sigma_tau_us')   #: mca_line_options' pile-up settings (#421)
 
+    def mcaPresetChecks(self):
+        """(Fit check partner in eV, Merge window as a share of the Qz grid step): the preset's Checks and output rows
+        ``checks.partner_ev`` and ``checks.merge_fraction`` (#738's manual, fix round), 300 and 0.1 by default."""
+        c=(getattr(self,'mcaPreset',None) or {}).get('checks') or {}
+        return float(c.get('partner_ev',300.0)),float(c.get('merge_fraction',fluorescence.MATCH_FRACTION))
+
+    def mcaCheckPartnerFromPreset(self):
+        """The Fit check's partner box takes the preset's Fit check partner (#738's manual, fix round), but only where
+        that value itself changed since the box last took it: another preset with another partner, or the row edited.
+        Any other edit, or a workbook's preset restored with the same partner, leaves the box alone: a value typed in it
+        stays the user's for the session (the review's M1). The Fit check is drawn again where the box moved."""
+        want=self.mcaPresetChecks()[0]
+        if want==getattr(self,'mcaCheckPartnerApplied',None):
+            return
+        boxes=[e['half'] for e in getattr(self,'mcaCheckPages',None) or [] if e.get('half') is not None]
+        if not boxes:               # the Fit check is not built yet: it is built at the preset's value
+            return
+        self.mcaCheckPartnerApplied=want
+        moved=False
+        for half in boxes:
+            if half.value()!=want:
+                half.setValue(want)
+                moved=True
+        if moved:
+            self.mcaCheckChanged()
+
+    @staticmethod
+    def mcaMergeWindowDefault(rows,x,frac):
+        """The Merge window proposed for ``rows`` on the axis ``x``: ``frac`` x the Qz grid step on the Qz axis, 0 on
+        the others. At the default share (fluorescence.MATCH_FRACTION) it is fluorescence.default_merge_window's, to
+        the bit."""
+        if rows is None or not len(rows):
+            return 0.0
+        if frac==fluorescence.MATCH_FRACTION:
+            return fluorescence.default_merge_window(rows,x)
+        if x!='qz':
+            return 0.0
+        step=fluorescence.grid_step([r[1] for r in rows])
+        return frac*step if step else 0.0
+
     def mcaPresetApply(self,preset,base=None,store=None,this_fit=None,noise_set=None,persist=True):
         """Take ``preset`` (and its ``base``; the user presets ``store``; the range and centres ``this_fit``, keV,
         else the present ones): the FitOptions and the preferences mca_fit, mca_line_options and mca_preset follow,
@@ -16096,6 +16179,7 @@ class MainWindow (QMainWindow, BurnTabs):
         else:
             noise_set=bool(noise_set)
         self.mcaPreset=p
+        self.mcaCheckPartnerFromPreset()       # #738: Checks and output's Fit check partner sets the Fit check's box
         if base is not None:
             self.mcaPresetBase=tuple(base)
         if store is not None and persist:

@@ -3051,3 +3051,15 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     the line test where an element's line may be absent and Fit lines' rule is wanted for the elements too.
   - Caveat: the pull acts only with the tail on and its length freed (the words say so otherwise); the law costs one
     more pass, about 30 s a scan. The engine's line centre held has no row yet (it waits for the owner).
+- **Fit setup's manual fix round: the model line, two Checks and output rows, the one-fit words by model** (#738, the
+  MCA Fit setup rebuild; found while writing its manual; the one-fit words: main man, 2026-12-18):
+  - What it does: the model line under the preset bar now says what each Fit lines run used (after the sum's fit and
+    again after the elements'), and "no fit yet" for a file just opened. Fit check partner sets the Fit check's
+    partner box and Merge window the share of the Qz grid step the Merge window proposes. The "sum fit only" and
+    "elements only" words follow the Model row: shown under 'two-models', gone under 'per-element' and 'fit-lines',
+    except on the rows that act on one fit by nature (the legacy dialog, PyMca beside and its two rows, the
+    background's source, the per-element fits' switch).
+  - When to use it: read the model line to see what the last run really fitted; set the two rows in a preset of
+    your own to keep a partner window or a merge share with it.
+  - Caveat: the partner box follows a preset applied or the row edited, but a change in the box does not go back to
+    the preset. At their defaults (300 eV, 0.1) the two rows change nothing.
