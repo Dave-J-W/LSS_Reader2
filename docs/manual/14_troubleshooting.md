@@ -111,10 +111,6 @@ absolute scale of single frames, cuts and fluorescence intensities is.
   for a series are not in the reader. Results made with the Fit setup's Model "per-element" or "fit-lines", or
   whose main result is Combined, are not scripted and not remade by Live
   ([chapter 8](08_fluorescence.md#the-main-result-the-sum-or-combined)).
-- **Fit setup:** the model line under the preset bar still reads "no fit yet" after a fit; the last result above
-  the Fit lines button and the Messages pane say what was fitted. The rows Fit check partner and Merge window
-  (Checks and output) are kept with the preset but not used yet: the Fit check's **partner ±** box and the Merge
-  window set those values.
 - **File → Export all** writes kinds other than reflectivity as their saved columns, not yet in the formats of
   their own Export buttons.
 - **Unscaled GID seams:** a map joined without overlap has counting-only errors and an unchecked scale

@@ -199,9 +199,11 @@ same settings, and a change made there shows here.
 
 Choosing another preset drops your edits without asking: press Save as… first to keep them.
 
-The **model line** below the bar is meant to say what the last fit or refit used, with anything it could not do
-as asked. In this version it still reads "no fit yet" after a fit; read the last result above the Fit lines
-button and the Messages pane instead. An orange line, **Fit lines leaves out: …**, appears only when the
+The **model line** below the bar says what the last Fit lines run used, not what the controls ask: the model and
+the main result, the sum's fit (its peak shape, background terms, width, escape and weights), each element's
+line model as their fit used it, and after "Not as asked" anything it could not do as asked (such as Combined
+asked on a file of one element). It fills after the sum's fit, and again with the elements' part after their fit;
+a file of one element gets the sum's part only. A file just opened reads "no fit yet". An orange line, **Fit lines leaves out: …**, appears only when the
 settings ask for something Fit lines cannot do yet (today the rate blur, which needs count rates the files
 do not give).
 
@@ -253,17 +255,22 @@ Each part's Addendum entry explains its rows: [Preset](addendum.md#mca.fit-setup
 ### Rows that act on one fit only
 
 Fit lines fits the sum of the series, and with a file of several elements each element too (the per-element
-fit). Most rows now set both fits, and they carry no label. A row that still acts on one fit says so after its
-label:
+fit). Most rows now set both fits, and they carry no label. Under the default Model, **two-models**, a row that
+still acts on one fit says so after its label and in its tooltip:
 
 - **"· sum fit only":** Legacy Fit dialog, PyMca beside (and its Advanced rows), Window's Half-width, the first
   Background terms row, and Method from the conditions.
 - **"· elements only":** the Line part's Tail, Tail held, Step, Step held and every Advanced row; the whole
   Scatter part; Ratios and Other lines (Family lines); Background source and the second Background terms row;
   Line test and Fallback's core (Statistics); and Per-element fits.
-- **"· check/output":** Fit check partner and Merge window, which are meant to set a check or what is written,
-  not a fit. In this version they are kept with the preset only: the Fit check's **partner ±** box and the Merge
-  window set the values in use.
+- **"· check/output":** Fit check partner and Merge window, which set a check, not a fit: the Fit check's
+  **partner ±** box and the share of the Qz grid step the Merge window proposes.
+
+The words depend on the Model row (Preset part). Under **per-element** and **fit-lines** the "sum fit only" and
+"elements only" words go, because there one fit applies the row to the sum and the elements alike. They stay,
+under every model, on the rows that act on one fit by their nature: Legacy Fit dialog, PyMca beside and its two
+Advanced rows, Background source and Per-element fits. Change the Model, or choose a preset of another model, and
+the labels follow at once.
 
 One choice acts on one fit only within a row that acts on both: Family's lines **window** reads "(elements only
 until the engine fits the sum)". Fallback and Limits act on the elements only with Line test on, and say so in
@@ -425,7 +432,9 @@ process of its own, so the window stays as quick as before meanwhile.
 - **(c) The result:** the reader's fit, with XeRay and a window sum less side bands beside it. Passes over the
   Qz range are drawn in their own colours, and Qc is dotted on the Qz axis.
 - **(d) The partner line's ratio** (Kβ/Kα or Lβ1/Lα) for every spectrum, with the tabulated ratio for K
-  lines. **partner ±** sets the partner's fit window (300 eV by default).
+  lines. **partner ±** sets the partner's fit window: 300 eV by default, or what Fit setup › Checks and output ›
+  Fit check partner says. The box takes that row's value whenever a preset is applied or the row edited; you may
+  still change it here for the session.
 
 Use it to see a misfit before you trust a curve. The ratio is a check, not a measurement: the side-band sum
 reads low when the partner sits in a band, and the tabulated ratio leaves out the detector's efficiency.
@@ -453,8 +462,8 @@ they say "no fit yet". Play steps only the Fit check. The choice of 1, 2 or 4 is
 ## Merging points
 
 Repeated scans give several points at the same Qz. **Merge** merges the points closer than a window on the
-x axis into one measurement. The default window is 0.1 × the Qz grid step on the Qz axis (0 otherwise). A
-small jitter in Qz (3 × 10⁻⁵ Å⁻¹) is allowed for in the error bars, through the curve's slope at each point.
+x axis into one measurement. The window proposed is 0.1 × the Qz grid step on the Qz axis (0 otherwise); Fit
+setup › Checks and output › Merge window sets that share. A small jitter in Qz (3 × 10⁻⁵ Å⁻¹) is allowed for in the error bars, through the curve's slope at each point.
 Choose which scans to merge yourself: one run, one energy, one sample, the same line shape. A Merge drops the
 limits and dI_width of Fit lines, which belong to the rows it made.
 
