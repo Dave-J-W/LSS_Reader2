@@ -125,3 +125,41 @@
 - **What is left at the start:** the longest turn at Fit lines' start is now the monitor rule plus the element
   spectra, which run before the fits are handed to their worker. Going lower would need a pass of the event loop
   between the monitor rule and the plan, that is, Fit lines' first half made asynchronous; that is not done.
+
+## Step 4 (#743): the SPEC file's Experiment read ahead when the file is opened
+
+- **What step 0 found** (four heartbeat sections inside the monitor rule, `mcaDoubtApply`): on a real scan, almost
+  all of the monitor rule's time at the first Fit lines or Sum All was `specExperiment`, that is, the session's first
+  full reading of the SPEC file (`experimentNow(spec, None)`, `Experiment(spec)`): nothing on the MCA path had asked
+  for the window's Experiment before. The rule itself (the elastic witness, `monitor_doubt`, the notes) takes a few
+  ms. Later presses only look at the file's stat (`experimentNow` keeps its pair while the path, modification time
+  and size are the same, or reads only what the file gained).
+- **The change:** `openSpecFile`, once the file is accepted and loaded, starts that reading on a thread
+  (`specWarmStart`; `experimentWarm`, a module-level function that returns `experimentNow(spec, None)`, Qt-free, so
+  that a process could run it later) and goes on at once. A 30 ms timer (`specWarmPoll`) takes the finished
+  (key, Experiment) pair over as the window's own. It is no task of the user's: no status-bar line, no Cancel, and it
+  blocks no later Fit lines or Sum All.
+- **The guards:**
+  - through `experimentNow`, never around it: the pair taken over is `experimentNow`'s own, and `specExperiment`
+    still calls `experimentNow(spec, held)`, so a file that grew or changed after the reading ahead is brought up to
+    date as before;
+  - dropped if stale: each reading ahead has a generation; opening another file or the same file again, or closing
+    the window, moves it on, and a result whose generation is not the current one, whose path is not the open
+    file's, or that finds the window's pair changed since it started (the timeline took one meanwhile) is dropped,
+    never put over a newer pair;
+  - nothing shared: the thread builds the object alone and hands it over once, finished;
+  - a press before the reading ahead is done: `specExperiment` waits for it, then takes it (what is left of a reading
+    under way is never more than a new reading, and the thread needs nothing from the window's), rather than reading
+    the file a second time beside it. A reading ahead that failed is dropped and logged; the window then reads the
+    file itself and says what is wrong, as before;
+  - closing the window drops it and stops its timer; the thread ends by itself.
+- **Not changed:** what is read or reduced. Tests: the pair taken over holds what a new `Experiment(spec)` holds, bit
+  for bit; a scan written after the reading ahead gives what a new reading of the grown file gives; the monitor
+  rule's left-out spectra and its note are the same with and without the reading ahead, on a synthetic MCA scan with
+  a Monc dip; and each guard above (tests/test_gui_spec_warm.py).
+- **Measured on the synthetic seven-element scan:** its SPEC file is small, so its first reading takes well under a
+  millisecond and the monitor rule's total hardly moves there. With the reading ahead, its `specExperiment` section
+  is only the file's stat. The real scan's totals are in the pull request (#743).
+- **Left as it is:** a Python thread gives the window turns while it reads but does not read in parallel with it
+  (the GIL); with the timeline tab on show at opening, its own reading of the file runs beside the reading ahead
+  (whichever finishes first is kept, the other dropped).
