@@ -842,8 +842,12 @@ def test_a_failure_of_fitbenchs_stage_keeps_the_sum(window, qapp, me7, tmp_path,
     _fit(w, qapp)
     off = repr([list(r) for r in w.mcaIntData])
 
-    def boom(*a, **k):
-        raise RuntimeError('fitbench refused')
+    real = FE.fit_elements
+
+    def boom(spectra, *a, **k):          # the elements' stage only: since #739 step 9b the sum is the engine's too
+        if spectra:
+            raise RuntimeError('fitbench refused')
+        return real(spectra, *a, **k)
     monkeypatch.setattr(FE, 'fit_elements', boom)
     w = _open(w, qapp, me7, tmp_path)
     w.mcaIntData = []

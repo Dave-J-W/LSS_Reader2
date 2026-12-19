@@ -143,7 +143,8 @@ def test_the_components_add_up_to_the_model():
 
 def test_no_fit_of_the_series_says_so_and_has_no_number():
     data = _series(counts=(0.0,), n=4, seed=3)
-    r = fluo.fit_line_series(data, _options(), poisson=True, fallback=False, limits_when_refused=False)
+    r = fluo.fit_line_series(data, peaks.FitOptions(background='quadratic', n_peaks=1, x_range=_options().x_range),
+                             poisson=True, limits_when_refused=False)   # no energy to fall back on: no number (#739 9b)
     assert not r['each']
     held = F.held_from(r, poisson=True)
     one = F.refit_point((2, 1, data[1], held))

@@ -406,12 +406,15 @@ def line_not_found(both):
     (``fluorescence.detector_fwhm``). A window only about 2.5 line widths wide
     lets the background take the line's wings and the search find a spike
     of a few channels (#217: Zn Kα in (8.4, 8.9) keV fitted 0.028 keV wide,
-    against 0.19 keV)."""
+    against 0.19 keV). Since LSS_Reader2 #739 step 9b Fit lines sets its own
+    ``refused`` only on missing input (no line in the sum, and no line energy,
+    box or channel to fall back on); everywhere else it gives a number, its
+    words in ``fallback``."""
     from .fitcore.fluorescence import detector_fwhm
     ref, j = both.get('ref'), both.get('j')
-    if both.get('fallback') and both.get('each'):     # #407: a number at the detector's width (``run`` notes it)
-        return ''
-    if both.get('refused'):            # Fit lines' own check of the sum's line (#259) caught it first
+    if both.get('fallback') and both.get('each'):     # #407: the fallback's number at the detector's width, or
+        return ''                                     # with the fallback off the unchecked fit's (#739 step 9b)
+    if both.get('refused'):            # since #739 step 9b only missing input: Fit lines had nothing to fall back on
         return 'no line found: %s. Widen the window (± %g keV or more) if the line is there' % (
             both['refused'], LINE_HALF_KEV)
     if ref is None or not getattr(ref, 'ok', False) or not ref.peaks or j is None:
@@ -517,9 +520,12 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
         if opts is not None:
             both = flu.fit_lines(opts, **(line_kw or {}))
             why = line_not_found(both)
-            if both.get('fallback') and not why:     # #407: no line of its own in the sum: flagged, not refused
-                res.notes.append("MCA, the reader's fit: the fallback, the line fitted at the detector's width (%s)"
-                                 % both['fallback'])
+            if both.get('fallback') and not why:     # #407: flagged, not refused (the note's words are the fallback's)
+                if both.get('fallback_kind'):        # the fallback ran ('asked', 'centre' or 'scaled')
+                    res.notes.append("MCA, the reader's fit: the fallback, the line fitted at the detector's width (%s)"
+                                     % both['fallback'])
+                else:                                # the fallback off (#739 step 9b): both['fallback'] already says
+                    res.notes.append("MCA, the reader's fit: %s" % both['fallback'])   # the number is the unchecked fit
             if why:                        # the reader's fit says so instead of a near-zero area (#217)
                 res.notes.append('MCA, the reader\'s fit: %s' % why)
                 for r in flu.rows:

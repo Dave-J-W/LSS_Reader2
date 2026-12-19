@@ -59,16 +59,17 @@ def test_fit_lines_hands_over_xeray_and_the_readers_fits():
     assert [f.area for f in got['xeray']] == [f.area for f in plain['xeray']]
 
 
-def test_the_fallback_hands_over_its_fits_after_the_series_fit():
-    # a line at the detector's width: the sum's line test refuses it (#441), so the series' fits are handed over,
-    # then the fallback's; the result is the fallback's, the same numbers with the fallback's words added
+def test_the_fallback_hands_over_each_points_final_fit_once():
+    # a line at the detector's width: the sum's line test refuses it (#441) and the fallback runs. Since #739 step 9b
+    # (a deliberate change) Fit lines runs through the engine, which hands over each point's final fit once, the very
+    # object the result holds, with the fallback's words; before, the series' fits were handed over, then the
+    # fallback's
     data = _series(2e4)
     fits = []
     got = fluo.fit_line_series(data, _options(), limits_when_refused=False, on_fit=lambda k, f: fits.append((k, f)))
     plain = fluo.fit_line_series(data, _options(), limits_when_refused=False)
     n = len(data)
     assert got['fallback'] and got['fallback_kind'] == 'asked' and len(got['each']) == n
-    assert [k for k, _ in fits] == list(range(n)) * 2
-    assert [(f.peaks[0].area, f.peaks[0].area_err) for _, f in fits[n:]] == _areas(got) == _areas(plain)
-    assert all(g.message.startswith(f.message) and 'fallback: ' in g.message
-               for (_, f), g in zip(fits[n:], got['each']))
+    assert [k for k, _ in fits] == list(range(n)) and all(f is g for (_, f), g in zip(fits, got['each']))
+    assert [(f.peaks[0].area, f.peaks[0].area_err) for _, f in fits] == _areas(got) == _areas(plain)
+    assert all('fallback: ' in g.message for g in got['each'])

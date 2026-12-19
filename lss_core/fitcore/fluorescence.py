@@ -572,6 +572,16 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     reader's fit is the default (the value plotted, merged and exported),
     with its width from the sum, and XeRay is reported beside it.
 
+    **Through the engine** (LSS_Reader2 #739 step 9b; the owner, 2026-12-17: "every option should combine with
+    every other, one engine"): the reader's fit is the per-element engine's rung 0 (``elements.fit_lines_options``
+    from these arguments, ``elements.fit_elements`` on the series as the sum alone). Fit lines' own chain, below,
+    runs inside it (the check, the line test, the fallback, the limits, the width's error, by these same
+    functions), and each point is solved by Fit lines' step, so every number Fit lines gave is unchanged
+    (``tests/test_line_test.py`` holds the engine to the chain as it ran before, ``tests/fit_lines_chain.py``).
+    'each' holds the engine's fits, the line first ('j' 0), the very objects ``on_fit`` is given; 'ref' has its
+    line first too. Where the line was not the strongest peak of the series' sum, the other peaks now follow it, in
+    the series fit's order. Only the refusals changed (below).
+
     - **The reader's fit** (``peaks.fit_series``): Poisson likelihood
       (``poisson``), the Si escape spectrum stripped first
       (``strip_escapes``; at Reed's fraction times ``escape_scale``, the
@@ -655,10 +665,19 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
       line the sum's own fit found, if that fit does, else each spectrum's
       errors are times √(its χ²/dof) where above 1 (``fallback_kind``:
       'asked', 'centre' or 'scaled');
-    - else (no energy or no box, ``fallback`` False, the line asked for
-      outside the box widened by a detector width on either side, or the
-      fallback's own fit impossible): no number, the reason in ``refused`` and
-      ``ref.message``, as before #407;
+    - **where Fit lines gave no number before** (#739 step 9b; the owner: a fit
+      never refuses; ``docs/OUTPUT_DECISIONS.md``, 2026-12-18): the line asked
+      for outside the box widened by a detector width on either side (the area
+      at the asked energy from what the box holds of the line, with the
+      limits), the fallback's own fit giving no number, as an error of zero
+      (each point at the detector's width at the asked energy, a zero error
+      floored), and ``fallback`` False (the sum's line as its fit found it,
+      not checked, else the line at the asked energy): a number, ``refused``
+      '', the words in ``fallback`` and ``notes``, and Fit lines' old reason in
+      ``fit_lines_refused``;
+    - only missing input still gives no number (no line in the sum, and no
+      line energy, no box, or no channel in the box): the reason in
+      ``refused`` and ``ref.message``, as before #407;
     - either way, with ``limits_when_refused`` (default), each spectrum's line
       area at the detector's width and the asked energy with a 95 %
       Feldman–Cousins interval (``line_limits``, #261) beside: an upper
@@ -684,7 +703,10 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     (``line_delta_chi2`` of the sum's line against the detector-width fit,
     compared with ``LINE_DELTA_CHI2``; None where it was not computed: no
     check, the width not fitted, no line energy or box, no line in the sum, or
-    a line ``credible_line`` refused).
+    a line ``credible_line`` refused), fit_lines_refused ('' or, where Fit lines
+    before #739 step 9b gave no number, its reason; #739 step 9b), notes (the
+    engine's words on the line test, the fallback and the noise; [] with no
+    number).
 
     ``noise_set``: True where the user has set the detector's noise
     (``noise_was_set``; None, the default: a ``noise_kev`` other than 0.12
@@ -714,12 +736,11 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
 
     ``on_xeray`` and ``on_fit`` (functions, or None; for LSS_Reader2's Fit lines, which draws each fit as it comes
     in, 2026-12-08): ``on_xeray(k, fit)`` with spectrum ``k``'s ``XeRayFit`` as soon as it is made, and ``on_fit(k,
-    fit)`` with its reader's ``peaks.FitResult`` (``peaks.fit_series``' ``on_fit``) from the series' fit and, where
-    the fallback runs, again from the fallback's; a fallback that moves to the sum's line or scales the errors makes
-    its final fits after that. They show progress only: the returned ``each`` and ``xeray`` are the result, which
-    does not depend on them."""
+    fit)`` with its reader's fit at point ``k`` once it is made, the very object ``each[k]`` holds (#739 step 9b: once
+    per point, the final fit; before, the series' fit and then the fallback's each called it). They show progress
+    only: the returned ``each`` and ``xeray`` are the result, which does not depend on them."""
     import dataclasses
-    from . import peaks
+    from . import elements as E
     prog = ensure(progress)
     prog.start(100, 'Fitting lines')
     n_spectra = len(data)
@@ -734,100 +755,72 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
                 on_xeray(k, xr[-1])
             sp.step()
     data = [np.asarray(d, float) for d in data]
-    given = abs(float(noise_kev) - NOISE_KEV_DEFAULT) > 1e-12
-    if noise_set is None:
-        noise_set = given
-    noise_measured, noise_source = None, 'set' if noise_set else 'given' if given else 'default'
-    if width_from_run and beam_kev and not noise_set:      # #459: the detector's width measured from the run
-        noise_measured = measured_noise if measured_noise is not None else \
-            measure_run_noise(x, data, beam_kev, options, family or target)
-        if noise_measured['used']:
-            noise_kev, noise_source = noise_measured['noise_kev'], 'run'
-    box = options.x_range
-    options, edges = edge_options(options, family, beam_kev, noise_kev)     # #365: the family's lines at the edge
-    mode = escape_mode(strip_escapes)
-    escape = None
-    if mode in ('auto', 'fit') and centre is not None and options.x_range:
-        tot = np.column_stack([x, np.sum([d[:, 1] for d in data], axis=0),
-                               np.sqrt(np.sum([d[:, 2] ** 2 for d in data], axis=0))])
-        escape = fit_escape(tot, centre, detector_fwhm(centre, noise_kev), options.x_range, force=mode == 'fit')
-    templates, scale = None, 0.0
-    if escape is not None and escape['used']:
-        fdata = data
-        templates, scale = [escape_template(d, escape['shift']) for d in data], escape['scale']
-    elif mode == 'none':
-        fdata = list(data)
-    else:                                             # 'strip', or 'auto' where the escape needs no fit
-        fdata = [strip_escape(d, escape_scale) for d in data]
-    o, width_at = options, None
     if detector_width is None:                        # #334: the detector's width for one spectrum
-        detector_width = len(data) == 1
-    if detector_width:
+        detector_width = n_spectra == 1
+    at = None
+    if detector_width and centre is None:             # no line asked for: at XeRay's median centre
         found = [f.centre for f in xr if f.ok]
-        width_at = centre if centre is not None else (float(np.median(found)) if found else None)
-        if width_at is not None:
-            o = dataclasses.replace(o, fwhm=detector_fwhm(width_at, noise_kev))
-    if options.x_range and not o.window and (centre is not None or o.n_peaks == 1):   # #407: the window is the box
-        lo, hi = min(options.x_range), max(options.x_range)
-        o = dataclasses.replace(o, window=max(abs(centre - lo), abs(hi - centre)) if centre is not None else hi - lo)
-    prog.step(5)                                      # the escape
-    with prog.stage(30, text='Line fits') as sp:
-        ref, each = peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
-                                     weights='poisson' if poisson else 'data', templates=templates,
-                                     template_scale=scale, progress=sp, on_fit=on_fit)
-    j = peaks.line_index(ref, o.centres) if each else None
-    refused, limits, why_fallback, found_at, fallback_kind, delta_chi2 = '', [], '', None, '', None
-    if credible and each and j is not None:
-        refused = credible_line(ref, j, centre, noise_kev)
-        if not refused and not o.fwhm and centre is not None and options.x_range:
-            fw = detector_fwhm(centre, noise_kev)
-            delta_chi2 = line_delta_chi2(x, fdata, templates, scale, ref, j, at=(centre, fw))
-            if not delta_chi2 > LINE_DELTA_CHI2:      # the owner's rule (#441, #446): the fallback, unless 5 sigma better
-                refused = line_test_refusal(ref, j, fw, delta_chi2, centre)
-        if refused:                                   # the sum's shape is not the element's line (#259)
-            found_at = float(ref.peaks[j].centre)     # kept for the fallback where the fit at the asked energy fails
-            ref, each, j = dataclasses.replace(ref, ok=False, message=refused), [], None
-    asked = centre is not None and bool(options.x_range)
-    if asked and not each and not _in_box(centre, box, noise_kev):
-        asked = False                                 # #407 review: no fallback, no limits (they would read 0 ± 0)
-        refused = OUTSIDE_BOX % (centre, min(box), max(box))
-        ref = dataclasses.replace(ref, ok=False, message=refused)
-    limit_weight = 10
-    if not each and fallback and asked:               # #407: never refuse; the line at the detector's width
-        why = refused or ('no line in the sum (%s)' % ref.message if getattr(ref, 'message', '') else
-                          'no line in the sum')
-        with prog.stage(5, text='Fallback fits') as sp:
-            got = _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, sp,
-                                 found_at=found_at, noise_set=noise_set, measured=noise_measured, on_fit=on_fit)
-        limit_weight = 5
-        if isinstance(got, str):                      # no fallback number either: say why
-            refused = '%s; %s' % (why, got)
-            ref = dataclasses.replace(ref, ok=False, message=refused)
-        else:
-            ref, each, j, o, why_fallback, width_at, fallback_kind = got
-            refused = ''
-    if not each and not refused:                      # no number: say why (#407 review)
-        refused = 'no line in the sum (%s)' % ref.message if getattr(ref, 'message', '') else 'no line in the sum'
-    if (not each or why_fallback) and limits_when_refused and asked:     # refused, fallen back, or no line found
-        with prog.stage(limit_weight, text='Limits') as sp:
-            limits = line_limits(data, centre, detector_fwhm(centre, noise_kev), box,
-                                 escape if escape is not None and escape['used'] else None, progress=sp,
-                                 escape_scale=escape_scale)
-    width_err = None
-    if each and j is not None and not why_fallback and not o.fwhm:    # #420: the sum's width, fitted, has an error
-        width_err = width_errors(x, fdata, templates, scale, o, ref, j, poisson)
-    elif each and j is not None and noise_source == 'run' and width_at is not None and (why_fallback or detector_width):
-        # #459: the line read at the detector's width measured from the run: that width's own error
-        sw = measured_fwhm_err(width_at, noise_measured)
-        r = dataclasses.replace(ref, peaks=[dataclasses.replace(q, fwhm_err=sw) if k == j else q
-                                            for k, q in enumerate(ref.peaks)])
-        width_err = width_errors(x, fdata, templates, scale, o, r, j, poisson)
+        at = float(np.median(found)) if found else None
+    eo = E.fit_lines_options(options, poisson=poisson, detector_width=bool(detector_width), noise_kev=noise_kev,
+                             strip_escapes=strip_escapes, credible=credible, limits_when_refused=limits_when_refused,
+                             fallback=fallback, noise_set=noise_set, family=family, beam_kev=beam_kev,
+                             width_from_run=width_from_run, escape_scale=escape_scale, target=target,
+                             detector_at_kev=at)
+    point = None if on_fit is None else (lambda k, pf: on_fit(k, pf.total))
+    try:
+        with prog.stage(45, text='Line fits') as sp:
+            fe = E.fit_elements([], data, eo, progress=sp, on_point=point, measured_noise=measured_noise)
+    except E.LineTestStop as stop:                    # no line, and nothing to fall back on: no number, the reason
+        r = stop.record
+        prog.finish()
+        ref = r['ref']
+        if ref is not None and ref.ok:                # the sum's line was found, then refused
+            ref = dataclasses.replace(ref, ok=False, message=r['refused'])
+        mode = escape_mode(strip_escapes)
+        return dict(xeray=xr, ref=ref, each=[], j=None, step=step, options=r['options'], width_at=r['width_at'],
+                    refused=r['refused'], fallback='', fallback_kind='', escape=r['escape'], escape_mode=mode,
+                    limits=[], escape_scale=float(escape_scale) if mode in ('strip', 'auto') else 1.0,
+                    width_err=None, edge_lines=r['edge_lines'], delta_chi2=r['delta_chi2'], noise=r['noise'],
+                    fit_lines_refused=r['refused'], notes=[])
     prog.finish()
-    return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused,
-                fallback=why_fallback, fallback_kind=fallback_kind, escape=escape, escape_mode=mode, limits=limits,
+    return engine_result(fe, xr, step, strip_escapes, escape_scale)
+
+
+def engine_result(fe, xeray, step, strip_escapes=True, escape_scale=1.0):
+    """``fit_line_series``' dict from an engine run ``fe`` (an ``elements.ElementsFit``; LSS_Reader2 #739 step 9b:
+    rung 0's, and ``fitcore.model``'s for its other models), with XeRay's fits ``xeray``, the channel width ``step``
+    and the escape as asked (``strip_escapes``, ``escape_scale``). 'each' is the engine's sum at each point
+    (``ElementsFit.total``), the line first ('j' 0); 'ref' the series fit of the sum (``ElementsFit.series_ref``),
+    its line first too. With the line test the record gives 'options', 'width_at', 'fallback', 'fallback_kind',
+    'limits', 'width_err', 'edge_lines', 'delta_chi2', 'noise' and 'notes'; 'refused' is '' (there is a number), and
+    where Fit lines gave no number before 9b, 'fit_lines_refused' holds its reason and 'fallback' the words (with
+    the fallback off: that the number is the unchecked fit). Without it (``line_test`` 'off') the run's own options,
+    shape and noise."""
+    import dataclasses
+    from .elements import UNCHECKED
+    lt = fe.line_test or {}
+    eo = fe.options
+    mode = escape_mode(strip_escapes)
+    ref, jr = fe.series_ref, lt.get('j')
+    if ref is not None and jr:                        # the line first, as in each point's fit
+        ref = dataclasses.replace(ref, peaks=[ref.peaks[jr]] + [p for i, p in enumerate(ref.peaks) if i != jr])
+    fallback = lt.get('fallback', '')
+    if lt.get('unchecked'):                           # the fallback off: say the number is the unchecked fit
+        fallback = next((n for n in lt.get('notes', ()) if n.startswith(UNCHECKED)), UNCHECKED)
+    if 'width_at' in lt:
+        width_at = lt['width_at']
+    else:
+        width_at = float(fe.shape[0]) if eo.width == 'detector' else None
+    noise = lt.get('noise') or dict(kev=float(eo.noise_kev), source='set' if eo.noise_set else 'given', measured=None)
+    each = list(fe.total)
+    return dict(xeray=xeray, ref=ref, each=each, j=0 if each else None, step=float(step),
+                options=lt.get('options') or eo.line_options, width_at=width_at, refused='', fallback=fallback,
+                fallback_kind=lt.get('fallback_kind', ''), escape=(fe.series or {}).get('escape'), escape_mode=mode,
+                limits=list(lt.get('limits') or []),
                 escape_scale=float(escape_scale) if mode in ('strip', 'auto') else 1.0,
-                width_err=width_err, edge_lines=edges, delta_chi2=delta_chi2,
-                noise=dict(kev=float(noise_kev), source=noise_source, measured=noise_measured))
+                width_err=lt.get('width_err'), edge_lines=list(lt.get('edge_lines') or []),
+                delta_chi2=lt.get('delta_chi2'), noise=noise, fit_lines_refused=lt.get('refused', ''),
+                notes=list(lt.get('notes') or []))
 
 
 FAMILY_GUESS_KEV = 0.05      # the family of the line asked for: its strongest line within this of it (#459's mask)

@@ -82,6 +82,32 @@ def test_the_no_line_guard_still_catches_a_spike():
     assert 'no line found' in why and 'Widen the window' in why
 
 
+@pytest.mark.parametrize('kind', ['', 'asked'])
+def test_the_fallback_note_says_which_case(ordering, monkeypatch, kind):
+    """#739 step 9b: with the fallback off (``fallback_kind`` '') the note gives Fit lines' own words, which say the
+    number is the unchecked fit, and never claims the line was fitted at the detector's width; when the fallback ran,
+    the note says it was (#407)."""
+    from lss_core.experiment import FluorescenceResult
+    real = FluorescenceResult.fit_lines
+    words = ('line test failed; fallback off; this number is the unchecked fit: test' if kind == '' else
+             'the line at the detector\'s width at the asked energy: test')
+
+    def fake(self, *a, **k):
+        both = real(self, *a, **k)
+        both.update(fallback=words, fallback_kind=kind)
+        return both
+
+    monkeypatch.setattr(FluorescenceResult, 'fit_lines', fake)
+    exp, _ = ordering
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        res = dynamics.run(exp, list(exp.scans), mca_options=peaks.FitOptions(background='quadratic', n_peaks=1,
+                                                                              x_range=(8.4, 8.9)))
+    notes = [n for n in res.notes if words in n]
+    assert len(notes) == 1
+    assert ("detector's width (" in notes[0]) == (kind != '')
+
+
 def test_no_options_fit_the_strongest_line(ordering):
     exp, truth = ordering
     with warnings.catch_warnings():

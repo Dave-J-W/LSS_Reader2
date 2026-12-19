@@ -347,6 +347,15 @@ come with gui man's pull request on #738.
 
 **Each point as it is made** (``fit_elements``' ``on_point``; #739 step 9a, for LSS_Reader2 #743's live rows):
 ``on_point(k, PointFit)`` after point k's final fit, in order, with the result's own objects; it shows progress only.
+
+**Fit lines is this engine** (#739 step 9b; the owner, 2026-12-17: one engine): ``fluorescence.fit_line_series`` runs
+rung 0 (``fit_lines_options`` from its own arguments) on the series as the sum alone (no elements) and reads its
+result from the run (``fluorescence.engine_result``). Every number it gave before is unchanged (tests/
+test_fit_lines_engine.py holds it to its old chain, tests/fit_lines_chain.py, in every field); only its refusals became
+numbers with notes (``line_test``'s, above). For that, rung 0 takes Fit lines' ``target`` (the noise mask's family),
+``detector_at_kev`` (the detector's width with no line asked for) and a measured noise handed in
+(``fit_elements``' ``measured_noise``); its sum's fit at each point carries Fit lines' words and options
+(``_is_rung0``); missing input stops with ``LineTestStop``, whose record is Fit lines' result there.
 """
 import math
 from collections import namedtuple
@@ -492,7 +501,12 @@ class ElementsOptions:
     ``noise_kev`` other than 0.12 keV counts as set) act as Fit lines' ``fallback``, ``limits_when_refused`` and
     ``noise_set``, and ``noise_from_run`` as its ``width_from_run``; 'nocheck' (internal: the recommender's methods
     run without the check, #739 step 9a) is Fit lines' chain with ``credible`` False. ``fallback_core``: one of
-    ``FALLBACK_CORES`` ('gaussian', the default, is Fit lines'). No preset row holds them yet."""
+    ``FALLBACK_CORES`` ('gaussian', the default, is Fit lines'). No preset row holds them yet. ``target`` and
+    ``detector_at_kev`` (#739 step 9b, so that rung 0 is Fit lines' fit for every input ``fit_line_series`` takes):
+    ``target``, Fit lines' own, the family the user chose ('Nd L'): the noise mask's family where ``family`` is None;
+    ``detector_at_kev``: with ``width`` 'detector' and no line asked for, the energy (keV) the detector's width is
+    taken at (Fit lines: XeRay's median centre; None: no energy, so the width is the series fit's, as in Fit
+    lines)."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
@@ -531,6 +545,8 @@ class ElementsOptions:
     limits: bool = True
     noise_set: object = None
     fallback_core: str = 'gaussian'
+    target: object = None
+    detector_at_kev: object = None
 
     def check(self):
         escape_mode(self.strip_escapes)                  # True, False or one of ESCAPE_MODES; raises otherwise
@@ -600,6 +616,11 @@ class ElementsOptions:
                 raise ValueError('%s %r: use one of %s' % (name, value, ', '.join(allowed)))
         if self.family is not None and not targets.known(self.family):
             raise ValueError("family %r: a family of the line table ('Cu K', 'Nd L'), or None" % (self.family,))
+        if self.target is not None and not targets.known(self.target):
+            raise ValueError("target %r: a family of the line table ('Cu K', 'Nd L'), or None" % (self.target,))
+        if self.detector_at_kev is not None and not (np.isfinite(float(self.detector_at_kev)) and
+                                                     float(self.detector_at_kev) > 0):
+            raise ValueError('detector_at_kev %r: an energy, keV, above 0, or None' % (self.detector_at_kev,))
         if self.family_lines != 'none' and self.beam_kev is not None:
             b = np.asarray(self.beam_kev, float)
             if np.any(np.isfinite(b)) and float(np.nanmax(b)) > 200.0:
@@ -676,7 +697,8 @@ class ElementsFit:
     # engine does), unchecked ('' or, with the fallback off where the line test failed, 'found': the sum's line as
     # found, 'asked': at the asked energy), delta_chi2, limits (``line_limits``' rows, the sum's), width_err (the sum's
     # per point, or None), width_err_each ([element][point], or None), noise (dict kev, source, measured), edge_lines
-    # (keV), notes
+    # (keV), notes; and, for Fit lines' result (#739 step 9b), options (the series fit's options as used), width_at
+    # (keV, where the width was the detector's; else None) and j (the line's index in ``series_ref``)
     line_test: dict = field(default_factory=dict)
     # the series fit of the sum (a peaks.FitResult: Fit lines' 'ref'; with the line test, its 'ref' or its fallback's;
     # None where the series' sum could not be fitted or a series was handed in; #739 step 9a, for fitcore.model)
@@ -1670,7 +1692,8 @@ def _width_source(opt, o, shape, total):
                 noise, how = float(got['noise_kev']), "measured from the elastic peak on the series' sum"
             else:
                 how = 'as set: the elastic peak gave no measurement (%s)' % (got.get('why') or 'no reason given')
-    at = float(o.centres[0]) if o.centres else float(shape[0])
+    at = float(o.centres[0]) if o.centres else (float(opt.detector_at_kev) if opt.detector_at_kev is not None
+                                                 else float(shape[0]))
     w = detector_fwhm(at, noise)
     return w, ["the width held at the detector's, %.4g keV FWHM at %.4g keV (the noise %.3g keV, %s)"
                % (w, at, noise, how)]
@@ -1692,6 +1715,20 @@ def _data_sigma(y, s, k):
     if not (np.all(np.isfinite(out)) and float(np.min(out)) > 1e-200):     # noise_sigma's last resort: 1e-300
         out = np.ones(len(n))
     return out
+
+
+def _series_k(tot, lo_w, hi_w):
+    """The sum's count scale over the series (Fit lines' ``count_scale``, ``peaks.fit_series``; #626): the median
+    over the points with counts of each one's median sigma^2 / y over its window's channels with counts; 1 where no
+    point has any. A point with no count and no sigma takes it as its own (#739 step 9b: before, 1)."""
+    ks = []
+    for d in tot:
+        x, y, s = d[:, 0], d[:, 1], d[:, 2]
+        wm = (x >= lo_w) & (x <= hi_w)
+        pos = (y[wm] > 0) & np.isfinite(s[wm]) & (s[wm] > 0)
+        if pos.any():
+            ks.append(float(np.median(s[wm][pos] ** 2 / y[wm][pos])))
+    return float(np.median(ks)) if ks else 1.0
 
 
 def _total_counts(d, k, els, f, lo_w, hi_w):
@@ -2056,13 +2093,39 @@ def _no_core(opt, core):
     return replace(opt, core=core, shape_free=free, shape_pull=pull)
 
 
-def _line_test(spectra, total, opt):
+class LineTestStop(ValueError):
+    """The line test stopped on missing input (``fit_elements``): no line in the series' sum, and no line energy, no
+    box, or no channel in the box to fall back on. ``record``: what it found before it stopped, for Fit lines' result
+    (#739 step 9b): ref (the series fit), options, width_at, j (None), refused (Fit lines' reason), delta_chi2,
+    noise, edge_lines, escape."""
+
+    def __init__(self, message, record):
+        ValueError.__init__(self, message)
+        self.record = record
+
+
+def _is_rung0(opt):
+    """True where the options are Fit lines' fit (rung 0, ``fit_lines_options``; #739 step 9b): the line test, the
+    centre held at the series', its width the sum's or the detector's, the series' peaks, the line options' core
+    with no tail, step, pull, scatter or dead-time factor, their background, its own at each point. Each point's fit
+    of the sum is then Fit lines' own, solved by its step; it carries Fit lines' words and options."""
+    o = opt.line_options or peaks.FitOptions(n_peaks=1)
+    terms = tuple(o.terms) if getattr(o, 'terms', None) is not None else \
+        TERM_ORDER[:peaks.BACKGROUNDS[o.background] + 1]
+    return (opt.line_test in ('on', 'nocheck') and opt.centre == 'held' and opt.width in ('sum', 'detector') and
+            opt.peaks == 'series' and opt.shape == 'gauss' and opt.core == o.shape and opt.background == 'own' and
+            tuple(opt.terms) == terms and opt.scatter == 'none' and not opt.shape_free and opt.shape_pull is None and
+            opt.family_lines == 'none' and opt.dt_factors is None)
+
+
+def _line_test(spectra, total, opt, measured=None):
     """``line_test`` 'on' (module docs, "The line test, the fallback and the limits"; #739 step 8): Fit lines' chain
     on the series' sum, by Fit lines' own functions (``fluorescence.fit_line_series``' order and thresholds). Returns
     (the options the series is then fitted with: the noise as used, the box as widened, and with the fallback the
     centre held at its energy, the width fixed at the detector's there and a Gaussian core; the series tuple
     ``_series`` gives; the ``_Shape`` every point holds, or None for the centre pulled with the sum's line used; the
-    record, ``ElementsFit.line_test``'s with the escape fitted and its notes)."""
+    record, ``ElementsFit.line_test``'s with the escape fitted and its notes). ``measured``: a ``measure_run_noise``
+    result for these spectra, used instead of measuring again (Fit lines' ``measured_noise``)."""
     o0 = opt.line_options or peaks.FitOptions(n_peaks=1)
     data = [np.asarray(d, float) for d in total]
     x = data[0][:, 0]
@@ -2074,9 +2137,10 @@ def _line_test(spectra, total, opt):
     noise_set = given if opt.noise_set is None else bool(opt.noise_set)
     source = 'set' if noise_set else 'given' if given else 'default'
     beam = _run_beam(opt.beam_kev)
-    measured = None
+    given_measured, measured = measured, None
     if opt.noise_from_run and beam and not noise_set:
-        measured = measure_run_noise(x, data, beam, o0, opt.family)
+        measured = given_measured if given_measured is not None else \
+            measure_run_noise(x, data, beam, o0, opt.family or opt.target)    # Fit lines' mask: family, else target
         if measured['used']:
             noise, source = float(measured['noise_kev']), 'run'
             notes.append("line test: the detector's noise %.3g keV, measured from the elastic peak on the series' sum "
@@ -2102,9 +2166,9 @@ def _line_test(spectra, total, opt):
     else:
         fdata = [strip_escape(d, opt.escape_scale) for d in data]
     o, width_at = o1, None
-    if opt.width == 'detector' and centre is not None:          # Fit lines' detector_width
-        width_at = centre
-        o = replace(o, fwhm=detector_fwhm(centre, noise))
+    if opt.width == 'detector' and (centre is not None or opt.detector_at_kev is not None):   # its detector_width
+        width_at = centre if centre is not None else float(opt.detector_at_kev)
+        o = replace(o, fwhm=detector_fwhm(width_at, noise))
     elif opt.width == 'fixed':                                   # Fit lines with a fixed width in its options
         o = replace(o, fwhm=float(opt.fixed_fwhm_kev))
     if o1.x_range and not o.window and (centre is not None or o.n_peaks == 1):   # #407: the window is the box
@@ -2129,8 +2193,13 @@ def _line_test(spectra, total, opt):
             found_at = float(ref.peaks[j].centre)
     used = bool(each) and j is not None and not refused
     asked = centre is not None and bool(o1.x_range)
+    fl_each = None                                               # Fit lines' own fits of the spectra, where it has them
     kind, words, fl_refused, fl_no_number = '', '', '', False
     changes = {}
+    if opt.width == 'detector' and width_at is None:            # no line asked for, no energy: Fit lines fits the
+        changes = dict(width='sum')                              # width on the sum, and every spectrum holds it
+        notes.append("line test: the detector's width asked, but no line energy to take it at: the width is the "
+                     "series fit's, as Fit lines takes it")
     msg = getattr(ref, 'message', '') if ref is not None else ''
     why = refused or ('no line in the sum (%s)' % msg if msg else 'no line in the sum')
     unchecked = ''                     # the fallback off (main man, 2026-12-18): the unchecked fit, never a refusal
@@ -2147,12 +2216,26 @@ def _line_test(spectra, total, opt):
         series = ((ref.peaks[j].centre, ref.peaks[j].fwhm), (max(lo_r, lo_b), min(hi_r, hi_b)), each, j,
                   len(ref.peaks) - 1)
         r_w, o_w, j_w, e_w = ref, o, j, width_at
+        fl_each = each
     else:
+        def stop(words):                                         # Fit lines' record where it gives no number
+            r = ref if ref is None or (not refused and words == why) else replace(ref, ok=False, message=words)
+            return dict(ref=r, options=o, width_at=width_at, j=None, refused=words, delta_chi2=delta,
+                        noise=dict(kev=float(noise), source=source, measured=measured), edge_lines=list(edges),
+                        escape=escape)
         if not asked:                                            # missing input: Fit lines' reason
-            raise ValueError('line test: %s, and no line energy or no box to fall back on' % why)
+            raise LineTestStop('line test: %s, and no line energy or no box to fall back on' % why, stop(why))
         lo, hi = min(o1.x_range), max(o1.x_range)
         if not np.any((x >= lo) & (x <= hi)):
-            raise ValueError('line test: %s, and the box (%.4g to %.4g keV) holds no channel' % (why, lo, hi))
+            if not _fl._in_box(centre, box, noise):
+                words = _fl.OUTSIDE_BOX % (centre, min(box), max(box))
+            else:
+                got = _fl._fallback_fits(x, fdata, templates, o1, centre, noise, poisson, why, found_at=found_at,
+                                         noise_set=noise_set, measured=measured)
+                words = '%s; %s' % (why, got if isinstance(got, str) else
+                                    'the box (%.4g to %.4g keV) holds no channel' % (lo, hi))
+            raise LineTestStop('line test: %s, and the box (%.4g to %.4g keV) holds no channel' % (why, lo, hi),
+                               stop(words))
         if not _fl._in_box(centre, box, noise):                  # Fit lines refuses here; the engine does not
             fl_no_number = True
             why = fl_refused = _fl.OUTSIDE_BOX % (centre, min(box), max(box))
@@ -2176,6 +2259,7 @@ def _line_test(spectra, total, opt):
                      % (why, got, detector_fwhm(centre, noise), centre))
         else:
             ref_fb, _each_fb, _j_fb, o_fb, words, e_used, kind = got
+            fl_each = _each_fb
         hs = _Shape.of(ref_fb, 0, kind)
         fw_e = detector_fwhm(e_used, noise)
         changes = dict(centre='held', width='fixed', fixed_fwhm_kev=fw_e)
@@ -2201,8 +2285,8 @@ def _line_test(spectra, total, opt):
         width_err = _fl.width_errors(x, fdata, templates, scale, o, ref, j, poisson)
     elif source == 'run' and e_w is not None:                    # #459: the width measured from the run
         sw = _fl.measured_fwhm_err(e_w, measured)                # #799 item 2: its error holds measure_noise's scale
-        r_w = replace(r_w, peaks=[replace(q, fwhm_err=sw) if kk == j_w else q for kk, q in enumerate(r_w.peaks)])
-        width_err = _fl.width_errors(x, fdata, templates, scale, o_w, r_w, j_w, poisson)
+        r_s = replace(r_w, peaks=[replace(q, fwhm_err=sw) if kk == j_w else q for kk, q in enumerate(r_w.peaks)])
+        width_err = _fl.width_errors(x, fdata, templates, scale, o_w, r_s, j_w, poisson)
         width_err_each = []                                      # every element is fitted at that width
         for sp in spectra:
             out = [math.nan] * len(sp)
@@ -2213,7 +2297,7 @@ def _line_test(spectra, total, opt):
                     ed, et = raw, [escape_template(d, escape['shift']) for d in raw]
                 else:
                     ed, et = (raw if mode == 'none' else [strip_escape(d, opt.escape_scale) for d in raw]), None
-                vals = _fl.width_errors(ed[0][:, 0], ed, et, scale, o_w, r_w, j_w, poisson)
+                vals = _fl.width_errors(ed[0][:, 0], ed, et, scale, o_w, r_s, j_w, poisson)
                 for kk, v in zip(idx, vals):
                     out[kk] = float(v)
             width_err_each.append(out)
@@ -2231,14 +2315,15 @@ def _line_test(spectra, total, opt):
                 opt.core, "; its eta fitted on the series' sum at the fallback's centre and width"
                 if opt.core == 'pseudo-voigt' else ''))
     rec = dict(refused=fl_refused, fallback=words, fallback_kind=kind, fit_lines_refuses=fl_no_number,
-               unchecked=unchecked, fallen=fallen, ref=r_w,
+               unchecked=unchecked, fallen=fallen, ref=r_w, options=o_w, width_at=e_w, j=j_w,
+               fl_each=fl_each if _is_rung0(opt) else None,
                delta_chi2=delta, limits=limits, width_err=width_err, width_err_each=width_err_each,
                noise=dict(kev=float(noise), source=source, measured=measured), edge_lines=list(edges), notes=notes,
                escape=escape, escape_notes=esc_notes)
     return opt2.check(), series, hs, rec
 
 
-def fit_elements(spectra, total, options=None, series=None, progress=None, on_point=None):
+def fit_elements(spectra, total, options=None, series=None, progress=None, on_point=None, measured_noise=None):
     """The sum fitted with nothing held, then each element started from it, nothing held (with a line shape other
     than the Gaussian, the shape held unless ``shape_free``; module docs).
     ``spectra``: per element, the series of normalised spectra (each an (N, 3) array energy keV / value / sigma,
@@ -2252,7 +2337,9 @@ def fit_elements(spectra, total, options=None, series=None, progress=None, on_po
     number of threads the scatter's fits run on (``_deps.parallel_map``). Returns an ``ElementsFit``.
     With ``line_test`` 'on' (module docs, "The line test, the fallback and the limits") the series is Fit lines' own
     and ``series`` must be None; that may stop, with Fit lines' reason, only on missing input (no line energy or no
-    box and no line in the sum; ValueError); 'nocheck' likewise.
+    box and no line in the sum; ``LineTestStop``, a ValueError); 'nocheck' likewise. ``measured_noise``: with the
+    line test, a ``fluorescence.measure_run_noise`` result for ``total``, used instead of measuring again (Fit lines'
+    ``measured_noise``: the recommender measures once for all the fits it tries; #739 step 9b).
     ``on_point`` (a function, or None; #739 step 9a, for LSS_Reader2 #743's live rows): called as ``on_point(k,
     point)`` once point k is fitted, in order, with a ``PointFit`` of what the result holds at k (the same objects);
     with the #773 law pull, on the final pass only. It shows progress only: the result does not depend on it."""
@@ -2261,10 +2348,40 @@ def fit_elements(spectra, total, options=None, series=None, progress=None, on_po
     if opt.line_test in ('on', 'nocheck'):
         if series is not None:
             raise ValueError("series is made by the line test with line_test 'on': give None")
-        opt, series, hs, lt = _line_test(spectra, total, opt)
+        opt, series, hs, lt = _line_test(spectra, total, opt, measured_noise)
     prog = ensure(progress)
     with prog:
         return _fit_elements(spectra, total, opt, series, prog, hs, lt, on_point)
+
+
+#: the background polynomial's terms in order (``peaks.BACKGROUNDS``' order n: the first n + 1)
+TERM_ORDER = tuple(sorted(TERMS, key=TERMS.get))
+
+
+def fit_lines_options(line_options=None, poisson=True, detector_width=None, noise_kev=_fl.NOISE_KEV_DEFAULT,
+                      strip_escapes=True, credible=True, limits_when_refused=True, fallback=True, noise_set=None,
+                      family=None, beam_kev=None, width_from_run=True, escape_scale=1.0, target=None, n_spectra=None,
+                      detector_at_kev=None):
+    """Rung 0 (#739 steps 8 and 9b): the options that make the engine Fit lines' fit, from ``fit_line_series``' own
+    arguments, their names and meaning (``n_spectra``: the series' length, for ``detector_width`` None: the detector's
+    width for a single spectrum, #334). The line test on ('nocheck' without ``credible``), the centre held at the
+    series', the width the sum's or the detector's (``detector_at_kev``: where no line is asked for, XeRay's median
+    centre), the series' peaks, the line options' core with no tail, step or scatter, their background polynomial
+    (their ``terms``, else every term of their ``background``'s order), and Fit lines' escape, weights, fallback,
+    limits, noise and families."""
+    o = line_options or peaks.FitOptions(n_peaks=1)
+    if detector_width is None:
+        detector_width = n_spectra == 1
+    terms = tuple(o.terms) if getattr(o, 'terms', None) is not None else \
+        TERM_ORDER[:peaks.BACKGROUNDS[o.background] + 1]
+    return ElementsOptions(line_options=o, centre='held', width='detector' if detector_width else 'sum',
+                           peaks='series', line_test='on' if credible else 'nocheck', core=o.shape, shape='gauss',
+                           terms=terms, background='own', scatter='none', strip_escapes=strip_escapes,
+                           escape_scale=float(escape_scale) if strip_escapes is not False else 1.0,
+                           noise_kev=float(noise_kev), noise_set=noise_set, noise_from_run=bool(width_from_run),
+                           beam_kev=beam_kev, family=family, target=target, weights='poisson' if poisson else 'data',
+                           fallback=bool(fallback), limits=bool(limits_when_refused),
+                           detector_at_kev=detector_at_kev).check()
 
 
 def _prep(opt, escape=None):
@@ -2290,7 +2407,7 @@ def _series_escape(total, opt, o, shape, window):
                            np.sqrt(np.sum([d[:, 2] ** 2 for d in arrays], axis=0))])
     centre = float(o.centres[0]) if o.centres else float(shape[0])
     box = (float(min(o.x_range)), float(max(o.x_range))) if o.x_range else (float(window[0]), float(window[1]))
-    esc = fit_escape(tot, centre, detector_fwhm(centre, opt.noise_kev), box, force=mode == 'fit')
+    esc = _fl.fit_escape(tot, centre, detector_fwhm(centre, opt.noise_kev), box, force=mode == 'fit')
     if esc['used']:
         why = esc['why'] + "; its size free at each point, the sum's and each element's, where its template reaches the window"
     else:
@@ -2824,6 +2941,8 @@ def _linear_point(k, d, els_k, opt, s):
     esc = esc if esc is not None and esc.get('used') else None
     n_el = len(els_k)
     xw, yw, sw, kt = _total_counts(d, 0, [[q] for q in els_k], None if f is None else f[:, k:k + 1], lo_w, hi_w)
+    if s.get('k_total') is not None and not np.any((yw > 0) & (sw > 0)):    # no count, no sigma: the series' scale,
+        kt = float(s['k_total'])                                            # as Fit lines' one count (#626, 9b)
     c, w_t = float(s['shape'][0]), float(hw['total'])
     ft = None if held_t is None else held_t[k]
     words = list(info_t[k].get('words', []))
@@ -2919,7 +3038,10 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     w_shapes = 5 if shaped else 0
     law = opt.shape_pull_target == 'law' and bool(_free_names(opt))
     w_first = 10 if law and opt.shape_pull else 0           # the law's first pass, when a pull follows it
-    prog.start(5 + w_scatter + w_shapes + w_first + 10, 'Fitting the elements')
+    # the sum alone (Fit lines through the engine, #739 step 9b; a single spectrum): Fit lines' words on the bar
+    alone = not spectra
+    prog.start(5 + w_scatter + w_shapes + w_first + 10, 'Fitting lines' if alone else 'Fitting the elements')
+    at_each = 'each spectrum' if alone else 'each point'
     o = opt.line_options or peaks.FitOptions(n_peaks=1)
     prep = _prep(opt)
     tot = [prep(d) for d in total]
@@ -3087,17 +3209,18 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
              scatter_record=sc_rec, method=method, n_points=len(tot), held_width=held_width, companions=comps,
              others=others, other_index=o_idx, family_record=fam_rec, escape=escape, linear=linear,
              line_errs=line_errs, peak_shapes=peak_shapes, peak_errs=peak_errs, line_eta=line_eta,
-             scale_by_misfit=bool(lt is not None and lt['fallback_kind'] == 'scaled'))
+             scale_by_misfit=bool(lt is not None and lt['fallback_kind'] == 'scaled'),
+             fit_lines_each=None if lt is None else lt.get('fl_each'), k_total=_series_k(tot, lo_w, hi_w))
     if law:                                                 # card s92: a first pass with nothing pulled
         first = _points(tot, els, replace(opt, shape_pull=None), s,
-                        prog.stage(w_first or 10, len(tot), 'each point, first pass'),
+                        prog.stage(w_first or 10, len(tot), at_each + ', first pass'),
                         None if opt.shape_pull else on_point)
         s['pull_targets'], law_notes = _pull_targets(opt, s, (first[0], first[2]), f)
         notes += law_notes
-        got = _points(tot, els, opt, s, prog.stage(10, len(tot), 'each point'), on_point) if opt.shape_pull \
+        got = _points(tot, els, opt, s, prog.stage(10, len(tot), at_each), on_point) if opt.shape_pull \
             else first
     else:
-        got = _points(tot, els, opt, s, prog.stage(10, len(tot), 'each point'), on_point)
+        got = _points(tot, els, opt, s, prog.stage(10, len(tot), at_each), on_point)
     total_fits, point_flags, each, combined, flags, dof_t, dof_e, np_t, np_e, k_t, k_e = got
     prog.finish()
     line_shape = dict(kind=opt.shape, free=bool(free), free_names=tuple(free), total=sp_t, elements=sp_e)
@@ -3107,7 +3230,7 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
                        (float(lo_w), float(hi_w)), opt, '; '.join(notes), line_shape, sc_rec,
                        dict(total=dof_t, each=dof_e), dict(total=np_t, each=np_e), dict(total=k_t, each=k_e), s,
                        {} if lt is None else {kk: v for kk, v in lt.items()
-                                              if kk not in ('escape', 'escape_notes', 'ref')},
+                                              if kk not in ('escape', 'escape_notes', 'ref', 'fl_each')},
                        series_ref=lt['ref'] if lt is not None else keep.get('ref'))
 
 
@@ -3127,6 +3250,9 @@ def _points(tot, els, opt, s, sp_points, on_point=None):
         if k:
             sp_points.step()
         rt, words, each_k, flags_k, comb, at_t, at_e = _point(k, d, [els[e][k] for e in range(n_el)], opt, s)
+        fl = s.get('fit_lines_each')
+        if fl is not None and k < len(fl):          # rung 0 (#739 step 9b): the sum's fit says what Fit lines' said
+            rt = replace(rt, message=fl[k].message, options=fl[k].options)
         total_fits.append(rt)
         point_flags.append(words)
         dof_t.append(at_t[0])
