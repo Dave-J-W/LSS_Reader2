@@ -105,13 +105,13 @@ def _same(got, want, where, bad):
         assert isinstance(got, list) and len(got) == len(want), where
         for i, (g, w) in enumerate(zip(got, want)):
             _same(g, w, '%s[%d]' % (where, i), bad)
-    elif isinstance(want, float) and not isinstance(want, bool):
-        assert isinstance(got, (int, float)), where
+    elif isinstance(want, float):
+        assert isinstance(got, (int, float)) and not isinstance(got, bool), where
         rtol = (RTOL_SUMMING if where.endswith('.summing_cost') else RTOL_FIT) if FITTED.search(where) else RTOL_ARITH
         atol = ABS_OFFSET_KEV if where.endswith('.centre_offset') else 1e-300
         if not ((math.isnan(got) and math.isnan(want)) or math.isclose(got, want, rel_tol=rtol, abs_tol=atol)):
             bad.append('%s: %r != %r (rtol %g, atol %g)' % (where, got, want, rtol, atol))
-    elif got != want:
+    elif got != want or isinstance(got, bool) != isinstance(want, bool):     # a bool matches a bool alone (1 == True)
         bad.append('%s: %r != %r' % (where, got, want))
 
 
@@ -428,6 +428,12 @@ def test_the_recipe_compared_on_its_keys_is_no_loophole():
     assert len(bad_of(moved(('rows', 0, 3), 1 + 1e-4))) == 1
     assert bad_of(moved(('rows', 0, 3), 1 + 1e-7)) == []
     assert len(bad_of(moved(('width_err', 0, 0), 1 + 1e-4))) == 1
+    # a bool matches a bool alone: True for 1 in the recipe, 1 for True, True for a row's scan number 1
+    assert bad_of(lambda g: g['lines_fit'].update(poisson=1)) == ['default.lines_fit.poisson: 1 != True']
+    assert bad_of(lambda g: g['lines_fit']['preset']['line']['step'].update(on=1)) != []
+    assert bad_of(lambda g: g['rows'][0].__setitem__(0, True)) == ['default.rows[0][0]: True != 1']
+    with pytest.raises(AssertionError):                     # a bool for a float
+        bad_of(lambda g: g['rows'][0].__setitem__(2, True))
     # a key the golden holds that the window no longer gives fails, in the recipe and in its preset, and so does a
     # list of the preset of another length
     for edit in (lambda g: g['lines_fit'].pop('noise_used'), lambda g: g['lines_fit']['preset']['line'].pop('step'),
