@@ -28,7 +28,8 @@ What is checked, on synthetic files only:
 - the landing never runs inside waitForTask's event loop (review M1);
 - the save and remakeStale called while the job is under way wait for it and use the complete counts; the save's
   wait is the window's usual one, events handled and a busy bar shown, and Cancel counts here (review L3); closing
-  the window with an automatic save to write takes the job's counts (review L2);
+  the window with an automatic save to write takes the job's counts (review L2); another file opened during the
+  save's wait is opened after the save, which is written as a save without the wait writes it;
 - counts left unknown with no job (a job that raises, a landing that fails) are counted by the next caller that
   needs them: the stale check, the save, a live tick (review L4);
 - with the heartbeat on, the landing is a section of the opening's run;
@@ -681,4 +682,54 @@ def test_the_landing_is_a_heartbeat_section_of_the_opening(qapp, recorder, monke
         assert 'Series: countSpectra (an MCA file read)' not in names
     finally:
         heartbeat.uninstall()
+    assert recorder.exceptions == []
+
+
+def _saved_rows(w):
+    """The workbook's saved rows (every column but the time of the save) and each row's data, of the open file."""
+    wb = workbookmod.Workbook(w.workbookPath())
+    rows = [{k: v for k, v in r.items() if k != 'saved'} for r in wb.results()]
+    return rows, [wb.data(r['id']) for r in rows]
+
+
+def test_another_file_opened_during_the_saves_wait_is_opened_after_the_save(window, qapp, recorder, tmp_path, gates):
+    """File B named (File > Open) while a save of file A waits for A's counts: the opening is not made inside the
+    wait's event loop, which would clear A's results under the save. The wait ends as Cancel ends it, A's files are
+    counted on the window's thread, A's save is written exactly as a save without the wait writes it, and B is
+    opened after it."""
+    from PyQt5.QtCore import QTimer
+    ref_spec = _make(tmp_path / 'ref')                           # the same files as A, for a save without the wait
+    a = _make(tmp_path / 'a')
+    b = _make(tmp_path / 'b', name='fb')
+    w = window
+    w.prefs['auto_save'] = False
+
+    def item():
+        return dict(scans=[2, 4], data=np.arange(6.0).reshape(3, 2), columns=['x', 'y'], label='A result',
+                    recipe='x = 1')
+    _open(w, ref_spec, defer=False)
+    w.seriesAll = [SERIES]
+    assert len(w.saveToWorkbook('scan', [item()])) == 1
+    ref_rows, ref_data = _saved_rows(w)
+    assert len(ref_rows) == 1 and ref_rows[0]['series_points'] == 5
+    w.mcaCountCache = {}
+    gates.hold()                                                 # A's job held: the save waits
+    _open(w, a)
+    w.seriesAll = [SERIES]
+    assert w.scanPointsPending() == {1, 2, 3, 4}
+    opened = []
+
+    def open_b():                                                # File > Open, in the save's wait
+        opened.append(getattr(w, 'waitingForTask', 0))
+        w.openSpecFile(fname=b)
+    QTimer.singleShot(100, open_b)
+    ids = w.saveToWorkbook('scan', [item()])
+    assert opened == [1]                                         # B was named during the wait
+    assert len(ids) == 1 and os.path.abspath(w.specFileName) == os.path.abspath(a)   # A saved, still open
+    rows, data = _saved_rows(w)
+    assert rows == ref_rows                                      # identical to the save without the wait
+    assert len(data) == 1 and np.array_equal(data[0], ref_data[0])
+    assert _until(qapp, lambda: os.path.abspath(w.specFileName) == os.path.abspath(b))   # then B opened
+    _landed(w, qapp)
+    assert w.scanPoints == TRUE and w.ui.scanListWidget.count() == 5    # B open as any opening opens it
     assert recorder.exceptions == []

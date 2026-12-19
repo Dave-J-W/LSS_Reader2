@@ -738,6 +738,11 @@ class MainWindow (QMainWindow, BurnTabs):
             self.notify('"'+str(fname)+'" is not a SPEC file (it does not start with #F), or it cannot be read. Nothing was changed.')
             self.ui.statusBar.showMessage('Not a SPEC file')
             return
+        if getattr(self,'mcaCountWaiters',None):
+            # #828 (b): a save waits for the open file's MCA counts: it is written first (with the counts made here),
+            # then this file is opened (mcaCountOpenAfterSave)
+            self.mcaCountOpenAfterSave(fname)
+            return
         self.specFileName=fname
         self.specWarmDrop()                   # #743 step 4: the last opening's reading ahead is never taken now
         self.mcaCountDrop()                   # #828 (b): nor its MCA spectra counts (another file, or this one again)
@@ -1553,8 +1558,9 @@ class MainWindow (QMainWindow, BurnTabs):
         the count job under way is waited for as the window waits for its other work (mcaCountWait: waitForTask,
         events handled, a busy bar in the status bar) and landed here (its stale check made once this turn is over:
         the caller may be writing the workbook); a count still unknown with no job left (a job dropped, or the wait
-        cancelled: the job is then dropped) is counted here, as before. None when no file was read. Raises
-        RuntimeError when another SPEC file was opened during the wait (the caller's counts would be of that file)."""
+        cancelled: the job is then dropped) is counted here, as before. None when no file was read. A SPEC file
+        named during the wait is opened after the save (mcaCountOpenAfterSave); should the open file still change
+        during the wait some other way, this raises RuntimeError (the caller's counts would be of the other file)."""
         if getattr(self,'scanPoints',None) is None:
             return None
         if getattr(self,'mcaCount',None) is not None:
@@ -1584,7 +1590,37 @@ class MainWindow (QMainWindow, BurnTabs):
         def waiting(progress):
             while not task.wait(0.05):
                 progress.check()            # Cancel in the status bar: the wait ends (Cancelled), the job does not
-        self.waitForTask(progressmod.BackgroundTask(waiting,label=self.MCA_COUNT_WAIT_LABEL,name='lss-mca-count-wait'))
+        waiter=progressmod.BackgroundTask(waiting,label=self.MCA_COUNT_WAIT_LABEL,name='lss-mca-count-wait')
+        waiters=self.__dict__.setdefault('mcaCountWaiters',[])
+        waiters.append(waiter)              # (openSpecFileNamed ends the wait when another file is to be opened)
+        try:
+            self.waitForTask(waiter)
+        finally:
+            waiters.remove(waiter)
+
+    def mcaCountOpenAfterSave(self,fname):
+        """Another SPEC file named while a save waits for the open file's MCA counts (mcaCountWait): opening it now,
+        inside the wait's event loop, would clear the open file's results under the save and the save would refuse
+        (its counts would be of the other file). Instead the wait is ended as Cancel ends it: the save counts the
+        open file's files itself, on the window's thread, and is written; the other file is opened once that is
+        over (mcaCountOpenLater: after the save's turn and outside any wait for a task). The last file named
+        wins."""
+        self.mcaCountOpenAfter=fname
+        self.ui.statusBar.showMessage('Opening %s once the save under way is written' % paths.base(fname),8000)
+        for waiter in list(getattr(self,'mcaCountWaiters',None) or []):
+            waiter.cancel()
+        QTimer.singleShot(0,self.mcaCountOpenLater)
+
+    def mcaCountOpenLater(self):
+        """The file named during a save's wait (mcaCountOpenAfterSave) opened, once no save waits for counts and
+        not in the middle of a read or a fit (waitForTask's event loop: tried again after it)."""
+        if getattr(self,'mcaCountWaiters',None) or getattr(self,'waitingForTask',0):
+            QTimer.singleShot(self.MCA_COUNT_POLL_MS,self.mcaCountOpenLater)
+            return
+        fname=getattr(self,'mcaCountOpenAfter',None)
+        self.mcaCountOpenAfter=None
+        if fname is not None:
+            self.openSpecFileNamed(fname)
 
     def liveTick(self):
         """L1: the file grew: read it again, keep the selection (L3), stop at the end (L4)."""
