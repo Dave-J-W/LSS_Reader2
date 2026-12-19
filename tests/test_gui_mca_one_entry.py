@@ -214,9 +214,13 @@ def test_the_files_line_names_the_main_result():
     assert fitlines.main_line({'main': 'sum'}) == "main result: " + P.MAINS['sum']
     words = ["something else", "the main result: Combined asked, but only one element was fitted, so the sum's fit "
                                "is the scan's"]
-    assert fitlines.main_line({'main': 'sum', 'words': words}) == (
+    assert fitlines.main_line({'main': 'sum', 'main_asked': 'combined', 'words': words}) == (
         "main result: the sum's fit (Combined asked, but only one element was fitted, so the sum's fit is the scan's)")
     assert fitlines.main_line({'main': 'combined'}).startswith('main result: Combined, the elements')
+    # S1 of the review: what was written, and why Combined (asked) was not
+    assert fitlines.main_line({'main': 'combined', 'main_asked': 'combined'}, 'sum', 'stopped') == (
+        "main result: the sum's fit (Combined asked, but the per-element fits were stopped)")
+    assert fitlines.main_line({'main_asked': 'sum'}, 'sum') == "main result: " + P.MAINS['sum']
 
 
 @pytest.mark.gui
@@ -383,3 +387,65 @@ def test_the_layouts_rows_of_another_model_are_saved_without_a_recipe(qapp, reco
     finally:
         w.close()
     assert recorder.exceptions == []
+
+
+def _combined_window(window, qapp, tmp_path):
+    import copy
+    from test_fitlines_window import _open_elements
+    w = _open_elements(window, qapp, tmp_path)
+    p = copy.deepcopy(w.mcaPreset)
+    p['fit'] = {'model': 'two-models', 'main': 'combined'}
+    w.mcaPresetApply(p)
+    return w
+
+
+def _fit_with_elements_job(w, qapp, instead):
+    """Fit lines with the elements' job replaced by ``instead(real, label, fn, a, k)``."""
+    real = w.runInBackground
+
+    def run(label, fn, *a, **k):
+        if fn.__name__ == 'fit_elements_job':
+            return instead(real, label, fn, a, k)
+        return real(label, fn, *a, **k)
+    w.runInBackground = run
+    try:
+        w.mcaFitLines()
+        qapp.processEvents()
+    finally:
+        del w.runInBackground
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize('path', ['stopped', 'failed', 'dropped', 'process failed'])
+def test_the_main_result_line_names_what_was_written_when_the_elements_do_not_come(window, qapp, tmp_path, recorder,
+                                                                                    monkeypatch, path):
+    """S1 of the review: under Main result Combined the files' line said Combined although the elements' result was
+    dropped (the rows the sum's), and said nothing after a Stop or a failure. It now names what was written: the
+    sum's, and why Combined is not."""
+    from lss_core.fitcore import elements as FE
+    w = _combined_window(window, qapp, tmp_path)
+
+    def instead(real, label, fn, a, k):
+        if path == 'stopped':
+            raise pg.Cancelled()
+        if path == 'process failed':
+            raise procjob.JobFailed('a test')
+        out = real(label, fn, *a, **k)
+        if path == 'dropped':
+            w.mcaIntData = [list(r) for r in w.mcaIntData]      # a merge while the elements ran
+        return out
+    if path == 'failed':
+        fit = FE.fit_elements
+
+        def boom(spectra, *a, **k):
+            if spectra:
+                raise RuntimeError('a test')
+            return fit(spectra, *a, **k)
+        monkeypatch.setattr(FE, 'fit_elements', boom)
+    _fit_with_elements_job(w, qapp, instead)
+    assert recorder.exceptions == []
+    assert not w.mcaMainCombined and w.mcaElementsData is None
+    why = {'stopped': 'the per-element fits were stopped', 'failed': 'the per-element fits failed',
+           'process failed': 'the per-element fits failed',
+           'dropped': 'the per-element fits were dropped (the rows changed meanwhile)'}[path]
+    assert w.mcaMainLine() == "main result: the sum's fit (Combined asked, but %s)" % why

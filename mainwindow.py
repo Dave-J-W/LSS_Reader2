@@ -3100,6 +3100,7 @@ class MainWindow (QMainWindow, BurnTabs):
         main result (#739 step 9: Fit lines names it after this) and are not Combined's."""
         self.mcaMainResult=None
         self.mcaMainCombined=False
+        self.mcaMainWhy=''
         if scans is False:
             scans=getattr(self,'selectedScanNums',None) or []
         self.mcaIntOrigin=(getattr(self,'specFileName',None),
@@ -14565,6 +14566,7 @@ class MainWindow (QMainWindow, BurnTabs):
             fitlines.name_main(both,plan,plan.data)
         self.mcaMainResult=both      # its 'main' (named above, or by the elements' stage) names the files' result
         self.mcaMainCombined=False   # the rows are the sum's until the elements' stage makes Combined's the main
+        self.mcaMainWhy=''           # why Combined, asked, was not written (fitlines.MAIN_NOT_WRITTEN), or ''
         self.mcaLineLimits=out.limits
         self.mcaLineWidthErr=out.width_err
         self.mcaLinePileup=out.pileup           # #421: the correction applied to these rows, or None (_flu_pileup.txt)
@@ -14617,9 +14619,11 @@ class MainWindow (QMainWindow, BurnTabs):
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
                                       po=po,named=True,process=True)
         except progressmod.Cancelled:
+            self.mcaMainNotWritten(both,'stopped')
             self.notify(fitlines.ELEMENTS_STOPPED,title='Fit lines',level='info')
             return
         except (procjob.JobFailed,)+fitlines.FAILURES as e:
+            self.mcaMainNotWritten(both,'failed')
             self.log.info('Fit lines: the per-element fit failed',exc_info=True)
             self.notify(fitlines.elements_failed_text(e),title='Fit lines')
             return
@@ -14627,13 +14631,16 @@ class MainWindow (QMainWindow, BurnTabs):
             self.applyMcaFitMode()                # the button reads Fit lines again
         if efit is statusprogress.BUSY:
             return
-        efit=fitlines.take_main(both,efit)       # #739 step 9: the main result named, the ElementsFit
+        rest,efit=efit,efit['elements'] if isinstance(efit,dict) else efit
         if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
+            self.mcaMainNotWritten(both,'dropped')
             self.notify(fitlines.ELEMENTS_DROPPED,title='Fit lines',level='info')
             return
         edata=self.mcaElementsRows(efit,nums,pileup=pileup)[1]      # the one place that reads an ElementsFit
         if edata is None:
+            self.mcaMainNotWritten(both,'failed')
             return
+        fitlines.take_main(both,rest)            # #739 step 9: the main result named, once the elements are kept
         if recommended:
             self.notify(fitlines.ELEMENTS_RECOMMENDED,title='Fit lines',level='info')
         edata.key=key               # what they are of: drawn, saved and exported only while current
@@ -14661,11 +14668,21 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaIntData=fitlines.main_rows(self.mcaIntData,edata)
         self.mcaMainCombined=True
 
+    def mcaMainNotWritten(self,both,why):
+        """The elements' stage gave no Combined (``why``: 'stopped', 'failed' or 'dropped'): the files' line says the
+        sum's, and why, where these are still the rows of that Fit lines (the review's S1)."""
+        if getattr(self,'mcaMainResult',None) is both:
+            self.mcaMainWhy=why
+
     def mcaMainLine(self):
-        """The files' line naming the scan's main result after Fit lines (fitlines.main_line), or ''."""
-        if not getattr(self,'mcaLinesFit',None):
+        """The files' line naming the result the rows hold after Fit lines (fitlines.main_line): Combined only where
+        Combined's rows were written (mcaMainCombine), else the sum's, with why where Combined was asked; ''
+        without Fit lines' rows."""
+        both=getattr(self,'mcaMainResult',None)
+        if not getattr(self,'mcaLinesFit',None) or not both:
             return ''
-        return fitlines.main_line(getattr(self,'mcaMainResult',None))
+        return fitlines.main_line(both,'combined' if getattr(self,'mcaMainCombined',False) else 'sum',
+                                  getattr(self,'mcaMainWhy',''))
 
     def mcaScanTauRead(self,edata,efit,pileup):
         """The scan's own tau (lss_core.pileup.scan_tau_for_fit) from the per-element fit ``efit`` as the fit made it

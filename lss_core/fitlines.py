@@ -1097,17 +1097,31 @@ def remake_refusal(lines_fit):
     return '' if model == 'two-models' else REMAKE_REFUSED % model
 
 
-def main_line(both):
+# why Combined, asked, was not written (the review's S1 of #739 step 9): the elements' stage did not give it
+MAIN_NOT_WRITTEN = {'stopped': 'the per-element fits were stopped', 'failed': 'the per-element fits failed',
+                    'dropped': 'the per-element fits were dropped (the rows changed meanwhile)'}
+
+
+def main_line(both, written=None, why=''):
     """The files' line naming the scan's main result (#736's A: "the export names which one it wrote"; #739 step 9):
-    'main result: ' and its words (``presets.MAINS``), with why where Combined was asked but fewer than two elements
-    were fitted (the entry's word); '' where no main result was named (no Fit lines, or none yet)."""
+    'main result: ' and its words (``presets.MAINS``). ``written``: the result the rows hold ('sum' or 'combined';
+    None: ``both['main']``, the entry's); where Combined was asked and the sum's are written, why: ``why`` (a key of
+    ``MAIN_NOT_WRITTEN``: the elements' stage stopped, failed or dropped) or the entry's word (fewer than two elements
+    fitted). '' where Fit lines named nothing (no Fit lines result)."""
     from .fitcore import presets as fit_presets
-    main = (both or {}).get('main')
-    if main not in fit_presets.MAINS:
+    both = both or {}
+    main = written if written is not None else both.get('main')
+    if main not in fit_presets.MAINS or ('main' not in both and 'main_asked' not in both):
         return ''
     lead = 'the main result: '
-    why = [w for w in (both.get('words') or []) if str(w).startswith(lead)]
-    return 'main result: %s%s' % (fit_presets.MAINS[main], ' (%s)' % why[-1][len(lead):] if why else '')
+    said = ''
+    if main == 'sum' and both.get('main_asked') == 'combined':
+        if why:
+            said = 'Combined asked, but %s' % MAIN_NOT_WRITTEN.get(why, why)
+        else:
+            words = [w for w in (both.get('words') or []) if str(w).startswith(lead)]
+            said = words[-1][len(lead):] if words else ''
+    return 'main result: %s%s' % (fit_presets.MAINS[main], ' (%s)' % said if said else '')
 
 
 def main_rows(rows, edata):
