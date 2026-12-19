@@ -8,7 +8,8 @@ the window's events once more before it hands the live fits over (``waitForTask`
 What is checked, on synthetic data only:
 - a run on the synthetic seven-element scan builds the Fit check's state and layout fewer times than before (counted
   on main before this step: 7 builds and 4 full canvas draws), makes no more full canvas draws, and ends with a
-  picture equal to the pixel to a full draw forced then;
+  picture equal to the pixel to a full draw of its artists forced then, the layout held (``_drawn_again``: no
+  redraw lost, nothing stale on show);
 - each redraw still to come is dropped, never made, when the run is stopped, a new run starts, the rows it was asked
   for are replaced, or the window closes in between; a spectrum picked by hand meanwhile is not taken back by the
   play;
@@ -36,6 +37,22 @@ BASELINE_DRAWS = 4
 
 def _pause(s):
     threading.Event().wait(s)          # the recorder fixture makes time.sleep a no-op
+
+
+def _drawn_again(cv):
+    """The canvas drawn whole once more with its figure's layout engine held for that draw (its artists where they
+    are), as RGBA. A settled picture equal to it shows every artist as it is now: no redraw was lost. The engine is
+    held because a constrained layout is not a fixed point of one draw at every canvas size: on main before #743's
+    third step too, the next full draw of a settled Fit check moved its panels by a pixel or so (some thousands of
+    pixels changed at most window heights, none at others), so a comparison with a forced draw that runs the engine
+    again passed or failed with the window's height, the screen's (LSS_TEST_SCREEN=portrait) included."""
+    eng = cv.figure.get_layout_engine()
+    eng.execute = lambda fig: None
+    try:
+        type(cv).draw(cv)
+    finally:
+        del eng.execute
+    return np.asarray(cv.buffer_rgba()).copy()
 
 
 def _pump(w, qapp, timeout=60.0):
@@ -122,10 +139,57 @@ def test_a_run_builds_the_fit_check_fewer_times_and_ends_as_a_full_draw(window, 
     if cv._draw_pending:
         cv.draw()
     settled = np.asarray(cv.buffer_rgba()).copy()
-    type(cv).draw(cv)                             # a full draw forced now, its layout engine run again
-    forced = np.asarray(cv.buffer_rgba()).copy()
+    forced = _drawn_again(cv)                     # a full draw forced now, every artist as it is
     assert settled.shape == forced.shape
     assert np.array_equal(settled, forced), '%d pixels differ' % int((settled != forced).any(axis=2).sum())
+    assert _layout_moves(cv) < LAID_OUT_PX        # and laid out: the engine run again moves no panel
+    assert recorder.exceptions == []
+
+
+LAID_OUT_PX = 4      # the engine's own creep on a settled page, 1.57 px at worst seen
+STALE_PX = 10        # a text change drawn without the layout run again, 16 px and up
+
+
+def _layout_moves(cv):
+    """How far (device pixels, the largest of any axes' edges) one more run of the figure's layout engine moves the
+    panels. A Fit check drawn whole after its last change of size or text moves by about 0.01 px at most canvas
+    heights; on the short canvas of the landscape window's least height (332 px) the engine is not a fixed point and
+    creeps by 1.57, then 0.90, then 0.51 px on successive runs (``LAID_OUT_PX`` allows for that). One whose panels
+    were drawn without the layout run again after a change of its text (a part redraw where a whole one was due) moves
+    by 16 px or more (``STALE_PX``). ``_drawn_again`` holds the engine, so it cannot see that by itself."""
+    fig = cv.figure
+    w, h = fig.bbox.width, fig.bbox.height
+    before = [ax.get_position().bounds for ax in fig.axes]
+    fig.get_layout_engine().execute(fig)
+    after = [ax.get_position().bounds for ax in fig.axes]
+    assert len(before) == len(after) and before
+    return max(max(abs(a - b) * s for a, b, s in zip(p, q, (w, h, w, h))) for p, q in zip(before, after))
+
+
+def test_the_full_draw_comparison_sees_a_picture_left_stale(window, qapp, tmp_path, recorder, monkeypatch):
+    """The comparisons above catch what they are for: a Fit check whose artists changed after its last drawing (a
+    redraw lost) differs from ``_drawn_again``; one drawn after a change of its text without its layout run again (a
+    part redraw where a whole one was due) passes that comparison but moves when the engine runs (``_layout_moves``).
+    The window is given a height of its own: on a short canvas the engine gives up on a longer label (axes collapsed
+    to zero) and moves nothing, whatever the screen."""
+    w, e = _elements(window, qapp, tmp_path, monkeypatch)
+    w.resize(w.width(), 1000)
+    for _ in range(5):
+        qapp.processEvents()
+    _passes_first(w, qapp, monkeypatch)
+    w.mcaFitLines()
+    assert _pump(w, qapp)
+    cv = e['canvas']
+    if cv._draw_pending:
+        cv.draw()
+    settled = np.asarray(cv.buffer_rgba()).copy()
+    assert _layout_moves(cv) < LAID_OUT_PX                           # laid out as it is
+    e['axes']['b'].set_title('changed since it was drawn')          # as a lost redraw would leave it
+    assert (settled != _drawn_again(cv)).any(axis=2).sum() > 100
+    e['axes']['b'].set_ylabel('a much longer label than it had', fontsize=24)   # drawn without the layout run
+    settled = _drawn_again(cv)
+    assert np.array_equal(settled, _drawn_again(cv))                # the held comparison cannot see it
+    assert _layout_moves(cv) > STALE_PX                             # the layout check does
     assert recorder.exceptions == []
 
 
