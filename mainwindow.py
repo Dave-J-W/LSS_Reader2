@@ -1457,7 +1457,8 @@ class MainWindow (QMainWindow, BurnTabs):
             task.wait()
         self.mcaCountDrop()
         try:
-            self.mcaCountLand(task,check,job)
+            with heartbeat.section('Series: MCA spectra counts landed (the job\'s result taken)'):
+                self.mcaCountLand(task,check,job)
         except Exception:                   # noqa: BLE001 (review L4: the next caller that needs them counts them)
             self.log.exception('the MCA spectra counts of %s could not be landed',job['spec'])
             return False
@@ -16537,14 +16538,16 @@ class MainWindow (QMainWindow, BurnTabs):
     def heartbeatPending(self):
         """#743's heartbeat (views.heartbeat, a developer's instrument): True while something of a Fit lines run is
         still to come after mcaFitLines returned (its automatic save, the Fit check's play, the partner areas' worker
-        and their redraw), so that the run's recording waits for it."""
+        and their redraw), so that the run's recording waits for it. #828 (b): and the opening's MCA spectra count
+        job, so that its landing is recorded in the opening's run."""
         t=getattr(self,'mcaCheckTimer',None)
         try:
             playing=t is not None and t.isActive()
         except RuntimeError:            # the window is being deleted
             playing=False
         return (bool(getattr(self,'autoSavePending',None)) or playing or getattr(self,'mcaPartnerJob',None) is not None
-                or bool(getattr(self,'mcaCheckLaterCalls',None)))     # #743 step 3: a Fit check redraw to come
+                or bool(getattr(self,'mcaCheckLaterCalls',None))      # #743 step 3: a Fit check redraw to come
+                or getattr(self,'mcaCount',None) is not None)         # #828 (b): the counts still to land
 
     def heartbeatLabels(self):
         """#743's heartbeat: the plots' names for its sections ({canvas or view: name}); the others are named by

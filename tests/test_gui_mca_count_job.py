@@ -643,3 +643,37 @@ def test_counts_left_unknown_with_no_job_are_counted_by_the_next_caller(window, 
             assert w.liveRead() == ([], [])                     # no growth from an unknown count either
         assert w.scanPoints == TRUE and w.scanPointsPending() == set()
     assert recorder.exceptions == []
+
+
+def test_the_landing_is_a_heartbeat_section_of_the_opening(qapp, recorder, monkeypatch, tmp_path):
+    """With LSS_GUI_HEARTBEAT set and deferring on, the opening's run waits for the count job (heartbeatPending) and
+    records its landing as a section of its own, so a recording shows when the counts arrive and what the landing
+    costs on the window's thread; the opening counted no MCA file itself."""
+    import json
+    from test_gui_heartbeat import _on, _settle, _aggregates_only
+    from views import heartbeat
+    heartbeat.uninstall()
+    try:
+        out = tmp_path / 'heartbeat' / 'summary.json'
+        _on(monkeypatch, out)
+        from mainwindow import MainWindow
+        w = MainWindow()
+        w.directory = str(tmp_path)
+        rec = heartbeat.recorder()
+        assert rec is not None and rec.window is w
+        spec = _make(tmp_path / 'data')
+        w.mcaCountDefer = True
+        w.openSpecFile(fname=spec)
+        assert w.mcaCount is not None and w.heartbeatPending()
+        _settle(qapp, rec)
+        assert w.mcaCount is None and w.scanPoints == TRUE
+        s = json.loads(out.read_text(encoding='utf-8'))
+        _aggregates_only(s)
+        names = set(s['sections'])
+        assert s['runs'] == 1
+        assert "Series: MCA spectra counts landed (the job's result taken)" in names, sorted(names)
+        assert "Series: MCA spectra count started (off the window's thread)" in names
+        assert 'Series: countSpectra (an MCA file read)' not in names
+    finally:
+        heartbeat.uninstall()
+    assert recorder.exceptions == []
