@@ -2756,10 +2756,13 @@ class MainWindow (QMainWindow, BurnTabs):
         series={e:v[0] for e,v in self.mcaElementsSeries([n],[ent],list(d.elements)).items() if v[0] is not None}
         return fitlines.elements_point(d,n,series,strip)
 
-    def mcaElementsTip(self,i):
+    def mcaElementsTip(self,i,paired=False):
         """Row ``i``'s per-element words for the result list's tooltip: the fit code's flags of each element at that point
-        and the summing cost, or '' where there are no per-element results for the row."""
-        d=self.mcaElementsPaired() if self.mcaElementsViewOn() else None
+        and the summing cost, or '' where there are no per-element results for the row. ``paired``: the result
+        ``mcaElementsPaired()`` gives now when the view is on (None when off), as updateMcaInt passes it once for every
+        row (#743: finding it again for each row digested every spectrum each time, which grows as the square of the
+        rows and froze the window for over a second on a real seven-element scan); False: find it here."""
+        d=paired if paired is not False else (self.mcaElementsPaired() if self.mcaElementsViewOn() else None)
         if d is None or i>=len(d.frame):
             return ''
         lines=['Per-element fits, method: %s' % d.method]
@@ -4151,6 +4154,7 @@ class MainWindow (QMainWindow, BurnTabs):
             return
         try:
             self.ui.mcaDataListWidget.clear()
+            paired=self.mcaElementsPaired() if self.mcaElementsViewOn() else None    # once, not once a row (#743)
             for i in range(len(self.mcaIntData)):
                 if self.ui.mcaXAxisComboBox.currentIndex()==0:
                     string=str(self.mcaIntData[i][0])+'\t'+'%.4e'%self.mcaIntData[i][3]+'\t'+'%.4e'%self.mcaIntData[i][4] 
@@ -4179,7 +4183,7 @@ class MainWindow (QMainWindow, BurnTabs):
                     tip=self.mcaLimitTip(lim) if lim is not None else self.mcaFallbackTip(fb)
                 elif wid is not None:
                     tip=self.MCA_WIDTH_TIP
-                etip=self.mcaElementsTip(i)        # #570: the fit code's words per element at this point
+                etip=self.mcaElementsTip(i,paired)        # #570: the fit code's words per element at this point
                 if etip:
                     tip=tip+'\n\n'+etip if tip else etip
                 if tip:
