@@ -22,6 +22,13 @@ FROM_FILE, PINNED = 'from file', 'pinned'
 BIG = 1e6                      # a spin box's bound where the row has none
 DECIMALS = 4
 ACTS = {'sum': 'sum fit only', 'elements': 'elements only', 'check': 'check/output'}
+# the rows acting on one fit by nature, whatever the model: comparison fits and dialogs beside the sum, the per-element
+# background's source relative to the sum's, and the switch of the per-element fits (#739 step 9's inventory, its
+# "stay, by nature"). Every other row acting on one fit does so only under 'two-models': under 'per-element' and
+# 'fit-lines' the engine applies it to both fits (main man, 2026-12-18), so its label goes there
+BY_NATURE = ('code.legacy_dialog', 'beside.pymca', 'beside.pymca_snip_kev', 'beside.pymca_lines',
+             'background.source', 'checks.elements')
+TWO_MODELS = 'two-models'
 
 
 def _name(path):
@@ -35,10 +42,19 @@ def choice_note(path, value):
     return (getattr(P, 'CHOICE_NOTES', None) or {}).get((path, value))
 
 
-def short_tip(option):
-    """The row's one-sentence tooltip: its label and, where today's code applies it to one fit only, which (#738's
-    spec: those words go when the one engine of #739 takes the option in)."""
-    acts = ACTS.get(option.acts_on)
+def acts_words(option, model=TWO_MODELS):
+    """The words saying which fit the row acts on, under the preset's ``fit.model``: 'check/output' for a check or
+    output row; 'sum fit only' or 'elements only' for a row acting on one fit, under 'two-models', or under any model
+    for a row of ``BY_NATURE``; else None (the row acts on both fits)."""
+    if option.acts_on == 'check' or model == TWO_MODELS or option.path in BY_NATURE:
+        return ACTS.get(option.acts_on)
+    return None
+
+
+def short_tip(option, model=TWO_MODELS):
+    """The row's one-sentence tooltip: its label and, where it acts on one fit under ``model`` (``acts_words``),
+    which (#738's spec: those words go when the one engine of #739 takes the option in)."""
+    acts = acts_words(option, model)
     return '%s%s.' % (option.label, ', ' + acts if acts else '')
 
 
@@ -254,6 +270,13 @@ class Control(QWidget):
             self.finished.emit()
 
     # ---------------------------------------------------------------- greyed, misfit
+    def set_model(self, model):
+        """The preset's ``fit.model`` now: the tooltip says which fit the row acts on under it (``short_tip``)."""
+        tip = short_tip(self.option, model)
+        if tip != self._tip:
+            self._tip = tip
+            self._show_tip()
+
     def set_greyed(self, reason):
         """Grey the control with ``reason`` as its tooltip (None: light it, its own tooltip again)."""
         self._greyed = reason
