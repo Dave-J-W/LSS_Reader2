@@ -14957,7 +14957,8 @@ class MainWindow (QMainWindow, BurnTabs):
         if not by:
             return set()
         try:
-            exp=self.specExperiment()
+            with heartbeat.section('Monitor rule: the experiment (specExperiment)'):
+                exp=self.specExperiment()
             if any(len(exp.scans[n].columns.get('Monc',()))!=len(ii) for n,ii in by.items()):
                 self.log.info('%s: the monitor rule judges nothing: the spectra are not one per point of their '
                               'scans',title)
@@ -14965,18 +14966,21 @@ class MainWindow (QMainWindow, BurnTabs):
                 return set()
             shown=getattr(self,'mcaKeVData',None) or {}
             wit={}
-            for n,ii in by.items():
-                if all(i in shown for i in ii):
-                    w=exp._elastic_witness(n,([self.mcaKeV(i) for i in ii],[self.mcaPar[i] for i in ii]))
-                    if w is not None:
-                        wit[n]=w
-            rep=exp.monitor_doubt(sorted(by),s,wit)
+            with heartbeat.section('Monitor rule: the elastic witness'):
+                for n,ii in by.items():
+                    if all(i in shown for i in ii):
+                        w=exp._elastic_witness(n,([self.mcaKeV(i) for i in ii],[self.mcaPar[i] for i in ii]))
+                        if w is not None:
+                            wit[n]=w
+            with heartbeat.section('Monitor rule: monitor_doubt'):
+                rep=exp.monitor_doubt(sorted(by),s,wit)
         except Exception as e:      # noqa: BLE001 (the sums go on without the rule, and the recipe says so)
             self.log.info('%s: the monitor rule not applied',title,exc_info=True)
             self.notify('%s: the monitor rule was not applied (%s).' % (title,e),title=title)
             return set()
         self.mcaDoubtJudged=s
-        self.monitorDoubtNotes(title,rep)
+        with heartbeat.section('Monitor rule: notes posted'):
+            self.monitorDoubtNotes(title,rep)
         out=set(rep.left_out())
         return {i for n,ii in by.items() for j,i in enumerate(ii) if (n,j) in out}
 
