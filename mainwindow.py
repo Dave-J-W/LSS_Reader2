@@ -14651,6 +14651,8 @@ class MainWindow (QMainWindow, BurnTabs):
                 self.redrawMcaKeepingView()
         except Exception:
             self.log.exception('Fit lines: the fits were not drawn')
+        # #743: the partner areas asked for now wait for the per-element stage that follows (mcaPartnerHeld)
+        self.mcaPartnerHeld='the per-element fits' if eplan is not None else None
         with heartbeat.section('Fit lines: Fit check redrawn and played'):
             self.mcaCheckChanged(play=True)         # #354: the Fit check shows each fit as it comes in
         self.command=out.command
@@ -14727,6 +14729,7 @@ class MainWindow (QMainWindow, BurnTabs):
             self.notify(fitlines.elements_failed_text(e),title='Fit lines')
             return
         finally:
+            self.mcaPartnerHeld=None                  # #743: the partner areas' worker may start now
             with heartbeat.section('Fit lines, elements: unlocked'):
                 self.applyMcaFitMode()                # the button reads Fit lines again
         if efit is statusprogress.BUSY:
@@ -15898,6 +15901,7 @@ class MainWindow (QMainWindow, BurnTabs):
         fits, results and ratios are not shown meanwhile, as they are about to be replaced."""
         self.mcaLive=dict(nums=list(nums),fits=[None]*len(nums),reader=[False]*len(nums),last=None)
         self.mcaPartnerDrop()               # #743: the last run's partner areas, if still computing, are not used
+        self.mcaPartnerHeld=None
         for e in getattr(self,'mcaCheckPages',[]):
             e['dirty']=True
         if getattr(self,'mcaCheckTimer',None) is not None:
@@ -16057,10 +16061,26 @@ class MainWindow (QMainWindow, BurnTabs):
                                partner,target=lf.get('target'))     # #738 A2: a pinned Target's partner
         if pending:                             # said as still to come in panel (d), never as a fit with no number
             pl=pending[0]
-            st['partner_why']=('the %s fit at %.4g keV is running; the %s/%s ratio is drawn here when it is done'
-                               % (pl['partner'],pl['partner_kev'],pl['partner'],pl['main']))
+            st['partner_why']=self.mcaPartnerWhy(pl)
             st['partner_pending']=True
         return st
+
+    def mcaPartnerWhy(self,pl):
+        """What panel (d) says while the partner areas of ``pl`` (fluorescence.partner_line's dict) are to come (#743):
+        that their fit waits, while its worker has not started because the window waits for other work (the
+        per-element fits that follow Fit lines' sum: mcaPartnerHeld; another job: its name), else that it runs (its
+        worker starts at the next tick of the partner timer, mcaPartnerPoll)."""
+        job=getattr(self,'mcaPartnerJob',None)
+        fit='the %s fit at %.4g keV' % (pl['partner'],pl['partner_kev'])
+        ratio='the %s/%s ratio is drawn here when' % (pl['partner'],pl['main'])
+        if job is None or job.get('task') is None:
+            held=getattr(self,'mcaPartnerHeld',None)
+            if held:
+                return '%s waits for %s; %s they are done' % (fit,held,ratio)
+            if getattr(self,'waitingForTask',0):
+                names=sorted(getattr(self,'backgroundLabels',None) or [])
+                return '%s waits for %s; %s it is done' % (fit,', '.join(names) or 'the work under way',ratio)
+        return '%s is running; %s it is done' % (fit,ratio)
 
     # #743: the partner areas (one fitlines.partner_areas call, about 1 s on a real scan) are computed by a worker,
     # a process of its own when worker processes are on (lss_core.procjob, as Fit lines: the fit's Python loops
@@ -16112,6 +16132,7 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def mcaPartnerStart(self,job):
         """Start ``job``'s worker (procjob.partner_areas: fitlines.partner_areas, unchanged), with no status-bar line."""
+        self.mcaPartnerHeld=None                    # whatever held it is over (a stage that ended without saying so)
         job['task']=procjob.start(procjob.partner_areas,job.pop('args'),label=self.PARTNER_LABEL,
                                   progress=progressmod.Progress(self.PARTNER_LABEL,track=False))
 

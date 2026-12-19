@@ -330,3 +330,45 @@ def test_a_worker_process_that_died_is_logged_as_a_warning(tfc_xf, qapp, recorde
     said = [r for r in caplog.records if 'partner fit' in r.getMessage()]
     assert len(said) == 1 and said[0].levelno == logging.WARNING, [(r.levelname, r.getMessage()) for r in said]
     assert 'gave no number' in w.mcaCheckPages[0]['state']['partner_why']
+
+
+def test_during_the_per_element_fits_the_partner_is_said_to_wait(window, qapp, tmp_path, recorder, monkeypatch):
+    """The seven-element scan: the partner's worker waits for the per-element stage that follows the sum (the window
+    waits for that job), and meanwhile (d) says that the fit waits for the per-element fits, not that it runs; once
+    the stage is over (d) says the fit runs, and then it is drawn."""
+    w = tfw._open_elements(window, qapp, tmp_path)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    seen = []
+    real = w.runInBackground
+
+    def watch(label, fn, *a, **k):
+        if fn is procjob.fit_elements_job:          # the per-element stage starts: what (d) says, what runs
+            st = w.mcaCheckPages[0]['state']
+            seen.append((st.get('partner_pending'), st.get('partner_why'), w.mcaPartnerJob['task']))
+        return real(label, fn, *a, **k)
+    monkeypatch.setattr(w, 'runInBackground', watch)
+    w.mcaFitLines()
+    assert len(seen) == 1
+    pending, why, task = seen[0]
+    assert pending and task is None
+    assert ' waits for the per-element fits; ' in why and 'running' not in why, why
+    st = w.mcaCheckPages[0]['state']                # the stage is over: the worker starts at the next tick
+    assert st['partner_pending'] and ' is running; ' in st['partner_why'], st['partner_why']
+    assert _settle(w, qapp)
+    assert w.mcaCheckPages[0]['state'].get('partner') is not None
+    assert recorder.exceptions == []
+
+
+def test_other_work_holding_the_partner_is_named(tfc_xf, qapp, recorder):
+    """Held by another job of the window (its wait, waitForTask), the partner's fit is said to wait for that job."""
+    from lss_core.fitcore import fluorescence
+    w = tfc_xf
+    pl = fluorescence.partner_line(6.40)
+    w.mcaPartnerJob = None
+    assert ' is running; ' in w.mcaPartnerWhy(pl)
+    w.waitingForTask, w.backgroundLabels = 1, {'Compare presets'}
+    try:
+        assert w.mcaPartnerWhy(pl).startswith('the Kβ fit at 7.058 keV waits for Compare presets; ')
+    finally:
+        w.waitingForTask, w.backgroundLabels = 0, set()
+    assert recorder.exceptions == []
