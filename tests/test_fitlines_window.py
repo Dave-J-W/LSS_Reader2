@@ -256,6 +256,13 @@ def test_recommended_fit_lines_unchanged(window, qapp, tmp_path, recorder):
     assert any('chosen from the conditions' in m and choice in m for m in st['messages']), st['messages']
     fit = _calls(st['script'])['fit_lines'][1]
     assert _close(fit['error_scale'], st['lines_fit']['error_scale']), st['script']
+    # the chosen method's detector width (False: the detector's noise, not a width) and its error scale, in the
+    # script and the command; the tooltip's error-bar rule with its scales, and the methods tried first
+    assert fit['detector_width'] is False, st['script']
+    assert 'errors times %g' % st['lines_fit']['error_scale'] in st['command'], st['command']
+    tip = st['tooltip']
+    assert 'report its error × 1.052' in tip and 'template:win=2/series=1 × 1.053' in tip, tip
+    assert 'Tried first: ' in tip and 'not run: ' in tip, tip
     _check('recommended', st)
 
 
@@ -324,6 +331,7 @@ def test_centre_outside_the_range_with_no_monitor_unchanged(window, qapp, tmp_pa
     # the golden holds no script (#796): the monitor None reaches it
     flu = _calls(st['script'])['fluorescence'][1]
     assert 'monitor' in flu and flu['monitor'] is None and 'monitor_gain' not in flu, st['script']
+    assert st['tooltip'] == '', st['tooltip']         # no recommender: the list has no tooltip
     _check('centre_outside', st)
 
 
@@ -352,9 +360,14 @@ def test_limits_and_fallback_unchanged(window, qapp, tmp_path, recorder, monkeyp
     qapp.processEvents()
     assert recorder.exceptions == []
     st = _state(w, recorder)
+    # the golden holds no command (#796): the command's fallback words (#407); with no number, no line's centre
+    # and FWHM in the command; no recommender, so the list has no tooltip
     if case == 'fallback':
-        # the golden holds no command (#796): the command's fallback words (#407)
         assert 'fallback: no line in the sum (a test)' in st['command'], st['command']
+    else:
+        assert 'of the line, ' in st['command'] and not re.search(r'of the line at \S+ \(FWHM', st['command']), \
+            st['command']
+    assert st['tooltip'] == '', st['tooltip']
     _check(case, st)
 
 
@@ -405,6 +418,7 @@ def _elements_state(w, recorder):
     assert all(_close(pile[k], held[k]) for k in held), (pile, held)
     assert any(m.startswith('Fit lines, pile-up:') and tau in m for m in st['messages']), st['messages']
     assert any('now the 7 elements' in m for m in st['messages']), st['messages']
+    assert st['tooltip'] == '', st['tooltip']         # no recommender: the list has no tooltip
     # the sum's fit, which the summary message alone gave before #796 (to 2 to 5 figures): its numbers, at RTOL_FIT
     ref = w.mcaLineFits[0]
     assert any('(sum: %s)' % ref.summary() in m for m in st['messages']), st['messages']
