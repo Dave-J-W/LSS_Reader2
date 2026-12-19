@@ -1,0 +1,202 @@
+"""#743's heartbeat (views.heartbeat), a developer's instrument that measures where the window's thread stalls while
+Fit lines runs: off by default (no timer, sections that do nothing); on, a stall is charged to the section that ran in
+it, a nested one's time to the innermost and a nested event loop's to none; and its summary holds aggregates only.
+Synthetic data only."""
+import json
+import time
+
+import pytest
+from PyQt5.QtCore import QTimer
+from PyQt5.QtWidgets import QWidget
+
+from views import heartbeat
+
+# the summary's keys, all of them: aggregates and settings, no timestamp and no list
+TOP = {'what', 'tick_ms', 'stall_ms', 'settle_s', 'runs', 'wall_s', 'ticks', 'max_gap_s', 'open', 'closed_at_exit',
+       'sections', 'stalls'}
+SECTION = {'count', 'total_s', 'max_s'}
+STALLS = {'count', 'total_s', 'max_s', 'unlabelled_s', 'by_section'}
+CAUSE = {'count', 'total_s', 'max_s', 'self_s', 'lead'}
+
+
+def _busy(s):
+    """Hold the thread for ``s`` seconds (the recorder fixture makes time.sleep a no-op)."""
+    t = time.perf_counter()
+    while time.perf_counter() - t < s:
+        pass
+
+
+def _spin(qapp, s):
+    """Handle events for ``s`` seconds, as an idle window does."""
+    t = time.perf_counter()
+    while time.perf_counter() - t < s:
+        qapp.processEvents()
+        _busy(0.002)
+
+
+def _settle(qapp, rec, timeout=60.0):
+    """Handle events until ``rec``'s run is closed (the window settled after it), at most ``timeout`` s."""
+    t = time.perf_counter()
+    while rec.is_open and time.perf_counter() - t < timeout:
+        qapp.processEvents()
+        _busy(0.002)
+    assert not rec.is_open, 'the run was not closed within %g s' % timeout
+
+
+@pytest.fixture
+def heartbeat_off():
+    """The heartbeat off before and after the test (a test that turns it on leaves nothing on)."""
+    heartbeat.uninstall()
+    yield
+    heartbeat.uninstall()
+
+
+def _on(monkeypatch, path, ms=None):
+    monkeypatch.setenv(heartbeat.ENV, str(path))
+    if ms is None:
+        monkeypatch.delenv(heartbeat.ENV_MS, raising=False)
+    else:
+        monkeypatch.setenv(heartbeat.ENV_MS, str(ms))
+
+
+def _aggregates_only(s):
+    """The summary's structure: exactly the keys above, each leaf a number (or the one text and the flag), no list."""
+    assert set(s) == TOP, sorted(set(s) ^ TOP)
+    assert isinstance(s['what'], str) and isinstance(s['open'], bool)
+    for k in TOP - {'what', 'open', 'sections', 'stalls'}:
+        assert isinstance(s[k], (int, float)) and not isinstance(s[k], bool), k
+    for name, v in s['sections'].items():
+        assert isinstance(name, str) and set(v) == SECTION, (name, v)
+        assert all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v.values()), (name, v)
+    assert set(s['stalls']) == STALLS, s['stalls']
+    for name, v in s['stalls']['by_section'].items():
+        assert isinstance(name, str) and set(v) == CAUSE, (name, v)
+        assert all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v.values()), (name, v)
+
+    def leaves(d):
+        for k, v in d.items():
+            assert not isinstance(v, (list, tuple)), ('a list', k)
+            if isinstance(v, dict):
+                yield from leaves(v)
+            else:
+                yield k, v
+    for k, _v in leaves(s):
+        assert not any(w in k.lower() for w in ('stamp', 'time', 'when', 'start', 'end')), k
+
+
+def test_the_switch_and_the_threshold_from_the_environment():
+    """``LSS_GUI_HEARTBEAT``: unset, empty or 0 is off; 1 the default file in the temporary folder; any other value
+    the summary's path. ``LSS_GUI_HEARTBEAT_MS``: the stall threshold, 200 ms by default."""
+    import os
+    import tempfile
+    assert heartbeat.output_path({}) is None
+    for off in ('', '0', 'off', 'no'):
+        assert heartbeat.output_path({heartbeat.ENV: off}) is None, off
+    want = os.path.join(tempfile.gettempdir(), heartbeat.DEFAULT_NAME)
+    for on in ('1', 'on', 'yes', 'TRUE'):
+        assert heartbeat.output_path({heartbeat.ENV: on}) == want, on
+    assert heartbeat.output_path({heartbeat.ENV: 'some/summary.json'}) == 'some/summary.json'
+    assert heartbeat.stall_ms({}) == heartbeat.STALL_MS == 200
+    assert heartbeat.stall_ms({heartbeat.ENV_MS: '350'}) == 350.0
+    assert heartbeat.stall_ms({heartbeat.ENV_MS: 'x'}) == heartbeat.stall_ms({heartbeat.ENV_MS: '-5'}) == 200.0
+
+
+def test_off_by_default_no_timer_and_a_section_does_nothing(qapp, recorder, monkeypatch, tmp_path, heartbeat_off):
+    """Without LSS_GUI_HEARTBEAT the window makes no heartbeat and no timer; ``section`` gives one shared object that
+    does nothing, at well under 10 µs a block (about 0.2 µs here), and the decorators call straight through."""
+    monkeypatch.delenv(heartbeat.ENV, raising=False)
+    from mainwindow import MainWindow
+    w = MainWindow()
+    w.directory = str(tmp_path)
+    assert heartbeat.recorder() is None
+    assert w.findChildren(QTimer, heartbeat.TIMER_NAME) == []
+    assert heartbeat.section('a') is heartbeat.section('b') is heartbeat.event_loop() is heartbeat._NULL
+    n = 20000
+    t = time.perf_counter()
+    for _ in range(n):
+        with heartbeat.section('a'):
+            pass
+    assert (time.perf_counter() - t) / n < 1e-5
+
+    @heartbeat.timed('t')
+    def f(x, y=1):
+        return x + y
+    assert f(1, y=2) == 3 and f.__wrapped__(1) == 2
+    assert heartbeat.recorder() is None
+    assert recorder.exceptions == []
+
+
+def test_a_300_ms_section_is_one_stall_charged_to_it(qapp, monkeypatch, tmp_path, heartbeat_off):
+    """A section that holds the thread 300 ms is one stall (over 200 ms), charged to it alone: it ran in the stall,
+    its own time in it is the 300 ms and it had the largest share. A quick section is counted but stalls nothing.
+    The summary is written when the run ends and the window has settled."""
+    out = tmp_path / 'hb.json'
+    _on(monkeypatch, out)
+    host = QWidget()
+    rec = heartbeat.install(host)
+    assert rec is heartbeat.recorder() is not None
+    assert len(host.findChildren(QTimer, heartbeat.TIMER_NAME)) == 1
+    rec.begin()
+    _spin(qapp, 0.1)
+    with heartbeat.section('nap'):
+        _busy(0.3)
+    _spin(qapp, 0.1)
+    with heartbeat.section('quick'):
+        pass
+    rec.end()
+    _settle(qapp, rec)
+    s = json.loads(out.read_text(encoding='utf-8'))
+    _aggregates_only(s)
+    by = s['stalls']['by_section']
+    assert by['nap']['count'] == 1 and by['nap']['lead'] == 1, by
+    assert by['nap']['self_s'] >= 0.3 and by['nap']['total_s'] >= 0.3 and by['nap']['max_s'] >= 0.3, by
+    assert 'quick' not in by, by
+    assert s['stalls']['count'] >= 1 and s['stalls']['max_s'] >= 0.3
+    assert s['sections']['nap']['count'] == 1 and s['sections']['nap']['total_s'] >= 0.3
+    assert s['sections']['quick']['count'] == 1
+    assert s['runs'] == 1 and s['open'] is False and s['ticks'] > 5
+    assert s['wall_s'] >= 0.5 + heartbeat.SETTLE_S and s['stall_ms'] == 200
+
+
+def test_nesting_unlabelled_time_and_the_threshold(qapp, monkeypatch, tmp_path, heartbeat_off):
+    """The time of nested sections goes to the innermost (its "self" time): an outer section around a 300 ms inner one
+    ran in the stall too, but the inner one leads it. A stall with no section running is '(unlabelled)'. A nested
+    event loop's time (``event_loop``) is charged to no section, so the outer one is not charged with what it handled.
+    With LSS_GUI_HEARTBEAT_MS=500 the 300 ms block is no stall."""
+    out = tmp_path / 'hb.json'
+    _on(monkeypatch, out)
+    rec = heartbeat.install(QWidget())
+    rec.begin()
+    _spin(qapp, 0.05)
+    with heartbeat.section('outer'):
+        with heartbeat.section('inner'):
+            _busy(0.3)
+    _spin(qapp, 0.05)
+    _busy(0.3)                          # no section
+    _spin(qapp, 0.05)
+    with heartbeat.section('waits'):
+        with heartbeat.event_loop():
+            _spin(qapp, 0.3)            # handles events: no stall, and not its own time
+    rec.end()
+    _settle(qapp, rec)
+    s = json.loads(out.read_text(encoding='utf-8'))
+    by = s['stalls']['by_section']
+    assert by['inner']['lead'] == 1 and by['inner']['self_s'] >= 0.3, by
+    assert by['outer']['count'] == 1 and by['outer']['lead'] == 0 and by['outer']['self_s'] < 0.05, by
+    assert by[heartbeat.UNLABELLED]['count'] >= 1 and by[heartbeat.UNLABELLED]['lead'] >= 1, by
+    assert s['stalls']['unlabelled_s'] >= 0.3
+    assert 'waits' not in by and s['sections']['waits']['total_s'] >= 0.3, s
+    heartbeat.uninstall()
+
+    out2 = tmp_path / 'hb2.json'
+    _on(monkeypatch, out2, ms=500)
+    rec = heartbeat.install(QWidget())
+    rec.begin()
+    _spin(qapp, 0.05)
+    with heartbeat.section('nap'):
+        _busy(0.3)
+    rec.end()
+    _settle(qapp, rec)
+    s = json.loads(out2.read_text(encoding='utf-8'))
+    assert s['stall_ms'] == 500 and 'nap' not in s['stalls']['by_section'], s['stalls']
+
