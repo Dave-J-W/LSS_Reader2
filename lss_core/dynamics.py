@@ -520,10 +520,12 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
         if opts is not None:
             both = flu.fit_lines(opts, **(line_kw or {}))
             why = line_not_found(both)
-            if both.get('fallback') and not why:     # #407: flagged, not refused (the note's words are the fallback's;
-                # with the fallback off, #739 step 9b, both['fallback'] says the number is the unchecked fit)
-                res.notes.append("MCA, the reader's fit: the fallback, the line fitted at the detector's width (%s)"
-                                 % both['fallback'])
+            if both.get('fallback') and not why:     # #407: flagged, not refused (the note's words are the fallback's)
+                if both.get('fallback_kind'):        # the fallback ran ('asked', 'centre' or 'scaled')
+                    res.notes.append("MCA, the reader's fit: the fallback, the line fitted at the detector's width (%s)"
+                                     % both['fallback'])
+                else:                                # the fallback off (#739 step 9b): both['fallback'] already says
+                    res.notes.append("MCA, the reader's fit: %s" % both['fallback'])   # the number is the unchecked fit
             if why:                        # the reader's fit says so instead of a near-zero area (#217)
                 res.notes.append('MCA, the reader\'s fit: %s' % why)
                 for r in flu.rows:
