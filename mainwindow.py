@@ -4193,10 +4193,14 @@ class MainWindow (QMainWindow, BurnTabs):
         frac=self.mcaPresetChecks()[1]        # #738: the preset's Merge window (Checks and output), 0.1 by default
         default=self.mcaMergeWindowDefault(rows,x,frac)
         self.uimcamerge.resLineEdit.setText('%.6g' % default)
+        step=None
+        if x=='qz' and default and frac:
+            step=default/frac
+        elif x=='qz' and rows is not None and len(rows):     # a share of 0: the step, known, said all the same
+            step=fluorescence.grid_step([r[1] for r in rows]) or None
         addendumtip.tip(self.uimcamerge.resLineEdit,
             'Points closer than this on the x axis are merged; on the Qz axis the default is %g x the Qz grid step '
-            '(%s).' % (frac,'%.4g 1/A' % (default/frac) if x=='qz' and default and frac else 'not known'),
-            'mca.merge-window')
+            '(%s).' % (frac,'%.4g 1/A' % step if step else 'not known'),'mca.merge-window')
         self.uimcamerge.show()
         self.uimcamerge.cancelPushButton.clicked.connect(self.mcaMergeDiaClose)
         self.uimcamerge.okPushButton.clicked.connect(self.mcaIntMerge)

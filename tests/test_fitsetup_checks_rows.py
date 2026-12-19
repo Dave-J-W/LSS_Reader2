@@ -77,3 +77,24 @@ def test_a_partner_typed_in_the_box_stays_through_other_edits(window, qapp, tmp_
     qapp.processEvents()
     assert _partner(w) == 600.0
     assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_merge_tooltip_names_the_step_at_a_share_of_0(window, qapp, tmp_path, recorder):
+    """The review's nit 1: at a Merge window share of 0 the window proposes 0, and its tooltip still gives the Qz grid
+    step it knows (it said "not known")."""
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+    w.mcaFitSetup.control('checks.merge_fraction').set_value(0.0)
+    qapp.processEvents()
+    w.ui.mcaSumAllPushButton.click()
+    qapp.processEvents()
+    step = fluorescence.grid_step([r[1] for r in w.mcaIntData])
+    w.ui.mcaXAxisComboBox.setCurrentIndex(1)
+    qapp.processEvents()
+    w.mcaIntMergeDia()
+    edit = w.uimcamerge.resLineEdit
+    assert edit.text() == '0'
+    assert ('default is 0 x the Qz grid step (%.4g 1/A)' % step) in edit.toolTip()
+    w.mcaMergeDiaClose()
+    assert recorder.exceptions == []
