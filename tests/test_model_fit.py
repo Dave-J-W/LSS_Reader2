@@ -9,6 +9,8 @@
   the bit; its error scale (#799 item 6) multiplies the Sum's errors only.
 - **'per-element'** gives the engine's sum as the Sum; the main result is Combined only with two elements or more.
 - **on_point** is called once per point, in order, with the result's own objects, and changes nothing.
+- **The recommender turns the fallback on** under the engine models, over a preset's Fallback off, as Fit lines'
+  recommender does (#809), with a note; without the recommender Fallback off stays off.
 - **on_xeray** (for Fit lines' window through ``fit_sum``) hands over each XeRay fit once, in order, the very object
   the result's 'xeray' holds, under every model, and changes nothing; with the recommender on it is not called.
 
@@ -156,6 +158,31 @@ def test_the_recommenders_error_scale_multiplies_the_sums_errors_only(monkeypatc
         assert a.peaks[0].area_err == b.peaks[0].area_err * 1.5 and a.peaks[0].area == b.peaks[0].area
     plain = M.fit(tot, _preset('fit-lines', **{'sum__escape': 'strip'}), elements=sp, line_options=T.fo())
     assert [q.peaks[0].area_err for q in fe.each[0]] == [q.peaks[0].area_err for q in plain['elements'].each[0]]
+
+
+@pytest.mark.parametrize('model', ['fit-lines', 'per-element'])
+def test_the_recommender_turns_the_fallback_on_under_the_engine(model):
+    # #809 item 1 (main man, 2026-12-18): the bench scored its methods with the fallback on, as Fit lines' recommender
+    # runs them under 'two-models'. A line at the detector's width: the line test fails and the fallback runs
+    sp, tot = T.gen(factor=1.0)
+    if model == 'fit-lines':
+        on_p, off_p, kw_on, kw_off = _preset('fit-lines'), _preset('fit-lines', statistics__fallback=False), {}, {}
+    else:
+        on_p = off_p = _preset('tail-scatter', fit__model='per-element')
+        eo = M.options_of(on_p, T.fo()).elements
+        kw_on = dict(elements_options=T.dataclasses.replace(eo, fallback=True))
+        kw_off = dict(elements_options=T.dataclasses.replace(eo, fallback=False))
+    on = M.fit(tot, on_p, elements=sp, line_options=T.fo(), beam_kev=10.0, recommend=True, **kw_on)
+    off = M.fit(tot, off_p, elements=sp, line_options=T.fo(), beam_kev=10.0, recommend=True, **kw_off)
+    assert on['fallback'] and not on['fallback'].startswith(E.UNCHECKED)        # the fallback ran
+    assert off['method'] == on['method'] and off['fallback'] == on['fallback'] and off['j'] == on['j']
+    assert [(f.peaks[off['j']].area, f.peaks[off['j']].area_err) for f in off['each']] == [
+        (f.peaks[on['j']].area, f.peaks[on['j']].area_err) for f in on['each']]
+    assert M.RECOMMENDER_FALLBACK in off['notes'] and M.RECOMMENDER_FALLBACK in off['elements'].notes
+    assert M.RECOMMENDER_FALLBACK not in on['notes'] and M.RECOMMENDER_FALLBACK not in on['elements'].notes
+    if model == 'fit-lines':                       # without the recommender Fallback off stays off
+        plain = M.fit(tot, off_p, elements=sp, line_options=T.fo(), beam_kev=10.0)
+        assert plain['fallback'].startswith(E.UNCHECKED) and M.RECOMMENDER_FALLBACK not in plain['notes']
 
 
 def test_the_runner_hook_leaves_the_recommender_as_it_was():

@@ -48,9 +48,12 @@ It adds:
 'fit-lines' it is the same recommender with the engine as its runner (``fluorescence.fit_line_series_recommended``'s
 ``runner``): each bench method's options (the weights, the width from the sum or the detector, the escape stripped
 or not, the check: line test 'on', or 'nocheck' for a plain method) replace those of the engine run, the sum's and
-the elements' alike, and the rest of the preset is kept. Its error scale multiplies the Sum's errors only, as in Fit
-lines (#799 item 6, ported as it is: ``fluorescence._scale_errors``, called there). A tried method runs the whole
-engine; the result is the accepted run's.
+the elements' alike, and the rest of the preset is kept, but for the fallback: the recommender turns it on, as Fit
+lines' recommender does (#809, main man, 2026-12-18: the bench scored its methods with the fallback on, so the rule
+table's errors hold only with it). Where the preset has Fallback off, the engine's notes and the Sum's 'notes' say
+so (``RECOMMENDER_FALLBACK``). Its error scale multiplies the Sum's errors only, as in Fit lines (#799 item 6, ported
+as it is: ``fluorescence._scale_errors``, called there). A tried method runs the whole engine; the result is the
+accepted run's.
 
 **on_xeray, on_fit, on_point** (for LSS_Reader2 #743's live rows; they show progress only, the result does not
 depend on them): ``on_xeray(k, XeRayFit)`` with spectrum k's XeRay fit as soon as it is made, the very object the
@@ -69,6 +72,7 @@ from . import presets as P
 
 MODELS = P.MODELS
 MAINS = P.MAINS
+RECOMMENDER_FALLBACK = 'the recommender turns the fallback on'     # #809: over a preset's Fallback off (module docs)
 
 
 def options_of(preset=None, line_options=None, **scan):
@@ -122,7 +126,8 @@ def _engine_options(po, model, n_spectra, elements_options, beam_kev, noise_set,
 
 
 def _runner(base, spectra, xr):
-    """The recommender's runner on the engine (module docs): each method's options replace ``base``'s."""
+    """The recommender's runner on the engine (module docs): each method's options replace ``base``'s, and the
+    fallback is on (``RECOMMENDER_FALLBACK``, a note where ``base`` has it off)."""
     def run(data, options, noise_kev=fl.NOISE_KEV_DEFAULT, progress=None, noise_set=None, beam_kev=None,
             measured_noise=None, escape_scale=1.0, poisson=True, detector_width=False, strip_escapes=True,
             credible=True, **_):
@@ -131,9 +136,13 @@ def _runner(base, spectra, xr):
                      width='detector' if dw else 'sum', strip_escapes=strip_escapes,
                      escape_scale=float(escape_scale) if strip_escapes is not False else 1.0,
                      line_test='on' if credible else 'nocheck', noise_kev=float(noise_kev), noise_set=noise_set,
-                     beam_kev=base.beam_kev if base.beam_kev is not None else beam_kev).check()
+                     beam_kev=base.beam_kev if base.beam_kev is not None else beam_kev, fallback=True).check()
         fe = E.fit_elements(spectra, list(data), eo, progress=progress)
+        if not base.fallback:                   # the preset's Fallback off, overridden (#809)
+            fe.notes = '; '.join(n for n in (fe.notes, RECOMMENDER_FALLBACK) if n)
         both = _sum_of(fe, data, eo, xr)
+        if not base.fallback:
+            both['notes'] = list(both.get('notes') or []) + [RECOMMENDER_FALLBACK]
         both['elements'] = fe
         return both
     return run
