@@ -3068,3 +3068,17 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     your own to keep a partner window or a merge share with it.
   - Caveat: the partner box follows a preset applied or the row edited, but a change in the box does not go back to
     the preset. At their defaults (300 eV, 0.1) the two rows change nothing.
+- **The per-element fit's guard on a degenerate point fit** (#810, the per-element fit misreading Combined with a
+  widened box; main man's decision of 2026-12-19; the owner's rule that a fit always gives a number with an honest
+  error, never by sqrt(chi2/dof)):
+  - What it does: a point's fit, the sum's or an element's, that misses its data by chi2/dof above 1e4 is not
+    reported as it is. Where the held scatter is far above the data in the window, the point is refitted without it,
+    the line with its straight background alone, and that fit is reported with its own error. Otherwise the area is
+    kept and its error widened to cover the line absent (and the refit, where made), so the point says it does not
+    know the area there; Combined adds the elements, so it carries that error. The point's words begin "the guard
+    (#810):" and say which was done.
+  - When to use it: nothing to set. It acts only on settings far from the defaults, such as a box widened over the
+    scatter peak with the family's lines free; no built-in preset reached it on 65 real scans.
+  - Caveat: the guard gives an honest error, not the right number. Where it refits, the line may still be read on the
+    scatter peak (#810's next step keeps the line's centre near its listed energy). A widened error is a model-spread
+    term, which #799's error audit will review.
