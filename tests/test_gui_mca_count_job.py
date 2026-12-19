@@ -96,7 +96,8 @@ def _make(root, name='cj'):
 
 class _Gates:
     """``hold(...)``: the next count job is held at a threading.Event until it is set. ``after``: the job counts
-    first, then waits (``counted`` is set once it has); ``fake``: it returns 999 spectra for every file instead of
+    first, then waits (``counted`` is set once it has); ``held`` is set when a job takes the gate (``paths``: that
+    job's paths), so a test knows which job holds it; ``fake``: it returns 999 spectra for every file instead of
     counting (a result that would show if it ever landed). Jobs with no gate left run freely."""
 
     def __init__(self):
@@ -106,7 +107,7 @@ class _Gates:
         self.calls = []
 
     def hold(self, after=False, fake=False):
-        g = dict(event=threading.Event(), counted=threading.Event(), after=after, fake=fake)
+        g = dict(event=threading.Event(), counted=threading.Event(), held=threading.Event(), after=after, fake=fake)
         with self.lock:
             self.queue.append(g)
             self.all.append(g)
@@ -127,6 +128,8 @@ def gates(monkeypatch):
         g = out.take()
         if g is None:
             return real(progress, paths)
+        g['paths'] = list(paths)
+        g['held'].set()                                          # this job took this gate
         if g['fake']:
             if not g['event'].wait(30):
                 raise TimeoutError('the test never opened the gate')
@@ -284,12 +287,14 @@ def test_a_job_of_a_file_no_longer_open_never_lands(window, qapp, recorder, tmp_
         _open(w, a)
         first = w.mcaCount
         assert first is not None and w.scanPointsPending() == {1, 2, 3, 4}
+        assert g['held'].wait(30) and g['paths'] == sorted(first['paths'])   # A's job holds the gate (review L5)
         _open(w, second)                                         # A's job still held: dropped here
         assert w.mcaCount is not first
         _landed(w, qapp)
         assert w.scanPoints == ref
         g['event'].set()
         assert first['task'].wait(30)
+        assert {c for _, c in first['task'].result.values()} == {999}       # a stale result, made
         _until(qapp, lambda: False, timeout=0.3)                 # time for a stale result to land, if it could
         assert w.scanPoints == ref and _timer_idle(w)
         assert all(c != 999 for _, c in w.mcaCountCache.values())
