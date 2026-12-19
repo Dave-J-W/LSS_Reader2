@@ -454,9 +454,10 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
         except ValueError:
             pass
     if o.centres and o.x_range is not None:
-        # a line the Fit options name outside the range has nothing to fit there, and the fit refused every
-        # spectrum (the owner, 2026-12-08: a centre restored from the workbook for another line). This fit leaves
-        # it out and finds the line in the range, as with no centre; the options keep it
+        # a line the Fit options name outside the range has nothing to fit there: before #739 step 9b (Fit lines
+        # on the one engine) the fit refused every spectrum, and since the engine gives the area at the asked
+        # energy, flagged (the owner, 2026-12-08: a centre restored from the workbook for another line). This
+        # fit still leaves it out and finds the line in the range, as with no centre; the options keep it
         lo, hi = min(o.x_range), max(o.x_range)
         out = [c for c in o.centres if not lo <= c <= hi]
         if out:
@@ -795,11 +796,11 @@ def outcome(plan, both, frames, pars, scans):
     if out.limits and both.get('fallback'):     # #407: never refuse
         n_lim = sum(1 for v in out.limits[0] if v['limit'])
         out.notices.append((
-            'Fit lines, fallback: the sum\'s line is %s, so each spectrum was fitted at the detector\'s '
-            'width (signed areas, flagged; the rows\' tooltips say why). Export writes their 95 %% '
-            'intervals to _flu_limits.txt, %d of them upper limits.'
-            % ('absent' if both['fallback'].startswith('no line in the sum') else 'not credible', n_lim), 'info'))
-    elif out.limits:
+            'Fit lines, %s (signed areas, flagged; the rows\' tooltips say why). Export writes their 95 %% '
+            'intervals to _flu_limits.txt, %d of them upper limits.' % (fallback_words(both['fallback']), n_lim),
+            'info'))
+    elif out.limits:        # not reached since #739 step 9b (only missing input gives no number, and it has no
+        # limits); kept so that a result with limits and no number still says so
         n_lim = sum(1 for v in out.limits[0] if v['limit'])
         out.notices.append((
             'Fit lines gave no number (%s): the list shows each spectrum\'s 95 %% interval instead, '
@@ -815,6 +816,23 @@ def outcome(plan, both, frames, pars, scans):
            ' (sum: %s)' % ref.summary() if each else ' failed (%s)' % (ref.message or 'no line'),
            ', %d of its fits failed (the first: %s)' % (bad, why_bad) if bad else ''), 'info'))
     return out
+
+
+def fallback_words(fallback):
+    """The Messages pane's words for Fit lines' ``fallback`` (the engine's words, #739 step 9b): what was done
+    where the sum's line was not used. The fallback off gives the unchecked fit, at the sum's line as found
+    (``elements.UNCHECKED``); a line asked for outside the box (``fluorescence.OUTSIDE_BOX``) is read at the
+    asked energy from what the box holds; else the line is absent or not credible, and each spectrum is fitted
+    at the detector's width."""
+    from .fitcore import elements, fluorescence
+    if fallback.startswith(elements.UNCHECKED):
+        return ('the sum\'s line failed its check and the Fallback is off, so each spectrum\'s number is the '
+                'unchecked fit, at the sum\'s line as found')
+    if fallback.startswith(fluorescence.OUTSIDE_BOX.split('(')[0]):
+        return ('fallback: the line asked for is outside the box, so each spectrum was fitted at the detector\'s '
+                'width at the asked energy, from what the box holds of the line')
+    return ('fallback: the sum\'s line is %s, so each spectrum was fitted at the detector\'s width'
+            % ('absent' if fallback.startswith('no line in the sum') else 'not credible'))
 
 
 def preset_keywords(preset, line_options=None, family=None):

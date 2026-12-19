@@ -615,3 +615,18 @@ def test_one_fit_lines_builds_the_entrys_options_once(window, qapp, tmp_path, re
     assert recorder.exceptions == []
     assert plan.engine_options() is plan.engine_options()
     assert seen[0][2]['po'] is seen[1][2]['po'] is plan.engine_options()
+
+
+def test_the_fallback_notice_and_the_limits_label_say_what_the_engine_does():
+    """#805's list (the labels the engine made untrue; #805 is step 9b of #739, Fit lines on the one engine): with
+    the Fallback off the number is the unchecked fit, and a line outside the box is read at the asked energy, so
+    the Messages pane no longer says "absent / not credible" for them; the Limits row no longer says "refused"."""
+    from lss_core.fitcore import elements, presets
+    off = fitlines.fallback_words(elements.UNCHECKED + ": no line in the sum; the line as the sum's fit found it")
+    assert 'unchecked fit' in off and 'absent' not in off and "detector's width" not in off
+    box = fitlines.fallback_words(fluorescence.OUTSIDE_BOX % (9.0, 5.6, 7.2) + '; the fallback')
+    assert 'outside the box' in box and 'not credible' not in box
+    assert 'absent' in fitlines.fallback_words('no line in the sum (a test)')
+    assert 'not credible' in fitlines.fallback_words('the line is 3 detector widths wide')
+    row = next(o for o in presets.OPTIONS if o.path == 'statistics.limits')
+    assert 'refused' not in row.label and 'not used' in row.label

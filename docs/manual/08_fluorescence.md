@@ -128,8 +128,10 @@ number for every spectrum:
   Fit setup › Width for your detector, that width is an assumption, and a wrong value moves both the numbers and
   the limits.
 
-A line asked for outside the Range gives no number. Where Fit lines still gives no number, the list shows
-the spectrum's 95 % interval instead, if there is one ("< upper" when it reaches zero).
+A line asked for outside the Range gives the area at the asked energy from what the Range holds of the line,
+flagged. With **Fallback** off in Fit setup › Statistics (Advanced), each spectrum's number is the unchecked fit,
+at the sum's line as found, flagged the same way. Only missing input (no line energy, no Range, or no channel in
+it) gives no number.
 
 ### dI_width: the error from the line's width
 
@@ -263,7 +265,7 @@ rows from the list (Ctrl-click or Shift-click picks several).
   sum's beside them in the workbook, and Export writes them to `<name>_sum_flu.txt`, with the sum's limits,
   width error and pile-up factors as `<name>_sum_flu_limits.txt`, `_width` and `_pileup`. After Fit lines it also writes, as they apply:
   - `<name>_flu_xeray.txt`, XeRay's fit in the same three columns;
-  - `<name>_flu_limits.txt`, the 95 % intervals, where the fallback ran or no number was given;
+  - `<name>_flu_limits.txt`, the 95 % intervals, where the sum's line was not used;
   - `<name>_flu_width.txt`, x, I, dI and dI_width, where the width was fitted on the sum;
   - `<name>_flu_pymca.txt`, with PyMca beside on.
 - **Save** stores the result, with all three x columns, any line fits (XeRay's included), and the settings,

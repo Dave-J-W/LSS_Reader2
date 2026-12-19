@@ -4114,8 +4114,9 @@ class MainWindow (QMainWindow, BurnTabs):
     @staticmethod
     def mcaFallbackTip(fb):
         lim=fb['lim']
-        return ('Fit lines\' fallback (#407): the sum\'s line was not used, so this number is the line fitted at the '
-                'detector\'s width, flagged; its error is conditional on that width. Why and how: %s.%s The '
+        return ('Fit lines\' fallback (#407): the sum\'s line failed its check (#259), so this number is flagged: '
+                'the line at the detector\'s width, its error conditional on that width, or with the Fallback off '
+                'the unchecked fit. Why and how: %s.%s The '
                 'fallback\'s pulls on the public blanks: SD about 1 (docs/notes/'
                 '2026-12-03-fit-lines-box-window-and-fallback.md). Export writes these rows to _flu.txt with '
                 '"fallback" in its header, and the intervals to _flu_limits.txt.'
@@ -4131,8 +4132,8 @@ class MainWindow (QMainWindow, BurnTabs):
 
     @staticmethod
     def mcaLimitTip(lim):
-        return ('Fit lines gave no number here: the sum shows no line that can be the element\'s (#259), so a '
-                'value would be wrong. Instead, the 95 %% Feldman-Cousins interval of the line\'s area at the detector\'s '
+        return ('No number here (since #739 step 9b only where the input is missing). Instead, the 95 %% '
+                'Feldman-Cousins interval of the line\'s area at the detector\'s '
                 'width and the line\'s energy (#261): [%.3g, %.3g], from the area %.3g +- %.3g. %s Measured coverage on '
                 'the public blanks 0.83-0.96 per line (Gaussian-approximation intervals; '
                 'docs/notes/2026-12-02-escape-fit-and-limits.md). Export writes them to <name>_flu_limits.txt, not to '

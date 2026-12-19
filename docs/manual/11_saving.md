@@ -152,7 +152,7 @@ its patch is made again from the recipe.
 | Line/Area Cuts → Export | `<name>S# n_F# m_cut.txt`, `<name>S# n_sumcut.txt` | x, I, σ |
 | MCA → Export Integral | `<name>_flu.txt` | x (frame, Qz or energy), I, σ: the reader's fit or the window sum |
 | | `<name>_flu_xeray.txt` | x, I, σ: XeRay's fit, after Fit lines |
-| | `<name>_flu_limits.txt` | each spectrum's 95 % interval, where Fit lines fell back or gave no number |
+| | `<name>_flu_limits.txt` | each spectrum's 95 % interval, where the sum's line was not used |
 | | `<name>_flu_width.txt` | x, I, dI, dI_width, where the line's width was fitted on the sum |
 | | `<name>_flu_pymca.txt` | x, I, σ: PyMca's fit, with PyMca beside on |
 | MCA → Export Spectrum | `<name><scan>_<point>_<Qz>_mca.txt` | energy (eV), I, σ |

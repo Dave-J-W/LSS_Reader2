@@ -3044,7 +3044,7 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     (`line.pull_length_ev`, 0: none; `ElementsOptions.shape_pull` on the freed tail length) and Tail length pulled
     toward (`line.pull_target`: held, or law, each element's own length against its rate); Statistics › Line test
     (`statistics.line_test`: off, or on, Fit lines' check, line test, fallback and limits in the per-element fit,
-    with the Fallback and Limits when refused rows) and Fallback's core (`statistics.fallback_core`: Gaussian, or
+    with the Fallback and Limits rows) and Fallback's core (`statistics.fallback_core`: Gaussian, or
     the preset's Peak shape).
   - When to use them: the pull with the tail's length freed on weak or high-rate scans (#773's cards: 10 to 20 eV);
     the line test where an element's line may be absent and Fit lines' rule is wanted for the elements too.

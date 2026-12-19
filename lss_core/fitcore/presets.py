@@ -429,7 +429,7 @@ _ROWS = (
     # Fit lines' fallback and limits; since #739 step 9's Line test row the per-element fit's too, with it on
     ('statistics.fallback', 'flag', None, 'advanced', 'Fallback (elements: with the line test on)', 'statistics',
      'advanced', 'both', False, None),
-    ('statistics.limits', 'flag', None, 'advanced', 'Limits when refused (elements: with the line test on)',
+    ('statistics.limits', 'flag', None, 'advanced', 'Limits where the line is not used (elements: with the line test on)',
      'statistics', 'advanced', 'both', False, None),
     ('corrections.pileup', 'choice', ('auto', 'on', 'off'), 'model', 'Pile-up', 'corrections', 'main', 'both',
      False, None),
