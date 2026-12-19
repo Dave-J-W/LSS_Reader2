@@ -86,3 +86,38 @@
   after the per-element stage, the partner's arrival), which this step does not touch.
 - **From main before #821 to step 2:** stalls summed 5.9 → 3.8 s (save on) and 5.1 → 3.1 s (save off); the
   longest 1.8 → 0.9 s and 0.6 s. Next candidate: fewer or lighter full redraws of the Fit check.
+
+## Step 3 (#743): the Fit check's redraws in turns of their own, built once
+
+- **What stalled** (step 2, real scan, save off): Fit lines' first turn (the monitor rule, the plan, the element
+  spectra, and the Fit check brought forward and built for the live start); a full draw of the Fit check run back
+  to back with the first live fits' drawing; the end of the sum (the result applied, and the Fit check built again);
+  and the per-element stage's redraw.
+- **Three changes:**
+  - the wait for a worker (`waitForTask`) handles the window's events once more before it hands a batch of live
+    fits over, so that a full draw made in one pass and the live fits' drawing never run back to back;
+  - the play's first step waits its gap (`MCA_CHECK_GAP_MS`) after the page's full draw too (`mcaCheckTick`);
+  - the Fit check's redraw at the live start, with the page coming forward, and its redraw and play after the sum
+    run in a later pass of the event loop (`mcaCheckLater`), each dropped when the run is stopped, a new run starts,
+    the window closes, or (the result's) its fits or rows were replaced; the result list and the spectra no longer
+    each build the Fit check again as they take a result (`mcaCheckHolding`), at the end of both stages. The
+    per-element stage's redraw stays in its own turn: its result panel would otherwise show the sum's rows beside
+    the list's new ones while it waits.
+- **Not changed:** what is drawn, saved or reduced, and the monitor rule. The canvas is still drawn whole 5 times a
+  run: each of those pictures differs from the one before and is on show for a while (the live start until the
+  first fit, the result during the per-element stage, the elements until the partner's areas come), so none was
+  dropped. A part redraw after the per-element stage was not tried: its result panel takes other rows and panel
+  (d) other words, and the layout moves with them.
+- **Measured on the synthetic seven-element scan** (the heartbeat driver, save off, two runs each, a canvas of
+  about 2534 px across):
+
+  | | 40 spectra, main | 40 spectra, step 3 | 150 spectra, main | 150 spectra, step 3 |
+  |---|---|---|---|---|
+  | stalls | 5, 1.50 s | 5, 1.30 s | 6, 1.96 s | 6, 1.63 s |
+  | the longest | 0.38 s | 0.31–0.32 s | 0.55 s | 0.33 s |
+  | the Fit check's state built | 8 | 4 | 8 | 4 |
+  | its full draws | 5, 1.17 s | 5, 1.17 s | 5, 1.17 s | 5, 1.16 s |
+
+  Each stall is now one full draw of the Fit check (0.22–0.30 s here), or the per-element stage's end. On the
+  synthetic scan the monitor rule and the Fit check's state take milliseconds; the real scan's numbers are
+  main man's to measure.
