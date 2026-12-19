@@ -35,9 +35,7 @@ Rewrite the reference only for a deliberate change of these tabs, and say so in 
     LSS_UPDATE_BURN_TABS=1 pytest tests/test_gui_burn_tabs_fingerprint.py -n0
 """
 import json
-import math
 import os
-import re
 
 import numpy as np
 import pytest
@@ -45,25 +43,12 @@ import pytest
 import recipe_values
 import sweep
 import synth
+from fingerprint import g as _g, t as _t      # shared with the MCA tab's fingerprint (#525)
 
 pytestmark = pytest.mark.gui
 
 REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', 'burn_tabs.json')
 BURN_SCRIPT = os.path.join(os.path.dirname(REF), 'gid_script_window', 'burn_script.json')
-
-
-def _g(v, digits=4):
-    """A number to ``digits`` significant digits, as text (NaN and infinities by name)."""
-    v = float(v)
-    return repr(v) if not math.isfinite(v) else '%.*g' % (digits, v)
-
-
-NUMBER = re.compile(r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?')
-
-
-def _t(text):
-    """A text with every number in it written '#' (the module's docstring says why)."""
-    return NUMBER.sub('#', text) if isinstance(text, str) else text
 
 
 def _layout(lay):
