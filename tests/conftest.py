@@ -77,19 +77,53 @@ SERIAL_ENV = ('LSS_UPDATE_CRASHES', 'LSS_UPDATE_GOLDEN')
 WORKER_MEMORY_MB = 2048          # a worker of the quick suite peaks near 1.6 GB (measured 2026-11-24)
 
 
-SHARD_ENV = 'LSS_SHARD'      # 'i/N': only every N-th test, from the i-th (CI runs the quick suite as N jobs, tests.yml)
+SHARD_ENV = 'LSS_SHARD'      # 'i/N': only the i-th of N parts (CI runs the quick suite as N jobs, tests.yml)
+# each test module's measured time (s), written by tests/tools/quick_durations.py from junit files (#673)
+DURATIONS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'quick_durations.json')
+
+
+def _module_times():
+    """{module: seconds} from the durations file, or {} when it is missing or unreadable."""
+    import json
+    try:
+        with open(DURATIONS_FILE, encoding='utf-8') as f:
+            table = json.load(f)
+        return {str(k): float(v) for k, v in table.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
 
 
 def shard_of(nodeids, shard):
-    """The test ids of shard 'i/N': every N-th of ``nodeids`` in sorted order, from the i-th. Spread this way, a
-    file's tests land in every shard, so the shards take about equal time."""
+    """The test ids of shard 'i/N': the i-th of N parts, filled module by module from each module's measured time
+    (#673, the issue on balancing CI's quick parts).
+
+    By module: a module's fixtures (its windows, its synthetic data sets) are built once per process that runs it,
+    so a module kept whole in one part builds them once, where every 4th test in sorted order put each module in
+    every part. By time: the modules take from 0.1 s to minutes, so equal counts of tests are not equal times. The
+    parts are filled longest first, each module to the part with the least time so far (ties to the lower part);
+    equal times are taken in name order, so every process gets the same split. A module's time comes from
+    ``quick_durations.json`` beside this file (``DURATIONS_FILE``); a module missing from it gets the median module
+    time, and every module the same time when the file is missing or unreadable."""
     try:
         i, n = (int(x) for x in shard.split('/'))
     except ValueError:
         i = n = 0
     if not 1 <= i <= n:
         raise pytest.UsageError('%s=%s: give i/N with 1 <= i <= N' % (SHARD_ENV, shard))
-    return set(sorted(nodeids)[i - 1::n])
+    modules = {}
+    for nodeid in nodeids:
+        modules.setdefault(nodeid.split('::')[0], []).append(nodeid)
+    known = _module_times()
+    fill = float(np.median(list(known.values()))) if known else 1.0
+    times = {m: known.get(m, fill) for m in modules}
+    loads = [0.0] * n
+    mine = set()
+    for module in sorted(modules, key=lambda m: (-times[m], m)):
+        part = min(range(n), key=lambda k: (loads[k], k))
+        loads[part] += times[module]
+        if part == i - 1:
+            mine.update(modules[module])
+    return mine
 
 
 @pytest.hookimpl(tryfirst=True)       # before -m deselects by marker

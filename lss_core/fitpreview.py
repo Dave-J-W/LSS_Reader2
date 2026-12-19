@@ -31,7 +31,13 @@ key of the settings the series' sum depends on. No Qt here: ``refit_point`` runs
   of experiment and each point's intensity, and callables that make Fit lines' plan and the per-element inputs.
   ``kind_of``, ``levels_of`` and ``data_id_of`` help make one; ``plan_from_preset`` is the plan without a window.
 
-What it previews is Fit lines' reader fit, the "Sum" result, and the per-element fit of one element.
+What it previews is Fit lines' result, the "Sum", and the per-element fit of one element, under the model in force
+(the preset's ``fit.model``; #809 item 3): under 'two-models' Fit lines' own fit (``refit_point`` on ``held_from``),
+under 'per-element' and 'fit-lines' the one engine's sum (``sum_job`` fits the series as the window does, through
+``fitcore.model.fit_sum``; ``sum_held`` and ``refit_sum`` refit a point as the engine fits it there,
+``refit_element`` with no element: equal to the result's Sum at that point to the bit), its elements made in the same
+run (``elements_sum`` hands them on, not fitted again), and its Background from the engine's record
+(``background_of``).
 """
 import dataclasses
 import hashlib
@@ -337,19 +343,28 @@ def plan_key(plan, data_id):
     the weights, the escape and its scan's own scale, the preset's fit keywords), with ``data_id``. Made from the plan
     itself, not from the preset's rows, so that a setting made outside the tab moves it too (#738 Task 7a's review).
     With the preset's fit section (``fit.model``, ``fit.main``; the review's S6 of #739 step 9): Fit lines under
-    another model hands over the engine's sum, not Fit lines', and it is filed under a key of its own."""
+    another model hands over the engine's sum, not Fit lines', and it is filed under a key of its own. Under
+    'per-element' and 'fit-lines' the preset's ``ELEMENT_ROWS`` go in too (#809 item 3): the engine's sum, and the
+    elements made in the same run, depend on them; the point-level rows (``ELEMENT_POINT_ROWS``) stay out, as in
+    ``elements_key``, and ``refit_sum`` applies them at each point."""
     kw = {k: v for k, v in plan.kwargs().items() if k != 'live'}
     fit = _get(plan.preset, 'fit') if plan.preset else None
+    if engine_model(plan):
+        fit = dict(fit or {}, rows=[(p, _get(plan.preset, p)) for p in ELEMENT_ROWS])
     text = json.dumps(['sum', str(data_id), plan.job().__name__, repr(plan.options), _plain(kw), _plain(fit)],
                       sort_keys=True)
     return hashlib.sha1(text.encode('utf-8')).hexdigest()
 
 
 def elements_sum(sum_result):
-    """The sum's result the previews' elements job starts from (``procjob.fit_elements_job``'s ``sum_result``): a copy
-    with no elements, as 'two-models', so that the job always fits the elements for the settings now; a sum of
-    another model (the engine's, its elements made in the first half) would otherwise only have its main result named,
-    its old elements kept (the review's S6 of #739 step 9)."""
+    """The sum's result the previews' elements job starts from (``procjob.fit_elements_job``'s ``sum_result``). A sum
+    of the one engine (Model 'per-element' or 'fit-lines', its elements made in the same run) is handed on as it is,
+    so that the job takes those elements, not fitted again, as the window's second half does: they are the settings
+    now, since its key (``plan_key``) holds every row they read but the point-level ones, which the points' refits
+    apply (#809 item 3). Any other: a copy with no elements, as
+    'two-models', so that the job fits the elements for the settings now (the review's S6 of #739 step 9)."""
+    if _engine_result(sum_result):
+        return sum_result
     return dict(sum_result, elements=None, model='two-models')
 
 
@@ -463,6 +478,86 @@ LINE_GUESSES = 3            # at most this many table lines named (with a questi
 LINE_LABELS = 8             # at most this many labels
 
 
+# ---- the Sum under the one engine's models (#809 item 3: the previews take the model in force) -------------------
+
+def engine_model(plan):
+    """True where ``plan``'s preset fits the Sum through the one engine (``fit.model`` 'per-element' or
+    'fit-lines'); False under 'two-models' or with no preset."""
+    return plan.engine_options().fit.get('model', 'two-models') != 'two-models'
+
+
+def _engine_result(result):
+    return (isinstance(result, dict) and result.get('model', 'two-models') != 'two-models'
+            and result.get('elements') is not None)
+
+
+def sum_job(plan, spectra=None, element_options=None):
+    """The series' Sum fit the previews start for ``plan`` (a ``fitlines.Plan``): (procjob function, args,
+    keywords), as the window's Fit lines runs it. Under 'two-models' Fit lines' own (``plan.kwargs()``, as before);
+    under 'per-element' and 'fit-lines' the one entry's first half (``plan.engine_kwargs``) with the elements
+    ``spectra`` ({element: [spectrum per point]}) and ``element_options`` (``fitlines.elements_options``), so that the
+    previews' Sum is the result's."""
+    if not engine_model(plan):
+        return plan.job(), (plan.data, plan.options), plan.kwargs()
+    return plan.job(), (plan.data, plan.options), plan.engine_kwargs(spectra=spectra, element_options=element_options)
+
+
+def sum_held(result, poisson=True):
+    """What the previews refit the Sum's points with, from the series' fit ``result``: Fit lines' held shapes
+    (``held_from``) under 'two-models'; under the engine's models (the result's 'elements' an engine run) the engine's
+    record of what its series fixes (``fitcore.elements.held_from``), as dict(engine=..., j=..., error_scale=...), so
+    that ``refit_sum`` fits the point as the engine fits it there. Picklable."""
+    if _engine_result(result):
+        from .fitcore import elements as fel
+        try:
+            held = fel.held_from(result['elements'])
+        except ValueError as e:
+            held = None
+            why = str(e)
+        else:
+            why = ''
+        return dict(engine=held, model=result.get('model'), j=result.get('j'),
+                    error_scale=float(result.get('error_scale', 1.0)), refused=why)
+    return held_from(result, poisson)
+
+
+def refit_sum(task):
+    """One point of the Sum alone: ``task`` is (generation, point, the sum's spectrum there (N, 3), held
+    (``sum_held``)) and, optionally, the settings now (``ElementsOptions``, the elements' refits' own, or None): under
+    'per-element' only their point-level fields are taken (``fitcore.elements.point_options``), the rest is the
+    series'; 'fit-lines' (rung 0) reads no point-level row of the preset. With Fit lines' held, ``refit_point``. With
+    the engine's, its fit of the sum at that point (``refit_element`` with no element, ``fitcore.elements.fit_point``:
+    the result's Sum there to the bit; with point-level edits, what the engine fits there with them), its errors times
+    the recommender's scale where the result's were (#799 item 6, as ``refit_point``). The elements go in as absent:
+    the sum's point fit does not read them, so it comes out the same to the bit (measured on the synthetic edge scan
+    under 'gauss', 'tail' and 'tail-scatter') in 3.5 to 10 ms a point on three elements (12 to 34 ms with them), within
+    the 20 ms a refit may take in the window's thread. Module level and picklable."""
+    generation, point, total, held = task[:4]
+    now = task[4] if len(task) > 4 else None
+    if 'engine' not in held:
+        return refit_point((generation, point, total, held))
+    if held['engine'] is None:
+        return dict(generation=generation, point=point, model=None, components={}, chi2_dof=None, area=None,
+                    d_area=None, words="no fit of the series' sum" + (': %s' % held['refused']
+                                                                     if held.get('refused') else ''))
+    opts = None
+    if now is not None and held.get('model') == 'per-element':
+        from .fitcore import elements as fel
+        base = held['engine']['options']
+        opts = dataclasses.replace(base, **{n: getattr(now, n) for n in fel.point_options(base)})
+    absent = [None] * len(held['engine'].get('info_elements') or ())
+    out = refit_element((generation, point, total, absent, held['engine'], None, opts))
+    if out.get('fit') is not None and held.get('error_scale', 1.0) != 1.0:
+        from .fitcore import fluorescence as fluo
+        fit = fluo._scale_errors([out['fit']], 0, held['error_scale'])[0]
+        x = np.asarray(total, float)[:, 0]
+        lo, hi = fit.window
+        xw = x[(x >= lo) & (x <= hi)]
+        p = fit.peaks[0]
+        out.update(model=(xw, fit.model(xw)), area=p.area, d_area=p.area_err, fit=fit)
+    return out
+
+
 def hottest_of(kind, levels, edge_index=None):
     """The hottest point: the one panel's point (``default_points`` with 1 panel), for every type of experiment; None
     with no points."""
@@ -490,6 +585,22 @@ class _ElementsAtPoint:
         else:
             self.each[element][point] = fit
             self.scale['each'][element][point] = k
+
+
+class _EngineSum:
+    """The one engine's run (``fitcore.elements.ElementsFit``, a Sum's 'elements' under 'per-element' or
+    'fit-lines') as ``background_of`` reads the window's per-element fit, for its sum (#809 item 3): what its series
+    fixes (``held``), the sum's fit at each point and their count scales."""
+
+    def __init__(self, fe):
+        from .fitcore import elements as fel
+        try:
+            self.held = fel.held_from(fe)
+        except ValueError:
+            self.held = None
+        self.total_results = list(fe.total)
+        self.scale = {'total': list((fe.scale or {}).get('total') or []) or None}
+        self.each = {}
 
 
 def _series_point(efit, point, element):
@@ -544,6 +655,8 @@ def background_of(series_fit, point, spectrum, refit=None, element=None, beam_ke
                  source=None, held=False, beam_kev=None, unmodelled=[])
     if series_fit is None:
         return empty
+    if element is None and _engine_result(series_fit):
+        series_fit = _EngineSum(series_fit['elements'])  # #809 item 3: the engine's sum, with its held scatter
     if spectrum is None or (element is not None and not isinstance(series_fit, dict)
                             and _series_point(series_fit, point, element)[0] is None and refit is None):
         return dict(empty, words=[ABSENT if element is not None else 'no fit at this point'])

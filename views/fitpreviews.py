@@ -17,7 +17,9 @@ the selected scans refitted with the tab's settings as Fit lines would fit it th
   it takes no room: the panels' canvases keep their size. Its button is a preview control, not a preset row; its state
   lasts the session.
 - **Which refit**: the sum is ``lss_core.fitpreview.refit_point`` with the held shapes of Fit lines' fit of the series
-  (``held_from``); an element is ``fitpreview.refit_element`` (``fitcore.elements.fit_point``, #776) with the
+  (``held_from``); under Model 'per-element' or 'fit-lines' it is the engine's fit of the sum there (``refit_sum`` on
+  ``sum_held``, the series fitted by ``sum_job`` as the window does; #809 item 3); an element is
+  ``fitpreview.refit_element`` (``fitcore.elements.fit_point``, #776) with the
   per-element fit's ``held``. Both equal the series' fit at that point to the bit. The series' fits are cached, the
   sum's by ``fitpreview.plan_key`` and the elements' by ``fitpreview.elements_key``, made from what the fits receive
   (the plan, the per-element options), not from the preset's rows alone: a change of a row neither depends
@@ -731,7 +733,7 @@ class FitPreviews(QWidget):
         if series is None:
             return
         key = F.plan_key(plan, series.data_id)
-        self._remember(self._sum_cache, key, (result, F.held_from(result, plan.fit['poisson'])))
+        self._remember(self._sum_cache, key, (result, F.sum_held(result, plan.fit['poisson'])))   # #809 item 3
         self._fitted = (series.data_id, key)
         if self._series is None or self._series.data_id != series.data_id:
             self._source = series
@@ -1102,8 +1104,9 @@ class FitPreviews(QWidget):
             return                           # the one in flight is the one needed: it is polled
         self._cancel_job()
         plan = now['plan']
-        if kind == 'sum':
-            fn, args, kw = plan.job(), (plan.data, plan.options), plan.kwargs()
+        if kind == 'sum':                    # #809 item 3: the model in force (the engine's first half, or Fit lines)
+            inp = s.element_inputs() if F.engine_model(plan) else None
+            fn, args, kw = F.sum_job(plan, *((inp[0], inp[1](plan)) if inp else ()))
         else:
             from lss_core import procjob
             spectra, _ = s.element_inputs()
@@ -1154,7 +1157,7 @@ class FitPreviews(QWidget):
             if not isinstance(res, dict):
                 self._blank("the series' fit gave no result")
                 return
-            self._remember(self._sum_cache, job['key'], (res, F.held_from(res, job['poisson'])))
+            self._remember(self._sum_cache, job['key'], (res, F.sum_held(res, job['poisson'])))
         else:
             if not getattr(res, 'held', None):
                 self._blank("the series' per-element fit failed: %s" % (getattr(res, 'failed', '') or 'no record'))
@@ -1166,12 +1169,28 @@ class FitPreviews(QWidget):
         self._schedule(0)                    # the pass again: drawn if still current, else what is needed now
 
     # ---------------------------------------------------------------- the points, in this thread
+    def _point_rows_now(self, s):
+        """The per-element options now (``now['eo']``), whose point-level rows the engine's Sum refits take (#809
+        item 3), or None where they cannot be made (the series' own then)."""
+        now = self._now
+        got = self._sum_cache.get(now['sum_key']) if now is not None else None
+        if got is None:
+            return None
+        try:
+            return self._resolve_elements(s, now, got)['eo']
+        except Exception:                   # noqa: BLE001 (the series' own, as fitted)
+            log.info('Fit setup previews: the point-level rows not read', exc_info=True)
+            return None
+
     def _refit_sum(self, s, held, gen, idx):
+        now_eo = None
+        if 'engine' in held and s.element_inputs() is not None:     # #809 item 3: the engine's sum
+            now_eo = self._point_rows_now(s)
         out = []
         for i in idx:
             k = self._points[i][1]
             try:
-                r = F.refit_point((gen, k, s.data[k], held))
+                r = F.refit_sum((gen, k, s.data[k], held, now_eo))
             except Exception as e:          # noqa: BLE001 (a point the fit refuses says so)
                 r = dict(generation=gen, point=k, model=None, components={}, area=None, words='refit failed: %s' % e)
             out.append((i, r))
