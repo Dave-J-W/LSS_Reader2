@@ -75,3 +75,13 @@ def test_a_stored_preset_without_the_rows_reads_them_at_their_defaults():
     q, words = P.validate(p)
     assert all(P._leaf(q, path) == v for path, v in ROWS.items())
     assert not any(path in w for w in words for path in ROWS)
+
+
+def test_the_fallback_and_limits_rows_say_they_act_on_both_fits():
+    """M1 of the review: since the line test's row (#739 step 9) the Fallback and Limits rows reach the per-element
+    fit too, where the line test is on; their rows said "sum fit only"."""
+    from views import fitsetupcontrols as C
+    for path in ('statistics.fallback', 'statistics.limits'):
+        row = next(o for o in P.OPTIONS if o.path == path)
+        assert row.acts_on == 'both', path
+        assert 'line test on' in row.label and 'sum fit only' not in C.short_tip(row), path
