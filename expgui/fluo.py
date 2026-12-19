@@ -184,6 +184,11 @@ def exafs_kwargs(st):
     return ekw
 
 
+# the layout writes the sum's rows under every main result (the review's S5 of #739 step 9: a fix; Combined as the
+# layout's rows waits for the move to the layout, #795)
+LAYOUT_WRITES_THE_SUM = "the Experiment layout writes the sum's rows; Combined is written by the main window's Fit lines"
+
+
 def fluo_job(exp, scans, st, progress=None):
     """The result of ``scans`` of ``exp`` with settings ``st``, in the model's worker thread (base.Worker: only the
     arguments are read, no Qt object touched). XFNTR: Experiment.fluorescence, then, with a range, Fit lines as the
@@ -283,6 +288,10 @@ def fluo_job(exp, scans, st, progress=None):
         flu.apply_pileup(parg)          # #421: the rows, limits and width error as the outcome's; _flu_pileup.txt on save
     flu.command = oc.command
     flu.preset = oc.lines_fit.get('preset')          # #636: _flu.txt's second header line, as the window's
+    if both.get('main_asked') == 'combined':         # the review's S5: the layout writes the sum's rows, and says so
+        flu.main = fitlines.main_line(both, 'sum', LAYOUT_WRITES_THE_SUM)
+        out.notices.append(('Fit lines: Combined is asked as the main result, but %s.' % LAYOUT_WRITES_THE_SUM,
+                            'warning'))
     out.recipe = fitlines.fluorescence_recipe(scans, kw, oc.lines_fit)
     out.no_remake = fitlines.remake_refusal(oc.lines_fit)     # the review's B2: saved without a recipe
     if out.no_remake:

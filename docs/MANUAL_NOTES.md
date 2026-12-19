@@ -3036,7 +3036,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     factors files are not written beside Combined's `_flu.txt`, but beside the sum's own rows, which Export writes to
     `<name>_sum_flu.txt` (`_sum_flu_limits`, `_sum_flu_width`, `_sum_flu_pileup`). While Fit lines runs, the
     Fit check now draws the reader's fits only (the entry has no hook for XeRay's live fits). The Experiment layout
-    does not yet write the `#main result:` line nor swap its rows.
+    writes the sum's rows under every Main result; under Combined its `_flu.txt` says so in a `#main result:` line
+    and a notice says Combined is written by the main window's Fit lines.
 - **Fit setup: the one engine's fields as Advanced rows** (#739, the one fit engine: its step 9; step 9a, pull request
   #804, added the fields; #773, the freed tail length that wanders):
   - What it does: four Advanced rows, each at its value of before, so no number moves: Line › Tail length's pull, eV

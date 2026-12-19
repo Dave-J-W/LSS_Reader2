@@ -514,3 +514,40 @@ def test_the_default_export_writes_no_sum_file(window, qapp, tmp_path, recorder,
     _export(w, tmp_path, monkeypatch)
     assert not glob.glob(str(tmp_path / 'run_sum*'))
     assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('main', ['combined', 'sum'])
+def test_the_layout_under_combined_says_it_writes_the_sum(qapp, recorder, tmp_path, main):
+    """S5 of the review: the Experiment layout accepted Main result Combined (no longer greyed) and silently wrote the
+    sum's rows. It still writes the sum's (a fix, not the feature), now with the '#main result:' line saying so and
+    why, and a notice; under the default nothing changes."""
+    import os
+    from test_expgui_fluo import _reduce_page, _window
+    from test_fitlines_window import _elements_spec
+    spec = _elements_spec(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        pre = mcapresets.built_in(mcapresets.DEFAULT)
+        pre['fit'] = {'model': 'two-models', 'main': main}
+        m.settings['preset'] = pre
+        m.settings['elements_extra'] = mcapresets.to_legacy(pre)[2]
+        page = _reduce_page(qapp, w, m, sorted(m.exp.scans), '4600:5400')
+        r = m.result
+        assert r.outcome is not None and r.elements is not None
+        paths = page.export_to(str(tmp_path / 'export' / 'e'))
+        flu = [p for p in paths if p.endswith(os.sep + 'e_flu.txt') or p.endswith('/e_flu.txt')][0]
+        with open(flu) as f:
+            head = [ln for ln in f.read().splitlines() if ln.startswith('#')]
+        said = [ln for ln in head if ln.startswith('#main result:')]
+        if main == 'combined':
+            assert said == ["#main result: the sum's fit (Combined asked, but the Experiment layout writes the sum's "
+                            "rows; Combined is written by the main window's Fit lines)"]
+            assert any("Combined is written by the main window's Fit lines" in t for t, _lv in r.notices)
+            assert np.array_equal(np.asarray(r.flu.rows, float)[:, 3], np.asarray(r.outcome.rows, float)[:, 3],
+                                  equal_nan=True)                  # the sum's rows, as before
+        else:
+            assert said == [] and len(head) == 2                    # the default's header as before
+    finally:
+        w.close()
+    assert recorder.exceptions == []
