@@ -62,6 +62,9 @@ HELPERS = {
     'bench_image_views.py': "a command-line benchmark: one redraw of each image view (error window, GISAXS, ROI "
                             'close-up, GID result and burn, the Experiment movie) timed in one checkout on NX '
                             '(#465 plan 2; docs/notes/2026-12-07-other-views-on-the-panel.md)',
+    'quick_durations.py': "a command-line tool: each test module's time from CI's junit files, written to "
+                          'tests/quick_durations.json for the split of the quick suite into parts (#673; '
+                          'docs/TESTING.md)',
     'speed_survey.py':"a command-line profiler: lss_core's calls and the window's steps on NX, timed and profiled "
                        '(#406; docs/notes/2026-12-03-speed-survey.md)',
 }
