@@ -486,6 +486,21 @@ def engine_model(plan):
     return plan.engine_options().fit.get('model', 'two-models') != 'two-models'
 
 
+def element_point_options(plan, spectra, data, eopts, sum_result):
+    """The options the per-element point refits are handed (``refit_element``'s, ``refit_sum``'s): under 'fit-lines'
+    (rung 0) None, the series' own as the engine fitted it. Rung 0 takes its options from the sum section
+    (``fitcore.model.rung0_options``), reads none of the preset's per-element rows, and its run resolves the noise
+    itself, so each element's panel is the engine's fit there to the bit. Before, they were handed the preset's
+    per-element options, which differ from rung 0's in their line model, so ``fit_point`` refused them and the element
+    panels did not show the engine's fit (gui man's finding after #809 item 3). Elsewhere: the window's per-element
+    options, made as the fit makes them (``mcaelements_fit.elements_options_of``), whose point-level rows the refits
+    apply."""
+    if plan.engine_options().fit.get('model', 'two-models') == 'fit-lines':
+        return None
+    from . import mcaelements_fit
+    return mcaelements_fit.elements_options_of(spectra, data, eopts, sum_result)
+
+
 def _engine_result(result):
     return (isinstance(result, dict) and result.get('model', 'two-models') != 'two-models'
             and result.get('elements') is not None)
