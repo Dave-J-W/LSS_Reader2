@@ -418,3 +418,40 @@ def test_waiting_for_the_partner_says_whether_it_settled(tfc_xf, qapp, recorder,
     assert w.mcaCheckPages[0]['state'].get('partner') is not None
     assert w.mcaPartnerWait(timeout=0.0) is True
     assert recorder.exceptions == []
+
+
+
+def test_with_worker_processes_on_the_partner_fit_runs_in_a_process(xf_kb, qapp, recorder, monkeypatch):
+    """Worker processes on (procpool's state other than 'off'): the window's request, with the real ``lines_fit`` of
+    a synthetic Fit lines run (its options, noise, preset, pile-up settings), pickles and runs in a process of its own
+    (procjob.ProcessTask, not the thread procjob.start falls back to when it cannot), with the numbers of
+    fitlines.partner_areas called on the window's thread."""
+    import pickle
+    from lss_core import procpool
+    w = xf_kb
+    w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
+    w.mcaFitLinesPushButton.click()
+    job = w.mcaPartnerJob
+    assert job is not None and job['task'] is None and job['args'][5] and job['args'][5] == dict(w.mcaLinesFit)
+    pickle.dumps(job['args'])                       # what the process is sent
+    here = fitlines.partner_areas(*job['args'])
+    procjob.stop()
+    monkeypatch.setattr(procpool, 'state', lambda: 'ready')
+    try:
+        w.mcaPartnerStart(job)
+        task = job['task']
+        assert isinstance(task, procjob.ProcessTask), type(task)
+        assert w.mcaPartnerWait()
+    finally:
+        for t in threading.enumerate():             # the next job's spare, started by the task: ended
+            if t.name == 'lss-job-warm':
+                t.join(30)
+        procjob.stop()
+    assert task.error is None and task.result is not None
+    for a, b in zip(here, task.result):
+        assert a.dtype == b.dtype and np.array_equal(a, b)
+    key = job['key']
+    for a, b in zip(here, w.mcaCheckCache[key]):
+        assert np.array_equal(a, b)
+    assert w.mcaCheckPages[0]['state'].get('partner') is not None
+    assert recorder.exceptions == []
