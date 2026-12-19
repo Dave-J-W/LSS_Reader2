@@ -252,17 +252,105 @@ def test_a_tests_matplotlib_settings_end_with_it(request):
     assert {k: matplotlib.rcParams[k] for k in before} == before
 
 
+def _ids(modules, per_module=3):
+    return ['tests/test_%s.py::test_%d' % (m, k) for m in modules for k in range(per_module)]
+
+
+def _parts(ids, n):
+    return [conftest.shard_of(ids, '%d/%d' % (i, n)) for i in range(1, n + 1)]
+
+
+def _modules(part):
+    return {i.split('::')[0][len('tests/test_'):-len('.py')] for i in part}
+
+
+def _durations(monkeypatch, tmp_path, table):
+    import json
+    path = tmp_path / 'quick_durations.json'
+    path.write_text(json.dumps({'tests/test_%s.py' % m: t for m, t in table.items()}), encoding='utf-8')
+    monkeypatch.setattr(conftest, 'DURATIONS_FILE', str(path))
+
+
 def test_the_shards_of_the_quick_suite_split_it_exactly():
-    """CI runs the quick suite in parts (#511; four since 2026-12-15, three before): every test in exactly one, a
-    file's tests spread over all."""
-    ids = ['tests/test_%s.py::test_%d' % (f, k) for f in 'abc' for k in range(7)]
-    parts = [conftest.shard_of(ids, '%d/3' % i) for i in (1, 2, 3)]
-    assert sorted(len(p) for p in parts) == [7, 7, 7]
-    assert set.union(*parts) == set(ids) and sum(len(p) for p in parts) == len(ids)
-    assert all({i.split('::')[0] for i in p} == {'tests/test_%s.py' % f for f in 'abc'} for p in parts)
-    parts = [conftest.shard_of(ids, '%d/4' % i) for i in (1, 2, 3, 4)]      # as tests.yml runs it now
-    assert sorted(len(p) for p in parts) == [5, 5, 5, 6]
-    assert set.union(*parts) == set(ids) and sum(len(p) for p in parts) == len(ids)
+    """CI runs the quick suite in parts (#511; four since 2026-12-15, three before): every test in exactly one, each
+    module whole in one part (#673: its fixtures are built in one part only), the same split every time."""
+    import random
+    ids = sorted(m + '::test_%d' % k for m in conftest._module_times() for k in range(3))
+    for n in (3, 4):                          # 4: as tests.yml runs it now
+        parts = _parts(ids, n)
+        assert set.union(*parts) == set(ids) and sum(len(p) for p in parts) == len(ids)
+        homes = [{i.split('::')[0] for i in p} for p in parts]
+        assert sum(len(h) for h in homes) == len(set.union(*homes)), 'a module split between parts'
+        shuffled = list(ids)
+        random.Random(673).shuffle(shuffled)
+        assert _parts(shuffled, n) == parts == _parts(ids, n)
     for bad in ('0/3', '4/3', '2', 'a/b'):
         with pytest.raises(pytest.UsageError):
             conftest.shard_of(ids, bad)
+
+
+def test_the_shards_balance_the_modules_measured_times(monkeypatch, tmp_path):
+    """Longest first, each module to the least-loaded part (#673). By hand, 2 parts: a(10) -> 1, b(7) -> 2,
+    c(5) -> 2 (12), d(4) -> 1 (14), e(3) -> 2 (15), f(1) -> 1 (15); 3 parts: 10 each."""
+    _durations(monkeypatch, tmp_path, {'a': 10, 'b': 7, 'c': 5, 'd': 4, 'e': 3, 'f': 1})
+    ids = _ids('abcdef')
+    assert [_modules(p) for p in _parts(ids, 2)] == [set('adf'), set('bce')]
+    assert [_modules(p) for p in _parts(ids, 3)] == [set('a'), set('be'), set('cdf')]
+
+
+def test_a_module_missing_from_the_durations_gets_their_median(monkeypatch, tmp_path):
+    """A new module n gets the file's median, 3 s (of 2, 2, 3, 4, 100): a(4) -> 1, b(3) -> 2, n(3) -> 2 (6),
+    c(2) -> 1 (6). Taken as the mean (22 s) n would sit alone; as 0 or 1 s, beside a."""
+    _durations(monkeypatch, tmp_path, {'a': 4, 'b': 3, 'c': 2, 'x': 2, 'y': 100})
+    assert [_modules(p) for p in _parts(_ids('abcn'), 2)] == [set('ac'), set('bn')]
+
+
+@pytest.mark.parametrize('content', [None, 'not json', '[1, 2]', '{"tests/test_a.py": "slow"}'])
+def test_without_a_readable_durations_file_the_split_is_still_valid(monkeypatch, tmp_path, content):
+    """Every module the same time: dealt out in name order, a part each in turn."""
+    path = tmp_path / 'quick_durations.json'
+    if content is not None:
+        path.write_text(content, encoding='utf-8')
+    monkeypatch.setattr(conftest, 'DURATIONS_FILE', str(path))
+    ids = _ids('abcde')
+    parts = _parts(ids, 2)
+    assert set.union(*parts) == set(ids) and sum(len(p) for p in parts) == len(ids)
+    assert [_modules(p) for p in parts] == [set('ace'), set('bd')]
+
+
+def test_the_durations_file_covers_the_test_modules():
+    """tests/quick_durations.json names at least 90 % of the test modules there are now, so a stale file is
+    noticed (#673). Modules it lacks get the median time."""
+    import glob
+    here = os.path.dirname(os.path.abspath(__file__))
+    modules = {'tests/' + os.path.basename(p) for p in glob.glob(os.path.join(here, 'test_*.py'))}
+    known = set(conftest._module_times())
+    covered = len(modules & known) / len(modules)
+    assert covered >= 0.9, ('tests/quick_durations.json names only %.0f %% of the test modules: rerun '
+                            'tests/tools/quick_durations.py on the junit files of a recent CI run (docs/TESTING.md)'
+                            % (100 * covered))
+
+
+def test_the_durations_tool_sums_each_module_and_takes_the_median_over_files(tmp_path):
+    """tests/tools/quick_durations.py: a testcase's module from its classname (with or without a class), a module
+    skipped at collection left out, and with several files each module's median over the files it is in."""
+    import importlib.util
+    import json
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools', 'quick_durations.py')
+    spec = importlib.util.spec_from_file_location('quick_durations', path)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+
+    def junit(name, cases):
+        rows = ''.join('<testcase classname="%s" name="%s" time="%s" />' % c for c in cases)
+        (tmp_path / name).write_text('<testsuites><testsuite>%s</testsuite></testsuites>' % rows, encoding='utf-8')
+        return str(tmp_path / name)
+
+    files = [junit('1.xml', [('tests.test_x', 't1', 1.0), ('tests.test_x.TestY', 't2', 2.04),
+                             ('', 'tests.test_gone', 0.0)]),
+             junit('2.xml', [('tests.test_x', 't1', 4.0), ('tests.test_z', 't', 0.5)]),
+             junit('3.xml', [('tests.test_x', 't1', 9.0)])]
+    out = tmp_path / 'out.json'
+    assert tool.main(files + ['-o', str(out)]) == 0
+    assert json.loads(out.read_text(encoding='utf-8')) == {'tests/test_x.py': 4.0, 'tests/test_z.py': 0.5}
+    assert tool.module_of('tests.test_conftest_absent.TestA', str(tmp_path)) == 'tests/test_conftest_absent.py'
