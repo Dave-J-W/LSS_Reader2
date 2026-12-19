@@ -14250,6 +14250,11 @@ class MainWindow (QMainWindow, BurnTabs):
                     label=str(getattr(self,'command','')),fits=fits,settings=settings,
                     recipe=self.recipe(self.fluorescenceScript))]       # Fit lines too (#145)
         sums=getattr(self,'mcaSumRows',None)
+        if getattr(self,'mcaMainCombined',False) and sums is not None and len(sums)!=len(rows):
+            # the review's M3: said, not dropped silently
+            self.notify("Save: the sum's rows are not saved beside Combined: the rows were merged or a row deleted "
+                        "since Fit lines, so they no longer pair. Fit lines again to save both.",title='Save',
+                        level='info')
         if getattr(self,'mcaMainCombined',False) and sums is not None and len(sums)==len(rows):
             # Combined is the main result: the sum's rows are saved beside it (both always saved, #736's A)
             items.append(dict(scans=scans,data=np.asarray(sums,float),columns=cols,

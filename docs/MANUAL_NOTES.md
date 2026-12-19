@@ -3026,7 +3026,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     sum first (drawn as before), then the elements. The preset's Model and Main result are no longer greyed. Under
     Main result Combined, with two elements or more fitted, the result rows (list, plot, `_flu.txt`, the workbook's
     'fluorescence' item) take Combined's I and dI; the sum's rows are kept and saved beside them in the workbook
-    ("the sum's fit (not the main result)"). `_flu.txt` has a `#main result:` line after `#preset:` and the
+    ("the sum's fit (not the main result)"); after a merge or a deleted row they no longer pair, and Save says it
+    leaves them out. `_flu.txt` has a `#main result:` line after `#preset:` and the
     workbook item's settings a `main` entry naming it (`fitlines.main_line`); where Combined was asked but fewer than
     two elements were fitted they say the sum's, and why. Every built-in keeps the sum as the main result: its
     numbers do not change (to the bit, `tests/test_gui_mca_one_entry.py`).

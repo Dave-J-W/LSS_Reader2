@@ -587,3 +587,19 @@ def test_the_recommended_notice_only_where_the_elements_differ_in_method():
     assert fitlines.elements_recommended_notice({'model': 'two-models'}) == fitlines.ELEMENTS_RECOMMENDED
     assert fitlines.elements_recommended_notice({}) == fitlines.ELEMENTS_RECOMMENDED
     assert fitlines.elements_recommended_notice({'model': 'per-element'}) == ''
+
+
+@pytest.mark.gui
+def test_save_says_why_the_sums_rows_are_not_beside_after_an_edit(window, qapp, tmp_path, recorder):
+    """M3 of the review: after a merge or a deleted row the sum's rows no longer pair with Combined's, and Save left
+    them out without a word. It says so now."""
+    w = _combined_window(window, qapp, tmp_path)
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert len(_saved(w)) == 2
+    w.mcaIntData = [list(r) for r in w.mcaIntData][:-1]                  # a row deleted
+    seen = len(recorder.messages)
+    items = _saved(w)
+    assert len(items) == 1
+    assert any("the sum's rows are not saved beside Combined" in str(m) for m in recorder.messages[seen:])
+    assert recorder.exceptions == []
