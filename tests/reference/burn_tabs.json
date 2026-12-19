@@ -2829,7 +2829,69 @@
     "Intensity: changing; Position: stable; FWHM: stable; # % change in ≥ # s (intensity, # % confidence)",
     "Burn test, scan # (gid), # frames over # s (exposure time)\nIntensity: changing: a line beats a constant by # in AICc; best exponential; #% change: ≥ # s at #% confidence (best estimate # s; exponential model); errors from the scatter (× # the given ones)\nPosition: stable: a constant describes it as well as a line (AICc difference # ≤ #); best constant; #% change: ≥ # s at #% confidence (best estimate # s; linear model, extrapolated); errors from the scatter (× # the given ones)\nFWHM: stable: a constant describes it as well as a line (AICc difference # ≤ #); best linear; #% change: ≥ # s at #% confidence (best estimate # s; linear model, extrapolated); errors from the scatter (× # the given ones)\nlimit: Intensity, #% change in ≥ # s (#% confidence)\nbeside it, shoulder stretched with the peak: Intensity changing, Position stable, FWHM stable\n\nIntensity (AICc):\n  exponential  Δ #  weight #  exponential: a = # ± #, τ = # ± #; χ²/dof #\n  double exponential  Δ #  weight #  double exponential: a# = # ± #, τ# = # ± #, a# = # ± #, τ# = # ± #; χ²/dof #\n  linear  Δ #  weight #  linear: c = # ± #, s = # ± #; χ²/dof #\n  constant  Δ #  weight #  constant: c = # ± #; χ²/dof #\nPosition (AICc):\n  constant  Δ #  weight #  constant: c = # ± #; χ²/dof #\n  linear  Δ #  weight #  linear: c = # ± #, s = # ± #; χ²/dof #\n  exponential  Δ #  weight #  exponential: a = # ± #, τ = # ± #; χ²/dof #\n  double exponential  Δ #  weight #  double exponential: a# = # ± #, τ# = # ± #, a# = # ± #, τ# = # ± #; χ²/dof #; τ at its lower bound\nFWHM (AICc):\n  linear  Δ #  weight #  linear: c = # ± #, s = # ± #; χ²/dof #\n  exponential  Δ #  weight #  exponential: a = # ± #, τ = # ± #; χ²/dof #\n  constant  Δ #  weight #  constant: c = # ± #; χ²/dof #\n  double exponential  Δ #  weight #  double exponential: a# = # ± #, τ# = # ± #, a# = # ± #, τ# = # ± #; χ²/dof #\n\nexposure: clock asked, but the scan has no per-point times; counting time accumulated\nrows ##: where the mean frame's signal is (Q-BURN#)\npeak window Qxy #–#; mean profile: centroid #, FWHM #; estimator separated\nA position change can also be the sample height drifting (pinhole geometry), not damage."
    ],
-   "script": "burn = exp.burn(1, estimator='separated', monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5}, beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())",
+   "script": {
+    "burn.summary": {
+     "args": [],
+     "kw": {}
+    },
+    "exp.burn": {
+     "args": [
+      1
+     ],
+     "kw": {
+      "beam_mm": [
+       1.0,
+       0.04
+      ],
+      "errors": {
+       "counting_scale": 1.08,
+       "excess_fraction": 0.00135,
+       "kind": "gaussian",
+       "mode": "budget",
+       "sigma": 0.0004
+      },
+      "estimator": "separated",
+      "monitor_doubt": {
+       "beam": 0.1,
+       "beam_strict": 0.02,
+       "drift": 0.1,
+       "drift_min_points": 8,
+       "drift_strict": 0.05,
+       "glitch_scans": 2,
+       "glitch_share": 0.5,
+       "level": 1,
+       "monc_drop": 0.05,
+       "neighbours": 5,
+       "ratio_drift": 0.1,
+       "ratio_drift_strict": 0.05,
+       "ratio_floor": 0.002,
+       "ratio_sigma": 4.0,
+       "ratio_step": 0.03,
+       "spike": 0.1,
+       "tests": [
+        "off",
+        "empty",
+        "step",
+        "ratio",
+        "beam",
+        "glitch",
+        "spike",
+        "drop",
+        "drift",
+        "ratio drift"
+       ],
+       "witness_floor": 0.005,
+       "witness_sigma": 4.0
+      }
+     }
+    },
+    "print": {
+     "args": [
+      "<call burn.summary>"
+     ],
+     "kw": {}
+    }
+   },
    "tabbar": [
     [
      "SpecPlot",
@@ -5238,7 +5300,69 @@
    "Intensity: changing; # % change in ≥ # s (intensity, # % confidence)",
    "Burn test, scan # (reflectivity), # frames over # s (exposure time)\nIntensity: changing: a line beats a constant by # in AICc; best exponential; #% change: ≥ # s at #% confidence (best estimate # s; exponential model)\nlimit: Intensity, #% change in ≥ # s (#% confidence)\n\nIntensity (AICc):\n  exponential  Δ #  weight #  exponential: a = # ± #, τ = # ± #; χ²/dof #\n  double exponential  Δ #  weight #  double exponential: a# = # ± #, τ# = # ± #, a# = # ± #, τ# = # ± #; χ²/dof #\n  linear  Δ #  weight #  linear: c = # ± #, s = # ± #; χ²/dof #\n  constant  Δ #  weight #  constant: c = # ± #; χ²/dof #\n\nexposure: clock asked, but the scan has no per-point times; counting time accumulated\n"
   ],
-  "script": "burn = exp.burn(1, estimator='separated', monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5}, beam_mm=(1.0, 0.04), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nprint(burn.summary())",
+  "script": {
+   "burn.summary": {
+    "args": [],
+    "kw": {}
+   },
+   "exp.burn": {
+    "args": [
+     1
+    ],
+    "kw": {
+     "beam_mm": [
+      1.0,
+      0.04
+     ],
+     "errors": {
+      "counting_scale": 1.08,
+      "excess_fraction": 0.00135,
+      "kind": "gaussian",
+      "mode": "budget",
+      "sigma": 0.0004
+     },
+     "estimator": "separated",
+     "monitor_doubt": {
+      "beam": 0.1,
+      "beam_strict": 0.02,
+      "drift": 0.1,
+      "drift_min_points": 8,
+      "drift_strict": 0.05,
+      "glitch_scans": 2,
+      "glitch_share": 0.5,
+      "level": 1,
+      "monc_drop": 0.05,
+      "neighbours": 5,
+      "ratio_drift": 0.1,
+      "ratio_drift_strict": 0.05,
+      "ratio_floor": 0.002,
+      "ratio_sigma": 4.0,
+      "ratio_step": 0.03,
+      "spike": 0.1,
+      "tests": [
+       "off",
+       "empty",
+       "step",
+       "ratio",
+       "beam",
+       "glitch",
+       "spike",
+       "drop",
+       "drift",
+       "ratio drift"
+      ],
+      "witness_floor": 0.005,
+      "witness_sigma": 4.0
+     }
+    }
+   },
+   "print": {
+    "args": [
+     "<call burn.summary>"
+    ],
+    "kw": {}
+   }
+  },
   "tabbar": [
    [
     "SpecPlot",
