@@ -3034,3 +3034,15 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     width error and pile-up factors files, which are the sum's, are not written for them. While Fit lines runs, the
     Fit check now draws the reader's fits only (the entry has no hook for XeRay's live fits). The Experiment layout
     does not yet write the `#main result:` line nor swap its rows.
+- **Fit setup: the one engine's fields as Advanced rows** (#739, the one fit engine: its step 9; step 9a, pull request
+  #804, added the fields; #773, the freed tail length that wanders):
+  - What it does: four Advanced rows, each at its value of before, so no number moves: Line › Tail length's pull, eV
+    (`line.pull_length_ev`, 0: none; `ElementsOptions.shape_pull` on the freed tail length) and Tail length pulled
+    toward (`line.pull_target`: held, or law, each element's own length against its rate); Statistics › Line test
+    (`statistics.line_test`: off, or on, Fit lines' check, line test, fallback and limits in the per-element fit,
+    with the Fallback and Limits when refused rows) and Fallback's core (`statistics.fallback_core`: Gaussian, or
+    the preset's Peak shape).
+  - When to use them: the pull with the tail's length freed on weak or high-rate scans (#773's cards: 10 to 20 eV);
+    the line test where an element's line may be absent and Fit lines' rule is wanted for the elements too.
+  - Caveat: the pull acts only with the tail on and its length freed (the words say so otherwise); the law costs one
+    more pass, about 30 s a scan. The engine's line centre held has no row yet (it waits for the owner).

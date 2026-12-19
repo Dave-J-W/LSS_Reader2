@@ -174,7 +174,9 @@ folding parts; each control's tooltip says what it does, and F1 opens its Addend
   beyond the window. It makes no fit of its own. See the Addendum's "Background plot (Fit setup)".
 
 The per-element fits' line model (tail, step, pulls), the scatter held under the line, their background
-and the pile-up correction (Corrections) are in the same sub-tab. A preset sets them all; an edit makes it
+and the pile-up correction (Corrections) are in the same sub-tab. Under Advanced, Line has a pull on the
+tail's freed length (0, the default: none) and what it pulls toward, and Statistics the per-element fit's
+line test (off by default) and its fallback's core. A preset sets them all; an edit makes it
 Custom, and **Save as…** keeps it as a preset of your own. The options are kept between sessions, and with the
 result in the workbook. The command saved with the fit says which options were used. Under Fit lines the
 sub-tab shows the last result and **Save to workbook**.
