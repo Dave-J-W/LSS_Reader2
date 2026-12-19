@@ -39,7 +39,8 @@
 - **(a) The partner areas** (commit f856ff60): `fitlines.partner_areas` runs unchanged in a worker
   (`procjob.partner_areas`; a process of its own when worker processes are on, else a thread). The window asks
   for the areas, draws the Fit check with panel (d) saying the partner's fit is running, and redraws the page once
-  when they arrive. Settled, the Fit check is the same as before to the bit (`tests/test_gui_mca_partner_worker.py`).
+  when they arrive. Settled, the partner areas, the Fit check's state, panel (d)'s data and texts and the tooltip are the same as
+  before to the bit (`tests/test_gui_mca_partner_worker.py`; the picture itself is checked in (b)'s image tests).
   On the real seven-element scan of step 1 (same runs), the partner request now stalls the window 0.22 s, against
   1.0 s before. Stalls summed went from 4.25 to 3.76 s (save on) and from 3.73 to 3.18 s (save off), and the
   longest from 1.39 to 0.95 s and from 1.55 to 0.71 s. There is one stall more, the redraw when the areas arrive.
@@ -79,8 +80,8 @@
     panels, which draw no partner.
 - **Caveat:** as in step 1, a step keeps the last full draw's layout. A full draw at every step would place (b)
   differently where its labels change width: by 9 px at spectrum 9 of the synthetic series.
-- **(b) on the real scan:** the play steps' summed time went from 7.7–8.1 s to 6.6 s, and the longest step from
-  0.21 to 0.19–0.20 s. The stalls hardly moved (3.83 s with the save on, 3.12 s off; the longest 0.94 and
+- **(b) on the real scan:** the play steps' summed time fell by about 14–18 %, each step staying under 200 ms.
+  The stalls hardly moved (3.83 s with the save on, 3.12 s off; the longest 0.94 and
   0.64 s): what stalls now is the Fit check's full redraws (1.27 s over 5 stalls: live start, after the run,
   after the per-element stage, the partner's arrival), which this step does not touch.
 - **From main before #821 to step 2:** stalls summed 5.9 → 3.8 s (save on) and 5.1 → 3.1 s (save off); the
