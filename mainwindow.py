@@ -761,6 +761,7 @@ class MainWindow (QMainWindow, BurnTabs):
         self.ui.specFileLabel.setText('SpecFile: '+paths.base(self.specFileName))
         self.scriptLine('exp = Experiment(%r)' % os.path.abspath(self.specFileName))
         self.resetMcaElements()               # #570: a new file's own selection, none yet
+        self.mcaFitSetupResolved(None)        # #738: no fit with this file yet: the model line says so
         self.restoreWorkbookSettings()        # #145: the settings this file was last reduced with
         self.restoreMcaElementsData()
         self.updateBadges()                   # #292: the monitor badge says when the file records no gain
@@ -14609,12 +14610,26 @@ class MainWindow (QMainWindow, BurnTabs):
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:
             tab.set_result(self.mcaFitSummary())
+            self.mcaFitSetupResolved(plan.engine_options(),both)     # #738: the model line, as the run resolved it
             # #738 Task 7a: Fit lines' fit becomes the previews' (their ghosts: what it replaced), filed now under what
             # it fitted (its plan and spectra), so that a later selection never takes it for its own
             tab.previews.set_fitted(both,plan,self.mcaPreviewSeries(nums))
         if eplan is not None:        # #570: the sum is fitted and drawn; now the elements (owner, 2026-12-10)
             self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup,
                                         po=plan.engine_options())
+
+    def mcaFitSetupResolved(self,po,both=None):
+        """The Fit setup sub-tab's model line from what a Fit lines run used (#738's manual, fix round): ``po``, the
+        plan's ``presets.PresetOptions`` (the sum's options as the plan decided them, the elements' as the preset
+        resolves them; None: no fit, "no fit yet"), with the run's words (``both['words']``: the preset's and the
+        engine's, the main result's among them once the elements are in)."""
+        tab=getattr(self,'mcaFitSetup',None)
+        if tab is None:
+            return
+        words=(both or {}).get('words')
+        if po is not None and words is not None:
+            po=po._replace(words=list(words))
+        tab.set_resolved(po)
 
     def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False,pileup=None,po=None):
         """Fit lines' second job (#570; owner, 2026-12-10: "do the individual fits after the sum and sum fit results
@@ -14665,6 +14680,8 @@ class MainWindow (QMainWindow, BurnTabs):
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:         # #738 Task 7a: the previews' Element choice shows this fit
             tab.previews.set_fitted_elements(efit,options)
+            if po is not None:      # #738: the model line again, with the elements' options and the main result's words
+                self.mcaFitSetupResolved(po,both)
         self.mcaScanTau=None
         if pileup is not None:      # #421: this scan's own tau, a check beside the correction (the owner, 2026-12-16)
             self.mcaScanTauRead(edata,efit,pileup)

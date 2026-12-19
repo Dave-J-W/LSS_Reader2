@@ -154,7 +154,7 @@ class FitSetupTab(QWidget):
         self.modelLabel.setObjectName('fitSetupModelLabel')
         self.modelLabel.setWordWrap(True)
         self.modelLabel.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        addendumtip.tip(self.modelLabel, 'What the last fit or refit used, with what it could not do as asked.', KEY)
+        addendumtip.tip(self.modelLabel, 'What the last Fit lines run used, with what it could not do as asked.', KEY)
         cv.addWidget(self.modelLabel)
         self.showAllAdvanced = QCheckBox('show all Advanced', self.controlsBox)
         self.showAllAdvanced.setObjectName('fitSetupShowAllAdvancedCheckBox')

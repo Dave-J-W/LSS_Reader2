@@ -450,7 +450,7 @@ def model_line(resolved, notes=None):
     from the controls. What was not fitted as asked (``resolved.words``) is said after the model, so that where the
     controls ask for something the code cannot do yet both show. None: no fit yet."""
     if resolved is None:
-        return 'Model: no fit yet with these settings; Fit lines or a preview fills this line.'
+        return 'Model: no fit yet; Fit lines fills this line.'
     s = resolved.sum or {}
     fo = s.get('options')
     eo = resolved.elements
