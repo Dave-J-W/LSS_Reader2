@@ -155,7 +155,7 @@ def test_the_results_redraw_is_dropped_when_a_new_run_starts(xf, qapp, recorder,
     e = w.mcaCheckPages[0]
     scheduled, made = _ran(w, monkeypatch)
     w.mcaFitLinesPushButton.click()
-    first = list(scheduled)
+    first = [k for k in scheduled if k not in made]     # still to come (the live start's may have run in the wait)
     assert first and w.mcaCheckLaterCalls
     w.mcaLiveStart(list(w.mcaFitsCurrent()['nums']))          # a new run starts before the window's next passes
     assert len(w.mcaCheckLaterCalls) == 1
@@ -200,12 +200,13 @@ def test_the_redraws_are_dropped_when_the_window_closes(xf, qapp, recorder, monk
     scheduled, made = _ran(w, monkeypatch)
     w.mcaFitLinesPushButton.click()
     assert scheduled and w.mcaCheckLaterCalls
+    before = list(made)                 # made already (the live start's may have run in the click's wait)
     w.close()
     assert w.mcaCheckLaterCalls == []
     raised = free_windows(qapp)
     for _ in range(5):
         qapp.processEvents()
-    assert made == [] and raised == [] and recorder.exceptions == []
+    assert made == before and raised == [] and recorder.exceptions == []
 
 
 def test_the_first_play_step_waits_its_gap_after_a_full_draw(xf, qapp, recorder):
