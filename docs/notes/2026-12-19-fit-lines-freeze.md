@@ -125,3 +125,55 @@
 - **What is left at the start:** the longest turn at Fit lines' start is now the monitor rule plus the element
   spectra, which run before the fits are handed to their worker. Going lower would need a pass of the event loop
   between the monitor rule and the plan, that is, Fit lines' first half made asynchronous; that is not done.
+
+## Step 4 (#743): the SPEC file's Experiment read ahead when the file is opened
+
+- **What step 0 found** (four heartbeat sections inside the monitor rule, `mcaDoubtApply`): on a real scan, almost
+  all of the monitor rule's time at the first Fit lines or Sum All was `specExperiment`, that is, the session's first
+  full reading of the SPEC file (`experimentNow(spec, None)`, `Experiment(spec)`): nothing on the MCA path had asked
+  for the window's Experiment before. The rule itself (the elastic witness, `monitor_doubt`, the notes) takes a few
+  ms. Later presses only look at the file's stat (`experimentNow` keeps its pair while the path, modification time
+  and size are the same, or reads only what the file gained).
+- **The change:** `openSpecFile`, once the file is accepted and loaded, starts that reading in a worker process of
+  its own (`specWarmStart`: `procjob.read_experiment` by `procjob.start`, the house mechanism of Fit lines and the
+  Fit check's partner areas; it takes the spare process and starts the next one at once) and goes on at once. A
+  30 ms timer (`specWarmPoll`) takes the finished (key, Experiment) pair over as the window's own. The key has one
+  source: `experimentNow`'s body is now `lss_core.experiment.experiment_now`, which the process calls. With worker
+  processes off (Preferences, or `LSS_READER_PROCESSES=0`), `procjob.start` runs it on a thread instead. It is no
+  task of the user's: no status-bar line, no Cancel, and it blocks no later Fit lines or Sum All. None is started
+  when the window already holds a pair of the file (the same file opened again: that Experiment and its caches, the
+  beam fits and the series, are kept and brought up to date at first use, as before) or when the timeline tab is on
+  show at the opening (its own reading gives the pair).
+- **The guards:**
+  - through `experimentNow`, never around it: the pair taken over is `experimentNow`'s own, and `specExperiment`
+    still calls `experimentNow(spec, held)`, so a file that grew or changed after the reading ahead is brought up to
+    date as before;
+  - dropped if stale: each reading ahead has a generation; opening another file or the same file again (as soon as
+    the file is accepted, before its reading runs the event loop), or closing the window, moves it on, and a result
+    whose generation is not the current one, whose path is not the open file's, or that finds the window's pair
+    changed since it started (the timeline took one meanwhile) is dropped, never put over a newer pair, and never
+    waited for;
+  - nothing shared: the worker builds the object alone and hands it over once, finished;
+  - the same arrays: in a new reading a scan's columns are views of one array. A plain pickle would send each as a
+    copy of its own (the same values with other strides, which BLAS may sum in another order), so the process sends
+    each view as its base, sent once, and where it lies in it (`procjob._ViewsKept`), and the pair arrives as a new
+    reading holds it, strides included;
+  - a press before the reading ahead is done: `specExperiment` waits for it, then takes it (what is left of a reading
+    under way is not more than a new reading, plus, in a process, the pair sent back, and the worker needs nothing
+    from the window's thread), rather than reading the file a second time beside it. A process that had to start
+    without a spare waiting adds its start to that wait. A reading ahead that failed (or whose process ended without
+    a result) is dropped and logged; the window then reads the file itself and says what is wrong, as before;
+  - closing the window or opening another file drops it and stops its timer; a process still reading is ended (its
+    watcher thread ends it: the window does not wait), a thread ends by itself.
+- **Not changed:** what is read or reduced. Tests, with the reading ahead in a process and on a thread: the pair taken
+  over holds what a new `Experiment(spec)` holds, bit for bit, strides included; a scan written after the reading
+  ahead gives what a new reading of the grown file gives; the monitor rule's left-out spectra and its note are the
+  same with and without the reading ahead, on a synthetic MCA scan with a Monc dip; and each guard above
+  (tests/test_gui_spec_warm.py).
+- **Measured on the synthetic seven-element scan:** its SPEC file is small, so its first reading takes well under a
+  millisecond and the monitor rule's total hardly moves there. With the reading ahead, its `specExperiment` section
+  is only the file's stat. The real scan's totals are in the pull request (#743).
+- **Why a process, not a thread:** the reading ahead is a second parse of the file at opening (after the window's
+  own). On a thread it shares the window's GIL: measured on a real scan, it lengthened the window's own work at the
+  opening, started at once or a little later (then the scan plot's paint slowed while it ran). In a process of its
+  own it holds its own GIL; the window's share is the start of the job and the loading of the pair sent back.

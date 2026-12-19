@@ -331,6 +331,8 @@ class Plan:
     elements_extra: dict = dataclasses.field(default_factory=dict)   # the per-element fits' preset options (#636)
     preset: object = None         # the MCA fit preset (mcapresets, a dict) the fit was made under, or None (#636)
     escape: object = None         # #548: the scan's escape scale (scan_escape's dict), or None where none was fitted
+    beams: object = None          # each spectrum's beam energy (keV, NaN where not known), or None: none known. The
+    #                               reader's gate on the held scatter takes them (engine_options, after #809)
 
     def job(self):
         """The procjob function that fits: the recommender's or the reader's fit."""
@@ -342,14 +344,24 @@ class Plan:
         exactly as the plan decided it (the options, the width, the noise, the escape, the weights and the preset's
         Fit lines keywords: ``Plan.kwargs``' values), so that under 'two-models' ``model.fit_sum`` is the fit
         ``job()`` makes with ``kwargs()``, bit for bit. Without a preset: 'two-models', the main result the sum's.
-        Made once per plan and kept (the review's M4: one ``to_options`` per Fit lines)."""
+        Made once per plan and kept (the review's M4: one ``to_options`` per Fit lines).
+
+        The elements' part and the words are the per-element fit's (``mcaelements_fit.gated_options`` on
+        ``elements_options(self, None, self.beams)``): the preset behind the reader's gate on the held scatter, with
+        the points' beams (``beams``), as the elements' own fit makes them. So the words say what the gate decided on
+        this scan, not that the beams are unknown; and under 'per-element' with no elements given (the sum alone),
+        where the engine fits with these options, the scatter is held where the gate holds it, as with the elements
+        (after #809)."""
         kept = self.__dict__.get('_engine')
         if kept is not None:
             return kept
         from .fitcore import presets as fit_presets
         from .fitcore.elements import ElementsOptions
         if self.preset:
+            from . import mcaelements_fit
             po = fit_presets.to_options(self.preset, line_options=self.options)
+            eo, words = mcaelements_fit.gated_options(elements_options(self, None, self.beams), len(self.data))
+            po = po._replace(elements=eo, words=words)
         else:
             po = fit_presets.PresetOptions({}, ElementsOptions(line_options=self.options), [],
                                            {'model': 'two-models', 'main': 'sum'}, {}, {})
@@ -394,7 +406,7 @@ class Plan:
 
 
 def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=None, poisson=True, beam=(None, ''),
-         recommended=False, width=('', None), elements_extra=None, preset=None, pileup=None):
+         recommended=False, width=('', None), elements_extra=None, preset=None, pileup=None, beams=None):
     """The decisions of Fit lines before the fit, for spectra ``data`` (keV) with header parameters ``pars``: raises
     Refused when they do not share one energy axis; else a Plan, its ``notices`` the #@CHANN check (#408), the
     channel-width check (``width``: (what width_check said, its result), #458) and a centre the options name
@@ -403,6 +415,9 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
     whence) from beam_energy; ``recommended``: the method from the conditions (#485); ``elements_extra``: the per-element
     fits' options from the window's preset, ``{'preset': p}`` (mcapresets.to_legacy(...)[2], #636);
     ``preset``: that preset itself (a dict), kept on the plan so that the command, the recipe and the files name it.
+    ``beams``: each spectrum's beam energy (keV, NaN where not known; ``pars_beams`` with the scans' wavelengths, as
+    the window and the Experiment layout read them), which the reader's gate on the held scatter takes
+    (``Plan.engine_options``); None: ``pars_beams(pars)``, the files' #Energy.
 
     The preset's Fit setup rows (#738 A1b, ``fitcore.presets.to_options``' ``extra`` and ``window``) act here: a
     pinned range or centres replace the options' own; the family's lines at the window's edge, the fallback, the
@@ -501,7 +516,7 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
                 noise_set=bool(noise_set(lopt)), beam_kev=beam[0], beam_from=beam[1], recommended=bool(recommended),
                 kind=kind, kind_why=kind_why, k=float(k), unit=unit, notices=notices,
                 elements_extra=dict(elements_extra or {}), preset=copy.deepcopy(preset) if preset else None,
-                escape=escape)
+                escape=escape, beams=[float(b) for b in (beams if beams is not None else pars_beams(list(pars)))])
 
 
 def scan_escape(data, pars, options, strip_escape, target=None):

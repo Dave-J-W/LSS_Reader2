@@ -312,12 +312,22 @@ def test_the_lanes_share_out_the_tabs_height():
     assert all(full[k] - base[k] == most[k] for k in most)                 # capped; the rest stays below
 
 
+@pytest.fixture
+def landscape_layouts(monkeypatch):
+    """The window built with its landscape layouts, whatever the test screen: the MCA tab's portrait Fit setup
+    (views.fitsetup.portrait_screen, LSS_TEST_SCREEN=portrait) holds the whole window at least 876 px high, where the
+    timeline's thumbnails are already at their largest. The timeline itself does not depend on the screen. Ask for it
+    before ``window`` (or ``nx``), which builds the window."""
+    monkeypatch.setenv('LSS_TEST_SCREEN', 'landscape')
+
+
 @needs_nx
-def test_a_taller_tab_gives_taller_lanes_and_bigger_thumbnails(nx, qapp, recorder):
+def test_a_taller_tab_gives_taller_lanes_and_bigger_thumbnails(landscape_layouts, nx, qapp, recorder):
     tab = _show(nx, qapp)
     v = tab.view
     nx.resize(1600, 700)
     qapp.processEvents()
+    assert nx.height() == 700                         # small enough for the thumbnails to grow from here
     small = (v.thumb, v.total_height(), tab.laneLabels['height'].height())
     nx.resize(1600, 1300)
     qapp.processEvents()

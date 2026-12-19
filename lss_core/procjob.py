@@ -32,7 +32,8 @@ ignores it: its core function has no such hooks yet.
 Since #739 step 9 Fit lines runs them through the one entry of the fit (``fitcore.model``): given ``po`` they call its
 first half, ``fit_sum``, and ``fit_elements_job`` its second, ``fit_rest`` (``lss_core.fitlines.Plan.engine_kwargs``);
 the entry's ``on_xeray`` and ``on_fit`` (#807 gave ``fit_sum`` its ``on_xeray``) emit the same two kinds.
-``partner_areas``: the Fit check's partner areas (#743), off the window's thread.
+``partner_areas``: the Fit check's partner areas (#743), off the window's thread. ``read_experiment``: the window's
+Experiment of a SPEC file read ahead when the file is opened (#743 step 4).
 
 A spare process is kept waiting, its imports made (``WARM``), so that a job does not wait the 1-2 s a process takes to
 start on Windows: ``warm()`` starts one (the window does at its start, when worker processes are on); a job takes it,
@@ -42,7 +43,10 @@ In the child, ``progress.emit(obj)`` sends ``obj`` back at once (a result as it 
 before the job ends); the parent keeps them in ``ProcessTask.partials`` (a deque), in order.
 """
 import collections
+import io
 import multiprocessing
+import pickle
+import sys
 import threading
 import time
 
@@ -138,6 +142,8 @@ def _child(conn, fn, args, kwargs, stop_event=None):
     for each ``progress.emit(obj)``, then ('r', result) or ('e', error). ``stop_event`` set (a soft stop): the report
     thread cancels the child's Progress at its next tick, so the job's next ``step``/``update``/``check`` raises
     Cancelled; a job that catches it returns what it finished."""
+    global _IN_CHILD
+    _IN_CHILD = True                             # (read_experiment: its pair sent back with its layout)
     p = progressmod.Progress('job')
     send_lock = threading.Lock()
 
@@ -425,3 +431,68 @@ def partner_areas(progress, spectra, pl, half, main_fwhm, main_kev, lines_fit, d
     not used: the fit has no steps to report, and a cancelled process is ended at once."""
     from . import fitlines
     return fitlines.partner_areas(spectra, pl, half, main_fwhm, main_kev, lines_fit, default_options)
+
+
+def read_experiment(progress, spec):
+    """The window's (key, Experiment) of SPEC file ``spec``, read ahead when the file is opened (#743 step 4):
+    ``experiment.experiment_now(spec, None)``, the pair ``MainWindow.specExperiment`` then keeps up to date. In a
+    process of its own (worker processes on), because a thread's parse shares the window's GIL and lengthened the
+    window's own work at the opening. In a process the pair is sent back with its arrays' layout kept
+    (``_ViewsKept``): a scan's columns are views of one array in a new reading, and a plain pickle would send each
+    as a copy of its own, the same values with other strides, which BLAS may sum in another order. The caller gets
+    the pair either way. ``progress`` is not used: the reading has no steps to report, and a process no longer
+    wanted is ended at once."""
+    from .experiment import experiment_now
+    pair = experiment_now(spec, None)
+    return _ViewsKept(pair) if _IN_CHILD else pair
+
+
+# ---- arrays sent back with their layout: a view stays a view of its base ---------------------------------------
+
+_IN_CHILD = False        # True in a job's process (_child)
+
+
+def _view(root, offset, shape, strides, dtype):
+    """The view ``_ViewPickler`` sent: of ``root``, at byte ``offset``, with its shape, strides and dtype."""
+    import numpy as np
+    return np.ndarray(shape, dtype, buffer=root, offset=offset, strides=strides)
+
+
+class _ViewPickler(pickle.Pickler):
+    """A pickler that sends a numpy view of a C-contiguous array as (its base, where it lies in it), the base once
+    however many views share it (the pickle's memo), so that the views are views again, with their strides, when
+    loaded. Anything else as pickle sends it."""
+
+    def reducer_override(self, obj):
+        np = sys.modules.get('numpy')
+        if np is None or type(obj) is not np.ndarray or obj.dtype.hasobject or obj.size == 0:
+            return NotImplemented
+        root = obj.base
+        if type(root) is not np.ndarray:
+            return NotImplemented
+        while type(root.base) is np.ndarray:
+            root = root.base
+        if not root.flags.c_contiguous or root.dtype.hasobject:
+            return NotImplemented
+        offset = obj.__array_interface__['data'][0] - root.__array_interface__['data'][0]
+        lo = offset + sum(min(0, (n - 1) * s) for n, s in zip(obj.shape, obj.strides))
+        hi = offset + sum(max(0, (n - 1) * s) for n, s in zip(obj.shape, obj.strides)) + obj.itemsize
+        if lo < 0 or hi > root.nbytes:
+            return NotImplemented
+        return _view, (root, offset, obj.shape, obj.strides, obj.dtype)
+
+
+def _views_loaded(data):
+    return pickle.loads(data)
+
+
+class _ViewsKept:
+    """``obj``, pickled by ``_ViewPickler``; loaded, it is ``obj`` itself (not this wrapper)."""
+
+    def __init__(self, obj):
+        self.obj = obj
+
+    def __reduce__(self):
+        buf = io.BytesIO()
+        _ViewPickler(buf, protocol=pickle.HIGHEST_PROTOCOL).dump(self.obj)
+        return _views_loaded, (buf.getvalue(),)
