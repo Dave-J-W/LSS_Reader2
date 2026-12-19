@@ -141,6 +141,8 @@ def test_the_preset_literal_runs_back_to_the_same_validated_dict(pre):
               strip_escapes=True, preset=pre, elements=True)
     recipe = fitlines.fluorescence_recipe([1, 2], {}, lf)
     assert live.parse(recipe).lines['preset'] == want == live.recipe_preset(recipe)    # floats compared exactly
+    # a remade version's own recipe (live.with_scans: ast.unparse, which drops comments) keeps the keyword
+    assert live.recipe_preset(live.with_scans(recipe, [1, 2, 3])) == want
 
 
 def test_the_method_chosen_from_the_conditions_keeps_its_refusal(spec):
