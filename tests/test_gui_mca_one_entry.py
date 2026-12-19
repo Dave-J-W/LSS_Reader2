@@ -603,3 +603,15 @@ def test_save_says_why_the_sums_rows_are_not_beside_after_an_edit(window, qapp, 
     assert len(items) == 1
     assert any("the sum's rows are not saved beside Combined" in str(m) for m in recorder.messages[seen:])
     assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_one_fit_lines_builds_the_entrys_options_once(window, qapp, tmp_path, recorder, monkeypatch):
+    """M4 of the review: Plan.engine_options ran presets.to_options three times per Fit lines (the first half's
+    keywords, the elements' po, the main result named); it is made once per plan and handed on."""
+    from test_fitlines_window import _open_elements
+    w = _open_elements(window, qapp, tmp_path)
+    plan, seen = _window_fit(w, qapp, monkeypatch)
+    assert recorder.exceptions == []
+    assert plan.engine_options() is plan.engine_options()
+    assert seen[0][2]['po'] is seen[1][2]['po'] is plan.engine_options()

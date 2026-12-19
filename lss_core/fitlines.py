@@ -341,7 +341,11 @@ class Plan:
         preset's (``presets.to_options``: its fit section, its words, its per-element options), with the sum's fit
         exactly as the plan decided it (the options, the width, the noise, the escape, the weights and the preset's
         Fit lines keywords: ``Plan.kwargs``' values), so that under 'two-models' ``model.fit_sum`` is the fit
-        ``job()`` makes with ``kwargs()``, bit for bit. Without a preset: 'two-models', the main result the sum's."""
+        ``job()`` makes with ``kwargs()``, bit for bit. Without a preset: 'two-models', the main result the sum's.
+        Made once per plan and kept (the review's M4: one ``to_options`` per Fit lines)."""
+        kept = self.__dict__.get('_engine')
+        if kept is not None:
+            return kept
         from .fitcore import presets as fit_presets
         from .fitcore.elements import ElementsOptions
         if self.preset:
@@ -354,7 +358,8 @@ class Plan:
                       strip_escapes=f['strip_escapes'])
         extra = dict(po.extra, poisson=bool(f['poisson']), target=f.get('target'),
                      **{k: f.get(k, d) for k, d in PRESET_FIT_DEFAULTS.items()})
-        return po._replace(sum=sum_kw, extra=extra)
+        self.__dict__['_engine'] = po._replace(sum=sum_kw, extra=extra)
+        return self.__dict__['_engine']
 
     def fits_elements_first(self):
         """True where the preset's model fits the elements in the one entry's first half ('per-element' and
