@@ -148,6 +148,7 @@ def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, reco
     from lss_core.fitcore import fluorescence, peaks
     sweep.state_mca_frames(loaded, qapp, dataset)
     loaded.mcaFitLinesPushButton.click()
+    loaded.mcaCheckSettle()                               # #743 step 3: the Fit check forward and redrawn, made now
     qapp.processEvents()
     centre = loaded.mcaLineFits[0].peaks[0].centre
     loaded.mcaFitOptions = peaks.FitOptions(centres=(centre,), n_peaks=1, background='quadratic')
@@ -171,6 +172,7 @@ def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, reco
     monkeypatch.setattr(peaks, 'fit_series', spy)
     stripped = fluorescence.strip_escape(loaded.mcaKeV(loaded.selectedMcaScanNums[0]))
     loaded.mcaFitLinesPushButton.click()
+    loaded.mcaCheckSettle()                               # #743 step 3: the Fit check's redraw, made now
     qapp.processEvents()
     assert seen['fwhm'] == pytest.approx(fluorescence.detector_fwhm(centre, 0.15))
     assert np.allclose(seen['first'], stripped[:, 1])

@@ -141,6 +141,7 @@ def test_live_fits_are_blitted_and_look_as_whole_draws(window, qapp, tmp_path, r
     _fitted(w, qapp, 'xf')
     xeray, each = w.mcaXeRayFits[0], w.mcaLineFits[1]
     w.mcaLiveStart(list(w.mcaFitsCurrent()['nums']))
+    w.mcaCheckSettle()                                  # #743 step 3: the live start's redraw, made in a later pass
     e = w.mcaCheckPages[0]
     _as_whole(qapp, e, 'Fit lines started')
     wholes = _wholes(e['canvas'])

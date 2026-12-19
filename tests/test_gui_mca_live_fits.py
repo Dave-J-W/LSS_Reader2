@@ -116,6 +116,7 @@ def test_fit_lines_draws_each_fit_as_it_comes_then_the_result(xf, qapp, recorder
                       e['axes']['b'].get_legend_handles_labels()[1]))
     monkeypatch.setattr(w, 'mcaLiveFits', watch)
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                                           # #743 step 3: the result's redraw and play, made now
     qapp.processEvents()
     assert shown, 'nothing was drawn while the fits ran'
     kinds = {k for s in shown for k in s[0]}
@@ -135,9 +136,11 @@ def test_fit_lines_draws_each_fit_as_it_comes_then_the_result(xf, qapp, recorder
 def test_a_stopped_fit_shows_the_last_runs_fits_again(xf, qapp, recorder):
     w = xf
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                                           # #743 step 3: the Fit check's redraw, made now
     qapp.processEvents()
     before = w.mcaCheckPages[0]['state']['fits']
     w.mcaLiveStart(list(w.mcaFitsCurrent()['nums']))
+    w.mcaCheckSettle()                                           # #743 step 3: the live start's redraw, made now
     e = w.mcaCheckPages[0]
     assert e['state']['live'] and all(f is None for f in e['state']['fits'])
     assert e['state']['partner_why'] == 'Fit lines is running'

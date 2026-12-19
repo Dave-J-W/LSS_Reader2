@@ -53,6 +53,7 @@ def _fitted(w, qapp, panels=None):
     if panels is not None:
         e['panels'].panelButtons[panels].click()
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: the Fit check's redraw, made in a later pass, now
     qapp.processEvents()
     w.mcaCheckTimer.stop()
     return e

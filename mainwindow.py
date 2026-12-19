@@ -1,5 +1,6 @@
 from PyQt5 import uic, Qt#, QtGui, QtCore
 import copy
+import contextlib
 import dataclasses
 # from PyQt5.QtCore import *
 # from PyQt5.QtGui import *
@@ -4965,7 +4966,8 @@ class MainWindow (QMainWindow, BurnTabs):
         at most every PARTIAL_EVERY_S, so that the window draws results as they come (owner, 2026-12-08: "Original
         LSS-reader showed the data and then the fit as it was being done"). What is left when the task ends is not
         handed over: the caller shows the result. A callback that raises is logged and not called again; the task
-        runs on."""
+        runs on. Before each call the events are handled once more (#743 step 3), so that a drawing made in the last
+        pass and the callback's own never run back to back."""
         self.waitingForTask=getattr(self,'waitingForTask',0)+1
         last=time.monotonic()
         try:
@@ -4979,6 +4981,10 @@ class MainWindow (QMainWindow, BurnTabs):
                     if on_partial is not None and time.monotonic()-last>=self.PARTIAL_EVERY_S:
                         got=self.taskPartials(task)
                         if got:
+                            # #743 step 3: a pass of the event loop first, so that a drawing the last pass made (the
+                            # Fit check's full draw at the live start) and this one never run back to back without
+                            # the window's own events between them
+                            QApplication.processEvents()
                             try:
                                 on_partial(got)
                             except Exception:
@@ -13528,6 +13534,8 @@ class MainWindow (QMainWindow, BurnTabs):
         if prev is not None:                            # #738 Task 7a: a preview's series fit in flight stops
             prev.cancel()
         self.mcaPartnerDrop()           # #743: the Fit check's partner worker, if any, is ended and its result dropped
+        self.mcaCheckLaterDrop()        # #743 step 3: and the Fit check's redraws still to come are not made
+        self.mcaCheckForward=False
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
             self.flushAutoSave()
@@ -14567,7 +14575,7 @@ class MainWindow (QMainWindow, BurnTabs):
         for text,level in plan.notices:
             self.notify(text,title='Fit lines',level=level)
         with heartbeat.section('Fit lines: Fit check brought forward'):
-            self.mcaShowFitCheck()     # owner, 2026-12-08: the Fit check on show while the fits run, then played
+            self.mcaShowFitCheck(later=True)     # owner, 2026-12-08: on show while the fits run, then played
         both=None
         with heartbeat.section('Fit lines: element spectra'):
             eplan=self.mcaElementsPlan(nums)     # #570: the elements, fitted once the sum is fitted and drawn
@@ -14642,19 +14650,28 @@ class MainWindow (QMainWindow, BurnTabs):
         with heartbeat.section('Fit lines: PyMca beside'):
             self.mcaPymca=self.mcaPymcaFit(data,both,plan.options)
         self.keepMcaRange()
-        with heartbeat.section('Fit lines: result list and pane (updateMcaInt)'):
-            self.updateMcaInt()
-        with heartbeat.section('Fit lines: fit curves made'):
-            self.mcaFitCurves=self.mcaFitCurvesOf(nums,out.each,out.xeray)
+        # #743 step 3: the result list and the spectra each redrew the Fit check too; held, it is redrawn once, later
         try:
-            with heartbeat.section('Fit lines: spectra redrawn'):
-                self.redrawMcaKeepingView()
+            with self.mcaCheckHolding():
+                with heartbeat.section('Fit lines: result list and pane (updateMcaInt)'):
+                    self.updateMcaInt()
+                with heartbeat.section('Fit lines: fit curves made'):
+                    self.mcaFitCurves=self.mcaFitCurvesOf(nums,out.each,out.xeray)
+                try:
+                    with heartbeat.section('Fit lines: spectra redrawn'):
+                        self.redrawMcaKeepingView()
+                except Exception:
+                    self.log.exception('Fit lines: the fits were not drawn')
         except Exception:
-            self.log.exception('Fit lines: the fits were not drawn')
+            self.mcaCheckChangedLater()     # a failure in the held block: the Fit check redrawn all the same, not played
+            raise
         # #743: the partner areas asked for now wait for the per-element stage that follows (mcaPartnerHeld)
         self.mcaPartnerHeld='the per-element fits' if eplan is not None else None
         with heartbeat.section('Fit lines: Fit check redrawn and played'):
-            self.mcaCheckChanged(play=True)         # #354: the Fit check shows each fit as it comes in
+            # #354: the Fit check shows each fit as it comes in; #743 step 3: redrawn and played in a later pass, while
+            # these fits are still the ones kept
+            self.mcaCheckChangedLater(play=True,current=lambda fits=self.mcaLineFits,rows=self.mcaIntData:
+                                      self.mcaLineFits is fits and self.mcaIntData is rows)
         self.command=out.command
         for text,level in out.notices:
             self.notify(text,title='Fit lines',level=level)
@@ -14770,13 +14787,21 @@ class MainWindow (QMainWindow, BurnTabs):
         if pileup is not None:      # #421: this scan's own tau, a check beside the correction (the owner, 2026-12-16)
             with heartbeat.section("Fit lines, elements: the scan's own pile-up tau"):
                 self.mcaScanTauRead(edata,efit,pileup)
-        with heartbeat.section('Fit lines, elements: result list and pane (updateMcaInt)'):
-            self.updateMcaInt()         # the list's tooltips (the fit code's words per point) and the result pane
-        if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',None):
-            with heartbeat.section('Fit lines, elements: spectra redrawn'):
-                self.mcaPlotSettings(view='keep')       # the picked point's elements on the spectra panel
+        try:
+            with self.mcaCheckHolding():    # #743 step 3: the Fit check redrawn once (below), not by each of these
+                with heartbeat.section('Fit lines, elements: result list and pane (updateMcaInt)'):
+                    self.updateMcaInt()     # the list's tooltips (the fit code's words per point) and the result pane
+                if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',
+                                                                                                        None):
+                    with heartbeat.section('Fit lines, elements: spectra redrawn'):
+                        self.mcaPlotSettings(view='keep')   # the picked point's elements on the spectra panel
+        except Exception:
+            self.mcaCheckChanged()          # a failure in the held block: the Fit check redrawn all the same
+            raise
         with heartbeat.section('Fit lines, elements: Fit check redrawn'):
-            self.mcaCheckChanged()      # the Fit check's Elements page
+            # the Fit check's Elements page. #743 step 3: in this turn, not a later one: its result panel shows the rows,
+            # which the elements' stage may have just made Combined's, and the list beside it shows them already
+            self.mcaCheckChanged()
 
     def mcaMainCombine(self,edata):
         """Combined, the elements' fits added, becomes the scan's main result (the preset's Main result, #736's A;
@@ -15129,7 +15154,7 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaCheckTimer=QTimer(self)
         self.mcaCheckTimer.setSingleShot(True)      # #743: each step arms the next once it is drawn (mcaCheckStep)
         self.mcaCheckTimer.setInterval(self.MCA_CHECK_STEP_MS)
-        self.mcaCheckTimer.timeout.connect(self.mcaCheckStep)
+        self.mcaCheckTimer.timeout.connect(self.mcaCheckTick)     # #743 step 3: mcaCheckStep, after a full draw's gap
         tabs.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
         self.ui.PlotWidget.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
 
@@ -15731,7 +15756,10 @@ class MainWindow (QMainWindow, BurnTabs):
     @heartbeat.timed('Fit check: refresh')
     def mcaCheckRefresh(self,panels=True):
         """Redraw the layout on show if it is to be redrawn (``dirty``). ``panels`` False (#743, the partner areas
-        arrived): the Fit check's extra panels are left as they are; they draw no partner."""
+        arrived): the Fit check's extra panels are left as they are; they draw no partner. Nothing while held
+        (mcaCheckHolding, #743 step 3: the page stays marked, and is redrawn once, later)."""
+        if getattr(self,'mcaCheckHeld',0):
+            return
         e=self.mcaCheckShown()
         if e is not None and e.get('compare') and not (getattr(self,'backgroundTasks',None) or {}).get(
                 self.COMPARE_LABEL):
@@ -15790,6 +15818,7 @@ class MainWindow (QMainWindow, BurnTabs):
         longer than a step, and the window had no time between steps."""
         if stop:
             self.mcaCheckTimer.stop()
+            self.mcaCheckStops=getattr(self,'mcaCheckStops',0)+1    # #743 step 3: a play asked for before is not started
         if e.get('pick') is None:               # a sub-tab of no one spectrum (the meta pages): nothing to pick here
             return
         self.mcaCheckPicked=int(i)
@@ -15831,6 +15860,20 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaCheckPick(e,0,stop=False)
         if len(st['fits'])>1:
             self.mcaCheckTimer.start(self.MCA_CHECK_STEP_MS)
+
+    def mcaCheckTick(self):
+        """The play timer's tick: the next step (mcaCheckStep), unless a full draw of the page on show ended less than
+        MCA_CHECK_GAP_MS ago (#743 step 3: the page drawn whole with Fit lines' result in the pass before the play's first
+        step, or after the partner's arrival); then the step comes MCA_CHECK_GAP_MS after that draw, as after a step's
+        own drawing, so that the window has its time between the two. A tick that fires a few ms early (Qt's coarse
+        timers may, by up to 5 %) is taken as on time: within 10 ms of the gap's end the step is made."""
+        e=getattr(self,'mcaCheckPlaying',None)
+        cv=e.get('canvas') if e else None
+        since=time.monotonic()-getattr(cv,'_lss_drawn_at',float('-inf'))
+        if 0<=since<self.MCA_CHECK_GAP_MS/1000.0-0.01:
+            self.mcaCheckTimer.start(max(1,int(round(self.MCA_CHECK_GAP_MS-1000.0*since))))
+            return
+        self.mcaCheckStep()
 
     @heartbeat.timed('Fit check: play step')     # the play timer's tick (timeout passes no argument)
     def mcaCheckStep(self):
@@ -15884,21 +15927,137 @@ class MainWindow (QMainWindow, BurnTabs):
         e['pick'].blockSignals(False)
         self.mcaCheckPick(e,i)
 
-    def mcaShowFitCheck(self):
+    def mcaShowFitCheck(self,later=False):
         """The Fit check sub-tab brought forward (owner, 2026-12-08: "Bring the Fit check pane forward when fitting
-        starts"); its entry, or None without the sub-tabs."""
+        starts"); its entry, or None without the sub-tabs. ``later`` (Fit lines, #743 step 3): a new run takes the Fit
+        check over, so the last run's redraw still to come is dropped (its play never started), and the page comes
+        forward and is redrawn in a later pass of the event loop (mcaCheckLater), where the live start's redraw
+        replaces it; before, it was drawn with the last run's fits and drawn again at once for the live start."""
         tabs=getattr(self,'mcaSubTabs',None)
         pages=getattr(self,'mcaCheckPages',None) or []
         if tabs is None or not pages:
             return None
-        if tabs.currentWidget() is not pages[0]['page']:     # by its page: Fit setup comes before it (#738)
+        shown=tabs.currentWidget() is pages[0]['page']       # by its page: Fit setup comes before it (#738)
+        if later:
+            self.mcaCheckLaterDrop()
+            self.mcaCheckForward=not shown
+            self.mcaCheckLater(self.mcaCheckForwardRefresh)
+        elif not shown:
             tabs.setCurrentWidget(pages[0]['page'])
         return pages[0]
+
+    def mcaCheckForwardNow(self):
+        """Bring the Fit check forward now, without redrawing it, if Fit lines asked for it later (#743 step 3,
+        mcaShowFitCheck(later=True)): the page comes forward in the pass that redraws it, so that the draw its resize
+        asks for and the redraw's are one, of the new state. True when it came forward now."""
+        if not getattr(self,'mcaCheckForward',False):
+            return False
+        self.mcaCheckForward=False
+        tabs=getattr(self,'mcaSubTabs',None)
+        pages=getattr(self,'mcaCheckPages',None) or []
+        if tabs is None or not pages or tabs.currentWidget() is pages[0]['page']:
+            return False
+        with self.mcaCheckHolding():
+            tabs.setCurrentWidget(pages[0]['page'])
+        return True
+
+    def mcaCheckForwardRefresh(self):
+        """The Fit check brought forward if Fit lines asked for it (mcaCheckForwardNow), then the page on show redrawn
+        if it is to be (mcaCheckRefresh)."""
+        self.mcaCheckForwardNow()
+        self.mcaCheckRefresh()
+
+    @contextlib.contextmanager
+    def mcaCheckHolding(self):
+        """``with self.mcaCheckHolding():`` mcaCheckRefresh draws nothing (#743 step 3): the pages stay marked to be
+        redrawn, and the caller has them redrawn once, after (mcaCheckChanged, mcaCheckChangedLater). Fit lines' result
+        reaches the result list, the spectra and the Fit check's own call, and each redrew the Fit check's state and
+        layout."""
+        self.mcaCheckHeld=getattr(self,'mcaCheckHeld',0)+1
+        try:
+            yield
+        finally:
+            self.mcaCheckHeld-=1
+
+    # #743 step 3: the Fit check's redraws at Fit lines' start and at the end of its sum stage are each made in a pass
+    # of the event loop of their own, after the rest of the turn that asks for them (the monitor rule and the plan;
+    # the result applied to the rows, lists and spectra), and its draw in the pass after that. The canvas's pixels
+    # changed only at its draw before too, which draw_idle left to the next pass; they now change two passes later
+    # (tens of ms), and the Fit check comes forward at Fit lines' start with its first redraw, as late. Meanwhile the
+    # page shows the picture it had (the last run's at the start, the live fits at the end of the sum), never one half
+    # redrawn. Each redraw is dropped (never made) when a newer one replaces it (mcaCheckLaterDrop: the live start, the
+    # live display's end, the window's close), and checks that the results it was asked for are still on show.
+
+    def mcaCheckLater(self,fn):
+        """Call ``fn()`` two passes of the window's event loop after the one running now (a zero-time single shot
+        posted, which posts another), so that the window can handle its own events (input, paints, timers) between
+        this turn's work and ``fn``'s. Kept in ``mcaCheckLaterCalls`` until it runs; dropped by mcaCheckLaterDrop; made
+        at once by mcaCheckSettle."""
+        call=dict(gen=getattr(self,'mcaCheckLaterGen',0),fn=fn)
+        self.__dict__.setdefault('mcaCheckLaterCalls',[]).append(call)
+        QTimer.singleShot(0,lambda:QTimer.singleShot(0,lambda:self.mcaCheckLaterRun(call)))
+        return call
+
+    def mcaCheckLaterRun(self,call):
+        """Make ``call`` (mcaCheckLater's) if it is still to be made: not run yet, not dropped since, the window not
+        deleted."""
+        from PyQt5 import sip
+        if sip.isdeleted(self):
+            return
+        calls=getattr(self,'mcaCheckLaterCalls',None) or []
+        if not any(c is call for c in calls):
+            return
+        calls[:]=[c for c in calls if c is not call]
+        if call['gen']==getattr(self,'mcaCheckLaterGen',0):
+            call['fn']()
+
+    def mcaCheckLaterDrop(self):
+        """Drop every redraw mcaCheckLater still holds: none of them is made."""
+        self.mcaCheckLaterGen=getattr(self,'mcaCheckLaterGen',0)+1
+        self.mcaCheckLaterCalls=[]
+
+    def mcaCheckSettle(self):
+        """Make now, in order, every redraw mcaCheckLater still holds: for callers that read the settled Fit check at
+        once (tests, mcaPartnerWait). True when there was one."""
+        calls=list(getattr(self,'mcaCheckLaterCalls',None) or [])
+        for call in calls:
+            self.mcaCheckLaterRun(call)
+        return bool(calls)
+
+    def mcaCheckChangedLater(self,play=False,current=None):
+        """mcaCheckChanged in two turns (#743 step 3): every layout marked to be redrawn and the play stopped now, so
+        that anything drawn meanwhile draws the new results; the layout on show redrawn (and ``play``ed) in a later pass
+        (mcaCheckLater), unless Fit lines is running again or ``current()`` says the results it was asked for are no
+        longer the ones on show (whatever replaced them redrew the Fit check). The play is not started where a spectrum
+        was picked by hand meanwhile (mcaCheckPick with ``stop``, which stops a play already started)."""
+        for e in getattr(self,'mcaCheckPages',[]):
+            e['dirty']=True
+        if getattr(self,'mcaCheckTimer',None) is not None:
+            self.mcaCheckTimer.stop()
+        stops=getattr(self,'mcaCheckStops',0)
+
+        def redraw():
+            forward=self.mcaCheckForwardNow()
+            if getattr(self,'mcaLive',None) or (current is not None and not current()):
+                if forward:             # brought forward now: drawn as it is
+                    self.mcaCheckRefresh()
+                return
+            e=self.mcaCheckShown()
+            if e is None:
+                return
+            playing=play and getattr(self,'mcaCheckStops',0)==stops
+            if playing:
+                self.mcaCheckPicked=0
+            self.mcaCheckRefresh()
+            if playing:
+                self.mcaCheckPlay(e)
+        return self.mcaCheckLater(redraw)
 
     def mcaLiveStart(self,nums):
         """Fit lines starts: the Fit check's single-fit panel (b) is to show each spectrum's fit as it comes in
         (mcaLiveFits), XeRay's first and the reader's in its place, the spectra and their sum as now; the last run's
-        fits, results and ratios are not shown meanwhile, as they are about to be replaced."""
+        fits, results and ratios are not shown meanwhile, as they are about to be replaced. The page is redrawn in a later
+        pass of the event loop (#743 step 3, mcaCheckLater)."""
         self.mcaLive=dict(nums=list(nums),fits=[None]*len(nums),reader=[False]*len(nums),last=None)
         self.mcaPartnerDrop()               # #743: the last run's partner areas, if still computing, are not used
         self.mcaPartnerHeld=None
@@ -15907,7 +16066,11 @@ class MainWindow (QMainWindow, BurnTabs):
         if getattr(self,'mcaCheckTimer',None) is not None:
             self.mcaCheckTimer.stop()
         self.mcaCheckPicked=0
-        self.mcaCheckRefresh()
+        # #743 step 3: redrawn in a pass of its own, after the rest of Fit lines' first turn; it replaces any redraw
+        # still to come (the page brought forward, the last run's), and is dropped if this run ends first
+        live=self.mcaLive
+        self.mcaCheckLaterDrop()
+        self.mcaCheckLater(lambda:self.mcaCheckForwardRefresh() if getattr(self,'mcaLive',None) is live else None)
 
     @heartbeat.timed('Fit lines: live fits (each as it comes)')
     def mcaLiveFits(self,items):
@@ -15933,6 +16096,7 @@ class MainWindow (QMainWindow, BurnTabs):
             else:
                 continue
             live['last']=k
+        self.mcaCheckForwardNow()           # #743 step 3: a fit came before the live start's redraw: on show now
         e=self.mcaCheckShown()
         if live['last'] is None or e is None or e.get('pick') is None or e.get('pages'):
             return                          # the meta pages (#570) draw no live fits: no redraw per batch
@@ -15947,11 +16111,15 @@ class MainWindow (QMainWindow, BurnTabs):
             return
         self.mcaLive=None
         self.mcaPartnerDrop()               # #743: nothing asked before the run ended is used after it
+        self.mcaCheckLaterDrop()            # #743 step 3: nor the live start's redraw, if it is still to come
         if redraw:
+            self.mcaCheckForwardNow()       # brought forward, if that was still to come, and drawn as it was
             self.mcaCheckChanged()
         else:
             for e in getattr(self,'mcaCheckPages',[]):
                 e['dirty']=True
+            if getattr(self,'mcaCheckForward',False):           # still to come: brought forward with the result
+                self.mcaCheckLater(self.mcaCheckForwardRefresh)
 
     def heartbeatPending(self):
         """#743's heartbeat (views.heartbeat, a developer's instrument): True while something of a Fit lines run is
@@ -15962,7 +16130,8 @@ class MainWindow (QMainWindow, BurnTabs):
             playing=t is not None and t.isActive()
         except RuntimeError:            # the window is being deleted
             playing=False
-        return bool(getattr(self,'autoSavePending',None)) or playing or getattr(self,'mcaPartnerJob',None) is not None
+        return (bool(getattr(self,'autoSavePending',None)) or playing or getattr(self,'mcaPartnerJob',None) is not None
+                or bool(getattr(self,'mcaCheckLaterCalls',None)))     # #743 step 3: a Fit check redraw to come
 
     def heartbeatLabels(self):
         """#743's heartbeat: the plots' names for its sections ({canvas or view: name}); the others are named by
@@ -16256,7 +16425,9 @@ class MainWindow (QMainWindow, BurnTabs):
         """Wait for the partner request under way, if any (started now if it waits for the timer), and take and draw
         its result (mcaPartnerPoll), until none is left or ``timeout`` s have passed: for callers that read the
         settled Fit check at once (tests). Waits without handling events: the worker needs none. True when none is
-        left (settled), False when ``timeout`` passed first."""
+        left (settled), False when ``timeout`` passed first. The Fit check's redraws still to come (mcaCheckLater, #743
+        step 3) are made first (mcaCheckSettle): they may ask for the partner areas."""
+        self.mcaCheckSettle()
         end=time.monotonic()+timeout
         while getattr(self,'mcaPartnerJob',None) is not None and time.monotonic()<end:
             job=self.mcaPartnerJob

@@ -3,6 +3,8 @@ ratio plot, a place to put a single fit for close inspection with residuals, and
 "the legacy fit dialog showed every fit as it came in and i expect to see the same in the sub-tab"). Synthetic
 XFNTR spectra only: a line at 6.40 keV (Fe Kα in the table) on a flat background, with a Kβ added at 0.12 of its
 area."""
+import time
+
 import numpy as np
 import pytest
 
@@ -91,6 +93,9 @@ def test_sub_tabs_and_the_layouts_list(xf, qapp, recorder):
     w.mcaFitLinesPushButton.click()                 # owner, 2026-12-08: Fit lines brings the Fit check forward
     qapp.processEvents()
     assert tabs.currentWidget() is e['page']        # the Fit check, by its page (#738: Fit setup is index 1)
+    deadline = time.monotonic() + 10                # #743 step 3: the result's redraw comes a pass or two later, by
+    while (e['dirty'] or w.__dict__.get('mcaCheckLaterCalls')) and time.monotonic() < deadline:   # itself: the event
+        qapp.processEvents()                        # loop runs until it has (one pass was too few on a slow runner)
     assert not e['dirty'] and e['state'] and len(e['state']['fits']) == len(synth.XF_QZ)
     assert recorder.exceptions == []
 
@@ -217,6 +222,7 @@ def test_every_fit_shown_as_it_comes_in(xf, qapp, recorder):
     w.mcaCheckTimer.timeout.disconnect()                                       # stepped by hand (a timer races)
     e = _check(w)
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now
     assert w.mcaCheckTimer.isActive() and w.mcaCheckPicked == 0
     seen = [e['pick'].value()]
     for _ in range(len(synth.XF_QZ) + 2):
@@ -245,7 +251,8 @@ def test_play_leaves_the_window_time_between_steps_however_slow_a_drawing(xf, qa
     w = xf
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
-    w.mcaCheckTimer.stop()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now, so a
+    w.mcaCheckTimer.stop()                          # play it starts cannot come in the middle of the measured one
     e = _check(w)
     cv = e['canvas']
     cv.draw()
@@ -369,6 +376,7 @@ def test_a_play_step_redraws_only_the_single_fit_panel_and_draws_it_as_a_full_dr
     w = xf
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now
     w.mcaCheckTimer.stop()
     w.mcaCheckTimer.timeout.disconnect()                                       # stepped by hand (a timer races)
     e = _check(w)
@@ -407,6 +415,7 @@ def test_a_click_in_the_result_picks_the_spectrum(xf, qapp, recorder):
     w.resize(1400, 1000)
     w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
     w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()                              # #743 step 3: redrawn and played in a later pass; made now
     w.mcaCheckTimer.stop()
     e = _check(w)
     e['canvas'].draw()
