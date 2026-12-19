@@ -4965,7 +4965,8 @@ class MainWindow (QMainWindow, BurnTabs):
         at most every PARTIAL_EVERY_S, so that the window draws results as they come (owner, 2026-12-08: "Original
         LSS-reader showed the data and then the fit as it was being done"). What is left when the task ends is not
         handed over: the caller shows the result. A callback that raises is logged and not called again; the task
-        runs on."""
+        runs on. Before each call the events are handled once more (#743 step 3), so that a drawing made in the last
+        pass and the callback's own never run back to back."""
         self.waitingForTask=getattr(self,'waitingForTask',0)+1
         last=time.monotonic()
         try:
@@ -4979,6 +4980,10 @@ class MainWindow (QMainWindow, BurnTabs):
                     if on_partial is not None and time.monotonic()-last>=self.PARTIAL_EVERY_S:
                         got=self.taskPartials(task)
                         if got:
+                            # #743 step 3: a pass of the event loop first, so that a drawing the last pass made (the
+                            # Fit check's full draw at the live start) and this one never run back to back without
+                            # the window's own events between them
+                            QApplication.processEvents()
                             try:
                                 on_partial(got)
                             except Exception:
