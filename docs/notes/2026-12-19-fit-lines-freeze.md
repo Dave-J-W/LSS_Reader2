@@ -30,7 +30,6 @@
 - **Next candidates, not done:** compute the partner areas off the window's thread (their call site is
   `mcaPartnerFits`), then cheaper Fit check play steps (blitting, or coalescing draws). A smaller case of the same
   per-row pattern: `updateMcaInt` still asks `mcaPymcaAligned()` once per row, which is cheap today. The workbook
-  save is not
-  the main cause, so #413's choice of layout does not block this work.
+  save is not the main cause, so #413's choice of layout does not block this work.
 - **Caveat:** the offscreen window cannot be made narrower than about 2534 px, so the canvases were larger than on
   a portrait monitor. The draw costs are more likely overstated than understated.
