@@ -57,6 +57,7 @@ FITTED = re.compile(r'''(
   | _check\.(markers|view)\[                    # the Fit check: the fitted line's markers and its view
   | _check\.partner\.(ratio|ratio_err)\[        # the Kbeta/Kalpha ratios
   | _check\.rows\.(y|dy|xeray|net)(\[|$)        # the Fit check's fitted rows
+  | \.sum_fit\.(peaks\[\d+\]\.\w+|chi2_dof)$    # the seven-element sum's fit (#796: once in its message only)
 )''', re.X)
 # the recipe's path (as _same names it), with every dict inside it (the preset, the pile-up settings): compared on
 # the keys the golden holds, so that a new field of the preset or the recipe passes (#796)
@@ -364,7 +365,13 @@ def _elements_state(w, recorder):
     assert "pileup={'tau_us': " in st['script'], st['script']
     assert any(m.startswith('Fit lines, pile-up:') and tau in m for m in st['messages']), st['messages']
     assert any('now the 7 elements' in m for m in st['messages']), st['messages']
-    return dict(st, elements=dict(rows=arr, cols=cols, command=w.mcaElementsCommand()),
+    # the sum's fit, which the summary message alone gave before #796 (to 2 to 5 figures): its numbers, at RTOL_FIT
+    ref = w.mcaLineFits[0]
+    assert any('(sum: %s)' % ref.summary() in m for m in st['messages']), st['messages']
+    sum_fit = dict(chi2_dof=ref.chi2_dof, peaks=[dict(centre=p.centre, centre_err=p.centre_err, fwhm=p.fwhm,
+                                                      fwhm_err=p.fwhm_err, area=p.area, area_err=p.area_err)
+                                                 for p in ref.peaks])
+    return dict(st, elements=dict(rows=arr, cols=cols, command=w.mcaElementsCommand()), sum_fit=sum_fit,
                 point=_point(w.mcaElementsPoint(w.selectedMcaScanNums[0])))
 
 
