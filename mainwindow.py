@@ -14802,10 +14802,10 @@ class MainWindow (QMainWindow, BurnTabs):
             self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup,
                                         po=plan.engine_options())
 
-    # the plan's words that the per-element fit's own gate decides (mcaelements_fit.preset_options: the scatter held
-    # only where the scan crosses an edge, with the points' beams): the plan resolves the preset without the beams, so
-    # it says them whether or not the elements' fit holds the scatter
-    MCA_ELEMENTS_WORDS=('the scatter:','the rate blur')
+    # the plan's words left off the model line: the rate blur's (mcaelements_fit.preset_options decides it with the
+    # points' rates). Since #824 the plan's words on the held scatter are the gate's own, with the points' beams
+    # (Plan.engine_options); mcapresets.model_line says them in the elements' part (ELEMENTS_SCATTER_WORDS)
+    MCA_ELEMENTS_WORDS=('the rate blur',)
 
     def mcaFitSetupResolved(self,po,both=None,elements=None):
         """The Fit setup sub-tab's model line from what a Fit lines run used (#738's manual, fix round): ``po``, the
@@ -14813,8 +14813,8 @@ class MainWindow (QMainWindow, BurnTabs):
         preset's and the engine's, the main result's among them once the elements are in). The sum's part is the
         plan's. The elements' part is ``elements``, the ``ElementsOptions`` their fit used, after the per-element fit;
         before it (or with no element fitted) none is said, unless the run fitted the elements itself (``both``'s
-        'elements', the 'per-element' model). The words the elements' gate decides (``MCA_ELEMENTS_WORDS``) are left
-        out: the plan says them without the points' beams."""
+        'elements', the 'per-element' model). The rate blur's words (``MCA_ELEMENTS_WORDS``) are left out; the gate's
+        words on the held scatter are said in the elements' part (``mcapresets.model_line``), so not before it."""
         tab=getattr(self,'mcaFitSetup',None)
         if tab is None:
             return

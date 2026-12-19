@@ -25,6 +25,7 @@ def test_the_model_line_names_the_sum_fit_after_fit_lines(window, qapp, tmp_path
     assert text.startswith('Model: two-models; main result: sum.') and 'Sum: gaussian peaks on' in text
     assert 'Each element' not in text                            # one element: no per-element fit ran
     assert 'beam energies are not known' not in text             # the beam is known (10 keV): not the plan's word
+    assert 'scatter' not in text.split('Sum: ')[1]                # no elements' part: their scatter words unsaid (#824)
     w.openSpecFile(fname=w.specFileName)                         # a file opened afresh: no fit with it yet
     qapp.processEvents()
     assert tab.modelLabel.text() == NO_FIT
@@ -58,3 +59,6 @@ def test_the_model_line_names_each_elements_model_after_the_per_element_fit(wind
     text = w.mcaFitSetup.modelLabel.text()
     assert text.startswith('Model: two-models;') and 'Each element: ' in text
     assert 'beam energies are not known' not in text             # the elements' gate decides the scatter, not the plan
+    each = next(p for p in text.split('. ') if p.startswith('Each element: '))
+    assert 'no scatter held: the scatter peak is not held under the line (no point of the scan is below' in each
+    assert 'Not as asked' not in text                            # the gate's note in the elements' part only (#824)
