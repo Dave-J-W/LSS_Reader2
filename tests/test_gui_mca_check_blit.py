@@ -154,3 +154,57 @@ def test_live_fits_are_blitted_and_look_as_whole_draws(window, qapp, tmp_path, r
     w.mcaLiveEnd(redraw=True)
     qapp.processEvents()
     assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('ratio', [1.0, 1.25, 1.5, 2.0])
+def test_the_repainted_rectangle_covers_the_area_at_any_display_scaling(ratio):
+    """The rectangle a part redraw repaints (``MplCanvas.logical_rect``) covers its area whole, rounded outward, at
+    100-200 % display scaling; matplotlib's own blit truncates each number and leaves a strip unpainted."""
+    import math
+    from matplotlib.transforms import Bbox
+    from mplwidget import MplCanvas
+    rng = np.random.default_rng(743)
+    height = 900
+    short = 0
+    for _ in range(500):
+        x0, y0 = rng.uniform(0, 1000, 2)
+        box = Bbox.from_bounds(x0, y0, rng.uniform(1, 400), rng.uniform(1, 400))
+        x, y, w, h = MplCanvas.logical_rect(box, ratio, height)
+        assert all(isinstance(v, int) for v in (x, y, w, h))
+        assert x * ratio <= box.x0 and (x + w) * ratio >= box.x1            # left and right
+        assert (height - y) * ratio >= box.y1 and (height - y - h) * ratio <= box.y0     # top and bottom
+        assert x + w - math.ceil(box.x1 / ratio) == 0 and w <= box.width / ratio + 2     # no wider than needed
+        l, b, ww, hh = (int(v / ratio) for v in box.bounds)                 # matplotlib's FigureCanvasQT.blit
+        short += (l + ww) * ratio < box.x1 or (b + hh) * ratio < box.y1
+    if ratio != 1.0:
+        assert short                                    # what the truncation missed, and this covers
+
+
+def test_a_blitted_step_repaints_its_whole_area_at_150_percent(window, qapp, tmp_path, recorder, monkeypatch):
+    """A step at a faked device pixel ratio of 1.5 (the canvas's conversion to logical pixels only; offscreen Qt has
+    no scaled screen): the rectangle repainted covers, in physical pixels, where (b) and the pulls are now and where
+    they were."""
+    from matplotlib.transforms import Bbox
+    w = _open(window, qapp, tmp_path, 'xf')
+    e = _fitted(w, qapp, 'xf')
+    cv = e['canvas']
+    w.mcaCheckStep()                                    # the background made; the next steps blit
+    painted = []
+    monkeypatch.setattr(cv, 'repaint', lambda *a: painted.append(a))
+    monkeypatch.setattr(cv, '_device_pixel_ratio', 1.5)
+    checked = 0
+    for _ in range(len(e['state']['fits']) - 2):
+        before = (cv._lss_blit or {}).get('last')
+        n = len(painted)
+        w.mcaCheckStep()
+        now = (cv._lss_blit or {}).get('last')
+        if before is None or now is None or len(painted) != n + 1:
+            continue                                    # a step drawn whole (its (b) reached another panel)
+        x, y, ww, hh = painted[-1]
+        height = cv.rect().height()
+        area = Bbox.union([before, now])
+        assert x * 1.5 <= area.x0 and (x + ww) * 1.5 >= area.x1
+        assert (height - y) * 1.5 >= area.y1 and (height - y - hh) * 1.5 <= area.y0
+        checked += 1
+    assert checked >= 3, checked
+    assert recorder.exceptions == []

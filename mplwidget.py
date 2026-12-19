@@ -792,7 +792,23 @@ class MplCanvas(FigureCanvas):
 			logging.getLogger('lss_reader').exception('part redraw failed; drawn whole')
 			self._draw_whole()
 			return
-		self.blit(shown)                         # what changed on screen: where they are now and where they were
+		self.blit_outward(shown)                 # what changed on screen: where they are now and where they were
+
+	@staticmethod
+	def logical_rect(box, ratio, height):
+		"""#743 review: the rectangle in logical pixels (x, y from the top, width, height; ``height``: the widget's)
+		that covers ``box`` (physical pixels from the bottom, as the renderer's) whole at device pixel ratio ``ratio``,
+		rounded outward. Matplotlib's ``blit`` truncates each of its four numbers, which at 125-200 % display scaling
+		leaves up to 2 logical pixels of the area's right and top edges unpainted."""
+		import math
+		r = float(ratio or 1.0)
+		left, right = math.floor(box.x0 / r), math.ceil(box.x1 / r)
+		bottom, top = math.floor(box.y0 / r), math.ceil(box.y1 / r)
+		return left, height - top, right - left, top - bottom
+
+	def blit_outward(self, box):
+		"""Paint the area ``box`` (physical pixels) of the canvas's picture on screen, whole (``logical_rect``)."""
+		self.repaint(*self.logical_rect(box, self.device_pixel_ratio, self.rect().height()))
 
 	def _draw_whole(self):
 		self.draw()
