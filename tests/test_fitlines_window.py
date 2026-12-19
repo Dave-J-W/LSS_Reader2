@@ -434,10 +434,12 @@ def test_the_recipe_compared_on_its_keys_is_no_loophole():
     assert bad_of(lambda g: g['rows'][0].__setitem__(0, True)) == ['default.rows[0][0]: True != 1']
     with pytest.raises(AssertionError):                     # a bool for a float
         bad_of(lambda g: g['rows'][0].__setitem__(2, True))
-    # a key the golden holds that the window no longer gives fails, in the recipe and in its preset, and so does a
-    # list of the preset of another length
+    # a key the golden holds that the window no longer gives fails, in the recipe and in its preset, and so do a
+    # list of the preset of another length and a dict of the recipe replaced by a scalar
     for edit in (lambda g: g['lines_fit'].pop('noise_used'), lambda g: g['lines_fit']['preset']['line'].pop('step'),
                  lambda g: g['lines_fit']['preset']['line']['fwhm_bounds_kev'].append(1.0),
+                 lambda g: g['lines_fit'].update(preset='x'), lambda g: g['lines_fit']['preset'].update(fit=None),
+                 lambda g: g.update(lines_fit=1.0),
                  lambda g: g.update(new_key=1.0), lambda g: g.pop('limits')):  # outside the recipe: exact keys
         with pytest.raises(AssertionError):
             bad_of(edit)
