@@ -120,8 +120,8 @@
   | its full draws | 5, 1.17 s | 5, 1.17 s | 5, 1.17 s | 5, 1.16 s |
 
   Each stall is now one full draw of the Fit check (0.22–0.30 s here), or the per-element stage's end. On the
-  synthetic scan the monitor rule and the Fit check's state take milliseconds; the real scan's numbers are
-  main man's to measure.
+  synthetic scan the monitor rule and the Fit check's state take milliseconds. On a real seven-element scan they
+  take longer; the real scan's totals before and after are in the pull request (#743).
 - **What is left at the start:** the longest turn at Fit lines' start is now the monitor rule plus the element
   spectra, which run before the fits are handed to their worker. Going lower would need a pass of the event loop
   between the monitor rule and the plan, that is, Fit lines' first half made asynchronous; that is not done.
