@@ -98,11 +98,12 @@
     fits over, so that a full draw made in one pass and the live fits' drawing never run back to back;
   - the play's first step waits its gap (`MCA_CHECK_GAP_MS`) after the page's full draw too (`mcaCheckTick`);
   - the Fit check's redraw at the live start, with the page coming forward, and its redraw and play after the sum
-    run in a later pass of the event loop (`mcaCheckLater`), each dropped when the run is stopped, a new run starts,
-    the window closes, or (the result's) its fits or rows were replaced; the result list and the spectra no longer
-    each build the Fit check again as they take a result (`mcaCheckHolding`), at the end of both stages. The
-    per-element stage's redraw stays in its own turn: its result panel would otherwise show the sum's rows beside
-    the list's new ones while it waits.
+    run in a later pass of the event loop (`mcaCheckLater`), each dropped when the run is stopped, a new run starts
+    (live or with the recommended fit), the window closes, or, for the result's redraw, its fits or rows were
+    replaced; if something fails while a result is taken, the Fit check is still redrawn; the result list and the
+    spectra no longer each build the Fit check again as they take a result (`mcaCheckHolding`), at the end of both
+    stages. The per-element stage's redraw stays in its own turn: its result panel would otherwise show the sum's
+    rows beside the list's new ones while it waits.
 - **Not changed:** what is drawn, saved or reduced, and the monitor rule. The canvas is still drawn whole 5 times a
   run: each of those pictures differs from the one before and is on show for a while (the live start until the
   first fit, the result during the per-element stage, the elements until the partner's areas come), so none was
@@ -121,3 +122,6 @@
   Each stall is now one full draw of the Fit check (0.22–0.30 s here), or the per-element stage's end. On the
   synthetic scan the monitor rule and the Fit check's state take milliseconds; the real scan's numbers are
   main man's to measure.
+- **What is left at the start:** the longest turn at Fit lines' start is now the monitor rule plus the element
+  spectra, which run before the fits are handed to their worker. Going lower would need a pass of the event loop
+  between the monitor rule and the plan, that is, Fit lines' first half made asynchronous; that is not done.
