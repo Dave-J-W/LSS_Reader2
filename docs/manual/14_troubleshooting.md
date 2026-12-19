@@ -25,8 +25,8 @@ says why it did not do something. The log beside the SPEC file (`<SPEC file>.rea
 | Settings changed when a file was opened | The file's workbook restored the settings it was last reduced with; the message lists them, old → new ([chapter 11](11_saving.md#reopening-a-file)) |
 | GID Patch stops at a level | The level shares no β with the level below, or the frames are not a GID set. See [chapter 6](06_gid.md#levels-that-do-not-overlap) |
 | Export GID refuses | Set Axes to Angles or Q first |
-| Fit lines' rows are in another colour | The sum showed no line that can be the element's, so each spectrum was fitted at the detector's width (the fallback). The rows' tooltip says why. Set **Detector noise** for your detector ([chapter 8](08_fluorescence.md#when-the-sum-shows-no-credible-line)) |
-| A Fit lines row reads "< …" or "[…, …]" instead of a number | No number could be given; that is the spectrum's 95 % interval. Quote the upper end of a "<" |
+| Fit lines' rows are in another colour | The sum's line failed its check, so each spectrum was fitted at the detector's width (the fallback), or with Fallback off is the unchecked fit. The rows' tooltip says why. Set **Detector noise** for your detector ([chapter 8](08_fluorescence.md#when-the-sum-shows-no-credible-line)) |
+| A row reads "< …" or "[…, …]" instead of a number | No number could be given (since Fit lines' move to the one engine, only where the input is missing); that is the spectrum's 95 % interval. Quote the upper end of a "<" |
 | Fit lines warns about `#@CHANN` | The MCA file's channel header disagrees with its spectra; the energies may be shifted or stretched. Check the calibration on a known line |
 | Fit lines says "no fit in the range" | The Range (in eV) holds no line. Widen it or move it over the line |
 | Pressing Fit lines does nothing | A fit is still running: see the status bar, where Cancel stops it |

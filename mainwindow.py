@@ -3096,7 +3096,11 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def noteMcaIntOrigin(self,scans=False):
         """The sum's rows (mcaIntData) were made anew: of the open SPEC file and ``scans`` (default: those selected;
-        None: not known, so that no per-element result pairs with them). mcaElementsPaired reads it."""
+        None: not known, so that no per-element result pairs with them). mcaElementsPaired reads it. New rows name no
+        main result (#739 step 9: Fit lines names it after this) and are not Combined's."""
+        self.mcaMainResult=None
+        self.mcaMainCombined=False
+        self.mcaMainWhy=''
         if scans is False:
             scans=getattr(self,'selectedScanNums',None) or []
         self.mcaIntOrigin=(getattr(self,'specFileName',None),
@@ -4110,8 +4114,9 @@ class MainWindow (QMainWindow, BurnTabs):
     @staticmethod
     def mcaFallbackTip(fb):
         lim=fb['lim']
-        return ('Fit lines\' fallback (#407): the sum\'s line was not used, so this number is the line fitted at the '
-                'detector\'s width, flagged; its error is conditional on that width. Why and how: %s.%s The '
+        return ('Fit lines\' fallback (#407): the sum\'s line failed its check (#259), so this number is flagged: '
+                'the line at the detector\'s width, its error conditional on that width, or with the Fallback off '
+                'the unchecked fit. Why and how: %s.%s The '
                 'fallback\'s pulls on the public blanks: SD about 1 (docs/notes/'
                 '2026-12-03-fit-lines-box-window-and-fallback.md). Export writes these rows to _flu.txt with '
                 '"fallback" in its header, and the intervals to _flu_limits.txt.'
@@ -4127,8 +4132,8 @@ class MainWindow (QMainWindow, BurnTabs):
 
     @staticmethod
     def mcaLimitTip(lim):
-        return ('Fit lines gave no number here: the sum shows no line that can be the element\'s (#259), so a '
-                'value would be wrong. Instead, the 95 %% Feldman-Cousins interval of the line\'s area at the detector\'s '
+        return ('No number here (since #739 step 9b only where the input is missing). Instead, the 95 %% '
+                'Feldman-Cousins interval of the line\'s area at the detector\'s '
                 'width and the line\'s energy (#261): [%.3g, %.3g], from the area %.3g +- %.3g. %s Measured coverage on '
                 'the public blanks 0.83-0.96 per line (Gaussian-approximation intervals; '
                 'docs/notes/2026-12-02-escape-fit-and-limits.md). Export writes them to <name>_flu_limits.txt, not to '
@@ -4243,6 +4248,9 @@ class MainWindow (QMainWindow, BurnTabs):
             used=(getattr(self,'mcaLinesFit',None) or {}).get('preset')      # #636: the preset the fit was made under
             if used:
                 fid.write('#preset: '+mcapresets.to_json(used)+'\n')
+            main=self.mcaMainLine()                          # #739 step 9: which result these rows are
+            if main:
+                fid.write('#'+main+'\n')
             for i in range(len(self.mcaIntData)):
                 if self.ui.mcaXAxisComboBox.currentIndex()==0:
                     fid.write(str(self.mcaIntData[i][0])+'\t'+str(self.mcaIntData[i][3])+'\t'+str(self.mcaIntData[i][4])+'\n')
@@ -4252,6 +4260,7 @@ class MainWindow (QMainWindow, BurnTabs):
                     fid.write(str(self.mcaIntData[i][2])+'\t'+str(self.mcaIntData[i][3])+'\t'+str(self.mcaIntData[i][4])+'\n')
             fid.close()
             self.mcaExportElements(self.saveFileName)        # #570: only after Fit lines with the preference on
+            files+=self.mcaExportSumBeside(self.saveFileName)    # Combined the main result: the sum's set too
             if getattr(self,'mcaLineLimits',None) and any(
                     self.mcaLimitOf(i) is not None or self.mcaFallbackOf(i) is not None
                     for i in range(len(self.mcaIntData))):     # #366; beside the fallback too (#407)
@@ -4274,7 +4283,11 @@ class MainWindow (QMainWindow, BurnTabs):
             if len(self.mcaIntData) and len(self.mcaIntData[0])>=7:   # F110: XeRay beside (rows may be an array)
                 col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
                 with open(self.saveFileName+'_flu_xeray.txt','w') as f2:
-                    f2.write('#'+str(self.command)+' -- XeRay\'s fit (the _flu.txt beside it holds the reader\'s)\n')
+                    f2.write('#'+str(self.command)+(
+                        ' -- XeRay\'s fit (the _flu.txt beside it holds the reader\'s)\n' if not getattr(
+                            self,'mcaMainCombined',False) else      # the review's M2: under Combined, say where each is
+                        ' -- XeRay\'s fit of the sum (the _flu.txt beside it holds Combined; the reader\'s fit of the '
+                        'sum is in %s_sum_flu.txt)\n' % os.path.basename(self.saveFileName)))
                     for r in self.mcaIntData:
                         if np.isfinite(r[5]):                 # an accepted single fit has no XeRay fit
                             f2.write(str(r[col])+'\t'+str(r[5])+'\t'+str(r[6])+'\n')
@@ -4290,10 +4303,18 @@ class MainWindow (QMainWindow, BurnTabs):
         except Exception as e:      # said, not printed to a console nobody sees (release push, 2026-11-26)
             self.notify('The fluorescence integrals were not exported: %s' % e,title='Export')
                 
-    def fluorescenceScript(self,name,export=False):
+    def fluorescenceScript(self,name,export=False,sum_rows=False):
         """The lss_core call for the last fluorescence export, when there is one. ``export``: the Script pane's line
         of an export, which also says, in a comment, that the per-element results written beside it are not scripted
-        (#570); the workbook's recipe of the sum leaves it out, so that it is the same with the preference on or off."""
+        (#570); the workbook's recipe of the sum leaves it out, so that it is the same with the preference on or off.
+        Rows that are Combined (the main result, mcaMainCombine) have no recipe yet; ``sum_rows``: the recipe of the
+        sum's rows kept beside them."""
+        if getattr(self,'mcaMainCombined',False) and not sum_rows:
+            return '# these intensities are Combined, the per-element fits added (the main result); not scriptable yet'
+        why=fitlines.remake_refusal(getattr(self,'mcaLinesFit',None))   # the review's B2: another model's rows
+        if why:
+            model=mcapresets.validate(self.mcaLinesFit['preset'])[0]['fit']['model']
+            return "# these intensities are the %r model's; %s" % (model,why)
         if not getattr(self,'mcaSumScript',None):
             return '# these intensities came from peak fits or were edited; not scriptable yet'
         scans,lo,hi,complete=self.mcaSumScript
@@ -13491,7 +13512,10 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def isShownItem(self,kind,item):
         """Whether a saved item is what a display shows (a reflectivity's 'R',
-        not its 'R/RF'; the other kinds have one item)."""
+        not its 'R/RF'; the other kinds have one item, but for the sum's rows saved beside Combined, the main
+        result, #739 step 9: ``settings['beside']``)."""
+        if kind=='fluorescence' and (item.get('settings') or {}).get('beside'):
+            return False
         return kind!='reflectivity' or item.get('label')=='R'
 
     def showRemade(self,kind,res,nid):
@@ -14219,9 +14243,26 @@ class MainWindow (QMainWindow, BurnTabs):
             ref,each,nums=self.mcaLineFits
             fits=[('sum of %d spectra' % len(each),ref)]+[('frame %d' % (n+1),r) for n,r in zip(nums,each)]
         cols=['frame','Qz','energy','I','dI']+(['I_xeray','dI_xeray'] if len(rows[0])>=7 else [])   # F110
+        settings=dict(command=str(getattr(self,'command','')))
+        main=self.mcaMainLine()
+        if main:                    # #739 step 9: which result the rows are
+            settings['main']=main
         items=[dict(scans=scans,data=np.asarray(rows,float),columns=cols,
-                    label=str(getattr(self,'command','')),fits=fits,settings=dict(command=str(getattr(self,'command',''))),
+                    label=str(getattr(self,'command','')),fits=fits,settings=settings,
                     recipe=self.recipe(self.fluorescenceScript))]       # Fit lines too (#145)
+        sums=getattr(self,'mcaSumRows',None)
+        if getattr(self,'mcaMainCombined',False) and sums is not None and len(sums)!=len(rows):
+            # the review's M3: said, not dropped silently
+            self.notify("Save: the sum's rows are not saved beside Combined: the rows were merged or a row deleted "
+                        "since Fit lines, so they no longer pair. Fit lines again to save both.",title='Save',
+                        level='info')
+        if getattr(self,'mcaMainCombined',False) and sums is not None and len(sums)==len(rows):
+            # Combined is the main result: the sum's rows are saved beside it (both always saved, #736's A)
+            items.append(dict(scans=scans,data=np.asarray(sums,float),columns=cols,
+                              label=str(getattr(self,'command',''))+" -- the sum's fit (not the main result)",
+                              fits=fits,settings=dict(command=str(getattr(self,'command','')),beside=True,
+                                                      main="the sum's fit, beside the main result"),
+                              recipe=self.recipe(lambda name:self.fluorescenceScript(name,sum_rows=True))))
         ids=self.saveToWorkbook('fluorescence',items,auto=getattr(self,'autoSaving',False))
         if (self.prefs.get('mca_elements',False) and self.mcaElementsPaired() is not None
                 and (ids or getattr(self,'autoSaving',False))):
@@ -14500,9 +14541,11 @@ class MainWindow (QMainWindow, BurnTabs):
         try:
             if not plan.recommended:
                 self.mcaLiveStart(nums)        # each fit drawn in the Fit check as it comes (owner, 2026-12-08)
+            # #739 step 9: the one entry's first half (fitcore.model.fit_sum), the plan's decisions as its options
             both=self.runInBackground('Fit lines',plan.job(),plan.data,plan.options,process=True,   # #398
                                       on_partial=None if plan.recommended else self.mcaLiveFits,
-                                      **plan.kwargs(live=not plan.recommended))
+                                      **plan.engine_kwargs(live=not plan.recommended,spectra=spectra,
+                                                           element_options=eopts))
             if both is statusprogress.BUSY:
                 return
         except progressmod.Cancelled:
@@ -14533,6 +14576,11 @@ class MainWindow (QMainWindow, BurnTabs):
                            listed==self.ui.imageListWidget.count())         # a recipe: remade live (#145)
         self.mcaDoubtUsed=self.mcaDoubtJudged     # #621: the rule these rows were made with, for the recipe
         self.mcaLinesFit=out.lines_fit
+        if eplan is None:            # #739 step 9: no element to fit after the sum: the main result named now
+            fitlines.name_main(both,plan,plan.data)
+        self.mcaMainResult=both      # its 'main' (named above, or by the elements' stage) names the files' result
+        self.mcaMainCombined=False   # the rows are the sum's until the elements' stage makes Combined's the main
+        self.mcaMainWhy=''           # why Combined, asked, was not written (fitlines.MAIN_NOT_WRITTEN), or ''
         self.mcaLineLimits=out.limits
         self.mcaLineWidthErr=out.width_err
         self.mcaLinePileup=out.pileup           # #421: the correction applied to these rows, or None (_flu_pileup.txt)
@@ -14554,6 +14602,10 @@ class MainWindow (QMainWindow, BurnTabs):
         self.command=out.command
         for text,level in out.notices:
             self.notify(text,title='Fit lines',level=level)
+        why=fitlines.remake_refusal(out.lines_fit)       # the review's B2: no recipe for another model's rows
+        if why:
+            self.notify('Fit lines: %s: these rows are not scripted, and Live does not remake them.' % why,
+                        title='Fit lines',level='info')
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:
             tab.set_result(self.mcaFitSummary())
@@ -14561,26 +14613,31 @@ class MainWindow (QMainWindow, BurnTabs):
             # it fitted (its plan and spectra), so that a later selection never takes it for its own
             tab.previews.set_fitted(both,plan,self.mcaPreviewSeries(nums))
         if eplan is not None:        # #570: the sum is fitted and drawn; now the elements (owner, 2026-12-10)
-            self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup)
+            self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup,
+                                        po=plan.engine_options())
 
-    def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False,pileup=None):
+    def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False,pileup=None,po=None):
         """Fit lines' second job (#570; owner, 2026-12-10: "do the individual fits after the sum and sum fit results
         plotting"): the fit code's per-element fits of spectra ``nums``, run once the sum is fitted and drawn, from the
         sum's own result ``both`` (the sum is not fitted again). The button reads "Stop fitting" again and stops only
         this stage: the sum stays. Its results are drawn when they come, and only if the rows they go with are still
         the ones on show (another Sum All or a merge meanwhile: they are dropped, and said). Fit lines' automatic
-        save comes after this stage, so the elements are saved with the sum."""
+        save comes after this stage, so the elements are saved with the sum. Since #739 step 9 the stage is the one
+        entry's second half (fitcore.model.fit_rest, procjob.fit_elements_job; ``po``: the plan's engine_options),
+        which also names the main result in ``both`` (fitlines.take_main)."""
         rows=self.mcaIntData
         key=self.mcaElementsKeyOf(nums)
         self.notify(fitlines.ELEMENTS_START % len(spectra),title='Fit lines',level='info')
         self.mcaFitLock(True)
         try:
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
-                                      process=True)
+                                      po=po,named=True,process=True)
         except progressmod.Cancelled:
+            self.mcaMainNotWritten(both,'stopped')
             self.notify(fitlines.ELEMENTS_STOPPED,title='Fit lines',level='info')
             return
         except (procjob.JobFailed,)+fitlines.FAILURES as e:
+            self.mcaMainNotWritten(both,'failed')
             self.log.info('Fit lines: the per-element fit failed',exc_info=True)
             self.notify(fitlines.elements_failed_text(e),title='Fit lines')
             return
@@ -14588,16 +14645,23 @@ class MainWindow (QMainWindow, BurnTabs):
             self.applyMcaFitMode()                # the button reads Fit lines again
         if efit is statusprogress.BUSY:
             return
+        rest,efit=efit,efit['elements'] if isinstance(efit,dict) else efit
         if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
+            self.mcaMainNotWritten(both,'dropped')
             self.notify(fitlines.ELEMENTS_DROPPED,title='Fit lines',level='info')
             return
         edata=self.mcaElementsRows(efit,nums,pileup=pileup)[1]      # the one place that reads an ElementsFit
         if edata is None:
+            self.mcaMainNotWritten(both,'failed')
             return
-        if recommended:
-            self.notify(fitlines.ELEMENTS_RECOMMENDED,title='Fit lines',level='info')
+        fitlines.take_main(both,rest)            # #739 step 9: the main result named, once the elements are kept
+        said=fitlines.elements_recommended_notice(both) if recommended else ''
+        if said:                    # the review's M2: not where the recommender ran the engine for both
+            self.notify(said,title='Fit lines',level='info')
         edata.key=key               # what they are of: drawn, saved and exported only while current
         self.mcaElementsData=edata
+        if both.get('main')=='combined':     # #736's A, #739 step 9: Combined is the scan's main result
+            self.mcaMainCombine(edata)
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:         # #738 Task 7a: the previews' Element choice shows this fit
             tab.previews.set_fitted_elements(efit,options)
@@ -14608,6 +14672,70 @@ class MainWindow (QMainWindow, BurnTabs):
         if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',None):
             self.mcaPlotSettings(view='keep')       # the picked point's elements on the spectra panel
         self.mcaCheckChanged()      # the Fit check's Elements page
+
+    def mcaMainCombine(self,edata):
+        """Combined, the elements' fits added, becomes the scan's main result (the preset's Main result, #736's A;
+        #739 step 9): the result rows (drawn, listed, saved as 'fluorescence' and exported as _flu.txt) take its I and
+        dI (fitlines.main_rows), XeRay's beside as before. The sum's rows are kept (``mcaSumRows``) and saved beside
+        them in the workbook (saveMcaToWorkbook); its limits, width error and pile-up factors, which are the sum's,
+        are not written for these rows. Combined has no recipe yet, so these rows are not scripted."""
+        self.mcaSumRows=self.mcaIntData
+        self.mcaIntData=fitlines.main_rows(self.mcaIntData,edata)
+        self.mcaMainCombined=True
+
+    def mcaExportSumBeside(self,stem):
+        """Where Combined is the main result (mcaMainCombined), Export writes the sum's rows too, so that nothing is
+        lost (the review's S3 of #739 step 9): ``<stem>_sum_flu.txt`` (x, I, dI, the sum's fit) and, as the sum gets
+        them by default, its limits, width error and pile-up factors (their error from tau) as
+        ``<stem>_sum_flu_limits.txt``, ``_width`` and ``_pileup``, while those are still the sum's rows (not after a
+        merge or a deleted row). The paths written; [] otherwise."""
+        sums=getattr(self,'mcaSumRows',None)
+        if not getattr(self,'mcaMainCombined',False) or sums is None or len(sums)!=len(self.mcaIntData):
+            return []
+        col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
+        x=('frame','qz','energy')[col]
+        sstem=stem+'_sum'
+        cmd=str(self.command)
+        with open(sstem+'_flu.txt','w') as f:
+            f.write('#'+cmd+'\n')
+            f.write("#result: the sum's fit, beside the main result (Combined, in %s_flu.txt)\n" % os.path.basename(stem))
+            for r in sums:
+                f.write(str(r[col])+'\t'+str(r[3])+'\t'+str(r[4])+'\n')
+        paths=[sstem+'_flu.txt']
+        own=getattr(self,'mcaLimitsRows',None) is sums       # the companions belong to these rows
+        lims=getattr(self,'mcaLineLimits',None)
+        if own and lims and (getattr(self,'mcaLineFallback','') or any(
+                not np.isfinite(sums[i][3]) for i in range(min(len(sums),len(lims[0]))))):
+            fluorescence.save_flu_limits(sstem,sums,lims[0],lims[1],cmd,x=x)
+            paths.append(sstem+'_flu_limits.txt')
+        we=getattr(self,'mcaLineWidthErr',None)
+        if own and we and len(sums) and len(we[0]):
+            fluorescence.save_flu_width(sstem,sums,we[0],we[1],cmd,x=x)
+            paths.append(sstem+'_flu_width.txt')
+        pu=getattr(self,'mcaLinePileup',None)
+        if own and pu is not None and len(pu.sum_factor)==len(sums):
+            pileup.save_factors(sstem,sums,pu,cmd,x=x)
+            paths.append(sstem+'_flu_pileup.txt')
+        self.notify("Export: Combined, the main result, is in %s_flu.txt; the sum's rows%s are in %s."
+                    % (os.path.basename(stem),' and their limits, width error or pile-up factors' if len(paths)>1 else '',
+                       ', '.join(os.path.basename(p) for p in paths)),title='Export',level='info')
+        return paths
+
+    def mcaMainNotWritten(self,both,why):
+        """The elements' stage gave no Combined (``why``: 'stopped', 'failed' or 'dropped'): the files' line says the
+        sum's, and why, where these are still the rows of that Fit lines (the review's S1)."""
+        if getattr(self,'mcaMainResult',None) is both:
+            self.mcaMainWhy=why
+
+    def mcaMainLine(self):
+        """The files' line naming the result the rows hold after Fit lines (fitlines.main_line): Combined only where
+        Combined's rows were written (mcaMainCombine), else the sum's, with why where Combined was asked; ''
+        without Fit lines' rows."""
+        both=getattr(self,'mcaMainResult',None)
+        if not getattr(self,'mcaLinesFit',None) or not both:
+            return ''
+        return fitlines.main_line(both,'combined' if getattr(self,'mcaMainCombined',False) else 'sum',
+                                  getattr(self,'mcaMainWhy',''))
 
     def mcaScanTauRead(self,edata,efit,pileup):
         """The scan's own tau (lss_core.pileup.scan_tau_for_fit) from the per-element fit ``efit`` as the fit made it
@@ -15664,7 +15792,8 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def mcaLiveFits(self,items):
         """``items``: (kind, k, fit) as Fit lines makes them (lss_core.procjob, live): 'xeray' then 'fit' (the
-        reader's, which replaces XeRay's). The newest is shown in panel (b), its spectrum picked; on another tab or
+        reader's, which replaces XeRay's), also through the one entry (#739 step 9; its ``on_xeray``, #807).
+        The newest is shown in panel (b), its spectrum picked; on another tab or
         sub-tab nothing is drawn, and the result plays when the fits are done."""
         live=getattr(self,'mcaLive',None)
         if not live:

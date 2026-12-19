@@ -3019,3 +3019,34 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     the held widths read Combined 3 to 7 % high and fit 8 to 10 times worse than auto. The detector's width is only as
     good as its noise, which an energy scan cannot measure from its own elastic (the beam moves), and a held width's
     uncertainty is not in the areas' errors.
+- **Fit lines through the one fit entry; the main result names itself** (#739, the one fit engine: its step 9, the
+  window's move onto `lss_core/fitcore/model.py`'s two halves; #736's A, the owner's sitting of 2026-12-17: "the
+  export names which one it wrote"):
+  - What it does: the MCA tab's Fit lines and the Experiment layout's Fluorescence view fit through the one entry: the
+    sum first (drawn as before), then the elements. The preset's Model and Main result are no longer greyed. Under
+    Main result Combined, with two elements or more fitted, the result rows (list, plot, `_flu.txt`, the workbook's
+    'fluorescence' item) take Combined's I and dI; the sum's rows are kept and saved beside them in the workbook
+    ("the sum's fit (not the main result)"); after a merge or a deleted row they no longer pair, and Save says it
+    leaves them out. `_flu.txt` has a `#main result:` line after `#preset:` and the
+    workbook item's settings a `main` entry naming it (`fitlines.main_line`); where Combined was asked but fewer than
+    two elements were fitted they say the sum's, and why. Every built-in keeps the sum as the main result: its
+    numbers do not change (to the bit, `tests/test_gui_mca_one_entry.py`).
+  - Caveat: rows of Model 'per-element' or 'fit-lines' have no recipe yet (a script's `flu.fit_lines` fits as two
+    models): they are not scripted nor remade by Live, in either window, and Fit lines says so. Combined has no recipe
+    yet either, so its rows are not scripted (the Script pane says so); the sum's limits, width error and pile-up
+    factors files are not written beside Combined's `_flu.txt`, but beside the sum's own rows, which Export writes to
+    `<name>_sum_flu.txt` (`_sum_flu_limits`, `_sum_flu_width`, `_sum_flu_pileup`). The Experiment layout
+    writes the sum's rows under every Main result; under Combined its `_flu.txt` says so in a `#main result:` line
+    and a notice says Combined is written by the main window's Fit lines.
+- **Fit setup: the one engine's fields as Advanced rows** (#739, the one fit engine: its step 9; step 9a, pull request
+  #804, added the fields; #773, the freed tail length that wanders):
+  - What it does: four Advanced rows, each at its value of before, so no number moves: Line › Tail length's pull, eV
+    (`line.pull_length_ev`, 0: none; `ElementsOptions.shape_pull` on the freed tail length) and Tail length pulled
+    toward (`line.pull_target`: held, or law, each element's own length against its rate); Statistics › Line test
+    (`statistics.line_test`: off, or on, Fit lines' check, line test, fallback and limits in the per-element fit,
+    with the Fallback and Limits rows) and Fallback's core (`statistics.fallback_core`: Gaussian, or
+    the preset's Peak shape).
+  - When to use them: the pull with the tail's length freed on weak or high-rate scans (#773's cards: 10 to 20 eV);
+    the line test where an element's line may be absent and Fit lines' rule is wanted for the elements too.
+  - Caveat: the pull acts only with the tail on and its length freed (the words say so otherwise); the law costs one
+    more pass, about 30 s a scan. The engine's line centre held has no row yet (it waits for the owner).

@@ -124,6 +124,7 @@ class FluoResult:
     scan_tau: object = None       # lss_core.pileup.ScanTau: the scan's own tau (#421), where the correction applied
     waiting: str = ''             # why no fit was made ('' when it was)
     recipe: str = ''
+    no_remake: str = ''           # why the rows get no recipe (fitlines.remake_refusal: another model's), or ''
     stopped: bool = False         # the per-element fits were stopped (ELEMENTS_STOPPED): the sum shown, not auto-saved
 
 
@@ -181,6 +182,11 @@ def exafs_kwargs(st):
         if st.get(k) is not None:
             ekw[k] = st[k]
     return ekw
+
+
+# the layout writes the sum's rows under every main result (the review's S5 of #739 step 9: a fix; Combined as the
+# layout's rows waits for the move to the layout, #795)
+LAYOUT_WRITES_THE_SUM = "the Experiment layout writes the sum's rows; Combined is written by the main window's Fit lines"
 
 
 def fluo_job(exp, scans, st, progress=None):
@@ -255,8 +261,16 @@ def fluo_job(exp, scans, st, progress=None):
                          elements_extra=st.get('elements_extra') or {}, preset=st.get('preset'), pileup=pu)
     out.plan = plan
     out.notices += plan.notices
+    # #739 step 9: the one entry's two halves (fitcore.model), as the window: the sum (fitlines.run), then the
+    # elements and the main result (fitlines.run_elements, or fitlines.name_main where no element is fitted). The
+    # elements' inputs are made first: under 'per-element' and 'fit-lines' the first half fits them too
+    inputs = fitlines.elements_inputs(flu) if elements else None
+    eopts = fitlines.elements_options(plan, inputs[1], out.beams) if inputs is not None else None   # #642, #658
     try:
-        both = fitlines.run(plan, progress)
+        if inputs is not None and plan.fits_elements_first():
+            both = fitlines.run(plan, progress, inputs[0], eopts)
+        else:
+            both = fitlines.run(plan, progress)
     except (procjob.JobFailed,) + fitlines.FAILURES as e:
         raise FitFailed(fitlines.failure_text(plan, e)) from e
     oc = fitlines.outcome(plan, both, frames, pars, scans)
@@ -274,25 +288,33 @@ def fluo_job(exp, scans, st, progress=None):
         flu.apply_pileup(parg)          # #421: the rows, limits and width error as the outcome's; _flu_pileup.txt on save
     flu.command = oc.command
     flu.preset = oc.lines_fit.get('preset')          # #636: _flu.txt's second header line, as the window's
+    if both.get('main_asked') == 'combined':         # the review's S5: the layout writes the sum's rows, and says so
+        flu.main = fitlines.main_line(both, 'sum', LAYOUT_WRITES_THE_SUM)
+        out.notices.append(('Fit lines: Combined is asked as the main result, but %s.' % LAYOUT_WRITES_THE_SUM,
+                            'warning'))
     out.recipe = fitlines.fluorescence_recipe(scans, kw, oc.lines_fit)
+    out.no_remake = fitlines.remake_refusal(oc.lines_fit)     # the review's B2: saved without a recipe
+    if out.no_remake:
+        out.notices.append(('Fit lines: %s: these rows are saved without a recipe, so Live does not remake them.'
+                            % out.no_remake, 'info'))
 
     def partner(pl, half, fwhm, centre):
         try:
             return fitlines.partner_areas(plan.data, pl, half, fwhm, centre, oc.lines_fit, plan.options)
         except fitlines.FAILURES:
             return None
+    if inputs is None:
+        fitlines.name_main(both, plan, plan.data)
     out.check = fitlines.check_fits(st0, oc.each, oc.j, flu.rows, X_KEYS.index('qz'), 0.3, partner,
                                     target=oc.lines_fit.get('target'))      # #738 A2: Target's partner
     if out.check.get('rows') is not None:       # each x column the page may draw against, made here (display only)
         out.check_rows = {x: fitlines.check_x(dict(rows=dict(out.check['rows'])), flu.rows, i)['rows']
                           for i, x in enumerate(X_KEYS)}
-    inputs = fitlines.elements_inputs(flu) if elements else None
     if inputs is None:
         return out
     out.notices.append((fitlines.ELEMENTS_START % len(inputs[0]), 'info'))
     try:
-        eopts = fitlines.elements_options(plan, inputs[1], out.beams)   # #642, #658: the beams, as the window
-        efit = fitlines.run_elements(inputs[0], plan.data, eopts, both, progress)
+        efit = fitlines.run_elements(inputs[0], plan.data, eopts, both, progress)     # #739 step 9: names the main
     except progressmod.Cancelled:
         out.notices.append((fitlines.ELEMENTS_STOPPED, 'info'))
         out.stopped = True
@@ -315,8 +337,9 @@ def fluo_job(exp, scans, st, progress=None):
                                                              if sp[i] is not None}, out.check_strip)
                               for i in range(len(frames))]
         out.meta = mcameta.element_checks(d, np.asarray(flu.rows, float))
-        if plan.recommended:
-            out.notices.append((fitlines.ELEMENTS_RECOMMENDED, 'info'))
+        said = fitlines.elements_recommended_notice(both) if plan.recommended else ''
+        if said:                                     # the review's M2: not where the engine ran both
+            out.notices.append((said, 'info'))
     return out
 
 
@@ -466,7 +489,7 @@ class FluoModel(ExperimentModel):
             kind, its = live.item_for(live.parse(r.recipe), r.exafs, r.scans)
             return [(kind, dict(its[0], recipe=r.recipe))]
         kind, its = live.item_for(live.parse(r.recipe), r.flu, r.scans, label=r.flu.command)
-        out = [(kind, dict(its[0], recipe=r.recipe))]
+        out = [(kind, dict(its[0], recipe='' if r.no_remake else r.recipe))]     # B2: another model's rows
         if r.elements is not None:
             out.append(('fluorescence elements', fitlines.elements_item(r.elements, r.scans, r.flu.command,
                                                                          getattr(r.plan, 'elements_extra', None),

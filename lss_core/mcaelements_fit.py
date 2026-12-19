@@ -636,3 +636,88 @@ def fit_elements(spectra, total, options, progress=None, sum_result=None):
     for e in els:
         out.flags[e]['notes'] = out.flags[e]['notes'] + notes
     return out
+
+
+# ---- Fit lines through the one entry (#739 step 9: fitcore.model's two halves, fit_sum then fit_rest) ------------
+
+def _lists_of(spectra, P):
+    els = sorted(spectra or {})
+    return els, [(list(spectra[e]) + [None] * P)[:P] for e in els]
+
+
+def fit_sum(data, po, spectra=None, options=None, progress=None, on_fit=None, **kw):
+    """Fit lines' first half through the one entry, ``fitcore.model.fit_sum`` (#739 step 9a, its module docs): the
+    Sum of the series ``data`` under ``po`` (the entry's options, ``fitlines.Plan.engine_options``). ``kw``:
+    ``fit_sum``'s keywords (``beam_kev``, ``noise_set``, ``escape_scale``, ``recommend``, ``experiment_type``).
+
+    Under 'two-models' (every built-in) this is Fit lines' own fit, as before. Under 'per-element' and 'fit-lines' the
+    engine fits the elements in this half too: ``spectra`` ({element: [spectrum per point]}, or None: the sum alone)
+    and ``options`` (``fitlines.elements_options``: the window's own) give it the window's ``ElementsOptions``, made
+    as ``fit_elements`` makes them (the reader's gate on the held scatter, ``_options_of``; no sum result yet, so no
+    noise of its), and their notes are kept in the result's 'elements_notes' for ``fit_rest``. Returns the entry's
+    result dict, 'main' not yet named."""
+    from .fitcore import model
+    elements = eo = None
+    notes = []
+    if po.fit.get('model', 'two-models') != 'two-models' and options is not None:
+        fo, okw, extra = _split_options(options)
+        P = len(data)
+        els, lists = _lists_of(spectra, P)
+        inputs = _inputs_of(fo, okw, extra, els, lists, P)
+        eo, said = _options_of(fo, okw, extra, inputs, None)
+        notes = list(inputs['notes']) + list(said)
+        elements = lists
+    both = model.fit_sum(data, po, elements=elements, elements_options=eo, progress=progress, on_fit=on_fit, **kw)
+    if notes:
+        both['elements_notes'] = notes
+    return both
+
+
+def fit_rest(spectra, total, options, both, po=None, progress=None):
+    """Fit lines' second half through the one entry, ``fitcore.model.fit_rest`` (#739 step 9a): the elements of
+    ``spectra`` after the sum ``total`` and its result ``both`` (``fit_sum``'s, not fitted again), and the main result
+    named. Under 'two-models' the engine runs here with the window's own ``ElementsOptions`` (``_options_of`` with the
+    sum's result, as ``fit_elements(..., sum_result=both)`` makes them: the same numbers, bit for bit); under the
+    others the engine ran in ``fit_sum`` and only the main result is named. The engine's fit is converted by
+    ``from_fitcore`` as before; a failure of the engine's stage (or of the conversion) leaves the sum standing (the
+    ``ElementsFit``'s ``failed`` says why) and the main result the sum's. ``options``: as ``fit_elements``'; ``po``:
+    the entry's options (``fitlines.Plan.engine_options``; None where ``options`` give the elements' own). ``both`` is
+    never written into (the entry completes a copy): one sum result serves several calls, the previews' refits with
+    worker processes off among them (the review's B1).
+
+    Returns {'elements': the reader's ``ElementsFit``, 'main': 'sum' or 'combined', 'main_asked', 'model', 'words':
+    the entry's words}."""
+    from .fitcore import model
+    fo, kw, extra = _split_options(options)
+    prog = ensure(progress)
+    P = len(total)
+    els, lists = _lists_of(spectra, P)
+    prog.start(1, 'Fitting the elements')
+    tres = {k: v for k, v in both.items() if k not in ('elements', 'elements_notes')}
+    inputs = _inputs_of(fo, kw, extra, els, lists, P)
+    notes = list(inputs['notes'])
+    try:
+        if both.get('model', 'two-models') == 'two-models':
+            eo, said = _options_of(fo, kw, extra, inputs, tres)
+            notes += said
+            with prog.stage(1, None, stage_label(eo.scatter)) as st:
+                both = model.fit_rest(dict(tres, elements=None), po, lists, list(total), elements_options=eo,
+                                      progress=st)
+        else:
+            notes += list(both.get('elements_notes') or [])
+            both = model.fit_rest(dict(both), po, lists, list(total))
+        steps = {e: np.array([_step(d) for d in lst]) for e, lst in zip(els, lists)}
+        out = from_fitcore(both['elements'], els, steps, tres)
+    except Cancelled:
+        raise
+    except Exception as e:      # the engine's stage alone failed: the sum stands, as with the per-element fits off
+        why = '%s: %s' % (type(e).__name__, str(e).split('\n')[0][:120])
+        nan = np.full(P, np.nan)
+        out = ElementsFit('', tres, {}, dict(I=nan, dI=nan.copy(), method=''), {}, failed=why)
+        both = model.fit_rest(dict(both, elements=None), po, None, list(total))     # no element: the sum's
+    else:
+        prog.check()
+        for e in els:
+            out.flags[e]['notes'] = out.flags[e]['notes'] + notes
+    return dict(elements=out, main=both['main'], main_asked=both.get('main_asked', 'sum'),
+                model=both.get('model', 'two-models'), words=list(both.get('words') or []))

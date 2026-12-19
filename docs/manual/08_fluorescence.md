@@ -128,8 +128,10 @@ number for every spectrum:
   Fit setup › Width for your detector, that width is an assumption, and a wrong value moves both the numbers and
   the limits.
 
-A line asked for outside the Range gives no number. Where Fit lines still gives no number, the list shows
-the spectrum's 95 % interval instead, if there is one ("< upper" when it reaches zero).
+A line asked for outside the Range gives the area at the asked energy from what the Range holds of the line,
+flagged. With **Fallback** off in Fit setup › Statistics (Advanced), each spectrum's number is the unchecked fit,
+at the sum's line as found, flagged the same way. Only missing input (no line energy, no Range, or no channel in
+it) gives no number.
 
 ### dI_width: the error from the line's width
 
@@ -174,7 +176,9 @@ folding parts; each control's tooltip says what it does, and F1 opens its Addend
   beyond the window. It makes no fit of its own. See the Addendum's "Background plot (Fit setup)".
 
 The per-element fits' line model (tail, step, pulls), the scatter held under the line, their background
-and the pile-up correction (Corrections) are in the same sub-tab. A preset sets them all; an edit makes it
+and the pile-up correction (Corrections) are in the same sub-tab. Under Advanced, Line has a pull on the
+tail's freed length (0, the default: none) and what it pulls toward, and Statistics the per-element fit's
+line test (off by default) and its fallback's core. A preset sets them all; an edit makes it
 Custom, and **Save as…** keeps it as a preset of your own. The options are kept between sessions, and with the
 result in the workbook. The command saved with the fit says which options were used. Under Fit lines the
 sub-tab shows the last result and **Save to workbook**.
@@ -254,9 +258,14 @@ rows from the list (Ctrl-click or Shift-click picks several).
 ## Export and Save
 
 - **Export Integral** writes `<name>_flu.txt` (x, I, σ, with x as chosen in X-axis; its first line is a `#`
-  comment saying how it was made). After Fit lines it also writes, as they apply:
+  comment saying how it was made). After Fit lines a `#main result:` line says which result the rows are:
+  the sum's fit, or Combined (the elements' fits added) where the preset's Main result asks it and two
+  elements or more were fitted; where Combined was asked but fewer were fitted it says so and why. With
+  Combined the main result, the list, the plot and `_flu.txt` hold Combined's numbers; Save keeps the
+  sum's beside them in the workbook, and Export writes them to `<name>_sum_flu.txt`, with the sum's limits,
+  width error and pile-up factors as `<name>_sum_flu_limits.txt`, `_width` and `_pileup`. After Fit lines it also writes, as they apply:
   - `<name>_flu_xeray.txt`, XeRay's fit in the same three columns;
-  - `<name>_flu_limits.txt`, the 95 % intervals, where the fallback ran or no number was given;
+  - `<name>_flu_limits.txt`, the 95 % intervals, where the sum's line was not used;
   - `<name>_flu_width.txt`, x, I, dI and dI_width, where the width was fitted on the sum;
   - `<name>_flu_pymca.txt`, with PyMca beside on.
 - **Save** stores the result, with all three x columns, any line fits (XeRay's included), and the settings,

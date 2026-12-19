@@ -18,9 +18,8 @@ reader's own: the user-preset store, ``from_legacy`` (the options kept before pr
 ``summary``, ``from_json``'s contract (it raises on text that is not a preset) and ``support``.
 
 ``support(preset)`` says, for each component, whether the reader can give fitcore what it needs from the preset alone
-(None) or why not (``WAITS``, ``WAITS_MODEL``, ``WAITS_MAIN``). The window fits every preset as 'two-models' and
-writes the sum's rows until #739's step 9 (the one entry), so a preset asking another model or Combined as its main result waits there
-too. Since the sync every part is fitted as asked (any background terms, the tail without
+(None) or why not (``WAITS``). Since #739's step 9 (the one entry, ``fitcore.model``) the window fits each preset's
+model and writes its main result's rows, so neither its model nor its main result waits. Since the sync every part is fitted as asked (any background terms, the tail without
 its step, shapes free at each point, a single scatter part, other lines 'none'), except the rate blur: no input
 count rates reach the per-element fit from the window or the layout yet, so in the reader it always waits, whatever
 law the preset names (the seven-element detector's two laws ship since xrf-fitbench #60, ``DETECTORS``; built-in
@@ -58,9 +57,6 @@ _LABELS = _fp.LABELS
 
 # the one part of a preset the reader cannot fit from the preset alone (support)
 WAITS = "no input count rates reach the fit from the window yet"
-# a preset's fit section the window does not follow yet (#739's step 9, the one entry, makes the rows and the export follow it)
-WAITS_MODEL = "the window fits the sum by Fit lines and each element by the per-element fit until #739's step 9"
-WAITS_MAIN = "the window writes the sum's rows until #739's step 9"
 # a Fit setup row the window applies from its own setting until the Fit setup tab is that setting's one home (#738's
 # B1 moves the preferences into the tab, writing through to them)
 WAITS_WINDOW = "the window uses its own setting until the Fit setup tab (#738's B1)"
@@ -121,10 +117,6 @@ def support(preset):
     sc = p['background']['scatter']
     if sc['on'] and sc['rate_blur']:
         out['background.scatter.rate_blur'] = WAITS
-    if p['fit']['model'] != 'two-models':
-        out['fit.model'] = WAITS_MODEL
-    if p['fit']['main'] != 'sum':
-        out['fit.main'] = WAITS_MAIN
     for row in _fp.OPTIONS:
         if row.path in WINDOW_OWN and _fp._leaf(p, row.path) != row.default:
             out[row.path] = WAITS_WINDOW
@@ -304,9 +296,7 @@ def to_legacy(preset):
     fo = _fp.to_options(p).sum['options']
     fields = {k: getattr(fo, k) for k in FIT_FIELDS}
     line_opts = {'width': s['width'], 'noise_kev': s['noise_kev'], 'strip_escape': fitlines.ESCAPES[s['escape']]}
-    names = {'background.scatter.rate_blur': ('the rate blur', 'it'),
-             'fit.model': ('the model %r' % p['fit']['model'], 'it, as two models'),
-             'fit.main': ('the main result %r' % p['fit']['main'], 'it')}
+    names = {'background.scatter.rate_blur': ('the rate blur', 'it')}
     names.update({o.path: ('%s %r' % (o.label, _fp._leaf(p, o.path)), 'it') for o in _fp.OPTIONS
                   if o.path in WINDOW_OWN})
     for key, why in support(p).items():

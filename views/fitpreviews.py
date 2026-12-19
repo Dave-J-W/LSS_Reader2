@@ -1107,7 +1107,8 @@ class FitPreviews(QWidget):
         else:
             from lss_core import procjob
             spectra, _ = s.element_inputs()
-            fn, args, kw = procjob.fit_elements_job, (spectra, s.data, now['eopts']), dict(sum_result=got[0])
+            fn, args, kw = procjob.fit_elements_job, (spectra, s.data, now['eopts']), dict(
+                sum_result=F.elements_sum(got[0]))     # refitted for these settings, whatever made the sum (S6)
         try:
             task = self._starter(fn, args, kw)
         except Exception as e:              # noqa: BLE001

@@ -85,6 +85,9 @@ def xf(window, qapp, tmp_path):
 
 @pytest.mark.gui
 def test_fit_lines_draws_each_fit_as_it_comes_then_the_result(xf, qapp, recorder, monkeypatch):
+    """Through the one entry since #739 step 9 (the window's Fit lines on ``fitcore.model.fit_sum``): the entry's
+    ``on_xeray`` hook (#807, gidder's PR adding it to ``fit_sum``) and its ``on_fit`` draw XeRay's fit first,
+    then the reader's in its place, as before the move."""
     w = xf
     monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 0.0)
     real = fl.fit_line_series

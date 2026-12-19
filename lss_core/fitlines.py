@@ -5,7 +5,11 @@ rows, command and notices in both:
 - ``plan`` makes the decisions before the fit: one energy axis, the #@CHANN and channel-width checks, the range
   typed, a centre outside it, the options, the beam energy (#459), the recommender's experiment type (#485);
 - ``run`` fits in a process of its own (lss_core.procjob, stopped at once; a thread when worker processes are off);
-  the window runs ``Plan.job()`` with ``Plan.kwargs`` through its own runInBackground instead, for its live drawing;
+  the window runs ``Plan.job()`` with ``Plan.engine_kwargs`` through its own runInBackground instead, for its live
+  drawing. Both go through the one entry of the fit, ``fitcore.model`` (#739 step 9): its first half,
+  ``fit_sum``, with the plan's decisions as its options (``Plan.engine_options``), and after it its second,
+  ``fit_rest``, which fits the elements under 'two-models' and names the main result (``run_elements``,
+  ``name_main``; the files' line naming it, ``main_line``, and Combined's rows, ``main_rows``);
 - ``outcome`` turns the fit into the result rows, the recipe's settings, the command, the list's tooltip and the
   notices, ``recipe_line`` and ``fluorescence_recipe`` into a recipe lss_core.live remakes;
 - the per-element fits after the sum (#570): their series, dead-time factors and options (``elements_series``,
@@ -332,6 +336,53 @@ class Plan:
         """The procjob function that fits: the recommender's or the reader's fit."""
         return procjob.fit_line_series_recommended if self.recommended else procjob.fit_line_series
 
+    def engine_options(self):
+        """The one entry's options (``fitcore.model``, #739 step 9: a ``presets.PresetOptions``) for this plan: the
+        preset's (``presets.to_options``: its fit section, its words, its per-element options), with the sum's fit
+        exactly as the plan decided it (the options, the width, the noise, the escape, the weights and the preset's
+        Fit lines keywords: ``Plan.kwargs``' values), so that under 'two-models' ``model.fit_sum`` is the fit
+        ``job()`` makes with ``kwargs()``, bit for bit. Without a preset: 'two-models', the main result the sum's.
+        Made once per plan and kept (the review's M4: one ``to_options`` per Fit lines)."""
+        kept = self.__dict__.get('_engine')
+        if kept is not None:
+            return kept
+        from .fitcore import presets as fit_presets
+        from .fitcore.elements import ElementsOptions
+        if self.preset:
+            po = fit_presets.to_options(self.preset, line_options=self.options)
+        else:
+            po = fit_presets.PresetOptions({}, ElementsOptions(line_options=self.options), [],
+                                           {'model': 'two-models', 'main': 'sum'}, {}, {})
+        f = self.fit
+        sum_kw = dict(options=self.options, detector_width=f['detector_width'], noise_kev=self.line_opts['noise_kev'],
+                      strip_escapes=f['strip_escapes'])
+        extra = dict(po.extra, poisson=bool(f['poisson']), target=f.get('target'),
+                     **{k: f.get(k, d) for k, d in PRESET_FIT_DEFAULTS.items()})
+        self.__dict__['_engine'] = po._replace(sum=sum_kw, extra=extra)
+        return self.__dict__['_engine']
+
+    def fits_elements_first(self):
+        """True where the preset's model fits the elements in the one entry's first half ('per-element' and
+        'fit-lines'; ``fitcore.model``), so that they are passed to it (``engine_kwargs``); False under 'two-models'
+        (every built-in) or without a preset."""
+        if not self.preset:
+            return False
+        from .fitcore import presets as fit_presets
+        return fit_presets.validate(self.preset)[0]['fit']['model'] != 'two-models'
+
+    def engine_kwargs(self, live=False, spectra=None, element_options=None):
+        """``job()``'s keywords after (data, options) through the one entry (procjob's ``po``): the entry's options
+        (``engine_options``) and ``model.fit_sum``'s keywords, the values ``kwargs`` passes. ``spectra`` and
+        ``element_options`` (``elements_options``): the elements, which the preset's model fits in the first half
+        under 'per-element' and 'fit-lines' (passed only there)."""
+        po = self.engine_options()
+        kw = dict(po=po, live=bool(live) and not self.recommended, beam_kev=self.beam_kev, noise_set=self.noise_set,
+                  escape_scale=float(self.fit.get('escape_scale', 1.0)), recommend=bool(self.recommended),
+                  experiment_type=self.kind)
+        if po.fit.get('model', 'two-models') != 'two-models':
+            kw.update(spectra=spectra, element_options=element_options)
+        return kw
+
     def kwargs(self, live=False):
         """``job()``'s keywords after (data, options), as the window passed them. ``live``: each fit emitted as it
         is made (the reader's fit only; the result does not depend on it)."""
@@ -403,9 +454,10 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
         except ValueError:
             pass
     if o.centres and o.x_range is not None:
-        # a line the Fit options name outside the range has nothing to fit there, and the fit refused every
-        # spectrum (the owner, 2026-12-08: a centre restored from the workbook for another line). This fit leaves
-        # it out and finds the line in the range, as with no centre; the options keep it
+        # a line the Fit options name outside the range has nothing to fit there: before #739 step 9b (Fit lines
+        # on the one engine) the fit refused every spectrum, and since the engine gives the area at the asked
+        # energy, flagged (the owner, 2026-12-08: a centre restored from the workbook for another line). This
+        # fit still leaves it out and finds the line in the range, as with no centre; the options keep it
         lo, hi = min(o.x_range), max(o.x_range)
         out = [c for c in o.centres if not lo <= c <= hi]
         if out:
@@ -479,13 +531,16 @@ def scan_escape(data, pars, options, strip_escape, target=None):
     return out
 
 
-def run(plan, progress=None):
+def run(plan, progress=None, spectra=None, element_options=None):
     """Fit ``plan`` in a process of its own (lss_core.procjob.start; a thread when worker processes are off): the
-    same function the window runs, on the same data. ``progress``: an lss_core.progress.Progress whose cancel stops
-    it (raises Cancelled). Returns fit_line_series' dict; raises procjob.JobFailed when the process failed, or one
-    of ``FAILURES``."""
-    task = procjob.start(plan.job(), (plan.data, plan.options), plan.kwargs(live=False), label='Fit lines',
-                         progress=progress)
+    same function the window runs, on the same data, through the one entry's first half (``model.fit_sum``, #739
+    step 9; ``Plan.engine_kwargs``: ``spectra`` and ``element_options`` where the preset's model fits the elements
+    there). ``progress``: an lss_core.progress.Progress whose cancel stops it (raises Cancelled). Returns
+    fit_line_series' dict (the entry's: 'main' named by ``run_elements`` or ``name_main``); raises
+    procjob.JobFailed when the process failed, or one of ``FAILURES``."""
+    task = procjob.start(plan.job(), (plan.data, plan.options),
+                         plan.engine_kwargs(live=False, spectra=spectra, element_options=element_options),
+                         label='Fit lines', progress=progress)
     return task.get()
 
 
@@ -741,11 +796,11 @@ def outcome(plan, both, frames, pars, scans):
     if out.limits and both.get('fallback'):     # #407: never refuse
         n_lim = sum(1 for v in out.limits[0] if v['limit'])
         out.notices.append((
-            'Fit lines, fallback: the sum\'s line is %s, so each spectrum was fitted at the detector\'s '
-            'width (signed areas, flagged; the rows\' tooltips say why). Export writes their 95 %% '
-            'intervals to _flu_limits.txt, %d of them upper limits.'
-            % ('absent' if both['fallback'].startswith('no line in the sum') else 'not credible', n_lim), 'info'))
-    elif out.limits:
+            'Fit lines, %s (signed areas, flagged; the rows\' tooltips say why). Export writes their 95 %% '
+            'intervals to _flu_limits.txt, %d of them upper limits.' % (fallback_words(both['fallback']), n_lim),
+            'info'))
+    elif out.limits:        # not reached since #739 step 9b (only missing input gives no number, and it has no
+        # limits); kept so that a result with limits and no number still says so
         n_lim = sum(1 for v in out.limits[0] if v['limit'])
         out.notices.append((
             'Fit lines gave no number (%s): the list shows each spectrum\'s 95 %% interval instead, '
@@ -761,6 +816,23 @@ def outcome(plan, both, frames, pars, scans):
            ' (sum: %s)' % ref.summary() if each else ' failed (%s)' % (ref.message or 'no line'),
            ', %d of its fits failed (the first: %s)' % (bad, why_bad) if bad else ''), 'info'))
     return out
+
+
+def fallback_words(fallback):
+    """The Messages pane's words for Fit lines' ``fallback`` (the engine's words, #739 step 9b): what was done
+    where the sum's line was not used. The fallback off gives the unchecked fit, at the sum's line as found
+    (``elements.UNCHECKED``); a line asked for outside the box (``fluorescence.OUTSIDE_BOX``) is read at the
+    asked energy from what the box holds; else the line is absent or not credible, and each spectrum is fitted
+    at the detector's width."""
+    from .fitcore import elements, fluorescence
+    if fallback.startswith(elements.UNCHECKED):
+        return ('the sum\'s line failed its check and the Fallback is off, so each spectrum\'s number is the '
+                'unchecked fit, at the sum\'s line as found')
+    if fallback.startswith(fluorescence.OUTSIDE_BOX.split('(')[0]):
+        return ('fallback: the line asked for is outside the box, so each spectrum was fitted at the detector\'s '
+                'width at the asked energy, from what the box holds of the line')
+    return ('fallback: the sum\'s line is %s, so each spectrum was fitted at the detector\'s width'
+            % ('absent' if fallback.startswith('no line in the sum') else 'not credible'))
 
 
 def preset_keywords(preset, line_options=None, family=None):
@@ -1000,18 +1072,100 @@ ELEMENTS_RECOMMENDED = ('Fit lines: the per-element fits are the fit code\'s met
                         'method.')
 
 
+def elements_recommended_notice(both):
+    """``ELEMENTS_RECOMMENDED`` where the sum was chosen from the conditions and the elements were not: under
+    'two-models' only; under the others the recommender runs the engine for both (the review's M2 of #739 step 9).
+    '' otherwise."""
+    return ELEMENTS_RECOMMENDED if (both or {}).get('model', 'two-models') == 'two-models' else ''
+
+
 def elements_failed_text(exc):
     """What Fit lines says when the per-element fits raised ``exc``: they are skipped, the sum stands."""
     return 'Fit lines: the per-element fits failed (%s) and are skipped; the sum is as it was fitted.' % exc
 
 
-def run_elements(spectra, data, options, both, progress=None):
+def run_elements(spectra, data, options, both, progress=None, po=None):
     """the fit code's per-element fits of ``spectra`` ({element: [spectrum per point]}) after the sum ``data``, from the
     sum's own result ``both`` (not fitted again), in a process of its own (procjob.fit_elements_job, as the window
-    runs it). ``options``: elements_options(...). Returns the ElementsFit (lss_core.mcaelements_fit)."""
-    task = procjob.start(procjob.fit_elements_job, (spectra, data, options), dict(sum_result=both),
+    runs it: the one entry's second half, #739 step 9). ``options``: elements_options(...); ``po``: the plan's
+    ``engine_options()``. ``both`` gets the main result named ('main', 'main_asked', 'words': ``take_main``).
+    Returns the ElementsFit (lss_core.mcaelements_fit)."""
+    task = procjob.start(procjob.fit_elements_job, (spectra, data, options), dict(sum_result=both, po=po, named=True),
                          label='Fit lines', progress=progress)
-    return task.get()
+    return take_main(both, task.get())
+
+
+def take_main(both, rest):
+    """``procjob.fit_elements_job``'s result ``rest`` (``mcaelements_fit.fit_rest``'s dict) taken into the sum's
+    result ``both``: its 'main', 'main_asked' and 'words'. Returns the ElementsFit. A bare ElementsFit (a script's
+    job) is returned as it is, ``both`` unchanged."""
+    if not isinstance(rest, dict):
+        return rest
+    both.update({k: rest[k] for k in ('main', 'main_asked', 'words') if k in rest})
+    return rest['elements']
+
+
+def name_main(both, plan, data):
+    """The main result named where no element is fitted after the sum (one element, or the per-element fits off):
+    ``model.fit_rest`` with no elements (#739 step 9a), in place, at once (no fit runs). Returns ``both``."""
+    from .fitcore import model
+    return model.fit_rest(both, plan.engine_options(), None, data)
+
+
+REMAKE_REFUSED = "scripts can't remake the %r model yet"
+
+
+def remake_refusal(lines_fit):
+    """'' where a recipe remakes Fit lines' rows as they were made, else why not (the review's B2 of #739 step 9):
+    a recipe's ``flu.fit_lines(...)`` fits as 'two-models' (``FluorescenceResult.fit_lines``), so rows of another
+    model (the preset's ``fit.model``, ``lines_fit['preset']``: 'per-element' or 'fit-lines') get no recipe until
+    scripts can remake that model, and say so."""
+    pre = (lines_fit or {}).get('preset')
+    if not pre:
+        return ''
+    model = mcapresets.validate(pre)[0]['fit']['model']
+    return '' if model == 'two-models' else REMAKE_REFUSED % model
+
+
+# the files' words for the result the rows hold: what was written, plainly (the review's M2 of #739 step 9; the
+# preset's choice labels, presets.MAINS, also say when each applies)
+MAIN_WORDS = {'sum': "the sum's fit", 'combined': "Combined (the elements' fits added)"}
+# why Combined, asked, was not written (the review's S1 of #739 step 9): the elements' stage did not give it
+MAIN_NOT_WRITTEN = {'stopped': 'the per-element fits were stopped', 'failed': 'the per-element fits failed',
+                    'dropped': 'the per-element fits were dropped (the rows changed meanwhile)'}
+
+
+def main_line(both, written=None, why=''):
+    """The files' line naming the scan's main result (#736's A: "the export names which one it wrote"; #739 step 9):
+    'main result: ' and its words (``MAIN_WORDS``). ``written``: the result the rows hold ('sum' or 'combined';
+    None: ``both['main']``, the entry's); where Combined was asked and the sum's are written, why: ``why`` (a key of
+    ``MAIN_NOT_WRITTEN``: the elements' stage stopped, failed or dropped) or the entry's word (fewer than two elements
+    fitted). '' where Fit lines named nothing (no Fit lines result)."""
+    both = both or {}
+    main = written if written is not None else both.get('main')
+    if main not in MAIN_WORDS or ('main' not in both and 'main_asked' not in both):
+        return ''
+    lead = 'the main result: '
+    said = ''
+    if main == 'sum' and both.get('main_asked') == 'combined':
+        if why:
+            said = 'Combined asked, but %s' % MAIN_NOT_WRITTEN.get(why, why)
+        else:
+            words = [w for w in (both.get('words') or []) if str(w).startswith(lead)]
+            said = words[-1][len(lead):] if words else ''
+    return 'main result: %s%s' % (MAIN_WORDS[main], ' (%s)' % said if said else '')
+
+
+def main_rows(rows, edata):
+    """Fit lines' rows [frame, qz, energy, I, dI, I_xeray, dI_xeray] with Combined's I and dI (``edata``, the
+    per-element result, ``ElementsData``: its ``combined_I``, ``combined_dI``, NaN where no element has a value) in
+    place of the sum's, where Combined is the scan's main result (#736's A, #739 step 9). XeRay's stay beside."""
+    out = []
+    for r, ci, cd in zip(rows, edata.combined_I, edata.combined_dI):
+        r = list(r)
+        r[3], r[4] = float(ci), float(cd)
+        out.append(r)
+    return out
 
 
 def elements_rows(fit, frames, pars, pileup=None):

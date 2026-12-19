@@ -132,7 +132,8 @@ def _today():
                 'max_peaks': 3, 'min_prominence': 5.0, 'fix_centres': False},
         'line': {'tail': {'on': False, 'held': True}, 'step': {'on': False, 'held': True},
                  'pull_centre_ev': 15.0, 'pull_fwhm_ev': 15.0, 'fwhm_bounds_kev': [0.03, 0.5],
-                 'free_share': False, 'free_length': False, 'free_step': False, 'pull_share': 0.5},
+                 'free_share': False, 'free_length': False, 'free_step': False, 'pull_share': 0.5,
+                 'pull_length_ev': 0.0, 'pull_target': 'held'},
         'background': {'source': 'own', 'terms': ['constant', 'slope'],
                        'scatter': {'on': False, 'elastic': False, 'compton': False, 'rate_blur': False,
                                    'detector': None, 'law_file': None, 'other_lines': 'family'}},
@@ -146,7 +147,8 @@ def _today():
         'window': {'mode': 'fixed', 'range_kev': dict(pinning.FILE)},
         'peaks': {'centres_kev': dict(pinning.FILE)},
         'width': {'from_run': True},
-        'statistics': {'weights': 'poisson', 'recommend': False, 'fallback': True, 'limits': True},
+        'statistics': {'weights': 'poisson', 'recommend': False, 'fallback': True, 'limits': True,
+                       'line_test': 'off', 'fallback_core': 'gaussian'},
         'corrections': {'pileup': 'auto', 'tau_us': 0.0, 'sigma_tau_us': 0.0},
         'escape': {'scale': 'scan'},
         'checks': {'elements': True, 'partner_ev': 300.0, 'merge_fraction': 0.1},
@@ -424,9 +426,11 @@ _ROWS = (
      None),
     ('statistics.recommend', 'flag', None, 'model', 'Method from the conditions', 'statistics', 'main', 'sum', False,
      None),
-    ('statistics.fallback', 'flag', None, 'advanced', 'Fallback', 'statistics', 'advanced', 'sum', False, None),
-    ('statistics.limits', 'flag', None, 'advanced', 'Limits when refused', 'statistics', 'advanced', 'sum', False,
-     None),
+    # Fit lines' fallback and limits; since #739 step 9's Line test row the per-element fit's too, with it on
+    ('statistics.fallback', 'flag', None, 'advanced', 'Fallback (elements: with the line test on)', 'statistics',
+     'advanced', 'both', False, None),
+    ('statistics.limits', 'flag', None, 'advanced', 'Limits where the line is not used (elements: with the line test on)',
+     'statistics', 'advanced', 'both', False, None),
     ('corrections.pileup', 'choice', ('auto', 'on', 'off'), 'model', 'Pile-up', 'corrections', 'main', 'both',
      False, None),
     ('corrections.tau_us', 'number', (0.0, 10.0), 'model', "Pile-up tau, us (0: the detector's)", 'corrections',
@@ -448,6 +452,17 @@ _ROWS = (
     ('strip.monitor_rule', 'integer', (0, 3), 'data', 'Monitor rule (MCA)', 'strip', 'main', 'both', False, None),
     ('strip.align', 'choice', ('off', 'on'), 'data', 'Align the elements before summing', 'strip', 'main', 'both',
      False, ALIGN),
+    # the one engine's fields (#739 step 9a, pull request #804; the window's rows in step 9), each at today's value:
+    # the pull on a freed tail length (#773, ElementsOptions.shape_pull, shape_pull_target), the line test
+    # (ElementsOptions.line_test; 'nocheck' is internal, no choice) and the fallback's core (fallback_core)
+    ('line.pull_length_ev', 'number', (0.0, None), 'advanced', "Tail length's pull, eV (0: none)", 'line',
+     'advanced', 'elements', False, None),
+    ('line.pull_target', 'choice', ('held', 'law'), 'advanced', "Tail length pulled toward", 'line', 'advanced',
+     'elements', False, None),
+    ('statistics.line_test', 'choice', ('off', 'on'), 'advanced', 'Line test', 'statistics', 'advanced', 'elements',
+     False, None),
+    ('statistics.fallback_core', 'choice', ('gaussian', 'preset'), 'advanced', "Fallback's core", 'statistics',
+     'advanced', 'elements', False, None),
 )
 
 
@@ -459,7 +474,10 @@ def _leaf(d, path):
 
 #: a note for one choice of a row that acts on both fits where that choice acts on one only (#767's interim labels:
 #: they say what today's code does); the Fit setup tab shows it beside the choice
-CHOICE_NOTES = {('family.mode', 'window'): 'elements only until the engine fits the sum'}
+CHOICE_NOTES = {('family.mode', 'window'): 'elements only until the engine fits the sum',
+                ('line.pull_target', 'law'): 'one more pass, about 30 s a scan',
+                ('statistics.line_test', 'on'): "Fit lines' check, fallback and limits",
+                ('statistics.fallback_core', 'preset'): 'only where the line test falls back'}
 #: rows that are gone, and the word a stored preset that still sets them on gets (``validate``): the value is ignored
 REMOVED = {'statistics.scale_errors': "Scale errors by sqrt(chi2/dof): removed on 2026-12-18 (the owner: not "
                                       "legitimate statistics), so it is ignored; the errors are each fit's own"}
@@ -918,6 +936,18 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                   strip_escapes=escape)
 
     shape, free = line_shape(li)
+    # #773's pull on a freed tail length (ElementsOptions.shape_pull, #739 step 9's row): only where the tail is on
+    # and its length free at each point (a pull on a held or absent parameter pulls nothing)
+    shape_pull = None
+    if li['pull_length_ev'] > 0:
+        if shape not in ('gtail', 'tail'):
+            words.append("the tail length's pull: the tail is off, so nothing is pulled")
+        elif not (free and 'tail_kev' in free):
+            words.append("the tail length's pull: the length is held, so nothing is pulled (free it at each point)")
+        else:
+            shape_pull = {'tail_kev': float(li['pull_length_ev']) / 1000.0}
+    if li['pull_target'] == 'law' and shape_pull is None:
+        words.append("the tail length pulled toward its law: no pull acts, so nothing is pulled")
     pc, pw = li['pull_centre_ev'], li['pull_fwhm_ev']
     prior = None if pc == 0 and pw == 0 else (pc / 1000.0 if pc else math.inf, pw / 1000.0 if pw else math.inf)
     sc = bg['scatter']
@@ -986,7 +1016,12 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                          scatter_parts=parts, pull_share=float(li['pull_share']), width=width,
                          fixed_fwhm_kev=float(s['fixed_fwhm_kev']), noise_kev=float(s['noise_kev']),
                          noise_from_run=from_run and width == 'detector',   # read only there: built-ins as before
-                         weights=st['weights'])                             # #739 step 6: both fits'
+                         weights=st['weights'],                             # #739 step 6: both fits'
+                         # #739 step 9's rows: the pull on the tail's length (#773), the line test with the
+                         # Statistics part's fallback and limits (they act only with it on) and the fallback's core
+                         shape_pull=shape_pull, shape_pull_target=li['pull_target'], line_test=st['line_test'],
+                         fallback=bool(st['fallback']), limits=bool(st['limits']),
+                         fallback_core=st['fallback_core'])
     for key, part in (('free_share', 'tail'), ('free_length', 'tail'), ('free_step', 'step')):
         if li[key] and not li[part]['on']:
             words.append("the line: %s asked, but the %s is off" % (key.replace('_', ' '), part))
