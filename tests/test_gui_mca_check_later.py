@@ -1,9 +1,9 @@
 """#743, the third step against the window freezing while Fit lines runs: the Fit check's redraws at Fit lines' start
 and at the end of its sum stage are made in a pass of the event loop of their own (``MainWindow.mcaCheckLater``),
 after the rest of the turn that asked for them; at the end of each stage the result list and the spectra, which
-redrew the Fit check's state and layout too, are held meanwhile (``mcaCheckHolding``), so that it is built once. The play's first step waits its gap after
-the page's full draw (``mcaCheckTick``), and the wait for a worker handles the window's events once more before it
-hands the live fits over (``waitForTask``).
+redrew the Fit check's state and layout too, are held meanwhile (``mcaCheckHolding``), so that it is built once.
+The play's first step waits its gap after the page's full draw (``mcaCheckTick``), and the wait for a worker handles
+the window's events once more before it hands the live fits over (``waitForTask``).
 
 What is checked, on synthetic data only:
 - a run on the synthetic seven-element scan builds the Fit check's state and layout fewer times than before (counted
