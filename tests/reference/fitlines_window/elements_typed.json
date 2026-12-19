@@ -318,7 +318,22 @@
   "noise_kev": 0.12,
   "noise_set": false,
   "noise_used": 0.12,
-  "options": "FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(4.6, 5.4), centres=(), fix_centres=False, fwhm=0.0)",
+  "options": {
+   "background": "quadratic",
+   "centres": [],
+   "fix_centres": false,
+   "fwhm": 0.0,
+   "max_peaks": 3,
+   "min_prominence": 5.0,
+   "n_peaks": 1,
+   "shape": "gaussian",
+   "terms": null,
+   "window": 0.0,
+   "x_range": [
+    4.6,
+    5.4
+   ]
+  },
   "pileup": {
    "sigma_tau_us": 0.12,
    "tau_us": 0.85

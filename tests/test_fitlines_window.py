@@ -1,25 +1,24 @@
 """Before/after test of moving Fit lines' orchestration out of the main window into lss_core.fitlines (#399, the
 experiment layout's part 2): the window's rows, command, recipe settings, limits, notices, list tooltip, per-element
-rows and Fit check numbers on synthetic series are those it gave before the move, written once by the unmodified
-window into tests/reference/fitlines_window/ (LSS_UPDATE_FITLINES_GOLDEN=1, by hand, as LSS_UPDATE_CRASHES=1
-writes the crash baselines). Since #796 (the owner, 2026-12-18, on #779: "Goldens hold numbers within a tolerance,
-not incidental structure"), the seven window goldens (``WINDOW``) hold the numbers a change of the fit could move, and
-of the rest only this: the recipe ``lines_fit`` is compared on the keys its golden holds (``RECIPE``: a new preset or
-recipe field passes, a changed value or a key the window no longer gives fails; every other part keeps its exact key
-set); the strings command, script and tooltip are exact in ``default`` alone, and the messages are kept where a case
-tests a message (``KEPT``); each test asserts the words its case is about. The preset's own structure is checked
-once, by the presets' tests. Strings that are kept are exact. Numbers out of a fit (the rows' I and dI, XeRay's,
-the per-element I/dI/centre/FWHM/chi2_dof, the Elements page's numbers, the limits and the width's error, the Fit check's fitted
-rows, markers, view and partner ratios: ``FITTED``) at rtol 1e-5, since a least-squares fit's last digits follow
-the float kernel (BLAS, SIMD, libm): measured under other OpenBLAS kernels, a per-element chi2_dof moved by 1.3e-7
-relative, and on CI's runners a per-element summing_cost by 1.8e-6 (PR 584), the same before and after the move
-(#482: CI's runners differ); a per-element centre offset, a difference
-of two such centres, within ``ABS_OFFSET_KEV``, and a per-element summing_cost at ``RTOL_SUMMING`` (both wider since
-the scatter peak is held by default, #632/#640: measured below). Pure arithmetic (energies, sums,
-normalisations, recipes' numbers) at rtol 1e-8. Neither tolerance is loose: RTOL_ARITH, 1e-8, sits well above what
-CI's BLAS moves in arithmetic (up to 5e-10 relative seen on CI's runners), and RTOL_FIT, 1e-5, follows a
-least-squares fit's last digits. The per-element spectra of the Elements page's point are compared as
-a digest (``_digest``), not channel by channel."""
+rows and Fit check numbers on synthetic series are those it gave before the move, written once by the unmodified window
+into tests/reference/fitlines_window/ (LSS_UPDATE_FITLINES_GOLDEN=1, by hand, as LSS_UPDATE_CRASHES=1 writes the crash
+baselines). Since #796 (the owner, 2026-12-18, on #779: "Goldens hold numbers within a tolerance, not incidental
+structure"), the seven window goldens (``WINDOW``) hold the numbers a change of the fit could move, and of the rest only
+this: the recipe ``lines_fit``, its FitOptions as a dict of their fields, is compared on the keys its golden holds
+(``RECIPE``: a new preset, option or recipe field passes, a changed value or a key the window no longer gives fails;
+every other part keeps its exact key set); the strings command, script and tooltip are exact in ``default`` alone, and
+the messages are kept where a case tests a message (``KEPT``); each test asserts the words its case is about. The
+preset's own structure is checked once, by the presets' tests. Strings that are kept are exact. Numbers out of a fit
+(the rows' I and dI, XeRay's, the per-element I/dI/centre/FWHM/chi2_dof, the Elements page's numbers, the limits and the
+width's error, the Fit check's fitted rows, markers, view and partner ratios: ``FITTED``) at rtol 1e-5, since a
+least-squares fit's last digits follow the float kernel (BLAS, SIMD, libm): measured under other OpenBLAS kernels, a
+per-element chi2_dof moved by 1.3e-7 relative, and on CI's runners a per-element summing_cost by 1.8e-6 (PR 584), the
+same before and after the move (#482: CI's runners differ); a per-element centre offset, a difference of two such
+centres, within ``ABS_OFFSET_KEV``, and a per-element summing_cost at ``RTOL_SUMMING`` (both wider since the scatter
+peak is held by default, #632/#640: measured below). Pure arithmetic (energies, sums, normalisations, recipes' numbers)
+at rtol 1e-8. Neither tolerance is loose: RTOL_ARITH, 1e-8, sits well above what CI's BLAS moves in arithmetic (up to
+5e-10 relative seen on CI's runners), and RTOL_FIT, 1e-5, follows a least-squares fit's last digits. The per-element
+spectra of the Elements page's point are compared as a digest (``_digest``), not channel by channel."""
 import json
 import math
 import os
@@ -141,9 +140,14 @@ def _check(name, got):
 
 
 def _state(w, recorder):
+    import dataclasses
     lf = dict(getattr(w, 'mcaLinesFit', None) or {})
     if 'options' in lf:
-        lf['options'] = repr(lf['options'])
+        # the FitOptions as a dict of its fields, so that the recipe compares them on their keys (a new field
+        # passes) and their numbers at RTOL_ARITH, not as its text (#796)
+        o = lf['options']
+        lf['options'] = {f.name: getattr(o, f.name) for f in dataclasses.fields(o)} if dataclasses.is_dataclass(o) \
+            else repr(o)
     return dict(rows=w.mcaIntData, command=w.command, lines_fit=lf, limits=w.mcaLineLimits,
                 width_err=w.mcaLineWidthErr, fallback=w.mcaLineFallback,
                 tooltip=w.ui.mcaDataListWidget.toolTip(), script=w.fluorescenceScript('golden'),
@@ -419,6 +423,10 @@ def test_the_recipe_compared_on_its_keys_is_no_loophole():
     # new fields of the recipe and of its preset pass
     assert bad_of(lambda g: g['lines_fit'].update(new_field=1.0)) == []
     assert bad_of(lambda g: g['lines_fit']['preset']['fit'].update(new_row='x')) == []
+    # and of the FitOptions, held as a dict of their fields; a changed field fails, a number past RTOL_ARITH
+    assert bad_of(lambda g: g['lines_fit']['options'].update(new_option=2)) == []
+    assert bad_of(lambda g: g['lines_fit']['options'].update(shape='voigt')) != []
+    assert len(bad_of(moved(('lines_fit', 'options', 'x_range', 1), 1 + 1e-6))) == 1
     # a changed value of a key the golden holds fails: a word of the preset, a recipe number by 1e-6 (RTOL_ARITH
     # is 1e-8), the noise measured by 1e-4 (RTOL_FIT is 1e-5), a row's I by 1e-4; within RTOL_FIT the I passes
     assert bad_of(lambda g: g['lines_fit']['preset']['fit'].update(main='each')) == [
