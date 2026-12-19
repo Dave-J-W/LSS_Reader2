@@ -3019,3 +3019,18 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     the held widths read Combined 3 to 7 % high and fit 8 to 10 times worse than auto. The detector's width is only as
     good as its noise, which an energy scan cannot measure from its own elastic (the beam moves), and a held width's
     uncertainty is not in the areas' errors.
+- **Fit lines through the one fit entry; the main result names itself** (#739, the one fit engine: its step 9, the
+  window's move onto `lss_core/fitcore/model.py`'s two halves; #736's A, the owner's sitting of 2026-12-17: "the
+  export names which one it wrote"):
+  - What it does: the MCA tab's Fit lines and the Experiment layout's Fluorescence view fit through the one entry: the
+    sum first (drawn as before), then the elements. The preset's Model and Main result are no longer greyed. Under
+    Main result Combined, with two elements or more fitted, the result rows (list, plot, `_flu.txt`, the workbook's
+    'fluorescence' item) take Combined's I and dI; the sum's rows are kept and saved beside them in the workbook
+    ("the sum's fit (not the main result)"). `_flu.txt` has a `#main result:` line after `#preset:` and the
+    workbook item's settings a `main` entry naming it (`fitlines.main_line`); where Combined was asked but fewer than
+    two elements were fitted they say the sum's, and why. Every built-in keeps the sum as the main result: its
+    numbers do not change (to the bit, `tests/test_gui_mca_one_entry.py`).
+  - Caveat: Combined has no recipe yet, so its rows are not scripted (the Script pane says so) and its limits,
+    width error and pile-up factors files, which are the sum's, are not written for them. While Fit lines runs, the
+    Fit check now draws the reader's fits only (the entry has no hook for XeRay's live fits). The Experiment layout
+    does not yet write the `#main result:` line nor swap its rows.

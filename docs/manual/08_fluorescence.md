@@ -254,7 +254,11 @@ rows from the list (Ctrl-click or Shift-click picks several).
 ## Export and Save
 
 - **Export Integral** writes `<name>_flu.txt` (x, I, σ, with x as chosen in X-axis; its first line is a `#`
-  comment saying how it was made). After Fit lines it also writes, as they apply:
+  comment saying how it was made). After Fit lines a `#main result:` line says which result the rows are:
+  the sum's fit, or Combined (the elements' fits added) where the preset's Main result asks it and two
+  elements or more were fitted; where Combined was asked but fewer were fitted it says so and why. With
+  Combined the main result, the list, the plot and `_flu.txt` hold Combined's numbers, and Save keeps the
+  sum's beside them in the workbook. After Fit lines it also writes, as they apply:
   - `<name>_flu_xeray.txt`, XeRay's fit in the same three columns;
   - `<name>_flu_limits.txt`, the 95 % intervals, where the fallback ran or no number was given;
   - `<name>_flu_width.txt`, x, I, dI and dI_width, where the width was fitted on the sum;

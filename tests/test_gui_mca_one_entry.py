@@ -185,3 +185,106 @@ def test_the_one_model_and_combined_run_through_the_window_s_jobs(tmp_path):
     lone = procjob.fit_elements_job(pg.Progress(), {}, p.data, eo, sum_result=dict(both, elements=None), po=kw['po'],
                                    named=True)
     assert lone['main'] == 'sum' and any('no element was fitted' in w for w in lone['words'])
+
+
+# ---- the main result: the rows and the files follow fit.main (#736's A, #739 step 9) --------------------------------
+
+def _export(w, tmp_path, monkeypatch, name='run'):
+    from PyQt5.QtWidgets import QFileDialog
+    out = str(tmp_path / name)
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', staticmethod(lambda *a, **k: (out, '')))
+    w.mcaSaveIntData()
+    with open(out + '_flu.txt') as f:
+        return f.read().splitlines()
+
+
+def _saved(w):
+    got = []
+    w.saveToWorkbook = lambda kind, items, **k: got.append((kind, items)) or []
+    try:
+        w.saveMcaToWorkbook()
+    finally:
+        del w.saveToWorkbook
+    return [it for kind, items in got if kind == 'fluorescence' for it in items]
+
+
+def test_the_files_line_names_the_main_result():
+    from lss_core.fitcore import presets as P
+    assert fitlines.main_line(None) == '' and fitlines.main_line({'each': []}) == ''
+    assert fitlines.main_line({'main': 'sum'}) == "main result: " + P.MAINS['sum']
+    words = ["something else", "the main result: Combined asked, but only one element was fitted, so the sum's fit "
+                               "is the scan's"]
+    assert fitlines.main_line({'main': 'sum', 'words': words}) == (
+        "main result: the sum's fit (Combined asked, but only one element was fitted, so the sum's fit is the scan's)")
+    assert fitlines.main_line({'main': 'combined'}).startswith('main result: Combined, the elements')
+
+
+@pytest.mark.gui
+def test_the_default_export_names_the_sum_and_keeps_its_rows(window, qapp, tmp_path, recorder, monkeypatch):
+    """The default (every built-in: 'two-models', the sum the main result): the rows are the sum's, as before (the
+    tests above), and _flu.txt and the workbook's 'fluorescence' item name it; one 'fluorescence' item, as before."""
+    from test_fitlines_window import _open_elements
+    w = _open_elements(window, qapp, tmp_path)
+    w.mcaFitLines()
+    qapp.processEvents()
+    lines = _export(w, tmp_path, monkeypatch)
+    assert lines[0].startswith('#Flu Fit lines') and lines[1].startswith('#preset: ')
+    assert lines[2] == "#main result: the sum's fit" and not lines[3].startswith('#')
+    items = _saved(w)
+    assert len(items) == 1 and items[0]['settings']['main'] == "main result: the sum's fit"
+    assert items[0]['recipe']                                   # the sum's rows are scripted, as before
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_combined_as_the_main_result_takes_the_rows_and_keeps_the_sums(window, qapp, tmp_path, recorder,
+                                                                       monkeypatch):
+    """A preset whose main result is Combined (no longer greyed since #739 step 9): after the elements, the result
+    rows take Combined's I and dI (XeRay's beside), _flu.txt and the workbook name it, and the sum's rows are kept and
+    saved beside (both always saved). Combined has no recipe yet: its rows are not scripted, the sum's are."""
+    import copy
+    from test_fitlines_window import _open_elements
+    w = _open_elements(window, qapp, tmp_path)
+    p = copy.deepcopy(w.mcaPreset)
+    p['fit'] = {'model': 'two-models', 'main': 'combined'}
+    w.mcaPresetApply(p)
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    d = w.mcaElementsData
+    assert d is not None and w.mcaMainCombined and w.mcaMainResult['main'] == 'combined'
+    rows, sums = np.asarray(w.mcaIntData, float), np.asarray(w.mcaSumRows, float)
+    assert np.array_equal(rows[:, 3], d.combined_I, equal_nan=True)
+    assert np.array_equal(rows[:, 4], d.combined_dI, equal_nan=True)
+    assert np.array_equal(rows[:, [0, 1, 2, 5, 6]], sums[:, [0, 1, 2, 5, 6]], equal_nan=True)
+    assert not np.array_equal(rows[:, 3], sums[:, 3])
+    assert w.mcaElementsPaired() is d                               # the elements still go with these rows
+    lines = _export(w, tmp_path, monkeypatch)
+    assert lines[2].startswith('#main result: Combined, the elements')
+    main, beside = _saved(w)
+    assert main['settings']['main'].startswith('main result: Combined') and not main['recipe']
+    assert np.array_equal(main['data'][:, 3], d.combined_I, equal_nan=True)
+    assert 'not the main result' in beside['label'] and beside['recipe']
+    assert np.array_equal(beside['data'], sums, equal_nan=True)
+    assert w.fluorescenceScript('x').startswith('# these intensities are Combined')
+    w.mcaSumAll()                                                   # new rows: no main result named
+    assert not w.mcaMainCombined and w.mcaMainLine() == ''
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_combined_asked_with_one_element_names_the_sum_and_says_why(window, qapp, tmp_path, recorder, monkeypatch):
+    import copy
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+    p = copy.deepcopy(w.mcaPreset)
+    p['fit'] = {'model': 'two-models', 'main': 'combined'}
+    w.mcaPresetApply(p)
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    assert not w.mcaMainCombined and w.mcaMainResult['main'] == 'sum'
+    lines = _export(w, tmp_path, monkeypatch)
+    assert lines[2] == ("#main result: the sum's fit (Combined asked, but no element was fitted, so the sum's fit is "
+                        "the scan's)")
+    assert recorder.exceptions == []

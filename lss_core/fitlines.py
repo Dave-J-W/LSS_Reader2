@@ -9,7 +9,7 @@ rows, command and notices in both:
   drawing. Both go through the one entry of the fit, ``fitcore.model`` (#739 step 9): its first half,
   ``fit_sum``, with the plan's decisions as its options (``Plan.engine_options``), and after it its second,
   ``fit_rest``, which fits the elements under 'two-models' and names the main result (``run_elements``,
-  ``name_main``);
+  ``name_main``; the files' line naming it, ``main_line``, and Combined's rows, ``main_rows``);
 - ``outcome`` turns the fit into the result rows, the recipe's settings, the command, the list's tooltip and the
   notices, ``recipe_line`` and ``fluorescence_recipe`` into a recipe lss_core.live remakes;
 - the per-element fits after the sum (#570): their series, dead-time factors and options (``elements_series``,
@@ -1080,6 +1080,31 @@ def name_main(both, plan, data):
     ``model.fit_rest`` with no elements (#739 step 9a), in place, at once (no fit runs). Returns ``both``."""
     from .fitcore import model
     return model.fit_rest(both, plan.engine_options(), None, data)
+
+
+def main_line(both):
+    """The files' line naming the scan's main result (#736's A: "the export names which one it wrote"; #739 step 9):
+    'main result: ' and its words (``presets.MAINS``), with why where Combined was asked but fewer than two elements
+    were fitted (the entry's word); '' where no main result was named (no Fit lines, or none yet)."""
+    from .fitcore import presets as fit_presets
+    main = (both or {}).get('main')
+    if main not in fit_presets.MAINS:
+        return ''
+    lead = 'the main result: '
+    why = [w for w in (both.get('words') or []) if str(w).startswith(lead)]
+    return 'main result: %s%s' % (fit_presets.MAINS[main], ' (%s)' % why[-1][len(lead):] if why else '')
+
+
+def main_rows(rows, edata):
+    """Fit lines' rows [frame, qz, energy, I, dI, I_xeray, dI_xeray] with Combined's I and dI (``edata``, the
+    per-element result, ``ElementsData``: its ``combined_I``, ``combined_dI``, NaN where no element has a value) in
+    place of the sum's, where Combined is the scan's main result (#736's A, #739 step 9). XeRay's stay beside."""
+    out = []
+    for r, ci, cd in zip(rows, edata.combined_I, edata.combined_dI):
+        r = list(r)
+        r[3], r[4] = float(ci), float(cd)
+        out.append(r)
+    return out
 
 
 def elements_rows(fit, frames, pars, pileup=None):

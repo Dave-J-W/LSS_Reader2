@@ -619,6 +619,8 @@ def test_the_workbook_keeps_and_restores_the_preset(loaded, qapp, dataset, recor
 
 
 def test_flu_header_has_the_preset_line(loaded, qapp, dataset, recorder, tmp_path, monkeypatch):
+    """#636: the preset in _flu.txt's second header line. Changed deliberately by #739 step 9 (the export names the
+    main result it wrote, #736's A): a third header line, '#main result: ...', follows it after Fit lines."""
     from PyQt5.QtWidgets import QFileDialog
     w = loaded
     w.prefs['auto_save'] = False
@@ -630,7 +632,7 @@ def test_flu_header_has_the_preset_line(loaded, qapp, dataset, recorder, tmp_pat
     lines = open(stem + '_flu.txt').read().splitlines()
     assert lines[0].startswith('#Flu Fit lines') and lines[1].startswith('#preset: {')
     assert mcapresets.same(mcapresets.from_json(lines[1][len('#preset: '):]), w.mcaPreset)
-    assert not lines[2].startswith('#')
+    assert lines[2] == "#main result: the sum's fit" and not lines[3].startswith('#')
     assert recorder.exceptions == []
 
 
