@@ -351,6 +351,31 @@ def test_the_durations_tool_sums_each_module_and_takes_the_median_over_files(tmp
              junit('2.xml', [('tests.test_x', 't1', 4.0), ('tests.test_z', 't', 0.5)]),
              junit('3.xml', [('tests.test_x', 't1', 9.0)])]
     out = tmp_path / 'out.json'
-    assert tool.main(files + ['-o', str(out)]) == 0
+    assert tool.main(files + ['-o', str(out), '--raw']) == 0
     assert json.loads(out.read_text(encoding='utf-8')) == {'tests/test_x.py': 4.0, 'tests/test_z.py': 0.5}
     assert tool.module_of('tests.test_conftest_absent.TestA', str(tmp_path)) == 'tests/test_conftest_absent.py'
+
+
+def test_the_durations_tool_divides_out_each_runners_speed(tmp_path):
+    """tests/tools/quick_durations.py rescales each junit file to the reference table before the median (#673): a
+    part run on a runner twice as slow gives the same module times, and a module the reference lacks is scaled by
+    the same factor. --raw keeps the files' own times."""
+    import importlib.util
+    import json
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools', 'quick_durations.py')
+    spec = importlib.util.spec_from_file_location('quick_durations', path)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    reference = {'tests/test_a.py': 10.0, 'tests/test_b.py': 30.0}
+    assert tool.rescaled({'tests/test_a.py': 40.0, 'tests/test_b.py': 40.0, 'tests/test_new.py': 8.0}, reference) == \
+        {'tests/test_a.py': 20.0, 'tests/test_b.py': 20.0, 'tests/test_new.py': 4.0}
+    assert tool.rescaled({'tests/test_new.py': 8.0}, reference) == {'tests/test_new.py': 8.0}   # nothing in common
+    ref = tmp_path / 'ref.json'
+    ref.write_text(json.dumps(reference), encoding='utf-8')
+    rows = ''.join('<testcase classname="tests.test_%s" name="t" time="%s" />' % c for c in (('a', 20.0), ('b', 60.0)))
+    (tmp_path / 'slow.xml').write_text('<testsuites><testsuite>%s</testsuite></testsuites>' % rows, encoding='utf-8')
+    out = tmp_path / 'out.json'
+    assert tool.main([str(tmp_path / 'slow.xml'), '-o', str(out), '--reference', str(ref)]) == 0
+    assert json.loads(out.read_text(encoding='utf-8')) == reference              # the runner's 2x divided out
+    assert tool.main([str(tmp_path / 'slow.xml'), '-o', str(out), '--reference', str(ref), '--raw']) == 0
+    assert json.loads(out.read_text(encoding='utf-8')) == {'tests/test_a.py': 20.0, 'tests/test_b.py': 60.0}
