@@ -1,7 +1,7 @@
 """#743's heartbeat (views.heartbeat), a developer's instrument that measures where the window's thread stalls while
 Fit lines runs: off by default (no timer, sections that do nothing); on, a stall is charged to the section that ran in
-it, a nested one's time to the innermost and a nested event loop's to none; and its summary holds aggregates only.
-Synthetic data only."""
+it; its summary holds aggregates only; and on a synthetic seven-element Fit lines in the window the summary is written
+and names the sections that ran. Synthetic data only."""
 import json
 import time
 
@@ -200,3 +200,55 @@ def test_nesting_unlabelled_time_and_the_threshold(qapp, monkeypatch, tmp_path, 
     s = json.loads(out2.read_text(encoding='utf-8'))
     assert s['stall_ms'] == 500 and 'nap' not in s['stalls']['by_section'], s['stalls']
 
+
+def test_a_seven_element_fit_lines_writes_the_summary_naming_its_sections(qapp, recorder, monkeypatch, tmp_path,
+                                                                         heartbeat_off):
+    """Fit lines on the synthetic seven-element scan (test_fitlines_window's), per-element fits and the automatic save
+    on, in a window made with the heartbeat on: the summary is written once the run has settled, holds aggregates
+    only, names the sections that ran (Fit lines' steps, the elements' stage, the Fit check, the canvases' draws and
+    the automatic save) and holds no file name or path."""
+    import test_fitlines_window as tfw
+    import sweep
+    out = tmp_path / 'heartbeat' / 'summary.json'
+    _on(monkeypatch, out)
+    from mainwindow import MainWindow
+    w = MainWindow()
+    w.directory = str(tmp_path)
+    w.resize(1, 1)
+    w.show()
+    qapp.processEvents()
+    rec = heartbeat.recorder()
+    assert rec is not None and rec.window is w
+    spec = tfw._elements_spec(tmp_path / 'data', name='hbprivatename')
+    w.prefs['auto_save'] = True
+    w.prefs['save_asks_note'] = False
+    w.setPreference('mca_elements', True)
+    w.openSpecFile(fname=spec)
+    out_dir = tmp_path / 'out'
+    out_dir.mkdir()
+    w.directory = str(out_dir)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, None)
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText(tfw.EL_RANGE)
+    assert not out.exists() and rec.runs == 0       # nothing is recorded before the run
+    w.mcaFitLines()
+    _settle(qapp, rec)
+    assert recorder.exceptions == []
+    assert w.mcaElementsData is not None            # the elements were fitted
+    assert list(out_dir.glob('*_reader.xlsx'))      # and saved automatically
+    text = out.read_text(encoding='utf-8')
+    s = json.loads(text)
+    _aggregates_only(s)
+    assert s['runs'] == 1 and s['open'] is False and s['ticks'] > 0 and s['wall_s'] > 0
+    names = set(s['sections'])
+    for want in ('Fit lines: monitor rule', 'Fit lines: width check', 'Fit lines: plan', 'Fit lines: element spectra',
+                 'Fit lines: outcome (rows, command, notices)', 'Fit lines: Fit check redrawn and played',
+                 'Fit lines, elements: rows', 'Fit lines, elements: Fit check redrawn', 'Fit check: refresh',
+                 'Messages: notify', 'Save: automatic save (mca)', 'Save: workbook written to disk (openpyxl)',
+                 'Save: per-element item built', 'heartbeat: watching the canvases'):
+        assert want in names, (want, sorted(names))
+    assert any(n.startswith('draw: MCA ') for n in names), sorted(names)
+    for private in ('hbprivatename', str(tmp_path), tmp_path.name):
+        assert private not in text, private
