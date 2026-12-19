@@ -14726,7 +14726,7 @@ class MainWindow (QMainWindow, BurnTabs):
             self.notify(fitlines.elements_failed_text(e),title='Fit lines')
             return
         finally:
-            with heartbeat.section('Fit lines: unlocked, live display ended'):
+            with heartbeat.section('Fit lines, elements: unlocked'):
                 self.applyMcaFitMode()                # the button reads Fit lines again
         if efit is statusprogress.BUSY:
             return
