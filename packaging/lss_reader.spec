@@ -44,9 +44,10 @@ hidden += ['lss_core.' + m for m in _FIT]
 # the newer fitcore modules (the per-element fits, the scatter peak, the presets of #636 and their compare, which
 # presets.compare imports inside the function, the presets' rows that come from the file or are pinned, the
 # background's pieces drawn over a wide range, #738, the elements put on one scale before the sum, #766, and Target,
-# the line's family chosen once, #738's A2), which have no old names
+# the line's family chosen once, #738's A2, and the one entry of the MCA line fit, #739 step 9a), which have no old
+# names
 hidden += ['lss_core.fitcore.' + m for m in ('elements', 'scatter', 'presets', 'compare', 'pinned',
-                                             'background_pieces', 'align', 'target')]
+                                             'background_pieces', 'align', 'target', 'model')]
 # the PILATUS3 camserver model (#387): header, rate table, flat field; imported by scripts and the reduction
 hidden += ['lss_core.pilatus3']
 # the ORSO export (F25, #148), imported inside lss_core.orso's functions only

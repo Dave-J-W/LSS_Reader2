@@ -1333,7 +1333,7 @@ def _level_words(rules, axis, level):
 def fit_line_series_recommended(data, options, poisson=True, detector_width=False, noise_kev=0.12,
                                 strip_escapes=True, credible=True, beam_kev=None, experiment_type=None,
                                 rules=None, angle_deg=90.0, noise_set=False, progress=None, escape_scale=1.0,
-                                target=None):
+                                target=None, runner=None):
     """``fit_line_series`` with its method chosen from the conditions (on by default in the window since
     2026-12-06, the owner, LSS_Reader2 #485: the preference 'mca_fit_recommended'; fitbench phase 6, task 4). The
     inputs are
@@ -1347,7 +1347,9 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
     the conditions are recognised with (step 1), and the refusal of the detector-width fits where the noise is not
     set (step 3; its words, ``DETECTOR_WIDTH_NEEDS``, say so). ``progress`` (#398) is passed to each fit tried (it
     starts again with each); ``Cancelled`` is never caught here. ``target``: the family the user chose
-    (``fit_line_series``', LSS_Reader2 #738's A2), the run's width measured with its lines masked.
+    (``fit_line_series``', LSS_Reader2 #738's A2), the run's width measured with its lines masked. ``runner``: the
+    fit each method runs, called as ``fit_line_series`` is and giving its dict (None: ``fit_line_series``;
+    ``fitcore.model`` passes the one engine's, LSS_Reader2 #739 step 9a).
 
     1. **Recognise the conditions** (fitcore.xrf_conditions.recognise) from what the reader knows: the energy
        axis, the counts (normalised, with their σ), the line (``options.centres[0]``; when none is given, the line
@@ -1393,6 +1395,7 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
     ``error_scale`` (applied to the errors that ran), ``experiment_type`` and ``label`` (the method that ran in
     plain words, from the table's labels)."""
     as_set = dict(poisson=poisson, detector_width=detector_width, strip_escapes=strip_escapes, credible=credible)
+    run = runner or fit_line_series
     n = len(data)
     kind = experiment_type or ('time_series' if n > 1 else 'single_spectrum')
     cond, chosen, said, tried, first = None, None, [], [], []
@@ -1409,9 +1412,8 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
 
     def as_set_fit():
         if not first:                         # the fit as set runs once at most (also for the line's energy)
-            first.append(fit_line_series(data, options, noise_kev=noise_kev, progress=progress, noise_set=noise_set,
-                                         beam_kev=beam_kev, measured_noise=run_width(), escape_scale=escape_scale,
-                                         **as_set))
+            first.append(run(data, options, noise_kev=noise_kev, progress=progress, noise_set=noise_set,
+                             beam_kev=beam_kev, measured_noise=run_width(), escape_scale=escape_scale, **as_set))
         return dict(first[0])
 
     def default(why):
@@ -1520,9 +1522,8 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
                 tried.append((m, 'not run: %s' % why))
                 continue
             try:
-                both = fit_line_series(data, options, noise_kev=noise_kev, progress=progress, noise_set=noise_set,
-                                       beam_kev=beam_kev, measured_noise=run_width(), escape_scale=escape_scale,
-                                       **fit)
+                both = run(data, options, noise_kev=noise_kev, progress=progress, noise_set=noise_set,
+                           beam_kev=beam_kev, measured_noise=run_width(), escape_scale=escape_scale, **fit)
             except Cancelled:
                 raise
             except Exception as exc:          # this fit alone: the next one is tried
