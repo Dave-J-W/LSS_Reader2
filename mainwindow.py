@@ -13527,6 +13527,7 @@ class MainWindow (QMainWindow, BurnTabs):
         prev=getattr(getattr(self,'mcaFitSetup',None),'previews',None)
         if prev is not None:                            # #738 Task 7a: a preview's series fit in flight stops
             prev.cancel()
+        self.mcaPartnerDrop()           # #743: the Fit check's partner worker, if any, is ended and its result dropped
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
             self.flushAutoSave()
@@ -15725,7 +15726,9 @@ class MainWindow (QMainWindow, BurnTabs):
             self.mcaCheckPlay(e)
 
     @heartbeat.timed('Fit check: refresh')
-    def mcaCheckRefresh(self):
+    def mcaCheckRefresh(self,panels=True):
+        """Redraw the layout on show if it is to be redrawn (``dirty``). ``panels`` False (#743, the partner areas
+        arrived): the Fit check's extra panels are left as they are; they draw no partner."""
         e=self.mcaCheckShown()
         if e is not None and e.get('compare') and not (getattr(self,'backgroundTasks',None) or {}).get(
                 self.COMPARE_LABEL):
@@ -15733,7 +15736,8 @@ class MainWindow (QMainWindow, BurnTabs):
             self.mcaCompareButtonState()
         if e is None or not e['dirty']:
             return
-        with heartbeat.section('Fit check: state built (mcaCheckState)'):
+        # #743: the partner areas are only asked for here (a worker computes them; mcaPartnerPoll draws them)
+        with heartbeat.section('Fit check: state built (mcaCheckState; the partner areas asked for)'):
             st=self.mcaCheckState(e)
         import mcacheck
         if st is None and e['layout'] is mcacheck.ELEMENTS and self.mcaElementsTabsOn() and not self.mcaElementsViewOn():
@@ -15754,7 +15758,7 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaCheckElementsTip(e)
         e['dirty']=False
         e['canvas'].draw_idle()
-        if e.get('panels') is not None:     # #738 Task 7b: the extra panels, where 2 or 4 are shown
+        if panels and e.get('panels') is not None:     # #738 Task 7b: the extra panels, where 2 or 4 are shown
             with heartbeat.section('Fit check: extra panels refreshed'):
                 e['panels'].refresh()
 
@@ -15892,6 +15896,7 @@ class MainWindow (QMainWindow, BurnTabs):
         (mcaLiveFits), XeRay's first and the reader's in its place, the spectra and their sum as now; the last run's
         fits, results and ratios are not shown meanwhile, as they are about to be replaced."""
         self.mcaLive=dict(nums=list(nums),fits=[None]*len(nums),reader=[False]*len(nums),last=None)
+        self.mcaPartnerDrop()               # #743: the last run's partner areas, if still computing, are not used
         for e in getattr(self,'mcaCheckPages',[]):
             e['dirty']=True
         if getattr(self,'mcaCheckTimer',None) is not None:
@@ -15936,6 +15941,7 @@ class MainWindow (QMainWindow, BurnTabs):
         if getattr(self,'mcaLive',None) is None:
             return
         self.mcaLive=None
+        self.mcaPartnerDrop()               # #743: nothing asked before the run ended is used after it
         if redraw:
             self.mcaCheckChanged()
         else:
@@ -15944,14 +15950,14 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def heartbeatPending(self):
         """#743's heartbeat (views.heartbeat, a developer's instrument): True while something of a Fit lines run is
-        still to come after mcaFitLines returned (its automatic save, the Fit check's play), so that the run's
-        recording waits for it."""
+        still to come after mcaFitLines returned (its automatic save, the Fit check's play, the partner areas' worker
+        and their redraw), so that the run's recording waits for it."""
         t=getattr(self,'mcaCheckTimer',None)
         try:
             playing=t is not None and t.isActive()
         except RuntimeError:            # the window is being deleted
             playing=False
-        return bool(getattr(self,'autoSavePending',None)) or playing
+        return bool(getattr(self,'autoSavePending',None)) or playing or getattr(self,'mcaPartnerJob',None) is not None
 
     def heartbeatLabels(self):
         """#743's heartbeat: the plots' names for its sections ({canvas or view: name}); the others are named by
@@ -16037,26 +16043,176 @@ class MainWindow (QMainWindow, BurnTabs):
             st.update(fits=live['fits'],live=True,partner_why='Fit lines is running')
             return st
         half=(e['half'].value() if e and e.get('half') is not None else 300.0)/1000.0
-        return fitlines.check_fits(st,cur['each'] if cur else None,cur['j'] if cur else None,
-                                   getattr(self,'mcaIntData',[]) or [],self.ui.mcaXAxisComboBox.currentIndex(),half,
-                                   lambda pl,h,fw,c:self.mcaPartnerFits(nums,spectra,pl,h,fw,c),
-                                   target=lf.get('target'))     # #738 A2: a pinned Target's partner
+        pending=[]
 
-    def mcaPartnerFits(self,nums,spectra,pl,half,main_fwhm,main_kev):
+        def partner(pl,h,fw,c):
+            out=self.mcaPartnerFits(nums,spectra,pl,h,fw,c,e=e)
+            if out is self.PARTNER_PENDING:     # #743: a worker computes them; check_fits takes it as no number yet
+                pending.append(pl)
+                return None
+            return out
+        st=fitlines.check_fits(st,cur['each'] if cur else None,cur['j'] if cur else None,
+                               getattr(self,'mcaIntData',[]) or [],self.ui.mcaXAxisComboBox.currentIndex(),half,
+                               partner,target=lf.get('target'))     # #738 A2: a pinned Target's partner
+        if pending:                             # said as still to come in panel (d), never as a fit with no number
+            pl=pending[0]
+            st['partner_why']=('the %s fit at %.4g keV is running; the %s/%s ratio is drawn here when it is done'
+                               % (pl['partner'],pl['partner_kev'],pl['partner'],pl['main']))
+            st['partner_pending']=True
+        return st
+
+    # #743: the partner areas (one fitlines.partner_areas call, about 1 s on a real scan) are computed by a worker,
+    # a process of its own when worker processes are on (lss_core.procjob, as Fit lines: the fit's Python loops
+    # would hold the GIL on a thread), else a thread. The window asks (mcaPartnerFits), draws the Fit check without
+    # the partner meanwhile, and redraws it once they arrive (mcaPartnerPoll). The worker starts at the timer's next
+    # tick, not inside the drawing that asked, and never while the window waits for other work (waitingForTask): Fit
+    # lines' per-element stage, which follows the Fit check's first drawing at once, keeps the spare process
+    # (procjob.WARM) that it would otherwise have to wait for.
+    PARTNER_PENDING=object()        # mcaPartnerFits' answer while the worker runs
+    MCA_PARTNER_POLL_MS=30          # ms between two looks for the worker's result
+    PARTNER_LABEL='Fit check: partner areas'
+
+    def mcaPartnerFits(self,nums,spectra,pl,half,main_fwhm,main_kev,e=None):
         """The partner line's areas and errors per spectrum, by Fit lines' fit in its own window (cached), or None
-        (the fit: lss_core.fitlines.partner_areas, #399, on the spectra as read, not ``spectra`` as shown)."""
-        lf=getattr(self,'mcaLinesFit',None) or {}
-        key=(id(getattr(self,'mcaLineFits',None)),pl['element'],round(half,6))
+        (the fit: lss_core.fitlines.partner_areas, #399, on the spectra as read, not ``spectra`` as shown).
+        #743: computed by a worker (mcaPartnerAsk); PARTNER_PENDING until its result is taken (mcaPartnerTake).
+        A second ask for the same key while it runs starts no second worker. ``e``: the page that asks (its partner
+        box is checked when the result comes)."""
+        fits=getattr(self,'mcaLineFits',None)
+        key=(id(fits),pl['element'],round(half,6))
         if key in self.mcaCheckCache:
             return self.mcaCheckCache[key]
-        out=None
+        job=getattr(self,'mcaPartnerJob',None)
+        same=job is not None and job['key']==key and job['fits'] is fits and job['nums']==list(nums)
+        if same and job['task'] is not None and job['task'].done:   # done, not yet looked at: taken now, drawn now
+            self.mcaPartnerTake()
+            if key in self.mcaCheckCache:
+                return self.mcaCheckCache[key]
+            same=False
+        if not same:
+            self.mcaPartnerAsk(key,nums,pl,half,main_fwhm,main_kev,e)
+        return self.PARTNER_PENDING
+
+    def mcaPartnerAsk(self,key,nums,pl,half,main_fwhm,main_kev,e):
+        """The request for ``key`` (mcaPartnerFits' cache key), with fitlines.partner_areas' arguments as the window
+        passed them before #743; its worker starts at the timer's next tick (mcaPartnerPoll). A request for another
+        key is dropped first. Each request has a generation of its own: a result whose generation is no longer the
+        current one is dropped."""
+        self.mcaPartnerDrop()
+        lf=dict(getattr(self,'mcaLinesFit',None) or {})     # a copy: the worker never sees the window's own dict
+        args=([self.mcaKeV(n) for n in nums],pl,half,main_fwhm,main_kev,lf,self.mcaFitOptions)
+        self.mcaPartnerJob=dict(key=key,gen=self.mcaPartnerGen,task=None,args=args,
+                                fits=getattr(self,'mcaLineFits',None),nums=list(nums),page=e)
+        timer=getattr(self,'mcaPartnerTimer',None)
+        if timer is None:
+            timer=self.mcaPartnerTimer=QTimer(self)
+            timer.timeout.connect(self.mcaPartnerPoll)
+        timer.start(self.MCA_PARTNER_POLL_MS)
+
+    def mcaPartnerStart(self,job):
+        """Start ``job``'s worker (procjob.partner_areas: fitlines.partner_areas, unchanged), with no status-bar line."""
+        job['task']=procjob.start(procjob.partner_areas,job.pop('args'),label=self.PARTNER_LABEL,
+                                  progress=progressmod.Progress(self.PARTNER_LABEL,track=False))
+
+    def mcaPartnerDrop(self):
+        """Drop the partner request under way, if any (a new request, a new Fit lines run, its end, the window's
+        close): the generation moves on, so that its result is never used; a process is ended, a thread ends by
+        itself."""
+        self.mcaPartnerGen=getattr(self,'mcaPartnerGen',0)+1
+        job=getattr(self,'mcaPartnerJob',None)
+        self.mcaPartnerJob=None
+        timer=getattr(self,'mcaPartnerTimer',None)
+        if timer is not None:
+            try:
+                timer.stop()
+            except RuntimeError:            # the window is being deleted
+                pass
+        t=job['task'] if job is not None else None
+        if t is not None and not t.done:
+            (t.kill if hasattr(t,'kill') else t.cancel)()
+
+    def mcaPartnerCurrent(self,job):
+        """Whether ``job``'s result still belongs to what the Fit check shows: its generation the current one, no Fit
+        lines running, the same fits of the same spectra, and the asking page's partner window the same."""
+        if job.get('gen')!=getattr(self,'mcaPartnerGen',None) or getattr(self,'mcaLive',None):
+            return False
+        if job['fits'] is not getattr(self,'mcaLineFits',None):
+            return False
+        cur=self.mcaFitsCurrent()
+        if cur is None or list(cur['nums'])!=job['nums']:
+            return False
+        e=job.get('page')
+        box=e.get('half') if e else None
         try:
-            out=fitlines.partner_areas([self.mcaKeV(n) for n in nums],pl,half,main_fwhm,main_kev,lf,
-                                       self.mcaFitOptions)
-        except fitlines.FAILURES:
-            self.log.info('Fit check: the partner fit failed',exc_info=True)
-        self.mcaCheckCache={key:out}
-        return out
+            half=(box.value() if box is not None else 300.0)/1000.0
+        except RuntimeError:                # the box is being deleted with the window
+            return False
+        return round(half,6)==job['key'][2]
+
+    def mcaPartnerTake(self):
+        """The worker's result, once it is done, cached under its key when it is still current (mcaPartnerCurrent),
+        else dropped; True when cached. A failed fit is cached as None and logged, as before #743."""
+        job=getattr(self,'mcaPartnerJob',None)
+        task=job['task'] if job is not None else None
+        if task is None or not task.done:
+            return False
+        self.mcaPartnerJob=None
+        timer=getattr(self,'mcaPartnerTimer',None)
+        if timer is not None:
+            timer.stop()
+        if isinstance(task.error,progressmod.Cancelled) or not self.mcaPartnerCurrent(job):
+            return False
+        out=None
+        if task.error is None:
+            out=task.result
+        elif isinstance(task.error,fitlines.FAILURES):
+            self.log.info('Fit check: the partner fit failed',exc_info=task.error)
+        else:
+            self.log.error('Fit check: the partner fit failed',exc_info=task.error)
+        self.mcaCheckCache={job['key']:out}
+        return True
+
+    @heartbeat.timed('Fit check: partner areas started or arrived (Fit check redrawn)')
+    def mcaPartnerPoll(self,force=False):
+        """The partner request's timer: its worker started (mcaPartnerStart) if it is still current, else the request
+        dropped; once the worker is done, its result taken (mcaPartnerTake). Either way the pages that showed the
+        partner as still to come are then redrawn, the one on show now (a request dropped: they ask again for what
+        they show now). Nothing while the window waits for other work (waitingForTask), whose events would redraw in
+        the middle of it, unless ``force`` (mcaPartnerWait)."""
+        job=getattr(self,'mcaPartnerJob',None)
+        if job is None:
+            timer=getattr(self,'mcaPartnerTimer',None)
+            if timer is not None:
+                timer.stop()
+            return
+        if getattr(self,'waitingForTask',0) and not force:
+            return
+        if job['task'] is None:
+            if self.mcaPartnerCurrent(job):
+                self.mcaPartnerStart(job)
+                return
+            self.mcaPartnerDrop()
+        elif not job['task'].done:
+            return
+        else:
+            self.mcaPartnerTake()
+        for p in getattr(self,'mcaCheckPages',[]):
+            if (p.get('state') or {}).get('partner_pending'):
+                p['dirty']=True
+        self.mcaCheckRefresh(panels=False)
+
+    def mcaPartnerWait(self,timeout=120.0):
+        """Wait for the partner request under way, if any (started now if it waits for the timer), and take and draw
+        its result (mcaPartnerPoll), until none is left or ``timeout`` s have passed: for callers that read the
+        settled Fit check at once (tests). Waits without handling events: the worker needs none."""
+        end=time.monotonic()+timeout
+        while getattr(self,'mcaPartnerJob',None) is not None and time.monotonic()<end:
+            job=self.mcaPartnerJob
+            if job['task'] is None:
+                self.mcaPartnerPoll(force=True)
+                continue
+            job['task'].wait(max(0.0,end-time.monotonic()))
+            self.mcaPartnerPoll(force=True)
 
     def mcaPymcaFit(self,data,both,o):
         """PyMca beside the reader's fit when the preference says so (the owner, 2026-11-29: an option only;

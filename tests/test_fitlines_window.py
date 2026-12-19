@@ -195,7 +195,12 @@ def _close(got, want):
 
 
 def _check_state(w):
+    # #743: the partner areas come from a worker; the state is read once they have been taken (the first call asks
+    # for them where the Fit check has not yet)
+    w.mcaCheckState()
+    w.mcaPartnerWait()
     st = w.mcaCheckState()
+    assert not st.get('partner_pending')
     out = {k: st.get(k) for k in ('k', 'xlabel', 'labels', 'qz', 'markers', 'windows', 'qc', 'partner_why', 'view',
                                   'sum', 'e')}
     rows = st.get('rows')

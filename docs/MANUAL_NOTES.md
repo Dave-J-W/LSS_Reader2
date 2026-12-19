@@ -1512,7 +1512,10 @@ stable (burn tests), the confident 5 % time.
   - (c) the result, the reader's fit, with XeRay (×) and a window sum minus side bands (+) beside it; passes over
     the Qz range (a repeat starts where Qz steps back down) in their own colours, and Qc dotted on the Qz axis;
   - (d) the partner line's ratio, Kβ/Kα or Lβ1/Lα, with PyMca's tabulated ratio for K lines, and repeat − first
-    in σ. **partner ±** sets the partner's fit window (default 300 eV).
+    in σ. **partner ±** sets the partner's fit window (default 300 eV). Since #743 the partner's fit runs beside
+    the window, in a process of its own when worker processes are on: for a moment after Fit lines, or after a new
+    partner window, (d) says "the Kβ fit at … keV is running" and draws no ratio; it is drawn once the fit is done,
+    with the same numbers as before.
   - Caveats: the side-band sum reads low when a partner line sits in a band. The ratio is a check, not a
     measurement: the partner's width is the line's scaled by the detector model, and the line's tail adds a little
     (0.005 on the synthetic series). The table's ratio is emission only, with no detector efficiency or absorption,

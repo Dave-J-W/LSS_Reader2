@@ -241,6 +241,7 @@ def test_fit_check_panels_are_toolkit_drawn(xf_kb, qapp, recorder):
     w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])     # the Fit check
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
+    w.mcaPartnerWait()                  # #743: the partner areas come from a worker; (d) is drawn once they are taken
     ax = _check(w)['axes']
     # (a) the sum: a markerless data line; each marker a REF_LW dotted line
     (s,) = ax['a'].containers
