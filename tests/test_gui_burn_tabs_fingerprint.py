@@ -20,6 +20,17 @@ What differs between platforms is left out:
 The words, the layout and the order are compared exactly. The values themselves are lss_core's, which the move does
 not touch, and the burn tests check them.
 
+The burn test's script is held as values (#819, as tests/test_gid_script_window.py's burn recipe golden; the owner,
+2026-12-18: "Goldens hold numbers within a tolerance, not incidental structure"): parsed by tests/recipe_values.py
+into its statements, held exactly, and its calls, its numbers exact as before, a call's keyword arguments and the
+dicts in them (monitor_doubt, errors) compared on the keys the reference holds. Two exact texts back them (review M1
+of #819): the Pilatus burn is the run of tests/reference/gid_script_window/burn_script.json's reflectivity burn (the
+same generator and the same button), so its script is asserted equal to that golden's kept text; the GID burn here
+is a run of its own (it starts by itself from the GID tab, on another seed), so its script's text is kept exact here
+too ('script_text'). So a new burn keyword or monitor_doubt threshold changes burn_script.json's kept text and this
+reference's GID burn text. Each script is checked to be one lss_core.live.parse remakes. Every leaf's type is
+compared too (a bool is not an integer, an integer not a float).
+
 Rewrite the reference only for a deliberate change of these tabs, and say so in the commit (rule 2):
     LSS_UPDATE_BURN_TABS=1 pytest tests/test_gui_burn_tabs_fingerprint.py -n0
 """
@@ -31,12 +42,14 @@ import re
 import numpy as np
 import pytest
 
+import recipe_values
 import sweep
 import synth
 
 pytestmark = pytest.mark.gui
 
 REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', 'burn_tabs.json')
+BURN_SCRIPT = os.path.join(os.path.dirname(REF), 'gid_script_window', 'burn_script.json')
 
 
 def _g(v, digits=4):
@@ -150,10 +163,11 @@ def _tabbar(w):
 
 def _burn_state(w):
     u = w.uipdburn
+    script = getattr(w, 'burnScript', None)
     return {'tabbar': _tabbar(w), 'current': w.ui.PlotWidget.tabText(w.ui.PlotWidget.currentIndex()),
             'burn_tab': _widget(w.burnTab), 'figures': _figures(w.burnTab),
             'result': [u.burnResultLabel.text(), u.burnResultLabel.toolTip()],
-            'script': getattr(w, 'burnScript', None)}
+            'script': recipe_values.parse(script) if isinstance(script, str) else script}
 
 
 def _pilatus_burn(w, qapp, tmp_path):
@@ -186,7 +200,9 @@ def _gid_burn(w, qapp, tmp_path, monkeypatch):
            'info': tab.infoLabel.text(), 'auto': tab.autoBox.isChecked(), 'burn_enabled': tab.burnButton.isEnabled(),
            'state': {k: (list(v) if isinstance(v, tuple) else v) for k, v in sorted(w.gidBurnState.items())
                      if isinstance(v, (bool, int, float, str, tuple, list, type(None)))}}
-    return {'gid_tab': gid, 'burn': _burn_state(w)}
+    burn = _burn_state(w)
+    burn['script_text'] = w.burnScript          # review M1 of #819: the auto-burn path's text, held here alone
+    return {'gid_tab': gid, 'burn': burn}
 
 
 TEXTS = ('tooltip', 'text', 'cells', 'header', 'title', 'xlabel', 'ylabel', 'texts', 'legend', 'suptitle', 'result',
@@ -194,9 +210,10 @@ TEXTS = ('tooltip', 'text', 'cells', 'header', 'title', 'xlabel', 'ylabel', 'tex
 
 
 def _mask(node, inside=False):
-    """``node`` with ``_t`` applied to every string under a key of TEXTS."""
+    """``node`` with ``_t`` applied to every string under a key of TEXTS; the script's values are left as they are
+    (its keywords are not the widgets' fields)."""
     if isinstance(node, dict):
-        return {k: _mask(v, inside or k in TEXTS) for k, v in node.items()}
+        return {k: (v if k in ('script', 'script_text') else _mask(v, inside or k in TEXTS)) for k, v in node.items()}
     if isinstance(node, list):
         return [_mask(v, inside) for v in node]
     return _t(node) if inside else node
@@ -219,13 +236,19 @@ def _check(name, got):
 
 def _diff(a, b, path, out, limit=12):
     """Where ``b`` differs from ``a``: one line per differing leaf (its path, then reference -> now), at most
-    ``limit``, so that a failure names the field rather than printing the whole tab."""
+    ``limit``, so that a failure names the field rather than printing the whole tab. A dict inside the script's
+    keyword arguments (recipe_values.held) may have keys the reference does not (#819); a leaf of another type
+    differs (True is not 1, 1 is not 1.0)."""
     if len(out) >= limit:
         return
     if isinstance(a, dict) and isinstance(b, dict):
+        held = recipe_values.held(path)
         for k in sorted(set(a) | set(b)):
-            if k not in a or k not in b:
-                out.append('%s.%s: %s' % (path, k, 'missing now' if k not in b else 'new'))
+            if k not in b:
+                out.append('%s.%s: missing now' % (path, k))
+            elif k not in a:
+                if not held:
+                    out.append('%s.%s: new' % (path, k))
             else:
                 _diff(a[k], b[k], '%s.%s' % (path, k), out, limit)
     elif isinstance(a, list) and isinstance(b, list):
@@ -233,15 +256,74 @@ def _diff(a, b, path, out, limit=12):
             out.append('%s: %d items -> %d' % (path, len(a), len(b)))
         for k, (x, y) in enumerate(zip(a, b)):
             _diff(x, y, '%s[%d]' % (path, k), out, limit)
-    elif a != b:
+    elif a != b or type(a) is not type(b):
         out.append('%s: %r -> %r' % (path, a, b))
 
 
 def test_the_burn_test_tab_after_a_pilatus_burn_is_as_built(window, qapp, recorder, tmp_path):
     _check('pilatus_burn', _pilatus_burn(window, qapp, tmp_path))
+    # review M1 of #819: this is the run of burn_script.json's reflectivity burn, whose text that golden keeps
+    with open(BURN_SCRIPT, encoding='utf-8') as f:
+        assert window.burnScript == json.load(f)['reflectivity_text']
+    _remakes(window.burnScript)
     assert recorder.exceptions == []
 
 
 def test_the_gid_and_burn_test_tabs_after_a_gid_burn_are_as_built(window, qapp, recorder, tmp_path, monkeypatch):
     _check('gid_burn', _gid_burn(window, qapp, tmp_path, monkeypatch))
+    _remakes(window.burnScript)
     assert recorder.exceptions == []
+
+
+def _remakes(script):
+    """``script`` is a burn test's recipe lss_core.live.parse remakes: `burn = exp.burn(1, ...)` (review H1 of #819)."""
+    from lss_core import live
+    call = live.parse(script)
+    assert call.method == 'burn' and call.args == [1], script
+
+
+def test_the_script_compared_as_values_is_no_loophole():
+    """#819's relaxation on a copy of the reference (no window): a new keyword of the burn or a new monitor_doubt
+    threshold passes in the parsed values; a changed or lost value, a value of another type, a list of another
+    length, a call added or lost, a change of the statements (a renamed target, a call left unassigned, a statement
+    added), a changed word of the GID burn's kept text and a new key outside the keyword arguments differ."""
+    import copy
+    with open(REF, encoding='utf-8') as f:
+        full = json.load(f)
+    ref = full['pilatus_burn']
+
+    def diffs(edit, ref=ref, name='pilatus_burn'):
+        now = copy.deepcopy(ref)
+        edit(now)
+        out = []
+        _diff(ref, now, name, out)
+        return out
+
+    def kw(f):
+        return lambda s: f(s['script']['calls']['exp.burn()']['kw'])
+    assert isinstance(ref['script'], dict) and 'exp.burn()' in ref['script']['calls']
+    assert diffs(kw(lambda d: d.update(new_keyword=1))) == []
+    assert diffs(kw(lambda d: d['monitor_doubt'].update(new_threshold=0.5))) == []
+    assert diffs(kw(lambda d: d.update(estimator='stretched'))) != []
+    assert diffs(kw(lambda d: d['monitor_doubt'].update(spike=d['monitor_doubt']['spike'] * (1 + 1e-12)))) != []
+    assert diffs(kw(lambda d: d['monitor_doubt'].pop('spike'))) != []
+    assert diffs(kw(lambda d: d.pop('errors'))) != []
+    assert diffs(kw(lambda d: d['monitor_doubt'].update(level=True))) != []
+    assert diffs(kw(lambda d: d['monitor_doubt'].update(neighbours=5.0))) != []
+    assert diffs(kw(lambda d: d['monitor_doubt']['tests'].pop())) != []
+    assert diffs(kw(lambda d: d['beam_mm'].append(1.0))) != []
+    assert diffs(lambda s: s['script']['calls']['exp.burn()']['args'].append(2)) != []
+    assert diffs(lambda s: s['script']['calls'].update({'new()': dict(args=[], kw={})})) != []
+    assert diffs(lambda s: s['script']['calls'].pop('print()')) != []
+    assert diffs(lambda s: s['script']['calls']['exp.burn()'].update(more=1)) != []
+    assert diffs(lambda s: s.update(new_key=1)) != []
+    # review H1: the statements are exact
+    assert diffs(lambda s: s['script']['statements'][0].update(targets=['b'])) != []
+    assert diffs(lambda s: s['script']['statements'][0].update(kind='expr')) != []
+    assert diffs(lambda s: s['script']['statements'].append(dict(kind='import', names=['os']))) != []
+    assert diffs(lambda s: s['script']['statements'][0]['value']['args'][0].update(literal=2)) != []
+    # review M1: the GID burn's text is exact
+    gid = full['gid_burn']['burn']
+    assert isinstance(gid['script_text'], str) and gid['script_text'].startswith('burn = exp.burn(1, ')
+    assert diffs(lambda s: s.update(script_text=s['script_text'].replace('(1.0, 0.04)', '[1.0, 0.04]')),
+                 gid, 'gid_burn.burn') != []

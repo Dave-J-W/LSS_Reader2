@@ -50,7 +50,200 @@
       ]
      ],
      "label": "GID cut, Q H Cut [Qz_min : Qz_max] 0.2154754327969717:0.733491136788028",
-     "recipe": "from lss_core.fitcore import peaks\nfrom lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5})\ngid.save('result')\ncut = gid.cut('Q H', (0.2154754327969717, 0.733491136788028))\nfits = gid.fit_cut('Q H', (0.2154754327969717, 0.733491136788028), peaks.FitOptions(shape='gaussian', background='linear', n_peaks=0, max_peaks=3, min_prominence=5.0, window=0.0, x_range=None, centres=(), fix_centres=False, fwhm=0.0))",
+     "recipe": {
+      "calls": {
+       "GIDParams()": {
+        "args": [],
+        "kw": {
+         "beam_levels": "shared",
+         "distance": "calibrate",
+         "response": "beam"
+        }
+       },
+       "exp.gid()": {
+        "args": [
+         [
+          1,
+          2
+         ]
+        ],
+        "kw": {
+         "axes": "Q",
+         "monitor_doubt": {
+          "beam": 0.1,
+          "beam_strict": 0.02,
+          "drift": 0.1,
+          "drift_min_points": 8,
+          "drift_strict": 0.05,
+          "glitch_scans": 2,
+          "glitch_share": 0.5,
+          "level": 1,
+          "monc_drop": 0.05,
+          "neighbours": 5,
+          "ratio_drift": 0.1,
+          "ratio_drift_strict": 0.05,
+          "ratio_floor": 0.002,
+          "ratio_sigma": 4.0,
+          "ratio_step": 0.03,
+          "spike": 0.1,
+          "tests": [
+           "off",
+           "empty",
+           "step",
+           "ratio",
+           "beam",
+           "glitch",
+           "spike",
+           "drop",
+           "drift",
+           "ratio drift"
+          ],
+          "witness_floor": 0.005,
+          "witness_sigma": 4.0
+         },
+         "params": "<call GIDParams>"
+        }
+       },
+       "gid.cut()": {
+        "args": [
+         "Q H",
+         [
+          0.2154754327969717,
+          0.733491136788028
+         ]
+        ],
+        "kw": {}
+       },
+       "gid.fit_cut()": {
+        "args": [
+         "Q H",
+         [
+          0.2154754327969717,
+          0.733491136788028
+         ],
+         "<call peaks.FitOptions>"
+        ],
+        "kw": {}
+       },
+       "gid.save()": {
+        "args": [
+         "result"
+        ],
+        "kw": {}
+       },
+       "peaks.FitOptions()": {
+        "args": [],
+        "kw": {
+         "background": "linear",
+         "centres": [],
+         "fix_centres": false,
+         "fwhm": 0.0,
+         "max_peaks": 3,
+         "min_prominence": 5.0,
+         "n_peaks": 0,
+         "shape": "gaussian",
+         "window": 0.0,
+         "x_range": null
+        }
+       }
+      },
+      "statements": [
+       {
+        "kind": "from",
+        "level": 0,
+        "module": "lss_core.fitcore",
+        "names": [
+         "peaks"
+        ]
+       },
+       {
+        "kind": "from",
+        "level": 0,
+        "module": "lss_core.gid",
+        "names": [
+         "GIDParams"
+        ]
+       },
+       {
+        "kind": "assign",
+        "targets": [
+         "gid"
+        ],
+        "value": {
+         "args": [
+          {
+           "literal": [
+            1,
+            2
+           ]
+          }
+         ],
+         "call": "exp.gid",
+         "nargs": 1
+        }
+       },
+       {
+        "kind": "expr",
+        "value": {
+         "args": [
+          {
+           "literal": "result"
+          }
+         ],
+         "call": "gid.save",
+         "nargs": 1
+        }
+       },
+       {
+        "kind": "assign",
+        "targets": [
+         "cut"
+        ],
+        "value": {
+         "args": [
+          {
+           "literal": "Q H"
+          },
+          {
+           "literal": [
+            0.2154754327969717,
+            0.733491136788028
+           ]
+          }
+         ],
+         "call": "gid.cut",
+         "nargs": 2
+        }
+       },
+       {
+        "kind": "assign",
+        "targets": [
+         "fits"
+        ],
+        "value": {
+         "args": [
+          {
+           "literal": "Q H"
+          },
+          {
+           "literal": [
+            0.2154754327969717,
+            0.733491136788028
+           ]
+          },
+          {
+           "args": [],
+           "call": "peaks.FitOptions",
+           "nargs": 0
+          }
+         ],
+         "call": "gid.fit_cut",
+         "nargs": 3
+        }
+       }
+      ]
+     },
+     "recipe_text": "from lss_core.fitcore import peaks\nfrom lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5})\ngid.save('result')\ncut = gid.cut('Q H', (0.2154754327969717, 0.733491136788028))\nfits = gid.fit_cut('Q H', (0.2154754327969717, 0.733491136788028), peaks.FitOptions(shape='gaussian', background='linear', n_peaks=0, max_peaks=3, min_prominence=5.0, window=0.0, x_range=None, centres=(), fix_centres=False, fwhm=0.0))",
      "scans": [
       1,
       2
@@ -87,7 +280,139 @@
      },
      "fits": [],
      "label": "GID cut, Q V Cut [Qxy_min : Qxy_max] 1.3238920272707126:1.5531187160116775",
-     "recipe": "from lss_core.gid import GIDParams\ngid = exp.gid([1, 2], axes='Q', params=GIDParams(response='beam', distance='calibrate', beam_levels='shared'), monitor_doubt={'level': 1, 'tests': ['off', 'empty', 'step', 'ratio', 'beam', 'glitch', 'spike', 'drop', 'drift', 'ratio drift'], 'monc_drop': 0.05, 'witness_sigma': 4.0, 'witness_floor': 0.005, 'spike': 0.1, 'drift': 0.1, 'drift_strict': 0.05, 'ratio_step': 0.03, 'ratio_sigma': 4.0, 'ratio_floor': 0.002, 'ratio_drift': 0.1, 'ratio_drift_strict': 0.05, 'beam': 0.1, 'beam_strict': 0.02, 'neighbours': 5, 'drift_min_points': 8, 'glitch_scans': 2, 'glitch_share': 0.5})\ngid.save('result')\ncut = gid.cut('Q V', (1.3238920272707126, 1.5531187160116775))",
+     "recipe": {
+      "calls": {
+       "GIDParams()": {
+        "args": [],
+        "kw": {
+         "beam_levels": "shared",
+         "distance": "calibrate",
+         "response": "beam"
+        }
+       },
+       "exp.gid()": {
+        "args": [
+         [
+          1,
+          2
+         ]
+        ],
+        "kw": {
+         "axes": "Q",
+         "monitor_doubt": {
+          "beam": 0.1,
+          "beam_strict": 0.02,
+          "drift": 0.1,
+          "drift_min_points": 8,
+          "drift_strict": 0.05,
+          "glitch_scans": 2,
+          "glitch_share": 0.5,
+          "level": 1,
+          "monc_drop": 0.05,
+          "neighbours": 5,
+          "ratio_drift": 0.1,
+          "ratio_drift_strict": 0.05,
+          "ratio_floor": 0.002,
+          "ratio_sigma": 4.0,
+          "ratio_step": 0.03,
+          "spike": 0.1,
+          "tests": [
+           "off",
+           "empty",
+           "step",
+           "ratio",
+           "beam",
+           "glitch",
+           "spike",
+           "drop",
+           "drift",
+           "ratio drift"
+          ],
+          "witness_floor": 0.005,
+          "witness_sigma": 4.0
+         },
+         "params": "<call GIDParams>"
+        }
+       },
+       "gid.cut()": {
+        "args": [
+         "Q V",
+         [
+          1.3238920272707126,
+          1.5531187160116775
+         ]
+        ],
+        "kw": {}
+       },
+       "gid.save()": {
+        "args": [
+         "result"
+        ],
+        "kw": {}
+       }
+      },
+      "statements": [
+       {
+        "kind": "from",
+        "level": 0,
+        "module": "lss_core.gid",
+        "names": [
+         "GIDParams"
+        ]
+       },
+       {
+        "kind": "assign",
+        "targets": [
+         "gid"
+        ],
+        "value": {
+         "args": [
+          {
+           "literal": [
+            1,
+            2
+           ]
+          }
+         ],
+         "call": "exp.gid",
+         "nargs": 1
+        }
+       },
+       {
+        "kind": "expr",
+        "value": {
+         "args": [
+          {
+           "literal": "result"
+          }
+         ],
+         "call": "gid.save",
+         "nargs": 1
+        }
+       },
+       {
+        "kind": "assign",
+        "targets": [
+         "cut"
+        ],
+        "value": {
+         "args": [
+          {
+           "literal": "Q V"
+          },
+          {
+           "literal": [
+            1.3238920272707126,
+            1.5531187160116775
+           ]
+          }
+         ],
+         "call": "gid.cut",
+         "nargs": 2
+        }
+       }
+      ]
+     },
      "scans": [
       1,
       2
