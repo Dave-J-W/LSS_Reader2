@@ -3051,3 +3051,18 @@ class Experiment:
             pars.append(par)
             rows.append([k + 1, par['Q'][2], energy, inten, err])
         return spectra, rows, unknown, pars, raws, ini, fin
+
+
+def experiment_now(spec, held=None):
+    """(key, Experiment) of SPEC file ``spec`` as it is now (#414): ``held``, the last such pair, when the file has
+    not changed since; else its Experiment brought up to date (Experiment.refreshed: only what the file gained is
+    read, as a new object) or, for another file, a new reading. ``key``: (absolute path, st_mtime_ns, st_size), the
+    file stat'ed before it is read. No Qt: the window's workers call it (the timeline's, #477; the reading ahead at
+    a file's opening, #743 step 4), and the window's ``experimentNow`` (mainwindow) is it."""
+    spec = os.path.abspath(spec)
+    st = os.stat(spec)
+    key = (spec, st.st_mtime_ns, st.st_size)
+    if held is not None and held[0] == key:
+        return held
+    exp = held[1].refreshed() if held is not None and held[0][0] == spec else Experiment(spec)
+    return key, exp
