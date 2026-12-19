@@ -714,6 +714,12 @@ def outcome(plan, both, frames, pars, scans):
         out.lines_fit['escape_scale'] = esc
     if plan.preset:         # #636: the preset in full, for the recipe's comment and the files' header
         out.lines_fit['preset'] = copy.deepcopy(plan.preset)
+    if engine_route(plan.preset, combined=True):        # #809 item 2: what a recipe through the one entry needs
+        fe = both.get('elements')
+        if fe is not None and len(getattr(fe, 'each', None) or ()) > 0:
+            out.lines_fit['elements'] = True            # the engine fitted the elements: the recipe makes them
+        if plan.recommended:
+            out.lines_fit['recommended'] = True         # the method chosen from the conditions: not remade there
     # #366: where Fit lines gives no number, each spectrum's 95 % interval (fit_line_series' limits), kept
     # with the rows it belongs to: a merge or a remake makes new rows, and the limits no longer apply
     lims = both.get('limits') or []
@@ -852,10 +858,44 @@ def preset_keywords(preset, line_options=None, family=None):
     return kw
 
 
-def recipe_line(lines_fit, pymca=None):
+def engine_route(preset, combined=False):
+    """True where a recipe remakes Fit lines' rows through the one entry (#809 item 2; ``FluorescenceResult.fit_lines``'
+    ``preset``): the preset's Model 'per-element' or 'fit-lines', or its Main result 'combined' where the rows may be
+    Combined (``combined``). False without a preset, and under 'two-models' with the sum's rows (every built-in):
+    Fit lines' own fit, whose recipe is as before."""
+    if not preset:
+        return False
+    f = mcapresets.validate(preset)[0]['fit']
+    return f['model'] != 'two-models' or (bool(combined) and f['main'] == 'combined')
+
+
+def recipe_elements(lines_fit, combined=False):
+    """True where a recipe's ``exp.fluorescence(...)`` makes the elements (``elements=True``, #809 item 2): its rows
+    go through the one entry (``engine_route``) and the elements were fitted there (``lines_fit['elements']``, which
+    ``outcome`` sets, or ``combined``: the rows are Combined, the elements' fits added)."""
+    lf = lines_fit or {}
+    return engine_route(lf.get('preset'), combined) and (bool(combined) or bool(lf.get('elements')))
+
+
+PRESET_INDENT = '    preset='
+
+
+def preset_literal(preset):
+    """The validated ``preset`` as the Python literal a recipe's ``flu.fit_lines(..., preset=...)`` carries (#809
+    item 2): its keys sorted and its lines wrapped (pprint), each continuation under the first, every float by its
+    repr, so that the recipe run or parsed (``live.parse``) gives back the same validated dict."""
+    import pprint
+    text = pprint.pformat(mcapresets.validate(preset)[0], width=120 - len(PRESET_INDENT), sort_dicts=True)
+    return text.replace('\n', '\n' + ' ' * len(PRESET_INDENT))
+
+
+def recipe_line(lines_fit, pymca=None, combined=False):
     """The recipe's ``flu.fit_lines(...)`` line for Fit lines' settings ``lines_fit`` (Outcome.lines_fit, the
     window's mcaLinesFit): the same fit, remade live (#145). ``pymca``: (group, mode) of PyMca's fit beside, or
-    None."""
+    None. ``combined``: the rows are Combined, the elements' fits added (the window's, where Combined is the main
+    result). Where the rows go through the one entry (``engine_route``, #809 item 2) the preset is the call's last
+    keyword, ``preset=`` (``preset_literal``), after ``sum_rows=True`` where Combined is asked and the rows are the
+    sum's; elsewhere it is the '# preset: <json>' comment line before the call, as since #636."""
     lf = lines_fit
     # the fit chosen from the conditions: its check of the line and its error scale, where not the default
     noise_guess = abs(float(lf['noise_kev']) - fluorescence.NOISE_KEV_DEFAULT) > 1e-12
@@ -873,11 +913,17 @@ def recipe_line(lines_fit, pymca=None):
     chosen += ''.join(', %s=%r' % (k, lf.get(k, d)) for k, d in PRESET_FIT_DEFAULTS.items()     # #738 A1b: the
                       if lf.get(k, d) != d)                                                       # preset's
     chosen += ', target=%r' % lf['target'] if lf.get('target') else ''        # #738 A2: a pinned Target
-    note = '# preset: %s\n' % mcapresets.to_json(lf['preset']) if lf.get('preset') else ''    # ast drops it (live.parse)
-    return note + 'flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s%s)\n' % (
+    route = engine_route(lf.get('preset'), combined)
+    note = '# preset: %s\n' % mcapresets.to_json(lf['preset']) if lf.get('preset') and not route else ''    # ast
+    last = ''                                                                           # drops it (live.parse)
+    if route:               # #809 item 2: the one entry remakes these rows, from the preset
+        p = mcapresets.validate(lf['preset'])[0]
+        last = ', sum_rows=True' if p['fit']['main'] == 'combined' and not combined else ''
+        last += ',\n%s%s' % (PRESET_INDENT, preset_literal(p))
+    return note + 'flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s%s%s)\n' % (
         lf['options'], lf['poisson'], lf['detector_width'], lf['noise_kev'], lf['strip_escapes'], chosen,
         ', pymca=True, pymca_group=%r%s' % (pymca[0], ", pymca_mode='each'" if pymca[1] == 'each' else '')
-        if pymca is not None else '')
+        if pymca is not None else '', last)
 
 
 # Experiment.fluorescence's keywords a recipe carries
@@ -885,7 +931,7 @@ RECIPE_KEYS = ('window', 'monitor', 'calibration', 'channels', 'absfac', 'monito
 
 
 def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None, absfac=None, gain=None,
-                          channels=None, every=False, monitor_doubt=None):
+                          channels=None, every=False, monitor_doubt=None, elements=False):
     """The keywords of a recipe's ``exp.fluorescence(...)``, in the order the window's fluorescenceScript wrote them
     (moved out of it, #399). ``window``: (lo, hi) keV; ``monitor``: a column or None (no monitor); ``calibration``:
     the typed (con, lin, qua), or None (each spectrum's own); ``errors``: an ErrorModel or what errors.as_model takes
@@ -895,7 +941,9 @@ def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None,
     being True since #333); ``channels``: the elements summed, or None. ``every``: also the keywords at their
     defaults (monitor=, absfac=None, monitor_gain=False), as the experiment layout writes them. ``monitor_doubt``:
     the monitor rule's settings the points were judged with (#621, lss_core.preferences.monitor_doubt: every key),
-    written last; None writes nothing: not applied, as every recipe before #621."""
+    written last; None writes nothing: not applied, as every recipe before #621. ``elements``: ``elements=True``
+    written after it, where the recipe's Fit lines fits the elements through the one entry (``recipe_elements``,
+    #809 item 2); False writes nothing, as before."""
     from .errors import as_model, script_kw
     kw = ['window=(%r, %r)' % (window[0], window[1])]
     if every or monitor != 'Monc':
@@ -913,14 +961,18 @@ def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None,
         kw.append('channels=%r' % (channels,))
     if monitor_doubt is not None:
         kw.append('monitor_doubt=%r' % (monitor_doubt,))
+    if elements:
+        kw.append('elements=True')              # #809 item 2: the one entry fits them
     return kw
 
 
-def fluorescence_recipe(scans, kwargs, lines_fit=None):
+def fluorescence_recipe(scans, kwargs, lines_fit=None, combined=False):
     """A recipe (lss_core.live) for ``Experiment.fluorescence(scans, **kwargs)`` and, with ``lines_fit``, the Fit
     lines that followed. Every keyword is written (``fluorescence_keywords(..., every=True)``), errors= and absfac=
     too (None: the core's default; a recipe without them would be remade with the defaults of before 2026-11-28 and
-    11-29, live.remake). No window given: Experiment.fluorescence's own default, read from its signature."""
+    11-29, live.remake). No window given: Experiment.fluorescence's own default, read from its signature.
+    ``combined``: the rows are Combined (``recipe_line``); with the elements fitted through the one entry the call
+    makes them (``elements=True``, ``recipe_elements``; #809 item 2)."""
     import inspect
     from . import absorbers
     from .experiment import Experiment
@@ -932,11 +984,12 @@ def fluorescence_recipe(scans, kwargs, lines_fit=None):
                                calibration=kwargs.get('calibration'), errors=kwargs.get('errors'),
                                absfac=kwargs.get('absfac'), gain=gain,
                                channels=list(kwargs['channels']) if kwargs.get('channels') else None, every=True,
-                               monitor_doubt=kwargs.get('monitor_doubt'))
+                               monitor_doubt=kwargs.get('monitor_doubt'),
+                               elements=recipe_elements(lines_fit, combined))
     head = 'from lss_core import absorbers\n' if isinstance(kwargs.get('absfac'), absorbers.Foils) else ''
     head += 'from lss_core.fitcore import peaks\n' if lines_fit else ''
     text = '%sflu = exp.fluorescence(%r, %s)\n' % (head, sorted(int(n) for n in scans), ', '.join(kw))
-    return text + (recipe_line(lines_fit) if lines_fit else '')
+    return text + (recipe_line(lines_fit, combined=combined) if lines_fit else '')
 
 
 NO_ELEMENT_SPECTRA = 'Fit lines: no element has spectra to fit as a series; the sum is fitted alone.'
@@ -1112,19 +1165,22 @@ def name_main(both, plan, data):
     return model.fit_rest(both, plan.engine_options(), None, data)
 
 
-REMAKE_REFUSED = "scripts can't remake the %r model yet"
+REMAKE_REFUSED = "scripts can't remake the method chosen from the conditions under %s yet"
 
 
-def remake_refusal(lines_fit):
-    """'' where a recipe remakes Fit lines' rows as they were made, else why not (the review's B2 of #739 step 9):
-    a recipe's ``flu.fit_lines(...)`` fits as 'two-models' (``FluorescenceResult.fit_lines``), so rows of another
-    model (the preset's ``fit.model``, ``lines_fit['preset']``: 'per-element' or 'fit-lines') get no recipe until
-    scripts can remake that model, and say so."""
-    pre = (lines_fit or {}).get('preset')
-    if not pre:
+def remake_refusal(lines_fit, combined=False):
+    """'' where a recipe remakes Fit lines' rows as they were made, else why not (the review's B2 of #739 step 9).
+    Since #809 item 2 a recipe remakes the rows of every model (the preset's ``fit.model``, ``lines_fit['preset']``)
+    and Combined's (``combined``: the rows are Combined), through the one entry (``engine_route``,
+    ``FluorescenceResult.fit_lines``' ``preset``); the method chosen from the conditions there
+    (``lines_fit['recommended']``) is not remade so yet, and says so. Under 'two-models' with the sum's rows the
+    recommender's fit is remade as before."""
+    lf = lines_fit or {}
+    pre = lf.get('preset')
+    if not engine_route(pre, combined) or not lf.get('recommended'):
         return ''
     model = mcapresets.validate(pre)[0]['fit']['model']
-    return '' if model == 'two-models' else REMAKE_REFUSED % model
+    return REMAKE_REFUSED % ('Combined' if model == 'two-models' else 'the %r model' % model)
 
 
 # the files' words for the result the rows hold: what was written, plainly (the review's M2 of #739 step 9; the

@@ -414,8 +414,10 @@ Both are always saved. After Fit lines:
   factors as `<name>_sum_flu_limits.txt`, `_sum_flu_width.txt` and `_sum_flu_pileup.txt`. After a Merge or a
   deleted row the two no longer pair, and Save says it leaves the sum's out.
 
-**What cannot be scripted yet.** A result made with Preset › Model **per-element** or **fit-lines**, or with
-Main result **Combined**, has no recipe yet: the rows are not scripted, and Live mode does not remake them. The
+**What cannot be scripted yet.** Since #809 a result made with Preset › Model **per-element** or
+**fit-lines**, or with Main result **Combined**, is scripted like any other: its recipe carries the preset
+(`flu.fit_lines(..., preset=...)`, with `elements=True` where the elements were fitted), and Live mode remakes
+it. Only with **Method from the conditions** on (Fit setup › Statistics) are those rows not remade yet. The
 Script pane says so, and for those two models so does Fit lines, in the Messages pane
 ([chapter 11](11_saving.md#results-that-go-out-of-date)). The default model, **two-models**, with the sum as
 the main result, is scripted and remade as before. The Experiment layout writes the sum's rows whatever Main

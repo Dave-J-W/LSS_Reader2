@@ -476,7 +476,8 @@ class FluorescenceResult:
     def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0,
                   progress=None, noise_set=None, family=None, beam_kev=None, pileup=None, escape_scale=1.0,
-                  fallback=True, limits_when_refused=True, width_from_run=True, target=None):
+                  fallback=True, limits_when_refused=True, width_from_run=True, target=None, preset=None,
+                  sum_rows=False):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fitcore.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
@@ -512,24 +513,109 @@ class FluorescenceResult:
         ``fallback``, ``limits_when_refused``, ``width_from_run``: fit_line_series' switches, which a preset's Fit
         setup rows set (#738; on by default, as every recipe before them). ``target``: the family the user chose
         ('Nd L'; #738 A2's Target, ``lss_core.fitcore.target``), the noise mask's in place of the one guessed from the
-        line asked for (fit_line_series'); None, as before."""
+        line asked for (fit_line_series'); None, as before.
+
+        ``preset`` (#809 item 2): the MCA fit preset (lss_core.mcapresets, a dict) the fit is made under, validated and
+        kept as ``preset``. The keywords above are the sum's fit as the window planned it (its recipe writes them);
+        under 'two-models' with the sum's rows (every built-in) they are the whole fit, as without a preset. Where the
+        preset's Fit section asks the one engine for these rows (``lss_core.fitlines.engine_route``: Model
+        'per-element' or 'fit-lines', or Main result 'combined'), the fit runs through the one entry as the window
+        and the Experiment layout run it (``_fit_lines_entry``), with the elements of a result made by
+        ``fluorescence(..., elements=True)``: the rows hold the main result (Combined, the elements' fits added, where
+        it is the scan's: two elements or more), ``lines`` the Sum's dict, ``elements_fit`` the per-element fit
+        (lss_core.mcaelements_fit.ElementsFit) and ``main`` the files' line naming the result where Combined was asked.
+        ``sum_rows``: the sum's rows even where Combined is the main result, as the Experiment layout writes them (and
+        under 'two-models' then Fit lines' own fit). ``credible`` and ``error_scale`` are the method chosen from the
+        conditions, which is not remade through the one entry (ValueError there; ``fitlines.remake_refusal``)."""
         from .fitcore import peaks
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
-        both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
-                                    detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
-                                    credible=credible, progress=progress, noise_set=noise_set, family=family,
-                                    beam_kev=beam_kev, escape_scale=escape_scale, fallback=fallback,
-                                    limits_when_refused=limits_when_refused, width_from_run=width_from_run,
-                                    target=target)
-        self.take_lines(both, error_scale)
-        if pileup:
-            self.apply_pileup(pileup)
+        p = None
+        if preset is not None:
+            from . import fitlines, mcapresets
+            p = mcapresets.validate(preset)[0]
+        if p is not None and fitlines.engine_route(p, combined=not sum_rows):
+            both = self._fit_lines_entry(o, p, poisson=poisson, detector_width=detector_width, noise_kev=noise_kev,
+                                         strip_escapes=strip_escapes, credible=credible, error_scale=error_scale,
+                                         progress=progress, noise_set=noise_set, family=family, beam_kev=beam_kev,
+                                         pileup=pileup, escape_scale=escape_scale, fallback=fallback,
+                                         limits_when_refused=limits_when_refused, width_from_run=width_from_run,
+                                         target=target, sum_rows=sum_rows)
+        else:
+            both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
+                                        detector_width=detector_width, noise_kev=noise_kev,
+                                        strip_escapes=strip_escapes, credible=credible, progress=progress,
+                                        noise_set=noise_set, family=family, beam_kev=beam_kev,
+                                        escape_scale=escape_scale, fallback=fallback,
+                                        limits_when_refused=limits_when_refused, width_from_run=width_from_run,
+                                        target=target)
+            self.take_lines(both, error_scale)
+            if pileup:
+                self.apply_pileup(pileup)
+            if p is not None:
+                self.preset = p
         if pymca:                                 # as before, but the energies now read self.rows: the local
             from .fitcore import xrf_pymca        # ``rows`` went into take_lines
             centre = o.centres[0] if o.centres else (ref_centre(both))
             self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra],
                                                [r[2] for r in self.rows],
                                                centre_kev=centre, group=pymca_group, mode=pymca_mode)
+        return both
+
+    def _fit_lines_entry(self, o, p, poisson, detector_width, noise_kev, strip_escapes, credible, error_scale,
+                         progress, noise_set, family, beam_kev, pileup, escape_scale, fallback, limits_when_refused,
+                         width_from_run, target, sum_rows):
+        """``fit_lines`` through the one entry (#809 item 2), as the window and the Experiment layout run Fit lines
+        (#739 step 9): the keywords and the preset ``p`` (validated) make the window's plan (``fitlines.Plan``: its
+        ``engine_options``, ``engine_kwargs`` and the elements' options, ``fitlines.elements_options``), whose job
+        fits the first half (``model.fit_sum``) and the elements' job the second (``model.fit_rest``), with this
+        result's elements (``fitlines.elements_inputs``) and their beams (``elements['beams']``, else the rows'
+        energies). The rows then follow, as the window makes them: the sum's (``take_lines``), the pile-up correction,
+        and Combined's where it is the main result and ``sum_rows`` is False (``fitlines.main_rows``). Returns the
+        Sum's dict, its 'main' named."""
+        from . import fitlines, mcapresets, procjob
+        if not credible or float(error_scale) != 1.0:
+            raise ValueError('credible=False and error_scale are the method chosen from the conditions, which is not '
+                             'remade through the one entry (lss_core.fitlines.remake_refusal)')
+        asked = dict(family=family, fallback=fallback, limits_when_refused=limits_when_refused,
+                     width_from_run=width_from_run)
+        fit = dict(poisson=bool(poisson), detector_width=detector_width, strip_escapes=strip_escapes,
+                   **{k: v for k, v in asked.items() if v != fitlines.PRESET_FIT_DEFAULTS[k]})
+        if target:
+            fit['target'] = target
+        if float(escape_scale) != 1.0:
+            fit['escape_scale'] = float(escape_scale)
+        # the window's noise_set: the recipe names it only where it is not the guess from the noise
+        ns = bool(noise_set) if noise_set is not None else abs(float(noise_kev) - fluo.NOISE_KEV_DEFAULT) > 1e-12
+        plan = fitlines.Plan(data=[np.asarray(s, float) for s in self.spectra], options=o, fit=fit,
+                             line_opts={'noise_kev': noise_kev}, noise_set=ns, beam_kev=beam_kev, beam_from='',
+                             recommended=False, preset=p, elements_extra=mcapresets.to_legacy(p)[2])
+        inputs = fitlines.elements_inputs(self)
+        spectra = eo = None
+        if inputs is not None:
+            spectra, dt = inputs
+            beams = self.elements.get('beams')
+            eo = fitlines.elements_options(plan, dt, beams if beams is not None else [r[2] for r in self.rows])
+        both = plan.job()(progress, plan.data, plan.options,
+                          **plan.engine_kwargs(live=False, spectra=spectra, element_options=eo))
+        efit = None
+        if spectra is not None:
+            efit = fitlines.take_main(both, procjob.fit_elements_job(progress, spectra, plan.data, eo, sum_result=both,
+                                                                     po=plan.engine_options(), named=True))
+        else:
+            fitlines.name_main(both, plan, plan.data)
+        self.take_lines(both, error_scale)
+        if pileup:
+            self.apply_pileup(pileup)
+        written = 'sum'
+        if efit is not None and both.get('main') == 'combined' and not sum_rows:
+            pars = [{'Q': (0.0, 0.0, r[1]), 'Energy': r[2]} for r in self.rows]
+            edata = fitlines.elements_rows(efit, [int(r[0]) - 1 for r in self.rows], pars, pileup=self.pileup)[1]
+            if edata is not None:
+                self.rows = fitlines.main_rows(self.rows, edata)
+                written = 'combined'
+        self.elements_fit = efit
+        self.preset = p
+        self.main = fitlines.main_line(both, written) if both.get('main_asked') == 'combined' else ''
         return both
 
     def take_lines(self, both, error_scale=1.0):
@@ -740,6 +826,8 @@ class FluorescenceResult:
             self.elements['spectra'] = [[sp[k] for k in idx] for sp in self.elements['spectra']]
             if self.elements.get('dt_factors') is not None:
                 self.elements['dt_factors'] = np.asarray(self.elements['dt_factors'], float)[:, idx]
+            if self.elements.get('beams') is not None:      # #809: the beams too
+                self.elements['beams'] = [self.elements['beams'][k] for k in idx]
         return self
 
 
@@ -2795,7 +2883,9 @@ class Experiment:
         ``spectra`` (per element, the series of (N, 3) spectra on its own energies, the points as the sum's),
         ``calib_mismatch``, ``dt_factors`` (elements x points, the Xspress3's dead-time factors from the files'
         ``#@DCT`` lines, lss_core.mcaelements; None where they cannot be matched to the points) and ``dt_source``
-        (where they came from, or why there are none); None on a single-element file. For
+        (where they came from, or why there are none), ``beams`` (each point's beam energy, keV, as the Experiment
+        layout reads it, for the scatter held: ``_element_beams``, #809; None where it does not match the points);
+        None on a single-element file. For
         ``FluorescenceResult.fit_elements``; the sum's numbers are the same either way.
         ``monitor_doubt`` (#601; None: not applied): the monitor rule's settings (``monitordoubt.Settings`` or the
         preference's dict, ``{}`` the defaults, level 1): each scan's Monc against Monp and the elastic of its spectra
@@ -2826,7 +2916,23 @@ class Experiment:
                                    dt_factors=dt, dt_source=why)
         if monitor_doubt is not None:
             self._fluorescence_doubt(result, scans, pars, monitor_doubt)
+        if result.elements is not None:
+            beams = self._element_beams(scans, channels, result.doubt)
+            result.elements['beams'] = beams if len(beams) == len(result.spectra) else None
         return result
+
+    def _element_beams(self, scans, channels, doubt=None):
+        """Each point's beam energy (keV, NaN where not known) for the per-element fits' scatter held (#809 item 2):
+        as the Experiment layout reads it (lss_core.fitlines.pars_beams with each scan's wavelength, the spectra's
+        counts and scans; #642, #658), the points the monitor rule left out (``doubt``) left out too."""
+        from . import fitlines
+        sp = self.spectra(scans, channels)
+        if doubt is not None and doubt.left_out():
+            gone = set(doubt.left_out())
+            sp = [e for e in sp if (int(e[0]), int(e[1]) - 1) not in gone]
+        return fitlines.pars_beams([p for _s, _n, _d, p in sp],
+                                   [self.scans[s].parameters.get('Wavelength') for s, _n, _d, _p in sp],
+                                   [d for _s, _n, d, _p in sp], [s for s, _n, _d, _p in sp])
 
     def _fluorescence_doubt(self, result, scans, pars, settings):
         """``fluorescence(monitor_doubt=)``: the rule on ``result``'s spectra (their elastic the witness), the points

@@ -3031,9 +3031,10 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     workbook item's settings a `main` entry naming it (`fitlines.main_line`); where Combined was asked but fewer than
     two elements were fitted they say the sum's, and why. Every built-in keeps the sum as the main result: its
     numbers do not change (to the bit, `tests/test_gui_mca_one_entry.py`).
-  - Caveat: rows of Model 'per-element' or 'fit-lines' have no recipe yet (a script's `flu.fit_lines` fits as two
-    models): they are not scripted nor remade by Live, in either window, and Fit lines says so. Combined has no recipe
-    yet either, so its rows are not scripted (the Script pane says so); the sum's limits, width error and pile-up
+  - Caveat: since #809 item 2, rows of Model 'per-element' or 'fit-lines', and Combined's rows, have a recipe that
+    carries the preset (`flu.fit_lines(..., preset=...)`, with `elements=True` where the elements were fitted), and
+    Live remakes them to the bit. Before it they were not scripted. The method chosen from the conditions is not yet
+    remade under them, and Fit lines says so. The sum's limits, width error and pile-up
     factors files are not written beside Combined's `_flu.txt`, but beside the sum's own rows, which Export writes to
     `<name>_sum_flu.txt` (`_sum_flu_limits`, `_sum_flu_width`, `_sum_flu_pileup`). The Experiment layout
     writes the sum's rows under every Main result; under Combined its `_flu.txt` says so in a `#main result:` line

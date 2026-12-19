@@ -109,7 +109,7 @@ absolute scale of single frames, cuts and fluorescence intensities is.
 - **Fluorescence burns** cannot be analysed in the burn window; only Pilatus burns can.
 - **Fit lines:** with **Method from the conditions** on (Fit setup › Statistics), the fit bench's best methods
   for a series are not in the reader. Results made with the Fit setup's Model "per-element" or "fit-lines", or
-  whose main result is Combined, are not scripted and not remade by Live
+  whose main result is Combined, are not scripted and not remade by Live where Method from the conditions is on
   ([chapter 8](08_fluorescence.md#the-main-result-the-sum-or-combined)).
 - **File → Export all** writes kinds other than reflectivity as their saved columns, not yet in the formats of
   their own Export buttons.

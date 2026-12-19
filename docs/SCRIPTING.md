@@ -566,6 +566,19 @@ this line to the Script pane):
     flu.fit_lines(..., strip_escapes='auto')   # the Si escape fitted where it matters (#261)
     flu.fit_lines(..., escape_scale=1.34)      # the escape stripped at 1.34 x Reed's fraction (#548)
 
+Under a preset whose Model is 'per-element' or 'fit-lines', or whose Main result is Combined, the fit runs
+through the one entry, as the windows run it (#809 item 2). The recipe then carries the preset as the call's last
+keyword, and `elements=True` where the elements were fitted:
+
+    flu = exp.fluorescence([3], window=(5.6, 7.2), elements=True)
+    flu.fit_lines(peaks.FitOptions(...), poisson=True, ..., preset={'background': {...}, ..., 'fit': {'main': 'combined', 'model': 'per-element'}, ...})
+    # rows: Combined (the elements' fits added) where it is the main result; flu.lines the Sum, flu.elements_fit the elements
+    flu.fit_lines(..., sum_rows=True, preset={...})   # the sum's rows under Combined, as the Experiment layout writes them
+
+Under 'two-models' with the sum's rows (every built-in) the keywords are the whole fit, and the preset stays a
+`# preset:` comment before the call. The method chosen from the conditions is not remade through the one entry
+(`fitlines.remake_refusal` says so).
+
 On an energy scan across an edge of the line, the window first measures the escape's size on the points below the
 edge and strips the whole scan at it (#548 part 2): `lss_core.fitlines.scan_escape(spectra, pars, options,
 strip_escapes)` gives that dict (`used`, `scale`, `error`, `why`), or None where it does not apply;
