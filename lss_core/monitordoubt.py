@@ -182,19 +182,62 @@ def local_deviation(v, x, half=NEIGHBOURS, segment=None):
     seg = np.zeros(n, int) if segment is None else np.asarray(segment)
     d = np.full(n, np.nan)
     for k in range(n):
-        if not np.isfinite(lv[k]):
-            continue
-        j = np.r_[np.arange(max(0, k - half), k), np.arange(k + 1, min(n, k + 1 + half))]
-        j = j[np.isfinite(lv[j]) & (seg[j] == seg[k])]
-        if len(j) < 3:
-            continue
-        xx, yy = x[j], lv[j]
-        sp = float(np.median(np.abs(np.diff(np.sort(xx)))))
-        if sp > 0 and np.min(np.abs(xx - x[k])) > 3 * sp:
-            continue
-        slope, icpt = theil_sen(xx, yy)
-        d[k] = lv[k] - (icpt + slope * x[k])
+        d[k] = _deviation_at(lv, x, k, half, seg)
     return d
+
+
+def _deviation_at(lv, x, k, half, seg, leave=None):
+    """``local_deviation`` at point k alone, on ln v ``lv``; ``leave``: points also left out of k's line."""
+    n = len(lv)
+    if not np.isfinite(lv[k]):
+        return np.nan
+    j = np.r_[np.arange(max(0, k - half), k), np.arange(k + 1, min(n, k + 1 + half))]
+    keep = np.isfinite(lv[j]) & (seg[j] == seg[k])
+    if leave is not None:
+        keep &= ~leave[j]
+    j = j[keep]
+    if len(j) < 3:
+        return np.nan
+    xx, yy = x[j], lv[j]
+    sp = float(np.median(np.abs(np.diff(np.sort(xx)))))
+    if sp > 0 and np.min(np.abs(xx - x[k])) > 3 * sp:
+        return np.nan
+    slope, icpt = theil_sen(xx, yy)
+    return lv[k] - (icpt + slope * x[k])
+
+
+FEW_NEIGHBOURS = 4      # a line of 3 or 4 neighbours: one excursion among them bends it (#831)
+
+
+def excursion_deviation(v, x, half=NEIGHBOURS, segment=None, cut=0.02, few=FEW_NEIGHBOURS):
+    """``local_deviation``, with a line of ``few`` usable neighbours or fewer kept clear of the larger excursions in
+    it: where a point stands ``cut`` or more off its line, it is left out of such a line of every point whose own
+    excursion is smaller (#831). Among 3 or 4 neighbours (at a scan's end, or beside points the beam was off) one
+    excursion is a third or a quarter of the line, past what the Theil-Sen line takes in its stride: a dump just
+    before the beam went off read its three neighbours 0.5 to 0.9 (ln) off theirs, so the beam test took it for a step
+    and kept it, and flagged them in its stead. A line of 5 neighbours or more is left as ``local_deviation`` takes it
+    (the census of #831: leaving excursions out of those lines too moved about 1.6 % of level 3's points)."""
+    x = np.asarray(x, float)
+    lv = _log(v)
+    n = len(lv)
+    seg = np.zeros(n, int) if segment is None else np.asarray(segment)
+    d = local_deviation(v, x, half, seg)
+    a = np.abs(np.where(np.isfinite(d), d, 0.0))
+    big = np.isfinite(d) & (a >= cut)
+    if not big.any():
+        return d
+    out = d.copy()
+    ok = np.isfinite(lv)
+    for k in range(n):
+        lo, hi = max(0, k - half), min(n, k + 1 + half)
+        j = np.r_[np.arange(lo, k), np.arange(k + 1, hi)]
+        j = j[ok[j] & (seg[j] == seg[k])]
+        if len(j) > few:
+            continue
+        leave = big & (a > a[k])
+        if leave[j].any():
+            out[k] = _deviation_at(lv, x, k, half, seg, leave)
+    return out
 
 
 def segment_drift(x, v, segment, min_points=8):
@@ -247,7 +290,7 @@ class Doubt:
     d_ratio: np.ndarray = None    # ln Monc/Monp off its neighbours' line
     ratio_sigma: float = float('nan')
     d_ratio_drift: np.ndarray = None    # ln Monc/Monp off its segment's Theil-Sen line
-    d_beam: np.ndarray = None     # ln Monp's rate off its neighbours' line
+    d_beam: np.ndarray = None     # ln Monp's rate off its neighbours' line, clear of larger excursions (#831)
     empty: np.ndarray = None      # the detector recorded nothing where the monitor counted
     real: np.ndarray = None       # the witness changes for real here (judged by the step only)
     glitch: np.ndarray = None     # a glitch position of its set (``mark_glitches``)
@@ -427,7 +470,7 @@ def judge(x, monc_rate, monp_rate=None, witness=None, ratio=None, segment=None, 
         d_ratio = local_deviation(r, x, half, seg)
         rsig = _scatter(d_ratio, s.ratio_floor)
         dr_drift = ratio_drift(x, r, seg, s.drift_min_points)
-        d_beam = local_deviation(mp, x, half, seg)
+        d_beam = excursion_deviation(mp, x, half, seg, s.beam_strict)    # #831: a dump does not bend its neighbours'
     return Doubt(x, d_monc, step, drift, sigma, witness=wv, d_ratio=d_ratio, ratio_sigma=rsig,
                  d_ratio_drift=dr_drift, d_beam=d_beam, empty=empty, real=real, segment=seg)
 
