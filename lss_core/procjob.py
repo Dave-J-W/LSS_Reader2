@@ -32,6 +32,7 @@ ignores it: its core function has no such hooks yet.
 Since #739 step 9 Fit lines runs them through the one entry of the fit (``fitcore.model``): given ``po`` they call its
 first half, ``fit_sum``, and ``fit_elements_job`` its second, ``fit_rest`` (``lss_core.fitlines.Plan.engine_kwargs``);
 the entry's ``on_xeray`` and ``on_fit`` (#807 gave ``fit_sum`` its ``on_xeray``) emit the same two kinds.
+``partner_areas``: the Fit check's partner areas (#743), off the window's thread.
 
 A spare process is kept waiting, its imports made (``WARM``), so that a job does not wait the 1-2 s a process takes to
 start on Windows: ``warm()`` starts one (the window does at its start, when worker processes are on); a job takes it,
@@ -416,3 +417,11 @@ def fit_elements_job(progress, spectra, total, options, sum_result=None, po=None
         return mcaelements_fit.fit_elements(spectra, total, options, progress=progress)
     out = mcaelements_fit.fit_rest(spectra, total, options, sum_result, po, progress=progress)
     return out if named else out['elements']
+
+
+def partner_areas(progress, spectra, pl, half, main_fwhm, main_kev, lines_fit, default_options):
+    """The Fit check's partner areas (#743): ``fitlines.partner_areas`` with the same arguments, unchanged, as a job,
+    so that the window asks for them and draws them when they come (``MainWindow.mcaPartnerFits``). ``progress`` is
+    not used: the fit has no steps to report, and a cancelled process is ended at once."""
+    from . import fitlines
+    return fitlines.partner_areas(spectra, pl, half, main_fwhm, main_kev, lines_fit, default_options)
