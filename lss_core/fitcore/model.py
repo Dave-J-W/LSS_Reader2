@@ -52,10 +52,12 @@ the elements' alike, and the rest of the preset is kept. Its error scale multipl
 lines (#799 item 6, ported as it is: ``fluorescence._scale_errors``, called there). A tried method runs the whole
 engine; the result is the accepted run's.
 
-**on_fit, on_point** (for LSS_Reader2 #743's live rows; they show progress only, the result does not depend on them):
+**on_xeray, on_fit, on_point** (for LSS_Reader2 #743's live rows; they show progress only, the result does not
+depend on them): ``on_xeray(k, XeRayFit)`` with spectrum k's XeRay fit as soon as it is made, the very object the
+result's 'xeray' holds (as ``fit_line_series``' own: Fit lines' window draws it until the Sum's fit replaces it),
 ``on_fit(k, FitResult)`` with the Sum's fit at point k (Fit lines' own under 'two-models'; the engine's sum under the
-others), ``on_point(k, PointFit)`` with the engine's point k (``elements.fit_elements``). Neither is called with the
-recommender on: its tried fits are not the result.
+others), ``on_point(k, PointFit)`` with the engine's point k (``elements.fit_elements``). None is called with the
+recommender on: its tried fits are not the result, and Fit lines' recommended path has no live fits either.
 """
 from dataclasses import replace
 
@@ -96,10 +98,15 @@ def rung0_options(po, n_spectra, beam_kev=None, noise_set=None, escape_scale=1.0
                                target=x.get('target'), n_spectra=n_spectra)
 
 
-def _xeray(data, fo):
+def _xeray(data, fo, on_xeray=None):
     x = np.asarray(data[0], float)[:, 0]
     centre = fo.centres[0] if fo.centres else None
-    return [fl.xeray_fit(x, np.asarray(d, float)[:, 1], np.asarray(d, float)[:, 2], fo.x_range, centre) for d in data]
+    xr = []
+    for k, d in enumerate(data):
+        xr.append(fl.xeray_fit(x, np.asarray(d, float)[:, 1], np.asarray(d, float)[:, 2], fo.x_range, centre))
+        if on_xeray is not None:
+            on_xeray(k, xr[-1])
+    return xr
 
 
 def _sum_of(fe, data, eo, xr):
@@ -133,14 +140,16 @@ def _runner(base, spectra, xr):
 
 
 def fit_sum(data, po, *, elements=None, elements_options=None, beam_kev=None, noise_set=None, escape_scale=1.0,
-            recommend=False, experiment_type=None, angle_deg=90.0, progress=None, on_fit=None, on_point=None):
+            recommend=False, experiment_type=None, angle_deg=90.0, progress=None, on_fit=None, on_point=None,
+            on_xeray=None):
     """The first half (module docs): the Sum of the series ``data`` ([(N, 3)] energy keV / value / sigma per point; a
     single spectrum is a series of one) under ``po`` (``options_of`` / ``presets.to_options``). ``elements``: per
     element its series (as ``elements.fit_elements`` takes them), or None (a one-element detector or a single spectrum:
     the sum alone); ``elements_options``: the engine's options where the caller made them (the reader's gate on the
     held scatter), else ``po.elements``; ``beam_kev``: each point's beam energy or the run's (keV); ``noise_set``: the
     detector's noise is the user's (None: a noise other than 0.12 keV counts as set); ``escape_scale``: the scan's own
-    factor on Reed's fraction (#548). Returns the result dict, 'main' not yet named (``fit_rest``)."""
+    factor on Reed's fraction (#548). ``on_xeray``, ``on_fit``, ``on_point``: the live hooks (module docs). Returns
+    the result dict, 'main' not yet named (``fit_rest``)."""
     data = [np.asarray(d, float) for d in data]
     model = po.fit.get('model', 'two-models')
     words = list(po.words)
@@ -158,12 +167,12 @@ def fit_sum(data, po, *, elements=None, elements_options=None, beam_kev=None, no
                                       fallback=bool(po.extra['fallback']),
                                       limits_when_refused=bool(po.extra['limits_when_refused']),
                                       family=po.extra.get('family'), target=po.extra.get('target'),
-                                      progress=progress, on_fit=on_fit, **kw)
+                                      progress=progress, on_fit=on_fit, on_xeray=on_xeray, **kw)
         both = dict(both, elements=None)
     else:
         spectra = list(elements) if elements is not None else []
         eo = _engine_options(po, model, len(data), elements_options, beam_kev, noise_set, escape_scale)
-        xr = _xeray(data, fo)
+        xr = _xeray(data, fo, None if recommend else on_xeray)
         if recommend:
             noise_kev = float(eo.noise_kev)
             both = fl.fit_line_series_recommended(
@@ -211,12 +220,13 @@ def fit_rest(both, po, elements=None, data=None, *, elements_options=None, progr
 def fit(data, preset=None, *, elements=None, line_options=None, beam_kev=None, edge_kev=None, rates=None,
         scatter_lines=None, dt_factors=None, shifts_kev=None, scatter_shapes=None, escape_scale=1.0, family=None,
         file_facts=None, elements_options=None, noise_set=None, recommend=None, experiment_type=None,
-        angle_deg=90.0, progress=None, on_fit=None, on_point=None):
+        angle_deg=90.0, progress=None, on_fit=None, on_point=None, on_xeray=None):
     """The one entry (module docs): ``fit_sum`` then ``fit_rest`` for the series ``data`` under ``preset`` (a dict, a
     built-in's id, or None: ``presets.DEFAULT``), with the scan's inputs as ``presets.to_options`` takes them
     (``line_options``: the line's centres and range; ``beam_kev`` each point's beam energy, keV; ``edge_kev``,
     ``rates``, ``scatter_lines``, ``dt_factors``, ``shifts_kev``, ``scatter_shapes``, ``escape_scale``, ``family``,
-    ``file_facts``). ``recommend``: None takes the preset's ``statistics.recommend``. Returns the result dict."""
+    ``file_facts``). ``recommend``: None takes the preset's ``statistics.recommend``. ``on_xeray``, ``on_fit``,
+    ``on_point``: the live hooks (module docs). Returns the result dict."""
     po = options_of(preset, line_options, beam_kev=beam_kev, edge_kev=edge_kev, rates=rates,
                     scatter_lines=scatter_lines, dt_factors=dt_factors, shifts_kev=shifts_kev,
                     scatter_shapes=scatter_shapes, escape_scale=escape_scale, family=family, file_facts=file_facts)
@@ -226,6 +236,7 @@ def fit(data, preset=None, *, elements=None, line_options=None, beam_kev=None, e
     both = fit_sum(data, po, elements=elements, elements_options=elements_options, beam_kev=beam_kev,
                    noise_set=noise_set, escape_scale=escape_scale, recommend=recommend,
                    experiment_type=experiment_type, angle_deg=angle_deg, progress=progress,
-                   on_fit=None if recommend else on_fit, on_point=None if recommend else on_point)
+                   on_fit=None if recommend else on_fit, on_point=None if recommend else on_point,
+                   on_xeray=None if recommend else on_xeray)
     return fit_rest(both, po, elements, data, elements_options=elements_options, progress=progress,
                     on_point=None if recommend else on_point)
