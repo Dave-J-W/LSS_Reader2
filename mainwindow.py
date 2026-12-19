@@ -4190,11 +4190,13 @@ class MainWindow (QMainWindow, BurnTabs):
         self.uimcamerge.label.setText('Merge window')
         x=['frame','qz','energy'][self.ui.mcaXAxisComboBox.currentIndex()]
         rows=getattr(self,'mcaIntData',None)
-        default=fluorescence.default_merge_window(rows,x) if rows is not None and len(rows) else 0.0
+        frac=self.mcaPresetChecks()[1]        # #738: the preset's Merge window (Checks and output), 0.1 by default
+        default=self.mcaMergeWindowDefault(rows,x,frac)
         self.uimcamerge.resLineEdit.setText('%.6g' % default)
         addendumtip.tip(self.uimcamerge.resLineEdit,
-            'Points closer than this on the x axis are merged; on the Qz axis the default is 0.1 x the Qz grid step '
-            '(%s).' % ('%.4g 1/A' % (default/0.1) if x=='qz' and default else 'not known'),'mca.merge-window')
+            'Points closer than this on the x axis are merged; on the Qz axis the default is %g x the Qz grid step '
+            '(%s).' % (frac,'%.4g 1/A' % (default/frac) if x=='qz' and default and frac else 'not known'),
+            'mca.merge-window')
         self.uimcamerge.show()
         self.uimcamerge.cancelPushButton.clicked.connect(self.mcaMergeDiaClose)
         self.uimcamerge.okPushButton.clicked.connect(self.mcaIntMerge)
@@ -15097,7 +15099,7 @@ class MainWindow (QMainWindow, BurnTabs):
           half.setRange(50.0,2000.0)
           half.setSingleStep(50.0)
           half.setDecimals(0)
-          half.setValue(300.0)
+          half.setValue(self.mcaPresetChecks()[0])     # #738: the preset's Fit check partner (300 eV by default)
           half.setPrefix('partner ± ')
           half.setSuffix(' eV')
           addendumtip.tip(half,'Half the window in which the partner line (Kβ or Lβ1) is fitted, for the ratio panel.',
@@ -16091,6 +16093,39 @@ class MainWindow (QMainWindow, BurnTabs):
 
     PILEUP_KEYS=('pileup','pileup_tau_us','pileup_sigma_tau_us')   #: mca_line_options' pile-up settings (#421)
 
+    def mcaPresetChecks(self):
+        """(Fit check partner in eV, Merge window as a share of the Qz grid step): the preset's Checks and output rows
+        ``checks.partner_ev`` and ``checks.merge_fraction`` (#738's manual, fix round), 300 and 0.1 by default."""
+        c=(getattr(self,'mcaPreset',None) or {}).get('checks') or {}
+        return float(c.get('partner_ev',300.0)),float(c.get('merge_fraction',fluorescence.MATCH_FRACTION))
+
+    def mcaCheckPartnerFromPreset(self):
+        """The Fit check's partner box takes the preset's Fit check partner (#738's manual, fix round); the Fit check
+        is drawn again where the value changed. The box stays the user's to change for the session."""
+        want=self.mcaPresetChecks()[0]
+        moved=False
+        for e in getattr(self,'mcaCheckPages',None) or []:
+            half=e.get('half')
+            if half is not None and half.value()!=want:
+                half.setValue(want)
+                moved=True
+        if moved:
+            self.mcaCheckChanged()
+
+    @staticmethod
+    def mcaMergeWindowDefault(rows,x,frac):
+        """The Merge window proposed for ``rows`` on the axis ``x``: ``frac`` x the Qz grid step on the Qz axis, 0 on
+        the others. At the default share (fluorescence.MATCH_FRACTION) it is fluorescence.default_merge_window's, to
+        the bit."""
+        if rows is None or not len(rows):
+            return 0.0
+        if frac==fluorescence.MATCH_FRACTION:
+            return fluorescence.default_merge_window(rows,x)
+        if x!='qz':
+            return 0.0
+        step=fluorescence.grid_step([r[1] for r in rows])
+        return frac*step if step else 0.0
+
     def mcaPresetApply(self,preset,base=None,store=None,this_fit=None,noise_set=None,persist=True):
         """Take ``preset`` (and its ``base``; the user presets ``store``; the range and centres ``this_fit``, keV,
         else the present ones): the FitOptions and the preferences mca_fit, mca_line_options and mca_preset follow,
@@ -16107,6 +16142,7 @@ class MainWindow (QMainWindow, BurnTabs):
         else:
             noise_set=bool(noise_set)
         self.mcaPreset=p
+        self.mcaCheckPartnerFromPreset()       # #738: Checks and output's Fit check partner sets the Fit check's box
         if base is not None:
             self.mcaPresetBase=tuple(base)
         if store is not None and persist:
