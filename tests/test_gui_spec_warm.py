@@ -14,8 +14,11 @@ What is checked, on synthetic data only:
 - a file that gains a scan after the reading ahead gives the same Experiment as a new reading of the grown file;
 - the monitor rule's left-out spectra and its note in Messages are the same with and without the reading ahead, on a
   synthetic MCA scan with a Monc dip that the rule leaves out at level 2;
-- a reading ahead of file A is never used once file B is open, nor once A is opened again (each opening starts its
-  own); one that finds the window's pair changed since it started is dropped, the newer pair kept;
+- a reading ahead of file A is never used once file B is open, nor once A is opened again (dropped as soon as the
+  reopening is accepted, before its reading runs the event loop); one that finds the window's pair changed since it
+  started is dropped, the newer pair kept, and ``specExperiment`` does not wait for it;
+- none is started when the window already holds a pair of the file (opened again: that Experiment and its caches are
+  kept and brought up to date, as on main) or when the timeline is on show at the opening (its reading gives the pair);
 - ``specExperiment`` before the reading ahead is done waits for it and takes it (one full reading, not two); one that
   failed is dropped and the window reads the file itself;
 - the window closed while it runs: no exception, no timer left running.
@@ -195,7 +198,8 @@ def test_the_monitor_rule_leaves_out_and_says_the_same_with_the_reading_ahead(wi
         m.setattr(mainwindow.MainWindow, 'specWarmStart', lambda self: None)
         plain, used = _rule(w, qapp, recorder, spec, tmp_path)
     assert getattr(w, 'specWarm', None) is None and len(made) == 1   # read by the rule, on the window's thread
-    ahead, warm = _rule(w, qapp, recorder, spec, tmp_path)      # opened again: read ahead, taken over
+    w._specExperiment = None                                    # as in a new session: no pair of the file held, so
+    ahead, warm = _rule(w, qapp, recorder, spec, tmp_path)      # the opening reads ahead, and it is taken over
     assert warm is not used and len(made) == 2                  # the second reading: the thread's, not the rule's
     assert plain[0] and len(plain[0]) == 1                      # the dip's spectrum left out
     assert ahead == plain                                       # the same spectra, settings and words
@@ -242,12 +246,103 @@ def test_opening_a_again_starts_a_new_reading_ahead_and_drops_the_first(window, 
     qapp.processEvents()
     w.specWarmPoll()
     assert w._specExperiment is pair and first['task'].result is not pair
-    w.openSpecFile(fname=a)                                     # and once more, after it arrived: a new one again
-    third = w.specWarm
-    assert third is not None and third['held'] is pair
+    w.openSpecFile(fname=a)                                     # and once more, after it arrived: the window holds
+    assert w.specWarm is None and w._specExperiment is pair     # A's pair, so none is started; the pair is kept,
+    assert w.specExperiment() is pair[1]                        # as on main (the file has not changed)
+    assert recorder.exceptions == []
+
+
+def test_opening_the_same_file_again_keeps_the_windows_experiment_and_its_caches(window, qapp, recorder, tmp_path,
+                                                                                made):
+    spec = synth.make_dataset(tmp_path / 'data')
+    text = open(spec, encoding='utf-8').read()
+    cut = text.rindex('#S ')
+    with open(spec, 'w', encoding='utf-8', newline='') as f:     # the last scan not yet written
+        f.write(text[:cut])
+    w = window
+    w.openSpecFile(fname=spec)
     _arrived(w, qapp)
-    assert w._specExperiment is third['task'].result and w._specExperiment is not pair
-    _holds_the_same(w._specExperiment[1], pair[1])
+    exp = w.specExperiment()
+    exp._beam_fits['the test'] = 'a beam fit worked out'        # a cache filled by a burn dose or the timeline
+    w.openSpecFile(fname=spec)                                  # unchanged: the same object
+    assert w.specWarm is None and w.specExperiment() is exp and len(made) == 1
+    with open(spec, 'a', encoding='utf-8', newline='') as f:      # the scan written
+        f.write(text[cut:])
+    w.openSpecFile(fname=spec)                                  # grown: brought up to date, its caches kept
+    assert w.specWarm is None
+    grown = w.specExperiment()
+    assert grown is not exp and grown._beam_fits is exp._beam_fits and len(made) == 1
+    assert len(grown.scans) == len(exp.scans) + 1
+    assert recorder.exceptions == []
+
+
+def test_a_reopening_never_takes_the_last_openings_reading_ahead(window, qapp, recorder, tmp_path, gates,
+                                                                 monkeypatch):
+    a = synth.make_dataset(tmp_path / 'a')
+    b = synth.make_burn_dataset(tmp_path / 'b')
+    w = window
+    w.openSpecFile(fname=b)
+    _arrived(w, qapp)                                           # the window holds B's pair
+    gate = gates.hold(a)
+    w.openSpecFile(fname=a)
+    first = w.specWarm
+    gate.set()
+    assert first['task'].wait(30)                               # done, not yet taken
+    seen = []
+    real = w.readSpecFile
+
+    def reading():                                              # the reopening's reading runs the event loop
+        seen.append((w.specWarm, w.specWarmCurrent(first)))
+        w.specWarmPoll()
+        seen.append(w._specExperiment)
+        return real()
+    monkeypatch.setattr(w, 'readSpecFile', reading)
+    w.openSpecFile(fname=a)
+    assert seen[0] == (None, False)                             # dropped as soon as the file was accepted
+    assert seen[1] is not first['task'].result                  # and never taken
+    second = w.specWarm
+    assert second is not None and second['gen'] > first['gen']
+    _arrived(w, qapp, second)
+    assert w._specExperiment is second['task'].result
+    assert recorder.exceptions == []
+
+
+def test_spec_experiment_does_not_wait_for_a_reading_ahead_a_newer_pair_replaced(window, qapp, recorder, tmp_path,
+                                                                                 gates):
+    spec = synth.make_dataset(tmp_path / 'data')
+    gate = gates.hold(spec)
+    w = window
+    w.openSpecFile(fname=spec)
+    job = w.specWarm
+    newer = mainwindow.experimentNow(spec, None)                # stored meanwhile, as the timeline's reading stores one
+    w._specExperiment = newer
+    opener = threading.Timer(5.0, gate.set)                     # (only if it waited, which it must not)
+    opener.start()
+    try:
+        t = time.monotonic()
+        exp = w.specExperiment()
+        took = time.monotonic() - t
+    finally:
+        opener.cancel()
+        gate.set()
+    assert exp is newer[1] and took < 2.0 and w.specWarm is None and _timer_idle(w)
+    assert job['task'].wait(30)
+    qapp.processEvents()
+    assert w._specExperiment is newer
+    assert recorder.exceptions == []
+
+
+def test_with_the_timeline_on_show_its_own_reading_gives_the_pair(window, qapp, recorder, tmp_path, made):
+    spec = synth.make_dataset(tmp_path / 'data')
+    w = window
+    w.ui.PlotWidget.setCurrentWidget(w.timelineTab)
+    qapp.processEvents()
+    w.openSpecFile(fname=spec)
+    assert getattr(w, 'specWarm', None) is None                 # none started: the timeline reads the file itself
+    assert _until(qapp, lambda: getattr(w, 'timelineDrawn', None) == spec)
+    pair = w._specExperiment
+    assert pair is not None and pair[0][0] == os.path.abspath(spec)
+    assert w.specExperiment() is pair[1] and made == [os.path.abspath(spec)]   # one reading in full, the timeline's
     assert recorder.exceptions == []
 
 

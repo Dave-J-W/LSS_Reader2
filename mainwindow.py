@@ -744,6 +744,7 @@ class MainWindow (QMainWindow, BurnTabs):
             self.ui.statusBar.showMessage('Not a SPEC file')
             return
         self.specFileName=fname
+        self.specWarmDrop()                   # #743 step 4: the last opening's reading ahead is never taken now
         if self.specFileName!='':
             self.clearAll()
             self.pilDisplayForFile(self.specFileName)   # a new SPEC file resets the display (F88)
@@ -777,8 +778,13 @@ class MainWindow (QMainWindow, BurnTabs):
         self.restoreMcaElementsData()
         self.updateBadges()                   # #292: the monitor badge says when the file records no gain
         self.liveAtOpen()                     # #434: Live on by default
-        self.specWarmStart()                  # #743 step 4: the window's Experiment read ahead, on a thread
-        if self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
+        timeline=self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None)
+        if not timeline:                      # #743 step 4: the window's Experiment read ahead, on a thread (the
+            try:                              # timeline on show reads it itself, just below)
+                self.specWarmStart()
+            except Exception:                 # noqa: BLE001 (no reading ahead: the first use reads the file, as before)
+                self.log.info('the reading ahead of %s not started',self.specFileName,exc_info=True)
+        if timeline:
             # #499: the tab on show draws the file just opened (not the previous one's timeline), once the
             # opening is over (#477: the reading runs on a worker); a hidden tab reads it when shown
             QTimer.singleShot(0,self.updateTimeline)
@@ -7444,19 +7450,25 @@ class MainWindow (QMainWindow, BurnTabs):
     # object being built. The pair is experimentNow's own, so specExperiment still brings it up to date (the file
     # stat'ed, what it gained read). A reading ahead whose generation is not the current one (another file opened,
     # the same file opened again, the window closed), whose path is not the open file's, or that finds the window's
-    # pair changed since it started (the timeline took one meanwhile) is dropped. No status-bar line and no
-    # backgroundLabels entry: it is not a task of the user's and blocks none.
+    # pair changed since it started (the timeline took one meanwhile) is dropped. None is started when the window
+    # already holds a pair of the file (opened again: that pair and its caches are kept and brought up to date, as
+    # before) or when the timeline is on show at the opening (its own reading gives the pair). No status-bar line and
+    # no backgroundLabels entry: it is not a task of the user's and blocks none.
     SPEC_WARM_POLL_MS=30            # ms between two looks for the reading ahead's result
     SPEC_WARM_LABEL='SPEC file: read ahead'
 
     def specWarmStart(self):
         """Start reading the open SPEC file's Experiment ahead, on a thread (experimentWarm); a reading ahead still
-        under way is dropped first."""
+        under way is dropped first. None when the window already holds a pair of this file (the file opened again):
+        specExperiment brings that one up to date, its caches (the beam fits, the series) kept, as before."""
         self.specWarmDrop()
         spec=os.path.abspath(self.specFileName)
+        held=getattr(self,'_specExperiment',None)
+        if held is not None and held[0][0]==spec:
+            return
         task=progressmod.BackgroundTask(experimentWarm,(spec,),label=self.SPEC_WARM_LABEL,track=False,
                                         name='lss-spec-warm')
-        self.specWarm=dict(gen=self.specWarmGen,spec=spec,held=getattr(self,'_specExperiment',None),task=task)
+        self.specWarm=dict(gen=self.specWarmGen,spec=spec,held=held,task=task)
         timer=getattr(self,'specWarmTimer',None)
         if timer is None:
             timer=self.specWarmTimer=QTimer(self)
@@ -7484,15 +7496,15 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def specWarmTake(self,wait=False):
         """The reading ahead's pair made the window's (``_specExperiment``) once it is done, when it is still current
-        (specWarmCurrent) and the window's pair is the one it found when it started; else dropped. ``wait``: when it
-        is current but not done, wait for it (specExperiment: what is left of a reading under way is never more than
-        a new reading, and the worker needs nothing from the window's thread). A reading that failed is dropped and
-        logged; the caller's own reading then says what is wrong, as before. True when taken."""
+        (specWarmCurrent) and the window's pair is the one it found when it started; else dropped, before any wait.
+        ``wait``: when it is current but not done, wait for it (specExperiment: what is left of a reading under way is
+        never more than a new reading, and the worker needs nothing from the window's thread). A reading that failed
+        is dropped and logged; the caller's own reading then says what is wrong, as before. True when taken."""
         job=getattr(self,'specWarm',None)
         if job is None:
             return False
-        if not self.specWarmCurrent(job):
-            self.specWarmDrop()
+        if not self.specWarmCurrent(job) or getattr(self,'_specExperiment',None) is not job['held']:
+            self.specWarmDrop()             # stale, or a newer pair held already (the timeline's): never waited for
             return False
         task=job['task']
         if not task.done:
@@ -7503,10 +7515,7 @@ class MainWindow (QMainWindow, BurnTabs):
         if task.error is not None:
             self.log.info('the reading ahead of %s failed',job['spec'],exc_info=task.error)
             return False
-        pair=task.result
-        if getattr(self,'_specExperiment',None) is not job['held'] or pair[0][0]!=job['spec']:
-            return False
-        self._specExperiment=pair
+        self._specExperiment=task.result    # (the wait handles no events: the pair checked above is still held)
         return True
 
     def specWarmPoll(self):
