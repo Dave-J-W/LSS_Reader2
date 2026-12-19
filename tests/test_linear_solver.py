@@ -275,14 +275,15 @@ def test_the_options_are_checked_and_the_series_shape_holds_no_area():
         hs.line = 0
 
 
-def test_neither_the_centre_nor_the_line_test_reaches_a_recipe_a_preset_a_control_or_the_addendum():
+def test_the_centre_held_reaches_no_recipe_preset_control_or_addendum():
     """Main man's conditions for steps 7 and 8: ``centre`` 'held' stays internal (no preset row, no tooltip: the owner
-    decides on a "centre held" row), the interim ``held_shape`` is gone, and ``line_test`` waits for step 9's mapping:
-    none appears in a ``FitOptions``, recipe, Fit setup control or Addendum entry."""
+    decides on a "centre held" row) and the interim ``held_shape`` is gone: neither appears in a ``FitOptions``,
+    recipe, Fit setup control or Addendum entry. ``line_test`` waited for step 9's mapping, and has it since #808 (#739
+    step 9's window PR: the Advanced row statistics.line_test, off / on), so it is no longer barred here."""
     from lss_core.fitcore import presets as P
-    assert not any(o.path.endswith('.centre') or o.path == 'line.centre' or 'line_test' in o.path for o in P.OPTIONS)
+    assert not any(o.path.endswith('.centre') or o.path == 'line.centre' for o in P.OPTIONS)
     assert 'held_shape' not in {f.name for f in dataclasses.fields(peaks.FitOptions)}
     for rel in ('lss_core/mcaelements_fit.py', 'lss_core/fitlines.py', 'lss_core/fitcore/presets.py',
                 'views/fitsetupcontrols.py', 'mainwindow.py', 'docs/manual/addendum.md'):
         text = (ROOT / rel).read_text(encoding='utf-8')
-        assert not re.search(r'held_shape|HeldShape|centre=.held|line_test', text), rel
+        assert not re.search(r'held_shape|HeldShape|centre=.held', text), rel
