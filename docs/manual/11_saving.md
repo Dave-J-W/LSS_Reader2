@@ -156,7 +156,7 @@ its patch is made again from the recipe.
 | | `<name>_flu_xeray.txt` | x, I, σ: XeRay's fit, after Fit lines |
 | | `<name>_flu_limits.txt` | each spectrum's 95 % interval, where the sum's line was not used |
 | | `<name>_flu_width.txt` | x, I, dI, dI_width, where the line's width was fitted on the sum |
-| | `<name>_flu_pileup.txt` | the pile-up factors and their error from tau, where the pile-up correction ran |
+| | `<name>_flu_pileup.txt` | x, the pile-up factor F, its error σ_F and the intensity's error from tau, I·σ_F/F, where the pile-up correction ran |
 | | `<name>_flu_pymca.txt` | x, I, σ: PyMca's fit, with PyMca beside on |
 | MCA → Export Spectrum | `<name><scan>_<point>_<Qz>_mca.txt` | energy (eV), I, σ |
 | SpecPlot → Export | `<name>_<scan>_<x>_<y>[_<monitor>].txt` | x, y, σ |

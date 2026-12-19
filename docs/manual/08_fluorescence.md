@@ -271,8 +271,9 @@ The words depend on the Model row (Preset part). Under **per-element** and **fit
 under every model, on the rows that act on one fit by their nature: Legacy Fit dialog, PyMca beside and its two
 Advanced rows, Background source and Per-element fits. Change the Model, or choose a preset of another model, and
 the labels follow at once. Under **fit-lines** the fit takes only the sum's settings, so the rows it does not read
-(the Line part's tail, step, pulls and bounds, the elements' Background terms and Background source, the Scatter part, Ratios, Line test
-and Fallback's core) are greyed, their tooltip saying "fit-lines (rung 0) fits with the sum's settings."
+(the Line part's Tail, Tail held, Step, Step held and all its Advanced rows; the elements' Background terms and
+Background source; the whole Scatter part; Other lines and Ratios in Family lines; Line test and Fallback's core)
+are greyed, their tooltip saying "fit-lines (rung 0) fits with the sum's settings."
 
 One choice acts on one fit only within a row that acts on both: Family's lines **window** reads "(elements only
 until the engine fits the sum)". Fallback and Limits act on the elements only with Line test on, and say so in
@@ -297,8 +298,10 @@ The settings stay locked until the fit ends or you press Stop fitting. The rest 
 ### The previews
 
 The previews show what the settings do to the fit before you run Fit lines. Each panel refits one point of the
-selected scans with the settings on the left. A preview's fit is the fit Fit lines would make at that point: the
-same function on the same spectrum.
+selected scans with the settings on the left, as the Model in force fits it there. Under **two-models** the Sum
+panels are Fit lines' sum fit and the Element panels the per-element fit; under **per-element** and **fit-lines**
+both are the one engine's fit, its Sum and its elements, as Fit lines then makes them. Each panel equals the
+series' fit at that point.
 
 - **1, 2, 4** choose how many panels. The sub-tab starts at 4.
 - **The points.** By default they depend on the type of experiment:
@@ -315,8 +318,8 @@ same function on the same spectrum.
 - **Moving them.** Each panel's title names its role, the point, its beam energy or Qz and, with several scans
   selected, its scan. Click the title to pick another point from a list; its ◀ ▶ step that panel. **jog all**
   moves every panel together: ◀ ▶ by one point, ◀◀ ▶▶ by a tenth of the scan.
-- **Sum or Element.** One drop-down for all panels: **Sum** shows the reader's fit of the series' sum, as Fit
-  lines makes it; **Element N** shows that element's per-element fit. Element is greyed, with the reason beside
+- **Sum or Element.** One drop-down for all panels: **Sum** shows the fit of the series' sum, as Fit lines makes
+  it under the Model in force; **Element N** shows that element's fit. Element is greyed, with the reason beside
   it, while the per-element fits are off, the file has no per-element spectra, or no per-element fit of these
   spectra has been made yet. Fit lines makes one.
 - **What each panel draws.** The data and the model over the fitted window. Above the plot: χ²/dof and the
@@ -326,7 +329,7 @@ same function on the same spectrum.
   intensity axis. Ghost, components and log are ticked at first.
 
 **What a refit is, and when it happens.** A panel refits its point with the line's shape held from the fit of
-the whole series, exactly as Fit lines does. A change to a setting that the series' fit depends on (most
+the whole series, as the Model in force fits that point. A change to a setting that the series' fit depends on (most
 settings of the sum's fit) first fits the series again, in the background; meanwhile the panels say
 "refitting the series' sum…" and keep their ghosts. A change of a drop-down, tick or spin box refits 300 ms after
 your last change; a typed value refits when you press Enter or leave the field. Jogging or picking a point
@@ -484,7 +487,7 @@ rows from the list (Ctrl-click or Shift-click picks several).
   - `<name>_flu_xeray.txt`, XeRay's fit in the same three columns;
   - `<name>_flu_limits.txt`, the 95 % intervals, where the sum's line was not used;
   - `<name>_flu_width.txt`, x, I, dI and dI_width, where the width was fitted on the sum;
-  - `<name>_flu_pileup.txt`, the pile-up factors' error from tau, where the pile-up correction ran;
+  - `<name>_flu_pileup.txt`, x, the pile-up factor F, its error σ_F and the intensity's error from tau, I·σ_F/F, where the pile-up correction ran;
   - `<name>_flu_pymca.txt`, with PyMca beside on.
 - **Save** stores the result, with all three x columns, any line fits (XeRay's included), and the settings,
   in the workbook. Sums, line fits and merges are saved automatically anyway, and in Live mode a Fit lines
