@@ -470,3 +470,47 @@ def test_after_a_combined_save_the_shown_result_is_combined(window, qapp, tmp_pa
     assert not w.isShownItem('fluorescence', dict(settings=dict(beside=True)))
     assert w.isShownItem('fluorescence', dict(settings=dict(command='x')))
     assert recorder.exceptions == []
+
+
+def _rows_of(path):
+    return np.loadtxt(path, comments='#', ndmin=2)
+
+
+@pytest.mark.gui
+def test_under_combined_the_export_writes_the_sums_rows_and_companions_too(window, qapp, tmp_path, recorder,
+                                                                         monkeypatch):
+    """S3 of the review: under Combined, the main result, no exported file held the sum's rows, nor its limits,
+    width error and pile-up factors (their error from tau). They now go to <name>_sum_flu.txt and its companions
+    (<name>_sum_flu_width.txt, _pileup, _limits where they apply), as the sum gets them by default; the default's
+    file set does not change (the next test)."""
+    import glob
+    import os
+    w = _combined_window(window, qapp, tmp_path)
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert w.mcaMainCombined
+    _export(w, tmp_path, monkeypatch)
+    stem = str(tmp_path / 'run')
+    sums = np.asarray(w.mcaSumRows, float)
+    got = _rows_of(stem + '_sum_flu.txt')
+    assert np.allclose(got[:, 1], sums[:, 3], rtol=1e-12) and np.allclose(got[:, 2], sums[:, 4], rtol=1e-12)
+    with open(stem + '_sum_flu.txt') as f:
+        head = [ln for ln in f.read().splitlines() if ln.startswith('#')]
+    assert any(ln.startswith("#result: the sum's fit, beside the main result") for ln in head)
+    names = {os.path.basename(p) for p in glob.glob(stem + '_sum_flu*.txt')}
+    assert w.mcaLineWidthErr and w.mcaLinePileup is not None          # the seven-element Xspress3X file: both apply
+    assert names == {'run_sum_flu.txt', 'run_sum_flu_width.txt', 'run_sum_flu_pileup.txt'}
+    assert any('run_sum_flu.txt' in str(m) for m in recorder.messages)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_default_export_writes_no_sum_file(window, qapp, tmp_path, recorder, monkeypatch):
+    import glob
+    from test_fitlines_window import _open_elements
+    w = _open_elements(window, qapp, tmp_path)
+    w.mcaFitLines()
+    qapp.processEvents()
+    _export(w, tmp_path, monkeypatch)
+    assert not glob.glob(str(tmp_path / 'run_sum*'))
+    assert recorder.exceptions == []

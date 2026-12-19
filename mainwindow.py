@@ -4259,6 +4259,7 @@ class MainWindow (QMainWindow, BurnTabs):
                     fid.write(str(self.mcaIntData[i][2])+'\t'+str(self.mcaIntData[i][3])+'\t'+str(self.mcaIntData[i][4])+'\n')
             fid.close()
             self.mcaExportElements(self.saveFileName)        # #570: only after Fit lines with the preference on
+            files+=self.mcaExportSumBeside(self.saveFileName)    # Combined the main result: the sum's set too
             if getattr(self,'mcaLineLimits',None) and any(
                     self.mcaLimitOf(i) is not None or self.mcaFallbackOf(i) is not None
                     for i in range(len(self.mcaIntData))):     # #366; beside the fallback too (#407)
@@ -14670,6 +14671,44 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaSumRows=self.mcaIntData
         self.mcaIntData=fitlines.main_rows(self.mcaIntData,edata)
         self.mcaMainCombined=True
+
+    def mcaExportSumBeside(self,stem):
+        """Where Combined is the main result (mcaMainCombined), Export writes the sum's rows too, so that nothing is
+        lost (the review's S3 of #739 step 9): ``<stem>_sum_flu.txt`` (x, I, dI, the sum's fit) and, as the sum gets
+        them by default, its limits, width error and pile-up factors (their error from tau) as
+        ``<stem>_sum_flu_limits.txt``, ``_width`` and ``_pileup``, while those are still the sum's rows (not after a
+        merge or a deleted row). The paths written; [] otherwise."""
+        sums=getattr(self,'mcaSumRows',None)
+        if not getattr(self,'mcaMainCombined',False) or sums is None or len(sums)!=len(self.mcaIntData):
+            return []
+        col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
+        x=('frame','qz','energy')[col]
+        sstem=stem+'_sum'
+        cmd=str(self.command)
+        with open(sstem+'_flu.txt','w') as f:
+            f.write('#'+cmd+'\n')
+            f.write("#result: the sum's fit, beside the main result (Combined, in %s_flu.txt)\n" % os.path.basename(stem))
+            for r in sums:
+                f.write(str(r[col])+'\t'+str(r[3])+'\t'+str(r[4])+'\n')
+        paths=[sstem+'_flu.txt']
+        own=getattr(self,'mcaLimitsRows',None) is sums       # the companions belong to these rows
+        lims=getattr(self,'mcaLineLimits',None)
+        if own and lims and (getattr(self,'mcaLineFallback','') or any(
+                not np.isfinite(sums[i][3]) for i in range(min(len(sums),len(lims[0]))))):
+            fluorescence.save_flu_limits(sstem,sums,lims[0],lims[1],cmd,x=x)
+            paths.append(sstem+'_flu_limits.txt')
+        we=getattr(self,'mcaLineWidthErr',None)
+        if own and we and len(sums) and len(we[0]):
+            fluorescence.save_flu_width(sstem,sums,we[0],we[1],cmd,x=x)
+            paths.append(sstem+'_flu_width.txt')
+        pu=getattr(self,'mcaLinePileup',None)
+        if own and pu is not None and len(pu.sum_factor)==len(sums):
+            pileup.save_factors(sstem,sums,pu,cmd,x=x)
+            paths.append(sstem+'_flu_pileup.txt')
+        self.notify("Export: Combined, the main result, is in %s_flu.txt; the sum's rows%s are in %s."
+                    % (os.path.basename(stem),' and their limits, width error or pile-up factors' if len(paths)>1 else '',
+                       ', '.join(os.path.basename(p) for p in paths)),title='Export',level='info')
+        return paths
 
     def mcaMainNotWritten(self,both,why):
         """The elements' stage gave no Combined (``why``: 'stopped', 'failed' or 'dropped'): the files' line says the

@@ -3032,8 +3032,9 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     numbers do not change (to the bit, `tests/test_gui_mca_one_entry.py`).
   - Caveat: rows of Model 'per-element' or 'fit-lines' have no recipe yet (a script's `flu.fit_lines` fits as two
     models): they are not scripted nor remade by Live, in either window, and Fit lines says so. Combined has no recipe
-    yet either, so its rows are not scripted (the Script pane says so) and its limits,
-    width error and pile-up factors files, which are the sum's, are not written for them. While Fit lines runs, the
+    yet either, so its rows are not scripted (the Script pane says so); the sum's limits, width error and pile-up
+    factors files are not written beside Combined's `_flu.txt`, but beside the sum's own rows, which Export writes to
+    `<name>_sum_flu.txt` (`_sum_flu_limits`, `_sum_flu_width`, `_sum_flu_pileup`). While Fit lines runs, the
     Fit check now draws the reader's fits only (the entry has no hook for XeRay's live fits). The Experiment layout
     does not yet write the `#main result:` line nor swap its rows.
 - **Fit setup: the one engine's fields as Advanced rows** (#739, the one fit engine: its step 9; step 9a, pull request

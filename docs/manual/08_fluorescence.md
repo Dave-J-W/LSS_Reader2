@@ -259,8 +259,9 @@ rows from the list (Ctrl-click or Shift-click picks several).
   comment saying how it was made). After Fit lines a `#main result:` line says which result the rows are:
   the sum's fit, or Combined (the elements' fits added) where the preset's Main result asks it and two
   elements or more were fitted; where Combined was asked but fewer were fitted it says so and why. With
-  Combined the main result, the list, the plot and `_flu.txt` hold Combined's numbers, and Save keeps the
-  sum's beside them in the workbook. After Fit lines it also writes, as they apply:
+  Combined the main result, the list, the plot and `_flu.txt` hold Combined's numbers; Save keeps the
+  sum's beside them in the workbook, and Export writes them to `<name>_sum_flu.txt`, with the sum's limits,
+  width error and pile-up factors as `<name>_sum_flu_limits.txt`, `_width` and `_pileup`. After Fit lines it also writes, as they apply:
   - `<name>_flu_xeray.txt`, XeRay's fit in the same three columns;
   - `<name>_flu_limits.txt`, the 95 % intervals, where the fallback ran or no number was given;
   - `<name>_flu_width.txt`, x, I, dI and dI_width, where the width was fitted on the sum;
