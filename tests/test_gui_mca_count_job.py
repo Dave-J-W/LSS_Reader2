@@ -402,3 +402,37 @@ def test_the_opening_does_not_count_on_the_windows_thread_when_deferring(window,
     _open(w, spec, defer=False)                                  # deferring off: on the window's thread, as before
     assert sorted(calls) == [(True, 'cj_%d_mca' % n) for n in (1, 2, 3, 4)]
     assert recorder.exceptions == []
+
+
+def test_a_landing_due_during_a_wait_for_a_task_comes_after_the_wait(window, qapp, recorder, tmp_path, gates):
+    """Review M1: the landing (its stale check writes the workbook; with Live on it starts remakes) is never made in
+    waitForTask's event loop, the middle of a read or a fit (#398, as liveTick); the timer lands it once the wait is
+    over."""
+    from lss_core import progress as progressmod
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.mcaCountCache = {}
+    g = gates.hold()
+    _open(w, spec)
+    job = w.mcaCount
+    depth = []
+    real = w.checkStaleResults
+
+    def spy():
+        depth.append(getattr(w, 'waitingForTask', 0))
+        return real()
+    w.checkStaleResults = spy
+    ended = threading.Event()
+
+    def work(progress):
+        g['event'].set()                                         # the job ends now, while the window waits
+        assert job['task'].wait(30)
+        ended.wait(30)
+        return 1
+    t = progressmod.BackgroundTask(work, label='a read', track=False)
+    threading.Timer(0.5, ended.set).start()                      # 0.5 s of the window's wait: the poll fires in it
+    w.waitForTask(t)
+    assert depth == [] and w.mcaCount is job and w.scanPointsPending() == {1, 2, 3, 4}   # held during the wait
+    _landed(w, qapp, job)
+    assert depth == [0] and w.scanPoints == TRUE                 # landed after it, its stale check outside any wait
+    assert recorder.exceptions == []

@@ -1487,13 +1487,24 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def mcaCountPoll(self):
         """The count job's timer: its result landed once it is done (mcaCountTake); the timer stops when none is
-        left."""
+        left. Not in the middle of a read or a fit (waitForTask's event loop, #398, as liveTick): the landing's stale
+        check writes the workbook and, with Live on, starts remakes; the timer keeps looking and lands it after."""
         job=getattr(self,'mcaCount',None)
         if job is None or not self.mcaCountCurrent(job):
             self.mcaCountDrop()
             return
+        if getattr(self,'waitingForTask',0):
+            return
         if job['task'].done:
             self.mcaCountTake()
+
+    def mcaCountStaleCheckLater(self):
+        """The stale check of counts landed by a caller that waited for them (scanPointsKnown), once that caller's turn
+        is over and not in the middle of a read or a fit (waitForTask's event loop: tried again after it)."""
+        if getattr(self,'waitingForTask',0):
+            QTimer.singleShot(self.MCA_COUNT_POLL_MS,self.mcaCountStaleCheckLater)
+            return
+        self.checkStaleResults()
 
     def scanPointsKnown(self):
         """scanPoints with every count known, for the paths that need them (the save's series points, remakeStale):
@@ -1503,7 +1514,7 @@ class MainWindow (QMainWindow, BurnTabs):
         if getattr(self,'scanPoints',None) is None:
             return None
         if getattr(self,'mcaCount',None) is not None and self.mcaCountTake(wait=True,check=False):
-            QTimer.singleShot(0,self.checkStaleResults)
+            QTimer.singleShot(0,self.mcaCountStaleCheckLater)
         if self.scanPointsPending():         # (a job dropped as not current: no job is under way now)
             self.scanPoints=self.dataCounts(self._scanPointsFrom)
         return self.scanPoints
