@@ -15791,8 +15791,8 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def mcaLiveFits(self,items):
         """``items``: (kind, k, fit) as Fit lines makes them (lss_core.procjob, live): 'xeray' then 'fit' (the
-        reader's, which replaces XeRay's); through the one entry (#739 step 9) only 'fit', the entry having no hook
-        for XeRay's. The newest is shown in panel (b), its spectrum picked; on another tab or
+        reader's, which replaces XeRay's), also through the one entry (#739 step 9; its ``on_xeray``, #807).
+        The newest is shown in panel (b), its spectrum picked; on another tab or
         sub-tab nothing is drawn, and the result plays when the fits are done."""
         live=getattr(self,'mcaLive',None)
         if not live:

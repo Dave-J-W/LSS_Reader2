@@ -85,10 +85,9 @@ def xf(window, qapp, tmp_path):
 
 @pytest.mark.gui
 def test_fit_lines_draws_each_fit_as_it_comes_then_the_result(xf, qapp, recorder, monkeypatch):
-    """Changed deliberately by #739 step 9 (the window's Fit lines through the one entry, ``fitcore.model.fit_sum``):
-    the entry has an ``on_fit`` hook and none for XeRay's fits, so the window draws the reader's fits as they come
-    and no longer XeRay's before them (asked of the entry's owner; ``mcaLiveFits`` still takes 'xeray' items:
-    test_a_stopped_fit_shows_the_last_runs_fits_again). Before: XeRay's first, then the reader's in its place."""
+    """Through the one entry since #739 step 9 (the window's Fit lines on ``fitcore.model.fit_sum``): the entry's
+    ``on_xeray`` hook (#807, gidder's PR adding it to ``fit_sum``) and its ``on_fit`` draw XeRay's fit first,
+    then the reader's in its place, as before the move."""
     w = xf
     monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 0.0)
     real = fl.fit_line_series
@@ -120,8 +119,10 @@ def test_fit_lines_draws_each_fit_as_it_comes_then_the_result(xf, qapp, recorder
     qapp.processEvents()
     assert shown, 'nothing was drawn while the fits ran'
     kinds = {k for s in shown for k in s[0]}
-    assert kinds == {'fit'}
+    assert kinds == {'xeray', 'fit'}
     assert all('fitting...' in s[2] for s in shown)
+    xr = [s for s in shown if s[0] and s[0][-1] == 'xeray']
+    assert any("XeRay's fit (the reader's to come)" in s[3] for s in xr)
     rd = [s for s in shown if s[0] and s[0][-1] == 'fit']
     assert rd and any(any(t.startswith('fit, χ²/dof') for t in s[3]) for s in rd)
     e = w.mcaCheckPages[0]                                       # done: the result, played from the first

@@ -31,7 +31,7 @@ draw before the job ends; the result does not depend on it. ``fit_line_series_re
 ignores it: its core function has no such hooks yet.
 Since #739 step 9 Fit lines runs them through the one entry of the fit (``fitcore.model``): given ``po`` they call its
 first half, ``fit_sum``, and ``fit_elements_job`` its second, ``fit_rest`` (``lss_core.fitlines.Plan.engine_kwargs``);
-the entry emits the reader's fits only (``('fit', k, FitResult)``).
+the entry's ``on_xeray`` and ``on_fit`` (#807 gave ``fit_sum`` its ``on_xeray``) emit the same two kinds.
 
 A spare process is kept waiting, its imports made (``WARM``), so that a job does not wait the 1-2 s a process takes to
 start on Windows: ``warm()`` starts one (the window does at its start, when worker processes are on); a job takes it,
@@ -372,11 +372,12 @@ def fit_line_series(progress, data, options, live=False, po=None, spectra=None, 
     entry instead, ``fitcore.model.fit_sum`` (``mcaelements_fit.fit_sum``), as the window and the Experiment layout
     run Fit lines since; ``kwargs`` are then its keywords (``fitlines.Plan.engine_kwargs``), ``spectra`` and
     ``element_options`` the elements and the window's options for them, used where the preset's model fits the
-    elements in this half. ``options`` is the plan's (``po``'s sum options are the same). ``live`` emits only the
-    reader's fits, ``('fit', k, FitResult)``: the entry has no hook for XeRay's."""
+    elements in this half. ``options`` is the plan's (``po``'s sum options are the same). ``live`` emits the same
+    two kinds through the entry's ``on_xeray`` and ``on_fit``."""
     if po is not None:
         from . import mcaelements_fit
         if live:
+            kwargs['on_xeray'] = lambda k, fit: progress.emit(('xeray', k, fit))
             kwargs['on_fit'] = lambda k, fit: progress.emit(('fit', k, fit))
         return mcaelements_fit.fit_sum(data, po, spectra, element_options, progress=progress, **kwargs)
     from .fitcore import fluorescence
