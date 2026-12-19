@@ -33,3 +33,47 @@
   save is not the main cause, so #413's choice of layout does not block this work.
 - **Caveat:** the offscreen window cannot be made narrower than about 2534 px, so the canvases were larger than on
   a portrait monitor. The draw costs are more likely overstated than understated.
+
+## Step 2 (#743): the partner areas in a worker, and blitted Fit check steps
+
+- **(a) The partner areas** (commit f856ff60): `fitlines.partner_areas` runs unchanged in a worker
+  (`procjob.partner_areas`; a process of its own when worker processes are on, else a thread). The window asks
+  for the areas, draws the Fit check with panel (d) saying the partner's fit is running, and redraws the page once
+  when they arrive. Settled, the Fit check is the same as before to the bit (`tests/test_gui_mca_partner_worker.py`).
+  The real-data numbers: (to be added).
+- **(b) The play steps, blitted:** since step 1 a play step drew only panel (b) and its pulls over the last full
+  picture. It painted the area they covered and measured that area again at every step, and it drew the whole page
+  when the area reached another panel's labels. Now, on the first step after a full draw, that area is painted with
+  the figure's colour and the picture is kept as a background (`MplCanvas.draw_part`). Each later step restores the
+  background and draws (b) and the pulls over it, and only their new area is checked against the other panels. A
+  step that reaches them is still drawn whole. The positions stay where the last full draw put them, as in step 1.
+  The live fits shown while Fit lines runs now take the same part redraw; before, each batch asked for a full draw.
+- **Measured on the synthetic XFNTR series** (9 spectra, a canvas of about 1130 × 1090 px, the same state, best of
+  the runs):
+
+  | | Step 1's part redraw | Blitted |
+  |---|---|---|
+  | a step after the first | 0.068–0.075 s | 0.057–0.063 s |
+  | the first step after a full draw | 0.10 s | 0.10 s |
+  | the step whose (b) labels grow (spectrum 9) | 0.22 s (drawn whole) | 0.06 s; drawn whole (0.22 s) where its new labels reach (a) |
+  | 8 steps in all | 0.66–0.83 s | 0.60 s |
+
+  Step 1 checked the area (b) covered before as well as the one it covers now, so a step whose labels grew
+  could reach (a) through the old area alone; the background already holds that area blank. The full draw of this
+  page took 0.18 s. Most of a step's time is now the drawing of (b) itself: its ticks,
+  labels, legend and points.
+- **The look is the same:** `tests/test_gui_mca_check_blit.py` checks every step of a play against the page drawn
+  whole where its panels are, into a renderer of its own, and the two are equal to the pixel. It does so on the
+  synthetic series and on the seven-element scan; after the 1/2/4 panel switch, a resize and a pick by hand; and for
+  the live fits.
+- **Tried and not kept:**
+  - Steps that follow the layout exactly. Each step would run the layout engine where it could move a panel, and
+    draw the page whole when it moves another one. The constrained layout does not settle in one run after a large
+    change (it measures the panels where they were), so for a few steps after the partner's redraw it kept moving
+    the other panels by about 0.01 px, and each such step was a full draw. The play then took 1.36 s against 0.72 s.
+  - Redrawing only panel (d) when the partner areas arrive. (d) gains its labels, ticks and title then, and the
+    layout engine moves the other panels, so a (d)-only redraw would not look as a full one does. Trying it cost
+    0.33 s against 0.23 s for the plain full draw. The arrival stays one full draw of the page, without the extra
+    panels, which draw no partner.
+- **Caveat:** as in step 1, a step keeps the last full draw's layout. A full draw at every step would place (b)
+  differently where its labels change width: by 9 px at spectrum 9 of the synthetic series.

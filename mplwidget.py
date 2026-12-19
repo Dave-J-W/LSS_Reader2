@@ -716,72 +716,87 @@ class MplCanvas(FigureCanvas):
 		self._draw_pending = False               # #415: an idle draw asked for before this one is done
 		self._lss_full_key = self._size_key()    # #743: the picture a part redraw may draw onto
 		self._lss_other_boxes = None
-		self._lss_part_before = None
+		self._lss_blit = None                    # #743 step 2: a part redraw's background is of this picture, made anew
 
 	def _size_key(self):
 		w, h = self.get_width_height(physical=True)
 		return w, h, self.figure.dpi
 
 	def note_part(self, axes):
-		"""#743: before ``axes`` are cleared and drawn again for ``draw_part``, the area they cover on screen now (their
-		labels, title and legend too), to be painted over. Never raises; without a picture to measure, nothing."""
-		self._lss_part_before = None
+		"""#743: call before ``axes`` are cleared and drawn again for ``draw_part``. On the first part redraw of
+		``axes`` since the last full draw, the area they cover on screen now (their labels, title and legend too),
+		to be blanked in the background (``draw_part``); later part redraws of the same axes measure nothing here.
+		Never raises; without a picture to measure, nothing."""
 		if getattr(self, '_lss_full_key', None) != self._size_key():
+			return
+		ids = [id(a) for a in axes]
+		blit = getattr(self, '_lss_blit', None)
+		if blit is not None and blit['axes'] == ids:
 			return
 		try:
 			r = self.get_renderer()
-			self._lss_part_before = [ax.get_tightbbox(r) for ax in axes]
+			self._lss_blit = dict(axes=ids, before=[ax.get_tightbbox(r) for ax in axes], bg=None)
 		except Exception:
-			self._lss_part_before = None
+			self._lss_blit = None
 
 	def draw_part(self, axes):
 		"""#743: draw only ``axes`` again (only their artists changed since the last full draw: the Fit check's play
-		steps one panel) onto the picture of the last full draw, and paint only their area: the window then spends
-		a fraction of a full draw per step (the constrained layout measures every panel's tick labels each full
-		draw). The area painted over is what ``axes`` covered before (``note_part``) and cover now; their
-		positions stay as the last full draw laid them out. A full draw, at once, instead when there is no picture
-		to draw onto (none yet, the size changed, a full draw waiting), the area was not measured before, or it
-		would reach another axes' labels."""
+		steps one panel) over the picture of the last full draw: the window then spends a fraction of a full draw per
+		step (the constrained layout measures every panel's tick labels each full draw). Their positions stay as the
+		last full draw laid them out. #743 step 2, blitting: on the first part redraw since the last full draw, the
+		area ``axes`` covered (``note_part``) is painted with the figure's colour and the picture kept as a background;
+		each part redraw restores it and draws ``axes`` over it, so it measures only where ``axes`` are now. A full
+		draw, at once, instead when there is no picture to draw onto (none yet, the size changed, a full draw
+		waiting), the area was not measured before, or ``axes`` would reach another axes' labels."""
 		from matplotlib.patches import Rectangle
 		from matplotlib.transforms import Bbox, IdentityTransform
 		if self.defer_hidden and self.hidden_in_shown_window():
 			self._lss_draw_waiting = True        # #415: drawn when shown
 			return
-		before, self._lss_part_before = getattr(self, '_lss_part_before', None), None
-		if (not axes or before is None or getattr(self, '_lss_draw_waiting', False)
+		ids = [id(a) for a in axes]
+		blit = getattr(self, '_lss_blit', None)
+		if (not axes or blit is None or blit['axes'] != ids or getattr(self, '_lss_draw_waiting', False)
 				or getattr(self, '_draw_pending', False) or getattr(self, '_lss_full_key', None) != self._size_key()):
-			self.draw()
-			self.update()
+			self._draw_whole()
 			return
 		try:
 			r = self.get_renderer()
+			fig = self.figure
 			if getattr(self, '_lss_other_boxes', None) is None:      # unchanged until the next full draw
-				fig = self.figure
 				self._lss_other_boxes = ([ax.get_tightbbox(r) for ax in fig.axes if ax not in axes and ax.get_visible()] +
 				                         [t.get_window_extent(r) for t in list(fig.texts) + list(fig.legends) +
 				                          [getattr(fig, '_suptitle', None)] if t is not None and t.get_visible()
 				                          and (not hasattr(t, 'get_text') or t.get_text())])
 			self._prepare_draw()
-			area = Bbox.union([b for b in before + [ax.get_tightbbox(r) for ax in axes] if b is not None])
-			area = Bbox.intersection(area.padded(2), self.figure.bbox)
+			now = [ax.get_tightbbox(r) for ax in axes]
+			boxes = [b for b in now + (blit['before'] if blit['bg'] is None else []) if b is not None]
+			area = Bbox.intersection(Bbox.union(boxes).padded(2), fig.bbox) if boxes else None
 			if area is None or any(b is not None and Bbox.intersection(area, b) is not None
 			                       for b in self._lss_other_boxes):
-				self.draw()
-				self.update()
+				self._draw_whole()
 				return
-			patch = Rectangle((area.x0, area.y0), area.width, area.height, transform=IdentityTransform(),
-			                  facecolor=self.figure.patch.get_facecolor(), edgecolor='none', linewidth=0)
-			patch.set_figure(self.figure)
-			patch.draw(r)
+			if blit['bg'] is None:               # the last full picture without ``axes``: their area blanked
+				patch = Rectangle((area.x0, area.y0), area.width, area.height, transform=IdentityTransform(),
+				                  facecolor=fig.patch.get_facecolor(), edgecolor='none', linewidth=0)
+				patch.set_figure(fig)
+				patch.draw(r)
+				blit['bg'] = self.copy_from_bbox(fig.bbox)
+			else:
+				self.restore_region(blit['bg'])
 			for ax in sorted(axes, key=lambda a: a.get_zorder()):
 				ax.draw(r)
+			shown = area if blit.get('last') is None else Bbox.union([area, blit['last']])
+			blit['last'] = area                  # painted now: where the next step's restore paints over
 		except Exception:                        # a part redraw must never lose the plot: drawn whole instead
 			import logging
 			logging.getLogger('lss_reader').exception('part redraw failed; drawn whole')
-			self.draw()
-			self.update()
+			self._draw_whole()
 			return
-		self.blit(area)
+		self.blit(shown)                         # what changed on screen: where they are now and where they were
+
+	def _draw_whole(self):
+		self.draw()
+		self.update()
 
 	def _prepare_draw(self):
 		"""What every draw does to the figure before it is rendered: the plot options and the declutters."""

@@ -15781,9 +15781,10 @@ class MainWindow (QMainWindow, BurnTabs):
 
     @heartbeat.timed('Fit check: a spectrum picked')
     def mcaCheckPick(self,e,i,stop=True,now=False):
-        """Show spectrum ``i`` (from 0) in the single-fit panel. ``now`` (a step of Play, #743): drawn before this
-        returns, and only the single-fit panel where the layout can (its ``part_axes``): a full draw of the Fit check
-        took ~0.35 s, longer than a step, and the window had no time between steps."""
+        """Show spectrum ``i`` (from 0) in the single-fit panel. ``now`` (a step of Play or a live fit, #743): drawn
+        before this returns, and only the single-fit panel where the layout can (its ``part_axes``; the canvas's
+        draw_part blits them over the rest of the last full picture): a full draw of the Fit check took ~0.35 s,
+        longer than a step, and the window had no time between steps."""
         if stop:
             self.mcaCheckTimer.stop()
         if e.get('pick') is None:               # a sub-tab of no one spectrum (the meta pages): nothing to pick here
@@ -15933,7 +15934,7 @@ class MainWindow (QMainWindow, BurnTabs):
             return                          # the meta pages (#570) draw no live fits: no redraw per batch
         if not (e.get('state') or {}).get('live'):
             e['dirty']=True                 # shown since the start: built from the live fits now
-        self.mcaCheckPick(e,live['last'])
+        self.mcaCheckPick(e,live['last'],now=True)     # #743 step 2: (b) alone, blitted, as a step of Play
 
     def mcaLiveEnd(self,redraw=False):
         """Fit lines ended. ``redraw``: it gave no result (stopped, failed), so the Fit check shows the last run's
@@ -16199,6 +16200,8 @@ class MainWindow (QMainWindow, BurnTabs):
         for p in getattr(self,'mcaCheckPages',[]):
             if (p.get('state') or {}).get('partner_pending'):
                 p['dirty']=True
+        # the whole page, not (d) alone: the layout engine moves the other panels once (d) has its labels, ticks and
+        # title (#743 step 2, measured on the synthetic series), so a part redraw would not show what a full one shows
         self.mcaCheckRefresh(panels=False)
 
     def mcaPartnerWait(self,timeout=120.0):
