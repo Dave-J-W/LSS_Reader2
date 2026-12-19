@@ -150,3 +150,59 @@ def test_the_panels_under_the_engine_show_the_engines_sum_at_each_point(qapp, re
         assert p.result['area'] == fit.peaks[result['j']].area and p.result['d_area'] == fit.peaks[result['j']].area_err
         assert np.array_equal(p.result['model'][1], fit.model(p.result['model'][0]))
     assert recorder.exceptions == []
+
+
+def test_under_fit_lines_the_element_refits_take_the_series_own_options(tmp_path):
+    """gui man's finding after #809 item 3: under 'fit-lines' (rung 0) the element refits were handed the preset's
+    per-element options, which rung 0 never reads (its options come from the sum section); they are now the series'
+    own (None). Under 'per-element' they are the window's, made as the fit makes them."""
+    from lss_core import mcaelements_fit
+    p, spectra, eo = _setup(tmp_path, 'fit-lines', 'sum')
+    both = _run(F.sum_job(p, spectra, eo))
+    assert F.element_point_options(p, spectra, p.data, eo, both) is None
+    q, spectra, eo = _setup(tmp_path, 'per-element', 'sum')
+    both = _run(F.sum_job(q, spectra, eo))
+    got = F.element_point_options(q, spectra, q.data, eo, both)
+    assert F.same_options(got, mcaelements_fit.elements_options_of(spectra, q.data, eo, both))
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize('rows', [{}, {'line.pull_centre_ev': 25.0, 'line.pull_share': 0.2,
+                                       'line.fwhm_bounds_kev': [0.05, 0.4]}], ids=['defaults', 'edited'])
+def test_under_fit_lines_each_element_panel_is_the_engines_fit_there_to_the_bit(qapp, recorder, rows):
+    """Through the panels: under 'fit-lines' each element's panel is the element's fit at that point as the window's
+    second half gives it, to the bit, with the preset's point-level rows at their defaults or saved otherwise (rung 0
+    reads none of them). Before, fit_point refused the preset's per-element options they were handed, so an element's
+    refits never landed and its panels kept the Sum's fit (here about 2.5 times one element's area)."""
+    from lss_core.fitcore import presets as P
+    from test_fitpreview_views import ABOVE, BELOW, _view, make_series
+    from test_scatter import edge_scan
+    spectra, total, beams, _, _ = edge_scan(below=BELOW, above=ABOVE)
+    pre = P.built_in('gauss')
+    pre['fit'] = {'model': 'fit-lines', 'main': 'sum'}
+    for path, value in rows.items():
+        P.set_path(pre, path, value)
+    v = _view()
+    v.set_settings(pre, at_once=True)
+    v.set_series(make_series((spectra, total, list(beams))), 'energy-edge')
+    assert v.wait_idle(60)
+    result, _held = v.sum_fit()
+    s = v.series()
+    els = sorted(s.elements)
+    plan = v._now['plan']
+    eopts = s.element_inputs()[1](plan)
+    v.set_fitted(result, plan, s)                      # as Fit lines hands its run over: the Sum, then the elements
+    efit = procjob.fit_elements_job(pg.Progress(), s.element_inputs()[0], s.data, eopts,
+                                    sum_result=F.elements_sum(result))
+    v.set_fitted_elements(efit, eopts)
+    assert v.wait_idle(60) and [c[1] for c in v.element_choices()][1:] == els
+    for e in els[:2]:
+        v.set_choice(e)
+        assert v.wait_idle(60) and v.choice() == e
+        for w in v.panel_widgets():
+            k = w.point
+            assert w.result['area'] == efit.each[e]['area'][k], (e, k)
+            fit = efit.each[e]['results'][k]
+            assert np.array_equal(w.result['model'][1], fit.model(w.result['model'][0]))
+    assert v.calls == ['fit_line_series']               # the engine's elements, handed on, never fitted again
+    assert recorder.exceptions == []
