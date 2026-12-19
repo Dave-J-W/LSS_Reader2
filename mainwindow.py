@@ -16152,7 +16152,10 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def mcaPartnerTake(self):
         """The worker's result, once it is done, cached under its key when it is still current (mcaPartnerCurrent),
-        else dropped; True when cached. A failed fit is cached as None and logged, as before #743."""
+        else dropped; True when cached. A failed fit (fitlines.FAILURES) is cached as None and logged, as before
+        #743; a worker process that ended without a result (procjob.JobFailed) too, at WARNING. Any other error is
+        a bug, raised here, on the window's thread, as the call on it raised before #743 (the excepthook shows it),
+        after None is cached so that the Fit check says no number rather than asking again."""
         job=getattr(self,'mcaPartnerJob',None)
         task=job['task'] if job is not None else None
         if task is None or not task.done:
@@ -16166,11 +16169,13 @@ class MainWindow (QMainWindow, BurnTabs):
         out=None
         if task.error is None:
             out=task.result
+        elif isinstance(task.error,procjob.JobFailed):
+            self.log.warning('Fit check: the partner fit\'s process ended without a result',exc_info=task.error)
         elif isinstance(task.error,fitlines.FAILURES):
             self.log.info('Fit check: the partner fit failed',exc_info=task.error)
-        else:
-            self.log.error('Fit check: the partner fit failed',exc_info=task.error)
         self.mcaCheckCache={job['key']:out}
+        if task.error is not None and not isinstance(task.error,fitlines.FAILURES):
+            raise task.error
         return True
 
     @heartbeat.timed('Fit check: partner areas started or arrived (Fit check redrawn)')
@@ -16196,7 +16201,15 @@ class MainWindow (QMainWindow, BurnTabs):
         elif not job['task'].done:
             return
         else:
-            self.mcaPartnerTake()
+            try:
+                self.mcaPartnerTake()           # an error that is a bug is raised from here, the timer's slot
+            finally:
+                self.mcaPartnerRedraw()
+            return
+        self.mcaPartnerRedraw()
+
+    def mcaPartnerRedraw(self):
+        """The pages that show the partner as still to come are to be redrawn; the one on show now."""
         for p in getattr(self,'mcaCheckPages',[]):
             if (p.get('state') or {}).get('partner_pending'):
                 p['dirty']=True

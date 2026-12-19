@@ -10,6 +10,7 @@ request per key starts one worker; a result that no longer belongs to what is sh
 changed, new fits, a new Fit lines run, an old request's result put back); and the window closing while the worker
 runs raises nothing. Synthetic data only."""
 import threading
+import time
 
 import numpy as np
 import pytest
@@ -263,3 +264,69 @@ def test_the_window_closes_while_the_worker_runs(tfc_xf, qapp, recorder, monkeyp
     for _ in range(5):
         qapp.processEvents()
     assert raised == [] and recorder.exceptions == []
+
+
+def _settle(w, qapp, timeout=60.0):
+    """Handle events, as the window does, until the partner request is gone (its timer started the worker and took
+    its result), at most ``timeout`` s."""
+    end = time.monotonic() + timeout
+    while w.mcaPartnerJob is not None and time.monotonic() < end:
+        qapp.processEvents()
+        threading.Event().wait(0.005)
+    qapp.processEvents()
+    return w.mcaPartnerJob is None
+
+
+def _raising(monkeypatch, error):
+    """The partner job raises ``error`` in the worker."""
+    def job(progress, *args):
+        raise error
+    monkeypatch.setattr(procjob, 'partner_areas', job)
+
+
+def test_an_error_that_is_a_bug_reaches_the_window_as_before(tfc_xf, qapp, recorder, monkeypatch, starts):
+    """An error outside fitlines.FAILURES (a bug in the fit or its arguments: a TypeError here) is raised on the
+    window's thread, from the timer's slot, so the excepthook (here the recorder) sees it, as the call on the
+    window's thread raised it before #743; then (d) says the fit gave no number, and no worker starts again."""
+    _raising(monkeypatch, TypeError('a bug in the partner fit'))
+    w = tfc_xf
+    w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
+    w.mcaFitLinesPushButton.click()
+    assert _settle(w, qapp)
+    assert [(t, str(v)) for t, v, _tb in recorder.exceptions] == [(TypeError, 'a bug in the partner fit')]
+    st = w.mcaCheckPages[0]['state']
+    assert st.get('partner') is None and not st.get('partner_pending') and 'gave no number' in st['partner_why']
+    w.mcaCheckChanged()
+    assert w.mcaPartnerJob is None and len(starts) == 1
+
+
+def test_a_failed_fit_is_logged_as_before(tfc_xf, qapp, recorder, monkeypatch, caplog):
+    """A plain RuntimeError is one of fitlines.FAILURES, a fit that failed: logged at INFO and not raised, as before
+    #743 (the window caught FAILURES around the call); (d) says the fit gave no number."""
+    import logging
+    _raising(monkeypatch, RuntimeError('no fit'))
+    w = tfc_xf
+    w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
+    with caplog.at_level(logging.INFO, logger='lss_reader'):
+        w.mcaFitLinesPushButton.click()
+        assert _settle(w, qapp)
+    assert recorder.exceptions == []
+    said = [r for r in caplog.records if r.getMessage() == 'Fit check: the partner fit failed']
+    assert len(said) == 1 and said[0].levelno == logging.INFO
+    assert 'gave no number' in w.mcaCheckPages[0]['state']['partner_why']
+
+
+def test_a_worker_process_that_died_is_logged_as_a_warning(tfc_xf, qapp, recorder, monkeypatch, caplog):
+    """procjob.JobFailed (the worker's process ended without a result: killed, out of memory, a result that does not
+    pickle) is logged at WARNING, not raised; (d) says the fit gave no number."""
+    import logging
+    _raising(monkeypatch, procjob.JobFailed('the fitting process ended without a result (exit code 1)'))
+    w = tfc_xf
+    w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
+    with caplog.at_level(logging.INFO, logger='lss_reader'):
+        w.mcaFitLinesPushButton.click()
+        assert _settle(w, qapp)
+    assert recorder.exceptions == []
+    said = [r for r in caplog.records if 'partner fit' in r.getMessage()]
+    assert len(said) == 1 and said[0].levelno == logging.WARNING, [(r.levelname, r.getMessage()) for r in said]
+    assert 'gave no number' in w.mcaCheckPages[0]['state']['partner_why']
