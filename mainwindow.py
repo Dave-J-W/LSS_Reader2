@@ -16195,6 +16195,9 @@ class MainWindow (QMainWindow, BurnTabs):
         elif isinstance(task.error,fitlines.FAILURES):
             self.log.info('Fit check: the partner fit failed',exc_info=task.error)
         self.mcaCheckCache={job['key']:out}
+        for p in getattr(self,'mcaCheckPages',[]):    # a refresh that takes it: the other pages that show it as
+            if (p.get('state') or {}).get('partner_pending'):     # still to come are drawn again when shown
+                p['dirty']=True
         if task.error is not None and not isinstance(task.error,fitlines.FAILURES):
             raise task.error
         return True

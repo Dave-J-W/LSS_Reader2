@@ -372,3 +372,29 @@ def test_other_work_holding_the_partner_is_named(tfc_xf, qapp, recorder):
     finally:
         w.waitingForTask, w.backgroundLabels = 0, set()
     assert recorder.exceptions == []
+
+
+def test_a_result_taken_by_another_pages_refresh_marks_the_waiting_pages(window, qapp, tmp_path, recorder):
+    """The seven-element scan. The worker is done while the timer cannot take its result (the window waits for other
+    work); the Elements page's refresh asks for the same key and takes it: the Fit check, which shows the partner as
+    still to come, is then to be drawn again, and is drawn with the ratio when shown."""
+    w = tfw._open_elements(window, qapp, tmp_path)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    w.mcaFitLines()
+    e = w.mcaCheckPages[0]
+    job = _done(w, w.mcaPartnerJob)
+    assert w.mcaCheckShown() is e and e['state']['partner_pending'] and not e['dirty']
+    other = w.mcaElementsPage
+    assert other is not e and not other.get('pages')
+    w.waitingForTask = 1                            # the timer takes nothing meanwhile
+    try:
+        qapp.processEvents()
+        assert w.mcaPartnerJob is job
+        st = w.mcaCheckState(other)                 # as the other page's refresh asks
+    finally:
+        w.waitingForTask = 0
+    assert st.get('partner') is not None and w.mcaPartnerJob is None
+    assert e['dirty']
+    w.mcaCheckRefresh()
+    assert e['state'].get('partner') is not None and not e['dirty']
+    assert recorder.exceptions == []
