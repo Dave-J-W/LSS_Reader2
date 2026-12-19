@@ -2,15 +2,23 @@
 experiment layout's part 2): the window's rows, command, recipe settings, limits, notices, list tooltip, per-element
 rows and Fit check numbers on synthetic series are those it gave before the move, written once by the unmodified
 window into tests/reference/fitlines_window/ (LSS_UPDATE_FITLINES_GOLDEN=1, by hand, as LSS_UPDATE_CRASHES=1
-writes the crash baselines). Strings exact. Numbers out of a fit (the rows' I and dI, XeRay's, the per-element
-I/dI/centre/FWHM/chi2_dof, the Elements page's numbers, the limits and the width's error, the Fit check's fitted
+writes the crash baselines). Since #796 (the owner, 2026-12-18, on #779: "Goldens hold numbers within a tolerance,
+not incidental structure"), the seven window goldens (``WINDOW``) hold the numbers a change of the fit could move, and
+of the rest only this: the recipe ``lines_fit`` is compared on the keys its golden holds (``RECIPE``: a new preset or
+recipe field passes, a changed value or a key the window no longer gives fails; every other part keeps its exact key
+set); the strings command, script and tooltip are exact in ``default`` alone, and the messages are kept where a case
+tests a message (``KEPT``); each test asserts the words its case is about. The preset's own structure is checked
+once, by the presets' tests. Strings that are kept are exact. Numbers out of a fit (the rows' I and dI, XeRay's,
+the per-element I/dI/centre/FWHM/chi2_dof, the Elements page's numbers, the limits and the width's error, the Fit check's fitted
 rows, markers, view and partner ratios: ``FITTED``) at rtol 1e-5, since a least-squares fit's last digits follow
 the float kernel (BLAS, SIMD, libm): measured under other OpenBLAS kernels, a per-element chi2_dof moved by 1.3e-7
 relative, and on CI's runners a per-element summing_cost by 1.8e-6 (PR 584), the same before and after the move
 (#482: CI's runners differ); a per-element centre offset, a difference
 of two such centres, within ``ABS_OFFSET_KEV``, and a per-element summing_cost at ``RTOL_SUMMING`` (both wider since
 the scatter peak is held by default, #632/#640: measured below). Pure arithmetic (energies, sums,
-normalisations, recipes' numbers) at rtol 1e-8. The per-element spectra of the Elements page's point are compared as
+normalisations, recipes' numbers) at rtol 1e-8. Neither tolerance is loose: RTOL_ARITH, 1e-8, sits well above what
+CI's BLAS moves in arithmetic (up to 5e-10 relative seen on CI's runners), and RTOL_FIT, 1e-5, follows a
+least-squares fit's last digits. The per-element spectra of the Elements page's point are compared as
 a digest (``_digest``), not channel by channel."""
 import json
 import math
@@ -51,6 +59,14 @@ FITTED = re.compile(r'''(
   | _check\.partner\.(ratio|ratio_err)\[        # the Kbeta/Kalpha ratios
   | _check\.rows\.(y|dy|xeray|net)(\[|$)        # the Fit check's fitted rows
 )''', re.X)
+# the recipe's path (as _same names it), with every dict inside it (the preset, the pile-up settings): compared on
+# the keys the golden holds, so that a new field of the preset or the recipe passes (#796)
+RECIPE = re.compile(r'^[^.\[]+\.lines_fit(\.|\[|$)')
+# the seven window goldens, each a _state: of its strings each holds only what KEPT names (#796)
+WINDOW = ('centre_outside', 'default', 'elements', 'elements_typed', 'fallback', 'no_number', 'recommended')
+STRINGS = ('command', 'script', 'tooltip', 'messages')
+KEPT = {'default': ('command', 'script', 'tooltip'), 'fallback': ('messages',), 'no_number': ('messages',),
+        'centre_outside': ('messages',)}
 
 
 def _plain(v):
@@ -74,9 +90,15 @@ def _plain(v):
 
 def _same(got, want, where, bad):
     """Compare ``got`` with the golden ``want``: a different structure fails at once; each number or string that
-    differs is added to ``bad``, so that one run lists them all (CI's runners differ from a PC's, #482)."""
+    differs is added to ``bad``, so that one run lists them all (CI's runners differ from a PC's, #482). A dict on
+    the recipe's path (``RECIPE``) may hold keys the golden does not; every key the golden holds must be there."""
     if isinstance(want, dict):
-        assert isinstance(got, dict) and sorted(got) == sorted(want), where
+        assert isinstance(got, dict), where
+        if RECIPE.search(where):
+            missing = sorted(set(want) - set(got))
+            assert not missing, '%s: the window no longer gives %s' % (where, missing)
+        else:
+            assert sorted(got) == sorted(want), '%s: keys differ: %s' % (where, sorted(set(got) ^ set(want)))
         for k in want:
             _same(got[k], want[k], '%s.%s' % (where, k), bad)
     elif isinstance(want, list):
@@ -93,8 +115,18 @@ def _same(got, want, where, bad):
         bad.append('%s: %r != %r' % (where, got, want))
 
 
+def _kept(name, got):
+    """What golden ``name`` holds of ``got``: a window golden (``WINDOW``) holds of the strings only those ``KEPT``
+    names for it; any other golden all of ``got``."""
+    if name not in WINDOW:
+        return got
+    return {k: v for k, v in got.items() if k not in STRINGS or k in KEPT.get(name, ())}
+
+
 def _check(name, got):
-    got = json.loads(json.dumps(_plain(got)))
+    """Compare ``got`` with golden ``name``, or with LSS_UPDATE_FITLINES_GOLDEN=1 write it: either way only what
+    ``_kept`` leaves, so that a golden holds no key the comparison ignores."""
+    got = _kept(name, json.loads(json.dumps(_plain(got))))
     path = os.path.join(GOLDEN, name + '.json')
     if UPDATE:
         os.makedirs(GOLDEN, exist_ok=True)
@@ -183,7 +215,15 @@ def test_recommended_fit_lines_unchanged(window, qapp, tmp_path, recorder):
     w.mcaFitLines()
     qapp.processEvents()
     assert recorder.exceptions == []
-    _check('recommended', _state(w, recorder))
+    st = _state(w, recorder)
+    # the golden holds no strings (#796): the method the recommender chose, named in the command, the list's
+    # tooltip and the summary message, and its error scale in the recipe
+    choice = '(p1p3+fallback)'
+    assert 'the method chosen from the conditions: ' in st['command'] and choice in st['command']
+    assert 'Fit method chosen from the conditions: ' in st['tooltip'] and choice in st['tooltip']
+    assert any('chosen from the conditions' in m and choice in m for m in st['messages']), st['messages']
+    assert 'error_scale=%r' % round(st['lines_fit']['error_scale'], 3) in st['script']
+    _check('recommended', st)
 
 
 DIGEST_AT = (0, 250, 500, 750, 999)          # the channels sampled
@@ -247,7 +287,10 @@ def test_centre_outside_the_range_with_no_monitor_unchanged(window, qapp, tmp_pa
     w.mcaFitLines()
     qapp.processEvents()
     assert recorder.exceptions == []
-    _check('centre_outside', _state(w, recorder))
+    st = _state(w, recorder)
+    # the golden holds no script (#796): the monitor None reaches it
+    assert 'monitor=None' in st['script'] and 'monitor_gain' not in st['script'], st['script']
+    _check('centre_outside', st)
 
 
 @pytest.mark.parametrize('case', ['fallback', 'no_number'])
@@ -274,7 +317,11 @@ def test_limits_and_fallback_unchanged(window, qapp, tmp_path, recorder, monkeyp
     w.mcaFitLines()
     qapp.processEvents()
     assert recorder.exceptions == []
-    _check(case, _state(w, recorder))
+    st = _state(w, recorder)
+    if case == 'fallback':
+        # the golden holds no command (#796): the command's fallback words (#407)
+        assert 'fallback: no line in the sum (a test)' in st['command'], st['command']
+    _check(case, st)
 
 
 def _point(p):
@@ -305,7 +352,15 @@ def _elements_state(w, recorder):
     d = w.mcaElementsData
     assert d is not None
     arr, cols = mcaelements_store.long_rows(d)
-    return dict(_state(w, recorder), elements=dict(rows=arr, cols=cols, command=w.mcaElementsCommand()),
+    st = _state(w, recorder)
+    # the golden holds none of the window's strings (#796): the pile-up correction (its tau and error are held in
+    # the recipe) named in the command, written in the script and noticed, and the per-element fits announced
+    tau = 'tau %g +- %g us' % (st['lines_fit']['pileup']['tau_us'], st['lines_fit']['pileup']['sigma_tau_us'])
+    assert 'pile-up corrected (%s' % tau in st['command'], st['command']
+    assert "pileup={'tau_us': " in st['script'], st['script']
+    assert any(m.startswith('Fit lines, pile-up:') and tau in m for m in st['messages']), st['messages']
+    assert any('now the 7 elements' in m for m in st['messages']), st['messages']
+    return dict(st, elements=dict(rows=arr, cols=cols, command=w.mcaElementsCommand()),
                 point=_point(w.mcaElementsPoint(w.selectedMcaScanNums[0])))
 
 
@@ -332,4 +387,58 @@ def test_elements_with_a_typed_calibration_unchanged(window, qapp, tmp_path, rec
     w.mcaFitLines()
     qapp.processEvents()
     assert recorder.exceptions == []
-    _check('elements_typed', _elements_state(w, recorder))
+    st = _elements_state(w, recorder)
+    # the golden holds no script (#796): the typed calibration reaches the recipe
+    assert 'calibration=(%r, %r, %r)' % tuple(float(c) * 1.001 for c in cal) in st['script'], st['script']
+    _check('elements_typed', st)
+
+
+def test_the_recipe_compared_on_its_keys_is_no_loophole():
+    """#796's relaxation on a copy of the default golden (no window): a new field of the recipe or of the preset
+    inside it passes; a changed recipe value, a recipe key the window no longer gives, a number moved past its
+    tolerance and a new key outside the recipe all fail; and the strings are kept only where KEPT says."""
+    import copy
+    with open(os.path.join(GOLDEN, 'default.json'), encoding='utf-8') as f:
+        want = json.load(f)
+
+    def bad_of(edit):
+        got = copy.deepcopy(want)
+        edit(got)
+        bad = []
+        _same(got, want, 'default', bad)
+        return bad
+
+    def moved(path, factor):
+        def edit(g):
+            *head, last = path
+            for k in head:
+                g = g[k]
+            g[last] *= factor
+        return edit
+
+    # new fields of the recipe and of its preset pass
+    assert bad_of(lambda g: g['lines_fit'].update(new_field=1.0)) == []
+    assert bad_of(lambda g: g['lines_fit']['preset']['fit'].update(new_row='x')) == []
+    # a changed value of a key the golden holds fails: a word of the preset, a recipe number by 1e-6 (RTOL_ARITH
+    # is 1e-8), the noise measured by 1e-4 (RTOL_FIT is 1e-5), a row's I by 1e-4; within RTOL_FIT the I passes
+    assert bad_of(lambda g: g['lines_fit']['preset']['fit'].update(main='each')) == [
+        "default.lines_fit.preset.fit.main: 'each' != 'sum'"]
+    assert len(bad_of(moved(('lines_fit', 'noise_kev'), 1 + 1e-6))) == 1
+    assert len(bad_of(moved(('lines_fit', 'noise_used'), 1 + 1e-4))) == 1
+    assert len(bad_of(moved(('rows', 0, 3), 1 + 1e-4))) == 1
+    assert bad_of(moved(('rows', 0, 3), 1 + 1e-7)) == []
+    assert len(bad_of(moved(('width_err', 0, 0), 1 + 1e-4))) == 1
+    # a key the golden holds that the window no longer gives fails, in the recipe and in its preset, and so does a
+    # list of the preset of another length
+    for edit in (lambda g: g['lines_fit'].pop('noise_used'), lambda g: g['lines_fit']['preset']['line'].pop('step'),
+                 lambda g: g['lines_fit']['preset']['line']['fwhm_bounds_kev'].append(1.0),
+                 lambda g: g.update(new_key=1.0), lambda g: g.pop('limits')):  # outside the recipe: exact keys
+        with pytest.raises(AssertionError):
+            bad_of(edit)
+    # the strings: all three in 'default', the messages where a case tests one, none in the other window goldens;
+    # a golden outside WINDOW keeps everything
+    got = dict(want, messages=['m'])
+    assert set(got) - set(_kept('default', got)) == {'messages'}
+    assert set(got) - set(_kept('fallback', got)) == {'command', 'script', 'tooltip'}
+    assert set(got) - set(_kept('recommended', got)) == set(STRINGS)
+    assert _kept('refused', got) == got

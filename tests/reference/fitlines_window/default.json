@@ -152,10 +152,6 @@
   "strip_escapes": true,
   "width_from_run": true
  },
- "messages": [
-  "Fit lines: the detector's width was not measured from the run (the spectra do not reach the elastic peak (9.4 to 10.4 keV about the 10 keV beam)); the fit used 0.12 keV.",
-  "Fit lines, 9 spectra: the reader's fit (the default; plotted, merged and exported) (sum: peak 1: centre 6.4 \u00b1 0.00028, FWHM 0.28264 \u00b1 0.00052, area 0.020218 \u00b1 6.9e-05; chi2/dof 0.01); XeRay beside it. XeRay's error is sqrt(counts in the window), too small where the background is large."
- ],
  "rows": [
   [
    1,
