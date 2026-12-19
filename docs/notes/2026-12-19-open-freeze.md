@@ -3,8 +3,9 @@
 - **Date, who:** 2026-12-19, the GUI lane (#828).
 - **How it was measured (step 0):** `views/heartbeat.py`, off unless `LSS_GUI_HEARTBEAT` is set, with sections
   around the steps of `openSpecFile` (`Open: ...`), `readSpecFile` (`Read: ...`), `updateSeries` and `dataCounts`
-  (`Series: ...`, one around each MCA file's count). The run opened one real SPEC file with fluorescence scans, the
-  first time (no counts cached yet).
+  (`Series: ...`, one around each MCA file's count). The opening is a heartbeat run (`openSpecFileNamed`), so it
+  was recorded by setting `LSS_GUI_HEARTBEAT` and opening the file. The run opened one real SPEC file with
+  fluorescence scans, the first time (no counts cached yet).
 - **What it showed:** nearly all of the opening's freeze was spent in `dataCounts`, inside
   `MainWindow.countSpectra`. That counts each fluorescence scan's spectra by reading its whole MCA file line by line
   in Python, in text mode, only to count the `#S` lines (or the distinct `Point:` words on them, for a
@@ -30,3 +31,7 @@
 - **Speed:** on every MCA file of the scan of step 0, the new count was the same as the old one and several times
   faster. On a synthetic MCA file of 2,000 spectra (13 MB, warm in the disk cache), the old count took 0.041 s and
   the new one 0.008 s.
+- **The real scan, after the fix:** read from the live beamline share, the opening's longest stall stayed about
+  9.5 s. The new count does not shorten it: the count reads every MCA file, and almost all of that time is fetching
+  them over the network on the process's first read. On a local copy of the same files the count fell from 1.68 s to
+  0.54 s. The freeze itself is to move off the window's thread in a next step (#828 (b)).
