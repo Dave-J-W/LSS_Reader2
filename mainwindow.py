@@ -15134,7 +15134,7 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaCheckTimer=QTimer(self)
         self.mcaCheckTimer.setSingleShot(True)      # #743: each step arms the next once it is drawn (mcaCheckStep)
         self.mcaCheckTimer.setInterval(self.MCA_CHECK_STEP_MS)
-        self.mcaCheckTimer.timeout.connect(self.mcaCheckStep)
+        self.mcaCheckTimer.timeout.connect(self.mcaCheckTick)     # #743 step 3: mcaCheckStep, after a full draw's gap
         tabs.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
         self.ui.PlotWidget.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
 
@@ -15836,6 +15836,19 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaCheckPick(e,0,stop=False)
         if len(st['fits'])>1:
             self.mcaCheckTimer.start(self.MCA_CHECK_STEP_MS)
+
+    def mcaCheckTick(self):
+        """The play timer's tick: the next step (mcaCheckStep), unless a full draw of the page on show ended less than
+        MCA_CHECK_GAP_MS ago (#743 step 3: the page drawn whole with Fit lines' result in the pass before the play's first
+        step, or after the partner's arrival); then the step comes MCA_CHECK_GAP_MS after that draw, as after a step's
+        own drawing, so that the window has its time between the two."""
+        e=getattr(self,'mcaCheckPlaying',None)
+        cv=e.get('canvas') if e else None
+        since=time.monotonic()-getattr(cv,'_lss_drawn_at',float('-inf'))
+        if 0<=since<self.MCA_CHECK_GAP_MS/1000.0:
+            self.mcaCheckTimer.start(max(1,int(round(self.MCA_CHECK_GAP_MS-1000.0*since))))
+            return
+        self.mcaCheckStep()
 
     @heartbeat.timed('Fit check: play step')     # the play timer's tick (timeout passes no argument)
     def mcaCheckStep(self):

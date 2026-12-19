@@ -7,6 +7,7 @@ from matplotlib.backends.backend_qt5agg \
 from matplotlib.figure import Figure
 import numpy as np
 import os
+import time
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
 
 MPL_DEFAULT_PT = 10.0      # matplotlib's own font.size: the plots' text is never made smaller than this
@@ -717,6 +718,7 @@ class MplCanvas(FigureCanvas):
 		self._lss_full_key = self._size_key()    # #743: the picture a part redraw may draw onto
 		self._lss_other_boxes = None
 		self._lss_blit = None                    # #743 step 2: a part redraw's background is of this picture, made anew
+		self._lss_drawn_at = time.monotonic()    # #743 step 3: when the last full draw ended (the Fit check's play)
 
 	def _size_key(self):
 		w, h = self.get_width_height(physical=True)
