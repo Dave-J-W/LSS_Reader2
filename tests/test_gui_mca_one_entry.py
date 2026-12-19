@@ -559,8 +559,11 @@ def test_the_layout_under_combined_says_it_writes_the_sum(qapp, recorder, tmp_pa
 def test_the_previews_keys_and_refits_follow_the_model(tmp_path):
     """S6 of the review: the previews filed the engine's sum (Model 'per-element') under Fit lines' key, and an
     element-only edit then started the elements' job on that sum, which only named the main result and returned the
-    old engine elements. The sum's key now holds the preset's fit section, and the previews' elements job always
-    refits (fitpreview.elements_sum: the sum with no elements, as 'two-models')."""
+    old engine elements. The sum's key now holds the preset's fit section and, under the engine, every row the elements
+    read but the point-level ones (#809 item 3, a deliberate change of this test: an element-only edit moves the
+    sum's key, test_fitpreview_engine.py, so the engine's sum and its elements are always the settings now, and
+    fitpreview.elements_sum hands them on, not fitted again; before, it stripped the elements, as 'two-models', and
+    the job refitted them). The two-models job still refits for new settings."""
     from lss_core import fitpreview as FP
     two, spectra, eo = _elements_plan(tmp_path)
     one = _elements_plan(tmp_path, fit={'model': 'per-element', 'main': 'sum'})[0]
@@ -570,8 +573,8 @@ def test_the_previews_keys_and_refits_follow_the_model(tmp_path):
     both = procjob.fit_line_series(pg.Progress(), one.data, one.options,
                                    **one.engine_kwargs(spectra=spectra, element_options=eo))
     assert both['model'] == 'per-element' and both['elements'] is not None
-    ready = FP.elements_sum(both)
-    assert ready['elements'] is None and ready['model'] == 'two-models' and both['elements'] is not None
+    assert FP.elements_sum(both) is both                                     # the engine's elements, handed on
+    ready = dict(both, elements=None, model='two-models')                    # a two-models sum: refitted
     import copy
     other = copy.deepcopy(eo)
     other['preset'] = copy.deepcopy(other['preset'])
