@@ -1023,15 +1023,15 @@ class FitPreviews(QWidget):
 
     def _resolve_elements(self, s, now, got):
         """The per-element options now, in ``now``: the window's options for the plan, their key, and the fit code's
-        options ``fit_point`` is handed."""
+        options ``fit_point`` is handed (``fitpreview.element_point_options``: None, the series' own, under
+        'fit-lines')."""
         if 'el_key' in now:
             return now
-        from lss_core import mcaelements_fit
         spectra, eopts_for = s.element_inputs()
         eopts = eopts_for(now['plan'])
         now['eopts'] = eopts
         now['el_key'] = F.elements_key(eopts, now['sum_key'])
-        now['eo'] = mcaelements_fit.elements_options_of(spectra, s.data, eopts, got[0])
+        now['eo'] = F.element_point_options(now['plan'], spectra, s.data, eopts, got[0])
         return now
 
     def _pass(self):
