@@ -14620,17 +14620,30 @@ class MainWindow (QMainWindow, BurnTabs):
             self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended,pileup=plan.pileup,
                                         po=plan.engine_options())
 
-    def mcaFitSetupResolved(self,po,both=None):
+    # the plan's words that the per-element fit's own gate decides (mcaelements_fit.preset_options: the scatter held
+    # only where the scan crosses an edge, with the points' beams): the plan resolves the preset without the beams, so
+    # it says them whether or not the elements' fit holds the scatter
+    MCA_ELEMENTS_WORDS=('the scatter:','the rate blur')
+
+    def mcaFitSetupResolved(self,po,both=None,elements=None):
         """The Fit setup sub-tab's model line from what a Fit lines run used (#738's manual, fix round): ``po``, the
-        plan's ``presets.PresetOptions`` (the sum's options as the plan decided them, the elements' as the preset
-        resolves them; None: no fit, "no fit yet"), with the run's words (``both['words']``: the preset's and the
-        engine's, the main result's among them once the elements are in)."""
+        plan's ``presets.PresetOptions`` (None: no fit, "no fit yet"), with the run's words (``both['words']``: the
+        preset's and the engine's, the main result's among them once the elements are in). The sum's part is the
+        plan's. The elements' part is ``elements``, the ``ElementsOptions`` their fit used, after the per-element fit;
+        before it (or with no element fitted) none is said, unless the run fitted the elements itself (``both``'s
+        'elements', the 'per-element' model). The words the elements' gate decides (``MCA_ELEMENTS_WORDS``) are left
+        out: the plan says them without the points' beams."""
         tab=getattr(self,'mcaFitSetup',None)
         if tab is None:
             return
-        words=(both or {}).get('words')
-        if po is not None and words is not None:
-            po=po._replace(words=list(words))
+        if po is not None:
+            words=(both or {}).get('words')
+            words=list(po.words if words is None else words)
+            if elements is None and (both or {}).get('elements') is None:
+                po=po._replace(elements=None)
+            elif elements is not None:
+                po=po._replace(elements=elements)
+            po=po._replace(words=[w for w in words if not str(w).startswith(self.MCA_ELEMENTS_WORDS)])
         tab.set_resolved(po)
 
     def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False,pileup=None,po=None):
@@ -14683,7 +14696,13 @@ class MainWindow (QMainWindow, BurnTabs):
         if tab is not None:         # #738 Task 7a: the previews' Element choice shows this fit
             tab.previews.set_fitted_elements(efit,options)
             if po is not None:      # #738: the model line again, with the elements' options and the main result's words
-                self.mcaFitSetupResolved(po,both)
+                try:
+                    from lss_core import mcaelements_fit
+                    eo=mcaelements_fit.elements_options_of(spectra,data,options,both)
+                except Exception:   # the line only: the elements' options as the preset resolves them
+                    self.log.info('Fit lines: the per-element options for the model line',exc_info=True)
+                    eo=po.elements
+                self.mcaFitSetupResolved(po,both,elements=eo)
         self.mcaScanTau=None
         if pileup is not None:      # #421: this scan's own tau, a check beside the correction (the owner, 2026-12-16)
             self.mcaScanTauRead(edata,efit,pileup)

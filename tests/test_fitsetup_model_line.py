@@ -1,7 +1,7 @@
 """The Fit setup sub-tab's model line after Fit lines (#738, the MCA Fit setup rebuild; its manual's fix round): it
 names the model as the run resolved it (``mcapresets.model_line`` of the run's ``presets.PresetOptions``), after the
-sum and again after the per-element fit; a file opened afresh says "no fit yet". Synthetic data only (the XFNTR series
-and the seven-element file of test_fitlines_window)."""
+sum and again after the per-element fit, with the elements' part as their fit used it; a file opened afresh says "no
+fit yet". Synthetic data only (the XFNTR series and the seven-element file of test_fitlines_window)."""
 import copy
 
 import pytest
@@ -23,6 +23,8 @@ def test_the_model_line_names_the_sum_fit_after_fit_lines(window, qapp, tmp_path
     text = tab.modelLabel.text()
     assert text != NO_FIT
     assert text.startswith('Model: two-models; main result: sum.') and 'Sum: gaussian peaks on' in text
+    assert 'Each element' not in text                            # one element: no per-element fit ran
+    assert 'beam energies are not known' not in text             # the beam is known (10 keV): not the plan's word
     w.openSpecFile(fname=w.specFileName)                         # a file opened afresh: no fit with it yet
     qapp.processEvents()
     assert tab.modelLabel.text() == NO_FIT
@@ -55,3 +57,4 @@ def test_the_model_line_names_each_elements_model_after_the_per_element_fit(wind
     assert w.mcaElementsData is not None
     text = w.mcaFitSetup.modelLabel.text()
     assert text.startswith('Model: two-models;') and 'Each element: ' in text
+    assert 'beam energies are not known' not in text             # the elements' gate decides the scatter, not the plan
