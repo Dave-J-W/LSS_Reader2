@@ -176,6 +176,17 @@ def _calls(script):
     return out
 
 
+def _sum_fit(w, st):
+    """The sum's fit (the window's ``mcaLineFits[0]``): every peak's centre, FWHM and area with their errors, and
+    the chi2/dof, held at RTOL_FIT (``FITTED``). Before #796 the goldens whose messages are no longer kept held them
+    only in the summary message, to 2 to 5 figures; the message is checked to print this fit."""
+    ref = w.mcaLineFits[0]
+    assert any('(sum: %s)' % ref.summary() in m for m in st['messages']), st['messages']
+    return dict(chi2_dof=ref.chi2_dof, peaks=[dict(centre=p.centre, centre_err=p.centre_err, fwhm=p.fwhm,
+                                                   fwhm_err=p.fwhm_err, area=p.area, area_err=p.area_err)
+                                              for p in ref.peaks])
+
+
 def _close(got, want):
     """Numbers (or lists of them) equal within RTOL_ARITH."""
     if isinstance(want, list):
@@ -237,7 +248,8 @@ def test_default_fit_lines_unchanged(window, qapp, tmp_path, recorder):
     w.mcaFitLines()
     qapp.processEvents()
     assert recorder.exceptions == []
-    _check('default', _state(w, recorder))
+    st = _state(w, recorder)
+    _check('default', dict(st, sum_fit=_sum_fit(w, st)))
     _check('default_check', _check_state(w))
 
 
@@ -264,7 +276,17 @@ def test_recommended_fit_lines_unchanged(window, qapp, tmp_path, recorder):
     tip = st['tooltip']
     assert 'report its error × 1.052' in tip and 'template:win=2/series=1 × 1.053' in tip, tip
     assert 'Tried first: ' in tip and 'not run: ' in tip, tip
-    _check('recommended', st)
+    # the tooltip's other numbers: the series' (from the rows, held), the line's (the sum fit's centre, held), and
+    # the table's tie-breaks, gate and tuning conditions (the shipped table's; held nowhere else)
+    qz = [r[1] for r in st['rows']]
+    assert tip.startswith('Experiment type: xfntr (%d spectra at %d Qz levels, %g to %g 1/A: an XFNTR curve).'
+                          % (len(qz), len(set(qz)), min(qz), max(qz))), tip
+    assert 'The line: 6.4 keV, found by the reader\'s fit as set' in tip, tip
+    for words in ('(0.0147; median 0.0121)', 'on 4 matching tuning conditions', '1 of the 51 methods left out by '
+                  'the failure gate (median failure rate above 10 %)', '(0.0226; median 0.0195)',
+                  "the area method's pull SD is 1.05", 'template:win=2/series=1/terr=1 × 1', 'its errors times 1.084'):
+        assert words in tip, (words, tip)
+    _check('recommended', dict(st, sum_fit=_sum_fit(w, st)))
 
 
 DIGEST_AT = (0, 250, 500, 750, 999)          # the channels sampled
@@ -420,13 +442,7 @@ def _elements_state(w, recorder):
     assert any(m.startswith('Fit lines, pile-up:') and tau in m for m in st['messages']), st['messages']
     assert any('now the 7 elements' in m for m in st['messages']), st['messages']
     assert st['tooltip'] == '', st['tooltip']         # no recommender: the list has no tooltip
-    # the sum's fit, which the summary message alone gave before #796 (to 2 to 5 figures): its numbers, at RTOL_FIT
-    ref = w.mcaLineFits[0]
-    assert any('(sum: %s)' % ref.summary() in m for m in st['messages']), st['messages']
-    sum_fit = dict(chi2_dof=ref.chi2_dof, peaks=[dict(centre=p.centre, centre_err=p.centre_err, fwhm=p.fwhm,
-                                                      fwhm_err=p.fwhm_err, area=p.area, area_err=p.area_err)
-                                                 for p in ref.peaks])
-    return dict(st, elements=dict(rows=arr, cols=cols, command=w.mcaElementsCommand()), sum_fit=sum_fit,
+    return dict(st, elements=dict(rows=arr, cols=cols, command=w.mcaElementsCommand()), sum_fit=_sum_fit(w, st),
                 point=_point(w.mcaElementsPoint(w.selectedMcaScanNums[0])))
 
 
