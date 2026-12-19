@@ -569,7 +569,8 @@ class FluorescenceResult:
         ``engine_options``, ``engine_kwargs`` and the elements' options, ``fitlines.elements_options``), whose job
         fits the first half (``model.fit_sum``) and the elements' job the second (``model.fit_rest``), with this
         result's elements (``fitlines.elements_inputs``) and their beams (``elements['beams']``, else the rows'
-        energies). The rows then follow, as the window makes them: the sum's (``take_lines``), the pile-up correction,
+        energies), which the plan takes too (``Plan.beams``: its elements' options behind the reader's gate, after
+        #809). The rows then follow, as the window makes them: the sum's (``take_lines``), the pile-up correction,
         and Combined's where it is the main result and ``sum_rows`` is False (``fitlines.main_rows``). Returns the
         Sum's dict, its 'main' named."""
         from . import fitlines, mcapresets, procjob
@@ -586,15 +587,16 @@ class FluorescenceResult:
             fit['escape_scale'] = float(escape_scale)
         # the window's noise_set: the recipe names it only where it is not the guess from the noise
         ns = bool(noise_set) if noise_set is not None else abs(float(noise_kev) - fluo.NOISE_KEV_DEFAULT) > 1e-12
+        beams = (self.elements or {}).get('beams')
+        beams = [float(b) for b in (beams if beams is not None else [r[2] for r in self.rows])]
         plan = fitlines.Plan(data=[np.asarray(s, float) for s in self.spectra], options=o, fit=fit,
                              line_opts={'noise_kev': noise_kev}, noise_set=ns, beam_kev=beam_kev, beam_from='',
-                             recommended=False, preset=p, elements_extra=mcapresets.to_legacy(p)[2])
+                             recommended=False, preset=p, elements_extra=mcapresets.to_legacy(p)[2], beams=beams)
         inputs = fitlines.elements_inputs(self)
         spectra = eo = None
         if inputs is not None:
             spectra, dt = inputs
-            beams = self.elements.get('beams')
-            eo = fitlines.elements_options(plan, dt, beams if beams is not None else [r[2] for r in self.rows])
+            eo = fitlines.elements_options(plan, dt, beams)
         both = plan.job()(progress, plan.data, plan.options,
                           **plan.engine_kwargs(live=False, spectra=spectra, element_options=eo))
         efit = None

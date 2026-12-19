@@ -3,6 +3,7 @@ model line, every row's control, the parts and their Advanced folds, greyed rows
 (the owner's answer on #743, 2026-12-17)."""
 import pytest
 
+from lss_core import mcaelements_fit
 from lss_core import mcapresets as M
 from lss_core.fitcore import pinned
 from lss_core.fitcore import presets as P
@@ -49,10 +50,20 @@ def test_model_line_reads_the_resolved_options_and_the_words():
     text = M.model_line(r, ['a note'])
     assert text.startswith('Model: two-models; main result: sum.')
     assert 'Each element: a Gaussian with a tail and a step' in text
-    assert 'Not as asked: ' in text and "beam energies" in text          # no beam given: no scatter, said
+    each = next(p for p in text.split('. ') if p.startswith('Each element: '))
+    assert "no scatter held: the points' beam energies are not known" in each      # no beam given: no scatter, said
+    assert 'Not as asked' not in text and 'the scatter:' not in text               # in the elements' part (#824)
     assert text.endswith('Fit notes: a note')
     rung0 = M.model_line(P.to_options(P.built_in('fit-lines')))
     assert 'Each element' not in rung0
+    gate = mcaelements_fit.NO_SCATTER % ('no beam energy for every point', '3')
+    sum_only = r._replace(elements=None, words=[gate, "the scatter: neither part ticked, so none is held", 'other'])
+    line = M.model_line(sum_only)                       # no elements' part (two-models before the elements' fit):
+    assert 'scatter' not in line.split('Sum: ')[1]      # the elements' scatter words are not said, in no part
+    assert line.endswith('Not as asked: other.')        # the rest are, as before
+    with_elements = M.model_line(r._replace(words=[gate, 'other']))
+    each = next(p for p in with_elements.split('. ') if p.startswith('Each element: '))
+    assert each.endswith('no scatter held: ' + gate) and with_elements.endswith('Not as asked: other.')
     assert 'Target' not in text                         # from file, no family known: nothing said of Target
     p = P.built_in('tail-scatter')                      # #738 Task 5b: a pinned Target in fitcore.target's words
     fam = P.rows(tab='target')[0].allowed[0]
