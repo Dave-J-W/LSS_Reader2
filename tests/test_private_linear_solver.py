@@ -8,7 +8,8 @@ shape in), is Fit lines' fit of the whole scan at every point, bit for bit: ever
 errors, chi2/dof and the background, and the line test's record (the fallback's kind, the limits, the width's error,
 the noise), under both weights, with the scan's own escape scale and the line asked for as its centre (as the window
 gives it), without the beam energy and with it (the noise then measured from the run, as Fit lines measures it). No
-number of the scans is looked at: the test asks only that the two are the same."""
+number of the scans is looked at: the test asks only that the two are the same. Since #739 step 9b Fit lines itself
+is this engine, so "Fit lines" here is its chain as it ran before (``tests/fit_lines_chain.py``)."""
 import math
 
 import numpy as np
@@ -32,14 +33,14 @@ def test_rung_0_through_the_engine_is_fit_lines_on_the_real_energy_scans(k, pois
     from dataclasses import replace
     from lss_core import fitlines, mcaelements_fit as F
     from lss_core.fitcore import elements as E
-    from lss_core.fitcore import fluorescence
     each, total, options, beams, window = tpe._whole(k)
     lists = [(list(each[e]) + [None] * len(total))[:len(total)] for e in sorted(each)]   # as the window gives them
     line = F.edge_crossed(beams, F.centre_of(options['options']), window)[2]
     fo = replace(options['options'], centres=(float(line),))
     esc = fitlines.scan_escape(total, [{'Energy': float(b)} for b in beams], fo, True)['scale']
     b = dict(beam_kev=float(np.nanmedian(beams))) if beam else {}
-    fl = fluorescence.fit_line_series(total, fo, poisson=poisson, escape_scale=esc, **b)
+    from fit_lines_chain import fit_line_series_before_9b
+    fl = fit_line_series_before_9b(total, fo, poisson=poisson, escape_scale=esc, **b)
     assert fl['each']
     eo = E.ElementsOptions(line_options=fo, centre='held', width='sum', peaks='series', line_test='on',
                            weights='poisson' if poisson else 'data', escape_scale=esc, noise_from_run=beam, **b)

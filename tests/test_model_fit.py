@@ -9,6 +9,9 @@
   the bit; its error scale (#799 item 6) multiplies the Sum's errors only.
 - **'per-element'** gives the engine's sum as the Sum; the main result is Combined only with two elements or more.
 - **on_point** is called once per point, in order, with the result's own objects, and changes nothing.
+
+Since #739 step 9b Fit lines itself is the engine's rung 0, so rung 0 and 'nocheck' are held to its chain as it ran
+before (``tests/fit_lines_chain.py``); the default's Sum is Fit lines as it is now.
 - **fallback_core 'preset'** keeps the core under the fallback, with a note; 'gaussian' is Fit lines'.
 """
 import copy
@@ -17,6 +20,7 @@ import numpy as np
 import pytest
 
 import test_line_test as T
+from fit_lines_chain import fit_line_series_before_9b
 from lss_core.fitcore import elements as E
 from lss_core.fitcore import fluorescence as fl
 from lss_core.fitcore import model as M
@@ -30,9 +34,10 @@ def _preset(pid='gauss', **paths):
     return p
 
 
-def _fit_lines_of(po, data, **more):
+def _fit_lines_of(po, data, before_9b=False, **more):
     s, x = po.sum, po.extra
-    return fl.fit_line_series(data, s['options'], detector_width=s['detector_width'], noise_kev=s['noise_kev'],
+    run = fit_line_series_before_9b if before_9b else fl.fit_line_series
+    return run(data, s['options'], detector_width=s['detector_width'], noise_kev=s['noise_kev'],
                               strip_escapes=s['strip_escapes'], poisson=x['poisson'],
                               width_from_run=x['width_from_run'], fallback=x['fallback'],
                               limits_when_refused=x['limits_when_refused'], family=x['family'], **more)
@@ -71,7 +76,7 @@ def test_rung_0_through_the_entry_is_fit_lines_to_the_bit(paths):
     p = _preset('fit-lines', **paths)
     fo = T.fo(n=2) if paths.get('sum__n_peaks') else T.fo()
     r = M.fit(tot, p, elements=sp, line_options=fo)
-    f = _fit_lines_of(M.options_of(p, fo), tot)
+    f = _fit_lines_of(M.options_of(p, fo), tot, before_9b=True)
     assert f['each'] and r['model'] == 'fit-lines'
     _same_sum(r, f)
     assert r['fallback_kind'] == f['fallback_kind'] and repr(r['limits']) == repr(f['limits'])
@@ -86,7 +91,7 @@ def test_nocheck_is_fit_lines_without_its_check_to_the_bit(case, poisson):
     """Main man's Q4 (b): the recommender's plain methods (``credible=False``) through the engine."""
     make, _kind = T.CASES[case]
     sp, tot, o, fkw, ekw = make()
-    f = fl.fit_line_series(tot, o, poisson=poisson, credible=False, **fkw)
+    f = fit_line_series_before_9b(tot, o, poisson=poisson, credible=False, **fkw)
     if not f['each']:
         pytest.skip('Fit lines gives no number here')
     fe = T._engine(sp, tot, o, ekw, poisson, line_test='nocheck')

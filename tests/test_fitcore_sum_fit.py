@@ -12,6 +12,7 @@ import scipy.optimize
 
 from fitstudies import sum_fit_choice as sfc
 from lss_core.fitcore import fluorescence as fluo, peaks
+from lss_core.fitcore.elements import UNCHECKED
 
 FW = fluo.detector_fwhm(sfc.LINE)
 
@@ -178,8 +179,8 @@ def test_line_delta_chi2_by_hand():
 
 def test_the_gate_needs_the_check_a_free_width_and_a_line_energy():
     """No gate (``delta_chi2`` None, the sum's line used as before) without the check, with the width fixed, with no
-    line energy (no centre asked) or with no box; with ``fallback=False`` a gated series gets no number, as a line
-    ``credible_line`` refuses."""
+    line energy (no centre asked) or with no box; with ``fallback=False`` a gated series gets the unchecked fit's
+    number, said so, as a line ``credible_line`` refuses (#739 step 9b, a deliberate change: before, no number)."""
     data = sfc.curved(np.random.default_rng([4461, 2]), 600)
     o = sfc.box_options()
     off = fluo.fit_line_series(data, o, strip_escapes=False, credible=False, limits_when_refused=False)
@@ -194,7 +195,8 @@ def test_the_gate_needs_the_check_a_free_width_and_a_line_energy():
     gated = _fit(data)
     assert gated['delta_chi2'] is not None and gated['delta_chi2'] <= fluo.LINE_DELTA_CHI2 and gated['fallback']
     bare = _fit(data, fallback=False)
-    assert bare['each'] == [] and 'lowers its chi2' in bare['refused']
+    assert bare['each'] and bare['refused'] == '' and 'lowers its chi2' in bare['fit_lines_refused']
+    assert bare['fallback'].startswith(UNCHECKED)
 
 
 def test_the_grid_is_fixed():

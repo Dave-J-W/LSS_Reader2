@@ -9,7 +9,9 @@ data, not in the repository, skipped where absent, as on CI). The scans are thos
 - Under 'per-element' (the one model) with the scatter held, every point has a number and a finite non-zero error for
   the Sum, each element present and Combined, and Combined is the main result where it is asked.
 
-No number of the scans is looked at: the tests ask only that two paths are the same, or finite."""
+No number of the scans is looked at: the tests ask only that two paths are the same, or finite. Since #739 step 9b
+Fit lines itself is the engine's rung 0, so rung 0 is held to its chain as it ran before (``tests/fit_lines_chain.py``).
+"""
 import copy
 from dataclasses import replace
 
@@ -55,10 +57,12 @@ def _same_sum(a, b):
     assert compared > 0
 
 
-def _fit_lines(po, total, esc, **more):
+def _fit_lines(po, total, esc, before_9b=False, **more):
     from lss_core.fitcore import fluorescence as fl
+    from fit_lines_chain import fit_line_series_before_9b
     s, x = po.sum, po.extra
-    return fl.fit_line_series(total, s['options'], detector_width=s['detector_width'], noise_kev=s['noise_kev'],
+    run = fit_line_series_before_9b if before_9b else fl.fit_line_series
+    return run(total, s['options'], detector_width=s['detector_width'], noise_kev=s['noise_kev'],
                               strip_escapes=s['strip_escapes'], poisson=x['poisson'],
                               width_from_run=x['width_from_run'], fallback=x['fallback'],
                               limits_when_refused=x['limits_when_refused'], family=x['family'], escape_scale=esc,
@@ -91,7 +95,7 @@ def test_rung_0_through_the_entry_is_fit_lines_on_the_real_scans(k, poisson):
     p = _preset('fit-lines', statistics__weights='poisson' if poisson else 'data')
     po = M.options_of(p, fo, escape_scale=esc)
     r = M.fit(total, p, elements=lists, line_options=fo, escape_scale=esc, recommend=False)
-    f = _fit_lines(po, total, esc)
+    f = _fit_lines(po, total, esc, before_9b=True)
     assert f['each'] and r['elements'].series['linear']
     _same_sum(r, f)
     assert r['fallback_kind'] == f['fallback_kind'] and repr(r['limits']) == repr(f['limits'])
