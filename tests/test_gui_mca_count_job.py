@@ -1,0 +1,404 @@
+"""#828 (b): the spectra in the open file's MCA files counted off the window's thread, in a job started at opening.
+
+Opening a SPEC file counted the spectra of every fluorescence scan's MCA file on the window's thread
+(``updateSeries`` -> ``dataCounts`` -> ``countSpectra``); on the beamline's network share that froze the window for
+about 9.5 s. With deferring on (worker processes on, or the window's ``mcaCountDefer``), the opening leaves the files
+with no count in the cache to a job (``MainWindow.mcaCountStart``: ``procjob.count_spectra_paths`` by
+``procjob.start``) and lands its result when it is done (``mcaCountPoll``). Until then those scans' counts are
+unknown: None in ``scanPoints``.
+
+The suite runs with worker processes off, so the opening counts on the window's thread as before, and the other
+GUI tests read ``scanPoints`` right after opening unchanged. These tests turn deferring on (``mcaCountDefer``): the
+job then runs on a thread, and a gate (``procjob.count_spectra_paths`` replaced in this process) holds it for as long
+as a test needs. One test runs in a worker process too (procpool's state made other than 'off').
+
+What is checked, on synthetic files only:
+- while the job runs, every scan whose file it counts is unknown (None, never 0); the stale check marks nothing and
+  clears no mark from it; a live tick sees no scan grown from it, and does not count the job's files itself, while a
+  new MCA file that is not in the job is counted on the tick, as before;
+- once landed, ``scanPoints`` equals the synchronous count (deferring off, a new cache) on the same files, ``==`` on
+  the dicts, for a file with several fluorescence scans, two of them multi-element files counted by their
+  ``Point:`` words, one with fewer spectra written than SPEC points;
+- a job of file A never lands once file B is opened, nor once A is opened again;
+- a file that grows after the job counted it and before it lands: Live off, the landing counts it again (the new
+  count at once); Live on, the landing takes the job's count and the next tick counts it again and sees it grown;
+- the save and remakeStale called while the job is under way wait for it and use the complete counts;
+- the opening's turn does not call ``mcafiles.count_spectra`` on the window's thread when deferring, nor does the
+  landing for files that did not change.
+"""
+import os
+import threading
+import time
+
+import numpy as np
+import pytest
+
+import synth
+from lss_core import mcafiles
+from lss_core import procjob
+from lss_core import workbook as workbookmod
+from lss_core.series import Series
+from synthetic import mca_elements as me
+
+pytestmark = pytest.mark.gui
+
+COLUMNS = ['H', 'K', 'L', 'Seconds', 'Monc', 'Monp', 'Vortex']
+TRUE = {1: 5, 2: 2, 3: 4, 4: 3, 5: 9}      # what each scan of _make holds (see there)
+
+
+def _hkl(num, name, npts, mca_points):
+    """A fluorescence hklscan of ``npts`` SPEC points whose multi-element MCA file (7 elements) holds
+    ``mca_points`` points: one '#S' block per point and element, counted by its distinct 'Point:' words."""
+    rows = np.column_stack([np.zeros(npts), np.zeros(npts), 0.01 + 0.005 * np.arange(npts), np.ones(npts),
+                            np.full(npts, 1e5), np.full(npts, 5e4), np.zeros(npts)])
+    text = synth.spec_scan(num, name, COLUMNS, rows, command='hklscan 0 0 0 0 0.01 0.04 %d 1' % (npts - 1),
+                           image=False)
+    head, body = text.split('\n', 1)
+    return head + '\n#V vortex data:./vortex/%s_%d_mca\n' % (name, num) + body
+
+
+def _spectra(k):
+    ch = np.arange(1, 257)
+    y = 500 * np.exp(-(ch - 120.0) ** 2 / 2 / 5 ** 2) + 5
+    return [y * (j + 1) for j in range(k)]
+
+
+def _gsm(num):
+    return '#S %d  getandsave_mca 1\n#Q 0 0 0.02\n#W x %g\n#A x 0\n\n' % (num, synth.WAVELENGTH)
+
+
+def _make(root, name='cj'):
+    """A SPEC file with four fluorescence scans and a motor scan, and vortex/ beside it:
+    1 hklscan, 5 SPEC points, its multi-element MCA file 5 points;
+    2 getandsave_mca, 2 spectra;
+    3 hklscan, 6 SPEC points, its multi-element MCA file 4 points (still being written: the count is 4);
+    4 getandsave_mca, 3 spectra (the file's last fluorescence scan: live mode watches its MCA file);
+    5 a motor scan of 9 points, no detector."""
+    root = os.fspath(root)
+    os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
+    x = np.linspace(-1, 1, 9)
+    scans = [_hkl(1, name, 5, 5), _gsm(2), _hkl(3, name, 6, 4), _gsm(4),
+             synth.spec_scan(5, name, ['sh', 'Seconds', 'Monc', 'Apex2'],
+                             np.column_stack([x, x * 0 + 1, x * 0 + 1e5, x * 0 + 10]),
+                             command='ascan sh -1 1 8 1', image=False)]
+    spec = synth.write_spec(os.path.join(root, name), scans)
+    v = os.path.join(root, 'vortex')
+    me.write_mca_elements(os.path.join(v, '%s_1_mca' % name), npts=5, nbins=64, scans=(1,), name=name)
+    synth.write_mca(os.path.join(v, '%s_2_mca' % name), _spectra(2))
+    me.write_mca_elements(os.path.join(v, '%s_3_mca' % name), npts=4, nbins=64, scans=(3,), name=name, seed=3)
+    synth.write_mca(os.path.join(v, '%s_4_mca' % name), _spectra(3))
+    return spec
+
+
+class _Gates:
+    """``hold(...)``: the next count job is held at a threading.Event until it is set. ``after``: the job counts
+    first, then waits (``counted`` is set once it has); ``fake``: it returns 999 spectra for every file instead of
+    counting (a result that would show if it ever landed). Jobs with no gate left run freely."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.queue = []
+        self.all = []
+        self.calls = []
+
+    def hold(self, after=False, fake=False):
+        g = dict(event=threading.Event(), counted=threading.Event(), after=after, fake=fake)
+        with self.lock:
+            self.queue.append(g)
+            self.all.append(g)
+        return g
+
+    def take(self):
+        with self.lock:
+            return self.queue.pop(0) if self.queue else None
+
+
+@pytest.fixture
+def gates(monkeypatch):
+    out = _Gates()
+    real = procjob.count_spectra_paths
+
+    def job(progress, paths):
+        out.calls.append(list(paths))
+        g = out.take()
+        if g is None:
+            return real(progress, paths)
+        if g['fake']:
+            if not g['event'].wait(30):
+                raise TimeoutError('the test never opened the gate')
+            return {p: (os.stat(p).st_size, 999) for p in paths}
+        got = real(progress, paths) if g['after'] else None
+        g['counted'].set()
+        if not g['event'].wait(30):
+            raise TimeoutError('the test never opened the gate')
+        return got if g['after'] else real(progress, paths)
+    monkeypatch.setattr(procjob, 'count_spectra_paths', job)
+    yield out
+    for g in out.all:
+        g['event'].set()
+
+
+def _until(qapp, cond, timeout=20.0):
+    end = time.monotonic() + timeout
+    while not cond() and time.monotonic() < end:
+        qapp.processEvents()
+        threading.Event().wait(0.005)          # the recorder fixture makes time.sleep a no-op
+    return cond()
+
+
+def _landed(w, qapp, job=None):
+    """Wait for count job ``job`` (default: the one under way) to be landed by the window's timer."""
+    job = job or w.mcaCount
+    assert job is not None and job['task'].wait(120)
+    assert _until(qapp, lambda: w.mcaCount is None, timeout=60)
+    return job
+
+
+def _timer_idle(w):
+    t = getattr(w, 'mcaCountTimer', None)
+    return t is None or not t.isActive()
+
+
+def _open(w, spec, defer=True):
+    w.mcaCountDefer = defer
+    w.openSpecFile(fname=spec)
+
+
+def _sync(w, spec):
+    """The synchronous counts of ``spec``: opened with deferring off and a new count cache."""
+    w.mcaCountCache = {}
+    _open(w, spec, defer=False)
+    assert w.mcaCount is None
+    return dict(w.scanPoints)
+
+
+def _workbook_rows(w, series):
+    """A workbook beside the file with two results of ``series`` (scans 2 and 4) saved with 3 points (the file holds
+    5): r1 not marked, r2 marked 'points 3 → 5' already. A stale check with the counts marks r1 and keeps r2's
+    mark; one that took the unknown counts as 0 would clear r2's, and one that took them as complete would not be
+    told from it."""
+    wb = workbookmod.Workbook(w.workbookPath())
+    se = dict(id=series.id, kind=series.kind, scans=list(series.data_scans), status=series.status, points=3,
+              scan_points={'2': 1, '4': 2})
+    r2 = wb.add_result('scan', [2, 4], np.ones((2, 2)), ['x', 'y'], label='two', series=se, recipe='x = 2')
+    assert wb.mark_stale([series], {2: 2, 4: 3}) == {r2: 'points 3 → 5'}
+    r1 = wb.add_result('scan', [2, 4], np.ones((2, 2)), ['x', 'y'], label='one', series=se, recipe='x = 1')
+    wb.save()
+    w.workbookCache = None
+    return r1, r2
+
+
+def _marks(w):
+    return {r['id']: r.get('stale') for r in workbookmod.Workbook(w.workbookPath()).results()}
+
+
+SERIES = Series('t1', 'xfntr', 2, {1: 2, 2: 4}, status='complete')
+
+
+def test_unknown_until_landed_then_the_synchronous_counts_to_the_bit(window, qapp, recorder, tmp_path, gates,
+                                                                      monkeypatch):
+    spec = _make(tmp_path / 'data')
+    w = window
+    ref = _sync(w, spec)
+    assert ref == TRUE                                           # the files hold what _make says
+    r1, r2 = _workbook_rows(w, SERIES)                           # (the workbook in the window's folder: the file's)
+    seen = []
+    real = workbookmod.Workbook.mark_stale
+
+    def spy(self, current, points=None):
+        seen.append(None if points is None else dict(points))
+        return real(self, current, points)
+    monkeypatch.setattr(workbookmod.Workbook, 'mark_stale', spy)
+    w.mcaCountCache = {}
+    g = gates.hold()
+    _open(w, spec)
+    job = w.mcaCount
+    assert job is not None and not _timer_idle(w)
+    assert job['paths'] == frozenset(w.mcaFilePath(n) for n in (1, 2, 3, 4))
+    assert w.scanPoints == {1: None, 2: None, 3: None, 4: None, 5: 9}     # unknown, never 0; the motor scan known
+    assert w.scanPointsPending() == {1, 2, 3, 4}
+    w.seriesAll = [SERIES]
+    w.checkStaleResults()                                        # as the opening and every live tick make it
+    assert seen == [] and _marks(w) == {r1: None, r2: 'points 3 → 5'}     # nothing marked, no mark cleared
+    assert w.liveRead() == ([], [])                              # no scan grown from an unknown count
+    assert w.scanPointsPending() == {1, 2, 3, 4} and w.mcaCount is job   # the tick did not count the job's files
+    assert seen == [] and _marks(w) == {r1: None, r2: 'points 3 → 5'}     # (its stale check left too)
+    w.seriesAll = [SERIES]                                       # (the tick found the file's own series again)
+    g['event'].set()
+    _landed(w, qapp, job)
+    assert w.scanPoints == ref and w.scanPointsPending() == set() and _timer_idle(w)
+    assert seen and all(p is not None and None not in p.values() for p in seen)     # checked once landed
+    marks = _marks(w)
+    assert marks[r1] == 'points 3 → 5' and marks[r2] == 'points 3 → 5'
+    assert recorder.exceptions == []
+
+
+@pytest.fixture(params=['thread', 'process'])
+def mode(request, monkeypatch):
+    """How the count job runs: on a thread (deferring forced on, worker processes off) or in a worker process of its
+    own (procpool's state made other than 'off': deferring is then on by itself)."""
+    if request.param == 'thread':
+        yield 'thread'
+        return
+    from lss_core import procpool
+    procjob.stop()
+    monkeypatch.setattr(procpool, 'state', lambda: 'ready')
+    try:
+        yield 'process'
+    finally:
+        for t in threading.enumerate():
+            if t.name == 'lss-job-warm':
+                t.join(60)
+        procjob.stop()
+
+
+def test_the_landed_counts_are_the_synchronous_ones_in_a_thread_and_in_a_process(window, qapp, recorder, tmp_path,
+                                                                                 mode):
+    spec = _make(tmp_path / 'data')
+    w = window
+    ref = _sync(w, spec)
+    w.mcaCountCache = {}
+    w.mcaCountDefer = True if mode == 'thread' else None        # a process: deferring on by itself
+    w.openSpecFile(fname=spec)
+    job = w.mcaCount
+    assert job is not None and isinstance(job['task'], procjob.ProcessTask) == (mode == 'process')
+    _landed(w, qapp, job)
+    assert w.scanPoints == ref == TRUE
+    assert {p: c for p, (s, c) in job['task'].result.items()} == {w.mcaFilePath(n): TRUE[n] for n in (1, 2, 3, 4)}
+    assert recorder.exceptions == []
+
+
+def test_a_job_of_a_file_no_longer_open_never_lands(window, qapp, recorder, tmp_path, gates):
+    a = _make(tmp_path / 'a', name='fa')
+    b = _make(tmp_path / 'b', name='fb')
+    w = window
+    ref_b = _sync(w, b)
+    ref_a = _sync(w, a)
+    for second, ref in ((b, ref_b), (a, ref_a)):                 # another file opened; the same file opened again
+        w.mcaCountCache = {}
+        g = gates.hold(fake=True)                                # would land 999 everywhere
+        _open(w, a)
+        first = w.mcaCount
+        assert first is not None and w.scanPointsPending() == {1, 2, 3, 4}
+        _open(w, second)                                         # A's job still held: dropped here
+        assert w.mcaCount is not first
+        _landed(w, qapp)
+        assert w.scanPoints == ref
+        g['event'].set()
+        assert first['task'].wait(30)
+        _until(qapp, lambda: False, timeout=0.3)                 # time for a stale result to land, if it could
+        assert w.scanPoints == ref and _timer_idle(w)
+        assert all(c != 999 for _, c in w.mcaCountCache.values())
+    assert recorder.exceptions == []
+
+
+def test_a_file_grown_while_the_job_runs_ends_with_the_new_count_live_off(window, qapp, recorder, tmp_path, gates):
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.mcaCountCache = {}
+    g = gates.hold(after=True)                                   # counts at once, lands when the gate opens
+    _open(w, spec)
+    assert g['counted'].wait(30)
+    synth.write_mca(w.mcaFilePath(4), _spectra(5))              # the scan gains two spectra after its count
+    g['event'].set()
+    _landed(w, qapp)
+    assert w.scanPoints[4] == 5                                  # counted again at the landing: its size changed
+    assert w.scanPoints == _sync(w, spec) == {**TRUE, 4: 5}
+    assert recorder.exceptions == []
+
+
+def test_a_file_grown_while_the_job_runs_is_seen_to_grow_live_on(window, qapp, recorder, tmp_path, gates):
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.prefs['live_interval_s'] = 3600                            # the test makes the ticks
+    w.mcaCountCache = {}
+    g = gates.hold(after=True)
+    _open(w, spec)
+    job = w.mcaCount
+    w.liveCheckBox.setChecked(True)
+    assert g['counted'].wait(30)
+    synth.write_mca(w.mcaFilePath(4), _spectra(5))              # scan 4 grows after the job counted it
+    with open(spec, 'a') as f:                                   # and a new fluorescence scan arrives, not in the job
+        f.write(_gsm(6))
+    synth.write_mca(os.path.join(tmp_path, 'data', 'vortex', 'cj_6_mca'), _spectra(2))
+    reads = []
+    real = w.liveRead
+
+    def read():
+        out = real()
+        reads.append(out)
+        return out
+    w.liveRead = read
+    w.liveTick()                                                 # a tick while the job runs
+    assert reads == [([6], [])]                                  # nothing grown from an unknown count
+    assert w.scanPoints[6] == 2 and w.scanPointsPending() == {1, 2, 3, 4} and w.mcaCount is job
+    g['event'].set()
+    _landed(w, qapp, job)
+    assert w.scanPoints[4] == 3 and w.scanPointsPending() == set()    # the job's count, as it read the file
+    w.liveTick()                                                 # the next tick looks again (liveStamp reset)
+    assert reads[-1] == ([], [4])                                # and sees scan 4 grown
+    assert w.scanPoints[4] == 5 and w.scanPoints[6] == 2
+    w.liveCheckBox.setChecked(False)
+    assert w.scanPoints == _sync(w, spec) == {**TRUE, 4: 5, 6: 2}
+    assert recorder.exceptions == []
+
+
+def test_the_save_and_remake_stale_wait_for_the_counts(window, qapp, recorder, tmp_path, gates):
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.prefs['auto_save'] = False
+    ref = _sync(w, spec)
+    for step in ('save', 'remake'):
+        w.mcaCountCache = {}
+        g = gates.hold()
+        _open(w, spec)
+        w.seriesAll = [SERIES]
+        assert w.scanPointsPending() == {1, 2, 3, 4}
+        threading.Timer(0.3, g['event'].set).start()            # the job ends while the window waits for it
+        if step == 'save':
+            ids = w.saveToWorkbook('scan', [dict(scans=[2, 4], data=np.ones((2, 2)), columns=['x', 'y'],
+                                                 label='saved while counting', recipe='x = 1')])
+            assert len(ids) == 1
+            row = next(r for r in workbookmod.Workbook(w.workbookPath()).results() if r['id'] == ids[0])
+            assert row['series_points'] == 5 and workbookmod.scan_points_of(row) == {2: 2, 4: 3}
+        else:
+            wb = w.openWorkbook()
+            rid = next(r['id'] for r in wb.results() if r.get('label') == 'saved while counting')
+            jobs = []
+            w.runRemakeTracked = lambda job: jobs.append(job)
+            w.remakeStale(wb, {rid: 'test'})
+            w.remakeTimer.stop()
+            for f, _ in w.remakeJobs:
+                f.result(30)
+            w.remakeJobs = []
+            assert len(jobs) == 1 and jobs[0]['now'] == ref     # never None, never a partial dict
+            jobs[0]['progress'].finish()                         # (its busy bar: the remake itself is not run)
+        assert w.mcaCount is None and w.scanPoints == ref
+    assert recorder.exceptions == []
+
+
+def test_the_opening_does_not_count_on_the_windows_thread_when_deferring(window, qapp, recorder, tmp_path, gates,
+                                                                         monkeypatch):
+    spec = _make(tmp_path / 'data')
+    w = window
+    main = threading.current_thread()
+    calls = []
+    real = mcafiles.count_spectra
+
+    def counting(path, *a, **k):
+        calls.append((threading.current_thread() is main, os.path.basename(path)))
+        return real(path, *a, **k)
+    monkeypatch.setattr(mcafiles, 'count_spectra', counting)
+    w.mcaCountCache = {}
+    g = gates.hold()
+    _open(w, spec)
+    assert calls == []                                           # the opening's turn counted nothing
+    g['event'].set()
+    _landed(w, qapp)
+    assert sorted(calls) == [(False, 'cj_%d_mca' % n) for n in (1, 2, 3, 4)]    # the job counted each file once
+    assert w.scanPoints == TRUE                                  # landed: the files stat'ed, none read again here
+    calls.clear()
+    w.mcaCountCache = {}
+    _open(w, spec, defer=False)                                  # deferring off: on the window's thread, as before
+    assert sorted(calls) == [(True, 'cj_%d_mca' % n) for n in (1, 2, 3, 4)]
+    assert recorder.exceptions == []

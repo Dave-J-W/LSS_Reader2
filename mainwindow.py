@@ -740,6 +740,7 @@ class MainWindow (QMainWindow, BurnTabs):
             return
         self.specFileName=fname
         self.specWarmDrop()                   # #743 step 4: the last opening's reading ahead is never taken now
+        self.mcaCountDrop()                   # #828 (b): nor its MCA spectra counts (another file, or this one again)
         if self.specFileName!='':
             with heartbeat.section('Open: window cleared (clearAll)'):
                 self.clearAll()
@@ -942,7 +943,9 @@ class MainWindow (QMainWindow, BurnTabs):
                     if not self.absFacEnergyCheckBox.isChecked():   # with "from E", the scans' energy sets it
                         self.ui.AbsFacLineEdit.setText(str(ABSFAC_10KEV)) # 50 um Al at 10 keV (was '1.42')
             with heartbeat.section('Read: series (frames and spectra counted on disk)'):
-                self.updateSeries()             # after the folders are known: it counts the frames and spectra on disk
+                # after the folders are known: it counts the frames and spectra on disk (#828 (b): the MCA files in
+                # a job when worker processes are on)
+                self.updateSeries(defer=self.mcaCountDefers())
             with heartbeat.section('Read: stale results checked'):
                 self.checkStaleResults()
         self.ui.statusBar.showMessage('Done')
@@ -1010,9 +1013,13 @@ class MainWindow (QMainWindow, BurnTabs):
         self.seriesComboBox=box
         self.seriesList=[]
 
-    def updateSeries(self,live=False):
+    def updateSeries(self,live=False,defer=False):
         """The series of the open file (lss_core.series.all_series) into the
         Series list and the scan rows' tooltips and tints.
+
+        ``defer`` (the opening, #828 (b)): the MCA files with no count in the cache are counted by a job
+        (mcaCountStart), their scans' counts unknown (None) in scanPoints until it lands. The series and the
+        rows' tooltips are made from the scans' ScanInfo, not from scanPoints, so they do not wait for it.
 
         ``live`` (a live tick, liveRead; #493): the scans' ScanInfo is kept
         between readings (scan_info's cache), the series are worked out again
@@ -1028,8 +1035,19 @@ class MainWindow (QMainWindow, BurnTabs):
         try:
             with heartbeat.section('Series: scan_info'):
                 info=seriesmod.scan_info(self.specData,self.specPar,cache)
+            points={x.num:x.points for x in info}
+            self._scanPointsFrom=points                  # #828 (b): the SPEC points the counts are made from
+            pending=set()
             with heartbeat.section('Series: dataCounts (frames and spectra on disk)'):
-                self.scanPoints=self.dataCounts({x.num:x.points for x in info})
+                self.scanPoints=self.dataCounts(points,defer=defer,pending=pending)
+            if defer and pending:
+                with heartbeat.section('Series: MCA spectra count started (off the window\'s thread)'):
+                    try:
+                        self.mcaCountStart(pending)
+                    except Exception:                    # noqa: BLE001 (no job: counted here, as before)
+                        self.log.info('the MCA spectra count of %s not started',self.specFileName,exc_info=True)
+                        self.mcaCountDrop()
+                        self.scanPoints=self.dataCounts(points)
             last=getattr(self,'_seriesFrom',None)
             if live and last is not None and last[0]==info and last[1]==growing:
                 found=last[2]                        # no scan changed: the same series
@@ -1255,7 +1273,7 @@ class MainWindow (QMainWindow, BurnTabs):
         head=getattr(self,'mcafhead',None)
         return head+str(scan)+getattr(self,'mcaftail','_mca') if head else None
 
-    def dataCounts(self,points):
+    def dataCounts(self,points,defer=False,pending=None):
         """{scan: frames or spectra on disk}: a Pilatus scan counts the images
         written (one listing of the folder), a fluorescence scan the spectra
         in its MCA file (re-read only when the file's size changed); neither
@@ -1263,7 +1281,13 @@ class MainWindow (QMainWindow, BurnTabs):
         (a spectrum-only scan, getandsave_mca, has no SPEC points: its
         spectra). Other scans: their SPEC points. Live mode and the stale
         check compare these, so a frame or spectrum written after its SPEC
-        line still counts as new data."""
+        line still counts as new data.
+
+        #828 (b): a fluorescence scan's count can be unknown, None (never 0): when its MCA file is being counted by
+        the opening's count job (mcaCountStart) still under way, or, with ``defer``, when its file has no count of
+        its present size in the cache (the opening: the file is left to that job, not read here). The unknown
+        scans' MCA paths are added to the set ``pending`` when one is given. Without ``defer`` and with no job under
+        way, the count is the synchronous one, as before."""
         import re
         out=dict(points)
         par=getattr(self,'specPar',{}) or {}
@@ -1290,8 +1314,15 @@ class MainWindow (QMainWindow, BurnTabs):
         cache=getattr(self,'mcaCountCache',None)
         if cache is None:
             cache=self.mcaCountCache={}
+        job=getattr(self,'mcaCount',None)
+        busy=job['paths'] if job is not None and self.mcaCountCurrent(job) else frozenset()
         for n in [n for n in out if par.get(n,{}).get('Detector')=='Vortex']:
             path=self.mcaFilePath(n)
+            if path in busy:                                  # #828 (b): the job counts it; unknown until it lands
+                out[n]=None
+                if pending is not None:
+                    pending.add(path)
+                continue
             try:
                 size=os.stat(path).st_size if path else None
             except OSError:
@@ -1300,6 +1331,11 @@ class MainWindow (QMainWindow, BurnTabs):
                 out[n]=0 if out[n] else out[n]
                 continue
             if cache.get(path,(None,))[0]!=size:
+                if defer:                                     # #828 (b): left to the count job, not read here
+                    out[n]=None
+                    if pending is not None:
+                        pending.add(path)
+                    continue
                 with heartbeat.section('Series: countSpectra (an MCA file read)'):
                     cache[path]=(size,self.countSpectra(path))
             k=cache[path][1]
@@ -1313,6 +1349,164 @@ class MainWindow (QMainWindow, BurnTabs):
         #828: counted at the byte level, the same count as the line-by-line
         read it replaces (lss_core.mcafiles.count_spectra)."""
         return mcafiles.count_spectra(path)
+
+    # #828 (b): the spectra in every fluorescence scan's MCA file were counted at the opening on the window's thread
+    # (updateSeries -> dataCounts -> countSpectra), and on the beamline's network share reading every MCA file the
+    # first time froze the window for about 9.5 s. The opening now leaves the files with no count in the cache to a
+    # job (mcaCountStart: procjob.count_spectra_paths, by procjob.start: in a worker process when worker processes are
+    # on, else on a thread), as #743 step 4 reads the Experiment ahead (specWarmStart), and the window takes the result
+    # when it is done (mcaCountPoll, every MCA_COUNT_POLL_MS). Until then those scans' counts are unknown: None in
+    # scanPoints, never a number, and every reader says so (scanPointsPending): the stale check is not made (run again
+    # when the counts land: a stale mark is never set nor cleared from an unknown count), a live tick sees no scan
+    # grown from one and does not count the job's files itself, and the paths that need the counts (the save,
+    # remakeStale) wait for them (scanPointsKnown). A job whose generation is not the current one (another file opened,
+    # the same file opened again, the window closed) or whose path is not the open file's is dropped, its process
+    # ended: its counts never land. The opening defers only when worker processes are on (mcaCountDefers): with them
+    # off (the test suite, or Preferences) it counts on the window's thread as before, so that every count is known
+    # when the opening returns and no caller or test reading scanPoints after it depends on a thread's timing (the
+    # cost: with worker processes off, the opening still waits for the count); the window's attribute mcaCountDefer
+    # (True/False) overrides that. No status-bar line: it is not a task of the user's.
+    MCA_COUNT_POLL_MS=30            # ms between two looks for the count job's result
+    MCA_COUNT_LABEL='MCA files: spectra counted'
+
+    def mcaCountDefers(self):
+        """Whether the opening leaves the MCA files' counts to a job (dataCounts' ``defer``): the window's
+        ``mcaCountDefer`` when it is set (True or False), else whether worker processes are on (procpool's state)."""
+        force=getattr(self,'mcaCountDefer',None)
+        if force is not None:
+            return bool(force)
+        from lss_core import procpool
+        return procpool.state()!='off'
+
+    def scanPointsPending(self):
+        """The scans whose count is unknown (None in scanPoints): their MCA file is being counted by the opening's
+        job (#828 (b))."""
+        return {n for n,v in (getattr(self,'scanPoints',None) or {}).items() if v is None}
+
+    def mcaCountStart(self,paths):
+        """Count the spectra of MCA files ``paths`` in a job (procjob.count_spectra_paths): in a worker process of
+        its own when worker processes are on, else on a thread; no status-bar line. A job of the open file already
+        counting all of them is kept; otherwise the one under way, if any, is dropped and one job counts them all."""
+        paths=set(paths)
+        if not paths:
+            return
+        job=getattr(self,'mcaCount',None)
+        if job is not None and self.mcaCountCurrent(job) and paths<=job['paths']:
+            return
+        self.mcaCountDrop()
+        spec=os.path.abspath(self.specFileName)
+        order=sorted(paths)
+        task=procjob.start(procjob.count_spectra_paths,(order,),label=self.MCA_COUNT_LABEL,
+                           progress=progressmod.Progress(self.MCA_COUNT_LABEL,track=False))
+        self.mcaCount=dict(gen=self.mcaCountGen,spec=spec,paths=frozenset(order),task=task)
+        timer=getattr(self,'mcaCountTimer',None)
+        if timer is None:
+            timer=self.mcaCountTimer=QTimer(self)
+            timer.timeout.connect(self.mcaCountPoll)
+        timer.start(self.MCA_COUNT_POLL_MS)
+
+    def mcaCountDrop(self):
+        """Drop the count job under way, if any: the generation moves on so that its result never lands, and its
+        timer stops. A process still counting is ended (ProcessTask.kill); a thread is cancelled (it stops at its
+        next file)."""
+        self.mcaCountGen=getattr(self,'mcaCountGen',0)+1
+        job=getattr(self,'mcaCount',None)
+        self.mcaCount=None
+        timer=getattr(self,'mcaCountTimer',None)
+        if timer is not None:
+            try:
+                timer.stop()
+            except RuntimeError:            # the window is being deleted
+                pass
+        t=job['task'] if job is not None else None
+        if t is not None and not t.done:
+            (t.kill if hasattr(t,'kill') else t.cancel)()
+
+    def mcaCountCurrent(self,job):
+        """Whether count job ``job`` still belongs to the open file: its generation the current one and its path the
+        open file's."""
+        name=getattr(self,'specFileName',None)
+        return (job.get('gen')==getattr(self,'mcaCountGen',None) and bool(name)
+                and os.path.abspath(name)==job['spec'])
+
+    def mcaCountTake(self,wait=False,check=True):
+        """The count job's result landed (mcaCountLand) once it is done, when it is still current (mcaCountCurrent);
+        else dropped, before any wait. ``wait``: when it is current but not done, wait for it (scanPointsKnown).
+        ``check``: the stale check made when the counts land. True when landed."""
+        job=getattr(self,'mcaCount',None)
+        if job is None:
+            return False
+        if not self.mcaCountCurrent(job):
+            self.mcaCountDrop()
+            return False
+        task=job['task']
+        if not task.done:
+            if not wait:
+                return False
+            task.wait()
+        self.mcaCountDrop()
+        self.mcaCountLand(task,check)
+        return True
+
+    def mcaCountLand(self,task,check=True):
+        """The count job's {path: (size, spectra)} into the count cache, then the unknown counts made known.
+        Live off: scanPoints counted again from the cache (dataCounts: the files stat'ed, and only one that grew
+        since the job counted it read again here), the same counts as the synchronous path. Live on: the unknown
+        scans take the counts as the job read them and the next live tick is made to look (liveStamp reset), so that
+        a scan that grew while the job ran is counted again there and seen to have grown (liveRead), as any tick sees
+        it. A job that failed: counted here, as before. Then the stale check (``check``), not made while they were
+        unknown."""
+        cache=getattr(self,'mcaCountCache',None)
+        if cache is None:
+            cache=self.mcaCountCache={}
+        got=task.result if task.error is None and isinstance(task.result,dict) else None
+        if got is None:
+            self.log.info('the MCA spectra count of %s failed; counted here',self.specFileName,exc_info=task.error)
+        else:
+            cache.update(got)
+        points=getattr(self,'_scanPointsFrom',None)
+        if points is None:
+            return
+        now=None
+        if got is not None and self.liveOn():
+            now=dict(getattr(self,'scanPoints',None) or {})
+            for n in [n for n,v in now.items() if v is None]:
+                path=self.mcaFilePath(n)
+                if path not in got:             # (a file the job could not stat: counted here as always)
+                    now=None
+                    break
+                k=got[path][1]
+                now[n]=k if not points.get(n) else min(points[n],k)     # as dataCounts
+        if now is not None:
+            self.scanPoints=now
+            self.liveStamp=None                 # the next tick looks again: what grew meanwhile is seen to grow
+        else:
+            self.scanPoints=self.dataCounts(points)
+        if check:
+            self.checkStaleResults()
+
+    def mcaCountPoll(self):
+        """The count job's timer: its result landed once it is done (mcaCountTake); the timer stops when none is
+        left."""
+        job=getattr(self,'mcaCount',None)
+        if job is None or not self.mcaCountCurrent(job):
+            self.mcaCountDrop()
+            return
+        if job['task'].done:
+            self.mcaCountTake()
+
+    def scanPointsKnown(self):
+        """scanPoints with every count known, for the paths that need them (the save's series points, remakeStale):
+        the count job under way is waited for and landed (its stale check made once this turn is over: the caller
+        may be writing the workbook); a count still unknown with no job left is counted here, as before. None when no
+        file was read."""
+        if getattr(self,'scanPoints',None) is None:
+            return None
+        if getattr(self,'mcaCount',None) is not None and self.mcaCountTake(wait=True,check=False):
+            QTimer.singleShot(0,self.checkStaleResults)
+        if self.scanPointsPending():         # (a job dropped as not current: no job is under way now)
+            self.scanPoints=self.dataCounts(self._scanPointsFrom)
+        return self.scanPoints
 
     def liveTick(self):
         """L1: the file grew: read it again, keep the selection (L3), stop at the end (L4)."""
@@ -1371,7 +1565,9 @@ class MainWindow (QMainWindow, BurnTabs):
             self.readSpecFile()
             return new,[]
         self.updateSeries(live=True)                 # #493: only what changed since the last tick
-        grown=[n for n in scannums if n in old_pts and self.scanPoints.get(n,0)>old_pts[n]]
+        # #828 (b): a count unknown before or now (its MCA file in the opening's count job) is no growth either way
+        grown=[n for n in scannums if old_pts.get(n) is not None and self.scanPoints.get(n) is not None
+               and self.scanPoints[n]>old_pts[n]]
         self.checkStaleResults()
         if (new or grown) and self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
             # F83: the timeline on show follows the growing file; #477: once this tick is over (its reading runs on a
@@ -1424,7 +1620,8 @@ class MainWindow (QMainWindow, BurnTabs):
                 def written(k):            # the frame's image is on disk (a frame may be listed before it is)
                     if self.det!='Pilatus' or k>=len(rows_scan):
                         return True
-                    return int(rows_frame[k])<counts.get(int(rows_scan[k]),10**9)
+                    c=counts.get(int(rows_scan[k]))          # (#828 (b): Pilatus counts are never unknown; None
+                    return c is None or int(rows_frame[k])<c  # would be, as a scan not counted: written)
                 il.blockSignals(True)
                 for k in range(il.count()):
                     it=il.item(k)
@@ -1472,7 +1669,7 @@ class MainWindow (QMainWindow, BurnTabs):
             cur=next((s for s in self.seriesAll if s.id==first.get('series')),None) or \
                 next((s for s in self.seriesAll if saved and saved[0] in s.data_scans),None)
             job=dict(recipe=recipe,spec=self.specFileName,scans=list(cur.data_scans if cur is not None else saved),
-                     then=workbookmod.scan_points_of(first),now=dict(self.scanPoints),series=list(self.seriesAll),
+                     then=workbookmod.scan_points_of(first),now=dict(self.scanPointsKnown()),series=list(self.seriesAll),
                      members=[(r['id'],r.get('label'),stale[r['id']]) for r in members],exp=self.remakeExperiment())
             if getattr(self,'remakePool',None) is None:     # independent remakes; stored here, in collectRemakes
                 self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=min(2,progressmod.workers()),
@@ -13205,7 +13402,7 @@ class MainWindow (QMainWindow, BurnTabs):
                 for it in items:
                     if 'series' not in it:
                         it['series']=workbookmod.series_for(it.get('scans',[]),getattr(self,'seriesAll',[]),
-                                                            getattr(self,'scanPoints',None))
+                                                            self.scanPointsKnown())   # #828 (b): never unknown
                 ids=[wb.add_result(kind,note=note,origin='auto' if auto else 'user',**it) for it in items]
             self.saveWorkbook(wb)
             for it,i in zip(items,ids):
@@ -13657,6 +13854,7 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaPartnerDrop()           # #743: the Fit check's partner worker, if any, is ended and its result dropped
         self.mcaCheckLaterDrop()        # #743 step 3: and the Fit check's redraws still to come are not made
         self.specWarmDrop()             # #743 step 4: the SPEC file's reading ahead, if any, dropped, its timer stopped
+        self.mcaCountDrop()             # #828 (b): and its MCA spectra count job, its process ended
         self.mcaCheckForward=False
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
@@ -13744,7 +13942,14 @@ class MainWindow (QMainWindow, BurnTabs):
     def checkStaleResults(self):
         """After the SPEC file is read or updated: saved results whose series
         has changed since (more scans, another status) are marked stale in
-        the workbook, with a message. The step towards live updates (F1–F5)."""
+        the workbook, with a message. The step towards live updates (F1–F5).
+        #828 (b): not made while a count is unknown (scanPointsPending: the opening's count job under way), and made
+        when the counts land (mcaCountLand). mark_stale writes every row's whole reason, the points' part with the
+        rest, so a check without the counts would clear a 'points' mark it cannot judge; waiting here would bring the
+        opening's freeze back."""
+        if self.scanPointsPending():
+            self.log.info('stale check left until the MCA spectra counts land')
+            return
         try:
             path=self.workbookPath()
         except Exception:
