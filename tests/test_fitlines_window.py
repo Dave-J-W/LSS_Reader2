@@ -17,8 +17,9 @@ same before and after the move (#482: CI's runners differ); a per-element centre
 centres, within ``ABS_OFFSET_KEV``, and a per-element summing_cost at ``RTOL_SUMMING`` (both wider since the scatter
 peak is held by default, #632/#640: measured below). Pure arithmetic (energies, sums, normalisations, recipes' numbers)
 at rtol 1e-8. Neither tolerance is loose: RTOL_ARITH, 1e-8, sits well above the last digits CI's BLAS moves (CI's
-runners and a PC differed by up to 5e-10 relative in tests/test_pinhole.py's distance calibration, a computation of
-its own, not this file's), and RTOL_FIT, 1e-5, follows a least-squares fit's last digits. The per-element spectra of the Elements page's point are compared as a digest (``_digest``), not channel by channel."""
+runners and a PC differed by up to 5e-10 relative in tests/test_pinhole.py's distance calibration, a computation of its
+own, not this file's), and RTOL_FIT, 1e-5, follows a least-squares fit's last digits. The per-element spectra of the
+Elements page's point are compared as a digest (``_digest``), not channel by channel."""
 import json
 import math
 import os
