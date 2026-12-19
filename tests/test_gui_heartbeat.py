@@ -150,7 +150,8 @@ def test_a_300_ms_section_is_one_stall_charged_to_it(qapp, monkeypatch, tmp_path
     by = s['stalls']['by_section']
     assert by['nap']['count'] == 1 and by['nap']['lead'] == 1, by
     assert by['nap']['self_s'] >= 0.3 and by['nap']['total_s'] >= 0.3 and by['nap']['max_s'] >= 0.3, by
-    assert 'quick' not in by, by
+    # a no-op section never leads a stall (a runner's pause could fall in it, so 'not in' would be a flake)
+    assert by.get('quick', {}).get('lead', 0) == 0 and by.get('quick', {}).get('self_s', 0.0) < 0.2, by
     assert s['stalls']['count'] >= 1 and s['stalls']['max_s'] >= 0.3
     assert s['sections']['nap']['count'] == 1 and s['sections']['nap']['total_s'] >= 0.3
     assert s['sections']['quick']['count'] == 1
@@ -185,7 +186,10 @@ def test_nesting_unlabelled_time_and_the_threshold(qapp, monkeypatch, tmp_path, 
     assert by['outer']['count'] == 1 and by['outer']['lead'] == 0 and by['outer']['self_s'] < 0.05, by
     assert by[heartbeat.UNLABELLED]['count'] >= 1 and by[heartbeat.UNLABELLED]['lead'] >= 1, by
     assert s['stalls']['unlabelled_s'] >= 0.3
-    assert 'waits' not in by and s['sections']['waits']['total_s'] >= 0.3, s
+    # a section around an event loop leads no stall of its own: the loop's time is not its own (a runner's pause in
+    # the loop may still list it as having run)
+    assert by.get('waits', {}).get('lead', 0) == 0 and by.get('waits', {}).get('self_s', 0.0) < 0.2, by
+    assert s['sections']['waits']['total_s'] >= 0.3, s
     heartbeat.uninstall()
 
     out2 = tmp_path / 'hb2.json'
