@@ -610,6 +610,12 @@ def test_the_lane_labels_do_not_hold_the_window_at_its_height(window, qapp, reco
     window.show()
     window.openSpecFile(fname=NX)
     window.directory = str(tmp_path)
+    qapp.processEvents()
+    window.resize(1600, 1)                               # the window's least height before the lanes grow, as the
+    qapp.processEvents()                                 # window takes it (the MCA tab's portrait layout,
+    low = max(700, window.height())                      # LSS_TEST_SCREEN=portrait, holds it above 700 px); the
+    window.resize(1600, 1000)                            # labels must add nothing to it
+    qapp.processEvents()
     window.ui.PlotWidget.setCurrentWidget(window.timelineTab)
     qapp.processEvents()
     tab = window.timelineTab
@@ -617,7 +623,7 @@ def test_the_lane_labels_do_not_hold_the_window_at_its_height(window, qapp, reco
     window.layout().activate()
     window.resize(1600, 700)
     qapp.processEvents()
-    assert window.height() == 700
+    assert window.height() == low
     for key, _text, h in tab.view.lanes:                                 # each label beside its lane, as high
         assert tab.laneLabels[key].height() == h and tab.laneLabels[key].y() == tab.view.lane_top(key)[0]
     assert recorder.exceptions == []
