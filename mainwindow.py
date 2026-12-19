@@ -4304,6 +4304,10 @@ class MainWindow (QMainWindow, BurnTabs):
         sum's rows kept beside them."""
         if getattr(self,'mcaMainCombined',False) and not sum_rows:
             return '# these intensities are Combined, the per-element fits added (the main result); not scriptable yet'
+        why=fitlines.remake_refusal(getattr(self,'mcaLinesFit',None))   # the review's B2: another model's rows
+        if why:
+            model=mcapresets.validate(self.mcaLinesFit['preset'])[0]['fit']['model']
+            return "# these intensities are the %r model's; %s" % (model,why)
         if not getattr(self,'mcaSumScript',None):
             return '# these intensities came from peak fits or were edited; not scriptable yet'
         scans,lo,hi,complete=self.mcaSumScript
@@ -14582,6 +14586,10 @@ class MainWindow (QMainWindow, BurnTabs):
         self.command=out.command
         for text,level in out.notices:
             self.notify(text,title='Fit lines',level=level)
+        why=fitlines.remake_refusal(out.lines_fit)       # the review's B2: no recipe for another model's rows
+        if why:
+            self.notify('Fit lines: %s: these rows are not scripted, and Live does not remake them.' % why,
+                        title='Fit lines',level='info')
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:
             tab.set_result(self.mcaFitSummary())

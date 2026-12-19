@@ -124,6 +124,7 @@ class FluoResult:
     scan_tau: object = None       # lss_core.pileup.ScanTau: the scan's own tau (#421), where the correction applied
     waiting: str = ''             # why no fit was made ('' when it was)
     recipe: str = ''
+    no_remake: str = ''           # why the rows get no recipe (fitlines.remake_refusal: another model's), or ''
     stopped: bool = False         # the per-element fits were stopped (ELEMENTS_STOPPED): the sum shown, not auto-saved
 
 
@@ -283,6 +284,10 @@ def fluo_job(exp, scans, st, progress=None):
     flu.command = oc.command
     flu.preset = oc.lines_fit.get('preset')          # #636: _flu.txt's second header line, as the window's
     out.recipe = fitlines.fluorescence_recipe(scans, kw, oc.lines_fit)
+    out.no_remake = fitlines.remake_refusal(oc.lines_fit)     # the review's B2: saved without a recipe
+    if out.no_remake:
+        out.notices.append(('Fit lines: %s: these rows are saved without a recipe, so Live does not remake them.'
+                            % out.no_remake, 'info'))
 
     def partner(pl, half, fwhm, centre):
         try:
@@ -474,7 +479,7 @@ class FluoModel(ExperimentModel):
             kind, its = live.item_for(live.parse(r.recipe), r.exafs, r.scans)
             return [(kind, dict(its[0], recipe=r.recipe))]
         kind, its = live.item_for(live.parse(r.recipe), r.flu, r.scans, label=r.flu.command)
-        out = [(kind, dict(its[0], recipe=r.recipe))]
+        out = [(kind, dict(its[0], recipe='' if r.no_remake else r.recipe))]     # B2: another model's rows
         if r.elements is not None:
             out.append(('fluorescence elements', fitlines.elements_item(r.elements, r.scans, r.flu.command,
                                                                          getattr(r.plan, 'elements_extra', None),

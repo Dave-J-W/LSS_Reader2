@@ -3030,7 +3030,9 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     workbook item's settings a `main` entry naming it (`fitlines.main_line`); where Combined was asked but fewer than
     two elements were fitted they say the sum's, and why. Every built-in keeps the sum as the main result: its
     numbers do not change (to the bit, `tests/test_gui_mca_one_entry.py`).
-  - Caveat: Combined has no recipe yet, so its rows are not scripted (the Script pane says so) and its limits,
+  - Caveat: rows of Model 'per-element' or 'fit-lines' have no recipe yet (a script's `flu.fit_lines` fits as two
+    models): they are not scripted nor remade by Live, in either window, and Fit lines says so. Combined has no recipe
+    yet either, so its rows are not scripted (the Script pane says so) and its limits,
     width error and pile-up factors files, which are the sum's, are not written for them. While Fit lines runs, the
     Fit check now draws the reader's fits only (the entry has no hook for XeRay's live fits). The Experiment layout
     does not yet write the `#main result:` line nor swap its rows.

@@ -329,3 +329,57 @@ def test_the_elements_job_never_writes_into_the_sum_result_it_is_given(tmp_path)
     assert np.array_equal(again.combined['I'], fresh.combined['I'])
     assert not np.array_equal(again.combined['I'], first.combined['I'])
     assert sorted(both) == keys
+
+
+def test_rows_of_another_model_are_not_scripted_and_say_why(tmp_path):
+    """B2 of the review: rows of Model 'per-element' or 'fit-lines' (selectable since step 9) were scripted and remade
+    by Live as Fit lines' two-models sum, another method. Until a script can remake the model they have no recipe,
+    and the refusal says so (fitlines.remake_refusal); the default keeps its recipe."""
+    p, spectra, eo = _elements_plan(tmp_path, fit={'model': 'per-element', 'main': 'sum'})
+    lf = {'preset': p.preset}
+    why = fitlines.remake_refusal(lf)
+    assert why == "scripts can't remake the 'per-element' model yet"
+    assert fitlines.remake_refusal({'preset': mcapresets.built_in(mcapresets.DEFAULT)}) == ''
+    assert fitlines.remake_refusal({}) == '' and fitlines.remake_refusal(None) == ''
+
+
+@pytest.mark.gui
+def test_the_windows_rows_of_another_model_have_no_recipe(window, qapp, tmp_path, recorder):
+    import copy
+    from test_fitlines_window import _open_elements
+    w = _open_elements(window, qapp, tmp_path)
+    p = copy.deepcopy(w.mcaPreset)
+    p['fit'] = {'model': 'per-element', 'main': 'sum'}
+    w.mcaPresetApply(p)
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    assert w.fluorescenceScript('x') == "# these intensities are the 'per-element' model's; scripts can't remake " \
+                                       "the 'per-element' model yet"
+    assert w.recipe(w.fluorescenceScript) == ''
+    assert any("scripts can't remake the 'per-element' model yet" in str(m) for m in recorder.messages)
+    items = _saved(w)
+    assert items and not items[0]['recipe']
+    assert recorder.exceptions == []
+
+
+def test_the_layouts_rows_of_another_model_are_saved_without_a_recipe(qapp, recorder, tmp_path):
+    from test_expgui_fluo import _reduce_page, _window
+    from test_fitlines_window import _elements_spec
+    spec = _elements_spec(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        pre = mcapresets.built_in(mcapresets.DEFAULT)
+        pre['fit'] = {'model': 'per-element', 'main': 'sum'}
+        m.settings['preset'] = pre
+        m.settings['elements_extra'] = mcapresets.to_legacy(pre)[2]
+        _reduce_page(qapp, w, m, sorted(m.exp.scans), '4600:5400')
+        r = m.result
+        assert r.outcome is not None and r.no_remake == "scripts can't remake the 'per-element' model yet"
+        assert any(r.no_remake in t for t, _lv in r.notices)
+        items = m.items()
+        assert items and items[0][0] == 'fluorescence' and items[0][1]['recipe'] == ''
+    finally:
+        w.close()
+    assert recorder.exceptions == []

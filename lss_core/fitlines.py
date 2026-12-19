@@ -1082,6 +1082,21 @@ def name_main(both, plan, data):
     return model.fit_rest(both, plan.engine_options(), None, data)
 
 
+REMAKE_REFUSED = "scripts can't remake the %r model yet"
+
+
+def remake_refusal(lines_fit):
+    """'' where a recipe remakes Fit lines' rows as they were made, else why not (the review's B2 of #739 step 9):
+    a recipe's ``flu.fit_lines(...)`` fits as 'two-models' (``FluorescenceResult.fit_lines``), so rows of another
+    model (the preset's ``fit.model``, ``lines_fit['preset']``: 'per-element' or 'fit-lines') get no recipe until
+    scripts can remake that model, and say so."""
+    pre = (lines_fit or {}).get('preset')
+    if not pre:
+        return ''
+    model = mcapresets.validate(pre)[0]['fit']['model']
+    return '' if model == 'two-models' else REMAKE_REFUSED % model
+
+
 def main_line(both):
     """The files' line naming the scan's main result (#736's A: "the export names which one it wrote"; #739 step 9):
     'main result: ' and its words (``presets.MAINS``), with why where Combined was asked but fewer than two elements
