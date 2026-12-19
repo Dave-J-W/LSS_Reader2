@@ -155,6 +155,33 @@ def _state(w, recorder):
                 messages=[str(m) for m in recorder.messages if 'Fit lines' in str(m)])
 
 
+def _calls(script):
+    """The calls of the recipe ``script`` by their function's name (exp.fluorescence: 'fluorescence'), each as
+    (positional arguments, keyword arguments), literal values with tuples as lists, None for an argument that is
+    no literal (the FitOptions inside fit_lines): what a script carries, compared as values, not as text (#796)."""
+    import ast
+
+    def value(node):
+        try:
+            return _plain(ast.literal_eval(node))
+        except ValueError:
+            return None
+    out = {}
+    for node in ast.walk(ast.parse(script)):
+        if isinstance(node, ast.Call):
+            f = node.func
+            out[f.attr if isinstance(f, ast.Attribute) else f.id] = (
+                [value(a) for a in node.args], {k.arg: value(k.value) for k in node.keywords})
+    return out
+
+
+def _close(got, want):
+    """Numbers (or lists of them) equal within RTOL_ARITH."""
+    if isinstance(want, list):
+        return isinstance(got, list) and len(got) == len(want) and all(map(_close, got, want))
+    return isinstance(got, (int, float)) and not isinstance(got, bool) and math.isclose(got, want, rel_tol=RTOL_ARITH)
+
+
 def _check_state(w):
     st = w.mcaCheckState()
     out = {k: st.get(k) for k in ('k', 'xlabel', 'labels', 'qz', 'markers', 'windows', 'qc', 'partner_why', 'view',
@@ -227,7 +254,8 @@ def test_recommended_fit_lines_unchanged(window, qapp, tmp_path, recorder):
     assert 'the method chosen from the conditions: ' in st['command'] and choice in st['command']
     assert 'Fit method chosen from the conditions: ' in st['tooltip'] and choice in st['tooltip']
     assert any('chosen from the conditions' in m and choice in m for m in st['messages']), st['messages']
-    assert 'error_scale=%r' % round(st['lines_fit']['error_scale'], 3) in st['script']
+    fit = _calls(st['script'])['fit_lines'][1]
+    assert _close(fit['error_scale'], st['lines_fit']['error_scale']), st['script']
     _check('recommended', st)
 
 
@@ -294,7 +322,8 @@ def test_centre_outside_the_range_with_no_monitor_unchanged(window, qapp, tmp_pa
     assert recorder.exceptions == []
     st = _state(w, recorder)
     # the golden holds no script (#796): the monitor None reaches it
-    assert 'monitor=None' in st['script'] and 'monitor_gain' not in st['script'], st['script']
+    flu = _calls(st['script'])['fluorescence'][1]
+    assert 'monitor' in flu and flu['monitor'] is None and 'monitor_gain' not in flu, st['script']
     _check('centre_outside', st)
 
 
@@ -362,7 +391,18 @@ def _elements_state(w, recorder):
     # the recipe) named in the command, written in the script and noticed, and the per-element fits announced
     tau = 'tau %g +- %g us' % (st['lines_fit']['pileup']['tau_us'], st['lines_fit']['pileup']['sigma_tau_us'])
     assert 'pile-up corrected (%s' % tau in st['command'], st['command']
-    assert "pileup={'tau_us': " in st['script'], st['script']
+    # the script carries the scans, the window, the FitOptions and the pile-up's tau and error as the recipe holds
+    # them (values, not a prefix)
+    calls = _calls(st['script'])
+    scans, flu = calls['fluorescence']
+    assert scans == [[1]] == [sorted(int(n) for n in w.selectedScanNums)], st['script']   # _elements_spec's scan 1
+    assert _close(flu['window'], [float(e) / 1000 for e in EL_RANGE.split(':')]), st['script']
+    options = _plain(st['lines_fit']['options'])
+    opts = calls['FitOptions'][1]
+    assert opts == {k: v for k, v in options.items() if k in opts} and set(options) - set(opts) <= {'terms'}, opts
+    pile, held = calls['fit_lines'][1]['pileup'], st['lines_fit']['pileup']
+    assert sorted(pile) == sorted(held) == ['sigma_tau_us', 'tau_us'], pile
+    assert all(_close(pile[k], held[k]) for k in held), (pile, held)
     assert any(m.startswith('Fit lines, pile-up:') and tau in m for m in st['messages']), st['messages']
     assert any('now the 7 elements' in m for m in st['messages']), st['messages']
     # the sum's fit, which the summary message alone gave before #796 (to 2 to 5 figures): its numbers, at RTOL_FIT
@@ -400,7 +440,8 @@ def test_elements_with_a_typed_calibration_unchanged(window, qapp, tmp_path, rec
     assert recorder.exceptions == []
     st = _elements_state(w, recorder)
     # the golden holds no script (#796): the typed calibration reaches the recipe
-    assert 'calibration=(%r, %r, %r)' % tuple(float(c) * 1.001 for c in cal) in st['script'], st['script']
+    flu = _calls(st['script'])['fluorescence'][1]
+    assert _close(flu['calibration'], [float(c) * 1.001 for c in cal]), st['script']
     _check('elements_typed', st)
 
 
