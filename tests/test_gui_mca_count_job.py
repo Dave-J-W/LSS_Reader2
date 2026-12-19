@@ -526,3 +526,34 @@ def test_spec_points_gained_while_the_job_runs_are_seen_to_grow_live_on(window, 
     assert reads[-1] == ([], [1]) and redraws == [[1]] and w.scanPoints == {1: 6}
     w.liveCheckBox.setChecked(False)
     assert recorder.exceptions == []
+
+
+def test_closing_with_an_automatic_save_takes_the_jobs_counts(window, qapp, recorder, tmp_path, gates, monkeypatch):
+    """Review L2: the window closed while the job runs, with an automatic save still to write (the Ref Patch's
+    bootstrap, closeEvent's flushAutoSave): the save gets the job's counts, and no file is counted on the window's
+    thread at the close; the job is dropped after it."""
+    spec = _make(tmp_path / 'data')
+    w = window
+    main = threading.current_thread()
+    on_main = []
+    real = mcafiles.count_spectra
+
+    def counting(path, *a, **k):
+        if threading.current_thread() is main:
+            on_main.append(os.path.basename(path))
+        return real(path, *a, **k)
+    monkeypatch.setattr(mcafiles, 'count_spectra', counting)
+    w.mcaCountCache = {}
+    g = gates.hold()
+    _open(w, spec)
+    job = w.mcaCount
+    w.refBoot = dict(task=None)                                  # a bootstrap, its automatic save to come
+    w.refWaitForErrors = lambda: None                            # (its wait is not what is tested here)
+    saved = []
+    w.autoSavePending = ['reflectivity']
+    w.autoSave = lambda which: saved.append(dict(w.scanPointsKnown()))
+    threading.Timer(0.3, g['event'].set).start()                 # the job ends while the close waits for it
+    w.close()
+    assert saved == [TRUE] and on_main == []
+    assert w.mcaCount is None and job['task'].done and _timer_idle(w)
+    assert recorder.exceptions == []

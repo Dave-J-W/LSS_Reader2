@@ -13891,11 +13891,13 @@ class MainWindow (QMainWindow, BurnTabs):
         self.mcaPartnerDrop()           # #743: the Fit check's partner worker, if any, is ended and its result dropped
         self.mcaCheckLaterDrop()        # #743 step 3: and the Fit check's redraws still to come are not made
         self.specWarmDrop()             # #743 step 4: the SPEC file's reading ahead, if any, dropped, its timer stopped
-        self.mcaCountDrop()             # #828 (b): and its MCA spectra count job, its process ended
         self.mcaCheckForward=False
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
             self.flushAutoSave()
+        # #828 (b): the MCA spectra count job, its process ended; after the automatic save, which takes its counts
+        # (scanPointsKnown: what is left of the job, not every file counted again here)
+        self.mcaCountDrop()
         self.flushSplitterSizes()       # #585: a drag's sizes not yet written
         self.releaseReaderLock()        # D1: the next reader to open the workbook writes it
         super().closeEvent(event)
