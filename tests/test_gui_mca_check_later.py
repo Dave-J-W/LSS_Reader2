@@ -85,12 +85,32 @@ def _elements(window, qapp, tmp_path, monkeypatch):
     return w, e
 
 
+def _passes_first(w, qapp, monkeypatch, n=3):
+    """Each wait for a worker handles the window's events ``n`` times before it waits, as the waitForTask loop does
+    while a job runs (the window counted as waiting meanwhile): the redraws asked for just before it are made in it
+    however fast the job ends, so that the count does not depend on the machine's speed."""
+    real = w.waitForTask
+
+    def wait(task, *a, **k):
+        w.waitingForTask = getattr(w, 'waitingForTask', 0) + 1
+        try:
+            for _ in range(n):
+                qapp.processEvents()
+        finally:
+            w.waitingForTask -= 1
+        return real(task, *a, **k)
+    monkeypatch.setattr(w, 'waitForTask', wait)
+
+
 def test_a_run_builds_the_fit_check_fewer_times_and_ends_as_a_full_draw(window, qapp, tmp_path, recorder,
                                                                           monkeypatch):
     """The seven-element scan, the Fit check on show: Fit lines, its per-element stage and the partner's arrival
     build the page's state and layout 4 times (the live start, the result, the elements, the partner), against 7 on
-    main; the canvas is drawn whole no more often; once settled, its picture is that of a full draw forced then."""
+    main; the canvas is drawn whole no more often; once settled, its picture is that of a full draw forced then. The
+    live start's redraw is made in the sum's wait only if that wait lasts a few passes; each wait is given them first
+    (``_passes_first``), so that the count is the same on a fast machine and a slow one."""
     w, e = _elements(window, qapp, tmp_path, monkeypatch)
+    _passes_first(w, qapp, monkeypatch)
     builds, draws = _counting(w, monkeypatch, e)
     w.mcaFitLines()
     assert w.mcaElementsData is not None
