@@ -22,6 +22,10 @@ What is checked, on synthetic files only:
 - a job of file A never lands once file B is opened, nor once A is opened again;
 - a file that grows after the job counted it and before it lands: Live off, the landing counts it again (the new
   count at once); Live on, the landing takes the job's count and the next tick counts it again and sees it grown;
+- Live on, growth before the job reads a file is seen too (review M2): spectra written between the opening and the
+  job's read (told by the file's size), and SPEC points gained on a tick while the job runs (the landing counts
+  against the SPEC points when the job started); the selection following the scan is redrawn;
+- the landing never runs inside waitForTask's event loop (review M1);
 - the save and remakeStale called while the job is under way wait for it and use the complete counts;
 - the opening's turn does not call ``mcafiles.count_spectra`` on the window's thread when deferring, nor does the
   landing for files that did not change.
@@ -435,4 +439,90 @@ def test_a_landing_due_during_a_wait_for_a_task_comes_after_the_wait(window, qap
     assert depth == [] and w.mcaCount is job and w.scanPointsPending() == {1, 2, 3, 4}   # held during the wait
     _landed(w, qapp, job)
     assert depth == [0] and w.scanPoints == TRUE                 # landed after it, its stale check outside any wait
+    assert recorder.exceptions == []
+
+
+def _watching(w):
+    """liveRead's results and the redraws of the selection (scanListChanged, as liveUpdate makes them), recorded."""
+    reads, redraws = [], []
+    real_read, real_changed = w.liveRead, w.scanListChanged
+
+    def read():
+        out = real_read()
+        reads.append(out)
+        return out
+
+    def changed(*a, **k):
+        redraws.append(sorted(int(n) for n in getattr(w, 'selectedScanNums', [])))
+        return real_changed(*a, **k)
+    w.liveRead = read
+    w.scanListChanged = changed
+    return reads, redraws
+
+
+def test_spectra_written_before_the_job_reads_the_file_are_seen_to_grow_live_on(window, qapp, recorder, tmp_path,
+                                                                                 gates):
+    """Review M2: Live on, scan 4's MCA file grows from 3 to 5 spectra after the opening and before the job reads it
+    (the job counts 5). The synchronous opening counted 3 and the next tick saw 5: scan 4 grown, the selection
+    following it redrawn. The landing tells it by the file's size (stat'ed at the opening and by the job)."""
+    import sweep
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.prefs['live_interval_s'] = 3600                            # the test makes the ticks
+    w.mcaCountCache = {}
+    g = gates.hold()                                             # held before it counts anything
+    _open(w, spec)
+    job = w.mcaCount
+    w.liveCheckBox.setChecked(True)
+    sweep._select_scans(w, qapp, [3])                            # scan 4 on show
+    assert w.selectedScanNums == [4]
+    synth.write_mca(w.mcaFilePath(4), _spectra(5))
+    reads, redraws = _watching(w)
+    w.liveTick()                                                 # a tick while the job runs: unknown, no growth
+    assert reads == [([], [])] and redraws == []
+    g['event'].set()
+    _landed(w, qapp, job)
+    assert w.scanPoints[4] == 5
+    w.liveTick()
+    assert reads[-1] == ([], [4]) and redraws == [[4]]           # seen grown once, and redrawn
+    w.liveStamp = None
+    w.liveTick()
+    assert reads[-1] == ([], []) and redraws == [[4]]            # once only
+    w.liveCheckBox.setChecked(False)
+    assert w.scanPoints == {**TRUE, 4: 5}
+    assert recorder.exceptions == []
+
+
+def test_spec_points_gained_while_the_job_runs_are_seen_to_grow_live_on(window, qapp, recorder, tmp_path, gates):
+    """Review M2: Live on, the last scan (a fluorescence hklscan, its MCA file 6 points) has 4 of its 6 SPEC lines
+    written at the opening; the other 2 arrive on a tick while the job runs. The landing takes the count against the
+    SPEC points when the job started (4), so the next tick sees the scan grown to 6 and redraws it."""
+    import sweep
+    root = os.fspath(tmp_path / 'g')
+    os.makedirs(os.path.join(root, 'vortex'))
+    lines = _hkl(1, 'gs', 6, 6).splitlines(True)
+    data = [k for k, l in enumerate(lines) if l.strip() and not l.startswith('#')]
+    spec = synth.write_spec(os.path.join(root, 'gs'), [''.join(lines[:data[4]])])
+    rest = ''.join(lines[data[4]:])
+    me.write_mca_elements(os.path.join(root, 'vortex', 'gs_1_mca'), npts=6, nbins=64, scans=(1,), name='gs')
+    w = window
+    w.prefs['live_interval_s'] = 3600
+    w.mcaCountCache = {}
+    g = gates.hold()
+    _open(w, spec)
+    job = w.mcaCount
+    assert w.scanPoints == {1: None}
+    w.liveCheckBox.setChecked(True)
+    sweep._select_scans(w, qapp, [0])
+    reads, redraws = _watching(w)
+    with open(spec, 'a') as f:
+        f.write(rest)
+    w.liveTick()                                                 # the SPEC points arrive while the job runs
+    assert reads == [([], [])] and redraws == [] and w.scanPoints == {1: None}
+    g['event'].set()
+    _landed(w, qapp, job)
+    assert w.scanPoints == {1: 4}                                # the count against the SPEC points then
+    w.liveTick()
+    assert reads[-1] == ([], [1]) and redraws == [[1]] and w.scanPoints == {1: 6}
+    w.liveCheckBox.setChecked(False)
     assert recorder.exceptions == []

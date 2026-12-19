@@ -741,6 +741,7 @@ class MainWindow (QMainWindow, BurnTabs):
         self.specFileName=fname
         self.specWarmDrop()                   # #743 step 4: the last opening's reading ahead is never taken now
         self.mcaCountDrop()                   # #828 (b): nor its MCA spectra counts (another file, or this one again)
+        self.mcaCountGrew=set()               # (nor its growth seen at the landing)
         if self.specFileName!='':
             with heartbeat.section('Open: window cleared (clearAll)'):
                 self.clearAll()
@@ -1037,13 +1038,13 @@ class MainWindow (QMainWindow, BurnTabs):
                 info=seriesmod.scan_info(self.specData,self.specPar,cache)
             points={x.num:x.points for x in info}
             self._scanPointsFrom=points                  # #828 (b): the SPEC points the counts are made from
-            pending=set()
+            pending={}
             with heartbeat.section('Series: dataCounts (frames and spectra on disk)'):
                 self.scanPoints=self.dataCounts(points,defer=defer,pending=pending)
             if defer and pending:
                 with heartbeat.section('Series: MCA spectra count started (off the window\'s thread)'):
                     try:
-                        self.mcaCountStart(pending)
+                        self.mcaCountStart(pending,points)
                     except Exception:                    # noqa: BLE001 (no job: counted here, as before)
                         self.log.info('the MCA spectra count of %s not started',self.specFileName,exc_info=True)
                         self.mcaCountDrop()
@@ -1286,8 +1287,9 @@ class MainWindow (QMainWindow, BurnTabs):
         #828 (b): a fluorescence scan's count can be unknown, None (never 0): when its MCA file is being counted by
         the opening's count job (mcaCountStart) still under way, or, with ``defer``, when its file has no count of
         its present size in the cache (the opening: the file is left to that job, not read here). The unknown
-        scans' MCA paths are added to the set ``pending`` when one is given. Without ``defer`` and with no job under
-        way, the count is the synchronous one, as before."""
+        scans' MCA paths go into the dict ``pending`` when one is given, each with its size as stat'ed here (None
+        for a file the job already counts). Without ``defer`` and with no job under way, the count is the
+        synchronous one, as before."""
         import re
         out=dict(points)
         par=getattr(self,'specPar',{}) or {}
@@ -1321,7 +1323,7 @@ class MainWindow (QMainWindow, BurnTabs):
             if path in busy:                                  # #828 (b): the job counts it; unknown until it lands
                 out[n]=None
                 if pending is not None:
-                    pending.add(path)
+                    pending.setdefault(path,None)
                 continue
             try:
                 size=os.stat(path).st_size if path else None
@@ -1334,7 +1336,7 @@ class MainWindow (QMainWindow, BurnTabs):
                 if defer:                                     # #828 (b): left to the count job, not read here
                     out[n]=None
                     if pending is not None:
-                        pending.add(path)
+                        pending[path]=size                    # its size now: the landing tells growth since
                     continue
                 with heartbeat.section('Series: countSpectra (an MCA file read)'):
                     cache[path]=(size,self.countSpectra(path))
@@ -1383,22 +1385,31 @@ class MainWindow (QMainWindow, BurnTabs):
         job (#828 (b))."""
         return {n for n,v in (getattr(self,'scanPoints',None) or {}).items() if v is None}
 
-    def mcaCountStart(self,paths):
+    def mcaCountStart(self,paths,points=None):
         """Count the spectra of MCA files ``paths`` in a job (procjob.count_spectra_paths): in a worker process of
         its own when worker processes are on, else on a thread; no status-bar line. A job of the open file already
-        counting all of them is kept; otherwise the one under way, if any, is dropped and one job counts them all."""
-        paths=set(paths)
+        counting all of them is kept; otherwise the one under way, if any, is dropped and one job counts them all.
+        ``paths``: a set, or a dict {path: its size when the window stat'ed it (dataCounts), or None}. The job keeps
+        those sizes and ``points`` (the SPEC points then) as the baseline its landing compares against with Live on
+        (mcaCountLand)."""
+        sizes=dict(paths) if isinstance(paths,dict) else dict.fromkeys(paths)
+        paths=set(sizes)
         if not paths:
             return
         job=getattr(self,'mcaCount',None)
         if job is not None and self.mcaCountCurrent(job) and paths<=job['paths']:
             return
+        points0=dict(points or {})
+        if job is not None and self.mcaCountCurrent(job):        # one job for all: the first baseline kept
+            sizes={p:(job['sizes'].get(p) if job['sizes'].get(p) is not None else s) for p,s in sizes.items()}
+            points0.update(job['points0'])
         self.mcaCountDrop()
         spec=os.path.abspath(self.specFileName)
         order=sorted(paths)
         task=procjob.start(procjob.count_spectra_paths,(order,),label=self.MCA_COUNT_LABEL,
                            progress=progressmod.Progress(self.MCA_COUNT_LABEL,track=False))
-        self.mcaCount=dict(gen=self.mcaCountGen,spec=spec,paths=frozenset(order),task=task)
+        self.mcaCount=dict(gen=self.mcaCountGen,spec=spec,paths=frozenset(order),task=task,sizes=sizes,
+                           points0=points0)
         timer=getattr(self,'mcaCountTimer',None)
         if timer is None:
             timer=self.mcaCountTimer=QTimer(self)
@@ -1445,16 +1456,22 @@ class MainWindow (QMainWindow, BurnTabs):
                 return False
             task.wait()
         self.mcaCountDrop()
-        self.mcaCountLand(task,check)
+        self.mcaCountLand(task,check,job)
         return True
 
-    def mcaCountLand(self,task,check=True):
+    def mcaCountLand(self,task,check=True,job=None):
         """The count job's {path: (size, spectra)} into the count cache, then the unknown counts made known.
         Live off: scanPoints counted again from the cache (dataCounts: the files stat'ed, and only one that grew
-        since the job counted it read again here), the same counts as the synchronous path. Live on: the unknown
-        scans take the counts as the job read them and the next live tick is made to look (liveStamp reset), so that
-        a scan that grew while the job ran is counted again there and seen to have grown (liveRead), as any tick sees
-        it. A job that failed: counted here, as before. Then the stale check (``check``), not made while they were
+        since the job counted it read again here), the same counts as the synchronous path.
+        Live on (review M2): each unknown scan takes the count the opening would have given, as near as can be told:
+        the job's count, no more than the scan's SPEC points when the job started (``job['points0']``), and the
+        next live tick is made to look (liveStamp reset). That tick counts again and sees as grown what grew since:
+        SPEC points gained while the job ran, and spectra written after the job read the file. Spectra written
+        between the opening and the job's read are seen by the size: the job stats each file before counting it,
+        and a size other than the one the opening stat'ed (``job['sizes']``) puts the scan in ``mcaCountGrew``,
+        which the next liveRead reports as grown once (the count at the opening is not known: a file whose spectra
+        were already ahead of its SPEC points is then reported grown too, a redraw more than needed).
+        A job that failed: counted here, as before. Then the stale check (``check``), not made while they were
         unknown."""
         cache=getattr(self,'mcaCountCache',None)
         if cache is None:
@@ -1468,17 +1485,24 @@ class MainWindow (QMainWindow, BurnTabs):
         if points is None:
             return
         now=None
+        grew=set()
         if got is not None and self.liveOn():
+            points0=(job or {}).get('points0') or {}
+            sizes0=(job or {}).get('sizes') or {}
             now=dict(getattr(self,'scanPoints',None) or {})
             for n in [n for n,v in now.items() if v is None]:
                 path=self.mcaFilePath(n)
                 if path not in got:             # (a file the job could not stat: counted here as always)
                     now=None
                     break
-                k=got[path][1]
-                now[n]=k if not points.get(n) else min(points[n],k)     # as dataCounts
+                size,k=got[path]
+                spec0=points0.get(n,points.get(n))
+                now[n]=k if not spec0 else min(spec0,k)      # as dataCounts, with the SPEC points then
+                if sizes0.get(path) is not None and size!=sizes0[path]:
+                    grew.add(n)                 # spectra written before the job read the file
         if now is not None:
             self.scanPoints=now
+            self.mcaCountGrew=grew
             self.liveStamp=None                 # the next tick looks again: what grew meanwhile is seen to grow
         else:
             self.scanPoints=self.dataCounts(points)
@@ -1576,9 +1600,11 @@ class MainWindow (QMainWindow, BurnTabs):
             self.readSpecFile()
             return new,[]
         self.updateSeries(live=True)                 # #493: only what changed since the last tick
-        # #828 (b): a count unknown before or now (its MCA file in the opening's count job) is no growth either way
-        grown=[n for n in scannums if old_pts.get(n) is not None and self.scanPoints.get(n) is not None
-               and self.scanPoints[n]>old_pts[n]]
+        # #828 (b): a count unknown before or now (its MCA file in the opening's count job) is no growth either way;
+        # a scan whose MCA file grew before the job read it (mcaCountLand) is reported grown once
+        grew=self.__dict__.pop('mcaCountGrew',None) or set()
+        grown=[n for n in scannums if self.scanPoints.get(n) is not None and
+               ((old_pts.get(n) is not None and self.scanPoints[n]>old_pts[n]) or n in grew)]
         self.checkStaleResults()
         if (new or grown) and self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
             # F83: the timeline on show follows the growing file; #477: once this tick is over (its reading runs on a
