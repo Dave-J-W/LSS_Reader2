@@ -449,3 +449,24 @@ def test_the_main_result_line_names_what_was_written_when_the_elements_do_not_co
            'process failed': 'the per-element fits failed',
            'dropped': 'the per-element fits were dropped (the rows changed meanwhile)'}[path]
     assert w.mcaMainLine() == "main result: the sum's fit (Combined asked, but %s)" % why
+
+
+@pytest.mark.gui
+def test_after_a_combined_save_the_shown_result_is_combined(window, qapp, tmp_path, recorder):
+    """S2 of the review: the sum's rows, saved beside Combined, became the workbook's shown 'fluorescence' result, so
+    Live remade and showed the sum in Combined's place. The beside item is marked and never the shown one."""
+    from lss_core import workbook as workbookmod
+    w = _combined_window(window, qapp, tmp_path)
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert w.mcaMainCombined
+    w.saveMcaToWorkbook()
+    wb = workbookmod.Workbook(w.workbookPath())
+    saved = {r['id']: r for r in wb.results('fluorescence')}
+    shown = saved[w.shownResults['fluorescence']]
+    assert 'not the main result' not in str(shown['label'])
+    beside = [r for r in saved.values() if 'not the main result' in str(r['label'])]
+    assert len(beside) == 1
+    assert not w.isShownItem('fluorescence', dict(settings=dict(beside=True)))
+    assert w.isShownItem('fluorescence', dict(settings=dict(command='x')))
+    assert recorder.exceptions == []

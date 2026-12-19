@@ -13506,7 +13506,10 @@ class MainWindow (QMainWindow, BurnTabs):
 
     def isShownItem(self,kind,item):
         """Whether a saved item is what a display shows (a reflectivity's 'R',
-        not its 'R/RF'; the other kinds have one item)."""
+        not its 'R/RF'; the other kinds have one item, but for the sum's rows saved beside Combined, the main
+        result, #739 step 9: ``settings['beside']``)."""
+        if kind=='fluorescence' and (item.get('settings') or {}).get('beside'):
+            return False
         return kind!='reflectivity' or item.get('label')=='R'
 
     def showRemade(self,kind,res,nid):
@@ -14246,7 +14249,7 @@ class MainWindow (QMainWindow, BurnTabs):
             # Combined is the main result: the sum's rows are saved beside it (both always saved, #736's A)
             items.append(dict(scans=scans,data=np.asarray(sums,float),columns=cols,
                               label=str(getattr(self,'command',''))+" -- the sum's fit (not the main result)",
-                              fits=fits,settings=dict(command=str(getattr(self,'command','')),
+                              fits=fits,settings=dict(command=str(getattr(self,'command','')),beside=True,
                                                       main="the sum's fit, beside the main result"),
                               recipe=self.recipe(lambda name:self.fluorescenceScript(name,sum_rows=True))))
         ids=self.saveToWorkbook('fluorescence',items,auto=getattr(self,'autoSaving',False))
