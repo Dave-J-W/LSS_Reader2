@@ -111,7 +111,8 @@ The [user manual](README.md) covers everything else, a chapter per kind of work:
 - **GID:** [chapter 6](06_gid.md), the GID patch, the worksheet and maps; [the addendum](gid_patching.md)
   explains the geometry.
 - **Cuts and diffuse scattering:** [chapter 7](07_cuts.md).
-- **Fluorescence:** [chapter 8](08_fluorescence.md), the MCA tab, sums and **Fit lines**.
+- **Fluorescence:** [chapter 8](08_fluorescence.md), the MCA tab: sums, **Fit lines** and its **Fit setup**
+  sub-tab.
 - **Burn tests:** [chapter 9](09_burn_tests.md), whether the beam changes the sample.
 - **The session on one time axis, and saved curves overlaid:** [chapter 10](10_timeline_compare.md).
 - **Every output file:** [chapter 11](11_saving.md#every-file-the-reader-writes).

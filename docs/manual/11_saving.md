@@ -90,7 +90,8 @@ tick it again.
 
 Remakes run in the background, and a remade result that is on show replaces it there. Frames you left out of
 a result stay out of its remakes. Results reduced from background-subtracted frames have no recipe; they are
-only marked.
+only marked. Nor have Fit lines results made with the Fit setup's Model "per-element" or "fit-lines", or whose
+main result is Combined ([chapter 8](08_fluorescence.md#the-main-result-the-sum-or-combined)).
 
 ## Export
 
@@ -150,10 +151,12 @@ its patch is made again from the recipe.
 | GID → Export GID | `_qxy_gid.txt`, `_qz_gid.txt` (or `_dth_gid.txt`, `_beta_gid.txt`) | x, I, σ: the map integrated over the other axis |
 | | `_q2d_gid.txt` (or `_agnle2d_gid.txt`) | Qxy, Qz, I, σ (or 2θ, β, I, σ): one map cell per row |
 | Line/Area Cuts → Export | `<name>S# n_F# m_cut.txt`, `<name>S# n_sumcut.txt` | x, I, σ |
-| MCA → Export Integral | `<name>_flu.txt` | x (frame, Qz or energy), I, σ: the reader's fit or the window sum |
+| MCA → Export Integral | `<name>_flu.txt` | x (frame, Qz or energy), I, σ: Fit lines' main result (the sum's fit or Combined, named in its `#main result:` line) or the window sum |
+| | `<name>_sum_flu.txt` | x, I, σ: the sum's fit, where Combined is the main result; its limits, width error and pile-up factors as `_sum_flu_limits.txt`, `_sum_flu_width.txt`, `_sum_flu_pileup.txt` ([chapter 8](08_fluorescence.md#the-main-result-the-sum-or-combined)) |
 | | `<name>_flu_xeray.txt` | x, I, σ: XeRay's fit, after Fit lines |
 | | `<name>_flu_limits.txt` | each spectrum's 95 % interval, where the sum's line was not used |
 | | `<name>_flu_width.txt` | x, I, dI, dI_width, where the line's width was fitted on the sum |
+| | `<name>_flu_pileup.txt` | the pile-up factors and their error from tau, where the pile-up correction ran |
 | | `<name>_flu_pymca.txt` | x, I, σ: PyMca's fit, with PyMca beside on |
 | MCA → Export Spectrum | `<name><scan>_<point>_<Qz>_mca.txt` | energy (eV), I, σ |
 | SpecPlot → Export | `<name>_<scan>_<x>_<y>[_<monitor>].txt` | x, y, σ |

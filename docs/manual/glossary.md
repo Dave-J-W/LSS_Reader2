@@ -12,6 +12,7 @@
 | **burn test** | Repeated exposures at one condition, to see whether the beam changes the sample ([chapter 9](09_burn_tests.md)) |
 | **calibrated foils** | The absorber foils' thicknesses measured from real joins at 10 keV, used at every aluminium-foil energy, up to 10.52 keV ("cal" in the field) |
 | **column response** | How much light each detector column records, relative to the others, for the same scattering; corrected in GID patching ([chapter 6](06_gid.md#the-column-response)) |
+| **Combined** | The fluorescence line's intensity from the per-element fits, the detector elements' fits added; one of Fit lines' two results ([chapter 8](08_fluorescence.md#the-main-result-the-sum-or-combined)) |
 | **counted box** | The signal box (white) and the two background boxes (cyan) summed for each reflectivity frame; Slit(H,V), BG Dir, BG Offset |
 | **Det_Th** | The detector arm's in-plane angle. A GID scan sweeps it |
 | **direct-beam pixel** | Where the direct beam would hit the detector at the frame's arm position |
@@ -26,6 +27,7 @@
 | **kind of frame** | Reflectivity, GID, GISAXS, direct beam, dark: the display remembers settings per kind |
 | **known ratio** | The calibrated foils' attenuation between two absorber settings, used at a join instead of the fit when the fit is poor ([chapter 5](05_reflectivity.md#the-known-ratio)) |
 | **level** (Qz level) | All GID frames taken at one arm height; a higher level reaches higher β |
+| **main result** | Which of Fit lines' results, the sum's fit or Combined, the list, the plot and `_flu.txt` hold; `_flu.txt` names it in its `#main result:` line |
 | **mask** | Points dropped in a Ref Patch, kept in the workbook and left out of the next patch of the same scans |
 | **Monc, Monp, Monb** | Ionisation-chamber monitors recorded by SPEC. Monc, upstream of the absorbers, is the one the reader divides by |
 | **effective monitor** | Monc divided by the absorber factor and, with / gain, by the gain: what a frame is normalised by |
@@ -33,6 +35,7 @@
 | **pinhole** (S4) | The slit in front of the GID detector that makes each column see one 2θ |
 | **plateau** | The reflectivity below the critical edge, where R is 1; Norm Ref divides by its highest point |
 | **Poisson error** | √N for N counts: the error of counting |
+| **preset** (MCA fit) | A named set of every Fit setup choice; the built-ins are a ladder of line models, and you can save your own ([chapter 8](08_fluorescence.md#the-preset-bar)) |
 | **pull** | (estimate − truth)/error. Honest errors give pulls of spread 1 |
 | **Qc** | The critical wavevector of the subphase, below which the beam is totally reflected (water: 0.0217 Å⁻¹) |
 | **Qoff** | A small offset added to Qz before dividing by R_F, for an angle offset |
