@@ -16240,6 +16240,17 @@ class MainWindow (QMainWindow, BurnTabs):
         # the whole page, not (d) alone: the layout engine moves the other panels once (d) has its labels, ticks and
         # title (#743 step 2, measured on the synthetic series), so a part redraw would not show what a full one shows
         self.mcaCheckRefresh(panels=False)
+        timer=getattr(self,'mcaCheckTimer',None)
+        e=getattr(self,'mcaCheckPlaying',None)
+        if timer is not None and timer.isActive() and e:
+            # the areas arrived during Play: the page's full drawing is done now and the next step armed again
+            # MCA_CHECK_GAP_MS after it, as mcaCheckStep arms it after its own drawing, so that the step armed before
+            # does not fire as soon as this drawing ends and the window keeps its time between the two (#743)
+            cv=e.get('canvas')
+            if cv is not None and getattr(cv,'_draw_pending',False):
+                cv.draw()
+                cv.update()
+            timer.start(self.MCA_CHECK_GAP_MS)
 
     def mcaPartnerWait(self,timeout=120.0):
         """Wait for the partner request under way, if any (started now if it waits for the timer), and take and draw

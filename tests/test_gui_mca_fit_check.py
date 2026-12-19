@@ -292,6 +292,69 @@ def test_play_leaves_the_window_time_between_steps_however_slow_a_drawing(xf, qa
     assert recorder.exceptions == []
 
 
+
+def test_the_partner_arriving_during_play_still_leaves_the_window_its_time(xf_kb, qapp, recorder):
+    """#743 step 2: the partner areas come from a worker, so they can arrive while Play runs. Their full drawing must
+    not run into the step armed before it: the next step is armed again MCA_CHECK_GAP_MS after that drawing. Before
+    this, the armed step fired as soon as the arrival's (slow) drawing ended, with no time for the window between
+    them (seen on CI as 6 ms)."""
+    import time
+    from PyQt5.QtCore import QTimer
+    w = xf_kb
+    w.mcaSubTabs.setCurrentWidget(_check(w)['page'])
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert w.mcaPartnerWait()
+    w.mcaCheckTimer.stop()
+    e = _check(w)
+    cv = e['canvas']
+    cv.draw()
+    spans, steps, arrivals = [], [], []
+
+    def slow(real):
+        def run(*a, **k):
+            s = time.perf_counter()
+            time.sleep(SLOW_DRAW_S)
+            try:
+                return real(*a, **k)
+            finally:
+                spans.append((s, time.perf_counter()))
+        return run
+    cv.draw = slow(cv.draw)
+    cv.draw_part = slow(cv.draw_part)
+    real_step = w.mcaCheckStep
+
+    def step():
+        s = time.perf_counter()
+        try:
+            real_step()
+        finally:
+            steps.append(s)
+            spans.append((s, time.perf_counter()))
+    w.mcaCheckTimer.timeout.disconnect()
+    w.mcaCheckTimer.timeout.connect(step)
+
+    def arrive():                       # the areas arriving while a step is armed: the redraw the poll makes
+        if w.mcaCheckTimer.isActive():
+            s = time.perf_counter()
+            e['dirty'] = True           # as a real arrival marks the page that showed the partner as still to come
+            w.mcaPartnerRedraw()
+            arrivals.append((s, time.perf_counter()))
+            spans.append(arrivals[-1])
+    e['play'].click()
+    QTimer.singleShot(700, arrive)
+    end = time.perf_counter() + 4.0
+    while time.perf_counter() < end and (w.mcaCheckTimer.isActive() or not steps):
+        qapp.processEvents()
+        time.sleep(0.002)
+    w.mcaCheckTimer.stop()
+    assert arrivals, 'the arrival came while no step was armed: lengthen the play or move the arrival'
+    assert len(steps) >= 3
+    for a, b in zip(steps, steps[1:]):
+        busy = max(t1 for t0, t1 in spans if t1 <= b)
+        assert b - busy >= 0.8 * w.MCA_CHECK_GAP_MS / 1000.0, (a, b, busy, arrivals)
+    assert recorder.exceptions == []
+
 def _region(buf, ax, canvas):
     """The pixels of ``ax`` with its labels, title and legend, from an RGBA buffer of ``canvas``'s picture."""
     bb = ax.get_tightbbox(canvas.get_renderer())
