@@ -313,3 +313,53 @@ def test_a_result_that_lands_after_stop_is_not_marked_as_not_saved(window, qapp,
     assert w.mcaLiveShow is None and w.mcaCheckLiveLabel.text() == ''
     w.mcaLiveEnd()
     assert recorder.exceptions == []
+
+
+def test_the_fit_checks_result_panel_fills_in_blitted_as_a_whole_draw_shows_it(window, qapp, tmp_path, recorder,
+                                                                              monkeypatch):
+    import test_gui_mca_check_blit as blit
+    w = blit._open(window, qapp, tmp_path, 'xf')
+    nums, _els, items, _ = _job_items(w, qapp, monkeypatch)
+    e = w.mcaCheckPages[0]
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    w.mcaCheckTimer.stop()
+    w.mcaLiveStart(nums)
+    w.mcaCheckSettle()
+    blit._as_whole(qapp, e, 'Fit lines started')
+    for j in range(0, len(items), 3):
+        w.mcaLiveFits(items[j:j + 3])
+        assert not e['canvas']._draw_pending                  # drawn at once
+        blit._as_whole(qapp, e, 'live %s' % [i[:2] for i in items[j:j + 3]])
+        got = sum(1 for i in items[:j + 3] if i[0] == 'point')
+        if got:
+            assert int(np.isfinite(e['state']['rows']['y']).sum()) == got
+    assert np.array_equal(e['state']['rows']['y'], w.mcaLiveShow.rows()[:, 3], equal_nan=True)
+    assert np.array_equal(e['state']['rows']['y'], np.asarray(w.mcaIntData, float)[:, 3])   # all in: the landed rows
+    w.mcaLiveEnd(redraw=True)
+    assert recorder.exceptions == []
+
+
+def test_the_extra_panels_show_each_fit_as_it_comes(window, qapp, tmp_path, recorder, monkeypatch):
+    from lss_core import fitpreview as F
+    from test_gui_mca_fit_check import _open
+    w = _open(window, qapp, tmp_path)
+    nums, _els, items, _ = _job_items(w, qapp, monkeypatch)
+    e = w.mcaCheckPages[0]
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    e['panels'].panelButtons[4].click()
+    w.mcaCheckTimer.stop()
+    w.mcaLiveStart(nums)
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    assert e['panels'].points() == [0, 3, 5]
+    panels = e['panels'].panel_widgets()
+    assert all(pn.text_of('state') == F.NO_FIT_YET for pn in panels)          # nothing fitted yet
+    w.mcaLiveFits([i for i in items if i[1] == 0])                               # spectrum 1: XeRay's, the reader's, its point
+    qapp.processEvents()
+    assert len(panels[0].model_line.get_data()[0])                               # its fit, drawn
+    assert all(pn.text_of('state') == F.NO_FIT_YET for pn in panels[1:])
+    w.mcaLiveFits([i for i in items if i[1] != 0])
+    qapp.processEvents()
+    assert all(len(pn.model_line.get_data()[0]) for pn in panels)
+    w.mcaLiveEnd(redraw=True)
+    assert recorder.exceptions == []

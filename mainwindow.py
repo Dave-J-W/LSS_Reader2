@@ -12879,7 +12879,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     def mcaCheckPanelsSource(self,e):
         """#738 Task 7b: what the Fit check's extra panels draw: the spectra as fitted and Fit lines' stored fits of
-        them (never a refit; none while Fit lines runs), the default points' series (mcaPreviewSeries), the
+        them (never a refit; while Fit lines runs, its fits so far, #743), the default points' series (mcaPreviewSeries), the
         selection, and why there are no fits where Fit lines' are of other spectra; None without spectra."""
         from lss_core import fitpreview,mcaelements_fit
         st=e.get('state')
@@ -12895,10 +12895,11 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if kept is None or kept[0]!=key:
             kept=self.mcaCheckPanelsKept=(key,self.mcaCheckPanelsSeries(nums,st['spectra']))
         s=kept[1]
-        fits=[] if st.get('live') else st.get('fits') or []
-        stale=not fits and not st.get('live') and getattr(self,'mcaLineFits',None) is not None
-        return s,st['spectra'],fits,st.get('j'),(getattr(self,'specFileName',None),tuple(nums)),\
-            fitpreview.FIT_STALE if stale else None
+        live=bool(st.get('live'))
+        fits=st.get('fits') or []           # #743: while Fit lines runs, its fits so far (None: not fitted yet)
+        stale=not fits and not live and getattr(self,'mcaLineFits',None) is not None
+        why=fitpreview.FIT_STALE if stale else fitpreview.NO_FIT_YET if live else None
+        return s,st['spectra'],fits,st.get('j'),(getattr(self,'specFileName',None),tuple(nums)),why
 
     def mcaCheckPanelsSeries(self,nums,spectra):
         """#738 Task 7b: a light fitpreview.Series of ``spectra`` (as fitted) for the extra panels' points and titles:
@@ -13415,11 +13416,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             e['elementsTip']=False
 
     @heartbeat.timed('Fit check: a spectrum picked')
-    def mcaCheckPick(self,e,i,stop=True,now=False):
+    def mcaCheckPick(self,e,i,stop=True,now=False,also=()):
         """Show spectrum ``i`` (from 0) in the single-fit panel. ``now`` (a step of Play or a live fit, #743): drawn
         before this returns, and only the single-fit panel where the layout can (its ``part_axes``; the canvas's
         draw_part blits them over the rest of the last full picture): a full draw of the Fit check took ~0.35 s,
-        longer than a step, and the window had no time between steps."""
+        longer than a step, and the window had no time between steps. ``also``: more panels drawn with (b) and blitted
+        with it (#743: Fit lines' live (c))."""
         if stop:
             self.mcaCheckTimer.stop()
             self.mcaCheckStops=getattr(self,'mcaCheckStops',0)+1    # #743 step 3: a play asked for before is not started
@@ -13440,11 +13442,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             return
         st['picked']=self.mcaCheckPicked
         st['b_element']=None
-        part=[e['axes'][n] for n in getattr(e['layout'],'part_axes',()) if n in e['axes']] if now else []
+        names=tuple(getattr(e['layout'],'part_axes',()))+tuple(also)
+        part=[e['axes'][n] for n in names if n in e['axes']] if now else []
         if part:
             e['canvas'].note_part(part)         # the area the panel covers now, to be painted over
         with heartbeat.section('Fit check: layout drew panel (b) (artists, before the canvas draw)'):
             e['layout'].draw(e['axes'],st,part='b')
+            for name in also:
+                e['layout'].draw(e['axes'],st,part=name)
         self.mcaCheckElementsTip(e)
         if part:
             e['canvas'].draw_part(part)
@@ -13779,14 +13784,41 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             self.mcaLiveCheckDraw(show,fits,points)
 
     def mcaLiveCheckDraw(self,show,fits,points):
-        """#743: a page with a spectrum box on show during Fit lines' sum: the newest fit in (b), alone and blitted,
-        its spectrum picked (#743 step 2, as a step of Play)."""
+        """#743: a page with a spectrum box on show during Fit lines' sum: the newest fit in (b), its spectrum picked,
+        and on the Fit check its result so far in (c), both blitted (#743 step 2, as a step of Play). The extra panels
+        of 1 / 2 / 4 draw the fits that came at their points."""
+        import mcacheck
         e=self.mcaCheckShown()
         if show.last is None or e is None or e.get('pick') is None or e.get('pages'):
             return                          # the meta pages draw no live fits: no redraw per batch
         if not (e.get('state') or {}).get('live'):
             e['dirty']=True                 # shown since the start: built from the live fits now
-        self.mcaCheckPick(e,show.last,now=True)     # #743 step 2: (b) alone, blitted, as a step of Play
+        whole=e['dirty'] or not e.get('state')
+        also=()
+        if points and not whole and e['layout'] is mcacheck.FIT_CHECK:
+            with heartbeat.section('Fit lines: live, Fit check (c) rows'):
+                self.mcaLiveRowsInto(e['state'],show)
+            also=('c',)
+        self.mcaCheckPick(e,show.last,now=True,also=also)     # #743 step 2: (b), and (c), blitted
+        panels=e.get('panels')
+        if panels is not None and fits and not whole:          # a whole draw refreshed them (mcaCheckRefresh)
+            with heartbeat.section('Fit lines: live, Fit check extra panels'):
+                panels.live_fits(show.fits,fits)
+
+    def mcaLiveRowsInto(self,st,show):
+        """#743: the Fit check's (c) from the live display, in fitlines.check_fits' columns: Fit lines' rows so far
+        (NaN where a spectrum is not fitted yet), XeRay's beside, and the window sum less side bands in the first
+        reader's fit's window (made once). Nothing before the first point."""
+        if not show.got_sum.any():
+            return st
+        rows=show.rows()
+        if show.net is None:
+            f=next((g for g,r in zip(show.fits,show.reader) if r and getattr(g,'window',None)),None)
+            if f is not None:
+                show.net=np.array([fluorescence.window_net(d,*f.window)[0] for d in st['spectra']])
+        st['rows']=dict(y=rows[:,3],dy=rows[:,4],xeray=rows[:,5],net=show.net)
+        fitlines.check_x(st,rows,self.ui.mcaXAxisComboBox.currentIndex())
+        return st
 
     @heartbeat.timed('Fit lines: live, result pane')
     def mcaLivePaneDraw(self,show,full=False,draw=True,keep_fixed=False):
@@ -13933,6 +13965,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             st.update(fits=show.fits,live=True,partner_why='Fit lines is running')
         else:
             st.update(fits=show.shown_fits(),live=False,stopped=note,partner_why=note)
+        st['j']=0                           # the line first in each fit (fitcore's engine result; the extra panels)
+        self.mcaLiveRowsInto(st,show)
         return st
 
     def heartbeatPending(self):
