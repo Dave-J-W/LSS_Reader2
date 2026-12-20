@@ -710,6 +710,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaCountDrop()                   # #828 (b): nor its MCA spectra counts (another file, or this one again)
         self.mcaCountGrew=set()               # (nor its growth seen at the landing)
         if self.specFileName!='':
+            self.mcaLiveClear()                # #743 (e): a stopped run's drawing and its mark go with the file
             with heartbeat.section('Open: window cleared (clearAll)'):
                 self.clearAll()
             with heartbeat.section('Open: the detector display reset (pilDisplayForFile)'):
@@ -4042,6 +4043,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.selectedMcaScanNums=[self.ui.imageListWidget.row(items) for items in self.selectedMcaScans]
         self.mcafitplotstatus=0
         self.mcaFitCurves=None          # Fit lines' curves belong to the spectra they were fitted on
+        self.mcaLiveDropLeft()          # #743 (e): a stopped display whose spectra left the selection is dropped now
         try:
             self.ui.PlotWidget.setCurrentWidget(self.ui.mcaTab)
             self.updateMcaPlotData()
@@ -4235,6 +4237,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         except ValueError:
             pass
         self.mcaIntData=[]
+        self.mcaLiveRowsAnew()          # #743: a Fit lines stopped after this gives way to these rows (B1)
         self.noteMcaIntOrigin()
         self.forgetMcaElements()
         self.ui.mcaDataListWidget.clear(); self.restoreMcaListToolTip()     # window sums: no fit chosen
@@ -4316,10 +4319,19 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.ui.mcaDataListWidget.addItem(string)
         self.updateMcaIntPlot()
         
-    def updateMcaIntPlot(self,keep_fixed=False):
+    def updateMcaIntPlot(self,keep_fixed=False,check=True):
         """The MCA integrals (the lower pane). Autoscaled to show every point drawn (the owner, 2026-12-01: "autoscale
         the lower pane to show all the new reduced data"): a fixed range of Plot options (This plot) applies only when
-        ``keep_fixed``, the redraw that follows a change of the plot options."""
+        ``keep_fixed``, the redraw that follows a change of the plot options. ``check`` False (#743: the live
+        drawing of the elements' stage dropped, mcaLiveClear): the rows are unchanged, so the Fit check is not redrawn,
+        and its play goes on."""
+        show=self.mcaLiveShown()
+        if show is not None and show.owns_pane():       # #743: Fit lines' sum, running or stopped: its live rows
+            self.mcaLivePaneDraw(show,full=True,draw=False,keep_fixed=keep_fixed)
+            self.ui.mcaIntPlotMplWidget.canvas.draw()
+            if check and getattr(self,'mcaCheckPages',None):
+                self.mcaCheckChanged()      # #354: the result panel follows the integrals
+            return
         import mplwidget
         self.ui.mcaIntPlotMplWidget.canvas.ax.clear()
         if not keep_fixed:
@@ -4363,15 +4375,17 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 data1=np.loadtxt(str(self.mcafiles[self.selectedmcafiles_rows[i]]),comments='#')
                 iax=self.ui.mcaIntPlotMplWidget.canvas.ax
                 V.points(iax,data1[:,0],data1[:,1],data1[:,2],k=len(iax.containers),label='#'+str(self.selectedmcafiles_rows[i]+1),fmt='o')
+        if show is not None and not show.owns_pane() and show.has_elements():
+            self.mcaLivePaneDraw(show,full=True,draw=False)     # #743: the elements' points so far, over the sum
         leg=V.legend(self.ui.mcaIntPlotMplWidget.canvas.ax,loc=2)
         if self.mcaElementsMethodText() and self.mcaElementsPaired() is not None and any(
                 l.startswith('combined') or l.startswith('element') for l in
                 [c.get_label() for c in self.ui.mcaIntPlotMplWidget.canvas.ax.containers]):
             leg.set_title('per-element method: %s' % self.mcaElementsMethodText())      # the fit code's, named
         self.ui.mcaIntPlotMplWidget.canvas.draw()
-        if getattr(self,'mcaCheckPages',None):
+        if check and getattr(self,'mcaCheckPages',None):
             self.mcaCheckChanged()      # #354: the result panel follows the integrals
-    
+
     def mcaLimitOf(self,i):
         """Row ``i``'s 95 % interval where Fit lines gave no number (#366), in the list's units (area per channel
         width, as _flu.txt), or None: dict(upper, area, error, lower, limit)."""
@@ -4519,6 +4533,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             resolution=float(self.uimcamerge.resLineEdit.text())
             x=['frame','qz','energy'][self.ui.mcaXAxisComboBox.currentIndex()]
             self.mcaIntData=fluorescence.merge_rows(self.mcaIntData,x,resolution)
+            self.mcaLiveRowsAnew()      # #743: a Fit lines stopped after this gives way to these rows (B1)
             self.forgetMcaElements()
             if getattr(self,'mcaSumScript',None):
                 self.mcaMerges=getattr(self,'mcaMerges',[])+[(resolution,x)]
@@ -11332,6 +11347,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 self.updateRefPlotData()
             elif kind=='fluorescence':
                 self.mcaIntData=[list(r) for r in res.rows]
+                self.mcaLiveRowsAnew()              # #743: a Fit lines stopped after this gives way to them (B1)
                 self.noteMcaIntOrigin(None)         # remade from a recipe: pairs with no per-element result
                 self.forgetMcaElements()        # a remade sum has new points: the elements are of the old ones
                 self.updateMcaIntPlot()
@@ -12025,6 +12041,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         fitting' button anywhere")."""
         task=(getattr(self,'backgroundTasks',None) or {}).get('Fit lines')
         if task is not None and not task.done:
+            show=self.mcaLiveRunning()
+            if show is not None:
+                self.mcaLiveStop(show)  # #743 (e): the points drawn when Stop came stay; no later one is drawn
             task.cancel()
             return
         legacy=bool(self.prefs.get('mca_fit_legacy',False))
@@ -12097,6 +12116,20 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     @heartbeat.run          # #743: a run of the heartbeat (views.heartbeat), when it is on
     def mcaFitLines(self):
+        """Fit lines (mcaFitLinesRun). If it raises, a live display left in place (a run that ended without a result
+        and had not been dropped) is dropped and the result pane redrawn from the results, before the error goes on
+        (#743). Where that drop fails too, it is logged and the first error is the one raised (the final review's
+        M4)."""
+        try:
+            return self.mcaFitLinesRun()
+        except BaseException:
+            try:
+                self.mcaLiveClear(redraw=True)
+            except Exception:
+                self.log.exception('Fit lines: the live display could not be dropped after an error')
+            raise
+
+    def mcaFitLinesRun(self):
         """Fit the selected spectra's line two ways (F110, owner 2026-11-26, revised the same day): the
         reader's Poisson fit (lss_core.fitcore.peaks.fit_series: the width from the sum, Si escapes stripped), the
         default and the value plotted, merged and exported, and XeRay beside it with its error
@@ -12150,7 +12183,10 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         try:
             if not plan.recommended:
                 with heartbeat.section('Fit lines: live start (Fit check redrawn)'):
-                    self.mcaLiveStart(nums)    # each fit drawn in the Fit check as it comes (owner, 2026-12-08)
+                    # each fit drawn as it comes (owner, 2026-12-08); every display point by point (#743)
+                    self.mcaLiveStart(nums,elements=sorted(spectra) if spectra else ())
+            else:
+                self.mcaLiveClear(redraw=True,pages=False)     # #743 (e): a stopped run's drawing gives way
             # #739 step 9: the one entry's first half (fitcore.model.fit_sum), the plan's decisions as its options
             both=self.runInBackground('Fit lines',plan.job(),plan.data,plan.options,process=True,   # #398
                                       on_partial=None if plan.recommended else self.mcaLiveFits,
@@ -12159,9 +12195,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             if both is statusprogress.BUSY:
                 return
         except progressmod.Cancelled:
-            self.notify(fitlines.STOPPED,title='Fit lines',level='info')
+            show=self.mcaLiveStopped()      # #743 (e): what was drawn stays, marked; nothing is written
+            self.notify(fitlines.STOPPED if show is None else fitlines.STOPPED_AT % (show.stopped,show.n),
+                        title='Fit lines',level='info')
             return
         except (procjob.JobFailed,)+fitlines.FAILURES as e:
+            self.mcaLiveClear(redraw=True,pages=False)      # #743: a failure wins over a Stop pressed before: no mark
             self.log.info('Fit lines: the fitting process failed' if isinstance(e,procjob.JobFailed) else
                           'Fit lines failed',exc_info=True)
             self.notify(fitlines.failure_text(plan,e),title='Fit lines')
@@ -12177,10 +12216,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             if out.tooltip:                 # the choice and why, then what the list always says
                 self.ui.mcaDataListWidget.setToolTip(out.tooltip+('\n\n'+base if base else ''))
         if out.empty:
+            self.mcaLiveClear(redraw=True)
             self.notify(out.empty,title='Fit lines')
             return
         with heartbeat.section('Fit lines: the result kept'):
             self.mcaIntData=out.rows
+            self.mcaLiveLandSum(eplan is not None)     # #743: from now on these rows are drawn as results
             self.noteMcaIntOrigin()
             self.forgetMcaElements()
             self.ui.mcaDataListWidget.clear()
@@ -12290,14 +12331,19 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.notify(fitlines.ELEMENTS_START % len(spectra),title='Fit lines',level='info')
         with heartbeat.section('Fit lines: Fit setup and Data strip locked'):
             self.mcaFitLock(True)
+        show=self.mcaLiveRunning()      # #743: the elements' stage drawn live (not the recommender's)
         try:
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
-                                      po=po,named=True,process=True)
+                                      po=po,named=True,process=True,
+                                      on_partial=self.mcaLiveFits if show is not None else None,
+                                      live=show is not None,pileup=pileup if show is not None else None)
         except progressmod.Cancelled:
+            self.mcaLiveStopped()        # #743 (e): the elements drawn stay, marked; the sum stays saved, as before
             self.mcaMainNotWritten(both,'stopped')
             self.notify(fitlines.ELEMENTS_STOPPED,title='Fit lines',level='info')
             return
         except (procjob.JobFailed,)+fitlines.FAILURES as e:
+            self.mcaLiveClear(redraw=True)
             self.mcaMainNotWritten(both,'failed')
             self.log.info('Fit lines: the per-element fit failed',exc_info=True)
             self.notify(fitlines.elements_failed_text(e),title='Fit lines')
@@ -12307,17 +12353,21 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             with heartbeat.section('Fit lines, elements: unlocked'):
                 self.applyMcaFitMode()                # the button reads Fit lines again
         if efit is statusprogress.BUSY:
+            self.mcaLiveClear(redraw=True)  # #743: no elements' stage ran; nothing more will come to the live display
             return
         rest,efit=efit,efit['elements'] if isinstance(efit,dict) else efit
         if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
+            self.mcaLiveClear(redraw=True)
             self.mcaMainNotWritten(both,'dropped')
             self.notify(fitlines.ELEMENTS_DROPPED,title='Fit lines',level='info')
             return
         with heartbeat.section('Fit lines, elements: rows'):
             edata=self.mcaElementsRows(efit,nums,pileup=pileup)[1]      # the one place that reads an ElementsFit
         if edata is None:
+            self.mcaLiveClear(redraw=True)
             self.mcaMainNotWritten(both,'failed')
             return
+        self.mcaLiveClear()        # #743: the elements' results replace their live drawing
         with heartbeat.section('Fit lines, elements: main result'):
             fitlines.take_main(both,rest)            # #739 step 9: the main result named, once the elements are kept
             said=fitlines.elements_recommended_notice(both) if recommended else ''
@@ -12728,7 +12778,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         at the end of the control row (Compare presets' list, reference and buttons). ``key``, ``page_key``: the
         Addendum entries of the sub-tab's tooltip and of the page picker's (``layout.key`` by default for the first)."""
         import mcacheck
-        from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QSpinBox, QDoubleSpinBox, QComboBox
+        from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QSpinBox, QDoubleSpinBox, QComboBox, QLabel
         from mplwidget import MplCanvas
         from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
         n=len(self.mcaCheckPages)
@@ -12782,6 +12832,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if layout.controls:
             row.addWidget(play)
             row.addWidget(half)
+        if layout is mcacheck.FIT_CHECK:          # #743 (e): the stopped mark, in the page's header
+            live_label=QLabel(page)
+            live_label.setObjectName('mcaCheckLiveLabel')
+            addendumtip.tip(live_label,'Where Fit lines was stopped; what it drew is not saved.','mca.check-live')
+            row.addWidget(live_label)
+            self.mcaCheckLiveLabel=live_label
         for wdg in widgets:
             wdg.setParent(page)
             row.addWidget(wdg)
@@ -12837,8 +12893,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     def mcaCheckPanelsSource(self,e):
         """#738 Task 7b: what the Fit check's extra panels draw: the spectra as fitted and Fit lines' stored fits of
-        them (never a refit; none while Fit lines runs), the default points' series (mcaPreviewSeries), the
-        selection, and why there are no fits where Fit lines' are of other spectra; None without spectra."""
+        them (never a refit; while Fit lines runs, its fits so far, #743), the default points' series
+        (mcaPreviewSeries), the selection, and why there are no fits where Fit lines' are of other spectra; None
+        without spectra."""
         from lss_core import fitpreview,mcaelements_fit
         st=e.get('state')
         if not st or not st.get('spectra') or not st.get('nums'):
@@ -12853,10 +12910,11 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if kept is None or kept[0]!=key:
             kept=self.mcaCheckPanelsKept=(key,self.mcaCheckPanelsSeries(nums,st['spectra']))
         s=kept[1]
-        fits=[] if st.get('live') else st.get('fits') or []
-        stale=not fits and not st.get('live') and getattr(self,'mcaLineFits',None) is not None
-        return s,st['spectra'],fits,st.get('j'),(getattr(self,'specFileName',None),tuple(nums)),\
-            fitpreview.FIT_STALE if stale else None
+        live=bool(st.get('live'))
+        fits=st.get('fits') or []           # #743: while Fit lines runs, its fits so far (None: not fitted yet)
+        stale=not fits and not live and getattr(self,'mcaLineFits',None) is not None
+        why=fitpreview.FIT_STALE if stale else fitpreview.NO_FIT_YET if live else None
+        return s,st['spectra'],fits,st.get('j'),(getattr(self,'specFileName',None),tuple(nums)),why
 
     def mcaCheckPanelsSeries(self,nums,spectra):
         """#738 Task 7b: a light fitpreview.Series of ``spectra`` (as fitted) for the extra panels' points and titles:
@@ -12920,6 +12978,19 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             xkey,xlabel=metaview.x_axis(meta,xkey)
             return dict(meta=meta,xkey=xkey,xlabel=xlabel,
                         method='preset "%s" (lss_core.fitcore.presets.compare)' % chosen,why='')
+        lv=self.mcaLiveShown()
+        if on and lv is not None and lv.has_elements():      # #743: the elements' points so far
+            d=lv.elements_data()
+            rows=lv.rows() if lv.owns_pane() else getattr(self,'mcaIntData',None)
+            try:
+                rows=np.asarray(rows,float)
+            except (TypeError,ValueError):
+                rows=None
+            meta=mcameta.element_checks(d,rows)
+            xkey,xlabel=metaview.x_axis(meta,xkey)
+            note=lv.note()
+            lv.drew_full('meta',time.monotonic())   # drawn whole now: the next point waits its turn (M5)
+            return dict(meta=meta,xkey=xkey,xlabel=xlabel,method=note,why='',live_note=note,elements_off=False)
         d=self.mcaElementsPaired() if on else None
         why=''
         if d is None and on and getattr(self,'mcaElementsData',None) is not None:
@@ -13319,6 +13390,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         """Redraw the layout on show if it is to be redrawn (``dirty``). ``panels`` False (#743, the partner areas
         arrived): the Fit check's extra panels are left as they are; they draw no partner. Nothing while held
         (mcaCheckHolding, #743 step 3: the page stays marked, and is redrawn once, later)."""
+        self.mcaLivePaneCatchUp()          # #743 (b): the result pane caught up on its show; the header's mark current
         if getattr(self,'mcaCheckHeld',0):
             return
         e=self.mcaCheckShown()
@@ -13372,11 +13444,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             e['elementsTip']=False
 
     @heartbeat.timed('Fit check: a spectrum picked')
-    def mcaCheckPick(self,e,i,stop=True,now=False):
+    def mcaCheckPick(self,e,i,stop=True,now=False,also=()):
         """Show spectrum ``i`` (from 0) in the single-fit panel. ``now`` (a step of Play or a live fit, #743): drawn
         before this returns, and only the single-fit panel where the layout can (its ``part_axes``; the canvas's
         draw_part blits them over the rest of the last full picture): a full draw of the Fit check took ~0.35 s,
-        longer than a step, and the window had no time between steps."""
+        longer than a step, and the window had no time between steps. ``also``: more panels drawn with (b) and blitted
+        with it (#743: Fit lines' live (c))."""
         if stop:
             self.mcaCheckTimer.stop()
             self.mcaCheckStops=getattr(self,'mcaCheckStops',0)+1    # #743 step 3: a play asked for before is not started
@@ -13397,11 +13470,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             return
         st['picked']=self.mcaCheckPicked
         st['b_element']=None
-        part=[e['axes'][n] for n in getattr(e['layout'],'part_axes',()) if n in e['axes']] if now else []
+        names=tuple(getattr(e['layout'],'part_axes',()))+tuple(also)
+        part=[e['axes'][n] for n in names if n in e['axes']] if now else []
         if part:
             e['canvas'].note_part(part)         # the area the panel covers now, to be painted over
         with heartbeat.section('Fit check: layout drew panel (b) (artists, before the canvas draw)'):
             e['layout'].draw(e['axes'],st,part='b')
+            for name in also:
+                e['layout'].draw(e['axes'],st,part=name)
         self.mcaCheckElementsTip(e)
         if part:
             e['canvas'].draw_part(part)
@@ -13606,7 +13682,11 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             e=self.mcaCheckShown()
             if e is None:
                 return
-            playing=play and getattr(self,'mcaCheckStops',0)==stops
+            # #743: the Elements page is not played while live: the elements' stage follows and fills it in
+            # (mcaLiveFull). The Fit check still plays the landed sum, as before.
+            import mcacheck
+            live_page=e['layout'] is mcacheck.ELEMENTS and self.mcaLiveRunning() is not None
+            playing=play and getattr(self,'mcaCheckStops',0)==stops and not live_page
             if playing:
                 self.mcaCheckPicked=0
             self.mcaCheckRefresh()
@@ -13614,12 +13694,19 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 self.mcaCheckPlay(e)
         return self.mcaCheckLater(redraw)
 
-    def mcaLiveStart(self,nums):
-        """Fit lines starts: the Fit check's single-fit panel (b) is to show each spectrum's fit as it comes in
-        (mcaLiveFits), XeRay's first and the reader's in its place, the spectra and their sum as now; the last run's
-        fits, results and ratios are not shown meanwhile, as they are about to be replaced. The page is redrawn in a later
-        pass of the event loop (#743 step 3, mcaCheckLater)."""
-        self.mcaLive=dict(nums=list(nums),fits=[None]*len(nums),reader=[False]*len(nums),last=None)
+    def mcaLiveStart(self,nums,elements=()):
+        """Fit lines starts: its live display (#743, views.mcalive.LiveState, ``mcaLiveShow``) fills in point by
+        point, apart from the results. Panel (b) shows each spectrum's fit as it comes in (mcaLiveFits): XeRay's
+        first, then the reader's in its place. The last run's fits, results and ratios are not shown meanwhile, as
+        they are about to be replaced. ``mcaLive`` is the sum stage's run flag, as before. The page is redrawn in a
+        later pass of the event loop (#743 step 3, mcaCheckLater). ``elements``: the detector elements whose fits may
+        come."""
+        from views import mcalive
+        pars=[self.mcaPar.get(n,{}) for n in nums]
+        show=self.mcaLiveShow=mcalive.LiveState(nums,elements,axes=mcalive.axes_of(nums,pars),
+                                                rows_then=getattr(self,'mcaIntData',None))
+        self.mcaLive=True                   # the run flag alone; the fits are the live display's (the review's M1)
+        self.mcaLiveLabelRefresh()
         self.mcaPartnerDrop()               # #743: the last run's partner areas, if still computing, are not used
         self.mcaPartnerHeld=None
         for e in getattr(self,'mcaCheckPages',[]):
@@ -13629,51 +13716,37 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaCheckPicked=0
         # #743 step 3: redrawn in a pass of its own, after the rest of Fit lines' first turn; it replaces any redraw
         # still to come (the page brought forward, the last run's), and is dropped if this run ends first
-        live=self.mcaLive
         self.mcaCheckLaterDrop()
-        self.mcaCheckLater(lambda:self.mcaCheckForwardRefresh() if getattr(self,'mcaLive',None) is live else None)
+        self.mcaCheckLater(lambda:self.mcaCheckForwardRefresh()
+                           if getattr(self,'mcaLive',None) and getattr(self,'mcaLiveShow',None) is show else None)
 
     @heartbeat.timed('Fit lines: live fits (each as it comes)')
     def mcaLiveFits(self,items):
-        """``items``: (kind, k, fit) as Fit lines makes them (lss_core.procjob, live): 'xeray' then 'fit' (the
-        reader's, which replaces XeRay's), also through the one entry (#739 step 9; its ``on_xeray``, #807).
-        The newest is shown in panel (b), its spectrum picked; on another tab or
-        sub-tab nothing is drawn, and the result plays when the fits are done."""
-        live=getattr(self,'mcaLive',None)
-        if not live:
+        """``items``: what Fit lines' jobs emit (lss_core.procjob, live): ('xeray', k, fit), then ('fit', k, fit) (the
+        reader's, which replaces XeRay's) and ('point', k, fitlines.LivePoint) (#743: the point's rows and the
+        elements' fits), also through the one entry (#739 step 9). They go into the live display; only the display on
+        show is drawn (mcaLiveDraw), and the others are marked and caught up when shown. Nothing after Stop."""
+        show=self.mcaLiveRunning()
+        if show is None:
             return
-        for item in items:
-            try:
-                kind,k,f=item
-            except (TypeError,ValueError):
-                continue
-            if not (isinstance(k,int) and 0<=k<len(live['fits'])):
-                continue
-            if kind=='fit':
-                live['fits'][k]=f
-                live['reader'][k]=True
-            elif kind=='xeray' and not live['reader'][k]:
-                live['fits'][k]=f
-            else:
-                continue
-            live['last']=k
-        self.mcaCheckForwardNow()           # #743 step 3: a fit came before the live start's redraw: on show now
-        e=self.mcaCheckShown()
-        if live['last'] is None or e is None or e.get('pick') is None or e.get('pages'):
-            return                          # the meta pages (#570) draw no live fits: no redraw per batch
-        if not (e.get('state') or {}).get('live'):
-            e['dirty']=True                 # shown since the start: built from the live fits now
-        self.mcaCheckPick(e,live['last'],now=True)     # #743 step 2: (b) alone, blitted, as a step of Play
+        fits,points=show.take(items)
+        if fits or points:
+            self.mcaLiveDraw(show,fits,points)
 
     def mcaLiveEnd(self,redraw=False):
-        """Fit lines ended. ``redraw``: it gave no result (stopped, failed), so the Fit check shows the last run's
-        fits again; after a result, mcaFitLines redraws it with the new ones."""
+        """Fit lines' sum stage ended. ``redraw``: it gave no result. If Stop came (mcaLiveStopped marked the live
+        display, #743 (e)), what was drawn stays, marked, and the Fit check shows it. If it failed (no mark), the
+        live drawing is dropped and the Fit check shows the last run's fits again. After a result, mcaFitLines
+        lands it (mcaLiveLandSum) and redraws the Fit check with it."""
         if getattr(self,'mcaLive',None) is None:
             return
         self.mcaLive=None
         self.mcaPartnerDrop()               # #743: nothing asked before the run ended is used after it
         self.mcaCheckLaterDrop()            # #743 step 3: nor the live start's redraw, if it is still to come
         if redraw:
+            show=getattr(self,'mcaLiveShow',None)
+            if show is not None and show.stopped is None:
+                self.mcaLiveClear(redraw=True,pages=False)     # failed: the result pane as it was
             self.mcaCheckForwardNow()       # brought forward, if that was still to come, and drawn as it was
             self.mcaCheckChanged()
         else:
@@ -13681,6 +13754,390 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 e['dirty']=True
             if getattr(self,'mcaCheckForward',False):           # still to come: brought forward with the result
                 self.mcaCheckLater(self.mcaCheckForwardRefresh)
+
+    def mcaLiveShown(self):
+        """#743: the live display (views.mcalive.LiveState) while it is the one to draw, else None. It is the one to
+        draw while it runs in the sum's stage, whatever the last run's rows do meanwhile (the final review's M2: a
+        row deleted mid-run hid it, and the Fit check froze on "fitting..."). Stopped, or in the elements' stage, it
+        is the one to draw while the result rows on show are those it stopped over or landed (``rows_then``), and,
+        once stopped, while its spectra are all selected. It only says so (the final review's M3): the selection
+        handler drops a stopped one whose spectra left the selection (mcaLiveDropLeft); the next Fit lines and a
+        file opened drop it outright (mcaLiveClear)."""
+        show=getattr(self,'mcaLiveShow',None)
+        if show is None:
+            return None
+        if (show.stopped is not None or show.stage!='sum') and getattr(self,'mcaIntData',None) is not show.rows_then:
+            return None
+        if show.stopped is not None and not set(show.nums)<=set(getattr(self,'selectedMcaScanNums',None) or []):
+            return None
+        return show
+
+    def mcaLiveDropLeft(self):
+        """#743 (e), from the selection handler: a stopped display whose spectra left the selection is dropped for
+        good, and the result pane redrawn from the results where it was on show."""
+        show=getattr(self,'mcaLiveShow',None)
+        if show is None or show.stopped is None or \
+                set(show.nums)<=set(getattr(self,'selectedMcaScanNums',None) or []):
+            return
+        self.mcaLiveClear(redraw=getattr(self,'mcaIntData',None) is show.rows_then,pages=False)
+
+    def mcaLiveRunning(self):
+        """The live display while its run goes on (not stopped), else None."""
+        show=self.mcaLiveShown()
+        return show if show is not None and show.stopped is None else None
+
+    def mcaLiveOnShow(self):
+        """#743: which live display is on show: 'pane' (the Spectra sub-tab: the result pane under the spectra),
+        'check' (the Fit check), 'elements' (the Elements sub-tab), 'meta' (Element checks), or None (another tab or
+        sub-tab)."""
+        import mcacheck
+        tabs=getattr(self,'mcaSubTabs',None)
+        if tabs is None or self.ui.PlotWidget.currentWidget() is not self.ui.mcaTab:
+            return None
+        if tabs.currentWidget() is getattr(self,'mcaPlotSplitter',None):
+            return 'pane'
+        e=self.mcaCheckShown()
+        if e is None:
+            return None
+        if e is getattr(self,'mcaMetaPage',None):
+            return 'meta'
+        if e['layout'] is mcacheck.FIT_CHECK:
+            return 'check'
+        if e['layout'] is mcacheck.ELEMENTS:
+            return 'elements'
+        return None
+
+    def mcaLiveDraw(self,show,fits,points):
+        """#743 (a), (b): after a batch of the jobs' items, only the display on show is drawn; the others are marked
+        and drawn when shown (mcaCheckRefresh, mcaLivePaneCatchUp). What is drawn and marked is
+        views.mcalive.route's decision; here are only the widgets, the timer and the canvases. The Elements page and
+        Element checks are drawn whole only for a batch with an element point, and at most once a second
+        (mcaLiveFull)."""
+        from views import mcalive
+        if show.stage=='sum':
+            self.mcaCheckForwardNow()       # #743 step 3: a fit came before the live start's redraw: on show now
+        pts=list(points)
+        sums=bool(pts) and bool(show.got_sum[pts].any())
+        el=bool(pts) and bool(show.got_el[pts].any())
+        where=self.mcaLiveOnShow()
+        wait=self.mcaLiveWait(show,where) if where in ('elements','meta') and el else 0.0
+        dirty,draw=mcalive.route(show.stage,where,bool(fits),sums,el,wait)
+        for p in getattr(self,'mcaCheckPages',[]):
+            if self.mcaLiveKind(p) in dirty:
+                p['dirty']=True
+        if 'pane' in dirty:
+            show.dirty['pane']=True
+        if draw=='pane':
+            self.mcaLivePaneDraw(show)
+        elif draw=='check':
+            self.mcaLiveCheckDraw(show,fits,points)
+        elif draw in ('full','later'):
+            self.mcaLiveFull(show,where,wait)
+
+    def mcaLiveKind(self,e):
+        """#743: which live display page entry ``e`` is, in views.mcalive.route's words: 'check' (the Fit check),
+        'elements' (the Elements page), 'meta' (Element checks), or None (another page: the live display draws nothing
+        there)."""
+        import mcacheck
+        if e is getattr(self,'mcaMetaPage',None):
+            return 'meta'
+        if e.get('pages') or e.get('compare'):
+            return None
+        if e['layout'] is mcacheck.FIT_CHECK:
+            return 'check'
+        if e['layout'] is mcacheck.ELEMENTS:
+            return 'elements'
+        return None
+
+    def mcaLiveCheckDraw(self,show,fits,points):
+        """#743: the Fit check on show during Fit lines' sum: the newest fit in (b), its spectrum picked, and its
+        result so far in (c), both blitted (#743 step 2, as a step of Play). The extra panels of 1 / 2 / 4 draw the
+        fits that came at their points. It serves the Fit check alone (views.mcalive.route): the Elements page has no
+        part to blit, so a pick there is a whole draw (the final review's I1)."""
+        import mcacheck
+        e=self.mcaCheckShown()
+        if show.last is None or e is None or e.get('pick') is None or e['layout'] is not mcacheck.FIT_CHECK:
+            return
+        if not (e.get('state') or {}).get('live'):
+            e['dirty']=True                 # shown since the start: built from the live fits now
+        whole=e['dirty'] or not e.get('state')
+        also=()
+        if points and not whole and e['layout'] is mcacheck.FIT_CHECK:
+            with heartbeat.section('Fit lines: live, Fit check (c) rows'):
+                self.mcaLiveRowsInto(e['state'],show)
+            also=('c',)
+        self.mcaCheckPick(e,show.last,now=True,also=also)     # #743 step 2: (b), and (c), blitted
+        panels=e.get('panels')
+        if panels is not None and fits and not whole:          # a whole draw refreshed them (mcaCheckRefresh)
+            with heartbeat.section('Fit lines: live, Fit check extra panels'):
+                panels.live_fits(show.fits,fits)
+
+    def mcaLiveWait(self,show,where):
+        """#743: seconds until the Elements page or Element checks on show may be drawn whole again (0: now): from the
+        end of its canvas's last full render (``_lss_drawn_at``, as Play keeps MCA_CHECK_GAP_MS after a draw), at
+        least as long as that render took (``_lss_draw_took``; views.mcalive.full_wait)."""
+        e=self.mcaCheckShown()
+        cv=e.get('canvas') if e is not None else None
+        return show.wait_for_full(where,time.monotonic(),getattr(cv,'_lss_drawn_at',None),
+                                  getattr(cv,'_lss_draw_took',None))
+
+    def mcaLiveFull(self,show,where,wait=None):
+        """#743: the Elements page or Element checks on show drawn whole from the live display, at its newest point.
+        This happens at most once every views.mcalive.FULL_EVERY_S (1 s), and never sooner after the last one's end
+        than it took (mcaLiveWait), because each is a full draw of many panels. A batch within that time is drawn by
+        a single-shot timer at its end (mcaLiveCatchUp), so the newest point is never left undrawn. ``wait``:
+        mcaLiveWait's, where the caller has it."""
+        e=self.mcaCheckShown()
+        if e is None:
+            return
+        e['dirty']=True
+        if getattr(self,'mcaCheckPlaying',None) is e:
+            self.mcaCheckTimer.stop()               # a play would step whole draws of its own, past the throttle
+        if e.get('pick') is not None and show.last_el is not None:
+            self.mcaCheckPicked=int(show.last_el)   # the newest fitted point (mcaCheckRefresh sets the spin box)
+        if wait is None:
+            wait=self.mcaLiveWait(show,where)
+        if wait<=0:
+            t=getattr(self,'mcaLiveTimer',None)
+            if t is not None:
+                t.stop()                            # drawn now with the newest point: a pending catch-up is not owed
+            show.drew_full(where,time.monotonic())
+            with heartbeat.section('Fit lines: live, %s drawn whole' % ('Elements page' if where=='elements' else
+                                                                       'Element checks')):
+                self.mcaCheckRefresh()
+            return
+        t=getattr(self,'mcaLiveTimer',None)
+        if t is None:
+            t=self.mcaLiveTimer=QTimer(self)
+            t.setSingleShot(True)
+            t.timeout.connect(self.mcaLiveCatchUp)
+        if not t.isActive():
+            t.start(max(1,int(round(1000.0*wait))))
+
+    def mcaLiveCatchUp(self):
+        """#743: the throttle's timer (mcaLiveFull) ran out: the Elements page or Element checks on show drawn with
+        the newest point."""
+        show=self.mcaLiveShown()
+        where=self.mcaLiveOnShow()
+        if show is not None and where in ('elements','meta'):
+            self.mcaLiveFull(show,where)
+
+    def mcaLiveElementsAt(self,show,nums,strip):
+        """#743: the Elements page's ``elements_at`` from the live display: spectrum i's elements as fitted so far
+        (fitlines.elements_point on views.mcalive.LiveState.elements_data), None where they are not fitted yet."""
+        d=show.elements_data()
+        ents=getattr(self,'mcaElementSpectra',None) or {}
+
+        def at(i):
+            if not 0<=i<len(nums) or not show.got_el[i]:
+                return None
+            ent=ents.get(nums[i])
+            if ent is None:
+                return None
+            series={el:v[0] for el,v in self.mcaElementsSeries([nums[i]],[ent],list(d.elements)).items()
+                    if v[0] is not None}
+            return fitlines.elements_point(d,nums[i],series,strip)
+        return at
+
+    def mcaLiveRowsInto(self,st,show):
+        """#743: the Fit check's (c) from the live display, in fitlines.check_fits' columns: Fit lines' rows so far
+        (NaN where a spectrum is not fitted yet), XeRay's beside, and the window sum less side bands in the first
+        reader's fit's window (made once). Nothing before the first point."""
+        if not show.got_sum.any():
+            return st
+        rows=show.rows()
+        if show.net is None:
+            f=next((g for g,r in zip(show.fits,show.reader) if r and getattr(g,'window',None)),None)
+            if f is not None:
+                show.net=np.array([fluorescence.window_net(d,*f.window)[0] for d in st['spectra']])
+        st['rows']=dict(y=rows[:,3],dy=rows[:,4],xeray=rows[:,5],net=show.net)
+        fitlines.check_x(st,rows,self.ui.mcaXAxisComboBox.currentIndex())
+        return st
+
+    @heartbeat.timed('Fit lines: live, result pane')
+    def mcaLivePaneDraw(self,show,full=False,draw=True,keep_fixed=False):
+        """#743: the result pane from the live display (while it is on show, or from updateMcaIntPlot). In Fit lines'
+        sum stage its rows so far replace the results' (views.mcalive.pane_series); the title says how far it has
+        got, or the stopped mark. The artists are made once and then moved in place (views.mcalive.PaneLive). It
+        never goes through updateMcaIntPlot, which reads the results and redraws the Fit check too. ``full``: the
+        axes made anew (a switch to the pane, a Stop). ``keep_fixed``: a fixed range of Plot options applies, as in
+        updateMcaIntPlot."""
+        import mplwidget
+        from views import mcalive
+        canvas=self.ui.mcaIntPlotMplWidget.canvas
+        ax=canvas.ax
+        idx=min(max(self.ui.mcaXAxisComboBox.currentIndex(),0),2)
+        rows=show.rows()
+        x=rows[:,idx]
+        on=self.mcaElementsViewOn()
+        series=mcalive.pane_series(show,rows,on,self.mcaElementsView if on else {})
+        keys=[s[0] for s in series]
+        if not show.owns_pane() and not series:
+            return                          # the elements' stage draws nothing here yet: the results pane is left as is
+        pane=getattr(self,'mcaLivePane',None)
+        if pane is None:
+            pane=self.mcaLivePane=mcalive.PaneLive()
+        if show.owns_pane() and (full or not pane.attached(ax,keys)):
+            canvas.lower_axes(False)
+            ax.clear()
+            if not keep_fixed:
+                mplwidget.skip_fixed_ranges(ax)
+            ax.set_ylabel('Integral Intensity')
+            ax.set_xlabel(fitlines.X_LABELS[idx])
+            pane.build(ax,x,series)
+            V.legend(ax,loc=2)
+        elif not pane.attached(ax,keys):
+            pane.build(ax,x,series)
+            V.legend(ax,loc=2)
+        else:
+            pane.update(x,series)
+        ax.set_title(show.note(),fontsize='small')
+        if not pane.zoomed(ax):             # the user's zoom or pan mid-run is kept until the next whole draw (M7)
+            pane.autoscale(ax)
+        show.dirty['pane']=False
+        show.pane_drawn=True
+        if draw:
+            canvas.draw_idle()
+
+    def mcaLivePaneCatchUp(self):
+        """#743 (b), at the top of mcaCheckRefresh (every sub-tab or tab switch): the result pane drawn from the live
+        display if it is on show and points came while it was hidden. It also keeps the Fit check's header mark
+        current."""
+        self.mcaLiveLabelRefresh()
+        show=self.mcaLiveShown()
+        if show is not None and show.dirty.get('pane') and (show.owns_pane() or show.has_elements()) \
+                and self.mcaLiveOnShow()=='pane':
+            self.mcaLivePaneDraw(show,full=True)
+
+    def mcaLivePaneRestore(self,check=True):
+        """#743: the result pane drawn from the results again (the live display dropped), the Fit check held: with no
+        rows yet, the pane emptied (updateMcaIntPlot would say there is nothing to draw). ``check`` False: the Fit
+        check is not marked nor its play stopped (updateMcaIntPlot's ``check``)."""
+        rows=getattr(self,'mcaIntData',None)
+        if rows is not None and len(rows):
+            with self.mcaCheckHolding():
+                self.updateMcaIntPlot(check=check)
+            return
+        canvas=self.ui.mcaIntPlotMplWidget.canvas
+        canvas.lower_axes(False)
+        canvas.ax.clear()
+        canvas.draw_idle()
+
+    def mcaLiveStopped(self):
+        """#743 (e), the owner's answer: Stop came. What was drawn stays, marked "stopped at k of n — not saved", until
+        the next Fit lines, another file or new rows (mcaLiveShown). The mark is in the result pane's title, the Fit
+        check's header and its (b), and the Elements and Element checks pages where their points came (a Stop in the
+        sum's stage under 'two-models' leaves them the last run's per-element fits, unmarked). Nothing is written:
+        the results are untouched. Returns the live display, or None where there was none (the recommended fit draws
+        nothing live)."""
+        show=self.mcaLiveShown()
+        if show is None:
+            return None
+        if not self.mcaLiveStop(show):
+            return None                     # rows made anew while it ran: it gave way (the backlog's B1)
+        show.dirty['pane']=True
+        for e in getattr(self,'mcaCheckPages',[]):
+            # the elements' stage: the Fit check shows the landed sum, nothing of the stage, and its play goes on (M8)
+            if show.owns_pane() or self.mcaLiveKind(e)!='check':
+                e['dirty']=True
+        t=getattr(self,'mcaLiveTimer',None)
+        if t is not None:
+            t.stop()
+        self.mcaLiveLabelRefresh()
+        where=self.mcaLiveOnShow()
+        if where=='pane' and (show.owns_pane() or show.has_elements()):
+            self.mcaLivePaneDraw(show,full=True)
+        elif where in ('elements','meta') and not show.owns_pane():
+            self.mcaCheckRefresh()          # the elements' stage: no mcaLiveEnd follows to redraw the page on show
+        return show
+
+    def mcaLiveStop(self,show):
+        """#743 (e): live display ``show`` stops (Stop pressed, or the job's Cancelled): the count drawn is kept. In
+        the sum's stage it now stands over the rows on show (``rows_then``), however they changed while it ran, so
+        that rows made anew after Stop take its place, not those made before (the final review's M2). Where the rows
+        were made anew while it ran (Sum All, a merge: mcaLiveRowsAnew), it gives way instead: it is dropped and the
+        new rows drawn, so that a stopped run is never drawn beside another sum's list (the backlog's B1). Returns
+        False where it gave way, else True."""
+        if show.stopped is None and show.stage=='sum':
+            if show.rows_anew:
+                show.stop()
+                if getattr(self,'mcaLiveShow',None) is show:
+                    self.mcaLiveClear(redraw=True)
+                return False
+            show.rows_then=getattr(self,'mcaIntData',None)
+        show.stop()
+        return True
+
+    def mcaLiveRowsAnew(self):
+        """#743, the backlog's B1: the result rows were made anew (Sum All, a merge) while Fit lines runs in the sum's
+        stage. The display goes on filling in (the final review's M2), and gives way at Stop (mcaLiveStop). A row
+        deleted from the list does not count: Stop keeps the mark over the rows left."""
+        show=self.mcaLiveRunning()
+        if show is not None and show.owns_pane():
+            show.rows_anew=True
+
+    def mcaLiveClear(self,redraw=False,pages=True):
+        """#743: the live display dropped (its run landed or failed, or it gives way to a new run or another file):
+        the results are drawn as they are. ``redraw``: the result pane redrawn now if the live display drew on it,
+        and with ``pages`` the sub-tab on show (every page is marked to be redrawn). Dropped with ``redraw`` in the
+        elements' stage (it failed, the task was busy, or its rows were dropped), the Fit check, which shows the
+        landed sum and nothing of that stage, is neither marked nor redrawn, and its play goes on, as before #743
+        (the final review's M8)."""
+        show=getattr(self,'mcaLiveShow',None)
+        self.mcaLiveShow=None
+        t=getattr(self,'mcaLiveTimer',None)
+        if t is not None:
+            t.stop()
+        self.mcaLiveLabelRefresh()
+        if show is None:
+            return
+        keep=redraw and not show.owns_pane()    # the elements' stage dropped: the Fit check left as it is
+        for e in getattr(self,'mcaCheckPages',[]):
+            if not (keep and self.mcaLiveKind(e)=='check'):
+                e['dirty']=True
+        if not redraw:
+            return
+        if show.pane_drawn:
+            self.mcaLivePaneRestore(check=not keep)
+        if pages:
+            self.mcaCheckRefresh()
+
+    def mcaLiveLandSum(self,elements_next):
+        """#743: Fit lines' sum landed. Its rows are drawn as results from now on. The live display stays for the
+        elements' stage that follows (``elements_next``; under 'per-element' it already holds their points), else
+        it is dropped. Called once ``mcaIntData`` holds the new rows, before they are drawn."""
+        show=getattr(self,'mcaLiveShow',None)
+        if show is None:
+            return
+        if not elements_next or show.stopped is not None:     # a result that landed after Stop is not "not saved"
+            self.mcaLiveClear()
+            return
+        show.land_sum(self.mcaIntData)
+
+    def mcaLiveLabelRefresh(self):
+        """#743 (e): the Fit check's header says the stopped mark while a run stopped in its sum stage is on show,
+        else nothing."""
+        lab=getattr(self,'mcaCheckLiveLabel',None)
+        if lab is None:
+            return
+        show=self.mcaLiveShown()
+        text=show.note() if show is not None and show.stopped is not None and show.owns_pane() else ''
+        if lab.text()!=text:
+            lab.setText(text)
+
+    def mcaLiveCheckState(self,st,show,running):
+        """#743: the Fit check's state from the live display: its fits so far (while running, XeRay's until the
+        reader's comes; after Stop, the reader's alone), with (b) saying "fitting..." or the stopped mark, and no
+        partner."""
+        note=show.note()
+        if running:
+            st.update(fits=show.fits,live=True,partner_why='Fit lines is running',
+                      rows_why=show.note())     # (c) before the first point: the live words, not "run Fit lines"
+        else:
+            st.update(fits=show.shown_fits(),live=False,stopped=note,partner_why=note)
+        st['j']=0                           # the line first in each fit (fitcore's engine result; the extra panels)
+        self.mcaLiveRowsInto(st,show)
+        return st
 
     def heartbeatPending(self):
         """#743's heartbeat (views.heartbeat, a developer's instrument): True while something of a Fit lines run is
@@ -13754,9 +14211,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         side-band window sum beside them, and the partner line's ratio. None without spectra."""
         if e is not None and e.get('pages'):    # the meta pages draw a state of their own (#570)
             return self.mcaCompareState() if e.get('compare') else self.mcaMetaState()
-        live=getattr(self,'mcaLive',None)      # Fit lines running: its fits so far, not the last run's
-        cur=None if live else self.mcaFitsCurrent()
-        nums=live['nums'] if live else cur['nums'] if cur else [
+        live=bool(getattr(self,'mcaLive',None))    # Fit lines' sum running: its fits so far, not the last run's
+        run=getattr(self,'mcaLiveShow',None) if live else None
+        show=None if live else self.mcaLiveShown()
+        stopped=show if show is not None and show.stopped is not None and show.owns_pane() else None    # #743 (e)
+        cur=None if (live or stopped is not None) else self.mcaFitsCurrent()
+        nums=run.nums if run is not None else stopped.nums if stopped is not None else cur['nums'] if cur else [
             n for n in (getattr(self,'selectedMcaScanNums',None) or []) if n in (getattr(self,'nomMcaData',None) or {})]
         if not nums:
             return None
@@ -13776,9 +14236,25 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                   if on else None,
                   method=self.mcaElementsMethodText(),b_element=getattr(self,'mcaCheckElement',None),nums=nums,
                   picked=self.mcaCheckPicked,elements_off=self.mcaElementsTabsOn() and not on)   # says so (#738)
+        import mcacheck
+        lv=self.mcaLiveShown()
+        if on and lv is not None and lv.has_elements() and (e is None or e['layout'] is mcacheck.ELEMENTS):
+            # #743: the Elements page from the live display; panel (b)'s element stays as it was (ruling (c) waits)
+            note=lv.note()
+            st.update(elements_at=self.mcaLiveElementsAt(lv,nums,strip),elements_stale=lambda i:'',method=note,
+                      live_note=note)
+            if e is not None and lv.last_el is not None:
+                if not lv.got_el[min(max(self.mcaCheckPicked,0),len(lv.got_el)-1)]:
+                    self.mcaCheckPicked=int(lv.last_el)     # a switch to the page mid-run: the newest fitted spectrum
+                    st['picked']=self.mcaCheckPicked
+                lv.drew_full('elements',time.monotonic())   # drawn whole now: the next point waits its turn
         if live:
-            st.update(fits=live['fits'],live=True,partner_why='Fit lines is running')
-            return st
+            if run is None:                 # its live display was dropped (another file): no fits to show, none frozen
+                st.update(fits=[None]*len(nums),live=True,partner_why='Fit lines is running')
+                return st
+            return self.mcaLiveCheckState(st,run,True)
+        if stopped is not None:
+            return self.mcaLiveCheckState(st,stopped,False)
         half=(e['half'].value() if e and e.get('half') is not None else 300.0)/1000.0
         pending=[]
 

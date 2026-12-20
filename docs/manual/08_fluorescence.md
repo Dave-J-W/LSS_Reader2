@@ -92,7 +92,36 @@ The results are listed (x, intensity, error) and plotted below the spectra.
 
 Fit lines runs in the background, so the window stays usable. When it starts, the Fit check comes forward. While
 it runs, the button reads **Stop fitting**: a click stops it at once. The status bar shows how far it has got,
-with a **Cancel** button that does the same. A stopped fit leaves the list and the plots as they were.
+with a **Cancel** button that does the same.
+
+### While Fit lines runs: the plots fill in
+
+The plots fill in as the fits come in, spectrum by spectrum, so you can watch a run and stop a bad one early:
+
+- **the result pane** under the spectra: the reader's fit and XeRay, point by point, its title saying how many are
+  fitted ("Fit lines: 5 of 20 fitted"). With the per-element fits, Combined (hollow diamonds) and, with Elements on,
+  each element's line;
+- **the Fit check:** (b) shows each spectrum's fit as it is made, (c) the result so far, and the extra panels of
+  1 / 2 / 4 each fit as it comes; (d) waits for the result;
+- **Elements and Element checks:** the elements' fits so far, redrawn when an element's fit comes, at most once a
+  second, and after a slow redraw only once the window has had as long again to itself.
+
+Only the sub-tab on show is drawn; another one shown mid-run catches up at once and goes on live. When the run ends,
+its results replace the live drawing. The method chosen from the conditions (Preferences) is drawn only at the end,
+as before. The result list, the Ratio panel and PyMca beside are not live: they are filled in at the end, and the
+list keeps the last run's rows until then.
+
+**Stop fitting** keeps what was drawn, marked "stopped at k of n — not saved": k spectra of n were fitted when you
+stopped. The mark is in the result pane's title, the Fit check's header and its panel (b), and on the Elements and
+Element checks pages where their points came. A stop while the sum is fitted under the Model **two-models** leaves
+those two pages with no points of this run: they show the last run's per-element fits, unmarked, as before. Nothing
+of a stopped run is saved: the list, the results, the workbook and the exports are as they were. The mark goes when
+a result lands, when you run Fit lines again, open a file, make new rows (Sum All, a merge) or take the spectra out
+of the selection. New rows made while the sum is fitted leave the run drawing until you stop it; then the new rows
+are drawn, with no mark.
+
+A stop during the per-element fits keeps the sum, which is saved as before, and marks the elements' drawing "per-element
+fits stopped at k of n — not saved". A fit that fails puts the plots back as they were.
 
 ### Fit lines: the reader's fit and XeRay
 
@@ -436,7 +465,7 @@ process of its own, so the window stays as quick as before meanwhile.
   partner (Kβ for Kα, Lβ1 for Lα), the elastic line and their escapes marked.
 - **(b) One fit:** a spectrum with its error bars, the fit, its background, χ²/dof, and the residuals below.
   While Fit lines runs, each spectrum's fit is drawn here as it is made, its title ending "fitting...": XeRay's
-  first (grey), then the reader's in its place. Panels (c) and (d) wait for the result. After Fit lines it steps
+  first (grey), then the reader's in its place. (c) fills in with the result so far, and (d) waits for the result. After Fit lines it steps
   through every fit; **Play** does it again. The **spectrum** box, or a click on a
   point of (c), picks one.
 - **(c) The result:** the reader's fit, with XeRay and a window sum less side bands beside it. Passes over the

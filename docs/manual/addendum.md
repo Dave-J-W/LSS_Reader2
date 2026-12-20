@@ -2669,6 +2669,13 @@ Show every fit in the single-fit panel, one after another (250 ms each), as the 
 
 Each step is drawn before the next is armed, and the next comes at least 100 ms after it is drawn. A slow drawing slows the play down, and the window stays usable between steps. Before #743, a step took longer to draw than the 250 ms between steps, and the window froze while the fits played. A step redraws only the single-fit panel and its pulls, over the picture of the last full drawing. The other panels are not touched, and a pick by hand or a new result draws the whole page again.
 
+<a id="mca.check-live"></a>
+### Stopped mark (MCA Fit check)
+<!-- key: mca.check-live; controls: mcaCheckLiveLabel -->
+*Main window › MCA tab › Fit check sub-tab, the row of controls at the top*
+
+While Fit lines runs, the result pane, the Fit check, Elements and Element checks fill in spectrum by spectrum (#743; #743 is the issue on drawing Fit lines' results as they come). After **Stop fitting**, what was drawn stays, and this label says "stopped at k of n — not saved": k spectra of n were fitted when Stop came. The same words are in the result pane's title and in panel (b)'s, and on the Elements and Element checks pages where their points came. A Stop while the sum is fitted under the Model 'two-models' leaves those two pages with no points of this run: they show the last run's per-element fits, unmarked, as before. Nothing of a stopped run is saved: the list, the results, the workbook and the exports are as they were. The mark goes when Fit lines runs again, another file is opened, new rows are made (Sum All, a merge), or its spectra leave the selection. A Fit lines that fails puts the plots back as they were.
+
 <a id="mca.check-panels"></a>
 ### 1 / 2 / 4 (MCA Fit check)
 <!-- key: mca.check-panels; controls: mcaCheckPanels, mcaCheckPanelsSwitch, mcaCheckPanelsNote, mcaCheckPanels1, mcaCheckPanels2, mcaCheckPanels4, mcaCheckExtras, mcaCheckExtrasBody, mcaCheckExtraPanel1, mcaCheckExtraPanel2, mcaCheckExtraPanel3, mcaCheckExtraTitle1, mcaCheckExtraTitle2, mcaCheckExtraTitle3, mcaCheckExtraPrev1, mcaCheckExtraPrev2, mcaCheckExtraPrev3, mcaCheckExtraNext1, mcaCheckExtraNext2, mcaCheckExtraNext3, mcaCheckExtraState1, mcaCheckExtraState2, mcaCheckExtraState3, mcaCheckExtraCanvas1, mcaCheckExtraCanvas2, mcaCheckExtraCanvas3 -->
@@ -3040,7 +3047,7 @@ Write the result as the main window's Export writes it: _flu.txt and its compani
 <!-- key: exp.fluo.check-card; controls: fluoCheckCard, mcaCheckPage0 -->
 *Experiment layout › Fluorescence › Reduce & fit, the Fit check tab; Main window › MCA tab › the Fit check sub-tab (its tooltip)*
 
-The fit, checked four ways (#354): (a) the sum of the selected spectra as fitted, log y, the fit windows shaded and the line, its partner, the elastic and their Si escapes marked; (b) one fit with its pulls, (data − model)/σ (pick it with the spin box or by clicking a point in (c); after Fit lines it steps through every fit as they come in); (c) the result, the line's intensity, with XeRay (×) and a window sum minus side bands (+) as independent checks, repeats in their own colours and Qc dotted; (d) the partner line's ratio (Kβ/Kα, Lβ1/Lα) with the tabulated ratio. Drawn only while shown. In the main window, [1 / 2 / 4](#mca.check-panels) shows Fit lines' fit at one or three more points beside it.
+The fit, checked four ways (#354): (a) the sum of the selected spectra as fitted, log y, the fit windows shaded and the line, its partner, the elastic and their Si escapes marked; (b) one fit with its pulls, (data − model)/σ (pick it with the spin box or by clicking a point in (c); after Fit lines it steps through every fit as they come in); (c) the result, the line's intensity (filled in point by point while Fit lines runs), with XeRay (×) and a window sum minus side bands (+) as independent checks, repeats in their own colours and Qc dotted; (d) the partner line's ratio (Kβ/Kα, Lβ1/Lα) with the tabulated ratio. Drawn only while shown. In the main window, [1 / 2 / 4](#mca.check-panels) shows Fit lines' fit at one or three more points beside it.
 
 <a id="exp.fluo.elements-card"></a>
 ### Each element at the spectrum picked (Fluorescence)
