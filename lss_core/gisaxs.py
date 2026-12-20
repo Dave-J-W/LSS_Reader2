@@ -50,6 +50,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy import sparse
+from scipy.spatial import QhullError
 
 COLUMNS = ['Qxy', 'Qz', 'I', 'dI']
 FORMAT = '%.4e\t%.4e\t%.4e\t%.4e'          # the window's Export
@@ -124,6 +125,9 @@ class GISAXSMap:
                                                             # those with data), None for every pixel
 
     def _made(self):
+        if self._weights is None and self._index is not None and len(self._index) == 0:
+            npix = self.geometry.nrows * self.geometry.ncols      # no pixel with data (``qmap``): no weights at all
+            self._weights = (sparse.csr_matrix((self.qxy.size, npix)), np.zeros(self.qxy.shape, bool))
         if self._weights is None:
             if self._tri is None:
                 raise ValueError('this map holds no triangulation: it was not made by qmap')
@@ -135,7 +139,8 @@ class GISAXSMap:
     @property
     def good(self):
         """Which pixels of the frame are data (flat, as ``ravel()``): every one but those ``qmap`` left out, whose
-        value or σ was not finite (a detector's masked pixels, #840)."""
+        value or σ was not finite (a detector's masked pixels, #840), and every one when no map could be made of
+        those left (fewer than 3, or all on one line)."""
         n = self.geometry.nrows * self.geometry.ncols
         if self._index is None:
             return np.ones(n, bool)
@@ -259,18 +264,27 @@ def qmap(data, error, geometry):
     qxy, qz = grid(qxy_pix, qz_pix)
     good = (np.isfinite(data) & np.isfinite(error)).ravel()
     index = None if good.all() else np.flatnonzero(good)
+    extent = [qxy[0][0], qxy[0][-1], qz[0][0], qz[-1][0]]
     if index is None:
         points = (qxy_pix.ravel(), qz_pix.ravel())
         values, sigmas = data.ravel(), error.ravel()
     else:
-        if len(index) < 3:
-            raise ValueError('the frame has %d pixels with data (finite counts and σ): too few for a map' % len(index))
         points = (qxy_pix.ravel()[index], qz_pix.ravel()[index])
         values, sigmas = data.ravel()[index], error.ravel()[index]
     held = {}                                       # the triangulation, made once for the data, σ and W
-    binned = gid.griddata(points, values, (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
-    binned_err = gid.griddata(points, sigmas, (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
-    extent = [qxy[0][0], qxy[0][-1], qz[0][0], qz[-1][0]]
+    try:
+        if index is not None and len(index) < 3:
+            raise QhullError('fewer than 3 pixels with data')
+        binned = gid.griddata(points, values, (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
+        binned_err = gid.griddata(points, sigmas, (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
+    except QhullError:
+        # no map can be made of the pixels with data: fewer than 3, or all on one line (a frame whose monitor read 0,
+        # every pixel inf; #840's review): every cell the fill, none inside the data, W empty. A cut of it is the
+        # fill with a 0 error, and a track's band finds no pixel under it (``band_moments``: no_pixel), as before,
+        # when such a frame gave NaN cells, the track went on past it
+        fill = np.full(qxy.shape, FILL)
+        return GISAXSMap(qxy, qz, fill, fill.copy(), extent, g, pixel_data=data.ravel().astype(float),
+                         pixel_error=error.ravel().astype(float), _index=np.zeros(0, np.intp))
     return GISAXSMap(qxy, qz, binned, binned_err, extent, g, pixel_data=data.ravel().astype(float),
                      pixel_error=error.ravel().astype(float), _tri=held['tri'], _index=index)
 

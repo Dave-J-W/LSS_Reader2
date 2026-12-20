@@ -17,6 +17,11 @@
   a variance of 0, since no weight reaches it. `remap` reuses a held triangulation only for a frame masked at the
   same pixels; another frame gets a map of its own. The frame that `qmap` was given is kept as it was given
   (`pixel_data`, `pixel_error`), so a page that shows the frame still shows the masked pixels.
+- **A frame with no map to make** (the review): fewer than 3 pixels with data, or all of them on one line. A frame
+  whose monitor read 0 has every pixel inf. `qmap` then gives every cell the fill, none inside the data and an empty
+  `W`, instead of raising: a cut is the fill with a 0 error, and a track's band finds no pixel under that frame
+  (`band_moments`' `no_pixel`, which the track's notes name). Before, such a frame gave NaN cells, and the track went
+  on past it.
 - **Tests:** `tests/test_gisaxs_masked.py`:
   - the map against scipy's `griddata` over the good pixels;
   - no masked value reaches a cell;

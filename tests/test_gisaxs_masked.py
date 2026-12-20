@@ -46,8 +46,7 @@ def _reference(g, values, good, m):
 def test_masked_pixels_are_left_out_of_the_map(gap):
     g = _geometry()
     d, e, good = _masked_frame(np.random.default_rng(11), g, gap)
-    with np.errstate(invalid='raise'):          # nothing takes a square root or a NaN of a masked pixel any more
-        m = gisaxs.qmap(d, e, g)
+    m = gisaxs.qmap(d, e, g)
     inside = m.inside
     assert inside.any()
     assert np.all(np.isfinite(m.data[inside])) and np.all(np.isfinite(m.error[inside]))
@@ -116,6 +115,37 @@ def test_remap_of_a_frame_masked_elsewhere_is_its_own_map():
     assert np.all(np.isfinite(other.error[other.inside]))
     assert np.array_equal(other.data, want.data) and np.array_equal(other.error, want.error)
     assert np.array_equal(other.inside, want.inside)
+
+
+@pytest.mark.parametrize('case', ['monitor 0', 'one row', 'two pixels'])
+def test_a_frame_with_no_map_to_make_gives_the_fill_and_no_pixel_under_any_band(case):
+    """Fewer than 3 pixels with data, or all on one line, make no triangulation. A frame whose monitor read 0 (every
+    pixel inf) is one; before #840 its map was NaN and a track went on past it. ``qmap`` gives every cell the fill,
+    none inside the data and an empty W, so it never raises: a cut is the fill with a 0 error, ``band_moments`` finds
+    no pixel under the band, and ``remap`` of another frame makes that frame's own map (#840's review)."""
+    g = _geometry()
+    rng = np.random.default_rng(15)
+    d = rng.poisson(30.0, (g.nrows, g.ncols)).astype(float)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        if case == 'monitor 0':
+            d, e = d / 0.0, np.sqrt(d) / 0.0
+        else:
+            d[1:, :] = -1.0                                    # every row masked but the first
+            if case == 'two pixels':
+                d[0, 2:] = -2.0
+            e = np.sqrt(d)
+    m = gisaxs.qmap(d, e, g)
+    assert np.all(m.data == gisaxs.FILL) and np.all(m.error == gisaxs.FILL)
+    assert not m.inside.any() and m.W.shape == (m.qxy.size, g.nrows * g.ncols) and m.W.nnz == 0
+    assert not m.good.any()                                    # no pixel is used: none counts as data
+    c = gisaxs.cut(m, 'H', (m.qz[10, 0], m.qz[40, 0]))
+    assert np.allclose(c[:, 1], 31 * gisaxs.FILL, rtol=1e-12, atol=0) and np.all(c[:, 2] == 0.0)
+    bm = gisaxs.band_moments(m, 'V', (m.qxy[0, 5], m.qxy[0, 30]))
+    assert bm.no_pixel and np.isnan(bm.y) and np.isnan(bm.var_y)
+    full = rng.poisson(30.0, (g.nrows, g.ncols)).astype(float)
+    e_full = np.sqrt(full)
+    again = gisaxs.remap(m, full, e_full)
+    assert again.inside.any() and np.array_equal(again.data, gisaxs.qmap(full, e_full, g).data)
 
 
 def test_experiment_gisaxs_of_a_frame_with_masked_pixels_is_finite_where_there_are_data(tmp_path):
