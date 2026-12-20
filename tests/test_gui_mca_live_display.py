@@ -577,6 +577,24 @@ def test_the_elements_page_fills_in_at_most_once_a_second_with_the_newest_point(
     assert recorder.exceptions == []
 
 
+def test_a_batch_drawn_at_once_cancels_the_pending_catch_up(window, qapp, tmp_path, recorder, monkeypatch):
+    """A whole draw made at once has the newest point: the catch-up timer left by an earlier batch is not owed."""
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    e = w.mcaElementsPage
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    _start(w, nums, els, 'elements')
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1000.0)
+    pts = [i for i in second if i[0] == 'point']
+    w.mcaLiveFits(pts[:1])
+    w.mcaLiveFits(pts[1:2])
+    assert w.mcaLiveTimer.isActive()                           # the second batch is left to the timer
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 0.0)
+    e['canvas']._lss_draw_took = 0.0                           # the last render cost nothing: the next may come now
+    w.mcaLiveFits(pts[2:])                                     # drawn whole at once, with the newest point
+    assert not w.mcaLiveTimer.isActive()
+    assert recorder.exceptions == []
+
+
 def test_a_play_does_not_run_on_the_elements_page_while_its_points_come(window, qapp, tmp_path, recorder, monkeypatch):
     w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
     e = w.mcaElementsPage

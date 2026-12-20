@@ -13898,6 +13898,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if wait is None:
             wait=self.mcaLiveWait(show,where)
         if wait<=0:
+            t=getattr(self,'mcaLiveTimer',None)
+            if t is not None:
+                t.stop()                            # drawn now with the newest point: a pending catch-up is not owed
             show.drew_full(where,time.monotonic())
             with heartbeat.section('Fit lines: live, %s drawn whole' % ('Elements page' if where=='elements' else
                                                                        'Element checks')):
