@@ -78,6 +78,7 @@
     "model": "two-models"
    },
    "line": {
+    "centre": "pulled",
     "free_length": false,
     "free_share": false,
     "free_step": false,

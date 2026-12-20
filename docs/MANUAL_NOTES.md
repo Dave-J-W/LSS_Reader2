@@ -3082,3 +3082,11 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the guard gives an honest error, not the right number. Where it refits, the line may still be read on the
     scatter peak (#810's next step keeps the line's centre near its listed energy). A widened error is a model-spread
     term, which #799's error audit will review.
+- **Line's centre: pulled or held** (#739, the one fit engine; the owner's answer of 2026-12-19, comment 7879611576):
+  - What it does: a row under Fit setup's Line part, Advanced: 'pulled' (the default, the fit of before) leaves the
+    line's centre free at each point, softly pulled toward the series fit's centre (the Centre pull row); 'held'
+    holds it at the series fit's centre at every point, the sum's and each element's alike, as Fit lines holds it.
+  - When to use it: where weak points let the centre wander, or to fit every point as Fit lines does. Held with the
+    width held too, each point is solved by Fit lines' own linear step.
+  - Caveat: held, the centre is not fitted, so a point's error carries no centre term, and a real shift of the line
+    between points (a gain drift) is not followed. Greyed under the fit-lines model, which always holds it.
