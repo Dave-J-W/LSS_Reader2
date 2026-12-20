@@ -39,6 +39,25 @@ with the per element and consider holding that."
 6. **Dead time:** ``dt_factors`` (elements x points), the Xspress3's factor f already multiplied into the counts:
    the counted events are counts / f, with variance f^2 times them, so each element's scale k is multiplied by f
    (the sum's by the elements' count-weighted mean f).
+7. **The guard on a degenerate fit** (LSS_Reader2 #810; card s104 in the private trail). A point's fit, the sum's or
+   an element's, whose chi2/dof is above ``GUARD_CHI2_DOF`` (1e4) is degenerate: its error, from the curvature
+   alone, says nothing of a model that misses the data by that much. Under #789's "wide" settings (the box widened
+   to take in the scatter peak, the family's lines free) the line's centre ran onto the scatter peak, the scatter
+   was sized far above the data from above the beam, and the line and the background cancelled it: chi2/dof up to
+   5e12, with an error 1e-5 of the area. The guard picks a model; it never scales an error by sqrt(chi2/dof) (the
+   owner's ruling of 2026-12-18, #799).
+   - **The held scatter is the cause** where its sum over the window is above the data's counts there by more than
+     ``GUARD_HELD_SIGMA`` (5) of the window's noise (sqrt of the counts, each channel at least one count): a model
+     whose parts are each at least zero cannot have one above all of the data. The point is then refitted without
+     it, the line with its straight background alone (the model the gate gives a scan with no edge), and that fit
+     is kept if it is not degenerate, with its own error.
+   - **Otherwise** (no held scatter to blame, or the refit degenerate too) the area is kept and its error widened to
+     cover the line absent and, where made, the refit: (the fit's own error) (+) max |area - alternative|, in
+     quadrature, never below the fit's own. This is #799 item 10 (new, 2026-12-19): a misfit-driven error term,
+     for the error audit #799 parks.
+   - Each is said in the point's words. On the 65-scan census of real scans (455 fits, 2026-12-19) no built-in
+     preset's fit reached the guard (at most 3.3e3 at an element's point and 3.5e3 at the sum's), so no default
+     number moves.
 
 The result (``ElementsFit``): ``total`` (the sum's fit per point, a ``peaks.FitResult``), ``each``
 ([element][point] ``FitResult``), ``combined`` (per point: the elements' areas added, the error in quadrature plus
@@ -2614,6 +2633,73 @@ def _pull_targets(opt, s, first, f):
     return out, notes
 
 
+#: The guard on a degenerate point fit (module docs, 7; LSS_Reader2 #810, card s104): a point's fit whose chi2/dof is
+#: above this is flagged, and the guard picks a model. It never scales an error. On the 65-scan census of real scans
+#: (455 fits, 2026-12-19) no built-in preset's fit came near it: 3.3e3 at most at an element's point, 3.5e3 at the
+#: sum's; #789's "wide" reached 5e12.
+GUARD_CHI2_DOF = 1e4
+#: The held scatter is a degenerate fit's cause where its sum over the window is above the data's counts there by more
+#: than this many of the window's noise (module docs, 7).
+GUARD_HELD_SIGMA = 5.0
+
+
+def _degenerate(res):
+    """Whether a point's fit is degenerate (module docs, 7): its chi2/dof above ``GUARD_CHI2_DOF`` (NaN is not)."""
+    return bool(float(res.chi2_dof) > GUARD_CHI2_DOF)
+
+
+def _held_excess(fixed, n):
+    """The held scatter ``fixed`` (counts on the window's channels, or None) against the data ``n`` (counts there):
+    (its sum over the data's positive counts, its sum less theirs in the window's noise, the square root of the
+    counts with each channel at least one count)."""
+    if fixed is None:
+        return 0.0, -math.inf
+    n = np.asarray(n, float)
+    h, d = float(np.sum(fixed)), float(np.sum(np.clip(n, 0.0, None)))
+    noise = math.sqrt(float(np.sum(np.maximum(n, 1.0))))
+    return (h / d if d > 0 else math.inf), (h - d) / noise
+
+
+def _held_is_the_cause(fixed, n):
+    """Whether a degenerate fit's held scatter is its cause (module docs, 7): its sum over the window above the data's
+    counts there by more than ``GUARD_HELD_SIGMA`` of the window's noise. A model whose parts are each at least zero
+    cannot have one above all of the data. (The guard decides it so until a measure of the parts' cancellation is
+    in, #810's D2.)"""
+    return _held_excess(fixed, n)[1] > GUARD_HELD_SIGMA
+
+
+def _with_word(res, word):
+    """``res`` with ``word`` added to its message (its words)."""
+    return replace(res, message=(res.message + '; ' + word) if res.message else word)
+
+
+def _refit_word(old, new, fixed, n):
+    """The guard's words where it took the refit without the held scatter (module docs, 7)."""
+    return ('the guard (#810): chi2/dof %.3g above %.0e, the held scatter %.3g x the data in the window: refitted '
+            'without it, the line with its straight background alone (chi2/dof %.3g; its error that fit\'s own)' %
+            (float(old.chi2_dof), GUARD_CHI2_DOF, _held_excess(fixed, n)[0], float(new.chi2_dof)))
+
+
+def _misfit_error(res, stat, refit):
+    """The guard's fallback (module docs, 7): ``res`` with its area kept and its error widened to cover the line absent
+    and ``refit``'s area (the refit without the held scatter, or None where none was made). #799 item 10 (new,
+    2026-12-19): a misfit-driven error term, for the error audit. The error is (its own) (+) max |area -
+    alternative| in quadrature, so never below its own. ``stat``: its statistical error alone (an element's, for
+    Combined), widened the same way, or None. Returns (the result, the widened ``stat``, the words)."""
+    p0 = res.peaks[0]
+    alts = [0.0] + ([] if refit is None else [float(refit.peaks[0].area)])
+    mis = max(abs(float(p0.area) - a) for a in alts)
+    err = math.hypot(float(p0.area_err), mis)                    # #799 item 10 (new, 12-19)
+    he = float(p0.height_err) * err / float(p0.area_err) if p0.area_err > 0 else float(p0.height_err)
+    why = (', and the refit without the held scatter is degenerate too (chi2/dof %.3g)' % float(refit.chi2_dof)
+           if refit is not None else ', with no held scatter above the data to drop')
+    word = ('the guard (#810): chi2/dof %.3g above %.0e%s: the area kept, its error widened from %.3g to %.3g to '
+            'cover the line absent%s (#799 item 10)' % (float(res.chi2_dof), GUARD_CHI2_DOF, why, float(p0.area_err),
+                                                       err, ' and the refit' if refit is not None else ''))
+    out = replace(res, peaks=[replace(p0, area_err=err, height_err=he)] + list(res.peaks[1:]))
+    return out, (None if stat is None else math.hypot(float(stat), mis)), word
+
+
 def _point(k, d, els_k, opt, s):
     """Point ``k`` of the series: the sum, then each element started from it (module docs, 1 to 4). ``d``: the sum's
     spectrum and ``els_k`` each element's (None where absent), both prepared (``_prep``); ``opt``: the checked
@@ -2642,31 +2728,47 @@ def _point(k, d, els_k, opt, s):
     esc = esc if esc is not None and esc.get('used') else None
     tm = None if esc is None else _live_column(_escape_column(d, esc, lo_w, hi_w, kt))
     hc = float(shape[0]) if opt.centre == 'held' else None  # #739 step 7: the centre held, with the width free
-    ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=ft, powers=powers, core=opt.core,
-                held_w=None if hw is None else hw['total'], comp=comp, others=others, tmpl=tm, held_c=hc)
-    if starts is not None:
-        r0 = starts[k]
-        h0 = r0.peaks[j].height / kt
-        ho = [r0.peaks[i].height / kt for i in o_idx]
-        bgs = r0.background_at(xw) / kt - (0.0 if ft is None else ft)
-        bs = list(np.linalg.lstsq(np.column_stack(_columns(u, powers)), bgs, rcond=None)[0]) if powers else []
-    else:
-        b0 = float(np.median(n))
-        bs = [b0 if p == 0 else 0.0 for p in powers]
-        h0 = max(float(n.max() - (b0 if 0 in powers else 0.0)), 1.0)
-        ho = [max(float(n[int(np.argmin(np.abs(xw - co)))]) - b0, 1.0) for co, _ in others]
-    ex = _extra_start(comp, others, h0, ho) + ([] if tm is None else [ms.esc_param(max(esc['scale'], 0.0))])
-    lo, hi = _bounds('own', s['window'], opt.fwhm_bounds, free, nb_t, len(ex))
-    if tm is not None:
-        lo[ms.t_idx] = 0.0                               # the escape's size is never negative (module docs)
-    prior = None if pr is None else (shape[0], shape[1], pr[0], pr[1])
-    th0 = [h0, shape[0], min(max(shape[1], opt.fwhm_bounds[0]), opt.fwhm_bounds[1])] + bs
-    th0 += [sp_t[nm] for nm in free] + ex
-    ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior, _shape_prior(
-        opt, free, 3 + nb_t, sp_t, _point_targets(s, 'total', k)), sig=sig_t)
+
+    def fit_sum(fixed):
+        """The sum's fit at this point, with ``fixed`` its held scatter (its counts) or None (the guard's refit)."""
+        ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=fixed, powers=powers, core=opt.core,
+                    held_w=None if hw is None else hw['total'], comp=comp, others=others, tmpl=tm, held_c=hc)
+        if starts is not None:
+            r0 = starts[k]
+            h0 = r0.peaks[j].height / kt
+            ho = [r0.peaks[i].height / kt for i in o_idx]
+            bgs = r0.background_at(xw) / kt - (0.0 if fixed is None else fixed)
+            bs = list(np.linalg.lstsq(np.column_stack(_columns(u, powers)), bgs, rcond=None)[0]) if powers else []
+        else:
+            b0 = float(np.median(n))
+            bs = [b0 if p == 0 else 0.0 for p in powers]
+            h0 = max(float(n.max() - (b0 if 0 in powers else 0.0)), 1.0)
+            ho = [max(float(n[int(np.argmin(np.abs(xw - co)))]) - b0, 1.0) for co, _ in others]
+        ex = _extra_start(comp, others, h0, ho) + ([] if tm is None else [ms.esc_param(max(esc['scale'], 0.0))])
+        lo, hi = _bounds('own', s['window'], opt.fwhm_bounds, free, nb_t, len(ex))
+        if tm is not None:
+            lo[ms.t_idx] = 0.0                           # the escape's size is never negative (module docs)
+        prior = None if pr is None else (shape[0], shape[1], pr[0], pr[1])
+        th0 = [h0, shape[0], min(max(shape[1], opt.fwhm_bounds[0]), opt.fwhm_bounds[1])] + bs
+        th0 += [sp_t[nm] for nm in free] + ex
+        ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior, _shape_prior(
+            opt, free, 3 + nb_t, sp_t, _point_targets(s, 'total', k)), sig=sig_t)
+        words = _words(at, names['own'] + _extra_names(ms), ok, share, opt.pull_share) + list(
+            info_t[k].get('words', []))
+        rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k], escape=esc)
+        return ms, ths, cov, chi2, dof, words, rt
+    ms, ths, cov, chi2, dof, words, rt = fit_sum(ft)
+    if _degenerate(rt):                                  # the guard (#810; module docs, 7)
+        r1 = fit_sum(None) if _held_is_the_cause(ft, n) else None
+        if r1 is not None and not _degenerate(r1[-1]):
+            word = _refit_word(rt, r1[-1], ft, n)
+            ms, ths, cov, chi2, dof, words, rt = r1
+            ft = None                                    # the side bands below take the sum as refitted
+        else:
+            rt, _, word = _misfit_error(rt, None, None if r1 is None else r1[-1])
+        words = words + [word]
+        rt = _with_word(rt, word)
     xn = _extra_names(ms)
-    words = _words(at, names['own'] + xn, ok, share, opt.pull_share) + list(info_t[k].get('words', []))
-    rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k], escape=esc)
     at_t = (int(dof), len(ths) - (hw is not None) - (hc is not None), float(kt))
     ct, wt = ths[1], ths[2]
     sidemask = np.abs(xw - ct) > 1.5 * wt
@@ -2696,56 +2798,80 @@ def _point(k, d, els_k, opt, s):
         tsum = float(yw.sum())
         share_e = float(ye.sum() / tsum) if tsum > 0 else 1.0 / n_el
         fe_ = None if held_e is None else held_e[e][k]
-        ys_, yws = ye, yw
-        if fe_ is not None and ft is not None and len(ye) == len(yw):
-            ys_, yws = ye - fe_ * ke, yw - ft * kt               # the side bands' straight background only
-        if sidemask.any() and float(yws[sidemask].sum()) > 0 and len(ye) == len(yw):
-            side_e = float(ys_[sidemask].sum() / yws[sidemask].sum())
-        else:
-            side_e = share_e
+
+        def side_of(fixed):
+            """This element's share of the sum's straight background in the side bands, ``fixed`` its held scatter
+            (its counts) or None."""
+            ys_, yws = ye, yw
+            if fixed is not None and ft is not None and len(ye) == len(yw):
+                ys_, yws = ye - fixed * ke, yw - ft * kt         # the side bands' straight background only
+            if sidemask.any() and float(yws[sidemask].sum()) > 0 and len(ye) == len(yw):
+                return float(ys_[sidemask].sum() / yws[sidemask].sum())
+            return share_e
         r_kt = kt / ke
         B = ths[3:3 + nb_t] * r_kt                           # the sum's background in this element's counts
         kind = info_e[e][k].get('background', s['background_kind'])
         w_e = None if hw is None else hw['elements'][e]
         tme = None if esc is None else _live_column(_escape_column(de, esc, lo_w, hi_w, ke))
-        me = _Model(xe, ue, kind, B=B, held=side_e, shape=opt.shape, sp=sp_e[e], free=free, fixed=fe_,
-                    powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others, tmpl=tme,
-                    held_c=None if hc is None else ct)
-        seed = [ths[0] * r_kt * share_e, ct, wt]
-        t0 = seed + {'own': [ths[3 + i] * r_kt * side_e for i in range(nb_t)], 'scale': [side_e],
-                     'held': []}[kind]
-        t0 += [sp_e[e][nm] for nm in free]
-        # the companions from the sum's: a scale as it is, heights in this element's counts at its share
-        t0 += [v if comp is not None and comp['how'] == 'group' and i == 0 else v * r_kt * share_e
-               for i, v in enumerate(ths[ms.extra0:ms.t_idx])]
-        # the escape's size from the sum's (a factor, the same in any counts), or the series' where the sum had none
-        t0 += [] if tme is None else [me.esc_param(max(ms.esc_size(ths) if tm is not None else esc['scale'], 0.0))]
-        lo_e, hi_e = _bounds(kind, s['window'], opt.fwhm_bounds, free, nb_t,
-                             len(ths) - ms.extra0 - (tm is not None) + (tme is not None))
-        if tme is not None:
-            lo_e[me.t_idx] = 0.0
-        sh_e = _shape_prior(opt, free, 3 + {'own': nb_t, 'scale': 1, 'held': 0}[kind], sp_e[e],
-                            _point_targets(s, e, k))
-        the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e, sh_e, sig=sig_e)
-        extra = 0.0
-        if kind == 'held':
-            a_e = _area_and_error(the, cove, ke, me)[0]
-            dd = []
-            for i, dp in enumerate(perts):
-                mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
-                            free=free, fixed=fe_, powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others,
-                            tmpl=tme, held_c=None if hc is None else ct)
-                thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e, sh_e, sig=sig_e)[0]
-                dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
+
+        def fit_el(fixed):
+            """This element's fit at this point, with ``fixed`` its held scatter (its counts) or None (the guard's
+            refit). Returns (the parameters, chi2/dof, dof, the background's perturbations (or None), the words, the
+            result, the statistical error alone)."""
+            side_e = side_of(fixed)
+            me = _Model(xe, ue, kind, B=B, held=side_e, shape=opt.shape, sp=sp_e[e], free=free, fixed=fixed,
+                        powers=powers, core=opt.core, held_w=w_e, comp=comp, others=others, tmpl=tme,
+                        held_c=None if hc is None else ct)
+            seed = [ths[0] * r_kt * share_e, ct, wt]
+            t0 = seed + {'own': [ths[3 + i] * r_kt * side_e for i in range(nb_t)], 'scale': [side_e],
+                         'held': []}[kind]
+            t0 += [sp_e[e][nm] for nm in free]
+            # the companions from the sum's: a scale as it is, heights in this element's counts at its share
+            t0 += [v if comp is not None and comp['how'] == 'group' and i == 0 else v * r_kt * share_e
+                   for i, v in enumerate(ths[ms.extra0:ms.t_idx])]
+            # the escape's size from the sum's (a factor, the same in any counts), or the series' where the sum had
+            # none
+            t0 += [] if tme is None else [me.esc_param(max(ms.esc_size(ths) if tm is not None else esc['scale'],
+                                                           0.0))]
+            lo_e, hi_e = _bounds(kind, s['window'], opt.fwhm_bounds, free, nb_t,
+                                 len(ths) - ms.extra0 - (tm is not None) + (tme is not None))
+            if tme is not None:
+                lo_e[me.t_idx] = 0.0
+            sh_e = _shape_prior(opt, free, 3 + {'own': nb_t, 'scale': 1, 'held': 0}[kind], sp_e[e],
+                                _point_targets(s, e, k))
+            the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e, sh_e,
+                                                                    sig=sig_e)
+            extra, dd = 0.0, None
+            if kind == 'held':
+                a_e = _area_and_error(the, cove, ke, me)[0]
+                dd = []
+                for i, dp in enumerate(perts):
+                    mp = _Model(xe, ue, 'held', B=B + dp * r_kt, held=side_e, shape=opt.shape, sp=sp_e[e],
+                                free=free, fixed=fixed, powers=powers, core=opt.core, held_w=w_e, comp=comp,
+                                others=others, tmpl=tme, held_c=None if hc is None else ct)
+                    thp = _poisson_map(mp, ne, the, lo_e, hi_e, prior_e, sh_e, sig=sig_e)[0]
+                    dd.append(_area_and_error(thp, cove, ke, mp)[0] - a_e)
+                extra = math.sqrt(float(np.sum(np.square(dd))))
+            we_words = _words(ate, names[kind] + xn, oke, sharee, opt.pull_share) + list(
+                info_e[e][k].get('words', []))
+            re_ = _result(me, the, cove, chi2e, dofe, ke, x0, xs, s['window'], we_words, o, extra_err=extra,
+                          held=info_e[e][k], escape=esc)
+            return the, chi2e, dofe, dd, we_words, re_, _area_and_error(the, cove, ke, me)[1]
+        the, chi2e, dofe, dd, we_words, re_, stat = fit_el(fe_)
+        if _degenerate(re_):                             # the guard (#810; module docs, 7)
+            r1 = fit_el(None) if _held_is_the_cause(fe_, ne) else None
+            if r1 is not None and not _degenerate(r1[5]):
+                word = _refit_word(re_, r1[5], fe_, ne)
+                the, chi2e, dofe, dd, we_words, re_, stat = r1
+            else:
+                re_, stat, word = _misfit_error(re_, stat, None if r1 is None else r1[5])
+            we_words = we_words + [word]
+            re_ = _with_word(re_, word)
+        if dd is not None:
             d_bg += np.array(dd)
-            extra = math.sqrt(float(np.sum(np.square(dd))))
-        we_words = _words(ate, names[kind] + xn, oke, sharee, opt.pull_share) + list(info_e[e][k].get('words', []))
-        re_ = _result(me, the, cove, chi2e, dofe, ke, x0, xs, s['window'], we_words, o, extra_err=extra,
-                      held=info_e[e][k], escape=esc)
         each_k.append(re_)
         flags_k.append(we_words)
         at_e.append((int(dofe), len(the) - (hw is not None) - (hc is not None), float(ke)))
-        stat = _area_and_error(the, cove, ke, me)[1]
         areas.append(re_.peaks[0].area)
         errs.append(stat)
         offsets.append(1e3 * (the[1] - ct))
@@ -2771,8 +2897,30 @@ def _escape_data(d, esc, lo_w, hi_w):
     return _live_column(escape_template(d, float(esc['shift']))[(x >= lo_w) & (x <= hi_w)])
 
 
-def _linear_fit(x, y, sig, k, c, w, opt, sp, s, comp, kind='own', bd=None, bdense=None, held=None, scat=None,
-                tmpl=None, errs=(math.nan, math.nan), info=None, esc=None, words=(), eta=None):
+def _linear_fit(x, y, sig, k, c, w, opt, sp, s, comp, kind='own', guard=True, held_refit=None, **kw):
+    """``_linear_fit_one`` with the guard on a degenerate fit (module docs, 7; #810), where ``guard``; ``held_refit``:
+    the held background's share for the refit without the held scatter (None: ``held``'s). Returns its (result,
+    dict); the dict's 'guard' is 'refit' where the refit without the held scatter was taken, 'widened' where the area
+    was kept and its error widened, and its 'guard_word' the words; neither where the guard did nothing."""
+    res, got = _linear_fit_one(x, y, sig, k, c, w, opt, sp, s, comp, kind, **kw)
+    if not guard or not _degenerate(res):
+        return res, got
+    scat = kw.get('scat')
+    n = np.asarray(y, float) / float(k)                  # the window's counts, as _point fits them
+    fixed = None if scat is None else np.asarray(scat, float) / float(k)
+    r1 = None
+    if _held_is_the_cause(fixed, n):
+        r1 = _linear_fit_one(x, y, sig, k, c, w, opt, sp, s, comp, kind, **dict(
+            kw, scat=None, held=kw.get('held') if held_refit is None else held_refit))
+        if not _degenerate(r1[0]):
+            word = _refit_word(res, r1[0], fixed, n)
+            return _with_word(r1[0], word), dict(r1[1], guard='refit', guard_word=word)
+    new, _, word = _misfit_error(res, None, None if r1 is None else r1[0])
+    return _with_word(new, word), dict(got, area_err=float(new.peaks[0].area_err), guard='widened', guard_word=word)
+
+
+def _linear_fit_one(x, y, sig, k, c, w, opt, sp, s, comp, kind='own', bd=None, bdense=None, held=None, scat=None,
+                    tmpl=None, errs=(math.nan, math.nan), info=None, esc=None, words=(), eta=None):
     """One spectrum at a linear point (#739 step 7; module docs, "The centre and the linear solver"): the line held at
     centre ``c`` and FWHM ``w``; its height, the family's groups (``comp``), the series' other peaks, the background
     and the escape's size solved by Fit lines' step (``peaks.solve_linear``), in the spectrum's own units (``y``,
@@ -2950,6 +3098,10 @@ def _linear_point(k, d, els_k, opt, s):
                             scat=None if ft is None else np.asarray(ft, float) * kt,
                             tmpl=None if esc is None else _escape_data(d, esc, lo_w, hi_w), errs=s['line_errs'],
                             info=info_t[k], esc=esc, words=words, eta=s['line_eta'])
+    if got_t.get('guard'):                               # the guard (#810; module docs, 7)
+        words.append(got_t['guard_word'])
+        if got_t['guard'] == 'refit':
+            ft = None                                    # the side bands below take the sum as refitted
     at_t = (int(got_t['dof']), int(got_t['solved']), float(kt))
     bg_t = np.asarray(rt.background, float)               # the sum's background, dense, in its units
     sidemask = np.abs(xw - c) > 1.5 * w_t
@@ -2982,22 +3134,30 @@ def _linear_point(k, d, els_k, opt, s):
         tsum = float(yw.sum())
         share_e = float(ye.sum() / tsum) if tsum > 0 else 1.0 / n_el
         fe_ = None if held_e is None else held_e[e][k]
-        ys_, yws = ye, yw
-        if fe_ is not None and ft is not None and len(ye) == len(yw):
-            ys_, yws = ye - fe_ * ke, yw - ft * kt               # the side bands' straight background only
-        if sidemask.any() and float(yws[sidemask].sum()) > 0 and len(ye) == len(yw):
-            side_e = float(ys_[sidemask].sum() / yws[sidemask].sum())
-        else:
-            side_e = share_e
+
+        def side_of(fixed):
+            """This element's share of the sum's straight background in the side bands, ``fixed`` its held scatter
+            (its counts) or None."""
+            ys_, yws = ye, yw
+            if fixed is not None and ft is not None and len(ye) == len(yw):
+                ys_, yws = ye - fixed * ke, yw - ft * kt         # the side bands' straight background only
+            if sidemask.any() and float(yws[sidemask].sum()) > 0 and len(ye) == len(yw):
+                return float(ys_[sidemask].sum() / yws[sidemask].sum())
+            return share_e
+        side_e = side_of(fe_)
         kind = info_e[e][k].get('background', s['background_kind'])
         ue = (xe - s['x0']) / s['xs']
         bd = bg_on(bg_t, ue) if kind != 'own' else None
         we = list(info_e[e][k].get('words', []))
-        kw = dict(kind=kind, bd=bd, bdense=bg_t, held=side_e,
+        kw = dict(kind=kind, bd=bd, bdense=bg_t, held=side_e, held_refit=side_of(None),
                   scat=None if fe_ is None else np.asarray(fe_, float) * ke,
                   tmpl=None if esc is None else _escape_data(de, esc, lo_w, hi_w), errs=s['line_errs'],
                   info=info_e[e][k], esc=esc, words=we)
         re_, got_e = _linear_fit(xe, ye, se, ke, c, float(hw['elements'][e]), opt, sp_e[e], s, comp, **kw)
+        if got_e.get('guard'):                           # the guard (#810; module docs, 7)
+            we.append(got_e['guard_word'])
+            if got_e['guard'] == 'refit':                # its background's perturbations below, as refitted
+                kw = dict(kw, scat=None, held=kw['held_refit'])
         extra = 0.0
         if kind == 'held' and perts:                     # the sum's background's error, carried through (as _point)
             dd = []
@@ -3006,7 +3166,7 @@ def _linear_point(k, d, els_k, opt, s):
                 dpd[list(powers)] = dp
                 kp = dict(kw, bd=bg_on(bg_t + dpd, ue), bdense=bg_t + dpd)
                 dd.append(_linear_fit(xe, ye, se, ke, c, float(hw['elements'][e]), opt, sp_e[e], s, comp,
-                                      **kp)[1]['area'] - got_e['area'])
+                                      guard=False, **kp)[1]['area'] - got_e['area'])
             d_bg += np.array(dd)
             extra = math.sqrt(float(np.sum(np.square(dd))))
             p0 = re_.peaks[0]
