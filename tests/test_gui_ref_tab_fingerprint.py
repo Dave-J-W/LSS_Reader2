@@ -65,8 +65,9 @@ figures' callbacks that are not matplotlib's). Numbers inside texts are written 
   not its pixels, extents, views or colours;
 - the join table's cells' tooltips (the join checks' why, on the Note column) are held beside the table, since the
   shared walk holds a row's first cell's only;
-- the Qc subphase menu's and the Propose menu's actions are held with their tooltips, Addendum keys and receivers
-  (the shared walk holds a button's menu by its texts); a menu or dialog that would wait for the user (QMenu.exec_,
+- the Qc subphase menu's and the Propose menu's actions are held with their tooltips, Addendum keys and, for each
+  enabled one, the window's method it calls when triggered (``_reaches``: not a count of receivers, which Qt's patch
+  versions give differently for QAction.triggered) (the shared walk holds a button's menu by its texts); a menu or dialog that would wait for the user (QMenu.exec_,
   QInputDialog.getText, the file dialogs) is answered by the test, the same way every run;
 - each test starts with no task left tracked by an earlier one (#497), since ``running`` reads the status line's
   oldest task; the preferences start from the defaults by conftest's _fresh_preferences;
@@ -230,8 +231,43 @@ def _patch_window(w, tx):
             'join_cells_tips': _cell_tips(d.joinTableWidget, tx)}
 
 
-def _menu(menu, tx):
-    """A menu's actions: text, tooltip's own words, Addendum key, greyed, and the receivers of ``triggered``."""
+MENU_SLOTS = ('setRefQc', 'setRefQoff', 'refQcFromDensity')
+"""The window's methods the Qc and Propose menus' actions call (``_menu``'s ``reaches``)."""
+
+
+def _reaches(w, a, tx):
+    """Which of the window's ``MENU_SLOTS`` action ``a`` calls when triggered, with its arguments (numbers '#'), each
+    slot replaced for the moment by a recorder (an action connected to a bound method, which the recorder cannot
+    reach, runs it, and the input dialog it opens is answered Cancel and named): the action's connection held by what
+    it reaches. A count of
+    ``triggered``'s receivers is not used: QAction.triggered has a default argument, and Qt's patch versions count its
+    receivers differently (0 on CI's Qt 5.15.19 for a connection that works, 1 on Qt 5.15.2)."""
+    from PyQt5.QtWidgets import QInputDialog
+    calls = []
+    saved = {n: w.__dict__.get(n) for n in MENU_SLOTS}
+    get_text = QInputDialog.__dict__.get('getText')
+
+    def asked(parent, title, *a, **k):         # an action connected to the bound method itself (refQcFromDensity)
+        calls.append('a dialog: %s' % tx.t(title))   # runs it: its dialog is answered Cancel, and named
+        return '', False
+    try:
+        for n in MENU_SLOTS:
+            setattr(w, n, lambda *a, _n=n, **k: calls.append('%s(%s)' % (_n, tx.t(', '.join(map(str, a))))))
+        QInputDialog.getText = staticmethod(asked)
+        a.trigger()
+    finally:
+        QInputDialog.getText = get_text
+        for n, v in saved.items():
+            if v is None:
+                w.__dict__.pop(n, None)
+            else:
+                setattr(w, n, v)
+    return calls
+
+
+def _menu(menu, tx, w=None):
+    """A menu's actions: text, tooltip's own words, Addendum key, greyed, and (``w``, the window) which of its methods
+    each enabled action calls when triggered (``_reaches``)."""
     out = []
     for a in menu.actions():
         if a.isSeparator():
@@ -244,9 +280,8 @@ def _menu(menu, tx):
             e['addendum'] = str(a.property('addendum'))
         if not a.isEnabled():
             e['disabled'] = True
-        n = fp.receivers(a, 'triggered')
-        if n:
-            e['signals'] = {'triggered': n}
+        if w is not None and a.isEnabled():
+            e['reaches'] = _reaches(w, a, tx)
         out.append(e)
     return out
 
@@ -435,7 +470,7 @@ def _propose(w, qapp, tx, said, monkeypatch):
         m.setattr(QMenu, 'exec_', exec_)
         _click(w, qapp, w.refQoffProposePushButton)
     assert len(picked) == 1, 'Propose showed no menu'
-    return dict(_result(w, tx, said), menu=_menu(w.refQoffMenu, tx), picked=tx.t(picked[0]))
+    return dict(_result(w, tx, said), menu=_menu(w.refQoffMenu, tx, w), picked=tx.t(picked[0]))
 
 
 def _check(name, got):
@@ -567,7 +602,7 @@ def test_the_reflectivity_tab_after_ref_patch_is_as_built(gate, loaded, qapp, re
     got['modes'] = _modes(w, qapp, tx)
     got['data_tabs'] = _data_tabs(w, qapp, tx)
     got['reference_file'] = _reference_file(w, qapp, tx, tmp_path, monkeypatch)
-    got['qc_menu'] = _menu(w.refQcMenu, tx)
+    got['qc_menu'] = _menu(w.refQcMenu, tx, w)
     said.new()
     got['qc_set'] = _qc_actions(w, qapp, tx, said, monkeypatch)
     got['proposed'] = _propose(w, qapp, tx, said, monkeypatch)

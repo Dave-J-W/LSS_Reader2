@@ -14614,16 +14614,16 @@
    },
    "menu": [
     {
-     "signals": {
-      "triggered": 2
-     },
+     "reaches": [
+      "setRefQoff(#)"
+     ],
      "text": "Use # +/- # (edge fit)",
      "tooltip": "Qoff # ± # Å⁻¹ from a fit of the edge, # points up to # Å⁻¹ at Qc #"
     },
     {
-     "signals": {
-      "triggered": 2
-     },
+     "reaches": [
+      "setRefQoff(#)"
+     ],
      "text": "Use # +/- nan (roughness)",
      "tooltip": "Qoff # ± nan Å⁻¹ from the roughness of ln R/R_F, # points up to # Å⁻¹ at Qc #"
     }
@@ -14842,81 +14842,81 @@
   "qc_menu": [
    {
     "addendum": "ref.subphase-water",
-    "signals": {
-     "triggered": 2
-    },
+    "reaches": [
+     "setRefQc(#, water)"
+    ],
     "text": "water  (Qc #)",
     "tooltip": "water: # g/cm# at # C, # e/A#"
    },
    {
     "addendum": "ref.subphase-d2o",
-    "signals": {
-     "triggered": 2
-    },
+    "reaches": [
+     "setRefQc(#, D#O)"
+    ],
     "text": "D#O  (Qc #)",
     "tooltip": "D#O: # g/cm# at # C, # e/A#"
    },
    {
     "addendum": "ref.subphase-nacl-1",
-    "signals": {
-     "triggered": 2
-    },
+    "reaches": [
+     "setRefQc(#, NaCl # % (# M))"
+    ],
     "text": "NaCl # % (# M)  (Qc #)",
     "tooltip": "NaCl # % (# M): # g/cm# at # C, # e/A#"
    },
    {
     "addendum": "ref.subphase-nacl-3",
-    "signals": {
-     "triggered": 2
-    },
+    "reaches": [
+     "setRefQc(#, NaCl # % (# M))"
+    ],
     "text": "NaCl # % (# M)  (Qc #)",
     "tooltip": "NaCl # % (# M): # g/cm# at # C, # e/A#"
    },
    {
     "addendum": "ref.subphase-nacl-6",
-    "signals": {
-     "triggered": 2
-    },
+    "reaches": [
+     "setRefQc(#, NaCl # % (# M))"
+    ],
     "text": "NaCl # % (# M)  (Qc #)",
     "tooltip": "NaCl # % (# M): # g/cm# at # C, # e/A#"
    },
    {
     "addendum": "ref.subphase-nacl-10",
-    "signals": {
-     "triggered": 2
-    },
+    "reaches": [
+     "setRefQc(#, NaCl # % (# M))"
+    ],
     "text": "NaCl # % (# M)  (Qc #)",
     "tooltip": "NaCl # % (# M): # g/cm# at # C, # e/A#"
    },
    {
     "addendum": "ref.subphase-kcl-7",
-    "signals": {
-     "triggered": 2
-    },
+    "reaches": [
+     "setRefQc(#, KCl # % (# M))"
+    ],
     "text": "KCl # % (# M)  (Qc #)",
     "tooltip": "KCl # % (# M): # g/cm# at # C, # e/A#"
    },
    {
     "addendum": "ref.subphase-cacl2-5",
-    "signals": {
-     "triggered": 2
-    },
+    "reaches": [
+     "setRefQc(#, CaCl# # % (# M))"
+    ],
     "text": "CaCl# # % (# M)  (Qc #)",
     "tooltip": "CaCl# # % (# M): # g/cm# at # C, # e/A#"
    },
    {
     "addendum": "ref.subphase-cacl2-10",
-    "signals": {
-     "triggered": 2
-    },
+    "reaches": [
+     "setRefQc(#, CaCl# # % (# M))"
+    ],
     "text": "CaCl# # % (# M)  (Qc #)",
     "tooltip": "CaCl# # % (# M): # g/cm# at # C, # e/A#"
    },
    "---",
    {
-    "signals": {
-     "triggered": 2
-    },
+    "reaches": [
+     "a dialog: Qc from the electron density"
+    ],
     "text": "From an electron density..."
    }
   ],
