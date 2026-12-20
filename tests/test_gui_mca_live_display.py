@@ -381,3 +381,174 @@ def test_the_result_panel_says_fit_lines_is_running_before_the_first_point(windo
     assert any(w.mcaLiveShow.note() in t for t in texts)
     w.mcaLiveEnd(redraw=True)
     assert recorder.exceptions == []
+
+
+def _elements(window, qapp, tmp_path, monkeypatch, model='two-models'):
+    """The seven-element file, Combined asked as the main result under ``model``, fitted once (its jobs' items kept):
+    (the window, nums, elements, the sum job's items, the elements job's items)."""
+    import copy
+    from test_fitlines_window import _open_elements
+    w = _open_elements(window, qapp, tmp_path)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    p = copy.deepcopy(w.mcaPreset)
+    p['fit'] = {'model': model, 'main': 'combined'}
+    w.mcaPresetApply(p)
+    nums, els, first, second = _job_items(w, qapp, monkeypatch)
+    return w, nums, els, first, second
+
+
+def _start(w, nums, elements, stage):
+    """A new run's live display, as mcaFitLines leaves it: in the sum's stage, or after the sum landed."""
+    w.mcaCheckTimer.stop()
+    w.mcaLiveStart(nums, elements)
+    w.mcaCheckSettle()
+    if stage == 'elements':
+        w.mcaLiveEnd()
+        w.forgetMcaElements()               # the sum's landing forgets the last run's elements
+        w.mcaLiveLandSum(True)
+        w.updateMcaInt()                    # and draws its rows
+
+
+def _same(a, b):
+    return np.array_equal(np.asarray(a, float), np.asarray(b, float), equal_nan=True)
+
+
+def test_the_elements_page_fills_in_at_most_once_a_second_with_the_newest_point(window, qapp, tmp_path, recorder,
+                                                                               monkeypatch):
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    e = w.mcaElementsPage
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    _start(w, nums, els, 'elements')
+    kept = _results(w)
+    drawn = []
+    real = e['layout'].draw
+    monkeypatch.setattr(e['layout'], 'draw',
+                        lambda axes, st, part=None: (drawn.append(int(w.mcaLiveShow.got_el.sum())),
+                                                     real(axes, st, part))[1])
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1000.0)      # the second batch comes within "a second"
+    pts = [i for i in second if i[0] == 'point']
+    w.mcaLiveFits(pts[:1])
+    w.mcaLiveFits(pts[1:])
+    assert drawn == [1] and w.mcaLiveTimer.isActive()        # drawn once; the newest is left to the timer
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 0.0)
+    w.mcaLiveCatchUp()                                         # the timer's end
+    assert drawn == [1, len(pts)] and w.mcaCheckPicked == pts[-1][1]   # with the newest point
+    at = e['state']['elements_at']
+    for _kind, k, lp in pts:
+        got = at(k)
+        assert got is not None and _same(got['combined']['I'], lp.combined[0])
+        assert all(_same(got['each'][el]['I'], lp.each[el][0]) for el in got['each'])
+    assert mcalive.RUNNING_ELEMENTS % (len(pts), len(nums)) in e['canvas'].figure.get_suptitle()
+    assert _results(w) == kept
+    assert recorder.exceptions == []
+
+
+def test_element_checks_and_the_pane_fill_in_and_catch_up_on_a_switch(window, qapp, tmp_path, recorder, monkeypatch):
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    _start(w, nums, els, 'elements')
+    pts = [i for i in second if i[0] == 'point']
+    w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])  # the Fit check: nothing of the elements is drawn there
+    w.mcaLiveFits(pts[:2])
+    assert w.mcaMetaPage['dirty'] and w.mcaElementsPage['dirty'] and w.mcaLiveShow.dirty['pane']
+    w.mcaSubTabs.setCurrentWidget(w.mcaMetaPage['page'])       # (b): caught up at once
+    st = w.mcaMetaPage['state']
+    assert st['live_note'] == mcalive.RUNNING_ELEMENTS % (2, len(nums))
+    loss = st['meta']['loss_elements']
+    assert np.isfinite(loss[:2]).all() and not np.isfinite(loss[2:]).any()
+    w.mcaSubTabs.setCurrentWidget(w.mcaPlotSplitter)
+    assert int(np.isfinite(_pane(w, 'combined')).sum()) == 2  # (f) Combined, point by point
+    assert _pane(w, "#0 reader's fit") is not None             # over the sum's rows, as landed
+    w.mcaLiveFits(pts[2:])                                     # on show: drawn in place
+    assert _same(_pane(w, 'combined'), w.mcaLiveShow.combined[:, 0]) and np.isfinite(_pane(w, 'combined')).all()
+    w.mcaSubTabs.setCurrentWidget(w.mcaElementsPage['page'])
+    assert w.mcaElementsPage['state']['elements_at'](len(nums) - 1) is not None
+    assert recorder.exceptions == []
+
+
+def test_a_stop_in_the_elements_stage_keeps_their_points_marked(window, qapp, tmp_path, recorder, monkeypatch):
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    _start(w, nums, els, 'elements')
+    e = w.mcaElementsPage
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 0.0)
+    pts = [i for i in second if i[0] == 'point']
+    w.mcaLiveFits(pts[:2])
+    kept = _results(w)
+    show = w.mcaLiveStopped()
+    mark = mcalive.ELEMENTS_WORDS + mcalive.STOPPED_MARK % (2, len(nums))
+    assert show.stopped == 2 and show.note() == mark
+    assert mark in e['canvas'].figure.get_suptitle()
+    w.mcaLiveFits(pts[2:])                                     # after Stop nothing more is taken
+    assert int(show.got_el.sum()) == 2
+    assert w.mcaCheckLiveLabel.text() == ''                    # the sum landed: the Fit check shows the result
+    w.mcaSubTabs.setCurrentWidget(w.mcaPlotSplitter)
+    assert w.ui.mcaIntPlotMplWidget.canvas.ax.get_title() == mark
+    assert _results(w) == kept
+    assert recorder.exceptions == []
+
+
+def test_under_per_element_the_elements_and_combined_come_with_the_sum(window, qapp, tmp_path, recorder,
+                                                                      monkeypatch):
+    w, nums, els, first, second = _elements(window, qapp, tmp_path, monkeypatch, model='per-element')
+    assert not any(i[0] == 'point' for i in second)            # the second job fits nothing more there
+    _start(w, nums, els, 'sum')
+    w.mcaSubTabs.setCurrentWidget(w.mcaPlotSplitter)
+    w.mcaLiveFits(first)
+    for label in ("#0 reader's fit", 'combined'):
+        assert np.isfinite(_pane(w, label)).all()
+    w.mcaSubTabs.setCurrentWidget(w.mcaElementsPage['page'])
+    at = w.mcaElementsPage['state']['elements_at'](0)
+    assert at is not None and _same(at['combined']['I'], w.mcaLiveShow.combined[0, 0])
+    w.mcaLiveEnd(redraw=True)
+    assert recorder.exceptions == []
+
+
+def test_fit_lines_draws_the_elements_as_they_come_then_the_result(window, qapp, tmp_path, recorder, monkeypatch):
+    from lss_core.fitcore import elements as E
+    from test_fitlines_window import _open_elements
+    w = _open_elements(window, qapp, tmp_path)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 0.0)
+    monkeypatch.setattr(w, 'mcaShowFitCheck', lambda later=False: None)    # the Elements page stays on show
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 0.0)
+    w.mcaSubTabs.setCurrentWidget(w.mcaElementsPage['page'])
+    drawn = threading.Event()
+    real = E.fit_elements
+
+    def slowed(spectra, total, options=None, *a, on_point=None, **k):
+        if not spectra or on_point is None:                    # Fit lines' own sum: as it is
+            return real(spectra, total, options, *a, on_point=on_point, **k)
+
+        def call(i, pf):
+            on_point(i, pf)
+            threading.Event().wait(0.03)
+            drawn.wait(10.0)
+        return real(spectra, total, options, *a, on_point=call, **k)
+    monkeypatch.setattr(E, 'fit_elements', slowed)
+    seen, cleared = [], []
+    draw = w.mcaLiveFits
+
+    def watch(items):
+        draw(items)
+        show = w.mcaLiveShow
+        if show is not None and show.stage == 'elements' and any(i[0] == 'point' for i in items):
+            seen.append(int(show.got_el.sum()))
+            drawn.set()
+    monkeypatch.setattr(w, 'mcaLiveFits', watch)
+    clear = w.mcaLiveClear
+
+    def keep(*a, **k):
+        s = w.mcaLiveShow
+        if s is not None:
+            cleared.append((s.combined.copy(), s.got_el.copy()))
+        return clear(*a, **k)
+    monkeypatch.setattr(w, 'mcaLiveClear', keep)
+    w.mcaFitLines()
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    assert seen and w.mcaElementsData is not None and w.mcaLiveShow is None
+    comb, got = cleared[-1]
+    d = w.mcaElementsData
+    want = np.column_stack([d.combined_I, d.combined_dI])
+    assert got.any() and np.array_equal(comb[got], want[got])  # each live point is the landed one, to the bit
+    assert recorder.exceptions == []

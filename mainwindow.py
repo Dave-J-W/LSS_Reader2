@@ -4372,6 +4372,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 data1=np.loadtxt(str(self.mcafiles[self.selectedmcafiles_rows[i]]),comments='#')
                 iax=self.ui.mcaIntPlotMplWidget.canvas.ax
                 V.points(iax,data1[:,0],data1[:,1],data1[:,2],k=len(iax.containers),label='#'+str(self.selectedmcafiles_rows[i]+1),fmt='o')
+        if show is not None and not show.owns_pane() and show.has_elements():
+            self.mcaLivePaneDraw(show,full=True,draw=False)     # #743: the elements' points so far, over the sum
         leg=V.legend(self.ui.mcaIntPlotMplWidget.canvas.ax,loc=2)
         if self.mcaElementsMethodText() and self.mcaElementsPaired() is not None and any(
                 l.startswith('combined') or l.startswith('element') for l in
@@ -12320,11 +12322,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.notify(fitlines.ELEMENTS_START % len(spectra),title='Fit lines',level='info')
         with heartbeat.section('Fit lines: Fit setup and Data strip locked'):
             self.mcaFitLock(True)
+        show=self.mcaLiveRunning()      # #743: the elements' stage drawn live (not the recommender's)
         try:
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
-                                      po=po,named=True,process=True)
+                                      po=po,named=True,process=True,
+                                      on_partial=self.mcaLiveFits if show is not None else None,
+                                      live=show is not None,pileup=pileup if show is not None else None)
         except progressmod.Cancelled:
-            self.mcaLiveClear(redraw=True)
+            self.mcaLiveStopped()        # #743 (e): the elements drawn stay, marked; the sum stays saved, as before
             self.mcaMainNotWritten(both,'stopped')
             self.notify(fitlines.ELEMENTS_STOPPED,title='Fit lines',level='info')
             return
@@ -12963,6 +12968,18 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             xkey,xlabel=metaview.x_axis(meta,xkey)
             return dict(meta=meta,xkey=xkey,xlabel=xlabel,
                         method='preset "%s" (lss_core.fitcore.presets.compare)' % chosen,why='')
+        lv=self.mcaLiveShown()
+        if on and lv is not None and lv.has_elements():      # #743: the elements' points so far
+            d=lv.elements_data()
+            rows=lv.rows() if lv.owns_pane() else getattr(self,'mcaIntData',None)
+            try:
+                rows=np.asarray(rows,float)
+            except (TypeError,ValueError):
+                rows=None
+            meta=mcameta.element_checks(d,rows)
+            xkey,xlabel=metaview.x_axis(meta,xkey)
+            note=lv.note()
+            return dict(meta=meta,xkey=xkey,xlabel=xlabel,method=note,why='',live_note=note,elements_off=False)
         d=self.mcaElementsPaired() if on else None
         why=''
         if d is None and on and getattr(self,'mcaElementsData',None) is not None:
@@ -13767,19 +13784,27 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     def mcaLiveDraw(self,show,fits,points):
         """#743 (a), (b): after a batch of the jobs' items, only the display on show is drawn; the others are marked
-        and drawn when shown (mcaCheckRefresh, mcaLivePaneCatchUp)."""
+        and drawn when shown (mcaCheckRefresh, mcaLivePaneCatchUp). The Elements page and Element checks are drawn
+        whole at most once a second (mcaLiveFull)."""
         import mcacheck
         if show.stage=='sum':
             self.mcaCheckForwardNow()       # #743 step 3: a fit came before the live start's redraw: on show now
+        el=bool(points) and bool(show.got_el[list(points)].any())
+        meta=getattr(self,'mcaMetaPage',None)
         shown=self.mcaCheckShown()
         for p in getattr(self,'mcaCheckPages',[]):
-            if p is not shown and p['layout'] is mcacheck.FIT_CHECK and show.stage=='sum':
+            if p is shown:
+                continue
+            if (p['layout'] is mcacheck.FIT_CHECK and show.stage=='sum') or \
+                    (el and (p['layout'] is mcacheck.ELEMENTS or p is meta)):
                 p['dirty']=True
         if points:
             show.dirty['pane']=True
         where=self.mcaLiveOnShow()
-        if where=='pane' and points and show.owns_pane():
+        if where=='pane' and points and (show.owns_pane() or el):
             self.mcaLivePaneDraw(show)
+        elif where in ('elements','meta') and el:
+            self.mcaLiveFull(show,where)
         elif where in ('check','elements') and show.stage=='sum':
             self.mcaLiveCheckDraw(show,fits,points)
 
@@ -13804,6 +13829,58 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if panels is not None and fits and not whole:          # a whole draw refreshed them (mcaCheckRefresh)
             with heartbeat.section('Fit lines: live, Fit check extra panels'):
                 panels.live_fits(show.fits,fits)
+
+    def mcaLiveFull(self,show,where):
+        """#743: the Elements page or Element checks on show drawn whole from the live display, at its newest point.
+        This happens at most once every views.mcalive.FULL_EVERY_S (1 s), because each is a full draw of many panels.
+        A batch within that time is drawn by a single-shot timer at its end (mcaLiveCatchUp), so the newest point is
+        never left undrawn."""
+        e=self.mcaCheckShown()
+        if e is None:
+            return
+        e['dirty']=True
+        if e.get('pick') is not None and show.last is not None:
+            self.mcaCheckPicked=int(show.last)      # the newest point (mcaCheckRefresh sets the spin box)
+        now=time.monotonic()
+        wait=show.wait_for_full(where,now)
+        if wait<=0:
+            show.drew_full(where,now)
+            with heartbeat.section('Fit lines: live, %s drawn whole' % ('Elements page' if where=='elements' else
+                                                                       'Element checks')):
+                self.mcaCheckRefresh()
+            return
+        t=getattr(self,'mcaLiveTimer',None)
+        if t is None:
+            t=self.mcaLiveTimer=QTimer(self)
+            t.setSingleShot(True)
+            t.timeout.connect(self.mcaLiveCatchUp)
+        if not t.isActive():
+            t.start(max(1,int(round(1000.0*wait))))
+
+    def mcaLiveCatchUp(self):
+        """#743: the throttle's timer (mcaLiveFull) ran out: the Elements page or Element checks on show drawn with
+        the newest point."""
+        show=self.mcaLiveShown()
+        where=self.mcaLiveOnShow()
+        if show is not None and where in ('elements','meta'):
+            self.mcaLiveFull(show,where)
+
+    def mcaLiveElementsAt(self,show,nums,strip):
+        """#743: the Elements page's ``elements_at`` from the live display: spectrum i's elements as fitted so far
+        (fitlines.elements_point on views.mcalive.LiveState.elements_data), None where they are not fitted yet."""
+        d=show.elements_data()
+        ents=getattr(self,'mcaElementSpectra',None) or {}
+
+        def at(i):
+            if not 0<=i<len(nums) or not show.got_el[i]:
+                return None
+            ent=ents.get(nums[i])
+            if ent is None:
+                return None
+            series={el:v[0] for el,v in self.mcaElementsSeries([nums[i]],[ent],list(d.elements)).items()
+                    if v[0] is not None}
+            return fitlines.elements_point(d,nums[i],series,strip)
+        return at
 
     def mcaLiveRowsInto(self,st,show):
         """#743: the Fit check's (c) from the live display, in fitlines.check_fits' columns: Fit lines' rows so far
@@ -14066,6 +14143,13 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                   if on else None,
                   method=self.mcaElementsMethodText(),b_element=getattr(self,'mcaCheckElement',None),nums=nums,
                   picked=self.mcaCheckPicked,elements_off=self.mcaElementsTabsOn() and not on)   # says so (#738)
+        import mcacheck
+        lv=self.mcaLiveShown()
+        if on and lv is not None and lv.has_elements() and (e is None or e['layout'] is mcacheck.ELEMENTS):
+            # #743: the Elements page from the live display; panel (b)'s element stays as it was (ruling (c) waits)
+            note=lv.note()
+            st.update(elements_at=self.mcaLiveElementsAt(lv,nums,strip),elements_stale=lambda i:'',method=note,
+                      live_note=note)
         if live:
             run=getattr(self,'mcaLiveShow',None)
             if run is None:

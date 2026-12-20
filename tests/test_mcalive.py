@@ -90,3 +90,23 @@ def test_the_panes_artists_are_made_once_then_moved_in_place():
     assert np.allclose(made[0].lines[2][0].get_segments()[1], [[2.0, 4.5], [2.0, 5.5]])
     ax.clear()
     assert not pane.attached(ax, ['sum', 'xeray'])           # a cleared pane is drawn anew
+
+
+def test_the_elements_data_of_the_points_so_far():
+    from lss_core.fitcore import peaks
+
+    def fit(centre, fwhm=0.2):
+        return peaks.FitResult([peaks.Peak(centre, 0.01, fwhm, 0.01, 10.0, 0.5, 2.0, 0.1)], np.zeros(1), 0.0, 1.0, 1.2,
+                               (4.0, 6.0), 50, True)
+    s = mcalive.LiveState([7, 8], elements=(1, 2), axes=([8, 9], [0.01, 0.02], [10.0, 10.0]))
+    lp = fitlines.LivePoint(1, 'elements', each={1: (3.0, 0.3), 2: (4.0, 0.4)}, combined=(7.0, 0.5),
+                            results={1: fit(5.01), 2: fit(4.99)}, words={1: ['pulled: x (y)'], 2: []},
+                            free_sum=fit(5.0), total=(6.9, 0.45), cost=0.2)
+    s.take([('point', 1, lp)])
+    d = s.elements_data()
+    assert d.elements == (1, 2) and np.array_equal(d.frame, [8, 9])
+    assert np.isnan(d.combined_I[0]) and d.combined_I[1] == 7.0 and d.total_I[1] == 6.9
+    assert d.each[1]['I'][1] == 3.0 and d.each[1]['flag'].tolist() == [1, 0]
+    assert d.each[1]['centre_offset'][1] == pytest.approx(0.01) and d.each[2]['summing_cost'][1] == 0.2
+    assert d.each[1]['words'][1] == ['pulled: x (y)'] and d.total_results[1] is lp.free_sum
+    assert d.method == mcalive.RUNNING_SUM % (0, 2)          # the sum's stage: no sum row taken yet

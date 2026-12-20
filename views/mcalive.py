@@ -14,6 +14,8 @@ previews', the caches) are untouched until the run lands, and what a stopped run
 artists and moves them in place."""
 import numpy as np
 
+from lss_core import plotstyle as S
+
 STOPPED_MARK = 'stopped at %d of %d — not saved'          # the owner's (e): k fitted of n when Stop came
 ELEMENTS_WORDS = 'per-element fits '                       # before the mark, where Stop came in the elements' stage
 RUNNING_SUM = 'Fit lines: %d of %d fitted'
@@ -157,6 +159,37 @@ class LiveState:
         """The Fit check's fits after Stop: the reader's alone (XeRay's stood in only while it ran)."""
         return [f if r else None for f, r in zip(self.fits, self.reader)]
 
+    def elements_data(self):
+        """The elements' points so far as an ``mcaelements_store.ElementsData`` (NaN where a point is not fitted yet),
+        so that the Elements page (``fitlines.elements_point``) and Element checks (``mcameta.element_checks``) draw
+        them as they draw a result. Its ``method`` is ``note()``; it is never kept, saved or exported."""
+        from lss_core.mcaelements_store import ElementsData
+        nan = np.nan
+
+        def peak(r, what):
+            return float(getattr(r.peaks[0], what)) if r is not None and getattr(r, 'peaks', None) else nan
+
+        def chi2(r):
+            return float(r.chi2_dof) if r is not None and getattr(r, 'peaks', None) else nan
+        sc = np.array([peak(f, 'centre') for f in self.free_sum], float)
+        each = {}
+        for e in self.elements:
+            res = self.results[e]
+            centre = np.array([peak(r, 'centre') for r in res], float)
+            I = self.each[e][:, 0].copy()
+            each[e] = dict(I=I, dI=self.each[e][:, 1].copy(), flag=(~np.isfinite(I)).astype(int), results=list(res),
+                           centre_offset=centre - sc, summing_cost=self.cost.copy(),
+                           words=[list(w) for w in self.words[e]], centre=centre,
+                           fwhm=np.array([peak(r, 'fwhm') for r in res], float),
+                           chi2_dof=np.array([chi2(r) for r in res], float))
+        f, q, en = (np.asarray(a, float) for a in self.axes)
+        return ElementsData(method=self.note(), elements=tuple(self.elements), frame=f, q=q, energy=en,
+                            combined_I=self.combined[:, 0].copy(), combined_dI=self.combined[:, 1].copy(), each=each,
+                            notes={e: [] for e in self.elements}, total_results=list(self.free_sum),
+                            total_I=self.total[:, 0].copy(), total_dI=self.total[:, 1].copy(),
+                            total_centre=sc, total_fwhm=np.array([peak(t, 'fwhm') for t in self.free_sum], float),
+                            total_chi2=np.array([chi2(t) for t in self.free_sum], float))
+
     def wait_for_full(self, display, now):
         """Seconds until ``display`` may be drawn whole again (0: now), at most once every ``FULL_EVERY_S``."""
         last = self.full_at.get(display)
@@ -185,11 +218,21 @@ def update_points(cont, x, y, yerr=None):
 def pane_series(show, rows, on, view):
     """The result pane's live curves: [(key, y, dy or None, views.plot.points' keywords)]. In the sum's stage:
     the reader's fit and XeRay, as updateMcaIntPlot draws rows (its Sum switch: ``view['show_sum']`` with the
-    per-element views ``on``)."""
+    per-element views ``on``), and Combined and the elements as drawMcaElementsInt draws them, where their points
+    have come."""
     out = []
     if show.owns_pane() and (not on or view.get('show_sum', True)):
         out.append(('sum', rows[:, 3], rows[:, 4], dict(k=0, label="#0 reader's fit", fmt='o')))
         out.append(('xeray', rows[:, 5], rows[:, 6], dict(k=1, label='#0 XeRay', fmt='s', mfc='none')))
+    if on and show.has_elements():          # (f): Combined, and with Elements on each element, point by point
+        if view.get('show_combined', True):
+            out.append(('combined', show.combined[:, 0], show.combined[:, 1],
+                        dict(k=0, label='combined', fmt='D', mfc='none')))
+        if view.get('show_elements', False):
+            for e in show.elements:
+                out.append(('element %d' % e, show.each[e][:, 0], None,
+                            dict(colour_=S.ELEMENT_COLOURS[e - 1], joined=True, markers=False, lw=S.CURVE_LW,
+                                 label='element %d' % e)))
     return out
 
 
