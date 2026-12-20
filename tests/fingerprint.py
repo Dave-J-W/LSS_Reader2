@@ -87,6 +87,7 @@ def diff(a, b, path, out, limit=12):
 # ---- the walk of a tab's controls (moved from tests/test_gui_mca_tab_fingerprint.py, #826) ---------------------------
 
 POINTER = 'More in the Addendum'                # views.addendumtip's pointer, after addendumtip.SEP
+TMP_TAIL = re.compile(r'<tmp>[^\s\'"]*')         # a path in the temporary folder: its separators written '/'
 
 # each kind's user signals whose receivers are counted (those a kind has)
 SIGNALS = {'button': ('clicked', 'toggled'), 'check box': ('clicked', 'toggled', 'stateChanged'),
@@ -101,7 +102,8 @@ SIGNALS = {'button': ('clicked', 'toggled'), 'check box': ('clicked', 'toggled',
 
 
 class Texts:
-    """Every user text through ``t``: the run's temporary folder written '<tmp>', then every number '#'. ``tip``: a
+    """Every user text through ``t``: the run's temporary folder written '<tmp>' (a path in it with '/' between its
+    parts, as on every platform), then every number '#'. ``tip``: a
     tooltip without its Addendum pointer; ``item_tip``: an item's, the pointer written '<addendum>'. ``full``: the
     whole texts of labels shown elided ({id(widget): text}). ``containers``: each axes' errorbar containers held by
     label too (the Reflectivity fingerprint's; the MCA reference was written without them)."""
@@ -120,6 +122,7 @@ class Texts:
             return text
         for p in self.paths:
             text = text.replace(p, '<tmp>')
+        text = TMP_TAIL.sub(lambda m: m.group(0).replace('\\', '/'), text)     # the same on every platform
         return t(text)
 
     def tip(self, text, marker=''):

@@ -33,6 +33,7 @@ Times measured 2026-11-23 on a 4-CPU, 16 GB cloud container, parallel
 | `pytest -m sweep` | crash inventory (see below); each state shared by 8 tests (`SWEEP_PARTS`), so more CPUs finish it sooner | ~9 min (194 tests, 2026-11-24, each control in a forked copy of the state window; 21 min 26 s building a window per control, `LSS_SWEEP_FORK=0`; ~3 h in one process before 2026-11-23): start it in the background |
 | `LSS_UPDATE_CRASHES=1 pytest -m sweep` | regenerate the crash baselines (always in one process) | longer: one process |
 | `LSS_UPDATE_PREFS_DIALOG=1 pytest tests/test_gui_preferences_table.py -n0` | rewrite the Preferences dialog's fingerprint (`tests/reference/preferences_dialog.json`), only for a deliberate change of the dialog (#465 plan 3) | seconds |
+| `LSS_UPDATE_REF_TAB=1 pytest tests/test_gui_ref_tab_fingerprint.py -n0` | rewrite the Reflectivity tab's fingerprint (`tests/reference/ref_tab.json`: the tab empty, with frames shown, after Ref Patch with the bootstrap's two stages, with a mask, and after a three-scan patch, on synthetic data), only for a deliberate change of the tab; it guards #525's move of the `ref*` methods out of `mainwindow.py` (always in one process) | ~10 s |
 | `LSS_SWEEP_TIMES=FILE pytest -m sweep` | also append each control's time (state, control, seconds) to FILE, to find a slow one | |
 | `pytest -n0 …` | in this one process (debuggers, `--pdb`) | |
 
