@@ -567,6 +567,35 @@ def test_under_per_element_the_elements_and_combined_come_with_the_sum(window, q
     assert recorder.exceptions == []
 
 
+@pytest.mark.parametrize('model', ['two-models', 'per-element'])
+def test_in_the_sums_stage_fits_and_xeray_batches_never_draw_the_elements_page_whole(window, qapp, tmp_path, recorder,
+                                                                                   monkeypatch, model):
+    """#743, the final review's I1: on the Elements page in the sum's stage, a batch of fits alone (XeRay's first, then
+    the reader's) or of the sum's points alone draws nothing whole; under 'per-element' the first batch with an
+    element point is drawn whole, and the rest wait for the throttle (here 1000 s). The page has no part to blit
+    (mcacheck.ELEMENTS has no ``part_axes``): each of its draws, whatever its ``part``, is a whole one."""
+    w, nums, els, first, _second = _elements(window, qapp, tmp_path, monkeypatch, model=model)
+    e = w.mcaElementsPage
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    _start(w, nums, els, 'sum')
+    qapp.processEvents()
+    whole = []
+    real = e['layout'].draw
+    monkeypatch.setattr(e['layout'], 'draw', lambda axes, st, part=None: (whole.append(part), real(axes, st, part))[1])
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1000.0)
+    with_el = [j for j in range(0, len(first), 3)
+               if any(i[0] == 'point' and i[2].each is not None for i in first[j:j + 3])]
+    assert bool(with_el) == (model == 'per-element')
+    for j in range(0, len(first), 3):
+        w.mcaLiveFits(first[j:j + 3])
+        qapp.processEvents()
+        assert len(whole) == (1 if with_el and j >= with_el[0] else 0), j
+    t = getattr(w, 'mcaLiveTimer', None)
+    if t is not None:
+        t.stop()
+    assert recorder.exceptions == []
+
+
 def test_fit_lines_draws_the_elements_as_they_come_then_the_result(window, qapp, tmp_path, recorder, monkeypatch):
     from lss_core.fitcore import elements as E
     from test_fitlines_window import _open_elements

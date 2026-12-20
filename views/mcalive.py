@@ -203,6 +203,42 @@ class LiveState:
         self.full_at[display] = now
 
 
+def route(stage, where, fits=False, sums=False, elements=False, wait=0.0):
+    """What one batch of a running Fit lines' items draws (#743; the final review's I1). ``stage``: 'sum' or
+    'elements'; ``where``: the display on show (the window's mcaLiveOnShow: 'pane', 'check', 'elements', 'meta' or
+    None); ``fits``, ``sums``, ``elements``: whether the batch has Fit check fits (XeRay's or the reader's), sum
+    points, element points; ``wait``: seconds until the display on show may be drawn whole (``full_wait``).
+
+    Returns (the displays to mark to be drawn when shown, the draw to run now):
+    - 'check': the Fit check's (b), and (c) with a point, blitted (the window's mcaLiveCheckDraw);
+    - 'pane': the result pane's live artists moved in place;
+    - 'full': the Elements page or Element checks drawn whole now, 'later': at the throttle's end (a timer);
+    - None: nothing.
+    The Elements page and Element checks are drawn only for a batch with an element point, and only through the
+    throttle: their draws are whole ones (the Elements page has no part to blit). A batch without one only marks them.
+    The display drawn is not in the marks (the draw keeps its own)."""
+    points = bool(sums or elements)
+    dirty = set()
+    if stage == 'sum' and (fits or points):
+        dirty |= {'check', 'elements'}      # the Elements page's sum panel shows the Fit check's fit where it has one
+    if elements:
+        dirty |= {'elements', 'meta'}
+    if points:
+        dirty.add('pane')
+    draw = None
+    if where == 'pane':
+        if (stage == 'sum' and points) or elements:
+            draw = 'pane'
+    elif where == 'check':
+        if stage == 'sum' and (fits or points):
+            draw = 'check'
+    elif where in ('elements', 'meta') and elements:
+        draw = 'full' if wait <= 0 else 'later'
+    if draw is not None:
+        dirty.discard(where)
+    return dirty, draw
+
+
 def update_points(cont, x, y, yerr=None):
     """An ErrorbarContainer drawn by ``views.plot.points``, moved to new values in place (#743: a live draw sets the
     data of the artists it has, and makes none). Its line's data, and where it has bars their segments (NaN where a

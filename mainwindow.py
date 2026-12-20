@@ -13788,38 +13788,55 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     def mcaLiveDraw(self,show,fits,points):
         """#743 (a), (b): after a batch of the jobs' items, only the display on show is drawn; the others are marked
-        and drawn when shown (mcaCheckRefresh, mcaLivePaneCatchUp). The Elements page and Element checks are drawn
-        whole at most once a second (mcaLiveFull)."""
-        import mcacheck
+        and drawn when shown (mcaCheckRefresh, mcaLivePaneCatchUp). What is drawn and marked is
+        views.mcalive.route's decision; here are only the widgets, the timer and the canvases. The Elements page and
+        Element checks are drawn whole only for a batch with an element point, and at most once a second
+        (mcaLiveFull)."""
+        from views import mcalive
         if show.stage=='sum':
             self.mcaCheckForwardNow()       # #743 step 3: a fit came before the live start's redraw: on show now
-        el=bool(points) and bool(show.got_el[list(points)].any())
-        meta=getattr(self,'mcaMetaPage',None)
-        shown=self.mcaCheckShown()
-        for p in getattr(self,'mcaCheckPages',[]):
-            if p is shown:
-                continue
-            if (p['layout'] is mcacheck.FIT_CHECK and show.stage=='sum') or \
-                    (el and (p['layout'] is mcacheck.ELEMENTS or p is meta)):
-                p['dirty']=True
-        if points:
-            show.dirty['pane']=True
+        pts=list(points)
+        sums=bool(pts) and bool(show.got_sum[pts].any())
+        el=bool(pts) and bool(show.got_el[pts].any())
         where=self.mcaLiveOnShow()
-        if where=='pane' and points and (show.owns_pane() or el):
+        wait=self.mcaLiveWait(show,where) if where in ('elements','meta') and el else 0.0
+        dirty,draw=mcalive.route(show.stage,where,bool(fits),sums,el,wait)
+        for p in getattr(self,'mcaCheckPages',[]):
+            if self.mcaLiveKind(p) in dirty:
+                p['dirty']=True
+        if 'pane' in dirty:
+            show.dirty['pane']=True
+        if draw=='pane':
             self.mcaLivePaneDraw(show)
-        elif where in ('elements','meta') and el:
-            self.mcaLiveFull(show,where)
-        elif where in ('check','elements') and show.stage=='sum':
+        elif draw=='check':
             self.mcaLiveCheckDraw(show,fits,points)
+        elif draw in ('full','later'):
+            self.mcaLiveFull(show,where,wait)
+
+    def mcaLiveKind(self,e):
+        """#743: which live display page entry ``e`` is, in views.mcalive.route's words: 'check' (the Fit check),
+        'elements' (the Elements page), 'meta' (Element checks), or None (another page: the live display draws nothing
+        there)."""
+        import mcacheck
+        if e is getattr(self,'mcaMetaPage',None):
+            return 'meta'
+        if e.get('pages') or e.get('compare'):
+            return None
+        if e['layout'] is mcacheck.FIT_CHECK:
+            return 'check'
+        if e['layout'] is mcacheck.ELEMENTS:
+            return 'elements'
+        return None
 
     def mcaLiveCheckDraw(self,show,fits,points):
-        """#743: a page with a spectrum box on show during Fit lines' sum: the newest fit in (b), its spectrum picked,
-        and on the Fit check its result so far in (c), both blitted (#743 step 2, as a step of Play). The extra panels
-        of 1 / 2 / 4 draw the fits that came at their points."""
+        """#743: the Fit check on show during Fit lines' sum: the newest fit in (b), its spectrum picked, and its
+        result so far in (c), both blitted (#743 step 2, as a step of Play). The extra panels of 1 / 2 / 4 draw the
+        fits that came at their points. It serves the Fit check alone (views.mcalive.route): the Elements page has no
+        part to blit, so a pick there is a whole draw (the final review's I1)."""
         import mcacheck
         e=self.mcaCheckShown()
-        if show.last is None or e is None or e.get('pick') is None or e.get('pages'):
-            return                          # the meta pages draw no live fits: no redraw per batch
+        if show.last is None or e is None or e.get('pick') is None or e['layout'] is not mcacheck.FIT_CHECK:
+            return
         if not (e.get('state') or {}).get('live'):
             e['dirty']=True                 # shown since the start: built from the live fits now
         whole=e['dirty'] or not e.get('state')
@@ -13834,11 +13851,15 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             with heartbeat.section('Fit lines: live, Fit check extra panels'):
                 panels.live_fits(show.fits,fits)
 
-    def mcaLiveFull(self,show,where):
+    def mcaLiveWait(self,show,where):
+        """#743: seconds until the Elements page or Element checks on show may be drawn whole again (0: now)."""
+        return show.wait_for_full(where,time.monotonic())
+
+    def mcaLiveFull(self,show,where,wait=None):
         """#743: the Elements page or Element checks on show drawn whole from the live display, at its newest point.
         This happens at most once every views.mcalive.FULL_EVERY_S (1 s), because each is a full draw of many panels.
         A batch within that time is drawn by a single-shot timer at its end (mcaLiveCatchUp), so the newest point is
-        never left undrawn."""
+        never left undrawn. ``wait``: mcaLiveWait's, where the caller has it."""
         e=self.mcaCheckShown()
         if e is None:
             return
@@ -13847,10 +13868,10 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             self.mcaCheckTimer.stop()               # a play would step whole draws of its own, past the throttle
         if e.get('pick') is not None and show.last_el is not None:
             self.mcaCheckPicked=int(show.last_el)   # the newest fitted point (mcaCheckRefresh sets the spin box)
-        now=time.monotonic()
-        wait=show.wait_for_full(where,now)
+        if wait is None:
+            wait=self.mcaLiveWait(show,where)
         if wait<=0:
-            show.drew_full(where,now)
+            show.drew_full(where,time.monotonic())
             with heartbeat.section('Fit lines: live, %s drawn whole' % ('Elements page' if where=='elements' else
                                                                        'Element checks')):
                 self.mcaCheckRefresh()

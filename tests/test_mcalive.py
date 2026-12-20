@@ -71,6 +71,34 @@ def test_the_throttle_allows_one_full_draw_per_full_every_s(monkeypatch):
     assert s.wait_for_full('meta', 10.4) == 0.0 and s.wait_for_full('elements', 11.0) == 0.0
 
 
+def test_the_route_of_a_batch_in_the_sums_stage():
+    """#743, the final review's I1: in the sum's stage only the Fit check (blitted) and the pane draw per batch; the
+    Elements page and Element checks are drawn whole only for a batch with an element point, through the throttle;
+    a batch of fits alone (XeRay's or the reader's) draws neither whole, and only marks them."""
+    r = mcalive.route
+    assert r('sum', 'check', fits=True) == ({'elements'}, 'check')
+    assert r('sum', 'check', sums=True) == ({'elements', 'pane'}, 'check')
+    assert r('sum', 'pane', fits=True) == ({'check', 'elements'}, None)
+    assert r('sum', 'pane', sums=True) == ({'check', 'elements'}, 'pane')
+    for where in ('elements', 'meta'):
+        assert r('sum', where, fits=True)[1] is None             # XeRay's or the reader's fits: nothing drawn whole
+        assert r('sum', where, sums=True)[1] is None             # 'two-models': the sum's points alone
+        assert r('sum', where, fits=True, sums=True, elements=True)[1] == 'full'
+        assert r('sum', where, sums=True, elements=True, wait=0.4)[1] == 'later'
+    assert r('sum', 'elements', fits=True)[0] == {'check', 'elements'}    # marked, to be drawn when asked
+    assert r('sum', 'meta', sums=True, elements=True)[0] == {'check', 'elements', 'pane'}
+    assert r('sum', None, fits=True) == ({'check', 'elements'}, None)
+
+
+def test_the_route_of_a_batch_in_the_elements_stage():
+    r = mcalive.route
+    assert r('elements', 'check', elements=True) == ({'elements', 'meta', 'pane'}, None)   # it shows the landed sum
+    assert r('elements', 'pane', elements=True) == ({'elements', 'meta'}, 'pane')
+    assert r('elements', 'elements', elements=True) == ({'meta', 'pane'}, 'full')
+    assert r('elements', 'meta', elements=True, wait=0.2) == ({'elements', 'pane'}, 'later')
+    assert r('elements', 'elements') == (set(), None)
+
+
 def test_the_panes_artists_are_made_once_then_moved_in_place():
     ax = Figure().add_subplot()
     s = mcalive.LiveState([1, 2, 3])
