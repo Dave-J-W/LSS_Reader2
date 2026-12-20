@@ -3089,4 +3089,6 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - When to use it: where weak points let the centre wander, or to fit every point as Fit lines does. Held with the
     width held too, each point is solved by Fit lines' own linear step.
   - Caveat: held, the centre is not fitted, so a point's error carries no centre term, and a real shift of the line
-    between points (a gain drift) is not followed. Greyed under the fit-lines model, which always holds it.
+    between points (a gain drift) is not followed. Greyed under the fit-lines model, which always holds it. The
+    question went to the owner as "held at the listed energy"; the engine's 'held' is the series fit's centre, as
+    labelled, and a mode held at the listed energy waits on the owner's answer (main man, 2026-12-20).
