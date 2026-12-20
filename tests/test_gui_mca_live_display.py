@@ -581,6 +581,38 @@ def test_the_fit_check_still_plays_the_landed_sum_while_the_elements_come(window
     assert recorder.exceptions == []
 
 
+def _playing_check(window, qapp, tmp_path, monkeypatch):
+    """The elements' stage under way, two points in, the Fit check on show playing the landed sum: (the window, its
+    Fit check page, the whole draws of that page counted from now)."""
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    e = w.mcaCheckPages[0]
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    _start(w, nums, els, 'elements')
+    w.mcaLiveFits([i for i in second if i[0] == 'point'][:2])
+    w.mcaCheckChangedLater(play=True)                          # as the sum's landing does
+    w.mcaCheckSettle()
+    assert w.mcaCheckTimer.isActive() and getattr(w, 'mcaCheckPlaying', None) is e
+    whole = []
+    real = e['layout'].draw
+    monkeypatch.setattr(e['layout'], 'draw',
+                        lambda axes, st, part=None: (whole.append(1) if part is None else None, real(axes, st, part))[1])
+    return w, e, whole
+
+
+def test_a_stop_in_the_elements_stage_leaves_the_fit_check_and_its_play_alone(window, qapp, tmp_path, recorder,
+                                                                              monkeypatch):
+    """#743, the final review's M8: the Fit check shows nothing of the elements' stage, so a Stop there neither draws
+    it whole nor stops its play of the landed sum."""
+    w, e, whole = _playing_check(window, qapp, tmp_path, monkeypatch)
+    show = w.mcaLiveStopped()
+    assert show is not None and show.stopped == 2
+    assert whole == [] and not e['dirty']
+    assert w.mcaCheckTimer.isActive() and w.mcaCheckPlaying is e
+    assert w.mcaElementsPage['dirty'] and w.mcaMetaPage['dirty']           # they show the mark when shown
+    w.mcaCheckTimer.stop()
+    assert recorder.exceptions == []
+
+
 def test_a_switch_to_the_elements_page_mid_run_picks_the_newest_fitted_spectrum_and_waits_its_turn(
         window, qapp, tmp_path, recorder, monkeypatch):
     w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)

@@ -14025,7 +14025,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaLiveStop(show)
         show.dirty['pane']=True
         for e in getattr(self,'mcaCheckPages',[]):
-            e['dirty']=True
+            # the elements' stage: the Fit check shows the landed sum, nothing of the stage, and its play goes on (M8)
+            if show.owns_pane() or self.mcaLiveKind(e)!='check':
+                e['dirty']=True
         t=getattr(self,'mcaLiveTimer',None)
         if t is not None:
             t.stop()
@@ -14033,7 +14035,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         where=self.mcaLiveOnShow()
         if where=='pane' and (show.owns_pane() or show.has_elements()):
             self.mcaLivePaneDraw(show,full=True)
-        elif where is not None and not show.owns_pane():
+        elif where in ('elements','meta') and not show.owns_pane():
             self.mcaCheckRefresh()          # the elements' stage: no mcaLiveEnd follows to redraw the page on show
         return show
 
