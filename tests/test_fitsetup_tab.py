@@ -1,6 +1,7 @@
 """The MCA tab's Fit setup sub-tab built from the presets' rows (#738 Task 4, B1b): the words of a Custom preset, the
 model line, every row's control, the parts and their Advanced folds, greyed rows, and the lock while Fit lines runs
 (the owner's answer on #743, 2026-12-17)."""
+import numpy as np
 import pytest
 
 from lss_core import mcaelements_fit
@@ -57,13 +58,19 @@ def test_model_line_reads_the_resolved_options_and_the_words():
     rung0 = M.model_line(P.to_options(P.built_in('fit-lines')))
     assert 'Each element' not in rung0
     gate = mcaelements_fit.NO_SCATTER % ('no beam energy for every point', '3')
-    sum_only = r._replace(elements=None, words=[gate, "the scatter: neither part ticked, so none is held", 'other'])
-    line = M.model_line(sum_only)                       # no elements' part (two-models before the elements' fit):
-    assert 'scatter' not in line.split('Sum: ')[1]      # the elements' scatter words are not said, in no part
-    assert line.endswith('Not as asked: other.')        # the rest are, as before
-    with_elements = M.model_line(r._replace(words=[gate, 'other']))
+    family = mcaelements_fit.FAMILY_LINES_MISSING % 'V K'     # #832's review L1: a gate note not opening "the scatter"
+    ticked = "the scatter: neither part ticked, so none is held"
+    preset = "the family's lines inside the window: the per-element fit only"   # the preset's, not the elements' own
+    words = [gate, ticked, family, preset]
+    line = M.model_line(r._replace(elements=None, words=words))   # no elements' part (the sum alone, or before the
+    assert 'scatter' not in line.split('Sum: ')[1] and 'own other lines' not in line   # elements' fit): theirs unsaid
+    assert line.endswith('Not as asked: %s.' % preset)  # the rest are, as before
+    with_elements = M.model_line(r._replace(words=words))
     each = next(p for p in with_elements.split('. ') if p.startswith('Each element: '))
-    assert each.endswith('no scatter held: ' + gate) and with_elements.endswith('Not as asked: other.')
+    assert each.endswith('no scatter held: %s; neither part ticked, so none is held; %s' % (gate, family))
+    assert with_elements.endswith('Not as asked: %s.' % preset)
+    odd = M.model_line(r._replace(words=['the scatter:', '  ', ' the scatter: ', ' other ']))
+    assert 'held:' not in odd and 'held.' in odd and odd.endswith('Not as asked: other.')   # L2: no empty words
     assert 'Target' not in text                         # from file, no family known: nothing said of Target
     p = P.built_in('tail-scatter')                      # #738 Task 5b: a pinned Target in fitcore.target's words
     fam = P.rows(tab='target')[0].allowed[0]
@@ -296,3 +303,25 @@ def test_a_decimal_box_steps_by_a_tenth_of_its_values_order(qapp, recorder):
     ints = [x for o in P.OPTIONS if o.kind == 'integer' for x in step[o.path]]
     assert ints and set(ints) == {1}
     assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('case', ['no beams', 'no edge known', 'above the edge', 'no edge in the window',
+                                  "the family's lines missing"])
+def test_every_note_of_the_gate_is_said_as_the_elements_own(case, monkeypatch):
+    """Fit setup's model line takes the gate's notes (mcaelements_fit.line_model) as the elements' own words by their
+    templates (mcaelements_fit.GATE_NOTES; #832's follow-up): every note the gate gives on the held scatter is one, so
+    that a new note left out of GATE_NOTES fails here. Target's checks are the window's, said under "Not as asked"."""
+    from lss_core import exafs
+    zn = 8.6389                                          # keV: Zn Ka1
+    args = {'no beams': (None, zn, None),
+            'no edge known': ([9.0, 9.5, 10.0], None, None),
+            'above the edge': ([10.0, 10.1, 10.2], zn, None),
+            'no edge in the window': ([5.0, 5.1, 5.2], zn, (8.3, 9.2)),
+            "the family's lines missing": (list(np.linspace(4.3, 4.9, 10)), 3.9, (3.6, 4.2))}[case]
+    if case == "the family's lines missing":             # an edge with no rows in the line table (made up)
+        table = dict(exafs.edge_table(), **{'Xx L': (4.5, 3.9)})
+        monkeypatch.setattr(exafs, 'edge_table', lambda: table)
+    notes = mcaelements_fit.line_model('tail', 'model', *args)[5]
+    assert notes, case
+    assert all(M.elements_word(n) for n in notes), notes
+    assert not M.elements_word('Target Zn K: its main line is outside the window')
