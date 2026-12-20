@@ -193,30 +193,34 @@ class LiveState:
                             total_centre=sc, total_fwhm=np.array([peak(t, 'fwhm') for t in self.free_sum], float),
                             total_chi2=np.array([chi2(t) for t in self.free_sum], float))
 
-    def wait_for_full(self, display, now, drawn_at=None):
+    def wait_for_full(self, display, now, drawn_at=None, took=None):
         """Seconds until ``display`` may be drawn whole again (0: now): ``full_wait`` from when its last full draw
-        was asked (``drew_full``) and ``drawn_at``, when its canvas last ended a full render (or None)."""
-        return full_wait(now, self.full_at.get(display), drawn_at)
+        was asked (``drew_full``), ``drawn_at``, when its canvas last ended a full render (or None), and ``took``,
+        how long that render took (or None)."""
+        return full_wait(now, self.full_at.get(display), drawn_at, took)
 
     def drew_full(self, display, now):
         """``display`` is drawn whole from now (its render follows in a later pass of the event loop)."""
         self.full_at[display] = now
 
 
-def full_wait(now, started, ended, every=None):
-    """Seconds from ``now`` until a display may be drawn whole again (0: now) (#743; the final review's I2).
-    ``started``: when its last full draw was asked (None: never); ``ended``: when its canvas last ended a full render
-    (the canvas's ``_lss_drawn_at``; None, or before ``started``: that draw is not rendered yet). The next is allowed
-    at max(started + ``every``, ended + the time it took), ``every`` being ``FULL_EVERY_S`` (read at the call): a
-    draw of 0.1 s still allows one a second, and one of 2.4 s leaves the window 2.4 s free after it, so that it is
-    free at least half the time. The render is made in a later pass of the event loop than the ask (a canvas's
-    draw_idle), so counting from the ask let a draw longer than ``every`` follow the last one at once."""
+def full_wait(now, started, ended, took=None, every=None):
+    """Seconds from ``now`` until a display may be drawn whole again (0: now) (#743; the final review's I2, the
+    backlog's B3). ``started``: when its last full draw was asked (None: never); ``ended``: when its canvas last
+    ended a full render (the canvas's ``_lss_drawn_at``; None: never); ``took``: how long that render took (the
+    canvas's ``_lss_draw_took``; None: not known). The next is allowed at max(started + ``every``, ended + took),
+    ``every`` being ``FULL_EVERY_S`` (read at the call): a draw of 0.1 s still allows one a second, and one of 2.4 s
+    leaves the window 2.4 s free after it, so that it is free at least half the time. The render is made in a later
+    pass of the event loop than the ask (a canvas's draw_idle), so counting from the ask let a draw longer than
+    ``every`` follow the last one at once. The render's own length is used, not the time from the ask to its end:
+    any full render sets the end (a pick on a clean page, a resize), and one long after the ask must not hold the
+    next draw back by the whole time between."""
     every = FULL_EVERY_S if every is None else every
     if started is None:
         return 0.0
     allowed = started + every
-    if ended is not None and ended >= started:
-        allowed = max(allowed, ended + (ended - started))
+    if ended is not None and took is not None:
+        allowed = max(allowed, ended + took)
     return max(0.0, allowed - now)
 
 

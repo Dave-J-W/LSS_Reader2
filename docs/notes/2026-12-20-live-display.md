@@ -65,9 +65,11 @@
     it comes. This is the cost of drawing those pages whole, as it was before #743. Since the final review's fix
     round the live display repeats it on the Elements page and Element checks only for a batch with an element
     point, at most once a second, and never sooner after a draw's end than the draw took
-    (`views.mcalive.full_wait`, counted from the canvas's `_lss_drawn_at`): after a 2.4 s draw the window has 2.4 s
-    to itself before the next, so it is free at least half the time. The numbers above were measured before that
-    fix. The cost of a single whole draw is to be raised with the owner, not changed here.
+    (`views.mcalive.full_wait`, counted from the canvas's `_lss_drawn_at` for as long as that render took, its
+    `_lss_draw_took`, so that a render long after the live draw was asked holds nothing back for the time between):
+    after a 2.4 s draw the window has 2.4 s to itself before the next, so it is free at least half the time. The
+    numbers above were measured before that fix. The cost of a single whole draw is to be raised with the owner, not
+    changed here.
 - **Compared with main before #743:** the same script, run on main as it was before this work and on this branch,
   with the Elements page and then the Fit check on show (the whole run's time from the press to the last draw):
 

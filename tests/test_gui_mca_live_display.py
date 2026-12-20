@@ -711,10 +711,46 @@ def test_after_a_long_whole_draw_the_elements_page_waits_as_long_after_its_end(w
     now = time.monotonic()
     w.mcaLiveShow.full_at['elements'] = now - 2.5
     e['canvas']._lss_drawn_at = now - 0.1
+    e['canvas']._lss_draw_took = 2.4                            # the render's own length (the backlog's B3)
     w.mcaLiveFits(pts[1:2])
     assert drawn == [] and w.mcaLiveTimer.isActive()
     assert 1500 < w.mcaLiveTimer.remainingTime() <= 2400
     w.mcaLiveTimer.stop()
+    assert recorder.exceptions == []
+
+
+def test_an_unrelated_render_of_the_elements_page_delays_the_next_point_only_as_long_as_it_took(
+        window, qapp, tmp_path, recorder, monkeypatch):
+    """#743, the backlog's B3: the canvas records each full render's own length (``_lss_draw_took``) beside its end
+    (``_lss_drawn_at``). A render long after the last live draw was asked (a pick on a clean page, a resize) holds
+    the next point back only as long as that render took: the last live draw asked 30 s ago, a pick of 0.5 s ended
+    9.5 s ago, and the next point is drawn at once."""
+    import time
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    e = w.mcaElementsPage
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    cv = e['canvas']
+    before = time.monotonic()
+    cv.draw()
+    after = time.monotonic()
+    assert 0.0 <= cv._lss_draw_took <= after - before
+    assert before <= cv._lss_drawn_at - cv._lss_draw_took and cv._lss_drawn_at <= after
+    _start(w, nums, els, 'elements')
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1.0)
+    pts = [i for i in second if i[0] == 'point']
+    w.mcaLiveFits(pts[:1])
+    qapp.processEvents()
+    drawn = []
+    real = w.mcaCheckRefresh
+    monkeypatch.setattr(w, 'mcaCheckRefresh', lambda *a, **k: (drawn.append(1), real(*a, **k))[1])
+    now = time.monotonic()
+    w.mcaLiveShow.full_at['elements'] = now - 30.0
+    cv._lss_drawn_at = now - 9.5
+    cv._lss_draw_took = 0.5
+    w.mcaLiveFits(pts[1:2])
+    assert drawn == [1]
+    t = getattr(w, 'mcaLiveTimer', None)
+    assert t is None or not t.isActive()
     assert recorder.exceptions == []
 
 

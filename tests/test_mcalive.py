@@ -74,20 +74,37 @@ def test_the_throttle_allows_one_full_draw_per_full_every_s(monkeypatch):
 def test_the_next_full_draw_waits_as_long_as_the_last_one_took_after_its_end(monkeypatch):
     """#743, the final review's I2: the throttle counts from the END of the last full draw (the canvas renders it in
     a later pass of the event loop). The next is allowed at max(start + FULL_EVERY_S, end + as long as the draw
-    took), so a long draw leaves the window free at least as long as it took."""
+    took), so a long draw leaves the window free at least as long as it took. Since the backlog's B3 the draw's
+    length is the render's own (the canvas's ``_lss_draw_took``), passed as ``took``."""
     monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1.0)
     w = mcalive.full_wait
     assert w(5.0, None, None) == 0.0                                 # never drawn whole
-    assert w(12.4, 10.0, 12.4) == pytest.approx(2.4)                 # a 2.4 s draw: 2.4 s free after it
-    assert w(14.0, 10.0, 12.4) == pytest.approx(0.8) and w(14.8, 10.0, 12.4) == 0.0
-    assert w(10.1, 10.0, 10.1) == pytest.approx(0.9)                 # a 0.1 s draw: still one a second
-    assert w(11.0, 10.0, 10.1) == 0.0
+    assert w(12.4, 10.0, 12.4, 2.4) == pytest.approx(2.4)            # a 2.4 s draw: 2.4 s free after it
+    assert w(14.0, 10.0, 12.4, 2.4) == pytest.approx(0.8) and w(14.8, 10.0, 12.4, 2.4) == 0.0
+    assert w(10.1, 10.0, 10.1, 0.1) == pytest.approx(0.9)            # a 0.1 s draw: still one a second
+    assert w(11.0, 10.0, 10.1, 0.1) == 0.0
     assert w(10.4, 10.0, None) == pytest.approx(0.6)                 # asked, not rendered yet: from its start
     assert w(10.4, 10.0, 9.0) == pytest.approx(0.6)                  # the canvas's last render is an older one
+    assert w(10.4, 10.0, 9.0, 0.2) == pytest.approx(0.6)
     s = mcalive.LiveState([1])
     s.drew_full('elements', 10.0)
-    assert s.wait_for_full('elements', 12.4, drawn_at=12.4) == pytest.approx(2.4)
+    assert s.wait_for_full('elements', 12.4, drawn_at=12.4, took=2.4) == pytest.approx(2.4)
     assert s.wait_for_full('meta', 12.4, drawn_at=12.4) == 0.0
+
+
+def test_an_unrelated_render_delays_the_next_full_draw_only_as_long_as_it_took(monkeypatch):
+    """#743, the backlog's B3: any full render of the canvas (a pick on a clean page, a resize) sets its end; the
+    wait counts from that end only as long as that render took, not from the live draw's start to it. The last live
+    draw was asked at t=100, a pick of 0.5 s rendered until t=120.5, and the next point comes at t=130: it draws at
+    once (it waited about 11 s before)."""
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1.0)
+    w = mcalive.full_wait
+    assert w(130.0, 100.0, 120.5, 0.5) == 0.0
+    assert w(130.0, 100.0, 120.5, 2.4) == 0.0                        # a long one too, long since ended
+    assert w(120.7, 100.0, 120.5, 0.5) == pytest.approx(0.3)         # just after it: as long as it took
+    s = mcalive.LiveState([1])
+    s.drew_full('elements', 100.0)
+    assert s.wait_for_full('elements', 130.0, drawn_at=120.5, took=0.5) == 0.0
 
 
 def test_the_route_of_a_batch_in_the_sums_stage():
