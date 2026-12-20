@@ -95,6 +95,32 @@ def test_the_pane_fills_in_from_the_points_and_the_results_are_untouched(window,
     assert recorder.exceptions == []
 
 
+def test_a_zoom_set_mid_run_survives_the_next_batch(window, qapp, tmp_path, recorder, monkeypatch):
+    """#743, the final review's M7: once the user zooms or pans the result pane mid-run, the next batches move the
+    points and leave the limits alone, until the next whole draw (a switch back to the pane), which scales anew."""
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+    nums, _els, items, _ = _job_items(w, qapp, monkeypatch)
+    w.mcaSubTabs.setCurrentWidget(w.mcaPlotSplitter)
+    w.mcaCheckTimer.stop()
+    w.mcaLiveStart(nums)
+    w.mcaCheckSettle()
+    pts = [i for i, it in enumerate(items) if it[0] == 'point']
+    w.mcaLiveFits(items[:pts[0] + 1])
+    ax = w.ui.mcaIntPlotMplWidget.canvas.ax
+    w.ui.mcaIntPlotMplWidget.canvas.draw()
+    assert not w.mcaLivePane.zoomed(ax)                              # a draw alone is not taken for a zoom
+    ax.set_xbound(0.25, 0.75)                                       # the user's zoom, as the toolbar's makes it
+    ax.set_ybound(-1.0, 1.0)                                         # (it leaves autoscaling on)
+    w.mcaLiveFits(items[pts[0] + 1:pts[2] + 1])
+    assert int(np.isfinite(_pane(w, "#0 reader's fit")).sum()) == 3          # the points moved in
+    assert ax.get_xlim() == (0.25, 0.75) and ax.get_ylim() == (-1.0, 1.0)    # the zoom kept
+    w.mcaLivePaneDraw(w.mcaLiveShow, full=True)                      # a whole draw: scaled to the points anew
+    assert ax.get_ylim() != (-1.0, 1.0)
+    w.mcaLiveEnd(redraw=True)
+    assert recorder.exceptions == []
+
+
 def test_the_pane_switched_to_mid_run_catches_up_and_goes_on_live(window, qapp, tmp_path, recorder, monkeypatch):
     from test_fitlines_window import _open_xf
     w = _open_xf(window, qapp, tmp_path)

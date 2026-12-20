@@ -13982,8 +13982,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         else:
             pane.update(x,series)
         ax.set_title(show.note(),fontsize='small')
-        ax.relim()
-        ax.autoscale_view()
+        if not pane.zoomed(ax):             # the user's zoom or pan mid-run is kept until the next whole draw (M7)
+            pane.autoscale(ax)
         show.dirty['pane']=False
         show.pane_drawn=True
         if draw:

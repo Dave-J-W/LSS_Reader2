@@ -299,6 +299,7 @@ class PaneLive:
     def __init__(self):
         self.ax = None
         self.parts = {}
+        self.limits = None                  # the limits ``autoscale`` last set (None: since the last build, none)
 
     def attached(self, ax, keys):
         return (self.ax is ax and bool(self.parts) and list(self.parts) == list(keys)
@@ -309,10 +310,35 @@ class PaneLive:
         for c in self.parts.values():         # the last ones, where still in these axes (the elements over the sum)
             if self.ax is ax and any(c is d for d in ax.containers):
                 c.remove()
-        self.ax, self.parts = ax, {}
+        self.ax, self.parts, self.limits = ax, {}, None
         for key, y, dy, style in series:
             self.parts[key] = V.points(ax, x, y, dy, **style)
 
     def update(self, x, series):
         for key, y, dy, _style in series:
             update_points(self.parts[key], x, y, dy)
+
+    def zoomed(self, ax):
+        """True where the user zoomed or panned ``ax`` since ``autoscale`` set its limits (the final review's M7):
+        the live draws then keep the user's limits until the next build."""
+        return (self.limits is not None and self.ax is ax
+                and (tuple(ax.get_xlim()), tuple(ax.get_ylim())) != self.limits)
+
+    def autoscale(self, ax):
+        """``ax`` scaled to all that is drawn, the error bars too (``relim`` leaves collections out), and the limits
+        so set kept (``zoomed``)."""
+        from matplotlib.container import ErrorbarContainer
+        ax.relim()
+        segs = [np.asarray(s, float).reshape(-1, 2) for c in ax.containers
+                if isinstance(c, ErrorbarContainer) and c.has_yerr for col in c.lines[2] for s in col.get_segments()]
+        if segs:
+            xy = np.concatenate(segs)
+            ok = np.isfinite(xy).all(axis=1)
+            if ax.get_yscale() == 'log':
+                ok &= xy[:, 1] > 0
+            if ax.get_xscale() == 'log':
+                ok &= xy[:, 0] > 0
+            if ok.any():
+                ax.update_datalim(xy[ok])
+        ax.autoscale_view()
+        self.limits = (tuple(ax.get_xlim()), tuple(ax.get_ylim()))

@@ -139,6 +139,27 @@ def test_the_panes_artists_are_made_once_then_moved_in_place():
     assert not pane.attached(ax, ['sum', 'xeray'])           # a cleared pane is drawn anew
 
 
+def test_the_pane_autoscales_to_the_error_bars_and_tells_a_users_zoom():
+    """#743, the final review's M7: the live pane's autoscale takes the error bars in (``relim`` leaves collections
+    out), and a zoom or pan by the user since (the limits differ from those it set) is told, so that it is kept."""
+    ax = Figure().add_subplot()
+    s = mcalive.LiveState([1, 2, 3])
+    s.take([('point', 0, fitlines.LivePoint(0, 'sum', sum=(1.0, 10.0, 1.0, 0.1))),
+            ('point', 1, fitlines.LivePoint(1, 'sum', sum=(2.0, 10.0, 2.0, 0.1)))])
+    rows = s.rows()
+    pane = mcalive.PaneLive()
+    pane.build(ax, rows[:, 0], mcalive.pane_series(s, rows, False, {}))
+    assert not pane.zoomed(ax)
+    pane.autoscale(ax)
+    lo, hi = ax.get_ylim()
+    assert lo <= -9.0 and hi >= 12.0                          # 1 - 10 and 2 + 10: the bars, not only the points
+    assert not pane.zoomed(ax)
+    ax.set_ylim(0.5, 2.5)                                     # the user zooms
+    assert pane.zoomed(ax)
+    pane.build(ax, rows[:, 0], mcalive.pane_series(s, rows, False, {}))
+    assert not pane.zoomed(ax)                                # a whole draw: scaled anew
+
+
 def test_the_newest_elements_point_is_not_moved_by_the_check_fits_and_an_element_without_values_is_not_drawn():
     s = mcalive.LiveState([7, 8, 9], elements=(1, 2))
     assert s.last_el is None
