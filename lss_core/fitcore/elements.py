@@ -343,7 +343,9 @@ chain on the series' sum before anything else, calling Fit lines' functions (``f
   given) and a noise not set (``noise_set``; None: a ``noise_kev`` other than 0.12 keV counts as set); that noise is
   then the detector's width everywhere below;
 - the family's lines just beyond the box (``edge_options``, #365) with ``family`` and the beam, where
-  ``family_lines`` is 'none' or places no group: peaks of their own, the box widened; where it places groups
+  ``family_lines`` is 'none', or 'edge' where it places no group: peaks of their own, the box widened (under 'window'
+  only the groups the sum shows, card s99's flag, so where it shows none there are none at the edge either, as in the
+  per-element fit under 'window'); where it places groups
   (``_family``: 'window' by card s99's rule and flag, 'edge' by Fit lines'; #739 (c)), the box widened past them and
   their energies among the centres, so that the series fit that is checked and held fits them all, as #365's edge
   lines (not the per-element fit's start on the box asked for, card s106: there each point's centre and width are
@@ -2339,8 +2341,10 @@ def _line_test(spectra, total, opt, measured=None):
             o1 = o_fam                      # that is checked and held fits them all, as #365's edge lines (not the
             #                                 per-element fit's start on the box asked for: a group's spill past its
             #                                 edge, unfitted, sets the held line's width and centre wrong)
-    if fam_plan is None:                                         # #365: the family's lines at the box's edge
-        o1, edges = _fl.edge_options(o0, opt.family, beam, noise)
+    if fam_plan is None:                                         # #365: the family's lines at the box's edge; under
+        #                                                          'window' only the groups the sum shows (card s99's
+        #                                                          flag), so none here, as the per-element fit there
+        o1, edges = _fl.edge_options(o0, None if opt.family_lines == 'window' else opt.family, beam, noise)
         if edges:
             notes.append("line test: the family's lines at the box's edge fitted as peaks of their own, as Fit lines "
                          "fits them (#365): %s keV, the box widened to %.4g to %.4g keV"

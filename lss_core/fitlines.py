@@ -439,14 +439,26 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
         from .fitcore import presets as fit_presets
         po = fit_presets.to_options(preset, line_options=options)      # no beam: the scatter is the elements' fit's
         fo = po.sum['options']
-        if (po.window and fit_presets.validate(preset)[0]['family']['mode'] == 'edge' and beam[0]
+        fam_mode = fit_presets.validate(preset)[0]['family']['mode']
+        b_fam = beam[0]
+        if fam_mode == 'window' and beams is not None:  # 'window': the points' median beam, as the per-element fit
+            bb = np.asarray(beams, float).ravel()        # guesses it (presets.to_options), so both fit one family
+            bb = bb[np.isfinite(bb)]
+            if len(bb) and np.median(bb) < 200.0:
+                b_fam = float(np.median(bb))
+        if (po.window and fam_mode in ('edge', 'window') and b_fam
                 and po.extra.get('target') is None):         # #738 A2: a pinned Target is the family, no guess
-            fam = fluorescence.guess_family(fo.centres[0] if fo.centres else None, beam[0])
-            if fam:
+            fam = fluorescence.guess_family(fo.centres[0] if fo.centres else None, b_fam)
+            if fam and fam_mode == 'edge':
                 po = po._replace(extra=dict(po.extra, family=fam),
                                  words=[w for w in po.words if not w.startswith("the family's lines")])
                 guessed = ("Fit lines: the family's lines at the window's edge: %s, the family guessed from the line "
                            "asked for." % fam)
+            elif fam:                   # #739 (c): 'window' (every built-in's) places the family's groups in the Sum
+                po = fit_presets.to_options(preset, line_options=options, family=fam)   # where the sum shows them
+                fo = po.sum['options']
+                guessed = ("Fit lines: the family's lines: %s, the family guessed from the line asked for, its groups "
+                           "placed where the series' sum shows them." % fam)
         options = dataclasses.replace(options, x_range=fo.x_range, centres=fo.centres)
         poisson = bool(poisson) and po.extra['poisson']
         recommended = bool(recommended) or bool(po.window['statistics.recommend'])

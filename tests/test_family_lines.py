@@ -432,6 +432,27 @@ def test_fit_lines_with_the_family_is_fit_lines_own_to_the_bit_where_the_sum_sho
     assert any("shows none of its groups near the window (Kb1)" in n for n in b['notes']), b['notes']
 
 
+def test_the_window_s_plan_guesses_the_family_at_the_points_median_beam_as_the_per_element_fit():
+    """The window's plan (``fitlines.plan``) under a built-in ('window', #739 (c)): the family is guessed from the line
+    asked for at the points' median beam, as the per-element fit guesses it (``presets.to_options``), so that an
+    energy scan whose first point lies below the edge still gets its family in the Sum; Fit lines' keywords then name
+    it, with family_lines 'window' and the built-in's free ratios, and the plan says so. 'edge' guesses at the first
+    point's beam, as before (here below Cu K's edge, so not Cu K)."""
+    from lss_core import fitlines
+    _sp, tot, _truth = series(X_CU, CU_LINES, seed=3)
+    fo = peaks.FitOptions(x_range=(7.40, 9.30), centres=(CU_A[0],), n_peaks=1)
+    beams = [float(b) for b in np.linspace(8.90, 9.30, len(tot))]      # Cu K's edge 8.979 keV: the first below it
+    pars = [{'Energy': b} for b in beams]
+    p = P.built_in('tail-scatter')
+    plan = fitlines.plan(list(tot), pars, fo, preset=p, beam=(beams[0], '#Energy'), beams=beams)
+    assert (plan.fit.get('family'), plan.fit.get('family_lines'), plan.fit.get('family_ratios')) == \
+        ('Cu K', 'window', 'free')
+    assert any('Cu K, the family guessed from the line asked for' in t for t, _ in plan.notices), plan.notices
+    P.set_path(p, 'family.mode', 'edge')
+    plan = fitlines.plan(list(tot), pars, fo, preset=p, beam=(beams[0], '#Energy'), beams=beams)
+    assert plan.fit.get('family') != 'Cu K' and 'family_lines' not in plan.fit
+
+
 def test_the_built_ins_family_reaches_fit_lines_keywords_its_recipe_and_the_two_models_sum():
     """The wiring (#739 (c), its second part): a built-in's 'window' family reaches Fit lines' keywords
     (``fitlines.preset_keywords``), a recipe names it (``recipe_line``: only where it differs from before, so a recipe
