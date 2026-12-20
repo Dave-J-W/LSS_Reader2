@@ -64,6 +64,19 @@
     2.4 s) is a stall of its own in this offscreen run, and each such draw costs the window that long however seldom
     it comes. This is the cost of drawing those pages whole, as it was before #743; the live display only repeats it
     up to once a second while the run lasts. To be raised with the owner, not changed here.
+- **Compared with main before #743:** the same script, run on main as it was before this work and on this branch,
+  with the Elements page and then the Fit check on show (the whole run's time from the press to the last draw):
+
+  | Display on show | Build | Whole run (s) | Full draws | Longest draw (s) | Stalls: count, total (s) |
+  |---|---|---|---|---|---|
+  | Elements | main | 6.28 | 5 | 2.48 | 7, 6.08 |
+  | Elements | this branch | 6.17 | 5 | 2.46 | 7, 6.07 |
+  | Fit check | main | 4.83 | 5 | 2.23 | 6, 4.42 |
+  | Fit check | this branch | 5.07 | 6 | 2.25 | 7, 4.65 |
+
+  The long full draws are there on main too, at the same count and length: the live display adds one Fit check
+  draw (0.2 s) and no long one. This synthetic run is short (its 20 points came in one batch, "live fits" counted
+  once), so it shows that the landing costs no more, not how a long real run feels while its points come.
 - **Measured, and only read:** the numbers above were measured; that the landing replaces the live drawing as today
   was read from the code, and is held by `tests/test_gui_mca_live_display.py`. The 3.4 kB and 1.0 kB were measured
   on the first three points of the same synthetic file (`tests/test_fit_lines_live_points.py`'s plan); the 68 kB is
