@@ -1051,7 +1051,7 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                 '%s, the family guessed from the line asked for' % fam if fam else
                 'no family given, and none could be guessed (it needs the line asked for and the beam energy in '
                 'keV), so none is fitted'))
-        if fam_mode == 'window':
+        if fam_mode == 'window' and fam:               # where none is fitted, the word before says so
             words.append("the family's lines inside the window: the per-element fit only (%s); the sum fit fits "
                          "those at the window's edge" % CHOICE_NOTES[('family.mode', 'window')])
     # #739 step 4: the series' other peaks too, where two or more peaks or centres are asked (0, as many as the sum
