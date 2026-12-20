@@ -10,26 +10,47 @@ series, the second through one absorber foil; synth.make_identical_scans_dataset
 - ``loaded``: scans 1 and 2 and all their frames selected, the tab brought forward (``following``: the Qz list made
   from the frames by itself, #588, no Qz chosen), then a Qz chosen: the close-up of its frame (the image panel) and its
   profiles; the sidebar's frame list; then ``analyzed`` (Analyze: the boxes at the peak found, the values below),
-  ``accepted`` (Accept: one point in the data list and on the plot) and ``analyze_all`` (Analyze All: every Qz);
+  ``field_return`` (Return in the Search Win field: Analyze again, refAnalyzeFromField), ``accepted`` (Accept: one
+  point in the data list and on the plot), ``analyze_all`` (Analyze All: every Qz), ``deleted`` (Delete of the first
+  point, delRefDataList), ``new_list`` (the Pilatus tab's Reflectivity button, refPlotWin: a new list, its first Qz
+  chosen) and ``tab_shown_again`` (#588's pending close-up: a Qz chosen while another tab is on show, the frames
+  changed so that it is chosen again quietly, ``pending``; then the tab brought forward, which draws it through
+  refTabShown, ``shown``);
 - ``reduced``: Ref Patch on the same frames, with the bootstrap of the step errors on, as a user has it (#374's two
   stages; the suite's other tests run without it, conftest's LSS_READER_STEP_ERROR): ``patch_window``, the Ref Patch
-  window as it opens (its figure, join table with its cells' tooltips: the join checks' why, #231), and with Known
-  ratio ticked (``known_ratio``); ``running``, the tab, the status line's task and the timer that polls the bootstrap
-  while it runs (held behind a gate, as tests/test_gui_ref_two_stage.py does, so taken at a fixed moment; the status
-  line read from its task, not as elided to its width); then the tab once the bootstrap's error
-  bars are in (R/R_F, the data list, the line saying how the result was made); ``modes``, the curve with each display
-  box turned over once (R/RF, LogY, Qz^2, Legend, Norm Factor); ``data_tabs``, the data lists' second sub-tab brought
-  forward; ``reference_file``, a reference file added (Add Files) and selected beside the result; ``qc_menu``, the
-  Qc subphase menu's actions; ``qoff_modes``, each mode of the menu beside Propose chosen in turn (#429);
+  window as it opens (its figure, join table with its cells' tooltips: the join checks' why, #231, the issue that
+  added checks of each join), with Known ratio ticked (``known_ratio``) and with View > Residuals above fits turned
+  on (``residuals``: refRedrawPreview); ``running``, the tab, the status line's task and the timer that polls the
+  bootstrap while it runs (held behind a gate, as tests/test_gui_ref_two_stage.py does, so taken at a fixed moment;
+  the status line read from its task, not as elided to its width); ``export``, Export pressed then, with + legacy
+  ticked: it waits for the bootstrap (refWaitForErrors), which is let go from inside that wait, then writes the files
+  (refExportRecord, saveRefData, saveRefCovariance, saveRefLegacy): their names under <tmp> and the messages, not
+  their contents, which the export tests check; then the tab with the bootstrap's error bars in (R/R_F, the data
+  list, the line saying how the result was made); ``modes``, the curve with each display box turned over once (R/RF,
+  LogY, Qz^2, Legend, Norm Factor); ``data_tabs``, the data lists' second sub-tab brought forward;
+  ``reference_file``, a reference file added (Add Files) and selected beside the result; ``qc_menu``, the Qc
+  subphase menu's actions; ``qc_set``, its first subphase picked (setRefQc) and its electron-density action with
+  its input dialog answered (refQcFromDensity); ``proposed``, Propose with its menu answered by its first action
+  (proposeRefQoff, setRefQoff); ``typed``, a Qc typed and Return (refFieldTyped); ``qoff_modes``, each mode of the
+  menu beside Propose chosen in turn (#429, the issue that proposes Qoff by itself); ``new_list``, the Pilatus tab's
+  Reflectivity button after the patch (its result gives way to a new list). Where a step changes only values (a Qc or
+  Qoff), the line's saved version ('saved v5': how many times the result was saved) shows that it was redrawn and
+  saved;
 - ``masked``: a point dropped at the first join (``dropped``), the patch finished, then Ref Patch again on the same
-  frames, which leaves the mask out from the start and draws it apart (``patch_again``, F92), finished; then once
+  frames, which leaves the mask out from the start and draws it apart (``patch_again``; F92 is the owner's request
+  of 2026-11-23 that dropped points be kept as a mask in the workbook, with a Restore all button), finished; then once
   more, Restore all (``restored``) and Cancel;
 - ``three_scans``: the identical-scans window (``same_scans``), the patch window at its first and second join
   (``join_1``, ``join_2``), after Back (``back``), and the tab after the patch (each scan's points in its colour,
-  #465 plan 4: the curves by label).
-Each state also holds the messages the user was told (``messages``), as the Messages pane lists them, and the controls
-outside the tab that lead into it (``entry_points``: the Pilatus tab's Reflectivity and Ref Patch buttons and its
-merge-same-Qz box, with their receivers; ``main_tab.tabs_signals``, the main tabs' receivers, refTabShown among them).
+  #465 plan 4: the curves by label);
+- ``repeats``: the identical-scans window's Merge (pilRefSSMerge, ``merged``), Finish!, the one join
+  (``merged_patch``) and the tab after; then Ref Patch again, Drop of scan 3 (pilRefSSDrop, ``dropped``), Finish!,
+  the patch window (``dropped_patch``) and Cancel (``cancelled``).
+Each state also holds the messages the user was told (``messages``), as the Messages pane lists them, and the
+receivers of the Pilatus tab's controls that lead into the tab (``entry_points``: its Reflectivity and Ref Patch
+buttons and merge-same-Qz box; their words are the Pilatus tab's and are left out). The main tabs' wiring to
+refTabShown is held by its effect (``tab_shown_again``), not by a count of the main tabs' receivers, which any tab's
+hook would change.
 
 Each state is held as tests/test_gui_mca_tab_fingerprint.py holds the MCA tab, with the walk shared in
 tests/fingerprint.py: the controls in the order a user meets them, each by its kind in user terms, its text, tooltip's
@@ -44,10 +65,11 @@ figures' callbacks that are not matplotlib's). Numbers inside texts are written 
   not its pixels, extents, views or colours;
 - the join table's cells' tooltips (the join checks' why, on the Note column) are held beside the table, since the
   shared walk holds a row's first cell's only;
-- the Qc subphase menu's actions are held with their tooltips, Addendum keys and receivers (the shared walk holds a
-  button's menu by its texts);
-- each test writes its preferences to its own file, so that what an earlier test of the same worker chose (the Qoff
-  mode, say) does not change this one;
+- the Qc subphase menu's and the Propose menu's actions are held with their tooltips, Addendum keys and receivers
+  (the shared walk holds a button's menu by its texts); a menu or dialog that would wait for the user (QMenu.exec_,
+  QInputDialog.getText, the file dialogs) is answered by the test, the same way every run;
+- each test starts with no task left tracked by an earlier one (#497), since ``running`` reads the status line's
+  oldest task; the preferences start from the defaults by conftest's _fresh_preferences;
 - the tab's tool row wraps with the window's width (flowrow, #587): the walk follows the row's own order, which the
   wrapping does not change, so LSS_TEST_SCREEN=portrait records the same.
 Left out as in the MCA fingerprint: data values, object names, Qt classes beyond the kinds, matplotlib's automatic
@@ -77,29 +99,45 @@ pytestmark = pytest.mark.gui
 REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', 'ref_tab.json')
 UPDATE = 'LSS_UPDATE_REF_TAB'
 REGENERATE = '%s=1 pytest tests/test_gui_ref_tab_fingerprint.py -n0' % UPDATE
-STATES = ('empty', 'loaded', 'reduced', 'masked', 'three_scans')    # the reference's keys; regenerating drops others
+STATES = ('empty', 'loaded', 'reduced', 'masked', 'three_scans', 'repeats')     # the reference's keys (only these)
 SETTLE_S = 60.0             # the longest the event loop is run for the window to settle (a slow runner's)
 REFERENCE_FILE = '# Qz R dR\n0.02 1.0 0.1\n0.04 0.5 0.05\n0.08 0.1 0.01\n'     # tests/test_gui_ref_plot_style.py's
 
 
 @pytest.fixture(autouse=True)
-def _own_preferences(monkeypatch, tmp_path):
-    """The preferences in a file of this test's own (the suite's is shared by the tests of a worker, and the Qoff
-    mode, the display boxes and the like are kept there): every state starts from the defaults."""
-    monkeypatch.setenv('LSS_READER_PREFS', os.path.join(os.fspath(tmp_path), 'prefs', 'preferences.json'))
+def _nothing_left_tracked():
+    """#497 (a test that fails part way leaves its Progress in progress.tracked(), and later tests on the same xdist
+    worker see it): the ``running`` state reads the status line's oldest task, so each test here starts with nothing
+    tracked and leaves nothing behind, as tests/test_gui_status_progress.py's fixture of the same name does."""
+    from lss_core import progress as pg
+
+    def clear():
+        for p in pg.tracked():
+            p.cancel()
+            p.finish()
+    clear()
+    yield
+    clear()
 
 
 @pytest.fixture
 def gate(monkeypatch):
     """The bootstrap of the step errors on (the program's default; the suite runs without it), its output_curve
-    waiting for this event (tests/test_gui_ref_two_stage.py's gate): the first stage's result is on show meanwhile."""
+    waiting for this event (tests/test_gui_ref_two_stage.py's gate): the first stage's result is on show meanwhile.
+    ``step_error`` is found by output_curve's own signature, so that a change of it fails here, by name; ``ev.hits``
+    counts the bootstrap runs held."""
+    import inspect
     from lss_core import experiment as expmod
     monkeypatch.delenv('LSS_READER_STEP_ERROR', raising=False)
     ev = threading.Event()
+    ev.hits = 0
     real = expmod.output_curve
+    sig = inspect.signature(real)
+    assert 'step_error' in sig.parameters, 'experiment.output_curve has no step_error now: update this gate'
 
     def held(*a, **k):
-        if k.get('step_error', a[7] if len(a) > 7 else None) == 'bootstrap':
+        if sig.bind(*a, **k).arguments.get('step_error') == 'bootstrap':
+            ev.hits += 1
             ev.wait(SETTLE_S)
         return real(*a, **k)
     monkeypatch.setattr(expmod, 'output_curve', held)
@@ -157,15 +195,16 @@ def _select(w, qapp, scans):
 # ---- what is held ---------------------------------------------------------------------------------------------------
 
 def _tab(w, tx):
-    """The tab, and the controls outside it that lead into it (the Pilatus tab's Reflectivity and Ref Patch buttons
-    and merge-same-Qz box, the main tabs' receivers: refTabShown is one), so that a move that loses their wiring to a
-    ``ref*`` slot fails too."""
+    """The tab, and the receivers of the Pilatus tab's controls that lead into it (its Reflectivity and Ref Patch
+    buttons and merge-same-Qz box): their user signals only, not their words, which are the Pilatus tab's. The main
+    tabs' wiring to refTabShown is held by its effect instead (``loaded``'s ``tab_shown_again``)."""
     t = w.ui.PlotWidget
     i = t.indexOf(w.ui.refTab)
     return {'main_tab': {'text': tx.t(t.tabText(i)), 'tooltip': tx.tip(t.tabToolTip(i)), 'visible': t.isTabVisible(i),
-                         'current': t.currentIndex() == i, 'tabs_signals': fp.signals(t, 'tabs')},
-            'entry_points': [fp.walk(b, tx) for b in (w.ui.pilRefPushButton, w.ui.pilRefPatchPushButton,
-                                                      w.ui.pilMergeSameQzCheckBox)],
+                         'current': t.currentIndex() == i},
+            'entry_points': {name: fp.signals(getattr(w.ui, name), kind) for name, kind in
+                             (('pilRefPushButton', 'button'), ('pilRefPatchPushButton', 'button'),
+                              ('pilMergeSameQzCheckBox', 'check box'))},
             'controls': fp.walk(w.ui.refTab, tx, page=True)}
 
 
@@ -308,6 +347,97 @@ def _qoff_modes(w, qapp, tx, said):
     return out
 
 
+def _press_return(w, qapp, field):
+    """Return pressed in ``field``, as a user ends typing (returnPressed: refFieldTyped, refAnalyzeFromField)."""
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtTest import QTest
+    QTest.keyClick(field, Qt.Key_Return)
+    _settle(w, qapp)
+
+
+def _result(w, tx, said):
+    """What a change of the result shows: the tools row, the line under the plot, the curve and the messages; and the
+    line's saved version as written ('saved v3': a count of the result's automatic saves, not a value of the data),
+    since a redraw of the same words with other values (a Qc or Qoff typed or picked) shows only there."""
+    import re
+    saved = re.search(r'saved v\d+', w.refProvenanceLabel.text())
+    return {'tools': fp.walk(w.wrapRows['refToolsRow'], tx), 'provenance': fp.walk(w.refProvenanceLabel, tx),
+            'figure': _figure(w, tx), 'messages': said.new(), 'saved': saved.group(0) if saved else None}
+
+
+def _residuals(w, qapp, tx):
+    """View > Residuals above fits turned over with the patch window open (refRedrawPreview), the window walked, and
+    back."""
+    act = w.fitResidualsAction
+    was = act.isChecked()
+    act.trigger()
+    _settle(w, qapp)
+    assert act.isChecked() != was
+    out = {'checked': act.isChecked(), 'window': _patch_window(w, tx)}
+    act.trigger()
+    _settle(w, qapp)
+    assert act.isChecked() == was
+    return out
+
+
+def _export_while_running(w, qapp, tx, tmp_path, monkeypatch, gate, said):
+    """Export (its file dialog answered with <tmp>/export/result) pressed while the bootstrap is held, with + covariance
+    and + legacy ticked: Export waits for the bootstrap (refWaitForErrors), which is let go once it waits (a timer of
+    0 ms, run by that wait's own event loop), then writes the files from the saved result (refExportRecord,
+    saveRefData, saveRefCovariance, saveRefLegacy). Held: the files' names, not their contents (the export tests
+    check those), and the messages. The boxes are put back after."""
+    from PyQt5.QtCore import QTimer
+    from PyQt5.QtWidgets import QFileDialog
+    folder = tmp_path / 'export'
+    folder.mkdir()
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName',
+                        staticmethod(lambda *a, **k: ((folder / 'result').as_posix(), '')))
+    ticked = [b for b in (w.refCovarianceCheckBox, w.refLegacyCheckBox) if not b.isChecked()]
+    for b in ticked:
+        b.click()
+    assert w.refBoot is not None, 'the bootstrap is not under way'
+    QTimer.singleShot(0, gate.set)
+    _click(w, qapp, w.ui.refExportPushButton)
+    out = {'files': sorted(os.listdir(folder)), 'ticked': [tx.t(b.text()) for b in ticked], 'messages': said.new()}
+    for b in ticked:
+        b.click()
+    _settle(w, qapp)
+    return out
+
+
+def _qc_actions(w, qapp, tx, said, monkeypatch):
+    """The Qc subphase menu's first subphase (setRefQc) and its electron-density action (refQcFromDensity, its input
+    dialog answered with water's 0.3344 e/A3), each triggered as a click on it does."""
+    from PyQt5.QtWidgets import QInputDialog
+    acts = [a for a in w.refQcMenu.actions() if not a.isSeparator()]
+    monkeypatch.setattr(QInputDialog, 'getText', staticmethod(lambda *a, **k: ('0.3344', True)))
+    out = []
+    for a in (acts[0], acts[-1]):
+        a.trigger()
+        _settle(w, qapp)
+        out.append(dict(_result(w, tx, said), action=tx.t(a.text()), qc=tx.t(w.ui.refQcLineEdit.text())))
+    return out
+
+
+def _propose(w, qapp, tx, said, monkeypatch):
+    """Propose (proposeRefQoff): its menu, shown by QMenu.exec_, answered with its first enabled action
+    (setRefQoff), as a click on it does; the menu's actions and what the result then shows."""
+    from PyQt5.QtWidgets import QMenu
+    picked = []
+
+    def exec_(menu, *a, **k):
+        acts = [x for x in menu.actions() if x.isEnabled() and not x.isSeparator()]
+        picked.append(acts[0].text() if acts else None)
+        if acts:
+            acts[0].trigger()
+        return acts[0] if acts else None
+    with monkeypatch.context() as m:
+        m.setattr(QMenu, 'exec_', exec_)
+        _click(w, qapp, w.refQoffProposePushButton)
+    assert len(picked) == 1, 'Propose showed no menu'
+    return dict(_result(w, tx, said), menu=_menu(w.refQoffMenu, tx), picked=tx.t(picked[0]))
+
+
 def _check(name, got):
     """``got`` against the reference's ``name``; with LSS_UPDATE_REF_TAB=1 written to the reference instead (and the
     test skipped, saying so). A value JSON cannot hold fails here, by name."""
@@ -364,13 +494,44 @@ def test_the_reflectivity_tab_with_frames_shown_is_as_built(loaded, qapp, record
     got['frame_list'] = fp.walk(w.ui.imageListWidget, tx)
     _click(w, qapp, w.ui.refAnalyzePushButton)
     got['analyzed'] = _controls(w, tx)
+    _press_return(w, qapp, w.ui.refSeaWinLineEdit)     # Return in a parameter field: Analyze again
+    got['field_return'] = _controls(w, tx)
     _click(w, qapp, w.ui.refAcceptPushButton)
     got['accepted'] = _controls(w, tx)
     _click(w, qapp, w.ui.refAnalyzeAllPushButton)
     got['analyze_all'] = _controls(w, tx)
+    data = w.ui.refDataListWidget
+    data.clearSelection()
+    data.item(0).setSelected(True)
+    _click(w, qapp, w.ui.refDelPushButton)          # Delete: the first point
+    got['deleted'] = _controls(w, tx)
+    _click(w, qapp, w.ui.pilRefPushButton)          # the Pilatus tab's Reflectivity: a new list, its first Qz chosen
+    got['new_list'] = _controls(w, tx)
+    got['tab_shown_again'] = _tab_shown_again(w, qapp, tx)
     got['messages'] = _Messages(recorder, tx).all()
     _check('loaded', got)
     assert recorder.exceptions == []
+
+
+def _tab_shown_again(w, qapp, tx):
+    """#588's pending close-up (refTabShown, wired to the main tabs' currentChanged): a Qz chosen while another tab is
+    on show, then fewer frames selected, the Qz among them, so that the list is made again and the Qz chosen again
+    quietly (its close-up waits); then the Reflectivity tab brought forward, which draws it. Both walked."""
+    lst = w.ui.refQzListWidget
+    w.ui.PlotWidget.setCurrentWidget(w.ui.specPlotTab)
+    _settle(w, qapp)
+    lst.clearSelection()
+    lst.item(2).setSelected(True)
+    _settle(w, qapp)
+    sweep._select_images(w, qapp, list(range(5)))
+    _settle(w, qapp)
+    assert w.refQzPending and lst.selectedItems(), 'no Qz chosen quietly off its tab (#588)'
+    out = {'pending': _controls(w, tx)}
+    w.ui.PlotWidget.setCurrentWidget(w.ui.refTab)
+    _settle(w, qapp)
+    assert not w.refQzPending, 'the Qz chosen off its tab was not drawn when the tab came forward (refTabShown)'
+    out['shown'] = _controls(w, tx)
+    return out
 
 
 def test_the_reflectivity_tab_after_ref_patch_is_as_built(gate, loaded, qapp, recorder, tmp_path, monkeypatch):
@@ -388,25 +549,34 @@ def test_the_reflectivity_tab_after_ref_patch_is_as_built(gate, loaded, qapp, re
         patch['known_ratio'] = _patch_window(w, tx)
         known.click()
         _settle(w, qapp)
+    patch['residuals'] = _residuals(w, qapp, tx)
     patch['messages'] = said.new()
     _click(w, qapp, w.uirefpatch.nextPushButton, boot=True)        # Finish!: the first stage on show
     assert w.ui.PlotWidget.currentWidget() is w.ui.refTab and not w.uirefpatch.isVisible()
+    assert gate.hits == 1, 'the bootstrap was not held (%d runs)' % gate.hits
     timer = w.refBootTimer                         # refBootPoll's: the second stage polled
     running = {'controls': _controls(w, tx), 'status': _status(w, tx), 'messages': said.new(),
                'boot_timer': {'active': timer.isActive(), 'interval_ms': timer.interval(),
                               'signals': {'timeout': fp.receivers(timer, 'timeout')}}}
-    gate.set()
-    _settle(w, qapp)                                # the bootstrap's error bars in, the result saved
+    export = _export_while_running(w, qapp, tx, tmp_path, monkeypatch, gate, said)    # the bootstrap's bars in
     got = _tab(w, tx)
     got['patch_window'] = patch
     got['running'] = running
+    got['export'] = export
     got['messages'] = said.new()
     got['modes'] = _modes(w, qapp, tx)
     got['data_tabs'] = _data_tabs(w, qapp, tx)
     got['reference_file'] = _reference_file(w, qapp, tx, tmp_path, monkeypatch)
     got['qc_menu'] = _menu(w.refQcMenu, tx)
     said.new()
+    got['qc_set'] = _qc_actions(w, qapp, tx, said, monkeypatch)
+    got['proposed'] = _propose(w, qapp, tx, said, monkeypatch)
+    w.ui.refQcLineEdit.setText('0.0215')              # a Qc typed, then Return: redrawn now, saved after the pause
+    _press_return(w, qapp, w.ui.refQcLineEdit)
+    got['typed'] = _result(w, tx, said)
     got['qoff_modes'] = _qoff_modes(w, qapp, tx, said)
+    _click(w, qapp, w.ui.pilRefPushButton)          # the Pilatus tab's Reflectivity: the patch's result gives way
+    got['new_list'] = {'controls': _controls(w, tx), 'messages': said.new()}
     _check('reduced', got)
     assert recorder.exceptions == []
 
@@ -470,4 +640,39 @@ def test_the_reflectivity_tab_after_a_three_scan_patch_is_as_built(window, qapp,
     got.update(_tab(w, tx))
     got['messages'] = said.new()
     _check('three_scans', got)
+    assert recorder.exceptions == []
+
+
+def test_the_identical_scans_window_s_merge_and_drop_are_as_built(window, qapp, recorder, tmp_path):
+    """The identical-scans window's Merge (pilRefSSMerge: the repeats summed, F81, the owner's choice of 2026-11-23 to
+    sum the counts and monitors) and Drop (pilRefSSDrop), each followed through: Merge, Finish!, the one join, the tab
+    after; Ref Patch again, Drop of scan 3, Finish!, the patch window, Cancel."""
+    w = window
+    w.openSpecFile(fname=synth.make_identical_scans_dataset(tmp_path / 'same'))
+    w.directory = str(tmp_path)
+    tx = _texts(tmp_path)
+    said = _Messages(recorder, tx)
+    _settle(w, qapp)
+    _select(w, qapp, [0, 1, 2])
+    _click(w, qapp, w.ui.pilRefPatchPushButton)
+    same = w.uirefpatchsamescan
+    _click(w, qapp, same.mergePushButton)
+    got = {'merged': {'controls': fp.walk(same, tx, page=True), 'messages': said.new()}}
+    _click(w, qapp, same.nextPushButton)
+    got['merged_patch'] = _patch_window(w, tx)
+    _click(w, qapp, w.uirefpatch.nextPushButton)
+    assert not w.uirefpatch.isVisible(), 'the patch of the merged repeats did not finish at its one join'
+    got.update(_tab(w, tx))
+    got['messages'] = said.new()
+    _select(w, qapp, [0, 1, 2])
+    _click(w, qapp, w.ui.pilRefPatchPushButton)
+    same = w.uirefpatchsamescan
+    same.dropLineEdit.setText('3')
+    _click(w, qapp, same.dropPushButton)
+    got['dropped'] = {'controls': fp.walk(same, tx, page=True), 'messages': said.new()}
+    _click(w, qapp, same.nextPushButton)
+    got['dropped_patch'] = _patch_window(w, tx)
+    _click(w, qapp, w.uirefpatch.cancelPushButton)
+    got['cancelled'] = {'controls': _controls(w, tx), 'messages': said.new()}
+    _check('repeats', got)
     assert recorder.exceptions == []
