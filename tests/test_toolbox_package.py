@@ -4,6 +4,7 @@ too, if a local data folder is needed ... make that obvious in the GUI so user c
 a top-level folder"): the data need of every item (``lss_toolbox.sources``), how a choice reaches the script,
 the program running a tool through itself (``lss_toolbox.runtool``, ``LSS_Reader --run-tool``), and what the
 build carries (``lss_toolbox.bundle``)."""
+import json
 import os
 import shlex
 import subprocess
@@ -125,11 +126,14 @@ def test_a_choice_that_cannot_be_carried_says_why(tmp_path):
     (tmp_path / 'x.txt').write_text('hello\n')
     with pytest.raises(ValueError, match='not a SPEC file'):
         sources.arguments(many, APPEND_SPEC, sources.FILES, [str(tmp_path / 'x.txt')])
-    deep = tmp_path / ('d' * 200)
-    for k in range(200):
+    deep = tmp_path / ('d' * 40)          # #843: each path well inside Windows' 260 characters (MAX_PATH),
+    made = []                              # the command line past MAX_COMMAND by the number of files instead
+    for k in range(300):
         p = deep / ('%03d' % k) / ('spec' * 10)
         p.parent.mkdir(parents=True)
         p.write_text('#F x\n')
+        made.append(str(p))
+    assert max(map(len, made)) < 260 and sum(len(m) + 1 for m in made) > sources.MAX_COMMAND
     with pytest.raises(ValueError, match='too many'):
         sources.arguments(many, APPEND_SPEC, sources.FOLDER, [str(deep)])
 
@@ -237,4 +241,5 @@ def test_a_module_runs_through_the_program():
                        cwd=ROOT, capture_output=True, text=True, timeout=120,
                        env=dict(os.environ, QT_QPA_PLATFORM='offscreen', MPLBACKEND='Agg'))
     assert r.returncode == 0, r.stderr
-    assert script in r.stdout.strip().splitlines()[-1]
+    assert script in json.loads(r.stdout.strip().splitlines()[-1])    # #843: read as JSON (a Windows path's
+                                                                       # backslashes are doubled in its text)
