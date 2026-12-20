@@ -113,9 +113,11 @@ list keeps the last run's rows until then.
 
 **Stop fitting** keeps what was drawn, marked "stopped at k of n — not saved": k spectra of n were fitted when you
 stopped. The mark is in the result pane's title, the Fit check's header and its panel (b), and on the Elements and
-Element checks pages. Nothing of a stopped run is saved: the list, the results, the workbook and the exports are as
-they were. The mark goes when a result lands, when you run Fit lines again, open a file, make new rows (Sum All, a
-merge) or take the spectra out of the selection.
+Element checks pages where their points came. A stop while the sum is fitted under the Model **two-models** leaves
+those two pages with no points of this run: they show the last run's per-element fits, unmarked, as before. Nothing
+of a stopped run is saved: the list, the results, the workbook and the exports are as they were. The mark goes when
+a result lands, when you run Fit lines again, open a file, make new rows (Sum All, a merge) or take the spectra out
+of the selection.
 
 A stop during the per-element fits keeps the sum, which is saved as before, and marks the elements' drawing "per-element
 fits stopped at k of n — not saved". A fit that fails puts the plots back as they were.

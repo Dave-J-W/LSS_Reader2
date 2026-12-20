@@ -14015,9 +14015,10 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     def mcaLiveStopped(self):
         """#743 (e), the owner's answer: Stop came. What was drawn stays, marked "stopped at k of n — not saved", until
         the next Fit lines, another file or new rows (mcaLiveShown). The mark is in the result pane's title, the Fit
-        check's header and its (b), and the Elements and Element checks pages. Nothing is written: the results are
-        untouched. Returns the live display, or None where there was none (the recommended fit draws nothing
-        live)."""
+        check's header and its (b), and the Elements and Element checks pages where their points came (a Stop in the
+        sum's stage under 'two-models' leaves them the last run's per-element fits, unmarked). Nothing is written:
+        the results are untouched. Returns the live display, or None where there was none (the recommended fit draws
+        nothing live)."""
         show=self.mcaLiveShown()
         if show is None:
             return None
