@@ -21,7 +21,7 @@ from views import addendumtip
 FROM_FILE, PINNED = 'from file', 'pinned'
 BIG = 1e6                      # a spin box's bound where the row has none
 DECIMALS = 4
-ACTS = {'sum': 'sum fit only', 'elements': 'elements only', 'check': 'check/output'}
+ACTS = {'sum': 'sum fit only', 'elements': 'elements only', 'check': 'check/output', 'seed': 'series seed only'}
 # the rows acting on one fit by nature, whatever the model: comparison fits and dialogs beside the sum, the per-element
 # background's source relative to the sum's, and the switch of the per-element fits (#739 step 9's inventory, its
 # "stay, by nature"). Every other row acting on one fit does so only under 'two-models': under 'per-element' and
@@ -29,6 +29,13 @@ ACTS = {'sum': 'sum fit only', 'elements': 'elements only', 'check': 'check/outp
 BY_NATURE = ('code.legacy_dialog', 'beside.pymca', 'beside.pymca_snip_kev', 'beside.pymca_lines',
              'background.source', 'checks.elements')
 TWO_MODELS = 'two-models'
+PER_ELEMENT = 'per-element'
+# #845: under 'per-element' the sum section's rows below set only the fit of the series' sum that seeds the points
+# (presets.MODELS: "seeded by the sum section's fit of the series' sum"), not the points' fits, so they say so;
+# without it 'sum.terms' and 'background.terms' both read "Background terms". gidder's table on #845, row by
+# row: the other sum rows act on every fit (shape, width, fixed_fwhm_kev, noise_kev, escape, half_width_kev), and
+# 'sum.n_peaks' is seed-only at 0 or 1 but acts on every fit at 2 or more, so it takes no fixed words
+SEED_ONLY = ('sum.terms', 'sum.max_peaks', 'sum.min_prominence', 'sum.fix_centres')
 # under 'fit-lines' the engine fits with rung 0's options (fitcore.model.rung0_options), which read only the preset's sum
 # section and its extras (presets.to_options' PresetOptions.sum: the FitOptions of sum.* with the pinned range and
 # centres, sum.width, sum.noise_kev, sum.escape; .extra: statistics.weights, width.from_run, statistics.fallback,
@@ -62,9 +69,12 @@ def choice_note(path, value):
 def acts_words(option, model=TWO_MODELS):
     """The words saying which fit the row acts on, under the preset's ``fit.model``: 'check/output' for a check or
     output row; 'sum fit only' or 'elements only' for a row acting on one fit, under 'two-models', or under any model
-    for a row of ``BY_NATURE``; else None (the row acts on both fits)."""
+    for a row of ``BY_NATURE``; 'series seed only' for a row of ``SEED_ONLY`` under 'per-element' (#845); else None
+    (the row acts on both fits)."""
     if option.acts_on == 'check' or model == TWO_MODELS or option.path in BY_NATURE:
         return ACTS.get(option.acts_on)
+    if model == PER_ELEMENT and option.path in SEED_ONLY:
+        return ACTS['seed']
     return None
 
 
