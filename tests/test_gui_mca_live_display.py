@@ -443,6 +443,55 @@ def test_the_elements_page_fills_in_at_most_once_a_second_with_the_newest_point(
     assert recorder.exceptions == []
 
 
+def test_a_play_does_not_run_on_the_elements_page_while_its_points_come(window, qapp, tmp_path, recorder, monkeypatch):
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    e = w.mcaElementsPage
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    _start(w, nums, els, 'elements')
+    w.mcaCheckChangedLater(play=True)                          # as the sum's landing does
+    w.mcaCheckSettle()
+    assert not w.mcaCheckTimer.isActive() and getattr(w, 'mcaCheckPlaying', None) is not e
+    drawn = []
+    real = e['layout'].draw
+
+    def seen(axes, st, part=None):
+        at = st.get('elements_at') if st else None
+        drawn.append((int(st.get('picked', 0)), at is not None and at(int(st.get('picked', 0))) is not None))
+        return real(axes, st, part)
+    monkeypatch.setattr(e['layout'], 'draw', seen)
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1000.0)
+    pts = [i for i in second if i[0] == 'point']
+    w.mcaLiveFits(pts[:1])
+    w.mcaLiveFits(pts[1:3])                                    # within the limit: no whole draw
+    for _ in range(3):
+        qapp.processEvents()
+        if w.mcaCheckTimer.isActive():
+            w.mcaCheckTimer.stop()
+            w.mcaCheckStep()                                   # a play step, were one running
+    assert len(drawn) == 1 and drawn[0][1]                     # one whole draw, at a spectrum with elements
+    assert recorder.exceptions == []
+
+
+def test_a_switch_to_the_elements_page_mid_run_picks_the_newest_fitted_spectrum_and_waits_its_turn(
+        window, qapp, tmp_path, recorder, monkeypatch):
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    _start(w, nums, els, 'elements')
+    pts = [i for i in second if i[0] == 'point']
+    w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
+    w.mcaLiveFits(pts[:2])
+    w.mcaCheckPicked = len(nums) - 1                           # a spectrum not fitted yet
+    w.mcaSubTabs.setCurrentWidget(w.mcaElementsPage['page'])
+    assert w.mcaCheckPicked == pts[1][1] and w.mcaElementsPage['state']['elements_at'](w.mcaCheckPicked) is not None
+    drawn = []
+    real = w.mcaCheckRefresh
+    monkeypatch.setattr(w, 'mcaCheckRefresh', lambda *a, **k: (drawn.append(1), real(*a, **k))[1])
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1000.0)
+    w.mcaLiveFits(pts[2:3])
+    assert drawn == [] and w.mcaLiveTimer.isActive()           # the next point waits: the page was just drawn whole
+    w.mcaLiveTimer.stop()
+    assert recorder.exceptions == []
+
+
 def test_element_checks_and_the_pane_fill_in_and_catch_up_on_a_switch(window, qapp, tmp_path, recorder, monkeypatch):
     w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
     _start(w, nums, els, 'elements')

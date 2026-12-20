@@ -92,6 +92,18 @@ def test_the_panes_artists_are_made_once_then_moved_in_place():
     assert not pane.attached(ax, ['sum', 'xeray'])           # a cleared pane is drawn anew
 
 
+def test_the_newest_elements_point_is_not_moved_by_the_check_fits_and_an_element_without_values_is_not_drawn():
+    s = mcalive.LiveState([7, 8, 9], elements=(1, 2))
+    assert s.last_el is None
+    lp = fitlines.LivePoint(1, 'elements', each={1: (3.0, 0.3), 2: (float('nan'), float('nan'))},
+                            combined=(7.0, 0.5), results={}, words={}, total=(6.9, 0.45))
+    s.take([('point', 1, lp)])
+    s.take([('fit', 2, _Fit()), ('xeray', 0, _Fit())])       # the Fit check's fits move ``last``, not ``last_el``
+    assert s.last == 0 and s.last_el == 1
+    series = mcalive.pane_series(s, s.rows(), True, {'show_combined': True, 'show_elements': True})
+    assert [k for k, *_ in series] == ['sum', 'xeray', 'combined', 'element 1']   # element 2: no finite value, not drawn
+
+
 def test_the_elements_data_of_the_points_so_far():
     from lss_core.fitcore import peaks
 

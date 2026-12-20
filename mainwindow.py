@@ -13671,7 +13671,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             e=self.mcaCheckShown()
             if e is None:
                 return
-            playing=play and getattr(self,'mcaCheckStops',0)==stops
+            # #743: a live page is not played: the elements' stage follows and fills it in (mcaLiveFull)
+            playing=play and getattr(self,'mcaCheckStops',0)==stops and self.mcaLiveRunning() is None
             if playing:
                 self.mcaCheckPicked=0
             self.mcaCheckRefresh()
@@ -13839,8 +13840,10 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if e is None:
             return
         e['dirty']=True
-        if e.get('pick') is not None and show.last is not None:
-            self.mcaCheckPicked=int(show.last)      # the newest point (mcaCheckRefresh sets the spin box)
+        if getattr(self,'mcaCheckPlaying',None) is e:
+            self.mcaCheckTimer.stop()               # a play would step whole draws of its own, past the throttle
+        if e.get('pick') is not None and show.last_el is not None:
+            self.mcaCheckPicked=int(show.last_el)   # the newest fitted point (mcaCheckRefresh sets the spin box)
         now=time.monotonic()
         wait=show.wait_for_full(where,now)
         if wait<=0:
@@ -14150,6 +14153,11 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             note=lv.note()
             st.update(elements_at=self.mcaLiveElementsAt(lv,nums,strip),elements_stale=lambda i:'',method=note,
                       live_note=note)
+            if e is not None and lv.last_el is not None:
+                if not lv.got_el[min(max(self.mcaCheckPicked,0),len(lv.got_el)-1)]:
+                    self.mcaCheckPicked=int(lv.last_el)     # a switch to the page mid-run: the newest fitted spectrum
+                    st['picked']=self.mcaCheckPicked
+                lv.drew_full('elements',time.monotonic())   # drawn whole now: the next point waits its turn
         if live:
             run=getattr(self,'mcaLiveShow',None)
             if run is None:

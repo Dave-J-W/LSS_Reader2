@@ -49,6 +49,7 @@ class LiveState:
         self.fits = [None] * n              # the Fit check's: XeRay's until the reader's comes
         self.reader = [False] * n
         self.last = None
+        self.last_el = None                 # the newest k whose elements came (``last`` also follows the Fit check's fits)
         self.sum = np.full((n, 4), nan)     # I, dI, I_xeray, dI_xeray
         self.got_sum = np.zeros(n, bool)
         self.each = {e: np.full((n, 2), nan) for e in self.elements}
@@ -118,6 +119,7 @@ class LiveState:
             self.cost[k] = lp.cost
             self.free_sum[k] = lp.free_sum
             self.got_el[k] = True
+            self.last_el = k
 
     def count(self):
         """The points of the stage under way taken so far."""
@@ -230,6 +232,8 @@ def pane_series(show, rows, on, view):
                         dict(k=0, label='combined', fmt='D', mfc='none')))
         if view.get('show_elements', False):
             for e in show.elements:
+                if not np.isfinite(show.each[e][:, 0]).any():     # as drawMcaElementsInt: none with nothing drawn
+                    continue
                 out.append(('element %d' % e, show.each[e][:, 0], None,
                             dict(colour_=S.ELEMENT_COLOURS[e - 1], joined=True, markers=False, lw=S.CURVE_LW,
                                  label='element %d' % e)))
