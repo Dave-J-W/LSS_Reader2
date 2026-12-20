@@ -656,14 +656,12 @@ class LiveRows:
         from . import pileup as pileup_mod
         nan = float('nan')
         results, words = {}, {}
+        for arr in (self._I, self._dI, self._st, self._aerr):      # a re-sent k never keeps an old value
+            arr[:, k] = np.nan
         for i, e in enumerate(self.elements):
             r = pf.each[i] if i < len(pf.each) else None
             results[e] = r
-            fl = pf.flags[i] if i < len(pf.flags) else None
-            w = list(fl) if fl is not None else []
-            if r is None and 'absent' not in w:
-                w = ['absent'] + w
-            words[e] = w
+            words[e] = mcaelements_fit.words_at(pf.flags[i] if i < len(pf.flags) else None, r)
             if r is None or not r.peaks:
                 continue
             pk = r.peaks[0]

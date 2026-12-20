@@ -91,6 +91,9 @@ def _check(p, spectra, eo, pars, both, first, rest, second, model):
             assert np.array_equal(np.array(lp.each[e], float),
                                   np.array([edata.each[e]['I'][k], edata.each[e]['dI'][k]], float),
                                   equal_nan=True), (k, e)
+            assert lp.words[e] == efit.flags[e]['words'][k], (k, e)
+            assert np.array_equal(np.array(lp.cost, float), np.array(efit.flags[e]['summing_cost'][k], float),
+                                  equal_nan=True), (k, e)
         assert np.array_equal(np.array(lp.combined, float), np.array([edata.combined_I[k], edata.combined_dI[k]]),
                               equal_nan=True), k
         assert np.array_equal(np.array(lp.total, float), np.array([edata.total_I[k], edata.total_dI[k]]),

@@ -367,6 +367,16 @@ def _word_summary(words, P):
     return 'the fit code flagged: ' + ', '.join('%s at %d of %d points' % (k, n, P) for k, n in sorted(count.items()))
 
 
+def words_at(flags, result):
+    """One element's words at one point, by ``from_fitcore``'s rule: the fit code's flags ``flags`` there (a list or
+    None) as a new list, with 'absent' first where the element has no fit (``result`` None) and does not say so.
+    Shared with ``fitlines.LiveRows`` (#743), so that the words drawn live are the landed words."""
+    w = list(flags) if flags is not None else []
+    if result is None and 'absent' not in w:
+        w = ['absent'] + w
+    return w
+
+
 def combined_at(I, dI, st, area_err, c):
     """Combined's (I, dI) and the summing cost at one point, by ``from_fitcore``'s rules (its docstring): ``I``,
     ``dI``, ``st`` and ``area_err`` are the elements' intensities, their errors, their channel widths and their lines'
@@ -441,12 +451,7 @@ def from_fitcore(fc, elements, steps, sum_result):
         nums['results'] = results
         each[e] = nums
         fl = fc.flags[i] if i < len(fc.flags) else []
-        words = []
-        for k in range(P):
-            w = list(fl[k]) if k < len(fl) and fl[k] is not None else []
-            if results[k] is None and 'absent' not in w:
-                w = ['absent'] + w
-            words.append(w)
+        words = [words_at(fl[k] if k < len(fl) else None, results[k]) for k in range(P)]
         flags[e] = dict(centre_offset=nums['centre'] - sum_centre, words=words,
                         notes=[n for n in (fc.notes, _word_summary(words, P)) if n])
     comb_I, comb_dI, cost = nan.copy(), nan.copy(), nan.copy()
