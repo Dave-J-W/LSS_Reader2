@@ -827,7 +827,7 @@ def test_a_stop_in_the_elements_stage_keeps_their_points_marked(window, qapp, tm
     w.mcaLiveFits(pts[:2])
     kept = _results(w)
     show = w.mcaLiveStopped()
-    mark = mcalive.ELEMENTS_WORDS + mcalive.STOPPED_MARK % (2, len(nums))
+    mark = mcalive.ELEMENTS_STOPPED_MARK % (2, len(nums), w.mcaSumSavedWord())
     assert show.stopped == 2 and show.note() == mark
     assert mark in e['canvas'].figure.get_suptitle()
     w.mcaLiveFits(pts[2:])                                     # after Stop nothing more is taken

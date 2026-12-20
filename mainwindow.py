@@ -12338,9 +12338,13 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                                       on_partial=self.mcaLiveFits if show is not None else None,
                                       live=show is not None,pileup=pileup if show is not None else None)
         except progressmod.Cancelled:
-            self.mcaLiveStopped()        # #743 (e): the elements drawn stay, marked; the sum stays saved, as before
+            # #743 (e) and ruling 1 (main man's reading of the owner's words, 2026-12-20): the elements drawn stay,
+            # marked; none of them is written, and the sum is saved by the save that follows Fit lines (or kept)
+            show=self.mcaLiveStopped()
             self.mcaMainNotWritten(both,'stopped')
-            self.notify(fitlines.ELEMENTS_STOPPED,title='Fit lines',level='info')
+            word=self.mcaSumSavedWord()
+            self.notify(fitlines.ELEMENTS_STOPPED_AT % (show.stopped,show.n,word) if show is not None else
+                        fitlines.ELEMENTS_STOPPED_NO_COUNT % word,title='Fit lines',level='info')
             return
         except (procjob.JobFailed,)+fitlines.FAILURES as e:
             self.mcaLiveClear(redraw=True)
@@ -14035,6 +14039,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             return None
         if not self.mcaLiveStop(show):
             return None                     # rows made anew while it ran: it gave way (the backlog's B1)
+        show.sum_word=self.mcaSumSavedWord()    # the elements' mark ends "the sum is saved" or "... kept" (ruling 1)
         show.dirty['pane']=True
         for e in getattr(self,'mcaCheckPages',[]):
             # the elements' stage: the Fit check shows the landed sum, nothing of the stage, and its play goes on (M8)
@@ -14050,6 +14055,15 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         elif where in ('elements','meta') and not show.owns_pane():
             self.mcaCheckRefresh()          # the elements' stage: no mcaLiveEnd follows to redraw the page on show
         return show
+
+    def mcaSumSavedWord(self):
+        """#743 ruling 1: 'saved' where the automatic save after Fit lines writes the sum to the workbook (on in
+        Preferences > Saving, a SPEC file open, the workbook's write access held), else 'kept': the sum is in the
+        window but nothing saves it. The last word of the elements' stopped mark and notice."""
+        lk=getattr(self,'readerLock',None)
+        on=(bool(self.prefs.get('auto_save',True)) and not getattr(self,'suppressAutoSave',False)
+            and bool(getattr(self,'specFileName',None)) and not (lk is not None and not lk.writable))
+        return 'saved' if on else 'kept'
 
     def mcaLiveStop(self,show):
         """#743 (e): live display ``show`` stops (Stop pressed, or the job's Cancelled): the count drawn is kept. In

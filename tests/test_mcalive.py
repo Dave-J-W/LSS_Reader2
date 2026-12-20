@@ -59,7 +59,10 @@ def test_after_the_sums_landing_the_state_is_in_the_elements_stage():
     assert s.stage == 'elements' and not s.owns_pane() and s.rows_then is rows
     assert s.note() == mcalive.RUNNING_ELEMENTS % (0, 2)
     s.stop()
-    assert s.note() == mcalive.ELEMENTS_WORDS + mcalive.STOPPED_MARK % (0, 2)
+    # #743 ruling 1 (main man's reading of the owner's words, 2026-12-20): the elements not saved, the sum saved
+    assert s.note() == 'elements stopped at 0 of 2, not saved; the sum is saved'
+    s.sum_word = 'kept'                                       # the window's, where no save follows (auto-save off)
+    assert s.note() == 'elements stopped at 0 of 2, not saved; the sum is kept'
 
 
 def test_the_throttle_allows_one_full_draw_per_full_every_s(monkeypatch):

@@ -120,8 +120,10 @@ a result lands, when you run Fit lines again, open a file, make new rows (Sum Al
 of the selection. New rows made while the sum is fitted leave the run drawing until you stop it; then the new rows
 are drawn, with no mark.
 
-A stop during the per-element fits keeps the sum, which is saved as before, and marks the elements' drawing "per-element
-fits stopped at k of n — not saved". A fit that fails puts the plots back as they were.
+A stop during the per-element fits writes none of the elements and keeps the sum, which is saved as before. The
+elements' drawing is marked "elements stopped at k of n, not saved; the sum is saved". Where nothing saves the sum
+(automatic saving off in Preferences, or the workbook's write access given up), the mark ends "the sum is kept"
+instead. A fit that fails puts the plots back as they were.
 
 ### Fit lines: the reader's fit and XeRay
 

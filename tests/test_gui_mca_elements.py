@@ -947,18 +947,30 @@ def test_the_sum_is_fitted_and_drawn_before_the_elements_are_fitted(window, qapp
 
 
 @pytest.mark.gui
-def test_stopping_the_elements_keeps_the_sum(window, qapp, me7, tmp_path, recorder):
+@pytest.mark.parametrize('auto_save', [True, False])
+def test_stopping_the_elements_keeps_the_sum(window, qapp, me7, tmp_path, recorder, auto_save):
+    """#743 ruling 1 (main man's reading of the owner's words, 2026-12-20): a Stop in the elements' stage writes none
+    of the elements and the sum is saved, as the notice says; with the automatic save off it says the sum is kept."""
     from lss_core import progress as progressmod
     w = _open(window, qapp, me7, tmp_path, on=False)
     _fit(w, qapp)
     off = repr([list(r) for r in w.mcaIntData])
     w = _open(w, qapp, me7, tmp_path)
+    w.prefs['auto_save'] = auto_save
+    saved = []
+    w.saveMcaToWorkbook = lambda *a, **k: saved.append(repr([list(r) for r in w.mcaIntData]))
 
     def stop(label, a, k):
         raise progressmod.Cancelled()
     _fit_watching(w, qapp, stop)
+    qapp.processEvents()                                       # the automatic save runs once the loop is idle
     assert repr([list(r) for r in w.mcaIntData]) == off and w.mcaElementsData is None
-    assert any('per-element fits were stopped; the sum is as it was fitted' in m for m in recorder.messages)
+    word = 'saved' if auto_save else 'kept'
+    assert w.mcaSumSavedWord() == word
+    n = len(w.mcaLineFits[2])
+    assert ('Fit lines: the per-element fits were stopped at 0 of %d; they are not saved, and the sum is %s.'
+            % (n, word)) in recorder.messages
+    assert saved == ([off] if auto_save else [])               # the sum's rows, and no elements with them
     assert w.mcaFitLinesPushButton.text() == 'Fit lines'
     assert recorder.exceptions == []
 

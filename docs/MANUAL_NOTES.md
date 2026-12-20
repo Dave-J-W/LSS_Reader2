@@ -2269,6 +2269,10 @@ One line per changed interaction; the sections above give the details, `docs/not
   - The method chosen from the conditions is drawn only at the end; that waits on the owner's ruling (d).
   - Panel (b)'s element choice is unchanged, waiting on ruling (c).
   - The result list, the Ratio panel and PyMca beside are filled in at the end.
+  - A Stop during the per-element fits marks them "elements stopped at k of n, not saved; the sum is saved" (main
+    man's reading of the owner's words, #743 ruling 1, 2026-12-20): none of the elements is written, and the save
+    after Fit lines writes the sum. Where no save follows (automatic saving off, no write access) it ends "the sum is
+    kept" (`mcaSumSavedWord`).
   - The mark also goes when new rows are made (Sum All, a merge), so that a stopped run is never drawn beside
     another sum's list. New rows made while the sum is fitted leave the run drawing, but a Stop after them keeps
     nothing: the new rows are drawn (`mcaLiveRowsAnew`). A row deleted mid-run does not count.
