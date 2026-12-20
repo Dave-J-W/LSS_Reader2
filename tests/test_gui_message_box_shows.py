@@ -69,9 +69,10 @@ def test_close_follows_the_escape_button(qapp, roles, closes):
 
 
 def test_the_stand_in_is_on_only_where_qt_would_crash(qapp):
-    import os
+    from PyQt5.QtGui import QGuiApplication
     from PyQt5.QtWidgets import QMessageBox
     import conftest
-    wanted = sys.platform == 'win32' and os.environ.get('QT_QPA_PLATFORM') in ('offscreen', 'minimal')
+    wanted = sys.platform == 'win32' and QGuiApplication.platformName() in ('offscreen', 'minimal')
+    assert conftest._offscreen_platform_on_windows() is wanted
     assert (QMessageBox.showEvent is conftest._offscreen_box_show) is wanted
     assert (QMessageBox.closeEvent is conftest._offscreen_box_close) is wanted

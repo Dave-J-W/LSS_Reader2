@@ -227,13 +227,23 @@ def _offscreen_box_close(self, event):
     QDialog.closeEvent(self, event)
 
 
+def _offscreen_platform_on_windows():
+    """Whether Qt 5.15's QMessageBox.showEvent would crash here (#845): Windows, and the application's platform the
+    offscreen or the minimal one, as Qt names it (``QT_QPA_PLATFORM`` may carry options after a colon)."""
+    from PyQt5.QtGui import QGuiApplication
+    return sys.platform == 'win32' and QGuiApplication.platformName() in ('offscreen', 'minimal')
+
+
 def _message_boxes_show_offscreen():
-    """#845: on Windows, a QMessageBox shown (not exec'd) under the offscreen or minimal platform kills the process
-    (Qt 5.15.2, the only Qt wheel for Windows; ``tests/test_gui_message_box_shows.py`` says why). There, and only there,
-    QMessageBox gets the Python stand-ins above. Linux CI and the real Windows platform keep Qt's own. The stand-ins
-    leave Esc to Qt (its key handling finds no escape button, so Esc does nothing in such a test), and a close does not
-    set ``clickedButton``."""
-    if sys.platform != 'win32' or os.environ.get('QT_QPA_PLATFORM') not in ('offscreen', 'minimal'):
+    """#845: on Windows, a QMessageBox made in Python and shown (not exec'd) under the offscreen or minimal platform
+    kills the process (Qt 5.15.2, the only Qt wheel for Windows; ``tests/test_gui_message_box_shows.py`` says why).
+    There, and only there, QMessageBox gets the Python stand-ins above; Linux CI and the real Windows platform keep
+    Qt's own. They reach boxes made in Python only: Qt's static boxes (``QMessageBox.question`` and the like) still
+    crash there, and the ``recorder`` fixture replaces them in every test that reaches one. Where the stand-ins differ
+    from Qt 5.15 (none of it met by the program's boxes): Esc does nothing (Qt's key handling finds no escape button);
+    a close does not set ``clickedButton``, nor does a show reset it; the escape button is found at the close, not the
+    show; no details button is added (``setDetailedText``); and a box left with no buttons on purpose gets Ok."""
+    if not _offscreen_platform_on_windows():
         return
     from PyQt5.QtWidgets import QMessageBox
     QMessageBox.showEvent = _offscreen_box_show
