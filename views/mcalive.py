@@ -17,7 +17,9 @@ import numpy as np
 from lss_core import plotstyle as S
 
 STOPPED_MARK = 'stopped at %d of %d — not saved'          # the owner's (e): k fitted of n when Stop came
-ELEMENTS_WORDS = 'per-element fits '                       # before the mark, where Stop came in the elements' stage
+# where Stop came in the elements' stage (#743 ruling 1, main man's reading of the owner's words, 2026-12-20): k of n,
+# then 'saved' (the save that follows Fit lines writes the sum) or 'kept' (no save follows: LiveState.sum_word)
+ELEMENTS_STOPPED_MARK = 'elements stopped at %d of %d, not saved; the sum is %s'
 RUNNING_SUM = 'Fit lines: %d of %d fitted'
 RUNNING_ELEMENTS = 'per-element fits: %d of %d'
 FULL_EVERY_S = 1.0      # s: a display drawn whole (the Elements page, Element checks) at most this often while live
@@ -61,7 +63,9 @@ class LiveState:
         self.words = {e: [[] for _ in range(n)] for e in self.elements}
         self.free_sum = [None] * n
         self.got_el = np.zeros(n, bool)
+        self.el_taken = 0                   # element points taken, a point sent again too (the window's caches)
         self.stopped = None
+        self.sum_word = 'saved'             # the elements' stopped mark's last word: the window's, at Stop
         self.dirty = {'pane': True}         # the sub-tab pages keep their own (the window's page entries)
         self.pane_drawn = False
         self.full_at = {}                   # display -> when it was last drawn whole (the throttle)
@@ -121,6 +125,7 @@ class LiveState:
             self.free_sum[k] = lp.free_sum
             self.got_el[k] = True
             self.last_el = k
+            self.el_taken += 1
 
     def count(self):
         """The points of the stage under way taken so far."""
@@ -149,7 +154,9 @@ class LiveState:
     def note(self):
         """What the displays say: how far it has got, or the stopped mark."""
         if self.stopped is not None:
-            return (ELEMENTS_WORDS if self.stage == 'elements' else '') + STOPPED_MARK % (self.stopped, self.n)
+            if self.stage == 'elements':
+                return ELEMENTS_STOPPED_MARK % (self.stopped, self.n, self.sum_word)
+            return STOPPED_MARK % (self.stopped, self.n)
         return (RUNNING_ELEMENTS if self.stage == 'elements' else RUNNING_SUM) % (self.count(), self.n)
 
     def rows(self):
@@ -231,7 +238,8 @@ def route(stage, where, fits=False, sums=False, elements=False, wait=0.0):
     points, element points; ``wait``: seconds until the display on show may be drawn whole (``full_wait``).
 
     Returns (the displays to mark to be drawn when shown, the draw to run now):
-    - 'check': the Fit check's (b), and (c) with a point, blitted (the window's mcaLiveCheckDraw);
+    - 'check': the Fit check's (b), and (c) with a point, blitted (the window's mcaLiveCheckDraw); in the elements'
+      stage (b) alone, the newest element's fit (#743 ruling 2), where (c) keeps the landed sum;
     - 'pane': the result pane's live artists moved in place;
     - 'full': the Elements page or Element checks drawn whole now, 'later': at the throttle's end (a timer);
     - None: nothing.
@@ -244,6 +252,8 @@ def route(stage, where, fits=False, sums=False, elements=False, wait=0.0):
         dirty |= {'check', 'elements'}      # the Elements page's sum panel shows the Fit check's fit where it has one
     if elements:
         dirty |= {'elements', 'meta'}
+        if stage == 'elements':
+            dirty.add('check')              # (b) shows the newest element's fit (#743 ruling 2)
     if points:
         dirty.add('pane')
     draw = None
@@ -251,7 +261,7 @@ def route(stage, where, fits=False, sums=False, elements=False, wait=0.0):
         if (stage == 'sum' and points) or elements:
             draw = 'pane'
     elif where == 'check':
-        if stage == 'sum' and (fits or points):
+        if (stage == 'sum' and (fits or points)) or (stage == 'elements' and elements):
             draw = 'check'
     elif where in ('elements', 'meta') and elements:
         draw = 'full' if wait <= 0 else 'later'

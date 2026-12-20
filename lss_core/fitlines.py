@@ -1253,7 +1253,11 @@ def elements_options(plan, dt, beams=None):
 # fit results plotting")
 ELEMENTS_START = ('Fit lines: the sum is fitted and drawn; now the %d elements (Stop fitting stops them; the sum '
                   'stays).')
-ELEMENTS_STOPPED = 'Fit lines: the per-element fits were stopped; the sum is as it was fitted.'
+ELEMENTS_STOPPED = 'Fit lines: the per-element fits were stopped; the sum is as it was fitted.'   # the Experiment layout's
+# the window's (#743 ruling 1, main man's reading of the owner's words, 2026-12-20): k of n fitted when Stop came, then
+# 'saved' (the save after Fit lines writes the sum) or 'kept' (nothing saves it: auto-save off, no write access)
+ELEMENTS_STOPPED_AT = 'Fit lines: the per-element fits were stopped at %d of %d; they are not saved, and the sum is %s.'
+ELEMENTS_STOPPED_NO_COUNT = 'Fit lines: the per-element fits were stopped; they are not saved, and the sum is %s.'
 ELEMENTS_DROPPED = ('Fit lines: the result rows changed while the elements were fitted (a sum, a merge or another '
                     'selection); the per-element fits are dropped. Fit lines again to make them.')
 ELEMENTS_RECOMMENDED = ('Fit lines: the per-element fits are the fit code\'s method (lss_core.fitcore.elements); the sum '
