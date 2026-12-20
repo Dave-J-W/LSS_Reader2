@@ -470,3 +470,46 @@ def test_the_words_are_plain():
 def test_the_qz_levels(qz, n):
     assert len(fluo.qz_levels(qz)) == n
     assert fluo.QZ_LEVEL_STEP == 5e-4 and fluo.XFNTR_MIN_LEVELS == 3
+
+
+def _live(seen):
+    return dict(on_method=lambda m: seen.append(m), on_fit=lambda k, f: seen.append((k, f)))
+
+
+def _passes(seen):
+    """``seen`` (the hooks' calls in order) as [(method, [k, ...])], one entry per fit tried."""
+    out = []
+    for s in seen:
+        if isinstance(s, str):
+            out.append((s, []))
+        else:
+            out[-1][1].append(s[0])
+    return out
+
+
+def test_the_live_hooks_follow_each_fit_tried_and_change_nothing(series):
+    """LSS_Reader2 #743 (the owner's ruling (d): the recommended fit drawn live, then redrawn once): ``on_method`` as
+    each fit tried starts (a method the reader lacks is not run, so not announced), then ``on_fit`` with each of its
+    points as that fit makes it; nothing after the accepted fit's points; the result the same to the bit as with no
+    hooks."""
+    data, o, beam = series
+    t = _one_cell('bayes:win=2/series=1', scale=2.0)
+    t['types']['time_series']['cells'][0]['fallback'] = ['template:win=2/series=1', 'p1p3']
+    seen = []
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t, **_live(seen))
+    plain = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t)
+    assert _areas(got) == _areas(plain) and got['method'] == plain['method'] == 'p1p3'
+    passes = _passes(seen)
+    assert [m for m, _ in passes] == ['p1p3'] and passes[-1][1] == list(range(len(data)))
+    fits = [f for f in seen if not isinstance(f, str)]
+    assert [f.peaks[got['j']].area for _, f in fits] == [r.peaks[got['j']].area for r in got['each']]
+
+
+def test_the_live_hooks_announce_the_fit_as_set_where_it_runs(series):
+    """Where none of the table's methods can be used, the reader's fit as set runs: announced as 'default'."""
+    data, o, beam = series
+    seen = []
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=_one_cell('bayes:win=2/series=1'),
+                                           **_live(seen))
+    assert got['method'] == 'default'
+    assert _passes(seen) == [('default', list(range(len(data))))]
