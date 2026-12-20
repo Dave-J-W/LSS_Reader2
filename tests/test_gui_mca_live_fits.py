@@ -120,11 +120,11 @@ def test_fit_lines_draws_each_fit_as_it_comes_then_the_result(xf, qapp, recorder
     qapp.processEvents()
     assert shown, 'nothing was drawn while the fits ran'
     kinds = {k for s in shown for k in s[0]}
-    assert kinds == {'xeray', 'fit'}
+    assert {'xeray', 'fit'} <= kinds <= {'xeray', 'fit', 'point'}       # #743: each reader's fit with its point
     assert all('fitting...' in s[2] for s in shown)
     xr = [s for s in shown if s[0] and s[0][-1] == 'xeray']
     assert any("XeRay's fit (the reader's to come)" in s[3] for s in xr)
-    rd = [s for s in shown if s[0] and s[0][-1] == 'fit']
+    rd = [s for s in shown if 'fit' in s[0]]
     assert rd and any(any(t.startswith('fit, χ²/dof') for t in s[3]) for s in rd)
     e = w.mcaCheckPages[0]                                       # done: the result, played from the first
     assert w.mcaLive is None and not e['state'].get('live')

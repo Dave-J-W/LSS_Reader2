@@ -391,6 +391,8 @@ class Plan:
         kw = dict(po=po, live=bool(live) and not self.recommended, beam_kev=self.beam_kev, noise_set=self.noise_set,
                   escape_scale=float(self.fit.get('escape_scale', 1.0)), recommend=bool(self.recommended),
                   experiment_type=self.kind)
+        if kw['live']:          # #743: each point's LivePoint corrected as the landing corrects it (procjob)
+            kw['pileup'] = self.pileup
         if po.fit.get('model', 'two-models') != 'two-models':
             kw.update(spectra=spectra, element_options=element_options)
         return kw
@@ -569,6 +571,125 @@ def failure_text(plan, exc):
     lo, hi = plan.options.x_range if plan.options.x_range is not None else (float(x.min()), float(x.max()))
     return ('Fit lines: no fit in the range %.6g:%.6g (%s). Is the line inside the Range (eV)?'
             % (lo * plan.k, hi * plan.k, str(exc).split('\n')[0][:80]))
+
+
+# ---- the live display's points (#743, the owner's answers of 2026-12-20: every display fills in point by point) ----
+
+@dataclasses.dataclass
+class LivePoint:
+    """One point of a Fit lines run as its job makes it (#743), sent to the window as ``('point', k, LivePoint)``
+    (``procjob.fit_line_series`` and ``procjob.fit_elements_job`` with ``live``). It pickles: a job in a process of
+    its own sends it. Its numbers are the landed result's at point k, to the bit
+    (``tests/test_fit_lines_live_points.py``):
+    - ``sum`` is row k of ``outcome``'s rows;
+    - ``each``, ``combined`` and ``total`` are row k of ``elements_rows``' ElementsData;
+    - both carry the plan's pile-up correction.
+    It shows progress only: nothing is saved from it."""
+    k: int
+    stage: str                      # 'sum' (the first job) or 'elements' (the second, under 'two-models')
+    fit: object = None              # the sum's FitResult at k (Fit lines' own; the engine's sum under the other models)
+    sum: tuple = None               # (I, dI, I_xeray, dI_xeray) of row k as outcome makes it; None in the elements stage
+    each: dict = None               # {element: (I, dI)} at k as elements_rows makes them; None: no element in this job
+    combined: tuple = None          # Combined's (I, dI) at k, likewise
+    results: dict = None            # {element: its FitResult at k, or None where absent}, for drawing
+    words: dict = None              # {element: [the fit code's words at k]}, as from_fitcore's flags[e]['words'][k]
+    free_sum: object = None         # the engine's free fit of the sum at k (ElementsFit.total_results[k])
+    total: tuple = None             # (I, dI) of that free fit over the sum's channel width, pile-up applied
+    cost: float = float('nan')      # the summing cost at k (from_fitcore's)
+
+
+class LiveRows:
+    """Makes each point's ``LivePoint`` in the job (#743), by the landing's rules:
+    - the sum's row as ``outcome`` makes it: line ``j`` 0 over the channel width ``step``, XeRay's beside, each
+      times the spectrum's pile-up factor (``pileup.correct_rows``);
+    - the elements as ``mcaelements_fit.from_fitcore`` makes them: each over its own channel width, Combined by
+      ``mcaelements_fit.combined_at``;
+    - then each element times its own pile-up factor (``pileup.correct_elements_fit``).
+
+    It keeps the elements' numbers of the points so far. The correction then runs on arrays of the series' length, as
+    the landing's does, and its sum over the elements adds in the same order (numpy adds a lone column in another
+    order).
+
+    ``data``: the sum's spectra (the plan's). ``spectra``: {element: [spectrum per point]} where this job fits the
+    elements, else None. ``pileup``: the plan's correction, or None."""
+
+    def __init__(self, data, spectra=None, pileup=None):
+        from . import mcaelements_fit
+        x = np.asarray(data[0], float)[:, 0]
+        self.step = float(np.median(np.abs(np.diff(x))))     # fit_line_series' and model._sum_of's 'step'
+        self.P = len(data)
+        self.pileup = pileup
+        self.xeray = [None] * self.P
+        self.elements, lists = mcaelements_fit._lists_of(spectra or {}, self.P)
+        self.steps = {e: np.array([mcaelements_fit._step(d) for d in lst]) for e, lst in zip(self.elements, lists)}
+        E = len(self.elements)
+        self._I = np.full((E, self.P), np.nan)
+        self._dI, self._st, self._aerr = self._I.copy(), self._I.copy(), self._I.copy()
+        self._cI = np.full(self.P, np.nan)
+        self._cdI = self._cI.copy()
+
+    def on_xeray(self, k, fit):
+        """XeRay's fit of spectrum k, made before its line fit (both models fit every XeRay first)."""
+        self.xeray[k] = fit
+
+    def sum_values(self, k, fit):
+        """(I, dI, I_xeray, dI_xeray) of row k as ``outcome`` makes it from the sum's fit ``fit`` at k."""
+        nan = float('nan')
+        ok = fit is not None and bool(getattr(fit, 'peaks', None))
+        fi, fe = (fit.peaks[0].area / self.step, fit.peaks[0].area_err / self.step) if ok else (nan, nan)
+        f = self.xeray[k]
+        xi, xe = (f.area, f.area_err) if f is not None and f.ok else (nan, nan)
+        vals = [fi, fe, xi, xe]
+        if self.pileup is not None:          # pileup.correct_rows: each intensity times the spectrum's sum factor
+            fac = float(self.pileup.sum_factor[k])
+            vals = [float(v) * fac for v in vals]
+        return tuple(float(v) for v in vals)
+
+    def sum_point(self, k, fit):
+        """The LivePoint of the sum alone at k ('two-models', or no elements given)."""
+        return LivePoint(k, 'sum', fit=fit, sum=self.sum_values(k, fit))
+
+    def engine_point(self, k, pf, stage):
+        """The LivePoint of the engine's point k (``elements.PointFit`` ``pf``): its elements and Combined, and with
+        ``stage`` 'sum' (the engine fitted the sum too: 'per-element', 'fit-lines') the sum's row."""
+        from . import mcaelements_fit
+        from . import pileup as pileup_mod
+        nan = float('nan')
+        results, words = {}, {}
+        for i, e in enumerate(self.elements):
+            r = pf.each[i] if i < len(pf.each) else None
+            results[e] = r
+            fl = pf.flags[i] if i < len(pf.flags) else None
+            w = list(fl) if fl is not None else []
+            if r is None and 'absent' not in w:
+                w = ['absent'] + w
+            words[e] = w
+            if r is None or not r.peaks:
+                continue
+            pk = r.peaks[0]
+            s = self.steps[e][k]
+            self._I[i, k], self._dI[i, k], self._st[i, k], self._aerr[i, k] = (pk.area / s, pk.area_err / s, s,
+                                                                                 pk.area_err)
+        c = pf.combined if pf.combined is not None else {}
+        self._cI[k], self._cdI[k], cost = mcaelements_fit.combined_at(self._I[:, k], self._dI[:, k], self._st[:, k],
+                                                                       self._aerr[:, k], c)
+        t = pf.total
+        tI, tdI = ((t.peaks[0].area / self.step, t.peaks[0].area_err / self.step)
+                   if t is not None and getattr(t, 'peaks', None) else (nan, nan))
+        each = {e: (float(self._I[i, k]), float(self._dI[i, k])) for i, e in enumerate(self.elements)}
+        comb = (float(self._cI[k]), float(self._cdI[k]))
+        if self.pileup is not None:
+            part = mcaelements_fit.ElementsFit(
+                '', None, {e: dict(I=self._I[i], dI=self._dI[i]) for i, e in enumerate(self.elements)},
+                dict(I=self._cI, dI=self._cdI), {e: {} for e in self.elements})
+            fixed = pileup_mod.correct_elements_fit(part, self.pileup)
+            each = {e: (float(fixed.each[e]['I'][k]), float(fixed.each[e]['dI'][k])) for e in self.elements}
+            comb = (float(fixed.combined['I'][k]), float(fixed.combined['dI'][k]))
+            fac = float(self.pileup.sum_factor[k])
+            tI, tdI = float(tI) * fac, float(tdI) * fac
+        return LivePoint(k, stage, fit=t if stage == 'sum' else None,
+                         sum=self.sum_values(k, t) if stage == 'sum' else None, each=each, combined=comb,
+                         results=results, words=words, free_sum=t, total=(float(tI), float(tdI)), cost=float(cost))
 
 
 @dataclasses.dataclass

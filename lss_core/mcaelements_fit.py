@@ -367,6 +367,29 @@ def _word_summary(words, P):
     return 'the fit code flagged: ' + ', '.join('%s at %d of %d points' % (k, n, P) for k, n in sorted(count.items()))
 
 
+def combined_at(I, dI, st, area_err, c):
+    """Combined's (I, dI) and the summing cost at one point, by ``from_fitcore``'s rules (its docstring): ``I``,
+    ``dI``, ``st`` and ``area_err`` are the elements' intensities, their errors, their channel widths and their lines'
+    area errors there ((E,) in element order, NaN where an element has no fit); ``c`` is the fit code's combined row
+    there (``ElementsFit.combined[k]``). (nan, nan, nan) where no element has a value. Shared with
+    ``fitlines.LiveRows`` (#743), so that a point drawn live is the landed point, to the bit."""
+    nan = float('nan')
+    ok = np.isfinite(I)
+    if not ok.any():
+        return nan, nan, nan
+    comb_I = float(np.sum(I[ok]))
+    var = float(np.sum(dI[ok] ** 2))
+    bg = float(c.get('bg_err', 0.0) or 0.0)
+    if bg > 0:
+        a_err = area_err[ok]
+        stat2 = max(float(c.get('area_err', 0.0)) ** 2 - bg ** 2, 0.0)
+        tot2 = float(np.sum(a_err ** 2))
+        var = var * (min(stat2 / tot2, 1.0) if tot2 > 0 else 1.0) + (bg / float(np.mean(st[ok]))) ** 2
+    cost = (float(c['excess_total']) - float(c['excess_elements'])
+            if 'excess_total' in c and 'excess_elements' in c else nan)
+    return comb_I, float(np.sqrt(var)), cost
+
+
 def from_fitcore(fc, elements, steps, sum_result):
     """The reader's ``ElementsFit`` from the fit code's (``lss_core.fitcore.elements.ElementsFit`` ``fc``), by gidder's
     rules (xrf-fitbench PR #51). ``elements``: the detector element numbers of ``fc.each``, in its order; ``steps``:
@@ -396,7 +419,7 @@ def from_fitcore(fc, elements, steps, sum_result):
     sum_centre = np.array([t.peaks[0].centre if t is not None and t.peaks else np.nan for t in fc.total])
     each, flags = {}, {}
     I = np.full((len(elements), P), np.nan)
-    dI, st = I.copy(), I.copy()
+    dI, st, A = I.copy(), I.copy(), I.copy()        # A: each line's area error (combined_at's share of bg_err)
     for i, e in enumerate(elements):
         step_e = np.broadcast_to(np.asarray(steps[e], float), (P,))
         nums = {k: nan.copy() for k in _KEYS}
@@ -413,6 +436,7 @@ def from_fitcore(fc, elements, steps, sum_result):
             nums['dof'][k] = max(int(r.points) - n_par, 1)
             nums['background'][k] = float(r.background_at(pk.centre))
             I[i, k], dI[i, k], st[i, k] = pk.area / step_e[k], pk.area_err / step_e[k], step_e[k]
+            A[i, k] = pk.area_err
         nums['I'], nums['dI'] = I[i].copy(), dI[i].copy()
         nums['results'] = results
         each[e] = nums
@@ -427,21 +451,8 @@ def from_fitcore(fc, elements, steps, sum_result):
                         notes=[n for n in (fc.notes, _word_summary(words, P)) if n])
     comb_I, comb_dI, cost = nan.copy(), nan.copy(), nan.copy()
     for k in range(P):
-        ok = np.isfinite(I[:, k])
-        if not ok.any():
-            continue
         c = fc.combined[k] if k < len(fc.combined) else {}
-        comb_I[k] = float(np.sum(I[ok, k]))
-        var = float(np.sum(dI[ok, k] ** 2))
-        bg = float(c.get('bg_err', 0.0) or 0.0)
-        if bg > 0:
-            a_err = np.array([each[elements[i]]['area_err'][k] for i in np.nonzero(ok)[0]])
-            stat2 = max(float(c.get('area_err', 0.0)) ** 2 - bg ** 2, 0.0)
-            tot2 = float(np.sum(a_err ** 2))
-            var = var * (min(stat2 / tot2, 1.0) if tot2 > 0 else 1.0) + (bg / float(np.mean(st[ok, k]))) ** 2
-        comb_dI[k] = float(np.sqrt(var))
-        if 'excess_total' in c and 'excess_elements' in c:
-            cost[k] = float(c['excess_total']) - float(c['excess_elements'])
+        comb_I[k], comb_dI[k], cost[k] = combined_at(I[:, k], dI[:, k], st[:, k], A[:, k], c)
     for e in elements:
         flags[e]['summing_cost'] = cost.copy()
     step_sum = (sum_result or {}).get('step') or np.nan
@@ -690,7 +701,7 @@ def fit_sum(data, po, spectra=None, options=None, progress=None, on_fit=None, **
     return both
 
 
-def fit_rest(spectra, total, options, both, po=None, progress=None):
+def fit_rest(spectra, total, options, both, po=None, progress=None, on_point=None):
     """Fit lines' second half through the one entry, ``fitcore.model.fit_rest`` (#739 step 9a): the elements of
     ``spectra`` after the sum ``total`` and its result ``both`` (``fit_sum``'s, not fitted again), and the main result
     named. Under 'two-models' the engine runs here with the window's own ``ElementsOptions`` (``_options_of`` with the
@@ -700,7 +711,8 @@ def fit_rest(spectra, total, options, both, po=None, progress=None):
     ``ElementsFit``'s ``failed`` says why) and the main result the sum's. ``options``: as ``fit_elements``'; ``po``:
     the entry's options (``fitlines.Plan.engine_options``; None where ``options`` give the elements' own). ``both`` is
     never written into (the entry completes a copy): one sum result serves several calls, the previews' refits with
-    worker processes off among them (the review's B1).
+    worker processes off among them (the review's B1). ``on_point(k, PointFit)``: the engine's point k as it is made,
+    under 'two-models' where the engine runs here (#743's live display; the result does not depend on it).
 
     Returns {'elements': the reader's ``ElementsFit``, 'main': 'sum' or 'combined', 'main_asked', 'model', 'words':
     the entry's words}."""
@@ -719,7 +731,7 @@ def fit_rest(spectra, total, options, both, po=None, progress=None):
             notes += said
             with prog.stage(1, None, stage_label(eo.scatter)) as st:
                 both = model.fit_rest(dict(tres, elements=None), po, lists, list(total), elements_options=eo,
-                                      progress=st)
+                                      progress=st, on_point=on_point)
         else:
             notes += list(both.get('elements_notes') or [])
             both = model.fit_rest(dict(both), po, lists, list(total))
