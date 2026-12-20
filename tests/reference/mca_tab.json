@@ -2094,7 +2094,7 @@
              {
               "addendum": "mca.fit-setup",
               "kind": "label",
-              "text": "Model: two-models; main result: sum. Sum: gaussian peaks on constant, slope, curvature; width chosen by the fit; Si escape stripped; Poisson weights. Each element: a Gaussian with a tail and a step; background own of constant, slope; no scatter held.",
+              "text": "Model: two-models; main result: sum. Sum: gaussian peaks on constant, slope, curvature; width chosen by the fit; Si escape stripped; Poisson weights. Each element: a Gaussian with a tail and a step; background own of constant, slope; no scatter held: the scatter peak is not held under the line (no point of the scan is below the V K edge: the reader holds the scatter only on scans that cross the edge, the case checked on real scans), so the line has its straight background alone, as rung # of the ladder.",
               "tooltip": "What the last Fit lines run used, with what it could not do as asked."
              },
              {

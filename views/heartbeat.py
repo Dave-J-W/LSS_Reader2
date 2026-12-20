@@ -28,8 +28,9 @@ object names. The summary (``Recorder.summary``) holds:
 - ``runs``, the runs recorded; ``wall_s``, their wall time in all; ``ticks``, the timer's own ticks in them;
   ``max_gap_s``, the longest gap between two ticks; and the settings (``tick_ms``, ``stall_ms``).
 
-**When it records.** Only during a run: from the press of Fit lines (``run``, on ``MainWindow.mcaFitLines``) until
-the window has settled after it. The run's own code returning (done, refused or stopped) ends it, but the recording
+**When it records.** Only during a run: from the press of Fit lines (``run``, on ``MainWindow.mcaFitLines``), or
+from the opening of a SPEC file once it is named (``MainWindow.openSpecFileNamed``, #828), until the window has
+settled after it. The run's own code returning (done, refused or stopped) ends it, but the recording
 goes on while the window says something of the run is still to come (``pending``: the automatic save, the Fit check's
 play) and ``SETTLE_S`` longer; then the summary is written. Runs add up in one summary, written again after each. At
 exit (``atexit``, the application's ``aboutToQuit``) a run still open is closed and the summary written, as a
@@ -134,12 +135,16 @@ def timed(name):
 
 
 def run(fn):
-    """A decorator for the method that starts a run (``MainWindow.mcaFitLines``): the recording opens when it is
-    called, and the run is to end once it has returned, however (done, refused, stopped or raised); see ``Recorder``."""
+    """A decorator for the method that starts a run (``MainWindow.mcaFitLines``, ``MainWindow.openSpecFileNamed``): the
+    recording opens when it is called, and the run is to end once it has returned, however (done, refused, stopped or
+    raised); see ``Recorder``. Called while a run is going on (open, its method not yet returned: from inside it, or
+    from a nested event loop of it), it is part of that run: it neither begins nor ends one, so it cannot close the
+    outer run early. Called while a run is settling (its method returned), it begins again, as ``Recorder.begin``
+    says."""
     @functools.wraps(fn)
     def wrapper(*a, **k):
         r = _rec
-        if r is None:
+        if r is None or (r.is_open and not r.ended):
             return fn(*a, **k)
         r.begin()
         try:

@@ -31,6 +31,7 @@ differs from its built-in, for the command and the per-element record.
 import copy
 import json
 import os
+import re
 
 from lss_core.fitcore import presets as _fp
 
@@ -444,11 +445,35 @@ def changed_line(base_label, rows, current=None):
     return 'from %s · changed: %s' % (base_label, text)
 
 
+def elements_word(word):
+    """Whether ``word`` (one of a fit's words) is the elements' own, about their held scatter: made from one of the
+    reader's gate's notes (``mcaelements_fit.GATE_NOTES``: the scatter peak not held, and why; the family's own lines
+    missing from the line table), or the preset's own on the scatter (``fitcore.presets``' words opening "the
+    scatter:"). ``model_line`` says these in the elements' part, and no other."""
+    w = str(word)
+    return w.startswith('the scatter:') or any(p.match(w) for p in _gate_patterns())
+
+
+def _gate_patterns():
+    """The gate's note templates as regular expressions (each %s any text), made once."""
+    if not _GATE:
+        from lss_core import mcaelements_fit
+        for t in mcaelements_fit.GATE_NOTES:
+            _GATE.append(re.compile('^' + '.+'.join(re.escape(part.replace('%%', '%')) for part in t.split('%s'))
+                                    + '$', re.S))
+    return _GATE
+
+
+_GATE = []
+
+
 def model_line(resolved, notes=None):
     """The Fit setup tab's model line: one paragraph built from what a fit actually used, ``resolved`` (the
     ``fitcore.presets.PresetOptions`` its options came from) and ``notes`` (the fit's notes, a text or a list), never
     from the controls. What was not fitted as asked (``resolved.words``) is said after the model, so that where the
-    controls ask for something the code cannot do yet both show. None: no fit yet."""
+    controls ask for something the code cannot do yet both show; the elements' own words on their held scatter
+    (``elements_word``) are said in the elements' part instead, after their scatter, and not at all where no
+    elements' part is said (the sum's fit holds no scatter). None: no fit yet."""
     if resolved is None:
         return 'Model: no fit yet; Fit lines fills this line.'
     s = resolved.sum or {}
@@ -470,16 +495,21 @@ def model_line(resolved, notes=None):
             fo.shape, ', '.join(terms) or 'no background term', width, esc,
             'Poisson' if extra.get('poisson', True) else 'data',
             "; the family's lines at the edge: %s" % extra['family'] if extra.get('family') else ''))
+    words = [str(w).strip() for w in (resolved.words or ())]
+    held = [w[len('the scatter:'):].strip() if w.startswith('the scatter:') else w      # said after "...held:"
+            for w in words if w and elements_word(w)]
+    held = [w for w in held if w]
+    words = [w for w in words if w and not elements_word(w)]
     if eo is not None and fit.get('model') != 'fit-lines':
         shape = {'gauss': 'a Gaussian', 'gtail': 'a Gaussian with a tail', 'gstep': 'a Gaussian with a step',
                  'tail': 'a Gaussian with a tail and a step'}.get(eo.shape, eo.shape)
         scatter = {'none': 'no scatter held', 'model': 'the scatter held (%s)' % ' and '.join(eo.scatter_parts),
                    'model_rate': 'the scatter held with the rate blur'}.get(eo.scatter, eo.scatter)
-        parts.append('Each element: %s%s; background %s of %s; %s.' % (
+        parts.append('Each element: %s%s; background %s of %s; %s%s.' % (
             shape, ' (%s free at each point)' % ', '.join(eo.shape_free) if eo.shape_free else '', eo.background,
-            ', '.join(eo.terms) or 'no term', scatter))
-    if resolved.words:
-        parts.append('Not as asked: %s.' % '; '.join(resolved.words))
+            ', '.join(eo.terms) or 'no term', scatter, ': %s' % '; '.join(held) if held else ''))
+    if words:
+        parts.append('Not as asked: %s.' % '; '.join(words))
     if notes:
         n = notes if isinstance(notes, str) else '; '.join(str(t) for t in notes if t)
         if n:

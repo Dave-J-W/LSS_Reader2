@@ -25,6 +25,10 @@ def _fit(k, monkeypatch, **changes):
     orig = E.fit_elements
 
     def changed(spectra, total, options=None, **kw):
+        # the elements' fit only: since #739 step 9 the sum's fit (fluorescence.fit_line_series) goes through
+        # E.fit_elements too, with no elements and its own Gaussian, where these changes do not apply (#830)
+        if not len(spectra):
+            return orig(spectra, total, options, **kw)
         got['fc'] = orig(spectra, total, dataclasses.replace(options, **changes), **kw)
         return got['fc']
     monkeypatch.setattr(E, 'fit_elements', changed)

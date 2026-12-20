@@ -1,7 +1,8 @@
 """#743's heartbeat (views.heartbeat), a developer's instrument that measures where the window's thread stalls while
 Fit lines runs: off by default (no timer, sections that do nothing); on, a stall is charged to the section that ran in
 it; its summary holds aggregates only; and on a synthetic seven-element Fit lines in the window the summary is written
-and names the sections that ran. Synthetic data only."""
+and names the sections that ran. Opening a SPEC file is a run too (#828), and a run started inside another is part of
+it. Synthetic data only."""
 import json
 import time
 
@@ -223,6 +224,7 @@ def test_a_seven_element_fit_lines_writes_the_summary_naming_its_sections(qapp, 
     qapp.processEvents()
     rec = heartbeat.recorder()
     assert rec is not None and rec.window is w
+    assert not out.exists() and rec.runs == 0       # nothing is recorded before a run
     spec = tfw._elements_spec(tmp_path / 'data', name='hbprivatename')
     w.prefs['auto_save'] = True
     w.prefs['save_asks_note'] = False
@@ -236,7 +238,10 @@ def test_a_seven_element_fit_lines_writes_the_summary_naming_its_sections(qapp, 
     sweep._select_scans(w, qapp, None)
     sweep._select_images(w, qapp, None)
     w.ui.mcaRanLineEdit.setText(tfw.EL_RANGE)
-    assert not out.exists() and rec.runs == 0       # nothing is recorded before the run
+    _settle(qapp, rec)                              # the opening's own run (#828) closed: nothing more recorded
+    opened = json.loads(out.read_text(encoding='utf-8'))
+    assert opened['runs'] == 1 and rec.runs == 1
+    assert not any(n.startswith('Fit lines') for n in opened['sections']), sorted(opened['sections'])
     w.mcaFitLines()
     _settle(qapp, rec)
     assert recorder.exceptions == []
@@ -245,7 +250,7 @@ def test_a_seven_element_fit_lines_writes_the_summary_naming_its_sections(qapp, 
     text = out.read_text(encoding='utf-8')
     s = json.loads(text)
     _aggregates_only(s)
-    assert s['runs'] == 1 and s['open'] is False and s['ticks'] > 0 and s['wall_s'] > 0
+    assert s['runs'] == 2 and s['open'] is False and s['ticks'] > 0 and s['wall_s'] > 0   # the opening, Fit lines
     names = set(s['sections'])
     for want in ('Fit lines: monitor rule', 'Fit lines: width check', 'Fit lines: plan', 'Fit lines: element spectra',
                  'Fit lines: outcome (rows, command, notices)', 'Fit lines: Fit check redrawn and played',
@@ -255,4 +260,83 @@ def test_a_seven_element_fit_lines_writes_the_summary_naming_its_sections(qapp, 
         assert want in names, (want, sorted(names))
     assert any(n.startswith('draw: MCA ') for n in names), sorted(names)
     for private in ('hbprivatename', str(tmp_path), tmp_path.name):
+        assert private not in text, private
+
+
+def test_a_run_inside_a_run_is_part_of_it_and_off_is_a_plain_call(qapp, monkeypatch, tmp_path, heartbeat_off):
+    """``run`` called while a run is going on (from inside it, or from a nested event loop of it) neither begins nor
+    ends one: the outer run stays open and is not marked ended until its own method returns, even when the inner one
+    raises; one run is counted. Called while a run settles, it begins again (the existing rule). Off, the decorated
+    method is a plain call."""
+    monkeypatch.delenv(heartbeat.ENV, raising=False)
+    calls = []
+
+    @heartbeat.run
+    def plain(x):
+        calls.append(x)
+        return x * 2
+    assert heartbeat.recorder() is None and plain(4) == 8 and calls == [4]
+
+    out = tmp_path / 'hb.json'
+    _on(monkeypatch, out)
+    rec = heartbeat.install(QWidget())
+    seen = {}
+
+    @heartbeat.run
+    def inner(fail=False):
+        seen['inner'] = (rec.is_open, rec.ended, rec.runs)
+        with heartbeat.section('inner work'):
+            pass
+        if fail:
+            raise ValueError('inner failed')
+        return 'inner'
+
+    @heartbeat.run
+    def outer():
+        assert inner() == 'inner'
+        seen['after inner'] = (rec.is_open, rec.ended, rec.runs)
+        with pytest.raises(ValueError):
+            inner(fail=True)
+        seen['after a failed inner'] = (rec.is_open, rec.ended, rec.runs)
+        with heartbeat.event_loop():
+            _spin(qapp, heartbeat.SETTLE_S + 0.2)  # a nested event loop longer than the settling: the run stays open
+        seen['after the loop'] = (rec.is_open, rec.ended, rec.runs)
+        return 'outer'
+
+    assert outer() == 'outer'
+    assert seen['inner'] == (True, False, 1)
+    assert seen['after inner'] == seen['after a failed inner'] == seen['after the loop'] == (True, False, 1), seen
+    assert rec.is_open and rec.ended and rec.runs == 1
+    assert inner() == 'inner' and seen['inner'] == (True, False, 1)    # settling: begun again, the same run
+    _settle(qapp, rec)
+    s = json.loads(out.read_text(encoding='utf-8'))
+    assert s['runs'] == 1 and s['open'] is False and s['sections']['inner work']['count'] == 3, s
+
+
+def test_opening_a_spec_file_writes_its_sections(qapp, recorder, monkeypatch, tmp_path, heartbeat_off):
+    """#828: with LSS_GUI_HEARTBEAT set, opening the synthetic data set's SPEC file (its fluorescence scan's MCA file
+    beside it) is a run: once the window has settled, the summary holds the opening's sections, the series' count of
+    frames and spectra and the MCA file's count among them, aggregates only and no file name or path."""
+    import synth
+    out = tmp_path / 'heartbeat' / 'summary.json'
+    _on(monkeypatch, out)
+    from mainwindow import MainWindow
+    w = MainWindow()
+    w.directory = str(tmp_path)
+    rec = heartbeat.recorder()
+    assert rec is not None and rec.window is w and rec.runs == 0
+    spec = synth.make_dataset(tmp_path / 'hbprivatefolder', name='hbprivatename')
+    w.openSpecFile(fname=spec)
+    assert rec.runs == 1
+    _settle(qapp, rec)
+    assert recorder.exceptions == []
+    text = out.read_text(encoding='utf-8')
+    s = json.loads(text)
+    _aggregates_only(s)
+    assert s['runs'] == 1 and s['open'] is False
+    names = set(s['sections'])
+    for want in ('Open: readSpecFile', 'Series: dataCounts (frames and spectra on disk)',
+                 'Series: countSpectra (an MCA file read)', 'Open: window cleared (clearAll)'):
+        assert want in names, (want, sorted(names))
+    for private in ('hbprivatename', 'hbprivatefolder', str(tmp_path), tmp_path.name):
         assert private not in text, private
