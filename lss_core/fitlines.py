@@ -53,11 +53,14 @@ FIT_LINES_KEYS = ('options', 'poisson', 'detector_width', 'noise_kev', 'strip_es
                   'noise_set', 'beam_kev',    # and 'pileup' (#421), in lines_fit only when the correction is on,
                   #                             'escape_scale' (#548) only where the scan's own scale is not 1, and
                   #                             'target' (#738 A2, fitcore.target) only where Target is pinned
-                  'family', 'fallback', 'limits_when_refused', 'width_from_run')   # the preset's (#738 A1b)
-# those four at the values every recipe before #738 was made with: a recipe names one only where it differs
-PRESET_FIT_DEFAULTS = {'family': None, 'fallback': True, 'limits_when_refused': True, 'width_from_run': True}
+                  'family', 'fallback', 'limits_when_refused', 'width_from_run',   # the preset's (#738 A1b)
+                  'family_lines', 'family_ratios')                                 # and the family's (#739 (c))
+# those six at the values every recipe before #738 (the family's: before #739 (c)) was made with: a recipe names one
+# only where it differs
+PRESET_FIT_DEFAULTS = {'family': None, 'fallback': True, 'limits_when_refused': True, 'width_from_run': True,
+                       'family_lines': 'none', 'family_ratios': 'table'}
 # the recommender's fit (fluorescence.fit_line_series_recommended) chooses these itself
-NOT_RECOMMENDED = ('family', 'fallback', 'limits_when_refused', 'width_from_run')
+NOT_RECOMMENDED = ('family', 'fallback', 'limits_when_refused', 'width_from_run', 'family_lines', 'family_ratios')
 DIFFERENT_AXES = 'The selected spectra have different energy axes; fit them in groups with the same axis.'
 STOPPED = 'Fit lines: stopped; the fits and plots are as they were.'
 FAILURES = (np.linalg.LinAlgError, ValueError, RuntimeError, FloatingPointError)

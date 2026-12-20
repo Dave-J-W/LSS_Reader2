@@ -278,9 +278,9 @@ choose a preset of another model, and the labels follow at once. Under **fit-lin
 Background source; the whole Scatter part; Other lines and Ratios in Family lines; Line test and Fallback's core)
 are greyed, their tooltip saying "fit-lines (rung 0) fits with the sum's settings."
 
-One choice acts on one fit only within a row that acts on both: Family's lines **window** reads "(elements only
-until the engine fits the sum)". Fallback and Limits act on the elements only with Line test on, and say so in
-their labels.
+Family's lines **window** acts on both fits: the Sum places the family's groups by the same rule as each element,
+and only where the series' sum shows one of them. Fallback and Limits act on the elements only with Line test on, and
+say so in their labels.
 
 ### Fit lines on this sub-tab, and the lock
 

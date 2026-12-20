@@ -271,9 +271,9 @@ sum and each element alike:
   keep the table's ratio; no new parameter), ``'free'`` its own, ``'group'`` one scale on the table's ratios.
 The element's area stays its line's (its group's); each result's further peaks (``peaks[1:]``: the family's groups,
 then the other peaks) carry their own areas and errors (by the covariance), and the result's ``model`` draws them.
-The series' sums' shape fits hold them too, at the point of the median beam's ratios. ``'window'`` and the ratios are
-the per-element fit's only until the engine fits the sum (#739 steps 7 and 9); Fit lines' sum fit takes the window's
-'edge'. The known-truth checks are in tests/test_family_lines.py.
+The series' sums' shape fits hold them too, at the point of the median beam's ratios. With the line test (Fit lines'
+sum fit through the engine, below) the line test places them, by the same rule and flag (#739 (c), its second part).
+The known-truth checks are in tests/test_family_lines.py.
 
 **The Si escape** (``ElementsOptions.strip_escapes``, #739 step 5; Fit lines' ``strip_escapes``, with its names).
 True or ``'strip'`` (the default: today's fit, bit for bit) takes the escape off every spectrum at Reed's fraction
@@ -343,7 +343,12 @@ chain on the series' sum before anything else, calling Fit lines' functions (``f
   given) and a noise not set (``noise_set``; None: a ``noise_kev`` other than 0.12 keV counts as set); that noise is
   then the detector's width everywhere below;
 - the family's lines just beyond the box (``edge_options``, #365) with ``family`` and the beam, where
-  ``family_lines`` is 'none': peaks of their own, the box widened;
+  ``family_lines`` is 'none' or places no group: peaks of their own, the box widened; where it places groups
+  (``_family``: 'window' by card s99's rule and flag, 'edge' by Fit lines'; #739 (c)), the box widened past them and
+  their energies among the centres, so that the series fit that is checked and held fits them all, as #365's edge
+  lines (not the per-element fit's start on the box asked for, card s106: there each point's centre and width are
+  pulled, here they are held, and a group's spill past the box's edge, unfitted, sets them wrong), and the plan handed
+  to each point's fit; where it places none, the numbers are Fit lines' to the bit (rung 0);
 - the Si escape fitted on the sum ('fit', 'auto') as Fit lines fits it;
 - Fit lines' series fit (``peaks.fit_series``), the check that its line can be the element's (``credible_line``,
   #259) and, where its width was fitted, the line test (``line_delta_chi2`` above ``LINE_DELTA_CHI2``, the owner's
@@ -2325,7 +2330,16 @@ def _line_test(spectra, total, opt, measured=None):
                          "(#459)" % noise)
     box = o0.x_range
     o1, edges = o0, []
-    if opt.family_lines == 'none':                               # #365: the family's lines at the box's edge
+    fam_plan, fam_given = None, opt.family_lines != 'none'
+    if fam_given:                                                # #739 (c): the family's lines in the Sum too
+        prep = _prep(opt)                                        # the spectra as _fit_elements' _family reads them
+        fam_plan, o_fam, fam_notes = _family(replace(opt, noise_kev=noise), o0, [prep(d) for d in data])
+        notes += ['line test: ' + n for n in fam_notes]
+        if fam_plan is not None:            # the box widened past the groups, theirs among the centres: the series fit
+            o1 = o_fam                      # that is checked and held fits them all, as #365's edge lines (not the
+            #                                 per-element fit's start on the box asked for: a group's spill past its
+            #                                 edge, unfitted, sets the held line's width and centre wrong)
+    if fam_plan is None:                                         # #365: the family's lines at the box's edge
         o1, edges = _fl.edge_options(o0, opt.family, beam, noise)
         if edges:
             notes.append("line test: the family's lines at the box's edge fitted as peaks of their own, as Fit lines "
@@ -2494,10 +2508,13 @@ def _line_test(spectra, total, opt, measured=None):
                 if opt.core == 'pseudo-voigt' else ''))
     rec = dict(refused=fl_refused, fallback=words, fallback_kind=kind, fit_lines_refuses=fl_no_number,
                unchecked=unchecked, fallen=fallen, ref=r_w, options=o_w, width_at=e_w, j=j_w,
-               fl_each=fl_each if _is_rung0(opt) else None,
+               fl_each=fl_each if _is_rung0(opt if fam_plan is not None else replace(opt, family_lines='none'))
+               else None,
                delta_chi2=delta, limits=limits, width_err=width_err, width_err_each=width_err_each,
                noise=dict(kev=float(noise), source=source, measured=measured), edge_lines=list(edges), notes=notes,
                escape=escape, escape_notes=esc_notes)
+    if fam_given:                                                # #739 (c): what _fit_elements places (None: none)
+        rec['family'] = fam_plan
     return opt2.check(), series, hs, rec
 
 
@@ -2539,14 +2556,14 @@ TERM_ORDER = tuple(sorted(TERMS, key=TERMS.get))
 def fit_lines_options(line_options=None, poisson=True, detector_width=None, noise_kev=_fl.NOISE_KEV_DEFAULT,
                       strip_escapes=True, credible=True, limits_when_refused=True, fallback=True, noise_set=None,
                       family=None, beam_kev=None, width_from_run=True, escape_scale=1.0, target=None, n_spectra=None,
-                      detector_at_kev=None):
+                      detector_at_kev=None, family_lines='none', family_ratios='table'):
     """Rung 0 (#739 steps 8 and 9b): the options that make the engine Fit lines' fit, from ``fit_line_series``' own
     arguments, their names and meaning (``n_spectra``: the series' length, for ``detector_width`` None: the detector's
     width for a single spectrum, #334). The line test on ('nocheck' without ``credible``), the centre held at the
     series', the width the sum's or the detector's (``detector_at_kev``: where no line is asked for, XeRay's median
     centre), the series' peaks, the line options' core with no tail, step or scatter, their background polynomial
     (their ``terms``, else every term of their ``background``'s order), and Fit lines' escape, weights, fallback,
-    limits, noise and families."""
+    limits, noise and families (``family_lines``, ``family_ratios``: 'none', the default, is rung 0; #739 (c))."""
     o = line_options or peaks.FitOptions(n_peaks=1)
     if detector_width is None:
         detector_width = n_spectra == 1
@@ -2559,7 +2576,8 @@ def fit_lines_options(line_options=None, poisson=True, detector_width=None, nois
                            noise_kev=float(noise_kev), noise_set=noise_set, noise_from_run=bool(width_from_run),
                            beam_kev=beam_kev, family=family, target=target, weights='poisson' if poisson else 'data',
                            fallback=bool(fallback), limits=bool(limits_when_refused),
-                           detector_at_kev=detector_at_kev).check()
+                           detector_at_kev=detector_at_kev, family_lines=family_lines,
+                           family_ratios=family_ratios).check()
 
 
 def _prep(opt, escape=None):
@@ -3365,7 +3383,10 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     prep = _prep(opt)
     tot = [prep(d) for d in total]
     els = [[None if d is None else prep(d) for d in sp] for sp in spectra]
-    fam_plan, o, fam_notes = _family(opt, o, tot, None if series is None else series[1])
+    if lt is not None and 'family' in lt:       # #739 (c): the line test placed the family (or none) on the Sum
+        fam_plan, fam_notes = lt['family'], []
+    else:
+        fam_plan, o, fam_notes = _family(opt, o, tot, None if series is None else series[1])
     # 'window', where it places the family (card s106): the series fit that starts the line is the one before the
     # widening, on the box asked for with the groups inside it; the window is the box widened
     o_start = None if fam_plan is None else fam_plan.get('start')
@@ -3559,7 +3580,7 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
                        (float(lo_w), float(hi_w)), opt, '; '.join(notes), line_shape, sc_rec,
                        dict(total=dof_t, each=dof_e), dict(total=np_t, each=np_e), dict(total=k_t, each=k_e), s,
                        {} if lt is None else {kk: v for kk, v in lt.items()
-                                              if kk not in ('escape', 'escape_notes', 'ref', 'fl_each')},
+                                              if kk not in ('escape', 'escape_notes', 'ref', 'fl_each', 'family')},
                        series_ref=lt['ref'] if lt is not None else keep.get('ref'))
 
 
