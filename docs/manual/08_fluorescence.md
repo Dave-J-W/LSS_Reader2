@@ -103,7 +103,8 @@ The plots fill in as the fits come in, spectrum by spectrum, so you can watch a 
   each element's line;
 - **the Fit check:** (b) shows each spectrum's fit as it is made, (c) the result so far, and the extra panels of
   1 / 2 / 4 each fit as it comes; (d) waits for the result;
-- **Elements and Element checks:** the elements' fits so far, redrawn at most once a second.
+- **Elements and Element checks:** the elements' fits so far, redrawn when an element's fit comes, at most once a
+  second, and after a slow redraw only once the window has had as long again to itself.
 
 Only the sub-tab on show is drawn; another one shown mid-run catches up at once and goes on live. When the run ends,
 its results replace the live drawing. The method chosen from the conditions (Preferences) is drawn only at the end,

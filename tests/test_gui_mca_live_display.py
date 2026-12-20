@@ -507,6 +507,33 @@ def test_a_switch_to_the_elements_page_mid_run_picks_the_newest_fitted_spectrum_
     assert recorder.exceptions == []
 
 
+def test_after_a_long_whole_draw_the_elements_page_waits_as_long_after_its_end(window, qapp, tmp_path, recorder,
+                                                                              monkeypatch):
+    """#743, the final review's I2: a whole draw asked 2.5 s ago whose render ended 0.1 s ago (it took 2.4 s) is
+    past FULL_EVERY_S from its start, but the window gets as long as it took before the next: the batch waits for
+    the timer."""
+    import time
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    e = w.mcaElementsPage
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    _start(w, nums, els, 'elements')
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1.0)
+    pts = [i for i in second if i[0] == 'point']
+    w.mcaLiveFits(pts[:1])
+    qapp.processEvents()
+    drawn = []
+    real = w.mcaCheckRefresh
+    monkeypatch.setattr(w, 'mcaCheckRefresh', lambda *a, **k: (drawn.append(1), real(*a, **k))[1])
+    now = time.monotonic()
+    w.mcaLiveShow.full_at['elements'] = now - 2.5
+    e['canvas']._lss_drawn_at = now - 0.1
+    w.mcaLiveFits(pts[1:2])
+    assert drawn == [] and w.mcaLiveTimer.isActive()
+    assert 1500 < w.mcaLiveTimer.remainingTime() <= 2400
+    w.mcaLiveTimer.stop()
+    assert recorder.exceptions == []
+
+
 def test_element_checks_and_the_pane_fill_in_and_catch_up_on_a_switch(window, qapp, tmp_path, recorder, monkeypatch):
     w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
     _start(w, nums, els, 'elements')

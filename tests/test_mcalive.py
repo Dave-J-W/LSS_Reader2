@@ -71,6 +71,25 @@ def test_the_throttle_allows_one_full_draw_per_full_every_s(monkeypatch):
     assert s.wait_for_full('meta', 10.4) == 0.0 and s.wait_for_full('elements', 11.0) == 0.0
 
 
+def test_the_next_full_draw_waits_as_long_as_the_last_one_took_after_its_end(monkeypatch):
+    """#743, the final review's I2: the throttle counts from the END of the last full draw (the canvas renders it in
+    a later pass of the event loop). The next is allowed at max(start + FULL_EVERY_S, end + as long as the draw
+    took), so a long draw leaves the window free at least as long as it took."""
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1.0)
+    w = mcalive.full_wait
+    assert w(5.0, None, None) == 0.0                                 # never drawn whole
+    assert w(12.4, 10.0, 12.4) == pytest.approx(2.4)                 # a 2.4 s draw: 2.4 s free after it
+    assert w(14.0, 10.0, 12.4) == pytest.approx(0.8) and w(14.8, 10.0, 12.4) == 0.0
+    assert w(10.1, 10.0, 10.1) == pytest.approx(0.9)                 # a 0.1 s draw: still one a second
+    assert w(11.0, 10.0, 10.1) == 0.0
+    assert w(10.4, 10.0, None) == pytest.approx(0.6)                 # asked, not rendered yet: from its start
+    assert w(10.4, 10.0, 9.0) == pytest.approx(0.6)                  # the canvas's last render is an older one
+    s = mcalive.LiveState([1])
+    s.drew_full('elements', 10.0)
+    assert s.wait_for_full('elements', 12.4, drawn_at=12.4) == pytest.approx(2.4)
+    assert s.wait_for_full('meta', 12.4, drawn_at=12.4) == 0.0
+
+
 def test_the_route_of_a_batch_in_the_sums_stage():
     """#743, the final review's I1: in the sum's stage only the Fit check (blitted) and the pane draw per batch; the
     Elements page and Element checks are drawn whole only for a batch with an element point, through the throttle;

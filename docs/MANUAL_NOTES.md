@@ -2262,8 +2262,9 @@ One line per changed interaction; the sections above give the details, `docs/not
   - `views/mcalive.py`: `LiveState` and `PaneLive`, kept apart from the results;
   - `mainwindow.py`: the `mcaLive*` methods; the Fit check's header label (Addendum `mca.check-live`).
 - **When:** the reader's fit; the elements in the second job under 'two-models', and with the sum under
-  'per-element'. Only the display on show is drawn. The Elements page and Element checks are drawn at most once a
-  second (`views.mcalive.FULL_EVERY_S`).
+  'per-element'. Only the display on show is drawn (`views.mcalive.route`). The Elements page and Element checks
+  are drawn whole only for a batch with an element point, at most once a second (`views.mcalive.FULL_EVERY_S`), and
+  never sooner after the last draw's end than that draw took (`views.mcalive.full_wait`).
 - **Caveats:**
   - The method chosen from the conditions is drawn only at the end; that waits on the owner's ruling (d).
   - Panel (b)'s element choice is unchanged, waiting on ruling (c).

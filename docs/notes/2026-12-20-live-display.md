@@ -62,8 +62,12 @@
     `tests/test_gui_mca_live_display.py`, not by this measurement.
   - Not every live draw is below a stall: a full draw of the Fit check (up to 2.2 s) or of the Elements page (up to
     2.4 s) is a stall of its own in this offscreen run, and each such draw costs the window that long however seldom
-    it comes. This is the cost of drawing those pages whole, as it was before #743; the live display only repeats it
-    up to once a second while the run lasts. To be raised with the owner, not changed here.
+    it comes. This is the cost of drawing those pages whole, as it was before #743. Since the final review's fix
+    round the live display repeats it on the Elements page and Element checks only for a batch with an element
+    point, at most once a second, and never sooner after a draw's end than the draw took
+    (`views.mcalive.full_wait`, counted from the canvas's `_lss_drawn_at`): after a 2.4 s draw the window has 2.4 s
+    to itself before the next, so it is free at least half the time. The numbers above were measured before that
+    fix. The cost of a single whole draw is to be raised with the owner, not changed here.
 - **Compared with main before #743:** the same script, run on main as it was before this work and on this branch,
   with the Elements page and then the Fit check on show (the whole run's time from the press to the last draw):
 

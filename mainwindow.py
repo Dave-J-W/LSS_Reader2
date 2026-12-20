@@ -13852,14 +13852,19 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 panels.live_fits(show.fits,fits)
 
     def mcaLiveWait(self,show,where):
-        """#743: seconds until the Elements page or Element checks on show may be drawn whole again (0: now)."""
-        return show.wait_for_full(where,time.monotonic())
+        """#743: seconds until the Elements page or Element checks on show may be drawn whole again (0: now): from the
+        end of its canvas's last full render (``_lss_drawn_at``, as Play keeps MCA_CHECK_GAP_MS after a draw), at
+        least as long as that draw took (views.mcalive.full_wait)."""
+        e=self.mcaCheckShown()
+        cv=e.get('canvas') if e is not None else None
+        return show.wait_for_full(where,time.monotonic(),getattr(cv,'_lss_drawn_at',None))
 
     def mcaLiveFull(self,show,where,wait=None):
         """#743: the Elements page or Element checks on show drawn whole from the live display, at its newest point.
-        This happens at most once every views.mcalive.FULL_EVERY_S (1 s), because each is a full draw of many panels.
-        A batch within that time is drawn by a single-shot timer at its end (mcaLiveCatchUp), so the newest point is
-        never left undrawn. ``wait``: mcaLiveWait's, where the caller has it."""
+        This happens at most once every views.mcalive.FULL_EVERY_S (1 s), and never sooner after the last one's end
+        than it took (mcaLiveWait), because each is a full draw of many panels. A batch within that time is drawn by
+        a single-shot timer at its end (mcaLiveCatchUp), so the newest point is never left undrawn. ``wait``:
+        mcaLiveWait's, where the caller has it."""
         e=self.mcaCheckShown()
         if e is None:
             return
