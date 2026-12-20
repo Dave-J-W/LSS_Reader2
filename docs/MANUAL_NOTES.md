@@ -3090,5 +3090,7 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     width held too, each point is solved by Fit lines' own linear step.
   - Caveat: held, the centre is not fitted, so a point's error carries no centre term, and a real shift of the line
     between points (a gain drift) is not followed. Greyed under the fit-lines model, which always holds it. The
-    question went to the owner as "held at the listed energy"; the engine's 'held' is the series fit's centre, as
-    labelled, and a mode held at the listed energy waits on the owner's answer (main man, 2026-12-20).
+    first question went to the owner as "held at the listed energy"; the engine's 'held' is the series fit's centre.
+    The owner then chose from mockup m05a (2026-12-20, #739): the row offers 'pulled' and 'held at the series' fit'
+    only, with no mode held at the listed energy (in the mockup, a calibration 30 eV off read about 8 % low at
+    every point when held at the table's energy).

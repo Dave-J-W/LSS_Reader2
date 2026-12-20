@@ -3579,8 +3579,8 @@
                          "pulled"
                         ],
                         [
-                         "held (at the series fit's centre, at every point)",
-                         "at the series fit's centre, at every point"
+                         "held (at the series' fit)",
+                         "at the series' fit"
                         ]
                        ],
                        "kind": "combo",
@@ -10710,8 +10710,8 @@
                          "pulled"
                         ],
                         [
-                         "held (at the series fit's centre, at every point)",
-                         "at the series fit's centre, at every point"
+                         "held (at the series' fit)",
+                         "at the series' fit"
                         ]
                        ],
                        "kind": "combo",
@@ -15166,8 +15166,8 @@
                          "pulled"
                         ],
                         [
-                         "held (at the series fit's centre, at every point)",
-                         "at the series fit's centre, at every point"
+                         "held (at the series' fit)",
+                         "at the series' fit"
                         ]
                        ],
                        "kind": "combo",
@@ -19305,8 +19305,8 @@
                    "pulled"
                   ],
                   [
-                   "held (at the series fit's centre, at every point)",
-                   "at the series fit's centre, at every point"
+                   "held (at the series' fit)",
+                   "at the series' fit"
                   ]
                  ],
                  "kind": "combo",
@@ -24393,8 +24393,8 @@
                          "pulled"
                         ],
                         [
-                         "held (at the series fit's centre, at every point)",
-                         "at the series fit's centre, at every point"
+                         "held (at the series' fit)",
+                         "at the series' fit"
                         ]
                        ],
                        "kind": "combo",

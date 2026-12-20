@@ -459,8 +459,9 @@ _ROWS = (
      'advanced', 'elements', False, None),
     ('line.pull_target', 'choice', ('held', 'law'), 'advanced', "Tail length pulled toward", 'line', 'advanced',
      'elements', False, None),
-    # the line's centre at each point (ElementsOptions.centre, #739 step 7; the row: the owner's answer of 2026-12-19,
-    # #739 comment 7879611576): pulled toward the series fit's (today's) or held at the series' shape's
+    # the line's centre at each point (ElementsOptions.centre, #739 step 7; the row: the owner's answers of 2026-12-19,
+    # #739 comment 7879611576, and of 2026-12-20, mockup m05a: these two only): pulled toward the series fit's
+    # (today's) or held at the series' fit (its centre at every point)
     ('line.centre', 'choice', ('pulled', 'held'), 'advanced', "Line's centre", 'line', 'advanced', 'elements', False,
      None),
     ('statistics.line_test', 'choice', ('off', 'on'), 'advanced', 'Line test', 'statistics', 'advanced', 'elements',
@@ -480,7 +481,7 @@ def _leaf(d, path):
 #: they say what today's code does); the Fit setup tab shows it beside the choice
 CHOICE_NOTES = {('family.mode', 'window'): 'elements only until the engine fits the sum',
                 ('line.pull_target', 'law'): 'one more pass, about 30 s a scan',
-                ('line.centre', 'held'): "at the series fit's centre, at every point",
+                ('line.centre', 'held'): "at the series' fit",
                 ('statistics.line_test', 'on'): "Fit lines' check, fallback and limits",
                 ('statistics.fallback_core', 'preset'): 'only where the line test falls back'}
 #: rows that are gone, and the word a stored preset that still sets them on gets (``validate``): the value is ignored
