@@ -40,8 +40,10 @@ From left to right:
    per-element fits on (Fit setup › Checks and output) the choice is this SPEC file's own; with them off, it
    is the choice for every file. The elements a newly opened file starts with, when its workbook holds no choice
    of its own, are set in Fit setup › Checks and output › **Default for new files**, with the per-element fits on
-   or off ([Default for new files](addendum.md#mca.fit-setup.default-elements)); ticking it never changes the
-   open file's own choice.
+   or off ([Default for new files](addendum.md#mca.fit-setup.default-elements)). With the per-element fits on,
+   ticking it leaves the open file as it is. With them off, the row and these ticks are one setting, so a tick
+   in the row sums the open file again. A file sums only the default's elements it has, and all of its elements
+   where it has none of them.
 2. **normalise:** the monitor to divide by: Monc, **Monc Photons** (per incident photon), Monb, Mond, or None
    for raw counts. Monc uses the gain correction of the monitor badge in the status bar, and Monc Photons is
    one setting for the whole window ([chapter 2](02_normalisation.md#the-monitor)).

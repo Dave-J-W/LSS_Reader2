@@ -642,16 +642,20 @@ def _calibrated_foils(window, value):
 
 
 def _mca_channels_changed(window, value):
-    own = bool(window.prefs.get('mca_elements', False)) and getattr(window, 'mcaElementsChosen', None) is not None
+    on = bool(window.prefs.get('mca_elements', False))
+    own = on and getattr(window, 'mcaElementsChosen', None) is not None
+    # m01 a2: or the file holds the default it opened with (Fit setup's "Default for new files" ticked)
+    held = on and not own and getattr(window, 'mcaElementsDefaultAtOpen', None) is not None
     window.notify('Fluorescence detector: ' + ('all elements summed' if not value else
                                                 'element(s) %s' % ', '.join(map(str, value))) +
-                  (' (the default; this file keeps its own selection)' if own else ''),
+                  (' (the default; this file keeps its own selection)' if own else
+                   ' (the default for files opened later)' if held else ''),
                   title='Fluorescence detector', level='info')
     tab = getattr(window, 'mcaFitSetup', None)
     if tab is not None:                      # m01 a2: Fit setup's "Default for new files" shows it, set from anywhere
         tab.set_default_elements(window.mcaChannelsPreference())
-    if own:
-        return                           # the file sums its own choice: nothing to sum or draw again
+    if own or held:
+        return                           # the file's sum does not follow the default: nothing to sum or draw again
     scans = getattr(window, 'selectedScanNums', None) or []
     if scans and window.specPar.get(scans[0], {}).get('Detector') == 'Vortex' and getattr(window, 'mcafhead', None):
         window.forgetImageSelection()

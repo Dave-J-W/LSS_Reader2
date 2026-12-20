@@ -2401,8 +2401,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 spar=self.specPar.get(self.selectedScanNums[i],{})
                 n=spar.get('Absorber')
                 abstext='' if n is None else '\tAbs=%g' % n + ('' if 'AbsorberFrom' not in spar else ' (#A of S%d)' % spar['AbsorberFrom'])
+                here=sorted({par[j].get('Channel') for j in range(data['NumOfScans'])}-{None})
                 spectra=fluorescence.combine_channels([(data[j],par[j]) for j in range(data['NumOfScans'])],
-                                                      self.mcaChannels())
+                                                      self.mcaChannels(available=here if len(here)>1 else None))
                 kept=self.mcaElementsKept(es,len(spectra))
                 multi=multi or kept is not None
                 if kept is not None:
@@ -2864,8 +2865,11 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     def resetMcaElements(self):
         """The window's state for the elements, as a SPEC file opens: no selection of the file's own (the Preferences'
-        ``mca_channels`` is the default), the switches at their defaults, nothing read or fitted."""
+        ``mca_channels`` is the default), the switches at their defaults, nothing read or fitted. The default the file
+        opened with is not held yet (``mcaElementsDefaultAtOpen``: Fit setup's "Default for new files" holds it once
+        ticked, m01 a2)."""
         self.mcaElementsChosen=None
+        self.mcaElementsDefaultAtOpen=None
         self.mcaElementsView=dict(self.MCA_ELEMENTS_VIEW)
         self.mcaElementsCache={}
         self.mcaElementSpectra={}
@@ -2935,7 +2939,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         present is dropped), in its order; None for a single-element file or when they do not number ``n``."""
         if es is None or len(es.elements)<2:
             return None
-        idx=es.indices(self.mcaChannels())
+        idx=es.indices(self.mcaChannels(available=es.elements))
         kept=[p for p in range(es.counts.shape[0]) if es.present[p,idx].any()] if idx else []
         return kept if len(kept)==n else None
 
@@ -3279,13 +3283,20 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     def mcaDefaultElementsChosen(self,chosen):
         """m01 a2 (the owner, 2026-12-20): Fit setup's "Default for new files" was ticked: the preference mca_channels,
         the elements a newly opened file starts with when its workbook holds no choice of its own. With the per-element
-        fits on, the open file keeps the sum it shows: a file with no choice of its own yet is given the one it took as
-        it opened (in memory: saved to its workbook only by a later Save), so nothing is summed or drawn again. With
-        them off the file has no choice of its own: the Data strip's ticks are this default, and follow it."""
-        if self.prefs.get('mca_elements',False) and getattr(self,'mcaElementsChosen',None) is None and \
-                getattr(self,'specFileName',None):
-            self.mcaElementsChosen=self.mcaChannels()
-        self.setPreference('mca_channels',list(chosen))
+        fits on, the open file keeps the sum it shows: a file with no choice of its own holds the default it opened with
+        (``mcaElementsDefaultAtOpen``, in memory only: no choice is made for it, none saved), so nothing is summed,
+        drawn or shown again (the Fit setup sub-tab is not refreshed: only this row shows the default). With them off
+        the file has no choice of its own: the Data strip's ticks are this default, and follow it."""
+        on=bool(self.prefs.get('mca_elements',False))
+        if on and getattr(self,'mcaElementsChosen',None) is None and getattr(self,'specFileName',None) and \
+                getattr(self,'mcaElementsDefaultAtOpen',None) is None:
+            self.mcaElementsDefaultAtOpen=self.mcaChannelsPreference()
+        was=getattr(self,'mcaFitSetupWriting',False)
+        self.mcaFitSetupWriting=was or on
+        try:
+            self.setPreference('mca_channels',list(chosen))
+        finally:
+            self.mcaFitSetupWriting=was
         tab=getattr(self,'mcaFitSetup',None)
         if tab is not None:
             tab.set_default_elements(self.mcaChannelsPreference())     # none ticked is all, and shown so
@@ -3371,6 +3382,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         result come back, as when the file is opened with the preference on; turned off, what was read for the
         elements is let go."""
         if not self.prefs.get('mca_elements',False):
+            self.mcaElementsDefaultAtOpen=None      # off, the file sums the default as it is now (m01 a2)
             self.mcaElementsData=None
             self.forgetMcaCompare()
             self.mcaElementsCache={}        # every listed file's Data, Par and ElementSpectra
@@ -3640,12 +3652,29 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         except Exception:
             self.log.info('per-element results not restored',exc_info=True)
 
-    def mcaChannels(self):
-        """Elements of a multi-element fluorescence detector to sum (empty: all)."""
-        ch=self.prefs.get('mca_channels',[])
-        if self.prefs.get('mca_elements',False) and self.mcaElementsChosen is not None:
-            ch=self.mcaElementsChosen       # this file's own selection (#570), kept in its workbook
-        return [int(c) for c in ch if isinstance(c,int) and not isinstance(c,bool)]
+    def mcaChannels(self,available=None):
+        """Elements of a multi-element fluorescence detector to sum (empty: all). With the per-element fits on, this
+        file's own selection (#570), else the default it opened with where Fit setup's "Default for new files" has been
+        ticked since (m01 a2), else the default (mca_channels). A default is cut to the elements the file has
+        (``available``, else the ones listed last): where it names none of them, all of the file's are summed, said
+        once in the Messages pane; mca_channels itself keeps what was ticked, for other files."""
+        on=self.prefs.get('mca_elements',False)
+        own=on and self.mcaElementsChosen is not None
+        held=getattr(self,'mcaElementsDefaultAtOpen',None)
+        ch=self.mcaElementsChosen if own else (held if on and held is not None else self.prefs.get('mca_channels',[]))
+        ch=[int(c) for c in ch if isinstance(c,int) and not isinstance(c,bool)]
+        avail=set(int(e) for e in (available if available is not None else getattr(self,'mcaElementsAvail',()) or ()))
+        if own or not ch or not avail:
+            return ch
+        kept=[c for c in ch if c in avail]
+        if not kept:
+            noted=self.__dict__.setdefault('mcaChannelsNoted',set())
+            key=(getattr(self,'specFileName',None),tuple(ch),tuple(sorted(avail)))
+            if key not in noted:
+                noted.add(key)
+                self.notify('Fluorescence detector: this file has none of the default elements (%s), so all its '
+                            'elements are summed' % ', '.join(map(str,ch)),title='Fluorescence detector',level='info')
+        return kept
 
     BADGE_STYLE='QLabel { border: 1px solid #8a8f98; border-radius: 8px; padding: 0px 6px; }'
     BADGE_CHANGED_STYLE='QLabel { border: 1px solid #b35c00; border-radius: 8px; padding: 0px 6px; background: #fff1e0; }'

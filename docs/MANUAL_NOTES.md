@@ -3090,16 +3090,21 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     the elements a newly opened file starts with when its workbook holds no choice of its own (all seven ticked, or
     none, is all). All seven always show, whatever elements the open file has. With the per-element fits on, the
     open file's own ticks (the Data strip's, kept in its workbook) are never changed by it and nothing is summed or
-    drawn again; a file that had taken the default as it opened keeps that sum. It is no row of a preset: choosing,
-    saving or comparing a preset never sees it.
+    drawn again; a file that had taken the default as it opened keeps that default, in memory only (no choice is
+    made or saved for it). A file sums only the default's elements it has, and all of its elements where it has none
+    of them (said once in the Messages pane); the preference keeps what was ticked. It is no row of a preset:
+    choosing, saving or comparing a preset never sees it.
   - Where: MCA tab › Fit setup › Checks and output, directly under Per-element fits.
   - When to use it: to change the default with the per-element fits on (the default since 2026-12-10), where
     nothing on screen could change it before: the Preferences group that set it went when the Fit options panel was
     folded into Fit setup, and the Data strip sets it only with the per-element fits off.
   - Caveats: with the per-element fits off a file has no choice of its own, so the row and the Data strip's ticks
-    are the same setting and a tick in either sums the open file again. With them on, a file that took the default
-    as it opened is given that choice as its own in memory when the row is ticked, so a later Save writes it to the
-    file's workbook.
+    are the same setting and a tick in either sums the open file again; the strip then shows only the default's
+    elements the file has. A default set elsewhere (a script) while the per-element fits are on is still followed by
+    an open file without a choice of its own, until the row is first ticked for that file (the behaviour of #570,
+    the per-element fits issue, kept). Fix round of the review (2026-12-20): an element the open file lacks could
+    empty its spectrum list, and a tick gave the open file a choice of its own that a Save then wrote to its
+    workbook; both are fixed.
 
 ## Saving: Cancel on the wait for the MCA spectra counts (2026-12-20, #828 (b))
 

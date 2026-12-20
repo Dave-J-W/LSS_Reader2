@@ -33,6 +33,17 @@ def _list(w):
     return [w.ui.imageListWidget.item(k).text() for k in range(w.ui.imageListWidget.count())]
 
 
+def _watch(w, monkeypatch):
+    """What a redraw would call: the spectrum list, the sums, and the Fit setup sub-tab shown again with its previews
+    planned again. The list returned names each one called."""
+    called = []
+    monkeypatch.setattr(w, 'updateMcaImageList', lambda *a, **k: called.append('list'))
+    monkeypatch.setattr(w, 'mcaRebuildSpectra', lambda *a, **k: called.append('sums'))
+    monkeypatch.setattr(w.mcaFitSetup, 'show', lambda *a, **k: called.append('fit setup'))
+    monkeypatch.setattr(w.mcaFitSetup.previews, 'refresh', lambda *a, **k: called.append('previews'))
+    return called
+
+
 def test_all_or_none_ticked_is_all():
     """The one rule the Data strip and the row share (views.mcadatastrip.elements_choice): every element ticked, or
     none, is all ([]); a tick of an element not among those offered is left out."""
@@ -95,9 +106,7 @@ def test_with_per_element_fits_on_the_files_own_choice_is_untouched(window, qapp
     qapp.processEvents()
     assert w.mcaChannels() == [1] and w.prefs['mca_channels'] == []
     strip, listed = _ticks(_boxes(w)), _list(w)
-    redrawn = []
-    monkeypatch.setattr(w, 'updateMcaImageList', lambda *a, **k: redrawn.append('list'))
-    monkeypatch.setattr(w, 'mcaRebuildSpectra', lambda *a, **k: redrawn.append('sums'))
+    redrawn = _watch(w, monkeypatch)
     _row(w)[4].setChecked(False)                                                # the default: all but element 5
     qapp.processEvents()
     assert w.prefs['mca_channels'] == [1, 2, 3, 4, 6, 7]
@@ -113,14 +122,70 @@ def test_a_file_with_no_choice_of_its_own_keeps_the_sum_it_shows(window, qapp, m
     sweep._select_scans(w, qapp, None)
     assert w.mcaElementsChosen is None and w.mcaChannels() == []
     strip, listed = _ticks(_boxes(w)), _list(w)
-    redrawn = []
-    monkeypatch.setattr(w, 'updateMcaImageList', lambda *a, **k: redrawn.append('list'))
-    monkeypatch.setattr(w, 'mcaRebuildSpectra', lambda *a, **k: redrawn.append('sums'))
+    redrawn = _watch(w, monkeypatch)
     for k in (1, 2, 3):
         _row(w)[k].setChecked(False)
     qapp.processEvents()
     assert w.prefs['mca_channels'] == [1, 5, 6, 7]
     assert w.mcaChannels() == [] and _ticks(_boxes(w)) == strip and _list(w) == listed and redrawn == []
+    assert w.mcaElementsChosen is None                                          # no choice made for the file
+    assert not any('keeps its own selection' in m for m in recorder.messages)  # it has none
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_with_per_element_fits_on_a_tick_then_a_save_writes_no_choice_into_the_open_file(window, qapp, me7, tmp_path,
+                                                                                       recorder):
+    from lss_core import workbook as workbookmod
+    w = _open(window, qapp, me7, tmp_path)
+    for k in (0, 6):
+        _row(w)[k].setChecked(False)                                            # the default: elements 2 to 6
+    qapp.processEvents()
+    assert w.prefs['mca_channels'] == [2, 3, 4, 5, 6] and w.mcaChannels() == []
+    w.mcaSumAll()
+    w.saveMcaToWorkbook()
+    assert 'elements' not in workbookmod.read_settings(w.workbookPath())['mca_elements']
+    w.openSpecFile(fname=me7)                                                   # opened again: the default now
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, None)
+    assert w.mcaElementsChosen is None and w.mcaChannels() == [2, 3, 4, 5, 6]
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_elements_the_open_file_lacks_never_empty_its_list(window, qapp, tmp_path, recorder):
+    """Per-element fits off: the row is the open file's choice, but only the elements the file has are summed; with
+    none of them, all of the file's, said once in the Messages pane. The preference keeps what was ticked."""
+    w = _open(window, qapp, _spec(tmp_path, nchan=4), tmp_path, on=False, select=False)
+    sweep._select_scans(w, qapp, None)
+    assert len(_list(w)) == 3 and all(t.endswith('ch 1,2,3,4') for t in _list(w))
+    for k in (0, 1, 2, 3, 4, 6):
+        _row(w)[k].setChecked(False)                                            # element 6 only: the file lacks it
+        qapp.processEvents()
+    assert w.prefs['mca_channels'] == [6] and _ticks(_row(w)) == [False] * 5 + [True, False]
+    assert w.mcaChannels() == []
+    assert len(_list(w)) == 3 and all(t.endswith('ch 1,2,3,4') for t in _list(w)), _list(w)
+    assert _ticks(_boxes(w))[:4] == [True] * 4
+    said = [m for m in recorder.messages if 'none of the default elements (6)' in m]       # once for this default
+    assert len(said) == 1 and said[0].count('. ') == 0, said
+    _row(w)[1].setChecked(True)                                                 # elements 2 and 6: 2 is summed
+    qapp.processEvents()
+    assert w.prefs['mca_channels'] == [2, 6] and w.mcaChannels() == [2]
+    assert all(t.endswith('ch 2') for t in _list(w)) and len(_list(w)) == 3
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_file_opened_with_a_default_it_lacks_starts_with_all_its_elements(window, qapp, tmp_path, recorder):
+    w = window
+    w.prefs['mca_channels'] = [5, 6, 7]
+    w = _open(w, qapp, _spec(tmp_path, nchan=4), tmp_path, select=False)
+    sweep._select_scans(w, qapp, None)
+    assert w.mcaChannels() == [] and w.prefs['mca_channels'] == [5, 6, 7]
+    assert len(_list(w)) == 3 and all(t.endswith('ch 1,2,3,4') for t in _list(w)), _list(w)
+    assert _ticks(_boxes(w))[:4] == [True] * 4
+    assert len([m for m in recorder.messages if 'none of the default elements' in m]) == 1
     assert recorder.exceptions == []
 
 
@@ -165,6 +230,33 @@ def test_a_preset_applied_leaves_the_row_and_mca_channels_alone(window, qapp, re
     qapp.processEvents()
     assert w.prefs['mca_channels'] == [2, 3, 6]
     assert _ticks(_row(w)) == [False, True, True, False, False, True, False]
+    assert 'mca_channels' not in mcapresets.to_json(tab.preset())
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_with_per_element_fits_off_a_presets_strip_elements_reach_the_row_through_the_strip(window, qapp, me7,
+                                                                                          tmp_path, recorder):
+    """Per-element fits off: the Data strip's ticks are mca_channels, so a preset's own Data strip row (strip.elements,
+    'from file' in the built-ins) sets them through the strip, and the row follows. The row itself is still no row of
+    the preset."""
+    from lss_core import mcapresets
+    w = _open(window, qapp, me7, tmp_path, on=False, select=False)
+    sweep._select_scans(w, qapp, None)
+    tab = w.mcaFitSetup
+    w.setPreference('mca_channels', [2, 3])
+    qapp.processEvents()
+    assert _ticks(_boxes(w)) == _ticks(_row(w)) == [False, True, True, False, False, False, False]
+    p = mcapresets.built_in(mcapresets.start_id())
+    assert p['strip']['elements'] == {'mode': 'file'}
+    p['checks']['elements'] = False              # a preset keeping the per-element fits off (built-ins turn them on)
+    tab.set_preset(p)                            # set, then sent as a preset chosen in the combo sends it (_chosen)
+    tab.presetChanged.emit()
+    tab.settingsChanged.emit()
+    qapp.processEvents()
+    assert w.prefs['mca_elements'] is False
+    assert w.prefs['mca_channels'] == [] and w.mcaChannels() == []
+    assert all(_ticks(_boxes(w))) and all(_ticks(_row(w)))
     assert 'mca_channels' not in mcapresets.to_json(tab.preset())
     assert recorder.exceptions == []
 
