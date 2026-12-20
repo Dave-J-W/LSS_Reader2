@@ -49,8 +49,9 @@ def _fit(k, mode):
     options['options'] = replace(options['options'], centres=(float(line),))
     esc = fitlines.scan_escape(total, [{'Energy': float(b)} for b in beams], options['options'], True)
     p = P.built_in('tail-scatter')
-    if mode != 'built-in':
+    if mode != 'built-in':          # step 4's modes as it tested them, the ratios at the table's (the built-in: free)
         P.set_path(p, 'family.mode', mode)
+        P.set_path(p, 'family.ratios', 'table')
     opts = {kk: v for kk, v in options.items() if kk not in ('shape', 'scatter')}
     opts.update(escape_scale=esc['scale'], preset=p)
     E.fit_elements = keep

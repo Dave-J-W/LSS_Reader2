@@ -46,7 +46,7 @@ def test_the_trace_records_modules_and_reads(tmp_path):
     script.write_text(
         'import sys\nsys.path.insert(0, %r)\n'
         'from lss_core import fresnel\n'
-        'open(%r).read()\n'
+        'open(%r, encoding="utf-8").read()\n'          # #843: Windows' default code page cannot read it
         'with open(%r, "w") as f:\n    f.write(str(fresnel.fresnel(0.05, 0.0217)))\n'
         'print("args", sys.argv[1:], __name__)\n'
         'sys.exit(3)\n' % (ROOT, os.path.join(ROOT, 'docs', 'TOOLS.md'), str(out)))
