@@ -236,6 +236,36 @@ def test_the_live_display_getter_drops_nothing(window, qapp, tmp_path, recorder,
     assert recorder.exceptions == []
 
 
+def test_rows_changed_mid_run_leave_the_running_display_on_show_and_stop_keeps_the_mark(window, qapp, tmp_path,
+                                                                                       recorder, monkeypatch):
+    """#743, the final review's M2: the last run's rows changed while the sum's stage runs (a row deleted from the
+    list) do not hide the running display: it goes on filling in, and Stop keeps it, marked. The rule that new rows
+    take the place of a display applies once it is stopped (or in the elements' stage)."""
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+    nums, _els, items, _ = _job_items(w, qapp, monkeypatch)
+    w.mcaSubTabs.setCurrentWidget(w.mcaPlotSplitter)
+    w.mcaCheckTimer.stop()
+    w.mcaLiveStart(nums)
+    w.mcaCheckSettle()
+    show = w.mcaLiveShow
+    w.mcaIntData = [list(r) for r in w.mcaIntData[1:]]               # a row of the last run's list deleted mid-run
+    assert w.mcaLiveRunning() is show
+    j = next(i for i, it in enumerate(items) if it[0] == 'point') + 1
+    w.mcaLiveFits(items[:j])
+    ax = w.ui.mcaIntPlotMplWidget.canvas.ax
+    assert ax.get_title() == mcalive.RUNNING_SUM % (1, len(nums))
+    task = type('Task', (), {'done': False, 'cancel': lambda self: None})()
+    monkeypatch.setattr(w, 'backgroundTasks', {'Fit lines': task})
+    w.mcaFitAction()                                                 # Stop fitting: the display stops at once
+    monkeypatch.setattr(w, 'backgroundTasks', {})
+    assert w.mcaLiveStopped() is show and show.stopped == 1          # then the job's Cancelled
+    assert w.mcaLiveShown() is show and ax.get_title() == show.note() == w.mcaCheckLiveLabel.text()
+    w.mcaIntData = [list(r) for r in w.mcaIntData]                   # rows made anew after Stop: the display gives way
+    assert w.mcaLiveShown() is None
+    assert recorder.exceptions == []
+
+
 def test_a_stopped_pane_honours_keep_fixed(window, qapp, tmp_path, recorder, monkeypatch):
     """#743, the Task 2 review: the live branch of updateMcaIntPlot leaves a fixed range of Plot options applied
     when ``keep_fixed``, as the results' branch does."""

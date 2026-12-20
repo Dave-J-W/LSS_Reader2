@@ -12038,7 +12038,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if task is not None and not task.done:
             show=self.mcaLiveRunning()
             if show is not None:
-                show.stop()         # #743 (e): the points drawn when Stop came are what stays; later ones are not drawn
+                self.mcaLiveStop(show)  # #743 (e): the points drawn when Stop came stay; no later one is drawn
             task.cancel()
             return
         legacy=bool(self.prefs.get('mca_fit_legacy',False))
@@ -13746,12 +13746,16 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     def mcaLiveShown(self):
         """#743: the live display (views.mcalive.LiveState) while it is the one to draw, else None. It is the one to
-        draw while the result rows on show are those it began with or landed (``rows_then``), and, once stopped,
-        while its spectra are all selected. It only says so (the final review's M3): the selection handler drops a
-        stopped one whose spectra left the selection (mcaLiveDropLeft); the next Fit lines and a file opened drop it
-        outright (mcaLiveClear)."""
+        draw while it runs in the sum's stage, whatever the last run's rows do meanwhile (the final review's M2: a
+        row deleted mid-run hid it, and the Fit check froze on "fitting..."). Stopped, or in the elements' stage, it
+        is the one to draw while the result rows on show are those it stopped over or landed (``rows_then``), and,
+        once stopped, while its spectra are all selected. It only says so (the final review's M3): the selection
+        handler drops a stopped one whose spectra left the selection (mcaLiveDropLeft); the next Fit lines and a
+        file opened drop it outright (mcaLiveClear)."""
         show=getattr(self,'mcaLiveShow',None)
-        if show is None or getattr(self,'mcaIntData',None) is not show.rows_then:
+        if show is None:
+            return None
+        if (show.stopped is not None or show.stage!='sum') and getattr(self,'mcaIntData',None) is not show.rows_then:
             return None
         if show.stopped is not None and not set(show.nums)<=set(getattr(self,'selectedMcaScanNums',None) or []):
             return None
@@ -14012,7 +14016,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         show=self.mcaLiveShown()
         if show is None:
             return None
-        show.stop()
+        self.mcaLiveStop(show)
         show.dirty['pane']=True
         for e in getattr(self,'mcaCheckPages',[]):
             e['dirty']=True
@@ -14026,6 +14030,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         elif where is not None and not show.owns_pane():
             self.mcaCheckRefresh()          # the elements' stage: no mcaLiveEnd follows to redraw the page on show
         return show
+
+    def mcaLiveStop(self,show):
+        """#743 (e): live display ``show`` stops (Stop pressed, or the job's Cancelled): the count drawn is kept. In
+        the sum's stage it now stands over the rows on show (``rows_then``), however they changed while it ran, so
+        that rows made anew after Stop take its place, not those made before (the final review's M2)."""
+        if show.stopped is None and show.stage=='sum':
+            show.rows_then=getattr(self,'mcaIntData',None)
+        show.stop()
 
     def mcaLiveClear(self,redraw=False,pages=True):
         """#743: the live display dropped (its run landed or failed, or it gives way to a new run or another file):
