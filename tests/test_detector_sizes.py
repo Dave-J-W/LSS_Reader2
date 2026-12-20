@@ -134,7 +134,7 @@ def test_the_pixel_size_is_written_once():
     assert cuts.PIXEL_MM is display.PIXEL_MM is pinhole.PIXEL_MM is reflectivity.PIXEL_MM is images.PIXEL_MM
     assert TwoDDetector.TwoDDetector('Pilatus').pix_size is images.PIXEL_MM
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    sources = ['mainwindow.py', 'burntabs.py', 'TwoDDetector.py'] + [
+    sources = ['mainwindow.py', 'burntabs.py', 'reftab.py', 'TwoDDetector.py'] + [
         'lss_core/' + f for f in os.listdir(os.path.join(root, 'lss_core')) if f.endswith('.py')]
     found = [(f, k + 1) for f in sources for k, line in enumerate(open(os.path.join(root, f), encoding='utf-8'))
              if re.search(r'(?<![\d.])0\.172(?!\d)', line)]
