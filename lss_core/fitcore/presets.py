@@ -1047,10 +1047,13 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                 bb = bb[np.isfinite(bb)]
                 b = float(np.median(bb)) if len(bb) and np.median(bb) < 200.0 else None
             fam = guess_family(fo.centres[0] if fo.centres else None, b)
-            words.append("the family's lines at the window's edge: %s" % (
-                '%s, the family guessed from the line asked for' % fam if fam else
-                'no family given, and none could be guessed (it needs the line asked for and the beam energy in '
-                'keV), so none is fitted'))
+            # 'window' (every built-in's since #739 (c)) says nothing where none can be guessed here: the fit says
+            # where it places none, and why (elements._family)
+            if fam or fam_mode == 'edge':
+                words.append("the family's lines at the window's edge: %s" % (
+                    '%s, the family guessed from the line asked for' % fam if fam else
+                    'no family given, and none could be guessed (it needs the line asked for and the beam energy in '
+                    'keV), so none is fitted'))
         if fam_mode == 'window' and fam:               # where none is fitted, the word before says so
             words.append("the family's lines inside the window: the per-element fit only (%s); the sum fit fits "
                          "those at the window's edge" % CHOICE_NOTES[('family.mode', 'window')])

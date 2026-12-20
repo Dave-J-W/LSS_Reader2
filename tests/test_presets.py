@@ -17,18 +17,6 @@ LAW = S.RateLaw(dr=(0.1, 0.4), shift=(-0.002, -0.006), sigma=(0.004, 0.009), fhi
                 flow=(0.02, 0.05), llow=(0.06, 0.1))
 
 
-# since the owner's choice of 2026-12-19 (#739 (c), card s99) every built-in asks for the family's lines; where no line
-# is asked, as in most tests here, none can be placed and the words say so (test_every_built_in_asks_for_the_familys_
-# lines holds the words)
-FAMILY_UNPLACED = ("the family's lines at the window's edge: no family given, and none could be guessed (it needs the "
-                   "line asked for and the beam energy in keV), so none is fitted")
-
-
-def unsaid(words):
-    """``words`` without ``FAMILY_UNPLACED``."""
-    return [w for w in words if w != FAMILY_UNPLACED]
-
-
 def opts(pid_or_preset, **kw):
     p = presets.built_in(pid_or_preset) if isinstance(pid_or_preset, str) else pid_or_preset
     return presets.to_options(p, **kw)
@@ -154,7 +142,7 @@ def test_rung_0_gives_fit_lines_sum_options_bit_for_bit_and_no_element():
     """Rung 0, built-in fit-lines (#739): the reader window's sum options, as gauss gives them; its fit section says
     no element is fitted, and nothing nests with it (it has no per-element model)."""
     po = opts('fit-lines')
-    assert unsaid(po.words) == [] and po.fit == {'model': 'fit-lines', 'main': 'sum'}
+    assert po.words == [] and po.fit == {'model': 'fit-lines', 'main': 'sum'}
     assert po.sum == dict(options=READER_SUM, detector_width=None, noise_kev=0.12, strip_escapes=True)
     assert po.sum == opts('gauss').sum
     text = ' '.join(presets.describe(presets.built_in('fit-lines')))
@@ -246,7 +234,7 @@ def test_gauss_gives_todays_options_bit_for_bit():
     every built-in asks for the family's lines, 'window' with free ratios, since the owner's choice of 2026-12-19
     (#739 (c), card s99); with no line asked there is no family to place, so none is fitted, as ElementsOptions()."""
     po = opts('gauss')
-    assert po.words == [FAMILY_UNPLACED]            # no line asked, so no family to place
+    assert po.words == []                           # no line asked: no family to place, and no word
     assert po.sum == dict(options=READER_SUM, detector_width=None, noise_kev=0.12, strip_escapes=True)
     d = ElementsOptions(line_options=READER_SUM, family_ratios='free')
     assert [f.name for f in fields(d) if getattr(d, f.name) != getattr(po.elements, f.name)] == []
@@ -290,7 +278,7 @@ def test_the_scatter_needs_beams_and_says_so():
     e = po.elements
     assert (e.scatter, e.scatter_parts, e.edge_kev, e.scatter_lines) == ('model', ('elastic', 'compton'), 9.66,
                                                                          [(None, [(8.0, 1.0)])])
-    assert unsaid(po.words) == []
+    assert po.words == []
     po = opts(with_('tail-scatter', 'background.scatter.other_lines', 'none'), beam_kev=10.0,
               scatter_lines=[(None, [(8.0, 1.0)])])
     assert po.elements.scatter_lines is None and po.elements.edge_kev is None
@@ -312,7 +300,7 @@ def test_the_rate_blur_from_a_law_file(tmp_path):
     rates = [[1e5, 2e5]] * 7
     po = opts(p, beam_kev=10.0, rates=rates, scatter_lines=[(None, [(8.0, 1.0)])])
     assert po.elements.scatter == 'model_rate' and po.elements.rate_law == LAW
-    assert len(unsaid(po.words)) == 1 and "the law file's law is used, not the detector" in unsaid(po.words)[0]
+    assert len(po.words) == 1 and "the law file's law is used, not the detector" in po.words[0]
     po = opts(p, beam_kev=10.0)                              # no rates
     assert po.elements.scatter == 'model' and any('no rates' in w for w in po.words)
     p['background']['scatter']['law_file'] = str(tmp_path / 'missing.json')
@@ -450,8 +438,7 @@ def test_the_rate_preset_names_the_default_law_and_fits_with_it():
     p = presets.built_in('tail-scatter-rate')
     assert p['background']['scatter']['detector'] == BELOW and p['background']['scatter']['law_file'] is None
     po = opts(p, beam_kev=10.0, rates=[[1e5, 2e5]] * 7, scatter_lines=[(None, [(8.0, 1.0)])])
-    assert po.elements.scatter == 'model_rate' and po.elements.rate_law == S.rate_law_of(BELOW) and \
-        unsaid(po.words) == []
+    assert po.elements.scatter == 'model_rate' and po.elements.rate_law == S.rate_law_of(BELOW) and po.words == []
     p['background']['scatter']['detector'] = MODEL
     assert opts(p, beam_kev=10.0, rates=[[1e5, 2e5]] * 7).elements.rate_law == S.rate_law_of(MODEL)
 
@@ -500,13 +487,13 @@ def test_a_scale_over_no_term_is_said():
         p['background']['terms'] = []
         po = opts(p)
         assert po.elements.terms == () and any('nothing to scale' in w for w in po.words)
-    assert unsaid(opts(with_('gauss', 'background.terms', [])).words) == []    # own with no term: as asked
+    assert opts(with_('gauss', 'background.terms', [])).words == []            # own with no term: as asked
 
 
 def test_tail_scatter_gives_rung_3_and_4s_options_field_for_field():
     beams, lines = [10.0, 10.0, 10.0], [(None, [(8.0, 1.0)])]
     po = opts('tail-scatter', beam_kev=beams, edge_kev=9.66, scatter_lines=lines)
-    assert unsaid(po.words) == []
+    assert po.words == []
     want = ElementsOptions(line_options=READER_SUM, shape='tail', scatter='model', beam_kev=beams, edge_kev=9.66,
                            scatter_lines=lines, family_ratios='free')
     assert [f.name for f in fields(want) if getattr(want, f.name) != getattr(po.elements, f.name)] == []
@@ -555,7 +542,7 @@ def test_family_lines_asked_but_not_given_are_said():
     assert po.elements.scatter == 'model' and po.elements.scatter_lines is None
     assert any("'family' asked" in w for w in po.words)
     po = opts(with_('tail-scatter', 'background.scatter.other_lines', 'none'), beam_kev=[10.0] * 3)
-    assert unsaid(po.words) == []
+    assert po.words == []
 
 
 def test_a_huge_number_is_words_not_an_overflow():
