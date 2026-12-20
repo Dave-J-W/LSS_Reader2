@@ -2925,9 +2925,15 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     of peaks not modelled explain the escapes first (the elastic's, a fitted line's or a stronger peak's, the Compton
     peak's); an element is named only as a guess from its energy, with a question mark. A peak beside a strong one
     can go unlabelled. Whether the plot is shown is not kept between sessions.
-  - Threshold (`fitpreview.LINE_Z`): 3 σ since 2026-12-20, the owner's m03a answer (c2, through main man; it was
-    5 σ). On the mockup's made-up spectra a weak isolated peak is labelled about a quarter of the time, and about
-    1 spectrum in 75 (1.3 %) gets a label from noise alone.
+  - Threshold (`fitpreview.LINE_Z`): set by **Auto-detected peak labeling** beside the plot's words (off, 3σ, 4σ,
+    5σ; off labels nothing and runs no peak search). The default changed from 5σ to 4σ on 2026-12-20, the owner's
+    m03b answer through main man on #738 ("Make an option near the plot, labeled 'Auto-detected peak labeling' with
+    4 sigma the default"); it replaces the 3σ of the m03a answer made earlier that day. A change relabels the fit on
+    show (`fitpreview.unmodelled_of`): no refit, no piece made again. The choice lasts the session, as the log tick
+    does, and is never part of a preset. Rates on the mockup's made-up data, 300 repeats of each case: a weak
+    isolated peak is found 0.7 % of the time at 5σ, 6.3 % at 4σ and 26 % at 3σ; noise gets a label on a spectrum
+    with lines and scatter in none of 300 at 5σ and at 4σ, and on about 1 in 75 at 3σ; on a stretch with no peak in
+    none of 300 at 5σ, about 1 in 150 at 4σ and about 1 in 8 at 3σ.
 - **The Fit check's 1 / 2 / 4** (#738, the MCA Fit setup rebuild, its Task 7b; the owner's spec of 2026-12-17,
   "Fit check 1 / 2 / 4"):
   - What it does: a 1 / 2 / 4 switch in the Fit check's row of controls. 1 (the default) is the Fit check as it was;

@@ -953,6 +953,60 @@ def test_the_plot_follows_the_log_tick(qapp, recorder, synthetic_series):
     assert recorder.exceptions == []
 
 
+WEAK_KEV, WEAK_PHOTONS = 7.75, 90.0     # a peak no model covers, added to the hottest point: 3.4 σ above its bands
+
+
+def _with_a_weak_peak(scan):
+    """The sum's series with a noiseless Gaussian peak of ``WEAK_PHOTONS`` photons (σ 0.06 keV) added at
+    ``WEAK_KEV`` to the hottest point's spectrum: inside the Background plot's range, outside the fit window and the
+    scatter, standing between 3 and 4 σ above its side bands."""
+    from test_scatter import MON
+    spectra, total, beams = scan
+    hot = F.hottest_of('energy-edge', F.levels_of(total), len(BELOW) - 1)
+    total = [np.array(t, float) for t in total]
+    e = total[hot][:, 0]
+    sd = 0.06
+    peak = WEAK_PHOTONS * 0.01 * np.exp(-0.5 * ((e - WEAK_KEV) / sd) ** 2) / (sd * np.sqrt(2 * np.pi))
+    total[hot][:, 1] += peak / MON
+    z = F._Profile(total[hot], F.LINE_FWHM_KEV).z
+    i = int(np.argmin(abs(e - WEAK_KEV)))
+    assert 3.0 <= float(z[i - 3:i + 4].max()) < 4.0
+    return make_series((spectra, total, beams), elements=False), 'energy-edge'
+
+
+def test_auto_detected_peak_labeling_beside_the_plot_relabels_without_a_refit(qapp, recorder, no_fits, scan):
+    """The owner's m03b answer (through main man, 2026-12-20, on #738): "Auto-detected peak labeling" beside the
+    Background plot, off / 3σ / 4σ / 5σ, 4σ by default. Off takes every label away; 3σ labels the weak peak 4σ leaves
+    out; back to 4σ, as before. Each change relabels the fit on show: no refit, no series' fit, no fit engine."""
+    v = _view(_with_a_weak_peak(scan))
+    _shown(v, qapp)
+    v.show_background(True)
+    combo, label = v.peakLabelsCombo, v.peakLabelsLabel
+    assert combo.objectName() == 'fitPreviewPeakLabelsComboBox' and combo.isVisible()
+    assert label.text() == 'Auto-detected peak labeling' and label.buddy() is combo and label.isVisible()
+    assert combo.accessibleName() == 'Auto-detected peak labeling'
+    assert [combo.itemText(i) for i in range(combo.count())] == ['off', '3σ', '4σ', '5σ']
+    assert combo.currentText() == '4σ' and combo.currentData() == F.LINE_Z == 4.0
+    assert combo.toolTip().startswith('How strong an unmodelled peak must be to get a label; 4σ labels noise on '
+                                      'about 1 spectrum in 150.')
+    at4 = v.background_label_energies()
+    assert at4 and not any(abs(e - WEAK_KEV) < 0.03 for e in at4), at4     # the default leaves the weak peak out
+    n0, c0, f0, g0 = v.refit_count, len(v.calls), len(no_fits), v.background_generation()
+    combo.setCurrentIndex(combo.findText('off'))
+    assert v.background_labels() == [] and v.background_label_energies() == []
+    assert {'data', 'polynomial', 'total'} <= set(v.background_line_names())         # the pieces stay drawn
+    combo.setCurrentIndex(combo.findText('3σ'))
+    at3 = v.background_label_energies()
+    assert sum(abs(e - WEAK_KEV) < 0.03 for e in at3) == 1, at3
+    combo.setCurrentIndex(combo.findText('4σ'))
+    assert v.background_label_energies() == at4
+    assert not v.busy() and v.background_generation() == g0
+    assert (v.refit_count, len(v.calls), len(no_fits)) == (n0, c0, f0)
+    v.show_background(False)
+    assert not combo.isVisible()                             # it goes with the plot
+    assert recorder.exceptions == []
+
+
 def test_an_element_absent_at_the_hottest_point_says_so(qapp, recorder, scan):
     """The review's finding 8: element 2 with no spectrum at the hottest point read "point N, the hottest: the
     series' fit there; no fit yet"."""

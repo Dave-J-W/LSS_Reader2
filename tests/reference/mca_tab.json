@@ -5323,12 +5323,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -12499,12 +12530,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -16999,12 +17061,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -21258,12 +21351,43 @@
            "kind": "figure",
            "tooltip": "The hottest point's background pieces over a wide range."
           },
-          {
-           "addendum": "mca.fit-setup.background-plot",
-           "kind": "label",
-           "text": "select a scan",
-           "tooltip": "What the Background plot shows, and what it leaves out."
-          }
+          [
+           {
+            "addendum": "mca.fit-setup.background-plot",
+            "kind": "label",
+            "text": "select a scan",
+            "tooltip": "What the Background plot shows, and what it leaves out."
+           },
+           {
+            "addendum": "mca.fit-setup.background-plot",
+            "kind": "label",
+            "text": "Auto-detected peak labeling",
+            "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+           },
+           {
+            "addendum": "mca.fit-setup.background-plot",
+            "current": 2,
+            "items": [
+             [
+              "off"
+             ],
+             [
+              "#σ"
+             ],
+             [
+              "#σ"
+             ],
+             [
+              "#σ"
+             ]
+            ],
+            "kind": "combo",
+            "signals": {
+             "currentIndexChanged": 1
+            },
+            "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+           }
+          ]
          ],
          "hidden": true
         }
@@ -26314,12 +26438,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }

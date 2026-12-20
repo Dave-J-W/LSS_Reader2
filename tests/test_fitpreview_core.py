@@ -332,18 +332,41 @@ def test_a_line_the_model_does_not_cover_is_labelled_where_it_shows_and_hedged()
     assert F.unmodelled_lines(flat, 5.0, 8.0, beam_kev=10.0) == []
 
 
-def test_a_weak_peak_between_3_and_5_sigma_is_labelled():
-    """The owner's m03a answer, c2 (through main man, 2026-12-20): the Background plot labels a peak from 3 σ above
-    its side bands, where it took 5 σ before. A weak isolated peak standing between the two is labelled now."""
-    assert F.LINE_Z == 3.0
+def test_a_weak_peak_between_4_and_5_sigma_is_labelled_at_the_default_4_sigma():
+    """The owner's m03b answer (through main man, 2026-12-20, on #738): "Auto-detected peak labeling" beside the
+    Background plot, 4σ by default; it took 5 σ before, and 3 σ for a morning (commit 0f8a4f00, replaced). A weak
+    isolated peak standing 4.39 σ above its side bands is labelled at the default and at 3σ, not at 5σ."""
+    assert F.LINE_Z == 4.0
     spec = _gauss_spectrum([(7.48, 380.0)], bg=300.0, lo=5.0, hi=8.0, seed=5)
     z = F._Profile(spec, F.LINE_FWHM_KEV).z
     i = int(np.argmin(abs(spec[:, 0] - 7.48)))
     peak_z = float(z[max(i - 3, 0):i + 4].max())
-    assert 3.0 <= peak_z < 5.0, peak_z                        # the case c2 adds: below the old 5 σ
-    got = F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None)
-    assert any(abs(g['energy'] - 7.48) < 0.03 for g in got), got
-    assert not any(abs(g['energy'] - 7.48) < 0.03 for g in F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None, z=5.0))
+    assert 4.0 <= peak_z < 5.0, peak_z                        # between the new default and the old 5 σ
+
+    def there(z):
+        return any(abs(g['energy'] - 7.48) < 0.03 for g in F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None, z=z))
+    assert any(abs(g['energy'] - 7.48) < 0.03 for g in F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None))
+    assert there(4.0) and there(3.0) and not there(5.0)
+
+
+def test_peak_labeling_off_labels_nothing_and_skips_the_search(monkeypatch):
+    """"Auto-detected peak labeling" off: the Background plot's pieces carry no labels, and the peak search is not
+    run (not a huge threshold standing in for off). Another threshold relabels the pieces made, with no fit and no
+    pieces made again (``unmodelled_of``), to the same labels ``background_of`` gives at that threshold."""
+    _sp, total, beams, _sh, r = _scatter_sum()
+    k = 0
+    on = F.background_of(r, k, total[k], beam_kev=beams[k])
+    assert on['unmodelled'], on['unmodelled']                # the default labels something on this point
+    for z in (3.0, 5.0):
+        assert F.unmodelled_of(on, z) == F.background_of(r, k, total[k], beam_kev=beams[k], line_z=z)['unmodelled']
+    assert F.unmodelled_of(on, F.LINE_Z) == on['unmodelled']
+
+    def no_search(*a, **kw):
+        raise AssertionError('the peak search ran with labeling off')
+    monkeypatch.setattr(F, 'unmodelled_lines', no_search)
+    off = F.background_of(r, k, total[k], beam_kev=beams[k], line_z=None)
+    assert off['unmodelled'] == [] and off['items']
+    assert F.unmodelled_of(on, None) == []
 
 
 def test_the_fitted_lines_own_si_escapes_are_named_as_escapes_not_elements():

@@ -15,7 +15,9 @@ the selected scans refitted with the tab's settings as Fit lines would fit it th
   makes no fit: it draws the refit of the panel on the hottest point, or, where no panel shows it, the series' fit the
   previews hold there; it follows the selector and redraws with each generation's fit, never an older one's. Hidden,
   it takes no room: the panels' canvases keep their size. Its button is a preview control, not a preset row; its state
-  lasts the session.
+  lasts the session. So does "Auto-detected peak labeling" beside its words (the owner's m03b answer, 2026-12-20:
+  off, 3σ, 4σ, 5σ; 4σ, ``fitpreview.LINE_Z``, by default): a change relabels the drawing on show
+  (``fitpreview.unmodelled_of``), with no fit and no piece made again.
 - **Which refit**: the sum is ``lss_core.fitpreview.refit_point`` with the held shapes of Fit lines' fit of the series
   (``held_from``); under Model 'per-element' or 'fit-lines' it is the engine's fit of the sum there (``refit_sum`` on
   ``sum_held``, the series fitted by ``sum_job`` as the window does; #809 item 3); an element is
@@ -83,6 +85,11 @@ BG_KEY = 'mca.fit-setup.background-plot'
 NOT_FITTED = 'not fitted here'
 BG_TOTAL_COLOUR = '#1f5fbf'
 BG_PIECE_COLOURS = ('#7f7f7f', '#ff7f0e', '#2ca02c', '#9467bd', '#8c564b', '#e377c2', '#17becf', '#bcbd22')
+# the owner's m03b answer (through main man, 2026-12-20, #738): beside the Background plot, 4σ the default
+# (fitpreview.LINE_Z); the threshold (sigma) of the labels of peaks no model covers, None: off, no labels
+PEAK_LABELS = 'Auto-detected peak labeling'
+PEAK_LABEL_CHOICES = (('off', None), ('3σ', 3.0), ('4σ', 4.0), ('5σ', 5.0))
+PEAK_LABELS_TIP = 'How strong an unmodelled peak must be to get a label; 4σ labels noise on about 1 spectrum in 150.'
 
 
 def start_job(fn, args, kwargs):
@@ -368,10 +375,12 @@ def _split_at(x, inside):
 
 class BackgroundPlot(QWidget):
     """The Background plot (#738 Task 9; the owner's spec of 2026-12-17, "Previews"): one wide canvas, and a line of
-    words under it. ``draw`` takes ``fitpreview.background_of``'s dict; ``blank`` says why nothing is drawn. Its size
-    policy ignores its size hint, so that on show it shares the panels' room by stretch and never raises the
-    window's minimum size. Test hooks: ``drawn`` ({name: {'x', 'y', 'solid', 'dashed'}}), ``names``, ``marks``,
-    ``labels``, ``window``, ``data_range``, ``generation``, ``source``."""
+    words under it with "Auto-detected peak labeling" beside them (the owner's m03b answer, 2026-12-20: off, 3σ, 4σ,
+    5σ; 4σ by default), whose change ``relabel``s the drawing on show. ``draw`` takes ``fitpreview.background_of``'s
+    dict; ``blank`` says why nothing is drawn. Its size policy ignores its size hint, so that on show it shares the
+    panels' room by stretch and never raises the window's minimum size. Test hooks: ``drawn`` ({name: {'x', 'y',
+    'solid', 'dashed'}}), ``names``, ``marks``, ``labels``, ``label_energies``, ``window``, ``data_range``,
+    ``generation``, ``source``."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -394,12 +403,29 @@ class BackgroundPlot(QWidget):
         self.wordsLabel.setWordWrap(True)
         self.wordsLabel.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         addendumtip.tip(self.wordsLabel, 'What the Background plot shows, and what it leaves out.', BG_KEY)
-        v.addWidget(self.wordsLabel)
+        row = QHBoxLayout()                 # the words, and beside them "Auto-detected peak labeling" (m03b)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.wordsLabel, 1)
+        self.peakLabelsLabel = QLabel(PEAK_LABELS, self)
+        self.peakLabelsLabel.setObjectName('fitPreviewPeakLabelsLabel')
+        self.peakLabelsCombo = QComboBox(self)
+        self.peakLabelsCombo.setObjectName('fitPreviewPeakLabelsComboBox')
+        self.peakLabelsCombo.setAccessibleName(PEAK_LABELS)
+        self.peakLabelsLabel.setBuddy(self.peakLabelsCombo)
+        for text, z in PEAK_LABEL_CHOICES:
+            self.peakLabelsCombo.addItem(text, z)
+        self.peakLabelsCombo.setCurrentIndex([z for _t, z in PEAK_LABEL_CHOICES].index(F.LINE_Z))
+        for w in (self.peakLabelsLabel, self.peakLabelsCombo):
+            addendumtip.tip(w, PEAK_LABELS_TIP, BG_KEY)
+        row.addWidget(self.peakLabelsLabel)
+        row.addWidget(self.peakLabelsCombo)
+        v.addLayout(row)
         self.ax = self.figure.add_subplot(111)
         self._reset()
 
     def _reset(self):
         self.drawn, self.names, self.marks, self.labels, self.in_fit = {}, [], {}, [], {}
+        self.label_energies = []            # where each label's dotted line stands, keV
         self.window = self.data_range = self.generation = self.source = None
         self._last = None                   # (spectrum, bg) drawn: restyled for the log tick while paused
         self.key = None                     # what the drawing is of: (generation, choice, point, the fit's source)
@@ -417,6 +443,20 @@ class BackgroundPlot(QWidget):
         if self._last is not None and bool(logy) != self.logy:
             key = self.key
             self.draw(*self._last, logy=logy, generation=self.generation, source=self.source)
+            self.key = key
+
+    def line_z(self):
+        """"Auto-detected peak labeling": the threshold chosen (sigma), None where it is off."""
+        return self.peakLabelsCombo.currentData()
+
+    def relabel(self):
+        """The last drawing again, of the same fit and generation, its labels made at the threshold chosen now
+        (``fitpreview.unmodelled_of``): no fit, and no piece made again."""
+        if self._last is not None:
+            spectrum, bg = self._last
+            key = self.key
+            self.draw(spectrum, dict(bg, unmodelled=F.unmodelled_of(bg, self.line_z())), logy=self.logy,
+                      generation=self.generation, source=self.source)
             self.key = key
 
     def legend_texts(self):
@@ -496,6 +536,7 @@ class BackgroundPlot(QWidget):
             ax.text(u['energy'], 0.97, text, transform=trans, rotation=90, va='top', ha='right', fontsize=6,
                     color='#555555')
             self.labels.append(text)
+            self.label_energies.append(float(u['energy']))
         ax.set_yscale('log', nonpositive='mask') if logy else ax.set_yscale('linear')
         ax.set_xlim(lo, hi)
         if len(ys):
@@ -640,6 +681,9 @@ class FitPreviews(QWidget):
         body.addWidget(self.background, 1)
         v.addLayout(body, 1)
         self.background_canvas = self.background.canvas
+        self.peakLabelsCombo = self.background.peakLabelsCombo         # beside the plot, shown and hidden with it
+        self.peakLabelsLabel = self.background.peakLabelsLabel
+        self.peakLabelsCombo.currentIndexChanged.connect(lambda _i: self.background.relabel())
         self._panels = []
         for i in range(max(PANELS)):
             p = PreviewPanel(i, self)
@@ -843,6 +887,10 @@ class FitPreviews(QWidget):
 
     def background_labels(self):
         return list(self.background.labels)
+
+    def background_label_energies(self):
+        """keV of each label's dotted line, in the labels' order."""
+        return list(self.background.label_energies)
 
     def background_legend(self):
         return self.background.legend_texts()
@@ -1418,7 +1466,8 @@ class FitPreviews(QWidget):
             if refit is None and not F.same_options(now['eo'], series_fit.held['options']):
                 extra.append("the series' fit at this point, made before the point-level edit: put a panel on "
                              "point %d to see the edit" % (hot + 1))
-        bg = F.background_of(series_fit, hot, spectrum, refit=refit, element=element, beam_kev=beam)
+        bg = F.background_of(series_fit, hot, spectrum, refit=refit, element=element, beam_kev=beam,
+                             line_z=bp.line_z())
         if spectrum is None or not bg['items']:              # nothing drawn: its words alone
             bp.blank('; '.join(bg['words']))
             return

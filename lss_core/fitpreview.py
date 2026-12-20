@@ -26,7 +26,8 @@ key of the settings the series' sum depends on. No Qt here: ``refit_point`` runs
   alone (``fitcore.elements.fit_point``, #776: equal to the series' fit there to the bit), drawn as ``refit_point``'s.
 - The Background plot (#738 Task 9): ``hottest_of`` (its point), ``background_of`` (the pieces of the hottest point's
   fit over a wide range, ``fitcore.background_pieces``, from the series' fit or a panel's refit: never a fit of its
-  own) and ``unmodelled_lines`` (the lines the model does not cover, where they show).
+  own) and ``unmodelled_lines`` (the lines the model does not cover, where they show; ``unmodelled_of`` relabels
+  pieces already made at another "Auto-detected peak labeling" threshold, or labels none where it is off).
 - ``Series``: what the previews show, handed them by the window (#738 Task 7a): the sum's spectra per point, the type
   of experiment and each point's intensity, and callables that make Fit lines' plan and the per-element inputs.
   ``kind_of``, ``levels_of`` and ``data_id_of`` help make one; ``plan_from_preset`` is the plan without a window.
@@ -467,10 +468,11 @@ BG_BELOW_WINDOW = BG_ABOVE_WINDOW = 1.0     # keV: without a beam energy, the fi
 NO_BEAM = 'no beam energy: the fit window widened by 1 keV each side'
 ABSENT = 'this element is absent at the hottest point'      # the Background plot's point is the hottest
 LINE_FWHM_KEV = 0.15        # a line's width for ``unmodelled_lines``' peak search (about the detector's at 6 keV)
-# sigma: a peak "shows" where its channels stand this far above their side bands. 3 since the owner's m03a answer
-# (c2, through main man, 2026-12-20; it was 5): a weak isolated peak is labelled about a quarter of the time on the
-# mockup's made-up spectra, and about 1 spectrum in 75 (1.3 %) gets a label from noise alone (the Addendum says so)
-LINE_Z = 3.0
+# sigma: a peak "shows" where its channels stand this far above their side bands; the default of the Background plot's
+# "Auto-detected peak labeling" (off, 3, 4 or 5), 4 since the owner's m03b answer (through main man, 2026-12-20, #738;
+# it was 5). On the mockup's made-up spectra 4 finds a weak isolated peak 6.3 % of the time and labels noise on about
+# 1 spectrum in 150 where there is no peak (the Addendum gives each choice's rates)
+LINE_Z = 4.0
 LINE_TOL_KEV = 0.03         # a peak is an escape, or near a table line, within this of its energy
 COMPTON_TOL_KEV = 0.1       # the Compton peak's width either side, for its escape
 COMPTON_ANGLES = (60.0, 120.0)      # degrees: the band of scattering angles where the scan's own is not known
@@ -654,7 +656,7 @@ def _peak_centres(fit):
     return [float(p.centre) for p in getattr(fit, 'peaks', None) or ()]
 
 
-def background_of(series_fit, point, spectrum, refit=None, element=None, beam_kev=None):
+def background_of(series_fit, point, spectrum, refit=None, element=None, beam_kev=None, line_z=LINE_Z):
     """What the Background plot draws at ``point`` (the hottest): ``fitcore.background_pieces.pieces`` of the fit there,
     over min(line - 1, E0 - 2.4) to E0 + 0.8 keV, or, without a beam energy, the fit window widened by 1 keV each side
     (said in the words). No fit is made here.
@@ -665,12 +667,16 @@ def background_of(series_fit, point, spectrum, refit=None, element=None, beam_ke
     - ``refit``: a panel's refit of this point (``refit_point``'s or ``refit_element``'s dict, carrying 'fit' and, for
       an element, 'scale'), drawn in place of the series' fit there; None: the series' own.
     - ``spectrum``: the point's spectrum as given to the fit, before any escape strip.
+    - ``line_z``: "Auto-detected peak labeling", the threshold (sigma) of ``unmodelled_lines``; None (off): no peak
+      search, no labels.
 
     Returns ``pieces``' dict (x_kev, window, scatter_windows, items, total, words) and: 'source' ('refit' or
-    'series'), 'held' (a piece of the held scatter is drawn), 'beam_kev', and 'unmodelled' (``unmodelled_lines``)."""
+    'series'), 'held' (a piece of the held scatter is drawn), 'beam_kev', 'unmodelled' (``unmodelled_lines`` at
+    ``line_z``) and 'labels_from' (what ``unmodelled_of`` labels again at another threshold; None where nothing is
+    drawn)."""
     from .fitcore import background_pieces as B
     empty = dict(x_kev=np.zeros(0), window=None, scatter_windows=None, items=[], total=np.zeros(0), words=[NO_FIT_YET],
-                 source=None, held=False, beam_kev=None, unmodelled=[])
+                 source=None, held=False, beam_kev=None, unmodelled=[], labels_from=None)
     if series_fit is None:
         return empty
     if element is None and _engine_result(series_fit):
@@ -733,9 +739,21 @@ def background_of(series_fit, point, spectrum, refit=None, element=None, beam_ke
     x = out['x_kev']
     esc = [it for it in out['items'] if it['name'] == 'escape']
     escape = 'fitted' if any(it['in_fit'] for it in esc) else 'stripped' if esc else 'none'
-    out['unmodelled'] = unmodelled_lines(d, float(x[0]), float(x[-1]), e0, covered, escape=escape,
-                                         angle_deg=angle) if len(x) else []
+    out['labels_from'] = dict(spectrum=d, lo=float(x[0]), hi=float(x[-1]), beam_kev=e0, covered=tuple(covered),
+                              escape=escape, angle_deg=angle) if len(x) else None
+    out['unmodelled'] = unmodelled_of(out, line_z)
     return out
+
+
+def unmodelled_of(bg, line_z=LINE_Z):
+    """The labels of ``background_of``'s dict ``bg`` at the threshold ``line_z`` (sigma; None, "off": [] with no peak
+    search): ``unmodelled_lines`` on the spectrum, range, covered lines, escape and angle it was made with, so that
+    "Auto-detected peak labeling" relabels the plot on show without a fit or its pieces made again."""
+    src = bg.get('labels_from')
+    if line_z is None or src is None:
+        return []
+    return unmodelled_lines(src['spectrum'], src['lo'], src['hi'], src['beam_kev'], src['covered'],
+                            escape=src['escape'], angle_deg=src['angle_deg'], z=float(line_z))
 
 
 def out_held(out):
