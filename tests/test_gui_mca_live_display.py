@@ -739,6 +739,55 @@ def test_an_elements_stage_that_does_not_run_gives_b_back_the_sum_and_plays_it(w
     assert recorder.exceptions == []
 
 
+def test_a_change_of_the_rows_while_the_elements_come_drops_the_waiting_play(window, qapp, tmp_path, recorder,
+                                                                           monkeypatch):
+    """#743 ruling 2, the review's finding 1: the rows redrawn mid-stage (a row deleted, a merge: updateMcaIntPlot,
+    which redraws the Fit check) change the results, so the play that waited is not owed when the stage ends, as such
+    a change stopped a running play before."""
+    import statusprogress
+    w, e, _pts, _whole, _parts = _held_check(window, qapp, tmp_path, monkeypatch)
+    show = w.mcaLiveShow
+    assert w.mcaCheckPlayHeld is not None
+    w.updateMcaIntPlot()
+    assert w.mcaCheckPlayHeld is None
+    monkeypatch.setattr(w, 'runInBackground', lambda *a, **k: statusprogress.BUSY)
+    w.mcaFitElementsAfterSum(list(show.nums), {1: None}, [], None, {})
+    w.mcaCheckSettle()
+    assert not w.mcaCheckTimer.isActive()
+    assert recorder.exceptions == []
+
+
+def test_a_drop_leaves_a_fit_check_that_showed_nothing_of_the_elements_and_its_play_alone(window, qapp, tmp_path,
+                                                                                         recorder, monkeypatch):
+    """#743, the final review's M8 kept by ruling 2's review (finding 2): with the Elements view off, the Fit check
+    shows nothing of the elements' stage and plays the landed sum at once; a stage that does not run neither redraws
+    it nor stops that play."""
+    import statusprogress
+    w, nums, els, _first, _second = _elements(window, qapp, tmp_path, monkeypatch)
+    e = w.mcaCheckPages[0]
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    _start(w, nums, els, 'elements')
+    monkeypatch.setattr(w, 'mcaElementsViewOn', lambda: False)
+    e['dirty'] = True
+    w.mcaCheckChangedLater(play=True)                          # as the sum's landing does
+    w.mcaCheckSettle()
+    assert w.mcaCheckTimer.isActive() and w.mcaCheckPlaying is e and w.mcaCheckPlayHeld is None
+    assert not e['state'].get('live_b')
+    whole = []
+    real = e['layout'].draw
+    monkeypatch.setattr(e['layout'], 'draw', lambda axes, st, part=None:
+                        (whole.append(1) if part is None else None, real(axes, st, part))[1])
+    show = w.mcaLiveShow
+    show.pane_drawn = True
+    monkeypatch.setattr(w, 'runInBackground', lambda *a, **k: statusprogress.BUSY)
+    w.mcaFitElementsAfterSum(list(show.nums), {1: None}, [], None, {})
+    assert w.mcaLiveShow is None
+    assert w.mcaCheckTimer.isActive() and w.mcaCheckPlaying is e
+    assert whole == [] and not e['dirty']
+    w.mcaCheckTimer.stop()
+    assert recorder.exceptions == []
+
+
 def test_a_spectrum_picked_by_hand_while_the_elements_come_cancels_the_waiting_play(window, qapp, tmp_path,
                                                                                    recorder, monkeypatch):
     """#743 ruling 2: as before #743, a spectrum picked by hand stops the play: the one that waited does not start

@@ -63,6 +63,7 @@ class LiveState:
         self.words = {e: [[] for _ in range(n)] for e in self.elements}
         self.free_sum = [None] * n
         self.got_el = np.zeros(n, bool)
+        self.el_taken = 0                   # element points taken, a point sent again too (the window's caches)
         self.stopped = None
         self.sum_word = 'saved'             # the elements' stopped mark's last word: the window's, at Stop
         self.dirty = {'pane': True}         # the sub-tab pages keep their own (the window's page entries)
@@ -124,6 +125,7 @@ class LiveState:
             self.free_sum[k] = lp.free_sum
             self.got_el[k] = True
             self.last_el = k
+            self.el_taken += 1
 
     def count(self):
         """The points of the stage under way taken so far."""

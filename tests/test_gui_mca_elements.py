@@ -957,8 +957,16 @@ def test_stopping_the_elements_keeps_the_sum(window, qapp, me7, tmp_path, record
     off = repr([list(r) for r in w.mcaIntData])
     w = _open(w, qapp, me7, tmp_path)
     w.prefs['auto_save'] = auto_save
-    saved = []
-    w.saveMcaToWorkbook = lambda *a, **k: saved.append(repr([list(r) for r in w.mcaIntData]))
+    w.prefs['mca_elements'] = True                             # the save's gate for the elements' own items
+    saved, elements_saved = [], []
+    real_save = w.saveToWorkbook
+
+    def save(kind, items, **k):                                # the workbook's real save, watched
+        saved.append((kind, [np.asarray(it['data'], float).copy() for it in items]))
+        return real_save(kind, items, **k)
+    w.saveToWorkbook = save
+    real_el = w.saveMcaElementsToWorkbook
+    w.saveMcaElementsToWorkbook = lambda *a, **k: (elements_saved.append(1), real_el(*a, **k))[1]
 
     def stop(label, a, k):
         raise progressmod.Cancelled()
@@ -966,12 +974,33 @@ def test_stopping_the_elements_keeps_the_sum(window, qapp, me7, tmp_path, record
     qapp.processEvents()                                       # the automatic save runs once the loop is idle
     assert repr([list(r) for r in w.mcaIntData]) == off and w.mcaElementsData is None
     word = 'saved' if auto_save else 'kept'
-    assert w.mcaSumSavedWord() == word
     n = len(w.mcaLineFits[2])
     assert ('Fit lines: the per-element fits were stopped at 0 of %d; they are not saved, and the sum is %s.'
             % (n, word)) in recorder.messages
-    assert saved == ([off] if auto_save else [])               # the sum's rows, and no elements with them
+    if auto_save:                                              # the sum's rows are written, and no elements
+        assert [k for k, _d in saved] == ['fluorescence']
+        assert np.array_equal(saved[0][1][0][:, :len(w.mcaIntData[0])], np.asarray(w.mcaIntData, float),
+                              equal_nan=True)
+    else:
+        assert saved == []
+    assert elements_saved == [] and w.mcaElementsPaired() is None
     assert w.mcaFitLinesPushButton.text() == 'Fit lines'
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_sum_is_said_kept_where_no_save_follows(window, qapp, me7, tmp_path, recorder):
+    """#743 ruling 1: the elements' stopped words say "the sum is kept", not "saved", where no automatic save writes
+    it: the workbook's write access held by another reader, or no SPEC file open."""
+    import types
+    w = _open(window, qapp, me7, tmp_path)
+    w.prefs['auto_save'] = True
+    assert w.mcaSumSavedWord() == 'saved'
+    w.readerLock = types.SimpleNamespace(writable=False)
+    assert w.mcaSumSavedWord() == 'kept'
+    w.readerLock = None
+    w.specFileName = ''
+    assert w.mcaSumSavedWord() == 'kept'
     assert recorder.exceptions == []
 
 

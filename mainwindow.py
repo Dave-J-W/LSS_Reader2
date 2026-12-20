@@ -12411,6 +12411,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if pileup is not None:      # #421: this scan's own tau, a check beside the correction (the owner, 2026-12-16)
             with heartbeat.section("Fit lines, elements: the scan's own pile-up tau"):
                 self.mcaScanTauRead(edata,efit,pileup)
+        held=getattr(self,'mcaCheckPlayHeld',None)     # #743 ruling 2: the landing's redraws keep the waiting play
         try:
             with self.mcaCheckHolding():    # #743 step 3: the Fit check redrawn once (below), not by each of these
                 with heartbeat.section('Fit lines, elements: result list and pane (updateMcaInt)'):
@@ -12426,6 +12427,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             # the Fit check's Elements page. #743 step 3: in this turn, not a later one: its result panel shows the rows,
             # which the elements' stage may have just made Combined's, and the list beside it shows them already
             self.mcaCheckChanged()
+        self.mcaCheckPlayHeld=held          # released as mcaFitElementsAfterSum returns
 
     def mcaMainCombine(self,edata):
         """Combined, the elements' fits added, becomes the scan's main result (the preset's Main result, #736's A;
@@ -13393,6 +13395,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         for e in getattr(self,'mcaCheckPages',[]):
             e['dirty']=True
         self.mcaCheckTimer.stop() if getattr(self,'mcaCheckTimer',None) is not None else None
+        # #743 ruling 2: the results changed (a row deleted, a merge, a sum), so a play that waits for the elements'
+        # stage is not owed, as a change stopped a running play before; the stage's own landing keeps it
+        self.mcaCheckPlayHeld=None
         e=self.mcaCheckShown()
         if e is None:
             return
@@ -14010,7 +14015,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         made={}
 
         def at(i):
-            n=int(show.got_el.sum())
+            n=show.el_taken                 # a point sent again for the same spectrum counts too
             if made.get('n')!=n:
                 made.clear()
                 made.update(n=n,at=self.mcaLiveElementsAt(show,nums,strip))
@@ -14133,8 +14138,10 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         show.sum_word=self.mcaSumSavedWord()    # the elements' mark ends "the sum is saved" or "... kept" (ruling 1)
         show.dirty['pane']=True
         for e in getattr(self,'mcaCheckPages',[]):
-            # the elements' stage, ruling 2: the Fit check's (b) goes back to the landed sum's own fit
-            e['dirty']=True
+            # the elements' stage: a Fit check whose (b) showed an element (ruling 2) goes back to the landed sum's
+            # own fit; one that showed nothing of the stage (the Elements view off) is left as it is, its play too
+            if show.owns_pane() or self.mcaLiveKind(e)!='check' or (e.get('state') or {}).get('live_b'):
+                e['dirty']=True
         t=getattr(self,'mcaLiveTimer',None)
         if t is not None:
             t.stop()
@@ -14143,7 +14150,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if where=='pane' and (show.owns_pane() or show.has_elements()):
             self.mcaLivePaneDraw(show,full=True)
         elif where in ('check','elements','meta') and not show.owns_pane():
-            self.mcaCheckRefresh()          # the elements' stage: no mcaLiveEnd follows to redraw the page on show
+            self.mcaCheckRefresh()          # the elements' stage: no mcaLiveEnd follows (a page not marked: nothing)
         return show
 
     def mcaSumSavedWord(self):
@@ -14194,12 +14201,15 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaLiveLabelRefresh()
         if show is None:
             return
+        # the elements' stage dropped: a Fit check whose (b) showed nothing of it is left as it is, its play too (M8)
+        keep=not show.owns_pane()
         for e in getattr(self,'mcaCheckPages',[]):
-            e['dirty']=True
+            if not (keep and self.mcaLiveKind(e)=='check' and not (e.get('state') or {}).get('live_b')):
+                e['dirty']=True
         if not redraw:
             return
         if show.pane_drawn:
-            self.mcaLivePaneRestore()
+            self.mcaLivePaneRestore(check=not keep)     # the Fit check is this method's (marked above), not the pane's
         if pages:
             self.mcaCheckRefresh()
 
@@ -14339,7 +14349,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                   picked=self.mcaCheckPicked,elements_off=self.mcaElementsTabsOn() and not on)   # says so (#738)
         import mcacheck
         lr=self.mcaLiveRunning()
-        if on and lr is not None and lr.stage=='elements' and e is not None and e['layout'] is mcacheck.FIT_CHECK:
+        if (on and lr is not None and lr.stage=='elements' and e is not None and e['layout'] is mcacheck.FIT_CHECK
+                and list(nums)==list(lr.nums)):     # the run's own spectra, in its order (live points are by k)
             # #743 ruling 2 (main man's reading of the owner's m743c, 2026-12-20): while the elements come, (b) shows
             # an element's fit at the newest fitted point; (c) and the rest keep the landed sum
             at=self.mcaLiveElementsNow(lr,nums,strip)
