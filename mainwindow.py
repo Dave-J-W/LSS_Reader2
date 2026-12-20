@@ -13694,7 +13694,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         pars=[self.mcaPar.get(n,{}) for n in nums]
         show=self.mcaLiveShow=mcalive.LiveState(nums,elements,axes=mcalive.axes_of(nums,pars),
                                                 rows_then=getattr(self,'mcaIntData',None))
-        self.mcaLive=dict(nums=list(nums),fits=show.fits,reader=show.reader,last=None)
+        self.mcaLive=True                   # the run flag alone; the fits are the live display's (the final review's M1)
         self.mcaLiveLabelRefresh()
         self.mcaPartnerDrop()               # #743: the last run's partner areas, if still computing, are not used
         self.mcaPartnerHeld=None
@@ -13705,9 +13705,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaCheckPicked=0
         # #743 step 3: redrawn in a pass of its own, after the rest of Fit lines' first turn; it replaces any redraw
         # still to come (the page brought forward, the last run's), and is dropped if this run ends first
-        live=self.mcaLive
         self.mcaCheckLaterDrop()
-        self.mcaCheckLater(lambda:self.mcaCheckForwardRefresh() if getattr(self,'mcaLive',None) is live else None)
+        self.mcaCheckLater(lambda:self.mcaCheckForwardRefresh()
+                           if getattr(self,'mcaLive',None) and getattr(self,'mcaLiveShow',None) is show else None)
 
     @heartbeat.timed('Fit lines: live fits (each as it comes)')
     def mcaLiveFits(self,items):
@@ -13719,9 +13719,6 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if show is None:
             return
         fits,points=show.take(items)
-        live=getattr(self,'mcaLive',None)
-        if live is not None:
-            live['last']=show.last
         if fits or points:
             self.mcaLiveDraw(show,fits,points)
 
@@ -14151,11 +14148,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         side-band window sum beside them, and the partner line's ratio. None without spectra."""
         if e is not None and e.get('pages'):    # the meta pages draw a state of their own (#570)
             return self.mcaCompareState() if e.get('compare') else self.mcaMetaState()
-        live=getattr(self,'mcaLive',None)      # Fit lines running: its fits so far, not the last run's
+        live=bool(getattr(self,'mcaLive',None))    # Fit lines' sum running: its fits so far, not the last run's
+        run=getattr(self,'mcaLiveShow',None) if live else None
         show=None if live else self.mcaLiveShown()
         stopped=show if show is not None and show.stopped is not None and show.owns_pane() else None    # #743 (e)
         cur=None if (live or stopped is not None) else self.mcaFitsCurrent()
-        nums=live['nums'] if live else stopped.nums if stopped is not None else cur['nums'] if cur else [
+        nums=run.nums if run is not None else stopped.nums if stopped is not None else cur['nums'] if cur else [
             n for n in (getattr(self,'selectedMcaScanNums',None) or []) if n in (getattr(self,'nomMcaData',None) or {})]
         if not nums:
             return None
@@ -14188,9 +14186,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                     st['picked']=self.mcaCheckPicked
                 lv.drew_full('elements',time.monotonic())   # drawn whole now: the next point waits its turn
         if live:
-            run=getattr(self,'mcaLiveShow',None)
-            if run is None:
-                st.update(fits=live['fits'],live=True,partner_why='Fit lines is running')
+            if run is None:                 # its live display was dropped (another file): no fits to show, none frozen
+                st.update(fits=[None]*len(nums),live=True,partner_why='Fit lines is running')
                 return st
             return self.mcaLiveCheckState(st,run,True)
         if stopped is not None:

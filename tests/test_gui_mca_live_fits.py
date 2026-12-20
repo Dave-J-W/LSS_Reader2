@@ -192,6 +192,32 @@ def test_a_stopped_fit_keeps_what_was_drawn_marked_and_writes_nothing(xf, qapp, 
 
 
 @pytest.mark.gui
+def test_the_run_flag_is_plain_and_a_display_dropped_mid_run_leaves_no_frozen_fits(xf, qapp, recorder):
+    """#743, the final review's M1: ``mcaLive`` is the sum stage's run flag alone. Its readers (mcaCheckChangedLater,
+    mcaPartnerCurrent, mcaCheckState) need no more; the fits are the live display's. Where the live display is
+    dropped while the run goes on (another file opened), the Fit check shows no fits, not a list that no longer
+    updates."""
+    w = xf
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    nums = list(w.mcaFitsCurrent()['nums'])
+    w.mcaLiveStart(nums)
+    w.mcaCheckSettle()
+    w.mcaLiveFits([('xeray', 1, w.mcaXeRayFits[0][1])])
+    e = w.mcaCheckPages[0]
+    assert e['state']['fits'][1] is not None
+    w.mcaLiveClear()                                             # dropped; the run's flag stays until its end
+    st = w.mcaCheckState(e)
+    assert st['live'] and st['partner_why'] == 'Fit lines is running'
+    assert st['nums'] == nums and all(f is None for f in st['fits'])
+    assert w.mcaLive is True
+    w.mcaLiveEnd(redraw=True)
+    assert w.mcaLive is None
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
 def test_a_failed_fit_shows_the_last_runs_fits_again(xf, qapp, recorder):
     """``mcaLiveEnd(redraw=True)`` with no Stop marked is Fit lines' failure path: the live drawing is dropped and the
     Fit check shows the last run's fits, as before #743 (e)."""
