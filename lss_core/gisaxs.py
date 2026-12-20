@@ -120,15 +120,28 @@ class GISAXSMap:
     pixel_error: object = field(default=None, repr=False)   # qmap: what a cut's exact error is made from
     _tri: object = field(default=None, repr=False)          # the pixels' Delaunay triangulation, kept by qmap
     _weights: object = field(default=None, repr=False)      # (W, inside), made on first use
+    _index: object = field(default=None, repr=False)        # the flat indices of the pixels triangulated (``qmap``:
+                                                            # those with data), None for every pixel
 
     def _made(self):
         if self._weights is None:
             if self._tri is None:
                 raise ValueError('this map holds no triangulation: it was not made by qmap')
             cells = np.column_stack((self.qxy.ravel(), self.qz.ravel()))
-            W, inside = weights(self._tri, cells)
+            W, inside = weights(self._tri, cells, self._index, self.geometry.nrows * self.geometry.ncols)
             self._weights = (W, inside.reshape(self.qxy.shape))
         return self._weights
+
+    @property
+    def good(self):
+        """Which pixels of the frame are data (flat, as ``ravel()``): every one but those ``qmap`` left out, whose
+        value or σ was not finite (a detector's masked pixels, #840)."""
+        n = self.geometry.nrows * self.geometry.ncols
+        if self._index is None:
+            return np.ones(n, bool)
+        out = np.zeros(n, bool)
+        out[self._index] = True
+        return out
 
     @property
     def ready(self):
@@ -201,12 +214,14 @@ def grid(qxy_pix, qz_pix):
     return np.meshgrid(qxyrange, qz_pix[:, 0])
 
 
-def weights(tri, cells):
+def weights(tri, cells, index=None, npix=None):
     """(W, inside): the linear interpolation on the Delaunay triangulation ``tri`` (scipy.spatial.Delaunay of the
     pixels' (Qxy, Qz), in the order of the frame's ``ravel()``) as a sparse matrix, one row per cell of ``cells``
     ((N, 2): Qxy, Qz) and one column per pixel: a cell inside a triangle takes its three corners at their barycentric
     coordinates, the rows of cells outside the data are empty (``inside`` False; they take ``FILL``). The simplex is
-    found as scipy's ``griddata`` finds it, so ``W @ values`` is its result to rounding."""
+    found as scipy's ``griddata`` finds it, so ``W @ values`` is its result to rounding. ``index``: where ``tri`` holds
+    only some of the frame's pixels (``qmap`` leaves the masked ones out, #840), their flat indices in the frame; W
+    then has ``npix`` columns, one per pixel of the frame, and a pixel left out has an empty one."""
     simplex = tri.find_simplex(cells)
     inside = simplex >= 0
     where = np.nonzero(inside)[0]
@@ -215,7 +230,10 @@ def weights(tri, cells):
     b = np.einsum('nij,nj->ni', transform[:, :2, :], cells[inside] - transform[:, 2, :])
     bary = np.column_stack((b, 1.0 - b.sum(axis=1)))
     vertices = tri.simplices[s]
-    npix = len(tri.points)
+    if index is not None:
+        vertices = np.asarray(index)[vertices]
+    if npix is None:
+        npix = len(tri.points)
     W = sparse.csr_matrix((bary.ravel(), (np.repeat(where, 3), vertices.ravel())), shape=(len(cells), npix))
     return W, inside
 
@@ -224,7 +242,13 @@ def qmap(data, error, geometry):
     """The window's GISAXS q map (moved from ``MainWindow.showPilGISAXS``): the frame ``data`` (σ ``error``, rows ×
     columns, as normalised) regridded onto a rectangular (Qxy, Qz) grid of ``geometry`` (a ``Geometry``), linearly
     (``griddata``, ``fill_value`` 1e-10), data and error each; with the weight matrix ``W`` of the same regridding.
-    Returns a ``GISAXSMap``."""
+    Returns a ``GISAXSMap``.
+
+    **Masked pixels** (#840): a pixel whose value or σ is not finite is not data and is left out of the triangulation,
+    so the cells around it interpolate the pixels that are (as the reflectivity boxes fill a masked pixel in from the
+    others, #463). They are a Pilatus's pixels with no count: camserver's -2 and the 1M's module gaps (-1), whose σ,
+    the square root of the count, is NaN; before, each made the σ of every cell around it NaN. The grid is the
+    geometry's, as before; a frame with every pixel finite gives the map it gave before, bit for bit."""
     from . import gid
     g = geometry
     data, error = np.asarray(data), np.asarray(error)
@@ -233,13 +257,29 @@ def qmap(data, error, geometry):
                          % (data.shape, error.shape, g.nrows, g.ncols))
     qxy_pix, qz_pix = pixel_q(g)
     qxy, qz = grid(qxy_pix, qz_pix)
-    points = (qxy_pix.ravel(), qz_pix.ravel())
+    good = (np.isfinite(data) & np.isfinite(error)).ravel()
+    index = None if good.all() else np.flatnonzero(good)
+    if index is None:
+        points = (qxy_pix.ravel(), qz_pix.ravel())
+        values, sigmas = data.ravel(), error.ravel()
+    else:
+        if len(index) < 3:
+            raise ValueError('the frame has %d pixels with data (finite counts and σ): too few for a map' % len(index))
+        points = (qxy_pix.ravel()[index], qz_pix.ravel()[index])
+        values, sigmas = data.ravel()[index], error.ravel()[index]
     held = {}                                       # the triangulation, made once for the data, σ and W
-    binned = gid.griddata(points, data.ravel(), (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
-    binned_err = gid.griddata(points, error.ravel(), (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
+    binned = gid.griddata(points, values, (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
+    binned_err = gid.griddata(points, sigmas, (qxy, qz), method='linear', fill_value=FILL, triangulation=held)
     extent = [qxy[0][0], qxy[0][-1], qz[0][0], qz[-1][0]]
     return GISAXSMap(qxy, qz, binned, binned_err, extent, g, pixel_data=data.ravel().astype(float),
-                     pixel_error=error.ravel().astype(float), _tri=held['tri'])
+                     pixel_error=error.ravel().astype(float), _tri=held['tri'], _index=index)
+
+
+def _pixel_var(m):
+    """The frame's pixel variances σ_p² (flat), 0 at the pixels ``qmap`` left out (no weight reaches them, and their
+    σ is NaN: a sum over every pixel would be NaN, #840)."""
+    v = np.asarray(m.pixel_error, float) ** 2
+    return np.where(m.good, v, 0.0)
 
 
 def _band(m, direction, range):
@@ -277,7 +317,7 @@ def cut(m, direction, range):
     added in quadrature, which ignored that neighbouring cells share pixels."""
     axis, cells = _band(m, direction, range)
     a = _band_weights(m, cells)
-    var = a.multiply(a) @ m.pixel_error ** 2
+    var = a.multiply(a) @ _pixel_var(m)
     return np.column_stack((axis, np.sum(m.data.ravel()[cells], axis=1), np.sqrt(var)))
 
 
@@ -286,7 +326,7 @@ def cut_covariance(m, direction, range):
     of W's rows over the band cells of point i, σ the frame's pixel errors. Its diagonal is ``cut``'s σ²."""
     _axis, cells = _band(m, direction, range)
     a = _band_weights(m, cells)
-    return (a @ sparse.diags(m.pixel_error ** 2) @ a.T).toarray()
+    return (a @ sparse.diags(_pixel_var(m)) @ a.T).toarray()
 
 
 def save(path_prefix, m):
@@ -447,13 +487,16 @@ def remap(m, data, error):
     ``qmap`` takes them) regridded with ``m``'s triangulation and weight matrix, which depend on the geometry alone, so a
     series of frames taken at one geometry builds them once. The numbers are ``qmap``'s to rounding (``W @ values``
     is scipy's ``griddata``, 1e-12). The frame's labels, scans, settings and recipe are not carried over: the caller
-    names them."""
+    names them. A frame masked at other pixels than ``m``'s (``qmap`` leaves out the pixels with no finite value or
+    σ, #840) has another triangulation: it gets a map of its own, ``qmap``'s."""
     g = m.geometry
     data, error = np.asarray(data, float), np.asarray(error, float)
     if data.shape != (g.nrows, g.ncols) or error.shape != data.shape:
         raise ValueError('the frame is %s (σ %s), the geometry says %d rows × %d columns'
                          % (data.shape, error.shape, g.nrows, g.ncols))
-    m.W                                                    # made here, so every map made from this one shares it
+    if not np.array_equal((np.isfinite(data) & np.isfinite(error)).ravel(), m.good):
+        return qmap(data, error, g)
+    m.W                                                   # made here, so every map made from this one shares it
     return replace(m, data=m.apply(data), error=m.apply(error), labels=[], scans=[], settings={}, recipe='',
                    pixel_data=data.ravel().copy(), pixel_error=error.ravel().copy())
 
@@ -499,8 +542,8 @@ def band_moments(m, direction, range, shared=None):
     variances are returned beside them."""
     axis, cells = _band(m, direction, range)
     a = _band_weights(m, cells)
-    var_pix = np.asarray(m.pixel_error, float) ** 2
-    shared = None if shared is None else np.asarray(shared, float).ravel()
+    var_pix = _pixel_var(m)
+    shared = None if shared is None else np.where(m.good, np.asarray(shared, float).ravel(), 0.0)
     intensity = np.sum(m.data.ravel()[cells], axis=1)
     y = float(np.sum(intensity))
     u = np.asarray(a.sum(axis=0)).ravel()                  # Σ_i A_ip: the pixel's weight in the sum
