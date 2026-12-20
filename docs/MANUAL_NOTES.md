@@ -2086,7 +2086,7 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
 - **What it does:** the 1M stores its module gaps and bad pixels as negative values. They are now left out of the signal and background boxes: each box is summed over its other pixels and scaled up to its full size, as PILATUS3 frames already were (#391). Before, the negative values were summed in and the point's error was NaN.
 - **When to use it:** always: it is the default read. The legacy read ("PILATUS3 frames: as camserver stored") still sums every pixel.
 - **Caveat:** a message lists the points whose signal box lost a quarter or more of its pixels. Their value assumes the spot is as bright under the gap as beside it: check them, or move the box.
-- **Where:** `TwoDDetector._camserverTiers`; `lss_core/reflectivity.py` `frame_row` (`MASKED_WARN`); `mainwindow.py` Ref Patch; its row in `OUTPUT_DECISIONS.md`.
+- **Where:** `TwoDDetector._camserverTiers`; `lss_core/reflectivity.py` `frame_row` (`MASKED_WARN`); `reftab.py` Ref Patch; its row in `OUTPUT_DECISIONS.md`.
 
 ## GID cut fits: a centre carries the S4-detector distance's error; the map's cells sit on their bins' centres (#498, #501, 2026-12-07)
 
@@ -2133,7 +2133,7 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
 - **What it does:** on some followed scans a flat band runs along the beam's row, and the 1M's background boxes (across the row) leave it in the net. Each frame's share of the box that such a band accounts for is read 16-32 px either side of the box along the row. A frame at half or more is named in Ref Patch's message, marked with an open green circle on the Reflectivity plot, and counted in the provenance tooltip. The shares are saved with the R, and the `.ort` export lists the flagged rows in its header, plus a `row_band` column when it has an sQz column.
 - **When to use it:** look at the flagged points before fitting. Where the band is most of the box, R there is mostly band, not the reflection, and the curve can level off at a floor.
 - **Caveat:** the net is kept as measured; the owner chose a flag over subtracting the band (2026-12-07). The 16-32 px windows assume the band is flat there; a spot's own streak in a window reads as band.
-- **Where:** `lss_core/reflectivity.py` `row_band_share` (`ROW_BAND_WARN`, `ROW_BAND_WINDOW`); `lss_core/orso.py` `write_ort`; `mainwindow.py` Ref Patch; its row in `OUTPUT_DECISIONS.md`.
+- **Where:** `lss_core/reflectivity.py` `row_band_share` (`ROW_BAND_WARN`, `ROW_BAND_WINDOW`); `lss_core/orso.py` `write_ort`; `reftab.py` Ref Patch; its row in `OUTPUT_DECISIONS.md`.
 
 ## The GID patched result on the image panel (#465 plan 2, 2026-12-07)
 

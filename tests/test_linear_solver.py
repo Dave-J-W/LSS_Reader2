@@ -288,7 +288,8 @@ def test_the_centre_held_reaches_no_recipe_preset_control_or_addendum():
     assert [(o.path, tuple(o.allowed)) for o in rows] == [('statistics.line_test', ('off', 'on'))]
     assert 'held_shape' not in {f.name for f in dataclasses.fields(peaks.FitOptions)}
     for rel in ('lss_core/mcaelements_fit.py', 'lss_core/fitlines.py', 'lss_core/fitcore/presets.py',
-                'views/fitsetupcontrols.py', 'mainwindow.py', 'docs/manual/addendum.md'):
+                'views/fitsetupcontrols.py', 'mainwindow.py', 'burntabs.py', 'reftab.py',     # the window and its moved tabs
+                'docs/manual/addendum.md'):
         text = (ROOT / rel).read_text(encoding='utf-8')
         assert not re.search(r'held_shape|HeldShape|centre=.held', text), rel
         if rel != 'lss_core/fitcore/presets.py':        # its comment on the row says 'nocheck' is internal

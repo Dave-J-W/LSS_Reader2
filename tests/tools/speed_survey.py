@@ -31,6 +31,7 @@ TMP = tempfile.mkdtemp(prefix='lss_speed_survey_')
 atexit.register(shutil.rmtree, TMP, ignore_errors=True)
 PLACES = (('matplotlib', '/matplotlib/'), ('PyQt5', '/PyQt5/'), ('numpy', '/numpy/'), ('scipy', '/scipy/'),
           ('openpyxl', '/openpyxl/'), ('PIL', '/PIL/'), ('mainwindow.py', '/mainwindow.py'),
+          ('mainwindow.py', '/burntabs.py'), ('mainwindow.py', '/reftab.py'),     # its tabs moved out of it (#525)
           ('lss_core', '/lss_core/'), ('spec_routines.py', '/spec_routines.py'), ('TwoDDetector.py', '/TwoDDetector.py'))
 
 
