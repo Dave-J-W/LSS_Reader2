@@ -20,6 +20,7 @@ combined within 1 % of the free sum where the line stands, and ``mcaIntData`` bi
 MCA tab's "Element checks" sub-tab (#570 meta tabs) draws both its pages with no exception, and the series they draw
 (``lss_core.mcameta.element_checks``) are finite wherever an element has a value.
 """
+import copy
 import functools
 import json
 import os
@@ -318,8 +319,9 @@ def _edited():
 def test_every_preset_fits_the_real_scans_and_the_default_is_bit_for_bit(k):
     """#636 on fitcore.presets (rule 16, no fit ships without real data): every built-in preset, and one with the tail
     free and only the elastic scatter held, fits every element at three real points with a finite I and dI > 0, and
-    never refuses; the default preset's areas equal, bit for bit, those of the options the reader gave before presets
-    (the tail with the scatter held, #640's default)."""
+    never refuses; the default preset's areas, with #773's tail law taken out, equal, bit for bit, those of the options
+    the reader gave before presets (the tail with the scatter held, #640's default); with it (the default since the
+    owner's answer of 2026-12-19) the tail's length is pulled toward each element's law, and the areas move."""
     from lss_core import mcapresets
     presets = [mcapresets.built_in(q['meta']['id']) for q in mcapresets.BUILT_IN] + [_edited()]
     for p in presets:
@@ -330,7 +332,12 @@ def test_every_preset_fits_the_real_scans_and_the_default_is_bit_for_bit(k):
             I, dI = np.asarray(r['I'], float), np.asarray(r['dI'], float)
             assert np.all(np.isfinite(I)) and np.all(dI > 0), (p['meta']['name'], e, I, dI)
     old = _fit_with(k, {'shape': 'tail', 'scatter': 'model'})
-    new = _fit_with(k, {'preset': mcapresets.validate(mcapresets.built_in(mcapresets.DEFAULT))[0]})
+    held = copy.deepcopy(mcapresets.built_in(mcapresets.DEFAULT))
+    held['line'].update(free_length=False, pull_length_ev=0.0, pull_target='held')      # #773's law taken out
+    new = _fit_with(k, {'preset': mcapresets.validate(held)[0]})
     for e in old.each:
         assert np.array_equal(np.asarray(old.each[e]['I'], float), np.asarray(new.each[e]['I'], float)), e
         assert np.array_equal(np.asarray(old.each[e]['dI'], float), np.asarray(new.each[e]['dI'], float)), e
+    law = _fit_with(k, {'preset': mcapresets.validate(mcapresets.built_in(mcapresets.DEFAULT))[0]})
+    assert any(not np.array_equal(np.asarray(old.each[e]['I'], float), np.asarray(law.each[e]['I'], float))
+               for e in old.each)

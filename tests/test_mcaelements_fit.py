@@ -6,6 +6,7 @@ makes one spectrum's (fluorescence.normalise_spectrum, as mainwindow.updateMcaPl
 
 These replace the stand-in's tests (the elements each fitted by fit_line_series, areas summed) deliberately: that
 method is gone. The tests of series_of and of the sum's path are kept."""
+import dataclasses
 import math
 
 import numpy as np
@@ -504,17 +505,22 @@ def test_absent_extras_leave_fitcores_defaults(fit, monkeypatch):
 
 
 def test_default_extras_change_nothing(fit):
-    """The default preset's extras are the reader's per-element default since #640 (rung 3 + 4): bit for bit."""
+    """The default preset's extras, with #773's tail law taken out, are the reader's per-element default since #640
+    (rung 3 + 4): bit for bit. With it (the default since the owner's answer of 2026-12-19) each element's tail
+    length is pulled toward its law, and the notes say so."""
     from lss_core import mcapresets
     s, r = fit
-    extra = mcapresets.to_legacy(mcapresets.built_in(mcapresets.DEFAULT))[2]
     a = F.fit_elements(s['each'], s['total'], dict(options=OPT), sum_result=r.total)
-    b = F.fit_elements(s['each'], s['total'], dict(options=OPT, **extra), sum_result=r.total)
+    b = F.fit_elements(s['each'], s['total'], dict(options=OPT, **_preset(mcapresets.DEFAULT, **NO_LAW)),
+                       sum_result=r.total)
     for e in a.each:
         for k in ('area', 'area_err', 'centre'):
             assert np.array_equal(a.each[e][k], b.each[e][k], equal_nan=True)
     assert np.array_equal(a.combined['I'], b.combined['I'], equal_nan=True)
     assert a.method == b.method
+    c = F.fit_elements(s['each'], s['total'], dict(options=OPT, **_preset(mcapresets.DEFAULT)), sum_result=r.total)
+    assert not np.array_equal(c.combined['I'], a.combined['I'], equal_nan=True)
+    assert any('shape pull: toward each law' in n for n in c.flags[1]['notes']), c.flags[1]['notes']
 
 
 def test_the_rung_1_preset_asks_for_a_gaussian(fit, monkeypatch):
@@ -726,11 +732,17 @@ def _preset(pid, **change):
     return mcapresets.to_legacy(p)[2]
 
 
+#: the tail's law, the default since the owner's answer of 2026-12-19 (#773), as the engine takes it; and the preset's
+#: rows that take it out again (the tail as #640's default held it)
+LAW = dict(shape_free=('tail_kev',), shape_pull={'tail_kev': 0.010}, shape_pull_target='law')
+NO_LAW = dict(line__free_length=False, line__pull_length_ev=0.0, line__pull_target='held')
+
+
 def test_the_default_preset_gives_the_options_the_reader_built_before(fit, monkeypatch):
     """The default preset through to_options is, field by field, the ElementsOptions the reader built from #640's
-    extras (shape 'tail', scatter 'model' and the default background, pulls and bounds): on a scan crossing the Zn K
-    edge, where the scatter is held, and with no beams, where it is not. So the default changes no number (the
-    window's goldens, tests/reference/fitlines_window/, pass unregenerated)."""
+    extras (shape 'tail', scatter 'model' and the default background, pulls and bounds), but for the tail's length,
+    freed and pulled 10 eV toward each series' own law (#773, the owner's answer of 2026-12-19): on a scan crossing
+    the Zn K edge, where the scatter is held, and with no beams, where it is not."""
     s, r = fit
     seen = _spy_stop(monkeypatch)
     o = peaks.FitOptions(x_range=(8.4, 8.9), centres=(ZN_KA1,), n_peaks=1)
@@ -742,7 +754,9 @@ def test_the_default_preset_gives_the_options_the_reader_built_before(fit, monke
         for extra in (old, _preset('tail-scatter')):
             F.fit_elements(s['each'], s['total'], dict(options=o, beams=b, dt_factors=dt, strip_escapes=True, **extra),
                            sum_result=r.total)
-        assert _differs(seen[-2], seen[-1]) is None, _differs(seen[-2], seen[-1])
+        assert {k: getattr(seen[-1], k) for k in LAW} == LAW
+        assert _differs(dataclasses.replace(seen[-2], **LAW), seen[-1]) is None, \
+            _differs(dataclasses.replace(seen[-2], **LAW), seen[-1])
     assert seen[0].scatter == 'model' and seen[2].scatter == 'none'
     for extra in (dict(shape='gauss', scatter='none'), _preset('gauss')):        # rung 1 too
         F.fit_elements(s['each'], s['total'], dict(options=o, beams=beams, **extra), sum_result=r.total)
@@ -763,7 +777,7 @@ def test_a_free_tail_a_tail_without_its_step_and_one_scatter_part_reach_fitcore(
     eo = run(_preset('tail', line__tail__held=False))
     assert (eo.shape, eo.shape_free) == ('tail', ('tail', 'tail_kev'))
     eo = run(_preset('tail', line__step__on=False))
-    assert (eo.shape, eo.shape_free) == ('gtail', False)
+    assert (eo.shape, eo.shape_free) == ('gtail', ('tail_kev',))       # #773: the built-in frees the tail's length
     eo = run(_preset('gauss-step', line__step__held=False))
     assert (eo.shape, eo.shape_free) == ('gstep', ('step',))
     eo = run(_preset('tail-scatter', background__scatter__compton=False))
@@ -781,11 +795,12 @@ def test_a_free_tail_a_tail_without_its_step_and_one_scatter_part_reach_fitcore(
 def test_with_a_preset_and_no_beams_the_notes_say_the_scatter_is_not_held(fit):
     """(d): the reader's gate (line_model) holds no scatter without beams, and says so once, as before."""
     s, r = fit
-    out = F.fit_elements(s['each'], s['total'], dict(options=OPT, **_preset('tail-scatter')), sum_result=r.total)
-    notes = out.flags[1]['notes']
-    assert sum('the scatter peak is not held under the line (no beam energy' in n for n in notes) == 1
-    assert not any(n.startswith('the scatter:') for n in notes)       # fitcore's words the gate already said
-    assert notes == r.flags[1]['notes']                               # the notes of the fit with no preset
+    for extra in (_preset('tail-scatter'), _preset('tail-scatter', **NO_LAW)):
+        out = F.fit_elements(s['each'], s['total'], dict(options=OPT, **extra), sum_result=r.total)
+        notes = out.flags[1]['notes']
+        assert sum('the scatter peak is not held under the line (no beam energy' in n for n in notes) == 1
+        assert not any(n.startswith('the scatter:') for n in notes)   # fitcore's words the gate already said
+    assert notes == r.flags[1]['notes']             # without #773's law: the notes of the fit with no preset
 
 
 def test_a_scan_crossing_no_edge_holds_no_scatter_whatever_the_preset(fit, monkeypatch):
