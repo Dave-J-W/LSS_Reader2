@@ -72,9 +72,11 @@ import pytest  # noqa: E402
 # (-n0: in this process, e.g. to use a debugger). Without pytest-xdist
 # everything runs here as before. These stay in one process: the timing
 # benchmarks (-m bench), and regenerating stored results (LSS_UPDATE_CRASHES,
-# LSS_UPDATE_GOLDEN, and the tabs' fingerprints LSS_UPDATE_BURN_TABS and
-# LSS_UPDATE_MCA_TAB, #525), whose tests rewrite shared files.
-SERIAL_ENV = ('LSS_UPDATE_CRASHES', 'LSS_UPDATE_GOLDEN', 'LSS_UPDATE_BURN_TABS', 'LSS_UPDATE_MCA_TAB')
+# LSS_UPDATE_GOLDEN, and the tabs' fingerprints LSS_UPDATE_BURN_TABS,
+# LSS_UPDATE_MCA_TAB and LSS_UPDATE_REF_TAB, #525), whose tests rewrite shared
+# files.
+SERIAL_ENV = ('LSS_UPDATE_CRASHES', 'LSS_UPDATE_GOLDEN', 'LSS_UPDATE_BURN_TABS', 'LSS_UPDATE_MCA_TAB',
+              'LSS_UPDATE_REF_TAB')
 WORKER_MEMORY_MB = 2048          # a worker of the quick suite peaks near 1.6 GB (measured 2026-11-24)
 
 
