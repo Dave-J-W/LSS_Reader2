@@ -613,6 +613,24 @@ def test_a_stop_in_the_elements_stage_leaves_the_fit_check_and_its_play_alone(wi
     assert recorder.exceptions == []
 
 
+def test_an_elements_stage_that_does_not_run_leaves_the_fit_checks_play_alone(window, qapp, tmp_path, recorder,
+                                                                              monkeypatch):
+    """#743, the final review's M8: the elements' stage gives no result (here the task busy; a failure and a drop take
+    the same path): the live drawing is dropped and the pane redrawn from the results, and the Fit check's play of
+    the landed sum goes on, as on main, with the page not drawn whole."""
+    import statusprogress
+    w, e, whole = _playing_check(window, qapp, tmp_path, monkeypatch)
+    show = w.mcaLiveShow
+    show.pane_drawn = True
+    monkeypatch.setattr(w, 'runInBackground', lambda *a, **k: statusprogress.BUSY)
+    w.mcaFitElementsAfterSum(list(show.nums), {1: None}, [], None, {})
+    assert w.mcaLiveShow is None and w.ui.mcaIntPlotMplWidget.canvas.ax.get_title() == ''
+    assert w.mcaCheckTimer.isActive() and w.mcaCheckPlaying is e
+    assert whole == [] and not e['dirty']
+    w.mcaCheckTimer.stop()
+    assert recorder.exceptions == []
+
+
 def test_a_switch_to_the_elements_page_mid_run_picks_the_newest_fitted_spectrum_and_waits_its_turn(
         window, qapp, tmp_path, recorder, monkeypatch):
     w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)

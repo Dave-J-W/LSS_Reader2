@@ -4318,15 +4318,17 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.ui.mcaDataListWidget.addItem(string)
         self.updateMcaIntPlot()
         
-    def updateMcaIntPlot(self,keep_fixed=False):
+    def updateMcaIntPlot(self,keep_fixed=False,check=True):
         """The MCA integrals (the lower pane). Autoscaled to show every point drawn (the owner, 2026-12-01: "autoscale
         the lower pane to show all the new reduced data"): a fixed range of Plot options (This plot) applies only when
-        ``keep_fixed``, the redraw that follows a change of the plot options."""
+        ``keep_fixed``, the redraw that follows a change of the plot options. ``check`` False (#743: the live
+        drawing of the elements' stage dropped, mcaLiveClear): the rows are unchanged, so the Fit check is not redrawn,
+        and its play goes on."""
         show=self.mcaLiveShown()
         if show is not None and show.owns_pane():       # #743: Fit lines' sum, running or stopped: its live rows
             self.mcaLivePaneDraw(show,full=True,draw=False,keep_fixed=keep_fixed)
             self.ui.mcaIntPlotMplWidget.canvas.draw()
-            if getattr(self,'mcaCheckPages',None):
+            if check and getattr(self,'mcaCheckPages',None):
                 self.mcaCheckChanged()      # #354: the result panel follows the integrals
             return
         import mplwidget
@@ -4380,9 +4382,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 [c.get_label() for c in self.ui.mcaIntPlotMplWidget.canvas.ax.containers]):
             leg.set_title('per-element method: %s' % self.mcaElementsMethodText())      # the fit code's, named
         self.ui.mcaIntPlotMplWidget.canvas.draw()
-        if getattr(self,'mcaCheckPages',None):
+        if check and getattr(self,'mcaCheckPages',None):
             self.mcaCheckChanged()      # #354: the result panel follows the integrals
-    
+
     def mcaLimitOf(self,i):
         """Row ``i``'s 95 % interval where Fit lines gave no number (#366), in the list's units (area per channel
         width, as _flu.txt), or None: dict(upper, area, error, lower, limit)."""
@@ -13999,13 +14001,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 and self.mcaLiveOnShow()=='pane':
             self.mcaLivePaneDraw(show,full=True)
 
-    def mcaLivePaneRestore(self):
+    def mcaLivePaneRestore(self,check=True):
         """#743: the result pane drawn from the results again (the live display dropped), the Fit check held: with no
-        rows yet, the pane emptied (updateMcaIntPlot would say there is nothing to draw)."""
+        rows yet, the pane emptied (updateMcaIntPlot would say there is nothing to draw). ``check`` False: the Fit
+        check is not marked nor its play stopped (updateMcaIntPlot's ``check``)."""
         rows=getattr(self,'mcaIntData',None)
         if rows is not None and len(rows):
             with self.mcaCheckHolding():
-                self.updateMcaIntPlot()
+                self.updateMcaIntPlot(check=check)
             return
         canvas=self.ui.mcaIntPlotMplWidget.canvas
         canvas.lower_axes(False)
@@ -14050,7 +14053,10 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     def mcaLiveClear(self,redraw=False,pages=True):
         """#743: the live display dropped (its run landed or failed, or it gives way to a new run or another file):
         the results are drawn as they are. ``redraw``: the result pane redrawn now if the live display drew on it,
-        and with ``pages`` the sub-tab on show (every page is marked to be redrawn)."""
+        and with ``pages`` the sub-tab on show (every page is marked to be redrawn). Dropped with ``redraw`` in the
+        elements' stage (it failed, the task was busy, or its rows were dropped), the Fit check, which shows the
+        landed sum and nothing of that stage, is neither marked nor redrawn, and its play goes on, as before #743
+        (the final review's M8)."""
         show=getattr(self,'mcaLiveShow',None)
         self.mcaLiveShow=None
         t=getattr(self,'mcaLiveTimer',None)
@@ -14059,12 +14065,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaLiveLabelRefresh()
         if show is None:
             return
+        keep=redraw and not show.owns_pane()    # the elements' stage dropped: the Fit check left as it is
         for e in getattr(self,'mcaCheckPages',[]):
-            e['dirty']=True
+            if not (keep and self.mcaLiveKind(e)=='check'):
+                e['dirty']=True
         if not redraw:
             return
         if show.pane_drawn:
-            self.mcaLivePaneRestore()
+            self.mcaLivePaneRestore(check=not keep)
         if pages:
             self.mcaCheckRefresh()
 
