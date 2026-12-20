@@ -1673,7 +1673,8 @@ class McaCheckPanels(QWidget):
         the reader's comes), redrawn only in the extra panels whose point is among ``changed``."""
         if self._n == 1 or not self._points or not self._spectra:
             return
-        self._fits = list(fits or [])           # overwrites _fits/_j/_why only until the next set_series, which every non-live path goes through
+        # overwrites _fits/_j/_why only until the next set_series, which every non-live path goes through
+        self._fits = list(fits or [])
         self._j = 0
         self._why = F.NO_FIT_YET
         ks = set(changed)

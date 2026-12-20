@@ -169,7 +169,7 @@ def test_the_newest_elements_point_is_not_moved_by_the_check_fits_and_an_element
     s.take([('fit', 2, _Fit()), ('xeray', 0, _Fit())])       # the Fit check's fits move ``last``, not ``last_el``
     assert s.last == 0 and s.last_el == 1
     series = mcalive.pane_series(s, s.rows(), True, {'show_combined': True, 'show_elements': True})
-    assert [k for k, *_ in series] == ['sum', 'xeray', 'combined', 'element 1']   # element 2: no finite value, not drawn
+    assert [k for k, *_ in series] == ['sum', 'xeray', 'combined', 'element 1']   # element 2: no finite value
 
 
 def test_the_elements_data_of_the_points_so_far():

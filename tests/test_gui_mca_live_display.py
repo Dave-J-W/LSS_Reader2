@@ -86,7 +86,7 @@ def test_the_pane_fills_in_from_the_points_and_the_results_are_untouched(window,
         if got:
             assert y is not None and int(np.isfinite(y).sum()) == got
             assert w.ui.mcaIntPlotMplWidget.canvas.ax.get_title() == mcalive.RUNNING_SUM % (got, n)
-    assert calls == []                      # never through updateMcaIntPlot (it reads the results, redraws the Fit check)
+    assert calls == []                      # never through updateMcaIntPlot (it reads the results, redraws the check)
     assert _results(w) == kept
     assert np.array_equal(w.mcaLiveShow.rows(), np.asarray(w.mcaIntData, float), equal_nan=True)   # all in: the landed
     w.mcaLiveEnd(redraw=True)               # no mark: the failure path; the pane shows the results again
@@ -167,7 +167,7 @@ def test_a_refused_result_drops_the_live_drawing_and_the_pane_shows_the_results_
     from test_fitlines_window import _open_xf
     w = _open_xf(window, qapp, tmp_path)
     monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 0.0)
-    w.mcaFitLinesPushButton.click()                                  # an earlier run: the results the pane must come back to
+    w.mcaFitLinesPushButton.click()                                  # an earlier run: the results to come back to
     w.mcaCheckSettle()
     qapp.processEvents()
     real = fitlines.outcome
@@ -197,7 +197,8 @@ def test_a_refused_result_drops_the_live_drawing_and_the_pane_shows_the_results_
 
 
 def _stopped_run(w, qapp, monkeypatch):
-    """A Fit lines run after an earlier one, stopped at its first drawn point: (the earlier results, its live display)."""
+    """A Fit lines run after an earlier one, stopped at its first drawn point: (the earlier results, its live
+    display)."""
     monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 0.0)
     w.mcaFitLinesPushButton.click()
     w.mcaCheckSettle()
@@ -448,7 +449,7 @@ def test_the_extra_panels_show_each_fit_as_it_comes(window, qapp, tmp_path, reco
     assert e['panels'].points() == [0, 3, 5]
     panels = e['panels'].panel_widgets()
     assert all(pn.text_of('state') == F.NO_FIT_YET for pn in panels)          # nothing fitted yet
-    w.mcaLiveFits([i for i in items if i[1] == 0])                               # spectrum 1: XeRay's, the reader's, its point
+    w.mcaLiveFits([i for i in items if i[1] == 0])               # spectrum 1: XeRay's, the reader's, its point
     qapp.processEvents()
     assert len(panels[0].model_line.get_data()[0])                               # its fit, drawn
     assert all(pn.text_of('state') == F.NO_FIT_YET for pn in panels[1:])
@@ -594,8 +595,8 @@ def _playing_check(window, qapp, tmp_path, monkeypatch):
     assert w.mcaCheckTimer.isActive() and getattr(w, 'mcaCheckPlaying', None) is e
     whole = []
     real = e['layout'].draw
-    monkeypatch.setattr(e['layout'], 'draw',
-                        lambda axes, st, part=None: (whole.append(1) if part is None else None, real(axes, st, part))[1])
+    monkeypatch.setattr(e['layout'], 'draw', lambda axes, st, part=None:
+                        (whole.append(1) if part is None else None, real(axes, st, part))[1])
     return w, e, whole
 
 

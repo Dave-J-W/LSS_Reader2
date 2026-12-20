@@ -49,7 +49,7 @@ class LiveState:
         self.fits = [None] * n              # the Fit check's: XeRay's until the reader's comes
         self.reader = [False] * n
         self.last = None
-        self.last_el = None                 # the newest k whose elements came (``last`` also follows the Fit check's fits)
+        self.last_el = None                 # the newest k whose elements came (``last`` follows the Fit check's too)
         self.sum = np.full((n, 4), nan)     # I, dI, I_xeray, dI_xeray
         self.got_sum = np.zeros(n, bool)
         self.each = {e: np.full((n, 2), nan) for e in self.elements}

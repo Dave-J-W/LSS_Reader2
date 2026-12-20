@@ -590,7 +590,7 @@ class LivePoint:
     k: int
     stage: str                      # 'sum' (the first job) or 'elements' (the second, under 'two-models')
     fit: object = None              # the sum's FitResult at k (Fit lines' own; the engine's sum under the other models)
-    sum: tuple = None               # (I, dI, I_xeray, dI_xeray) of row k as outcome makes it; None in the elements stage
+    sum: tuple = None               # (I, dI, I_xeray, dI_xeray) of row k as outcome has it; None in the elements stage
     each: dict = None               # {element: (I, dI)} at k as elements_rows makes them; None: no element in this job
     combined: tuple = None          # Combined's (I, dI) at k, likewise
     results: dict = None            # {element: its FitResult at k, or None where absent}, for drawing

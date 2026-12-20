@@ -12197,7 +12197,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                         title='Fit lines',level='info')
             return
         except (procjob.JobFailed,)+fitlines.FAILURES as e:
-            self.mcaLiveClear(redraw=True,pages=False)      # #743: a failure wins over a Stop pressed before it: no mark
+            self.mcaLiveClear(redraw=True,pages=False)      # #743: a failure wins over a Stop pressed before: no mark
             self.log.info('Fit lines: the fitting process failed' if isinstance(e,procjob.JobFailed) else
                           'Fit lines failed',exc_info=True)
             self.notify(fitlines.failure_text(plan,e),title='Fit lines')
@@ -12350,7 +12350,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             with heartbeat.section('Fit lines, elements: unlocked'):
                 self.applyMcaFitMode()                # the button reads Fit lines again
         if efit is statusprogress.BUSY:
-            self.mcaLiveClear(redraw=True)             # #743: no elements' stage ran; nothing more will come to the live display
+            self.mcaLiveClear(redraw=True)  # #743: no elements' stage ran; nothing more will come to the live display
             return
         rest,efit=efit,efit['elements'] if isinstance(efit,dict) else efit
         if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
@@ -12890,8 +12890,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     def mcaCheckPanelsSource(self,e):
         """#738 Task 7b: what the Fit check's extra panels draw: the spectra as fitted and Fit lines' stored fits of
-        them (never a refit; while Fit lines runs, its fits so far, #743), the default points' series (mcaPreviewSeries), the
-        selection, and why there are no fits where Fit lines' are of other spectra; None without spectra."""
+        them (never a refit; while Fit lines runs, its fits so far, #743), the default points' series
+        (mcaPreviewSeries), the selection, and why there are no fits where Fit lines' are of other spectra; None
+        without spectra."""
         from lss_core import fitpreview,mcaelements_fit
         st=e.get('state')
         if not st or not st.get('spectra') or not st.get('nums'):
@@ -13701,7 +13702,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         pars=[self.mcaPar.get(n,{}) for n in nums]
         show=self.mcaLiveShow=mcalive.LiveState(nums,elements,axes=mcalive.axes_of(nums,pars),
                                                 rows_then=getattr(self,'mcaIntData',None))
-        self.mcaLive=True                   # the run flag alone; the fits are the live display's (the final review's M1)
+        self.mcaLive=True                   # the run flag alone; the fits are the live display's (the review's M1)
         self.mcaLiveLabelRefresh()
         self.mcaPartnerDrop()               # #743: the last run's partner areas, if still computing, are not used
         self.mcaPartnerHeld=None
@@ -13965,7 +13966,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         series=mcalive.pane_series(show,rows,on,self.mcaElementsView if on else {})
         keys=[s[0] for s in series]
         if not show.owns_pane() and not series:
-            return                          # the elements' stage draws nothing here yet: the results pane is left as it is
+            return                          # the elements' stage draws nothing here yet: the results pane is left as is
         pane=getattr(self,'mcaLivePane',None)
         if pane is None:
             pane=self.mcaLivePane=mcalive.PaneLive()
