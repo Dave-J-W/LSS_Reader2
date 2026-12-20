@@ -12113,11 +12113,15 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     def mcaFitLines(self):
         """Fit lines (mcaFitLinesRun). If it raises, a live display left in place (a run that ended without a result
         and had not been dropped) is dropped and the result pane redrawn from the results, before the error goes on
-        (#743)."""
+        (#743). Where that drop fails too, it is logged and the first error is the one raised (the final review's
+        M4)."""
         try:
             return self.mcaFitLinesRun()
         except BaseException:
-            self.mcaLiveClear(redraw=True)
+            try:
+                self.mcaLiveClear(redraw=True)
+            except Exception:
+                self.log.exception('Fit lines: the live display could not be dropped after an error')
             raise
 
     def mcaFitLinesRun(self):

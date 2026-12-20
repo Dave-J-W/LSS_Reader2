@@ -321,6 +321,28 @@ def test_an_error_after_the_run_ended_drops_a_display_left_in_place(window, qapp
     assert w.mcaLiveShow is None and w.mcaCheckLiveLabel.text() == ''
 
 
+def test_a_failing_clear_after_an_error_lets_the_first_error_through(window, qapp, tmp_path, recorder, monkeypatch):
+    """#743, the final review's M4: where the wrapper's own drop of the live display fails too, the error that came
+    first is the one raised, and the drop's failure is logged."""
+    from lss_core import fitlines
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+
+    def boom(*a, **k):
+        raise TypeError('outcome failed')
+
+    def clear(*a, **k):
+        raise RuntimeError('the drop failed')
+    monkeypatch.setattr(fitlines, 'outcome', boom)
+    monkeypatch.setattr(w, 'mcaLiveClear', clear)
+    logged = []
+    monkeypatch.setattr(w.log, 'exception', lambda msg, *a, **k: logged.append(msg))
+    with pytest.raises(TypeError, match='outcome failed'):
+        w.mcaFitLines()
+    assert logged and 'live display' in logged[-1]
+    assert recorder.exceptions == []
+
+
 def test_the_elements_stage_leaves_the_results_pane_alone_and_clears_with_a_redraw(window, qapp, tmp_path, recorder,
                                                                                   monkeypatch):
     """#743, the Task 2 review: in the elements stage, with no live curves yet, a pane draw leaves the results pane
