@@ -65,6 +65,13 @@ DEFAULT_SCATTER = 'model'
 NO_SCATTER = ('the scatter peak is not held under the line (%s), so the line has its straight background alone, '
               'as rung %s of the ladder')
 RUNG = {'gauss': '1', 'gstep': '2', 'gtail': '3', 'tail': '3'}      # 'gtail': rung 3's tail without its step
+FAMILY_LINES_MISSING = ("the %s family's own other lines are not in the line table near its edge, so any of them in "
+                        "the scatter's sizing window above the line is read as scatter (fitcore.scatter's caveats: up "
+                        "to 0.11 %% of the line window's counts at 95 %% on real scans)")
+GATE_NOTES = (NO_SCATTER, FAMILY_LINES_MISSING)
+"""The gate's own notes on the held scatter (``line_model``), as templates: Fit setup's model line says the words
+made from them in the elements' part (``mcapresets.model_line``). A new note of the gate goes here too (a test holds
+every note ``line_model`` gives to these)."""
 
 
 BELOW_MARGIN_KEV = 0.03     # keV: a point is below the edge when its beam is this far below it (fitcore.scatter's
@@ -176,9 +183,7 @@ def line_model(shape, scatter, beams, centre, window=None, target=None):
     rows = fluorescence.family_rows(family, float(np.max(b)))
     lines = [(edge, [(float(e), float(i)) for _, e, i in rows])] if rows else None
     if lines is None:
-        notes.append("the %s family's own other lines are not in the line table near its edge, so any of them in the "
-                     "scatter's sizing window above the line is read as scatter (fitcore.scatter's caveats: up to "
-                     "0.11 %% of the line window's counts at 95 %% on real scans)" % family)
+        notes.append(FAMILY_LINES_MISSING % family)
     return shape, scatter, b, edge, lines, notes
 
 
