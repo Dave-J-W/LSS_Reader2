@@ -2244,9 +2244,33 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **When:** the default Fit lines, with the Fit check on show. It is drawn at most every 0.15 s
   (`MainWindow.PARTIAL_EVERY_S`).
 - **Caveats:** the method chosen from the conditions (Preferences, off by default, #485) is drawn only at the end:
-  its core function has no hooks for it yet. Stop, or a failed fit, puts the last run's fits back. The drawing
+  its core function has no hooks for it yet. A failed fit puts the last run's fits back; since #743 (2026-12-20) Stop keeps what was drawn, marked (the
+  section below). The drawing
   shows progress only: the rows, the export and the recipe are the result's, as before (`lss_core.procjob`,
   `live=True`).
+
+## Every display fills in while Fit lines runs (2026-12-20)
+
+- **What:** while Fit lines runs, the result pane, the Fit check with its 1 / 2 / 4 panels, Elements and Element
+  checks fill in point by point, Combined too. A display switched to mid-run catches up at once. After Stop, what was
+  drawn stays, marked "stopped at k of n — not saved", and nothing is written. These are the owner's answers on #743
+  (the issue on drawing Fit lines' results as they come), comment 7879611371.
+- **Where:**
+  - `lss_core/fitlines.py`: `LivePoint` and `LiveRows`, each point made in the job, equal to the landed rows to the
+    bit (`tests/test_fit_lines_live_points.py`);
+  - `lss_core/procjob.py`: the `('point', k, …)` items;
+  - `views/mcalive.py`: `LiveState` and `PaneLive`, kept apart from the results;
+  - `mainwindow.py`: the `mcaLive*` methods; the Fit check's header label (Addendum `mca.check-live`).
+- **When:** the reader's fit; the elements in the second job under 'two-models', and with the sum under
+  'per-element'. Only the display on show is drawn. The Elements page and Element checks are drawn at most once a
+  second (`views.mcalive.FULL_EVERY_S`).
+- **Caveats:**
+  - The method chosen from the conditions is drawn only at the end; that waits on the owner's ruling (d).
+  - Panel (b)'s element choice is unchanged, waiting on ruling (c).
+  - The result list, the Ratio panel and PyMca beside are filled in at the end.
+  - The mark also goes when new rows are made (Sum All, a merge), so that a stopped run is never drawn beside
+    another sum's list.
+  - The draw times are in `docs/notes/2026-12-20-live-display.md`.
 
 ## The MCA spectra plot looks like matplotlib (2026-12-09)
 
