@@ -245,9 +245,14 @@ sum and each element alike:
   its one series);
 - ``family_lines`` ``'edge'``: the line's family's groups just beyond the window, by Fit lines' rule
   (``fluorescence.edge_lines``, #365), the window widened one detector width past them and their energies added to the
-  series fit's centres, as Fit lines does; ``'window'``: those and the family's groups inside the window (their
-  energies added to the series fit's centres too, so that the series fit that starts the line and centres its pull
-  sees them). The family is ``family`` (a key of the line table, Target's), else the one ``fluorescence.guess_family``
+  series fit's centres, as Fit lines does; ``'window'``: the family's groups inside the window (their energies added
+  to the series fit's centres too, so that the series fit that starts the line and centres its pull sees them), the
+  window first widened past the groups just beyond it by card s99's rule (``_widened``; #739 (c), the owner's choice
+  of 2026-12-19, which turns it on in the built-in presets: a group of 5 % or more of the strongest within 2 detector
+  widths past an edge takes the edge one width beyond it, and again for any within one width of the new edge; the top
+  kept clear of the beam as Fit lines keeps it). Before, 'window' took 'edge''s groups beyond the window: Fit lines'
+  rule takes a group of 0.3 or more within one width and widens one width past it, which can take in, half, a weaker
+  group past that (card s98's curve: chi2/dof 5.0 against 1.15). The family is ``family`` (a key of the line table, Target's), else the one ``fluorescence.guess_family``
   guesses from the line asked for and the beam; its lines are ``fluorescence.family_rows`` under each point's beam
   (``beam_kev``), so an L family's ratios follow the beam across its edges. Lines the detector cannot part (each within
   half a detector width of the one before) are one group, at their intensity-weighted energy; the line's own group
@@ -427,10 +432,18 @@ PEAKS = {'line': "the element's line only (the series' sum's other peaks left to
 FAMILY_MODES = {'none': 'not fitted',
                 'edge': "the family's line groups just beyond the window (Fit lines' rule, #365), the window widened "
                         "one detector width past them",
-                'window': "the family's line groups inside the window, and those just beyond it (as 'edge')"}
+                'window': "the family's line groups inside the window, the window widened past those just beyond it "
+                          "(card s99's rule, the built-ins' since 2026-12-19)"}
 FAMILY_RATIOS = {'table': "held at the line table's ratios to the line", 'free': 'each group its own height',
                  'group': "one scale on the line table's ratios"}
 FAMILY_MIN = 0.01        # of the family's strongest group: weaker groups are left to the background (the spec's 1 %)
+# 'window''s widening (#739 (c), the owner 2026-12-19; card s99's rule, ``_widened``): a group of at least
+# FAMILY_WIDEN of the family's strongest (their mean intensities over the points) within FAMILY_REACH detector widths
+# (at the group) past an edge takes the edge one detector width (at the line) beyond it; then any such group within one
+# width past the new edge does too, at most FAMILY_PASSES times
+FAMILY_WIDEN = 0.05
+FAMILY_REACH = 2.0
+FAMILY_PASSES = 6
 _SHAPE_PARS = {'gauss': (), 'gstep': ('step',), 'gtail': ('tail', 'tail_kev'), 'tail': ('tail', 'tail_kev', 'step')}
 _TAILED = ('gtail', 'tail')
 _STEPPED = ('gstep', 'tail')
@@ -1514,10 +1527,47 @@ def _family_groups(fam, beams, noise_kev):
     return out
 
 
+def _widened(centre, x_range, groups, main, at, beam_kev, noise_kev):
+    """'window''s box (#739 (c), the owner's choice of 2026-12-19; card s99's rule, its census's wide fit): the box
+    ``x_range`` about the line asked for (``centre``) widened past the family's groups that lie just beyond it, so that
+    none is half in it. ``groups`` (``_family_groups``), ``main`` (the line's group), ``at`` (each group's keV), the
+    median beam ``beam_kev``. A group other than the line's of at least ``FAMILY_WIDEN`` of the strongest (their mean
+    intensities over the points) lying within ``FAMILY_REACH`` detector widths (``detector_fwhm`` at the group) past an
+    edge moves that edge one detector width (at the line) beyond it; then, at most ``FAMILY_PASSES`` times, any such
+    group within one width past the new edge does too. As Fit lines' rule (``fluorescence.edge_lines``), the top stays
+    clear of the beam: a group is taken past the top only where it plus a width is at most the beam energy less the
+    box's half-width. Returns (lo, hi), keV; the box as given where no group is near."""
+    lo0, hi0 = min(x_range), max(x_range)
+    fw = detector_fwhm(centre, noise_kev)
+    mean = np.array([float(np.mean(g['inten'])) for g in groups])
+    top = float(np.max(mean)) if len(mean) else 0.0
+    near = [g for g in range(len(groups)) if g != main and top > 0 and mean[g] >= FAMILY_WIDEN * top]
+    ceiling = float(beam_kev) - max(abs(centre - lo0), abs(hi0 - centre))
+    lo, hi = lo0, hi0
+    for g in near:
+        d, reach = at[g], FAMILY_REACH * detector_fwhm(at[g], noise_kev)
+        if hi0 < d <= hi0 + reach and d + fw <= ceiling:
+            hi = max(hi, d + fw)
+        elif lo0 - reach <= d < lo0:
+            lo = min(lo, d - fw)
+    for _ in range(FAMILY_PASSES):
+        moved = False
+        for g in near:
+            d = at[g]
+            if hi < d <= hi + fw and d + fw <= ceiling:
+                hi, moved = d + fw, True
+            elif lo - fw <= d < lo:
+                lo, moved = d - fw, True
+        if not moved:
+            break
+    return lo, hi
+
+
 def _family(opt, o, x, n_points, given_window=None):
     """The family's lines for this fit (module docs, "Several peaks and the family's lines"): (the plan, or None where
-    none is fitted; the line options, for 'edge' and 'window' with the box widened one detector width past the groups
-    just beyond it and the groups' energies added to the series fit's centres, as Fit lines does (#365); notes).
+    none is fitted; the line options, for 'edge' with the box widened one detector width past the groups just beyond
+    it, as Fit lines does (#365), for 'window' widened by ``_widened`` (card s99's rule), and the groups' energies added
+    to the series fit's centres; notes).
     ``given_window``: the window of a series fit given to ``fit_elements``, which is kept (nothing beyond it can be
     fitted). The plan: dict(family, groups (``_family_groups``), main (the line's group), selected (the groups fitted),
     top (each point's strongest group's intensity))."""
@@ -1547,10 +1597,16 @@ def _family(opt, o, x, n_points, given_window=None):
               np.any(groups[g]['inten'] >= FAMILY_MIN * np.where(top > 0, top, np.inf))]
     fw = detector_fwhm(centre, opt.noise_kev)
     notes, selected, edges = [], [], []
+    given = None if not o.x_range else (min(o.x_range), max(o.x_range))
     if given_window is not None:
         box = tuple(given_window)
         notes.append(say + "the series fit was given, so its window is kept: the family's groups beyond it are not "
                            "fitted")
+    elif o.x_range and opt.family_lines == 'window':        # #739 (c), the owner 2026-12-19: card s99's rule
+        widened = _widened(centre, o.x_range, groups, main, at, med, opt.noise_kev)
+        if widened != (min(o.x_range), max(o.x_range)):
+            o = replace(o, x_range=widened)
+        box = _window(x, o)[1]
     else:
         box = _window(x, o)[1]
         if o.x_range:
@@ -1582,7 +1638,8 @@ def _family(opt, o, x, n_points, given_window=None):
         return None, o, notes
     notes.append(say + '%s%s: the %s group(s) at %s keV, %s%s' % (
         fam, how, ', '.join(groups[g]['name'] for g in selected), ', '.join('%.3f' % at[g] for g in selected),
-        FAMILY_RATIOS[opt.family_ratios], '; the window widened to %.3f to %.3f keV' % o.x_range if edges else ''))
+        FAMILY_RATIOS[opt.family_ratios], '; the window widened to %.3f to %.3f keV' % o.x_range
+        if o.x_range and (min(o.x_range), max(o.x_range)) != given else ''))
     return dict(family=fam, groups=groups, main=main, selected=selected, top=top, beams=beams), o, notes
 
 

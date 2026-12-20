@@ -122,8 +122,10 @@ TODAY = 'gauss'
 def _today():
     """Built-in ``gauss``: the fit before LSS_Reader2 #632's ladder of per-element line models. Its numbers are the
     reader window's (the sum: Fit lines' ``FitOptions(background='quadratic', n_peaks=1)``, a 0.12 keV noise, the escape
-    stripped) and ``ElementsOptions()``'s (a test holds them equal). A shape that is off is 'held', the reader's only
-    mode before LSS_Reader2 #636 (the task that puts the MCA fit's options into presets)."""
+    stripped) and ``ElementsOptions()``'s (a test holds them equal), but for the family's lines: since the owner's
+    choice of 2026-12-19 (LSS_Reader2 #739 (c), card s99) every built-in fits them, 'window' with free ratios, where
+    ``ElementsOptions()`` fits none. A shape that is off is 'held', the reader's only mode before LSS_Reader2 #636 (the
+    task that puts the MCA fit's options into presets)."""
     return {
         'meta': {'name': 'gauss', 'kind': 'built-in', 'version': SCHEMA_VERSION, 'fitcore': '', 'note': '',
                  'id': 'gauss'},
@@ -143,7 +145,9 @@ def _today():
         'code': {'fitting': 'reader', 'legacy_dialog': False},
         'beside': {'pymca': 'off', 'pymca_snip_kev': 0.15, 'pymca_lines': 'main'},
         'target': {'family': dict(pinning.FILE)},
-        'family': {'mode': 'none', 'ratios': 'table'},
+        # the family's lines: on since the owner's choice of 2026-12-19 (#739 (c), card s99: without them the
+        # defaults read a line low where its family has a group just past the window's top)
+        'family': {'mode': 'window', 'ratios': 'free'},
         'window': {'mode': 'fixed', 'range_kev': dict(pinning.FILE)},
         'peaks': {'centres_kev': dict(pinning.FILE)},
         'width': {'from_run': True},
