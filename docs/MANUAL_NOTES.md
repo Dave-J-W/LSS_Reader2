@@ -2961,6 +2961,15 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     of peaks not modelled explain the escapes first (the elastic's, a fitted line's or a stronger peak's, the Compton
     peak's); an element is named only as a guess from its energy, with a question mark. A peak beside a strong one
     can go unlabelled. Whether the plot is shown is not kept between sessions.
+  - Threshold (`fitpreview.LINE_Z`): set by **Auto-detected peak labeling** beside the plot's words (off, 3σ, 4σ,
+    5σ; off labels nothing and runs no peak search). The default changed from 5σ to 4σ on 2026-12-20, the owner's
+    m03b answer through main man on #738 ("Make an option near the plot, labeled 'Auto-detected peak labeling' with
+    4 sigma the default"); it replaces the 3σ of the m03a answer made earlier that day. A change relabels the fit on
+    show (`fitpreview.unmodelled_of`): no refit, no piece made again. The choice lasts the session, as the log tick
+    does, and is never part of a preset. Rates on the mockup's made-up data, 300 repeats of each case: a weak
+    isolated peak is found 0.7 % of the time at 5σ, 6.3 % at 4σ and 26 % at 3σ; noise gets a label on a spectrum
+    with lines and scatter in none of 300 at 5σ and at 4σ, and on about 1 in 75 at 3σ; on a stretch with no peak in
+    none of 300 at 5σ, about 1 in 150 at 4σ and about 1 in 8 at 3σ.
 - **The Fit check's 1 / 2 / 4** (#738, the MCA Fit setup rebuild, its Task 7b; the owner's spec of 2026-12-17,
   "Fit check 1 / 2 / 4"):
   - What it does: a 1 / 2 / 4 switch in the Fit check's row of controls. 1 (the default) is the Fit check as it was;
@@ -3118,3 +3127,46 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the guard gives an honest error, not the right number. Where it refits, the line may still be read on the
     scatter peak (#810's next step keeps the line's centre near its listed energy). A widened error is a model-spread
     term, which #799's error audit will review.
+- **Fit setup: "Default for new files"** (2026-12-20; the owner's m01a answer, its alternative a2, through main man):
+  - What it does: a row of seven ticks, one per detector element, that shows and sets the preference `mca_channels`:
+    the elements a newly opened file starts with when its workbook holds no choice of its own (all seven ticked, or
+    none, is all). All seven always show, whatever elements the open file has. With the per-element fits on, the
+    open file's own ticks (the Data strip's, kept in its workbook) are never changed by it and nothing is summed or
+    drawn again; a file that had taken the default as it opened keeps that default, in memory only (no choice is
+    made or saved for it). A file sums only the default's elements it has, and all of its elements where it has none
+    of them (said once in the Messages pane); the preference keeps what was ticked. It is no row of a preset:
+    choosing, saving or comparing a preset never sees it.
+  - Where: MCA tab › Fit setup › Checks and output, directly under Per-element fits.
+  - When to use it: to change the default with the per-element fits on (the default since 2026-12-10), where
+    nothing on screen could change it before: the Preferences group that set it went when the Fit options panel was
+    folded into Fit setup, and the Data strip sets it only with the per-element fits off.
+  - Caveats: with the per-element fits off a file has no choice of its own, so the row and the Data strip's ticks
+    are the same setting and a tick in either sums the open file again; the strip then shows only the default's
+    elements the file has. A default set elsewhere (a script) while the per-element fits are on is still followed by
+    an open file without a choice of its own, until the row is first ticked for that file (the behaviour of #570,
+    the per-element fits issue, kept). Fix round of the review (2026-12-20): an element the open file lacks could
+    empty its spectrum list, and a tick gave the open file a choice of its own that a Save then wrote to its
+    workbook; both are fixed.
+
+## Saving: Cancel on the wait for the MCA spectra counts (2026-12-20, #828 (b))
+
+- **Cancel counts only the saved series' files** (2026-12-20; the owner's m04a answer, its alternative d2, through
+  main man; m04a is the mockup of what Cancel does on that wait):
+  - What it does: opening a SPEC file leaves the spectra counts of its MCA files to a background job; a Save (a
+    Save button, or an automatic save, the one written as the window closes too) that needs them before the job is
+    done waits, with a busy bar "MCA files: waiting for the spectra count" and its Cancel in the status bar. Cancel
+    now counts on the window's thread only the MCA files of the series being saved, and the save goes on; the job
+    keeps counting the other files and lands as it would have without Cancel. Before, Cancel counted every file of
+    the open file on the window's thread, which on a slow network share froze the window for longer than the wait it
+    cut short. (Live's remakes of out-of-date results do not wait: they start only once every count is known.)
+  - Where: the status bar's Cancel on that busy bar; `MainWindow.scanPointsKnown(scans)`, called by every save
+    (`saveToWorkbook`) with the scans of the series it saves (`seriesScansOf`); `remakeStale` passes its series'
+    scans too, though it is reached only once the counts are known.
+  - When: only while a file just opened is still being counted, which happens with worker processes on (the
+    Preferences default); with them off the opening counts every file itself and there is no wait.
+  - Caveats: the counts are the same either way: the window and the job both count with
+    `lss_core.mcafiles.count_spectra`, and the tests check the final counts equal the synchronous ones scan by
+    scan. A second Save of a series already counted does not wait again. With Live on, a scan counted on Cancel is
+    counted against its SPEC points when the job started, as the job's own counts are, so the next live update sees
+    any point gained since and redraws it. `scanPointsKnown()` with no scans, which no part of the window calls (a
+    script could), keeps the old behaviour as a fallback: Cancel counts every file and drops the job.

@@ -20,7 +20,9 @@ mainwindow; the window wires it (#738 Task 5). Signals: ``presetChanged`` (a pre
 renamed or deleted), ``settingsChanged`` (any row edited or a preset chosen; ``lastEdited()`` names the row, None
 for a preset chosen), ``editingFinished(path)`` (a typed field's editing finished), ``userPresetsChanged(dict)``
 (the store after Save as, Rename or Delete; the window takes the tab's preset with it: Save and Rename keep the
-settings on show, Delete sets the start preset). ``set_locked(text)`` greys the controls while Fit lines runs (the
+settings on show, Delete sets the start preset), ``defaultElementsChosen(list)`` (Checks and output's "Default for new
+files" ticked, m01 a2: the preference mca_channels, which ``set_default_elements`` shows; no row of the preset).
+``set_locked(text)`` greys the controls while Fit lines runs (the
 owner's answer on #743: locked until it ends) and pauses the previews. Its words to the user go
 to ``set_notify``'s callable (the window's Messages pane), else to a message box.
 """
@@ -40,6 +42,7 @@ from views.collapsible import Collapsible
 from views.fitpreviews import FitPreviews
 from views.fitsetupcontrols import (FIT_LINES, RUNG0_REASON, RUNG0_UNREAD, RUNG0_UNREAD_BY_NATURE, TWO_MODELS,
                                     acts_words, control_for)
+from views.mcadatastrip import N_ELEMENTS, elements_choice
 
 KEY = 'mca.fit-setup'                     # the tab's own entry; each part has 'mca.fit-setup.<part>' (rule 9)
 CUSTOM = 'Custom'
@@ -71,6 +74,13 @@ PART_TIPS = {
     'statistics': 'Weights, the recommender and the tests on each point.',
     'checks': 'The main result, the per-element fits and the Fit check.',
 }
+# m01 a2 (the owner, 2026-12-20): Checks and output's row "Default for new files", under Per-element fits. It shows and
+# sets the preference mca_channels through the window (``defaultElementsChosen``); it is no row of the presets' table,
+# so no preset, "changed from" mark or preset text sees it
+DEFAULT_ELEMENTS = 'Default for new files'
+DEFAULT_ELEMENTS_KEY = 'mca.fit-setup.default-elements'
+DEFAULT_ELEMENTS_TIP = ("The detector elements a newly opened file starts with when its workbook holds no choice of its "
+                        "own; this file's own ticks are in the Data strip.")
 
 
 def part_key(tab):
@@ -110,6 +120,7 @@ class FitSetupTab(QWidget):
     settingsChanged = pyqtSignal()
     editingFinished = pyqtSignal(str)
     userPresetsChanged = pyqtSignal(dict)
+    defaultElementsChosen = pyqtSignal(list)
 
     def __init__(self, parent=None, store=None):
         """``store``: the user's presets, name -> preset (``mcapresets.save_user``'s)."""
@@ -263,6 +274,8 @@ class FitSetupTab(QWidget):
             g.form.addRow(QLabel('Dead time', g.content), dt)
         for o in P.rows(tab=tab, tier='main'):
             self._add_row(g.form, o, g.content)
+            if o.path == 'checks.elements':
+                self._default_elements_row(g)
         if tab == 'corrections':
             self._pileup_rows(g)
         adv = P.rows(tab=tab, tier='advanced')
@@ -281,6 +294,27 @@ class FitSetupTab(QWidget):
         self.targetGuess.setObjectName('fitSetupTargetGuessLabel')
         addendumtip.tip(self.targetGuess, 'The family the fit guesses where Target is from file.', key)
         g.form.addRow(QLabel('Guessed', g.content), self.targetGuess)
+
+    def _default_elements_row(self, g):
+        """m01 a2: seven ticks, one per detector element, all always tickable (a default for other files, whatever the
+        open file has); the window shows mca_channels in them (``set_default_elements``) and writes the user's ticks."""
+        row = QWidget(g.content)
+        row.setObjectName('mcaDefaultElementsRow')
+        addendumtip.tip(row, DEFAULT_ELEMENTS_TIP, DEFAULT_ELEMENTS_KEY)
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        self.defaultElementBoxes = []
+        for k in range(1, N_ELEMENTS + 1):
+            b = QCheckBox(str(k), row)
+            b.setObjectName('mcaDefaultElement%dCheckBox' % k)
+            b.setChecked(True)                                # [] is all
+            addendumtip.tip(b, DEFAULT_ELEMENTS_TIP, DEFAULT_ELEMENTS_KEY)
+            b.toggled.connect(lambda _on: self.defaultElementsChosen.emit(self.default_elements()))
+            h.addWidget(b)
+            self.defaultElementBoxes.append(b)
+        h.addStretch(1)
+        g.form.addRow(QLabel(DEFAULT_ELEMENTS, g.content), row)
+        self.defaultElementsRow = row
 
     def _pileup_rows(self, g):
         """#421, under the pile-up rows: whether the next Fit lines corrects the files in hand ('auto' resolves by the
@@ -334,6 +368,19 @@ class FitSetupTab(QWidget):
 
     def advancedFolds(self):
         return list(self._folds)
+
+    def default_elements(self):
+        """The "Default for new files" ticks as mca_channels stores them (all or none ticked: [], all)."""
+        return elements_choice([k for k, b in enumerate(self.defaultElementBoxes, 1) if b.isChecked()],
+                               range(1, N_ELEMENTS + 1))
+
+    def set_default_elements(self, chosen):
+        """Show mca_channels ``chosen`` ([]: all) in the "Default for new files" ticks, emitting nothing."""
+        want = set(int(c) for c in chosen or ())
+        for k, b in enumerate(self.defaultElementBoxes, 1):
+            b.blockSignals(True)
+            b.setChecked(not want or k in want)
+            b.blockSignals(False)
 
     def show_all_advanced(self, on):
         for f in self._folds:

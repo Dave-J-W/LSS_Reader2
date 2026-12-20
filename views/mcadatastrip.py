@@ -11,7 +11,8 @@ v}``), the normalisation as its name, the monitor rule as its level 0 to 3.
 - ``changed()``: a value changed (by the user, or by ``set_values``);
 - ``elementsChosen(list)``: the user picked the elements summed ([]: all, from the file);
 - ``set_file_facts(facts)`` (a ``pinned.FileFacts``): which elements the file has, and whether a pinned value fits;
-- ``absorbers_text(str)``: the absorber model shown, with a link to Preferences (``absorbersClicked()``).
+- ``absorbers_text(str)``: the absorber model shown, with a link to Preferences (``absorbersClicked()``);
+- ``elements_choice(ticked, available)``: ticks as a choice is stored, all or none ticked being all ([]).
 
 The window hands it its own normalisation and calibration widgets (``adopt``), so everything that read them before
 reads them still; built alone (a test, a later window) it makes its own, with the same object names. No import of
@@ -27,6 +28,15 @@ KEY = 'mca.data-strip'                 # the Addendum's one entry for the strip 
 NORMALISE = ('Monc', 'Monc Photons', 'Monb', 'Mond', 'None')
 FROM_FILE, PINNED = 'from file', 'pinned'
 N_ELEMENTS = 7
+
+
+def elements_choice(ticked, available):
+    """The elements ``ticked`` of the ``available`` ones as a choice is stored (the preference ``mca_channels``, a
+    file's own choice): every one ticked, or none, is all ([]); a tick of an element not available is left out. The one
+    rule of the Data strip's ticks and Fit setup's "Default for new files" (m01 a2)."""
+    avail = set(int(k) for k in available)
+    chosen = [int(k) for k in ticked if int(k) in avail]
+    return [] if not chosen or set(chosen) == avail else chosen
 
 
 def _level_names():

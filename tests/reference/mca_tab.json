@@ -4662,6 +4662,86 @@
                  },
                  {
                   "kind": "label",
+                  "text": "Default for new files"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.default-elements",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   }
+                  ],
+                  "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                 },
+                 {
+                  "kind": "label",
                   "text": "Fit check partner, eV · check/output"
                  },
                  {
@@ -5243,12 +5323,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -5258,6 +5369,7 @@
           ]
          ],
          "signals": {
+          "defaultElementsChosen": 1,
           "editingFinished": 1,
           "settingsChanged": 2,
           "userPresetsChanged": 1
@@ -11763,6 +11875,86 @@
                  },
                  {
                   "kind": "label",
+                  "text": "Default for new files"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.default-elements",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   }
+                  ],
+                  "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                 },
+                 {
+                  "kind": "label",
                   "text": "Fit check partner, eV · check/output"
                  },
                  {
@@ -12344,12 +12536,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -12359,6 +12582,7 @@
           ]
          ],
          "signals": {
+          "defaultElementsChosen": 1,
           "editingFinished": 1,
           "settingsChanged": 2,
           "userPresetsChanged": 1
@@ -16188,6 +16412,86 @@
                  },
                  {
                   "kind": "label",
+                  "text": "Default for new files"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.default-elements",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   }
+                  ],
+                  "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                 },
+                 {
+                  "kind": "label",
                   "text": "Fit check partner, eV · check/output"
                  },
                  {
@@ -16769,12 +17073,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -16784,6 +17119,7 @@
           ]
          ],
          "signals": {
+          "defaultElementsChosen": 1,
           "editingFinished": 1,
           "settingsChanged": 2,
           "userPresetsChanged": 1
@@ -20296,6 +20632,86 @@
            },
            {
             "kind": "label",
+            "text": "Default for new files"
+           },
+           {
+            "addendum": "mca.fit-setup.default-elements",
+            "box": [
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             }
+            ],
+            "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+           },
+           {
+            "kind": "label",
             "text": "Fit check partner, eV · check/output"
            },
            {
@@ -20953,12 +21369,43 @@
            "kind": "figure",
            "tooltip": "The hottest point's background pieces over a wide range."
           },
-          {
-           "addendum": "mca.fit-setup.background-plot",
-           "kind": "label",
-           "text": "select a scan",
-           "tooltip": "What the Background plot shows, and what it leaves out."
-          }
+          [
+           {
+            "addendum": "mca.fit-setup.background-plot",
+            "kind": "label",
+            "text": "select a scan",
+            "tooltip": "What the Background plot shows, and what it leaves out."
+           },
+           {
+            "addendum": "mca.fit-setup.background-plot",
+            "kind": "label",
+            "text": "Auto-detected peak labeling",
+            "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+           },
+           {
+            "addendum": "mca.fit-setup.background-plot",
+            "current": 2,
+            "items": [
+             [
+              "off"
+             ],
+             [
+              "#σ"
+             ],
+             [
+              "#σ"
+             ],
+             [
+              "#σ"
+             ]
+            ],
+            "kind": "combo",
+            "signals": {
+             "currentIndexChanged": 1
+            },
+            "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+           }
+          ]
          ],
          "hidden": true
         }
@@ -20968,6 +21415,7 @@
     ]
    ],
    "signals": {
+    "defaultElementsChosen": 1,
     "editingFinished": 1,
     "settingsChanged": 2,
     "userPresetsChanged": 1
@@ -25359,6 +25807,86 @@
                  },
                  {
                   "kind": "label",
+                  "text": "Default for new files"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.default-elements",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   }
+                  ],
+                  "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                 },
+                 {
+                  "kind": "label",
                   "text": "Fit check partner, eV · check/output"
                  },
                  {
@@ -25940,12 +26468,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -25955,6 +26514,7 @@
           ]
          ],
          "signals": {
+          "defaultElementsChosen": 1,
           "editingFinished": 1,
           "settingsChanged": 2,
           "userPresetsChanged": 1
