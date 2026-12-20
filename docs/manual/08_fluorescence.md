@@ -117,7 +117,8 @@ Element checks pages where their points came. A stop while the sum is fitted und
 those two pages with no points of this run: they show the last run's per-element fits, unmarked, as before. Nothing
 of a stopped run is saved: the list, the results, the workbook and the exports are as they were. The mark goes when
 a result lands, when you run Fit lines again, open a file, make new rows (Sum All, a merge) or take the spectra out
-of the selection.
+of the selection. New rows made while the sum is fitted leave the run drawing until you stop it; then the new rows
+are drawn, with no mark.
 
 A stop during the per-element fits keeps the sum, which is saved as before, and marks the elements' drawing "per-element
 fits stopped at k of n — not saved". A fit that fails puts the plots back as they were.

@@ -2270,7 +2270,8 @@ One line per changed interaction; the sections above give the details, `docs/not
   - Panel (b)'s element choice is unchanged, waiting on ruling (c).
   - The result list, the Ratio panel and PyMca beside are filled in at the end.
   - The mark also goes when new rows are made (Sum All, a merge), so that a stopped run is never drawn beside
-    another sum's list.
+    another sum's list. New rows made while the sum is fitted leave the run drawing, but a Stop after them keeps
+    nothing: the new rows are drawn (`mcaLiveRowsAnew`). A row deleted mid-run does not count.
   - The draw times are in `docs/notes/2026-12-20-live-display.md`.
 
 ## The MCA spectra plot looks like matplotlib (2026-12-09)

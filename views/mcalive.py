@@ -46,6 +46,7 @@ class LiveState:
         self.elements = sorted(int(e) for e in elements)
         self.axes = axes if axes is not None else (list(range(1, n + 1)), [nan] * n, [10.0] * n)
         self.rows_then = rows_then
+        self.rows_anew = False              # rows made anew in the sum's stage (Sum All, a merge): Stop drops it
         self.fits = [None] * n              # the Fit check's: XeRay's until the reader's comes
         self.reader = [False] * n
         self.last = None

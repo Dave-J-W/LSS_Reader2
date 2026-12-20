@@ -293,6 +293,45 @@ def test_rows_changed_mid_run_leave_the_running_display_on_show_and_stop_keeps_t
     assert recorder.exceptions == []
 
 
+@pytest.mark.parametrize('anew', ['sum all', 'merge'])
+def test_rows_made_anew_mid_run_drop_the_display_at_stop(window, qapp, tmp_path, recorder, monkeypatch, anew):
+    """#743, the backlog's B1: Sum All or a merge (rows made anew, not a row deleted) while the sum's stage runs, then
+    Stop: the display gives way, so that a stopped run is never drawn beside another sum's list (docs/MANUAL_NOTES.md,
+    chapter 8). The pane holds no live point and no stopped mark: it shows the new rows."""
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+    nums, _els, items, _ = _job_items(w, qapp, monkeypatch)
+    w.mcaSubTabs.setCurrentWidget(w.mcaPlotSplitter)
+    w.mcaCheckTimer.stop()
+    w.mcaLiveStart(nums)
+    w.mcaCheckSettle()
+    show = w.mcaLiveShow
+    j = next(i for i, it in enumerate(items) if it[0] == 'point') + 1
+    w.mcaLiveFits(items[:j])
+    ax = w.ui.mcaIntPlotMplWidget.canvas.ax
+    assert ax.get_title() == mcalive.RUNNING_SUM % (1, len(nums))
+    if anew == 'sum all':
+        w.mcaSumAll()
+    else:
+        w.uimcamerge = type('Merge', (), {'resLineEdit': type('Edit', (), {'text': lambda self: '0.5'})(),
+                                          'close': lambda self: None})()
+        w.mcaIntMerge()
+    rows = w.mcaIntData
+    assert len(rows) and w.mcaLiveRunning() is show                  # running: it goes on filling in (M2)
+    w.mcaLiveFits(items[j:j + 1])
+    task = type('Task', (), {'done': False, 'cancel': lambda self: None})()
+    monkeypatch.setattr(w, 'backgroundTasks', {'Fit lines': task})
+    w.mcaFitAction()                                                 # Stop fitting
+    monkeypatch.setattr(w, 'backgroundTasks', {})
+    assert w.mcaLiveStopped() is None and w.mcaLiveShow is None      # then the job's Cancelled: nothing to mark
+    assert w.mcaIntData is rows
+    assert 'stopped' not in ax.get_title() and w.mcaCheckLiveLabel.text() == ''
+    shown = [np.asarray(c.lines[0].get_ydata(), float) for c in ax.containers]
+    assert shown and all(len(y) == len(rows) for y in shown)
+    assert any(np.array_equal(y, np.asarray(rows, float)[:, 3], equal_nan=True) for y in shown)   # the new rows
+    assert recorder.exceptions == []
+
+
 def test_a_stopped_pane_honours_keep_fixed(window, qapp, tmp_path, recorder, monkeypatch):
     """#743, the Task 2 review: the live branch of updateMcaIntPlot leaves a fixed range of Plot options applied
     when ``keep_fixed``, as the results' branch does."""

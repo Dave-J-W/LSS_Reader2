@@ -4237,6 +4237,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         except ValueError:
             pass
         self.mcaIntData=[]
+        self.mcaLiveRowsAnew()          # #743: a Fit lines stopped after this gives way to these rows (B1)
         self.noteMcaIntOrigin()
         self.forgetMcaElements()
         self.ui.mcaDataListWidget.clear(); self.restoreMcaListToolTip()     # window sums: no fit chosen
@@ -4532,6 +4533,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             resolution=float(self.uimcamerge.resLineEdit.text())
             x=['frame','qz','energy'][self.ui.mcaXAxisComboBox.currentIndex()]
             self.mcaIntData=fluorescence.merge_rows(self.mcaIntData,x,resolution)
+            self.mcaLiveRowsAnew()      # #743: a Fit lines stopped after this gives way to these rows (B1)
             self.forgetMcaElements()
             if getattr(self,'mcaSumScript',None):
                 self.mcaMerges=getattr(self,'mcaMerges',[])+[(resolution,x)]
@@ -11345,6 +11347,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 self.updateRefPlotData()
             elif kind=='fluorescence':
                 self.mcaIntData=[list(r) for r in res.rows]
+                self.mcaLiveRowsAnew()              # #743: a Fit lines stopped after this gives way to them (B1)
                 self.noteMcaIntOrigin(None)         # remade from a recipe: pairs with no per-element result
                 self.forgetMcaElements()        # a remade sum has new points: the elements are of the old ones
                 self.updateMcaIntPlot()
@@ -14026,7 +14029,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         show=self.mcaLiveShown()
         if show is None:
             return None
-        self.mcaLiveStop(show)
+        if not self.mcaLiveStop(show):
+            return None                     # rows made anew while it ran: it gave way (the backlog's B1)
         show.dirty['pane']=True
         for e in getattr(self,'mcaCheckPages',[]):
             # the elements' stage: the Fit check shows the landed sum, nothing of the stage, and its play goes on (M8)
@@ -14046,10 +14050,27 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     def mcaLiveStop(self,show):
         """#743 (e): live display ``show`` stops (Stop pressed, or the job's Cancelled): the count drawn is kept. In
         the sum's stage it now stands over the rows on show (``rows_then``), however they changed while it ran, so
-        that rows made anew after Stop take its place, not those made before (the final review's M2)."""
+        that rows made anew after Stop take its place, not those made before (the final review's M2). Where the rows
+        were made anew while it ran (Sum All, a merge: mcaLiveRowsAnew), it gives way instead: it is dropped and the
+        new rows drawn, so that a stopped run is never drawn beside another sum's list (the backlog's B1). Returns
+        False where it gave way, else True."""
         if show.stopped is None and show.stage=='sum':
+            if show.rows_anew:
+                show.stop()
+                if getattr(self,'mcaLiveShow',None) is show:
+                    self.mcaLiveClear(redraw=True)
+                return False
             show.rows_then=getattr(self,'mcaIntData',None)
         show.stop()
+        return True
+
+    def mcaLiveRowsAnew(self):
+        """#743, the backlog's B1: the result rows were made anew (Sum All, a merge) while Fit lines runs in the sum's
+        stage. The display goes on filling in (the final review's M2), and gives way at Stop (mcaLiveStop). A row
+        deleted from the list does not count: Stop keeps the mark over the rows left."""
+        show=self.mcaLiveRunning()
+        if show is not None and show.owns_pane():
+            show.rows_anew=True
 
     def mcaLiveClear(self,redraw=False,pages=True):
         """#743: the live display dropped (its run landed or failed, or it gives way to a new run or another file):
