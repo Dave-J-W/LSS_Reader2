@@ -3110,17 +3110,21 @@ escan its own series) a click reads one escan's file, not every escan of the fil
 
 - **Cancel counts only the saved series' files** (2026-12-20; the owner's m04a answer, its alternative d2, through
   main man; m04a is the mockup of what Cancel does on that wait):
-  - What it does: opening a SPEC file leaves the spectra counts of its MCA files to a background job; a Save (or a
-    Live remake) that needs them before the job is done waits, with a busy bar "MCA files: waiting for the spectra
-    count" and its Cancel in the status bar. Cancel now counts on the window's thread only the MCA files of the series
-    being saved, and the save goes on; the job keeps counting the other files and lands as it would have without
-    Cancel. Before, Cancel counted every file of the open file on the window's thread, which on a slow network share
-    froze the window for longer than the wait it cut short.
-  - Where: the status bar's Cancel on that busy bar; `MainWindow.scanPointsKnown(scans)`, called by the save
-    (`saveToWorkbook`) and the remake (`remakeStale`) with the scans of the series they save (`seriesScansOf`).
+  - What it does: opening a SPEC file leaves the spectra counts of its MCA files to a background job; a Save (a
+    Save button, or an automatic save, the one written as the window closes too) that needs them before the job is
+    done waits, with a busy bar "MCA files: waiting for the spectra count" and its Cancel in the status bar. Cancel
+    now counts on the window's thread only the MCA files of the series being saved, and the save goes on; the job
+    keeps counting the other files and lands as it would have without Cancel. Before, Cancel counted every file of
+    the open file on the window's thread, which on a slow network share froze the window for longer than the wait it
+    cut short. (Live's remakes of out-of-date results do not wait: they start only once every count is known.)
+  - Where: the status bar's Cancel on that busy bar; `MainWindow.scanPointsKnown(scans)`, called by every save
+    (`saveToWorkbook`) with the scans of the series it saves (`seriesScansOf`); `remakeStale` passes its series'
+    scans too, though it is reached only once the counts are known.
   - When: only while a file just opened is still being counted, which happens with worker processes on (the
     Preferences default); with them off the opening counts every file itself and there is no wait.
   - Caveats: the counts are the same either way: the window and the job both count with
     `lss_core.mcafiles.count_spectra`, and the tests check the final counts equal the synchronous ones scan by
-    scan. A second Save of a series already counted does not wait again. Other callers that need every count (the
-    automatic save at the window's close) name no series and still count every file on Cancel.
+    scan. A second Save of a series already counted does not wait again. With Live on, a scan counted on Cancel is
+    counted against its SPEC points when the job started, as the job's own counts are, so the next live update sees
+    any point gained since and redraws it. `scanPointsKnown()` with no scans, which no part of the window calls (a
+    script could), keeps the old behaviour as a fallback: Cancel counts every file and drops the job.

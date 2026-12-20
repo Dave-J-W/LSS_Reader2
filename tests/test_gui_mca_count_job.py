@@ -30,11 +30,14 @@ What is checked, on synthetic files only:
   wait is the window's usual one, events handled and a busy bar shown, and Cancel counts here (review L3); closing
   the window with an automatic save to write takes the job's counts (review L2); another file opened during the
   save's wait is opened after the save, which is written as a save without the wait writes it;
-- Cancel on the wait of a save or a remake (m04a d2, the owner's choice of 2026-12-20) counts on the window's thread
-  only the files of the series it saves, and the save is written with them; the job is kept and lands later, every
-  count then the synchronous one; a tick while it runs (Live off and Live on) keeps the counts made here, Live on
-  telling a file grown since the opening once; a second save of a series already known does not wait; a caller that
-  names no scans still counts every file here and drops the job, as before;
+- Cancel on the wait of a save (m04a d2, the owner's choice of 2026-12-20), the automatic save at the close too, or
+  of remakeStale called directly, counts on the window's thread only the files of the series it saves, and the save
+  is written with them; the job is kept and lands later, every count then the synchronous one; a tick while it runs
+  (Live off and Live on) keeps the counts made here, Live on telling a file grown since the opening once and
+  counting against the SPEC points when the job started (a point gained meanwhile is seen to grow); the landing
+  keeps the window's newer entry of a file that grew after the job read it, reading nothing again; a second save of
+  a series already known does not wait; the fallback for a caller that names no scans counts every file here and
+  drops the job, as before;
 - counts left unknown with no job (a job that raises, a landing that fails) are counted by the next caller that
   needs them: the stale check, the save, a live tick (review L4);
 - with the heartbeat on, the landing is a section of the opening's run;
@@ -364,6 +367,9 @@ def test_a_file_grown_while_the_job_runs_is_seen_to_grow_live_on(window, qapp, r
 
 
 def test_the_save_and_remake_stale_wait_for_the_counts(window, qapp, recorder, tmp_path, gates):
+    """The save and remakeStale, called while the job runs, wait for it and use the complete counts. The remake step
+    tests the function remakeStale, called directly: no user path reaches it while counts are unknown
+    (checkStaleResults, its only caller, waits for the landing)."""
     spec = _make(tmp_path / 'data')
     w = window
     w.prefs['auto_save'] = False
@@ -649,7 +655,9 @@ def test_cancel_counts_only_the_saved_series_files_and_the_job_lands_later(windo
     """m04a d2 (the owner, 2026-12-20, through main man): Cancel on the wait of a save (or a remake) counts on the
     window's thread only the files of the series it saves (SERIES: scans 2 and 4), not every file the job counts; the
     save is written with those counts; the job is not dropped, a tick while it runs keeps the counts made here, and
-    its landing makes every count the synchronous one. A second save of the same series does not wait again."""
+    its landing makes every count the synchronous one. A second save of the same series does not wait again.
+    The remake step tests the function remakeStale, called directly: no user path reaches it while counts are
+    unknown (checkStaleResults, its only caller, waits for the landing)."""
     spec = _make(tmp_path / 'data')
     w = window
     w.prefs['auto_save'] = False
@@ -746,8 +754,9 @@ def test_after_cancel_a_tick_and_the_landing_keep_the_counts_made_here_live_on(w
 
 
 def test_cancel_with_no_scans_named_counts_every_file_here_as_before(window, qapp, recorder, tmp_path, gates):
-    """m04a d2 leaves a caller that names no scans (the automatic save at the close, any other caller) as it was:
-    Cancel drops the job and every unknown count is made on the window's thread."""
+    """m04a d2 keeps a fallback for a caller that names no scans (none in the window: the save, the automatic save at
+    the close and remakeStale all name theirs; a script or a later caller could): Cancel drops the job and every
+    unknown count is made on the window's thread, as before d2."""
     spec = _make(tmp_path / 'data')
     w = window
     w.mcaCountCache = {}
@@ -757,6 +766,108 @@ def test_cancel_with_no_scans_named_counts_every_file_here_as_before(window, qap
     _cancel_the_wait_soon(w)
     assert w.scanPointsKnown() == TRUE and w.mcaCount is None
     assert sorted(seen) == [(True, 'cj_%d_mca' % n) for n in (1, 2, 3, 4)]
+    assert recorder.exceptions == []
+
+
+def test_cancel_on_the_closes_automatic_save_counts_only_its_series_files(window, qapp, recorder, tmp_path, gates):
+    """m04a d2 at the close: the window closed while the job runs, with the fluorescence's automatic save to write
+    (the Ref Patch's bootstrap makes closeEvent write it: flushAutoSave -> autoSave -> saveMcaToWorkbook ->
+    saveToWorkbook, all the window's own). Cancel on its wait counts on the window's thread only the files of the
+    saved series (scans 2 and 4); the save is written with them, and the close drops the job after it."""
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.prefs['mca_elements'] = False                              # (the per-element save is not what is tested)
+    w.mcaCountCache = {}
+    gates.hold()
+    _open(w, spec)
+    w.seriesAll = [SERIES]
+    w.mcaIntData = np.ones((2, 5))                               # a fluorescence result of scans 2 and 4 to save
+    w.selectedScanNums = [2, 4]
+    w.mcaLineFits = None
+    w.refBoot = dict(task=None)                                  # a bootstrap, its automatic save to come
+    w.refWaitForErrors = lambda: None                            # (its wait is not what is tested here)
+    w.autoSavePending = ['mca']
+    seen = _counted_here(w)
+    _cancel_the_wait_soon(w)
+    w.close()
+    assert sorted(seen) == [(True, 'cj_2_mca'), (True, 'cj_4_mca')]     # only the series' files, here
+    rows = workbookmod.Workbook(w.workbookPath()).results()
+    assert len(rows) == 1 and rows[0]['kind'] == 'fluorescence' and rows[0]['series_points'] == 5
+    assert workbookmod.scan_points_of(rows[0]) == {2: 2, 4: 3}
+    assert w.mcaCount is None and _timer_idle(w)
+    assert recorder.exceptions == []
+
+
+def test_cancel_counts_against_the_spec_points_when_the_job_started_live_on(window, qapp, recorder, tmp_path, gates):
+    """m04a d2, Live on, as review M2 has it for the landing: scan 1's MCA file is ahead of its SPEC line (3 SPEC
+    points written, 5 spectra). A tick adds a 4th SPEC point while the count is unknown; Cancel on a save's wait then
+    counts the scan against the SPEC points when the job started (3), not 4, so the next tick sees it grown to 4 and
+    redraws the selection following it."""
+    import sweep
+    root = os.fspath(tmp_path / 'g')
+    os.makedirs(os.path.join(root, 'vortex'))
+    lines = _hkl(1, 'gs', 6, 5).splitlines(True)
+    data = [k for k, l in enumerate(lines) if l.strip() and not l.startswith('#')]
+    spec = synth.write_spec(os.path.join(root, 'gs'), [''.join(lines[:data[3]])])
+    me.write_mca_elements(os.path.join(root, 'vortex', 'gs_1_mca'), npts=5, nbins=64, scans=(1,), name='gs')
+    w = window
+    w.prefs['auto_save'] = False
+    w.prefs['live_interval_s'] = 3600                            # the test makes the ticks
+    w.mcaCountCache = {}
+    g = gates.hold()
+    _open(w, spec)
+    job = w.mcaCount
+    assert w.scanPoints == {1: None}
+    w.liveCheckBox.setChecked(True)
+    sweep._select_scans(w, qapp, [0])
+    reads, redraws = _watching(w)
+    with open(spec, 'a') as f:
+        f.write(''.join(lines[data[3]:data[4]]))                 # the 4th SPEC point, while the job runs
+    w.liveTick()
+    assert reads == [([], [])] and redraws == [] and w.scanPoints == {1: None}
+    seen = _counted_here(w)
+    _cancel_the_wait_soon(w)
+    assert w.scanPointsKnown(w.seriesScansOf([1])) == {1: 3}    # against the SPEC points when the job started
+    assert seen == [(True, 'gs_1_mca')] and w.mcaCount is job
+    w.liveStamp = None
+    w.liveTick()
+    assert reads[-1] == ([], [1]) and redraws == [[1]] and w.scanPoints == {1: 4}     # seen grown, and redrawn
+    g['event'].set()
+    _landed(w, qapp, job)
+    assert w.scanPoints == {1: 4}
+    w.liveStamp = None
+    w.liveTick()
+    assert reads[-1] == ([], []) and redraws == [[1]]            # once only
+    w.liveCheckBox.setChecked(False)
+    assert recorder.exceptions == []
+
+
+def test_the_landing_keeps_the_windows_newer_count_of_a_file_it_counted(window, qapp, recorder, tmp_path, gates):
+    """m04a d2, Live off: the job reads scan 4's MCA file (3 spectra); the file then grows to 5 and Cancel on a save's
+    wait counts it here (5). At the landing the job's older entry does not replace the window's newer one, so the
+    landing reads no file again on the window's thread, and every count ends the synchronous one."""
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.prefs['auto_save'] = False
+    w.mcaCountCache = {}
+    g = gates.hold(after=True)                                   # counts every file first, lands when the gate opens
+    _open(w, spec)
+    job = w.mcaCount
+    w.seriesAll = [SERIES]
+    assert g['counted'].wait(30)
+    synth.write_mca(w.mcaFilePath(4), _spectra(5))              # grown after the job read it, before Cancel
+    seen = _counted_here(w)
+    _cancel_the_wait_soon(w)
+    ids = w.saveToWorkbook('scan', [dict(scans=[2, 4], data=np.ones((2, 2)), columns=['x', 'y'],
+                                         label='saved while counting', recipe='x = 1')])
+    row = next(r for r in workbookmod.Workbook(w.workbookPath()).results() if r['id'] == ids[0])
+    assert workbookmod.scan_points_of(row) == {2: 2, 4: 5}
+    assert sorted(seen) == [(True, 'cj_2_mca'), (True, 'cj_4_mca')] and w.mcaCount is job
+    g['event'].set()
+    _landed(w, qapp, job)
+    assert sorted(seen) == [(True, 'cj_2_mca'), (True, 'cj_4_mca')]     # the landing read no file again here
+    assert w.scanPoints == {**TRUE, 4: 5}
+    assert w.scanPoints == _sync(w, spec)
     assert recorder.exceptions == []
 
 
