@@ -28,9 +28,12 @@ def test_today_reproduces_the_window_defaults():
     ref = fitlines.line_options({})
     assert lo == {'width': ref['width'], 'noise_kev': ref['noise_kev'], 'strip_escape': ref['strip_escape']}
     assert words == [] and extra == {'preset': mp.validate(mp.built_in('gauss'))[0]}
-    # rung 1, the fit before #632: fitcore's options for it are ElementsOptions()' own
+    # rung 1, the fit before #632: fitcore's options for it are ElementsOptions()' own, but for the family's lines'
+    # ratios (every built-in asks for the family's lines, 'window' with free ratios, since the owner's choice of
+    # 2026-12-19, #739 (c); with no line asked none is placed, as ElementsOptions())
     eo = presets.to_options(extra['preset']).elements
-    assert _fields_equal(eo, elements.ElementsOptions(line_options=eo.line_options)) is None
+    assert _fields_equal(eo, elements.ElementsOptions(line_options=eo.line_options, family_ratios='free')) is None
+    assert (eo.family_lines, extra['preset']['family']) == ('none', {'mode': 'window', 'ratios': 'free'})
     # the default preset is the reader's default since #640: the same sum fit, and the per-element fit's defaults
     fields2, lo2, extra2, words2 = mp.to_legacy(mp.built_in(mp.DEFAULT))
     assert (fields2, lo2, words2) == (fields, lo, [])

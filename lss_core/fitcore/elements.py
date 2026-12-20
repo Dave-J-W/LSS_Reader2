@@ -245,10 +245,22 @@ sum and each element alike:
   its one series);
 - ``family_lines`` ``'edge'``: the line's family's groups just beyond the window, by Fit lines' rule
   (``fluorescence.edge_lines``, #365), the window widened one detector width past them and their energies added to the
-  series fit's centres, as Fit lines does; ``'window'``: those and the family's groups inside the window (their
-  energies added to the series fit's centres too, so that the series fit that starts the line and centres its pull
-  sees them). The family is ``family`` (a key of the line table, Target's), else the one ``fluorescence.guess_family``
-  guesses from the line asked for and the beam; its lines are ``fluorescence.family_rows`` under each point's beam
+  series fit's centres, as Fit lines does; ``'window'``: the family's groups inside the window (their energies added
+  to the series fit's centres too, so that the series fit that starts the line and centres its pull sees them), the
+  window first widened past the groups just beyond it by card s99's rule (``_widened``; #739 (c), the owner's choice
+  of 2026-12-19, which turns it on in the built-in presets: a group of 5 % or more of the strongest within 2 detector
+  widths past an edge takes the edge one width beyond it, and again for any within one width of the new edge; the top
+  kept clear of the beam as Fit lines keeps it). Before, 'window' took 'edge''s groups beyond the window: Fit lines'
+  rule takes a group of 0.3 or more within one width and widens one width past it, which can take in, half, a weaker
+  group past that (card s98's curve: chi2/dof 5.0 against 1.15). 'window' places the family only where the series'
+  sum shows one of its groups (card s99's flag, ``_family_seen``; card s106: placed on every line, the free heights
+  of groups the data do not show took other lines or nothing, and slid the line), and there the series fit that starts
+  the line and centres its pull is the one before the widening: on the box asked for, with the groups inside it (card
+  s106: with the widened box's groups too it took most of the fit's time and could start the line on a group);
+  elsewhere the fit is as with none. Under the scatter peak a group needs no upper bound on its ratio to the line's
+  (``FAMILY_SEEN_SCATTER``): the scatter adds counts there (tests/test_family_lines.py's Kbeta under the elastic).
+  The family is ``family`` (a key of the line table, Target's), else the one ``fluorescence.guess_family`` guesses
+  from the line asked for and the beam; its lines are ``fluorescence.family_rows`` under each point's beam
   (``beam_kev``), so an L family's ratios follow the beam across its edges. Lines the detector cannot part (each within
   half a detector width of the one before) are one group, at their intensity-weighted energy; the line's own group
   (the one holding the line nearest the line asked for) is the element's line, as today, and a group weaker than
@@ -391,7 +403,7 @@ from ._deps import Cancelled, ensure, parallel_map
 from . import scatter as scatter_model
 from . import target as targets
 from .fluorescence import EDGE_STRENGTH, detector_fwhm, edge_lines, family_rows, guess_family, measure_run_noise,     strip_escape
-from .fluorescence import escape_mode, escape_template, fit_escape
+from .fluorescence import compton_kev, escape_mode, escape_template, fit_escape
 from . import fluorescence as _fl                       # #739 step 8: Fit lines' line test, fallback and limits
 
 METHOD = 'the sum free, then each element from it, free (the owner, 2026-12-10)'
@@ -430,10 +442,34 @@ PEAKS = {'line': "the element's line only (the series' sum's other peaks left to
 FAMILY_MODES = {'none': 'not fitted',
                 'edge': "the family's line groups just beyond the window (Fit lines' rule, #365), the window widened "
                         "one detector width past them",
-                'window': "the family's line groups inside the window, and those just beyond it (as 'edge')"}
+                'window': "the family's line groups inside the window, the window widened past those just beyond it "
+                          "(card s99's rule, the built-ins' since 2026-12-19), where the series' sum shows one of "
+                          "them (card s99's flag)"}
 FAMILY_RATIOS = {'table': "held at the line table's ratios to the line", 'free': 'each group its own height',
                  'group': "one scale on the line table's ratios"}
 FAMILY_MIN = 0.01        # of the family's strongest group: weaker groups are left to the background (the spec's 1 %)
+# 'window''s widening (#739 (c), the owner 2026-12-19; card s99's rule, ``_widened``): a group of at least
+# FAMILY_WIDEN of the family's strongest (their mean intensities over the points) within FAMILY_REACH detector widths
+# (at the group) past an edge takes the edge one detector width (at the line) beyond it; then any such group within one
+# width past the new edge does too, at most FAMILY_PASSES times
+FAMILY_WIDEN = 0.05
+FAMILY_REACH = 2.0
+FAMILY_PASSES = 6
+# 'window''s gate (#739 (c); card s99's flag, card s106; ``_family_seen``): the family is placed only where the series'
+# sum shows one of its groups. A group counts that is at least FAMILY_SEEN_REL of the line's own group (their mean
+# intensities over the points) and lies inside the box asked for, more than one detector width (at the line) from the
+# line, or within FAMILY_SEEN_NEAR detector widths (at the group) past its edge. It is seen where it lies within
+# FAMILY_SEEN_CLOSE widths of the line (the sum cannot part them), or where its net counts on the sum (a band one width
+# wide, less the mean of the bands 1 to 1.5 widths either side) stand at FAMILY_SEEN_SIGMA or more, their ratio to the
+# line's within 1/FAMILY_SEEN_RATIO to FAMILY_SEEN_RATIO times the table's; a group under the scatter peak (from
+# FAMILY_SEEN_SCATTER widths below the Compton, at 90 degrees, to as many above the beam, both at the median beam) only
+# needs its lower bound, the scatter adding counts there
+FAMILY_SEEN_REL = 0.05
+FAMILY_SEEN_NEAR = 2.0
+FAMILY_SEEN_CLOSE = 1.5
+FAMILY_SEEN_SIGMA = 5.0
+FAMILY_SEEN_RATIO = 2.0
+FAMILY_SEEN_SCATTER = 2.0
 _SHAPE_PARS = {'gauss': (), 'gstep': ('step',), 'gtail': ('tail', 'tail_kev'), 'tail': ('tail', 'tail_kev', 'step')}
 _TAILED = ('gtail', 'tail')
 _STEPPED = ('gstep', 'tail')
@@ -1519,15 +1555,114 @@ def _family_groups(fam, beams, noise_kev):
     return out
 
 
-def _family(opt, o, x, n_points, given_window=None):
+def _widened(centre, x_range, groups, main, at, beam_kev, noise_kev):
+    """'window''s box (#739 (c), the owner's choice of 2026-12-19; card s99's rule, its census's wide fit): the box
+    ``x_range`` about the line asked for (``centre``) widened past the family's groups that lie just beyond it, so that
+    none is half in it. ``groups`` (``_family_groups``), ``main`` (the line's group), ``at`` (each group's keV), the
+    median beam ``beam_kev``. A group other than the line's of at least ``FAMILY_WIDEN`` of the strongest (their mean
+    intensities over the points) lying within ``FAMILY_REACH`` detector widths (``detector_fwhm`` at the group) past an
+    edge moves that edge one detector width (at the line) beyond it; then, at most ``FAMILY_PASSES`` times, any such
+    group within one width past the new edge does too. As Fit lines' rule (``fluorescence.edge_lines``), the top stays
+    clear of the beam: a group is taken past the top only where it plus a width is at most the beam energy less the
+    box's half-width. Returns (lo, hi), keV; the box as given where no group is near."""
+    lo0, hi0 = min(x_range), max(x_range)
+    fw = detector_fwhm(centre, noise_kev)
+    mean = np.array([float(np.mean(g['inten'])) for g in groups])
+    top = float(np.max(mean)) if len(mean) else 0.0
+    near = [g for g in range(len(groups)) if g != main and top > 0 and mean[g] >= FAMILY_WIDEN * top]
+    ceiling = float(beam_kev) - max(abs(centre - lo0), abs(hi0 - centre))
+    lo, hi = lo0, hi0
+    for g in near:
+        d, reach = at[g], FAMILY_REACH * detector_fwhm(at[g], noise_kev)
+        if hi0 < d <= hi0 + reach and d + fw <= ceiling:
+            hi = max(hi, d + fw)
+        elif lo0 - reach <= d < lo0:
+            lo = min(lo, d - fw)
+    for _ in range(FAMILY_PASSES):
+        moved = False
+        for g in near:
+            d = at[g]
+            if hi < d <= hi + fw and d + fw <= ceiling:
+                hi, moved = d + fw, True
+            elif lo - fw <= d < lo:
+                lo, moved = d - fw, True
+        if not moved:
+            break
+    return lo, hi
+
+
+def _family_seen(groups, main, at, box, total, noise_kev, beam_kev):
+    """'window''s gate (card s99's flag, its census's "seen"; #739 (c), card s106): the family's groups that the
+    series' sum shows, by the rule at ``FAMILY_SEEN_REL`` (those within ``FAMILY_SEEN_CLOSE`` widths of the line
+    count as seen). ``groups``, ``main``, ``at``: ``_family``'s; ``box``: the box asked for (lo, hi), keV; ``total``:
+    the sum's spectra, one (n, 3) array per point (x, counts, sigma); ``beam_kev``: the median beam. Returns (the
+    seen groups' indices, the groups that counted)."""
+    x = np.asarray(total[0][:, 0], float)
+    y, v = np.zeros(len(x)), np.zeros(len(x))
+    for d in total:                                       # the series' sum: the points' sums added
+        if d is None or len(d) != len(x) or not np.allclose(d[:, 0], x):
+            continue
+        y += np.nan_to_num(d[:, 1])
+        v += np.nan_to_num(d[:, 2]) ** 2
+
+    def band(a, b):
+        m = (x >= a) & (x <= b)
+        return float(y[m].sum()), float(v[m].sum()), int(m.sum())
+
+    def net(e, fw):                                       # net counts in one width about e, and their sigma
+        c, var, n = band(e - fw / 2, e + fw / 2)
+        lo_c, _, n_lo = band(e - 1.5 * fw, e - fw)
+        hi_c, _, n_hi = band(e + fw, e + 1.5 * fw)
+        if n == 0 or n_lo == 0 or n_hi == 0:
+            return 0.0, 0.0
+        val = c - 0.5 * (lo_c / n_lo + hi_c / n_hi) * n
+        return val, val / np.sqrt(max(var, 1e-300))
+
+    mean = np.array([float(np.mean(g['inten'])) for g in groups])
+    e1 = at[main]
+    fw1 = detector_fwhm(e1, noise_kev)
+    line_net = net(e1, fw1)[0]
+    lo, hi = box
+    seen, counted = [], []
+    for g in range(len(groups)):
+        if g == main or not mean[main] > 0:
+            continue
+        rel = mean[g] / mean[main]
+        if rel < FAMILY_SEEN_REL:
+            continue
+        d, fw = at[g], detector_fwhm(at[g], noise_kev)
+        inside = lo <= d <= hi and abs(d - e1) > fw1
+        near = hi < d <= hi + FAMILY_SEEN_NEAR * fw or lo - FAMILY_SEEN_NEAR * fw <= d < lo
+        if not (inside or near):
+            continue
+        counted.append(g)
+        if abs(d - e1) < FAMILY_SEEN_CLOSE * fw1:
+            seen.append(g)
+            continue
+        val, sig = net(d, fw)
+        ratio = val / line_net if line_net > 0 else float('nan')
+        scattered = compton_kev(beam_kev) - FAMILY_SEEN_SCATTER * fw <= d <= beam_kev + FAMILY_SEEN_SCATTER * fw
+        near_table = np.isfinite(ratio) and rel / FAMILY_SEEN_RATIO <= ratio and (
+            scattered or ratio <= FAMILY_SEEN_RATIO * rel)
+        if sig >= FAMILY_SEEN_SIGMA and near_table:
+            seen.append(g)
+    return seen, counted
+
+
+def _family(opt, o, total, given_window=None):
     """The family's lines for this fit (module docs, "Several peaks and the family's lines"): (the plan, or None where
-    none is fitted; the line options, for 'edge' and 'window' with the box widened one detector width past the groups
-    just beyond it and the groups' energies added to the series fit's centres, as Fit lines does (#365); notes).
+    none is fitted; the line options, for 'edge' with the box widened one detector width past the groups just beyond
+    it, as Fit lines does (#365), for 'window' widened by ``_widened`` (card s99's rule), and the groups' energies added
+    to the series fit's centres; notes).
     ``given_window``: the window of a series fit given to ``fit_elements``, which is kept (nothing beyond it can be
-    fitted). The plan: dict(family, groups (``_family_groups``), main (the line's group), selected (the groups fitted),
-    top (each point's strongest group's intensity))."""
+    fitted). ``total``: the sum's spectra, one per point ('window''s gate, ``_family_seen``, reads their sum). The plan:
+    dict(family, groups (``_family_groups``), main (the line's group), selected (the groups fitted), top (each point's
+    strongest group's intensity), start (for 'window', the line options the series fit that starts the line takes: the
+    ones asked for; else None))."""
     if opt.family_lines == 'none':
         return None, o, []
+    x, n_points = total[0][:, 0], len(total)
+    asked = o
     say = "the family's lines (%s): " % opt.family_lines
     if not o.centres:
         return None, o, [say + 'no line asked for, so none is fitted (they are placed from it)']
@@ -1552,10 +1687,16 @@ def _family(opt, o, x, n_points, given_window=None):
               np.any(groups[g]['inten'] >= FAMILY_MIN * np.where(top > 0, top, np.inf))]
     fw = detector_fwhm(centre, opt.noise_kev)
     notes, selected, edges = [], [], []
+    given = None if not o.x_range else (min(o.x_range), max(o.x_range))
     if given_window is not None:
         box = tuple(given_window)
         notes.append(say + "the series fit was given, so its window is kept: the family's groups beyond it are not "
                            "fitted")
+    elif o.x_range and opt.family_lines == 'window':        # #739 (c), the owner 2026-12-19: card s99's rule
+        widened = _widened(centre, o.x_range, groups, main, at, med, opt.noise_kev)
+        if widened != (min(o.x_range), max(o.x_range)):
+            o = replace(o, x_range=widened)
+        box = _window(x, o)[1]
     else:
         box = _window(x, o)[1]
         if o.x_range:
@@ -1585,10 +1726,28 @@ def _family(opt, o, x, n_points, given_window=None):
             "no group of it just beyond the window by Fit lines' rule (#365: within a detector width, at least %g of "
             "its strongest)" % EDGE_STRENGTH))
         return None, o, notes
+    start = None
+    if opt.family_lines == 'window' and given_window is None:     # card s99's flag (#739 (c), card s106)
+        seen, counted = _family_seen(groups, main, at, given or _window(x, asked)[1], total, opt.noise_kev, med)
+        if not seen:
+            notes.append(say + '%s%s: %s, so none is fitted (card s99\'s flag)' % (
+                fam, how, "no group of it at least %g %% of the line's near the window" % (100 * FAMILY_SEEN_REL)
+                if not counted else "the series' sum shows none of its groups near the window (%s) at %g sigma "
+                                    "near the table's ratio" % (', '.join(groups[g]['name'] for g in counted),
+                                                                FAMILY_SEEN_SIGMA)))
+            return None, asked, notes
+        notes.append(say + "the series' sum shows %s (card s99's flag)" % ', '.join(groups[g]['name'] for g in seen))
+        # the start (card s106): the box asked for and the groups inside it, as 'window' started it before s99's rule
+        lo_a, hi_a = _window(x, asked)[1]
+        inside_asked = [at[g] for g in selected if lo_a <= at[g] <= hi_a and
+                        all(abs(at[g] - float(c)) > 0.5 * fw for c in asked.centres)]
+        start = asked if not inside_asked else replace(asked, centres=tuple(asked.centres) + tuple(inside_asked),
+                                                       n_peaks=max(asked.n_peaks, 1) + len(inside_asked))
     notes.append(say + '%s%s: the %s group(s) at %s keV, %s%s' % (
         fam, how, ', '.join(groups[g]['name'] for g in selected), ', '.join('%.3f' % at[g] for g in selected),
-        FAMILY_RATIOS[opt.family_ratios], '; the window widened to %.3f to %.3f keV' % o.x_range if edges else ''))
-    return dict(family=fam, groups=groups, main=main, selected=selected, top=top, beams=beams), o, notes
+        FAMILY_RATIOS[opt.family_ratios], '; the window widened to %.3f to %.3f keV' % o.x_range
+        if o.x_range and (min(o.x_range), max(o.x_range)) != given else ''))
+    return dict(family=fam, groups=groups, main=main, selected=selected, top=top, beams=beams, start=start), o, notes
 
 
 def _companions_at(plan, k, how, noise_kev):
@@ -3217,11 +3376,20 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     prep = _prep(opt)
     tot = [prep(d) for d in total]
     els = [[None if d is None else prep(d) for d in sp] for sp in spectra]
-    fam_plan, o, fam_notes = _family(opt, o, tot[0][:, 0], len(tot), None if series is None else series[1])
+    fam_plan, o, fam_notes = _family(opt, o, tot, None if series is None else series[1])
+    # 'window', where it places the family (card s106): the series fit that starts the line is the one before the
+    # widening, on the box asked for with the groups inside it; the window is the box widened
+    o_start = None if fam_plan is None else fam_plan.get('start')
+
+    def started(fit):
+        if o_start is None:
+            return fit
+        return fit[0], _window(tot[0][:, 0], o)[1], fit[2], fit[3], fit[4]
+
     with prog.stage(5, text="the series' sum"):
         keep = {}                               # #739 step 9a: the series fit of the sum, for the result
-        shape, window, starts, j, n_other = series if series is not None else _series(tot, o, weights=opt.weights,
-                                                                                    keep=keep)
+        shape, window, starts, j, n_other = series if series is not None else started(
+            _series(tot, o if o_start is None else o_start, weights=opt.weights, keep=keep))
     if lt is not None:                          # #739 step 8: the line test fitted it, as Fit lines does
         escape, esc_notes = lt['escape'], list(lt['escape_notes'])
     else:
@@ -3233,8 +3401,9 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
         tot = [prep(d) for d in total]
         els = [[None if d is None else prep(d) for d in sp] for sp in spectra]
         if series is None:                      # Fit lines' own series fit with the escape
-            shape, window, starts, j, n_other = _series(tot, o, [escape_template(d, escape['shift']) for d in tot],
-                                                        escape['scale'], weights=opt.weights, keep=keep)
+            templates = [escape_template(d, escape['shift']) for d in tot]
+            shape, window, starts, j, n_other = started(_series(tot, o if o_start is None else o_start, templates,
+                                                                escape['scale'], weights=opt.weights, keep=keep))
     ref_peaks = None if starts is None else starts[0].peaks  # the series' peaks: its fit's, or the shape handed in
     if hs is not None:                          # #739 step 8: the shape the line test found (or its fallback's)
         box = _window(tot[0][:, 0], o)[1]
