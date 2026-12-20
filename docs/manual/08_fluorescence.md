@@ -372,7 +372,8 @@ marked "not fitted here" in the legend. Outside the window a piece is only carri
 the Si escape of the elastic peak, of a fitted line, of a stronger peak, or of the Compton peak, with
 "(stripped before the fit)" or "(not modelled)". Any other peak gets the table's lines near its energy, each
 with a question mark ("not modelled: Fe Kβ?"), or "not modelled: a peak at … keV". The energy alone cannot
-tell two lines apart, so a name is only a guess.
+tell two lines apart, so a name is only a guess. A peak is labelled from 3 σ above its surroundings, so a weak
+peak shows, but now and then (about 1 spectrum in 75 on made-up data) a label comes from noise alone.
 
 The line under the plot says which fit it shows. For the Sum it says the scatter is not held (the sum's fit
 carries the scatter in its polynomial); the other pieces are still drawn. Whether the plot is shown is not kept

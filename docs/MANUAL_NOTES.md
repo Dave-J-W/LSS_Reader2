@@ -2925,6 +2925,9 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     of peaks not modelled explain the escapes first (the elastic's, a fitted line's or a stronger peak's, the Compton
     peak's); an element is named only as a guess from its energy, with a question mark. A peak beside a strong one
     can go unlabelled. Whether the plot is shown is not kept between sessions.
+  - Threshold (`fitpreview.LINE_Z`): 3 σ since 2026-12-20, the owner's m03a answer (c2, through main man; it was
+    5 σ). On the mockup's made-up spectra a weak isolated peak is labelled about a quarter of the time, and about
+    1 spectrum in 75 (1.3 %) gets a label from noise alone.
 - **The Fit check's 1 / 2 / 4** (#738, the MCA Fit setup rebuild, its Task 7b; the owner's spec of 2026-12-17,
   "Fit check 1 / 2 / 4"):
   - What it does: a 1 / 2 / 4 switch in the Fit check's row of controls. 1 (the default) is the Fit check as it was;

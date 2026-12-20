@@ -332,6 +332,20 @@ def test_a_line_the_model_does_not_cover_is_labelled_where_it_shows_and_hedged()
     assert F.unmodelled_lines(flat, 5.0, 8.0, beam_kev=10.0) == []
 
 
+def test_a_weak_peak_between_3_and_5_sigma_is_labelled():
+    """The owner's m03a answer, c2 (through main man, 2026-12-20): the Background plot labels a peak from 3 σ above
+    its side bands, where it took 5 σ before. A weak isolated peak standing between the two is labelled now."""
+    assert F.LINE_Z == 3.0
+    spec = _gauss_spectrum([(7.48, 380.0)], bg=300.0, lo=5.0, hi=8.0, seed=5)
+    z = F._Profile(spec, F.LINE_FWHM_KEV).z
+    i = int(np.argmin(abs(spec[:, 0] - 7.48)))
+    peak_z = float(z[max(i - 3, 0):i + 4].max())
+    assert 3.0 <= peak_z < 5.0, peak_z                        # the case c2 adds: below the old 5 σ
+    got = F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None)
+    assert any(abs(g['energy'] - 7.48) < 0.03 for g in got), got
+    assert not any(abs(g['energy'] - 7.48) < 0.03 for g in F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None, z=5.0))
+
+
 def test_the_fitted_lines_own_si_escapes_are_named_as_escapes_not_elements():
     """The review's Cu probe: Cu Kα 8.048 and Kβ 8.905 keV with 0.6 % Si escapes, beam 9.2 keV, the model covering
     Kα. The Kβ escape (7.165 keV) was labelled "Fe Kβ" and "Dy Lβ1"; it is the escape of the 8.905 keV peak, and the

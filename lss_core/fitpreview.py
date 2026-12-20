@@ -467,7 +467,10 @@ BG_BELOW_WINDOW = BG_ABOVE_WINDOW = 1.0     # keV: without a beam energy, the fi
 NO_BEAM = 'no beam energy: the fit window widened by 1 keV each side'
 ABSENT = 'this element is absent at the hottest point'      # the Background plot's point is the hottest
 LINE_FWHM_KEV = 0.15        # a line's width for ``unmodelled_lines``' peak search (about the detector's at 6 keV)
-LINE_Z = 5.0                # sigma: a peak "shows" where its channels stand this far above their side bands
+# sigma: a peak "shows" where its channels stand this far above their side bands. 3 since the owner's m03a answer
+# (c2, through main man, 2026-12-20; it was 5): a weak isolated peak is labelled about a quarter of the time on the
+# mockup's made-up spectra, and about 1 spectrum in 75 (1.3 %) gets a label from noise alone (the Addendum says so)
+LINE_Z = 3.0
 LINE_TOL_KEV = 0.03         # a peak is an escape, or near a table line, within this of its energy
 COMPTON_TOL_KEV = 0.1       # the Compton peak's width either side, for its escape
 COMPTON_ANGLES = (60.0, 120.0)      # degrees: the band of scattering angles where the scan's own is not known
