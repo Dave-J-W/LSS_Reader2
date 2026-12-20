@@ -369,6 +369,30 @@ def test_peak_labeling_off_labels_nothing_and_skips_the_search(monkeypatch):
     assert F.unmodelled_of(on, None) == []
 
 
+def test_relabelling_the_same_pieces_follows_the_threshold():
+    """The m03r review's minor finding 1: ``unmodelled_of`` must use the threshold it is given, not the default. On
+    the edge scan's point 4 with a weak peak added above the beam (60 photons, σ 0.06 keV, at 10.75 keV; 4.36 σ above
+    its side bands), the same pieces label it at 3σ and 4σ, not at 5σ, as ``background_of`` does at each."""
+    from test_scatter import MON
+    _sp, total, beams, _sh, r = _scatter_sum()
+    k, at = 4, 10.75
+    d = np.array(total[k], float)
+    e = d[:, 0]
+    d[:, 1] += 60.0 * 0.01 * np.exp(-0.5 * ((e - at) / 0.06) ** 2) / (0.06 * math.sqrt(2 * math.pi)) / MON
+    z = F._Profile(d, F.LINE_FWHM_KEV).z
+    i = int(np.argmin(abs(e - at)))
+    assert 4.0 <= float(z[i - 3:i + 4].max()) < 5.0
+    on = F.background_of(r, k, d, beam_kev=beams[k])
+
+    def there(labels):
+        return sum(abs(g['energy'] - at) < 0.03 for g in labels)
+    assert there(on['unmodelled']) == 1                     # the default, 4σ
+    assert there(F.unmodelled_of(on, 3.0)) == there(F.unmodelled_of(on, 4.0)) == 1
+    assert there(F.unmodelled_of(on, 5.0)) == 0
+    for zz in (3.0, 5.0):
+        assert F.unmodelled_of(on, zz) == F.background_of(r, k, d, beam_kev=beams[k], line_z=zz)['unmodelled']
+
+
 def test_the_fitted_lines_own_si_escapes_are_named_as_escapes_not_elements():
     """The review's Cu probe: Cu Kα 8.048 and Kβ 8.905 keV with 0.6 % Si escapes, beam 9.2 keV, the model covering
     Kα. The Kβ escape (7.165 keV) was labelled "Fe Kβ" and "Dy Lβ1"; it is the escape of the 8.905 keV peak, and the

@@ -1007,6 +1007,47 @@ def test_auto_detected_peak_labeling_beside_the_plot_relabels_without_a_refit(qa
     assert recorder.exceptions == []
 
 
+def test_the_peak_labeling_choice_survives_a_full_redraw(qapp, recorder, scan):
+    """The m03r review's finding 1: a choice other than the default holds when the plot is made anew, not only
+    relabelled: after the points are refitted (a new generation), after the scans are selected again (the series'
+    fit, kept from before, drawn in a new generation) and after the plot is hidden and shown. 3σ keeps the weak peak
+    labelled; off keeps every label away."""
+    series = _with_a_weak_peak(scan)
+    v = _view(series)
+    _shown(v, qapp)
+    v.show_background(True)
+    combo = v.peakLabelsCombo
+    step = [False]
+
+    def redraws():
+        """Each way the plot is made anew, yielding after each; the generation it shows moves every time."""
+        g = v.background_generation()
+        step[0] = not step[0]
+        v.set_settings(v.example_settings(step=step[0]), at_once=True)     # the points refitted
+        assert v.wait_idle(60) and v.background_generation() != g
+        yield 'refit'
+        g = v.background_generation()
+        v.set_series(*series, selection=('again', step[0]))                 # selected anew: its fit drawn anew
+        assert v.wait_idle(60) and v.background_generation() != g
+        yield 'selected again'
+        v.show_background(False)
+        v.show_background(True)
+        yield 'hidden and shown'
+
+    def weak():
+        return sum(abs(e - WEAK_KEV) < 0.03 for e in v.background_label_energies())
+    combo.setCurrentIndex(combo.findText('3σ'))
+    assert weak() == 1
+    for how in redraws():
+        assert combo.currentText() == '3σ' and weak() == 1, (how, v.background_label_energies())
+    combo.setCurrentIndex(combo.findText('off'))
+    assert v.background_labels() == []
+    for how in redraws():
+        assert combo.currentText() == 'off' and v.background_labels() == [], (how, v.background_labels())
+        assert {'data', 'polynomial', 'total'} <= set(v.background_line_names()), how
+    assert recorder.exceptions == []
+
+
 def test_an_element_absent_at_the_hottest_point_says_so(qapp, recorder, scan):
     """The review's finding 8: element 2 with no spectrum at the hottest point read "point N, the hottest: the
     series' fit there; no fit yet"."""
