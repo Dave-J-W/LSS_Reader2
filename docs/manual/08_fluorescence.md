@@ -107,7 +107,11 @@ The plots fill in as the fits come in, spectrum by spectrum, so you can watch a 
   fitted ("Fit lines: 5 of 20 fitted"). With the per-element fits, Combined (hollow diamonds) and, with Elements on,
   each element's line;
 - **the Fit check:** (b) shows each spectrum's fit as it is made, (c) the result so far, and the extra panels of
-  1 / 2 / 4 each fit as it comes; (d) waits for the result;
+  1 / 2 / 4 each fit as it comes; (d) waits for the result. While the per-element fits run, after the sum, (b)
+  shows the newest spectrum's fit of one element: the element whose panel you last clicked on the Elements page,
+  else the one with the most counts in that spectrum, its title saying which ("last clicked" or "most counts").
+  (c) keeps the sum, and the Fit check's play through the sum's fits waits until the elements are done (or
+  stopped); a spectrum you pick meanwhile stops that play, as it always does;
 - **Elements and Element checks:** the elements' fits so far, redrawn when an element's fit comes, at most once a
   second, and after a slow redraw only once the window has had as long again to itself.
 
@@ -125,8 +129,10 @@ a result lands, when you run Fit lines again, open a file, make new rows (Sum Al
 of the selection. New rows made while the sum is fitted leave the run drawing until you stop it; then the new rows
 are drawn, with no mark.
 
-A stop during the per-element fits keeps the sum, which is saved as before, and marks the elements' drawing "per-element
-fits stopped at k of n — not saved". A fit that fails puts the plots back as they were.
+A stop during the per-element fits writes none of the elements and keeps the sum, which is saved as before. The
+elements' drawing is marked "elements stopped at k of n, not saved; the sum is saved". Where nothing saves the sum
+(automatic saving off in Preferences, or the workbook's write access given up), the mark ends "the sum is kept"
+instead. A fit that fails puts the plots back as they were.
 
 ### Fit lines: the reader's fit and XeRay
 
