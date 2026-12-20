@@ -363,3 +363,21 @@ def test_the_extra_panels_show_each_fit_as_it_comes(window, qapp, tmp_path, reco
     assert all(len(pn.model_line.get_data()[0]) for pn in panels)
     w.mcaLiveEnd(redraw=True)
     assert recorder.exceptions == []
+
+
+def test_the_result_panel_says_fit_lines_is_running_before_the_first_point(window, qapp, tmp_path, recorder,
+                                                                           monkeypatch):
+    import test_gui_mca_check_blit as blit
+    w = blit._open(window, qapp, tmp_path, 'xf')
+    nums, _els, _items, _ = _job_items(w, qapp, monkeypatch)
+    e = w.mcaCheckPages[0]
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    w.mcaCheckTimer.stop()
+    w.mcaLiveStart(nums)
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    texts = [t.get_text() for t in e['axes']['c'].texts]
+    assert texts and not any('run Fit lines' in t for t in texts)              # it is running, not to be run
+    assert any(w.mcaLiveShow.note() in t for t in texts)
+    w.mcaLiveEnd(redraw=True)
+    assert recorder.exceptions == []

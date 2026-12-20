@@ -196,7 +196,7 @@ def _panel_result(axes, st, k):
     ax = axes['c']
     r = st.get('rows')
     if r is None or not len(r['x']):
-        _empty(ax, 'run Fit lines')
+        _empty(ax, st.get('rows_why') or 'run Fit lines')     # #743: "Fit lines: 0 of 9 fitted" while it runs
         return
     x = np.asarray(r['x'], float)
     groups = _groups(st)

@@ -13962,7 +13962,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         partner."""
         note=show.note()
         if running:
-            st.update(fits=show.fits,live=True,partner_why='Fit lines is running')
+            st.update(fits=show.fits,live=True,partner_why='Fit lines is running',
+                      rows_why=show.note())     # (c) before the first point: the live words, not "run Fit lines"
         else:
             st.update(fits=show.shown_fits(),live=False,stopped=note,partner_why=note)
         st['j']=0                           # the line first in each fit (fitcore's engine result; the extra panels)
