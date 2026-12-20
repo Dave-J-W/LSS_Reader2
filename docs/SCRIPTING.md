@@ -445,8 +445,10 @@ detector model's instead, which needs the detector's own noise. The default, `de
 for a series; `False` keeps the free width for one spectrum too. When the line found in the sum cannot be the element's (width outside 0.5–2.5 × the detector model's FWHM at the
 line, or the centre more than half that width from the line asked for; `fl.credible_line`, 2026-11-29, #259), the
 sum's shape is not used (`credible=False` keeps the old behaviour). Then, or when the sum shows no line, every
-spectrum is fitted at the detector's width with the centre fixed at the asked energy, over the box (the fallback,
-2026-12-03, #407; the owner: "Refusal is not an option for fitting"): `both['each']` holds signed areas with
+spectrum is fitted at the detector's width with the centre fixed at the asked energy, over the box, with the
+options' own `shape` (since 2026-12-20, #739: a Gaussian whatever the `shape` before; a pseudo-Voigt's
+Lorentzian share is fitted once on the sum at that centre and width, `fl.FALLBACK_ETA` where that fit finds no
+line) (the fallback, 2026-12-03, #407; the owner: "Refusal is not an option for fitting"): `both['each']` holds signed areas with
 their errors, `both['fallback']` says why and how, `both['refused']` stays ''. The fallback's error is
 conditional on the detector's width (the width's own uncertainty is not in it; with the noise not set,
 `noise_set=False`, the width is an assumption and `fallback` says so). Where the fixed-shape fit does not describe

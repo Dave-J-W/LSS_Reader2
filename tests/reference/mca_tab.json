@@ -4549,7 +4549,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.statistics",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "gaussian"
@@ -11644,7 +11644,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.statistics",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "gaussian"
@@ -16063,7 +16063,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.statistics",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "gaussian"
@@ -20165,7 +20165,7 @@
                "box": [
                 {
                  "addendum": "mca.fit-setup.statistics",
-                 "current": 0,
+                 "current": 1,
                  "items": [
                   [
                    "gaussian"
@@ -25216,7 +25216,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.statistics",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "gaussian"
