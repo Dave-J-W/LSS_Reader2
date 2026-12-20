@@ -230,11 +230,13 @@ def test_json_round_trip():
 
 # ---- the options
 def test_gauss_gives_todays_options_bit_for_bit():
-    """Built-in gauss: the reader window's sum fit, and ElementsOptions()' every field."""
+    """Built-in gauss: the reader window's sum fit, and ElementsOptions()' every field but the family's lines' ratios:
+    every built-in asks for the family's lines, 'window' with free ratios, since the owner's choice of 2026-12-19
+    (#739 (c), card s99); with no line asked there is no family to place, so none is fitted, as ElementsOptions()."""
     po = opts('gauss')
-    assert po.words == []
+    assert po.words == []                           # no line asked: no family to place, and no word
     assert po.sum == dict(options=READER_SUM, detector_width=None, noise_kev=0.12, strip_escapes=True)
-    d = ElementsOptions(line_options=READER_SUM)
+    d = ElementsOptions(line_options=READER_SUM, family_ratios='free')
     assert [f.name for f in fields(d) if getattr(d, f.name) != getattr(po.elements, f.name)] == []
     assert po.elements.prior_kev == (0.015, 0.015) and po.elements.fwhm_bounds == (0.03, 0.5)
 
@@ -493,7 +495,7 @@ def test_tail_scatter_gives_rung_3_and_4s_options_field_for_field():
     po = opts('tail-scatter', beam_kev=beams, edge_kev=9.66, scatter_lines=lines)
     assert po.words == []
     want = ElementsOptions(line_options=READER_SUM, shape='tail', scatter='model', beam_kev=beams, edge_kev=9.66,
-                           scatter_lines=lines)
+                           scatter_lines=lines, family_ratios='free')
     assert [f.name for f in fields(want) if getattr(want, f.name) != getattr(po.elements, f.name)] == []
 
 
@@ -523,10 +525,16 @@ def test_a_held_scatter_is_never_nested():
 
 
 def test_no_scatter_held_passes_no_beams():
+    """Nothing held, nothing that needs the beam: no beams passed. The family's lines need them (since the owner's
+    choice of 2026-12-19, #739 (c), every built-in asks for them), so they pass for those alone, with no edge."""
     p = with_('gauss-scatter', 'background.scatter.compton', False)
     p['background']['scatter']['elastic'] = False
+    p['family']['mode'] = 'none'
     e = presets.to_options(p, beam_kev=10.0, edge_kev=9.66).elements
     assert e.scatter == 'none' and e.beam_kev is None and e.edge_kev is None
+    p['family']['mode'] = 'window'
+    e = presets.to_options(p, beam_kev=10.0, edge_kev=9.66).elements
+    assert e.scatter == 'none' and e.beam_kev == 10.0 and e.edge_kev is None
 
 
 def test_family_lines_asked_but_not_given_are_said():

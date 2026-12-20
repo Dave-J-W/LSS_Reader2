@@ -283,3 +283,78 @@ def test_with_the_scatter_held_and_the_tail_on_the_sum_and_each_element():
     table = run()
     ct = np.array([c['area'] for c in table.combined])
     assert np.mean(ct[up] / tp[up] - 1) < np.mean(ca[up] / tp[up] - 1)
+
+
+# ---- 'window' since #739 (c): card s99's widening (``_widened``), its flag (``_family_seen``) and the start
+def _groups(at, inten):
+    """``_family_groups``-shaped groups, one point each: (name, keV, intensity)."""
+    return [dict(name='g%d' % i, kev=np.array([e]), inten=np.array([w])) for i, (e, w) in enumerate(zip(at, inten))]
+
+
+def test_card_s99s_rule_widens_the_box_past_a_group_just_beyond_its_edge():
+    """``_widened``, written out apart from the code: a group of at least 5 % of the strongest within 2 detector
+    widths (at the group) past an edge takes that edge one width (at the line) beyond it; one further away, or
+    weaker, does not; a group within one width of the new edge takes it again; the top stays clear of the beam less
+    the box's half-width."""
+    c, lo, hi, noise = 6.0, 5.6, 6.4, 0.12
+    fw = detector_fwhm(c, noise)
+
+    def widened(others, inten, beam=20.0):
+        at = [c] + list(others)
+        return E._widened(c, (lo, hi), _groups(at, [1.0] + list(inten)), 0, at, beam, noise)
+    assert widened([], []) == (lo, hi)
+    d = hi + 1.5 * detector_fwhm(hi + 0.2, noise)                     # within 2 widths past the top
+    assert widened([d], [0.2]) == pytest.approx((lo, d + fw))
+    assert widened([d], [0.04]) == (lo, hi)                           # under 5 % of the strongest
+    far = hi + 2.5 * detector_fwhm(hi + 0.4, noise)
+    assert widened([far], [0.2]) == (lo, hi)                          # past 2 widths
+    low = lo - 1.5 * detector_fwhm(lo - 0.2, noise)
+    assert widened([low], [0.2]) == pytest.approx((low - fw, hi))
+    chain = d + fw + 0.8 * fw                                         # within one width of the new top
+    assert widened([d, chain], [0.2, 0.1]) == pytest.approx((lo, chain + fw))
+    assert widened([chain], [0.2]) == (lo, hi)                        # alone, it is past 2 widths of the box
+    half = max(c - lo, hi - c)
+    assert widened([d], [0.2], beam=d + fw + half - 0.01) == (lo, hi)      # its top would reach the beam's ceiling
+    assert widened([d], [0.2], beam=d + fw + half + 0.01) == pytest.approx((lo, d + fw))
+
+
+def test_window_places_the_family_only_where_the_series_sum_shows_a_group():
+    """Card s99's flag (``_family_seen``; card s106: placed on every line, the free heights of groups the data did not
+    show took other lines or nothing): Kbeta drawn at the table's ratio is seen and fitted; not drawn, or drawn at 5
+    times the table's ratio (another line in its place), none is placed, the notes say why and the fit is the
+    default's to the bit."""
+    base_x = X_CU
+    for lines, placed in ((CU_LINES, True), ([(CU_A[0], 1.0)], False), ([(CU_A[0], 1.0), (CU_B[0], 5 * CU_RATIO)],
+                                                                         False)):
+        sp, tot, _ = series(base_x, lines, seed=5)
+        got = E.fit_elements(sp, tot, cu_options(len(tot), family_lines='window', family='Cu K', family_ratios='free'))
+        if placed:
+            assert all(len(q.peaks) == 2 for q in got.total), lines
+            assert "the series' sum shows Kb1 (card s99's flag)" in got.notes
+            continue
+        assert all(len(q.peaks) == 1 for q in got.total), lines
+        assert "the series' sum shows none of its groups near the window (Kb1)" in got.notes, got.notes
+        ref = E.fit_elements(sp, tot, cu_options(len(tot)))
+        assert [c['area'] for c in got.combined] == [c['area'] for c in ref.combined]
+        assert [q.peaks[0].area for q in got.total] == [q.peaks[0].area for q in ref.total]
+
+
+def test_window_widens_past_lbeta1_and_starts_the_line_on_the_box_asked_for():
+    """La L's Lbeta1 0.04 keV beyond the window (#365's case) under 'window': seen on the sum, the box widened one
+    detector width past it (card s99's rule) and La's area unbiased, as 'edge' reads it, with Leta inside the box
+    fitted too (free; the generator draws none); the series fit that starts the line is the one on the box asked for
+    with Leta in it (card s106: the widened box's groups in it took most of the time and could start the line on a
+    group), its window the widened box."""
+    pc, pt, f = many(4, lines=LA_LINES, x=X_LA, opt=la_options, family_lines='window', family='La L',
+                     family_ratios='free')
+    assert abs(pc.mean()) < 0.6 and abs(pt.mean()) < 0.6, (pc.mean(), pt.mean())
+    assert f.window[1] == pytest.approx(LA_B[0] + detector_fwhm(LA_A[0]), abs=0.011)
+    assert all(len(r.peaks) == 3 for r in f.total)                    # the line, Leta and Lbeta1
+    sp, tot, _ = series(X_LA, LA_LINES, seed=0)
+    opt = la_options(len(tot), family_lines='window', family='La L', family_ratios='free')
+    prep = E._prep(opt)
+    plan, o, _notes = E._family(opt, opt.line_options, [prep(d) for d in tot])
+    eta = [g['name'] for g in plan['groups']].index('Leta')
+    at_eta = float(np.median(plan['groups'][eta]['kev']))
+    assert plan['start'].x_range == opt.line_options.x_range and plan['start'].centres == (LA_A[0], at_eta)
+    assert max(o.x_range) == pytest.approx(LA_B[0] + detector_fwhm(LA_A[0]), abs=1e-9) and len(o.centres) == 3

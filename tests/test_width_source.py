@@ -238,8 +238,12 @@ def test_the_presets_width_is_the_per_element_width(width, fixed, want):
 
 def test_the_run_noise_gets_the_beam_without_the_scatter():
     """The detector's width with the noise from the run needs the beam energies, which only the held scatter took
-    before: they are passed where it is asked, not otherwise, and energies in eV are refused with words."""
+    before: they are passed where it is asked, not otherwise, and energies in eV are refused with words. The family's
+    lines need them too (every built-in's since #739 (c)): there they pass for those alone, the noise not read."""
     p = P.built_in('tail')
+    eo = P.to_options(p, beam_kev=[10.0, 10.1]).elements                             # the family's lines: 'window'
+    assert p['family']['mode'] == 'window' and list(eo.beam_kev) == [10.0, 10.1] and not eo.noise_from_run
+    P.set_path(p, 'family.mode', 'none')                                              # the run's noise alone, below
     assert P.to_options(p, beam_kev=[10.0, 10.1]).elements.beam_kev is None          # the width pulled: not read
     P.set_path(p, 'sum.width', 'detector')
     assert list(P.to_options(p, beam_kev=[10.0, 10.1]).elements.beam_kev) == [10.0, 10.1]
