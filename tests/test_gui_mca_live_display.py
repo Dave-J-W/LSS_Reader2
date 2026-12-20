@@ -472,6 +472,21 @@ def test_a_play_does_not_run_on_the_elements_page_while_its_points_come(window, 
     assert recorder.exceptions == []
 
 
+def test_the_fit_check_still_plays_the_landed_sum_while_the_elements_come(window, qapp, tmp_path, recorder,
+                                                                           monkeypatch):
+    """Only the Elements page skips the play while live: the Fit check plays the landed sum as before."""
+    w, nums, els, _first, _second = _elements(window, qapp, tmp_path, monkeypatch)
+    e = w.mcaCheckPages[0]                                     # the Fit check
+    w.mcaSubTabs.setCurrentWidget(e['page'])
+    _start(w, nums, els, 'elements')
+    assert w.mcaLiveRunning() is not None                     # the elements' stage follows
+    w.mcaCheckChangedLater(play=True)                          # as the sum's landing does
+    w.mcaCheckSettle()
+    assert w.mcaCheckTimer.isActive() and getattr(w, 'mcaCheckPlaying', None) is e
+    w.mcaCheckTimer.stop()
+    assert recorder.exceptions == []
+
+
 def test_a_switch_to_the_elements_page_mid_run_picks_the_newest_fitted_spectrum_and_waits_its_turn(
         window, qapp, tmp_path, recorder, monkeypatch):
     w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)

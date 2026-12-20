@@ -13671,8 +13671,11 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             e=self.mcaCheckShown()
             if e is None:
                 return
-            # #743: a live page is not played: the elements' stage follows and fills it in (mcaLiveFull)
-            playing=play and getattr(self,'mcaCheckStops',0)==stops and self.mcaLiveRunning() is None
+            # #743: the Elements page is not played while live: the elements' stage follows and fills it in
+            # (mcaLiveFull). The Fit check still plays the landed sum, as before.
+            import mcacheck
+            live_page=e['layout'] is mcacheck.ELEMENTS and self.mcaLiveRunning() is not None
+            playing=play and getattr(self,'mcaCheckStops',0)==stops and not live_page
             if playing:
                 self.mcaCheckPicked=0
             self.mcaCheckRefresh()
