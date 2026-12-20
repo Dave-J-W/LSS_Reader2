@@ -186,7 +186,7 @@ def search_places(home=None):
     parents = [os.path.dirname(ROOT)]
     if packaged():
         parents.append(os.path.dirname(os.path.dirname(os.path.abspath(sys.executable))))
-    parents += [os.path.join(home, p) if p else home for p in CLONE_PLACES]
+    parents += [os.path.join(home, *p.split('/')) if p else home for p in CLONE_PLACES]     # #843: this OS's separator
     out = []
     for parent in parents:
         try:

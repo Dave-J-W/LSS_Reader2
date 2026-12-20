@@ -38,8 +38,10 @@ def test_no_real_per_element_fit_states_an_error_from_the_floor(k, monkeypatch):
     ends = []
     pm = E._poisson_map
 
-    def watched(m, n, th0, lo, hi, prior, shape_prior=None):    # #773 added the shape's pulls (#789 found it stale)
-        out = pm(m, n, th0, lo, hi, prior, shape_prior)
+    # every argument of E._poisson_map, passed on: #773 added the shape's pulls (#789 found this patch stale), and
+    # #739 step 6 the weights' sig (stale again until this patch took it, as test_private_shape_pull's was, #830)
+    def watched(m, n, th0, lo, hi, prior, shape_prior=None, sig=None):
+        out = pm(m, n, th0, lo, hi, prior, shape_prior, sig=sig)
         ends.append(E._floored(m, n, out[0]))
         return out
     monkeypatch.setattr(E, '_poisson_map', watched)

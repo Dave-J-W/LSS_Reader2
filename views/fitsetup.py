@@ -517,7 +517,9 @@ class FitSetupTab(QWidget):
     def _follow_model(self, p):
         """The labels and tooltips of the rows acting on one fit follow the preset's ``fit.model`` (main man,
         2026-12-18): "sum fit only" or "elements only" under 'two-models'; gone under 'per-element' and 'fit-lines',
-        where the engine applies the row to both fits (``fitsetupcontrols.acts_words``)."""
+        where the engine applies the row to both fits, but on the rows acting on one fit by nature, and on the rows
+        that set only the series seed's fit under 'per-element' ("series seed only", #845;
+        ``fitsetupcontrols.acts_words``)."""
         model = P._leaf(p, 'fit.model')
         if model == self._model:
             return

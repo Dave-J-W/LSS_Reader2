@@ -84,8 +84,9 @@ def test_the_fit_exports_with_typed_endings(window, qapp, recorder, tmp_path):
 
 
 def test_no_export_caption_says_gioxs_except_gioxs():
-    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'mainwindow.py'),
-               encoding='utf-8').read()
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    src = ''.join(open(os.path.join(root, f), encoding='utf-8').read()         # the window and its moved tabs (#525)
+                  for f in ('mainwindow.py', 'burntabs.py', 'reftab.py'))
     assert src.count("caption='Export GIOXS data'") == 1                    # pilGioxsSave, the GIOXS export itself
     assert 'Export the GID map (the name gets' in src and 'Export the GISAXS map (the name gets' in src
 

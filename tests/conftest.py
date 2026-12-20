@@ -188,11 +188,74 @@ def pytest_xdist_auto_num_workers(config):
     return max(1, min(cpus, by_memory))
 
 
+def _escape_button(box):
+    """The button Qt 5.15's QMessageBoxPrivate::detectEscapeButton picks: the one set, else the standard Cancel,
+    else a single button, else the only RejectRole button, else the only NoRole button; None when none is."""
+    from PyQt5.QtWidgets import QMessageBox
+    if box.escapeButton() is not None:
+        return box.escapeButton()
+    if box.button(QMessageBox.Cancel) is not None:
+        return box.button(QMessageBox.Cancel)
+    buttons = box.buttons()
+    if len(buttons) == 1:
+        return buttons[0]
+    for role in (QMessageBox.RejectRole, QMessageBox.NoRole):
+        found = [b for b in buttons if box.buttonRole(b) == role]
+        if len(found) == 1:
+            return found[0]
+    return None
+
+
+def _offscreen_box_show(self, event):
+    """QMessageBox.showEvent on Windows under the offscreen and minimal platforms (#845): Qt's own adds Ok to a box
+    with no buttons, sizes the box, then greys the native system menu's Close, a call that dereferences the missing
+    native interface there and kills the process. This does the first two, then QDialog's."""
+    from PyQt5.QtWidgets import QDialog, QMessageBox
+    if not self.buttons():
+        self.addButton(QMessageBox.Ok)
+    self.adjustSize()
+    QDialog.showEvent(self, event)
+
+
+def _offscreen_box_close(self, event):
+    """QMessageBox.closeEvent beside ``_offscreen_box_show`` (#845): Qt's refuses a close when its escape button,
+    found in the showEvent this stand-in skips, is none; so does this, with the same rule (``_escape_button``)."""
+    from PyQt5.QtWidgets import QDialog
+    if _escape_button(self) is None:
+        event.ignore()
+        return
+    QDialog.closeEvent(self, event)
+
+
+def _offscreen_platform_on_windows():
+    """Whether Qt 5.15's QMessageBox.showEvent would crash here (#845): Windows, and the application's platform the
+    offscreen or the minimal one, as Qt names it (``QT_QPA_PLATFORM`` may carry options after a colon)."""
+    from PyQt5.QtGui import QGuiApplication
+    return sys.platform == 'win32' and QGuiApplication.platformName() in ('offscreen', 'minimal')
+
+
+def _message_boxes_show_offscreen():
+    """#845: on Windows, a QMessageBox made in Python and shown (not exec'd) under the offscreen or minimal platform
+    kills the process (Qt 5.15.2, the only Qt wheel for Windows; ``tests/test_gui_message_box_shows.py`` says why).
+    There, and only there, QMessageBox gets the Python stand-ins above; Linux CI and the real Windows platform keep
+    Qt's own. They reach boxes made in Python only: Qt's static boxes (``QMessageBox.question`` and the like) still
+    crash there, and the ``recorder`` fixture replaces them in every test that reaches one. Where the stand-ins differ
+    from Qt 5.15 (none of it met by the program's boxes): Esc does nothing (Qt's key handling finds no escape button);
+    a close does not set ``clickedButton``, nor does a show reset it; the escape button is found at the close, not the
+    show; no details button is added (``setDetailedText``); and a box left with no buttons on purpose gets Ok."""
+    if not _offscreen_platform_on_windows():
+        return
+    from PyQt5.QtWidgets import QMessageBox
+    QMessageBox.showEvent = _offscreen_box_show
+    QMessageBox.closeEvent = _offscreen_box_close
+
+
 @pytest.fixture(scope='session')
 def qapp():
     import gc
     from PyQt5.QtWidgets import QApplication
     app = QApplication.instance() or QApplication(['lss-reader-tests'])
+    _message_boxes_show_offscreen()
     import mainwindow  # noqa: F401  (imported once, then frozen:)
     gc.collect()
     gc.freeze()        # import-time objects skip every later collection (115 -> 3-16 ms)
