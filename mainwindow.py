@@ -4043,7 +4043,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.selectedMcaScanNums=[self.ui.imageListWidget.row(items) for items in self.selectedMcaScans]
         self.mcafitplotstatus=0
         self.mcaFitCurves=None          # Fit lines' curves belong to the spectra they were fitted on
-        self.mcaLiveShown()             # #743 (e): a stopped display whose spectra left the selection is dropped now
+        self.mcaLiveDropLeft()          # #743 (e): a stopped display whose spectra left the selection is dropped now
         try:
             self.ui.PlotWidget.setCurrentWidget(self.ui.mcaTab)
             self.updateMcaPlotData()
@@ -13746,16 +13746,25 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     def mcaLiveShown(self):
         """#743: the live display (views.mcalive.LiveState) while it is the one to draw, else None. It is the one to
-        draw while the result rows on show are those it began with or landed (``rows_then``). A stopped one is also
-        dropped outright (mcaLiveClear, the pane redrawn) once its spectra leave the selection. The next Fit lines and a file opened drop it outright
-        (mcaLiveClear)."""
+        draw while the result rows on show are those it began with or landed (``rows_then``), and, once stopped,
+        while its spectra are all selected. It only says so (the final review's M3): the selection handler drops a
+        stopped one whose spectra left the selection (mcaLiveDropLeft); the next Fit lines and a file opened drop it
+        outright (mcaLiveClear)."""
         show=getattr(self,'mcaLiveShow',None)
         if show is None or getattr(self,'mcaIntData',None) is not show.rows_then:
             return None
         if show.stopped is not None and not set(show.nums)<=set(getattr(self,'selectedMcaScanNums',None) or []):
-            self.mcaLiveClear(redraw=True,pages=False)     # its spectra left the selection: dropped, the pane redrawn
             return None
         return show
+
+    def mcaLiveDropLeft(self):
+        """#743 (e), from the selection handler: a stopped display whose spectra left the selection is dropped for
+        good, and the result pane redrawn from the results where it was on show."""
+        show=getattr(self,'mcaLiveShow',None)
+        if show is None or show.stopped is None or \
+                set(show.nums)<=set(getattr(self,'selectedMcaScanNums',None) or []):
+            return
+        self.mcaLiveClear(redraw=getattr(self,'mcaIntData',None) is show.rows_then,pages=False)
 
     def mcaLiveRunning(self):
         """The live display while its run goes on (not stopped), else None."""

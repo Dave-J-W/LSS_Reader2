@@ -220,6 +220,22 @@ def test_a_stopped_display_is_dropped_and_the_pane_redrawn_when_its_spectra_leav
     assert recorder.exceptions == []
 
 
+def test_the_live_display_getter_drops_nothing(window, qapp, tmp_path, recorder, monkeypatch):
+    """#743, the final review's M3: mcaLiveShown only says which display is on show. A stopped display whose spectra
+    left the selection is not shown, but only the selection handler drops it (the test above), so that no plot is
+    redrawn from inside another's redraw (updateMcaIntPlot asks mcaLiveShown)."""
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+    _before, show = _stopped_run(w, qapp, monkeypatch)
+    calls = []
+    monkeypatch.setattr(w, 'mcaLiveClear', lambda *a, **k: calls.append((a, k)))
+    w.selectedMcaScanNums = list(w.selectedMcaScanNums)[1:]
+    assert w.mcaLiveShown() is None and w.mcaLiveShow is show
+    w.updateMcaIntPlot()
+    assert calls == [] and w.mcaLiveShow is show
+    assert recorder.exceptions == []
+
+
 def test_a_stopped_pane_honours_keep_fixed(window, qapp, tmp_path, recorder, monkeypatch):
     """#743, the Task 2 review: the live branch of updateMcaIntPlot leaves a fixed range of Plot options applied
     when ``keep_fixed``, as the results' branch does."""
