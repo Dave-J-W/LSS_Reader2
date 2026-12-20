@@ -12983,6 +12983,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             meta=mcameta.element_checks(d,rows)
             xkey,xlabel=metaview.x_axis(meta,xkey)
             note=lv.note()
+            lv.drew_full('meta',time.monotonic())   # drawn whole now: the next point waits its turn (M5)
             return dict(meta=meta,xkey=xkey,xlabel=xlabel,method=note,why='',live_note=note,elements_off=False)
         d=self.mcaElementsPaired() if on else None
         why=''

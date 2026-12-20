@@ -602,6 +602,27 @@ def test_after_a_long_whole_draw_the_elements_page_waits_as_long_after_its_end(w
     assert recorder.exceptions == []
 
 
+def test_a_switch_to_element_checks_mid_run_counts_against_the_throttle(window, qapp, tmp_path, recorder,
+                                                                       monkeypatch):
+    """#743, the final review's M5: Element checks drawn whole on a switch mid-run count as a whole draw, as the
+    Elements page's do: the next batch waits its turn."""
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    _start(w, nums, els, 'elements')
+    pts = [i for i in second if i[0] == 'point']
+    w.mcaSubTabs.setCurrentWidget(w.mcaCheckPages[0]['page'])
+    w.mcaLiveFits(pts[:2])
+    w.mcaSubTabs.setCurrentWidget(w.mcaMetaPage['page'])        # (b): drawn whole at once
+    assert w.mcaMetaPage['state']['live_note'] == mcalive.RUNNING_ELEMENTS % (2, len(nums))
+    drawn = []
+    real = w.mcaCheckRefresh
+    monkeypatch.setattr(w, 'mcaCheckRefresh', lambda *a, **k: (drawn.append(1), real(*a, **k))[1])
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1000.0)
+    w.mcaLiveFits(pts[2:3])
+    assert drawn == [] and w.mcaLiveTimer.isActive()           # the next point waits: the page was just drawn whole
+    w.mcaLiveTimer.stop()
+    assert recorder.exceptions == []
+
+
 def test_element_checks_and_the_pane_fill_in_and_catch_up_on_a_switch(window, qapp, tmp_path, recorder, monkeypatch):
     w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
     _start(w, nums, els, 'elements')
