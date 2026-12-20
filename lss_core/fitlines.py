@@ -60,6 +60,8 @@ PRESET_FIT_DEFAULTS = {'family': None, 'fallback': True, 'limits_when_refused': 
 NOT_RECOMMENDED = ('family', 'fallback', 'limits_when_refused', 'width_from_run')
 DIFFERENT_AXES = 'The selected spectra have different energy axes; fit them in groups with the same axis.'
 STOPPED = 'Fit lines: stopped; the fits and plots are as they were.'
+STOPPED_AT = ('Fit lines: stopped at %d of %d; what was drawn stays, marked "not saved", and the results are as they '
+              'were.')        # #743 (e): the live display after Stop (the window's; the Experiment layout says STOPPED)
 FAILURES = (np.linalg.LinAlgError, ValueError, RuntimeError, FloatingPointError)
 
 

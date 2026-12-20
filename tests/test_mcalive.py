@@ -1,0 +1,92 @@
+"""views.mcalive (#743, drawing Fit lines' results as they come): the live display's state and the result pane's
+live artists, without a window."""
+import numpy as np
+import pytest
+from matplotlib.figure import Figure
+
+from lss_core import fitlines
+from views import mcalive
+
+
+class _Fit:
+    """A stand-in for a fit: the live state only keeps it."""
+
+
+def _point(k, I=1.0):
+    return ('point', k, fitlines.LivePoint(k, 'sum', sum=(I, 0.1 * I, 2.0 * I, 0.2 * I)))
+
+
+def test_the_state_takes_xeray_then_the_readers_fit_then_the_point():
+    s = mcalive.LiveState([4, 5, 6], axes=([5, 6, 7], [0.01, 0.02, 0.03], [10.0, 10.0, 10.0]))
+    x, f = _Fit(), _Fit()
+    assert s.take([('xeray', 1, x), ('bad',), ('fit', 99, None)]) == ([1], [])
+    assert s.fits[1] is x and s.last == 1 and not s.reader[1]
+    assert s.take([('fit', 1, f), ('xeray', 1, x), _point(1)]) == ([1], [1])
+    assert s.fits[1] is f and s.reader[1]                    # XeRay's never replaces the reader's
+    assert s.count() == 1 and s.note() == mcalive.RUNNING_SUM % (1, 3)
+    r = s.rows()
+    assert r.shape == (3, 7) and np.array_equal(r[1], [6, 0.02, 10.0, 1.0, 0.1, 2.0, 0.2])
+    assert np.isnan(r[[0, 2], 3:]).all() and np.array_equal(r[:, 0], [5, 6, 7])
+
+
+def test_a_point_sent_again_for_the_same_k_overwrites_and_never_adds():
+    """#743, the Task 1 review: a point may be sent again (a retry); the later one replaces the earlier one, and the
+    count stays the number of spectra drawn."""
+    s = mcalive.LiveState([1, 2, 3])
+    s.take([_point(1, 1.0), _point(1, 7.0)])
+    assert s.count() == 1 and s.rows()[1, 3] == 7.0 and s.rows()[1, 4] == pytest.approx(0.7)
+    s.take([_point(1, 3.0)])
+    assert s.count() == 1 and s.rows()[1, 3] == 3.0
+    assert np.isnan(s.rows()[[0, 2], 3]).all()
+
+
+def test_stop_keeps_the_count_drawn_marks_it_and_takes_nothing_more():
+    s = mcalive.LiveState([1, 2, 3, 4])
+    s.take([('fit', 0, _Fit()), _point(0), ('xeray', 2, _Fit()), _point(2)])
+    s.stop()
+    assert s.take([_point(3)]) == ([], []) and s.count() == 2
+    assert s.stopped == 2 and s.note() == mcalive.STOPPED_MARK % (2, 4)
+    s.stop()
+    assert s.stopped == 2                                     # a second Stop keeps the first count
+    assert [f is not None for f in s.shown_fits()] == [True, False, False, False]   # the reader's fits alone
+
+
+def test_after_the_sums_landing_the_state_is_in_the_elements_stage():
+    rows = [[1.0]]
+    s = mcalive.LiveState([1, 2], elements=(3, 1))
+    assert s.elements == [1, 3] and s.owns_pane() and not s.has_elements()
+    s.land_sum(rows)
+    assert s.stage == 'elements' and not s.owns_pane() and s.rows_then is rows
+    assert s.note() == mcalive.RUNNING_ELEMENTS % (0, 2)
+    s.stop()
+    assert s.note() == mcalive.ELEMENTS_WORDS + mcalive.STOPPED_MARK % (0, 2)
+
+
+def test_the_throttle_allows_one_full_draw_per_full_every_s(monkeypatch):
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1.0)
+    s = mcalive.LiveState([1])
+    assert s.wait_for_full('elements', 10.0) == 0.0
+    s.drew_full('elements', 10.0)
+    assert s.wait_for_full('elements', 10.4) == pytest.approx(0.6)
+    assert s.wait_for_full('meta', 10.4) == 0.0 and s.wait_for_full('elements', 11.0) == 0.0
+
+
+def test_the_panes_artists_are_made_once_then_moved_in_place():
+    ax = Figure().add_subplot()
+    s = mcalive.LiveState([1, 2, 3])
+    pane = mcalive.PaneLive()
+    rows = s.rows()
+    series = mcalive.pane_series(s, rows, False, {})
+    assert [k for k, *_ in series] == ['sum', 'xeray']
+    pane.build(ax, rows[:, 0], series)
+    made = list(ax.containers)
+    assert len(made) == 2 and pane.attached(ax, ['sum', 'xeray']) and not pane.attached(ax, ['sum'])
+    s.take([_point(1, 5.0)])
+    rows = s.rows()
+    pane.update(rows[:, 0], mcalive.pane_series(s, rows, False, {}))
+    assert len(ax.containers) == 2 and all(a is b for a, b in zip(ax.containers, made))   # moved, not made again
+    y = np.asarray(made[0].lines[0].get_ydata(), float)
+    assert np.isnan(y[0]) and y[1] == 5.0
+    assert np.allclose(made[0].lines[2][0].get_segments()[1], [[2.0, 4.5], [2.0, 5.5]])
+    ax.clear()
+    assert not pane.attached(ax, ['sum', 'xeray'])           # a cleared pane is drawn anew

@@ -2669,6 +2669,13 @@ Show every fit in the single-fit panel, one after another (250 ms each), as the 
 
 Each step is drawn before the next is armed, and the next comes at least 100 ms after it is drawn. A slow drawing slows the play down, and the window stays usable between steps. Before #743, a step took longer to draw than the 250 ms between steps, and the window froze while the fits played. A step redraws only the single-fit panel and its pulls, over the picture of the last full drawing. The other panels are not touched, and a pick by hand or a new result draws the whole page again.
 
+<a id="mca.check-live"></a>
+### Stopped mark (MCA Fit check)
+<!-- key: mca.check-live; controls: mcaCheckLiveLabel -->
+*Main window › MCA tab › Fit check sub-tab, the row of controls at the top*
+
+While Fit lines runs, the result pane, the Fit check, Elements and Element checks fill in spectrum by spectrum (#743). After **Stop fitting**, what was drawn stays, and this label says "stopped at k of n — not saved": k spectra of n were fitted when Stop came. The same words are in the result pane's title and in panel (b)'s, and on the Elements and Element checks pages. Nothing of a stopped run is saved: the list, the results, the workbook and the exports are as they were. The mark goes when Fit lines runs again, another file is opened, or new rows are made (Sum All, a merge). A Fit lines that fails puts the plots back as they were.
+
 <a id="mca.check-panels"></a>
 ### 1 / 2 / 4 (MCA Fit check)
 <!-- key: mca.check-panels; controls: mcaCheckPanels, mcaCheckPanelsSwitch, mcaCheckPanelsNote, mcaCheckPanels1, mcaCheckPanels2, mcaCheckPanels4, mcaCheckExtras, mcaCheckExtrasBody, mcaCheckExtraPanel1, mcaCheckExtraPanel2, mcaCheckExtraPanel3, mcaCheckExtraTitle1, mcaCheckExtraTitle2, mcaCheckExtraTitle3, mcaCheckExtraPrev1, mcaCheckExtraPrev2, mcaCheckExtraPrev3, mcaCheckExtraNext1, mcaCheckExtraNext2, mcaCheckExtraNext3, mcaCheckExtraState1, mcaCheckExtraState2, mcaCheckExtraState3, mcaCheckExtraCanvas1, mcaCheckExtraCanvas2, mcaCheckExtraCanvas3 -->

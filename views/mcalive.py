@@ -1,0 +1,219 @@
+"""The live display of a Fit lines run (#743, drawing Fit lines' results as they come; the owner's answers of
+2026-12-20, comment 7879611371): what the window draws while the fits come in, point by point, kept apart from the
+results.
+
+``LiveState`` holds one run's points as its jobs send them: ``fitlines.LivePoint``, and the Fit check's own fits
+(XeRay's, then the reader's). It holds:
+- the sum's rows so far (NaN where a point is not fitted yet) and its fits;
+- the elements' and Combined's rows and fits;
+- whether Stop came (``stopped``: the count drawn then).
+
+It never holds or writes a result. The window's results (``mcaIntData``, ``mcaElementsData``, the fits kept, the
+previews', the caches) are untouched until the run lands, and what a stopped run drew is never saved. GUI-free
+(numpy, matplotlib artists and lss_core), so its tests need no window. ``PaneLive`` keeps the result pane's live
+artists and moves them in place."""
+import numpy as np
+
+STOPPED_MARK = 'stopped at %d of %d — not saved'          # the owner's (e): k fitted of n when Stop came
+ELEMENTS_WORDS = 'per-element fits '                       # before the mark, where Stop came in the elements' stage
+RUNNING_SUM = 'Fit lines: %d of %d fitted'
+RUNNING_ELEMENTS = 'per-element fits: %d of %d'
+FULL_EVERY_S = 1.0      # s: a display drawn whole (the Elements page, Element checks) at most this often while live
+
+
+def axes_of(nums, pars):
+    """(frames, Qz, energies) of spectra ``nums`` with header parameters ``pars``, as ``fitlines.outcome`` makes a
+    row's first three columns."""
+    nan = float('nan')
+    frames = [n + 1 for n in nums]
+    qz = [p['Q'][2] if isinstance(p, dict) and 'Q' in p else nan for p in pars]
+    energy = [p.get('Energy', 10.0) if isinstance(p, dict) else 10.0 for p in pars]
+    return frames, qz, energy
+
+
+class LiveState:
+    """One Fit lines run's live display (module docs). ``nums``: the spectra fitted; ``elements``: the detector
+    elements whose fits may come (the per-element fits'); ``axes``: ``axes_of(nums, pars)``; ``rows_then``: the
+    result rows on show at the start (``mcaIntData``), so the window can tell when the rows were made anew."""
+
+    def __init__(self, nums, elements=(), axes=None, rows_then=None):
+        nan = np.nan
+        self.nums = list(nums)
+        self.n = n = len(self.nums)
+        self.stage = 'sum'
+        self.elements = sorted(int(e) for e in elements)
+        self.axes = axes if axes is not None else (list(range(1, n + 1)), [nan] * n, [10.0] * n)
+        self.rows_then = rows_then
+        self.fits = [None] * n              # the Fit check's: XeRay's until the reader's comes
+        self.reader = [False] * n
+        self.last = None
+        self.sum = np.full((n, 4), nan)     # I, dI, I_xeray, dI_xeray
+        self.got_sum = np.zeros(n, bool)
+        self.each = {e: np.full((n, 2), nan) for e in self.elements}
+        self.combined = np.full((n, 2), nan)
+        self.total = np.full((n, 2), nan)
+        self.cost = np.full(n, nan)
+        self.results = {e: [None] * n for e in self.elements}
+        self.words = {e: [[] for _ in range(n)] for e in self.elements}
+        self.free_sum = [None] * n
+        self.got_el = np.zeros(n, bool)
+        self.stopped = None
+        self.dirty = {'pane': True}         # the sub-tab pages keep their own (the window's page entries)
+        self.pane_drawn = False
+        self.full_at = {}                   # display -> when it was last drawn whole (the throttle)
+        self.net = None                     # the Fit check's window sums, made once a reader's fit gives the window
+
+    def take(self, items):
+        """Take a batch of the jobs' items: ('xeray' | 'fit', k, fit), ('point', k, LivePoint). Returns (the ks whose
+        Fit check fit changed, the ks with a new point). Anything else is skipped; nothing after Stop. A point sent
+        again for the same k replaces the earlier one."""
+        fits, points = set(), set()
+        if self.stopped is not None:
+            return [], []
+        for item in items:
+            try:
+                kind, k, obj = item
+            except (TypeError, ValueError):
+                continue
+            if not (isinstance(k, int) and 0 <= k < self.n):
+                continue
+            if kind == 'fit':
+                self.fits[k] = obj
+                self.reader[k] = True
+                fits.add(k)
+            elif kind == 'xeray' and not self.reader[k]:
+                self.fits[k] = obj
+                fits.add(k)
+            elif kind == 'point' and obj is not None:
+                self._point(obj)
+                points.add(k)
+            else:
+                continue
+            self.last = k
+        return sorted(fits), sorted(points)
+
+    def _point(self, lp):
+        k = lp.k
+        if lp.sum is not None:
+            self.sum[k] = lp.sum
+            self.got_sum[k] = True
+        if lp.fit is not None and not self.reader[k]:
+            self.fits[k] = lp.fit
+            self.reader[k] = True
+        if lp.each is not None:
+            for e, v in lp.each.items():
+                if e in self.each:
+                    self.each[e][k] = v
+            for e, r in (lp.results or {}).items():
+                if e in self.results:
+                    self.results[e][k] = r
+            for e, w in (lp.words or {}).items():
+                if e in self.words:
+                    self.words[e][k] = list(w)
+            self.combined[k] = lp.combined
+            if lp.total is not None:
+                self.total[k] = lp.total
+            self.cost[k] = lp.cost
+            self.free_sum[k] = lp.free_sum
+            self.got_el[k] = True
+
+    def count(self):
+        """The points of the stage under way taken so far."""
+        return int(self.got_el.sum()) if self.stage == 'elements' else int(self.got_sum.sum())
+
+    def stop(self):
+        """Stop came: the count drawn is kept (a second Stop keeps the first)."""
+        if self.stopped is None:
+            self.stopped = self.count()
+
+    def land_sum(self, rows):
+        """The sum landed as ``rows`` (the new ``mcaIntData``): the elements' stage follows; the sum is drawn as
+        results from now on."""
+        self.stage = 'elements'
+        self.rows_then = rows
+        self.dirty['pane'] = True
+        self.full_at = {}
+
+    def owns_pane(self):
+        """True in the sum's stage: the result pane shows these rows in place of the results."""
+        return self.stage == 'sum'
+
+    def has_elements(self):
+        return bool(self.got_el.any())
+
+    def note(self):
+        """What the displays say: how far it has got, or the stopped mark."""
+        if self.stopped is not None:
+            return (ELEMENTS_WORDS if self.stage == 'elements' else '') + STOPPED_MARK % (self.stopped, self.n)
+        return (RUNNING_ELEMENTS if self.stage == 'elements' else RUNNING_SUM) % (self.count(), self.n)
+
+    def rows(self):
+        """(n, 7): [frame, qz, energy, I, dI, I_xeray, dI_xeray] as ``fitlines.outcome`` makes the rows, NaN where a
+        point is not fitted yet."""
+        f, q, en = (np.asarray(a, float) for a in self.axes)
+        return np.column_stack([f, q, en, self.sum])
+
+    def shown_fits(self):
+        """The Fit check's fits after Stop: the reader's alone (XeRay's stood in only while it ran)."""
+        return [f if r else None for f, r in zip(self.fits, self.reader)]
+
+    def wait_for_full(self, display, now):
+        """Seconds until ``display`` may be drawn whole again (0: now), at most once every ``FULL_EVERY_S``."""
+        last = self.full_at.get(display)
+        if last is None or now - last >= FULL_EVERY_S:
+            return 0.0
+        return FULL_EVERY_S - (now - last)
+
+    def drew_full(self, display, now):
+        self.full_at[display] = now
+
+
+def update_points(cont, x, y, yerr=None):
+    """An ErrorbarContainer drawn by ``views.plot.points``, moved to new values in place (#743: a live draw sets the
+    data of the artists it has, and makes none). Its line's data, and where it has bars their segments (NaN where a
+    point has no value yet: matplotlib draws nothing there)."""
+    line, _caps, bars = cont.lines
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    if line is not None:
+        line.set_data(x, y)
+    if bars and yerr is not None:
+        s = np.asarray(yerr, float)
+        s = np.where(np.isfinite(s), s, 0.0)
+        bars[0].set_segments([[(a, b - c), (a, b + c)] for a, b, c in zip(x, y, s)])
+
+
+def pane_series(show, rows, on, view):
+    """The result pane's live curves: [(key, y, dy or None, views.plot.points' keywords)]. In the sum's stage:
+    the reader's fit and XeRay, as updateMcaIntPlot draws rows (its Sum switch: ``view['show_sum']`` with the
+    per-element views ``on``)."""
+    out = []
+    if show.owns_pane() and (not on or view.get('show_sum', True)):
+        out.append(('sum', rows[:, 3], rows[:, 4], dict(k=0, label="#0 reader's fit", fmt='o')))
+        out.append(('xeray', rows[:, 5], rows[:, 6], dict(k=1, label='#0 XeRay', fmt='s', mfc='none')))
+    return out
+
+
+class PaneLive:
+    """The result pane's live artists (#743): made once (``build``), then moved in place (``update``); made again
+    when the pane was cleared meanwhile or the curves asked differ (``attached``)."""
+
+    def __init__(self):
+        self.ax = None
+        self.parts = {}
+
+    def attached(self, ax, keys):
+        return (self.ax is ax and bool(self.parts) and list(self.parts) == list(keys)
+                and all(any(c is d for d in ax.containers) for c in self.parts.values()))
+
+    def build(self, ax, x, series):
+        from views import plot as V
+        for c in self.parts.values():         # the last ones, where still in these axes (the elements over the sum)
+            if self.ax is ax and any(c is d for d in ax.containers):
+                c.remove()
+        self.ax, self.parts = ax, {}
+        for key, y, dy, style in series:
+            self.parts[key] = V.points(ax, x, y, dy, **style)
+
+    def update(self, x, series):
+        for key, y, dy, _style in series:
+            update_points(self.parts[key], x, y, dy)

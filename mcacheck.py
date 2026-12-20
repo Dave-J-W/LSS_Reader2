@@ -162,8 +162,8 @@ def _panel_fit(axes, st, k):
     V.fit_line(ax, xx * k, f.slope * xx + f.const if xeray else f.background_at(xx), colour_='0.4', ls='--',
                label='background')
     ax.set_ylabel('Intensity')
-    ax.set_title('(b) spectrum %d of %d, %s' % (i + 1, len(fits), 'fitting...' if st.get('live') else 'as fitted'),
-                 fontsize='small')
+    state = st.get('stopped') or ('fitting...' if st.get('live') else 'as fitted')     # #743 (e): the stopped mark
+    ax.set_title('(b) spectrum %d of %d, %s' % (i + 1, len(fits), state), fontsize='small')
     _legend(ax, 'upper right')
     ax.tick_params(labelbottom=False)
     sg = np.where(s > 0, s, np.nan)
