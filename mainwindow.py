@@ -82,7 +82,7 @@ from lss_core import errors as errmod
 FRAMELISTS=['pilAlpha', 'pilFileNames', 'pilFileQxs', 'pilFileQys', 'pilFileQzs', 'pilFrameNum', 'pilScanNum', 'pilTrueAlpha', 'pilX', 'pilY', 'pil_AbsNum', 'pil_Chi', 'pil_Dist', 'pil_Dth', 'pil_Gl2', 'pil_PDist', 'pil_Phi', 'pil_S1h', 'pil_S1v', 'pil_S4h', 'pil_S5h', 'pil_Sh', 'pil_Tth', 'pil_Wavelength']
 
 from PyQt5.QtCore import Qt as _QtNS
-from views.listitems import SCAN_ROLE, FRAME_ROLE, LABEL_ROLE, QZ_ROLE, itemScan, itemFrame, itemLabels, itemQz, tagImageItem     # moved to views.listitems (#525: reftab uses them too); importable from here as before
+from views.listitems import SCAN_ROLE, FRAME_ROLE, LABEL_ROLE, QZ_ROLE, itemScan, itemFrame, itemLabels, itemQz, tagImageItem  # noqa: F401  (moved to views.listitems, #525: reftab uses them too; importable from here as before)
 
 
 
