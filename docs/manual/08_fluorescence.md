@@ -269,7 +269,10 @@ still acts on one fit says so after its label and in its tooltip:
 The words depend on the Model row (Preset part). Under **per-element** and **fit-lines** the "sum fit only" and
 "elements only" words go, because there one fit applies the row to the sum and the elements alike. They stay,
 under every model, on the rows that act on one fit by their nature: Legacy Fit dialog, PyMca beside and its two
-Advanced rows, Background source and Per-element fits. Change the Model, or choose a preset of another model, and
+Advanced rows, Background source and Per-element fits. Under **per-element**, four rows say **"· series seed
+only"**: the first Background terms row, Most peaks, Least prominence and Fix centres. Each sets only the fit of the
+series' sum that seeds each point's fit, not the points' fits; the second Background terms row sets those. Peaks
+has no such words, since it acts on the seed alone at 0 or 1 and on every fit at 2 or more. Change the Model, or choose a preset of another model, and
 the labels follow at once. Under **fit-lines** the fit takes only the sum's settings, so the rows it does not read
 (the Line part's Tail, Tail held, Step, Step held and all its Advanced rows; the elements' Background terms and
 Background source; the whole Scatter part; Other lines and Ratios in Family lines; Line test and Fallback's core)

@@ -25,9 +25,28 @@ def test_the_words_by_model_for_every_row():
             other = C.acts_words(o, model)
             if o.acts_on == 'check' or o.path in C.BY_NATURE:
                 assert other == two, (o.path, model)
+            elif model == 'per-element' and o.path in C.SEED_ONLY:
+                assert other == 'series seed only', (o.path, model)
             else:
                 assert other is None, (o.path, model)
     assert set(C.BY_NATURE) <= {o.path for o in P.OPTIONS if o.acts_on in ('sum', 'elements')}
+    assert set(C.SEED_ONLY) <= {o.path for o in P.OPTIONS if o.path.startswith('sum.')}
+
+
+@pytest.mark.parametrize('model', ['two-models', 'per-element', 'fit-lines'])
+def test_no_two_live_rows_read_alike(model):
+    """#845: under one model the one-fit words go, and 'sum.terms' and 'background.terms' both read "Background
+    terms", though under 'per-element' the first sets the series seed's fit and the second the points' fits. No two
+    rows a user can edit may read alike under any model; under 'fit-lines' the rows rung 0 never reads are greyed with
+    their reason, so they are not counted."""
+    import collections
+    seen = collections.Counter()
+    for o in P.OPTIONS:
+        if model == 'fit-lines' and (o.path in C.RUNG0_UNREAD or o.path in C.RUNG0_UNREAD_BY_NATURE):
+            continue
+        acts = C.acts_words(o, model)
+        seen[o.label + (' · ' + acts if acts else '')] += 1
+    assert [label for label, n in seen.items() if n > 1] == []
 
 
 @pytest.mark.parametrize('model', ['per-element', 'fit-lines'])
@@ -48,7 +67,14 @@ def test_the_labels_follow_the_model_row(qapp, recorder, model):
     assert _label(t, 'code.legacy_dialog')[0] == 'Legacy Fit dialog · sum fit only'          # by nature
     assert _label(t, 'checks.elements')[0] == 'Per-element fits · elements only'
     assert _label(t, 'checks.partner_ev')[0] == 'Fit check partner, eV · check/output'
+    seed, points = _label(t, 'sum.terms'), _label(t, 'background.terms')                     # #845: told apart
+    if model == 'per-element':
+        assert seed[0] == 'Background terms · series seed only' and seed[1].startswith('Background terms, series seed only.')
+        assert points[0] == 'Background terms'
+    else:
+        assert seed[0] == points[0] == 'Background terms' and points[1].startswith(C.RUNG0_REASON)   # greyed there
     _set_model(t, 'two-models')                                                              # and back
+    assert _label(t, 'sum.terms')[0] == 'Background terms · sum fit only'
     assert _label(t, 'line.tail.on')[0] == 'Tail · elements only'
     assert recorder.exceptions == []
 
