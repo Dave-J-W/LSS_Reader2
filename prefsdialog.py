@@ -278,7 +278,7 @@ NOT_IN_DIALOG = {
     'mca_pymca_beside': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged, Preset: PyMca beside)',
     'mca_pymca_each': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged, Preset: PyMca beside, each)',
     'mca_fit_legacy': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged, Preset: Legacy Fit dialog)',
-    'mca_channels': 'the MCA tab\'s Data strip, its element ticks with the per-element fits off (mcaElementsBoxChanged)',
+    'mca_channels': 'the MCA tab\'s Data strip, its element ticks with the per-element fits off (mcaElementsBoxChanged), and its Fit setup sub-tab\'s Checks and output: Default for new files (mcaDefaultElementsChosen, m01 a2)',
 }
 
 GROUP = {g.title: g for g in GROUPS}
@@ -647,6 +647,11 @@ def _mca_channels_changed(window, value):
                                                 'element(s) %s' % ', '.join(map(str, value))) +
                   (' (the default; this file keeps its own selection)' if own else ''),
                   title='Fluorescence detector', level='info')
+    tab = getattr(window, 'mcaFitSetup', None)
+    if tab is not None:                      # m01 a2: Fit setup's "Default for new files" shows it, set from anywhere
+        tab.set_default_elements(window.mcaChannelsPreference())
+    if own:
+        return                           # the file sums its own choice: nothing to sum or draw again
     scans = getattr(window, 'selectedScanNums', None) or []
     if scans and window.specPar.get(scans[0], {}).get('Detector') == 'Vortex' and getattr(window, 'mcafhead', None):
         window.forgetImageSelection()

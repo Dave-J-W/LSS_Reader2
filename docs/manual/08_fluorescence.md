@@ -38,7 +38,10 @@ From left to right:
 1. **elements** (a file of several elements only): the seven ticks, **All** and **Centre**, and "from file"
    (every element the file has) or "pinned" (the ticked ones). An element the file lacks is greyed. With the
    per-element fits on (Fit setup › Checks and output) the choice is this SPEC file's own; with them off, it
-   is the choice for every file.
+   is the choice for every file. The elements a newly opened file starts with, when its workbook holds no choice
+   of its own, are set in Fit setup › Checks and output › **Default for new files**, with the per-element fits on
+   or off ([Default for new files](addendum.md#mca.fit-setup.default-elements)); ticking it never changes the
+   open file's own choice.
 2. **normalise:** the monitor to divide by: Monc, **Monc Photons** (per incident photon), Monb, Mond, or None
    for raw counts. Monc uses the gain correction of the monitor badge in the status bar, and Monc Photons is
    one setting for the whole window ([chapter 2](02_normalisation.md#the-monitor)).
@@ -227,7 +230,7 @@ rows; the rest are in its **Advanced** fold. **show all Advanced** opens every f
 | Background | The background under the line | Background terms (the sum's), Background source, Background terms (the elements') | |
 | Corrections | Dead time and pile-up | Dead time (shown), Pile-up, tau, its error; whether the next Fit lines corrects these files | |
 | Statistics | Weights and the tests on each point | Weights, Method from the conditions | Fallback, Limits, Line test, Fallback's core |
-| Checks and output | The main result and the checks | Main result, Per-element fits, Fit check partner, Merge window | |
+| Checks and output | The main result and the checks | Main result, Per-element fits, Default for new files (no row of the preset), Fit check partner, Merge window | |
 
 A few things to know when you use them:
 

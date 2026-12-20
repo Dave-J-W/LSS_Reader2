@@ -3085,3 +3085,18 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the guard gives an honest error, not the right number. Where it refits, the line may still be read on the
     scatter peak (#810's next step keeps the line's centre near its listed energy). A widened error is a model-spread
     term, which #799's error audit will review.
+- **Fit setup: "Default for new files"** (2026-12-20; the owner's m01a answer, its alternative a2, through main man):
+  - What it does: a row of seven ticks, one per detector element, that shows and sets the preference `mca_channels`:
+    the elements a newly opened file starts with when its workbook holds no choice of its own (all seven ticked, or
+    none, is all). All seven always show, whatever elements the open file has. With the per-element fits on, the
+    open file's own ticks (the Data strip's, kept in its workbook) are never changed by it and nothing is summed or
+    drawn again; a file that had taken the default as it opened keeps that sum. It is no row of a preset: choosing,
+    saving or comparing a preset never sees it.
+  - Where: MCA tab › Fit setup › Checks and output, directly under Per-element fits.
+  - When to use it: to change the default with the per-element fits on (the default since 2026-12-10), where
+    nothing on screen could change it before: the Preferences group that set it went when the Fit options panel was
+    folded into Fit setup, and the Data strip sets it only with the per-element fits off.
+  - Caveats: with the per-element fits off a file has no choice of its own, so the row and the Data strip's ticks
+    are the same setting and a tick in either sums the open file again. With them on, a file that took the default
+    as it opened is given that choice as its own in memory when the row is ticked, so a later Save writes it to the
+    file's workbook.

@@ -3200,14 +3200,28 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     def mcaElementsBoxChanged(self,*_):
         """The Data strip's ticks (#570, in the strip since #738): with the per-element fits on, this file's own
         choice (kept in its workbook); off, the Preferences' elements to sum (mca_channels), as Preferences sets
-        them. All the elements present ticked is all ([])."""
-        avail=set(self.mcaElementsAvail)
-        ticked=[k for k,b in enumerate(self.mcaElementBoxes,1) if b.isChecked() and k in avail]
-        chosen=[] if not ticked or set(ticked)==avail else ticked
+        them. All the elements present ticked is all ([]; views.mcadatastrip.elements_choice, the rule Fit setup's
+        "Default for new files" shares)."""
+        from views.mcadatastrip import elements_choice
+        chosen=elements_choice([k for k,b in enumerate(self.mcaElementBoxes,1) if b.isChecked()],self.mcaElementsAvail)
         if self.prefs.get('mca_elements',False):
             self.setMcaElementsChosen(chosen)
         else:
             self.setPreference('mca_channels',chosen)
+
+    def mcaDefaultElementsChosen(self,chosen):
+        """m01 a2 (the owner, 2026-12-20): Fit setup's "Default for new files" was ticked: the preference mca_channels,
+        the elements a newly opened file starts with when its workbook holds no choice of its own. With the per-element
+        fits on, the open file keeps the sum it shows: a file with no choice of its own yet is given the one it took as
+        it opened (in memory: saved to its workbook only by a later Save), so nothing is summed or drawn again. With
+        them off the file has no choice of its own: the Data strip's ticks are this default, and follow it."""
+        if self.prefs.get('mca_elements',False) and getattr(self,'mcaElementsChosen',None) is None and \
+                getattr(self,'specFileName',None):
+            self.mcaElementsChosen=self.mcaChannels()
+        self.setPreference('mca_channels',list(chosen))
+        tab=getattr(self,'mcaFitSetup',None)
+        if tab is not None:
+            tab.set_default_elements(self.mcaChannelsPreference())     # none ticked is all, and shown so
 
     # ---- #738: the MCA tab's Data strip (views.mcadatastrip) ----
 
@@ -14279,6 +14293,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         tab=FitSetupTab(None,store=store)
         tab.settingsChanged.connect(self.mcaFitSetupChanged)
         tab.userPresetsChanged.connect(self.mcaFitSetupStore)
+        tab.defaultElementsChosen.connect(self.mcaDefaultElementsChosen)
         tab.fitLinesButton.clicked.connect(self.mcaFitAction)
         tab.saveWorkbookButton.clicked.connect(lambda _c=False:self.saveMcaToWorkbook())
         tab.set_notify(lambda text:self.notify(text,title='Fit setup',level='info'))
@@ -14462,6 +14477,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         base['sum']['noise_kev']=now['sum']['noise_kev']
         base['corrections']=copy.deepcopy(now['corrections'])
         tab.show(now,base)
+        tab.set_default_elements(self.mcaChannelsPreference())     # m01 a2: no row of the preset, shown beside it
         tab.set_file_facts(self.mcaFitSetupFacts())
         tab.set_result(self.mcaFitSummary() if hasattr(self,'mcaLineFits') else None)
         self.mcaFitSetupPileupRefresh()
