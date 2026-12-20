@@ -141,6 +141,9 @@ def test_a_refused_result_drops_the_live_drawing_and_the_pane_shows_the_results_
     from test_fitlines_window import _open_xf
     w = _open_xf(window, qapp, tmp_path)
     monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 0.0)
+    w.mcaFitLinesPushButton.click()                                  # an earlier run: the results the pane must come back to
+    w.mcaCheckSettle()
+    qapp.processEvents()
     real = fitlines.outcome
     monkeypatch.setattr(fitlines, 'outcome', lambda *a, **k: dataclasses.replace(real(*a, **k), empty='no fits'))
     w.mcaSubTabs.setCurrentWidget(w.mcaPlotSplitter)
@@ -161,8 +164,139 @@ def test_a_refused_result_drops_the_live_drawing_and_the_pane_shows_the_results_
     w.mcaCheckSettle()
     qapp.processEvents()
     assert any(t.startswith('Fit lines:') for t in seen)             # points had been drawn live
-    assert w.mcaIntData is before and w.mcaLiveShow is None
+    assert before is not None and w.mcaIntData is before and w.mcaLiveShow is None
     assert w.mcaCheckLiveLabel.text() == '' and w.ui.mcaIntPlotMplWidget.canvas.ax.get_title() == ''
+    assert np.array_equal(_pane(w, "#0 reader's fit"), np.asarray(before, float)[:, 3], equal_nan=True)   # the results
+    assert recorder.exceptions == []
+
+
+def _stopped_run(w, qapp, monkeypatch):
+    """A Fit lines run after an earlier one, stopped at its first drawn point: (the earlier results, its live display)."""
+    monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 0.0)
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    before = w.mcaIntData
+    drawn = threading.Event()
+    _slowed(monkeypatch, drawn)
+    draw = w.mcaLiveFits
+
+    def watch(items):
+        draw(items)
+        if any(i[0] == 'point' for i in items) and not drawn.is_set():
+            w.mcaFitAction()                                         # Stop fitting
+            drawn.set()
+    monkeypatch.setattr(w, 'mcaLiveFits', watch)
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    w.mcaSubTabs.setCurrentWidget(w.mcaPlotSplitter)
+    return before, w.mcaLiveShow
+
+
+def test_a_stopped_display_is_dropped_and_the_pane_redrawn_when_its_spectra_leave_the_selection(
+        window, qapp, tmp_path, recorder, monkeypatch):
+    """#743 (e), the Task 2 review: the mark belongs to the spectra the run fitted. Select others, and the display is
+    dropped for good (re-selecting does not bring it back) and the pane shows the earlier results again."""
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+    before, show = _stopped_run(w, qapp, monkeypatch)
+    ax = w.ui.mcaIntPlotMplWidget.canvas.ax
+    assert show is not None and show.stopped is not None and ax.get_title() == show.note()
+    lst = w.ui.imageListWidget
+    picked = [lst.row(i) for i in lst.selectedItems()]
+    lst.item(picked[0]).setSelected(False)                           # one of the run's spectra leaves the selection
+    w.flushPendingSelection()
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    assert w.mcaLiveShow is None and ax.get_title() == '' and w.mcaCheckLiveLabel.text() == ''
+    assert w.mcaIntData is before
+    assert np.array_equal(_pane(w, "#0 reader's fit"), np.asarray(before, float)[:, 3], equal_nan=True)
+    lst.item(picked[0]).setSelected(True)                            # selected again: the mark does not come back
+    w.flushPendingSelection()
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    assert w.mcaLiveShow is None and ax.get_title() == '' and w.mcaCheckLiveLabel.text() == ''
+    assert recorder.exceptions == []
+
+
+def test_a_stopped_pane_honours_keep_fixed(window, qapp, tmp_path, recorder, monkeypatch):
+    """#743, the Task 2 review: the live branch of updateMcaIntPlot leaves a fixed range of Plot options applied
+    when ``keep_fixed``, as the results' branch does."""
+    import mplwidget
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+    _stopped_run(w, qapp, monkeypatch)
+    calls = []
+    real = mplwidget.skip_fixed_ranges
+    monkeypatch.setattr(mplwidget, 'skip_fixed_ranges', lambda ax: (calls.append(1), real(ax))[1])
+    w.updateMcaIntPlot(keep_fixed=True)
+    assert calls == [] and w.mcaLiveShow is not None
+    w.updateMcaIntPlot()
+    assert calls == [1]
+    assert recorder.exceptions == []
+
+
+def test_a_failure_after_a_stop_drops_the_mark_and_restores_the_plots(window, qapp, tmp_path, recorder, monkeypatch):
+    """#743, the Task 2 review: Stop pressed, then the job fails (JobFailed): the failure wins, so no "stopped ...
+    not saved" mark stays beside the failure notice, and the pane shows the earlier results."""
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    before = w.mcaIntData
+
+    def failing(*a, **k):
+        w.mcaLiveRunning().stop()
+        raise procjob.JobFailed('the process ended')
+    monkeypatch.setattr(w, 'runInBackground', failing)
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    assert w.mcaLiveShow is None and w.mcaCheckLiveLabel.text() == ''
+    assert w.ui.mcaIntPlotMplWidget.canvas.ax.get_title() == '' and w.mcaIntData is before
+    assert not any('stopped at' in m for m in recorder.messages)
+    assert recorder.exceptions == []
+
+
+def test_an_error_after_the_run_ended_drops_a_display_left_in_place(window, qapp, tmp_path, recorder, monkeypatch):
+    """#743, the Task 2 review: ``fitlines.outcome`` raises after mcaLiveEnd(redraw=False): the running display must
+    not stay on show."""
+    from lss_core import fitlines
+    from test_fitlines_window import _open_xf
+    w = _open_xf(window, qapp, tmp_path)
+
+    def boom(*a, **k):
+        raise TypeError('outcome failed')
+    monkeypatch.setattr(fitlines, 'outcome', boom)
+    with pytest.raises(TypeError):
+        w.mcaFitLines()
+    assert w.mcaLiveShow is None and w.mcaCheckLiveLabel.text() == ''
+
+
+def test_the_elements_stage_leaves_the_results_pane_alone_and_clears_with_a_redraw(window, qapp, tmp_path, recorder,
+                                                                                  monkeypatch):
+    """#743, the Task 2 review: in the elements stage, with no live curves yet, a pane draw leaves the results pane
+    (its legend title) as it is; an elements stage that does not run (the task busy) drops the display and the pane
+    is redrawn from the results."""
+    import statusprogress
+    from test_fitlines_window import _open_xf
+    from views import mcalive
+    w = _open_xf(window, qapp, tmp_path)
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    ax = w.ui.mcaIntPlotMplWidget.canvas.ax
+    show = w.mcaLiveShow = mcalive.LiveState(list(w.mcaLineFits[2]), elements=(1, 2), rows_then=w.mcaIntData)
+    show.land_sum(w.mcaIntData)
+    ax.set_title('per-element method: x')
+    w.mcaLivePaneDraw(show)
+    assert ax.get_title() == 'per-element method: x'
+    show.pane_drawn = True
+    monkeypatch.setattr(w, 'runInBackground', lambda *a, **k: statusprogress.BUSY)
+    w.mcaFitElementsAfterSum(list(show.nums), {1: None}, [], None, {})
+    assert w.mcaLiveShow is None and ax.get_title() == ''
     assert recorder.exceptions == []
 
 

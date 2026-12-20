@@ -4043,6 +4043,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.selectedMcaScanNums=[self.ui.imageListWidget.row(items) for items in self.selectedMcaScans]
         self.mcafitplotstatus=0
         self.mcaFitCurves=None          # Fit lines' curves belong to the spectra they were fitted on
+        self.mcaLiveShown()             # #743 (e): a stopped display whose spectra left the selection is dropped now
         try:
             self.ui.PlotWidget.setCurrentWidget(self.ui.mcaTab)
             self.updateMcaPlotData()
@@ -4321,9 +4322,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         """The MCA integrals (the lower pane). Autoscaled to show every point drawn (the owner, 2026-12-01: "autoscale
         the lower pane to show all the new reduced data"): a fixed range of Plot options (This plot) applies only when
         ``keep_fixed``, the redraw that follows a change of the plot options."""
-        show=self.mcaLiveShown() if getattr(self,'mcaLiveShow',None) is not None else None
+        show=self.mcaLiveShown()
         if show is not None and show.owns_pane():       # #743: Fit lines' sum, running or stopped: its live rows
-            self.mcaLivePaneDraw(show,full=True,draw=False)
+            self.mcaLivePaneDraw(show,full=True,draw=False,keep_fixed=keep_fixed)
             self.ui.mcaIntPlotMplWidget.canvas.draw()
             if getattr(self,'mcaCheckPages',None):
                 self.mcaCheckChanged()      # #354: the result panel follows the integrals
@@ -12108,6 +12109,16 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     @heartbeat.run          # #743: a run of the heartbeat (views.heartbeat), when it is on
     def mcaFitLines(self):
+        """Fit lines (mcaFitLinesRun). If it raises, a live display left in place (a run that ended without a result
+        and had not been dropped) is dropped and the result pane redrawn from the results, before the error goes on
+        (#743)."""
+        try:
+            return self.mcaFitLinesRun()
+        except BaseException:
+            self.mcaLiveClear(redraw=True)
+            raise
+
+    def mcaFitLinesRun(self):
         """Fit the selected spectra's line two ways (F110, owner 2026-11-26, revised the same day): the
         reader's Poisson fit (lss_core.fitcore.peaks.fit_series: the width from the sum, Si escapes stripped), the
         default and the value plotted, merged and exported, and XeRay beside it with its error
@@ -12178,6 +12189,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                         title='Fit lines',level='info')
             return
         except (procjob.JobFailed,)+fitlines.FAILURES as e:
+            self.mcaLiveClear(redraw=True,pages=False)      # #743: a failure wins over a Stop pressed before it: no mark
             self.log.info('Fit lines: the fitting process failed' if isinstance(e,procjob.JobFailed) else
                           'Fit lines failed',exc_info=True)
             self.notify(fitlines.failure_text(plan,e),title='Fit lines')
@@ -12312,12 +12324,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
                                       po=po,named=True,process=True)
         except progressmod.Cancelled:
-            self.mcaLiveClear()
+            self.mcaLiveClear(redraw=True)
             self.mcaMainNotWritten(both,'stopped')
             self.notify(fitlines.ELEMENTS_STOPPED,title='Fit lines',level='info')
             return
         except (procjob.JobFailed,)+fitlines.FAILURES as e:
-            self.mcaLiveClear()
+            self.mcaLiveClear(redraw=True)
             self.mcaMainNotWritten(both,'failed')
             self.log.info('Fit lines: the per-element fit failed',exc_info=True)
             self.notify(fitlines.elements_failed_text(e),title='Fit lines')
@@ -12327,18 +12339,18 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             with heartbeat.section('Fit lines, elements: unlocked'):
                 self.applyMcaFitMode()                # the button reads Fit lines again
         if efit is statusprogress.BUSY:
-            self.mcaLiveClear()             # #743: no elements' stage ran; nothing more will come to the live display
+            self.mcaLiveClear(redraw=True)             # #743: no elements' stage ran; nothing more will come to the live display
             return
         rest,efit=efit,efit['elements'] if isinstance(efit,dict) else efit
         if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
-            self.mcaLiveClear()
+            self.mcaLiveClear(redraw=True)
             self.mcaMainNotWritten(both,'dropped')
             self.notify(fitlines.ELEMENTS_DROPPED,title='Fit lines',level='info')
             return
         with heartbeat.section('Fit lines, elements: rows'):
             edata=self.mcaElementsRows(efit,nums,pileup=pileup)[1]      # the one place that reads an ElementsFit
         if edata is None:
-            self.mcaLiveClear()
+            self.mcaLiveClear(redraw=True)
             self.mcaMainNotWritten(both,'failed')
             return
         self.mcaLiveClear()        # #743: the elements' results replace their live drawing
@@ -13712,12 +13724,13 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     def mcaLiveShown(self):
         """#743: the live display (views.mcalive.LiveState) while it is the one to draw, else None. It is the one to
         draw while the result rows on show are those it began with or landed (``rows_then``). A stopped one is also
-        dropped once its spectra leave the selection. The next Fit lines and a file opened drop it outright
+        dropped outright (mcaLiveClear, the pane redrawn) once its spectra leave the selection. The next Fit lines and a file opened drop it outright
         (mcaLiveClear)."""
         show=getattr(self,'mcaLiveShow',None)
         if show is None or getattr(self,'mcaIntData',None) is not show.rows_then:
             return None
         if show.stopped is not None and not set(show.nums)<=set(getattr(self,'selectedMcaScanNums',None) or []):
+            self.mcaLiveClear(redraw=True,pages=False)     # its spectra left the selection: dropped, the pane redrawn
             return None
         return show
 
@@ -13776,12 +13789,13 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaCheckPick(e,show.last,now=True)     # #743 step 2: (b) alone, blitted, as a step of Play
 
     @heartbeat.timed('Fit lines: live, result pane')
-    def mcaLivePaneDraw(self,show,full=False,draw=True):
+    def mcaLivePaneDraw(self,show,full=False,draw=True,keep_fixed=False):
         """#743: the result pane from the live display (while it is on show, or from updateMcaIntPlot). In Fit lines'
         sum stage its rows so far replace the results' (views.mcalive.pane_series); the title says how far it has
         got, or the stopped mark. The artists are made once and then moved in place (views.mcalive.PaneLive). It
         never goes through updateMcaIntPlot, which reads the results and redraws the Fit check too. ``full``: the
-        axes made anew (a switch to the pane, a Stop)."""
+        axes made anew (a switch to the pane, a Stop). ``keep_fixed``: a fixed range of Plot options applies, as in
+        updateMcaIntPlot."""
         import mplwidget
         from views import mcalive
         canvas=self.ui.mcaIntPlotMplWidget.canvas
@@ -13792,13 +13806,16 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         on=self.mcaElementsViewOn()
         series=mcalive.pane_series(show,rows,on,self.mcaElementsView if on else {})
         keys=[s[0] for s in series]
+        if not show.owns_pane() and not series:
+            return                          # the elements' stage draws nothing here yet: the results pane is left as it is
         pane=getattr(self,'mcaLivePane',None)
         if pane is None:
             pane=self.mcaLivePane=mcalive.PaneLive()
         if show.owns_pane() and (full or not pane.attached(ax,keys)):
             canvas.lower_axes(False)
             ax.clear()
-            mplwidget.skip_fixed_ranges(ax)
+            if not keep_fixed:
+                mplwidget.skip_fixed_ranges(ax)
             ax.set_ylabel('Integral Intensity')
             ax.set_xlabel(fitlines.X_LABELS[idx])
             pane.build(ax,x,series)
