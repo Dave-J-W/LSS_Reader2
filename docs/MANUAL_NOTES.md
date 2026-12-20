@@ -3100,3 +3100,22 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     are the same setting and a tick in either sums the open file again. With them on, a file that took the default
     as it opened is given that choice as its own in memory when the row is ticked, so a later Save writes it to the
     file's workbook.
+
+## Saving: Cancel on the wait for the MCA spectra counts (2026-12-20, #828 (b))
+
+- **Cancel counts only the saved series' files** (2026-12-20; the owner's m04a answer, its alternative d2, through
+  main man; m04a is the mockup of what Cancel does on that wait):
+  - What it does: opening a SPEC file leaves the spectra counts of its MCA files to a background job; a Save (or a
+    Live remake) that needs them before the job is done waits, with a busy bar "MCA files: waiting for the spectra
+    count" and its Cancel in the status bar. Cancel now counts on the window's thread only the MCA files of the series
+    being saved, and the save goes on; the job keeps counting the other files and lands as it would have without
+    Cancel. Before, Cancel counted every file of the open file on the window's thread, which on a slow network share
+    froze the window for longer than the wait it cut short.
+  - Where: the status bar's Cancel on that busy bar; `MainWindow.scanPointsKnown(scans)`, called by the save
+    (`saveToWorkbook`) and the remake (`remakeStale`) with the scans of the series they save (`seriesScansOf`).
+  - When: only while a file just opened is still being counted, which happens with worker processes on (the
+    Preferences default); with them off the opening counts every file itself and there is no wait.
+  - Caveats: the counts are the same either way: the window and the job both count with
+    `lss_core.mcafiles.count_spectra`, and the tests check the final counts equal the synchronous ones scan by
+    scan. A second Save of a series already counted does not wait again. Other callers that need every count (the
+    automatic save at the window's close) name no series and still count every file on Cancel.

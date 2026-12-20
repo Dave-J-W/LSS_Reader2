@@ -1256,7 +1256,10 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         its present size in the cache (the opening: the file is left to that job, not read here). The unknown
         scans' MCA paths go into the dict ``pending`` when one is given, each with its size as stat'ed here (None
         for a file the job already counts). Without ``defer`` and with no job under way, the count is the
-        synchronous one, as before."""
+        synchronous one, as before. A file of the job's that the window counted itself meanwhile (the job's
+        ``own``: a save whose wait was cancelled, scanPointsKnown with ``scans``; m04a d2) is counted as any other
+        file is, from the cache while its size is the one counted and read again here once it grew, so a live tick
+        or the job's landing never makes its scan unknown again."""
         import re
         out=dict(points)
         par=getattr(self,'specPar',{}) or {}
@@ -1284,7 +1287,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if cache is None:
             cache=self.mcaCountCache={}
         job=getattr(self,'mcaCount',None)
-        busy=job['paths'] if job is not None and self.mcaCountCurrent(job) else frozenset()
+        busy=(job['paths'].difference(job.get('own',())) if job is not None and self.mcaCountCurrent(job)
+              else frozenset())
         for n in [n for n in out if par.get(n,{}).get('Detector')=='Vortex']:
             path=self.mcaFilePath(n)
             if path in busy:                                  # #828 (b): the job counts it; unknown until it lands
@@ -1328,13 +1332,17 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     # scanPoints, never a number, and every reader says so (scanPointsPending): the stale check is not made (run again
     # when the counts land: a stale mark is never set nor cleared from an unknown count), a live tick sees no scan
     # grown from one and does not count the job's files itself, and the paths that need the counts (the save,
-    # remakeStale) wait for them (scanPointsKnown). A job whose generation is not the current one (another file opened,
-    # the same file opened again, the window closed) or whose path is not the open file's is dropped, its process
-    # ended: its counts never land. The opening defers only when worker processes are on (mcaCountDefers): with them
-    # off (the test suite, or Preferences) it counts on the window's thread as before, so that every count is known
-    # when the opening returns and no caller or test reading scanPoints after it depends on a thread's timing (the
-    # cost: with worker processes off, the opening still waits for the count); the window's attribute mcaCountDefer
-    # (True/False) overrides that. No status-bar line: it is not a task of the user's.
+    # remakeStale) wait for them (scanPointsKnown). Cancel on that wait (m04a d2, the owner's choice of 2026-12-20)
+    # counts on the window's thread only the files of the series being saved and keeps the job, which counts the rest
+    # and lands as before; the files the window counted are the job's ``own``, counted from then on as files not in
+    # the job (by the cache and their size), so neither a tick nor the landing makes their scans unknown again; a
+    # caller that names no scans still counts every file and drops the job. A job whose generation is not the current
+    # one (another file opened, the same file opened again, the window closed) or whose path is not the open file's is
+    # dropped, its process ended: its counts never land. The opening defers only when worker processes are on
+    # (mcaCountDefers): with them off (the test suite, or Preferences) it counts on the window's thread as before, so
+    # that every count is known when the opening returns and no caller or test reading scanPoints after it depends on
+    # a thread's timing (the cost: with worker processes off, the opening still waits for the count); the window's
+    # attribute mcaCountDefer (True/False) overrides that. No status-bar line: it is not a task of the user's.
     MCA_COUNT_POLL_MS=30            # ms between two looks for the count job's result
     MCA_COUNT_LABEL='MCA files: spectra counted'
 
@@ -1376,7 +1384,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         task=procjob.start(procjob.count_spectra_paths,(order,),label=self.MCA_COUNT_LABEL,
                            progress=progressmod.Progress(self.MCA_COUNT_LABEL,track=False))
         self.mcaCount=dict(gen=self.mcaCountGen,spec=spec,paths=frozenset(order),task=task,sizes=sizes,
-                           points0=points0)
+                           points0=points0,own=set())        # own: its files the window counted (scanPointsKnown)
         timer=getattr(self,'mcaCountTimer',None)
         if timer is None:
             timer=self.mcaCountTimer=QTimer(self)
@@ -1487,7 +1495,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                     grew.add(n)                 # spectra written before the job read the file
         if now is not None:
             self.scanPoints=now
-            self.mcaCountGrew=grew
+            # (with any growth told by the window's own count of a file of the job's that no tick has reported yet:
+            # scanPointsKnown with scans, m04a d2)
+            self.mcaCountGrew=grew|(getattr(self,'mcaCountGrew',None) or set())
             self.liveStamp=None                 # the next tick looks again: what grew meanwhile is seen to grow
         else:
             self.scanPoints=self.dataCounts(points)
@@ -1515,16 +1525,29 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             return
         self.checkStaleResults()
 
-    def scanPointsKnown(self):
-        """scanPoints with every count known, for the paths that need them (the save's series points, remakeStale):
+    def scanPointsKnown(self,scans=None):
+        """scanPoints with the counts known, for the paths that need them (the save's series points, remakeStale):
         the count job under way is waited for as the window waits for its other work (mcaCountWait: waitForTask,
         events handled, a busy bar in the status bar) and landed here (its stale check made once this turn is over:
-        the caller may be writing the workbook); a count still unknown with no job left (a job dropped, or the wait
-        cancelled: the job is then dropped) is counted here, as before. None when no file was read. A SPEC file
-        named during the wait is opened after the save (mcaCountOpenAfterSave); should the open file still change
-        during the wait some other way, this raises RuntimeError (the caller's counts would be of the other file)."""
+        the caller may be writing the workbook). None when no file was read. A SPEC file named during the wait is
+        opened after the save (mcaCountOpenAfterSave); should the open file still change during the wait some other
+        way, this raises RuntimeError (the caller's counts would be of the other file).
+
+        ``scans`` (m04a d2, the owner's choice of 2026-12-20): the scans whose counts the caller reads (seriesScansOf:
+        the save's or the remake's series). When none of them is unknown there is no wait. When the wait ends with
+        the job still under way (Cancel, or another file named: mcaCountOpenAfterSave), only those scans' unknown
+        counts are made here, on the window's thread (mcaCountsHere), and the job is kept: it counts the rest in the
+        background and lands as it would have without Cancel. The counts are the same either way (countSpectra and
+        the job both count with mcafiles.count_spectra). The dict returned may then hold None for scans outside
+        ``scans``, never for one of them.
+
+        Without ``scans`` every count is made known: a count still unknown with no job left (a job dropped, or the
+        wait cancelled: the job is then dropped) is counted here, every file, as before."""
         if getattr(self,'scanPoints',None) is None:
             return None
+        want=None if scans is None else {int(n) for n in scans}
+        if want is not None and not (want&self.scanPointsPending()):
+            return self.scanPoints           # every count the caller reads is known: no wait (the job goes on)
         if getattr(self,'mcaCount',None) is not None:
             spec=os.path.abspath(self.specFileName)
             self.mcaCountWait()
@@ -1532,10 +1555,49 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 raise RuntimeError('another SPEC file was opened while waiting for the MCA spectra counts')
             if self.mcaCountTake(check=False):
                 QTimer.singleShot(0,self.mcaCountStaleCheckLater)
-        if self.scanPointsPending():         # (no job left, or a wait cancelled: counted here, as before)
-            self.mcaCountDrop()
-            self.mcaCountsOnDemand()
+        if self.scanPointsPending():
+            job=getattr(self,'mcaCount',None)
+            if want is not None and job is not None and self.mcaCountCurrent(job):
+                self.mcaCountsHere(want,job)  # (a wait cancelled, the job under way: the caller's scans only)
+            else:                            # (no job left, or a wait cancelled with no scans named: as before)
+                self.mcaCountDrop()
+                self.mcaCountsOnDemand()
         return self.scanPoints
+
+    def mcaCountsHere(self,scans,job):
+        """m04a d2: the unknown counts among ``scans`` made on the window's thread while count job ``job`` goes on
+        (scanPointsKnown, its wait cancelled). Their MCA files go into the job's ``own``, so that dataCounts counts
+        them from then on as files not in the job (a live tick or the landing never makes them unknown again), and
+        they are counted by dataCounts itself: each file's (size, count) into the count cache, the scan's count the
+        spectra, no more than its SPEC points. With Live on, a file whose size is not the one the opening stat'ed
+        (``job['sizes']``) puts its scan in ``mcaCountGrew``, as the job's landing does for its files."""
+        want=sorted(n for n in self.scanPointsPending() if n in scans)
+        if not want:
+            return
+        files={n:self.mcaFilePath(n) for n in want}
+        job['own'].update(p for p in files.values() if p in job['paths'])
+        points=self._scanPointsFrom
+        now=dict(self.scanPoints)
+        now.update(self.dataCounts({n:points.get(n) for n in want}))
+        self.scanPoints=now
+        if self.liveOn():
+            cache=getattr(self,'mcaCountCache',None) or {}
+            sizes0=job.get('sizes') or {}
+            grew={n for n,p in files.items()
+                  if sizes0.get(p) is not None and p in cache and cache[p][0]!=sizes0[p]}
+            if grew:
+                self.mcaCountGrew=grew|(getattr(self,'mcaCountGrew',None) or set())
+
+    def seriesScansOf(self,scans):
+        """``scans`` with every scan of each series (seriesAll) that holds one of them: the scans whose counts a save
+        of results on ``scans`` reads (workbook.series_for: the series the most of them belong to, its scans'
+        points), passed to scanPointsKnown."""
+        want={int(n) for n in scans}
+        out=set(want)
+        for s in getattr(self,'seriesAll',None) or []:
+            if want&set(s.data_scans):
+                out|=set(s.data_scans)
+        return out
 
     MCA_COUNT_WAIT_LABEL='MCA files: waiting for the spectra count'
 
@@ -1543,7 +1605,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         """Wait for the current count job, if it is under way, through waitForTask (events handled every 20 ms, a
         busy bar and its Cancel in the status bar), as the window waits for its other work. The landing's timer does
         not land it meanwhile (mcaCountPoll: not inside waitForTask), so the caller takes the result itself. Cancel
-        ends the wait only: the job goes on, and the caller decides (scanPointsKnown counts the files itself)."""
+        ends the wait only: the job goes on, and the caller decides. scanPointsKnown (m04a d2) then counts here only
+        the files of the scans its caller named (the save's series) and keeps the job, which lands the rest later;
+        a caller that named none counts every file here and drops the job, as before."""
         job=getattr(self,'mcaCount',None)
         if job is None or not self.mcaCountCurrent(job) or job['task'].done:
             return
@@ -1564,9 +1628,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         """Another SPEC file named while a save waits for the open file's MCA counts (mcaCountWait): opening it now,
         inside the wait's event loop, would clear the open file's results under the save and the save would refuse
         (its counts would be of the other file). Instead the wait is ended as Cancel ends it: the save counts the
-        open file's files itself, on the window's thread, and is written; the other file is opened once that is
-        over (mcaCountOpenLater: after the save's turn and outside any wait for a task). The last file named
-        wins."""
+        open file's files of its series itself (all of them for a caller that names no scans), on the window's
+        thread, and is written; the other file is opened once that is over (mcaCountOpenLater: after the save's turn
+        and outside any wait for a task), which drops the open file's job. The last file named wins."""
         self.mcaCountOpenAfter=fname
         self.ui.statusBar.showMessage('Opening %s once the save under way is written' % paths.base(fname),8000)
         for waiter in list(getattr(self,'mcaCountWaiters',None) or []):
@@ -1746,8 +1810,11 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             saved=[int(x) for x in str(first.get('series_scans') or first['scans']).split(',') if x.strip()]
             cur=next((s for s in self.seriesAll if s.id==first.get('series')),None) or \
                 next((s for s in self.seriesAll if saved and saved[0] in s.data_scans),None)
-            job=dict(recipe=recipe,spec=self.specFileName,scans=list(cur.data_scans if cur is not None else saved),
-                     then=workbookmod.scan_points_of(first),now=dict(self.scanPointsKnown()),series=list(self.seriesAll),
+            scans=list(cur.data_scans if cur is not None else saved)
+            # (m04a d2: a wait cancelled counts here only the counts this remake reads, its series' and the saved scans')
+            now=dict(self.scanPointsKnown(self.seriesScansOf(set(scans)|set(saved))))
+            job=dict(recipe=recipe,spec=self.specFileName,scans=scans,
+                     then=workbookmod.scan_points_of(first),now=now,series=list(self.seriesAll),
                      members=[(r['id'],r.get('label'),stale[r['id']]) for r in members],exp=self.remakeExperiment())
             if getattr(self,'remakePool',None) is None:     # independent remakes; stored here, in collectRemakes
                 self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=min(2,progressmod.workers()),
@@ -10865,10 +10932,13 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                     sec=dict(wb.settings('mca_elements'))       # merged: a key this window does not set now is kept
                     sec.update({k:v for k,v in self.mcaElementsSettings().items() if not (k=='elements' and v is None)})
                     wb.set_settings('mca_elements',sec)
-                for it in items:
-                    if 'series' not in it:
-                        it['series']=workbookmod.series_for(it.get('scans',[]),getattr(self,'seriesAll',[]),
-                                                            self.scanPointsKnown())   # #828 (b): never unknown
+                # #828 (b): the counts series_for reads never unknown; waited for once for every item, and a wait
+                # cancelled counts here only the files of the items' series (m04a d2: seriesScansOf, the job kept)
+                need=[it for it in items if 'series' not in it]
+                if need:
+                    known=self.scanPointsKnown(self.seriesScansOf({int(n) for it in need for n in it.get('scans',[])}))
+                for it in need:
+                    it['series']=workbookmod.series_for(it.get('scans',[]),getattr(self,'seriesAll',[]),known)
                 ids=[wb.add_result(kind,note=note,origin='auto' if auto else 'user',**it) for it in items]
             self.saveWorkbook(wb)
             for it,i in zip(items,ids):

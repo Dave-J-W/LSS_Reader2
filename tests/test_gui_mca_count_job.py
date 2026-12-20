@@ -30,6 +30,11 @@ What is checked, on synthetic files only:
   wait is the window's usual one, events handled and a busy bar shown, and Cancel counts here (review L3); closing
   the window with an automatic save to write takes the job's counts (review L2); another file opened during the
   save's wait is opened after the save, which is written as a save without the wait writes it;
+- Cancel on the wait of a save or a remake (m04a d2, the owner's choice of 2026-12-20) counts on the window's thread
+  only the files of the series it saves, and the save is written with them; the job is kept and lands later, every
+  count then the synchronous one; a tick while it runs (Live off and Live on) keeps the counts made here, Live on
+  telling a file grown since the opening once; a second save of a series already known does not wait; a caller that
+  names no scans still counts every file here and drops the job, as before;
 - counts left unknown with no job (a job that raises, a landing that fails) are counted by the next caller that
   needs them: the stale check, the save, a live tick (review L4);
 - with the heartbeat on, the landing is a section of the opening's run;
@@ -573,7 +578,8 @@ def test_closing_with_an_automatic_save_takes_the_jobs_counts(window, qapp, reco
 def test_the_saves_wait_handles_events_and_shows_a_busy_bar(window, qapp, recorder, tmp_path, gates):
     """Review L3: the save's wait for the counts is the window's usual wait (waitForTask): events are handled and the
     status bar shows a busy bar while it lasts; the job lands in the waiter, not in the poll's timer (review M1);
-    Cancel ends the wait and the window counts the files itself, as before #828 (b), never saving without them."""
+    Cancel ends the wait and the window counts the files itself, as before #828 (b), never saving without them (a
+    caller that names no scans, as here: every file; m04a d2 for one that names them is tested below)."""
     from PyQt5.QtCore import QTimer
     from lss_core import progress as progressmod
     spec = _make(tmp_path / 'data')
@@ -609,6 +615,148 @@ def test_the_saves_wait_handles_events_and_shows_a_busy_bar(window, qapp, record
             assert seen == ['cancel']                             # the job still held: counted here, the job dropped
         g['event'].set()
         assert not [p for p in progressmod.tracked() if p.label == w.MCA_COUNT_WAIT_LABEL]
+    assert recorder.exceptions == []
+
+
+def _cancel_the_wait_soon(w):
+    """Cancel pressed on the save's wait for the counts, 0.1 s into it (the status bar's Cancel of its busy bar)."""
+    from PyQt5.QtCore import QTimer
+    from lss_core import progress as progressmod
+
+    def cancel():
+        for p in progressmod.tracked():
+            if p.label == w.MCA_COUNT_WAIT_LABEL:
+                p.cancel()
+    QTimer.singleShot(100, cancel)
+
+
+def _counted_here(w):
+    """The MCA files the window counts itself (MainWindow.countSpectra, on the window's thread), by base name."""
+    main = threading.current_thread()
+    seen = []
+    real = type(w).countSpectra
+
+    def counting(path):
+        seen.append((threading.current_thread() is main, os.path.basename(path)))
+        return real(path)
+    w.countSpectra = counting
+    return seen
+
+
+@pytest.mark.parametrize('step', ['save', 'remake'])
+def test_cancel_counts_only_the_saved_series_files_and_the_job_lands_later(window, qapp, recorder, tmp_path, gates,
+                                                                         step):
+    """m04a d2 (the owner, 2026-12-20, through main man): Cancel on the wait of a save (or a remake) counts on the
+    window's thread only the files of the series it saves (SERIES: scans 2 and 4), not every file the job counts; the
+    save is written with those counts; the job is not dropped, a tick while it runs keeps the counts made here, and
+    its landing makes every count the synchronous one. A second save of the same series does not wait again."""
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.prefs['auto_save'] = False
+    ref = _sync(w, spec)
+    w.mcaCountCache = {}
+    g = gates.hold()                                             # held before it counts any file
+    _open(w, spec)
+    job = w.mcaCount
+    w.seriesAll = [SERIES]
+    assert w.scanPointsPending() == {1, 2, 3, 4}
+    if step == 'remake':
+        r1, _ = _workbook_rows(w, SERIES)
+    seen = _counted_here(w)
+    _cancel_the_wait_soon(w)
+    if step == 'save':
+        ids = w.saveToWorkbook('scan', [dict(scans=[2, 4], data=np.ones((2, 2)), columns=['x', 'y'],
+                                             label='saved while counting', recipe='x = 1')])
+        assert len(ids) == 1
+        row = next(r for r in workbookmod.Workbook(w.workbookPath()).results() if r['id'] == ids[0])
+        assert row['series_points'] == 5 and workbookmod.scan_points_of(row) == {2: 2, 4: 3}
+    else:
+        jobs = []
+        w.runRemakeTracked = lambda j: jobs.append(j)
+        w.remakeStale(w.openWorkbook(), {r1: 'test'})
+        w.remakeTimer.stop()
+        for f, _ in w.remakeJobs:
+            f.result(30)
+        w.remakeJobs = []
+        assert len(jobs) == 1 and jobs[0]['scans'] == [2, 4]
+        assert {n: jobs[0]['now'][n] for n in (2, 4)} == {2: 2, 4: 3}     # its series' counts known
+        jobs[0]['progress'].finish()
+    assert sorted(seen) == [(True, 'cj_2_mca'), (True, 'cj_4_mca')]     # only the series' files, here
+    assert w.mcaCount is job                                     # the job kept, still counting the rest
+    assert w.scanPoints == {1: None, 2: 2, 3: None, 4: 3, 5: 9}
+    assert w.liveRead() == ([], [])                              # a tick meanwhile: nothing grown
+    assert w.scanPoints == {1: None, 2: 2, 3: None, 4: 3, 5: 9} and w.mcaCount is job   # nor made unknown again
+    waits = []
+    real_wait = w.mcaCountWait
+    w.mcaCountWait = lambda: (waits.append(1), real_wait())[1]
+    w.seriesAll = [SERIES]                                       # (the tick found the file's own series again)
+    assert w.scanPointsKnown(w.seriesScansOf([2, 4]))[2] == 2 and waits == []     # known: no second wait
+    g['event'].set()
+    _landed(w, qapp, job)
+    assert w.scanPoints == ref == TRUE                           # every count the synchronous one
+    assert sorted(seen) == [(True, 'cj_2_mca'), (True, 'cj_4_mca')]     # the landing read no file again here
+    assert recorder.exceptions == []
+
+
+def test_after_cancel_a_tick_and_the_landing_keep_the_counts_made_here_live_on(window, qapp, recorder, tmp_path,
+                                                                             gates):
+    """m04a d2, Live on: scan 4's MCA file grows from 3 to 5 spectra after the opening; Cancel on the save's wait
+    counts scans 2 and 4 here (5 spectra). A tick while the job still runs keeps those counts and reports scan 4
+    grown once (its size differs from the opening's, as for a file the job counts); the landing fills only the scans
+    still unknown, and the next tick sees nothing grown."""
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.prefs['auto_save'] = False
+    w.prefs['live_interval_s'] = 3600                            # the test makes the ticks
+    w.mcaCountCache = {}
+    g = gates.hold()
+    _open(w, spec)
+    job = w.mcaCount
+    w.liveCheckBox.setChecked(True)
+    w.seriesAll = [SERIES]
+    synth.write_mca(w.mcaFilePath(4), _spectra(5))
+    seen = _counted_here(w)
+    _cancel_the_wait_soon(w)
+    ids = w.saveToWorkbook('scan', [dict(scans=[2, 4], data=np.ones((2, 2)), columns=['x', 'y'],
+                                         label='saved while counting', recipe='x = 1')])
+    row = next(r for r in workbookmod.Workbook(w.workbookPath()).results() if r['id'] == ids[0])
+    assert workbookmod.scan_points_of(row) == {2: 2, 4: 5}
+    assert sorted(seen) == [(True, 'cj_2_mca'), (True, 'cj_4_mca')] and w.mcaCount is job
+    reads = []
+    real_read = w.liveRead
+
+    def read():
+        out = real_read()
+        reads.append(out)
+        return out
+    w.liveRead = read
+    w.liveStamp = None
+    w.liveTick()                                                 # a tick while the job runs
+    assert reads == [([], [4])]                                  # scan 4 grown since the opening, told once
+    assert w.scanPoints == {1: None, 2: 2, 3: None, 4: 5, 5: 9} and w.mcaCount is job
+    g['event'].set()
+    _landed(w, qapp, job)
+    assert w.scanPoints == {**TRUE, 4: 5}                        # the landing filled 1 and 3, kept 2 and 4
+    w.liveStamp = None
+    w.liveTick()
+    assert reads[-1] == ([], [])
+    w.liveCheckBox.setChecked(False)
+    assert w.scanPoints == _sync(w, spec) == {**TRUE, 4: 5}
+    assert recorder.exceptions == []
+
+
+def test_cancel_with_no_scans_named_counts_every_file_here_as_before(window, qapp, recorder, tmp_path, gates):
+    """m04a d2 leaves a caller that names no scans (the automatic save at the close, any other caller) as it was:
+    Cancel drops the job and every unknown count is made on the window's thread."""
+    spec = _make(tmp_path / 'data')
+    w = window
+    w.mcaCountCache = {}
+    gates.hold()
+    _open(w, spec)
+    seen = _counted_here(w)
+    _cancel_the_wait_soon(w)
+    assert w.scanPointsKnown() == TRUE and w.mcaCount is None
+    assert sorted(seen) == [(True, 'cj_%d_mca' % n) for n in (1, 2, 3, 4)]
     assert recorder.exceptions == []
 
 
@@ -694,9 +842,9 @@ def _saved_rows(w):
 
 def test_another_file_opened_during_the_saves_wait_is_opened_after_the_save(window, qapp, recorder, tmp_path, gates):
     """File B named (File > Open) while a save of file A waits for A's counts: the opening is not made inside the
-    wait's event loop, which would clear A's results under the save. The wait ends as Cancel ends it, A's files are
-    counted on the window's thread, A's save is written exactly as a save without the wait writes it, and B is
-    opened after it."""
+    wait's event loop, which would clear A's results under the save. The wait ends as Cancel ends it, the files of
+    the saved series of A are counted on the window's thread (m04a d2), A's save is written exactly as a save without
+    the wait writes it, and B is opened after it."""
     from PyQt5.QtCore import QTimer
     ref_spec = _make(tmp_path / 'ref')                           # the same files as A, for a save without the wait
     a = _make(tmp_path / 'a')
