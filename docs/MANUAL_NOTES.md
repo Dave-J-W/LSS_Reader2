@@ -3082,3 +3082,15 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the guard gives an honest error, not the right number. Where it refits, the line may still be read on the
     scatter peak (#810's next step keeps the line's centre near its listed energy). A widened error is a model-spread
     term, which #799's error audit will review.
+- **The family's lines are on in every built-in** (#739 (c), the owner's choice of 2026-12-19; cards s99 and s106):
+  - What it does: Family lines is 'window' and Ratios 'free' in every built-in preset. Where the series' sum shows
+    another line group of the line's own element near the window (an L line's beta group, a K line's Kbeta), each
+    point's Sum and element fits fit it beside the line, its height free, and the window is first widened past a
+    group that lies just beyond its edge. Where the sum shows none, nothing is added and the fit is the one before,
+    to the bit; the point's words say which ("the series' sum shows Lb1", or why none is fitted).
+  - When to use it: nothing to set. On the owner's fixed-beam files the lines where it is placed read 6 % higher at
+    the median (the default read them low); the fits take as long overall, 1.4 times as long at the median where it
+    is placed. To fit as before, set Family lines to 'none'.
+  - Caveat: a group under the scatter peak is placed on its counts alone (the scatter adds counts there, so its
+    ratio cannot be checked). Fit lines' own fit is unchanged: it fits the family's lines at the window's edge
+    under 'edge' only.
