@@ -128,8 +128,12 @@ def _panel_element(axes, st, k, e):
         return
     _element_data(ax, rax, st, k, e, series, point['each'][e], S.ELEMENT_COLOURS[e - 1])
     ax.set_ylabel('Intensity')
-    ax.set_title('(b) element %d of spectrum %d, %s\nmethod: %s' % (e, i + 1, _flag_text(point['each'][e]),
-                                                                    st.get('method') or 'none'), fontsize='small')
+    method = st.get('method')
+    method = method() if callable(method) else method     # #743: Fit lines' live words, read as the panel is drawn
+    why = st.get('b_why')
+    why = ' (%s)' % why(i) if callable(why) else ''        # #743 ruling 2: why this element, while the elements come
+    ax.set_title('(b) element %d of spectrum %d%s, %s\nmethod: %s' % (e, i + 1, why, _flag_text(point['each'][e]),
+                                                                      method or 'none'), fontsize='small')
     ax.tick_params(labelbottom=False)
     rax.set_ylabel('pull')
     rax.set_xlabel(st['xlabel'])
@@ -138,10 +142,12 @@ def _panel_element(axes, st, k, e):
 def _panel_fit(axes, st, k):
     ax, rax = axes['b'], axes['pulls']
     i = int(st.get('picked', 0))
-    if st.get('b_element') and st.get('elements_at') and st['elements_at'](i) is not None:
-        _panel_element(axes, st, k, st['b_element'])
+    be = st.get('b_element')
+    be = be(i) if callable(be) else be      # #743 ruling 2: while the elements come, the element of spectrum i
+    if be and st.get('elements_at') and st['elements_at'](i) is not None:
+        _panel_element(axes, st, k, be)
         return
-    if st.get('b_element') and st.get('elements_stale') and st['elements_stale'](i):
+    if be and st.get('elements_stale') and st['elements_stale'](i):
         _empty(ax, AGAIN)           # the element's kept fit is of other spectra; the tooltip says why
         return
     fits = st.get('fits') or []

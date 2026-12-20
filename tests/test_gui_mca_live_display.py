@@ -624,68 +624,133 @@ def test_a_play_does_not_run_on_the_elements_page_while_its_points_come(window, 
     assert recorder.exceptions == []
 
 
-def test_the_fit_check_still_plays_the_landed_sum_while_the_elements_come(window, qapp, tmp_path, recorder,
-                                                                           monkeypatch):
-    """Only the Elements page skips the play while live: the Fit check plays the landed sum as before."""
-    w, nums, els, _first, _second = _elements(window, qapp, tmp_path, monkeypatch)
-    e = w.mcaCheckPages[0]                                     # the Fit check
-    w.mcaSubTabs.setCurrentWidget(e['page'])
-    _start(w, nums, els, 'elements')
-    assert w.mcaLiveRunning() is not None                     # the elements' stage follows
-    w.mcaCheckChangedLater(play=True)                          # as the sum's landing does
-    w.mcaCheckSettle()
-    assert w.mcaCheckTimer.isActive() and getattr(w, 'mcaCheckPlaying', None) is e
-    w.mcaCheckTimer.stop()
-    assert recorder.exceptions == []
-
-
-def _playing_check(window, qapp, tmp_path, monkeypatch):
-    """The elements' stage under way, two points in, the Fit check on show playing the landed sum: (the window, its
-    Fit check page, the whole draws of that page counted from now)."""
+def _held_check(window, qapp, tmp_path, monkeypatch, n=2):
+    """#743 ruling 2: the elements' stage under way, ``n`` points in, the Fit check on show with the landed sum's play
+    asked for (held): (the window, its Fit check page, the elements job's points, the whole draws and the part draws
+    of that page counted from now)."""
     w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
     e = w.mcaCheckPages[0]
     w.mcaSubTabs.setCurrentWidget(e['page'])
     _start(w, nums, els, 'elements')
-    w.mcaLiveFits([i for i in second if i[0] == 'point'][:2])
     w.mcaCheckChangedLater(play=True)                          # as the sum's landing does
     w.mcaCheckSettle()
-    assert w.mcaCheckTimer.isActive() and getattr(w, 'mcaCheckPlaying', None) is e
-    whole = []
+    whole, parts = [], []
     real = e['layout'].draw
     monkeypatch.setattr(e['layout'], 'draw', lambda axes, st, part=None:
-                        (whole.append(1) if part is None else None, real(axes, st, part))[1])
-    return w, e, whole
+                        ((whole if part is None else parts).append(part), real(axes, st, part))[1])
+    pts = [i for i in second if i[0] == 'point']
+    if n:
+        w.mcaLiveFits(pts[:n])
+    return w, e, pts, whole, parts
 
 
-def test_a_stop_in_the_elements_stage_leaves_the_fit_check_and_its_play_alone(window, qapp, tmp_path, recorder,
-                                                                              monkeypatch):
-    """#743, the final review's M8: the Fit check shows nothing of the elements' stage, so a Stop there neither draws
-    it whole nor stops its play of the landed sum."""
-    w, e, whole = _playing_check(window, qapp, tmp_path, monkeypatch)
-    show = w.mcaLiveStopped()
-    assert show is not None and show.stopped == 2
-    assert whole == [] and not e['dirty']
+def _most_counts(st, k):
+    """The element with the most counts in spectrum ``k`` of the Fit check's state ``st``, from its spectra."""
+    series = st['elements_at'](k)['series']
+    counts = {el: float(np.nansum(np.asarray(d, float)[:, 1])) for el, d in series.items()}
+    return max(counts, key=counts.get)
+
+
+def test_while_the_elements_come_the_fit_check_waits_to_play_and_b_shows_the_newest_element(window, qapp, tmp_path,
+                                                                                             recorder, monkeypatch):
+    """#743 ruling 2 (main man's reading of the owner's m743c, 2026-12-20): while the elements' stage runs, the Fit
+    check's play of the landed sum waits, and (b) shows the newest element's fit, of the element with the most counts
+    at that point where none was clicked, blitted (no whole draw)."""
+    w, e, pts, whole, parts = _held_check(window, qapp, tmp_path, monkeypatch)
+    assert not w.mcaCheckTimer.isActive() and w.mcaCheckPlayHeld is not None     # the play waits
+    k = pts[1][1]
+    st = e['state']
+    assert w.mcaCheckPicked == k and st['picked'] == k
+    most = _most_counts(st, k)
+    assert st['b_element'](k) == most
+    assert whole == [] and 'b' in parts
+    title = e['axes']['b'].get_title()
+    assert title.startswith('(b) element %d of spectrum %d (most counts)' % (most, k + 1))
+    assert w.mcaLiveShow.note() in title                       # how far the elements have got
+    w.mcaLiveFits(pts[2:3])
+    assert w.mcaCheckPicked == pts[2][1] and whole == []       # the next point: (b) follows it
+    assert recorder.exceptions == []
+
+
+def test_the_element_last_clicked_stays_in_b_while_the_elements_come(window, qapp, tmp_path, recorder, monkeypatch):
+    """#743 ruling 2: the element last clicked on the Elements page is the one (b) shows while the elements come,
+    over the one with the most counts, and a spectrum picked meanwhile keeps it."""
+    import types
+    w, nums, els, _first, second = _elements(window, qapp, tmp_path, monkeypatch)
+    page = w.mcaElementsPage
+    w.mcaSubTabs.setCurrentWidget(page['page'])
+    _start(w, nums, els, 'elements')
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 0.0)
+    pts = [i for i in second if i[0] == 'point']
+    w.mcaLiveFits(pts[:1])                                     # the Elements page drawn whole, its panels made
+    k = pts[0][1]
+    most = _most_counts(page['state'], k)
+    other = next(el for el in els if el != most and 'e%d' % el in page['axes'])
+    w.mcaElementsPanelClicked(page, types.SimpleNamespace(inaxes=page['axes']['e%d' % other]))
+    e = w.mcaCheckPages[0]
+    assert w.mcaSubTabs.currentWidget() is e['page']           # the click opens the Fit check
+    w.mcaLiveFits(pts[1:3])
+    k = pts[2][1]
+    assert w.mcaCheckPicked == k and e['state']['b_element'](k) == other
+    assert e['axes']['b'].get_title().startswith('(b) element %d of spectrum %d (last clicked)' % (other, k + 1))
+    w.mcaCheckPick(e, 0)                                       # a spectrum picked by hand
+    assert e['state']['b_element'](0) == other
+    assert recorder.exceptions == []
+
+
+def test_a_stop_in_the_elements_stage_gives_b_back_the_sum_and_plays_it(window, qapp, tmp_path, recorder,
+                                                                       monkeypatch):
+    """#743 ruling 2: a Stop in the elements' stage ends it: the Fit check is drawn as before #743, (b) the sum's own
+    fit, and the landed sum's play that waited starts; the Elements pages keep the mark."""
+    w, e, pts, whole, _parts = _held_check(window, qapp, tmp_path, monkeypatch)
+    show = w.mcaLiveShow
+
+    def stopped(*a, **k):
+        raise pg.Cancelled()
+    monkeypatch.setattr(w, 'runInBackground', stopped)
+    w.mcaFitElementsAfterSum(list(show.nums), {1: None}, [], None, {})
+    w.mcaCheckSettle()
+    assert show.stopped == 2
     assert w.mcaCheckTimer.isActive() and w.mcaCheckPlaying is e
+    st = e['state']
+    assert not st.get('live_b') and not callable(st.get('b_element'))
+    assert e['axes']['b'].get_title().startswith('(b) spectrum ')                # the sum's own fit
     assert w.mcaElementsPage['dirty'] and w.mcaMetaPage['dirty']           # they show the mark when shown
     w.mcaCheckTimer.stop()
     assert recorder.exceptions == []
 
 
-def test_an_elements_stage_that_does_not_run_leaves_the_fit_checks_play_alone(window, qapp, tmp_path, recorder,
+def test_an_elements_stage_that_does_not_run_gives_b_back_the_sum_and_plays_it(window, qapp, tmp_path, recorder,
                                                                               monkeypatch):
-    """#743, the final review's M8: the elements' stage gives no result (here the task busy; a failure and a drop take
-    the same path): the live drawing is dropped and the pane redrawn from the results, and the Fit check's play of
-    the landed sum goes on, as on main, with the page not drawn whole."""
+    """#743 ruling 2: the elements' stage gives no result (here the task busy; a failure and a drop take the same
+    path): the live drawing is dropped, the pane redrawn from the results, and the Fit check drawn as before #743 with
+    the landed sum's play that waited."""
     import statusprogress
-    w, e, whole = _playing_check(window, qapp, tmp_path, monkeypatch)
+    w, e, _pts, _whole, _parts = _held_check(window, qapp, tmp_path, monkeypatch)
     show = w.mcaLiveShow
     show.pane_drawn = True
     monkeypatch.setattr(w, 'runInBackground', lambda *a, **k: statusprogress.BUSY)
     w.mcaFitElementsAfterSum(list(show.nums), {1: None}, [], None, {})
+    w.mcaCheckSettle()
     assert w.mcaLiveShow is None and w.ui.mcaIntPlotMplWidget.canvas.ax.get_title() == ''
     assert w.mcaCheckTimer.isActive() and w.mcaCheckPlaying is e
-    assert whole == [] and not e['dirty']
+    assert not e['state'].get('live_b')
     w.mcaCheckTimer.stop()
+    assert recorder.exceptions == []
+
+
+def test_a_spectrum_picked_by_hand_while_the_elements_come_cancels_the_waiting_play(window, qapp, tmp_path,
+                                                                                   recorder, monkeypatch):
+    """#743 ruling 2: as before #743, a spectrum picked by hand stops the play: the one that waited does not start
+    when the elements' stage ends."""
+    import statusprogress
+    w, e, _pts, _whole, _parts = _held_check(window, qapp, tmp_path, monkeypatch)
+    show = w.mcaLiveShow
+    w.mcaCheckPick(e, 0)
+    monkeypatch.setattr(w, 'runInBackground', lambda *a, **k: statusprogress.BUSY)
+    w.mcaFitElementsAfterSum(list(show.nums), {1: None}, [], None, {})
+    w.mcaCheckSettle()
+    assert not w.mcaCheckTimer.isActive()
     assert recorder.exceptions == []
 
 

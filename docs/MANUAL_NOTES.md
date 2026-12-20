@@ -2266,8 +2266,14 @@ One line per changed interaction; the sections above give the details, `docs/not
   are drawn whole only for a batch with an element point, at most once a second (`views.mcalive.FULL_EVERY_S`), and
   never sooner after the last draw's end than that draw took (`views.mcalive.full_wait`).
 - **Caveats:**
-  - The method chosen from the conditions is drawn only at the end; that waits on the owner's ruling (d).
-  - Panel (b)'s element choice is unchanged, waiting on ruling (c).
+  - The method chosen from the conditions is drawn only at the end. The owner chose (m743d) to see the reader's own
+    fit fill in, then one redraw; that waits on an on_fit hook in the recommender's fit, asked of the fit code's
+    lane (#743 ruling 3, 2026-12-20).
+  - While the per-element fits run, the Fit check's (b) shows the newest fitted spectrum's element: the one last
+    clicked on the Elements page, else the one with the most counts in that spectrum (`mcaLiveBElement`; main man's
+    reading of the owner's m743c, #743 ruling 2, 2026-12-20). The Fit check's play of the landed sum waits until the
+    elements' stage ends, however it ends (`mcaCheckPlayRelease`); a hand pick meanwhile cancels it. After the stage,
+    (b) is as before: the sum's own fit unless a panel is clicked.
   - The result list, the Ratio panel and PyMca beside are filled in at the end.
   - A Stop during the per-element fits marks them "elements stopped at k of n, not saved; the sum is saved" (main
     man's reading of the owner's words, #743 ruling 1, 2026-12-20): none of the elements is written, and the save

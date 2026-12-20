@@ -236,7 +236,8 @@ def route(stage, where, fits=False, sums=False, elements=False, wait=0.0):
     points, element points; ``wait``: seconds until the display on show may be drawn whole (``full_wait``).
 
     Returns (the displays to mark to be drawn when shown, the draw to run now):
-    - 'check': the Fit check's (b), and (c) with a point, blitted (the window's mcaLiveCheckDraw);
+    - 'check': the Fit check's (b), and (c) with a point, blitted (the window's mcaLiveCheckDraw); in the elements'
+      stage (b) alone, the newest element's fit (#743 ruling 2), where (c) keeps the landed sum;
     - 'pane': the result pane's live artists moved in place;
     - 'full': the Elements page or Element checks drawn whole now, 'later': at the throttle's end (a timer);
     - None: nothing.
@@ -249,6 +250,8 @@ def route(stage, where, fits=False, sums=False, elements=False, wait=0.0):
         dirty |= {'check', 'elements'}      # the Elements page's sum panel shows the Fit check's fit where it has one
     if elements:
         dirty |= {'elements', 'meta'}
+        if stage == 'elements':
+            dirty.add('check')              # (b) shows the newest element's fit (#743 ruling 2)
     if points:
         dirty.add('pane')
     draw = None
@@ -256,7 +259,7 @@ def route(stage, where, fits=False, sums=False, elements=False, wait=0.0):
         if (stage == 'sum' and points) or elements:
             draw = 'pane'
     elif where == 'check':
-        if stage == 'sum' and (fits or points):
+        if (stage == 'sum' and (fits or points)) or (stage == 'elements' and elements):
             draw = 'check'
     elif where in ('elements', 'meta') and elements:
         draw = 'full' if wait <= 0 else 'later'

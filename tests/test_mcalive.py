@@ -148,12 +148,15 @@ def test_the_route_of_a_batch_in_the_sums_stage():
 
 
 def test_the_route_of_a_batch_in_the_elements_stage():
+    """#743 ruling 2 (main man's reading of the owner's m743c, 2026-12-20): the Fit check's (b) shows the newest
+    element's fit while the elements come, blitted like the sum's; the other displays as before."""
     r = mcalive.route
-    assert r('elements', 'check', elements=True) == ({'elements', 'meta', 'pane'}, None)   # it shows the landed sum
-    assert r('elements', 'pane', elements=True) == ({'elements', 'meta'}, 'pane')
-    assert r('elements', 'elements', elements=True) == ({'meta', 'pane'}, 'full')
-    assert r('elements', 'meta', elements=True, wait=0.2) == ({'elements', 'pane'}, 'later')
+    assert r('elements', 'check', elements=True) == ({'elements', 'meta', 'pane'}, 'check')
+    assert r('elements', 'pane', elements=True) == ({'check', 'elements', 'meta'}, 'pane')
+    assert r('elements', 'elements', elements=True) == ({'check', 'meta', 'pane'}, 'full')
+    assert r('elements', 'meta', elements=True, wait=0.2) == ({'check', 'elements', 'pane'}, 'later')
     assert r('elements', 'elements') == (set(), None)
+    assert r('elements', 'check') == (set(), None)                # nothing of the elements: nothing drawn
 
 
 def test_the_panes_artists_are_made_once_then_moved_in_place():
