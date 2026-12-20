@@ -33,7 +33,8 @@ Since #739 step 9 Fit lines runs them through the one entry of the fit (``fitcor
 first half, ``fit_sum``, and ``fit_elements_job`` its second, ``fit_rest`` (``lss_core.fitlines.Plan.engine_kwargs``);
 the entry's ``on_xeray`` and ``on_fit`` (#807 gave ``fit_sum`` its ``on_xeray``) emit the same two kinds.
 ``partner_areas``: the Fit check's partner areas (#743), off the window's thread. ``read_experiment``: the window's
-Experiment of a SPEC file read ahead when the file is opened (#743 step 4).
+Experiment of a SPEC file read ahead when the file is opened (#743 step 4). ``count_spectra_paths``: the spectra in
+the open file's MCA files, counted when the file is opened (#828 (b)).
 
 A spare process is kept waiting, its imports made (``WARM``), so that a job does not wait the 1-2 s a process takes to
 start on Windows: ``warm()`` starts one (the window does at its start, when worker processes are on); a job takes it,
@@ -445,6 +446,27 @@ def read_experiment(progress, spec):
     from .experiment import experiment_now
     pair = experiment_now(spec, None)
     return _ViewsKept(pair) if _IN_CHILD else pair
+
+
+def count_spectra_paths(progress, paths):
+    """{path: (size, spectra)} of MCA files ``paths``, counted off the window's thread when a SPEC file is opened
+    (#828 (b), ``MainWindow.mcaCountStart``): each file's size (``os.stat``) taken just before its spectra are counted
+    (``mcafiles.count_spectra``), as the window's own count cache (``MainWindow.dataCounts``) takes them, so that a
+    file that grew after its count is seen to have grown. A file that cannot be stat'ed is left out (the window then
+    counts it as it always does: absent, no spectra). ``progress``: the files counted so far; on a thread, a count no
+    longer wanted (cancelled) stops at the next file (Cancelled), and a process no longer wanted is ended at once."""
+    import os
+    from . import mcafiles
+    paths = list(paths)
+    out = {}
+    for k, path in enumerate(paths):
+        progress.update(done=k, total=len(paths))
+        try:
+            size = os.stat(path).st_size
+        except OSError:
+            continue
+        out[path] = (size, mcafiles.count_spectra(path))
+    return out
 
 
 # ---- arrays sent back with their layout: a view stays a view of its base ---------------------------------------
