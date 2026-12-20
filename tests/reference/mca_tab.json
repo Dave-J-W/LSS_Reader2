@@ -5421,6 +5421,12 @@
             "text": "partner ± # eV",
             "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
            },
+           {
+            "addendum": "mca.check-live",
+            "kind": "label",
+            "text": "",
+            "tooltip": "Where Fit lines was stopped; what it drew is not saved."
+           },
            [
             {
              "addendum": "mca.check-panels",
@@ -12628,6 +12634,12 @@
             "text": "partner ± # eV",
             "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
            },
+           {
+            "addendum": "mca.check-live",
+            "kind": "label",
+            "text": "",
+            "tooltip": "Where Fit lines was stopped; what it drew is not saved."
+           },
            [
             {
              "addendum": "mca.check-panels",
@@ -17159,6 +17171,12 @@
             "text": "partner ± # eV",
             "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
            },
+           {
+            "addendum": "mca.check-live",
+            "kind": "label",
+            "text": "",
+            "tooltip": "Where Fit lines was stopped; what it drew is not saved."
+           },
            [
             {
              "addendum": "mca.check-panels",
@@ -21451,6 +21469,12 @@
        "text": "partner ± # eV",
        "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
       },
+      {
+       "addendum": "mca.check-live",
+       "kind": "label",
+       "text": "",
+       "tooltip": "Where Fit lines was stopped; what it drew is not saved."
+      },
       [
        {
         "addendum": "mca.check-panels",
@@ -21830,6 +21854,12 @@
        "suffix": " eV",
        "text": "partner ± # eV",
        "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
+      },
+      {
+       "addendum": "mca.check-live",
+       "kind": "label",
+       "text": "",
+       "tooltip": "Where Fit lines was stopped; what it drew is not saved."
       },
       [
        {
@@ -26535,6 +26565,12 @@
             "suffix": " eV",
             "text": "partner ± # eV",
             "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
+           },
+           {
+            "addendum": "mca.check-live",
+            "kind": "label",
+            "text": "",
+            "tooltip": "Where Fit lines was stopped; what it drew is not saved."
            },
            [
             {

@@ -47,6 +47,7 @@ class Layout:
 AGAIN = 'fit lines again for these spectra'     # per-element fits kept for other spectra (#570); why: the tooltip
 # the element sub-tabs stay with the per-element fits off (#738, the owner's spec of 2026-12-17) and say so
 ELEMENTS_OFF = 'per-element fits are off (Fit setup › Checks and output › Per-element fits)'
+LIVE_NOT_YET = 'not fitted yet (%s)'     # #743: the Elements page while Fit lines runs, at a spectrum still to come
 
 
 def _empty(ax, text):
@@ -162,8 +163,8 @@ def _panel_fit(axes, st, k):
     V.fit_line(ax, xx * k, f.slope * xx + f.const if xeray else f.background_at(xx), colour_='0.4', ls='--',
                label='background')
     ax.set_ylabel('Intensity')
-    ax.set_title('(b) spectrum %d of %d, %s' % (i + 1, len(fits), 'fitting...' if st.get('live') else 'as fitted'),
-                 fontsize='small')
+    state = st.get('stopped') or ('fitting...' if st.get('live') else 'as fitted')     # #743 (e): the stopped mark
+    ax.set_title('(b) spectrum %d of %d, %s' % (i + 1, len(fits), state), fontsize='small')
     _legend(ax, 'upper right')
     ax.tick_params(labelbottom=False)
     sg = np.where(s > 0, s, np.nan)
@@ -196,7 +197,7 @@ def _panel_result(axes, st, k):
     ax = axes['c']
     r = st.get('rows')
     if r is None or not len(r['x']):
-        _empty(ax, 'run Fit lines')
+        _empty(ax, st.get('rows_why') or 'run Fit lines')     # #743: "Fit lines: 0 of 9 fitted" while it runs
         return
     x = np.asarray(r['x'], float)
     groups = _groups(st)
@@ -333,12 +334,17 @@ def draw_elements(axes, st, part=None):
         ax._lss_inset = name.endswith('_pulls')
     fig = axes['s'].figure
     point = st['elements_at'](int(st.get('picked', 0))) if st and st.get('elements_at') else None
-    fig.suptitle(('per-element fits, method: %s' % st['method']) if point is not None and st.get('method') else '',
-                 fontsize='small')
+    title = ''
+    if point is not None and st.get('live_note'):              # #743: how far the live fits have got, or the mark
+        title = 'per-element fits, %s' % st['live_note']
+    elif point is not None and st.get('method'):
+        title = 'per-element fits, method: %s' % st['method']
+    fig.suptitle(title, fontsize='small')
     if not st or not st.get('spectra') or point is None:
         stale = st.get('elements_stale') if st else None
         # fits kept for other spectra (other elements, scans or values): not drawn here; the tooltip says why
         text = (ELEMENTS_OFF if st and st.get('elements_off') else
+                LIVE_NOT_YET % st['live_note'] if st and st.get('live_note') and st.get('spectra') else
                 AGAIN if stale and st.get('spectra') and stale(int(st.get('picked', 0)))
                 else 'run Fit lines with the per-element option')
         for name in ('e%d' % e for e in range(1, 8)):

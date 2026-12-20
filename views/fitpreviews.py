@@ -1571,7 +1571,9 @@ class McaCheckPanels(QWidget):
     them (N, 3), ``fits`` its fit of each ([] before Fit lines), ``j`` the line's index in each fit, ``selection`` what
     names the spectra (the same again keeps the points the user chose), ``why`` what the panels say with no fits
     (None: "no fit yet"; ``fitpreview.FIT_STALE`` where Fit lines' fits are of other spectra). A point missing from
-    a list of fits says ``fitpreview.NO_FIT_HERE``. ``refresh()`` reads it again."""
+    a list of fits says ``fitpreview.NO_FIT_HERE``. While Fit lines runs (#743) the window hands it the fits so far
+    with ``why`` ``fitpreview.NO_FIT_YET``, and ``live_fits`` redraws only the panels whose point got a fit.
+    ``refresh()`` reads it again."""
     panelsChanged = pyqtSignal(int)
 
     def __init__(self, host, parent=None, panels=1, portrait=None):
@@ -1715,6 +1717,20 @@ class McaCheckPanels(QWidget):
             self._points[i] = (role, jogged(k, step, len(self._spectra)))
         self._draw(idx)
 
+    def live_fits(self, fits, changed):
+        """#743: Fit lines' fits so far (None where a spectrum is not fitted yet; XeRay's, which has no model, until
+        the reader's comes), redrawn only in the extra panels whose point is among ``changed``."""
+        if self._n == 1 or not self._points or not self._spectra:
+            return
+        # overwrites _fits/_j/_why only until the next set_series, which every non-live path goes through
+        self._fits = list(fits or [])
+        self._j = 0
+        self._why = F.NO_FIT_YET
+        ks = set(changed)
+        idx = [i for i, (_r, k) in enumerate(self._points) if k in ks]
+        if idx:
+            self._draw(idx)
+
     def portrait(self):
         return self._portrait
 
@@ -1772,7 +1788,7 @@ class McaCheckPanels(QWidget):
             p.point = k
             p.set_title('%s · %s' % (role, point_words(s, k)), menu, k)
             fit = self._fits[k] if k < len(self._fits) else None
-            missing = F.NO_FIT_HERE if self._fits else self._why or F.NO_FIT_YET
+            missing = self._why or (F.NO_FIT_HERE if self._fits else F.NO_FIT_YET)
             r = F.result_of(fit, self._spectra[k][:, 0], self._j, point=k, words=CHECK_FIT, missing=missing)
             p.show_fit(self._spectra[k], r, None, ghost=False)
 
