@@ -91,6 +91,8 @@ GROUPS = (('matplotlib (layout, text, drawing)', '/matplotlib/'),
           ('MCA reader (mca_routines.py)', '/mca_routines.py'),
           ('SPEC reader (spec_routines.py)', '/spec_routines.py'),
           ('window code (mainwindow.py)', '/mainwindow.py'),
+          ('window code (mainwindow.py)', '/burntabs.py'),     # its tabs moved out of it (#525): the same window's code
+          ('window code (mainwindow.py)', '/reftab.py'),
           ('PIL', '/PIL/'),
           ('numpy and scipy', '/numpy/'), ('numpy and scipy', '/scipy/'))
 

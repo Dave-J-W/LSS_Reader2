@@ -75,8 +75,9 @@ def test_cache_rereads_a_file_that_changed(tmp_path, monkeypatch):
     path = str(tmp_path / 'a.tif')
     synth.write_pilatus_tif(path, synth.pilatus_image(background=1))
     assert read_pilatus(path)[0, 0] == 1
-    os.utime(path, ns=(1, 1))                         # old timestamp
     synth.write_pilatus_tif(path, synth.pilatus_image(background=7))
+    os.utime(path, ns=(1, 1))     # #843: a timestamp unlike the cached one, set after the rewrite; Windows' clock
+                                  # ticks every ~16 ms, so a rewrite at once could keep the first write's time
     assert read_pilatus(path)[0, 0] == 7
     assert len(images.CACHE) == 1                     # the old entry was dropped
 
