@@ -332,6 +332,67 @@ def test_a_line_the_model_does_not_cover_is_labelled_where_it_shows_and_hedged()
     assert F.unmodelled_lines(flat, 5.0, 8.0, beam_kev=10.0) == []
 
 
+def test_a_weak_peak_between_4_and_5_sigma_is_labelled_at_the_default_4_sigma():
+    """The owner's m03b answer (through main man, 2026-12-20, on #738): "Auto-detected peak labeling" beside the
+    Background plot, 4σ by default; it took 5 σ before, and 3 σ for a morning (commit 0f8a4f00, replaced). A weak
+    isolated peak standing 4.39 σ above its side bands is labelled at the default and at 3σ, not at 5σ."""
+    assert F.LINE_Z == 4.0
+    spec = _gauss_spectrum([(7.48, 380.0)], bg=300.0, lo=5.0, hi=8.0, seed=5)
+    z = F._Profile(spec, F.LINE_FWHM_KEV).z
+    i = int(np.argmin(abs(spec[:, 0] - 7.48)))
+    peak_z = float(z[max(i - 3, 0):i + 4].max())
+    assert 4.0 <= peak_z < 5.0, peak_z                        # between the new default and the old 5 σ
+
+    def there(z):
+        return any(abs(g['energy'] - 7.48) < 0.03 for g in F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None, z=z))
+    assert any(abs(g['energy'] - 7.48) < 0.03 for g in F.unmodelled_lines(spec, 5.0, 8.0, beam_kev=None))
+    assert there(4.0) and there(3.0) and not there(5.0)
+
+
+def test_peak_labeling_off_labels_nothing_and_skips_the_search(monkeypatch):
+    """"Auto-detected peak labeling" off: the Background plot's pieces carry no labels, and the peak search is not
+    run (not a huge threshold standing in for off). Another threshold relabels the pieces made, with no fit and no
+    pieces made again (``unmodelled_of``), to the same labels ``background_of`` gives at that threshold."""
+    _sp, total, beams, _sh, r = _scatter_sum()
+    k = 0
+    on = F.background_of(r, k, total[k], beam_kev=beams[k])
+    assert on['unmodelled'], on['unmodelled']                # the default labels something on this point
+    for z in (3.0, 5.0):
+        assert F.unmodelled_of(on, z) == F.background_of(r, k, total[k], beam_kev=beams[k], line_z=z)['unmodelled']
+    assert F.unmodelled_of(on, F.LINE_Z) == on['unmodelled']
+
+    def no_search(*a, **kw):
+        raise AssertionError('the peak search ran with labeling off')
+    monkeypatch.setattr(F, 'unmodelled_lines', no_search)
+    off = F.background_of(r, k, total[k], beam_kev=beams[k], line_z=None)
+    assert off['unmodelled'] == [] and off['items']
+    assert F.unmodelled_of(on, None) == []
+
+
+def test_relabelling_the_same_pieces_follows_the_threshold():
+    """The m03r review's minor finding 1: ``unmodelled_of`` must use the threshold it is given, not the default. On
+    the edge scan's point 4 with a weak peak added above the beam (60 photons, σ 0.06 keV, at 10.75 keV; 4.36 σ above
+    its side bands), the same pieces label it at 3σ and 4σ, not at 5σ, as ``background_of`` does at each."""
+    from test_scatter import MON
+    _sp, total, beams, _sh, r = _scatter_sum()
+    k, at = 4, 10.75
+    d = np.array(total[k], float)
+    e = d[:, 0]
+    d[:, 1] += 60.0 * 0.01 * np.exp(-0.5 * ((e - at) / 0.06) ** 2) / (0.06 * math.sqrt(2 * math.pi)) / MON
+    z = F._Profile(d, F.LINE_FWHM_KEV).z
+    i = int(np.argmin(abs(e - at)))
+    assert 4.0 <= float(z[i - 3:i + 4].max()) < 5.0
+    on = F.background_of(r, k, d, beam_kev=beams[k])
+
+    def there(labels):
+        return sum(abs(g['energy'] - at) < 0.03 for g in labels)
+    assert there(on['unmodelled']) == 1                     # the default, 4σ
+    assert there(F.unmodelled_of(on, 3.0)) == there(F.unmodelled_of(on, 4.0)) == 1
+    assert there(F.unmodelled_of(on, 5.0)) == 0
+    for zz in (3.0, 5.0):
+        assert F.unmodelled_of(on, zz) == F.background_of(r, k, d, beam_kev=beams[k], line_z=zz)['unmodelled']
+
+
 def test_the_fitted_lines_own_si_escapes_are_named_as_escapes_not_elements():
     """The review's Cu probe: Cu Kα 8.048 and Kβ 8.905 keV with 0.6 % Si escapes, beam 9.2 keV, the model covering
     Kα. The Kβ escape (7.165 keV) was labelled "Fe Kβ" and "Dy Lβ1"; it is the escape of the 8.905 keV peak, and the

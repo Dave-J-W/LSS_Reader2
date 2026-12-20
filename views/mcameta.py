@@ -52,9 +52,12 @@ def _x(st):
 
 
 def _title(fig, st, name, drawn):
-    """The page's name and, wrapped under it, the method (the fit code's names are long)."""
+    """The page's name and, wrapped under it, the method (the fit code's names are long); while Fit lines runs (#743),
+    how far its per-element fits have got, or the stopped mark."""
     text = ''
-    if drawn and st.get('method'):
+    if drawn and st.get('live_note'):
+        text = name + '\n' + st['live_note']
+    elif drawn and st.get('method'):
         text = name + '\n' + 'method: ' + st['method']
     fig.suptitle(text, fontsize='small', wrap=True)     # wrapped to the figure's width as drawn (a portrait screen)
 

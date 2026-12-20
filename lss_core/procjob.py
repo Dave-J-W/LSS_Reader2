@@ -31,7 +31,9 @@ draw before the job ends; the result does not depend on it. ``fit_line_series_re
 ignores it: its core function has no such hooks yet.
 Since #739 step 9 Fit lines runs them through the one entry of the fit (``fitcore.model``): given ``po`` they call its
 first half, ``fit_sum``, and ``fit_elements_job`` its second, ``fit_rest`` (``lss_core.fitlines.Plan.engine_kwargs``);
-the entry's ``on_xeray`` and ``on_fit`` (#807 gave ``fit_sum`` its ``on_xeray``) emit the same two kinds.
+the entry's ``on_xeray`` and ``on_fit`` (#807 gave ``fit_sum`` its ``on_xeray``) emit the same two kinds. With ``po``
+and ``live`` each point also goes out as ``('point', k, fitlines.LivePoint)`` (#743: every display fills in point by
+point), and ``fit_elements_job`` takes ``live`` too.
 ``partner_areas``: the Fit check's partner areas (#743), off the window's thread. ``read_experiment``: the window's
 Experiment of a SPEC file read ahead when the file is opened (#743 step 4). ``count_spectra_paths``: the spectra in
 the open file's MCA files, counted when the file is opened (#828 (b)).
@@ -372,7 +374,8 @@ def start(fn, args=(), kwargs=None, label='', soft_stop_s=None, progress=None):
 
 # ---- the jobs: module-level, so that they pickle --------------------------------------------------------------
 
-def fit_line_series(progress, data, options, live=False, po=None, spectra=None, element_options=None, **kwargs):
+def fit_line_series(progress, data, options, live=False, po=None, spectra=None, element_options=None, pileup=None,
+                    **kwargs):
     """``fluorescence.fit_line_series(data, options, progress=progress, **kwargs)``: the MCA tab's Fit lines.
     ``live``: each fit emitted as it is made (``progress.emit``; the module's docstring).
 
@@ -381,12 +384,27 @@ def fit_line_series(progress, data, options, live=False, po=None, spectra=None, 
     run Fit lines since; ``kwargs`` are then its keywords (``fitlines.Plan.engine_kwargs``), ``spectra`` and
     ``element_options`` the elements and the window's options for them, used where the preset's model fits the
     elements in this half. ``options`` is the plan's (``po``'s sum options are the same). ``live`` emits the same
-    two kinds through the entry's ``on_xeray`` and ``on_fit``."""
+    two kinds through the entry's ``on_xeray`` and ``on_fit``. It also emits ``('point', k, fitlines.LivePoint)``
+    for each point (#743), made with the plan's pile-up correction ``pileup`` (not passed to the fit)."""
     if po is not None:
         from . import mcaelements_fit
         if live:
-            kwargs['on_xeray'] = lambda k, fit: progress.emit(('xeray', k, fit))
-            kwargs['on_fit'] = lambda k, fit: progress.emit(('fit', k, fit))
+            from . import fitlines
+            first = po.fit.get('model', 'two-models') != 'two-models' and element_options is not None
+            rows = fitlines.LiveRows(data, spectra if first else None, pileup)
+
+            def on_xeray(k, fit):
+                rows.on_xeray(k, fit)
+                progress.emit(('xeray', k, fit))
+
+            def on_fit(k, fit):
+                progress.emit(('fit', k, fit))
+                if not rows.elements:            # the sum alone at this point: its row now
+                    progress.emit(('point', k, rows.sum_point(k, fit)))
+            kwargs['on_xeray'] = on_xeray
+            kwargs['on_fit'] = on_fit
+            if rows.elements:                    # 'per-element', 'fit-lines': the engine's point, elements and all
+                kwargs['on_point'] = lambda k, pf: progress.emit(('point', k, rows.engine_point(k, pf, 'sum')))
         return mcaelements_fit.fit_sum(data, po, spectra, element_options, progress=progress, **kwargs)
     from .fitcore import fluorescence
     if live:
@@ -407,7 +425,8 @@ def fit_line_series_recommended(progress, data, options, live=False, po=None, sp
     return fluorescence.fit_line_series_recommended(data, options, progress=progress, **kwargs)
 
 
-def fit_elements_job(progress, spectra, total, options, sum_result=None, po=None, named=False):
+def fit_elements_job(progress, spectra, total, options, sum_result=None, po=None, named=False, live=False,
+                     pileup=None):
     """Fit lines' second half (#570; #739 step 9): the elements of ``spectra`` after the sum ``total``, from the sum's
     result ``sum_result`` (made and drawn first, owner 2026-12-10: not fitted again), through the one entry
     (``mcaelements_fit.fit_rest``, ``fitcore.model.fit_rest``), which also names the main result. Under 'two-models'
@@ -418,11 +437,18 @@ def fit_elements_job(progress, spectra, total, options, sum_result=None, po=None
     ``ElementsFit``; with ``named`` (Fit lines' run: the window, ``fitlines.run_elements``) ``fit_rest``'s dict:
     'elements' (the ``ElementsFit``), 'main', 'main_asked', 'model', 'words' (``fitlines.take_main``).
     ``sum_result`` None (a script's): the sum is fitted first, ``mcaelements_fit.fit_elements``, and its
-    ``ElementsFit`` returned."""
+    ``ElementsFit`` returned. ``live`` (the window's Fit lines, #743): each point of the elements' fit emitted as it
+    is made, ``('point', k, fitlines.LivePoint)``, corrected with ``pileup``, the plan's correction (under
+    'two-models', where the engine runs here; under the other models the first job emitted them)."""
     from . import mcaelements_fit
     if sum_result is None:
         return mcaelements_fit.fit_elements(spectra, total, options, progress=progress)
-    out = mcaelements_fit.fit_rest(spectra, total, options, sum_result, po, progress=progress)
+    on_point = None
+    if live:
+        from . import fitlines
+        rows = fitlines.LiveRows(total, spectra, pileup)
+        on_point = lambda k, pf: progress.emit(('point', k, rows.engine_point(k, pf, 'elements')))  # noqa: E731
+    out = mcaelements_fit.fit_rest(spectra, total, options, sum_result, po, progress=progress, on_point=on_point)
     return out if named else out['elements']
 
 

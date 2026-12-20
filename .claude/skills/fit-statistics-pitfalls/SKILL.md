@@ -1,6 +1,6 @@
 ---
 name: fit-statistics-pitfalls
-description: Checklist of statistical traps met (and measured) in LSS_Reader2's fits and tests, each with its symptom and fix - chi2 with a model-dependent variance, drift rates from y instead of ln y, robust-loss false minima, strip/group scatter by REML, single-seed interval tests, goodness-of-fit vs likelihood-ratio p-values, ties ordered by set iteration, errors scaled by sqrt(chi2/dof). Use before trusting or committing any new fit, estimator, interval or verdict, and when a test of a statistical method fails "by a hair".
+description: Checklist of statistical traps met (and measured) in LSS_Reader2's fits and tests, each with its symptom and fix - chi2 with a model-dependent variance, drift rates from y instead of ln y, robust-loss false minima, strip/group scatter by REML, single-seed interval tests, goodness-of-fit vs likelihood-ratio p-values, ties ordered by set iteration, why errors are never scaled by sqrt(chi2/dof). Use before trusting or committing any new fit, estimator, interval or verdict, and when a test of a statistical method fails "by a hair".
 ---
 
 # Fit and statistics pitfalls (measured in this repository)
@@ -21,8 +21,12 @@ Each entry: the symptom you will see, why it happens, the fix, and where it was 
 3. **A straight line through y for an exponential change.**
    - The slope reads a fast fall low, which biased β low in F76.
    - *Fix:* fit ln y for intensity and width (relative changes); fit y for a position.
-4. **Scale the errors by √(χ²/dof) when it is above 1,** never below. A χ²/dof of 2.7 with a patterned
-   residual (NX burn 15) also says the model is too simple. Report both: scaling hides the misfit.
+4. **Never scale the errors by √(χ²/dof).** The owner, 2026-12-18: "I don't believe the sqrt(chi-squared/dof)
+   is legit statistics"; `scale_errors` was removed in #739 step 6 (the fit engine's error clean-up), and the
+   other misfit inflations wait for #799 (the error-accounting audit, parked). A χ²/dof of 2.7 with a patterned
+   residual (NX burn 15) says the model is too simple: report the χ²/dof and the residual beside the unscaled
+   error, and fix the model, rather than widening the error to hide the misfit. (Until 2026-12-20 this item
+   advised scaling when χ²/dof > 1.)
 5. **Robust losses have false minima.**
    - Tukey's loss alone "explained away" the two edge points of a Qoff fit (4 of 6 replicates).
    - *Fix:* find the basin with Huber first, then apply Tukey within ±10 grid steps. `fresnel.propose_qoff`.
