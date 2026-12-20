@@ -732,7 +732,10 @@ def test_after_a_long_whole_draw_the_elements_page_waits_as_long_after_its_end(w
     e['canvas']._lss_draw_took = 2.4                            # the render's own length (the backlog's B3)
     w.mcaLiveFits(pts[1:2])
     assert drawn == [] and w.mcaLiveTimer.isActive()
-    assert 1500 < w.mcaLiveTimer.remainingTime() <= 2400
+    # #855: the interval asked, not remainingTime(): the timer is a QTimer of the default kind (Qt.CoarseTimer),
+    # whose timeout Qt may move by up to 5 % either way, so 2300 ms read up to about 2415 ms on CI. The display is a
+    # throttle and needs no exact timing; the wait asked is at most the 2.3 s from ``now``.
+    assert 1500 < w.mcaLiveTimer.interval() <= 2300
     w.mcaLiveTimer.stop()
     assert recorder.exceptions == []
 
