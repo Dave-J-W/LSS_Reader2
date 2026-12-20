@@ -122,8 +122,10 @@ TODAY = 'gauss'
 def _today():
     """Built-in ``gauss``: the fit before LSS_Reader2 #632's ladder of per-element line models. Its numbers are the
     reader window's (the sum: Fit lines' ``FitOptions(background='quadratic', n_peaks=1)``, a 0.12 keV noise, the escape
-    stripped) and ``ElementsOptions()``'s (a test holds them equal). A shape that is off is 'held', the reader's only
-    mode before LSS_Reader2 #636 (the task that puts the MCA fit's options into presets)."""
+    stripped) and ``ElementsOptions()``'s (a test holds them equal), but for the family's lines: since the owner's
+    choice of 2026-12-19 (LSS_Reader2 #739 (c), card s99) every built-in fits them, 'window' with free ratios, where
+    ``ElementsOptions()`` fits none. A shape that is off is 'held', the reader's only mode before LSS_Reader2 #636 (the
+    task that puts the MCA fit's options into presets)."""
     return {
         'meta': {'name': 'gauss', 'kind': 'built-in', 'version': SCHEMA_VERSION, 'fitcore': '', 'note': '',
                  'id': 'gauss'},
@@ -143,7 +145,9 @@ def _today():
         'code': {'fitting': 'reader', 'legacy_dialog': False},
         'beside': {'pymca': 'off', 'pymca_snip_kev': 0.15, 'pymca_lines': 'main'},
         'target': {'family': dict(pinning.FILE)},
-        'family': {'mode': 'none', 'ratios': 'table'},
+        # the family's lines: on since the owner's choice of 2026-12-19 (#739 (c), card s99: without them the
+        # defaults read a line low where its family has a group just past the window's top)
+        'family': {'mode': 'window', 'ratios': 'free'},
         'window': {'mode': 'fixed', 'range_kev': dict(pinning.FILE)},
         'peaks': {'centres_kev': dict(pinning.FILE)},
         'width': {'from_run': True},
@@ -1050,11 +1054,14 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                 bb = bb[np.isfinite(bb)]
                 b = float(np.median(bb)) if len(bb) and np.median(bb) < 200.0 else None
             fam = guess_family(fo.centres[0] if fo.centres else None, b)
-            words.append("the family's lines at the window's edge: %s" % (
-                '%s, the family guessed from the line asked for' % fam if fam else
-                'no family given, and none could be guessed (it needs the line asked for and the beam energy in '
-                'keV), so none is fitted'))
-        if fam_mode == 'window':
+            # 'window' (every built-in's since #739 (c)) says nothing where none can be guessed here: the fit says
+            # where it places none, and why (elements._family)
+            if fam or fam_mode == 'edge':
+                words.append("the family's lines at the window's edge: %s" % (
+                    '%s, the family guessed from the line asked for' % fam if fam else
+                    'no family given, and none could be guessed (it needs the line asked for and the beam energy in '
+                    'keV), so none is fitted'))
+        if fam_mode == 'window' and fam:               # where none is fitted, the word before says so
             words.append("the family's lines inside the window: the per-element fit only (%s); the sum fit fits "
                          "those at the window's edge" % CHOICE_NOTES[('family.mode', 'window')])
     # #739 step 4: the series' other peaks too, where two or more peaks or centres are asked (0, as many as the sum

@@ -207,6 +207,9 @@ def test_a_remake_reproduces_every_non_default_fit_keyword():
     for o in P.OPTIONS:
         if o.acts_on in ('sum', 'both') and o.status is None and o.path not in P.WINDOW_PATHS:
             P.set_path(preset, o.path, P.example_other_value(o))
+    # the family's lines are on in the built-ins since #739 (c) ('window'), so the first other value is 'none', which
+    # passes no family: 'edge', also not the default, passes one
+    P.set_path(preset, 'family.mode', 'edge')
     kw = fitlines.preset_keywords(preset, family='Cu K')
     assert kw['fallback'] is False and kw['family'] == 'Cu K' and kw['poisson'] is False
     again = live.keywords_from_recipe(fitlines.fluorescence_recipe([1], {}, dict(kw, credible=True)))

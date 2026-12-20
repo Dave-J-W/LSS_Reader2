@@ -70,8 +70,8 @@
     "scale": "scan"
    },
    "family": {
-    "mode": "none",
-    "ratios": "table"
+    "mode": "window",
+    "ratios": "free"
    },
    "fit": {
     "main": "sum",
