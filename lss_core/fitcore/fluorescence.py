@@ -779,11 +779,18 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
         mode = escape_mode(strip_escapes)
         return dict(xeray=xr, ref=ref, each=[], j=None, step=step, options=r['options'], width_at=r['width_at'],
                     refused=r['refused'], fallback='', fallback_kind='', escape=r['escape'], escape_mode=mode,
-                    limits=[], escape_scale=float(escape_scale) if mode in ('strip', 'auto') else 1.0,
+                    limits=[], escape_scale=float(escape_scale) if _stripped(mode, r['escape']) else 1.0,
                     width_err=None, edge_lines=r['edge_lines'], delta_chi2=r['delta_chi2'], noise=r['noise'],
                     fit_lines_refused=r['refused'], notes=[])
     prog.finish()
     return engine_result(fe, xr, step, strip_escapes, escape_scale)
+
+
+def _stripped(mode, escape):
+    """Whether the result's ``escape_scale`` is the strip's: 'strip' and 'auto' (as before), and 'fit' where the
+    escape was not used (none under the box, or the guard, #739), so that the result says the scale the spectra
+    were stripped at."""
+    return mode in ('strip', 'auto') or (mode == 'fit' and not (escape or {}).get('used'))
 
 
 def engine_result(fe, xeray, step, strip_escapes=True, escape_scale=1.0):
@@ -817,7 +824,7 @@ def engine_result(fe, xeray, step, strip_escapes=True, escape_scale=1.0):
                 options=lt.get('options') or eo.line_options, width_at=width_at, refused='', fallback=fallback,
                 fallback_kind=lt.get('fallback_kind', ''), escape=(fe.series or {}).get('escape'), escape_mode=mode,
                 limits=list(lt.get('limits') or []),
-                escape_scale=float(escape_scale) if mode in ('strip', 'auto') else 1.0,
+                escape_scale=float(escape_scale) if _stripped(mode, (fe.series or {}).get('escape')) else 1.0,
                 width_err=lt.get('width_err'), edge_lines=list(lt.get('edge_lines') or []),
                 delta_chi2=lt.get('delta_chi2'), noise=noise, fit_lines_refused=lt.get('refused', ''),
                 notes=list(lt.get('notes') or []))
@@ -2072,6 +2079,12 @@ ESCAPE_GATE = 0.7       # 'auto' uses the escape fitted when Reed's escape at it
 ESCAPE_APART = 0.75     # ... and that peak lies at least this many FWHM from the line (else the two trade, Ni at 9.2 keV)
 ESCAPE_BELOW = 0.30     # keV: the sum's escape fit reaches this far below the escape's peak in the box
 ESCAPE_ABOVE = 0.15     # keV: ... and this far above it
+ESCAPE_SIZE_FACTOR = 5.0   # the guard (#739, the owner 2026-12-19): a fitted escape is kept only within this factor
+#                         of the strip's size (Reed's fraction times the scan's own scale, else his). Card s108: 96
+#                         real scans whose own scale was measured to 0.10 read 0.86 to 1.61 x his fraction; the
+#                         sum's simple model reads a drawn 1.3 as 3.6 (tests/test_escape_fit.py's Fe K scan, where
+#                         each point then finds 1.4: kept); 'auto''s real passes that are no escape read 6.8 or more,
+#                         or negative (stripped at any factor from 2 to 6)
 LIMIT_CL = 0.95         # the confidence level of the limits
 
 
@@ -2123,7 +2136,7 @@ def _linear_poisson(A, y, s):
     return coef, cov, dev
 
 
-def fit_escape(data, centre, fwhm, x_range, force=False, shifts=ESCAPE_SHIFTS):
+def fit_escape(data, centre, fwhm, x_range, force=False, shifts=ESCAPE_SHIFTS, strip_scale=1.0):
     """The Si escape under a line, fitted on a spectrum of many counts (the series' sum), #261.
 
     On the public 6.1 keV blanks the escape of the elastic and Compton peaks is a bump as high as the continuum,
@@ -2140,16 +2153,24 @@ def fit_escape(data, centre, fwhm, x_range, force=False, shifts=ESCAPE_SHIFTS):
     and La L on the 6.1 keV blanks, at most 0.62 at 9.2 and 10 keV, lines from none to 3 × the background), and
     that peak lies ``ESCAPE_APART`` FWHM or more from the line. At 9.2 and 10 keV a free escape only adds noise (Ni Kα sits on the elastic's escape at 9.2 keV, 0.3
     FWHM away, and the two trade; Cu K at 10 keV reads worse). The threshold was set on these ten blanks, the
-    only public ones: an assumption elsewhere. Returns
-    dict(used, shift, scale, escape_ratio, apart, window, deviance_gain (against shift 0, Reed's place),
+    only public ones: an assumption elsewhere.
+
+    The guard (#739, the owner's answer of 2026-12-19, "Fall back to stripping"), forced or through the gate: a
+    size negative, or outside ``ESCAPE_SIZE_FACTOR`` of the strip's (``strip_scale`` × Reed's fraction: the scan's
+    own scale, else his), is not an escape, and the result is not used (``guarded``): the spectra are stripped at
+    the strip's size, as without the fit. On two real seven-element energy scans the forced fit on the sum read
+    -8.4 and -6.4 × Reed's fraction (card s100), where 96 real scans whose own scale was measured to 0.10 read
+    0.86 to 1.61 × (card s108); the factor leaves room for the sum's simple model, which reads a drawn 1.3 as 3.6
+    beside a Kbeta, the tail and the held scatter (each point's own fit then finds 1.4). Returns
+    dict(used, guarded, shift, scale, escape_ratio, apart, window, deviance_gain (against shift 0, Reed's place),
     peak_ratio (Reed's template at its peak in the box against the box's median), why)."""
     d = np.asarray(data, float)
     e, y = d[:, 0], d[:, 1]
     s = d[:, 2] if d.shape[1] > 2 else None
     lo, hi = x_range
     box = (e >= lo) & (e <= hi)
-    out = dict(used=False, shift=0.0, scale=1.0, escape_ratio=0.0, peak_ratio=0.0, apart=float('nan'),
-               window=None, deviance_gain=0.0, why='')
+    out = dict(used=False, guarded=False, shift=0.0, scale=1.0, escape_ratio=0.0, peak_ratio=0.0,
+               apart=float('nan'), window=None, deviance_gain=0.0, why='')
     t0 = escape_template(d)
     if not box.any() or not np.any(t0[box] > 0):
         out['why'] = 'no escape under the box'
@@ -2189,6 +2210,14 @@ def fit_escape(data, centre, fwhm, x_range, force=False, shifts=ESCAPE_SHIFTS):
     if not force and out['apart'] < ESCAPE_APART:
         out['why'] = ('the escape lies %.2f FWHM from the line (fitted from %.2f): the two cannot be told apart; '
                       'stripped' % (out['apart'], ESCAPE_APART))
+        return out
+    lo_s, hi_s = float(strip_scale) / ESCAPE_SIZE_FACTOR, float(strip_scale) * ESCAPE_SIZE_FACTOR
+    if not lo_s <= out['scale'] <= hi_s:                # the guard (#739, the owner 2026-12-19)
+        out.update(guarded=True, why='the escape fitted on the sum, %.2f × Reed\'s fraction %+.0f eV from his '
+                   'place, is %s (the guard, #739: a fitted escape is kept within %g × the strip\'s %.3g × his '
+                   'fraction): stripped' % (out['scale'], 1e3 * shift, 'negative' if out['scale'] < 0 else
+                                            'too small' if out['scale'] < lo_s else 'too large',
+                                            ESCAPE_SIZE_FACTOR, float(strip_scale)))
         return out
     out.update(used=True, why='fitted on the sum: %+.0f eV from Reed\'s place, %.2f × his fraction (%.2f × the '
                'box\'s counts at its peak)' % (1e3 * shift, out['scale'], out['escape_ratio']))

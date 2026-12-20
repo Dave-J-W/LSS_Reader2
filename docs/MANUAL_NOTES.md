@@ -3082,3 +3082,15 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the guard gives an honest error, not the right number. Where it refits, the line may still be read on the
     scatter peak (#810's next step keeps the line's centre near its listed energy). A widened error is a model-spread
     term, which #799's error audit will review.
+- **The guard on a fitted Si escape** (#739, the one fit engine; the owner's answer of 2026-12-19, "Fall back to
+  stripping"):
+  - What it does: with the Si escapes row at Auto or Fitted, the escape's size found on the series' sum is kept only
+    if it is an escape's: never negative, and within a factor 5 of the strip's (Reed's fraction times the escape's
+    scale). Otherwise the spectra are stripped at the escape's scale, as the default does, and the Messages pane says
+    "is negative (the guard, #739 ...): stripped at ... x Reed's fraction" (or too large, too small).
+  - When to use it: nothing to set. On real fixed-beam spectra a forced fit's size is no escape's almost everywhere
+    (on 708 of 761 lines; the escape is a tiny part of the box there), and on two real energy scans it came out
+    negative; Auto's gate let 10 lines through on that census and the guard stripped 9.
+  - Caveat: the strip is the default's, so where the escape is real but the sum's simple model misreads it beyond a
+    factor 5 the escape is stripped at the scale given rather than fitted. Auto's gate passing on an infinite ratio
+    (the box's counts less the line at or below 0) is a separate question, raised on #739.

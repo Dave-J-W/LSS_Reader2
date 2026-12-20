@@ -285,7 +285,9 @@ out at its start with an error of 0. The model holds the template scaled to a pe
 cut by the pseudo-inverse either. The size is bounded below at 0: an escape is never negative, and unbounded, a real
 scan's size went to -634 x Reed's fraction where the line's shape left a hole, digging the model below zero, where the
 floor rule (#705) drops those channels from the information and the size's error came out 0. A forced fit that finds no escape under the box strips at Reed's fraction times
-``escape_scale``, as Fit lines does. The known-truth checks are in tests/test_escape_fit.py.
+``escape_scale``, as Fit lines does; so does one whose escape on the sum is negative or more than a factor
+``ESCAPE_SIZE_FACTOR`` (5) from that strip's size (the guard, #739, the owner's answer of 2026-12-19, "Fall back to
+stripping"; ``fit_escape``), and the notes say so. The known-truth checks are in tests/test_escape_fit.py.
 
 **The weights** (``ElementsOptions.weights``; #739 step 6; Fit lines' ``poisson``). ``weights`` ``'poisson'`` (the
 default: today's fit, bit for bit) fits each point, the sum's and each element's, by Poisson likelihood as above;
@@ -2426,7 +2428,8 @@ def _series_escape(total, opt, o, shape, window):
                            np.sqrt(np.sum([d[:, 2] ** 2 for d in arrays], axis=0))])
     centre = float(o.centres[0]) if o.centres else float(shape[0])
     box = (float(min(o.x_range)), float(max(o.x_range))) if o.x_range else (float(window[0]), float(window[1]))
-    esc = _fl.fit_escape(tot, centre, detector_fwhm(centre, opt.noise_kev), box, force=mode == 'fit')
+    esc = _fl.fit_escape(tot, centre, detector_fwhm(centre, opt.noise_kev), box, force=mode == 'fit',
+                         strip_scale=opt.escape_scale)
     if esc['used']:
         why = esc['why'] + "; its size free at each point, the sum's and each element's, where its template reaches the window"
     else:
