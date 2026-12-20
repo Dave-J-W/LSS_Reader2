@@ -740,6 +740,8 @@ def test_an_unrelated_render_of_the_elements_page_delays_the_next_point_only_as_
     pts = [i for i in second if i[0] == 'point']
     w.mcaLiveFits(pts[:1])
     qapp.processEvents()
+    if getattr(w, 'mcaLiveTimer', None) is not None:
+        w.mcaLiveTimer.stop()               # the landing's redraw just ended: that point waited its turn (B2)
     drawn = []
     real = w.mcaCheckRefresh
     monkeypatch.setattr(w, 'mcaCheckRefresh', lambda *a, **k: (drawn.append(1), real(*a, **k))[1])
@@ -842,11 +844,15 @@ def test_in_the_sums_stage_fits_and_xeray_batches_never_draw_the_elements_page_w
     the reader's) or of the sum's points alone draws nothing whole; under 'per-element' the first batch with an
     element point is drawn whole, and the rest wait for the throttle (here 1000 s). The page has no part to blit
     (mcacheck.ELEMENTS has no ``part_axes``): each of its draws, whatever its ``part``, is a whole one."""
+    import time
     w, nums, els, first, _second = _elements(window, qapp, tmp_path, monkeypatch, model=model)
     e = w.mcaElementsPage
     w.mcaSubTabs.setCurrentWidget(e['page'])
     _start(w, nums, els, 'sum')
     qapp.processEvents()
+    # the live start's redraw long ended, as when the first spectrum's fit comes; one just ended holds the first
+    # element batch back as long as it took (the backlog's B2, tests/test_mcalive.py)
+    e['canvas']._lss_drawn_at = time.monotonic() - 100.0
     whole = []
     real = e['layout'].draw
     monkeypatch.setattr(e['layout'], 'draw', lambda axes, st, part=None: (whole.append(part), real(axes, st, part))[1])

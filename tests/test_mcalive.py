@@ -107,6 +107,24 @@ def test_an_unrelated_render_delays_the_next_full_draw_only_as_long_as_it_took(m
     assert s.wait_for_full('elements', 130.0, drawn_at=120.5, took=0.5) == 0.0
 
 
+def test_after_the_landing_the_first_full_draw_still_waits_as_long_as_the_last_render_took(monkeypatch):
+    """#743, the backlog's B2: the sum's landing forgets when each display was last drawn whole (``land_sum``), so
+    the next one had no start to count from and drew at once: under 'two-models', with Elements on show, the
+    landing's whole redraw (up to about 2.4 s) was followed at once by the first element batch's. With no start, a
+    recent render of the canvas still keeps the window free as long as it took after its end."""
+    monkeypatch.setattr(mcalive, 'FULL_EVERY_S', 1.0)
+    w = mcalive.full_wait
+    assert w(12.5, None, 12.4, 2.4) == pytest.approx(2.3)            # the landing's 2.4 s redraw ended at 12.4
+    assert w(14.8, None, 12.4, 2.4) == 0.0 and w(20.0, None, 12.4, 2.4) == 0.0
+    assert w(12.45, None, 12.4, 0.1) == pytest.approx(0.05)          # a short one: as long as it took, no more
+    assert w(12.4, None, 12.4) == 0.0                                # its length not known: nothing to keep
+    s = mcalive.LiveState([1, 2], elements=(1, 2))
+    s.drew_full('elements', 10.0)
+    s.land_sum([[1.0]])
+    assert s.wait_for_full('elements', 12.5, drawn_at=12.4, took=2.4) == pytest.approx(2.3)
+    assert s.wait_for_full('elements', 15.0, drawn_at=12.4, took=2.4) == 0.0
+
+
 def test_the_route_of_a_batch_in_the_sums_stage():
     """#743, the final review's I1: in the sum's stage only the Fit check (blitted) and the pane draw per batch; the
     Elements page and Element checks are drawn whole only for a batch with an element point, through the throttle;

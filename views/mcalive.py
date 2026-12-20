@@ -214,14 +214,14 @@ def full_wait(now, started, ended, took=None, every=None):
     pass of the event loop than the ask (a canvas's draw_idle), so counting from the ask let a draw longer than
     ``every`` follow the last one at once. The render's own length is used, not the time from the ask to its end:
     any full render sets the end (a pick on a clean page, a resize), and one long after the ask must not hold the
-    next draw back by the whole time between."""
+    next draw back by the whole time between. With no start (never drawn live, or forgotten at the sum's landing,
+    ``LiveState.land_sum``), a recent render still keeps ended + took (the backlog's B2: the landing's whole redraw
+    was followed at once by the first element batch's)."""
     every = FULL_EVERY_S if every is None else every
-    if started is None:
-        return 0.0
-    allowed = started + every
+    allowed = None if started is None else started + every
     if ended is not None and took is not None:
-        allowed = max(allowed, ended + took)
-    return max(0.0, allowed - now)
+        allowed = ended + took if allowed is None else max(allowed, ended + took)
+    return 0.0 if allowed is None else max(0.0, allowed - now)
 
 
 def route(stage, where, fits=False, sums=False, elements=False, wait=0.0):
