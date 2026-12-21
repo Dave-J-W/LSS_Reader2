@@ -5527,16 +5527,16 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         else:
             self.unSelectedAllImages()
                 
-    def unSelectedAllImages(self):
-        if self.ui.imageSelectAllCheckBox.checkState()!=0 and self.specPar[self.selectedScanNums[0]]['Detector']=='Pilatus':
-            # self.disconnect(self.ui.imageListWidget,SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
-            self.ui.imageListWidget.itemSelectionChanged.disconnect(self.imageSelectedScanChanged)
-            for items in self.selectedPilFrames:
-                items.setSelected(False)
-            self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
-            self.ui.imageSelectAllCheckBox.setCheckState(0)
-        elif self.ui.imageSelectAllCheckBox.checkState()!=0 and self.specPar[self.selectedScanNums[0]]['Detector']=='Vortex':
-            self.ui.imageSelectAllCheckBox.setCheckState(0)
+    def unSelectedAllImages(self,_index=None):
+        """A click on a frame or spectrum (or "Select All" unticked): the box is unticked, and the next scan
+        selection ticks it again (#295). The list keeps the selection the click made, as any list does: the one
+        frame clicked, or one more or one less with Ctrl. #712: the frames selected before the click were deselected
+        here, the clicked frame among them (it was already read and listed as selected), so with the box ticked by
+        default the list showed no frame selected while one was read, and Ref Patch reduced that one."""
+        box=self.ui.imageSelectAllCheckBox
+        if box.checkState()!=0 and self.selectedScanNums and \
+                self.specPar[self.selectedScanNums[0]]['Detector'] in ('Pilatus','Vortex'):
+            box.setCheckState(0)
         self.ui.gixSumCheckBox.setCheckState(0)
 
 
