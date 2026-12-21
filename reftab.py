@@ -2848,6 +2848,13 @@ class RefTab:
         smear=self.refRfSmear()
         if smear:                                # #864: so that an export without the window divides by the same R_F
             out['rf_smear']=smear
+        fit=getattr(self,'refEdgeFit',None)
+        if self.refSigmaQUsable(fit) and getattr(self,'refEdgeFitFor',None)==self.refEdgeFitKey():
+            # #864: the Qz resolution fitted with Qoff, saved with the result (also the sidecar's sqz, the .ort's sQz)
+            out['qres']=dict(sigma_q=float(fit.sigma_q),sigma_q_err=float(fit.sigma_q_err),fwhm=float(fit.fwhm),
+                             sigma_alpha_urad=float(fit.sigma_alpha_urad),chi2_dof=float(fit.chi2_dof),
+                             qoff=float(fit.qoff),qc=float(fit.qc),energy_kev=float(fit.energy_kev),
+                             method='Qres and Qoff joint fit')
         try:
             scans=self.refResultScans()
             par=self.specPar.get(min(scans),{}) if scans else {}

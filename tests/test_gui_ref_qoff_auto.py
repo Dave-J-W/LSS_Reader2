@@ -94,6 +94,8 @@ def test_qoff_and_the_resolution_are_fitted_together_by_themselves(window, recor
     assert float(w.ui.refQoffLineEdit.text()) == round(want.qoff, 5)
     assert w.refQoffProposal.method == 'qres_qoff'
     assert w.refSigmaQLabel.text() == '\u03c3Q %.2e' % want.edge_fit.sigma_q
+    saved = w.refExportSettings()['qres']                         # saved with the result (#864)
+    assert saved['sigma_q'] == want.edge_fit.sigma_q and saved['method'] == 'Qres and Qoff joint fit'
     said = [m for m in recorder.messages if 'set by itself' in m]
     assert said and 'Qres and Qoff joint fit' in said[-1] and 'sigma_Q' in said[-1] and 'chi2/dof' in said[-1]
     # no error widened by the misfit (#864): the bootstrap's spread over the counting errors, as fitted
