@@ -43,7 +43,7 @@ SEED_ONLY = ('sum.terms', 'sum.max_peaks', 'sum.min_prominence', 'sum.fix_centre
 # rung 0 never reads them: greyed there, with this reason (the window's own rows, the checks and BY_NATURE aside)
 RUNG0_UNREAD = ('line.tail.on', 'line.tail.held', 'line.step.on', 'line.step.held', 'line.pull_centre_ev',
                 'line.pull_fwhm_ev', 'line.fwhm_bounds_kev', 'line.free_share', 'line.free_length', 'line.free_step',
-                'line.pull_share', 'line.pull_length_ev', 'line.pull_target', 'background.terms',
+                'line.pull_share', 'line.pull_length_ev', 'line.pull_target', 'line.centre', 'background.terms',
                 'background.scatter.on', 'background.scatter.elastic', 'background.scatter.compton',
                 'background.scatter.rate_blur', 'background.scatter.detector', 'background.scatter.law_file',
                 'background.scatter.other_lines', 'family.ratios', 'statistics.line_test',

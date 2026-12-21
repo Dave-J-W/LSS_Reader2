@@ -275,15 +275,24 @@ def test_the_options_are_checked_and_the_series_shape_holds_no_area():
         hs.line = 0
 
 
-def test_the_centre_held_reaches_no_recipe_preset_control_or_addendum():
-    """Main man's conditions for steps 7 and 8: ``centre`` 'held' stays internal (no preset row, no tooltip: the owner
-    decides on a "centre held" row) and the interim ``held_shape`` is gone: neither appears in a ``FitOptions``,
-    recipe, Fit setup control or Addendum entry. ``line_test`` waited for step 9's mapping, and has it since #808 (#739
-    step 9's window PR: the Advanced row statistics.line_test). That row offers 'off' and 'on' only: 'nocheck' is
-    internal (main man's Q4 b), so it is never a choice, and no recipe, Fit setup control or Addendum entry names it
-    (#809: the check restored as main man asked)."""
+def test_the_centre_row_is_in_the_preset_and_fit_setup_and_left_pulled_puts_no_centre_in_the_recipe():
+    """Main man's conditions for steps 7 and 8, turned around since the owner's row (#739, the owner's answers of
+    2026-12-19 and 2026-12-20, mockup m05a; LSS_Reader2 #857): ``centre`` is the preset row line.centre, 'pulled' (the
+    default, every built-in's) or 'held', in Fit setup's controls and the Addendum; left at 'pulled' the default
+    recipe's call holds no ``centre=`` argument. What held before still holds: the interim ``held_shape`` is gone from
+    every ``FitOptions``, recipe, Fit setup control and Addendum entry. ``line_test`` waited for step 9's mapping, and
+    has it since #808 (#739 step 9's window PR: the Advanced row statistics.line_test). That row offers 'off' and 'on'
+    only: 'nocheck' is internal (main man's Q4 b), so it is never a choice, and no recipe, Fit setup control or
+    Addendum entry names it (#809: the check restored as main man asked)."""
     from lss_core.fitcore import presets as P
-    assert not any(o.path.endswith('.centre') or o.path == 'line.centre' for o in P.OPTIONS)
+    rows = [o for o in P.OPTIONS if o.path.endswith('.centre') or o.path == 'line.centre']
+    assert [(o.path, tuple(o.allowed)) for o in rows] == [('line.centre', ('pulled', 'held'))]
+    assert all(P.to_options(p).elements.centre == 'pulled' for p in P.BUILT_IN)
+    golden = (ROOT / 'tests' / 'reference' / 'fitlines_window' / 'default.json').read_text(encoding='utf-8')
+    assert '"line":{"centre":"pulled"' in golden.replace('\\"', '"')     # the preset holds the row, at 'pulled'
+    assert not re.search(r'\bcentre=', golden)                           # and the recipe's call no centre=
+    assert "'line.centre'" in (ROOT / 'views' / 'fitsetupcontrols.py').read_text(encoding='utf-8')
+    assert "**Line's centre**" in (ROOT / 'docs' / 'manual' / 'addendum.md').read_text(encoding='utf-8')
     rows = [o for o in P.OPTIONS if 'line_test' in o.path]
     assert [(o.path, tuple(o.allowed)) for o in rows] == [('statistics.line_test', ('off', 'on'))]
     assert 'held_shape' not in {f.name for f in dataclasses.fields(peaks.FitOptions)}
