@@ -17,8 +17,11 @@ from lss_core.fitcore._deps import ensure
 def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, noise_kev=0.12,
                               strip_escapes=True, credible=True, limits_when_refused=True, progress=None,
                               fallback=True, noise_set=None, family=None, beam_kev=None, width_from_run=True,
-                              measured_noise=None, on_fit=None, on_xeray=None, escape_scale=1.0, target=None):
-    """``fluorescence.fit_line_series`` before #739 step 9b (module docs): its arguments and its result."""
+                              measured_noise=None, on_fit=None, on_xeray=None, escape_scale=1.0, target=None,
+                              **law):
+    """``fluorescence.fit_line_series`` before #739 step 9b (module docs): its arguments and its result.
+    ``law`` (#739, width law C): ``_fallback_fits``' law inputs (``n_elements``, ``rates_mcps``,
+    ``series_rate_mcps``), handed to it as they are; none given, this is the chain as it ran."""
     prog = ensure(progress)
     prog.start(100, 'Fitting lines')
     n_spectra = len(data)
@@ -97,7 +100,8 @@ def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, 
                           'no line in the sum')
         with prog.stage(5, text='Fallback fits') as sp:
             got = _fl._fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, sp,
-                                 found_at=found_at, noise_set=noise_set, measured=noise_measured, on_fit=on_fit)
+                                 found_at=found_at, noise_set=noise_set, measured=noise_measured, on_fit=on_fit,
+                                 **law)
         limit_weight = 5
         if isinstance(got, str):                      # no fallback number either: say why
             refused = '%s; %s' % (why, got)

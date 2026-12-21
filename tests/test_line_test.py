@@ -28,6 +28,10 @@ with every other in one engine (the owner, 2026-12-17); main man's decisions of 
   hold it to main's numbers.
 - **The reference** (#739 step 9b): since 9b ``fluorescence.fit_line_series`` is this engine's rung 0, so "Fit lines"
   here is its chain as it ran before (``tests/fit_lines_chain.py``), what the engine was built to equal.
+- **Width law C** (#739; the owner, 2026-12-20): the fallback holds the width by the law in the rate, its level by
+  default 0.090 keV on a detector of more than one element. The engine knows its elements and their rates; the chain
+  is handed the same (``n_elements``, and with rates the sum's per point and the series', ``elements.law_rates``),
+  and the gate holds to the bit with them, rates or none.
 
 Public synthetic data and the public blanks only."""
 import dataclasses
@@ -122,7 +126,25 @@ CASES = {
     'noise from the run': (lambda: _run_noise(0, 'sum'), 'asked'),
     'noise from the run, the detector\'s width': (lambda: _run_noise(30000, 'detector'), ''),
     'the family\'s line at the edge': (_edge, 'asked'),
+    'refused: asked, with rates': (lambda: _with_rates(lambda: TF.series(n=6)[:2] + (TF.OPT, {}, {})), 'asked'),
+    'refused: centre, with rates': (lambda: _with_rates(lambda: gen(centre=5.1, factor=1.0, area=2e5) + (fo(), {}, {}),
+                                                        (0.28, 0.35)), 'centre'),
+    'noise from the run, with rates': (lambda: _with_rates(lambda: _run_noise(0, 'sum')), 'asked'),
 }
+
+
+def _with_rates(make, mcps=(0.1, 0.6)):
+    """A case with each element's output rate at each point (#739, width law C), rising over the points through
+    ``mcps``: the engine gets the rates, the chain the sum's per point and the series' rate as the engine reads them
+    (``elements.law_rates``). The generators draw their lines at 0.12 keV with no rate in the width, which the law
+    (0.090 keV by default on several elements) gives near 0.315 Mcps: a case whose path needs the fallback to describe
+    the line draws its rates there."""
+    sp, tot, o, fkw, ekw = make()
+    n_el, n_pt = len(sp), len(tot)
+    rates = np.outer(np.linspace(0.95, 1.05, n_el), np.linspace(*mcps, n_pt)) * 1e6     # counts per second
+    lr, why = E.law_rates(rates, sp, tot, o.x_range)
+    assert lr is not None, why
+    return sp, tot, o, dict(fkw, rates_mcps=lr['total'], series_rate_mcps=lr['series']), dict(ekw, rates=rates)
 
 
 def _same(a, b):
@@ -142,7 +164,7 @@ def _engine(sp, tot, o, ekw, poisson, **more):
 def test_rung_0_with_the_line_test_is_fit_lines_at_every_point_to_the_bit(case, poisson):
     make, kind = CASES[case]
     sp, tot, o, fkw, ekw = make()
-    fl = fit_lines(tot, o, poisson=poisson, **fkw)
+    fl = fit_lines(tot, o, poisson=poisson, n_elements=len(sp), **fkw)     # width law C: the detector's elements
     assert fl['each'] and (fl['fallback_kind'] or '') == kind
     fe = _engine(sp, tot, o, ekw, poisson)
     lt = fe.line_test

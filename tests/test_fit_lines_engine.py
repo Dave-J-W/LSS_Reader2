@@ -99,8 +99,14 @@ def assert_same(new, old):
     assert new['fit_lines_refused'] == (old['refused'] if not old['each'] else '')
 
 
+# the gate's cases without rates: Fit lines alone (the sum, no elements) takes no rates yet (#739, width law C: its
+# fallback holds the law at no rate, 0.12 keV by default); the cases with rates hold the per-element engine to the
+# chain (tests/test_line_test.py)
+GATE = [c for c in T.CASES if 'with rates' not in c]
+
+
 @pytest.mark.parametrize('poisson', [True, False], ids=['poisson', 'data'])
-@pytest.mark.parametrize('case', list(T.CASES))
+@pytest.mark.parametrize('case', GATE)
 def test_fit_lines_is_its_chain_before_9b_on_every_case_of_the_gate(case, poisson):
     make, kind = T.CASES[case]
     _sp, tot, o, fkw, _ekw = make()

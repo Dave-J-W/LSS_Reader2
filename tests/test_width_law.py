@@ -21,8 +21,8 @@ RATES = np.outer(SHARES / SHARES.mean(), np.linspace(0.05, 0.6, N_PT))        # 
 SIG = 1 / math.sqrt(8 * math.log(2))
 
 
-def drawn_width(rate_mcps):
-    return math.sqrt(N0 ** 2 + F.SI_C_KEV * CENTRE + B * rate_mcps)
+def drawn_width(rate_mcps, n0=N0):
+    return math.sqrt(n0 ** 2 + F.SI_C_KEV * CENTRE + B * rate_mcps)
 
 
 def gauss(x, c, w):
@@ -30,14 +30,14 @@ def gauss(x, c, w):
     return np.exp(-0.5 * ((x - c) / s) ** 2) / (s * math.sqrt(2 * math.pi))
 
 
-def drawn(seed=3, area=90000.0, bg=(40.0, -10.0)):
-    """N_PT points of seven elements, each element's Gaussian line at the drawn law's width at its own rate. Returns
-    (spectra, total, the true areas per point, the drawn widths (elements, points))."""
+def drawn(seed=3, area=90000.0, bg=(40.0, -10.0), n0=N0):
+    """N_PT points of seven elements, each element's Gaussian line at the drawn law's width (level ``n0``) at its own
+    rate. Returns (spectra, total, the true areas per point, the drawn widths (elements, points))."""
     rng = np.random.default_rng(seed)
     u = (X - X.mean()) / (X.max() - X.mean())
     spectra = [[] for _ in SHARES]
     total, truth = [], []
-    widths = np.vectorize(drawn_width)(RATES)
+    widths = np.vectorize(lambda r: drawn_width(r, n0))(RATES)
     for k in range(N_PT):
         a = area * (0.5 + k / N_PT)
         ys, vs, tr = 0.0, 0.0, 0.0
@@ -123,25 +123,31 @@ def test_with_no_rates_the_detector_width_is_the_series_own_at_every_point(serie
 
 # ---- the level where a part's series sum has no credible width: the noise
 
-def _level_of(n_el, found=False, widths=None, **kw):
-    """``_law_widths``' sum's width at the first point, the series' sum with no line (``found`` False)."""
+def _level_of(n_el, found=False, widths=None, rated=False, **kw):
+    """``_law_widths``' sum's width at the first point, its words and record, the series' sum with no line
+    (``found`` False); with the drawn rates (``rated``) or none."""
     sp, tot = drawn()[:2]
     opt = E.ElementsOptions(line_options=OPT, width='detector', **kw)
-    hw, words, rec = E._law_widths(opt, OPT, (CENTRE, 0.16), found, widths, None, 'no rates given', tot, n_el)
+    lr = E.law_rates(RATES * 1e6, sp, tot, OPT.x_range)[0] if rated else None
+    hw, words, rec = E._law_widths(opt, OPT, (CENTRE, 0.16), found, widths, lr, '' if rated else 'no rates given',
+                                   tot, n_el)
     return hw['total'][0], words, rec
 
 
-def test_with_no_credible_width_the_level_is_the_noise_by_default_90_ev_on_several_elements():
-    w, words, rec = _level_of(7)
-    assert w == pytest.approx(F.detector_fwhm(CENTRE, 0.090), rel=1e-12) and rec['source'] == 'default'
+def test_with_no_credible_width_the_level_is_the_noise_by_default_90_ev_on_several_elements_with_rates():
+    _, words, rec = _level_of(7, rated=True)
+    assert rec['level_kev'] == 0.090 and rec['source'] == 'default'
     assert any('0.090 keV on a detector of 7 elements' in x for x in words), words
+    w, words, rec = _level_of(7)                         # no rates: 0.090 keV is the law's level at no rate, so 0.12
+    assert w == pytest.approx(F.detector_fwhm(CENTRE, 0.12), rel=1e-12) and rec['source'] == 'default'
+    assert any('no rates, so not' in x for x in words), words
     w, words, _ = _level_of(1)
     assert w == pytest.approx(F.detector_fwhm(CENTRE, 0.12), rel=1e-12)            # one element: 0.12 keV kept
     assert any('0.12 keV on one element' in x for x in words), words
     w, _, rec = _level_of(7, noise_kev=0.10)                                        # a noise given: that level
     assert w == pytest.approx(F.detector_fwhm(CENTRE, 0.10), rel=1e-12) and rec['source'] == 'set'
-    w, _, rec = _level_of(7, found=True, widths=(0.9, [0.9] * 7))                   # a width outside the band
-    assert w == pytest.approx(F.detector_fwhm(CENTRE, 0.090), rel=1e-12) and rec['source'] == 'default'
+    _, _, rec = _level_of(7, found=True, widths=(0.9, [0.9] * 7), rated=True)       # a width outside the band
+    assert rec['level_kev'] == 0.090 and rec['source'] == 'default'
     w, _, rec = _level_of(7, found=True, widths=(0.17, [0.17] * 7))                 # a credible one: its own
     assert w == pytest.approx(0.17, rel=1e-12) and rec['source'] == 'series'
 
@@ -151,9 +157,72 @@ def test_a_measured_noise_is_moved_to_no_rate_at_the_series_rate(monkeypatch):
     sp, tot = drawn()[:2]
     opt = E.ElementsOptions(line_options=OPT, width='detector', noise_from_run=True, beam_kev=10.0,
                             rates=RATES * 1e6)
-    lr, _ = E._law_rates(opt, tot, sp, OPT.x_range, len(sp))
+    lr, _ = E.law_rates(opt.rates, sp, tot, OPT.x_range)
     hw, words, rec = E._law_widths(opt, OPT, (CENTRE, 0.16), False, None, lr, '', tot, len(sp))
     w_run = F.detector_fwhm(CENTRE, 0.13)                                           # the elastic's, at the run's rate
     at_series = F.detector_fwhm(CENTRE, rec['level_kev'], rate_mcps=lr['series'])
     assert rec['source'] == 'run' and at_series == pytest.approx(w_run, rel=1e-9)
-    assert any("moved to no rate by the law at the series' rate" in x for x in words), words
+    assert any("moved to no rate at the series' rate" in x for x in words), words
+
+
+# ---- the fallback: the law at each point's and element's rate, its level from the noise
+
+def test_the_level_where_no_series_width_is_used():
+    assert F.held_level(0.12, 'default', 7, 0.3) == (F.NOISE_KEV_MULTI, 'the default level, 0.090 keV on a detector '
+                                                                         'of 7 elements')
+    assert F.held_level(0.12, 'default', 7, None) == (0.12, '')         # no rates: 0.090 keV is the level at no rate
+    assert F.held_level(0.12, 'default', 1, 0.3) == (0.12, '')          # one element: 0.12 keV kept
+    assert F.held_level(0.10, 'set', 7, 0.3) == (0.10, '') and F.held_level(0.10, 'given', 7, 0.3) == (0.10, '')
+    lev, words = F.held_level(0.13, 'run', 7, 0.3)                      # measured at the series' rate: moved
+    assert lev == pytest.approx(math.sqrt(0.13 ** 2 - F.RATE_SLOPE * 0.3), rel=1e-12) and 'moved to no rate' in words
+    assert F.held_level(0.13, 'run', 7, None) == (0.13, '') and F.held_level(0.13, 'run', 7, 0.0) == (0.13, '')
+    assert F.held_level(0.05, 'run', 7, 2.0)[0] == pytest.approx(F.LAW_LEVEL_FLOOR)
+
+
+def test_a_series_fit_with_each_spectrum_at_the_sums_shape_is_the_fit_without_one_to_the_bit(series):
+    from lss_core.fitcore import peaks
+    tot = series[1]
+    o, shape = F.fallback_shape(X, OPT, CENTRE, 0.12)
+    y, s = [d[:, 1] for d in tot], [d[:, 2] for d in tot]
+    ref_a, each_a = peaks.fit_series(X, y, s, o, reference=shape)
+    ref_b, each_b = peaks.fit_series(X, y, s, o, reference=shape, references=[shape] * len(tot))
+    assert repr(ref_a) == repr(ref_b) and repr(each_a) == repr(each_b)
+    with pytest.raises(ValueError, match='one shape per spectrum'):
+        peaks.fit_series(X, y, s, o, references=[shape] * len(tot))
+
+
+@pytest.fixture(scope='module')
+def weak():
+    """A weak line (the line test refuses it: the fallback at the asked energy) drawn by the law at its default
+    level on seven elements, 0.090 keV."""
+    return drawn(area=3000.0, n0=F.NOISE_KEV_MULTI)
+
+
+def test_the_fallback_holds_the_law_at_each_points_and_elements_rate(weak):
+    r = fit(weak, line_test='on', rates=RATES * 1e6)
+    law = r.line_test['law']
+    assert r.line_test['fallback_kind'] == 'asked' and law['level_kev'] == F.NOISE_KEV_MULTI
+    assert law['source'] == 'default' and r.series['held_width_law']['level_kev'] == F.NOISE_KEV_MULTI
+    w_sum, w_el = held(r)
+    assert np.allclose(w_el, weak[3], rtol=1e-12, atol=0)                         # the drawn widths, each element
+    lr = E.law_rates(RATES * 1e6, weak[0], weak[1], OPT.x_range)[0]
+    assert np.allclose(w_sum, [F.detector_fwhm(CENTRE, F.NOISE_KEV_MULTI, rate_mcps=v) for v in lr['total']],
+                       rtol=1e-12, atol=0)                                         # the sum's at its weighted rate
+    assert "its width by the law in the rate" in r.notes and 'over the spectra, each at its own rate' in r.notes
+    assert "rates: used for the held width's law" in r.notes, r.notes
+
+
+def test_with_no_rates_the_fallback_holds_one_width_at_0_12_kev(weak):
+    r = fit(weak, line_test='on')
+    assert r.line_test['fallback_kind'] == 'asked' and 'law' not in r.line_test
+    w_sum, w_el = held(r)
+    assert np.all(w_el == F.detector_fwhm(CENTRE, 0.12)) and np.all(w_sum == F.detector_fwhm(CENTRE, 0.12))
+
+
+def test_the_fallbacks_law_reads_the_areas_closer_than_its_one_width(weak):
+    truth = weak[2]
+    law = fit(weak, line_test='on', rates=RATES * 1e6)
+    one = fit(weak, line_test='on')
+    gap = (np.array([c['area'] for c in one.combined]) - np.array([c['area'] for c in law.combined])) / truth
+    assert gap[0] > 0.03 and gap[-1] < -0.03, gap  # one width: too wide at the low rates, too narrow at the high
+    assert np.all(np.diff(gap) < 0), gap           # falling with the rate

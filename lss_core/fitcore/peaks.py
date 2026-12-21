@@ -724,7 +724,7 @@ def solve_linear(A, y, sigma=None, weights='poisson', offset=None):
 
 
 def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templates=None, template_scale=0.0,
-               progress=None, reference=None, on_fit=None):
+               progress=None, reference=None, on_fit=None, references=None):
     """A series of spectra with the same lines (MCA, EXAFS, XFNTR): the sum
     of all spectra is fitted (``fit``) for the centres, widths and shape;
     each spectrum is then fitted with those fixed, its heights and
@@ -752,6 +752,11 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     is then fitted linearly like each spectrum (heights of either sign: nothing bounds them), and that fit is
     returned as the sum's, with ``reference.message`` (#407: Fit lines' fallback at the detector's width).
 
+    ``references`` (one ``FitResult`` per spectrum, or None; LSS_Reader2 #739, width law C): with ``reference``,
+    each spectrum is fitted at its own shape given (its peaks' centres, widths and shapes; the window, ``x0`` and
+    ``xs`` stay ``reference``'s), the sum at ``reference``'s: Fit lines' fallback with each point's width at its own
+    rate. None: every spectrum at the sum's shape, as before.
+
     ``progress`` (an ``lss_core.progress.Progress``, #398): started with one unit for the sum's fit and one per
     spectrum, stepped as each is done; ``Cancelled`` is raised between spectra once it is cancelled.
 
@@ -771,6 +776,8 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     from ._deps import ensure
     if weights not in WEIGHTS:
         raise ValueError('weights %r: use one of %s' % (weights, ', '.join(WEIGHTS)))
+    if references is not None and (reference is None or len(references) != len(spectra)):
+        raise ValueError('references: one shape per spectrum, with reference given')
     o = (options or FitOptions()).check()
     Y = np.asarray(spectra, float)
     S = None if sigmas is None else np.asarray(sigmas, float)
@@ -816,29 +823,31 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
         centre the fit holds (``fix_centres``) was never fitted, so nan, never an exact 0.0."""
         return (float('nan') if o.fix_centres else p.centre_err), p.fwhm_err
 
-    def empty(label):
+    def empty(label, pks):
         one = count_scale() * (float(np.median(np.abs(np.diff(xw)))) if len(xw) > 1 else 1.0)  # one count, as area
         pk = []
-        for p in ref.peaks:
+        for p in pks:
             unit = abs(_area(1.0, p.fwhm, p.eta, p.shape))
             pk.append(Peak(p.centre, errs(p)[0], p.fwhm, errs(p)[1], 0.0, one / unit if unit > 0 else float('nan'),
                            0.0, one, p.shape, p.eta))
         return FitResult(pk, _dense(np.zeros(nb), powers), ref.x0, ref.xs, 0.0, ref.window, int(w.sum()), True,
                          label + "; no count in the window: heights 0, each area's error one count", o)
 
-    def linear(yk, sk, tk, label):
+    def linear(yk, sk, tk, label, pks=None, a0=None):
+        pks = ref.peaks if pks is None else pks           # the shape given for this spectrum, else the sum's
+        a0 = A0 if a0 is None else a0
         if not np.any(yk):                                # #626: nothing counted, nothing to fit
-            return empty(label)
-        A = A0
+            return empty(label, pks)
+        A = a0
         if tk is not None and np.any(np.abs(tk) > 0):
-            A = np.column_stack([A0, tk])
+            A = np.column_stack([a0, tk])
         coef, cov, chi2, err = solve_linear(A, yk, sk, weights)     # #739 step 7: shared with the per-element fit
         pk = []
-        for j, p in enumerate(ref.peaks):
+        for j, p in enumerate(pks):
             h, he = float(coef[j]), float(err[j])
             pk.append(Peak(p.centre, errs(p)[0], p.fwhm, errs(p)[1], h, he, _area(h, p.fwhm, p.eta, p.shape),
                            abs(_area(he, p.fwhm, p.eta, p.shape)), p.shape, p.eta))
-        return FitResult(pk, _dense(coef[len(ref.peaks):len(ref.peaks) + nb], powers), ref.x0, ref.xs, chi2, ref.window,
+        return FitResult(pk, _dense(coef[len(pks):len(pks) + nb], powers), ref.x0, ref.xs, chi2, ref.window,
                          int(w.sum()), True, label + ('; Poisson weights' if poisson else ''), o)
 
     given = 'given' if reference is not None else 'from the sum of %d spectra' % len(Y)
@@ -850,8 +859,12 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     out = []
     for k in range(len(Y)):
         prog.step()
+        pks = a0 = None
+        if references is not None:                     # width law C: this spectrum's own shape
+            pks = references[k].peaks
+            a0 = np.column_stack(series_columns(xw, pks, ref.x0, ref.xs, powers))
         out.append(linear(Y[k][w], None if S is None else S[k][w], None if T is None else T[k][w],
-                          'centres and widths %s' % given))
+                          'centres and widths %s' % given, pks, a0))
         if on_fit is not None:
             on_fit(k, out[-1])
     return ref, out

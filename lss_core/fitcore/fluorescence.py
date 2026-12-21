@@ -995,13 +995,14 @@ def line_test_refusal(ref, j, fw, delta_chi2, centre):
                LINE_DELTA_CHI2))
 
 
-def fallback_shape(x, options, e, noise_kev):
+def fallback_shape(x, options, e, noise_kev, rate_mcps=0.0, series_rate_mcps=None):
     """The fallback's fixed shape at the energy ``e`` (``_fallback_fits``; LSS_Reader2 #739 step 8: the per-element
     fit's line test calls it too): the options it fits with (a Gaussian of the detector's width, ``detector_fwhm`` at
     ``noise_kev``, at ``e``, any other line asked for inside the box ``options.x_range`` at its own detector width, the
     centres held, the window from ``e`` to both edges of the box) and the shape (``peaks.FitResult``, its peaks'
     heights and areas 0, the centres given and so with no error, over the box's channels of ``x``). Returns
-    (options, shape)."""
+    (options, shape). #739, width law C: the line's width at the rate ``rate_mcps`` (Mcps), the other lines' at the
+    series' rate ``series_rate_mcps`` (the same where None): ``noise_kev`` is then the law's level."""
     import dataclasses
     from . import peaks
     lo, hi = min(options.x_range), max(options.x_range)
@@ -1010,10 +1011,13 @@ def fallback_shape(x, options, e, noise_kev):
     others = [float(c) for c in options.centres[1:] if lo <= c <= hi]
     lines = [float(e)] + others
     reach = max(abs(e - lo), abs(hi - e))
-    o = dataclasses.replace(options, shape='gaussian', fwhm=detector_fwhm(e, noise_kev), fix_centres=True,
+    r_o = rate_mcps if series_rate_mcps is None else series_rate_mcps
+    widths = [detector_fwhm(e, noise_kev, rate_mcps=rate_mcps)] + [detector_fwhm(c, noise_kev, rate_mcps=r_o)
+                                                                    for c in others]
+    o = dataclasses.replace(options, shape='gaussian', fwhm=widths[0], fix_centres=True,
                             n_peaks=len(lines), centres=(float(e),) + tuple(options.centres[1:]), window=reach)
-    pk = [peaks.Peak(c, float('nan'), detector_fwhm(c, noise_kev), 0.0, 0.0, 0.0, 0.0, 0.0, 'gaussian', 0.0)
-          for c in lines]                         # #627: a given centre, never fitted: no error, not an exact 0.0
+    pk = [peaks.Peak(c, float('nan'), wc, 0.0, 0.0, 0.0, 0.0, 0.0, 'gaussian', 0.0)
+          for c, wc in zip(lines, widths)]        # #627: a given centre, never fitted: no error, not an exact 0.0
     shape = peaks.FitResult(pk, np.zeros(0), float(0.5 * (xw.min() + xw.max())),
                             float(max(0.5 * (xw.max() - xw.min()), 1e-300)), float('nan'),
                             (float(xw.min()), float(xw.max())), int(w.sum()), True, '', o)
@@ -1021,7 +1025,8 @@ def fallback_shape(x, options, e, noise_kev):
 
 
 def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, progress=None, found_at=None,
-                   noise_set=None, measured=None, on_fit=None):
+                   noise_set=None, measured=None, on_fit=None, rates_mcps=None, series_rate_mcps=None,
+                   n_elements=None):
     """Fit lines' fallback (#407; xrf-fitbench's never-refuse rung, its PR #4, in its simplest form), where
     the sum's line is not credible (#259) or the sum shows none: every spectrum fitted with the shape fixed, a
     Gaussian of the detector's width (``detector_fwhm`` at ``noise_kev``) at each asked line, the element's
@@ -1042,6 +1047,14 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
     the asked energy and each spectrum's errors are times √(its χ²/dof) where that is above 1 (never below:
     fit-statistics-pitfalls 4).
 
+    **The width by the law in the rate** (#739, width law C; the owner, 2026-12-20): the width is
+    ``detector_fwhm`` at the law's level (``held_level``: the noise as set, given or measured from the run, the last
+    moved to no rate; by default 0.090 keV on a detector of more than one element, ``n_elements``, else 0.12 keV)
+    and, with ``rates_mcps`` (one rate per spectrum, Mcps: the sum's, its elements' weighted by their counts),
+    each spectrum's line at its own rate and the sum's, and the other lines', at the series' rate
+    (``series_rate_mcps``; where None, ``series_rate`` over the box). With neither, the width is the detector's at
+    the noise, as before.
+
     Returns (sum's FitResult, [FitResult], j, the options used, the words of ``fit_line_series``' ``fallback``,
     the energy the width was taken at, the kind: 'asked', 'centre' or 'scaled'), or a string (why there is no
     number) when the box holds too few channels or an error comes out zero or not finite."""
@@ -1053,24 +1066,45 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
     others = [float(c) for c in options.centres[1:] if lo <= c <= hi]
     if w.sum() < 1 + len(others) + nb + 2:
         return 'the box holds too few channels (%d) for the fallback\'s fit' % int(w.sum())
+    given = abs(float(noise_kev) - NOISE_KEV_DEFAULT) > 1e-12
     if noise_set is None:
-        noise_set = abs(float(noise_kev) - NOISE_KEV_DEFAULT) > 1e-12
+        noise_set = given
+    run = measured is not None and bool(measured.get('used'))
+    source = 'run' if run else 'set' if noise_set else 'given' if given else 'default'
+    r, r_w = None, 0.0                                # #739, width law C: each spectrum's rate and the series'
+    if rates_mcps is not None:
+        r = np.asarray(rates_mcps, float).ravel()
+        if len(r) != len(fdata):
+            raise ValueError('rates_mcps: %d rates for %d spectra' % (len(r), len(fdata)))
+        ok = np.isfinite(r) & (r >= 0)
+        r_w = float(series_rate_mcps) if series_rate_mcps is not None else \
+            series_rate(fdata, (lo, hi), np.where(ok, r, 0.0))
+        r = np.where(ok, r, r_w)
+    level, level_words = held_level(noise_kev, source, n_elements, None if r is None else r_w)
     xw = x[w]
     prog = ensure(progress)
     prog.start(3)
 
     def at(e, sp):
-        o, shape = fallback_shape(x, options, e, noise_kev)
+        o, shape = fallback_shape(x, options, e, level, r_w)
+        refs = None if r is None else [fallback_shape(x, options, e, level, float(rk), r_w)[1] for rk in r]
         return peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
                                 weights='poisson' if poisson else 'data', templates=templates, progress=sp,
-                                reference=shape, on_fit=on_fit) + (o,)
+                                reference=shape, on_fit=on_fit, references=refs) + (o,)
+
+    def width_words(e):
+        if r is None:
+            return 'the detector\'s width (%.3g keV)' % detector_fwhm(e, level)
+        ws = [detector_fwhm(e, level, rate_mcps=float(rk)) for rk in r]
+        return ('the detector\'s width by the law in the rate (%.3g keV at the series\' rate, %.3g Mcps; %.3g to '
+                '%.3g keV over the spectra, each at its own rate; #739, width law C)'
+                % (detector_fwhm(e, level, rate_mcps=r_w), r_w, min(ws), max(ws)))
 
     with prog.stage(2, text='Fallback fits') as sp:
         ref, each, o = at(float(centre), sp)
     e_used, kind = float(centre), 'asked'
-    fw = detector_fwhm(centre, noise_kev)
-    how = ('each spectrum fitted with the line at the detector\'s width (%.3g keV) and the asked energy (%.4g keV)'
-           % (fw, centre))
+    fw = detector_fwhm(centre, level, rate_mcps=r_w)
+    how = ('each spectrum fitted with the line at %s and the asked energy (%.4g keV)' % (width_words(centre), centre))
     if _misfit(ref):                                  # the fixed shape does not describe the sum: read it
         bad = 'the fit at the asked %.4g keV does not describe the sum (chi2/dof %.3g, above %g)' % (
             centre, ref.chi2_dof, FALLBACK_MISFIT_CHI2)
@@ -1081,18 +1115,18 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
         if moved is not None and not _misfit(moved[0]) and moved[0].chi2_dof < ref.chi2_dof:
             ref, each, o = moved
             e_used, kind = float(found_at), 'centre'
-            fw = detector_fwhm(found_at, noise_kev)
-            how = ('%s, so each spectrum fitted with the line at the detector\'s width (%.3g keV) at the sum\'s line, '
+            fw = detector_fwhm(found_at, level, rate_mcps=r_w)
+            how = ('%s, so each spectrum fitted with the line at %s at the sum\'s line, '
                    '%.4g keV (%+.3g keV from the asked energy; chi2/dof there %.3g)'
-                   % (bad, fw, found_at, found_at - centre, moved[0].chi2_dof))
+                   % (bad, width_words(found_at), found_at, found_at - centre, moved[0].chi2_dof))
         else:
             kind = 'scaled'
             ref = _times_sqrt_chi2(ref)
             each = [_times_sqrt_chi2(r) for r in each]
             how = ('%s%s, so each spectrum\'s error is times the square root of its own chi2/dof where above 1: '
-                   'the line at the detector\'s width (%.3g keV) and the asked energy'
+                   'the line at %s and the asked energy'
                    % (bad, ', nor at the sum\'s line at %.4g keV (chi2/dof %.3g)' % (found_at, moved[0].chi2_dof)
-                      if moved is not None else '', fw))
+                      if moved is not None else '', width_words(centre)))
     set_aside = []
     if options.shape != 'gaussian':
         set_aside.append('shape (%s)' % options.shape)
@@ -1108,6 +1142,8 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
         own = 'the width\'s own uncertainty is not in it'
         noise_words = '' if noise_set else '; noise not set: the width is assumed%s' % (
             ' (not measured from the run: %s)' % measured['why'] if measured is not None else '')
+    if level_words:                                   # #739, width law C: the level is not the noise as it is
+        noise_words += '; %s (#739, width law C)' % level_words
     words = '%s; %s, its area by %s with its sign; its error is conditional on that width (%s)%s%s (#407)' % (
                 why, how, 'Poisson likelihood' if poisson else 'weighted least squares', own, noise_words,
                 '; it sets aside the Fit options\' %s: a Gaussian over the whole box' % ', '.join(set_aside)
@@ -1658,6 +1694,53 @@ def law_level(fwhm_kev, e_kev, rate_mcps=0.0, slope=RATE_SLOPE, fano=SI_FANO, ep
     n2 = float(fwhm_kev) ** 2 - 8 * np.log(2) * eps * fano * max(float(e_kev), 0.0) - \
         float(slope) * max(float(rate_mcps or 0.0), 0.0)
     return float(np.sqrt(max(n2, LAW_LEVEL_FLOOR ** 2)))
+
+
+def held_level(noise_kev, source, n_elements=None, series_rate_mcps=None, slope=RATE_SLOPE):
+    """The law's level (keV) where a part's own series width is not used (#739, width law C: the fallback, and the
+    width 'detector' where the series' width is not credible), and words, '' where it is the noise as it is.
+    ``series_rate_mcps``: the series' rate, None where no rates are known. ``source``: 'set' or 'given', the noise as
+    it is; 'run' (measured from the elastic peak on the series' sum, so at the series' rate), moved to no rate by the
+    law; 'default', ``NOISE_KEV_MULTI`` on a detector of more than one element (``n_elements``) where the rates are
+    known, else the noise, 0.12 keV: 0.090 keV is the law's level at no rate, the width with the rate's share added
+    (card s115), so without the rates it would hold a width narrower than any beamtime's at its rates; on one element
+    card s115's three single-element beamtimes' lines need 105 to 130 eV."""
+    n = float(noise_kev)
+    if source == 'default':
+        if (n_elements or 0) > 1 and series_rate_mcps is not None:
+            return NOISE_KEV_MULTI, 'the default level, %.3f keV on a detector of %d elements' % (
+                NOISE_KEV_MULTI, n_elements)
+        return n, ''
+    r = 0.0 if series_rate_mcps is None else float(series_rate_mcps)
+    if source == 'run' and r > 0:
+        lev = float(np.sqrt(max(n ** 2 - float(slope) * r, LAW_LEVEL_FLOOR ** 2)))
+        return lev, "the measured noise %.3g keV moved to no rate at the series' rate (%.3g Mcps): %.3g keV" % (
+            n, r, lev)
+    return n, ''
+
+
+def window_counts(arrays, lo, hi):
+    """Each spectrum's counts in the window (lo, hi) (#739, width law C): (y / sigma)^2 summed over its channels with
+    sigma > 0, the counts of a Poisson spectrum scaled by any monitor; 0 for a spectrum that is None."""
+    out = []
+    for d in arrays:
+        if d is None:
+            out.append(0.0)
+            continue
+        d = np.asarray(d, float)
+        x, y, s = d[:, 0], d[:, 1], d[:, 2]
+        m = (x >= lo) & (x <= hi) & (s > 0) & np.isfinite(y)
+        out.append(float(np.sum((y[m] / s[m]) ** 2)))
+    return np.array(out)
+
+
+def series_rate(data, x_range, rates_mcps):
+    """The series' rate (Mcps; #739, width law C): each spectrum's rate ``rates_mcps`` weighted by its counts in the
+    box ``x_range`` (``window_counts``; the whole axis where None), the plain mean where none has counts there."""
+    r = np.asarray(rates_mcps, float)
+    lo, hi = (min(x_range), max(x_range)) if x_range else (-np.inf, np.inf)
+    c = window_counts(data, lo, hi)
+    return float(np.sum(c * r) / np.sum(c)) if np.sum(c) > 0 else float(np.mean(r))
 
 
 # ---- the detector's width measured from the run (LSS_Reader2 #459; the owner, 2026-12-04) ----
