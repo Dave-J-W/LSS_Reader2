@@ -477,7 +477,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.ui.pilPinholeCheckBox.blockSignals(True)
         self.ui.pilPinholeCheckBox.setChecked(True)      # pinhole geometry is the default (owner, 2026-11-18)
         self.ui.pilPinholeCheckBox.blockSignals(False)
-        addendumtip.tip(self.ui.pilPinholeCheckBox,'Pinhole geometry (the default) for the horizontal angle of frames at Det_Th above 1 deg.',
+        addendumtip.tip(self.ui.pilPinholeCheckBox,'Pinhole geometry (the default) for the horizontal angle of frames at Det_Th above 1 deg, in cuts and the GISAXS map.',
                         'pilatus.pinhole')
         self.ui.pilLogIntCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.imageSelectAllCheckBox.clicked.connect(self.selectAllImages)
@@ -7987,12 +7987,15 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                  self.sumData, self.sumErrData = self.gisaxsData([self.selectedPilFramesNums[0]])   # per Monc (owner, 2026-11-23)
             # the map is lss_core.gisaxs's (#399 part 5), one number for this window and the experiment layout; the
             # first frame's geometry; the pinhole box: the horizontal angle takes the distance between S4 & S5 (the
-            # pinhole setup) at every Det_Th, the sample-detector distance otherwise
+            # pinhole setup) above Det_Th 1 deg, the sample-detector distance below it and with the box unticked
+            # (#682, the owner's a2 of 2026-12-20, provisional; gisaxs.horizontal_distance, as Experiment.gisaxs_frame)
             from lss_core import gisaxs as gisaxsmod
             distance = self.distance[0]
-            if self.ui.pilPinholeCheckBox.checkState()!= 0:
+            pinhole = self.ui.pilPinholeCheckBox.checkState()!= 0
+            if pinhole:
                 self.distance = np.array(self.pilSelected_PDist)  # distance between S4 & S5 for pinhole setup
-            geometry = gisaxsmod.Geometry(distance, self.xcenter[0], self.ycenter[0], self.distance[0], self.alpha[0],
+            hdist = gisaxsmod.horizontal_distance(distance, self.pilSelected_PDist[0], self.dth[0], pinhole)
+            geometry = gisaxsmod.Geometry(distance, self.xcenter[0], self.ycenter[0], hdist, self.alpha[0],
                                           self.truealpha[0], self.dth[0], self.wavelength[0], self.pilatus.pix_size,
                                           self.pilatus.NCOLS, self.pilatus.NROWS)
             self.pilGisaxsMap = gisaxsmod.qmap(self.sumData, self.sumErrData, geometry)
