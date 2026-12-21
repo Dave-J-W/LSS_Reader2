@@ -566,7 +566,7 @@ def line_delta_chi2(x, fdata, templates, scale, ref, j, at=None):
 def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                     credible=True, limits_when_refused=True, progress=None, fallback=True, noise_set=None,
                     family=None, beam_kev=None, width_from_run=True, measured_noise=None, on_fit=None, on_xeray=None,
-                    escape_scale=1.0, target=None):
+                    escape_scale=1.0, target=None, rates=None, n_elements=None):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -739,7 +739,14 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     in, 2026-12-08): ``on_xeray(k, fit)`` with spectrum ``k``'s ``XeRayFit`` as soon as it is made, and ``on_fit(k,
     fit)`` with its reader's fit at point ``k`` once it is made, the very object ``each[k]`` holds (#739 step 9b: once
     per point, the final fit; before, the series' fit and then the fallback's each called it). They show progress
-    only: the returned ``each`` and ``xeray`` are the result, which does not depend on them."""
+    only: the returned ``each`` and ``xeray`` are the result, which does not depend on them.
+
+    ``rates`` and ``n_elements`` (#739, width law C; the owner, 2026-12-20): each spectrum's output rate (counts per
+    second; a multi-element detector's sum: its elements' weighted by their counts in the box) and the detector's
+    number of elements. Where the fit holds the line's width (the fallback; the detector's width), it holds it by the
+    law in the rate, FWHM^2 = n^2 + c E + b r, at each spectrum's rate; the level n by default 0.090 keV on a detector
+    of more than one element where the rates are known, else 0.12 keV. None: no rate term (the widths held at the
+    level as it is, and the width 'detector' on a series the series' own, as with the rates)."""
     import dataclasses
     from . import elements as E
     prog = ensure(progress)
@@ -766,7 +773,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
                              strip_escapes=strip_escapes, credible=credible, limits_when_refused=limits_when_refused,
                              fallback=fallback, noise_set=noise_set, family=family, beam_kev=beam_kev,
                              width_from_run=width_from_run, escape_scale=escape_scale, target=target,
-                             detector_at_kev=at)
+                             detector_at_kev=at, sum_rates=rates, n_elements=n_elements)
     point = None if on_fit is None else (lambda k, pf: on_fit(k, pf.total))
     try:
         with prog.stage(45, text='Line fits') as sp:
@@ -821,7 +828,7 @@ def engine_result(fe, xeray, step, strip_escapes=True, escape_scale=1.0):
                 escape_scale=float(escape_scale) if mode in ('strip', 'auto') else 1.0,
                 width_err=lt.get('width_err'), edge_lines=list(lt.get('edge_lines') or []),
                 delta_chi2=lt.get('delta_chi2'), noise=noise, fit_lines_refused=lt.get('refused', ''),
-                notes=list(lt.get('notes') or []))
+                notes=list(lt.get('notes') or []), held_width_law=(fe.series or {}).get('held_width_law'))
 
 
 FAMILY_GUESS_KEV = 0.05      # the family of the line asked for: its strongest line within this of it (#459's mask)
@@ -1695,6 +1702,24 @@ def law_level(fwhm_kev, e_kev, rate_mcps=0.0, slope=RATE_SLOPE, fano=SI_FANO, ep
     n2 = float(fwhm_kev) ** 2 - 8 * np.log(2) * eps * fano * max(float(e_kev), 0.0) - \
         float(slope) * max(float(rate_mcps or 0.0), 0.0)
     return float(np.sqrt(max(n2, LAW_LEVEL_FLOOR ** 2)))
+
+
+def anchored_floor(fwhm_kev, e_kev):
+    """The least FWHM (keV) the law anchored at ``fwhm_kev`` holds at ``e_kev`` (#739, width law C; main man's ask,
+    2026-12-21): the detector's narrowest width there, its Fano term at ``LAW_LEVEL_FLOOR``'s level and no rate, or
+    the anchor itself where that is narrower still (a line narrower than the detector allows, as some synthetic ones
+    are). So a point at a rate far under the series' never holds a width narrower than both."""
+    return min(float(fwhm_kev), float(np.sqrt(LAW_LEVEL_FLOOR ** 2 + SI_C_KEV * max(float(e_kev), 0.0))))
+
+
+def anchored_fwhm(fwhm_kev, rate_at_mcps, rate_mcps, e_kev, slope=RATE_SLOPE):
+    """The law's FWHM (keV) at ``rate_mcps`` anchored at a width ``fwhm_kev`` seen at ``rate_at_mcps`` (#739, width
+    law C: a series' own width at its series rate), at the line's energy ``e_kev``: FWHM^2 = fwhm^2 + b (r - r_at),
+    at least ``anchored_floor``. Above its floor that is ``detector_fwhm`` at ``law_level``'s level, and it is the
+    width itself at r_at even where the width lies below the law's Fano term alone, so the law follows the series'
+    own width at every rate."""
+    r = max(float(rate_mcps or 0.0), 0.0) - max(float(rate_at_mcps or 0.0), 0.0)
+    return float(np.sqrt(max(float(fwhm_kev) ** 2 + float(slope) * r, anchored_floor(fwhm_kev, e_kev) ** 2)))
 
 
 def held_level(noise_kev, source, n_elements=None, series_rate_mcps=None, slope=RATE_SLOPE):

@@ -176,7 +176,8 @@ def fit_sum(data, po, *, elements=None, elements_options=None, beam_kev=None, no
                                       fallback=bool(po.extra['fallback']),
                                       limits_when_refused=bool(po.extra['limits_when_refused']),
                                       family=po.extra.get('family'), target=po.extra.get('target'),
-                                      progress=progress, on_fit=on_fit, on_xeray=on_xeray, **kw)
+                                      progress=progress, on_fit=on_fit, on_xeray=on_xeray,
+                                      rates=po.sum.get('rates'), n_elements=po.sum.get('n_elements'), **kw)
         both = dict(both, elements=None)
     else:
         spectra = list(elements) if elements is not None else []

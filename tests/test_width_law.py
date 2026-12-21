@@ -88,6 +88,53 @@ def test_the_level_from_a_width_gives_that_width_back_at_its_rate():
     assert F.law_level(0.05, 9.0, 2.0) == pytest.approx(F.LAW_LEVEL_FLOOR)        # never imaginary: floored
 
 
+def test_the_anchored_law_gives_the_width_back_at_its_rate_and_is_the_level_form_above_its_floor():
+    """FWHM^2 = W^2 + b (r - r_W): W at its own rate; where law_level's level is above its floor, the level form at
+    every rate; where W lies under the law's Fano term alone (0.094 keV at 5 keV, as the seven-element synthetic
+    file's line), W at its rate all the same, which the level form (floored) is not."""
+    for w, e, r_w in ((0.16, 5.0, 0.3), (0.14, 5.25, 0.2), (0.2, 8.0, 0.6), (0.094, 5.0, 0.008)):
+        assert F.anchored_fwhm(w, r_w, r_w, e) == pytest.approx(w, rel=1e-12)
+        n = F.law_level(w, e, r_w)
+        for r in (0.0, 0.1, 1.5):
+            if n > F.LAW_LEVEL_FLOOR:
+                assert F.anchored_fwhm(w, r_w, r, e) == pytest.approx(F.detector_fwhm(e, n, rate_mcps=r), rel=1e-9)
+    assert F.detector_fwhm(5.0, F.law_level(0.094, 5.0, 0.008), rate_mcps=0.008) > 0.11      # floored: not W
+
+
+def test_the_anchored_law_never_holds_a_width_under_its_floor_over_a_wide_rate_range():
+    """main man's case (2026-12-21): a series whose rate climbs to about 0.9 Mcps an element (a Sum near 6 Mcps), its
+    width W anchored at the top: at its low end b (r_W - r) exceeds W^2 for a narrow line. Every held width is finite
+    and at least the floor, the detector's narrowest width at the line (its Fano term at LAW_LEVEL_FLOOR's level, no
+    rate) or W itself where W is narrower still."""
+    rates = np.linspace(0.0, 0.9, 19)
+    for w, e in ((0.094, 5.0), (0.12, 5.25), (0.14, 5.25), (0.16, 3.0)):
+        floor = F.anchored_floor(w, e)
+        assert floor == pytest.approx(min(w, math.sqrt(F.LAW_LEVEL_FLOOR ** 2 + F.SI_C_KEV * e)), rel=1e-12)
+        got = np.array([F.anchored_fwhm(w, 0.9, r, e) for r in rates])
+        assert np.all(np.isfinite(got)) and np.all(got >= floor * (1 - 1e-12)), (w, got)
+        assert got[-1] == pytest.approx(w, rel=1e-12) and np.all(np.diff(got) >= 0)
+        assert got[0] == pytest.approx(floor, rel=1e-12)                       # b r_W = 0.018 keV^2 > W^2 - floor^2
+
+
+def test_the_law_s_held_widths_say_how_many_points_sit_at_its_floor():
+    """``_law_widths`` on a series at rates 0.01 to 1.5 Mcps an element with a credible but narrow width (0.12 keV):
+    the low-rate points sit at the floor, never under it; the record and the words count them. On the drawn series
+    (n0 85 eV, as card s111's real lines) none does."""
+    sp, tot = drawn()[:2]
+    wide = np.outer(SHARES / SHARES.mean(), np.linspace(0.01, 1.5, N_PT)) * 1e6
+    opt = E.ElementsOptions(line_options=OPT, width='detector')
+    lr = E.law_rates(wide, sp, tot, OPT.x_range)[0]
+    w = 0.12
+    hw, words, rec = E._law_widths(opt, OPT, (CENTRE, w), True, (w, [w] * len(sp)), lr, '', tot, len(sp))
+    floor = F.anchored_floor(w, CENTRE)
+    every = np.array([hw['total']] + hw['elements'], float)
+    assert np.all(np.isfinite(every)) and every.min() >= floor * (1 - 1e-12)
+    assert rec['floored'] > 0 and rec['floored'] == int(np.sum(np.isclose(every, floor, rtol=1e-12, atol=0)))
+    assert any("held width(s) at the law's floor" in t for t in words), words
+    r = fit(series_drawn := drawn(), width='detector', rates=RATES * 1e6)
+    assert r.series['held_width_law']['floored'] == 0 and len(series_drawn[1]) == N_PT
+
+
 # ---- Width 'detector': the law at each point's and element's rate, from the series' own width
 
 def test_the_detector_width_follows_the_drawn_rate_law_at_every_point_and_element(series):
@@ -210,6 +257,20 @@ def test_the_fallback_holds_the_law_at_each_points_and_elements_rate(weak):
                        rtol=1e-12, atol=0)                                         # the sum's at its weighted rate
     assert "its width by the law in the rate" in r.notes and 'over the spectra, each at its own rate' in r.notes
     assert "rates: used for the held width's law" in r.notes, r.notes
+
+
+def test_fit_lines_alone_falls_back_at_the_law_with_the_sum_s_rates(weak):
+    """Fit lines alone (the window's Sum under 'two-models', step 5: no elements, the Sum's rates): the fallback holds
+    the law at each point's Sum rate, and its words name the sum's widths alone (before the fix they raised on the
+    empty elements' list)."""
+    lr = E.law_rates(RATES * 1e6, weak[0], weak[1], OPT.x_range)[0]
+    both = F.fit_line_series(weak[1], OPT, strip_escapes=False, rates=list(lr['total'] * 1e6), n_elements=len(SHARES))
+    assert both['fallback'] and both['held_width_law']['rates'] is True
+    w = [q.peaks[both['j']].fwhm for q in both['each']]
+    assert np.allclose(w, [F.detector_fwhm(CENTRE, F.NOISE_KEV_MULTI, rate_mcps=v) for v in lr['total']],
+                       rtol=1e-12, atol=0)
+    said = [n for n in both['notes'] if 'its width by the law in the rate' in n]
+    assert said and "the sum's" in said[0] and "the elements'" not in said[0], both['notes']
 
 
 def test_with_no_rates_the_fallback_holds_one_width_at_0_12_kev(weak):

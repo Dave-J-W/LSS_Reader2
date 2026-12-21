@@ -313,6 +313,90 @@ def noise_words(both):
     return ''
 
 
+# ---- the Sum's rates for the held width's law in the rate (#739, width law C; the owner, 2026-12-20, "C law looks
+# best"; main man's ruling of 2026-12-21: the window, the Experiment layout and a recipe's remake fit with the same
+# rates). Each spectrum's rate is its summed elements' rates weighted by their counts (card s111 (4): the Sum widens
+# as each element at its own rate), the counts per second as the files hold them (``pileup.element_rates``, the rates
+# the pile-up correction reads: the window's and the layout's are then the same numbers; ``ElementSpectra.rate`` takes
+# the dead-time factor out, about 1 % lower, and card s111's files had no factor other than 1).
+def element_rows(ents, elements=None):
+    """Per spectrum its summed elements' rates (counts per second, NaN where an element is absent;
+    ``pileup.element_rates``), None where it has no per-element data, from ``ents`` (per spectrum its
+    (ElementSpectra, point), None where it has none: the window's mcaPileupEnts). ``elements``: the elements summed
+    (None: all), as the pile-up correction takes them. Each file's rates are read once."""
+    from . import pileup as pileup_mod
+    kept, rows = {}, []
+    for x in list(ents or []):
+        if x is None:
+            rows.append(None)
+            continue
+        es, p = x
+        if id(es) not in kept:
+            kept[id(es)] = pileup_mod.element_rates(es, elements)
+        rows.append(kept[id(es)][p])
+    return rows
+
+
+def result_rates(flu):
+    """The per-element rates of the Experiment layout's ``flu`` (a FluorescenceResult made by Experiment.fluorescence:
+    its ``rate_source``, the rates the pile-up correction reads), points x elements, counts per second; None where it
+    has none, they do not match its spectra, or its MCA files cannot be read so (the fit is then as without rates)."""
+    src = getattr(flu, 'rate_source', None)
+    if src is None:
+        return None
+    try:
+        rates = np.asarray(src()[0], float)
+    except (OSError, ValueError):
+        return None
+    return rates if rates.ndim == 2 and len(rates) == len(flu.spectra) else None
+
+
+def sum_law(rows):
+    """The Sum's rates for the law in the rate from ``rows`` (per spectrum its summed elements' rates, counts per
+    second, NaN where absent; None for a spectrum with none: ``element_rows``, ``result_rates``): dict(rates=each
+    spectrum's rate, its elements' weighted by their counts (sum r^2 / sum r over the elements with a rate; NaN where
+    none, which the fit gives the series' median), n_elements=the most elements with a rate at a point), or None where
+    no spectrum has a rate, or no point more than one element: the window reads no per-element rates from a
+    single-element detector's files (its mcaPileupEnts), so a single element is fitted without them everywhere (the
+    window, the Experiment layout, a recipe's remake), at the noise as it is."""
+    if rows is None:
+        return None
+    rates, n = [], 0
+    for r in rows:
+        r = np.asarray([] if r is None else r, float).ravel()
+        r = r[np.isfinite(r) & (r >= 0)]
+        n = max(n, len(r))
+        s = float(np.sum(r))
+        rates.append(float(np.sum(r * r)) / s if s > 0 else float('nan'))
+    if n < 2 or not np.isfinite(rates).any():
+        return None
+    return dict(rates=rates, n_elements=int(n))
+
+
+def law_keywords(law):
+    """``fit_line_series``' ``rates`` and ``n_elements`` from ``sum_law``'s dict, {} where it is None."""
+    if not law:
+        return {}
+    return dict(rates=[float(v) for v in law['rates']], n_elements=int(law['n_elements']))
+
+
+def result_law(flu):
+    """``sum_law`` of the Experiment layout's ``flu`` (``result_rates``), or None."""
+    rates = result_rates(flu)
+    return None if rates is None else sum_law(list(rates))
+
+
+def law_words(law):
+    """Fit lines' words in the command for the rates the fit had for the width's law in the rate (#739, width law C:
+    the line test's expected width, and any width it holds), '' where none."""
+    if not law:
+        return ''
+    r = np.asarray(law['rates'], float) / 1e6
+    r = r[np.isfinite(r)]
+    return (", the count rates for the width's law in the rate: the elements' %.3g to %.3g Mcps (%d elements)"
+            % (float(r.min()), float(r.max()), int(law['n_elements'])))
+
+
 @dataclasses.dataclass
 class Plan:
     """What Fit lines fits and how, decided before the fit (``plan``)."""
@@ -335,6 +419,8 @@ class Plan:
     escape: object = None         # #548: the scan's escape scale (scan_escape's dict), or None where none was fitted
     beams: object = None          # each spectrum's beam energy (keV, NaN where not known), or None: none known. The
     #                               reader's gate on the held scatter takes them (engine_options, after #809)
+    law: object = None            # #739 width law C: the Sum's rates (sum_law's dict), or None: none given (or the
+    #                               method from the conditions, which chooses its own); the fit's keywords law_kwargs
 
     def job(self):
         """The procjob function that fits: the recommender's or the reader's fit."""
@@ -369,7 +455,7 @@ class Plan:
                                            {'model': 'two-models', 'main': 'sum'}, {}, {})
         f = self.fit
         sum_kw = dict(options=self.options, detector_width=f['detector_width'], noise_kev=self.line_opts['noise_kev'],
-                      strip_escapes=f['strip_escapes'])
+                      strip_escapes=f['strip_escapes'], **self.law_kwargs())
         extra = dict(po.extra, poisson=bool(f['poisson']), target=f.get('target'),
                      **{k: f.get(k, d) for k, d in PRESET_FIT_DEFAULTS.items()})
         self.__dict__['_engine'] = po._replace(sum=sum_kw, extra=extra)
@@ -399,18 +485,25 @@ class Plan:
             kw.update(spectra=spectra, element_options=element_options)
         return kw
 
+    def law_kwargs(self):
+        """The Sum's rates for width law C (#739): ``fit_line_series``' ``rates`` and ``n_elements`` where the plan
+        has them (``law``), else none: the fit as without rates."""
+        return law_keywords(self.law)
+
     def kwargs(self, live=False):
         """``job()``'s keywords after (data, options), as the window passed them. ``live``: each fit emitted as it
-        is made (the reader's fit only; the result does not depend on it)."""
+        is made (the reader's fit only; the result does not depend on it). The Sum's rates (``law_kwargs``) go to the
+        reader's fit only: the method from the conditions chooses its own widths."""
         if self.recommended:
             return dict(noise_kev=self.line_opts['noise_kev'], beam_kev=self.beam_kev, experiment_type=self.kind,
                         noise_set=self.noise_set, **{k: v for k, v in self.fit.items() if k not in NOT_RECOMMENDED})
         return dict(noise_kev=self.line_opts['noise_kev'], noise_set=self.noise_set, beam_kev=self.beam_kev,
-                    live=bool(live), **self.fit)
+                    live=bool(live), **self.fit, **self.law_kwargs())
 
 
 def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=None, poisson=True, beam=(None, ''),
-         recommended=False, width=('', None), elements_extra=None, preset=None, pileup=None, beams=None):
+         recommended=False, width=('', None), elements_extra=None, preset=None, pileup=None, beams=None,
+         rate_ents=None, rate_elements=None, element_rates=None):
     """The decisions of Fit lines before the fit, for spectra ``data`` (keV) with header parameters ``pars``: raises
     Refused when they do not share one energy axis; else a Plan, its ``notices`` the #@CHANN check (#408), the
     channel-width check (``width``: (what width_check said, its result), #458) and a centre the options name
@@ -422,6 +515,11 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
     ``beams``: each spectrum's beam energy (keV, NaN where not known; ``pars_beams`` with the scans' wavelengths, as
     the window and the Experiment layout read them), which the reader's gate on the held scatter takes
     (``Plan.engine_options``); None: ``pars_beams(pars)``, the files' #Energy.
+
+    The Sum's rates for the held widths' law in the rate (#739, width law C: ``sum_law``, kept as ``Plan.law``):
+    ``rate_ents``, per spectrum its (ElementSpectra, point), None where it has none (the window's mcaPileupEnts), with
+    ``rate_elements`` the elements summed (None: all); or ``element_rates``, points x elements (the Experiment
+    layout's, ``result_rates``). Neither, or the method from the conditions: no rates, the fit as without them.
 
     The preset's Fit setup rows (#738 A1b, ``fitcore.presets.to_options``' ``extra`` and ``window``) act here: a
     pinned range or centres replace the options' own; the family's lines at the window's edge, the fallback, the
@@ -515,7 +613,10 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
     kind = kind_why = ''
     if recommended:
         kind, kind_why = experiment_type(pars)
-    return Plan(data=[np.asarray(d, float) for d in data], options=o, fit=fit, line_opts=lopt,
+    rows = (list(np.asarray(element_rates, float)) if element_rates is not None else
+            element_rows(rate_ents, rate_elements) if rate_ents is not None else None)
+    law = None if recommended or rows is None or len(rows) != len(data) else sum_law(rows)
+    return Plan(data=[np.asarray(d, float) for d in data], options=o, fit=fit, line_opts=lopt, law=law,
                 pileup=pileup,
                 noise_set=bool(noise_set(lopt)), beam_kev=beam[0], beam_from=beam[1], recommended=bool(recommended),
                 kind=kind, kind_why=kind_why, k=float(k), unit=unit, notices=notices,
@@ -845,6 +946,8 @@ def outcome(plan, both, frames, pars, scans):
         out.lines_fit[key] = default if plan.recommended and key in NOT_RECOMMENDED else fit.get(key, default)
     if fit.get('target'):   # #738 A2: a pinned Target, named only then (an unpinned recipe's settings stay as before)
         out.lines_fit['target'] = fit['target']
+    if plan.law:            # #739 width law C: the remake takes the Sum's rates too (named only then: a recipe saved
+        out.lines_fit['width_law'] = True       # before is remade as it was)
     esc = float(both.get('escape_scale', 1.0))
     if esc != 1.0:          # #548: the scan's own escape scale, so that a remake strips as this fit did
         out.lines_fit['escape_scale'] = esc
@@ -886,15 +989,20 @@ def outcome(plan, both, frames, pars, scans):
     ran = None if both.get('method', 'default') == 'default' else (both.get('label') or both['method'])
     what = ("the reader's fit (default)" if 'method' not in both else
             "the reader's fit as set" if ran is None else ran)
+    anchored = (both.get('held_width_law') or {}).get('source') == 'series'     # #739: the law at the series' width
     out.command = 'Flu Fit lines, scans=[%s], %s of the %s%s, %s on %s background%s, and XeRay beside it' % (
         ', '.join(str(int(v)) for v in sorted(scans)), what, line,
         ' (FWHM %.3g)' % ref.peaks[j].fwhm if each and j is not None else '', o_used.shape, o_used.background,
         ''.join(t for t, on in ((', Poisson weights', fit['poisson']),         # what ran (the recipe's)
                                 (', data weights (legacy)', not fit['poisson']),
                                 (', width from the detector at %.4g keV' % (both['width_at'] or 0),
-                                 both['width_at'] is not None),
+                                 both['width_at'] is not None and not anchored),
+                                # #739 width law C: Width 'detector' on a series holds the series' own width
+                                (", width the series' own at %.4g keV, held by the law in the rate"
+                                 % (both['width_at'] or 0), both['width_at'] is not None and anchored),
                                 (', width from the sum', both['width_at'] is None and not o_used.fwhm),
                                 (noise_words(both), True),       # #459: which detector noise, and whence
+                                (law_words(plan.law), True),     # #739: the rates for the width's law
                                 (', Si escapes stripped', escape_key(fit['strip_escapes']) == 'strip'),
                                 (', escape x%.2f (the scan\'s own, fitted below the edge)' % esc, esc != 1.0),
                                 (', Si escape: auto, %s' % ('fitted' if out.lines_fit['escape_used'] else 'stripped'),
@@ -1044,6 +1152,7 @@ def recipe_line(lines_fit, pymca=None, combined=False):
                                       lf.get('beam_kev') is not None),          # detector's width as the window did
                                      (', pileup=%r' % (lf.get('pileup'),),      # #421: the same correction
                                       bool(lf.get('pileup'))),
+                                     (', width_law=True', bool(lf.get('width_law'))),   # #739: the Sum's rates
                                      (', escape_scale=%r' % float(lf.get('escape_scale', 1.0)),    # #548: the
                                       float(lf.get('escape_scale', 1.0)) != 1.0)) if on)          # scan's own
     chosen += ''.join(', %s=%r' % (k, lf.get(k, d)) for k, d in PRESET_FIT_DEFAULTS.items()     # #738 A1b: the
