@@ -7424,8 +7424,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     WRAP_ROWS=(('horizontalLayout_29','pilToolsRow',(('gidComboBox','gidPatchPushButton','gidWorksheetPushButton'),
                                                      ('pilCutDirComboBox','cutAxisComboBox'))),
-               ('horizontalLayout_16','refToolsRow',(('label_14','refQoffLineEdit','refQoffProposePushButton',
-                                                      'refQoffModeComboBox'),)),
+               ('horizontalLayout_16','refToolsRow',(('label_14','refQoffLineEdit','refQoffModeComboBox',
+                                                      'refSigmaQLabel'),
+                                                     ('refRRFCheckBox','refRrfResolutionCheckBox'))),
                ('horizontalLayout_30','plotToolsRow',()))   # each row's controls kept on one line: what the owner
                                                             # placed side by side (Q-GID-1/5, F79, F97)
 
@@ -9231,11 +9232,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     # ---- F79 (owner; tools man's core, lss_core.fresnel): Qc from the subphase, Qoff proposed ----
 
     def initFresnelButtons(self):
-        """'Subphase ▾' beside Qc and 'Propose' beside Qoff on the Reflectivity
-        tab. Nothing is applied by itself (rule 12): a menu offers the values
-        and the field changes only when one is picked. Qc first: a wrong Qc
-        moves the proposed Qoff one for one (docs/studies/qoff/summary.md)."""
-        from PyQt5.QtWidgets import QToolButton, QPushButton, QMenu
+        """'Subphase ▾' beside Qc; beside Qoff, the box choosing how Qoff is set by itself and the Qz resolution σ_Q
+        fitted with it; 'R_F with resolution' beside R/RF, off by default. #864 (owner, 2026-12-21: "get q offset
+        as best as we can, along with the resolution of q, don't scale by any bogus factors, and do these things
+        without user input. The button for propose offset should only be needed if there are other options for
+        that proposition algorithms"): Qoff and σ_Q are fitted for every Ref Patch result and when Qc changes; the
+        box holds the other ways, and picking one sets Qoff again at once, so the Propose button went. Qc first:
+        a wrong Qc moves Qoff one for one (docs/studies/qoff/summary.md)."""
+        from PyQt5.QtWidgets import QToolButton, QMenu, QComboBox, QLabel, QCheckBox
         from lss_core import fresnel
         lay=self._layoutHolding(self.ui.refQcLineEdit)
         qc=QToolButton(self)
@@ -9256,25 +9260,30 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         menu.setToolTipsVisible(True)
         qc.setMenu(menu)
         self.refQcMenu=menu
-        qoff=QPushButton('Propose',self)
-        qoff.setObjectName('refQoffProposePushButton')
-        addendumtip.tip(qoff,'Offers Qoff values fitted to the reflectivity on show, at the Qc in the field.','ref.qoff-propose')
-        qoff.clicked.connect(self.proposeRefQoff)
-        from PyQt5.QtWidgets import QComboBox
         mode=QComboBox(self)
         mode.setObjectName('refQoffModeComboBox')
         for key,text in self.REF_QOFF_MODES:
             mode.addItem(text,key)
         mode.setCurrentIndex(max(0,mode.findData(self.refQoffMode())))
-        addendumtip.tip(mode,'How Qoff is proposed by itself when a Ref Patch result appears.','ref.qoff-mode')
-        mode.currentIndexChanged.connect(lambda i:self.refQoffModeChanged(str(mode.itemData(i))))
+        addendumtip.tip(mode,'How Qoff is set by itself; picking a way sets it again now.','ref.qoff-mode')
+        mode.activated.connect(lambda i:self.refQoffModeChanged(str(mode.itemData(i))))   # a pick, even the same
+        sq=QLabel('\u03c3Q \u2013',self)
+        sq.setObjectName('refSigmaQLabel')
+        addendumtip.tip(sq,'The Qz resolution (Gaussian sigma, 1/A) fitted with Qoff at the edge.','ref.sigma-q')
+        rr=QCheckBox('R_F with resolution',self)
+        rr.setObjectName('refRrfResolutionCheckBox')
+        rr.setChecked(bool(self.prefs.get('rrf_resolution',False)))
+        addendumtip.tip(rr,'Divide R/RF by R_F smeared by the fitted Qz resolution.','ref.rrf-resolution')
+        rr.toggled.connect(self.refRrfResolutionToggled)
         if lay is not None:
             lay.insertWidget(lay.indexOf(self.ui.refQcLineEdit)+1,qc)
-            lay.insertWidget(lay.indexOf(self.ui.refQoffLineEdit)+1,qoff)
-            lay.insertWidget(lay.indexOf(qoff)+1,mode)
-        self.refQcSubphaseToolButton,self.refQoffProposePushButton=qc,qoff
-        self.refQoffModeComboBox=mode
-        self.refQoffMenu=None
+            lay.insertWidget(lay.indexOf(self.ui.refQoffLineEdit)+1,mode)
+            lay.insertWidget(lay.indexOf(mode)+1,sq)
+        rlay=self._layoutHolding(self.ui.refRRFCheckBox)
+        if rlay is not None:
+            rlay.insertWidget(rlay.indexOf(self.ui.refRRFCheckBox)+1,rr)
+        self.refQcSubphaseToolButton=qc
+        self.refQoffModeComboBox,self.refSigmaQLabel,self.refRrfResolutionCheckBox=mode,sq,rr
 
     def exportSample(self):
         """The sample of the reflectivity on show, from the macro that ran its

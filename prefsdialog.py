@@ -246,7 +246,8 @@ ROWS = (
 
 # the preferences the window sets elsewhere: key -> where (tests/test_prefsdialog.py)
 NOT_IN_DIALOG = {
-    'ref_qoff_mode': 'Reflectivity tab, the Qoff mode (refQoffModeChanged)',
+    'ref_qoff_method': 'Reflectivity tab, how Qoff is set by itself (refQoffModeChanged)',
+    'rrf_resolution': "Reflectivity tab, 'R_F with resolution' (refRrfResolutionToggled)",
     'live_on_open': 'the Live box (setupLive)',
     'peak_fit': 'the line cuts\' Fit options dialog (buildCutFitDialog)',
     'mca_fit': 'the MCA tab\'s Fit setup sub-tab (views/fitsetup.py, through mcaFitSetupChanged and mcaPresetApply)',

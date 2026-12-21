@@ -1290,18 +1290,35 @@ In the main window, how the reflectivity on show was made, in one line: the meth
 In the Experiment layout (Reflectivity › Reduce & fit, under the atlas) the line says where the result on show came from (ngui principle 5): the series, the patch method, the error model, the normalisation, the ROI and the saved version. The recipe that remakes it is in the workbook (Saved sheet).
 
 <a id="ref.qoff-mode"></a>
-### Qoff proposed by (mode)
+### Qoff set by (way)
 <!-- key: ref.qoff-mode; controls: refQoffModeComboBox -->
-*Main window › Reflectivity tab, right of Propose*
-
-How Qoff is proposed by itself when a Ref Patch result appears (owner, 2026-12-03, #429). Edge fit (default): a model fit of the plateau and the drop, its error by bootstrap. Roughness: the smoothness of ln R/R_F near the edge, the by-eye criterion. Edge fit + SPEC file: an edge fit helped by the file's other data (the sh scans, the sample height, the energy, the neighbouring series); not built yet, so the edge fit is used. Manual: nothing is proposed by itself; [Propose](#ref.qoff-propose) still offers the values. A Qoff typed into the field is kept; changing the mode proposes again. The value set and its error are in the Messages pane.
-
-<a id="ref.qoff-propose"></a>
-### Propose
-<!-- key: ref.qoff-propose; controls: refQoffProposePushButton -->
 *Main window › Reflectivity tab, right of Qoff*
 
-Propose Qoff from the reflectivity on show at the Qc in the field (lss_core.fresnel.propose_qoff: a fit of the plateau and the edge, its error by bootstrap over the counting errors; the roughness of ln R/R_F, the by-eye criterion, as a second opinion). A menu offers the values; the field changes only when one is picked. Set Qc first ([Subphase](#ref.subphase) sets it from a density): Qc and Qoff correlate at +0.9 to +1.0, so a wrong Qc moves Qoff with it. The Qz resolution near the edge reads as a slightly negative Qoff (about half of the NX file's -0.00028; the rest is an angle offset or a Qc above water's, which these data cannot tell apart): the proposal makes R/R_F continuous, but it is an angle offset only once R_F is convolved with the resolution, which the reader does not do yet (docs/studies/qoff/summary.md). [Qoff proposed by](#ref.qoff-mode) chooses what is proposed by itself.
+How Qoff is set by itself, for every Ref Patch result and again whenever Qc changes (owner, 2026-12-03, #429; 2026-12-21, #864: "get q offset as best as we can, along with the resolution of q, don't scale by any bogus factors, and do these things without user input"). Picking a way sets Qoff at once, over a typed value; the Propose button this box replaced went in #864, since the box holds the other ways.
+
+Edge fit with resolution (the default): Qoff and the Qz resolution fitted together at the critical edge (lss_core.fresnel.fit_edge_resolution: R_F with the subphase's absorption, smeared by a Gaussian of width σ_Q, times a smooth factor, from 0.6 Qc to 0.030 1/A, with Qc and the absorption held at the subphase's). It reads the angle offset itself: a sharp R_F reads part of the resolution as offset, about 1e-4 1/A too negative on the owner's 10 keV edges, and its value jumps with where the edge falls between the measured points (docs/studies/qoff_resolution_real). Where this fit cannot separate a width from the offset (the width at its bound, ill-conditioned, or too few points on either side of the edge, as on the NX school file), the sharp edge fit is used and Messages says why. The width it fits is shown [beside the box](#ref.sigma-q).
+
+Edge fit, sharp: the model fit of the plateau and the drop with a sharp R_F (the default until #864). Roughness: the smoothness of ln R/R_F near the edge, the by-eye criterion. Edge fit + SPEC file: an edge fit helped by the file's other data (the sh scans, the sample height, the energy, the neighbouring series); not built yet, so the sharp edge fit is used. Manual: Qoff is not set by itself (the width is still fitted and shown).
+
+A Qoff typed into the field is kept until a way is picked again. The value set, its error over the counting errors and the fit's chi2/dof are in the Messages pane: no error is widened by the misfit (owner, 2026-12-18: "I don't believe the sqrt(chi-squared/dof) is legit statistics"). Qoff moves by about 8e-5 1/A between the series of one run on the owner's data, more than its counting error; the covariance sidecar gives that spread as its error.
+
+<a id="ref.sigma-q"></a>
+### σQ (the fitted Qz resolution)
+<!-- key: ref.sigma-q; controls: refSigmaQLabel -->
+*Main window › Reflectivity tab, right of the box that sets Qoff*
+
+The Qz resolution of the reflectivity on show, fitted with Qoff at the critical edge for every Ref Patch result (#864, owner 2026-12-21): the standard deviation σ_Q, in 1/A, of a Gaussian smearing in Qz. Messages gives it with its FWHM (2.355 σ_Q), the angle spread it means, σ_Q/(4π/λ), its error over the counting errors and the fit's chi2/dof. A dash means no width was fitted: an Analyze curve before a way is picked, or a fit that could not separate a width from the offset (Messages says why).
+
+On the owner's 10 keV edges the median is 3.8e-4 1/A (FWHM 8.9e-4); the runs' medians lie between 2.8e-4 and 5.4e-4. It is the beam's own spread of angles, set by the focusing, not by the slits (docs/studies/qz_resolution, docs/studies/focus_and_resolution). Read it as an effective width, good to about 30 %: real edges miss the one-Gaussian model (chi2/dof about 40), the beam's angles are a narrow core with a wide tail, and with steps of 0.001 1/A the width rests on the two points on either side of the edge (docs/studies/qoff_resolution_real). Between the scans of one run it scatters about 15 %, more than its counting error. It is saved with the result: in the covariance sidecar (sqz), the .ort file's sQz column and the workbook.
+
+<a id="ref.rrf-resolution"></a>
+### R_F with resolution
+<!-- key: ref.rrf-resolution; controls: refRrfResolutionCheckBox -->
+*Main window › Reflectivity tab, the result plot's options, right of R/RF*
+
+Divide R/R_F by R_F smeared by the fitted Qz resolution, with the subphase's absorption, instead of the sharp R_F (#864; owner, 2026-12-21: "Make fresnel normalization with resolution an option, off by default"). Off by default; the legacy files' R/R_F stays the sharp one unless this is ticked.
+
+With the sharp R_F, an edge smeared by the resolution shows a dip and a peak in R/R_F; a Qoff fitted with a sharp R_F partly hides them. With the Qoff fitted with the resolution (the default way) and this ticked, R/R_F runs continuously through the edge (calculated on a model edge: docs/notes/2026-12-21-qoff-should-use-the-resolution.md). Away from the edge the two R_F hardly differ: for σ_Q 3.8e-4 1/A and water at 10 keV, by 0.4 % at Qz 0.03 1/A, 0.07 % at 0.05 and under 0.02 % above 0.1. Where no width was fitted for the curve on show, the sharp R_F is used and Messages says so. When ticked, Export, the covariance sidecar and Save use the same R_F, and the recipe and the saved settings name it (rf_smear), so a remake and a later export do too. Reference files are drawn with the sharp R_F.
 
 <a id="ref.roi-closeup"></a>
 ### ROI close-up (Reflectivity)
@@ -1361,7 +1378,7 @@ In the Experiment layout each result is also saved by itself when made; a Save a
 <!-- key: ref.subphase; controls: refQcSubphaseToolButton -->
 *Main window › Reflectivity tab, right of Qc*
 
-Set Qc from the subphase: its tabulated density gives the electron density and so Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Set Qc before proposing Qoff: a wrong Qc moves Qoff one for one. The densities are from memory (each entry says its source). The menu offers [water](#ref.subphase-water), [D2O](#ref.subphase-d2o), [NaCl 1 %](#ref.subphase-nacl-1), [3 %](#ref.subphase-nacl-3), [6 %](#ref.subphase-nacl-6) and [10 %](#ref.subphase-nacl-10), [KCl 7 %](#ref.subphase-kcl-7), [CaCl2 5 %](#ref.subphase-cacl2-5) and [10 %](#ref.subphase-cacl2-10), and "From an electron density..." for a value of your own. Nothing is applied by itself: the Qc field changes only when one is picked. Then [Propose](#ref.qoff-propose) offers Qoff.
+Set Qc from the subphase: its tabulated density gives the electron density and so Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Set Qc before proposing Qoff: a wrong Qc moves Qoff one for one. The densities are from memory (each entry says its source). The menu offers [water](#ref.subphase-water), [D2O](#ref.subphase-d2o), [NaCl 1 %](#ref.subphase-nacl-1), [3 %](#ref.subphase-nacl-3), [6 %](#ref.subphase-nacl-6) and [10 %](#ref.subphase-nacl-10), [KCl 7 %](#ref.subphase-kcl-7), [CaCl2 5 %](#ref.subphase-cacl2-5) and [10 %](#ref.subphase-cacl2-10), and "From an electron density..." for a value of your own. The Qc field changes only when one is picked; Qoff and the Qz resolution are then fitted again at the new Qc by themselves ([Qoff set by](#ref.qoff-mode)).
 
 <a id="errors.bs-coverage"></a>
 ### How much extra error makes the error bars honest? (Error contributions, Between scans)

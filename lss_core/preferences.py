@@ -32,10 +32,17 @@ DEFAULTS = {
     # (every factor fitted, then the measured points merged where Qz coincide), 'points' (every point as
     # measured) or 'averaged' (the chain the patch steps through, as before 2026-12-03)
     'ref_patch_output': 'stitched',
-    # Reflectivity tab: how Qoff is proposed by itself for each new Ref Patch result (#429; owner, 2026-12-03):
-    # 'edge' (the edge fit, lss_core.fresnel.propose_qoff), 'smooth' (the roughness), 'informed' (an edge fit
-    # helped by the SPEC file: not yet, the edge fit is used) or 'manual' (nothing proposed by itself)
-    'ref_qoff_mode': 'edge',
+    # Reflectivity tab: how Qoff is set by itself for each new Ref Patch result (#429; owner, 2026-12-03), and its
+    # default since #864 (owner, 2026-12-21: "get q offset as best as we can, along with the resolution of q ... and
+    # do these things without user input"): 'joint' (Qoff and the Qz resolution fitted together at the edge,
+    # lss_core.fresnel.propose_qoff(method='joint'); the sharp edge fit where it finds no width), 'edge' (the sharp
+    # edge fit), 'smooth' (the roughness), 'informed' (an edge fit helped by the SPEC file: not yet, the sharp edge
+    # fit is used) or 'manual' (nothing set by itself). Until #864 the key was 'ref_qoff_mode' (load() carries over
+    # a choice other than its default)
+    'ref_qoff_method': 'joint',
+    # R/R_F divided by R_F smeared by the fitted Qz resolution, with the subphase's absorption (#864; owner,
+    # 2026-12-21: "Make fresnel normalization with resolution an option, off by default"); off: the sharp R_F
+    'rrf_resolution': False,
     # budget errors: a reflectivity point whose background boxes hold fewer than this many counts each on average
     # gets one count more in each box's counting error (#448, lss_core.errors.LOW_BACKGROUND; owner, 2026-12-04:
     # "3 counts inclusive (actually something like 3.5?)"); 0 turns it off
@@ -201,6 +208,10 @@ def load():
             stored = json.load(f)
     except (OSError, ValueError):
         return prefs
+    # #864: 'ref_qoff_mode' became 'ref_qoff_method' with a new default. The old key held its default 'edge' in every
+    # file (save writes every key), so only a choice away from it is carried over
+    if 'ref_qoff_method' not in stored and stored.get('ref_qoff_mode') in ('smooth', 'informed', 'manual'):
+        stored = dict(stored, ref_qoff_method=stored['ref_qoff_mode'])
     for k, v in stored.items():
         if k in DEFAULTS and type(v) is type(DEFAULTS[k]) or (k in DEFAULTS and isinstance(DEFAULTS[k], float)
                                                                and isinstance(v, int) and not isinstance(v, bool)):

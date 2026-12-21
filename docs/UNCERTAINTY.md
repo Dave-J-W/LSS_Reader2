@@ -57,8 +57,8 @@ follow Feldman and Cousins, Phys. Rev. D 57 (1998) 3873 (<https://doi.org/10.110
 | Legacy stitch | cubic spline in linear intensity | legacy export only | factor 1.2–1.3 % low (P1) | `tests/test_stitching.py` (xfail) | gap, kept: the legacy files never change (rule 3) |
 | ROI box | 2 pixels smaller per dimension than typed | a constant factor | 99.4 % of a σ = 2 px beam collected (P12) | — | approximate (P12, open) |
 | Bad pixels | replaced above factor × the neighbours' median, an option | an option | on synthetic sparse frames up to 11 error bars a point (DATA_NEEDS 16) | — | unmeasured on real data |
-| Qz offset | Qz − Qoff, Qoff proposed by the edge fit (`lss_core/fresnel.py`) | shift | — | `docs/studies/qoff` | shift |
-| Qz resolution | σ_Q, the `.ort`'s sQz | shift (a blur) | ΔQ FWHM 8.9 × 10⁻⁴ Å⁻¹ at 10 keV (DATA_NEEDS 13) | `docs/studies/qz_resolution` | shift |
+| Qz offset | Qz − Qoff, Qoff set by itself by the edge fit with resolution since #864 (`fresnel.propose_qoff(method='joint')`; the sharp edge fit where no width is read); its error the bootstrap's over the counting errors, never widened by the misfit (#864), χ²/dof said beside it; the sidecar's error the larger of that and the spread between series | shift | counting error 3–6 × 10⁻⁶ Å⁻¹ on NX school; 7.8 × 10⁻⁵ between the series of one run, the honest error (`docs/studies/qoff_resolution_real`) | `tests/test_qoff_joint.py` | shift |
+| Qz resolution | σ_Q fitted with Qoff at the edge (#864): shown beside the Qoff box, the sidecar's `sqz`, the `.ort`'s sQz; its error the bootstrap's over the counting errors, never widened by the misfit (#864); optionally divided out of R/R_F ('R_F with resolution', off by default) | shift (a blur) | ΔQ FWHM 8.9 × 10⁻⁴ Å⁻¹ at 10 keV (DATA_NEEDS 13); ± 15 % between the scans of a run, about 30 % from the edge's assumed shape (`docs/studies/qoff_resolution_real`) | `docs/studies/qz_resolution`; `tests/test_qoff_joint.py` | shift; approximate (one Gaussian, real edges χ²/dof about 40) |
 
 ## 3. GID: the pinhole patch (the default)
 

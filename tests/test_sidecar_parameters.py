@@ -77,8 +77,8 @@ def test_the_workbook_keeps_them_and_the_export_writes_them(dataset, tmp_path):
 
 @pytest.mark.gui
 def test_the_window_says_where_qoff_came_from(loaded, qapp, recorder, tmp_path):
-    """Qoff typed: 'user', no error. Qoff taken from Propose's edge fit: 'edge fit', its error at least the
-    spread between series (7.8e-5, docs/studies/qoff_resolution_real)."""
+    """Qoff typed: 'user', no error. Qoff set by itself: the way's name ('edge fit with resolution', 'edge fit',
+    'roughness'; #864), its error at least the spread between series (7.8e-5, docs/studies/qoff_resolution_real)."""
     from types import SimpleNamespace
     from test_ref_export_golden import reduce_and_save
     w = loaded
@@ -86,8 +86,12 @@ def test_the_window_says_where_qoff_came_from(loaded, qapp, recorder, tmp_path):
     out = str(tmp_path / 'a')
     reduce_and_save(w, qapp, recorder, out, [0, 1], method=None, errors=None, ff=None, qoff=0.0004)
     assert _keys(out + '_ref.cov.json')['qoff'] == {'value': 0.0004, 'error': None, 'method': 'user'}
-    w.refQoffProposal = (SimpleNamespace(ok=True, qoff=0.0004, sigma=2e-5), SimpleNamespace(ok=True, qoff=0.0, sigma=0))
+    w.refQoffProposal = SimpleNamespace(ok=True, qoff=0.0004, sigma=2e-5, method='edge')
     w.refCovCache = None
     ref, _ = w.refCovData()
     assert ref.parameters['qoff'] == {'value': 0.0004, 'error': 7.8e-5, 'method': 'edge fit'}
+    w.refQoffProposal = SimpleNamespace(ok=True, qoff=0.0004, sigma=9e-5, method='joint')
+    w.refCovCache = w.refFitParametersCache = None
+    ref, _ = w.refCovData()
+    assert ref.parameters['qoff'] == {'value': 0.0004, 'error': 9e-5, 'method': 'edge fit with resolution'}
     assert recorder.exceptions == []
