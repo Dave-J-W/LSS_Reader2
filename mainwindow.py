@@ -1075,16 +1075,21 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 item.setToolTip('Scan %d: not part of a series' % num)
 
     def eventFilter(self,obj,event):
-        """A mouse press or key press in the scan list is the user's own
-        selection: only then is it widened to whole series (expandToSeries)."""
+        """A mouse press, mouse release or key press in the scan list is the
+        user's own selection: only then is it widened to whole series
+        (expandToSeries). #712: the release counts too, since a plain click on
+        a scan that is already selected changes the selection only when the
+        button is released."""
         from PyQt5.QtCore import QEvent
         if (hasattr(self,'ui') and event.type()==QEvent.KeyPress and hasattr(self,'pilFrames')
                 and obj is self.pilFrames.glw and self.pilMovieKey(event)):
             return True                      # the movie's keys (F69, owner Q7), before pyqtgraph's
         lw=getattr(self.ui,'scanListWidget',None) if hasattr(self,'ui') else None
         if lw is not None and obj in (lw,lw.viewport()) and event.type() in (QEvent.MouseButtonPress,
+                                                                             QEvent.MouseButtonRelease,
                                                                              QEvent.KeyPress):
             self.seriesUserAction=True
+            self.seriesUserCtrl=bool(event.modifiers() & Qt.ControlModifier)
             QTimer.singleShot(0,self.endSeriesUserAction)
         return super().eventFilter(obj,event)
 
@@ -1107,14 +1112,17 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     def expandToSeries(self):
         """With "Whole series" on, a scan the user has just added to the
         selection brings the other data scans of its series (one selection,
-        signals blocked); scans removed stay removed."""
+        signals blocked); scans removed with Ctrl stay removed. #712: without
+        Ctrl, a click or key chooses its scans afresh, so a click on a scan of
+        the series already selected keeps the series (it took that scan alone,
+        as it was not new)."""
         now=set(self.selectedScanNumbersInList())
         before=getattr(self,'scanSelectionBefore',set())
         self.scanSelectionBefore=now
         box=getattr(self,'seriesWholeCheckBox',None)
         if box is None or not box.isChecked() or not getattr(self,'seriesUserAction',False):
             return
-        added=now-before
+        added=now-before if getattr(self,'seriesUserCtrl',False) else now
         extra=set()
         for s in getattr(self,'seriesList',[]):
             members=set(s.data_scans)
