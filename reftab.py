@@ -1904,13 +1904,13 @@ class RefTab:
         self.refQoffModeChanged(self.refQoffMode())
 
     # #429, #864: how Qoff is set by itself (preference 'ref_qoff_method'; 'ref_qoff_mode' until #864)
-    REF_QOFF_MODES=(('joint','Edge fit with resolution'),('edge','Edge fit, sharp'),('smooth','Roughness'),
+    REF_QOFF_MODES=(('qres_qoff','Qres and Qoff joint fit'),('edge','Edge fit, sharp'),('smooth','Roughness'),
                     ('informed','Edge fit + SPEC file (not yet)'),('manual','Manual'))
-    REF_QOFF_WHAT={'joint':'edge fit with resolution','edge':'sharp edge fit','smooth':'roughness'}
+    REF_QOFF_WHAT={'qres_qoff':'Qres and Qoff joint fit','edge':'sharp edge fit','smooth':'roughness'}
 
     def refQoffMode(self):
-        m=self.prefs.get('ref_qoff_method','joint')
-        return m if m in dict(self.REF_QOFF_MODES) else 'joint'
+        m=self.prefs.get('ref_qoff_method','qres_qoff')
+        return m if m in dict(self.REF_QOFF_MODES) else 'qres_qoff'
 
     def refQoffModeChanged(self,mode):
         """A way picked in the box beside Qoff (#429, #864): kept as the preference, and Qoff set at once by it over
@@ -1925,7 +1925,7 @@ class RefTab:
             self.updateRefPlotData()
 
     def refEdgeEnergyBeta(self,qc):
-        """(energy in keV, beta) for the edge fit with resolution (#864): the energy of the reflectivity's first scan
+        """(energy in keV, beta) for the Qres and Qoff joint fit (#864): the energy of the reflectivity's first scan
         (10 keV where the SPEC file does not say), and the absorption of the subphase whose Qc is ``qc`` (the Qc
         menu's list, else water's), None outside the absorption table (the fit then takes water's)."""
         from lss_core import absorbers, fresnel
@@ -1946,10 +1946,10 @@ class RefTab:
     @staticmethod
     def refSigmaQUsable(fit):
         """The joint fit's σ_Q can be shown and used: fitted, finite, above 0, and not flagged as not separable
-        from the offset (fresnel.JOINT_REFUSED_BY)."""
+        from the offset (fresnel.QRES_QOFF_REFUSED_BY)."""
         from lss_core import fresnel
         return (fit is not None and getattr(fit,'ok',False) and np.isfinite(getattr(fit,'sigma_q',np.nan))
-                and fit.sigma_q>0 and not any(f in fresnel.JOINT_REFUSED_BY for f in fit.flags))
+                and fit.sigma_q>0 and not any(f in fresnel.QRES_QOFF_REFUSED_BY for f in fit.flags))
 
     def refEdgeFitKey(self):
         """What the edge fit kept as refEdgeFit was made of: the curve on show and the Qc in the field."""
@@ -2013,8 +2013,8 @@ class RefTab:
         """#429 (owner, 2026-12-03) and #864 (owner, 2026-12-21: "get q offset as best as we can, along with the
         resolution of q, don't scale by any bogus factors, and do these things without user input"): for the
         reflectivity on show, Qoff and the Qz resolution σ_Q are fitted together at the edge
-        (fresnel.propose_qoff(method='joint'), on a worker) and σ_Q is shown beside the Qoff box, whatever sets
-        Qoff. Qoff is then set by the way chosen in that box (refQoffMode; default the joint fit, which falls back
+        (fresnel.propose_qoff(method='qres_qoff'), the Qres and Qoff joint fit, on a worker) and σ_Q is shown beside the Qoff box, whatever sets
+        Qoff. Qoff is then set by the way chosen in that box (refQoffMode; default the Qres and Qoff joint fit, which falls back
         to the sharp edge fit where it finds no width) and put into the field without a redraw (the caller draws).
         Not in 'Manual', and (unless ``force``) not over a Qoff the user typed since the last automatic one. 'Edge
         fit + SPEC file' is not built yet (lss_core.qoff_informed): the sharp edge fit is used, and the message says
@@ -2039,9 +2039,9 @@ class RefTab:
         q,r,e=data[:,0],data[:,1],data[:,2]
 
         def work(progress):
-            joint=fresnel.propose_qoff(q,r,e,qc=qc,method='joint',bootstrap=orso.SQZ_BOOTSTRAP,beta=beta,
+            joint=fresnel.propose_qoff(q,r,e,qc=qc,method='qres_qoff',bootstrap=orso.SQZ_BOOTSTRAP,beta=beta,
                                        energy_kev=energy)
-            if method in ('joint','manual'):
+            if method in ('qres_qoff','manual'):
                 return joint,joint
             other=fresnel.propose_qoff(q,r,e,qc=qc,method=method,bootstrap=50 if method=='edge' else 0)
             return joint,other
@@ -2081,18 +2081,18 @@ class RefTab:
         err=(' +/- %.1e' % prop.sigma) if prop.sigma==prop.sigma and prop.sigma else ''
         chi=(', chi2/dof %.1f' % prop.chi2_dof) if prop.chi2_dof is not None and np.isfinite(prop.chi2_dof) else ''
         what=self.REF_QOFF_WHAT.get(prop.method,prop.method)
-        if prop.method=='joint':
+        if prop.method=='qres_qoff':
             res=('; with it the Qz resolution sigma_Q %.2e +/- %.1e 1/A (FWHM %.2e, %.0f urad)'
                  % (fit.sigma_q,fit.sigma_q_err,fit.fwhm,fit.sigma_alpha_urad))
         elif self.refSigmaQUsable(fit):
-            res=('; the edge fit with resolution gives sigma_Q %.2e +/- %.1e 1/A (FWHM %.2e) and Qoff %+.5f'
+            res=('; the Qres and Qoff joint fit gives sigma_Q %.2e +/- %.1e 1/A (FWHM %.2e) and Qoff %+.5f'
                  % (fit.sigma_q,fit.sigma_q_err,fit.fwhm,fit.qoff))
         elif fit is not None and fit.ok:
             from lss_core import fresnel
-            res=('; the edge fit with resolution found no width it could separate from the offset (%s), so no '
-                 'sigma_Q is given' % ', '.join(f for f in fit.flags if f in fresnel.JOINT_REFUSED_BY))
+            res=('; the Qres and Qoff joint fit found no width it could separate from the offset (%s), so no '
+                 'sigma_Q is given' % ', '.join(f for f in fit.flags if f in fresnel.QRES_QOFF_REFUSED_BY))
         else:
-            res='; no sigma_Q: %s' % (getattr(fit,'note','') or 'the edge fit with resolution was not made')
+            res='; no sigma_Q: %s' % (getattr(fit,'note','') or 'the Qres and Qoff joint fit was not made')
         return ('Qoff %+.5f%s 1/A from the %s%s%s, set by itself%s. The box beside Qoff chooses another way, or Manual.'
                 % (prop.qoff,err,what,chi,note,res))
 
@@ -2634,7 +2634,7 @@ class RefTab:
         method,err=None,None
         prop=getattr(self,'refQoffProposal',None)
         if getattr(prop,'ok',False) and abs(prop.qoff-q)<5e-6:
-            method={'joint':'edge fit with resolution','edge':'edge fit','smooth':'roughness'}.get(prop.method,
+            method={'qres_qoff':'Qres and Qoff joint fit','edge':'edge fit','smooth':'roughness'}.get(prop.method,
                                                                                                   prop.method)
             sig=float(prop.sigma) if prop.sigma is not None and np.isfinite(prop.sigma) else 0.0
             err=max(sig,ce.QOFF_SPREAD_BETWEEN_SERIES)

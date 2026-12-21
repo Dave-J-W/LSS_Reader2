@@ -279,7 +279,7 @@ It needs Qc, and a small offset Qoff.
    **From an electron density...** for any other.
 2. **Qoff is set by itself** when a Ref Patch result appears, and again when Qc changes. The box right of
    Qoff sets how, and picking a way sets Qoff again at once:
-   - **Edge fit with resolution** (the default): Qoff and the Qz resolution σ_Q fitted together at the
+   - **Qres and Qoff joint fit** (the default): Qoff and the Qz resolution σ_Q fitted together at the
      edge. Where no width can be told from the offset (as on the NX school file), the sharp edge fit is
      used and Messages says why.
    - **Edge fit, sharp**: a model fit of the plateau and the drop with a sharp R_F (the default until #864).

@@ -37,10 +37,10 @@ def _smeared(qoff=SMEAR_QOFF, sigma=SMEAR_SIGMA, seed=4):
     return [[a, b + rng.normal(0, c), c] for a, b, c in zip(q, r, e)]
 
 
-def _expected(rows, method='joint', qc=fresnel.QC_WATER):
+def _expected(rows, method='qres_qoff', qc=fresnel.QC_WATER):
     """What the window's way ``method`` gives on ``rows`` (no SPEC file: 10 keV, water's absorption)."""
     q, r, e = np.asarray(rows, float).T
-    boot = {'joint': orso.SQZ_BOOTSTRAP, 'edge': 50}.get(method, 0)
+    boot = {'qres_qoff': orso.SQZ_BOOTSTRAP, 'edge': 50}.get(method, 0)
     return fresnel.propose_qoff(q, r, e, qc=qc, method=method, bootstrap=boot, energy_kev=10.0)
 
 
@@ -71,8 +71,8 @@ def test_the_box_and_the_resolution_sit_beside_qoff(window, recorder):
     assert lay.indexOf(w.refSigmaQLabel) == lay.indexOf(w.refQoffModeComboBox) + 1
     assert not hasattr(w, 'refQoffProposePushButton')    # #864: the box holds the other ways, so Propose went
     modes = [w.refQoffModeComboBox.itemData(i) for i in range(w.refQoffModeComboBox.count())]
-    assert modes == ['joint', 'edge', 'smooth', 'informed', 'manual']
-    assert w.refQoffModeComboBox.currentData() == 'joint'
+    assert modes == ['qres_qoff', 'edge', 'smooth', 'informed', 'manual']
+    assert w.refQoffModeComboBox.currentData() == 'qres_qoff'
     assert w.refQoffModeComboBox.property('addendum') == 'ref.qoff-mode' and 'Manual' in entries['ref.qoff-mode'].text
     assert w.refSigmaQLabel.property('addendum') == 'ref.sigma-q' and w.refSigmaQLabel.text() == '\u03c3Q \u2013'
     rr = w.refRrfResolutionCheckBox
@@ -89,13 +89,13 @@ def test_qoff_and_the_resolution_are_fitted_together_by_themselves(window, recor
     rows = _smeared()
     _new_result(w, rows)
     want = _expected(rows)
-    assert want.method == 'joint' and want.edge_fit.sigma_q == pytest.approx(SMEAR_SIGMA, rel=0.1)
+    assert want.method == 'qres_qoff' and want.edge_fit.sigma_q == pytest.approx(SMEAR_SIGMA, rel=0.1)
     assert abs(want.qoff - SMEAR_QOFF) < 3e-5
     assert float(w.ui.refQoffLineEdit.text()) == round(want.qoff, 5)
-    assert w.refQoffProposal.method == 'joint'
+    assert w.refQoffProposal.method == 'qres_qoff'
     assert w.refSigmaQLabel.text() == '\u03c3Q %.2e' % want.edge_fit.sigma_q
     said = [m for m in recorder.messages if 'set by itself' in m]
-    assert said and 'edge fit with resolution' in said[-1] and 'sigma_Q' in said[-1] and 'chi2/dof' in said[-1]
+    assert said and 'Qres and Qoff joint fit' in said[-1] and 'sigma_Q' in said[-1] and 'chi2/dof' in said[-1]
     # no error widened by the misfit (#864): the bootstrap's spread over the counting errors, as fitted
     assert w.refQoffProposal.sigma == want.edge_fit.qoff_err == want.edge_fit.qoff_err_counting
     assert recorder.exceptions == []
@@ -152,7 +152,7 @@ def test_picking_a_way_sets_qoff_at_once_over_a_typed_value(window, recorder):
     assert float(w.ui.refQoffLineEdit.text()) == round(_expected(rows, 'edge').qoff, 5)
     w.refData = []
     recorder.messages.clear()
-    _pick(w, 'joint')
+    _pick(w, 'qres_qoff')
     assert any('make a reflectivity first' in m for m in recorder.messages)
     assert recorder.exceptions == []
 

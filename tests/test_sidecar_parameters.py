@@ -77,7 +77,7 @@ def test_the_workbook_keeps_them_and_the_export_writes_them(dataset, tmp_path):
 
 @pytest.mark.gui
 def test_the_window_says_where_qoff_came_from(loaded, qapp, recorder, tmp_path):
-    """Qoff typed: 'user', no error. Qoff set by itself: the way's name ('edge fit with resolution', 'edge fit',
+    """Qoff typed: 'user', no error. Qoff set by itself: the way's name ('Qres and Qoff joint fit', 'edge fit',
     'roughness'; #864), its error at least the spread between series (7.8e-5, docs/studies/qoff_resolution_real)."""
     from types import SimpleNamespace
     from test_ref_export_golden import reduce_and_save
@@ -90,8 +90,8 @@ def test_the_window_says_where_qoff_came_from(loaded, qapp, recorder, tmp_path):
     w.refCovCache = None
     ref, _ = w.refCovData()
     assert ref.parameters['qoff'] == {'value': 0.0004, 'error': 7.8e-5, 'method': 'edge fit'}
-    w.refQoffProposal = SimpleNamespace(ok=True, qoff=0.0004, sigma=9e-5, method='joint')
+    w.refQoffProposal = SimpleNamespace(ok=True, qoff=0.0004, sigma=9e-5, method='qres_qoff')
     w.refCovCache = w.refFitParametersCache = None
     ref, _ = w.refCovData()
-    assert ref.parameters['qoff'] == {'value': 0.0004, 'error': 9e-5, 'method': 'edge fit with resolution'}
+    assert ref.parameters['qoff'] == {'value': 0.0004, 'error': 9e-5, 'method': 'Qres and Qoff joint fit'}
     assert recorder.exceptions == []

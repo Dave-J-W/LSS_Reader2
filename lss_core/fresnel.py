@@ -173,9 +173,9 @@ class Proposal:
     fitted too; ``points``: the Qz used; ``outliers``: the Qz down-weighted
     (|residual| beyond the loss's range); ``note``: one line for the
     window; ``grid``, ``objective``: the scan of the loss over Qoff;
-    ``chi2_dof``: the fit's χ²/dof ('edge', 'joint'; None for 'smooth'),
+    ``chi2_dof``: the fit's χ²/dof ('edge', 'qres_qoff'; None for 'smooth'),
     said beside ``sigma``, which it never scales (#864); ``edge_fit``: the
-    ``EdgeFit`` of 'joint' (with σ_Q), also when its fallback is used."""
+    ``EdgeFit`` of 'qres_qoff' (with σ_Q), also when its fallback is used."""
     qoff: float
     sigma: float
     qc: float
@@ -192,7 +192,7 @@ class Proposal:
     model_qc: float = None         # 'edge': the Qc the model was given (fixed unless fit_qc)
     fit_qc: bool = False
     chi2_dof: float = None
-    edge_fit: object = None        # 'joint': the EdgeFit (Qoff and σ_Q fitted together), kept on its fallback too
+    edge_fit: object = None        # 'qres_qoff': the EdgeFit (Qoff and σ_Q fitted together), kept on its fallback too
 
     def curve(self, qz):
         """'edge': the fitted model at ``qz``, in the units of the r it was fitted to (a · R_F(Qz + Qoff, Qc) ·
@@ -343,11 +343,12 @@ def propose_qoff(qz, r, sigma=None, qc=QC_WATER, method='edge', q_max=None, q_mi
     """Propose Qoff (Å⁻¹) for R/R_F from reflectivity ``r`` (any scale) with
     errors ``sigma`` at ``qz``, for a subphase of critical Qz ``qc``.
 
-    ``method``: 'joint' (Qoff and the Qz resolution σ_Q fitted together,
+    ``method``: 'qres_qoff' (the Qres and Qoff joint fit: Qoff and the Qz
+    resolution σ_Q fitted together,
     ``fit_edge_resolution``, at ``qc`` and the subphase's absorption
     ``beta`` at ``energy_kev`` (None: water's): the Reflectivity tab's
     default since #864, owner 2026-12-21; where that fit is flagged by one
-    of ``JOINT_REFUSED_BY`` its offset and width are not both read, and the
+    of ``QRES_QOFF_REFUSED_BY`` its offset and width are not both read, and the
     sharp 'edge' fit is used, its note saying why), 'edge' (the function's
     default: a model fit of the plateau and the drop with a sharp R_F; the
     study, docs/studies/qoff/summary.md, found it less biased, steadier and
@@ -355,25 +356,25 @@ def propose_qoff(qz, r, sigma=None, qc=QC_WATER, method='edge', q_max=None, q_mi
     −1e-4, docs/studies/qoff_resolution_real) or 'smooth' (the roughness of
     ln R/R_F near the edge, robust: the owner's by-eye criterion made
     numerical). Points above ``q_max`` (default 4 Qc for 'smooth', 2.5 Qc
-    for 'edge', 0.030 Å⁻¹ for 'joint') or below ``q_min`` are not used.
+    for 'edge', 0.030 Å⁻¹ for 'qres_qoff') or below ``q_min`` are not used.
     ``fit_qc``: fit Qc too ('edge' only; reports the correlation).
     ``bootstrap``: replicates for σ (0: none); they redraw every point with
     its counting error, and nothing widens σ by the misfit (owner,
     2026-12-18: "I don't believe the sqrt(chi-squared/dof) is legit
     statistics"; 2026-12-21, #864: "don't scale by any bogus factors"):
-    'edge' and 'joint' say their χ²/dof beside it. ``loss``: 'tukey'
+    'edge' and 'qres_qoff' say their χ²/dof beside it. ``loss``: 'tukey'
     (robust, the default: the basin by Huber's loss, then Tukey's biweight
     within ±10 grid steps of it, so that the edge points cannot be
     explained away as outliers), 'huber' or 'squared' (for comparison;
     'smooth' only)."""
-    if method not in ('smooth', 'edge', 'joint'):
-        raise ValueError("method: 'joint', 'edge' or 'smooth', not %r" % (method,))
+    if method not in ('smooth', 'edge', 'qres_qoff'):
+        raise ValueError("method: 'qres_qoff', 'edge' or 'smooth', not %r" % (method,))
     if loss not in LOSSES:
         raise ValueError('loss: %s, not %r' % (', '.join(LOSSES), loss))
     if fit_qc and method != 'edge':
-        raise ValueError("fit_qc needs method='edge' (the roughness ignores Qc's level, the joint fit holds Qc)")
-    if method == 'joint':
-        return _propose_joint(qz, r, sigma, qc, q_min, q_max, bootstrap, seed, beta, energy_kev)
+        raise ValueError("fit_qc needs method='edge' (the roughness ignores Qc's level, the Qres and Qoff joint fit holds Qc)")
+    if method == 'qres_qoff':
+        return _propose_qres_qoff(qz, r, sigma, qc, q_min, q_max, bootstrap, seed, beta, energy_kev)
     q_max = (4.0 if method == 'smooth' else 2.5) * qc if q_max is None else q_max
     q, ly, s = _prepare(qz, r, sigma, q_max, q_min)
     above = int(np.sum(q > qc))
@@ -434,26 +435,26 @@ def propose_qoff(qz, r, sigma=None, qc=QC_WATER, method='edge', q_max=None, q_mi
                     chi2_dof=chi2)
 
 
-# the flags of ``fit_edge_resolution`` under which its offset and width are not both read: 'joint' then uses the
+# the flags of ``fit_edge_resolution`` under which its offset and width are not both read: 'qres_qoff' then uses the
 # sharp edge fit (the .ort writes no sQz under the same flags, ``orso.SQZ_REFUSED_BY``)
-JOINT_REFUSED_BY = ('sigma_q at its bound', 'few points below the edge', 'few points above the edge',
+QRES_QOFF_REFUSED_BY = ('sigma_q at its bound', 'few points below the edge', 'few points above the edge',
                     'ill-conditioned')
 
 
-def _propose_joint(qz, r, sigma, qc, q_min, q_max, bootstrap, seed, beta, energy_kev):
-    """``propose_qoff(method='joint')``: the joint fit's Qoff, with its ``EdgeFit`` (σ_Q) as ``edge_fit``; where
-    that fit is flagged by one of ``JOINT_REFUSED_BY`` or not made, the sharp edge fit's ('edge', the same
-    bootstrap), with the joint fit kept as ``edge_fit`` and its note saying why."""
+def _propose_qres_qoff(qz, r, sigma, qc, q_min, q_max, bootstrap, seed, beta, energy_kev):
+    """``propose_qoff(method='qres_qoff')``: the Qres and Qoff joint fit's Qoff, with its ``EdgeFit`` (σ_Q) as ``edge_fit``; where
+    that fit is flagged by one of ``QRES_QOFF_REFUSED_BY`` or not made, the sharp edge fit's ('edge', the same
+    bootstrap), with that fit kept as ``edge_fit`` and its note saying why."""
     fit = fit_edge_resolution(qz, r, sigma, qc=qc, beta=beta, energy_kev=energy_kev, q_min=q_min,
                               q_max=EDGE_Q_MAX if q_max is None else q_max, bootstrap=bootstrap, seed=seed)
-    why = [x for x in fit.flags if x in JOINT_REFUSED_BY]
+    why = [x for x in fit.flags if x in QRES_QOFF_REFUSED_BY]
     if fit.ok and not why and np.isfinite(fit.qoff):
-        return Proposal(float(fit.qoff), fit.qoff_err, qc, 'joint', points=fit.points, note=fit.note,
+        return Proposal(float(fit.qoff), fit.qoff_err, qc, 'qres_qoff', points=fit.points, note=fit.note,
                         chi2_dof=fit.chi2_dof, edge_fit=fit)
     sharp = propose_qoff(qz, r, sigma, qc=qc, method='edge', q_max=q_max, q_min=q_min, bootstrap=bootstrap,
                          seed=seed)
     sharp.edge_fit = fit
-    sharp.note = 'the edge fit with resolution %s, so the sharp edge fit is used: %s' % (
+    sharp.note = 'the Qres and Qoff joint fit %s, so the sharp edge fit is used: %s' % (
         'found no width it could separate from the offset (%s)' % ', '.join(why) if fit.ok else
         'was not made (%s)' % fit.note, sharp.note)
     return sharp
@@ -487,7 +488,7 @@ def rf_of(qz, qc, smear=None):
 # with u about q_e; with Qc fixed that is the same model (u about Qc is a linear change of a, b).
 # Since #864 (owner, 2026-12-21: "get q offset as best as we can, along with the resolution of q, don't scale
 # by any bogus factors, and do these things without user input") the Reflectivity tab sets Qoff by this fit by
-# itself (``propose_qoff(method='joint')``) and reports σ_Q; R/R_F divides by R_F smeared by σ_Q only when the
+# itself (``propose_qoff(method='qres_qoff')``, the Qres and Qoff joint fit) and reports σ_Q; R/R_F divides by R_F smeared by σ_Q only when the
 # user asks ('R_F with resolution', off by default; ``rf_of``). The errors are the bootstrap's own.
 
 HC_KEV_ANGSTROM = 12.39842     # keV·Å, as lss_core.absorbers

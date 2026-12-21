@@ -449,7 +449,7 @@ Each line: feature — where — default — script — notes entry (date).
   - What it does: for every Ref Patch result, and again when Qc changes,
     Qoff and the resolution σ_Q are fitted together at the edge; Qoff goes
     into its field and σQ appears right of the box beside it. The box
-    chooses the way (Edge fit with resolution, the default; Edge fit,
+    chooses the way (Qres and Qoff joint fit, the default; Edge fit,
     sharp; Roughness; the SPEC-file stub; Manual), and picking one sets
     Qoff again at once. The Propose button went: the box holds the other
     ways.

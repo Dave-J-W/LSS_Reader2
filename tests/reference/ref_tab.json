@@ -542,7 +542,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -1386,7 +1386,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -2370,7 +2370,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -3169,7 +3169,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -3968,7 +3968,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -4942,7 +4942,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -5752,7 +5752,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -6537,7 +6537,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -7626,7 +7626,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -8535,7 +8535,7 @@
        "current": 0,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -9454,7 +9454,7 @@
        "current": 0,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -10412,7 +10412,7 @@
        "current": 0,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -11370,7 +11370,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -12837,7 +12837,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -14110,7 +14110,7 @@
        "current": 0,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -14898,7 +14898,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -15249,7 +15249,7 @@
        "current": 0,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -15518,7 +15518,7 @@
        "current": 0,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -15786,7 +15786,7 @@
        "current": 1,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -16052,7 +16052,7 @@
        "current": 2,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -16318,7 +16318,7 @@
        "current": 3,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -16582,7 +16582,7 @@
        "current": 4,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -16746,7 +16746,7 @@
     "messages": [
      "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
     ],
-    "mode": "Edge fit with resolution",
+    "mode": "Qres and Qoff joint fit",
     "provenance": {
      "addendum": "ref.provenance",
      "kind": "label",
@@ -16848,7 +16848,7 @@
        "current": 0,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -18391,7 +18391,7 @@
        "current": 0,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -18669,7 +18669,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -19632,7 +19632,7 @@
        "current": 0,
        "items": [
         [
-         "Edge fit with resolution"
+         "Qres and Qoff joint fit"
         ],
         [
          "Edge fit, sharp"
@@ -20596,7 +20596,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"
@@ -22219,7 +22219,7 @@
       "current": 0,
       "items": [
        [
-        "Edge fit with resolution"
+        "Qres and Qoff joint fit"
        ],
        [
         "Edge fit, sharp"

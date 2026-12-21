@@ -34,12 +34,13 @@ DEFAULTS = {
     'ref_patch_output': 'stitched',
     # Reflectivity tab: how Qoff is set by itself for each new Ref Patch result (#429; owner, 2026-12-03), and its
     # default since #864 (owner, 2026-12-21: "get q offset as best as we can, along with the resolution of q ... and
-    # do these things without user input"): 'joint' (Qoff and the Qz resolution fitted together at the edge,
-    # lss_core.fresnel.propose_qoff(method='joint'); the sharp edge fit where it finds no width), 'edge' (the sharp
+    # do these things without user input"): 'qres_qoff' (the Qres and Qoff joint fit: Qoff and the Qz resolution
+    # fitted together at the edge, lss_core.fresnel.propose_qoff(method='qres_qoff'); the sharp edge fit where it
+    # finds no width), 'edge' (the sharp
     # edge fit), 'smooth' (the roughness), 'informed' (an edge fit helped by the SPEC file: not yet, the sharp edge
     # fit is used) or 'manual' (nothing set by itself). Until #864 the key was 'ref_qoff_mode' (load() carries over
     # a choice other than its default)
-    'ref_qoff_method': 'joint',
+    'ref_qoff_method': 'qres_qoff',
     # R/R_F divided by R_F smeared by the fitted Qz resolution, with the subphase's absorption (#864; owner,
     # 2026-12-21: "Make fresnel normalization with resolution an option, off by default"); off: the sharp R_F
     'rrf_resolution': False,

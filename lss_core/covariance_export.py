@@ -847,8 +847,8 @@ def fit_parameters(ref, qoff=None, qoff_err=None, qoff_method=None, energy_kev=N
       error), norm_factor (the user's, or None)}: a free overall scale, not a term (§2.6), for a fitter that fixes
       the scale;
     * ``qoff``: {value (Å⁻¹, applied to _rrf), error (None when not known), method}: ``qoff`` (default: the
-      provenance's), its ``qoff_err`` and ``qoff_method`` ('user', 'none' for 0 with no method given, 'edge fit
-      with resolution', 'edge fit' or 'roughness' for a value the window set by itself, #864);
+      provenance's), its ``qoff_err`` and ``qoff_method`` ('user', 'none' for 0 with no method given, 'Qres and
+      Qoff joint fit', 'edge fit' or 'roughness' for a value the window set by itself, #864);
     * ``sqz`` (with ``sqz`` and ``energy_kev``): {value, error (Å⁻¹), method 'edge', chi2_dof, flag, usable}: the Qz
       resolution σ_Q fitted at the curve's critical edge (``fresnel.fit_edge_resolution`` at ``qc`` and ``beta``,
       None: water's), as the .ort's sQz (``orso.edge_sqz``: the same replicates and seed). ``usable`` is False

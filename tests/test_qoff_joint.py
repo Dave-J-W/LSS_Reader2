@@ -1,6 +1,6 @@
 """#864 (owner, 2026-12-21: "get q offset as best as we can, along with the resolution of q, don't scale by any bogus
 factors, and do these things without user input"; "Make fresnel normalization with resolution an option, off by
-default"): Qoff fitted with the Qz resolution, ``propose_qoff(method='joint')``, falling back to the sharp edge fit
+default"): Qoff fitted with the Qz resolution, ``propose_qoff(method='qres_qoff')``, falling back to the sharp edge fit
 where no width can be told from the offset; no error widened by the misfit; R/R_F divided by R_F smeared by the
 fitted resolution only when asked (``fresnel.rf_of``, ``finish(rf_smear=...)``), the legacy arithmetic unchanged
 otherwise; and the Qoff preference's new key, which keeps a choice made away from the old default."""
@@ -34,8 +34,8 @@ def _edge(qoff=-1.6e-4, sigma=3.8e-4, rel=0.003, seed=1, wiggle=0.0):
 
 def test_the_joint_method_reads_the_offset_and_the_width():
     q, r, s = _edge()
-    p = F.propose_qoff(q, r, s, method='joint', bootstrap=40)
-    assert p.ok and p.method == 'joint' and p.edge_fit is not None and not p.edge_fit.flags
+    p = F.propose_qoff(q, r, s, method='qres_qoff', bootstrap=40)
+    assert p.ok and p.method == 'qres_qoff' and p.edge_fit is not None and not p.edge_fit.flags
     assert p.qoff == pytest.approx(-1.6e-4, abs=3e-5) and p.edge_fit.sigma_q == pytest.approx(3.8e-4, rel=0.1)
     assert p.sigma == p.edge_fit.qoff_err and np.isfinite(p.chi2_dof)
     sharp = F.propose_qoff(q, r, s, method='edge', bootstrap=0)
@@ -49,7 +49,7 @@ def test_the_joint_method_falls_back_where_it_reads_no_width_nx_school():
     d = np.asarray(e.reflectivity([6], errors='budget').per_scan[6], float)
     energy = F.HC_KEV_ANGSTROM / float(e.scans[6].parameters.get('Wavelength', 1.23984))
     q, r, s = d[:, 0], d[:, 1], d[:, 2]
-    p = F.propose_qoff(q, r, s, method='joint', bootstrap=20, energy_kev=energy)
+    p = F.propose_qoff(q, r, s, method='qres_qoff', bootstrap=20, energy_kev=energy)
     assert p.ok and p.method == 'edge' and 'sigma_q at its bound' in p.edge_fit.flags
     assert 'the sharp edge fit is used' in p.note and 'chi2' not in p.note and 'χ²/dof' in p.note
     assert p.qoff == pytest.approx(F.propose_qoff(q, r, s, method='edge', bootstrap=0).qoff, abs=1e-12)
@@ -105,11 +105,11 @@ def test_the_rrf_sidecar_says_its_rf():
     assert 'rf_smear' not in plain_rrf.provenance
 
 
-@pytest.mark.parametrize('stored, want', [({'ref_qoff_mode': 'edge'}, 'joint'),        # the old default: the new one
+@pytest.mark.parametrize('stored, want', [({'ref_qoff_mode': 'edge'}, 'qres_qoff'),        # the old default: the new one
                                           ({'ref_qoff_mode': 'manual'}, 'manual'),     # a choice: kept
                                           ({'ref_qoff_mode': 'smooth'}, 'smooth'),
                                           ({'ref_qoff_mode': 'smooth', 'ref_qoff_method': 'edge'}, 'edge'),
-                                          ({}, 'joint')])
+                                          ({}, 'qres_qoff')])
 def test_the_old_qoff_mode_carries_over_only_when_chosen(tmp_path, monkeypatch, stored, want):
     p = tmp_path / 'prefs.json'
     p.write_text(json.dumps(stored))
