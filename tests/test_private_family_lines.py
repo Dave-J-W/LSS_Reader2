@@ -4,14 +4,15 @@ scans (rule 16; private data, not in the repository, skipped where absent, as on
 
 Built-in tail-scatter (the default: the tail, the step and the scatter held) as the window's per-element fit runs it
 on the whole scan (the scan's own escape scale, as #760's test does; the line asked for as its centre, as the window
-gives it), with the Family lines row at its default ('none') and set to 'edge' and to 'window' (the table's
-ratios):
+gives it), with the Family lines row set to 'none' (the default before the owner's choice of 2026-12-19), to
+'edge', to 'window' (the table's ratios), and as the built-in has it since that choice ('built-in': 'window', the
+ratios free; #739 (c), cards s99 and s106):
 
-- the default is today's fit: one peak, no family's lines (``ElementsOptions.peaks`` 'line', ``family_lines``
+- 'none' is the fit before: one peak, no family's lines (``ElementsOptions.peaks`` 'line', ``family_lines``
   'none'), and no word of them in the method;
-- on these scans 'edge' and 'window' give the default's numbers to the bit (every area and error of the sum at each
-  point, Combined and each element), with a note saying why nothing was added: inside the window stands only the
-  line's own group, a weak line (4.4 % of it) lies 0.4 detector widths below the window's low edge (under
+- on these scans 'edge', 'window' and the built-in give 'none''s numbers to the bit (every area and error of the sum
+  at each point, Combined and each element), with a note saying why nothing was added: inside the window stands only
+  the line's own group, a weak line (4.4 % of it) lies 0.4 detector widths below the window's low edge (under
   ``EDGE_STRENGTH``) and the next group 2.7 widths above its high edge (beyond ``EDGE_SPILL``), and the beam stays
   below the edge that excites the beta group (card s98, the private trail).
 
@@ -48,7 +49,9 @@ def _fit(k, mode):
     options['options'] = replace(options['options'], centres=(float(line),))
     esc = fitlines.scan_escape(total, [{'Energy': float(b)} for b in beams], options['options'], True)
     p = P.built_in('tail-scatter')
-    P.set_path(p, 'family.mode', mode)
+    if mode != 'built-in':          # step 4's modes as it tested them, the ratios at the table's (the built-in: free)
+        P.set_path(p, 'family.mode', mode)
+        P.set_path(p, 'family.ratios', 'table')
     opts = {kk: v for kk, v in options.items() if kk not in ('shape', 'scatter')}
     opts.update(escape_scale=esc['scale'], preset=p)
     E.fit_elements = keep
@@ -73,7 +76,7 @@ def default():
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize('mode', ['edge', 'window'])
+@pytest.mark.parametrize('mode', ['edge', 'window', 'built-in'])
 @pytest.mark.parametrize('k', pme.INDICES, ids=IDS)
 def test_the_family_s_lines_leave_the_real_energy_scans_as_they_were(k, mode, default):
     if k not in default:
@@ -84,7 +87,8 @@ def test_the_family_s_lines_leave_the_real_energy_scans_as_they_were(k, mode, de
     assert "the family's lines" not in fc0.method and 'other peak' not in fc0.method
     assert all(r is None or len(r.peaks) == 1 for r in fc0.total)
     fit, fc = _fit(k, mode)
-    assert not fit.failed and fc.options.family_lines == mode
+    assert not fit.failed and fc.options.family_lines == ('window' if mode == 'built-in' else mode)
+    assert fc.options.family_ratios == ('free' if mode == 'built-in' else 'table')
     for a, b in zip(_numbers(fit), _numbers(ref)):
         assert np.array_equal(a, b, equal_nan=True)
     assert "the family's lines:" not in fc.method
