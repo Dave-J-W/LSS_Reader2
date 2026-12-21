@@ -108,9 +108,29 @@ def test_every_option_a_variation_sets_exists_in_its_script(parsers):
                     assert isinstance(value, bool), (t.id, label, key)
 
 
+def _trail_figures():
+    """The figures docs/trails' step-card trails claim (rule 17, public trails in docs/trails/<issue>-<topic>/):
+    each trail's flowchart.png, drawn by lss_toolbox.trail, and every figure one of its cards names."""
+    from lss_toolbox import trail
+    out = set()
+    for folder in sorted(glob.glob(os.path.join(ROOT, 'docs', 'trails', '*'))):
+        cards = trail.read_trail(folder) if os.path.isdir(folder) else []
+        if not cards:
+            continue
+        rel = os.path.relpath(folder, ROOT).replace(os.sep, '/')
+        out.add(rel + '/flowchart.png')
+        out.update(rel + '/' + f for c in cards for f in c.figures)
+    return out
+
+
 def test_every_committed_figure_belongs_to_an_item():
     """A figure committed under docs/ that no item claims would be one
-    nobody can regenerate from the Tools menu."""
+    nobody can regenerate from the Tools menu. A step-card trail's figures
+    are the record of a step, made once by the trail's own script at the
+    commit its card names, and never remade by the Tools menu (#864, the
+    first public trail): its cards claim them, the flowchart drawn by
+    lss_toolbox.trail and each figure a card names, so a figure no card
+    names still fails."""
     out = subprocess.run(['git', 'ls-files', 'docs'], cwd=ROOT, capture_output=True, text=True)
     if out.returncode != 0:
         pytest.skip('no git')
@@ -118,8 +138,10 @@ def test_every_committed_figure_belongs_to_an_item():
     assert figures
     claims = [c for t in catalog.TOOLS for c in t.committed]
 
+    trails = _trail_figures()
+
     def claimed(p):
-        return any(p == c or p.startswith(c.rstrip('/') + '/') or fnmatch.fnmatch(p, c) for c in claims)
+        return p in trails or any(p == c or p.startswith(c.rstrip('/') + '/') or fnmatch.fnmatch(p, c) for c in claims)
     assert [p for p in figures if not claimed(p)] == []
 
 

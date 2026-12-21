@@ -464,28 +464,28 @@
   shown: always
   tooltip: true
   notes: "Added in code (F79, 2026-11-25; core lss_core.fresnel.SUBPHASES by tools man). Each entry's tooltip gives its density, temperature, electron density and source (from memory, not opened). Sets the field only when an entry is picked; says so in Messages and redraws."
-- id: refQoffProposePushButton
-  kind: button
-  label: "Propose"
-  where: "Reflectivity > bottom, right of Qoff"
-  handler: proposeRefQoff
-  does: "Fits Qoff on the curve on show at the Qc in the field and offers the edge fit (with its error) and the roughness criterion in a menu; picking one sets Qoff and redraws"
-  workflows: [reflectivity]
-  needs: "a curve of at least 5 points"
-  shown: always
-  tooltip: true
-  notes: "Added in code (F79, 2026-11-25; core lss_core.fresnel.propose_qoff by tools man, study docs/studies/qoff/summary.md). Never applies by itself (rule 12): the field is unchanged until a menu entry is picked. The edge fit's note goes to Messages. 50 bootstrap replicates for its error (about a second)."
 - id: refQoffModeComboBox
   kind: combo
-  label: "Edge fit / Roughness / Edge fit + SPEC file (not yet) / Manual"
-  where: "Reflectivity > bottom, right of Propose"
+  label: "Qres and Qoff joint fit / Edge fit, sharp / Roughness / Edge fit + SPEC file (not yet) / Manual"
+  where: "Reflectivity > bottom, right of Qoff"
   handler: refQoffModeChanged
-  does: "How Qoff is proposed by itself for each new Ref Patch result: the edge fit (default), the roughness, an edge fit helped by the SPEC file (a stub: the edge fit is used), or Manual (nothing by itself); a change proposes again"
+  does: "How Qoff is set by itself for each new Ref Patch result and each new Qc: the Qres and Qoff joint fit (default; the sharp edge fit where it reads no width), the sharp edge fit, the roughness, an edge fit helped by the SPEC file (a stub: the edge fit is used), or Manual (nothing by itself); picking a way sets Qoff again now"
   workflows: [reflectivity]
   needs: "a Ref Patch result of at least 5 points"
   shown: always
   tooltip: true
-  notes: "Added in code (#429, owner 2026-12-03). Preference ref_qoff_mode. A Qoff typed into the field is kept. The value and its error go to Messages."
+  notes: "Added in code (#429, owner 2026-12-03). The joint fit made the default and the Propose button removed (#864, owner 2026-12-21: 'The button for propose offset should only be needed if there are other options'); proposeRefQoff now sets Qoff again by the way shown. Preference ref_qoff_method (was ref_qoff_mode). Acts on activated, so picking the way already shown sets Qoff again. A Qoff typed into the field is kept until a way is picked. The value, its error and chi2/dof go to Messages."
+- id: refSigmaQLabel
+  kind: label
+  label: "σQ –"
+  where: "Reflectivity > bottom, right of the Qoff way"
+  handler: refShowSigmaQ
+  does: "The Qz resolution (Gaussian sigma, 1/A) fitted with Qoff at the edge by the Qres and Qoff joint fit; a dash when none was fitted"
+  workflows: [reflectivity]
+  needs: "a Ref Patch result"
+  shown: always
+  tooltip: true
+  notes: "Added in code (#864, owner 2026-12-21). Messages gives it with its FWHM, angle spread, error and chi2/dof; saved with the result (settings qres, the sidecar's sqz, the .ort's sQz)."
 - id: refRRFCheckBox
   kind: checkbox
   label: "R/RF"
@@ -497,6 +497,17 @@
   shown: always
   tooltip: true
   notes: "Was a display toggle that also decided what was exported (an earlier curve's R/R_F could be exported after unticking it). Owner, 2026-11-26: Export always writes both _ref.txt and _rrf.txt; this box is now a display choice (and the workbook's R/RF). Tooltip added 2026-11-26."
+- id: refRrfResolutionCheckBox
+  kind: checkbox
+  label: "R_F with resolution"
+  where: "Reflectivity > bottom, right of R/RF"
+  handler: refRrfResolutionToggled
+  does: "Divides R by R_F smeared by the fitted Qz resolution instead of the sharp R_F, in R/R_F and its exports"
+  workflows: [reflectivity]
+  needs: "a fitted Qz resolution (else Messages says so and the sharp R_F is kept)"
+  shown: always
+  tooltip: true
+  notes: "Added in code (#864, owner 2026-12-21: 'Make fresnel normalization with resolution an option, off by default'). Preference rrf_resolution. Saved in the result's settings (rf_smear) and the Script pane's recipe, so an export without the window divides the same way."
 - id: refLogYCheckBox
   kind: checkbox
   label: "LogY"
