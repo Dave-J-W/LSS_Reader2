@@ -476,3 +476,29 @@ def test_the_built_ins_family_reaches_fit_lines_keywords_its_recipe_and_the_two_
     assert all(len(f.peaks) == 2 for f in got['each'])
     want = fl.fit_line_series(tot, beam_kev=10.0, **kw)               # Fit lines with the preset's keywords
     assert [f.peaks[0].area for f in got['each']] == [f.peaks[0].area for f in want['each']]
+
+
+TB_A, TB_B1 = groups('Tb L', 10.0, ('La1', 'La2'), ('Lb1',))
+_, TB_B2 = groups('Tb L', 10.0, ('La1', 'La2'), ('Lb2', 'Lb15'))
+X_TB = np.round(np.arange(5.14, 7.80 + 1e-9, DX), 4)
+
+
+def test_the_sums_groups_stay_at_their_table_distance_from_a_line_with_a_shoulder():
+    """Card s112 (#739 (c), its second part): Tb L under a 10 keV beam, La drawn with 15 % of its area in a shoulder
+    0.06 keV below it (a real line is not one Gaussian), Lbeta1 and Lbeta2 at the table's ratios past the box asked
+    for. Fit lines' Sum ('window', free ratios) places the Lbeta groups, and its series fit holds each at its table
+    distance from the line, at the detector's width ratio, as each point's fit holds it (``peaks.fit``'s ``ties``):
+    the same distances in every series, none near the line, and La within 1.5 % of its truth at the median of each
+    of 3 series. With their centres free (PR 2 before the fix), the Lbeta3 group, drawn at nothing, left its energy
+    for the shoulder and split the line in two in the first series: La read 0.45 of its truth."""
+    lines = [(TB_A[0], 0.85), (TB_A[0] - 0.06, 0.15), (TB_B1[0], TB_B1[1] / TB_A[1]), (TB_B2[0], TB_B2[1] / TB_A[1])]
+    dist = []
+    for seed in range(3):
+        out, truth = _fit_lines(X_TB, lines, (5.74, 6.80), 'Tb L', 10.0, seed, family_lines='window',
+                                family_ratios='free')
+        ref, j = out['ref'], out['j']
+        assert len(ref.peaks) == 4, [p.centre for p in ref.peaks]        # the line and three Lbeta groups
+        dist.append(sorted(round(p.centre - ref.peaks[j].centre, 9) for k, p in enumerate(ref.peaks) if k != j))
+        a = np.array([f.peaks[j].area for f in out['each']])
+        assert abs(np.median(a / truth) - 1) < 0.015, (seed, np.median(a / truth))
+    assert dist[0] == dist[1] == dist[2] and min(dist[0]) > 0.6, dist
