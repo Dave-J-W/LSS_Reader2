@@ -135,7 +135,7 @@ def _today():
         'line': {'tail': {'on': False, 'held': True}, 'step': {'on': False, 'held': True},
                  'pull_centre_ev': 15.0, 'pull_fwhm_ev': 15.0, 'fwhm_bounds_kev': [0.03, 0.5],
                  'free_share': False, 'free_length': False, 'free_step': False, 'pull_share': 0.5,
-                 'pull_length_ev': 0.0, 'pull_target': 'held'},
+                 'pull_length_ev': 0.0, 'pull_target': 'held', 'centre': 'pulled'},
         'background': {'source': 'own', 'terms': ['constant', 'slope'],
                        'scatter': {'on': False, 'elastic': False, 'compton': False, 'rate_blur': False,
                                    'detector': None, 'law_file': None, 'other_lines': 'family'}},
@@ -463,6 +463,11 @@ _ROWS = (
      'advanced', 'elements', False, None),
     ('line.pull_target', 'choice', ('held', 'law'), 'advanced', "Tail length pulled toward", 'line', 'advanced',
      'elements', False, None),
+    # the line's centre at each point (ElementsOptions.centre, #739 step 7; the row: the owner's answers of 2026-12-19,
+    # #739 comment 7879611576, and of 2026-12-20, mockup m05a: these two only): pulled toward the series fit's
+    # (today's) or held at the series' fit (its centre at every point)
+    ('line.centre', 'choice', ('pulled', 'held'), 'advanced', "Line's centre", 'line', 'advanced', 'elements', False,
+     None),
     ('statistics.line_test', 'choice', ('off', 'on'), 'advanced', 'Line test', 'statistics', 'advanced', 'elements',
      False, None),
     ('statistics.fallback_core', 'choice', ('gaussian', 'preset'), 'advanced', "Fallback's core", 'statistics',
@@ -480,6 +485,7 @@ def _leaf(d, path):
 #: they say what today's code does); the Fit setup tab shows it beside the choice
 CHOICE_NOTES = {('family.mode', 'window'): 'elements only until the engine fits the sum',
                 ('line.pull_target', 'law'): 'one more pass, about 30 s a scan',
+                ('line.centre', 'held'): "at the series' fit",
                 ('statistics.line_test', 'on'): "Fit lines' check, fallback and limits",
                 ('statistics.fallback_core', 'preset'): 'only where the line test falls back'}
 #: rows that are gone, and the word a stored preset that still sets them on gets (``validate``): the value is ignored
@@ -1025,7 +1031,8 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                          # Statistics part's fallback and limits (they act only with it on) and the fallback's core
                          shape_pull=shape_pull, shape_pull_target=li['pull_target'], line_test=st['line_test'],
                          fallback=bool(st['fallback']), limits=bool(st['limits']),
-                         fallback_core=st['fallback_core'])
+                         fallback_core=st['fallback_core'],
+                         centre=li['centre'])                               # the Line's centre row (#739)
     for key, part in (('free_share', 'tail'), ('free_length', 'tail'), ('free_step', 'step')):
         if li[key] and not li[part]['on']:
             words.append("the line: %s asked, but the %s is off" % (key.replace('_', ' '), part))
