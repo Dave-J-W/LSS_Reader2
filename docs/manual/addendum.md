@@ -640,7 +640,7 @@ Save the view shown as a picture (PNG, PDF or SVG), drawn by matplotlib at 150 d
 <!-- key: main.select-all-frames; controls: imageSelectAllCheckBox; also: 8 -->
 *Main window › left panel, above the frame list*
 
-Select every frame (or spectrum) of the selected scans. Ticked by default: each new scan selection selects all its frames and reads them (the owner, 2026-11-30). A click on one frame in the list unticks it and keeps that frame; the next scan selection ticks it again.
+Select every frame (or spectrum) of the selected scans. Ticked by default: each new scan selection selects all its frames and reads them (the owner, 2026-11-30). A click on one frame in the list unticks it and keeps that frame; the next scan selection ticks it again, and so does a click on the scans already selected.
 
 <a id="main.sum-all"></a>
 ### Sum All
