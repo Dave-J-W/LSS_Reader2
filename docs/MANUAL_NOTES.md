@@ -2244,9 +2244,45 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **When:** the default Fit lines, with the Fit check on show. It is drawn at most every 0.15 s
   (`MainWindow.PARTIAL_EVERY_S`).
 - **Caveats:** the method chosen from the conditions (Preferences, off by default, #485) is drawn only at the end:
-  its core function has no hooks for it yet. Stop, or a failed fit, puts the last run's fits back. The drawing
+  its core function has no hooks for it yet. A failed fit puts the last run's fits back; since #743 (2026-12-20) Stop keeps what was drawn, marked (the
+  section below). The drawing
   shows progress only: the rows, the export and the recipe are the result's, as before (`lss_core.procjob`,
   `live=True`).
+
+## Every display fills in while Fit lines runs (2026-12-20)
+
+- **What:** while Fit lines runs, the result pane, the Fit check with its 1 / 2 / 4 panels, Elements and Element
+  checks fill in point by point, Combined too. A display switched to mid-run catches up at once. After Stop, what was
+  drawn stays, marked "stopped at k of n — not saved", and nothing is written. These are the owner's answers on #743
+  (the issue on drawing Fit lines' results as they come), comment 7879611371.
+- **Where:**
+  - `lss_core/fitlines.py`: `LivePoint` and `LiveRows`, each point made in the job, equal to the landed rows to the
+    bit (`tests/test_fit_lines_live_points.py`);
+  - `lss_core/procjob.py`: the `('point', k, …)` items;
+  - `views/mcalive.py`: `LiveState` and `PaneLive`, kept apart from the results;
+  - `mainwindow.py`: the `mcaLive*` methods; the Fit check's header label (Addendum `mca.check-live`).
+- **When:** the reader's fit; the elements in the second job under 'two-models', and with the sum under
+  'per-element'. Only the display on show is drawn (`views.mcalive.route`). The Elements page and Element checks
+  are drawn whole only for a batch with an element point, at most once a second (`views.mcalive.FULL_EVERY_S`), and
+  never sooner after the last draw's end than that draw took (`views.mcalive.full_wait`).
+- **Caveats:**
+  - The method chosen from the conditions is drawn only at the end. The owner chose (m743d) to see the reader's own
+    fit fill in, then one redraw; that waits on an on_fit hook in the recommender's fit, asked of the fit code's
+    lane (#743 ruling 3, 2026-12-20).
+  - While the per-element fits run, the Fit check's (b) shows the newest fitted spectrum's element: the one last
+    clicked on the Elements page, else the one with the most counts in that spectrum (`mcaLiveBElement`; main man's
+    reading of the owner's m743c, #743 ruling 2, 2026-12-20). The Fit check's play of the landed sum waits until the
+    elements' stage ends, however it ends (`mcaCheckPlayRelease`); a hand pick meanwhile cancels it. After the stage,
+    (b) is as before: the sum's own fit unless a panel is clicked.
+  - The result list, the Ratio panel and PyMca beside are filled in at the end.
+  - A Stop during the per-element fits marks them "elements stopped at k of n, not saved; the sum is saved" (main
+    man's reading of the owner's words, #743 ruling 1, 2026-12-20): none of the elements is written, and the save
+    after Fit lines writes the sum. Where no save follows (automatic saving off, no write access) it ends "the sum is
+    kept" (`mcaSumSavedWord`).
+  - The mark also goes when new rows are made (Sum All, a merge), so that a stopped run is never drawn beside
+    another sum's list. New rows made while the sum is fitted leave the run drawing, but a Stop after them keeps
+    nothing: the new rows are drawn (`mcaLiveRowsAnew`). A row deleted mid-run does not count.
+  - The draw times are in `docs/notes/2026-12-20-live-display.md`.
 
 ## The MCA spectra plot looks like matplotlib (2026-12-09)
 
@@ -2925,6 +2961,15 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     of peaks not modelled explain the escapes first (the elastic's, a fitted line's or a stronger peak's, the Compton
     peak's); an element is named only as a guess from its energy, with a question mark. A peak beside a strong one
     can go unlabelled. Whether the plot is shown is not kept between sessions.
+  - Threshold (`fitpreview.LINE_Z`): set by **Auto-detected peak labeling** beside the plot's words (off, 3σ, 4σ,
+    5σ; off labels nothing and runs no peak search). The default changed from 5σ to 4σ on 2026-12-20, the owner's
+    m03b answer through main man on #738 ("Make an option near the plot, labeled 'Auto-detected peak labeling' with
+    4 sigma the default"); it replaces the 3σ of the m03a answer made earlier that day. A change relabels the fit on
+    show (`fitpreview.unmodelled_of`): no refit, no piece made again. The choice lasts the session, as the log tick
+    does, and is never part of a preset. Rates on the mockup's made-up data, 300 repeats of each case: a weak
+    isolated peak is found 0.7 % of the time at 5σ, 6.3 % at 4σ and 26 % at 3σ; noise gets a label on a spectrum
+    with lines and scatter in none of 300 at 5σ and at 4σ, and on about 1 in 75 at 3σ; on a stretch with no peak in
+    none of 300 at 5σ, about 1 in 150 at 4σ and about 1 in 8 at 3σ.
 - **The Fit check's 1 / 2 / 4** (#738, the MCA Fit setup rebuild, its Task 7b; the owner's spec of 2026-12-17,
   "Fit check 1 / 2 / 4"):
   - What it does: a 1 / 2 / 4 switch in the Fit check's row of controls. 1 (the default) is the Fit check as it was;
@@ -3106,3 +3151,58 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: every built-in preset's shape is Gaussian, so no built-in number moves. The fallback's error is still
     conditional on the detector's width, and a pseudo-Voigt's share on the sum's fit (0.5 where that fit finds no
     line).
+- **Line's centre: pulled or held** (#739, the one fit engine; the owner's answer of 2026-12-19, comment 7879611576):
+  - What it does: a row under Fit setup's Line part, Advanced: 'pulled' (the default, the fit of before) leaves the
+    line's centre free at each point, softly pulled toward the series fit's centre (the Centre pull row); 'held'
+    holds it at the series fit's centre at every point, the sum's and each element's alike, as Fit lines holds it.
+  - When to use it: where weak points let the centre wander, or to fit every point as Fit lines does. Held with the
+    width held too, each point is solved by Fit lines' own linear step.
+  - Caveat: held, the centre is not fitted, so a point's error carries no centre term, and a real shift of the line
+    between points (a gain drift) is not followed. Greyed under the fit-lines model, which always holds it. The
+    first question went to the owner as "held at the listed energy"; the engine's 'held' is the series fit's centre.
+    The owner then chose from mockup m05a (2026-12-20, #739): the row offers 'pulled' and 'held at the series' fit'
+    only, with no mode held at the listed energy (in the mockup, a calibration 30 eV off read about 8 % low at
+    every point when held at the table's energy).
+- **Fit setup: "Default for new files"** (2026-12-20; the owner's m01a answer, its alternative a2, through main man):
+  - What it does: a row of seven ticks, one per detector element, that shows and sets the preference `mca_channels`:
+    the elements a newly opened file starts with when its workbook holds no choice of its own (all seven ticked, or
+    none, is all). All seven always show, whatever elements the open file has. With the per-element fits on, the
+    open file's own ticks (the Data strip's, kept in its workbook) are never changed by it and nothing is summed or
+    drawn again; a file that had taken the default as it opened keeps that default, in memory only (no choice is
+    made or saved for it). A file sums only the default's elements it has, and all of its elements where it has none
+    of them (said once in the Messages pane); the preference keeps what was ticked. It is no row of a preset:
+    choosing, saving or comparing a preset never sees it.
+  - Where: MCA tab › Fit setup › Checks and output, directly under Per-element fits.
+  - When to use it: to change the default with the per-element fits on (the default since 2026-12-10), where
+    nothing on screen could change it before: the Preferences group that set it went when the Fit options panel was
+    folded into Fit setup, and the Data strip sets it only with the per-element fits off.
+  - Caveats: with the per-element fits off a file has no choice of its own, so the row and the Data strip's ticks
+    are the same setting and a tick in either sums the open file again; the strip then shows only the default's
+    elements the file has. A default set elsewhere (a script) while the per-element fits are on is still followed by
+    an open file without a choice of its own, until the row is first ticked for that file (the behaviour of #570,
+    the per-element fits issue, kept). Fix round of the review (2026-12-20): an element the open file lacks could
+    empty its spectrum list, and a tick gave the open file a choice of its own that a Save then wrote to its
+    workbook; both are fixed.
+
+## Saving: Cancel on the wait for the MCA spectra counts (2026-12-20, #828 (b))
+
+- **Cancel counts only the saved series' files** (2026-12-20; the owner's m04a answer, its alternative d2, through
+  main man; m04a is the mockup of what Cancel does on that wait):
+  - What it does: opening a SPEC file leaves the spectra counts of its MCA files to a background job; a Save (a
+    Save button, or an automatic save, the one written as the window closes too) that needs them before the job is
+    done waits, with a busy bar "MCA files: waiting for the spectra count" and its Cancel in the status bar. Cancel
+    now counts on the window's thread only the MCA files of the series being saved, and the save goes on; the job
+    keeps counting the other files and lands as it would have without Cancel. Before, Cancel counted every file of
+    the open file on the window's thread, which on a slow network share froze the window for longer than the wait it
+    cut short. (Live's remakes of out-of-date results do not wait: they start only once every count is known.)
+  - Where: the status bar's Cancel on that busy bar; `MainWindow.scanPointsKnown(scans)`, called by every save
+    (`saveToWorkbook`) with the scans of the series it saves (`seriesScansOf`); `remakeStale` passes its series'
+    scans too, though it is reached only once the counts are known.
+  - When: only while a file just opened is still being counted, which happens with worker processes on (the
+    Preferences default); with them off the opening counts every file itself and there is no wait.
+  - Caveats: the counts are the same either way: the window and the job both count with
+    `lss_core.mcafiles.count_spectra`, and the tests check the final counts equal the synchronous ones scan by
+    scan. A second Save of a series already counted does not wait again. With Live on, a scan counted on Cancel is
+    counted against its SPEC points when the job started, as the job's own counts are, so the next live update sees
+    any point gained since and redraws it. `scanPointsKnown()` with no scans, which no part of the window calls (a
+    script could), keeps the old behaviour as a fallback: Cancel counts every file and drops the job.
