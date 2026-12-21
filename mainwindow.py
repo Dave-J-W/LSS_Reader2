@@ -5732,6 +5732,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.pilErrorData={}
         self.pilGIOXSData={}
         self.pilGIOXSErrorData={}
+        self.pilGIOXSTerms={}       # #607: each GIOXS frame's monitor parts (budget error model; None otherwise)
         self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
 
     def pilSelectFrames(self,rows):
@@ -5843,9 +5844,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 self.pilGIOXSData[i]=self.pilatus.imageData   #for GIOXS data, bg substraction has to be done in 1D format. So keep it without bg image substraction
                 self.pilGIOXSErrorData[i]=self.pilatus.errorData
                 terms=None
+                self.pilGIOXSTerms[i]=None
                 if self.errorModel.budget:
                     terms=MonitorTerms()
                     terms.extend(self.pilatus.monitorTerms)
+                    self.pilGIOXSTerms[i]=MonitorTerms()     # #607: before the background takes its part
+                    self.pilGIOXSTerms[i].extend(self.pilatus.monitorTerms)
                 # frame - fac x B, its variance, B's monitor terms at -fac and the clamp: one implementation with
                 # Experiment.cut(background=...) (lss_core.normalise.subtract_background)
                 self.pilData[i],self.pilErrorData[i],terms=normalise.subtract_background(
@@ -7768,9 +7772,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         nums=self.selectedPilFramesNums
         geometry=gioxsmod.Geometry(self.pilSelected_Wavelength[0],self.pilSelected_Dist[0],self.pilSelected_Alpha[0],
                                    self.pilSelected_TrueAlpha[0],cen)
+        # #607 (the owner's b2, 2026-12-20): in the budget error model the profiles' errors carry the monitor term,
+        # each frame's and the background image's, as the diffuse cut and the Dynamics track do
+        budget=self.errorModel.budget
+        terms=[getattr(self,'pilGIOXSTerms',{}).get(i) for i in nums] if budget else None
+        bg_terms=getattr(self,'bgMonitorTerms',None) if budget else None
         self.gioxsResult=gioxsmod.reduce([self.pilGIOXSData[i] for i in nums],[self.pilGIOXSErrorData[i] for i in nums],
                                          geometry,self.bgData,self.bgError,band,aveframe=aveframe,
-                                         avepoint=avepoint,labels=list(nums))
+                                         avepoint=avepoint,labels=list(nums),terms=terms,bg_terms=bg_terms)
         self.gioxsdata={i:data for i,(label,data) in enumerate(self.gioxsResult.profiles)}
         self.gioxsname=dict(enumerate(self.gioxsResult.names))
         self.gioxsbgdata=self.gioxsResult.background
