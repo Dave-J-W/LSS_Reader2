@@ -3563,6 +3563,43 @@
                       "finished": 1
                      },
                      "tooltip": "Tail length pulled toward, elements only."
+                    },
+                    {
+                     "kind": "label",
+                     "text": "Line's centre · elements only"
+                    },
+                    {
+                     "addendum": "mca.fit-setup.line",
+                     "box": [
+                      {
+                       "addendum": "mca.fit-setup.line",
+                       "current": 0,
+                       "items": [
+                        [
+                         "pulled"
+                        ],
+                        [
+                         "held (at the series' fit)",
+                         "at the series' fit"
+                        ]
+                       ],
+                       "kind": "combo",
+                       "signals": {
+                        "currentIndexChanged": 1
+                       },
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
+                      },
+                      {
+                       "hidden": true,
+                       "kind": "label",
+                       "text": ""
+                      }
+                     ],
+                     "signals": {
+                      "edited": 1,
+                      "finished": 1
+                     },
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -10775,6 +10812,43 @@
                       "finished": 1
                      },
                      "tooltip": "Tail length pulled toward, elements only."
+                    },
+                    {
+                     "kind": "label",
+                     "text": "Line's centre · elements only"
+                    },
+                    {
+                     "addendum": "mca.fit-setup.line",
+                     "box": [
+                      {
+                       "addendum": "mca.fit-setup.line",
+                       "current": 0,
+                       "items": [
+                        [
+                         "pulled"
+                        ],
+                        [
+                         "held (at the series' fit)",
+                         "at the series' fit"
+                        ]
+                       ],
+                       "kind": "combo",
+                       "signals": {
+                        "currentIndexChanged": 1
+                       },
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
+                      },
+                      {
+                       "hidden": true,
+                       "kind": "label",
+                       "text": ""
+                      }
+                     ],
+                     "signals": {
+                      "edited": 1,
+                      "finished": 1
+                     },
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -15312,6 +15386,43 @@
                       "finished": 1
                      },
                      "tooltip": "Tail length pulled toward, elements only."
+                    },
+                    {
+                     "kind": "label",
+                     "text": "Line's centre · elements only"
+                    },
+                    {
+                     "addendum": "mca.fit-setup.line",
+                     "box": [
+                      {
+                       "addendum": "mca.fit-setup.line",
+                       "current": 0,
+                       "items": [
+                        [
+                         "pulled"
+                        ],
+                        [
+                         "held (at the series' fit)",
+                         "at the series' fit"
+                        ]
+                       ],
+                       "kind": "combo",
+                       "signals": {
+                        "currentIndexChanged": 1
+                       },
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
+                      },
+                      {
+                       "hidden": true,
+                       "kind": "label",
+                       "text": ""
+                      }
+                     ],
+                     "signals": {
+                      "edited": 1,
+                      "finished": 1
+                     },
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -19532,6 +19643,43 @@
                 "finished": 1
                },
                "tooltip": "Tail length pulled toward, elements only."
+              },
+              {
+               "kind": "label",
+               "text": "Line's centre · elements only"
+              },
+              {
+               "addendum": "mca.fit-setup.line",
+               "box": [
+                {
+                 "addendum": "mca.fit-setup.line",
+                 "current": 0,
+                 "items": [
+                  [
+                   "pulled"
+                  ],
+                  [
+                   "held (at the series' fit)",
+                   "at the series' fit"
+                  ]
+                 ],
+                 "kind": "combo",
+                 "signals": {
+                  "currentIndexChanged": 1
+                 },
+                 "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
+                },
+                {
+                 "hidden": true,
+                 "kind": "label",
+                 "text": ""
+                }
+               ],
+               "signals": {
+                "edited": 1,
+                "finished": 1
+               },
+               "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
               }
              ],
              "hidden": true
@@ -24707,6 +24855,43 @@
                       "finished": 1
                      },
                      "tooltip": "Tail length pulled toward, elements only."
+                    },
+                    {
+                     "kind": "label",
+                     "text": "Line's centre · elements only"
+                    },
+                    {
+                     "addendum": "mca.fit-setup.line",
+                     "box": [
+                      {
+                       "addendum": "mca.fit-setup.line",
+                       "current": 0,
+                       "items": [
+                        [
+                         "pulled"
+                        ],
+                        [
+                         "held (at the series' fit)",
+                         "at the series' fit"
+                        ]
+                       ],
+                       "kind": "combo",
+                       "signals": {
+                        "currentIndexChanged": 1
+                       },
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
+                      },
+                      {
+                       "hidden": true,
+                       "kind": "label",
+                       "text": ""
+                      }
+                     ],
+                     "signals": {
+                      "edited": 1,
+                      "finished": 1
+                     },
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true

@@ -81,25 +81,70 @@ def subtract(data1, data2):
     return x, y, np.sqrt(so ** 2 + np.sum(W ** 2 * s2 ** 2, axis=1)), (W, so, s2)
 
 
-def average(x, y, parts, avepoint):
-    """(N, 3): ``avepoint`` neighbours averaged (the last group of fewer, as MainWindow.aveData did), σ exact."""
+def average(x, y, parts, avepoint, monitor=()):
+    """(N, 3): ``avepoint`` neighbours averaged (the last group of fewer, as MainWindow.aveData did), σ exact.
+    ``monitor``: the budget model's monitor amplitudes on the points (one array per frame, ``monitor_parts``; none:
+    the counting part only, as before #607). A frame's monitor moves all its points together, so its amplitude is
+    averaged as the values are, then added to each average's σ² (with one point per group: added to each point's own
+    σ², as the diffuse cut and the Dynamics track add it)."""
     W, so, s2 = parts
     n = len(x)
+    monitor = [np.asarray(a, float) for a in monitor]
     if avepoint <= 1:
-        return np.column_stack([x, y, np.sqrt(so ** 2 + np.sum(W ** 2 * s2 ** 2, axis=1))])
+        var = so ** 2 + np.sum(W ** 2 * s2 ** 2, axis=1)
+        if monitor:
+            var = var + np.sum([a ** 2 for a in monitor], axis=0)
+        return np.column_stack([x, y, np.sqrt(var)])
     starts = np.arange(0, n, avepoint)
     sizes = np.minimum(starts + avepoint, n) - starts
     B = np.add.reduceat(W, starts, axis=0) / sizes[:, None]          # each group's mean row of W
     var = np.add.reduceat(so ** 2, starts) / sizes ** 2 + np.sum(B ** 2 * s2 ** 2, axis=1)
+    if monitor:
+        var = var + np.sum([(np.add.reduceat(a, starts) / sizes) ** 2 for a in monitor], axis=0)
     groups = [slice(a, a + m) for a, m in zip(starts, sizes)]
     return np.column_stack([[np.average(x[g]) for g in groups], [np.average(y[g]) for g in groups],
                             np.sqrt(np.maximum(var, 0.0))])
 
 
-def subtract_and_average(data1, data2, avepoint):
-    """The GIOXS 1-D product of one group of frames: subtract, then average (N, 3: Qz, I, σ)."""
+def subtract_and_average(data1, data2, avepoint, monitor=None, bg_monitor=None):
+    """The GIOXS 1-D product of one group of frames: subtract, then average (N, 3: Qz, I, σ). ``monitor`` and
+    ``bg_monitor``: {frame: amplitude per point} of the profile ``data1`` and of the background ``data2``
+    (``monitor_parts``; None: none, as before #607); the background's are taken onto the profile's points as its
+    values are (W), and both kinds averaged by ``average``."""
     x, y, _s, parts = subtract(data1, data2)
-    return average(x, y, parts, int(avepoint))
+    amps = []
+    if monitor:
+        x1, x2 = np.asarray(data1, float)[:, 0], np.asarray(data2, float)[:, 0]
+        ov = np.where(np.logical_and(x1 <= x2[-1], x1 >= x2[0]))
+        amps += [np.asarray(a, float)[ov] for a in monitor.values()]
+    if bg_monitor:
+        W = parts[0]                                       # no matrix product (BLAS): see the module's docstring
+        amps += [np.sum(W * np.asarray(b, float)[None, :], axis=1) for b in bg_monitor.values()]
+    return average(x, y, parts, int(avepoint), amps)
+
+
+def monitor_parts(terms, band, nrows):
+    """{frame key: amplitude per row} of a profile in the columns ``band`` (``band_columns``) on rows 0 … ``nrows``
+    − 1, from the MonitorTerms ``terms`` of the frame it sums (the budget model's monitor part of each frame: the
+    relative monitor σ times the frame's share of each row's sum); {} for None. TwoDDetector._profileMonitor's
+    amplitudes, kept apart from σ so that ``average`` can average them as the values."""
+    if terms is None or len(terms) == 0:
+        return {}
+    lo, hi = band_columns(band)
+    return terms.amplitudes(np.s_[0:int(nrows), lo:hi + 1], axis=1)
+
+
+def mean_terms(terms):
+    """MonitorTerms of the mean of the frames whose terms are ``terms`` (each frame's at 1/n, as ``mean_frame``
+    averages the frames); None when none is given (a list of None: another error model)."""
+    from .errors import MonitorTerms
+    given = [t for t in terms if t is not None]
+    if not given:
+        return None
+    out = MonitorTerms()
+    for t in given:
+        out.extend(t, 1.0 / len(terms))
+    return out
 
 
 # ---- the reduction, moved from MainWindow.pilGioxsRun (#399 part 4) --------------------------------------------
@@ -162,7 +207,8 @@ def profile(det, data, error, band, cen, wavelength, distance, alpha, truealpha,
     """(N, 3): Qz, I, σ of the normalised frame ``data`` (σ ``error``) summed over the columns ``band`` (low, high,
     both included), on every row: TwoDDetector.plotHint(data, error, hroi=band, cen=cen, ax_type='Q', ...) on a
     TwoDDetector ``det`` (its pixel size and error model; ``terms`` the frame's monitor parts in the budget model,
-    None: none, as the window passes). ``det`` is left as plotHint leaves it (imageData, hintData)."""
+    added to σ; None: none. ``reduce`` passes none and keeps the monitor amplitudes apart, ``monitor_parts``, so that
+    averaged points average them as the values). ``det`` is left as plotHint leaves it (imageData, hintData)."""
     det.sumFiles(data, error, terms=terms)          # no monitor: the data taken as normalised, as plotHint
     rows = [0, np.shape(det.imageData)[0] - 1]
     hint, hinterr, det.hintMonitor = band_sum(det, band, rows)
@@ -216,11 +262,13 @@ class MeanFrame:
         return tuple(np.shape(self.image))
 
 
-def average_only(prof, avepoint):
-    """(N, 3): ``prof`` with ``avepoint`` neighbours averaged as ``average`` does, nothing subtracted (no background)."""
+def average_only(prof, avepoint, monitor=None):
+    """(N, 3): ``prof`` with ``avepoint`` neighbours averaged as ``average`` does, nothing subtracted (no background);
+    ``monitor`` as ``subtract_and_average`` takes it."""
     prof = np.asarray(prof, float)
     n = len(prof)
-    return average(prof[:, 0], prof[:, 1], (np.zeros((n, 0)), prof[:, 2], np.zeros(0)), int(avepoint))
+    return average(prof[:, 0], prof[:, 1], (np.zeros((n, 0)), prof[:, 2], np.zeros(0)), int(avepoint),
+                   list((monitor or {}).values()))
 
 
 @dataclass
@@ -244,7 +292,8 @@ class GIOXSResult:
         return save(path_prefix, self)
 
 
-def reduce(frames, errors, geometry, bg, bg_error, band, aveframe=None, avepoint=1, labels=None):
+def reduce(frames, errors, geometry, bg, bg_error, band, aveframe=None, avepoint=1, labels=None, terms=None,
+           bg_terms=None):
     """The window's GIOXS reduction (moved from MainWindow.pilGioxsRun): the normalised ``frames`` (σ ``errors``),
     in order, grouped (``groups``); each group's mean frame (Σ frames / n, √Σσ² / n), its profile in the columns
     ``band`` at ``geometry`` (a ``Geometry``; every group takes it, as the window takes its first frame's), minus
@@ -252,7 +301,13 @@ def reduce(frames, errors, geometry, bg, bg_error, band, aveframe=None, avepoint
     same rows and Qz (the module's docstring says why), and ``avepoint`` neighbours averaged
     (``subtract_and_average``; its errors exact since #448, the fix that carries the background's shared points into
     the average's error). ``bg`` None: nothing subtracted, the neighbours still averaged. ``labels``: the frames'
-    numbers in the names and labels (default 0, 1, …; the window gives its frame list's rows). Returns a
+    numbers in the names and labels (default 0, 1, …; the window gives its frame list's rows).
+
+    ``terms``: each frame's MonitorTerms in the budget error model, and ``bg_terms`` the background image's (#607, the
+    owner's b2 of 2026-12-20): the errors of the profiles and of the background's profile then carry the model's
+    monitor term (0.04 % of Monc by default), as the diffuse cut and the Dynamics track do. A frame's term moves all
+    its points together; it is added to each point's own error, and averaged as the values where points are averaged
+    (``average``). None: the counting part only (other error models). The values do not depend on them. Returns a
     ``GIOXSResult``."""
     from TwoDDetector import TwoDDetector
     n = len(frames)
@@ -268,21 +323,31 @@ def reduce(frames, errors, geometry, bg, bg_error, band, aveframe=None, avepoint
         raise ValueError('one label per frame: %d frames, %d labels' % (n, len(labels)))
     if bg is not None and bg_error is None:
         raise ValueError('a background needs its errors: bg_error is None')
+    if terms is not None and len(terms) != n:
+        raise ValueError('one MonitorTerms (or None) per frame: %d frames, %d terms' % (n, len(terms)))
     det = TwoDDetector('Pilatus')
     g = Geometry(*geometry)
     cen = list(g.cen)
-    bgprof = None
+    nrows = np.shape(frames[0])[0]
+    bgprof = bgshown = None
+    bgmon = {}
     if bg is not None:                  # on the sample's rows and Qz: subtracted pixel row by pixel row
         bgprof = profile(det, bg, bg_error, band, cen, g.wavelength, g.distance, g.alpha, g.truealpha)
+        bgshown = bgprof
+        bgmon = monitor_parts(bg_terms, band, nrows)
+        if bgmon:                       # the background's own profile, as shown and saved, with its monitor term
+            bgshown = average_only(bgprof, 1, bgmon)
     profiles, names = [], []
     for sl in groups(n, aveframe):
         data, err = mean_frame(frames[sl], errors[sl])
         prof = profile(det, data, err, band, cen, g.wavelength, g.distance, g.alpha, g.truealpha)
-        out = subtract_and_average(prof, bgprof, avepoint) if bgprof is not None else average_only(prof, avepoint)
+        mon = monitor_parts(mean_terms(terms[sl]), band, nrows) if terms is not None else {}
+        out = (subtract_and_average(prof, bgprof, avepoint, mon, bgmon) if bgprof is not None
+               else average_only(prof, avepoint, mon))
         first, last = str(labels[sl.start]), str(labels[sl.stop - 1])
         profiles.append(('F #%s-%s' % (first, last), out))
         names.append('_frame%s-%s_gio.txt' % (first, last))
-    return GIOXSResult(profiles, bgprof, names, tuple(band), aveframe, avepoint)
+    return GIOXSResult(profiles, bgshown, names, tuple(band), aveframe, avepoint)
 
 
 def save(path_prefix, result):

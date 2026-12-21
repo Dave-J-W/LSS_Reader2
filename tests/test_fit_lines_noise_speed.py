@@ -4,6 +4,7 @@ profile, whose two fits ran to 20000 evaluations each there (41.7 of Fit lines' 
 #524). And the callbacks the window can draw each fit with (xrf-fitbench #47). The fit itself is xrf-fitbench's
 (lss_core/fitcore, ``tests/test_fitcore_run_width.py`` and ``tests/test_fitcore_fit_callbacks.py`` there)."""
 import numpy as np
+import threading
 import scipy.optimize
 
 from lss_core.fitcore import fluorescence as fluo, peaks
@@ -20,6 +21,13 @@ def _scatter(elastic_kev, seed=0, line=0.0):
     return [np.column_stack([E, y, np.sqrt(np.maximum(y, 1))])]
 
 
+def _this_thread(real, stand_in):
+    """curve_fit's stand-in for the calls made on this thread, the real curve_fit for any other: an earlier test's
+    worker thread still fitting is neither counted nor changed (#851's flake, quick 3/4: 5 calls counted for 3)."""
+    owner = threading.get_ident()
+    return lambda *a, **k: (stand_in if threading.get_ident() == owner else real)(*a, **k)
+
+
 def _box():
     return peaks.FitOptions(background='linear', n_peaks=1, centres=(9.0,), x_range=(8.6, 9.3))
 
@@ -30,7 +38,7 @@ def test_an_elastic_off_its_search_is_refused_before_the_profile(monkeypatch):
     def counted(*a, **k):
         calls.append(k.get('max_nfev'))
         return real(*a, **k)
-    monkeypatch.setattr(scipy.optimize, 'curve_fit', counted)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', _this_thread(real, counted))
     data = _scatter(10.2)                                  # 0.2 keV above the 10 keV beam: beyond its +-0.15 search
     m = fluo.measure_run_noise(E, data, 10.0, _box())
     assert not m['used'] and 'the energy calibration or the beam energy is off' in m['why'], m['why']
