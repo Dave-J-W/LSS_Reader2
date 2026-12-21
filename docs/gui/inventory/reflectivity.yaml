@@ -464,6 +464,18 @@
   shown: always
   tooltip: true
   notes: "Added in code (F79, 2026-11-25; core lss_core.fresnel.SUBPHASES by tools man). Each entry's tooltip gives its density, temperature, electron density and source (from memory, not opened). Sets the field only when an entry is picked; says so in Messages and redraws."
+- id: refQoffProposePushButton
+  removed: "2026-12-21, owner on #864: 'The button for propose offset should only be needed if there are other options for that proposition algorithms'; Qoff and the Qz resolution are set by themselves, and picking a way in refQoffModeComboBox sets Qoff again"
+  kind: button
+  label: "Propose"
+  where: "Reflectivity > bottom, right of Qoff"
+  handler: proposeRefQoff
+  does: "Fits Qoff on the curve on show at the Qc in the field and offers the edge fit (with its error) and the roughness criterion in a menu; picking one sets Qoff and redraws"
+  workflows: [reflectivity]
+  needs: "a curve of at least 5 points"
+  shown: always
+  tooltip: true
+  notes: "Added in code (F79, 2026-11-25; core lss_core.fresnel.propose_qoff by tools man, study docs/studies/qoff/summary.md). Never applied by itself (rule 12) until #429 (2026-12-03) set Qoff by itself for each new Ref Patch result. The edge fit's note went to Messages. 50 bootstrap replicates for its error (about a second)."
 - id: refQoffModeComboBox
   kind: combo
   label: "Qres and Qoff joint fit / Edge fit, sharp / Roughness / Edge fit + SPEC file (not yet) / Manual"
