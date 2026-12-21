@@ -1148,8 +1148,9 @@ to about 8.5 % (`docs/notes/2026-12-11-frame-compression.md`).
 `gisaxs` reduces as the main window's Show GISAXS (`lss_core.gisaxs`, moved from `MainWindow.showPilGISAXS`; a golden
 pins the numbers): each frame per Monc with the absorber factor and gain, several summed as Sum All (the counts and
 monitors summed, normalised once), the geometry from the SPEC header (`distance` in mm and `db_pos` (column, row) when
-typed) and `pinhole=True`, as the window's box: the horizontal angle takes the S4-S5 pinhole distance at every Det_Th,
-unlike `cut`, which takes it only above 1 degree. `raw_counts=True` (the window's preference `gisaxs_raw_counts`) gives the
+typed) and `pinhole=True`, as the window's box: the horizontal angle takes the S4-S5 pinhole distance above Det_Th
+1 degree and the sample-detector distance below it, as `cut` does (#682, the owner's choice of 2026-12-20, provisional;
+before, the map took the pinhole distance at every Det_Th). `raw_counts=True` (the window's preference `gisaxs_raw_counts`) gives the
 raw counts, their mean when summed, and refuses a `background` (a background is subtracted per Monc); an empty or None
 background means none. `points` ({scan: [points]}) uses only some frames; `progress=` is an `lss_core.progress.Progress`,
 checked before each frame. The map's `error` per cell is the pixels' sigma regridded linearly, as the window's.

@@ -817,9 +817,11 @@ def test_the_geometry_group_and_the_waiting_card(qapp, recorder, tmp_path):
     page = _reduce_page(qapp, m)
     assert page.useSpec.isChecked() and not page.distanceEdit.isEnabled() and not page.dbEdit.isEnabled()
     pin = addendum.cached().entries['pilatus.pinhole'].text         # the words moved to the Addendum (#647)
-    assert page.pinholeCheck.isChecked() and 'every Det_Th' in pin and page.pinholeCheck.property('addendum') == \
-        'pilatus.pinhole'
-    assert 'not been chosen' in pin and 'above Det_Th 1°' in pin
+    assert page.pinholeCheck.isChecked() and page.pinholeCheck.property('addendum') == 'pilatus.pinhole'
+    # #682 (the owner's a2 of 2026-12-20, provisional): the pinhole distance above Det_Th 1° only, so a GISAXS map's
+    # (Det_Th under 1°) takes the sample-detector distance; the entry says the choice is provisional
+    assert 'Det_Th > 1 deg' in pin and 'under 1°' in pin and '(#682), provisionally' in pin
+    assert 'every Det_Th' not in page.pinholeCheck.toolTip()
     page.useSpec.setChecked(False)
     assert page.distanceEdit.isEnabled() and page.dbEdit.isEnabled() and m.settings['distance'] is None
     page.distanceEdit.setText('600')
