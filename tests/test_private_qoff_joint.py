@@ -9,8 +9,8 @@ The edges are the first scan of every reflectivity series that crosses the criti
 above 1.2 Qc at water's Qc: the edge-width studies' selection, docs/studies/qz_resolution), up to ``CAP`` of them
 spread evenly over the files. On them:
 
-- no fit raises (a scan the reader cannot reduce, its frames absent say, is counted by its exception's type and
-  left out), and nine edges in ten or more get a Qoff, the joint fit's or, where it reads no width, the sharp edge
+- no fit raises (a scan the reader cannot reduce, its frames absent say, is counted by its refusal's kind, named
+  by a fixed phrase of the Experiment API's message so that no scan or file is said, and left out), and nine edges in ten or more get a Qoff, the joint fit's or, where it reads no width, the sharp edge
   fit's (a scan with an empty plateau gets none either way);
 - no error is widened by the misfit: the joint fit's error is the bootstrap's spread over the counting errors;
 - the joint fit reads a width on a fair share of the edges (the studies: about 86 % of the 0.04 mm edges, fewer
@@ -28,6 +28,21 @@ import numpy as np
 import pytest
 
 import private_data
+
+# The Experiment API's refusals, told apart by a fixed phrase of their messages; the label alone is reported (the
+# messages name the scan and the file, which stay private: docs/PRIVACY.md)
+REFUSALS = (('no frame found', 'no frames'), ('no frames with images', 'no frames'),
+            ('is not a Pilatus scan', 'not a Pilatus scan'), ('factor is not known', 'absorber factor unknown'),
+            (' column', 'a column missing'))
+
+
+def _refusal(e):
+    """The kind of refusal ``e`` is, by REFUSALS' phrases; else its type's name and 'other'."""
+    msg = str(e)
+    for phrase, label in REFUSALS:
+        if phrase in msg:
+            return '%s: %s' % (type(e).__name__, label)
+    return '%s: other' % type(e).__name__
 
 pytestmark = [pytest.mark.private, pytest.mark.slow]
 
@@ -123,7 +138,8 @@ def test_qoff_and_the_resolution_on_the_owners_edges():
             d = np.asarray(exp.reflectivity([n], errors='budget').per_scan[n], float)
             q, r, s = d[:, 0], d[:, 1], d[:, 2]
         except Exception as e:     # noqa: BLE001 (a scan the reader cannot reduce here: counted by type, left out)
-            unreduced[type(e).__name__] = unreduced.get(type(e).__name__, 0) + 1
+            kind = _refusal(e)
+            unreduced[kind] = unreduced.get(kind, 0) + 1
             continue
         try:
             joint = F.propose_qoff(q, r, s, qc=qc, method='qres_qoff', bootstrap=20, beta=beta, energy_kev=energy)
