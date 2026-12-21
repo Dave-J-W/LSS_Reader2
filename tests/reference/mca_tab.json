@@ -3587,7 +3587,7 @@
                        "signals": {
                         "currentIndexChanged": 1
                        },
-                       "tooltip": "Line's centre, elements only."
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                       },
                       {
                        "hidden": true,
@@ -3599,7 +3599,7 @@
                       "edited": 1,
                       "finished": 1
                      },
-                     "tooltip": "Line's centre, elements only."
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -10836,7 +10836,7 @@
                        "signals": {
                         "currentIndexChanged": 1
                        },
-                       "tooltip": "Line's centre, elements only."
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                       },
                       {
                        "hidden": true,
@@ -10848,7 +10848,7 @@
                       "edited": 1,
                       "finished": 1
                      },
-                     "tooltip": "Line's centre, elements only."
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -15410,7 +15410,7 @@
                        "signals": {
                         "currentIndexChanged": 1
                        },
-                       "tooltip": "Line's centre, elements only."
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                       },
                       {
                        "hidden": true,
@@ -15422,7 +15422,7 @@
                       "edited": 1,
                       "finished": 1
                      },
-                     "tooltip": "Line's centre, elements only."
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -19667,7 +19667,7 @@
                  "signals": {
                   "currentIndexChanged": 1
                  },
-                 "tooltip": "Line's centre, elements only."
+                 "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                 },
                 {
                  "hidden": true,
@@ -19679,7 +19679,7 @@
                 "edited": 1,
                 "finished": 1
                },
-               "tooltip": "Line's centre, elements only."
+               "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
               }
              ],
              "hidden": true
@@ -24879,7 +24879,7 @@
                        "signals": {
                         "currentIndexChanged": 1
                        },
-                       "tooltip": "Line's centre, elements only."
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                       },
                       {
                        "hidden": true,
@@ -24891,7 +24891,7 @@
                       "edited": 1,
                       "finished": 1
                      },
-                     "tooltip": "Line's centre, elements only."
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
