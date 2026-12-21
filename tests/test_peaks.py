@@ -1,6 +1,7 @@
 """lss_core.fitcore.peaks: finding and fitting peaks in line cuts, profiles and
 spectra (owner, 2026-11-21). Synthetic data with a known truth."""
 import math
+import threading
 
 import numpy as np
 import pytest
@@ -8,6 +9,13 @@ import pytest
 from lss_core.fitcore import peaks
 
 G = 2 * math.sqrt(2 * math.log(2))
+
+
+def _this_thread(real, stand_in):
+    """curve_fit's stand-in for the calls made on this thread, the real curve_fit for any other: an earlier test's
+    worker thread still fitting is neither counted nor changed (#851's flake, quick 3/4: 5 calls counted for 3)."""
+    owner = threading.get_ident()
+    return lambda *a, **k: (stand_in if threading.get_ident() == owner else real)(*a, **k)
 
 
 def _gauss(x, c, fwhm, h):
@@ -289,7 +297,7 @@ def test_grid_starts_stop_at_their_cap_where_two_peaks_share_the_window(monkeypa
     def spy(*a, **k):
         calls.append((k.get('sigma') is not None, k.get('max_nfev')))
         return real(*a, **k)
-    monkeypatch.setattr(scipy.optimize, 'curve_fit', spy)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', _this_thread(real, spy))
     e = np.linspace(7.8, 9.3, 151)
     y = _poisson(20 + _gauss(e, 8.26, 0.078, 400) + _gauss(e, 8.631, 0.079, 60), 11)
     peaks.fit_series(e, [y], [np.sqrt(np.maximum(y, 1))],
@@ -371,7 +379,7 @@ def _collapse_first_start(monkeypatch):
             q[0], q[1], q[2] = 4.94e-323, 8.16, 0.05
             return q, np.eye(len(q))
         return real(f, x, y, p0=p0, **k)
-    monkeypatch.setattr(scipy.optimize, 'curve_fit', fake)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', _this_thread(real, fake))
     return calls
 
 

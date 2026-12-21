@@ -4,6 +4,7 @@ import dataclasses
 import math
 import os
 import warnings
+import threading
 
 import numpy as np
 import pytest
@@ -119,6 +120,13 @@ def test_a_width_at_its_bound_is_not_used():
     assert not m['used'] and 'at its bound' in m['why'], m['why']
 
 
+def _this_thread(real, stand_in):
+    """curve_fit's stand-in for the calls made on this thread, the real curve_fit for any other: an earlier test's
+    worker thread still fitting is neither counted nor changed (#851's flake, quick 3/4: 5 calls counted for 3)."""
+    owner = threading.get_ident()
+    return lambda *a, **k: (stand_in if threading.get_ident() == owner else real)(*a, **k)
+
+
 def _counting(monkeypatch):
     """curve_fit counted, and its ``max_nfev`` noted, in measure_noise's fits."""
     import scipy.optimize
@@ -127,7 +135,7 @@ def _counting(monkeypatch):
     def counted(*a, **k):
         calls.append(k.get('max_nfev'))
         return real(*a, **k)
-    monkeypatch.setattr(scipy.optimize, 'curve_fit', counted)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', _this_thread(real, counted))
     return calls
 
 
@@ -195,7 +203,7 @@ def test_the_refusals_say_what_to_do(monkeypatch):
             raise RuntimeError('test')
         return real(f, xx, yy, p0=p0, **kw)
     with monkeypatch.context() as mp:
-        mp.setattr(scipy.optimize, 'curve_fit', no_profile)
+        mp.setattr(scipy.optimize, 'curve_fit', _this_thread(real, no_profile))
         got = fluo.measure_noise(e, y, 10.0, s)
     assert not got['used'] and got['fwhm_stat_err'] == float('inf')
     assert 'has no error' in got['why'] and 'inf' not in got['why'] and 'set the detector\'s noise' in got['why']

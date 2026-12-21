@@ -78,11 +78,19 @@ def acts_words(option, model=TWO_MODELS):
     return None
 
 
+# a row whose label alone does not say what it does: its tooltip's sentence instead of the label (no full stop; the
+# acts words follow it). 'line.centre': main man's wording, #739 comment 7915103280 (posted after the owner's answer
+# on mockup m05a, comment 7890039285, which chose the two values; the sentence is not the owner's)
+ROW_SENTENCES = {
+    'line.centre': "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit",
+}
+
+
 def short_tip(option, model=TWO_MODELS):
-    """The row's one-sentence tooltip: its label and, where it acts on one fit under ``model`` (``acts_words``),
-    which (#738's spec: those words go when the one engine of #739 takes the option in)."""
+    """The row's one-sentence tooltip: its label (or its ``ROW_SENTENCES`` sentence) and, where it acts on one fit under
+    ``model`` (``acts_words``), which (#738's spec: those words go when the one engine of #739 takes the option in)."""
     acts = acts_words(option, model)
-    return '%s%s.' % (option.label, ', ' + acts if acts else '')
+    return '%s%s.' % (ROW_SENTENCES.get(option.path, option.label), ', ' + acts if acts else '')
 
 
 class Control(QWidget):
