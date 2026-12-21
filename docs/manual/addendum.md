@@ -589,9 +589,9 @@ Off (default since 2026-12-03, #390, #388): frames of a PILATUS3 whose camserver
 <!-- key: pilatus.pinhole; controls: pilPinholeCheckBox, gisaxsRawPinholeCheckBox, gisaxsReducePinholeCheckBox; also: 5, 6, 7 -->
 *Main window › Pilatus tab, below the frames, beside the colour scale; also Experiment layout › GISAXS › Raw data and Reduce & fit, Geometry, "Pinhole distance"*
 
-Pinhole geometry (the default; owner, 2026-11-18). In the main window's GID cuts, frames at Det_Th > 1 deg get their horizontal angle from the S4-detector distance (#B1 4th number), each column through the pinhole; the vertical angle always uses the sample-detector distance. Untick for the sample-detector distance everywhere.
+Pinhole geometry (the default; owner, 2026-11-18). In the main window's GID cuts and its GISAXS map, frames at Det_Th > 1 deg get their horizontal angle from the S4-detector distance (#B1 4th number), each column through the pinhole; below Det_Th 1 deg, and always for the vertical angle, the sample-detector distance. Untick for the sample-detector distance everywhere.
 
-In the Experiment layout (GISAXS › Raw data and Reduce & fit, Geometry), ticked (the Experiment layout's default): the horizontal angle (2θ) takes the S4–S5 pinhole distance at every Det_Th, as the main window's GISAXS view does. The GID cuts above take it only above Det_Th 1°, and a GISAXS map's Det_Th is under 1°, so the two give different Qxy. Unticked: the header's sample-detector distance. Which one a GISAXS map should use has not been chosen by the owner yet, so the window's is kept.
+In the Experiment layout (GISAXS › Raw data and Reduce & fit, Geometry), ticked (the Experiment layout's default): the same rule, as the main window's GISAXS view takes it, so a GISAXS map, whose Det_Th is under 1°, takes the header's sample-detector distance. Unticked: that distance at every Det_Th. The owner chose this on 2026-12-20 (#682), provisionally: it may change when a direct-beam frame or a user's own calibration at a GISAXS setup is at hand. Before, a GISAXS map took the pinhole distance at every Det_Th: on GISAXS-1's header (S2D_Dist 1022.5 mm, pinhole distance 685 mm) a pixel now reads 0.77× the Qxy it read then. A Pilatus 1M header has no pinhole distance, so its maps did not change.
 
 <a id="pilatus.movie-play"></a>
 ### Play or pause (movie)
