@@ -62,13 +62,16 @@ def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, 
     else:                                             # 'strip', or 'auto' where the escape needs no fit
         fdata = [_fl.strip_escape(d, escape_scale) for d in data]
     o, width_at = options, None
+    # #739, width law C: the law's level and the series' rate where the law is handed in; none: the noise, no rate
+    law_level = _fl.held_level(noise_kev, noise_source, law.get('n_elements'), law.get('series_rate_mcps'))[0]
+    law_rate = law.get('series_rate_mcps') or 0.0
     if detector_width is None:                        # #334: the detector's width for one spectrum
         detector_width = len(data) == 1
-    if detector_width:
+    if detector_width:                                # (a series under law C is Fit lines' width from the sum: C0)
         found = [f.centre for f in xr if f.ok]
         width_at = centre if centre is not None else (float(np.median(found)) if found else None)
         if width_at is not None:
-            o = dataclasses.replace(o, fwhm=_fl.detector_fwhm(width_at, noise_kev))
+            o = dataclasses.replace(o, fwhm=_fl.detector_fwhm(width_at, law_level, rate_mcps=law_rate))
     if options.x_range and not o.window and (centre is not None or o.n_peaks == 1):   # #407: the window is the box
         lo, hi = min(options.x_range), max(options.x_range)
         o = dataclasses.replace(o, window=max(abs(centre - lo), abs(hi - centre)) if centre is not None else hi - lo)
@@ -80,9 +83,9 @@ def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, 
     j = peaks.line_index(ref, o.centres) if each else None
     refused, limits, why_fallback, found_at, fallback_kind, delta_chi2 = '', [], '', None, '', None
     if credible and each and j is not None:
-        refused = _fl.credible_line(ref, j, centre, noise_kev)
+        refused = _fl.credible_line(ref, j, centre, law_level, rate_mcps=law_rate)
         if not refused and not o.fwhm and centre is not None and options.x_range:
-            fw = _fl.detector_fwhm(centre, noise_kev)
+            fw = _fl.detector_fwhm(centre, law_level, rate_mcps=law_rate)
             delta_chi2 = _fl.line_delta_chi2(x, fdata, templates, scale, ref, j, at=(centre, fw))
             if not delta_chi2 > _fl.LINE_DELTA_CHI2:  # the owner's rule (#441, #446)
                 refused = _fl.line_test_refusal(ref, j, fw, delta_chi2, centre)

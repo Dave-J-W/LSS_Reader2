@@ -38,10 +38,11 @@ def _preset(pid='gauss', **paths):
     return p
 
 
-def _fit_lines_of(po, data, before_9b=False, **more):
+def _fit_lines_of(po, data, before_9b=False, detector_width=None, **more):
     s, x = po.sum, po.extra
     run = fit_line_series_before_9b if before_9b else fl.fit_line_series
-    return run(data, s['options'], detector_width=s['detector_width'], noise_kev=s['noise_kev'],
+    dw = s['detector_width'] if detector_width is None else detector_width
+    return run(data, s['options'], detector_width=dw, noise_kev=s['noise_kev'],
                               strip_escapes=s['strip_escapes'], poisson=x['poisson'],
                               width_from_run=x['width_from_run'], fallback=x['fallback'],
                               limits_when_refused=x['limits_when_refused'], family=x['family'], **more)
@@ -73,14 +74,17 @@ def test_two_models_is_fit_lines_and_the_engine_as_before_to_the_bit(pid):
 
 @pytest.mark.parametrize('paths', [{}, {'sum__shape': 'pseudo-voigt'}, {'sum__width': 'detector'},
                                    {'sum__escape': 'fit'}, {'statistics__weights': 'data'}, {'sum__n_peaks': 2}],
-                         ids=['rung 0', 'pseudo-Voigt', "the detector's width", 'escape fitted', 'data weights',
-                              'two peaks'])
+                         ids=['rung 0', 'pseudo-Voigt', "the detector's width (C0: the sum's)", 'escape fitted',
+                              'data weights', 'two peaks'])
 def test_rung_0_through_the_entry_is_fit_lines_to_the_bit(paths):
     sp, tot = T.gen(others=((5.27, 0.4),)) if paths.get('sum__n_peaks') else T.gen()
     p = _preset('fit-lines', **paths)
     fo = T.fo(n=2) if paths.get('sum__n_peaks') else T.fo()
     r = M.fit(tot, p, elements=sp, line_options=fo)
-    f = _fit_lines_of(M.options_of(p, fo), tot, before_9b=True)
+    # #739, width law C: the detector's width on a series with no rates is the series' own width (C0), Fit lines'
+    # width from the sum
+    c0 = False if paths.get('sum__width') == 'detector' else None
+    f = _fit_lines_of(M.options_of(p, fo), tot, before_9b=True, detector_width=c0)
     assert f['each'] and r['model'] == 'fit-lines'
     _same_sum(r, f)
     assert r['fallback_kind'] == f['fallback_kind'] and repr(r['limits']) == repr(f['limits'])

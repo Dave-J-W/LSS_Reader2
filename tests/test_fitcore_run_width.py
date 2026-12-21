@@ -641,13 +641,14 @@ def test_the_run_width_reaches_every_user_of_the_detector_width(monkeypatch):
     monkeypatch.setattr(fluo, 'edge_lines', spy('edge', fluo.edge_lines, lambda a, k: a[4]))
     monkeypatch.setattr(fluo, 'fit_escape', spy('escape', fluo.fit_escape, lambda a, k: a[2]))
     monkeypatch.setattr(fluo, 'line_limits', spy('limits', fluo.line_limits, lambda a, k: a[2]))
-    monkeypatch.setattr(fluo, 'credible_line', lambda ref, j, centre, noise_kev=0.12: seen.setdefault(
-        'credible', []).append(noise_kev) or 'forced (test)')           # the fallback forced: the limits run
+    monkeypatch.setattr(fluo, 'credible_line', lambda ref, j, centre, noise_kev=0.12, rate_mcps=0.0: seen.setdefault(
+        'rate', []).append(rate_mcps) or seen.setdefault('credible', []).append(noise_kev) or 'forced (test)')
+    #                                                                     the fallback forced: the limits run
     r = fluo.fit_line_series(data, o, beam_kev=6.1, family='La L', strip_escapes='fit')
     nk = r['noise']['kev']
     assert r['noise']['source'] == 'run' and 0.17 < nk < 0.23, nk
     fw = fluo.detector_fwhm(LA_KA, nk)
-    assert seen['credible'] == [nk] and seen['edge'] == [nk]
+    assert seen['credible'] == [nk] and seen['edge'] == [nk] and seen['rate'] == [0.0]   # no rates: no rate term
     assert seen['escape'] == [pytest.approx(fw, rel=1e-12)] and seen['limits'] == [pytest.approx(fw, rel=1e-12)]
     assert r['fallback'] and r['options'].fwhm == pytest.approx(fw, rel=1e-12) and r['width_err'] is not None
     assert r['edge_lines'] == [pytest.approx(5.0421, abs=1e-4)]

@@ -124,13 +124,24 @@ CASES = {
     'escape auto': (lambda: _escape('auto'), 'asked'),
     'escape stripped': (lambda: _escape(True), 'asked'),
     'noise from the run': (lambda: _run_noise(0, 'sum'), 'asked'),
-    'noise from the run, the detector\'s width': (lambda: _run_noise(30000, 'detector'), ''),
+    'noise from the run, the detector\'s width (C0: the sum\'s)': (lambda: _c0(_run_noise(30000, 'detector')),
+                                                                  'asked'),
     'the family\'s line at the edge': (_edge, 'asked'),
-    'refused: asked, with rates': (lambda: _with_rates(lambda: TF.series(n=6)[:2] + (TF.OPT, {}, {})), 'asked'),
+    'refused: asked, with rates': (lambda: _with_rates(lambda: TF.series(n=6)[:2] + (TF.OPT, {}, {}), (0.28, 0.35)),
+                                   'asked'),
     'refused: centre, with rates': (lambda: _with_rates(lambda: gen(centre=5.1, factor=1.0, area=2e5) + (fo(), {}, {}),
                                                         (0.28, 0.35)), 'centre'),
     'noise from the run, with rates': (lambda: _with_rates(lambda: _run_noise(0, 'sum')), 'asked'),
 }
+
+
+def _c0(case):
+    """#739, width law C: the engine's Width 'detector' on a series with no rates holds the series' own width (C0),
+    so the chain it equals is Fit lines' with the width from the sum. Its width is then fitted on the sum, so the
+    line test runs in full: this series' line is not shown to differ from the detector's, and both fall back at the
+    noise measured from the run (#799 item 2's path, as before C)."""
+    sp, tot, o, fkw, ekw = case
+    return sp, tot, o, dict(fkw, detector_width=False), ekw
 
 
 def _with_rates(make, mcps=(0.1, 0.6)):
@@ -315,7 +326,7 @@ def _fe():
 COMBOS = {   # (the data: 'fe', 'kept' or 'back'), the options beside line_test 'on'
     'the width from the sum, kept': ('kept', dict(centre='held', width='sum')),
     'the width pulled, kept': ('kept', dict()),
-    'the detector\'s width (no line test: the width is not fitted)': ('detector', dict(width='detector')),
+    'the detector\'s width (law C: fitted on the sum), falls back': ('back', dict(width='detector')),
     'a fixed width, kept': ('kept', dict(width='fixed', fixed_fwhm_kev=0.25)),
     'a pseudo-Voigt core, kept': ('kept', dict(core='pseudo-voigt')),
     'the tail held, falls back': ('back', dict(shape='tail')),
@@ -344,9 +355,8 @@ def test_every_combination_under_the_line_test_has_a_number_and_an_error(name):
     else:
         sp, tot = gen() if data == 'kept' else TF.series(n=6)[:2]
         eo = E.ElementsOptions(line_options=fo() if data == 'kept' else TF.OPT, line_test='on', **kw)
-    # (with the detector's width, as in Fit lines, only the check runs: the series fit does not fit the width)
     fe = E.fit_elements(sp, tot, eo)
-    if data in ('kept', 'back', 'detector'):
+    if data in ('kept', 'back'):
         assert bool(fe.line_test['fallback_kind']) == (data == 'back')
     for rs in [fe.total] + fe.each:
         for r in rs:

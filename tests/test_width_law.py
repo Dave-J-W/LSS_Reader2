@@ -117,7 +117,7 @@ def test_with_no_rates_the_detector_width_is_the_series_own_at_every_point(serie
     w_sum, w_el = held(r)
     assert np.ptp(w_el, axis=1).max() < 1e-12 and np.ptp(w_sum) < 1e-12           # one width each: no rate
     s_sum, s_el = held(fit(series, width='sum'))                                   # each at its own series sum's
-    assert np.allclose(w_el, s_el, rtol=1e-12, atol=0) and np.allclose(w_sum, s_sum, rtol=1e-12, atol=0)
+    assert np.array_equal(w_el, s_el) and np.array_equal(w_sum, s_sum)             # C0 is the width 'sum', to the bit
     assert 'no rates given: every point holds' in r.notes, r.notes
 
 
@@ -226,3 +226,71 @@ def test_the_fallbacks_law_reads_the_areas_closer_than_its_one_width(weak):
     gap = (np.array([c['area'] for c in one.combined]) - np.array([c['area'] for c in law.combined])) / truth
     assert gap[0] > 0.03 and gap[-1] < -0.03, gap  # one width: too wide at the low rates, too narrow at the high
     assert np.all(np.diff(gap) < 0), gap           # falling with the rate
+
+
+# ---- the line test: its expected width at the law; Width 'detector' anchored at the series' kept line
+
+def test_the_line_tests_expected_width_is_the_law_at_the_series_rate():
+    o, shape = F.fallback_shape(X, OPT, CENTRE, F.NOISE_KEV_MULTI)
+    p = shape.peaks[0]
+    wide = replace(shape, peaks=[replace(p, fwhm=2.6 * p.fwhm)])       # 2.6 x the law's width at no rate
+    assert 'not the element' in F.credible_line(wide, 0, CENTRE, F.NOISE_KEV_MULTI)
+    r = 1.0                                                             # at 1 Mcps the law's width is wider: credible
+    assert 2.6 * p.fwhm / F.detector_fwhm(CENTRE, F.NOISE_KEV_MULTI, rate_mcps=r) <= F.WIDTH_RANGE[1]
+    assert F.credible_line(wide, 0, CENTRE, F.NOISE_KEV_MULTI, rate_mcps=r) == ''
+    assert F.credible_line(wide, 0, CENTRE, 0.12) == F.credible_line(wide, 0, CENTRE, 0.12, rate_mcps=0.0)
+
+
+def test_under_the_line_test_the_detector_width_is_anchored_at_the_kept_line(series):
+    r = fit(series, width='detector', line_test='on', centre='held', rates=RATES * 1e6)
+    assert r.line_test['fallback_kind'] == '' and not r.line_test['refused']
+    assert r.series['held_width_law']['source'] == 'series'                        # the sum's own width, credible
+    _w_sum, w_el = held(r)
+    dev = 1e3 * (w_el - series[3])
+    assert np.max(np.abs(dev)) < 3.0, np.round(dev, 1)                             # eV
+    plain = fit(series, width='detector', line_test='on', centre='held')            # no rates: C0, the width 'sum'
+    same = fit(series, width='sum', line_test='on', centre='held')
+    assert [held(plain)[0].tolist(), held(plain)[1].tolist()] == [held(same)[0].tolist(), held(same)[1].tolist()]
+    assert [c['area'] for c in plain.combined] == [c['area'] for c in same.combined]
+
+
+def test_one_spectrum_keeps_the_detector_model_at_its_rate(series):
+    sp, tot = series[0], series[1]
+    one = E.fit_elements([s[:1] for s in sp], tot[:1], E.ElementsOptions(line_options=OPT, strip_escapes=False,
+                                                                         width='detector', rates=RATES[:, :1] * 1e6))
+    rec = one.series['held_width_law']
+    assert rec['source'] == 'default' and rec['level_kev'] == F.NOISE_KEV_MULTI    # #334: no anchor on one spectrum
+    lr = E.law_rates(RATES[:, :1] * 1e6, [s[:1] for s in sp], tot[:1], OPT.x_range)[0]
+    assert one.total[0].peaks[0].fwhm == F.detector_fwhm(CENTRE, F.NOISE_KEV_MULTI, rate_mcps=float(lr['total'][0]))
+
+
+# ---- the family's groups: the width's ratio at each point's rate
+
+def test_a_groups_width_ratio_is_the_law_at_the_points_rate():
+    plan = dict(groups={'a': dict(inten=[1.0], kev=[8.05], name='Ka1'), 'b': dict(inten=[0.2], kev=[8.9], name='Kb1')},
+                main='a', selected=['b'], top=[1.0])
+    plain = E._companions_at(plan, 0, 'table', 0.12)
+    assert plain['s'] == [F.detector_fwhm(8.9, 0.12) / F.detector_fwhm(8.05, 0.12)]
+    assert E._companions_at(plan, 0, 'table', 0.12, rate_mcps=0.0) == plain        # no rate: as before
+    at = E._companions_at(plan, 0, 'table', 0.090, rate_mcps=0.4)
+    assert at['s'] == [F.detector_fwhm(8.9, 0.090, rate_mcps=0.4) / F.detector_fwhm(8.05, 0.090, rate_mcps=0.4)]
+
+
+def test_the_family_s_groups_take_the_law_where_the_width_holds_it():
+    import test_family_lines as FL
+    sp, tot, _ = FL.series(FL.X_CU, FL.CU_LINES, seed=5)
+    n_el, n_pt = len(sp), len(tot)
+    rates = np.outer(np.linspace(0.9, 1.1, n_el), np.linspace(0.1, 0.6, n_pt)) * 1e6
+    got = E.fit_elements(sp, tot, FL.cu_options(n_pt, family_lines='window', family='Cu K', width='detector',
+                                                rates=rates))
+    lr = E.law_rates(rates, sp, tot, FL.cu_options(n_pt).line_options.x_range)[0]
+    comps = got.series['companions']
+    plan_e = [(c['de'][0], c['s'][0]) for c in comps]
+    e0 = FL.CU_A[0]
+    for k, (de, s) in enumerate(plan_e):                  # the default level on three elements with rates, 0.090
+        want = F.detector_fwhm(e0 + de, F.NOISE_KEV_MULTI, rate_mcps=float(lr['total'][k])) / \
+            F.detector_fwhm(e0, F.NOISE_KEV_MULTI, rate_mcps=float(lr['total'][k]))
+        assert s == pytest.approx(want, rel=1e-3), (k, s, want)
+    assert np.all(np.diff([s for _, s in plan_e]) < 0)    # the rate's share shrinks the energy term's ratio
+    none = E.fit_elements(sp, tot, FL.cu_options(n_pt, family_lines='window', family='Cu K', width='detector'))
+    assert len({c['s'][0] for c in none.series['companions']}) == 1   # no rates: one ratio, the noise's

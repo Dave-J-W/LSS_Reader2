@@ -448,7 +448,7 @@ CENTRE_TOLERANCE = 0.5      # × that FWHM: the sum's line farther than this fro
 LINE_DELTA_CHI2 = 25.0
 
 
-def credible_line(ref, j, centre, noise_kev=0.12):
+def credible_line(ref, j, centre, noise_kev=0.12, rate_mcps=0.0):
     """'' when line ``j`` of the sum's fit ``ref`` can be the element's line, else why not (#259). Near the
     detection limit the fit of the sum can lock onto noise: a "line" far narrower or wider than the detector
     makes, or away from the energy asked for. Every spectrum then inherits that shape, and the few that survive
@@ -456,9 +456,10 @@ def credible_line(ref, j, centre, noise_kev=0.12):
     Zn line at 10 % of the background; the credible fits there sit within 0.07 FWHM of the line, widths
     0.76–1.10 × the model's). The test uses the detector model (``detector_fwhm`` at ``noise_kev``) and the
     energy asked for, never a truth: the width within ``WIDTH_RANGE`` × the model's (real lines run to about
-    1.65 ×, C69), the centre within ``CENTRE_TOLERANCE`` × that width of ``centre`` when one is given."""
+    1.65 ×, C69), the centre within ``CENTRE_TOLERANCE`` × that width of ``centre`` when one is given. #739, width
+    law C: the model at the series' rate ``rate_mcps`` (``noise_kev`` then the law's level, ``held_level``)."""
     p = ref.peaks[j]
-    expect = detector_fwhm(centre if centre is not None else p.centre, noise_kev)
+    expect = detector_fwhm(centre if centre is not None else p.centre, noise_kev, rate_mcps=rate_mcps)
     ratio = p.fwhm / expect if expect > 0 else float('nan')
     if not (WIDTH_RANGE[0] <= ratio <= WIDTH_RANGE[1]):
         return ('the line found in the sum is %.3g keV wide, %.2f × the detector\'s %.3g keV at %.3g keV (credible: '
