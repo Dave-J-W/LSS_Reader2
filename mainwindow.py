@@ -484,6 +484,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         addendumtip.tip(self.ui.imageSelectAllCheckBox,'Select every frame (or spectrum) of the selected scans.',
                         'main.select-all-frames')
         self.ui.imageListWidget.clicked.connect(self.unSelectedAllImages)
+        self.ui.scanListWidget.clicked.connect(self.scansClickedAgain)
         self.ui.pilSpecCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.pilCMapComboBox.currentIndexChanged.connect(self.update2dPlots)
         self.ui.pilMinLineEdit.returnPressed.connect(self.update2dPlots)
@@ -1075,16 +1076,21 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 item.setToolTip('Scan %d: not part of a series' % num)
 
     def eventFilter(self,obj,event):
-        """A mouse press or key press in the scan list is the user's own
-        selection: only then is it widened to whole series (expandToSeries)."""
+        """A mouse press, mouse release or key press in the scan list is the
+        user's own selection: only then is it widened to whole series
+        (expandToSeries). #712: the release counts too, since a plain click on
+        a scan that is already selected changes the selection only when the
+        button is released."""
         from PyQt5.QtCore import QEvent
         if (hasattr(self,'ui') and event.type()==QEvent.KeyPress and hasattr(self,'pilFrames')
                 and obj is self.pilFrames.glw and self.pilMovieKey(event)):
             return True                      # the movie's keys (F69, owner Q7), before pyqtgraph's
         lw=getattr(self.ui,'scanListWidget',None) if hasattr(self,'ui') else None
         if lw is not None and obj in (lw,lw.viewport()) and event.type() in (QEvent.MouseButtonPress,
+                                                                             QEvent.MouseButtonRelease,
                                                                              QEvent.KeyPress):
             self.seriesUserAction=True
+            self.seriesUserCtrl=bool(event.modifiers() & Qt.ControlModifier)
             QTimer.singleShot(0,self.endSeriesUserAction)
         return super().eventFilter(obj,event)
 
@@ -1107,14 +1113,17 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     def expandToSeries(self):
         """With "Whole series" on, a scan the user has just added to the
         selection brings the other data scans of its series (one selection,
-        signals blocked); scans removed stay removed."""
+        signals blocked); scans removed with Ctrl stay removed. #712: without
+        Ctrl, a click or key chooses its scans afresh, so a click on a scan of
+        the series already selected keeps the series (it took that scan alone,
+        as it was not new)."""
         now=set(self.selectedScanNumbersInList())
         before=getattr(self,'scanSelectionBefore',set())
         self.scanSelectionBefore=now
         box=getattr(self,'seriesWholeCheckBox',None)
         if box is None or not box.isChecked() or not getattr(self,'seriesUserAction',False):
             return
-        added=now-before
+        added=now-before if getattr(self,'seriesUserCtrl',False) else now
         extra=set()
         for s in getattr(self,'seriesList',[]):
             members=set(s.data_scans)
@@ -2082,6 +2091,20 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if self.ui.imageSelectAllCheckBox.checkState()==0 or self.ui.imageListWidget.count()==0:
             return
         self.selectAllImages()
+
+    def scansClickedAgain(self,_index=None):
+        """#712 (the owner, 2026-12-20: "Try selecting the scans again"): a click in the scan list that leaves the
+        scan selection as it was, such as a click on the one scan already selected, selects every frame or spectrum
+        of the scans again, as a new selection does (#295). Before, it changed nothing, and after a click on one
+        frame or a stopped read (#592) Ref Patch reduced only the frames still selected. A click that changes the
+        selection has already ticked "Select All" (scanListChanged), so it is left alone here."""
+        box=self.ui.imageSelectAllCheckBox
+        if box.checkState()!=0 or not self.selectedScanNums or self.ui.imageListWidget.count()==0:
+            return
+        if set(self.selectedScanNumbersInList())!=set(self.selectedScanNums):
+            return
+        box.setCheckState(Qt.Checked)
+        self.selectAllFramesOfNewScans()
             
     def scanListInputChanged(self):
         if len(self.scanlines)==0:   # no scans listed: nothing to select
@@ -5527,16 +5550,16 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         else:
             self.unSelectedAllImages()
                 
-    def unSelectedAllImages(self):
-        if self.ui.imageSelectAllCheckBox.checkState()!=0 and self.specPar[self.selectedScanNums[0]]['Detector']=='Pilatus':
-            # self.disconnect(self.ui.imageListWidget,SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
-            self.ui.imageListWidget.itemSelectionChanged.disconnect(self.imageSelectedScanChanged)
-            for items in self.selectedPilFrames:
-                items.setSelected(False)
-            self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
-            self.ui.imageSelectAllCheckBox.setCheckState(0)
-        elif self.ui.imageSelectAllCheckBox.checkState()!=0 and self.specPar[self.selectedScanNums[0]]['Detector']=='Vortex':
-            self.ui.imageSelectAllCheckBox.setCheckState(0)
+    def unSelectedAllImages(self,_index=None):
+        """A click on a frame or spectrum (or "Select All" unticked): the box is unticked, and the next scan
+        selection ticks it again (#295). The list keeps the selection the click made, as any list does: the one
+        frame clicked, or one more or one less with Ctrl. #712: the frames selected before the click were deselected
+        here, the clicked frame among them (it was already read and listed as selected), so with the box ticked by
+        default the list showed no frame selected while one was read, and Ref Patch reduced that one."""
+        box=self.ui.imageSelectAllCheckBox
+        if box.checkState()!=0 and self.selectedScanNums and \
+                self.specPar[self.selectedScanNums[0]]['Detector'] in ('Pilatus','Vortex'):
+            box.setCheckState(0)
         self.ui.gixSumCheckBox.setCheckState(0)
 
 
