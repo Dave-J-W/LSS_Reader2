@@ -1849,12 +1849,27 @@ def _width_source(opt, o, shape, total):
     """The FWHM held at every point by the width 'detector' or 'fixed' (module docs, "Where the width comes from";
     #739 step 3), or None ('pulled', 'sum'), and its notes. ``o``: the line options; ``shape``: the series fit's
     (centre, FWHM); ``total``: the sum's spectra as given (the elastic's width is measured on them, as Fit lines'
-    ``width_from_run`` measures it before the escape's strip)."""
+    ``width_from_run`` measures it before the escape's strip). For 'detector' this is the width at the noise found
+    here, before the law in the rate (``_law_widths``) moves it to each point."""
     if opt.width == 'fixed':
         return float(opt.fixed_fwhm_kev), ['the width held at %.4g keV, fixed' % opt.fixed_fwhm_kev]
     if opt.width != 'detector':
         return None, []
+    noise, how, _src = _noise_of(opt, o, total)
+    at = float(o.centres[0]) if o.centres else (float(opt.detector_at_kev) if opt.detector_at_kev is not None
+                                                 else float(shape[0]))
+    w = detector_fwhm(at, noise)
+    return w, ["the width held at the detector's, %.4g keV FWHM at %.4g keV (the noise %.3g keV, %s)"
+               % (w, at, noise, how)]
+
+
+def _noise_of(opt, o, total):
+    """(the noise in keV, how it was found, its source: 'set', 'given', 'run' or 'default') for the width
+    'detector': as set, or measured from the elastic peak on the series' sum where ``noise_from_run`` asks."""
     noise, how = float(opt.noise_kev), 'as set'
+    given = abs(noise - _fl.NOISE_KEV_DEFAULT) > 1e-12
+    noise_set = given if opt.noise_set is None else bool(opt.noise_set)        # as the line test reads it
+    src = 'set' if noise_set else 'given' if given else 'default'
     if opt.noise_from_run:
         b = None if opt.beam_kev is None else np.asarray(opt.beam_kev, float).ravel()
         b = None if b is None else b[np.isfinite(b)]
@@ -1867,14 +1882,127 @@ def _width_source(opt, o, shape, total):
             arrays = [np.asarray(d, float) for d in total]
             got = measure_run_noise(arrays[0][:, 0], arrays, float(np.median(b)), o)
             if got.get('used'):
-                noise, how = float(got['noise_kev']), "measured from the elastic peak on the series' sum"
+                noise, how, src = float(got['noise_kev']), "measured from the elastic peak on the series' sum", 'run'
             else:
                 how = 'as set: the elastic peak gave no measurement (%s)' % (got.get('why') or 'no reason given')
-    at = float(o.centres[0]) if o.centres else (float(opt.detector_at_kev) if opt.detector_at_kev is not None
-                                                 else float(shape[0]))
-    w = detector_fwhm(at, noise)
-    return w, ["the width held at the detector's, %.4g keV FWHM at %.4g keV (the noise %.3g keV, %s)"
-               % (w, at, noise, how)]
+    return noise, how, src
+
+
+def _hw_at(v, k):
+    """A held width at point ``k``: ``v`` one width for every point, or one per point (the law in the rate)."""
+    return float(v[k]) if isinstance(v, (list, tuple, np.ndarray)) else float(v)
+
+
+def _window_counts(arrays, lo, hi):
+    """Each spectrum's counts in the window (lo, hi), from its values and their sigmas ((y / s)^2 summed: the counts
+    of a Poisson spectrum scaled by any monitor), 0 where it is absent."""
+    out = []
+    for d in arrays:
+        if d is None:
+            out.append(0.0)
+            continue
+        x, y, s = d[:, 0], d[:, 1], d[:, 2]
+        m = (x >= lo) & (x <= hi) & (s > 0) & np.isfinite(y)
+        out.append(float(np.sum((y[m] / s[m]) ** 2)))
+    return np.array(out)
+
+
+def _law_rates(opt, tot, els, window, n_el):
+    """The rates the law in the rate reads (#739, width law C): (each element's (elements x points, Mcps; an element
+    with no rate at a point takes the sum's there), the sum's per point (its elements' weighted by their counts in
+    the window), the series' rate of the sum (the sum's weighted by its counts), each element's series rate (its own
+    weighted by its counts)), or None and why, from ``opt.rates`` (elements x points, counts per second)."""
+    n_pt = len(tot)
+    if opt.rates is None or not n_el:
+        return None, 'no rates given'
+    r = np.asarray(opt.rates, float)
+    if r.shape != (n_el, n_pt):
+        return None, 'the rates are %s, not elements x points (%d x %d)' % (r.shape, n_el, n_pt)
+    lo_w, hi_w = window
+    rates = np.where(np.isfinite(r) & (r >= 0), r, np.nan) / 1e6
+    if not np.isfinite(rates).any():
+        return None, 'no rate is finite'
+    c = np.array([_window_counts(sp, lo_w, hi_w) for sp in els])               # (elements, points)
+    w = np.where(np.isfinite(rates), c, 0.0)
+    sw = w.sum(axis=0)
+    r_sum = np.where(sw > 0, np.sum(np.where(np.isfinite(rates), rates, 0.0) * w, axis=0) / np.where(sw > 0, sw, 1.0),
+                     np.nan)
+    if not np.isfinite(r_sum).any():
+        return None, 'no element with a rate has counts in the window'
+    r_sum = np.where(np.isfinite(r_sum), r_sum, float(np.nanmedian(r_sum)))
+    rates = np.where(np.isfinite(rates), rates, r_sum[None, :])
+    c_t = _window_counts(tot, lo_w, hi_w)
+    r_w = float(np.sum(c_t * r_sum) / np.sum(c_t)) if np.sum(c_t) > 0 else float(np.mean(r_sum))
+    r_we = [float(np.sum(c[e] * rates[e]) / np.sum(c[e])) if np.sum(c[e]) > 0 else r_w for e in range(n_el)]
+    return dict(each=rates, total=r_sum, series=r_w, series_each=r_we), ''
+
+
+def _law_widths(opt, o, shape, found, widths, lr, why_none, total, n_el):
+    """The width 'detector' as the law in the rate (#739, width law C; ``fluorescence.law_level``): the sum's and each
+    element's FWHM at each point, (dict(total=[per point], elements=[[per point] per element]), notes, the record).
+    Each part's level is its own series sum's width at the line (``widths``: the sum's and each element's, fitted on
+    the series' sums, as the width 'sum' holds them) at its series rate, where it is credible (within Fit lines' band
+    of the law's width at the noise; the sum's needs the series' line, ``found``); else the noise (as set or given,
+    measured from the elastic where asked; by default 0.090 keV on a multi-element detector, 0.12 keV on one). ``lr``:
+    ``_law_rates``' rates, or None (then every point holds its part's level at no rate: its series sum's width)."""
+    n_pt = len(total)
+    e_at = float(o.centres[0]) if o.centres else (float(opt.detector_at_kev) if opt.detector_at_kev is not None
+                                                   else float(shape[0]))
+    zero = np.zeros(n_pt)
+    r_t = zero if lr is None else lr['total']
+    r_e = [zero] * n_el if lr is None else list(lr['each'])
+    s_t = 0.0 if lr is None else lr['series']
+    s_e = [0.0] * n_el if lr is None else lr['series_each']
+    given = abs(float(opt.noise_kev) - _fl.NOISE_KEV_DEFAULT) > 1e-12
+    noise_set = given if opt.noise_set is None else bool(opt.noise_set)
+    check = float(opt.noise_kev) if (noise_set or given) else (_fl.NOISE_KEV_MULTI if n_el > 1 else
+                                                               _fl.NOISE_KEV_DEFAULT)
+    lo_r, hi_r = _fl.WIDTH_RANGE
+    noise = []                                       # (level, words, source) from the noise, made once if needed
+
+    def from_noise(rate):
+        if not noise:
+            n, how, src = _noise_of(opt, o, total)
+            if src == 'default':
+                n = _fl.NOISE_KEV_MULTI if n_el > 1 else _fl.NOISE_KEV_DEFAULT
+                how = 'the default level, %s' % ('0.090 keV on a detector of %d elements' % n_el if n_el > 1 else
+                                                 '0.12 keV on one element')
+            elif src == 'run':
+                n = _fl.law_level(detector_fwhm(e_at, n), e_at, s_t)           # its width at the series' rate
+                how += ", moved to no rate by the law at the series' rate"
+            noise.append((n, how, src))
+        return noise[0]
+
+    def level(w, rate, ok=True):
+        """(the level, 'series' or the noise's source) for a part whose series sum's width is ``w``."""
+        model = detector_fwhm(e_at, check, rate_mcps=rate)
+        if ok and w is not None and np.isfinite(w) and lo_r <= w / model <= hi_r:
+            return _fl.law_level(w, e_at, rate), 'series'
+        n = from_noise(rate)
+        return n[0], n[2]
+
+    w_t = None if widths is None else float(widths[0])
+    w_e = [None] * n_el if widths is None else [float(v) for v in widths[1]]
+    lt_, src_t = level(w_t, s_t, found)
+    le_ = [level(w_e[e], s_e[e], found) for e in range(n_el)]
+    total_w = [detector_fwhm(e_at, lt_, rate_mcps=float(r_t[k])) for k in range(n_pt)]
+    each_w = [[detector_fwhm(e_at, le_[e][0], rate_mcps=float(r_e[e][k])) for k in range(n_pt)] for e in range(n_el)]
+    from_series = (src_t == 'series') + sum(s == 'series' for _, s in le_)
+    words = ["the width held by the law in the rate (#739, width law C): FWHM^2 = n^2 + c E + %.3g keV^2 per Mcps x "
+             "the element's own output rate (the sum's: its elements' weighted by their counts), n each part's own "
+             "series sum's width moved to no rate at its series rate where credible (%d of the %d parts)"
+             % (_fl.RATE_SLOPE, from_series, n_el + 1)]
+    if noise:
+        words.append('the level from the noise for the other parts: %.3g keV (%s)' % (noise[0][0], noise[0][1]))
+    if lr is not None:
+        words.append("the sum's width %.4g to %.4g keV over the points (its series rate %.3g Mcps)"
+                     % (min(total_w), max(total_w), s_t))
+    else:
+        words.append("%s: every point holds each part's level at no rate, the sum's %.4g keV" % (why_none, total_w[0]))
+    rec = dict(level_kev=float(lt_), levels_kev=[float(v) for v, _ in le_], source=src_t,
+               sources=[s for _, s in le_], at_kev=e_at, series_rate_mcps=s_t, slope=_fl.RATE_SLOPE,
+               rates=lr is not None)
+    return dict(total=total_w, elements=each_w), words, rec
 
 
 def _scale_k(y, s):
@@ -2891,7 +3019,8 @@ def _point(k, d, els_k, opt, s):
     def fit_sum(fixed):
         """The sum's fit at this point, with ``fixed`` its held scatter (its counts) or None (the guard's refit)."""
         ms = _Model(xw, u, 'own', shape=opt.shape, sp=sp_t, free=free, fixed=fixed, powers=powers, core=opt.core,
-                    held_w=None if hw is None else hw['total'], comp=comp, others=others, tmpl=tm, held_c=hc)
+                    held_w=None if hw is None else _hw_at(hw['total'], k), comp=comp, others=others, tmpl=tm,
+                    held_c=hc)
         if starts is not None:
             r0 = starts[k]
             h0 = r0.peaks[j].height / kt
@@ -2970,7 +3099,7 @@ def _point(k, d, els_k, opt, s):
         r_kt = kt / ke
         B = ths[3:3 + nb_t] * r_kt                           # the sum's background in this element's counts
         kind = info_e[e][k].get('background', s['background_kind'])
-        w_e = None if hw is None else hw['elements'][e]
+        w_e = None if hw is None else _hw_at(hw['elements'][e], k)
         tme = None if esc is None else _live_column(_escape_column(de, esc, lo_w, hi_w, ke))
 
         def fit_el(fixed):
@@ -3250,7 +3379,7 @@ def _linear_point(k, d, els_k, opt, s):
     xw, yw, sw, kt = _total_counts(d, 0, [[q] for q in els_k], None if f is None else f[:, k:k + 1], lo_w, hi_w)
     if s.get('k_total') is not None and not np.any((yw > 0) & (sw > 0)):    # no count, no sigma: the series' scale,
         kt = float(s['k_total'])                                            # as Fit lines' one count (#626, 9b)
-    c, w_t = float(s['shape'][0]), float(hw['total'])
+    c, w_t = float(s['shape'][0]), _hw_at(hw['total'], k)
     ft = None if held_t is None else held_t[k]
     words = list(info_t[k].get('words', []))
     rt, got_t = _linear_fit(xw, yw, sw, kt, c, w_t, opt, sp_t, s, comp, 'own',
@@ -3312,7 +3441,7 @@ def _linear_point(k, d, els_k, opt, s):
                   scat=None if fe_ is None else np.asarray(fe_, float) * ke,
                   tmpl=None if esc is None else _escape_data(de, esc, lo_w, hi_w), errs=s['line_errs'],
                   info=info_e[e][k], esc=esc, words=we)
-        re_, got_e = _linear_fit(xe, ye, se, ke, c, float(hw['elements'][e]), opt, sp_e[e], s, comp, **kw)
+        re_, got_e = _linear_fit(xe, ye, se, ke, c, _hw_at(hw['elements'][e], k), opt, sp_e[e], s, comp, **kw)
         if got_e.get('guard'):                           # the guard (#810; module docs, 7)
             we.append(got_e['guard_word'])
             if got_e['guard'] == 'refit':                # its background's perturbations below, as refitted
@@ -3324,7 +3453,7 @@ def _linear_point(k, d, els_k, opt, s):
                 dpd = np.zeros_like(bg_t)
                 dpd[list(powers)] = dp
                 kp = dict(kw, bd=bg_on(bg_t + dpd, ue), bdense=bg_t + dpd)
-                dd.append(_linear_fit(xe, ye, se, ke, c, float(hw['elements'][e]), opt, sp_e[e], s, comp,
+                dd.append(_linear_fit(xe, ye, se, ke, c, _hw_at(hw['elements'][e], k), opt, sp_e[e], s, comp,
                                       guard=False, **kp)[1]['area'] - got_e['area'])
             d_bg += np.array(dd)
             extra = math.sqrt(float(np.sum(np.square(dd))))
@@ -3354,6 +3483,8 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     w_scatter = 80 if opt.scatter != 'none' else 0
     shaped = bool(_pars_of(opt.shape, opt.core))             # the shape has parameters to fit on the series' sums
     shaped = shaped or opt.width == 'sum'                    # or the width is fitted there (#739 step 3)
+    law_c = opt.width == 'detector' and hs is None           # #739 width law C: each part's series sum's width, moved
+    shaped = shaped or law_c                                 # by the rate: fitted on the series' sums as for 'sum'
     w_shapes = 5 if shaped else 0
     law = opt.shape_pull_target == 'law' and bool(_free_names(opt))
     w_first = 10 if law and opt.shape_pull else 0           # the law's first pass, when a pull follows it
@@ -3469,8 +3600,11 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
                                                                               progress=sp,
                                                                               escape_fitted=fitted_esc is not None)
         notes += sc_notes
-    if opt.rates is not None and sc_rec.get('rung5'):
-        first = ["rates: used for the scatter's rate blur (rung 5) only, not to align the line"]
+    law_lr, law_why = _law_rates(opt, tot, els, window, n_el) if law_c else (None, '')
+    uses = (["the held width's law in the rate (#739, width law C)"] if law_lr is not None else []) + \
+        (["the scatter's rate blur (rung 5)"] if opt.rates is not None and sc_rec.get('rung5') else [])
+    if uses:
+        first = ["rates: used for %s, not to align the line" % ' and '.join(uses)]
         if opt.shifts_kev is not None:
             first.append('shifts_kev is recorded, not used by this method')
     elif opt.shifts_kev is not None or opt.rates is not None:
@@ -3479,7 +3613,7 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
         first = []
     notes = first + notes
     sp_t, sp_e = {}, [{} for _ in range(n_el)]
-    held_w, width_notes = _width_source(opt, o, shape, total)
+    held_w, width_notes = (None, []) if law_c else _width_source(opt, o, shape, total)   # law C: fitted below
     widths = None
     if shaped:
         with prog.stage(w_shapes, text="the line's shape"):
@@ -3495,6 +3629,9 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
             held_width['total'], ', the elements\' %.4g to %.4g keV' % (min(held_width['elements']),
                                                                        max(held_width['elements']))
             if n_el else '')]
+    elif law_c:
+        held_width, width_notes, law_rec = _law_widths(opt, o, shape, j is not None, widths, law_lr, law_why, total,
+                                                       n_el)
     elif held_w is not None:
         held_width = dict(total=held_w, elements=[held_w] * n_el)
     if hs is not None and opt.width == 'sum':              # the sum's width at each point: the line test's shape

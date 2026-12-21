@@ -1622,14 +1622,42 @@ SI_EPS_KEV = 0.00365         # energy per electron-hole pair in Si
 SI_FANO = 0.115              # Fano factor (from memory; 0.11-0.12 in the literature)
 
 
-def detector_fwhm(e_kev, noise_kev=0.12, fano=SI_FANO, eps=SI_EPS_KEV):
+SI_C_KEV = 8 * np.log(2) * SI_EPS_KEV * SI_FANO   # keV: c in FWHM^2 = noise^2 + c E, the Fano term's slope
+
+# ---- the held width as a law in the count rate (LSS_Reader2 #739, width law C; the owner's answer to mockup m08a,
+# 2026-12-20, "C law looks best"). On the owner's real scans (cards s111, s115) a line's FWHM^2 grows linearly with its
+# detector element's own output rate, by 0.0155 to 0.028 keV^2 per Mcps on every detector with a law (0.018 to 0.023
+# on the 7-element detector), and one shipped slope follows the free widths as well as each beamtime's own. Where a fit
+# holds a width it holds the law at each point's and each element's own rate, its level n taken from the series fit's
+# own width (``law_level``) where the series has a credible line, else from the noise.
+RATE_SLOPE = 0.020          # keV^2 per Mcps of an element's own output rate (card s115)
+NOISE_KEV_MULTI = 0.090     # keV: the law's default level on a multi-element detector (card s115: the 7-element
+#                             beamtimes' lines at +0 to +3 eV from it; three single-element beamtimes' lines need 105
+#                             to 130 eV, so a single element keeps NOISE_KEV_DEFAULT, 0.12 keV)
+LAW_LEVEL_FLOOR = 0.03      # keV: the least level a width gives (a width at or below its Fano term alone)
+
+
+def detector_fwhm(e_kev, noise_kev=0.12, fano=SI_FANO, eps=SI_EPS_KEV, rate_mcps=0.0, slope=RATE_SLOPE):
     """FWHM (keV) of a silicon detector's photopeak at ``e_kev``:
     √(noise² + 8 ln2 ε F E), with ``noise_kev`` the electronic noise FWHM
     (calibrate it on a strong peak, e.g. the elastic line: noise² = FWHM² −
     8 ln2 ε F E0). P2: the "Fit lines" width fixed at this value at the
     element's line removes the trade-off of a free width against the
-    background (C42)."""
-    return float(np.sqrt(noise_kev ** 2 + 8 * np.log(2) * eps * fano * max(float(e_kev), 0.0)))
+    background (C42). ``rate_mcps``: the detector element's own output rate
+    (Mcps); above 0, ``slope`` × it is added to FWHM² (#739, width law C:
+    the noise is then the law's level at no rate)."""
+    w2 = noise_kev ** 2 + 8 * np.log(2) * eps * fano * max(float(e_kev), 0.0)
+    if rate_mcps is not None and float(rate_mcps) > 0:
+        w2 = w2 + float(slope) * float(rate_mcps)
+    return float(np.sqrt(w2))
+
+
+def law_level(fwhm_kev, e_kev, rate_mcps=0.0, slope=RATE_SLOPE, fano=SI_FANO, eps=SI_EPS_KEV):
+    """The law's level (keV) that gives ``fwhm_kev`` at ``e_kev`` and ``rate_mcps`` (#739, width law C): the noise n
+    with ``detector_fwhm(e_kev, n, rate_mcps=rate_mcps) == fwhm_kev``, floored at ``LAW_LEVEL_FLOOR``."""
+    n2 = float(fwhm_kev) ** 2 - 8 * np.log(2) * eps * fano * max(float(e_kev), 0.0) - \
+        float(slope) * max(float(rate_mcps or 0.0), 0.0)
+    return float(np.sqrt(max(n2, LAW_LEVEL_FLOOR ** 2)))
 
 
 # ---- the detector's width measured from the run (LSS_Reader2 #459; the owner, 2026-12-04) ----
