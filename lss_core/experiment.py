@@ -1839,17 +1839,25 @@ class Experiment:
         geometry = self._gioxs_geometry(chosen[0][1], ncols, db_pos)
         if band is None:
             band = gioxsmod.default_band(geometry.cen)
-        bg = bg_error = None
+        model = as_model(errors)
+        # #607 (the owner's b2, 2026-12-20): in the budget model each frame's monitor part, as the window's sumFiles
+        # of one frame keeps it (the cut's frame_terms), so that the profiles' errors carry the monitor term
+        terms = ([norm.frame_terms(('', k), d, f.monitor, model) for (k, f), d in zip(chosen, data)]
+                 if model.budget else None)
+        bg = bg_error = bg_terms = None
         if background:
             if isinstance(background, dict):
                 want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
             else:
                 want = self.every_frame(background)
-            bg, bg_error = self.gid_background(want, errors, absfac, monitor_gain, per_photon, progress=progress)
+            bg, bg_error, bg_terms = self._background_image(want, errors, absfac, monitor_gain, per_photon, 0, 1,
+                                                            progress)     # gid_background's image, with its terms
+            if not model.budget:
+                bg_terms = None
             if progress is not None:
                 progress.check()
         res = gioxsmod.reduce(data, errs, geometry, bg, bg_error, band, aveframe, avepoint,
-                              labels=[k for k, _f in chosen])
+                              labels=[k for k, _f in chosen], terms=terms, bg_terms=bg_terms)
         res.scans = sorted(int(s) for s in scans)
         if progress is not None:
             progress.update(len(chosen), len(chosen), 'GIOXS: done')

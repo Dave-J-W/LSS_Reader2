@@ -640,7 +640,7 @@ Save the view shown as a picture (PNG, PDF or SVG), drawn by matplotlib at 150 d
 <!-- key: main.select-all-frames; controls: imageSelectAllCheckBox; also: 8 -->
 *Main window › left panel, above the frame list*
 
-Select every frame (or spectrum) of the selected scans. Ticked by default: each new scan selection selects all its frames and reads them (the owner, 2026-11-30). A click on one frame in the list unticks it and keeps that frame; the next scan selection ticks it again.
+Select every frame (or spectrum) of the selected scans. Ticked by default: each new scan selection selects all its frames and reads them (the owner, 2026-11-30). A click on one frame in the list unticks it and keeps that frame; the next scan selection ticks it again, and so does a click on the scans already selected.
 
 <a id="main.sum-all"></a>
 ### Sum All
@@ -2346,7 +2346,7 @@ What the file gives the fit, shown: the beam energy, the edge (from Target), the
 
 <a id="mca.fit-setup.line"></a>
 ### Line (Fit setup)
-<!-- key: mca.fit-setup.line; controls: fitSetupPart_line, fitSetupAdvanced_line, fitSetup_sum_shape, fitSetup_line_tail_on, fitSetup_line_tail_held, fitSetup_line_step_on, fitSetup_line_step_held, fitSetup_line_pull_centre_ev, fitSetup_line_pull_fwhm_ev, fitSetup_line_fwhm_bounds_kev_0, fitSetup_line_fwhm_bounds_kev_1, fitSetup_line_free_share, fitSetup_line_free_length, fitSetup_line_free_step, fitSetup_line_pull_share, fitSetup_line_pull_length_ev, fitSetup_line_pull_target -->
+<!-- key: mca.fit-setup.line; controls: fitSetupPart_line, fitSetupAdvanced_line, fitSetup_sum_shape, fitSetup_line_tail_on, fitSetup_line_tail_held, fitSetup_line_step_on, fitSetup_line_step_held, fitSetup_line_pull_centre_ev, fitSetup_line_pull_fwhm_ev, fitSetup_line_fwhm_bounds_kev_0, fitSetup_line_fwhm_bounds_kev_1, fitSetup_line_free_share, fitSetup_line_free_length, fitSetup_line_free_step, fitSetup_line_pull_share, fitSetup_line_pull_length_ev, fitSetup_line_pull_target, fitSetup_line_centre -->
 *Main window › MCA tab › Fit setup › Line*
 
 - **Peak shape**: Gaussian, Lorentzian or pseudo-Voigt, for both fits: the sum fit's peaks and, since step 2 of the one engine (#739), the per-element fit's line core under its tail and step. A pseudo-Voigt's Lorentzian share is fitted on the series' sums and held at each point. The tail and the step stay the detector's Gaussian whatever the core. Gaussian suits instrument-limited peaks (most GID and fluorescence lines), Lorentzian lifetime or domain-size broadening; pseudo-Voigt is a fitted mix of the two (eta 0 = Gaussian).
@@ -2355,6 +2355,7 @@ What the file gives the fit, shown: the beam energy, the edge (from Target), the
 - **Pulls and bounds**: A soft pull of the line's centre and FWHM toward the series' sum's where the line is weak, in eV (each 0: no pull on it); the default 15 eV moves a strong line's area by far less than its error. And the FWHM's bounds in keV.
 - Advanced: the pulls (15 eV each) and the FWHM's bounds (0.03 to 0.5 keV) above, the tail's share, its length or the step freed one at a time while the rest stays held, and the share of the pull above which a point is flagged (0.5).
 - **Tail length's pull** (Advanced, elements; #773, #739 step 9): where the tail's length is freed at each point, a soft pull on it of this width in eV (0, the default: none), so that weak points do not let it wander (on two real scans a freed length moved the weakest point's Combined by up to +15.4 % from the sum; a 20 eV pull left +4.1 % and -1.5 %, a 10 eV pull +1.8 %: #773's public figures). It goes into each point's errors. With the length held or the tail off it pulls nothing, and the fit's words say so. **Tail length pulled toward**: held, the length fitted on the series' sum (the default), or law, each element's own length against its count rate, from a first pass of its strong points (one more pass, about 30 s a scan); the held value moves with what goes into the series' sum, the law does not.
+- **Line's centre** (Advanced, elements; #739, the owner's answers of 2026-12-19 and 2026-12-20): pulled (the default), the line's centre free at each point with the soft pull above toward the series fit's centre; or held at the series' fit, its centre at every point, the sum's and each element's alike, as Fit lines holds it for every spectrum. Held, the centre is not fitted, so a point's error carries no centre term; where the width is held too, each point is solved as Fit lines solves it.
 
 <a id="mca.fit-setup.width"></a>
 ### Width (Fit setup)
