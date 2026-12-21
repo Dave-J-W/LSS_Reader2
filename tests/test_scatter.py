@@ -108,6 +108,27 @@ def test_held_scatter_finds_the_points_shift():
         assert abs(window_share(x, h.scatter, scatter)) < 0.015
 
 
+def test_with_the_line_just_below_the_beam_the_sizing_window_takes_in_the_whole_peak():
+    # #810 C2 (card s104): with the line 0.5 keV below the beam the sizing window (from the line + LINE_GAP) started
+    # at E0 - 0.05 keV, above the peak's low side; whenever that happens it now starts at E0 - 0.15, as it already
+    # did when fewer than 10 channels were left
+    sh = true_shape()
+    e0 = EDGE - 0.1
+    for k, gap in enumerate((0.5, 0.58)):
+        line = e0 - gap
+        x, _, scatter, _ = drawn(e0, line=False, seed=60 + k)
+        mu = scatter + 1.0 + 3e5 * S._kgauss(x, line, 0.0, S.fwhm_kev(line, 0.12))
+        y = np.random.default_rng(62 + k).poisson(mu).astype(float)
+        h = S.held_scatter(x, y, e0, line, sh)
+        assert h.ok and abs(h.window[0] - (e0 - 0.15)) < 0.011, (gap, h.window)
+        assert any('would start above the peak' in w for w in h.words), h.words
+        lw = (x > line - 0.15) & (x < line + 0.15)
+        assert abs(h.scatter[lw].sum() / scatter[lw].sum() - 1) < 0.015, gap
+    x, y, _, _ = drawn(e0, line=False, seed=64)                  # 0.15 keV farther down: the window as it was
+    h = S.held_scatter(x, y, e0, e0 - 0.65, sh)
+    assert abs(h.window[0] - (e0 - 0.2)) < 0.011 and not h.words, (h.window, h.words)
+
+
 def test_rung_5_reads_a_blurred_scatter():
     law = S.RateLaw(dr=(0.05, 0.4), shift=(0.003, 0.012), sigma=(0.01, 0.04), fhigh=(0.02, 0.08), lhigh=(0.1, 0.12),
                     flow=(0.02, 0.06), llow=(0.08, 0.1))
@@ -227,6 +248,28 @@ def test_fit_elements_with_the_scatter_held_reads_the_line():
         x = spectra[0][-1][:, 0]
         w = (x > LINE - 0.4) & (x < LINE + 0.4)
         assert q.held_at(x[w]).sum() > 0 and np.all(q.model(x[w]) > q.background_at(x[w]))
+
+
+def test_a_series_sums_line_far_from_the_one_asked_for_is_set_aside():
+    # #810 C1 (card s104): a box reaching 1.3 keV above the line takes in the scatter peak's low side at the points
+    # just above the edge. The series' sum's line sat there, 1 keV above the line, and each element started from it:
+    # Combined read up to 1.8e5 times the truth. A sum's line farther from the line asked for than Fit lines'
+    # CENTRE_TOLERANCE of the detector's width is now set aside, and the line starts where it was asked for (this
+    # seed: Combined -0.5 to -1.5 %, the Sum's centres 0.012 keV high)
+    from lss_core.fitcore import peaks
+    from lss_core.fitcore.elements import ElementsOptions, fit_elements
+    spectra, total, beams, (_, peak_tail), shapes = edge_scan()
+    above = beams > EDGE
+    opt = peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1, max_peaks=1,
+                           x_range=(LINE - 0.9, LINE + 1.3), centres=(LINE,))
+    r = fit_elements(spectra, total, ElementsOptions(line_options=opt, strip_escapes=False, scatter='model',
+                                                     beam_kev=beams, edge_kev=EDGE, scatter_shapes=shapes,
+                                                     shape='tail'))
+    a = np.array([c['area'] for c in r.combined])[above]
+    assert np.all(np.abs(a / peak_tail[above] - 1) < 0.025), a / peak_tail[above] - 1
+    centres = np.array([q.peaks[0].centre for q, b in zip(r.total, beams) if b > EDGE])
+    assert np.all(np.abs(centres - LINE) < 0.05), centres
+    assert 'set aside, so the line starts at the energy asked for' in r.notes, r.notes
 
 
 def test_rung_5_without_a_law_is_rung_4_and_says_so():
