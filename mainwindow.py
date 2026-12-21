@@ -484,6 +484,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         addendumtip.tip(self.ui.imageSelectAllCheckBox,'Select every frame (or spectrum) of the selected scans.',
                         'main.select-all-frames')
         self.ui.imageListWidget.clicked.connect(self.unSelectedAllImages)
+        self.ui.scanListWidget.clicked.connect(self.scansClickedAgain)
         self.ui.pilSpecCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.pilCMapComboBox.currentIndexChanged.connect(self.update2dPlots)
         self.ui.pilMinLineEdit.returnPressed.connect(self.update2dPlots)
@@ -2090,6 +2091,20 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if self.ui.imageSelectAllCheckBox.checkState()==0 or self.ui.imageListWidget.count()==0:
             return
         self.selectAllImages()
+
+    def scansClickedAgain(self,_index=None):
+        """#712 (the owner, 2026-12-20: "Try selecting the scans again"): a click in the scan list that leaves the
+        scan selection as it was, such as a click on the one scan already selected, selects every frame or spectrum
+        of the scans again, as a new selection does (#295). Before, it changed nothing, and after a click on one
+        frame or a stopped read (#592) Ref Patch reduced only the frames still selected. A click that changes the
+        selection has already ticked "Select All" (scanListChanged), so it is left alone here."""
+        box=self.ui.imageSelectAllCheckBox
+        if box.checkState()!=0 or not self.selectedScanNums or self.ui.imageListWidget.count()==0:
+            return
+        if set(self.selectedScanNumbersInList())!=set(self.selectedScanNums):
+            return
+        box.setCheckState(Qt.Checked)
+        self.selectAllFramesOfNewScans()
             
     def scanListInputChanged(self):
         if len(self.scanlines)==0:   # no scans listed: nothing to select
