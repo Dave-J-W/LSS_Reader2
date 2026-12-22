@@ -234,12 +234,21 @@ def test_scaled_scales_the_sum_only_as_fit_lines_does(monkeypatch):
     assert scaled.combined == plain.combined
 
 
-def test_the_fallback_s_line_is_a_gaussian_and_the_notes_say_the_core_is_set_aside():
+def test_the_fallback_s_line_keeps_the_core_and_with_gaussian_the_notes_say_the_core_is_set_aside():
+    """The owner's answer of 2026-12-19 (#739 comment 7879611576): the fallback keeps the user's core at the
+    detector's width ('preset', the default since); 'gaussian' sets it aside, as both fallbacks did before. Kept, a
+    pseudo-Voigt's share is Fit lines' fallback's, fitted on the sum at the fallback's centre and width."""
     sp, tot = TF.series(n=6)[:2]
-    fe = _engine(sp, tot, dataclasses.replace(TF.OPT, shape='pseudo-voigt'), dict(core='pseudo-voigt'), True)
+    o = dataclasses.replace(TF.OPT, shape='pseudo-voigt')
+    fe = _engine(sp, tot, o, dict(core='pseudo-voigt', fallback_core='gaussian'), True)
     assert fe.line_test['fallback_kind'] == 'asked' and fe.options.core == 'gaussian'
     assert "the core 'pseudo-voigt' set aside" in fe.notes
     assert all(r.peaks[0].shape == 'gaussian' for r in fe.total)
+    kept = _engine(sp, tot, o, dict(core='pseudo-voigt'), True)
+    assert kept.options.fallback_core == 'preset' and kept.line_test['fallback_kind'] == 'asked'
+    assert kept.options.core == 'pseudo-voigt' and "the fallback's line keeps the core 'pseudo-voigt'" in kept.notes
+    eta = kept.series_ref.peaks[0].eta                          # Fit lines' fallback's share, on the sum
+    assert 0.0 <= eta <= 1.0 and all(r.peaks[0].eta == eta for r in kept.total)
 
 
 def test_where_fit_lines_refuses_the_engine_gives_a_number_with_a_note():

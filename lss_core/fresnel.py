@@ -441,6 +441,16 @@ QRES_QOFF_REFUSED_BY = ('sigma_q at its bound', 'few points below the edge', 'fe
                     'ill-conditioned')
 
 
+def qres_qoff_refusal(fit):
+    """Why the Qres and Qoff joint fit ``fit`` (an EdgeFit) gives no width and no Qoff: the flags of
+    ``QRES_QOFF_REFUSED_BY`` it carries, or that it was not made or its Qoff is not finite; [] when they can be used
+    (``propose_qoff(method='qres_qoff')`` and the run's median, ``lss_core.qres_run``, decide by it alike)."""
+    if fit is None or not fit.ok:
+        return ['not made']
+    why = [x for x in fit.flags if x in QRES_QOFF_REFUSED_BY]
+    return why if why or np.isfinite(fit.qoff) else ['Qoff not finite']
+
+
 def _propose_qres_qoff(qz, r, sigma, qc, q_min, q_max, bootstrap, seed, beta, energy_kev):
     """``propose_qoff(method='qres_qoff')``: the Qres and Qoff joint fit's Qoff, with its ``EdgeFit`` (σ_Q) as ``edge_fit``; where
     that fit is flagged by one of ``QRES_QOFF_REFUSED_BY`` or not made, the sharp edge fit's ('edge', the same
@@ -448,7 +458,7 @@ def _propose_qres_qoff(qz, r, sigma, qc, q_min, q_max, bootstrap, seed, beta, en
     fit = fit_edge_resolution(qz, r, sigma, qc=qc, beta=beta, energy_kev=energy_kev, q_min=q_min,
                               q_max=EDGE_Q_MAX if q_max is None else q_max, bootstrap=bootstrap, seed=seed)
     why = [x for x in fit.flags if x in QRES_QOFF_REFUSED_BY]
-    if fit.ok and not why and np.isfinite(fit.qoff):
+    if not qres_qoff_refusal(fit):
         return Proposal(float(fit.qoff), fit.qoff_err, qc, 'qres_qoff', points=fit.points, note=fit.note,
                         chi2_dof=fit.chi2_dof, edge_fit=fit)
     sharp = propose_qoff(qz, r, sigma, qc=qc, method='edge', q_max=q_max, q_min=q_min, bootstrap=bootstrap,
@@ -674,7 +684,7 @@ def _edge_res_fit(q, ly, s, qc, beta, energy_kev, starts, f_scale, roughness=0.0
 
 
 def fit_edge_resolution(qz, r, sigma=None, qc=QC_WATER, beta=None, energy_kev=10.0, q_min=None, q_max=EDGE_Q_MAX,
-                        bootstrap=200, seed=0, f_scale=2.0, roughness=0.0):
+                        bootstrap=200, seed=0, f_scale=2.0, roughness=0.0, memo=True):
     """Qoff and the Qz resolution σ_Q fitted together at the critical edge.
 
     ``qz``, ``r`` (any scale), ``sigma``: one scan, or more, through the
@@ -694,8 +704,10 @@ def fit_edge_resolution(qz, r, sigma=None, qc=QC_WATER, beta=None, energy_kev=10
     measured). Nothing here applies the value.
 
     Made once per set of inputs (#411): the same inputs again give a copy of the fit kept from the first time
-    (the bootstrap is seeded, so it is the same bit for bit; ``EDGE_FITS_KEPT`` are kept). The replicates
-    are fitted on the worker processes when they are running (#424), with the same numbers."""
+    (the bootstrap is seeded, so it is the same bit for bit; ``EDGE_FITS_KEPT`` are kept); ``memo=False`` neither
+    looks there nor keeps the fit (the run's many quick fits, ``lss_core.qres_run``, which would push out the costly
+    ones), the same fit all the same. The replicates are fitted on the worker processes when they are running
+    (#424), with the same numbers."""
     if q_max is not None:
         # only the points it fits (the q_max cut, which _prepare makes first: the same fit), so that the memo holds
         # across a curve changed above the edge (#449: a join edited in the atlas refitted the same 11 points)
@@ -704,6 +716,9 @@ def fit_edge_resolution(qz, r, sigma=None, qc=QC_WATER, beta=None, energy_kev=10
         if len(y) == len(q) and (s is None or len(s) == len(q)):       # else as given: the fit says what is wrong
             keep = q <= q_max
             qz, r, sigma = q[keep], y[keep], None if s is None else s[keep]
+    if not memo:
+        return _fit_edge_resolution(qz, r, sigma, qc, beta, energy_kev, q_min, q_max, bootstrap, seed, f_scale,
+                                    roughness)
     key = _edge_key(qz, r, sigma, qc, beta, energy_kev, q_min, q_max, bootstrap, seed, f_scale, roughness,
                     QOFF_BOUNDS, SIGMA_Q_BOUNDS, tuple(SIGMA_Q_STARTS), EDGE_Q_MIN)
     with _EDGE_LOCK:

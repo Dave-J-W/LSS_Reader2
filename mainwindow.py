@@ -9282,7 +9282,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         mode.activated.connect(lambda i:self.refQoffModeChanged(str(mode.itemData(i))))   # a pick, even the same
         sq=QLabel('\u03c3Q \u2013',self)
         sq.setObjectName('refSigmaQLabel')
-        addendumtip.tip(sq,'The Qz resolution (Gaussian sigma, 1/A) fitted with Qoff at the edge.','ref.sigma-q')
+        addendumtip.tip(sq,"The Qz resolution (Gaussian sigma, 1/A) fitted with Qoff at this edge, then its median over the run's edges.",'ref.sigma-q')
         rr=QCheckBox('R_F with resolution',self)
         rr.setObjectName('refRrfResolutionCheckBox')
         rr.setChecked(bool(self.prefs.get('rrf_resolution',False)))
@@ -11058,6 +11058,10 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 wb.set_settings('mca_preset',self.mcaPresetSettings())       # #636: the preset in full
                 wb.set_settings('reduction',self.reductionSettings())
                 wb.set_settings('reflectivity',self.reflectivityFieldSettings())   # #145
+                run=self.refRunSettings()
+                if run is not None:                     # #864, 2026-12-22: the run's median σ_Q, the file's own
+                    wb.set_settings('qres_run',run)
+                    self.refRunWritten=run
                 if self.prefs.get('mca_elements',False) and self.mcaElementsMulti:     # #570: the file's own selection
                     sec=dict(wb.settings('mca_elements'))       # merged: a key this window does not set now is kept
                     sec.update({k:v for k,v in self.mcaElementsSettings().items() if not (k=='elements' and v is None)})

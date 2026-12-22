@@ -268,12 +268,15 @@ def test_model_fit_passes_on_xeray_but_not_with_the_recommender(pid):
     assert off == []
 
 
-def test_the_fallbacks_core_is_fit_lines_gaussian_unless_preset_is_asked():
+def test_the_fallbacks_core_is_the_presets_unless_gaussian_is_asked():
+    """The owner's answer of 2026-12-19 (#739: "the fallback keeps the user's core"): 'preset' the default since,
+    'gaussian' sets the core aside as both fallbacks did before."""
     sp, tot = T.TF.series(n=6)[:2]
     base = dict(line_options=T.dataclasses.replace(T.TF.OPT, shape='pseudo-voigt'), centre='held', width='sum',
                 peaks='series', line_test='on', core='pseudo-voigt')
-    g = E.fit_elements(sp, tot, E.ElementsOptions(**base))
-    k = E.fit_elements(sp, tot, E.ElementsOptions(fallback_core='preset', **base))
+    assert E.ElementsOptions(**base).fallback_core == 'preset'
+    g = E.fit_elements(sp, tot, E.ElementsOptions(fallback_core='gaussian', **base))
+    k = E.fit_elements(sp, tot, E.ElementsOptions(**base))
     assert g.line_test['fallen'] and k.line_test['fallen']
     assert "the core 'pseudo-voigt' set aside" in g.notes and g.options.core == 'gaussian'
     assert "keeps the core 'pseudo-voigt' (fallback_core 'preset')" in k.notes and k.options.core == 'pseudo-voigt'

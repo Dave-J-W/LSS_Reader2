@@ -46,6 +46,23 @@ beam was more than 2 pixels from its recorded position (`beam_offsets`),
 and the point number of each per-scan row (`points`) with the masked
 points left out (`masked`).
 
+The Qz resolution of the run (#864, the owner 2026-12-22: "Add per-run median"): the median σ_Q of the Qres and
+Qoff joint fit over the first scan of every reflectivity series that crosses the edge, as the window shows it:
+
+```python
+run = exp.qres_run()                    # qc= (water's), subphase=, progress=; and reflectivity's options
+print(run.summary(10.0))                # the median at 10 keV, its quartiles, FWHM and angle spread, the counts
+m = run.at(10.0)                        # EnergyMedian: sigma_q, sigma_q_q1, sigma_q_q3, fwhm, sigma_alpha_urad, n_read
+run.edges                               # EdgeWidth per edge: scan, energy_kev, sigma_q, read, flags, error
+run.as_dict()                           # what the window keeps in the workbook's Settings (section qres_run)
+```
+
+Each edge is reduced alone (`output='averaged'`: only its own curve is read) and fitted without the bootstrap; an
+edge whose fit reads no width, a width below `qres_run.FLOOR` (1e-4, the studies' floor), or that cannot be reduced,
+is counted and left out of the median. The edges are kept
+between calls in the process (`lss_core.qres_run.clear_cache()` forgets them), so a growing file is fitted only where
+it gained an edge.
+
 Dropped points as a mask over raw points (F92, 2026-11-24):
 
 ```python
@@ -311,7 +328,8 @@ at a time (`docs/notes/2026-12-03-speed-progress-threads.md` has the measurement
 - **An `lss_core.progress.Progress`**, thread-safe, taken by `fit_lines`, `fluorescence.fit_line_series`,
   `fit_line_series_recommended`, `peaks.fit_series`, `images.prefetch`, `progress.parallel_map` and
   `exp.gid(..., progress=)` (#399 part 3: checked before the patch, as each Qz level of a pinhole map is mapped, and
-  after the patch; the legacy patch only before and after).
+  after the patch; the legacy patch only before and after) and `exp.qres_run(..., progress=)` (#864: one step per
+  edge of the run fitted, Cancel between edges; the edges fitted are kept for the next call).
   `p.snapshot()` (label, fraction, text, elapsed, remaining), `p.fraction` (None while the total is unknown) and
   `p.text` can be read from any thread. `p.cancel()` makes the work raise `progress.Cancelled` at its next step.
 - **A callback**, the older kind: `exp.burn(..., progress=f)` is called as `f(stage, *args)` (#302, the live
@@ -445,8 +463,10 @@ detector model's instead, which needs the detector's own noise. The default, `de
 for a series; `False` keeps the free width for one spectrum too. When the line found in the sum cannot be the element's (width outside 0.5–2.5 × the detector model's FWHM at the
 line, or the centre more than half that width from the line asked for; `fl.credible_line`, 2026-11-29, #259), the
 sum's shape is not used (`credible=False` keeps the old behaviour). Then, or when the sum shows no line, every
-spectrum is fitted at the detector's width with the centre fixed at the asked energy, over the box (the fallback,
-2026-12-03, #407; the owner: "Refusal is not an option for fitting"): `both['each']` holds signed areas with
+spectrum is fitted at the detector's width with the centre fixed at the asked energy, over the box, with the
+options' own `shape` (since 2026-12-22, #739: a Gaussian whatever the `shape` before; a pseudo-Voigt's
+Lorentzian share is fitted once on the sum at that centre and width, `fl.FALLBACK_ETA` where that fit finds no
+line) (the fallback, 2026-12-03, #407; the owner: "Refusal is not an option for fitting"): `both['each']` holds signed areas with
 their errors, `both['fallback']` says why and how, `both['refused']` stays ''. The fallback's error is
 conditional on the detector's width (the width's own uncertainty is not in it; with the noise not set,
 `noise_set=False`, the width is an assumption and `fallback` says so). Where the fixed-shape fit does not describe
