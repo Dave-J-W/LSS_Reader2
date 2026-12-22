@@ -9,7 +9,10 @@ np.savetxt writes on Windows, so the test turns any export to CRLF before it has
 one frame and Sum All over three frames, with the pinhole box ticked and unticked, with the SPEC geometry and a typed
 one (the beam left of, at and right of the image's centre). ``LSS_UPDATE_GISAXS_GOLDEN=1`` rewrote it once, on the
 code before the move; since then it rewrites the cut keys only (the cut's two deliberate changes: the band's last bin,
-the exact error), never the map or the export.
+the exact error), never the map or the export. Once more, for #682 (the owner's a2 of 2026-12-20, provisional: below
+Det_Th 1° the map's horizontal angle takes the sample-detector distance), the pinhole-ticked cases were rewritten from
+the window, after checking that the ticked maps, at this set's Det_Th 0, equalled the old unticked ones to 1e-12; the
+unticked cases are those made before the move.
 
 **Made on Windows, read anywhere** (the final review of #399 part 5, the GISAXS experiment of the experiment layout;
 the controller's ruling). The map is scipy's ``griddata`` on a Delaunay triangulation of the pixels' (Qxy, Qz); where
@@ -1101,3 +1104,40 @@ def test_a_cuts_geometry_is_frame_angles(beamtime, monkeypatch):
         g = seen[0]
         assert (g.wavelength, g.alpha, g.truealpha, g.dth) == (a.wavelength, a.alpha, a.incidence, a.two_theta)
         assert (g.xcenter, g.ycenter) == a.centre
+
+
+# ---- #682: the map's horizontal distance below Det_Th 1° (the owner's a2 of 2026-12-20, provisional) ----------------
+
+def test_the_horizontal_distance_rule():
+    """The pinhole distance only when the box is ticked and Det_Th is above 1°, as Experiment.cut and lss_core.pinhole
+    take it; the sample-detector distance (or a typed one) otherwise."""
+    rad = np.radians
+    assert gisaxs.horizontal_distance(1022.5, 685.0, rad(0.0)) == 1022.5
+    assert gisaxs.horizontal_distance(1022.5, 685.0, rad(1.0)) == 1022.5          # 1° itself: not above
+    assert gisaxs.horizontal_distance(1022.5, 685.0, rad(1.2)) == 685.0
+    assert gisaxs.horizontal_distance(1022.5, 685.0, rad(-1.2)) == 685.0          # either side of the beam
+    assert gisaxs.horizontal_distance(1022.5, 685.0, rad(5.0), pinhole=False) == 1022.5
+
+
+def test_below_det_th_1_the_map_takes_the_sample_detector_distance(beamtime):
+    """At the set's Det_Th (0) the pinhole box changes nothing: the geometry's horizontal distance is S2D_Dist (or the
+    typed distance) and the ticked map equals the unticked one, bit for bit. With Det_Th 2° (a Det_Th column added)
+    the ticked frame takes the header's pinhole distance."""
+    from lss_core.experiment import Experiment, pinhole_distance
+    spec, exp = beamtime
+    p = exp.scans[2].parameters
+    assert pinhole_distance(p) != p['S2D_Dist']                    # the header has both: a choice to make
+    for typed in (None, 600.0):
+        on = exp.gisaxs_frame([2], points={2: [0]}, pinhole=True, distance=typed)
+        off = exp.gisaxs_frame([2], points={2: [0]}, pinhole=False, distance=typed)
+        want = p['S2D_Dist'] if typed is None else typed
+        assert on.geometry.h_distance == off.geometry.h_distance == want
+        a = gisaxs.qmap(on.data, on.error, on.geometry)
+        b = gisaxs.qmap(off.data, off.error, off.geometry)
+        assert np.array_equal(a.qxy, b.qxy) and np.array_equal(a.data, b.data, equal_nan=True)
+    raised = Experiment(spec)
+    cols = raised.scans[2].columns
+    cols['Det_Th'] = np.full(len(next(iter(cols.values()))), 2.0)
+    fr = raised.gisaxs_frame([2], points={2: [0]}, pinhole=True)
+    assert np.degrees(fr.geometry.dth) == pytest.approx(2.0)
+    assert fr.geometry.h_distance == pinhole_distance(p)

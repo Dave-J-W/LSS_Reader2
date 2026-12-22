@@ -713,8 +713,8 @@ BAND_AXIS = {'H': 'Qz', 'V': 'Qxy'}
 # the cut a choice names, (label, direction): what a drag on the map sets (Reduce & fit) and which band Dynamics tracks
 CUT_CHOICES = tuple(('%s (%s band)' % (CUT_NAME[d], BAND_AXIS[d]), d) for d in DIRECTIONS)
 BAND_COLOUR = {'H': 'w', 'V': 'tab:orange'}
-# what the plan's Ruling 1 left open (which distance a GISAXS map should use) is said in the entry pilatus.pinhole
-PINHOLE_SHORT = 'In this layout, ticked: the horizontal angle takes the S4–S5 pinhole distance at every Det_Th.'
+# which distance a GISAXS map takes (#682, the owner's a2 of 2026-12-20, provisional) is said in the entry pilatus.pinhole
+PINHOLE_SHORT = 'Ticked: the horizontal angle takes the S4–S5 pinhole distance above Det_Th 1°, the sample–detector distance below.'
 # what F104 asks of GISAXS that no method has been chosen for yet: said on Reduce & fit, nothing drawn for it
 WAITING = ('the Yoneda-band finder', 'the DWBA refraction correction', 'the beam-stop mask')
 WAITING_SHORT = 'What the GISAXS feature request asks for and no method has been chosen for yet; nothing is drawn.'

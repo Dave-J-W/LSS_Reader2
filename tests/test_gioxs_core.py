@@ -5,7 +5,9 @@ The golden (``tests/reference/gioxs_golden.npz``) holds the window's numbers bef
 background profile and the names, for Average frames all, 2 and 3 and Average points 1 and 3, on a synthetic
 GIXOS-like set (tests/synthetic/gid_pinhole: Det_Th 0.3°, a flat diffuse truth, and a level taken with the sample
 1 mm lower at 0.4 of the counts as the background). ``LSS_UPDATE_GIOXS_GOLDEN=1`` rewrote it once, on the code
-before the move; it is never rewritten after."""
+before the move, and once more for #607 (the owner's b2, 2026-12-20: the errors carry the budget model's monitor
+term), from the window, after checking that every Qz and value equalled the old file's to 1e-12 and that only σ grew
+(by at most 0.04 % with one point, 0.11 % with three averaged, on this set). It is not rewritten otherwise."""
 import os
 
 import numpy as np
@@ -444,7 +446,7 @@ def test_a_background_recorded_at_alpha_0_is_subtracted_on_the_samples_rows(gixo
     eB = np.zeros_like(B)
     row = 200
     B[row, lo:hi + 1] = 0.01
-    flat.gid_background = lambda *a, **k: (B, eB)
+    flat._background_image = lambda *a, **k: (B, eB, None)          # gioxs takes the image with its monitor terms
     feat = flat.gioxs(list(SAMPLE), background=list(BACKGROUND))
     p, q = feat.profiles[0][1], nobg.profiles[0][1]
     assert len(p) == len(q) and np.array_equal(p[:, 0], q[:, 0])
@@ -512,3 +514,75 @@ def test_the_mean_frame_the_layout_shows_is_the_one_gioxs_sums(gixos):
     assert moved.beam == (60.0, float(gp.DB_ROW)) and moved.band == (56.0, 64.0)
     with pytest.raises(ValueError, match='no frames'):
         gioxs.mean_frame([], [])
+
+
+# ---- #607: the profiles' errors carry the budget model's monitor term (the owner's b2, 2026-12-20) ------------------
+
+def _flat_set(counts, n=3, monitor=1.0e5, shape=(40, 30)):
+    """``n`` noiseless frames of ``counts`` per pixel and their normalised copies, σ and budget MonitorTerms."""
+    m = as_model('budget')
+    raw = np.full(shape, float(counts))
+    frames, errs, terms = [], [], []
+    for k in range(n):
+        d, e = normalise.normalise_frame(raw, np.sqrt(raw), monitor, 1.0, 0, model=m)
+        frames.append(d)
+        errs.append(e)
+        terms.append(normalise.frame_terms(('', k), d, monitor, m))
+    return frames, errs, terms, m
+
+
+@pytest.mark.parametrize('avepoint', [1, 3])
+def test_the_monitor_term_is_added_to_each_points_error_and_averaged_as_the_values(avepoint):
+    """The values are those without the term, bit for bit. Each point's σ² gains the square of its frames' monitor
+    amplitude: u_M × the point's value, u_M = 0.04 % (one group of n frames, each frame's at 1/n, all moving the
+    point together). Where points are averaged the amplitude is averaged as the values are (a frame's monitor moves
+    all its points together), so it does not shrink as √avepoint as the counting part does."""
+    frames, errs, terms, m = _flat_set(2000)
+    a, at = _alphas(0.02)
+    g = gioxs.Geometry(WL, DIST, a, at, [15.0, 10])
+    band = (11.0, 19.0)
+    plain = gioxs.reduce(frames, errs, g, None, None, band, avepoint=avepoint)
+    got = gioxs.reduce(frames, errs, g, None, None, band, avepoint=avepoint, terms=terms)
+    (_l0, p0), (_l1, p1) = plain.profiles[0], got.profiles[0]
+    assert np.array_equal(p1[:, :2], p0[:, :2])
+    u = float(m.monitor.relative(1.0e5))
+    assert u == pytest.approx(4e-4)
+    assert np.allclose(p1[:, 2] ** 2 - p0[:, 2] ** 2, (u * p0[:, 1]) ** 2, rtol=1e-9)
+    assert gioxs.reduce(frames, errs, g, None, None, band, avepoint=avepoint,
+                        terms=[None] * len(frames)).profiles[0][1].tolist() == p0.tolist()   # other models: none
+
+
+def test_the_background_profile_carries_its_own_monitor_term_and_the_profile_takes_it_once():
+    """With a background: the background's profile, as shown and saved, carries its own term; the subtracted
+    profile's σ² gains the sample's and the background's amplitudes, each once (a different frame each)."""
+    frames, errs, terms, m = _flat_set(2000)
+    bg_frames, bg_errs, bg_terms, _ = _flat_set(500, n=1)
+    bt = MonitorTerms()
+    bt.extend(bg_terms[0])
+    bt.terms = [(('bg', 0), c, cu) for _k, c, cu in bt.terms]
+    a, at = _alphas(0.02)
+    g = gioxs.Geometry(WL, DIST, a, at, [15.0, 10])
+    band = (11.0, 19.0)
+    plain = gioxs.reduce(frames, errs, g, bg_frames[0], bg_errs[0], band)
+    got = gioxs.reduce(frames, errs, g, bg_frames[0], bg_errs[0], band, terms=terms, bg_terms=bt)
+    u = float(m.monitor.relative(1.0e5))
+    assert np.array_equal(got.background[:, :2], plain.background[:, :2])
+    assert np.allclose(got.background[:, 2] ** 2 - plain.background[:, 2] ** 2, (u * plain.background[:, 1]) ** 2,
+                       rtol=1e-9)
+    sample = plain.profiles[0][1][:, 1] + plain.background[:, 1]
+    assert np.allclose(got.profiles[0][1][:, 2] ** 2 - plain.profiles[0][1][:, 2] ** 2,
+                       (u * sample) ** 2 + (u * plain.background[:, 1]) ** 2, rtol=1e-9)
+
+
+@pytest.mark.parametrize('counts, growth', [(1e5, 0.008), (6e6, 0.40)])
+def test_the_size_of_the_term_against_a_points_counts(counts, growth):
+    """The size the owner was shown (mockup m07a): a point of N counts (one frame, its band of 9 columns) gains
+    0.04 % of its value in quadrature, √(1 + (4e-4)² N) − 1: +0.8 % at 10⁵ counts, +40 % at 6 × 10⁶."""
+    frames, errs, terms, _m = _flat_set(counts / 9.0, n=1)
+    a, at = _alphas(0.02)
+    g = gioxs.Geometry(WL, DIST, a, at, [15.0, 10])
+    band = (11.0, 19.0)
+    assert gioxs.band_columns(band) == (11, 19)                   # 9 columns
+    plain = gioxs.reduce(frames, errs, g, None, None, band).profiles[0][1]
+    got = gioxs.reduce(frames, errs, g, None, None, band, terms=terms).profiles[0][1]
+    assert np.allclose(got[:, 2] / plain[:, 2] - 1, growth, atol=0.002)
