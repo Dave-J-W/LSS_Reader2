@@ -443,6 +443,29 @@ Each line: feature — where — default — script — notes entry (date).
   the Qz resolution reads as a slightly negative Qoff, and a wrong Qc
   moves Qoff by the same amount, so set Qc from the subphase first
   (`docs/studies/qoff/summary.md`).
+- Qoff and the Qz resolution set by themselves (#864, owner 2026-12-21:
+  "get q offset as best as we can, along with the resolution of q, don't
+  scale by any bogus factors, and do these things without user input").
+  - What it does: for every Ref Patch result, and again when Qc changes,
+    Qoff and the resolution σ_Q are fitted together at the edge; Qoff goes
+    into its field and σQ appears right of the box beside it. The box
+    chooses the way (Qres and Qoff joint fit, the default; Edge fit,
+    sharp; Roughness; the SPEC-file stub; Manual), and picking one sets
+    Qoff again at once. The Propose button went: the box holds the other
+    ways.
+  - When to use the other ways: Manual to keep a Qoff of your own (a
+    typed one is kept anyway until a way is picked); the sharp edge fit to
+    compare with results made before #864.
+  - The caveat: σ_Q is an effective one-Gaussian width, good to about
+    30 %; where it cannot be told from the offset (σQ shows a dash,
+    Messages says why) the sharp edge fit sets Qoff. No error is widened
+    by the misfit: the counting error and χ²/dof are given side by side.
+- "R_F with resolution" right of R/RF (#864, off by default): R/R_F is
+  divided by R_F smeared by the fitted σ_Q, which removes the dip and peak
+  a smeared edge leaves with the sharp R_F. Use it for looking at the edge
+  region and for fits of R/R_F there; leave it off to compare with the
+  legacy files, which keep the sharp R_F. When on, Export, the sidecar,
+  Save, the recipe and later exports use the same R_F.
 - The guard prefers fits with χ² p ≥ 0.7 (since 2026-11-24; 0.3 before):
   stricter, so a fringe at a join biases the factor half as much.
 - A join's note: "the best fit of the ladder" means no curve reached the

@@ -677,7 +677,7 @@ workflows:
       - id: ref.view
         do: The patched curve on the Reflectivity tab - R or R/R_F, Qc, Qoff, log, Qz^2, normalisation factor; compare with reference files
         where: Reflectivity tab (Ref / Norm Ref lists, plot)
-        controls: [refDataListWidget, refNormRefListWidget, refProvenanceLabel, refRRFCheckBox, refQcLineEdit, refQcSubphaseToolButton, refQoffLineEdit, refQoffProposePushButton, refLogYCheckBox, refQzSqrCheckBox, refNormFacCheckBox, refNormLineEdit, refDelPushButton, refRefFileListWidget, refAddFilePushButton, refRemoveFilePushButton, refLegendCheckBox]
+        controls: [refDataListWidget, refNormRefListWidget, refProvenanceLabel, refRRFCheckBox, refQcLineEdit, refQcSubphaseToolButton, refQoffLineEdit, refQoffModeComboBox, refSigmaQLabel, refRrfResolutionCheckBox, refLogYCheckBox, refQzSqrCheckBox, refNormFacCheckBox, refNormLineEdit, refDelPushButton, refRefFileListWidget, refAddFilePushButton, refRemoveFilePushButton, refLegendCheckBox]
         user_decides: "Qc (0.0217 preset: water, the same Qc at every energy, physics_notes 2026-11-23; changed for lighter or denser subphases); Qoff tweaked until R/R_F is continuous apart from one or two outliers (owner 2026-11-23); reference curves to compare"
         automatic: partly
         could_be_automatic: "Qoff proposed and Qc from the subphase are offered by Propose and Subphase (F79, 2026-11-25), never applied by themselves (rule 12: a default only after real-data checks); Qoff from the sh-scan images (F42)"

@@ -785,18 +785,20 @@ def corrected_chain(per_scan, order, drops=None, factors=None, absorbers=None):
 
 # ---- the window's finishing steps ------------------------------------------------------------
 
-def finish(cd, qc, qoff=0.0, norm_factor=None, rrf=True):
+def finish(cd, qc, qoff=0.0, norm_factor=None, rrf=True, rf_smear=None):
     """``reflectivity.finish`` (the window's ``updateRefPlotData``) on a
     ``CovData``: normalised to the highest point below Qc and by
     ``norm_factor``, then sorted by Qz (``ref``); and the same, in patch
     order, at Qz + ``qoff`` divided by R_F (``rrf``, None unless ``rrf``).
     x, y and the error column are ``reflectivity.finish``'s own arrays (so
     a legacy file written from them is byte-identical); σ_meas and W get
-    the same normalisation, permutation and Fresnel division. Returns
-    (ref, rrf)."""
+    the same normalisation, permutation and Fresnel division. ``rf_smear``:
+    None (the sharp R_F) or {sigma_q, beta, energy_kev}, R_F smeared by the
+    fitted Qz resolution (#864, ``reflectivity.finish``), said in the rrf's
+    provenance. Returns (ref, rrf)."""
     from . import reflectivity as refl
     arr = cd.array()
-    ref_arr, rrf_arr = refl.finish(arr, qc, qoff, norm_factor, rrf)
+    ref_arr, rrf_arr = refl.finish(arr, qc, qoff, norm_factor, rrf, rf_smear=rf_smear)
     sm = cd.sigma_meas.copy()
     prov = dict(cd.provenance, qc=float(qc), qoff=float(qoff),
                 norm_factor=None if norm_factor is None else float(norm_factor))
@@ -818,9 +820,15 @@ def finish(cd, qc, qoff=0.0, norm_factor=None, rrf=True):
                   ref_arr[:, 2] if keep else None, dict(prov, kind='ref'))
     out = None
     if rrf:
-        f = stitching.fresnel(rrf_arr[:, 0], qc)
+        if rf_smear:
+            from . import fresnel as _fresnel
+            f = _fresnel.rf_of(rrf_arr[:, 0], qc, rf_smear)
+            rprov = dict(prov, kind='rrf', rf_smear={k: float(v) for k, v in dict(rf_smear).items()})
+        else:
+            f = stitching.fresnel(rrf_arr[:, 0], qc)
+            rprov = dict(prov, kind='rrf')
         out = CovData(rrf_arr[:, 0], rrf_arr[:, 1], sm / f, cd.W.copy(), cd.Sigma, cd.labels,
-                      rrf_arr[:, 2] if keep else None, dict(prov, kind='rrf'))
+                      rrf_arr[:, 2] if keep else None, rprov)
     return with_parameters(ref, out, fit_parameters(ref, sqz=False))
 
 
@@ -831,7 +839,7 @@ QOFF_SPREAD_BETWEEN_SERIES = 7.8e-5   # Å⁻¹: the edge fit's Qoff moves this 
 
 
 def fit_parameters(ref, qoff=None, qoff_err=None, qoff_method=None, energy_kev=None, qc=None, beta=None, sqz=True,
-                   seed=0):
+                   seed=0, edge=None):
     """The optional top-level keys of a sidecar for a fitter's priors (#378; hand-off §2.6: no version bump,
     XModFit ignores keys it does not know), from ``ref`` (the finished R, ``finish``):
 
@@ -839,13 +847,14 @@ def fit_parameters(ref, qoff=None, qoff_err=None, qoff_method=None, energy_kev=N
       error), norm_factor (the user's, or None)}: a free overall scale, not a term (§2.6), for a fitter that fixes
       the scale;
     * ``qoff``: {value (Å⁻¹, applied to _rrf), error (None when not known), method}: ``qoff`` (default: the
-      provenance's), its ``qoff_err`` and ``qoff_method`` ('user', 'none' for 0 with no method given, 'edge fit'
-      or 'roughness' for a value taken from the window's Propose);
+      provenance's), its ``qoff_err`` and ``qoff_method`` ('user', 'none' for 0 with no method given, 'Qres and
+      Qoff joint fit', 'edge fit' or 'roughness' for a value the window set by itself, #864);
     * ``sqz`` (with ``sqz`` and ``energy_kev``): {value, error (Å⁻¹), method 'edge', chi2_dof, flag, usable}: the Qz
       resolution σ_Q fitted at the curve's critical edge (``fresnel.fit_edge_resolution`` at ``qc`` and ``beta``,
       None: water's), as the .ort's sQz (``orso.edge_sqz``: the same replicates and seed). ``usable`` is False
       where the .ort writes no sQz (``orso.SQZ_REFUSED_BY``); real edges miss the model (median χ²/dof 40,
-      docs/studies/qoff_resolution_real), so the flags and χ²/dof are passed through."""
+      docs/studies/qoff_resolution_real), so the flags and χ²/dof are passed through. ``edge``: an ``EdgeFit``
+      already made of this curve with the same settings (the window's, #864), used instead of fitting again."""
     prov = ref.provenance or {}
     norm = dict(norm=prov.get('norm'), norm_rel_err=prov.get('norm_rel_err'), norm_factor=prov.get('norm_factor'))
     q = float(prov.get('qoff', 0.0) if qoff is None else qoff)
@@ -862,9 +871,9 @@ def fit_parameters(ref, qoff=None, qoff_err=None, qoff_method=None, energy_kev=N
             except (ValueError, KeyError):
                 beta = None
         try:
-            f = fresnel.fit_edge_resolution(ref.x, ref.y, ref.error_column(), qc=qc, beta=beta,
-                                            energy_kev=float(energy_kev),
-                                            bootstrap=orso.SQZ_BOOTSTRAP, seed=seed)
+            f = edge if edge is not None else fresnel.fit_edge_resolution(
+                ref.x, ref.y, ref.error_column(), qc=qc, beta=beta, energy_kev=float(energy_kev),
+                bootstrap=orso.SQZ_BOOTSTRAP, seed=seed)
             bad = [x for x in f.flags if x in orso.SQZ_REFUSED_BY]
             usable = bool(f.ok and not bad and np.isfinite(f.sigma_q) and f.sigma_q > 0)
             out['sqz'] = dict(value=float(f.sigma_q), error=float(f.sigma_q_err), method='edge',
