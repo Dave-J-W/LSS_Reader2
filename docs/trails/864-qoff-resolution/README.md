@@ -4,10 +4,11 @@
 
 ![The cards as a flowchart](flowchart.png)
 
-**Checks:** 0 failed, 2 to note.
+**Checks:** 0 failed, 3 to note.
 
 - note s04: no figure
 - note s07: no figure
+- note s08: no figure
 
 ## s01 · Does the Qres and Qoff joint fit read a width on the public real edge, and what should set Qoff where it cannot?
 
@@ -123,3 +124,19 @@ runner returns numbers only.
 The test is not loosened (rule 1): the median it caught is below the width the method can read, so the median is
 what changes. Why that run's edges read so narrow (a better-collimated beam, another subphase whose Qc is not
 water's, or edges sampled too coarsely to show their width) cannot be told from here; a local agent can look.
+
+## s08 · With the floor (a width read below 1e-4 left out of the run's median), are the owner's runs' medians all in the beamline's range, with the studies' spread between a run's edges?
+
+*2026-12-22 · perf session · data: real · after s07*
+
+- **Smallest real check:** The same private test on the PC runner at 73cf765 (the floor in), the same 24 runs.
+- **Found:** 760 edges as before: 214 read a width, 217 read none, 8 read below the floor, 320 have no frames on the PC, 1 could not be fitted. The run s07 found at 5.0e-5 now has fewer than 4 widths, so no median. The 8 runs with 4 widths or more, all at 10 keV: medians 3.64 to 5.70e-4, 4.58e-4 at the median (quartiles 4.45 to 4.91e-4), an angle spread of 45 urad (44 to 48), against the studies' run medians of 2.8 to 5.4e-4 and their 37 urad. The spread between a run's edges, (Q3 - Q1)/median, is 0.11 at the median (quartiles 0.09 to 0.39): the studies' about ±15 %. The per-edge test gives the same numbers as at 10df4b3 (card s04).
+- **Decision:** adopt 73cf7657 (the floor) with the run's median
+
+private: 2 passed on 73cf765 (the PC runner, run 50976196335 of LSS_Reader2-private's real-data workflow). Derived
+numbers only, from the tests' own summaries: no file, scan or date (docs/PRIVACY.md). No figure: the runner returns
+numbers only.
+
+The medians sit a little above the studies' (4.58 against 3.8 × 10⁻⁴ at the median) because this set holds every run,
+older and released ones included, where the studies kept the 0.04 mm edges of the main runs; card s04 found the same
+over single edges (4.44 × 10⁻⁴).
