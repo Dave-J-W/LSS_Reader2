@@ -10,6 +10,7 @@ the value plotted, merged and exported in _flu.txt; XeRay
 (lss_core.fitcore.fluorescence.xeray_fit, ported from the Lee group's MATLAB tool in
 the XRF shootout) sits beside it in every row, the list, the plot and
 _flu_xeray.txt."""
+import dataclasses
 import math
 import os
 
@@ -58,11 +59,16 @@ def test_fit_line_series_gives_both_fits():
     assert len(both['each']) == 3 and both['j'] is not None
     for f, r in zip(both['xeray'], both['each']):
         assert abs(f.area / (r.peaks[both['j']].area / both['step']) - 1) < 0.1          # the two agree on a clean line
-    fixed = fl.fit_line_series(data, o, detector_width=True)                          # the option
-    assert fixed['options'].fwhm == pytest.approx(fl.detector_fwhm(6.40, 0.12)) and fixed['width_at'] == 6.40
+    # the option. #739 width law C: on a series it holds the series' own width (no rates: C0, the width 'sum', to the
+    # bit); one spectrum keeps the detector model (#334: one spectrum's free width trades off against its background)
+    fixed = fl.fit_line_series(data, o, detector_width=True)
+    assert fixed['width_at'] == 6.40
+    assert [r.peaks[fixed['j']].area for r in fixed['each']] == [r.peaks[both['j']].area for r in both['each']]
+    one = fl.fit_line_series(data[:1], o, detector_width=True)
+    assert one['options'].fwhm == pytest.approx(fl.detector_fwhm(6.40, 0.12)) and one['width_at'] == 6.40
     plain = fl.fit_line_series(data, o, strip_escapes=False)
     assert plain['options'].fwhm == o.fwhm and plain['width_at'] is None
-    free = fl.fit_line_series(data, peaks.FitOptions(n_peaks=1, x_range=(6.0, 6.8)), detector_width=True)
+    free = fl.fit_line_series(data[:1], peaks.FitOptions(n_peaks=1, x_range=(6.0, 6.8)), detector_width=True)
     assert free['width_at'] == pytest.approx(6.40, abs=0.01)                          # no energy: the line XeRay found
     assert free['options'].fwhm == pytest.approx(fl.detector_fwhm(free['width_at'], 0.12))
 
@@ -73,7 +79,9 @@ def test_the_default_reads_a_line_wider_than_the_detector_model():
     the detector model gives at 6.4 keV with 0.12 keV noise. The default
     (width from the sum) reads every frame's true area; the fixed width reads
     0.68 of it, the reason the owner turned the fixed width off (0.74 since #407, when its window became
-    the ±0.6 keV box instead of 3 × the model's width: the misfit is the same lesson)."""
+    the ±0.6 keV box instead of 3 × the model's width: the misfit is the same lesson). Since #739's width law C the
+    width 'detector' on a series holds the series' own width and reads the true area too; the model's width held
+    (the Fit options' FWHM), or one spectrum under the width 'detector' (#334), still reads 0.74 of it."""
     import synth
     step = 0.02
     e = np.arange(1, synth.XF_CHANNELS + 1) * step
@@ -84,11 +92,16 @@ def test_the_default_reads_a_line_wider_than_the_detector_model():
         truth.append(line.sum())
     pk = synth.XF_PEAK_CHANNEL * step
     o = peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(pk - 0.6, pk + 0.6))
-    for kw, want, tol in (({}, 1.0, 0.005), (dict(detector_width=True), 0.737, 0.01)):
-        b = fl.fit_line_series(data, o, **kw)
+    held = dataclasses.replace(o, fwhm=fl.detector_fwhm(pk, 0.12))
+    for opt, kw, want, tol in ((o, {}, 1.0, 0.005), (o, dict(detector_width=True), 1.0, 0.005),
+                               (held, {}, 0.737, 0.01)):
+        b = fl.fit_line_series(data, opt, **kw)
         ours = np.array([r.peaks[b['j']].area / b['step'] for r in b['each']]) / truth
         assert np.allclose(ours, want, atol=tol), (kw, ours)
         assert np.allclose([f.area for f in b['xeray']], truth, rtol=0.005)     # XeRay reads it too
+    for k in (0, 4):                                                             # one spectrum: the model (#334)
+        b = fl.fit_line_series(data[k:k + 1], o, detector_width=True)
+        assert b['each'][0].peaks[b['j']].area / b['step'] / truth[k] == pytest.approx(0.737, abs=0.01)
 
 
 def test_merge_keeps_the_pairs_together():

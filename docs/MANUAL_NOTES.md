@@ -3217,3 +3217,35 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     counted against its SPEC points when the job started, as the job's own counts are, so the next live update sees
     any point gained since and redraws it. `scanPointsKnown()` with no scans, which no part of the window calls (a
     script could), keeps the old behaviour as a fallback: Cancel counts every file and drops the job.
+
+## MCA: held widths follow the count rate, width law C (2026-12-21, #739)
+
+- **Wherever Fit lines holds a line's width, it holds the law in the count rate** (2026-12-21; the owner's answer to
+  mockup m08a of 2026-12-20, "C law looks best"; #739 is the plan that puts every MCA line fit through one engine):
+  - What it does: a held width is FWHM^2 = n^2 + c E + b r at each point's count rate r, b = 0.020 keV^2 per Mcps
+    of an element's own output rate. It applies to the fallback, the Width 'detector', the family's groups and the
+    line test's expected width. With the Width 'detector' on a series, the level n comes from the series' own width
+    W at its rate, and the held width is W^2 + b (r - r_W). It is never narrower than the detector's narrowest width
+    at the line (its Fano term at a 0.03 keV level) or W itself, whichever is narrower. One spectrum keeps the
+    detector's model at its rate. Where no series width is used, n is the noise as set; the noise measured from the
+    elastic peak, moved to no rate; or by default 0.090 keV on a detector of more than one element where the rates
+    are known, else 0.12 keV.
+  - **Its switch, "Line width follows the count rate"** (the Fit setup tab's Width part, on by default; the owner,
+    2026-12-21: "Just make it optional, and on by default it seems to generally improve"; the preset's
+    `width.rate_law`). Off, every held width is as before the law: the detector's width at the noise as it is (0.12
+    keV by default), no rate term, and the Width 'detector' on a series the detector's, not the series' own. Where the
+    law could have moved the fit (rates known, or the Width 'detector'), the command then says ", the width held as
+    before the law in the rate (Line width follows the count rate: off)". The recipe writes `width_law=True` only
+    where the switch is on and the law can move the fit, so a recipe without it (saved before the law, or with the
+    switch off) is remade with every width as before it.
+  - Where: the Fit setup tab's Width row and Fit lines' Sum. The window, a recipe's remake and the Experiment layout
+    read the same rates: each spectrum's elements' counts per second from its MCA files, weighted by their counts.
+    The command says ", the count rates for the width's law in the rate: the elements' ... Mcps (... elements)",
+    and the recipe writes `width_law=True` (`Experiment.fit_lines(width_law=True)`; also under the Width 'detector'
+    with no rates, where the law holds the series' own width).
+  - When: rates come only from a detector of more than one element (the seven-element Xspress3X's files). Without
+    them the Width 'detector' on a series holds the series' own width (the same numbers as the Width 'sum'), and a
+    held width has no rate term. A recipe saved before this change has no `width_law` and is remade as it was.
+  - Caveats: the per-element fits take no rates from the window yet (their rate blur waits); the method chosen from
+    the conditions chooses its own widths and takes none. The command now says "width the series' own at ... keV,
+    held by the law in the rate" where the Width 'detector' held the series' own width.
