@@ -123,8 +123,9 @@ def _today():
     """Built-in ``gauss``: the fit before LSS_Reader2 #632's ladder of per-element line models. Its numbers are the
     reader window's (the sum: Fit lines' ``FitOptions(background='quadratic', n_peaks=1)``, a 0.12 keV noise, the escape
     stripped) and ``ElementsOptions()``'s (a test holds them equal), but for the family's lines: since the owner's
-    choice of 2026-12-19 (LSS_Reader2 #739 (c), card s99) every built-in fits them, 'window' with free ratios, where
-    ``ElementsOptions()`` fits none. A shape that is off is 'held', the reader's only mode before LSS_Reader2 #636 (the
+    choice of 2026-12-19 (LSS_Reader2 #739 (c), card s99) every built-in fits them, 'window' with free ratios, in the
+    per-element fit and Fit lines' sum fit alike, where ``ElementsOptions()`` and Fit lines' own defaults fit none (the
+    numbers are the same where the series' sum shows none of the family's groups, card s99's flag). A shape that is off is 'held', the reader's only mode before LSS_Reader2 #636 (the
     task that puts the MCA fit's options into presets)."""
     return {
         'meta': {'name': 'gauss', 'kind': 'built-in', 'version': SCHEMA_VERSION, 'fitcore': '', 'note': '',
@@ -310,7 +311,8 @@ PresetOptions.__doc__ = """What ``to_options`` gives: ``sum``, the keywords for 
 ``elements.ElementsOptions``; ``words``, what was not fitted as asked, and why; ``fit``, the preset's fit section
 (``model``, ``main``): which of the two a result comes from, and the scan's main result;
 ``extra``, ``fit_line_series``' other keywords the preset sets (``EXTRA_KEYS``: ``poisson``, ``width_from_run``,
-``fallback``, ``limits_when_refused``, ``family``, ``target``); ``window``, the settings the window applies around the fits, by
+``fallback``, ``limits_when_refused``, ``family``, ``target``; and ``family_lines``, ``family_ratios``: the family's
+groups in Fit lines' sum fit, under 'window', #739 (c)); ``window``, the settings the window applies around the fits, by
 path (``WINDOW_PATHS``: PyMca beside, the legacy dialog, the recommender, the pile-up correction, the escape's scale,
 the checks and the Data strip)."""
 
@@ -414,11 +416,12 @@ _ROWS = (
     # family every path takes
     ('target.family', 'choice', targets.FAMILIES, 'model', 'Element and family', 'target', 'main', 'both', True,
      None),
-    # the family's lines (#739 step 4): 'edge' on both fits; 'window' adds those inside the window in the per-element
-    # fit only (CHOICE_NOTES), Fit lines' sum fit taking the edge's; the ratios are the per-element fit's
+    # the family's lines (#739 step 4): 'edge' on both fits (Fit lines' sum fit by its own rule, #365); 'window' on both
+    # since #739 (c)'s second part (the sum fit through the engine's line test); the ratios: the per-element fit's,
+    # and the sum fit's under 'window'
     ('family.mode', 'choice', ('none', 'edge', 'window'), 'model', "Family's lines", 'family', 'main', 'both', False,
      None),
-    ('family.ratios', 'choice', ('table', 'free', 'group'), 'model', 'Ratios', 'family', 'main', 'elements', False,
+    ('family.ratios', 'choice', ('table', 'free', 'group'), 'model', 'Ratios', 'family', 'main', 'both', False,
      None),
     ('window.mode', 'choice', ('fixed',), 'model', 'Window', 'window', 'main', 'both', False, ENGINE),
     ('window.range_kev', 'bounds', None, 'model', 'Range, keV (blank: the Range field)', 'window', 'main', 'both',
@@ -483,8 +486,7 @@ def _leaf(d, path):
 
 #: a note for one choice of a row that acts on both fits where that choice acts on one only (#767's interim labels:
 #: they say what today's code does); the Fit setup tab shows it beside the choice
-CHOICE_NOTES = {('family.mode', 'window'): 'elements only until the engine fits the sum',
-                ('line.pull_target', 'law'): 'one more pass, about 30 s a scan',
+CHOICE_NOTES = {('line.pull_target', 'law'): 'one more pass, about 30 s a scan',
                 ('line.centre', 'held'): "at the series' fit",
                 ('statistics.line_test', 'on'): "Fit lines' check, fallback and limits",
                 ('statistics.fallback_core', 'preset'): 'only where the line test falls back'}
@@ -1061,16 +1063,18 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                     '%s, the family guessed from the line asked for' % fam if fam else
                     'no family given, and none could be guessed (it needs the line asked for and the beam energy in '
                     'keV), so none is fitted'))
-        if fam_mode == 'window' and fam:               # where none is fitted, the word before says so
-            words.append("the family's lines inside the window: the per-element fit only (%s); the sum fit fits "
-                         "those at the window's edge" % CHOICE_NOTES[('family.mode', 'window')])
     # #739 step 4: the series' other peaks too, where two or more peaks or centres are asked (0, as many as the sum
     # fit finds, keeps one line in the per-element fit, as before)
     several = s['n_peaks'] > 1 or len(fo.centres or ()) > 1
     eo = replace(eo, peaks='series' if several else 'line', family_lines=fam_mode if fam else 'none', family=fam,
                  family_ratios=p['family']['ratios'])
+    # #739 (c), its second part: 'window' places the family in Fit lines' sum fit too (the engine's line test); 'edge'
+    # leaves it to Fit lines' own rule there (#365, ``family``), as before
+    sum_window = fam_mode == 'window' and bool(fam)
     extra = dict(poisson=st['weights'] == 'poisson', width_from_run=bool(p['width']['from_run']),
-                 fallback=bool(st['fallback']), limits_when_refused=bool(st['limits']), family=fam, target=tgt)
+                 fallback=bool(st['fallback']), limits_when_refused=bool(st['limits']), family=fam, target=tgt,
+                 family_lines='window' if sum_window else 'none',
+                 family_ratios=p['family']['ratios'] if sum_window else 'table')
     window = {path: copy.deepcopy(filed[path] if path in filed else _leaf(p, path)) for path in WINDOW_PATHS}
     return PresetOptions(sum_kw, eo.check(), words, dict(p['fit']), extra, window)
 

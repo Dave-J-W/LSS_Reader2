@@ -98,8 +98,9 @@ def test_set_path_makes_sections():
 
 
 def test_today_built_ins_give_today_fit_keywords():
-    """At their defaults the new rows change nothing: extra is fit_line_series' own defaults, and the window's rows
-    hold the preferences' defaults."""
+    """At their defaults the new rows change nothing: extra is fit_line_series' own defaults (with no line or beam to
+    guess a family from, the family's lines 'none' in the Sum too, #739 (c)), and the window's rows hold the
+    preferences' defaults."""
     import inspect
     from lss_core import preferences
     from lss_core.fitcore import fluorescence
@@ -107,7 +108,8 @@ def test_today_built_ins_give_today_fit_keywords():
     for b in P.BUILT_IN:
         po = P.to_options(b)
         assert po.extra == {k: sig[k].default for k in ('poisson', 'width_from_run', 'fallback', 'limits_when_refused',
-                                                         'family', 'target')}, b['meta']['id']
+                                                         'family', 'target', 'family_lines', 'family_ratios')}, \
+            b['meta']['id']
         assert po.window['checks.elements'] == preferences.DEFAULTS['mca_elements']
         assert po.window['strip.elements'] is None and preferences.DEFAULTS['mca_channels'] == []
         assert po.window['statistics.recommend'] == preferences.DEFAULTS['mca_fit_recommended']
