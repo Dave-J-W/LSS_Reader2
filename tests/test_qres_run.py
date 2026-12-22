@@ -103,9 +103,28 @@ def test_the_run_median_reads_the_widths_of_its_edges():
     assert m.sigma_alpha_urad == pytest.approx(m.sigma_q / (4 * np.pi / lam) * 1e6, rel=0.02)
     line = got.summary(10.0)
     assert 'sigma_Q median %.2e' % m.sigma_q in line and 'over 5 of 7 edges at 10.0 keV' in line
-    assert '1 read no width, 1 could not be fitted' in line
+    assert '1 read no width, 0 below the floor (1e-04), 1 could not be fitted' in line
     saved = got.as_dict()
     assert saved['n_edges'] == 7 and saved['energies'][0]['sigma_q'] == m.sigma_q
+
+
+def test_a_width_read_below_the_floor_is_left_out():
+    """Sharp edges (σ_Q 0) that the fit does not refuse read a width below the studies' floor (1e-4), where a width
+    cannot be told from 0 (card s06; seeds 0-2 read 1.4-3.7e-5, seed 4 is refused): counted, left out, and the median
+    is that of the wide edges alone, bit for bit."""
+    wide = _Run()
+    for i, w in enumerate(WIDTHS):
+        wide.series('reflectivity', [(10 * i + 10, Q, 10.0, _edge(w, seed=i + 1))])
+    both = _Run()
+    both.scans, both.rows, both.groups = dict(wide.scans), dict(wide.rows), list(wide.groups)
+    for k, seed in enumerate((0, 1, 2, 4)):
+        both.series('reflectivity', [(100 + k, Q, 10.0, _edge(1e-9, seed=seed))])
+    alone, got = QR.run_resolution(wide, cache={}), QR.run_resolution(both, cache={})
+    assert (got.n_edges, got.n_read, got.n_below_floor, got.n_no_width, got.n_not_fitted) == (9, 5, 3, 1, 0)
+    low = [e for e in got.edges if 'below the floor' in e.flags]
+    assert [e.scan for e in low] == [100, 101, 102] and all(0 < e.sigma_q < QR.FLOOR and not e.read for e in low)
+    assert repr(got.energies) == repr(alone.energies)
+    assert '3 below the floor (1e-04)' in got.summary(10.0) and got.as_dict()['n_below_floor'] == 3
 
 
 def test_each_energy_has_its_own_median_and_the_same_spread_of_angles():

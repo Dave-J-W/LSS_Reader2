@@ -192,8 +192,11 @@ RUNS_CAP = 24                  # runs (SPEC files with at least 4 edges) worked 
 
 
 def _edge_kind(e):
-    """Why an edge of a run gave no width, by a fixed label (no scan, no file): 'no width' (fitted, refused), a
-    REFUSALS label for an edge not reduced, 'not fitted' (reduced, no point the fit could use), else 'other'."""
+    """Why an edge of a run gave no width, by a fixed label (no scan, no file): 'below the floor' (a width read
+    below qres_run.FLOOR), 'no width' (fitted, refused), a REFUSALS label for an edge not reduced, 'not fitted'
+    (reduced, no point the fit could use), else 'other'."""
+    if 'below the floor' in e.flags:
+        return 'below the floor'
     if not e.error:
         return 'no width'
     if e.error.startswith('not fitted'):

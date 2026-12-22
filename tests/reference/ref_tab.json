@@ -11649,7 +11649,7 @@
    "Dropped points kept as the mask in sample_reader.xlsx (S# pt #): the next Ref Patch of these scans leaves them out from the start; Restore all in the patch window brings them back.",
    "Ref Patch: the averaged chain is the output, not the stitched one: no joint fit possible at this join: too few usable points (#) for order #",
    "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual.",
-   "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # could not be fitted)."
+   "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # below the floor (#), # could not be fitted)."
   ],
   "entry_points": {
    "pilMergeSameQzCheckBox": {
@@ -18512,7 +18512,7 @@
    "messages": [
     "Ref Patch checks: join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
     "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual.",
-    "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # could not be fitted)."
+    "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # below the floor (#), # could not be fitted)."
    ],
    "status": {
     "busy": true,
@@ -21215,7 +21215,7 @@
   "messages": [
    "Ref Patch checks: join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
    "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual.",
-   "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # could not be fitted)."
+   "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # below the floor (#), # could not be fitted)."
   ]
  },
  "three_scans": {
@@ -22703,7 +22703,7 @@
   "messages": [
    "Ref Patch checks: join # (#→#): step # % off the foils; join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
    "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual.",
-   "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # could not be fitted)."
+   "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # below the floor (#), # could not be fitted)."
   ],
   "patch_messages": [],
   "same_scans": {

@@ -4,9 +4,10 @@
 
 ![The cards as a flowchart](flowchart.png)
 
-**Checks:** 0 failed, 1 to note.
+**Checks:** 0 failed, 2 to note.
 
 - note s04: no figure
+- note s07: no figure
 
 ## s01 · Does the Qres and Qoff joint fit read a width on the public real edge, and what should set Qoff where it cannot?
 
@@ -105,3 +106,20 @@ Calculation only (make_figs.py s06). This bears on the curve's own σ_Q and on t
 as on the run's median: a run of truly sharp edges would give a median it should not, and one narrow edge can read
 2.5 times its width. The beamline's real edges are about 4e-4 wide (the studies; s07), where the fit is right to
 about 2 % (s05), so neither shows on them. Raised on #864 as a TO-CONSIDER for the owner.
+
+## s07 · On the owner's runs, does the run's median come out in the beamline's range with the studies' spread between a run's edges, as the window works it out?
+
+*2026-12-22 · perf session · data: real · after s05, s06*
+
+- **Smallest real check:** Run tests/test_private_qoff_joint.py::test_the_run_median_on_the_owners_runs on the PC runner (rule 16) at ccce13c: Experiment.qres_run on 24 of the owner's runs (SPEC files with 4 edges or more), spread evenly over them.
+- **Found:** 130 of 282 files hold 4 edges or more; the 24 tried were worked out without raising. Of their 760 edges, 222 read a width, 217 read none (refused), 320 have no frames on the PC and 1 could not be fitted. 9 runs read 4 widths or more, all at 10 keV. Their medians: 4.53e-4 at the median (quartiles 4.27 to 4.85e-4), an angle spread of 45 urad (42 to 48), the studies' range for eight of them, from 3.6 to 5.7e-4. But one run's median is 5.0e-5, below the studies' floor of 1e-4, where a width cannot be told from 0: the case card s06 warned of, on real data. The spread between a run's edges, (Q3 - Q1)/median, is 0.12 at the median (quartiles 0.09 to 0.52). The test failed on that run (each run's median above 1.5e-4).
+- **Decision:** adopt a floor for the run's median: a width read below 1e-4 (qres_run.FLOOR, the studies' floor) is counted as below the floor and left out, like a refused one. Only the run's median changes; the curve's own σ_Q and the Qoff set by the joint fit keep the fit's own refusals until the owner answers the TO-CONSIDER on #864. Rerun on the PC runner with the floor (s08).
+
+private: 1 passed, 1 failed on ccce13c (the PC runner, run 50974580431 of LSS_Reader2-private's real-data workflow:
+test_qoff_and_the_resolution_on_the_owners_edges passed, test_the_run_median_on_the_owners_runs failed on the one
+run). Derived numbers only, from the test's own summary: no file, scan or date (docs/PRIVACY.md). No figure: the
+runner returns numbers only.
+
+The test is not loosened (rule 1): the median it caught is below the width the method can read, so the median is
+what changes. Why that run's edges read so narrow (a better-collimated beam, another subphase whose Qc is not
+water's, or edges sampled too coarsely to show their width) cannot be told from here; a local agent can look.

@@ -58,7 +58,8 @@ run.as_dict()                           # what the window keeps in the workbook'
 ```
 
 Each edge is reduced alone (`output='averaged'`: only its own curve is read) and fitted without the bootstrap; an
-edge whose fit reads no width, or that cannot be reduced, is counted and left out of the median. The edges are kept
+edge whose fit reads no width, a width below `qres_run.FLOOR` (1e-4, the studies' floor), or that cannot be reduced,
+is counted and left out of the median. The edges are kept
 between calls in the process (`lss_core.qres_run.clear_cache()` forgets them), so a growing file is fitted only where
 it gained an edge.
 

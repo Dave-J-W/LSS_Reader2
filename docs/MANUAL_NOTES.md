@@ -470,12 +470,14 @@ Each line: feature — where — default — script — notes entry (date).
     workbook's Settings keep it (section qres_run), with each edge.
   - When to use it: as the run's resolution for a fitter, rather than one
     curve's, which rests on the two points either side of its edge.
-  - The caveat: an edge whose fit reads no width is left out; the
-    flags that say so catch only about half of truly sharp synthetic edges,
-    which then read up to 3.6 × 10⁻⁴ (card s06 of
-    docs/trails/864-qoff-resolution), so a run of very sharp edges would
-    give a median it should not. Real edges are about 4 × 10⁻⁴ wide, far
-    above that.
+  - The caveat: an edge whose fit reads no width is left out, and so is
+    one whose width reads below 1 × 10⁻⁴, the studies' floor: the fit's own
+    flags catch only about half of truly sharp synthetic edges, which mostly
+    read below it (card s06 of docs/trails/864-qoff-resolution), and one of
+    the owner's runs read a median of 5 × 10⁻⁵ before the floor (card s07).
+    A sharp edge can still, rarely, read a width above the floor (one in 60
+    read 3.6 × 10⁻⁴); the median shrugs off one such edge. Real edges are
+    about 4 × 10⁻⁴ wide.
 - "R_F with resolution" right of R/RF (#864, off by default): R/R_F is
   divided by R_F smeared by the fitted σ_Q, which removes the dip and peak
   a smeared edge leaves with the sharp R_F. Use it for looking at the edge

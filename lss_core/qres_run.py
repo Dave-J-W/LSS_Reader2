@@ -8,8 +8,10 @@ fitted by the Qres and Qoff joint fit (``fresnel.fit_edge_resolution`` over the 
 ``fresnel.qres_qoff_refusal``, of ``propose_qoff(method='qres_qoff')``, as the window fits the curve on show), without
 its bootstrap and outside its memo, which keeps the costly fits: the run's number is a median, whose honest uncertainty is the spread between the
 run's edges (about ±15 % within a run in the studies), not one fit's error. An edge whose fit reads no width
-(``fresnel.QRES_QOFF_REFUSED_BY``) is counted and left out of the median; so is one that could not be reduced
-(its frames absent, say), with the reason.
+(``fresnel.QRES_QOFF_REFUSED_BY``) is counted and left out of the median; so is one whose width reads below
+``FLOOR``, the studies' floor (below about 1 × 10⁻⁴ the fit cannot tell a width from 0: the fit's refusals miss half
+of truly sharp edges, card s06 of docs/trails/864-qoff-resolution, and one of the owner's runs read a median of
+5 × 10⁻⁵ before this, card s07), and one that could not be reduced (its frames absent, say), with the reason.
 
 σ_Q grows with the energy at a fixed spread of angles, σ_Q = (4π/λ) σ_α, so the medians are per energy, with the
 angle spread beside them. Each edge is worked out alone, so the medians do not depend on the order, on the cache
@@ -28,6 +30,7 @@ from . import absorbers, fresnel
 from . import progress as progressmod
 
 BELOW, ABOVE = 0.875, 1.2       # × Qc: an edge scan starts below 0.875 Qc and reaches above 1.2 Qc
+FLOOR = 1.0e-4                  # Å⁻¹: a width read below it is left out of the median (docs/studies/qz_resolution)
 ENERGY_BIN_KEV = 0.1            # edges whose energies round to the same 0.1 keV share a median
 EDGES_KEPT = 4096               # the edges kept between calls (run_resolution's cache), the oldest dropped first
 _EDGES = OrderedDict()          # {_key: EdgeWidth}
@@ -36,10 +39,11 @@ _EDGES_LOCK = threading.Lock()
 
 @dataclass(frozen=True)
 class EdgeWidth:
-    """One edge of the run. ``read``: the joint fit read a width (fitted, finite, above 0, not refused);
-    ``sigma_q`` and the rest are the fit's numbers either way (nan where it was not made); ``error``: why the edge
-    was not reduced or not fitted ('' when it was); ``n_points``: the scan's points when it was fitted (a growing
-    scan is fitted again when it gains some)."""
+    """One edge of the run. ``read``: the joint fit read a width that counts in the median (fitted, not refused,
+    not below ``FLOOR``; one below it carries the flag 'below the floor'); ``sigma_q`` and the rest are the fit's
+    numbers either way (nan where it was not made); ``error``: why the edge was not reduced or not fitted ('' when
+    it was); ``n_points``: the scan's points when it was fitted (a growing scan is fitted again when it gains
+    some)."""
     scan: int
     energy_kev: float
     sigma_q: float
@@ -89,9 +93,14 @@ class RunResolution:
         return sum(1 for e in self.edges if e.error)
 
     @property
+    def n_below_floor(self):
+        """Fitted, with a width read below FLOOR, where a width cannot be told from 0."""
+        return sum(1 for e in self.edges if 'below the floor' in e.flags)
+
+    @property
     def n_no_width(self):
         """Fitted, but the fit read no width it could tell from the offset."""
-        return self.n_edges - self.n_read - self.n_not_fitted
+        return self.n_edges - self.n_read - self.n_not_fitted - self.n_below_floor
 
     def at(self, energy_kev):
         """The median at ``energy_kev`` (the same 0.1 keV), or None."""
@@ -104,7 +113,8 @@ class RunResolution:
         """One line for Messages (ASCII): the median at ``energy_kev`` (else the energy with most widths), its
         quartiles, FWHM and angle spread, and what became of the other edges."""
         m = self.at(energy_kev) if energy_kev is not None else (self.energies[0] if self.energies else None)
-        rest = '; %d read no width, %d could not be fitted' % (self.n_no_width, self.n_not_fitted)
+        rest = '; %d read no width, %d below the floor (%.0e), %d could not be fitted' % (
+            self.n_no_width, self.n_below_floor, FLOOR, self.n_not_fitted)
         if m is None:
             return ('Qz resolution of the run: no edge read a width (%d edge%s of the SPEC file%s)'
                     % (self.n_edges, '' if self.n_edges == 1 else 's', rest))
@@ -116,7 +126,7 @@ class RunResolution:
     def as_dict(self):
         """For a result's saved settings: the counts, and the medians per energy."""
         return dict(qc=float(self.qc), n_edges=self.n_edges, n_read=self.n_read, n_no_width=self.n_no_width,
-                    n_not_fitted=self.n_not_fitted,
+                    n_below_floor=self.n_below_floor, floor=FLOOR, n_not_fitted=self.n_not_fitted,
                     energies=[dict(energy_kev=float(m.energy_kev), n_read=m.n_read, sigma_q=float(m.sigma_q),
                                    sigma_q_q1=float(m.sigma_q_q1), sigma_q_q3=float(m.sigma_q_q3),
                                    fwhm=float(m.fwhm), sigma_alpha_urad=float(m.sigma_alpha_urad))
@@ -179,7 +189,7 @@ def _key(exp, n, qc, subphase, reduce):
     settings and the fit's own constants."""
     return (str(getattr(exp, 'specfile', '')), int(n), _scan_digest(exp, n), float(qc), subphase.name,
             repr(sorted(reduce.items())), fresnel.QOFF_BOUNDS, fresnel.SIGMA_Q_BOUNDS, tuple(fresnel.SIGMA_Q_STARTS),
-            fresnel.EDGE_Q_MIN, fresnel.EDGE_Q_MAX)
+            fresnel.EDGE_Q_MIN, fresnel.EDGE_Q_MAX, FLOOR)
 
 
 class _Kept:
@@ -230,8 +240,11 @@ def fit_edge(exp, n, qc, subphase, reduce):
     if not fit.ok:
         return EdgeWidth(n, energy, math.nan, math.nan, math.nan, math.nan, (), False, 'not fitted: %s' % fit.note,
                          npts)
+    width = not fresnel.qres_qoff_refusal(fit)
+    low = width and fit.sigma_q < FLOOR
     return EdgeWidth(n, energy, float(fit.sigma_q), float(fit.sigma_alpha_urad), float(fit.qoff),
-                     float(fit.chi2_dof), tuple(fit.flags), not fresnel.qres_qoff_refusal(fit), '', npts)
+                     float(fit.chi2_dof), tuple(fit.flags) + (('below the floor',) if low else ()), width and not low,
+                     '', npts)
 
 
 def medians(edges):

@@ -45,7 +45,7 @@ def test_the_sample_s_run_is_worked_out_by_itself_and_said_once(loaded, qapp, re
     assert w.refRunTask is None and w.refRunResNow() is not None
     assert w.refSigmaQLabel.text().endswith('\u00b7 run \u2013')
     (line,) = _said(recorder)
-    assert 'no edge read a width (1 edge of the SPEC file; 0 read no width, 1 could not be fitted)' in line
+    assert 'no edge read a width (1 edge of the SPEC file; 0 read no width, 0 below the floor (1e-04), 1 could not be fitted)' in line
     saved = w.refRunSettings()
     assert (saved['n_edges'], saved['n_read'], saved['n_no_width'], saved['n_not_fitted']) == (1, 0, 0, 1)
     (edge,) = saved['edges']
