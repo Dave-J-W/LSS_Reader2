@@ -1993,7 +1993,7 @@ class RefTab:
     # edges fitted are kept for the next time
     REF_RUN_POLL_MS=200
     REF_RUN_LABEL='Qz resolution of the run'
-    REF_RUN_THREAD='lss-ref-qres-run'      # its thread's name
+    REF_RUN_THREAD='lss-task-ref-qres-run' # its thread's name: a BackgroundTask's prefix, which the tests wait for
 
     def refRunReduceArgs(self):
         """What the run's edges are reduced with: the window's settings for any scan (the ROI, the background's
