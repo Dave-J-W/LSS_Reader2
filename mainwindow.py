@@ -1821,7 +1821,6 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         marks the old rows superseded. One remake per recipe (a
         reflectivity's R and R/RF share one); a result already being remade
         is not queued again."""
-        import concurrent.futures
         rows={r['id']:r for r in wb.results()}
         groups={}
         for rid in stale:
@@ -1852,17 +1851,31 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             job=dict(recipe=recipe,spec=self.specFileName,scans=scans,
                      then=workbookmod.scan_points_of(first),now=dict(known),series=list(self.seriesAll),
                      members=[(r['id'],r.get('label'),stale[r['id']]) for r in members],exp=self.remakeExperiment())
-            if getattr(self,'remakePool',None) is None:     # independent remakes; stored here, in collectRemakes
-                self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=min(2,progressmod.workers()),
-                                                                      thread_name_prefix='remake')
             job['progress']=progressmod.Progress('Remaking %d result%s' % (len(members),'' if len(members)==1 else 's'),
                                                  track=True)        # #398: a busy bar until it is done
-            self.remakeJobs.append((self.remakePool.submit(self.runRemakeTracked,job),job))
+            self.remakeJobs.append((self.remakeExecutor().submit(self.runRemakeTracked,job),job))
         if self.remakeJobs and not self.remakeTimer.isActive():
             self.remakeTimer.start(100)
         if left:
             self.notify('Live: out of date, not remade: %s' % '; '.join('%s (%s)' % l for l in left),
                         title='Live',level='info')
+
+    def remakeExecutor(self):
+        """The remakes' thread pool, made at the first remake: they are independent, and collectRemakes stores their
+        results here. closeEvent shuts it down (endRemakePool)."""
+        import concurrent.futures
+        if getattr(self,'remakePool',None) is None:
+            self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=min(2,progressmod.workers()),
+                                                                  thread_name_prefix='remake')
+        return self.remakePool
+
+    def endRemakePool(self):
+        """The window closes: the remakes not yet started are dropped (their results would come to a closed window),
+        one running ends on its own, and the pool's idle workers end with it, not with the window object (main man,
+        2026-12-21)."""
+        pool,self.remakePool=getattr(self,'remakePool',None),None
+        if pool is not None:
+            pool.shutdown(wait=False,cancel_futures=True)
 
     def remakeExperiment(self):
         """The window's Experiment for a remake (runRemake brings it up to
@@ -11498,6 +11511,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaPartnerDrop()           # #743: the Fit check's partner worker, if any, is ended and its result dropped
         self.mcaCheckLaterDrop()        # #743 step 3: and the Fit check's redraws still to come are not made
         self.specWarmDrop()             # #743 step 4: the SPEC file's reading ahead, if any, dropped, its timer stopped
+        self.refRunDrop()               # #864: the run's median under way, if any, stopped, its poll ended
         self.mcaCheckForward=False
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
@@ -11506,6 +11520,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         # (scanPointsKnown: what is left of the job, not every file counted again here; Cancel on its wait counts the
         # saved series' files only, m04a d2)
         self.mcaCountDrop()
+        self.endRemakePool()            # the remakes' pool: its idle workers end now
         self.flushSplitterSizes()       # #585: a drag's sizes not yet written
         self.releaseReaderLock()        # D1: the next reader to open the workbook writes it
         super().closeEvent(event)

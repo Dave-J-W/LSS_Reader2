@@ -68,6 +68,22 @@ def test_the_window_fits_the_portrait_monitor(window, qapp, recorder):
     assert recorder.exceptions == []
 
 
+@pytest.mark.skipif(os.environ.get('LSS_TEST_SCREEN') != 'portrait' or os.environ.get('QT_QPA_PLATFORM') != 'windows',
+                    reason='needs the real portrait monitor: QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait')
+def test_the_window_fits_the_portrait_monitor_with_the_longest_sigma_q_label(window, qapp, recorder):
+    """The σQ label beside Qoff's field (a box that does not wrap) grew with the run's median (#864, #870) and its
+    unit: at its longest the window still fits the portrait monitor."""
+    screens = [s for s in QGuiApplication.screens() if s.geometry().height() > s.geometry().width()]
+    if not screens:
+        pytest.skip('no portrait monitor')
+    window.refSigmaQLabel.setText('\u03c3Q 3.85e-04 \u00b7 run 4.44e-04 1/\u00c5')
+    window.ui.PlotWidget.setCurrentWidget(window.ui.refTab)
+    for _ in range(3):
+        qapp.processEvents()
+    assert window.minimumSizeHint().width() <= screens[0].availableGeometry().width()
+    assert recorder.exceptions == []
+
+
 @pytest.mark.parametrize('name', NAMES)
 def test_a_wrapped_row_shows_every_control_and_no_spare_height(window, qapp, recorder, name):
     """At the least width the row takes more lines, each control inside it and none overlapping; on a wide window
