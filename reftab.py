@@ -1975,14 +1975,17 @@ class RefTab:
         if lab is None:
             return
         fit=getattr(self,'refEdgeFit',None)
-        text='\u03c3Q %.2e' % fit.sigma_q if self.refSigmaQUsable(fit) else '\u03c3Q \u2013'
+        parts=['\u03c3Q %.2e' % fit.sigma_q if self.refSigmaQUsable(fit) else '\u03c3Q \u2013']
         run=self.refRunResNow()
         if run is not None:
             m=run.at(self.refRunEnergy())
-            text+=' \u00b7 run %.2e' % m.sigma_q if m is not None else ' \u00b7 run \u2013'
+            parts.append('run %.2e' % m.sigma_q if m is not None else 'run \u2013')
         elif getattr(self,'refRunTask',None) is not None:
-            text+=' \u00b7 run \u2026'
-        lab.setText(text)
+            parts.append('run \u2026')
+        shown=[i for i,t in enumerate(parts) if t[-1].isdigit()]
+        if shown:                                # the unit once, after the last number shown
+            parts[shown[-1]]+=' 1/\u00c5'
+        lab.setText(' \u00b7 '.join(parts))
 
     # #864 (the owner, 2026-12-22: "Add per-run median"): the Qz resolution of the run, the median σ_Q of the Qres and
     # Qoff joint fit over the first scan of every reflectivity series of the SPEC file that crosses the edge
@@ -2145,6 +2148,17 @@ class RefTab:
             self.waitingForTask-=1
         if getattr(self,'refRunTask',None) is task:
             self.refRunResPoll(force=True)
+
+    def refRunDrop(self):
+        """The window closes: the run's median under way is stopped and its poll ended, so nothing of it is said or
+        written to the workbook after Close (main man, 2026-12-22, on #870); the edges fitted so far stay in qres_run's
+        cache, as after a Cancel."""
+        task,self.refRunTask=getattr(self,'refRunTask',None),None
+        if task is not None:
+            task[1].cancel()
+        timer=getattr(self,'refRunTimer',None)
+        if timer is not None:
+            timer.stop()
 
     def refRfSmear(self):
         """#864: {sigma_q, beta, energy_kev} when 'R_F with resolution' is ticked and σ_Q was fitted for the
