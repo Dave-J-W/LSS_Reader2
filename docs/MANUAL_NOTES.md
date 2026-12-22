@@ -443,6 +443,47 @@ Each line: feature — where — default — script — notes entry (date).
   the Qz resolution reads as a slightly negative Qoff, and a wrong Qc
   moves Qoff by the same amount, so set Qc from the subphase first
   (`docs/studies/qoff/summary.md`).
+- Qoff and the Qz resolution set by themselves (#864, owner 2026-12-21:
+  "get q offset as best as we can, along with the resolution of q, don't
+  scale by any bogus factors, and do these things without user input").
+  - What it does: for every Ref Patch result, and again when Qc changes,
+    Qoff and the resolution σ_Q are fitted together at the edge; Qoff goes
+    into its field and σQ appears right of the box beside it. The box
+    chooses the way (Qres and Qoff joint fit, the default; Edge fit,
+    sharp; Roughness; the SPEC-file stub; Manual), and picking one sets
+    Qoff again at once. The Propose button went: the box holds the other
+    ways.
+  - When to use the other ways: Manual to keep a Qoff of your own (a
+    typed one is kept anyway until a way is picked); the sharp edge fit to
+    compare with results made before #864.
+  - The caveat: σ_Q is an effective one-Gaussian width, good to about
+    30 %; where it cannot be told from the offset (σQ shows a dash,
+    Messages says why) the sharp edge fit sets Qoff. No error is widened
+    by the misfit: the counting error and χ²/dof are given side by side.
+- The run's median σ_Q after the dot in the σQ label (#864, owner
+  2026-12-22: "Add per-run median").
+  - What it does: after each Ref Patch result, on a thread, the joint fit
+    is made on the first scan of every reflectivity series of the SPEC
+    file that crosses the edge, each reduced alone with the tab's ROI,
+    background, bad pixels and error model; the label shows the median at
+    the curve's energy, Messages its quartiles and counts, and the
+    workbook's Settings keep it (section qres_run), with each edge.
+  - When to use it: as the run's resolution for a fitter, rather than one
+    curve's, which rests on the two points either side of its edge.
+  - The caveat: an edge whose fit reads no width is left out, and so is
+    one whose width reads below 1 × 10⁻⁴, the studies' floor: the fit's own
+    flags catch only about half of truly sharp synthetic edges, which mostly
+    read below it (card s06 of docs/trails/864-qoff-resolution), and one of
+    the owner's runs read a median of 5 × 10⁻⁵ before the floor (card s07).
+    A sharp edge can still, rarely, read a width above the floor (one in 60
+    read 3.6 × 10⁻⁴); the median shrugs off one such edge. Real edges are
+    about 4 × 10⁻⁴ wide.
+- "R_F with resolution" right of R/RF (#864, off by default): R/R_F is
+  divided by R_F smeared by the fitted σ_Q, which removes the dip and peak
+  a smeared edge leaves with the sharp R_F. Use it for looking at the edge
+  region and for fits of R/R_F there; leave it off to compare with the
+  legacy files, which keep the sharp R_F. When on, Export, the sidecar,
+  Save, the recipe and later exports use the same R_F.
 - The guard prefers fits with χ² p ≥ 0.7 (since 2026-11-24; 0.3 before):
   stricter, so a fringe at a join biases the factor half as much.
 - A join's note: "the best fit of the ladder" means no curve reached the
@@ -2797,17 +2838,17 @@ escan its own series) a click reads one escan's file, not every escan of the fil
 - **GISAXS, Raw data (#399 part 5):** the frame the q map is made from, and the Geometry group the map takes.
   - What it does: shows one frame of the series on show, or their sum, before it is regridded, on a log colour scale if ticked (display only), with each frame's Monc and absorber and the direct beam marked; per Monc unless the preference "GISAXS: raw counts" is ticked. The Input box takes a Background (frames subtracted per Monc; empty means none). The Geometry group: Distance (mm) and Direct beam ("column, row"), empty for the SPEC header's, typed with Return; Pinhole distance, ticked as the main window's GISAXS view has it.
   - When to use it: to check the frame and the geometry before reading the map; type a distance or direct beam only when the header's is wrong.
-  - Caveat (tooltips): the pinhole box takes the S4-S5 distance at every Det_Th, unlike ordinary cuts above 1 degree, and the owner has not chosen (#682, the question to the owner: below Det_Th 1°, should a GISAXS map's Qxy use the pinhole distance or the sample–detector distance?); raw counts with a Background is refused, not subtracted; the page shows the geometry and does not judge it.
+  - Caveat (tooltips): the pinhole box takes the S4-S5 distance only above Det_Th 1 degree, as cuts do, so a GISAXS map takes the sample-detector distance (#682, the owner's choice of 2026-12-20, provisional); raw counts with a Background is refused, not subtracted; the page shows the geometry and does not judge it.
 
 - **GISAXS, Reduce & fit's Geometry group, Reduce, Stop, Save and Export (#399 part 5):** the same distance, direct beam and pinhole box as Raw data, here with "Use SPEC values" (ticked: the header's; unticked: the typed ones).
   - What it does: Reduce makes the map and the cuts again with the settings on show; Stop ends them before the next frame is read; Save writes the map (kind "gisaxs map": its recipe and a summary, not its cells) and each cut made (kind "gisaxs cut") into the workbook once per settings and file; Export writes the window's `_gisaxs.txt` and each cut's file into the output folder, never beside the data. The log box puts the map's colours and the cuts' intensity axes on a log scale (display only).
   - When to use it: Save once the bands are right, so Compare can overlay the cuts; Export for files outside the reader.
-  - Caveat (tooltips): as for Raw data, the pinhole choice is open.
+  - Caveat (tooltips): as for Raw data, the pinhole choice is provisional (#682).
 
 - **GISAXS, Reduce & fit (#399 part 5):** the q map with the qy cut (a Qz band) and the qz cut (a Qxy band).
   - What it does: each band is typed ("low, high", 1/Å) or dragged on the map (Drag sets: vertical for the qy cut, horizontal for the qz cut); both set the same setting; dragged edges are rounded to 4 decimals, and a drag narrower than 1e-4 1/Å counts as a click (type such a band). A double-click on the map clears the band that Drag sets has chosen. A band holding no bin, or reversed, is said on its cut's card. The Geometry group takes the SPEC header's distance and direct beam (Use SPEC values) or typed ones; Save and Export write the map and the cuts.
   - When to use it: GISAXS maps whose bands you choose yourself; the Yoneda-band finder, the DWBA correction and the beam-stop mask wait for a method (F104, #279).
-  - Caveat (tooltips): the pinhole box takes the pinhole distance at every Det_Th, unlike ordinary cuts above 1°; which one a GISAXS map should use is the question to the owner in #682: below Det_Th 1°, should a GISAXS map's Qxy use the pinhole distance or the sample–detector distance?
+  - Caveat (tooltips): the pinhole box takes the pinhole distance only above Det_Th 1°, as ordinary cuts do, so a GISAXS map takes the sample-detector distance; the owner chose this provisionally (#682, 2026-12-20).
 
 - **GISAXS, Dynamics (#399 part 5):** the band's intensity and position frame by frame against time.
   - What it does: each frame of the series on show is made into a map of its own and cut over the band set on Reduce & fit (the qy cut's Qz band or the qz cut's Qxy band, chosen by the Cut box); the cut's points are summed (the band's intensity, with its exact error) and their intensity-weighted centroid taken along the cut's axis (the position). The trend models of `trends.compare` are fitted to the intensity, with the background's shared error left out of the fit. Saved once per series and settings, as kind "other", with its recipe (`exp.gisaxs_track(...)`).
@@ -3139,6 +3180,42 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: a group under the scatter peak is placed on its counts alone (the scatter adds counts there, so its
     ratio cannot be checked). Fit lines' own fit is unchanged: it fits the family's lines at the window's edge
     under 'edge' only.
+- **The fallback keeps the user's core** (#739, the one fit engine; the owner's answer of 2026-12-19, "the fallback
+  keeps the user's core"):
+  - What it does: where the sum's line fails its check or the sum shows none, Fit lines' fallback fits each spectrum
+    with the line fixed at the detector's width and the asked energy. That line is now the preset's Peak shape (a
+    Gaussian, a Lorentzian, or a pseudo-Voigt whose Lorentzian share is fitted once on the series' sum), no longer
+    always a Gaussian. The fallback's words name the shape. The per-element fit's fallback does the same: its
+    Advanced row Fallback's core defaults to the preset's shape; Gaussian keeps the old behaviour there.
+  - When to use it: nothing to set. A Lorentzian or pseudo-Voigt Peak shape now holds where the fallback fires; on a
+    line of that shape the old Gaussian read the area 23 to 47 % low (the known-truth test).
+  - Caveat: every built-in preset's shape is Gaussian, so no built-in number moves. The fallback's error is still
+    conditional on the detector's width, and a pseudo-Voigt's share on the sum's fit (0.5 where that fit finds no
+    line).
+- **The guard on a fitted Si escape** (#739, the one fit engine; the owner's answer of 2026-12-19, "Fall back to
+  stripping"):
+  - What it does: with the Si escapes row at Auto or Fitted, the escape's size found on the series' sum is kept only
+    if it is an escape's: never negative, and within a factor 5 of the strip's (Reed's fraction times the escape's
+    scale). Otherwise the spectra are stripped at the escape's scale, as the default does, and the Messages pane says
+    "is negative (the guard, #739 ...): stripped at ... x Reed's fraction" (or too large, too small).
+  - When to use it: nothing to set. On real fixed-beam spectra a forced fit's size is no escape's almost everywhere
+    (on 708 of 761 lines; the escape is a tiny part of the box there), and on two real energy scans it came out
+    negative; Auto's gate let 10 lines through on that census and the guard stripped 9.
+  - Caveat: the strip is the default's, so where the escape is real but the sum's simple model misreads it beyond a
+    factor 5 the escape is stripped at the scale given rather than fitted. Auto's gate passing on an infinite ratio
+    (the box's counts less the line at or below 0) is a separate question, raised on #739.
+- **Line's centre: pulled or held** (#739, the one fit engine; the owner's answer of 2026-12-19, comment 7879611576):
+  - What it does: a row under Fit setup's Line part, Advanced: 'pulled' (the default, the fit of before) leaves the
+    line's centre free at each point, softly pulled toward the series fit's centre (the Centre pull row); 'held'
+    holds it at the series fit's centre at every point, the sum's and each element's alike, as Fit lines holds it.
+  - When to use it: where weak points let the centre wander, or to fit every point as Fit lines does. Held with the
+    width held too, each point is solved by Fit lines' own linear step.
+  - Caveat: held, the centre is not fitted, so a point's error carries no centre term, and a real shift of the line
+    between points (a gain drift) is not followed. Greyed under the fit-lines model, which always holds it. The
+    first question went to the owner as "held at the listed energy"; the engine's 'held' is the series fit's centre.
+    The owner then chose from mockup m05a (2026-12-20, #739): the row offers 'pulled' and 'held at the series' fit'
+    only, with no mode held at the listed energy (in the mockup, a calibration 30 eV off read about 8 % low at
+    every point when held at the table's energy).
 - **Fit setup: "Default for new files"** (2026-12-20; the owner's m01a answer, its alternative a2, through main man):
   - What it does: a row of seven ticks, one per detector element, that shows and sets the preference `mca_channels`:
     the elements a newly opened file starts with when its workbook holds no choice of its own (all seven ticked, or
@@ -3182,3 +3259,51 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     counted against its SPEC points when the job started, as the job's own counts are, so the next live update sees
     any point gained since and redraws it. `scanPointsKnown()` with no scans, which no part of the window calls (a
     script could), keeps the old behaviour as a fallback: Cancel counts every file and drops the job.
+
+## MCA: held widths follow the count rate, width law C (2026-12-21, #739)
+
+- **Wherever Fit lines holds a line's width, it holds the law in the count rate** (2026-12-21; the owner's answer to
+  mockup m08a of 2026-12-20, "C law looks best"; #739 is the plan that puts every MCA line fit through one engine):
+  - What it does: a held width is FWHM^2 = n^2 + c E + b r at each point's count rate r, b = 0.020 keV^2 per Mcps
+    of an element's own output rate. It applies to the fallback, the Width 'detector', the family's groups and the
+    line test's expected width. With the Width 'detector' on a series, the level n comes from the series' own width
+    W at its rate, and the held width is W^2 + b (r - r_W). It is never narrower than the detector's narrowest width
+    at the line (its Fano term at a 0.03 keV level) or W itself, whichever is narrower. One spectrum keeps the
+    detector's model at its rate. Where no series width is used, n is the noise as set; the noise measured from the
+    elastic peak, moved to no rate; or by default 0.090 keV on a detector of more than one element where the rates
+    are known, else 0.12 keV.
+  - **Its switch, "Line width follows the count rate"** (the Fit setup tab's Width part, on by default; the owner,
+    2026-12-21: "Just make it optional, and on by default it seems to generally improve"; the preset's
+    `width.rate_law`). Off, every held width is as before the law: the detector's width at the noise as it is (0.12
+    keV by default), no rate term, and the Width 'detector' on a series the detector's, not the series' own. Where the
+    law could have moved the fit (rates known, or the Width 'detector'), the command then says ", the width held as
+    before the law in the rate (Line width follows the count rate: off)". The recipe writes `width_law=True` only
+    where the switch is on and the law can move the fit, so a recipe without it (saved before the law, or with the
+    switch off) is remade with every width as before it.
+  - Where: the Fit setup tab's Width row and Fit lines' Sum. The window, a recipe's remake and the Experiment layout
+    read the same rates: each spectrum's elements' counts per second from its MCA files, weighted by their counts.
+    The command says ", the count rates for the width's law in the rate: the elements' ... Mcps (... elements)",
+    and the recipe writes `width_law=True` (`Experiment.fit_lines(width_law=True)`; also under the Width 'detector'
+    with no rates, where the law holds the series' own width).
+  - When: rates come only from a detector of more than one element (the seven-element Xspress3X's files). Without
+    them the Width 'detector' on a series holds the series' own width (the same numbers as the Width 'sum'), and a
+    held width has no rate term. A recipe saved before this change has no `width_law` and is remade as it was.
+  - Caveats: the per-element fits take no rates from the window yet (their rate blur waits); the method chosen from
+    the conditions chooses its own widths and takes none. The command now says "width the series' own at ... keV,
+    held by the law in the rate" where the Width 'detector' held the series' own width.
+- **The tail's length pulled toward its law, in the built-ins with a tail** (#773; the owner's answer of 2026-12-19):
+  - What it does: Tail, Tail scatter held (the default) and Tail scatter held with the rate blur now free the tail's
+    length at each point and pull it 10 eV toward each element's own law in its count rate, from a first pass. The
+    share and the step stay held. Their Advanced rows show it: Tail's length free on, Tail length's pull 10 eV, Tail
+    length pulled toward the law. The fit's notes say "shape pull: toward each law over the dead-time factor".
+  - When to use it: nothing to set. On busy scans (above about 4 Mcps summed) the held tail fitted worst and read 1.3
+    to 3.7 % above every freed variant; on quiet scans the law reads within about 0.1 % of the held tail. To get the
+    held tail back, untick Tail's length free (or set the pull to 0) in a preset of your own.
+  - Caveat: one more pass a scan. The law runs on the dead-time factors, since the window passes no input rates; on
+    a file without them (no #@DCT) it is a constant, and the pull is toward the series' mean length. So is the Sum's
+    under Model per-element when it is fitted alone (no elements): it then reads up to 0.2 of its error away from
+    the Sum fitted with the elements. Weak points
+    spread a little more than with the held tail (the worst point's Combined over the sum 1.77 % against 0.93 %,
+    median over 56 real scans). An element whose held tail share is 0 has no tail to measure: its length goes where
+    its law's pull puts it, often a bound, and is not flagged "at its bound" there (only a bound the data push it to
+    is).

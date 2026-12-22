@@ -37,7 +37,8 @@ def test_today_reproduces_the_window_defaults():
     # the default preset is the reader's default since #640: the same sum fit, and the per-element fit's defaults
     fields2, lo2, extra2, words2 = mp.to_legacy(mp.built_in(mp.DEFAULT))
     assert (fields2, lo2, words2) == (fields, lo, [])
-    assert presets.line_shape(extra2['preset']['line']) == (mcaelements_fit.DEFAULT_SHAPE, False)
+    # #773: the default's tail frees its length at each point (pulled toward each series' own law in rate)
+    assert presets.line_shape(extra2['preset']['line']) == (mcaelements_fit.DEFAULT_SHAPE, ('tail_kev',))
     assert extra2['preset']['background']['scatter']['on'] and mcaelements_fit.DEFAULT_SCATTER == 'model'
 
 
@@ -145,7 +146,7 @@ def test_every_part_is_passed_as_asked():
     t = mp.built_in('tail')
     t['line']['step']['on'] = False
     fields, lo, extra, words = mp.to_legacy(t)
-    assert presets.line_shape(extra['preset']['line']) == ('gtail', False) and words == []
+    assert presets.line_shape(extra['preset']['line']) == ('gtail', ('tail_kev',)) and words == []   # #773
     assert (fields, lo) == mp.to_legacy(mp.built_in('gauss'))[:2]
     rate = mp.to_legacy(mp.built_in('tail-scatter-rate'))   # the rate blur with no law: left out, and said
     assert rate[:2] == mp.to_legacy(mp.built_in('tail-scatter'))[:2]
@@ -233,6 +234,11 @@ def test_edits_name_what_differs_from_the_built_in():
     assert mp.edits(store['mine']) == ['no tail', 'no step', 'no scatter']
     store, _ = mp.save_user({}, 'same', mp.built_in(mp.DEFAULT))
     assert mp.edits(store['same']) == []
+    # a part's own rows are named only where the part is on (#773: the built-ins' tail frees and pulls its length)
+    assert edited('tail-scatter', lambda p: p['line'].update(pull_target='held')) == ['tail length pulled toward: held']
+    assert edited('tail-scatter', lambda p: (p['line']['tail'].update(on=False),
+                                            p['line'].update(pull_target='held'))) == ['no tail']
+    assert edited('gauss', lambda p: p['line'].update(pull_length_ev=5.0, free_step=True)) == []
 
 
 def test_validate_fills_and_coerces():

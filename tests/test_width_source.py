@@ -112,24 +112,30 @@ def test_a_fixed_width_is_held_at_every_point_and_element(gauss):
     assert r.dof['each'][0][0] == pulled.dof['each'][0][0] + 1
 
 
-def test_the_detectors_width_takes_the_noise(gauss):
-    """Held at the detector model's FWHM at the line asked for; a lower noise narrows it and reads the areas low
-    (measured: noise 0.12 keV, 0.1614 keV, Combined -0.25 %; noise 0.10 keV, 0.1471 keV, -1.45 %)."""
-    for noise, lo_, hi_ in ((0.12, -0.005, 0.005), (0.10, -0.03, -0.005)):
+def test_the_detectors_width_is_each_parts_series_width_whatever_the_noise(gauss):
+    """Width law C (#739; tests/test_width_law.py): held at each part's own series sum's width, moved by the rate
+    (no rates here: that width at every point, as 'sum' holds it), so the noise no longer narrows it where the series
+    has a credible line (before the law: noise 0.12 keV, 0.1614 keV, Combined -0.25 %; noise 0.10 keV, 0.1471 keV,
+    -1.45 %). The noise sets the level where a part's series sum has no credible width (test_width_law)."""
+    s_t, s_e = widths(fit(gauss, width='sum'))
+    for noise in (0.12, 0.10):
         r = fit(gauss, width='detector', noise_kev=noise)
-        w = F.detector_fwhm(CENTRE, noise)
         wt, we = widths(r)
-        assert np.all(wt == w) and all(np.all(x == w) for x in we)
+        assert np.allclose(wt, s_t, rtol=1e-12, atol=0) and all(np.allclose(x, y, rtol=1e-12, atol=0)
+                                                                 for x, y in zip(we, s_e))
         c = rel_and_pull(r, gauss[2])[1][0]
-        assert lo_ < c < hi_, (noise, c)
+        assert -0.005 < c < 0.005, (noise, c)
         assert "width: held at the detector's" in r.method
-        assert 'the noise %.3g keV, as set' % noise in r.notes
+        assert 'the width held by the law in the rate' in r.notes and '(7 of the 8 parts)' not in r.notes
+        assert 'credible (8 of the 8 parts)' in r.notes, r.notes
 
 
 def test_the_noise_from_the_run(gauss, monkeypatch):
     """With ``noise_from_run`` the noise is measured from the elastic peak on the series' sum where the beam is given
-    (``measure_run_noise``, as Fit lines' ``width_from_run``); without a beam, with a beam that moves over the series
-    (an energy scan), or where the elastic gives no measurement, the noise as set, and the notes say why."""
+    (``measure_run_noise``, as Fit lines' ``width_from_run``), only where a part's level comes from the noise (width
+    law C, #739): with each part's series sum's width credible, nothing is measured. Without a beam, with a beam that
+    moves over the series (an energy scan), or where the elastic gives no measurement, the noise as set, and the notes
+    say why (``_noise_of``, which the law takes its noise from)."""
     seen = []
 
     def measured(x, data, beam, o, family=None):
@@ -137,16 +143,21 @@ def test_the_noise_from_the_run(gauss, monkeypatch):
         return dict(used=True, noise_kev=0.1, why='')
     monkeypatch.setattr(E, 'measure_run_noise', measured)
     r = fit(gauss, width='detector', noise_from_run=True, beam_kev=[10.0] * len(gauss[1]))
-    assert seen == [10.0] and widths(r)[0][0] == F.detector_fwhm(CENTRE, 0.1)
-    assert "measured from the elastic peak on the series' sum" in r.notes
-    r = fit(gauss, width='detector', noise_from_run=True)
-    assert widths(r)[0][0] == F.detector_fwhm(CENTRE, 0.12) and 'no beam energy was given' in r.notes
-    r = fit(gauss, width='detector', noise_from_run=True, beam_kev=np.linspace(9.9, 10.4, len(gauss[1])))
-    assert seen == [10.0] and widths(r)[0][0] == F.detector_fwhm(CENTRE, 0.12)     # an energy scan: not measured
-    assert 'the beam moves over the series (0.5 keV)' in r.notes
+    assert seen == [] and 'credible (8 of the 8 parts)' in r.notes                  # not needed: not measured
+    o = E.ElementsOptions(line_options=OPT).line_options
+
+    def noise(**kw):
+        return E._noise_of(E.ElementsOptions(line_options=OPT, width='detector', noise_from_run=True, **kw), o,
+                           gauss[1])
+    n, how, src = noise(beam_kev=[10.0] * len(gauss[1]))
+    assert seen == [10.0] and (n, src) == (0.1, 'run') and "measured from the elastic peak on the series' sum" in how
+    n, how, src = noise()
+    assert (n, src) == (0.12, 'default') and 'no beam energy was given' in how
+    n, how, _ = noise(beam_kev=np.linspace(9.9, 10.4, len(gauss[1])))
+    assert seen == [10.0] and n == 0.12 and 'the beam moves over the series (0.5 keV)' in how   # not measured
     monkeypatch.setattr(E, 'measure_run_noise', lambda *a, **k: dict(used=False, why='no elastic peak'))
-    r = fit(gauss, width='detector', noise_from_run=True, beam_kev=10.0)
-    assert widths(r)[0][0] == F.detector_fwhm(CENTRE, 0.12) and 'no elastic peak' in r.notes
+    n, how, _ = noise(beam_kev=10.0)
+    assert n == 0.12 and 'no elastic peak' in how
 
 
 def test_the_sums_width_holds_each_element_at_its_own(gauss):
@@ -196,8 +207,8 @@ def test_each_held_width_with_the_pseudo_voigt_core_the_tail_and_the_held_scatte
     hw = r.series['held_width']
     assert hw is not None and len(hw['elements']) == len(r.each)
     for k in range(len(r.total)):
-        pairs = [(r.total[k], hw['total'], ref.total[k])] + [(r.each[e][k], hw['elements'][e], ref.each[e][k])
-                                                            for e in range(len(r.each))]
+        pairs = [(r.total[k], E._hw_at(hw['total'], k), ref.total[k])] + \
+            [(r.each[e][k], E._hw_at(hw['elements'][e], k), ref.each[e][k]) for e in range(len(r.each))]
         for res, w, g in pairs:
             p = res.peaks[0]
             assert np.isfinite(p.area) and np.isfinite(p.area_err) and p.area_err > 0

@@ -299,3 +299,54 @@ def test_a_preset_and_the_mca_window_pass_the_escape_through():
         assert not any('does not fit it' in n for n in notes)
     rows = {o.path: o for o in P.OPTIONS}
     assert rows['sum.escape'].acts_on == 'both'
+
+
+def _drawn(scale, n=4, elastic=4e4):
+    """``n`` spectra without noise (the expected counts, sigma their square root): ``series``' line (its third
+    point's area), its elastic peak (``elastic``) and background, and their escape drawn at ``scale`` x Reed's
+    fraction at ``SHIFT`` (negative: a dip where the escape would stand, no escape at all)."""
+    u = (X - X.mean()) / (X.max() - X.mean())
+    mu0 = 20000.0 * 0.55 * DX * gauss(X, LINE, detector_fwhm(LINE)) + elastic * DX * gauss(X, BEAM, detector_fwhm(BEAM)) \
+        + 40.0 - 10.0 * u
+    mu = mu0 + scale * escape_template(np.column_stack([X, mu0]), SHIFT)
+    assert mu.min() > 0
+    return [np.column_stack([X, mu, np.sqrt(mu)]) for _ in range(n)]
+
+
+def test_the_guard_strips_an_escape_fitted_more_than_a_factor_5_from_the_strips_size(ti):
+    """The guard (#739, the owner's answer of 2026-12-19, "Fall back to stripping"; ``fluorescence.ESCAPE_SIZE_FACTOR``):
+    the escape drawn at 1.3 x Reed's fraction is found there (the test above), more than 5 x the strip's 0.2 x his
+    fraction, so with ``escape_scale`` 0.2 'fit' and 'auto' strip at 0.2, to the bit, and the notes say why; with the
+    strip at Reed's fraction (1) or at the drawn 1.3 the fitted escape is kept."""
+    f0 = fit(ti, 'strip', escape_scale=0.2)
+    for mode in ('fit', 'auto'):
+        f = fit(ti, mode, escape_scale=0.2)
+        esc = f.series['escape']
+        assert esc['guarded'] and not esc['used'] and abs(esc['scale'] - SCALE) < 0.05, esc
+        assert "is too large (the guard, #739" in f.notes and "stripped at 0.2 x Reed's fraction" in f.notes, f.notes
+        assert numbers(f) == numbers(f0)
+    for s in (1.0, 1.3):
+        esc = fit(ti, 'fit', escape_scale=s).series['escape']
+        assert esc['used'] and not esc['guarded']
+
+
+def test_the_guard_strips_a_negative_escape_and_fit_lines_says_the_scale_it_stripped_at():
+    """An escape fitted negative is no escape (card s100: -8.4 and -6.4 x Reed's fraction on two real energy scans).
+    Spectra without noise with a dip where the escape would stand (-0.3 x Reed's fraction): the forced fit on the sum
+    reads the dip (-0.3, at the drawn offset), the guard strips at the scale given, and Fit lines' result, forced, is
+    its strip's to the bit, its ``escape_scale`` the scale it stripped at (it said 1 under 'fit' before)."""
+    from lss_core.fitcore import fluorescence as fluo
+    data = _drawn(-0.3)
+    tot = np.column_stack([X, np.sum([d[:, 1] for d in data], axis=0), np.sqrt(np.sum([d[:, 1] for d in data], 0))])
+    esc = fluo.fit_escape(tot, LINE, detector_fwhm(LINE), BOX, force=True)
+    assert esc['guarded'] and not esc['used'] and esc['scale'] == pytest.approx(-0.3, abs=0.01)
+    assert esc['shift'] == pytest.approx(SHIFT, abs=0.0041) and 'is negative (the guard, #739' in esc['why']
+    kept = fluo.fit_escape(np.column_stack([X, tot[:, 1] + 1.6 * escape_template(tot, SHIFT), tot[:, 2]]), LINE,
+                           detector_fwhm(LINE), BOX, force=True)
+    assert kept['used'] and kept["scale"] == pytest.approx(1.3, abs=0.01)     # the dip filled to 1.3 x his: kept
+    fo = peaks.FitOptions(n_peaks=1, centres=(LINE,), x_range=BOX)
+    forced = fluo.fit_line_series(data, fo, strip_escapes='fit', escape_scale=1.2)
+    strip = fluo.fit_line_series(data, fo, strip_escapes=True, escape_scale=1.2)
+    assert forced['escape']['guarded'] and forced['escape_scale'] == 1.2 == strip['escape_scale']
+    assert [(r.peaks[0].area, r.peaks[0].area_err) for r in forced['each']] == \
+        [(r.peaks[0].area, r.peaks[0].area_err) for r in strip['each']]

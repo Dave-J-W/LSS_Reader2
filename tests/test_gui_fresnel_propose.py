@@ -1,7 +1,9 @@
-"""Qc from the subphase and a proposed Qoff on the Reflectivity tab (F79;
-the core is lss_core.fresnel, tools session). Nothing is applied by itself
-(rule 12): the menus offer values and a field changes only when one is
-picked."""
+"""Qc from the subphase, and the box beside Qoff, on the Reflectivity tab (F79;
+the core is lss_core.fresnel, tools session). The Subphase menu offers Qc
+values and the field changes only when one is picked. Since #864 (owner,
+2026-12-21) Qoff is set by itself, and the Propose button went: the box beside
+Qoff holds the other ways, and picking one sets Qoff at once
+(tests/test_gui_ref_qoff_auto.py has the rest)."""
 import numpy as np
 import pytest
 
@@ -31,16 +33,16 @@ def _show(w, rows):
 def test_the_buttons_sit_beside_their_fields(window, recorder):
     w = window
     for field, button in ((w.ui.refQcLineEdit, w.refQcSubphaseToolButton),
-                          (w.ui.refQoffLineEdit, w.refQoffProposePushButton)):
+                          (w.ui.refQoffLineEdit, w.refQoffModeComboBox)):
         lay = w._layoutHolding(field)
         assert lay is not None and lay.indexOf(button) == lay.indexOf(field) + 1
     # the words moved to the two controls' Addendum entries (#647); each tooltip is short and names its entry
     entries = addendum.cached().entries
     assert w.refQcSubphaseToolButton.property('addendum') == 'ref.subphase'
-    assert w.refQoffProposePushButton.property('addendum') == 'ref.qoff-propose'
+    assert w.refQoffModeComboBox.property('addendum') == 'ref.qoff-mode'
     assert 'from memory' in entries['ref.subphase'].text
-    assert 'only when one is picked' in entries['ref.qoff-propose'].text
-    for b in (w.refQcSubphaseToolButton, w.refQoffProposePushButton):
+    assert 'Picking a way sets Qoff at once' in entries['ref.qoff-mode'].text
+    for b in (w.refQcSubphaseToolButton, w.refQoffModeComboBox):
         assert b.toolTip().count(addendumtip.SEP) == 1
     assert recorder.exceptions == []
 
@@ -75,31 +77,30 @@ def test_qc_from_a_typed_electron_density(window, recorder, monkeypatch):
     assert recorder.exceptions == []
 
 
-def test_propose_without_a_reflectivity_says_so(window, recorder):
+def test_picking_a_way_without_a_reflectivity_says_so(window, recorder):
     w = window
     w.refData = []
-    w.refQoffProposePushButton.click()
+    box = w.refQoffModeComboBox
+    box.activated.emit(box.currentIndex())
     assert recorder.menus == [] and any('make a reflectivity first' in m for m in recorder.messages)
     assert recorder.exceptions == []
 
 
-def test_the_proposal_is_offered_not_applied(window, recorder):
-    """The edge fit finds the offset put in (within 3 σ); the field changes
-    only when its entry is picked, and R/R_F is redrawn with it."""
+def test_a_way_picked_is_applied_at_once_and_redrawn(window, recorder):
+    """The sharp edge fit finds the offset put in; picking it in the box sets the field at once (#864, no menu), and
+    R/R_F is redrawn with it."""
     w = window
     w.ui.refQcLineEdit.setText('%.5f' % fresnel.QC_WATER)
     w.ui.refQoffLineEdit.setText('0')
     _show(w, _curve())
-    w.refQoffProposePushButton.click()
-    (menu,) = recorder.menus
-    edge, smooth = w.refQoffProposal
-    assert edge.ok and abs(edge.qoff - QOFF_TRUE) < max(3 * edge.sigma, 1e-4), edge
-    assert w.ui.refQoffLineEdit.text() == '0'                  # offered, not applied (rule 12)
-    acts = menu.actions()
-    assert '+/-' in acts[0].text() and 'edge fit' in acts[0].text()
-    assert 'roughness' in acts[1].text()
-    assert any('Proposed' in m for m in recorder.messages)
-    acts[0].trigger()
+    box = w.refQoffModeComboBox
+    i = box.findData('edge')
+    box.setCurrentIndex(i)
+    box.activated.emit(i)
+    edge = w.refQoffProposal
+    assert edge.ok and edge.method == 'edge' and abs(edge.qoff - QOFF_TRUE) < 1e-4, edge
+    assert recorder.menus == []
     assert float(w.ui.refQoffLineEdit.text()) == pytest.approx(edge.qoff, abs=6e-6)
     assert w.refQoff == pytest.approx(edge.qoff, abs=6e-6)     # updateRefPlotData ran with it
+    assert any('from the sharp edge fit' in m and 'set by itself' in m for m in recorder.messages)
     assert recorder.exceptions == []

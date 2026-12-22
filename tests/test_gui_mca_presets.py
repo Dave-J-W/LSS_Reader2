@@ -106,7 +106,8 @@ def test_the_default_is_shown_and_fits_as_before(loaded, qapp, dataset, recorder
     assert w.mcaFitOptions == fitlines.DEFAULT_OPTIONS
     extra = w.mcaPresetExtra()
     assert list(extra) == ['preset'] and mcapresets.same(extra['preset'], mcapresets.built_in('tail-scatter'))
-    assert _rung(extra) == (mcaelements_fit.DEFAULT_SHAPE, False, mcaelements_fit.DEFAULT_SCATTER)
+    # #773: the default's tail frees its length at each point (pulled toward each series' own law in rate)
+    assert _rung(extra) == (mcaelements_fit.DEFAULT_SHAPE, ('tail_kev',), mcaelements_fit.DEFAULT_SCATTER)
     t = _tab(w)
     assert t.presetCombo.currentText() == _label('tail-scatter') and t.presetName() == _label('tail-scatter')
     assert t.fallbackLabel.isHidden()
@@ -164,7 +165,7 @@ def test_choosing_a_built_in_fills_the_controls_and_says_what_waits(window, reco
     assert not lab.isHidden() and 'the rate blur' in lab.text() and mcapresets.WAITS in lab.text()
     assert mcapresets.DETECTORS or 'No rate law ships yet' in blur.toolTip()
     extra = w.mcaPresetExtra()
-    assert _rung(extra) == ('tail', False, 'model') and extra['preset']['background']['scatter']['rate_blur'] is True
+    assert _rung(extra) == ('tail', ('tail_kev',), 'model') and extra['preset']['background']['scatter']['rate_blur'] is True
     assert w.mcaFitOptions.background == 'quadratic' and w.prefs['mca_fit']['background'] == 'quadratic'
     assert w.prefs['mca_preset']['background']['scatter']['rate_blur'] is True
     blur.set_value(False)                                   # the rate blur off: tail-scatter, as fitted

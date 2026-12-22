@@ -172,7 +172,10 @@ class Proposal:
     (parametric bootstrap); ``qc_sigma``, ``correlation``: when Qc was
     fitted too; ``points``: the Qz used; ``outliers``: the Qz down-weighted
     (|residual| beyond the loss's range); ``note``: one line for the
-    window; ``grid``, ``objective``: the scan of the loss over Qoff."""
+    window; ``grid``, ``objective``: the scan of the loss over Qoff;
+    ``chi2_dof``: the fit's χ²/dof ('edge', 'qres_qoff'; None for 'smooth'),
+    said beside ``sigma``, which it never scales (#864); ``edge_fit``: the
+    ``EdgeFit`` of 'qres_qoff' (with σ_Q), also when its fallback is used."""
     qoff: float
     sigma: float
     qc: float
@@ -188,6 +191,8 @@ class Proposal:
     params: np.ndarray = None      # 'edge': the fit's parameters (ln a, b, c, Qoff[, Qc]) for ``curve`` (the atlas)
     model_qc: float = None         # 'edge': the Qc the model was given (fixed unless fit_qc)
     fit_qc: bool = False
+    chi2_dof: float = None
+    edge_fit: object = None        # 'qres_qoff': the EdgeFit (Qoff and σ_Q fitted together), kept on its fallback too
 
     def curve(self, qz):
         """'edge': the fitted model at ``qz``, in the units of the r it was fitted to (a · R_F(Qz + Qoff, Qc) ·
@@ -334,28 +339,42 @@ def _edge_estimate(q, ly, s, qc, fit_qc, start=0.0):
 
 
 def propose_qoff(qz, r, sigma=None, qc=QC_WATER, method='edge', q_max=None, q_min=None, fit_qc=False,
-                 bounds=QOFF_BOUNDS, step=2e-5, bootstrap=200, seed=0, loss='tukey'):
+                 bounds=QOFF_BOUNDS, step=2e-5, bootstrap=200, seed=0, loss='tukey', beta=None, energy_kev=10.0):
     """Propose Qoff (Å⁻¹) for R/R_F from reflectivity ``r`` (any scale) with
     errors ``sigma`` at ``qz``, for a subphase of critical Qz ``qc``.
 
-    ``method``: 'edge' (the default: a model fit of the plateau and the
-    drop; the study, docs/studies/qoff/summary.md, found it less biased,
-    steadier and as robust) or 'smooth' (the roughness of ln R/R_F near the
-    edge, robust: the owner's by-eye criterion made numerical). Points above
-    ``q_max`` (default 4 Qc for 'smooth', 2.5 Qc for 'edge') or below
-    ``q_min`` are not used. ``fit_qc``: fit Qc too ('edge' only; reports the
-    correlation). ``bootstrap``: replicates for σ (0: none); they redraw
-    every point with its counting error times the robust scale of the
-    residuals (≥ 1), so a misfit widens σ. ``loss``: 'tukey' (robust, the
-    default: the basin by Huber's loss, then Tukey's biweight within ±10
-    grid steps of it, so that the edge points cannot be explained away as
-    outliers), 'huber' or 'squared' (for comparison; 'smooth' only)."""
-    if method not in ('smooth', 'edge'):
-        raise ValueError("method: 'smooth' or 'edge', not %r" % (method,))
+    ``method``: 'qres_qoff' (the Qres and Qoff joint fit: Qoff and the Qz
+    resolution σ_Q fitted together,
+    ``fit_edge_resolution``, at ``qc`` and the subphase's absorption
+    ``beta`` at ``energy_kev`` (None: water's): the Reflectivity tab's
+    default since #864, owner 2026-12-21; where that fit is flagged by one
+    of ``QRES_QOFF_REFUSED_BY`` its offset and width are not both read, and the
+    sharp 'edge' fit is used, its note saying why), 'edge' (the function's
+    default: a model fit of the plateau and the drop with a sharp R_F; the
+    study, docs/studies/qoff/summary.md, found it less biased, steadier and
+    as robust as 'smooth'; it reads the resolution as an offset of about
+    −1e-4, docs/studies/qoff_resolution_real) or 'smooth' (the roughness of
+    ln R/R_F near the edge, robust: the owner's by-eye criterion made
+    numerical). Points above ``q_max`` (default 4 Qc for 'smooth', 2.5 Qc
+    for 'edge', 0.030 Å⁻¹ for 'qres_qoff') or below ``q_min`` are not used.
+    ``fit_qc``: fit Qc too ('edge' only; reports the correlation).
+    ``bootstrap``: replicates for σ (0: none); they redraw every point with
+    its counting error, and nothing widens σ by the misfit (owner,
+    2026-12-18: "I don't believe the sqrt(chi-squared/dof) is legit
+    statistics"; 2026-12-21, #864: "don't scale by any bogus factors"):
+    'edge' and 'qres_qoff' say their χ²/dof beside it. ``loss``: 'tukey'
+    (robust, the default: the basin by Huber's loss, then Tukey's biweight
+    within ±10 grid steps of it, so that the edge points cannot be
+    explained away as outliers), 'huber' or 'squared' (for comparison;
+    'smooth' only)."""
+    if method not in ('smooth', 'edge', 'qres_qoff'):
+        raise ValueError("method: 'qres_qoff', 'edge' or 'smooth', not %r" % (method,))
     if loss not in LOSSES:
         raise ValueError('loss: %s, not %r' % (', '.join(LOSSES), loss))
     if fit_qc and method != 'edge':
-        raise ValueError("fit_qc needs method='edge' (the roughness ignores Qc's level)")
+        raise ValueError("fit_qc needs method='edge' (the roughness ignores Qc's level, the Qres and Qoff joint fit holds Qc)")
+    if method == 'qres_qoff':
+        return _propose_qres_qoff(qz, r, sigma, qc, q_min, q_max, bootstrap, seed, beta, energy_kev)
     q_max = (4.0 if method == 'smooth' else 2.5) * qc if q_max is None else q_max
     q, ly, s = _prepare(qz, r, sigma, q_max, q_min)
     above = int(np.sum(q > qc))
@@ -366,12 +385,13 @@ def propose_qoff(qz, r, sigma=None, qc=QC_WATER, method='edge', q_max=None, q_mi
     rng = np.random.default_rng(seed)
     qc_sig = corr = None
     qc_out = qc
+    chi2 = None
     if method == 'smooth':
         best, grid, vals, scale, z = _smooth_estimate(q, ly, s, qc, bounds, step, loss)
         outl = [float(q[i + 1]) for i in np.flatnonzero(np.abs(z) > TUKEY_C)] if loss == 'tukey' else []
         boots = []
         for _ in range(int(bootstrap)):            # the same two steps on redrawn data, on a fine local grid
-            yb = ly + scale * s * rng.standard_normal(len(ly))
+            yb = ly + s * rng.standard_normal(len(ly))         # counting errors only: no misfit factor (#864)
             k = _basin(q, yb, s, qc, grid, scale, loss)[0]
             fine = np.linspace(grid[max(k - LOCAL, 0)], grid[min(k + LOCAL, len(grid) - 1)], 201)
             v = _smooth_losses(q, yb, s, qc, fine, scale, loss)[0]
@@ -384,11 +404,12 @@ def propose_qoff(qz, r, sigma=None, qc=QC_WATER, method='edge', q_max=None, q_mi
         res = _edge_estimate(q, ly, s, qc, fit_qc)
         best = float(res.x[3])
         resid = res.fun
-        scale = max(1.0, 1.4826 * float(np.median(np.abs(resid))))
+        chi2 = float(np.sum(resid ** 2) / (len(q) - len(res.x))) if len(q) > len(res.x) else math.nan
+        scale = max(1.0, 1.4826 * float(np.median(np.abs(resid))))      # for the outliers only, never the errors
         outl = [float(q[i]) for i in np.flatnonzero(np.abs(resid) > 3 * scale)]
         boots, qcs = [], []
         for _ in range(int(bootstrap)):
-            yb = ly + scale * s * rng.standard_normal(len(ly))
+            yb = ly + s * rng.standard_normal(len(ly))         # counting errors only: no misfit factor (#864)
             rb = _edge_estimate(q, yb, s, qc, fit_qc, start=best)
             boots.append(rb.x[3])
             if fit_qc:
@@ -405,10 +426,60 @@ def propose_qoff(qz, r, sigma=None, qc=QC_WATER, method='edge', q_max=None, q_mi
         best, sig, what, len(q), float(q[-1]), qc_out)
     if fit_qc and qc_sig is not None:
         note += ' ± %.5f (correlation with Qoff %+.2f)' % (qc_sig, corr)
+    if chi2 is not None and np.isfinite(chi2):
+        note += ', χ²/dof %.1f' % chi2
     if outl:
         note += '; %d point(s) down-weighted (Qz %s)' % (len(outl), ', '.join('%.4f' % v for v in outl[:4]))
     return Proposal(float(best), sig, qc_out, method, qc_sig, corr, q, outl, note, grid, vals,
-                    params=None if method == 'smooth' else np.array(res.x, float), model_qc=qc, fit_qc=bool(fit_qc))
+                    params=None if method == 'smooth' else np.array(res.x, float), model_qc=qc, fit_qc=bool(fit_qc),
+                    chi2_dof=chi2)
+
+
+# the flags of ``fit_edge_resolution`` under which its offset and width are not both read: 'qres_qoff' then uses the
+# sharp edge fit (the .ort writes no sQz under the same flags, ``orso.SQZ_REFUSED_BY``)
+QRES_QOFF_REFUSED_BY = ('sigma_q at its bound', 'few points below the edge', 'few points above the edge',
+                    'ill-conditioned')
+
+
+def qres_qoff_refusal(fit):
+    """Why the Qres and Qoff joint fit ``fit`` (an EdgeFit) gives no width and no Qoff: the flags of
+    ``QRES_QOFF_REFUSED_BY`` it carries, or that it was not made or its Qoff is not finite; [] when they can be used
+    (``propose_qoff(method='qres_qoff')`` and the run's median, ``lss_core.qres_run``, decide by it alike)."""
+    if fit is None or not fit.ok:
+        return ['not made']
+    why = [x for x in fit.flags if x in QRES_QOFF_REFUSED_BY]
+    return why if why or np.isfinite(fit.qoff) else ['Qoff not finite']
+
+
+def _propose_qres_qoff(qz, r, sigma, qc, q_min, q_max, bootstrap, seed, beta, energy_kev):
+    """``propose_qoff(method='qres_qoff')``: the Qres and Qoff joint fit's Qoff, with its ``EdgeFit`` (σ_Q) as ``edge_fit``; where
+    that fit is flagged by one of ``QRES_QOFF_REFUSED_BY`` or not made, the sharp edge fit's ('edge', the same
+    bootstrap), with that fit kept as ``edge_fit`` and its note saying why."""
+    fit = fit_edge_resolution(qz, r, sigma, qc=qc, beta=beta, energy_kev=energy_kev, q_min=q_min,
+                              q_max=EDGE_Q_MAX if q_max is None else q_max, bootstrap=bootstrap, seed=seed)
+    why = [x for x in fit.flags if x in QRES_QOFF_REFUSED_BY]
+    if not qres_qoff_refusal(fit):
+        return Proposal(float(fit.qoff), fit.qoff_err, qc, 'qres_qoff', points=fit.points, note=fit.note,
+                        chi2_dof=fit.chi2_dof, edge_fit=fit)
+    sharp = propose_qoff(qz, r, sigma, qc=qc, method='edge', q_max=q_max, q_min=q_min, bootstrap=bootstrap,
+                         seed=seed)
+    sharp.edge_fit = fit
+    sharp.note = 'the Qres and Qoff joint fit %s, so the sharp edge fit is used: %s' % (
+        'found no width it could separate from the offset (%s)' % ', '.join(why) if fit.ok else
+        'was not made (%s)' % fit.note, sharp.note)
+    return sharp
+
+
+def rf_of(qz, qc, smear=None):
+    """R_F for R/R_F (#864): the reader's sharp R_F (``stitching.fresnel``, without absorption: the legacy files'
+    and the default) when ``smear`` is None or empty; else R_F with the subphase's absorption smeared by the
+    fitted Qz resolution, ``fresnel_smeared(qz, qc, smear['sigma_q'], smear['beta'], smear['energy_kev'])``
+    ('R_F with resolution' on the Reflectivity tab, off by default; owner, 2026-12-21)."""
+    if not smear:
+        from . import stitching
+        return stitching.fresnel(qz, qc)
+    return fresnel_smeared(np.asarray(qz, float), float(qc), float(smear['sigma_q']),
+                           float(smear.get('beta') or 0.0), float(smear.get('energy_kev') or 10.0))
 
 
 # ---- Qoff and the Qz resolution fitted together (hand-off 09, owner 2026-11-26) ----------
@@ -425,7 +496,10 @@ def propose_qoff(qz, r, sigma=None, qc=QC_WATER, method='edge', q_max=None, q_mi
 #
 # over 0.6 Qc ≤ q ≤ 0.030 Å⁻¹ by a soft-L1 loss. Row 13 fitted the measured edge q_e = Qc − Qoff
 # with u about q_e; with Qc fixed that is the same model (u about Qc is a linear change of a, b).
-# Nothing applies the result: no default changes (rule 12, paused; docs/RELEASE_PLAN.md).
+# Since #864 (owner, 2026-12-21: "get q offset as best as we can, along with the resolution of q, don't scale
+# by any bogus factors, and do these things without user input") the Reflectivity tab sets Qoff by this fit by
+# itself (``propose_qoff(method='qres_qoff')``, the Qres and Qoff joint fit) and reports σ_Q; R/R_F divides by R_F smeared by σ_Q only when the
+# user asks ('R_F with resolution', off by default; ``rf_of``). The errors are the bootstrap's own.
 
 HC_KEV_ANGSTROM = 12.39842     # keV·Å, as lss_core.absorbers
 EDGE_Q_MAX = 0.030             # Å⁻¹: row 13's upper limit (1.38 Qc of water)
@@ -518,8 +592,10 @@ class EdgeFit:
     """Qoff and σ_Q fitted together at the edge (``fit_edge_resolution``).
 
     ``qoff``, ``sigma_q`` (Å⁻¹) with ``qoff_err``, ``sigma_q_err``: the
-    bootstrap's standard deviation times √(χ²/dof) when that is above 1
-    (``*_err_counting``: before the scaling); ``corr``: their correlation
+    bootstrap's standard deviation over the counting errors, never scaled
+    by the misfit (#864, owner 2026-12-21: "don't scale by any bogus
+    factors"; until then × √(χ²/dof) above 1); ``*_err_counting``: the
+    same, kept for older callers; ``corr``: their correlation
     over the bootstrap; ``chi2_dof`` at the fit (plain squares of the
     normalised residuals, dof = points − 5); ``flags``: 'sigma_q at its
     bound', 'few points below the edge', 'few points above the edge',
@@ -608,7 +684,7 @@ def _edge_res_fit(q, ly, s, qc, beta, energy_kev, starts, f_scale, roughness=0.0
 
 
 def fit_edge_resolution(qz, r, sigma=None, qc=QC_WATER, beta=None, energy_kev=10.0, q_min=None, q_max=EDGE_Q_MAX,
-                        bootstrap=200, seed=0, f_scale=2.0, roughness=0.0):
+                        bootstrap=200, seed=0, f_scale=2.0, roughness=0.0, memo=True):
     """Qoff and the Qz resolution σ_Q fitted together at the critical edge.
 
     ``qz``, ``r`` (any scale), ``sigma``: one scan, or more, through the
@@ -617,7 +693,8 @@ def fit_edge_resolution(qz, r, sigma=None, qc=QC_WATER, beta=None, energy_kev=10
     Fitted over ``q_min`` (default 0.6 Qc) to ``q_max`` (0.030 Å⁻¹), the
     range of DATA_NEEDS row 13. ``bootstrap``: parametric replicates for
     the errors (every point redrawn with its error; 0: none, the errors are
-    then NaN); the errors are scaled by √(χ²/dof) when that is above 1.
+    then NaN); the errors are the replicates' own spread, never scaled by
+    the misfit (#864): χ²/dof and the flags are reported beside them.
     ``f_scale``: the soft-L1 loss's scale, in units of a point's error.
     ``roughness`` (Å): a fixed Névot–Croce roughness of the interface in R_F
     (0, the hand-off's model: then the smooth factor takes it up, except a
@@ -627,8 +704,10 @@ def fit_edge_resolution(qz, r, sigma=None, qc=QC_WATER, beta=None, energy_kev=10
     measured). Nothing here applies the value.
 
     Made once per set of inputs (#411): the same inputs again give a copy of the fit kept from the first time
-    (the bootstrap is seeded, so it is the same bit for bit; ``EDGE_FITS_KEPT`` are kept). The replicates
-    are fitted on the worker processes when they are running (#424), with the same numbers."""
+    (the bootstrap is seeded, so it is the same bit for bit; ``EDGE_FITS_KEPT`` are kept); ``memo=False`` neither
+    looks there nor keeps the fit (the run's many quick fits, ``lss_core.qres_run``, which would push out the costly
+    ones), the same fit all the same. The replicates are fitted on the worker processes when they are running
+    (#424), with the same numbers."""
     if q_max is not None:
         # only the points it fits (the q_max cut, which _prepare makes first: the same fit), so that the memo holds
         # across a curve changed above the edge (#449: a join edited in the atlas refitted the same 11 points)
@@ -637,6 +716,9 @@ def fit_edge_resolution(qz, r, sigma=None, qc=QC_WATER, beta=None, energy_kev=10
         if len(y) == len(q) and (s is None or len(s) == len(q)):       # else as given: the fit says what is wrong
             keep = q <= q_max
             qz, r, sigma = q[keep], y[keep], None if s is None else s[keep]
+    if not memo:
+        return _fit_edge_resolution(qz, r, sigma, qc, beta, energy_kev, q_min, q_max, bootstrap, seed, f_scale,
+                                    roughness)
     key = _edge_key(qz, r, sigma, qc, beta, energy_kev, q_min, q_max, bootstrap, seed, f_scale, roughness,
                     QOFF_BOUNDS, SIGMA_Q_BOUNDS, tuple(SIGMA_Q_STARTS), EDGE_Q_MIN)
     with _EDGE_LOCK:
@@ -748,8 +830,10 @@ def _fit_edge_resolution(qz, r, sigma, qc, beta, energy_kev, q_min, q_max, boots
             corr = float(np.corrcoef(bq, bs)[0, 1]) if sig_e > 0 and qoff_e > 0 else math.nan
         if failed:
             flags.append('bootstrap failures')
-    k = max(1.0, math.sqrt(chi2)) if np.isfinite(chi2) else math.nan
-    fit = EdgeFit(float(p[1]), qoff_e * k, float(p[2]), sig_e * k, corr, chi2, qc, beta, energy_kev, len(q),
+    # the replicates' own spread over the counting errors; never widened by the misfit (owner, 2026-12-18: "I don't
+    # believe the sqrt(chi-squared/dof) is legit statistics"; 2026-12-21, #864: "don't scale by any bogus factors"):
+    # χ²/dof and the flags say how well the edge follows the model
+    fit = EdgeFit(float(p[1]), qoff_e, float(p[2]), sig_e, corr, chi2, qc, beta, energy_kev, len(q),
                   n_below, n_above, qoff_e, sig_e, tuple(float(x) for x in p), q, resid, flags, ok=True,
                   q_range=rng_txt, roughness=float(roughness))
     fit.note = ('Qoff %+.5f ± %.5f Å⁻¹ with the resolution σ_Q %.2e ± %.1e (FWHM %.2e, %.0f µrad), '

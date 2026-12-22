@@ -477,13 +477,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.ui.pilPinholeCheckBox.blockSignals(True)
         self.ui.pilPinholeCheckBox.setChecked(True)      # pinhole geometry is the default (owner, 2026-11-18)
         self.ui.pilPinholeCheckBox.blockSignals(False)
-        addendumtip.tip(self.ui.pilPinholeCheckBox,'Pinhole geometry (the default) for the horizontal angle of frames at Det_Th above 1 deg.',
+        addendumtip.tip(self.ui.pilPinholeCheckBox,'Pinhole geometry (the default) for the horizontal angle of frames at Det_Th above 1 deg, in cuts and the GISAXS map.',
                         'pilatus.pinhole')
         self.ui.pilLogIntCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.imageSelectAllCheckBox.clicked.connect(self.selectAllImages)
         addendumtip.tip(self.ui.imageSelectAllCheckBox,'Select every frame (or spectrum) of the selected scans.',
                         'main.select-all-frames')
         self.ui.imageListWidget.clicked.connect(self.unSelectedAllImages)
+        self.ui.scanListWidget.clicked.connect(self.scansClickedAgain)
         self.ui.pilSpecCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.pilCMapComboBox.currentIndexChanged.connect(self.update2dPlots)
         self.ui.pilMinLineEdit.returnPressed.connect(self.update2dPlots)
@@ -1075,16 +1076,21 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 item.setToolTip('Scan %d: not part of a series' % num)
 
     def eventFilter(self,obj,event):
-        """A mouse press or key press in the scan list is the user's own
-        selection: only then is it widened to whole series (expandToSeries)."""
+        """A mouse press, mouse release or key press in the scan list is the
+        user's own selection: only then is it widened to whole series
+        (expandToSeries). #712: the release counts too, since a plain click on
+        a scan that is already selected changes the selection only when the
+        button is released."""
         from PyQt5.QtCore import QEvent
         if (hasattr(self,'ui') and event.type()==QEvent.KeyPress and hasattr(self,'pilFrames')
                 and obj is self.pilFrames.glw and self.pilMovieKey(event)):
             return True                      # the movie's keys (F69, owner Q7), before pyqtgraph's
         lw=getattr(self.ui,'scanListWidget',None) if hasattr(self,'ui') else None
         if lw is not None and obj in (lw,lw.viewport()) and event.type() in (QEvent.MouseButtonPress,
+                                                                             QEvent.MouseButtonRelease,
                                                                              QEvent.KeyPress):
             self.seriesUserAction=True
+            self.seriesUserCtrl=bool(event.modifiers() & Qt.ControlModifier)
             QTimer.singleShot(0,self.endSeriesUserAction)
         return super().eventFilter(obj,event)
 
@@ -1107,14 +1113,17 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     def expandToSeries(self):
         """With "Whole series" on, a scan the user has just added to the
         selection brings the other data scans of its series (one selection,
-        signals blocked); scans removed stay removed."""
+        signals blocked); scans removed with Ctrl stay removed. #712: without
+        Ctrl, a click or key chooses its scans afresh, so a click on a scan of
+        the series already selected keeps the series (it took that scan alone,
+        as it was not new)."""
         now=set(self.selectedScanNumbersInList())
         before=getattr(self,'scanSelectionBefore',set())
         self.scanSelectionBefore=now
         box=getattr(self,'seriesWholeCheckBox',None)
         if box is None or not box.isChecked() or not getattr(self,'seriesUserAction',False):
             return
-        added=now-before
+        added=now-before if getattr(self,'seriesUserCtrl',False) else now
         extra=set()
         for s in getattr(self,'seriesList',[]):
             members=set(s.data_scans)
@@ -1812,7 +1821,6 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         marks the old rows superseded. One remake per recipe (a
         reflectivity's R and R/RF share one); a result already being remade
         is not queued again."""
-        import concurrent.futures
         rows={r['id']:r for r in wb.results()}
         groups={}
         for rid in stale:
@@ -1843,17 +1851,31 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             job=dict(recipe=recipe,spec=self.specFileName,scans=scans,
                      then=workbookmod.scan_points_of(first),now=dict(known),series=list(self.seriesAll),
                      members=[(r['id'],r.get('label'),stale[r['id']]) for r in members],exp=self.remakeExperiment())
-            if getattr(self,'remakePool',None) is None:     # independent remakes; stored here, in collectRemakes
-                self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=min(2,progressmod.workers()),
-                                                                      thread_name_prefix='remake')
             job['progress']=progressmod.Progress('Remaking %d result%s' % (len(members),'' if len(members)==1 else 's'),
                                                  track=True)        # #398: a busy bar until it is done
-            self.remakeJobs.append((self.remakePool.submit(self.runRemakeTracked,job),job))
+            self.remakeJobs.append((self.remakeExecutor().submit(self.runRemakeTracked,job),job))
         if self.remakeJobs and not self.remakeTimer.isActive():
             self.remakeTimer.start(100)
         if left:
             self.notify('Live: out of date, not remade: %s' % '; '.join('%s (%s)' % l for l in left),
                         title='Live',level='info')
+
+    def remakeExecutor(self):
+        """The remakes' thread pool, made at the first remake: they are independent, and collectRemakes stores their
+        results here. closeEvent shuts it down (endRemakePool)."""
+        import concurrent.futures
+        if getattr(self,'remakePool',None) is None:
+            self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=min(2,progressmod.workers()),
+                                                                  thread_name_prefix='remake')
+        return self.remakePool
+
+    def endRemakePool(self):
+        """The window closes: the remakes not yet started are dropped (their results would come to a closed window),
+        one running ends on its own, and the pool's idle workers end with it, not with the window object (main man,
+        2026-12-21)."""
+        pool,self.remakePool=getattr(self,'remakePool',None),None
+        if pool is not None:
+            pool.shutdown(wait=False,cancel_futures=True)
 
     def remakeExperiment(self):
         """The window's Experiment for a remake (runRemake brings it up to
@@ -2082,6 +2104,20 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if self.ui.imageSelectAllCheckBox.checkState()==0 or self.ui.imageListWidget.count()==0:
             return
         self.selectAllImages()
+
+    def scansClickedAgain(self,_index=None):
+        """#712 (the owner, 2026-12-20: "Try selecting the scans again"): a click in the scan list that leaves the
+        scan selection as it was, such as a click on the one scan already selected, selects every frame or spectrum
+        of the scans again, as a new selection does (#295). Before, it changed nothing, and after a click on one
+        frame or a stopped read (#592) Ref Patch reduced only the frames still selected. A click that changes the
+        selection has already ticked "Select All" (scanListChanged), so it is left alone here."""
+        box=self.ui.imageSelectAllCheckBox
+        if box.checkState()!=0 or not self.selectedScanNums or self.ui.imageListWidget.count()==0:
+            return
+        if set(self.selectedScanNumbersInList())!=set(self.selectedScanNums):
+            return
+        box.setCheckState(Qt.Checked)
+        self.selectAllFramesOfNewScans()
             
     def scanListInputChanged(self):
         if len(self.scanlines)==0:   # no scans listed: nothing to select
@@ -5527,16 +5563,16 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         else:
             self.unSelectedAllImages()
                 
-    def unSelectedAllImages(self):
-        if self.ui.imageSelectAllCheckBox.checkState()!=0 and self.specPar[self.selectedScanNums[0]]['Detector']=='Pilatus':
-            # self.disconnect(self.ui.imageListWidget,SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
-            self.ui.imageListWidget.itemSelectionChanged.disconnect(self.imageSelectedScanChanged)
-            for items in self.selectedPilFrames:
-                items.setSelected(False)
-            self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
-            self.ui.imageSelectAllCheckBox.setCheckState(0)
-        elif self.ui.imageSelectAllCheckBox.checkState()!=0 and self.specPar[self.selectedScanNums[0]]['Detector']=='Vortex':
-            self.ui.imageSelectAllCheckBox.setCheckState(0)
+    def unSelectedAllImages(self,_index=None):
+        """A click on a frame or spectrum (or "Select All" unticked): the box is unticked, and the next scan
+        selection ticks it again (#295). The list keeps the selection the click made, as any list does: the one
+        frame clicked, or one more or one less with Ctrl. #712: the frames selected before the click were deselected
+        here, the clicked frame among them (it was already read and listed as selected), so with the box ticked by
+        default the list showed no frame selected while one was read, and Ref Patch reduced that one."""
+        box=self.ui.imageSelectAllCheckBox
+        if box.checkState()!=0 and self.selectedScanNums and \
+                self.specPar[self.selectedScanNums[0]]['Detector'] in ('Pilatus','Vortex'):
+            box.setCheckState(0)
         self.ui.gixSumCheckBox.setCheckState(0)
 
 
@@ -5709,6 +5745,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.pilErrorData={}
         self.pilGIOXSData={}
         self.pilGIOXSErrorData={}
+        self.pilGIOXSTerms={}       # #607: each GIOXS frame's monitor parts (budget error model; None otherwise)
         self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
 
     def pilSelectFrames(self,rows):
@@ -5820,9 +5857,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 self.pilGIOXSData[i]=self.pilatus.imageData   #for GIOXS data, bg substraction has to be done in 1D format. So keep it without bg image substraction
                 self.pilGIOXSErrorData[i]=self.pilatus.errorData
                 terms=None
+                self.pilGIOXSTerms[i]=None
                 if self.errorModel.budget:
                     terms=MonitorTerms()
                     terms.extend(self.pilatus.monitorTerms)
+                    self.pilGIOXSTerms[i]=MonitorTerms()     # #607: before the background takes its part
+                    self.pilGIOXSTerms[i].extend(self.pilatus.monitorTerms)
                 # frame - fac x B, its variance, B's monitor terms at -fac and the clamp: one implementation with
                 # Experiment.cut(background=...) (lss_core.normalise.subtract_background)
                 self.pilData[i],self.pilErrorData[i],terms=normalise.subtract_background(
@@ -7397,8 +7437,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     WRAP_ROWS=(('horizontalLayout_29','pilToolsRow',(('gidComboBox','gidPatchPushButton','gidWorksheetPushButton'),
                                                      ('pilCutDirComboBox','cutAxisComboBox'))),
-               ('horizontalLayout_16','refToolsRow',(('label_14','refQoffLineEdit','refQoffProposePushButton',
-                                                      'refQoffModeComboBox'),)),
+               ('horizontalLayout_16','refToolsRow',(('label_14','refQoffLineEdit','refQoffModeComboBox',
+                                                      'refSigmaQLabel'),
+                                                     ('refRRFCheckBox','refRrfResolutionCheckBox'))),
                ('horizontalLayout_30','plotToolsRow',()))   # each row's controls kept on one line: what the owner
                                                             # placed side by side (Q-GID-1/5, F79, F97)
 
@@ -7745,9 +7786,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         nums=self.selectedPilFramesNums
         geometry=gioxsmod.Geometry(self.pilSelected_Wavelength[0],self.pilSelected_Dist[0],self.pilSelected_Alpha[0],
                                    self.pilSelected_TrueAlpha[0],cen)
+        # #607 (the owner's b2, 2026-12-20): in the budget error model the profiles' errors carry the monitor term,
+        # each frame's and the background image's, as the diffuse cut and the Dynamics track do
+        budget=self.errorModel.budget
+        terms=[getattr(self,'pilGIOXSTerms',{}).get(i) for i in nums] if budget else None
+        bg_terms=getattr(self,'bgMonitorTerms',None) if budget else None
         self.gioxsResult=gioxsmod.reduce([self.pilGIOXSData[i] for i in nums],[self.pilGIOXSErrorData[i] for i in nums],
                                          geometry,self.bgData,self.bgError,band,aveframe=aveframe,
-                                         avepoint=avepoint,labels=list(nums))
+                                         avepoint=avepoint,labels=list(nums),terms=terms,bg_terms=bg_terms)
         self.gioxsdata={i:data for i,(label,data) in enumerate(self.gioxsResult.profiles)}
         self.gioxsname=dict(enumerate(self.gioxsResult.names))
         self.gioxsbgdata=self.gioxsResult.background
@@ -7987,12 +8033,15 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                  self.sumData, self.sumErrData = self.gisaxsData([self.selectedPilFramesNums[0]])   # per Monc (owner, 2026-11-23)
             # the map is lss_core.gisaxs's (#399 part 5), one number for this window and the experiment layout; the
             # first frame's geometry; the pinhole box: the horizontal angle takes the distance between S4 & S5 (the
-            # pinhole setup) at every Det_Th, the sample-detector distance otherwise
+            # pinhole setup) above Det_Th 1 deg, the sample-detector distance below it and with the box unticked
+            # (#682, the owner's a2 of 2026-12-20, provisional; gisaxs.horizontal_distance, as Experiment.gisaxs_frame)
             from lss_core import gisaxs as gisaxsmod
             distance = self.distance[0]
-            if self.ui.pilPinholeCheckBox.checkState()!= 0:
+            pinhole = self.ui.pilPinholeCheckBox.checkState()!= 0
+            if pinhole:
                 self.distance = np.array(self.pilSelected_PDist)  # distance between S4 & S5 for pinhole setup
-            geometry = gisaxsmod.Geometry(distance, self.xcenter[0], self.ycenter[0], self.distance[0], self.alpha[0],
+            hdist = gisaxsmod.horizontal_distance(distance, self.pilSelected_PDist[0], self.dth[0], pinhole)
+            geometry = gisaxsmod.Geometry(distance, self.xcenter[0], self.ycenter[0], hdist, self.alpha[0],
                                           self.truealpha[0], self.dth[0], self.wavelength[0], self.pilatus.pix_size,
                                           self.pilatus.NCOLS, self.pilatus.NROWS)
             self.pilGisaxsMap = gisaxsmod.qmap(self.sumData, self.sumErrData, geometry)
@@ -9196,11 +9245,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     # ---- F79 (owner; tools man's core, lss_core.fresnel): Qc from the subphase, Qoff proposed ----
 
     def initFresnelButtons(self):
-        """'Subphase ▾' beside Qc and 'Propose' beside Qoff on the Reflectivity
-        tab. Nothing is applied by itself (rule 12): a menu offers the values
-        and the field changes only when one is picked. Qc first: a wrong Qc
-        moves the proposed Qoff one for one (docs/studies/qoff/summary.md)."""
-        from PyQt5.QtWidgets import QToolButton, QPushButton, QMenu
+        """'Subphase ▾' beside Qc; beside Qoff, the box choosing how Qoff is set by itself and the Qz resolution σ_Q
+        fitted with it; 'R_F with resolution' beside R/RF, off by default. #864 (owner, 2026-12-21: "get q offset
+        as best as we can, along with the resolution of q, don't scale by any bogus factors, and do these things
+        without user input. The button for propose offset should only be needed if there are other options for
+        that proposition algorithms"): Qoff and σ_Q are fitted for every Ref Patch result and when Qc changes; the
+        box holds the other ways, and picking one sets Qoff again at once, so the Propose button went. Qc first:
+        a wrong Qc moves Qoff one for one (docs/studies/qoff/summary.md)."""
+        from PyQt5.QtWidgets import QToolButton, QMenu, QComboBox, QLabel, QCheckBox
         from lss_core import fresnel
         lay=self._layoutHolding(self.ui.refQcLineEdit)
         qc=QToolButton(self)
@@ -9221,25 +9273,30 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         menu.setToolTipsVisible(True)
         qc.setMenu(menu)
         self.refQcMenu=menu
-        qoff=QPushButton('Propose',self)
-        qoff.setObjectName('refQoffProposePushButton')
-        addendumtip.tip(qoff,'Offers Qoff values fitted to the reflectivity on show, at the Qc in the field.','ref.qoff-propose')
-        qoff.clicked.connect(self.proposeRefQoff)
-        from PyQt5.QtWidgets import QComboBox
         mode=QComboBox(self)
         mode.setObjectName('refQoffModeComboBox')
         for key,text in self.REF_QOFF_MODES:
             mode.addItem(text,key)
         mode.setCurrentIndex(max(0,mode.findData(self.refQoffMode())))
-        addendumtip.tip(mode,'How Qoff is proposed by itself when a Ref Patch result appears.','ref.qoff-mode')
-        mode.currentIndexChanged.connect(lambda i:self.refQoffModeChanged(str(mode.itemData(i))))
+        addendumtip.tip(mode,'How Qoff is set by itself; picking a way sets it again now.','ref.qoff-mode')
+        mode.activated.connect(lambda i:self.refQoffModeChanged(str(mode.itemData(i))))   # a pick, even the same
+        sq=QLabel('\u03c3Q \u2013',self)
+        sq.setObjectName('refSigmaQLabel')
+        addendumtip.tip(sq,"The Qz resolution (Gaussian sigma, 1/A) fitted with Qoff at this edge, then its median over the run's edges.",'ref.sigma-q')
+        rr=QCheckBox('R_F with resolution',self)
+        rr.setObjectName('refRrfResolutionCheckBox')
+        rr.setChecked(bool(self.prefs.get('rrf_resolution',False)))
+        addendumtip.tip(rr,'Divide R/RF by R_F smeared by the fitted Qz resolution.','ref.rrf-resolution')
+        rr.toggled.connect(self.refRrfResolutionToggled)
         if lay is not None:
             lay.insertWidget(lay.indexOf(self.ui.refQcLineEdit)+1,qc)
-            lay.insertWidget(lay.indexOf(self.ui.refQoffLineEdit)+1,qoff)
-            lay.insertWidget(lay.indexOf(qoff)+1,mode)
-        self.refQcSubphaseToolButton,self.refQoffProposePushButton=qc,qoff
-        self.refQoffModeComboBox=mode
-        self.refQoffMenu=None
+            lay.insertWidget(lay.indexOf(self.ui.refQoffLineEdit)+1,mode)
+            lay.insertWidget(lay.indexOf(mode)+1,sq)
+        rlay=self._layoutHolding(self.ui.refRRFCheckBox)
+        if rlay is not None:
+            rlay.insertWidget(rlay.indexOf(self.ui.refRRFCheckBox)+1,rr)
+        self.refQcSubphaseToolButton=qc
+        self.refQoffModeComboBox,self.refSigmaQLabel,self.refRrfResolutionCheckBox=mode,sq,rr
 
     def exportSample(self):
         """The sample of the reflectivity on show, from the macro that ran its
@@ -11001,6 +11058,10 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 wb.set_settings('mca_preset',self.mcaPresetSettings())       # #636: the preset in full
                 wb.set_settings('reduction',self.reductionSettings())
                 wb.set_settings('reflectivity',self.reflectivityFieldSettings())   # #145
+                run=self.refRunSettings()
+                if run is not None:                     # #864, 2026-12-22: the run's median σ_Q, the file's own
+                    wb.set_settings('qres_run',run)
+                    self.refRunWritten=run
                 if self.prefs.get('mca_elements',False) and self.mcaElementsMulti:     # #570: the file's own selection
                     sec=dict(wb.settings('mca_elements'))       # merged: a key this window does not set now is kept
                     sec.update({k:v for k,v in self.mcaElementsSettings().items() if not (k=='elements' and v is None)})
@@ -11450,6 +11511,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaPartnerDrop()           # #743: the Fit check's partner worker, if any, is ended and its result dropped
         self.mcaCheckLaterDrop()        # #743 step 3: and the Fit check's redraws still to come are not made
         self.specWarmDrop()             # #743 step 4: the SPEC file's reading ahead, if any, dropped, its timer stopped
+        self.refRunDrop()               # #864: the run's median under way, if any, stopped, its poll ended
         self.mcaCheckForward=False
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
@@ -11458,6 +11520,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         # (scanPointsKnown: what is left of the job, not every file counted again here; Cancel on its wait counts the
         # saved series' files only, m04a d2)
         self.mcaCountDrop()
+        self.endRemakePool()            # the remakes' pool: its idle workers end now
         self.flushSplitterSizes()       # #585: a drag's sizes not yet written
         self.releaseReaderLock()        # D1: the next reader to open the workbook writes it
         super().closeEvent(event)
@@ -12255,7 +12318,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                              beam=self.mcaBeamEnergy(nums),
                              recommended=bool(self.prefs.get('mca_fit_recommended',False)),
                              width=width,elements_extra=self.mcaPresetExtra(),preset=self.mcaPreset,pileup=pileup,
-                             beams=beams)
+                             beams=beams,rate_ents=self.mcaPileupEnts(nums),rate_elements=list(self.mcaChannels()) or None)
 
     @heartbeat.run          # #743: a run of the heartbeat (views.heartbeat), when it is on
     def mcaFitLines(self):

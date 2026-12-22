@@ -442,6 +442,7 @@ class RefTab:
             self.promoteRefFlags()          # F95: no checks for Analyze; clears those of an earlier patch
             comments=str(self.refQzSelectedItems[0].text()).split('\t')[1:]
             self.refData.append([itemQz(self.refQzSelectedItems[0]),self.fsig,self.fsigerr])
+            self.refShowSigmaQ(None)      # #864: an Analyze curve's σ_Q is fitted when a way is picked beside Qoff
             self.refInfo.append('#'+comments[0]+'\t'+comments[1]+'\t#Comments:'+str(self.ui.refComLineEdit.text()))
             self.ui.refDataListWidget.addItem('%.4f'%itemQz(self.refQzSelectedItems[0])+'\t'+'%.4e'%self.fsig+'\t'+'%.4e'%self.fsigerr+'\t'+self.refInfo[-1])
         else:  #pilatus patch ref
@@ -1783,21 +1784,23 @@ class RefTab:
             if self.ui.refRRFCheckBox.checkState()!=0:
                 self.ui.refRefDataPlotwidget.canvas.ax.set_ylabel('R/RF')
                 data[:,0]=data[:,0]+self.refQoff
-                data[:,1]=data[:,1]/self.fresnel(data[:,0],self.refQc)
-                data[:,2]=data[:,2]/self.fresnel(data[:,0],self.refQc)
+                rf=self.refRF(data[:,0])             # #864: sharp, or smeared by σ_Q when asked
+                data[:,1]=data[:,1]/rf
+                data[:,2]=data[:,2]/rf
                 self.RrfData=data.copy()   # the Qz^2 option below must only change what is plotted
             else:
                 rrf=data.copy()            # the curve on show stays R; its R/R_F is kept for Export
                 try:
                     with np.errstate(divide='ignore',invalid='ignore'):
                         rrf[:,0]=rrf[:,0]+self.refQoff
-                        rrf[:,1]=rrf[:,1]/self.fresnel(rrf[:,0],self.refQc)
-                        rrf[:,2]=rrf[:,2]/self.fresnel(rrf[:,0],self.refQc)
+                        rf=self.refRF(rrf[:,0])
+                        rrf[:,1]=rrf[:,1]/rf
+                        rrf[:,2]=rrf[:,2]/rf
                     self.RrfData=rrf
                 except Exception:          # never an earlier curve's R/R_F (release push, 2026-11-26)
                     self.RrfData=None
             if outcd is not None:
-                self.RrfData=ce.finish(outcd,self.refQc,self.refQoff,nf,True)[1].array()
+                self.RrfData=ce.finish(outcd,self.refQc,self.refQoff,nf,True,rf_smear=self.refRfSmear())[1].array()
             if self.ui.refQzSqrCheckBox.checkState()!=0:
                 self.ui.refRefDataPlotwidget.canvas.ax.set_xlabel('Qz^2')
                 data[:,0]=data[:,0]**2
@@ -1874,8 +1877,8 @@ class RefTab:
 
     def setRefQc(self,qc,name=''):
         self.ui.refQcLineEdit.setText('%.5f' % qc)
-        self.notify('Qc %.5f A^-1%s; propose Qoff again if it was proposed at the old Qc.'
-                    % (qc,' for %s' % name if name else ''),title='Reflectivity',level='info')
+        self.notify('Qc %.5f A^-1%s.' % (qc,' for %s' % name if name else ''),title='Reflectivity',level='info')
+        self.refQoffFollowQc()                   # #864: an automatic Qoff, and σ_Q, fitted again at the new Qc
         if len(getattr(self,'refData',[])):
             self.updateRefPlotData()
 
@@ -1896,68 +1899,354 @@ class RefTab:
         self.setRefQc(fresnel.qc_from_density(rho),'%.4f e/A3' % rho)
 
     def proposeRefQoff(self):
-        """Fit Qoff on the reflectivity on show and offer the values in a menu."""
-        from PyQt5.QtWidgets import QMenu
-        from lss_core import fresnel
-        try:
-            data=np.asarray(getattr(self,'refData',[]),dtype=float)
-        except ValueError:
-            data=np.zeros((0,3))
-        if data.ndim!=2 or len(data)<5 or data.shape[1]<3:
-            self.notify('Propose Qoff: make a reflectivity first (Ref Patch or Analyze).',title='Reflectivity')
+        """#864: Qoff set now by the way chosen in the box beside it, over a typed value (Manual: nothing is set);
+        the box's pick calls refQoffModeChanged, which does this. Kept for scripts and the tests."""
+        self.refQoffModeChanged(self.refQoffMode())
+
+    # #429, #864: how Qoff is set by itself (preference 'ref_qoff_method'; 'ref_qoff_mode' until #864)
+    REF_QOFF_MODES=(('qres_qoff','Qres and Qoff joint fit'),('edge','Edge fit, sharp'),('smooth','Roughness'),
+                    ('informed','Edge fit + SPEC file (not yet)'),('manual','Manual'))
+    REF_QOFF_WHAT={'qres_qoff':'Qres and Qoff joint fit','edge':'sharp edge fit','smooth':'roughness'}
+
+    def refQoffMode(self):
+        m=self.prefs.get('ref_qoff_method','qres_qoff')
+        return m if m in dict(self.REF_QOFF_MODES) else 'qres_qoff'
+
+    def refQoffModeChanged(self,mode):
+        """A way picked in the box beside Qoff (#429, #864): kept as the preference, and Qoff set at once by it over
+        any typed value (Manual: nothing is set)."""
+        self.setPreference('ref_qoff_method',mode)
+        if mode=='manual':
             return
+        if len(getattr(self,'refData',[]))<5:
+            self.notify('Qoff: make a reflectivity first (Ref Patch or Analyze).',title='Reflectivity')
+            return
+        if self.refAutoProposeQoff(force=True):
+            self.updateRefPlotData()
+
+    def refEdgeEnergyBeta(self,qc):
+        """(energy in keV, beta) for the Qres and Qoff joint fit (#864): the energy of the reflectivity's first scan
+        (10 keV where the SPEC file does not say), and the absorption of the subphase whose Qc is ``qc`` (the Qc
+        menu's list, else water's), None outside the absorption table (the fit then takes water's)."""
+        from lss_core import absorbers, fresnel
+        energy=10.0
+        try:
+            order=getattr(self,'refPatchOrder',None) or self.refResultScans()
+            wl=self.specPar.get(order[0],{}).get('Wavelength') if order else None
+            if isinstance(wl,(int,float)) and wl>0:
+                energy=float(absorbers.energy_kev(wl))
+        except Exception:                        # noqa: BLE001 (the energy of a curve whose scans are gone)
+            pass
+        sub=next((s for s in fresnel.SUBPHASES if abs(s.qc-qc)<5e-6),fresnel.subphase('water'))
+        try:
+            return energy,fresnel.subphase_beta(sub,energy)
+        except ValueError:
+            return energy,None
+
+    @staticmethod
+    def refSigmaQUsable(fit):
+        """The joint fit's σ_Q can be shown and used: fitted, finite, above 0, and not flagged as not separable
+        from the offset (fresnel.QRES_QOFF_REFUSED_BY)."""
+        from lss_core import fresnel
+        return (fit is not None and getattr(fit,'ok',False) and np.isfinite(getattr(fit,'sigma_q',np.nan))
+                and fit.sigma_q>0 and not any(f in fresnel.QRES_QOFF_REFUSED_BY for f in fit.flags))
+
+    def refEdgeFitKey(self):
+        """What the edge fit kept as refEdgeFit was made of: the curve on show and the Qc in the field."""
+        try:
+            d=np.ascontiguousarray(np.asarray(self.refData,dtype=float))
+            return (d.shape,hash(d.tobytes()),float(self.ui.refQcLineEdit.text()))
+        except (TypeError,ValueError):
+            return None
+
+    def refShowSigmaQ(self,fit):
+        """#864: the Qz resolution σ_Q of the reflectivity on show beside the Qoff box (a dash where none was
+        fitted: the Messages pane says why), kept as refEdgeFit for 'R_F with resolution', the recipe and the
+        sidecar (refFitParameters uses it instead of fitting the same edge again)."""
+        self.refEdgeFit=fit
+        self.refEdgeFitFor=self.refEdgeFitKey() if fit is not None else None
+        self.refSigmaQLabelUpdate()
+
+    def refSigmaQLabelUpdate(self):
+        """The σQ label: the curve's own σ_Q (a dash where none was fitted), then the run's median at the curve's
+        energy (#864, 2026-12-22): '…' while it is being worked out, a dash where no edge of the run read a width
+        there."""
+        lab=getattr(self,'refSigmaQLabel',None)
+        if lab is None:
+            return
+        fit=getattr(self,'refEdgeFit',None)
+        parts=['\u03c3Q %.2e' % fit.sigma_q if self.refSigmaQUsable(fit) else '\u03c3Q \u2013']
+        run=self.refRunResNow()
+        if run is not None:
+            m=run.at(self.refRunEnergy())
+            parts.append('run %.2e' % m.sigma_q if m is not None else 'run \u2013')
+        elif getattr(self,'refRunTask',None) is not None:
+            parts.append('run \u2026')
+        shown=[i for i,t in enumerate(parts) if t[-1].isdigit()]
+        if shown:                                # the unit once, after the last number shown
+            parts[shown[-1]]+=' 1/\u00c5'
+        lab.setText(' \u00b7 '.join(parts))
+
+    # #864 (the owner, 2026-12-22: "Add per-run median"): the Qz resolution of the run, the median σ_Q of the Qres and
+    # Qoff joint fit over the first scan of every reflectivity series of the SPEC file that crosses the edge
+    # (lss_core.qres_run), worked out by itself on a thread after each Ref Patch result (and a new Qc or way), polled
+    # by refRunResPoll. Each edge is kept once fitted (qres_run's cache), so a growing file is fitted only where it
+    # gained an edge or a point. Shown after the curve's own σ_Q, said in Messages when it changes, and kept in the
+    # workbook's Settings (section qres_run: the SPEC file's, not a result's). Cancel in the status bar stops it; the
+    # edges fitted are kept for the next time
+    REF_RUN_POLL_MS=200
+    REF_RUN_LABEL='Qz resolution of the run'
+    REF_RUN_THREAD='lss-task-ref-qres-run' # its thread's name: a BackgroundTask's prefix, which the tests wait for
+
+    def refRunReduceArgs(self):
+        """What the run's edges are reduced with: the window's settings for any scan (the ROI, the background's
+        offset and side, the bad pixels, the low-Qz slit, the error model); a series' own (drops, factors, merges,
+        mask, points) are not theirs."""
+        u=self.ui
+        kw=dict(slit=(int(u.refSlitLineEdit.text().split(',')[0]),int(u.refSlitLineEdit.text().split(',')[1])),
+                bg_offset=float(u.refBGOffLineEdit.text()),direction=str(u.refBGDirComboBox.currentText()),
+                errors=getattr(self,'refErrorModel',None) or self.errorModel)
+        if u.pilLowQzCorCheckBox.checkState()!=0:
+            kw['low_qz_slit']=True
+        if int(u.pilBPCiteSpinBox.value())!=0:
+            kw.update(bad_pixel_iterations=int(u.pilBPCiteSpinBox.value()),bad_pixel_factor=int(u.pilBPCfacSpinBox.value()))
+        return kw
+
+    def refRunKey(self):
+        """What the run's median is made of: the SPEC file, the Qc in the field and the reduction's settings; None
+        where there is none to make (no SPEC file, not a Pilatus file, a field that does not read)."""
+        if getattr(self,'det',None)!='Pilatus' or not getattr(self,'specFileName',None):
+            return None
+        try:
+            return (os.path.abspath(self.specFileName),float(self.ui.refQcLineEdit.text()),
+                    repr(sorted(self.refRunReduceArgs().items())))
+        except (TypeError,ValueError,IndexError):
+            return None
+
+    def refRunEnergy(self):
+        try:
+            return self.refEdgeEnergyBeta(float(self.ui.refQcLineEdit.text()))[0]
+        except (TypeError,ValueError):
+            return None
+
+    def refRunResNow(self):
+        """The run's median for the window as it is now (refRunKey), or None."""
+        res=getattr(self,'refRunRes',None)
+        return res[1] if res is not None and res[0]==self.refRunKey() else None
+
+    def refRunResStart(self):
+        """Work out the run's median on a thread, for refRunKey: not again while one for the same key is under
+        way; one for another key is stopped. The edges fitted before, in this window or another, are not fitted
+        again (qres_run's cache)."""
+        from lss_core import qres_run
+        key=self.refRunKey()
+        task=getattr(self,'refRunTask',None)
+        if task is not None:
+            if task[0]==key and not task[1].done:
+                return
+            task[1].cancel()
+            self.refRunTask=None
+        if key is None:
+            self.refSigmaQLabelUpdate()
+            return
+        try:
+            exp=self.specExperiment()
+        except Exception as err:                 # noqa: BLE001 (no run's median for a file the reader cannot read)
+            self.log.info('Qz resolution of the run not worked out: %s',err,exc_info=True)
+            return
+        qc,kw=key[1],self.refRunReduceArgs()
+        t=progressmod.BackgroundTask(lambda progress:qres_run.run_resolution(exp,qc,reduce=kw,progress=progress),
+                                     label=self.REF_RUN_LABEL,name=self.REF_RUN_THREAD)
+        self.refRunTask=(key,t)
+        timer=getattr(self,'refRunTimer',None)
+        if timer is None:
+            timer=self.refRunTimer=QTimer(self)
+            timer.timeout.connect(self.refRunResPoll)
+        timer.start(self.REF_RUN_POLL_MS)
+        self.refSigmaQLabelUpdate()
+        self.statusProgress.refresh()
+
+    def refRunResPoll(self,force=False):
+        """The run's thread is done: its median is kept for its key and shown, and Messages says it when it is not
+        the line said last; stopped (Cancel) or failed, Messages says so. Not while the window waits for other work
+        (waitingForTask), unless ``force`` (refRunResWait)."""
+        task=getattr(self,'refRunTask',None)
+        if task is None:
+            if getattr(self,'refRunTimer',None) is not None:
+                self.refRunTimer.stop()
+            return
+        if getattr(self,'waitingForTask',0) and not force:
+            return
+        key,t=task
+        self.statusProgress.refresh()
+        stopped=t.progress.cancelled
+        if not (t.done or stopped):
+            return
+        self.refRunTask=None
+        self.refRunTimer.stop()
+        if stopped:
+            self.notify('Qz resolution of the run: stopped; the edges fitted so far are kept for the next time.',
+                        title='Reflectivity',level='info')
+        elif t.error is not None:
+            self.log.info('Qz resolution of the run failed: %s',t.error)
+            self.notify('Qz resolution of the run: not worked out (%s).' % t.error,title='Reflectivity',level='info')
+        else:
+            self.refRunRes=(key,t.result)
+            if key==self.refRunKey():
+                line=t.result.summary(self.refRunEnergy())
+                if line!=getattr(self,'refRunSaid',None):
+                    self.refRunSaid=line
+                    self.notify(line+'.',title='Reflectivity',level='info')
+                self.refRunWrite()
+        self.refSigmaQLabelUpdate()
+        self.statusProgress.refresh()
+
+    def refRunSettings(self):
+        """The run's median as the workbook keeps it (Settings, section qres_run): the SPEC file's own, not a
+        result's, so that a result saved before it was done is not saved again for it. With each edge it was made
+        of and the settings its edges were reduced with; None while there is none for the window as it is now."""
+        run=self.refRunResNow()
+        if run is None:
+            return None
+        num=lambda x:float(x) if np.isfinite(x) else None
+        kw=self.refRunReduceArgs()
+        kw['errors']=script_kw(kw['errors'])
+        return dict(run.as_dict(),reduce=kw,
+                    edges=[dict(scan=e.scan,energy_kev=num(e.energy_kev),sigma_q=num(e.sigma_q),read=bool(e.read),
+                                flags=list(e.flags),error=e.error[:160]) for e in run.edges])
+
+    def refRunWrite(self):
+        """Keep the run's median in the workbook (refRunSettings) when it changed since it was last written there and
+        the workbook exists; else the next save writes it (saveToWorkbook), as it does when another reader holds the
+        workbook now."""
+        run=self.refRunSettings()
+        if run is None or run==getattr(self,'refRunWritten',None):
+            return
+        try:
+            if not os.path.exists(self.workbookPath()):
+                return
+            wb=self.openWorkbook()
+            wb.set_settings('qres_run',run)
+            self.saveWorkbook(wb)
+            self.refRunWritten=run
+        except Exception as e:                   # noqa: BLE001 (read-only, or unreadable: the next save writes it)
+            self.workbookCache=None
+            self.log.info("the run's median not written to the workbook now: %s",e)
+
+    def refRunResWait(self):
+        """Wait for the run's median under way, handling events (Cancel in the status bar stops it); for scripts
+        and tests (Save and Export do not wait: they keep the run's median when it is done)."""
+        task=getattr(self,'refRunTask',None)
+        if task is None:
+            return
+        self.waitingForTask=getattr(self,'waitingForTask',0)+1
+        try:
+            while getattr(self,'refRunTask',None) is task and not (task[1].wait(0.02) or task[1].progress.cancelled):
+                self.statusProgress.refresh()
+                QApplication.processEvents()
+        finally:
+            self.waitingForTask-=1
+        if getattr(self,'refRunTask',None) is task:
+            self.refRunResPoll(force=True)
+
+    def refRunDrop(self):
+        """The window closes: the run's median under way is stopped and its poll ended, so nothing of it is said or
+        written to the workbook after Close (main man, 2026-12-22, on #870); the edges fitted so far stay in qres_run's
+        cache, as after a Cancel."""
+        task,self.refRunTask=getattr(self,'refRunTask',None),None
+        if task is not None:
+            task[1].cancel()
+        timer=getattr(self,'refRunTimer',None)
+        if timer is not None:
+            timer.stop()
+
+    def refRfSmear(self):
+        """#864: {sigma_q, beta, energy_kev} when 'R_F with resolution' is ticked and σ_Q was fitted for the
+        reflectivity on show, else None: R/R_F is then divided by the sharp R_F, as the legacy files are."""
+        if not self.prefs.get('rrf_resolution',False):
+            return None
+        fit=getattr(self,'refEdgeFit',None)
+        if not self.refSigmaQUsable(fit):
+            return None
+        return dict(sigma_q=float(fit.sigma_q),beta=float(fit.beta),energy_kev=float(fit.energy_kev))
+
+    def refRF(self,q):
+        """R_F for the R/R_F of the reflectivity on show: the window's sharp ``fresnel``, or R_F smeared by its fitted
+        Qz resolution when 'R_F with resolution' is ticked (refRfSmear, #864)."""
+        smear=self.refRfSmear()
+        if smear:
+            from lss_core import fresnel
+            return fresnel.rf_of(q,self.refQc,smear)
+        return self.fresnel(q,self.refQc)
+
+    def refRrfResolutionToggled(self,on):
+        """'R_F with resolution' (#864; off by default): kept as the preference, and R/R_F drawn again."""
+        self.setPreference('rrf_resolution',bool(on))
+        if on and len(getattr(self,'refData',[])) and not self.refSigmaQUsable(getattr(self,'refEdgeFit',None)):
+            self.notify('R_F with resolution: no Qz resolution was fitted for this reflectivity, so R/R_F keeps the '
+                        'sharp R_F.',title='Reflectivity',level='info')
+        if len(getattr(self,'refData',[])):
+            self.updateRefPlotData()
+
+    def refQoffFollowQc(self):
+        """#864: a new Qc moves Qoff one for one (docs/studies/qoff/summary.md), so Qoff and σ_Q are fitted again at
+        it, by themselves, when Qoff was set by itself; a typed Qoff is kept. True when the field changed."""
         try:
             qc=float(self.ui.refQcLineEdit.text())
         except ValueError:
-            self.notify('Propose Qoff: Qc is not a number.',title='Reflectivity')
-            return
-        q,r,e=data[:,0],data[:,1],data[:,2]
-        try:
-            edge=fresnel.propose_qoff(q,r,e,qc=qc,method='edge',bootstrap=50)
-            smooth=fresnel.propose_qoff(q,r,e,qc=qc,method='smooth',bootstrap=0)
-        except (ValueError,np.linalg.LinAlgError) as err:
-            self.log.info('Qoff not proposed: %s',err,exc_info=True)
-            self.notify('Propose Qoff: %s' % err,title='Reflectivity')
-            return
-        self.notify('Proposed: %s' % edge.note,title='Reflectivity',level='info')
-        menu=QMenu(self)
-        for prop,what in ((edge,'edge fit'),(smooth,'roughness')):
-            if not prop.ok:
-                act=menu.addAction('%s: %s' % (what,prop.note[:80]))
-                act.setEnabled(False)
-                continue
-            text=('Use %+.5f +/- %.5f (%s)' % (prop.qoff,prop.sigma,what) if prop.sigma
-                  else 'Use %+.5f (%s, a second opinion)' % (prop.qoff,what))
-            act=menu.addAction(text)
-            act.setToolTip(prop.note)
-            act.triggered.connect(lambda _=False,v=prop.qoff: self.setRefQoff(v))
-        menu.setToolTipsVisible(True)
-        self.refQoffMenu=menu
-        self.refQoffProposal=(edge,smooth)
-        menu.exec_(self.refQoffProposePushButton.mapToGlobal(self.refQoffProposePushButton.rect().bottomLeft()))
-
-    # #429: how Qoff is proposed by itself (preference 'ref_qoff_mode')
-    REF_QOFF_MODES=(('edge','Edge fit'),('smooth','Roughness'),('informed','Edge fit + SPEC file (not yet)'),
-                    ('manual','Manual'))
-
-    def refQoffMode(self):
-        m=self.prefs.get('ref_qoff_mode','edge')
-        return m if m in dict(self.REF_QOFF_MODES) else 'edge'
-
-    def refQoffModeChanged(self,mode):
-        self.setPreference('ref_qoff_mode',mode)
-        if mode!='manual' and getattr(self,'refpatchindex',0)==1 and len(getattr(self,'refData',[]))>=5:
-            if self.refAutoProposeQoff(force=True):
-                self.updateRefPlotData()
+            return False
+        last=getattr(self,'refQoffFitQc',None)
+        if last is None or abs(qc-last)<5e-7 or len(getattr(self,'refData',[]))<5:
+            return False
+        return self.refAutoProposeQoff()
 
     def refAutoProposeQoff(self,force=False):
-        """#429 (owner, 2026-12-03): Qoff proposed by itself for the reflectivity on show, by the mode of the menu
-        beside Propose (refQoffMode), and put into the field without a redraw (the caller draws). Not in 'Manual',
-        and (unless ``force``) not over a Qoff the user typed since the last automatic one. 'Edge fit + SPEC file'
-        is not built yet (lss_core.qoff_informed): the edge fit is used, and the message says so. The fit runs on a
-        worker. Returns True when the field was changed."""
-        from lss_core import fresnel
+        """#429 (owner, 2026-12-03) and #864 (owner, 2026-12-21: "get q offset as best as we can, along with the
+        resolution of q, don't scale by any bogus factors, and do these things without user input"): for the
+        reflectivity on show, Qoff and the Qz resolution σ_Q are fitted together at the edge
+        (fresnel.propose_qoff(method='qres_qoff'), the Qres and Qoff joint fit, on a worker) and σ_Q is shown beside the Qoff box, whatever sets
+        Qoff. Qoff is then set by the way chosen in that box (refQoffMode; default the Qres and Qoff joint fit, which falls back
+        to the sharp edge fit where it finds no width) and put into the field without a redraw (the caller draws).
+        Not in 'Manual', and (unless ``force``) not over a Qoff the user typed since the last automatic one. 'Edge
+        fit + SPEC file' is not built yet (lss_core.qoff_informed): the sharp edge fit is used, and the message says
+        so. No error is widened by the misfit: χ²/dof is said beside it. Returns True when the field was changed."""
+        from lss_core import fresnel, orso
         mode=self.refQoffMode()
+        try:
+            data=np.asarray(self.refData,dtype=float)
+            qc=float(self.ui.refQcLineEdit.text())
+        except (TypeError,ValueError):
+            return False
+        if data.ndim!=2 or len(data)<5 or data.shape[1]<3:
+            self.refShowSigmaQ(None)
+            return False
+        note=''
+        method=mode
+        if mode=='informed':
+            from lss_core import qoff_informed
+            note=' (%s; the sharp edge fit is used)' % qoff_informed.NOT_YET
+            method='edge'
+        energy,beta=self.refEdgeEnergyBeta(qc)
+        q,r,e=data[:,0],data[:,1],data[:,2]
+
+        def work(progress):
+            joint=fresnel.propose_qoff(q,r,e,qc=qc,method='qres_qoff',bootstrap=orso.SQZ_BOOTSTRAP,beta=beta,
+                                       energy_kev=energy)
+            if method in ('qres_qoff','manual'):
+                return joint,joint
+            other=fresnel.propose_qoff(q,r,e,qc=qc,method=method,bootstrap=50 if method=='edge' else 0)
+            return joint,other
+        try:
+            got=self.runInBackground('Set Qoff',work)
+        except Exception as err:
+            self.log.info('Qoff not set by itself: %s',err,exc_info=True)
+            return False
+        if got is statusprogress.BUSY:
+            return False
+        joint,prop=got
+        self.refQoffFitQc=qc
+        self.refShowSigmaQ(joint.edge_fit)
+        self.refRunResStart()                    # #864, 2026-12-22: the run's median, on a thread
         if mode=='manual':
             return False
         try:
@@ -1966,40 +2255,38 @@ class RefTab:
             shown=None
         auto=getattr(self,'refQoffAuto',None)
         if not force and shown is not None and shown!=0.0 and (auto is None or abs(shown-auto)>5e-7):
-            return False                         # typed by the user: kept
-        try:
-            data=np.asarray(self.refData,dtype=float)
-            qc=float(self.ui.refQcLineEdit.text())
-        except (TypeError,ValueError):
-            return False
-        if data.ndim!=2 or len(data)<5 or data.shape[1]<3:
-            return False
-        note=''
-        method=mode
-        if mode=='informed':
-            from lss_core import qoff_informed
-            note=' (%s; the edge fit is used)' % qoff_informed.NOT_YET
-            method='edge'
-        q,r,e=data[:,0],data[:,1],data[:,2]
-        try:
-            prop=self.runInBackground('Propose Qoff',lambda progress:fresnel.propose_qoff(
-                q,r,e,qc=qc,method=method,bootstrap=50 if method=='edge' else 0))
-        except Exception as err:
-            self.log.info('Qoff not proposed by itself: %s',err,exc_info=True)
-            return False
-        if prop is statusprogress.BUSY or not getattr(prop,'ok',False):
+            return False                         # typed by the user: kept (σ_Q is shown all the same)
+        if not getattr(prop,'ok',False):
             if getattr(prop,'note',''):
-                self.notify('Qoff not proposed: %s' % prop.note,title='Reflectivity',level='info')
+                self.notify('Qoff not set: %s' % prop.note,title='Reflectivity',level='info')
             return False
-        self.refQoffProposal=(prop,None) if method=='edge' else (None,prop)
+        self.refQoffProposal=prop
         shown='%.5f' % (round(prop.qoff,5)+0.0)          # never '-0.00000'
         self.refQoffAuto=float(shown)
         self.ui.refQoffLineEdit.setText(shown)
-        what=dict(self.REF_QOFF_MODES)[method].lower()
-        self.notify('Qoff %+.5f%s from the %s, set by itself%s; the menu beside Propose sets how, or Manual.'
-                    % (prop.qoff,' +/- %.5f' % prop.sigma if prop.sigma==prop.sigma and prop.sigma else '',
-                       what,note),title='Reflectivity',level='info')
+        self.notify(self.refQoffMessage(prop,joint.edge_fit,note),title='Reflectivity',level='info')
         return True
+
+    def refQoffMessage(self,prop,fit,note=''):
+        """The line Messages gets when Qoff is set by itself: the value and its counting error (never widened by the
+        misfit: χ²/dof beside it), the way, and σ_Q where the joint fit read it, or why not."""
+        err=(' +/- %.1e' % prop.sigma) if prop.sigma==prop.sigma and prop.sigma else ''
+        chi=(', chi2/dof %.1f' % prop.chi2_dof) if prop.chi2_dof is not None and np.isfinite(prop.chi2_dof) else ''
+        what=self.REF_QOFF_WHAT.get(prop.method,prop.method)
+        if prop.method=='qres_qoff':
+            res=('; with it the Qz resolution sigma_Q %.2e +/- %.1e 1/A (FWHM %.2e, %.0f urad)'
+                 % (fit.sigma_q,fit.sigma_q_err,fit.fwhm,fit.sigma_alpha_urad))
+        elif self.refSigmaQUsable(fit):
+            res=('; the Qres and Qoff joint fit gives sigma_Q %.2e +/- %.1e 1/A (FWHM %.2e) and Qoff %+.5f'
+                 % (fit.sigma_q,fit.sigma_q_err,fit.fwhm,fit.qoff))
+        elif fit is not None and fit.ok:
+            from lss_core import fresnel
+            res=('; the Qres and Qoff joint fit found no width it could separate from the offset (%s), so no '
+                 'sigma_Q is given' % ', '.join(f for f in fit.flags if f in fresnel.QRES_QOFF_REFUSED_BY))
+        else:
+            res='; no sigma_Q: %s' % (getattr(fit,'note','') or 'the Qres and Qoff joint fit was not made')
+        return ('Qoff %+.5f%s 1/A from the %s%s%s, set by itself%s. The box beside Qoff chooses another way, or Manual.'
+                % (prop.qoff,err,what,chi,note,res))
 
     def setRefQoff(self,qoff):
         self.ui.refQoffLineEdit.setText('%.5f' % qoff)
@@ -2293,7 +2580,7 @@ class RefTab:
         m[:,1:3]/=norm
         if self.ui.refRRFCheckBox.checkState()!=0:
             m[:,0]=m[:,0]+self.refQoff
-            m[:,1]=m[:,1]/self.fresnel(m[:,0],self.refQc)
+            m[:,1]=m[:,1]/self.refRF(m[:,0])
         if self.ui.refQzSqrCheckBox.checkState()!=0:
             m[:,0]=m[:,0]**2
         ax.plot(m[:,0],m[:,1],'x',color='0.45',ms=8,mew=1.5,label='masked (%d)' % len(m),gid='masked')
@@ -2428,7 +2715,7 @@ class RefTab:
                     None if rrf is None else np.asarray(rrf,dtype=float)[:,:3])
         nf=float(self.ui.refNormLineEdit.text()) if self.ui.refNormFacCheckBox.checkState()>0 else None
         chain=ce.tracked_chain(inp,order,self.refDrops,getattr(self,'refFactors',None),'legacy',None)
-        ref,rrf=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,True)
+        ref,rrf=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,True,rf_smear=self.refRfSmear())
         return ref.array(),(None if rrf is None else rrf.array())
 
     def saveRefLegacy(self,name):
@@ -2483,7 +2770,7 @@ class RefTab:
                 raise ValueError('the patch on show is not the one the last Ref Patch made')
             pre=chain.covdata('legacy')
         rrf=True      # _rrf.txt is always written (owner, 2026-11-26), so is its sidecar
-        ref,rrfcd=ce.finish(pre,self.refQc,self.refQoff,nf,rrf)
+        ref,rrfcd=ce.finish(pre,self.refQc,self.refQoff,nf,rrf,rf_smear=self.refRfSmear())
         ref,rrfcd=self.refBetweenScans(ref,rrfcd,inp,steps if getattr(self,'refBetweenScansUsed',False) else None)
         ref,rrfcd=self.refRateCorrection(ref,rrfcd,inp,pre)
         out=ce.with_parameters(ref,rrfcd,self.refFitParameters(ref))
@@ -2530,17 +2817,19 @@ class RefTab:
 
     def refFitParameters(self,ref):
         """#378: the sidecar's optional keys for a fitter's priors (covariance_export.fit_parameters): the
-        normalisation; Qoff with its method and error (the Propose edge fit's when the field holds its value: its
-        error the larger of the fit's and the 7.8e-5 spread between series, docs/studies/qoff_resolution_real;
-        'user' otherwise, no error); and the edge's sQz, as the .ort's (the subphase of the Qc field)."""
+        normalisation; Qoff with its method and error (the way that set it by itself when the field holds its value,
+        #864: its error the larger of the fit's counting error and the 7.8e-5 spread between series,
+        docs/studies/qoff_resolution_real; 'user' otherwise, no error); and the edge's sQz, as the .ort's (the
+        subphase of the Qc field)."""
         from lss_core import absorbers, covariance_export as ce
         q=float(self.refQoff)
         method,err=None,None
-        for prop,what in zip(getattr(self,'refQoffProposal',None) or (),('edge fit','roughness')):
-            if getattr(prop,'ok',False) and abs(prop.qoff-q)<5e-6:
-                method=what
-                err=max(float(prop.sigma or 0.0),ce.QOFF_SPREAD_BETWEEN_SERIES)
-                break
+        prop=getattr(self,'refQoffProposal',None)
+        if getattr(prop,'ok',False) and abs(prop.qoff-q)<5e-6:
+            method={'qres_qoff':'Qres and Qoff joint fit','edge':'edge fit','smooth':'roughness'}.get(prop.method,
+                                                                                                  prop.method)
+            sig=float(prop.sigma) if prop.sigma is not None and np.isfinite(prop.sigma) else 0.0
+            err=max(sig,ce.QOFF_SPREAD_BETWEEN_SERIES)
         energy=None
         try:
             wl=self.specPar.get(self.refPatchOrder[0],{}).get('Wavelength')
@@ -2559,7 +2848,13 @@ class RefTab:
             cached=getattr(self,'refFitParametersCache',None)
             if cached is not None and cached[0]==key:
                 return dict(cached[1])
-            out=ce.fit_parameters(ref,qoff=q,qoff_err=err,qoff_method=method,energy_kev=energy,qc=self.refQc)
+            edge=getattr(self,'refEdgeFit',None)          # #864: the fit made when Qoff was set, of this curve
+            if (edge is None or getattr(self,'refEdgeFitFor',None)!=self.refEdgeFitKey()
+                    or abs(float(edge.qc)-float(self.refQc))>5e-7 or energy is None
+                    or abs(float(edge.energy_kev)-float(energy))>1e-6):
+                edge=None
+            out=ce.fit_parameters(ref,qoff=q,qoff_err=err,qoff_method=method,energy_kev=energy,qc=self.refQc,
+                                  edge=edge)
             self.refFitParametersCache=(key,dict(out))
             return out
         except Exception as e:                   # the priors never stop a covariance
@@ -2596,6 +2891,9 @@ class RefTab:
             'qc=%r' % float(self.ui.refQcLineEdit.text())]
         if float(self.ui.refQoffLineEdit.text())!=0:
             kw.append('qoff=%r' % float(self.ui.refQoffLineEdit.text()))
+        smear=self.refRfSmear()
+        if smear:                                # #864: R/R_F divided by R_F smeared by the fitted resolution
+            kw.append('rf_smear=%r' % smear)
         if self.ui.refNormFacCheckBox.checkState()!=0:
             kw.append('norm_factor=%r' % float(self.ui.refNormLineEdit.text()))
         if getattr(self,'refMaskUsed',None):
@@ -2672,9 +2970,11 @@ class RefTab:
     REF_TYPED_SAVE_DELAY_MS=1500
 
     def refFieldTyped(self):
-        """Enter in the Qc or Qoff field: redraw now, save later (REF_TYPED_SAVE_DELAY_MS)."""
+        """Enter in the Qc or Qoff field: redraw now, save later (REF_TYPED_SAVE_DELAY_MS). A new Qc fits an
+        automatic Qoff, and σ_Q, again at it (#864; a typed Qoff is kept)."""
         self.refSaveDeferred=True
         try:
+            self.refQoffFollowQc()
             self.updateRefPlotData()
         finally:
             self.refSaveDeferred=False
@@ -2737,6 +3037,16 @@ class RefTab:
                               else self.ui.refQoffLineEdit.text())
         except (TypeError,ValueError):
             pass
+        smear=self.refRfSmear()
+        if smear:                                # #864: so that an export without the window divides by the same R_F
+            out['rf_smear']=smear
+        fit=getattr(self,'refEdgeFit',None)
+        if self.refSigmaQUsable(fit) and getattr(self,'refEdgeFitFor',None)==self.refEdgeFitKey():
+            # #864: the Qz resolution fitted with Qoff, saved with the result (also the sidecar's sqz, the .ort's sQz)
+            out['qres']=dict(sigma_q=float(fit.sigma_q),sigma_q_err=float(fit.sigma_q_err),fwhm=float(fit.fwhm),
+                             sigma_alpha_urad=float(fit.sigma_alpha_urad),chi2_dof=float(fit.chi2_dof),
+                             qoff=float(fit.qoff),qc=float(fit.qc),energy_kev=float(fit.energy_kev),
+                             method='Qres and Qoff joint fit')
         try:
             scans=self.refResultScans()
             par=self.specPar.get(min(scans),{}) if scans else {}

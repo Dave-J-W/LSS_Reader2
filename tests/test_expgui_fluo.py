@@ -354,7 +354,7 @@ def test_the_stop_button_stops_fit_lines(qapp, recorder, tmp_path, monkeypatch):
 
 def test_per_element_fits_on_the_page_equal_the_core(qapp, recorder, tmp_path):
     from test_fitlines_window import _elements_spec
-    from lss_core import mcaelements_store
+    from lss_core import mcaelements_store, mcapresets
     spec = _elements_spec(tmp_path)
     w = _window(qapp, spec, str(tmp_path / 'out'))
     try:
@@ -368,8 +368,11 @@ def test_per_element_fits_on_the_page_equal_the_core(qapp, recorder, tmp_path):
         lo = fitlines.line_options({})
         pu, _w, parg = fitlines.pileup_for_result(flu, lo)                      # #421: on by default, Xspress3X
         assert pu is not None and parg == 'auto'
+        # the window's preset, as the layout takes it (``_settings``: mcapresets.from_legacy as the window starts);
+        # since #773 the default's per-element fit differs from the fit with no preset (its tail length's law)
+        pre = mcapresets.from_legacy(None, None)
         p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='4600:5400', line_opts=lo,
-                          pileup=pu)
+                          pileup=pu, elements_extra=mcapresets.to_legacy(pre)[2], preset=pre)
         both = fitlines.run(p)
         spectra, dt = fitlines.elements_inputs(flu)
         eo = fitlines.elements_options(p, dt, fitlines.pars_beams(pars))           # #642: with the beams
