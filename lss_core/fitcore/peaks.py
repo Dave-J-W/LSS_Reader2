@@ -524,13 +524,10 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_mis
         return yv
 
     p0, lo, hi, hidx, widx, cidx = [], [], [], [], [], []
-    bg0 = np.polyval(_dense(b0, powers)[::-1], u) if b0 else np.zeros_like(x)
     floor = HEIGHT_FLOOR * max(float(np.abs(y).max()), 1e-300)
     for d, fc, fwf in zip(seeds, free_c, free_w):
-        k = int(np.argmin(np.abs(x - d['centre'])))
-        h0 = max(float(y[k] - bg0[k]), 1e-12 * max(np.abs(y).max(), 1e-300))
         hidx.append(len(p0))
-        p0.append(h0); lo.append(0.0); hi.append(np.inf)
+        p0.append(0.0); lo.append(0.0); hi.append(np.inf)      # the height: the linear fit's, below (#762)
         if fc:
             cidx.append(len(p0))
             p0.append(float(np.clip(d['centre'], x.min(), x.max())))
@@ -543,6 +540,22 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_mis
     p0 += b0
     lo += [-np.inf] * nb
     hi += [np.inf] * nb
+
+    def linear_start(q):
+        """``q`` (centres and widths set) with the heights and the background the weighted linear least squares of
+        its shape, a height below the floor raised to a millionth of the largest count so that the peak can grow.
+        Every start has them, the seeds' too (#762): a height read off the counts less a background through the
+        window's edges is about 0 for a weak line under a curved background, and the centre's step then follows
+        the rounding of the derivatives."""
+        pks, _ = unpack(q)
+        cols = [_profile(x, c, w, eta, o.shape) for _, c, w, eta in pks] + [u ** k for k in powers]
+        coef = np.linalg.lstsq(np.column_stack(cols) / s[:, None], y / s, rcond=None)[0]
+        for k, i in enumerate(hidx):
+            q[i] = float(max(coef[k], 1e-6 * max(float(np.abs(y).max()), 1e-300)))
+        q[len(q) - nb:] = [float(v) for v in coef[npk:]]
+        return q
+
+    p0 = linear_start(p0)
 
     def solve(p0, prefit=True):
         """(popt, pcov, notes) from the start ``p0``, or (None, None, why) where no fit converged. ``prefit``: an
@@ -578,20 +591,13 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_mis
 
     def start_at(shift, fw):
         """The grid's start: every free centre moved by ``shift`` (clipped to the window), every free width at
-        ``fw``, and the heights and the background the weighted linear least squares of that shape (a height below
-        the floor raised to a millionth of the largest count, so that the peak can grow)."""
+        ``fw``, and the heights and the background of that shape (``linear_start``)."""
         q = list(p0)
         for i in widx:
             q[i] = float(np.clip(fw, step, span))
         for ci in cidx:
             q[ci] = float(np.clip(q[ci] + shift, x.min(), x.max()))
-        pks, _ = unpack(q)
-        cols = [_profile(x, c, w, eta, o.shape) for _, c, w, eta in pks] + [u ** k for k in powers]
-        coef = np.linalg.lstsq(np.column_stack(cols) / s[:, None], y / s, rcond=None)[0]
-        for k, i in enumerate(hidx):
-            q[i] = float(max(coef[k], 1e-6 * max(float(np.abs(y).max()), 1e-300)))
-        q[len(q) - nb:] = [float(v) for v in coef[npk:]]
-        return q
+        return linear_start(q)
 
     def ok_of(popt):
         """The fit below would be ok: every peak with a height, a width inside its limits, a centre off the edge of
