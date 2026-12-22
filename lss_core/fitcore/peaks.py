@@ -227,6 +227,27 @@ def _profile(x, c, fwhm, eta, shape):
     return eta * lor + (1 - eta) * g
 
 
+def _profile_derivatives(x, c, fwhm, eta, shape):
+    """(the unit-height profile, its derivatives by the centre, the FWHM and the Lorentzian fraction η), exact (#762;
+    card s87's prototype). ``_profile``'s definitions: σ = FWHM / _G for the Gaussian, half width FWHM / 2 for the
+    Lorentzian, η × Lorentzian + (1 − η) × Gaussian for the pseudo-Voigt."""
+    fwhm = max(abs(fwhm), 1e-300)
+    d = x - c
+    sg = fwhm / _G
+    g = np.exp(-0.5 * (d / sg) ** 2)
+    gc = g * d / sg ** 2                              # ∂g/∂c
+    gw = g * d ** 2 / (sg ** 2 * fwhm)                # ∂g/∂FWHM
+    if shape == 'gaussian':
+        return g, gc, gw, np.zeros_like(x)
+    hw = fwhm / 2
+    lor = 1.0 / (1.0 + (d / hw) ** 2)
+    lc = 2 * d / hw ** 2 * lor ** 2                   # ∂L/∂c
+    lw = 2 * d ** 2 / (hw ** 2 * fwhm) * lor ** 2     # ∂L/∂FWHM
+    if shape == 'lorentzian':
+        return lor, lc, lw, np.zeros_like(x)
+    return eta * lor + (1 - eta) * g, eta * lc + (1 - eta) * gc, eta * lw + (1 - eta) * gw, lor - g
+
+
 def _area(h, fwhm, eta, shape):
     ga, la = h * fwhm * _GAREA, h * math.pi * fwhm / 2
     return {'gaussian': ga, 'lorentzian': la}.get(shape, eta * la + (1 - eta) * ga)
@@ -524,22 +545,50 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_mis
         return yv
 
     p0, lo, hi, hidx, widx, cidx = [], [], [], [], [], []
+    pcols = []                       # each peak's columns of the parameters: (height, centre, width, η), None if not
     floor = HEIGHT_FLOOR * max(float(np.abs(y).max()), 1e-300)
     for d, fc, fwf in zip(seeds, free_c, free_w):
+        cols = [len(p0), None, None, None]
         hidx.append(len(p0))
         p0.append(0.0); lo.append(0.0); hi.append(np.inf)      # the height: the linear fit's, below (#762)
         if fc:
-            cidx.append(len(p0))
+            cidx.append(len(p0)); cols[1] = len(p0)
             p0.append(float(np.clip(d['centre'], x.min(), x.max())))
             lo.append(float(x.min())); hi.append(float(x.max()))
         if fwf:
-            widx.append(len(p0))
+            widx.append(len(p0)); cols[2] = len(p0)
             p0.append(float(np.clip(d['fwhm'], step, span))); lo.append(float(step) * 0.5); hi.append(span * 2)
         if o.shape == 'pseudo-voigt':
+            cols[3] = len(p0)
             p0.append(0.5); lo.append(0.0); hi.append(1.0)
+        pcols.append(cols)
     p0 += b0
     lo += [-np.inf] * nb
     hi += [np.inf] * nb
+
+    def jac(xv, *p):
+        """The model's exact derivatives by its parameters (#762: curve_fit's 2-point differences cost one more
+        evaluation of the model per parameter at every step). A tied peak's centre is the anchor's plus the offset,
+        and its width, with a ratio, the anchor's times the ratio, so its derivatives by them add to the anchor's
+        columns; a centre or width held has none."""
+        pks, _ = unpack(p)
+        out = np.zeros((len(xv), len(p)))
+        uu = (xv - x0) / xs
+        for k, ((h, c, fw, eta), (ih, ic, iw, ie), t) in enumerate(zip(pks, pcols, tie)):
+            prof, dc, dw, de = _profile_derivatives(xv, c, fw, eta, o.shape)
+            out[:, ih] += prof
+            jc = ic if t is None else pcols[ia][1]
+            if jc is not None:
+                out[:, jc] += h * dc
+            if iw is not None:
+                out[:, iw] += h * dw
+            elif t is not None and t[1] is not None and not o.fwhm and pcols[ia][2] is not None:
+                out[:, pcols[ia][2]] += h * dw * t[1]
+            if ie is not None:
+                out[:, ie] += h * de
+        for j, k in enumerate(powers):
+            out[:, len(p) - nb + j] = uu ** k
+        return out
 
     def linear_start(q):
         """``q`` (centres and widths set) with the heights and the background the weighted linear least squares of
@@ -569,14 +618,15 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_mis
         cap = GRID_MAX_NFEV_PEAKS if multistart and not prefit and npk > 1 else 20000   # a grid start (#650)
         if weighted and prefit:            # an unweighted fit first: a good start where the error bars span orders
             try:                           # of magnitude, and a fallback if the weighted fit does not converge
-                unw = curve_fit(model, x, y, p0=p0, bounds=(lo, hi), x_scale='jac', max_nfev=5000, **tight)
+                unw = curve_fit(model, x, y, p0=p0, bounds=(lo, hi), x_scale='jac', max_nfev=5000, jac=jac,
+                                **tight)
                 p0 = unw[0]
             except (RuntimeError, ValueError):
                 unw = None
         try:
             popt, pcov = curve_fit(model, x, y, p0=p0, sigma=s,
                                    absolute_sigma=bool(weighted) and not scale_by_misfit,
-                                   bounds=(lo, hi), x_scale='jac', max_nfev=cap, **tight)
+                                   bounds=(lo, hi), x_scale='jac', max_nfev=cap, jac=jac, **tight)
         except (RuntimeError, ValueError) as e:
             if unw is None:
                 return None, None, 'the fit did not converge (%s)' % str(e).split('\n')[0][:80]
