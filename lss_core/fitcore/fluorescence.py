@@ -565,7 +565,7 @@ def line_delta_chi2(x, fdata, templates, scale, ref, j, at=None):
 def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                     credible=True, limits_when_refused=True, progress=None, fallback=True, noise_set=None,
                     family=None, beam_kev=None, width_from_run=True, measured_noise=None, on_fit=None, on_xeray=None,
-                    escape_scale=1.0, target=None):
+                    escape_scale=1.0, target=None, family_lines='none', family_ratios='table'):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -624,6 +624,17 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     check, the escape's fit and the fallback (which puts it at the detector's width too). XeRay and the limits keep
     the box as given, with the one line. Without ``family`` or ``beam_kev`` (the default), or with no such line,
     nothing changes. ``edge_lines`` in the result says which were added.
+
+    **The family's groups** (``family_lines``, ``family_ratios``: ``elements.ElementsOptions``' own, with its meaning;
+    LSS_Reader2 #739 (c), the owner's choice of 2026-12-19, which the built-in presets pass): with 'window' the
+    family's groups inside the box, and those just past it by card s99's rule (the box widened past them), are fitted
+    beside the line, where the series' sum shows one of them (card s99's flag); their heights by ``family_ratios``
+    ('free': each its own). The line test's series fit then fits them all on the widened box, as the edge lines
+    above, the check the same, and the fallback holds them beside the line at their own detector widths; at each point
+    they follow the line's centre at their table distances. Where no group is placed
+    (no family or beam, none strong enough near the box, or the flag), the family's lines at the box's edge as above:
+    the numbers are as with 'none', to the bit. 'edge' places the family's groups just beyond the box by Fit lines'
+    rule (#365), its heights by ``family_ratios``. 'none' (the default): as above.
 
     **Target** (``target``, a family of the line table, 'Nd L'; LSS_Reader2 #738's A2, ``fitcore.target``): the
     element and family the user chose. It is the noise mask's family (below) in place of the one
@@ -765,7 +776,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
                              strip_escapes=strip_escapes, credible=credible, limits_when_refused=limits_when_refused,
                              fallback=fallback, noise_set=noise_set, family=family, beam_kev=beam_kev,
                              width_from_run=width_from_run, escape_scale=escape_scale, target=target,
-                             detector_at_kev=at)
+                             detector_at_kev=at, family_lines=family_lines, family_ratios=family_ratios)
     point = None if on_fit is None else (lambda k, pf: on_fit(k, pf.total))
     try:
         with prog.stage(45, text='Line fits') as sp:

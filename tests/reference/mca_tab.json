@@ -2535,8 +2535,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -2559,7 +2558,7 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
@@ -2582,7 +2581,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -2594,7 +2593,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -9784,8 +9783,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -9808,7 +9806,7 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
@@ -9831,7 +9829,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -9843,7 +9841,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -14358,8 +14356,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -14382,7 +14379,7 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
@@ -14405,7 +14402,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -14417,7 +14414,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -18615,8 +18612,7 @@
                 "edge"
                ],
                [
-                "window (elements only until the engine fits the sum)",
-                "elements only until the engine fits the sum"
+                "window"
                ]
               ],
               "kind": "combo",
@@ -18639,7 +18635,7 @@
            },
            {
             "kind": "label",
-            "text": "Ratios · elements only"
+            "text": "Ratios"
            },
            {
             "addendum": "mca.fit-setup.family",
@@ -18662,7 +18658,7 @@
               "signals": {
                "currentIndexChanged": 1
               },
-              "tooltip": "Ratios, elements only."
+              "tooltip": "Ratios."
              },
              {
               "hidden": true,
@@ -18674,7 +18670,7 @@
              "edited": 1,
              "finished": 1
             },
-            "tooltip": "Ratios, elements only."
+            "tooltip": "Ratios."
            },
            [
             {
@@ -23827,8 +23823,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -23851,7 +23846,7 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
@@ -23874,7 +23869,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -23886,7 +23881,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {

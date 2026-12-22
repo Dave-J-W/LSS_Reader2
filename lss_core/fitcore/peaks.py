@@ -314,7 +314,7 @@ def _groups(found, window_of):
     return groups
 
 
-def fit(x, y, sigma=None, options=None, multistart=False, *, scale_by_misfit=False):
+def fit(x, y, sigma=None, options=None, multistart=False, *, scale_by_misfit=False, ties=None):
     """Find (unless ``options.centres``) and fit peaks; returns a
     ``FitResult`` with every peak found. Peaks are fitted in groups that
     share a window; with several groups each has its own background, and
@@ -326,8 +326,12 @@ def fit(x, y, sigma=None, options=None, multistart=False, *, scale_by_misfit=Fal
     √(χ²/dof), up or down (curve_fit's ``absolute_sigma`` off), and no
     misfit note. Only the pinhole calibration passes it
     (``pinhole.single_frame_peaks``: a frame whose fit is poor weighs less);
-    it is not a fit option, and no recipe or control holds it."""
-    res = fit_all(x, y, sigma, options, multistart=multistart, scale_by_misfit=scale_by_misfit)
+    it is not a fit option, and no recipe or control holds it.
+    ``ties`` (keyword only; LSS_Reader2 #739 (c): the family's groups in Fit lines' Sum): None, or one entry per
+    ``options.centres``, None for a centre of its own or (offset, width ratio or None) for a peak held at the first
+    centre's fitted centre plus the offset (keV) and, with the widths free and a ratio given, at its width times the
+    ratio (``_fit_group``); the first entry is None. Not a fit option: no recipe or control holds it."""
+    res = fit_all(x, y, sigma, options, multistart=multistart, scale_by_misfit=scale_by_misfit, ties=ties)
     if len(res) == 1:
         return res[0]
     good = [r for r in res if r.ok]
@@ -339,9 +343,15 @@ def fit(x, y, sigma=None, options=None, multistart=False, *, scale_by_misfit=Fal
     return replace(best, peaks=pk, message='; '.join(bad), found=res[0].found)
 
 
-def fit_all(x, y, sigma=None, options=None, multistart=False, *, scale_by_misfit=False):
-    """Like ``fit``, one ``FitResult`` per group of peaks sharing a window (``scale_by_misfit``: ``fit``'s, #799)."""
+def fit_all(x, y, sigma=None, options=None, multistart=False, *, scale_by_misfit=False, ties=None):
+    """Like ``fit``, one ``FitResult`` per group of peaks sharing a window (``scale_by_misfit``, ``ties``: ``fit``'s,
+    #799, #739 (c))."""
     o = (options or FitOptions()).check()
+    if ties is not None:
+        ties = tuple(None if t is None else (float(t[0]), None if t[1] is None else float(t[1])) for t in ties)
+        if len(ties) != len(o.centres) or (ties and ties[0] is not None):
+            raise ValueError('ties: one entry per centre asked for (%d), the first None; got %r'
+                             % (len(o.centres), ties))
     x, y = np.asarray(x, float), np.asarray(y, float)
     given = sigma is not None and np.any(np.asarray(sigma, float) > 0)
     s = noise_sigma(y, sigma)
@@ -365,6 +375,8 @@ def fit_all(x, y, sigma=None, options=None, multistart=False, *, scale_by_misfit
             fw = o.fwhm or (near[0]['fwhm'] if near else 5 * step)
             k = int(np.argmin(np.abs(xx - c)))
             seeds.append(dict(centre=float(c), height=float(max(yy[k] - np.median(yy), 0.0)), fwhm=fw, prominence=0.0))
+            if ties is not None and any(t is not None for t in ties):     # #739 (c): held at the first centre
+                seeds[-1].update(anchor=len(seeds) == 1, tie=ties[len(seeds) - 1])
     else:
         n = o.n_peaks if o.n_peaks > 0 else o.max_peaks
         seeds = found[:n]
@@ -447,14 +459,25 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_mis
     #407's rule and fell back, reading 46 % low (#446, 1 % of such series, on one machine and not on another). From
     a fixed grid the lowest ok χ² is the same minimum whichever path each start took. That minimum may be a noise
     bump: whether the sum's own shape is used is decided by Fit lines (``fluorescence.LINE_DELTA_CHI2``: the shape
-    must beat the detector's width by a χ² of 25), not here."""
+    must beat the detector's width by a χ² of 25), not here.
+
+    A seed with a ``tie`` (``fit``'s ``ties``: (offset, width ratio or None)) has no centre of its own: it sits at
+    the anchor's centre (the seed of the first centre asked for) plus the offset, and, with the widths free and a
+    ratio given, at the anchor's width times the ratio; its errors are the anchor's (times the ratio). Its centre and
+    width are not tested against the window's edge or the width's limits (they are not fitted; the anchor's are).
+    Where the anchor is not in this group, its ties are not applied."""
     from scipy.optimize import curve_fit
     powers = background_powers(o)
     nb = len(powers)
     npk = len(seeds)
     x0 = float(0.5 * (x.min() + x.max())) if len(x) else 0.0
     xs = float(max(0.5 * (x.max() - x.min()), 1e-300)) if len(x) else 1.0
-    nfree = npk * (1 + (not o.fix_centres) + (not o.fwhm) + (o.shape == 'pseudo-voigt')) + nb
+    ia = next((k for k, d in enumerate(seeds) if d.get('anchor')), None)
+    tie = [d.get('tie') if ia is not None and k != ia else None for k, d in enumerate(seeds)]
+    free_c = [not o.fix_centres and t is None for t in tie]                   # a centre of its own, fitted
+    free_w = [not o.fwhm and (t is None or t[1] is None) for t in tie]       # a width of its own, fitted
+    nfree = sum(1 + fc + fw + (o.shape == 'pseudo-voigt') for fc, fw in zip(free_c, free_w)) + nb
+    tied = any(t is not None for t in tie)
     if len(x) < nfree + 2:
         return FitResult([], np.zeros(0), x0, xs, float('nan'), (float(x.min()) if len(x) else float('nan'),
                          float(x.max()) if len(x) else float('nan')), len(x), False,
@@ -478,15 +501,19 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_mis
 
     def unpack(p):
         i, pks = 0, []
-        for d in seeds:
+        for d, fc, fwf in zip(seeds, free_c, free_w):
             h = p[i]; i += 1
-            c = d['centre'] if o.fix_centres else p[i]
-            i += 0 if o.fix_centres else 1
-            fw = o.fwhm if o.fwhm else p[i]
-            i += 0 if o.fwhm else 1
+            c = p[i] if fc else d['centre']
+            i += 1 if fc else 0
+            fw = p[i] if fwf else o.fwhm
+            i += 1 if fwf else 0
             eta = p[i] if o.shape == 'pseudo-voigt' else (1.0 if o.shape == 'lorentzian' else 0.0)
             i += 1 if o.shape == 'pseudo-voigt' else 0
             pks.append((h, c, fw, eta))
+        if tied:                                         # at the anchor's centre (and width) as tied
+            ca, wa = pks[ia][1], pks[ia][2]
+            pks = [q if t is None else (q[0], ca + t[0], q[2] if t[1] is None or o.fwhm else wa * t[1], q[3])
+                   for q, t in zip(pks, tie)]
         return pks, np.asarray(p[i:])
 
     def model(xv, *p):
@@ -496,18 +523,19 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_mis
             yv = yv + h * _profile(xv, c, fw, eta, o.shape)
         return yv
 
-    p0, lo, hi, hidx, widx = [], [], [], [], []
+    p0, lo, hi, hidx, widx, cidx = [], [], [], [], [], []
     bg0 = np.polyval(_dense(b0, powers)[::-1], u) if b0 else np.zeros_like(x)
     floor = HEIGHT_FLOOR * max(float(np.abs(y).max()), 1e-300)
-    for d in seeds:
+    for d, fc, fwf in zip(seeds, free_c, free_w):
         k = int(np.argmin(np.abs(x - d['centre'])))
         h0 = max(float(y[k] - bg0[k]), 1e-12 * max(np.abs(y).max(), 1e-300))
         hidx.append(len(p0))
         p0.append(h0); lo.append(0.0); hi.append(np.inf)
-        if not o.fix_centres:
+        if fc:
+            cidx.append(len(p0))
             p0.append(float(np.clip(d['centre'], x.min(), x.max())))
             lo.append(float(x.min())); hi.append(float(x.max()))
-        if not o.fwhm:
+        if fwf:
             widx.append(len(p0))
             p0.append(float(np.clip(d['fwhm'], step, span))); lo.append(float(step) * 0.5); hi.append(span * 2)
         if o.shape == 'pseudo-voigt':
@@ -547,7 +575,6 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_mis
         return float(np.sum(((y - model(x, *popt)) / s) ** 2) / max(len(x) - len(popt), 1))
 
     tol = 0.02 * span
-    cidx = [i + 1 for i in hidx] if not o.fix_centres else []
 
     def start_at(shift, fw):
         """The grid's start: every free centre moved by ``shift`` (clipped to the window), every free width at
@@ -599,25 +626,31 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False, scale_by_mis
     perr = np.sqrt(np.clip(np.diag(pcov), 0, None)) if np.all(np.isfinite(pcov)) else np.full(len(popt), np.nan)
     pks, b = unpack(popt)
     _, berr = unpack(perr)
-    out, i, msgs = [], 0, []
-    for d, (h, c, fw, eta) in zip(seeds, pks):
+    out, i, msgs, errs = [], 0, [], []
+    for fc, fwf in zip(free_c, free_w):
         he = perr[i]; i += 1
         ce = 0.0
-        if not o.fix_centres:
+        if fc:
             ce = perr[i]; i += 1
         fe = 0.0
-        if not o.fwhm:
+        if fwf:
             fe = perr[i]; i += 1
         if o.shape == 'pseudo-voigt':
             i += 1
+        errs.append((he, ce, fe))
+    for k, ((h, c, fw, eta), (he, ce, fe), t) in enumerate(zip(pks, errs, tie)):
+        if t is not None:                  # tied: the anchor's errors (its width's times the ratio)
+            ce = errs[ia][1]
+            if t[1] is not None and not o.fwhm:
+                fe = errs[ia][2] * t[1]
         area = _area(h, fw, eta, o.shape)
         ae = abs(area) * math.sqrt((he / h) ** 2 + (fe / fw) ** 2) if h > floor and fw > 0 else float('nan')
         out.append(Peak(float(c), float(ce), float(abs(fw)), float(fe), float(h), float(he), float(area), float(ae),
                         o.shape, float(eta)))
         tol = 0.02 * span
-        if not o.fix_centres and (c - x.min() < tol or x.max() - c < tol):
+        if free_c[k] and (c - x.min() < tol or x.max() - c < tol):
             msgs.append('peak at %.5g is at the edge of its window' % c)
-        if not o.fwhm and (fw <= 0.51 * step or fw >= 1.99 * span):
+        if free_w[k] and (fw <= 0.51 * step or fw >= 1.99 * span):
             msgs.append('peak at %.5g has a width at its limit (%.3g)' % (c, fw))
         if h <= floor:                     # #407: a height of 5e-323 is none either
             msgs.append('peak at %.5g has no height' % c)
@@ -724,7 +757,7 @@ def solve_linear(A, y, sigma=None, weights='poisson', offset=None):
 
 
 def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templates=None, template_scale=0.0,
-               progress=None, reference=None, on_fit=None):
+               progress=None, reference=None, on_fit=None, ties=None):
     """A series of spectra with the same lines (MCA, EXAFS, XFNTR): the sum
     of all spectra is fitted (``fit``) for the centres, widths and shape;
     each spectrum is then fitted with those fixed, its heights and
@@ -759,6 +792,10 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     is made, for a window that draws each fit as it comes in (LSS_Reader2's Fit lines, 2026-12-08). The result
     does not depend on it.
 
+    ``ties`` (``fit``'s, for the sum's fit; LSS_Reader2 #739 (c)): peaks held at the first centre's fitted centre plus
+    an offset (and its width times a ratio), the family's groups in Fit lines' Sum, so that a weak group cannot
+    leave its energy for the line's (card s112); None, the default, leaves every centre its own.
+
     A spectrum with no count in the window (an aborted point, a dead element) is not fitted (#626: it made the
     whole series' fit raise): its heights and background are 0, and each line's area error is one count: the
     series' count scale k = σ²/y (the median over the spectra with counts; 1 without σ) times the channel width,
@@ -782,7 +819,7 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     prog = ensure(progress)
     prog.start(len(Y) + 1, 'Line fits')
     if reference is None:
-        ref = fit(x, tot, st, o, multistart=True)          # #407: the sum's minimum, not the optimiser's path
+        ref = fit(x, tot, st, o, multistart=True, ties=ties)    # #407: the sum's minimum, not the optimiser's path
         prog.step()
         if not ref.ok or not ref.peaks:
             return ref, []
