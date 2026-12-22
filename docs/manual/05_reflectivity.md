@@ -290,7 +290,12 @@ It needs Qc, and a small offset Qoff.
    A Qoff you type is kept until you pick a way again. The value, its error and the fit's χ²/dof go to the
    Messages pane; no error is widened by the misfit.
 3. **σQ**, right of that box, is the Qz resolution fitted with Qoff (a dash when none was fitted). It is
-   saved with the result, in the sidecar, the .ort file and the workbook.
+   saved with the result, in the sidecar, the .ort file and the workbook. After the dot comes the **run's
+   median**: the same fit on the first scan of every reflectivity series of the SPEC file that crosses the
+   edge, worked out by itself on a thread ('…' meanwhile; Cancel in the status bar keeps what was fitted).
+   Messages gives its quartiles and how many edges read a width (a width below 1e-4, where it cannot be told
+   from zero, is left out and counted as below the floor); the workbook keeps it in its Settings
+   (section qres_run). The spread between a run's edges, about ±15 %, is its honest uncertainty.
 4. **R_F with resolution**, right of R/RF and off by default, divides R/R_F by R_F smeared by that
    resolution; the sharp R_F leaves a dip and a peak at a smeared edge.
 

@@ -162,10 +162,12 @@ def _active(w, name):
 
 def _settled(w, boot):
     """Nothing of the window still to come: the frame selection drawn, no automatic save waiting (heartbeatPending:
-    and the opening's MCA count), no typed-field save timer, no task waited on. ``boot``: whether the bootstrap of
-    the step errors is under way (True: held behind the gate, as wanted; False: done)."""
+    and the opening's MCA count), no typed-field save timer, no task waited on, the run's median (#864) done and
+    shown. ``boot``: whether the bootstrap of the step errors is under way (True: held behind the gate, as wanted;
+    False: done)."""
     return (not _active(w, 'imageSelectionTimer') and not _active(w, 'refSaveTimer') and not w.heartbeatPending()
-            and not getattr(w, 'waitingForTask', 0) and (getattr(w, 'refBoot', None) is not None) == boot)
+            and not getattr(w, 'waitingForTask', 0) and getattr(w, 'refRunTask', None) is None
+            and (getattr(w, 'refBoot', None) is not None) == boot)
 
 
 def _settle(w, qapp, boot=False):
