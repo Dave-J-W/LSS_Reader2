@@ -361,7 +361,8 @@ chain on the series' sum before anything else, calling Fit lines' functions (``f
   #259) and, where its width was fitted, the line test (``line_delta_chi2`` above ``LINE_DELTA_CHI2``, the owner's
   rule of 2026-12-04);
 - where the sum's line is refused or there is none, Fit lines' fallback (``_fallback_fits``, ``fallback``): the line
-  a Gaussian at the detector's width at the asked energy (the core set aside, and the notes say so; the tail and step,
+  at the detector's width at the asked energy, its core the user's (``fallback_core`` 'preset', the default since the
+  owner's answer of 2026-12-19; 'gaussian' sets it aside, and the notes say so; the tail and step,
   the held scatter, the family's groups, the escape and the weights as set), the centre held there, every element at
   the same width; where that shape misfits the sum, at the sum's own line ('centre'), else each of the sum's errors
   times sqrt(its own chi2/dof) where above 1 ('scaled', #799 item 1: the sum only, as Fit lines; the elements' errors
@@ -383,8 +384,10 @@ detector's width at the asked energy) and says so: "line test failed; fallback o
 fallback's) is ``ElementsFit.series_ref``. ``'nocheck'`` (internal; #739 step 9a, main man's Q4 b) is Fit lines' chain
 with ``credible`` False, the recommender's plain methods: the sum's line as found, the fallback and the limits only
 where the sum shows none ('off' keeps its own start there, unchanged). ``fallback_core`` (step 9a, an option for the
-owner's batch, D2 of step 8): 'gaussian', the default, is Fit lines' fallback line; 'preset' keeps the user's core,
-a pseudo-Voigt's eta fitted on the series' sum at the fallback's centre and width. Neither ``line_test`` nor these
+owner's batch, D2 of step 8): 'preset', the default since the owner's answer of 2026-12-19 (#739 comment
+7879611576, "the fallback keeps the user's core"), keeps the user's core as Fit lines' fallback now does, a
+pseudo-Voigt's eta fitted on the series' sum at the fallback's centre and width; 'gaussian' a Gaussian whatever the
+core (both fallbacks before). With the core a Gaussian, the default, the two are one. Neither ``line_test`` nor these
 fields are fit options of the window yet: ``fitcore.model`` (step 9a) maps rung 0's preset to them, and their rows
 come with gui man's pull request on #738.
 
@@ -501,9 +504,10 @@ LINE_TESTS = {'off': "the series fit's line as found", 'on': "Fit lines' check, 
                          "as found, the fallback and limits only where the sum shows none"}
 #: the fallback's line core (``ElementsOptions.fallback_core``; #739 step 9a, D2 of step 8, an option for the owner's
 #: batch): no preset row holds it yet
-FALLBACK_CORES = {'gaussian': "a Gaussian, as Fit lines' fallback (the user's core set aside, with a note)",
-                  'preset': "the preset's core, its pseudo-Voigt eta fitted on the series' sum at the fallback's "
-                            "centre and width"}
+FALLBACK_CORES = {'gaussian': "a Gaussian whatever the core (the user's core set aside, with a note; both "
+                              "fallbacks before 2026-12-19)",
+                  'preset': "the preset's core, as Fit lines' fallback keeps it (the owner, 2026-12-19), its "
+                            "pseudo-Voigt eta fitted on the series' sum at the fallback's centre and width"}
 #: the note where the fallback is off and the line test failed (main man, 2026-12-18: never a refusal)
 UNCHECKED = 'line test failed; fallback off; this number is the unchecked fit'
 # eta starts at 0.5, as in Fit lines' fit (peaks.fit)
@@ -568,7 +572,8 @@ class ElementsOptions:
     ``noise_kev`` other than 0.12 keV counts as set) act as Fit lines' ``fallback``, ``limits_when_refused`` and
     ``noise_set``, and ``noise_from_run`` as its ``width_from_run``; 'nocheck' (internal: the recommender's methods
     run without the check, #739 step 9a) is Fit lines' chain with ``credible`` False. ``fallback_core``: one of
-    ``FALLBACK_CORES`` ('gaussian', the default, is Fit lines'). No preset row holds them yet. ``target`` and
+    ``FALLBACK_CORES`` ('preset', the default since 2026-12-19, keeps the core as Fit lines' fallback
+    does). ``target`` and
     ``detector_at_kev`` (#739 step 9b, so that rung 0 is Fit lines' fit for every input ``fit_line_series`` takes):
     ``target``, Fit lines' own, the family the user chose ('Nd L'): the noise mask's family where ``family`` is None;
     ``detector_at_kev``: with ``width`` 'detector' and no line asked for, the energy (keV) the detector's width is
@@ -620,7 +625,7 @@ class ElementsOptions:
     fallback: bool = True
     limits: bool = True
     noise_set: object = None
-    fallback_core: str = 'gaussian'
+    fallback_core: str = 'preset'
     target: object = None
     detector_at_kev: object = None
     sum_rates: object = None
@@ -2461,6 +2466,12 @@ def _run_beam(beam_kev):
     return float(b[0]) if b.size == 1 else float(np.median(b))
 
 
+def _fallback_eta(x, fdata, o, centre, noise, rate_mcps=0.0):
+    """A pseudo-Voigt fallback's share as Fit lines' fallback fits it (``fluorescence._fallback_eta``; width law C:
+    ``noise`` the law's level, ``rate_mcps`` the series' rate), or None for another core."""
+    return _fl._fallback_eta(x, fdata, o, centre, noise, rate_mcps)[0] if o.shape == 'pseudo-voigt' else None
+
+
 def _no_core(opt, core):
     """``opt`` with the line's core ``core``, the freed and pulled shape parameters it has not left out."""
     pars = _pars_of(opt.shape, core)
@@ -2648,7 +2659,8 @@ def _line_test(spectra, total, opt, measured=None):
                                                         **law_kw)
         if unchecked:                                            # no line in the sum, the fallback off: Fit lines
             fl_no_number, fl_refused = True, fl_refused or why   # refuses; the line at the asked energy, unchecked
-            o_fb, ref_fb = _fl.fallback_shape(x, o1, centre, level, rate_w)
+            o_fb, ref_fb = _fl.fallback_shape(x, o1, centre, level, rate_w,
+                                              eta=_fallback_eta(x, fdata, o1, centre, level, rate_w))
             e_used = float(centre)
             notes.append("%s: %s; the line at the detector's width (%.3g keV) at the asked energy (%.4g keV), not "
                          "checked (#739 step 8)" % (UNCHECKED, why, detector_fwhm(centre, level, rate_mcps=rate_w),
@@ -2656,7 +2668,8 @@ def _line_test(spectra, total, opt, measured=None):
         elif isinstance(got, str):                               # no number in Fit lines: solved here, floored
             fl_no_number = True
             fl_refused = fl_refused or '%s; %s' % (why, got)
-            o_fb, ref_fb = _fl.fallback_shape(x, o1, centre, level, rate_w)
+            o_fb, ref_fb = _fl.fallback_shape(x, o1, centre, level, rate_w,
+                                              eta=_fallback_eta(x, fdata, o1, centre, level, rate_w))
             kind, e_used = 'asked', float(centre)
             words = ("%s; %s: in Fit lines no number; here each point at the line at the detector's width (%.3g keV) "
                      "at the asked energy (%.4g keV), any error that comes out zero floored (#739 step 8)"
@@ -2726,7 +2739,7 @@ def _line_test(spectra, total, opt, measured=None):
     opt2 = replace(opt, line_options=o1, noise_kev=noise, noise_from_run=False, **changes)
     fallen = not used and unchecked != 'found'                   # the line held at the fallback's shape
     if fallen and opt.core != 'gaussian':
-        if opt.fallback_core == 'gaussian':                      # the fallback's line is a Gaussian, as Fit lines'
+        if opt.fallback_core == 'gaussian':                      # the fallback's line a Gaussian, as asked
             opt2 = _no_core(opt2, 'gaussian')
             notes.append("the fallback's line is a Gaussian, as Fit lines': the core %r set aside" % opt.core)
         else:
@@ -3825,7 +3838,9 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
         if opt.core == 'lorentzian':
             line_eta = 1.0
         elif opt.core != 'gaussian':
-            own = hs is None or (lt['fallen'] and opt.fallback_core == 'preset')     # #739 step 9a
+            # the series' sums' own eta, or the line test's: Fit lines' sum fit's, or its fallback's, which keeps the
+            # user's core and fits its eta on the sum (#739, the owner 2026-12-19), so that rung 0 is Fit lines'
+            own = hs is None
             line_eta = float(sp_t.get('eta', 0.5)) if own else float(hs.peaks[hs.line].eta)
         notes.append("the line's centre held at the series' shape, %.4f keV, at every point%s%s" % (
             shape[0], "; each point solved linearly by Fit lines' step" if linear else '',

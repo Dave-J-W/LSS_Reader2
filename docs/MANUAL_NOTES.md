@@ -460,6 +460,24 @@ Each line: feature — where — default — script — notes entry (date).
     30 %; where it cannot be told from the offset (σQ shows a dash,
     Messages says why) the sharp edge fit sets Qoff. No error is widened
     by the misfit: the counting error and χ²/dof are given side by side.
+- The run's median σ_Q after the dot in the σQ label (#864, owner
+  2026-12-22: "Add per-run median").
+  - What it does: after each Ref Patch result, on a thread, the joint fit
+    is made on the first scan of every reflectivity series of the SPEC
+    file that crosses the edge, each reduced alone with the tab's ROI,
+    background, bad pixels and error model; the label shows the median at
+    the curve's energy, Messages its quartiles and counts, and the
+    workbook's Settings keep it (section qres_run), with each edge.
+  - When to use it: as the run's resolution for a fitter, rather than one
+    curve's, which rests on the two points either side of its edge.
+  - The caveat: an edge whose fit reads no width is left out, and so is
+    one whose width reads below 1 × 10⁻⁴, the studies' floor: the fit's own
+    flags catch only about half of truly sharp synthetic edges, which mostly
+    read below it (card s06 of docs/trails/864-qoff-resolution), and one of
+    the owner's runs read a median of 5 × 10⁻⁵ before the floor (card s07).
+    A sharp edge can still, rarely, read a width above the floor (one in 60
+    read 3.6 × 10⁻⁴); the median shrugs off one such edge. Real edges are
+    about 4 × 10⁻⁴ wide.
 - "R_F with resolution" right of R/RF (#864, off by default): R/R_F is
   divided by R_F smeared by the fitted σ_Q, which removes the dip and peak
   a smeared edge leaves with the sharp R_F. Use it for looking at the edge
@@ -3162,6 +3180,18 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: a group under the scatter peak is placed on its counts alone (the scatter adds counts there, so its
     ratio cannot be checked). Fit lines' own fit is unchanged: it fits the family's lines at the window's edge
     under 'edge' only.
+- **The fallback keeps the user's core** (#739, the one fit engine; the owner's answer of 2026-12-19, "the fallback
+  keeps the user's core"):
+  - What it does: where the sum's line fails its check or the sum shows none, Fit lines' fallback fits each spectrum
+    with the line fixed at the detector's width and the asked energy. That line is now the preset's Peak shape (a
+    Gaussian, a Lorentzian, or a pseudo-Voigt whose Lorentzian share is fitted once on the series' sum), no longer
+    always a Gaussian. The fallback's words name the shape. The per-element fit's fallback does the same: its
+    Advanced row Fallback's core defaults to the preset's shape; Gaussian keeps the old behaviour there.
+  - When to use it: nothing to set. A Lorentzian or pseudo-Voigt Peak shape now holds where the fallback fires; on a
+    line of that shape the old Gaussian read the area 23 to 47 % low (the known-truth test).
+  - Caveat: every built-in preset's shape is Gaussian, so no built-in number moves. The fallback's error is still
+    conditional on the detector's width, and a pseudo-Voigt's share on the sum's fit (0.5 where that fit finds no
+    line).
 - **The guard on a fitted Si escape** (#739, the one fit engine; the owner's answer of 2026-12-19, "Fall back to
   stripping"):
   - What it does: with the Si escapes row at Auto or Fitted, the escape's size found on the series' sum is kept only

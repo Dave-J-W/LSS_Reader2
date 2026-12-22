@@ -492,12 +492,12 @@
   label: "σQ –"
   where: "Reflectivity > bottom, right of the Qoff way"
   handler: refShowSigmaQ
-  does: "The Qz resolution (Gaussian sigma, 1/A) fitted with Qoff at the edge by the Qres and Qoff joint fit; a dash when none was fitted"
+  does: "The Qz resolution (Gaussian sigma, 1/A) fitted with Qoff at the edge by the Qres and Qoff joint fit (a dash when none was fitted), then the run's median at the curve's energy ('…' while it is worked out, a dash when no edge read a width)"
   workflows: [reflectivity]
   needs: "a Ref Patch result"
   shown: always
   tooltip: true
-  notes: "Added in code (#864, owner 2026-12-21). Messages gives it with its FWHM, angle spread, error and chi2/dof; saved with the result (settings qres, the sidecar's sqz, the .ort's sQz)."
+  notes: "Added in code (#864, owner 2026-12-21). Messages gives it with its FWHM, angle spread, error and chi2/dof; saved with the result (settings qres, the sidecar's sqz, the .ort's sQz). The run's median added 2026-12-22 (owner: 'Add per-run median'; lss_core.qres_run, on a thread, its status-bar line with a Cancel), kept in the workbook's Settings (section qres_run)."
 - id: refRRFCheckBox
   kind: checkbox
   label: "R/RF"

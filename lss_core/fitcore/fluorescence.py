@@ -1026,14 +1026,20 @@ def line_test_refusal(ref, j, fw, delta_chi2, centre):
                LINE_DELTA_CHI2))
 
 
-def fallback_shape(x, options, e, noise_kev, rate_mcps=0.0, series_rate_mcps=None):
+FALLBACK_ETA = 0.5    # a pseudo-Voigt fallback's Lorentzian share where its fit on the sum fails (the fit's own start)
+
+
+def fallback_shape(x, options, e, noise_kev, rate_mcps=0.0, series_rate_mcps=None, eta=None):
     """The fallback's fixed shape at the energy ``e`` (``_fallback_fits``; LSS_Reader2 #739 step 8: the per-element
-    fit's line test calls it too): the options it fits with (a Gaussian of the detector's width, ``detector_fwhm`` at
-    ``noise_kev``, at ``e``, any other line asked for inside the box ``options.x_range`` at its own detector width, the
-    centres held, the window from ``e`` to both edges of the box) and the shape (``peaks.FitResult``, its peaks'
-    heights and areas 0, the centres given and so with no error, over the box's channels of ``x``). Returns
-    (options, shape). #739, width law C: the line's width at the rate ``rate_mcps`` (Mcps), the other lines' at the
-    series' rate ``series_rate_mcps`` (the same where None): ``noise_kev`` is then the law's level."""
+    fit's line test calls it too): the options it fits with (the Fit options' own core, ``options.shape``, since the
+    owner's answer of 2026-12-19 (#739: "the fallback keeps the user's core"; a Gaussian whatever the core before), of
+    the detector's width, ``detector_fwhm`` at ``noise_kev``, at ``e``, any other line asked for inside the box
+    ``options.x_range`` at its own detector width, the centres held, the window from ``e`` to both edges of the box)
+    and the shape (``peaks.FitResult``, its peaks' heights and areas 0, the centres given and so with no error, over
+    the box's channels of ``x``). ``eta``: a pseudo-Voigt's Lorentzian share (``_fallback_eta``; None:
+    ``FALLBACK_ETA``). Returns (options, shape). #739, width law C: the line's width at the rate ``rate_mcps``
+    (Mcps), the other lines' at the series' rate ``series_rate_mcps`` (the same where None): ``noise_kev`` is then
+    the law's level."""
     import dataclasses
     from . import peaks
     lo, hi = min(options.x_range), max(options.x_range)
@@ -1045,9 +1051,11 @@ def fallback_shape(x, options, e, noise_kev, rate_mcps=0.0, series_rate_mcps=Non
     r_o = rate_mcps if series_rate_mcps is None else series_rate_mcps
     widths = [detector_fwhm(e, noise_kev, rate_mcps=rate_mcps)] + [detector_fwhm(c, noise_kev, rate_mcps=r_o)
                                                                     for c in others]
-    o = dataclasses.replace(options, shape='gaussian', fwhm=widths[0], fix_centres=True,
+    core = options.shape if options.shape in peaks.SHAPES else 'gaussian'
+    share = {'gaussian': 0.0, 'lorentzian': 1.0}.get(core, FALLBACK_ETA if eta is None else float(eta))
+    o = dataclasses.replace(options, shape=core, fwhm=widths[0], fix_centres=True,
                             n_peaks=len(lines), centres=(float(e),) + tuple(options.centres[1:]), window=reach)
-    pk = [peaks.Peak(c, float('nan'), wc, 0.0, 0.0, 0.0, 0.0, 0.0, 'gaussian', 0.0)
+    pk = [peaks.Peak(c, float('nan'), wc, 0.0, 0.0, 0.0, 0.0, 0.0, core, share)
           for c, wc in zip(lines, widths)]        # #627: a given centre, never fitted: no error, not an exact 0.0
     shape = peaks.FitResult(pk, np.zeros(0), float(0.5 * (xw.min() + xw.max())),
                             float(max(0.5 * (xw.max() - xw.min()), 1e-300)), float('nan'),
@@ -1055,12 +1063,34 @@ def fallback_shape(x, options, e, noise_kev, rate_mcps=0.0, series_rate_mcps=Non
     return o, shape
 
 
+def _fallback_eta(x, fdata, options, e, noise_kev, rate_mcps=0.0):
+    """A pseudo-Voigt fallback's Lorentzian share (the fallback keeps the user's core, #739, the owner 2026-12-19):
+    fitted on the series' sum (``fdata`` added, their sigma in quadrature) with the centres and widths held as
+    ``fallback_shape`` holds them at ``e`` (width law C: at the series' rate ``rate_mcps``, ``noise_kev`` the law's
+    level), its heights and background free (least squares); ``FALLBACK_ETA`` where that fit fails or finds no line.
+    Returns (the share, words)."""
+    from . import peaks
+    o, _shape = fallback_shape(x, options, e, noise_kev, rate_mcps)
+    y = np.sum([np.asarray(d, float)[:, 1] for d in fdata], axis=0)
+    s = np.sqrt(np.sum([np.asarray(d, float)[:, 2] ** 2 for d in fdata], axis=0))
+    try:
+        r = peaks.fit(x, y, s, o)
+    except Exception:                                  # the share only: never let it stop the fallback
+        r = None
+    if r is None or not r.ok or not r.peaks or not np.isfinite(r.peaks[0].eta) or not r.peaks[0].height > 0:
+        return FALLBACK_ETA, "the pseudo-Voigt's Lorentzian share %g (its fit on the sum found no line)" % FALLBACK_ETA
+    eta = float(r.peaks[0].eta)
+    return eta, "the pseudo-Voigt's Lorentzian share %.3g, fitted on the sum at the fallback's centre and width" % eta
+
+
 def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, progress=None, found_at=None,
                    noise_set=None, measured=None, on_fit=None, rates_mcps=None, series_rate_mcps=None,
                    n_elements=None):
     """Fit lines' fallback (#407; xrf-fitbench's never-refuse rung, its PR #4, in its simplest form), where
-    the sum's line is not credible (#259) or the sum shows none: every spectrum fitted with the shape fixed, a
-    Gaussian of the detector's width (``detector_fwhm`` at ``noise_kev``) at each asked line, the element's
+    the sum's line is not credible (#259) or the sum shows none: every spectrum fitted with the shape fixed, the
+    Fit options' core (a Gaussian before the owner's answer of 2026-12-19, #739; a pseudo-Voigt's share fitted on
+    the sum, ``_fallback_eta``) of the detector's width (``detector_fwhm`` at ``noise_kev``) at each asked line, the
+    element's
     (``centre``) first and any other ``options.centres`` inside the box, over the whole box ``options.x_range``,
     with ``options.background`` and, when given, the escape ``templates`` as a free term (the spectra
     ``fdata`` as ``fit_line_series`` prepared them: stripped, or not). The heights are linear
@@ -1116,9 +1146,14 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
     prog = ensure(progress)
     prog.start(3)
 
+    shares = {}
+
     def at(e, sp):
-        o, shape = fallback_shape(x, options, e, level, r_w)
-        refs = None if r is None else [fallback_shape(x, options, e, level, float(rk), r_w)[1] for rk in r]
+        eta = None
+        if options.shape == 'pseudo-voigt':           # the fallback keeps the user's core (#739, the owner 2026-12-19)
+            eta, shares[e] = _fallback_eta(x, fdata, options, e, level, r_w)
+        o, shape = fallback_shape(x, options, e, level, r_w, eta=eta)
+        refs = None if r is None else [fallback_shape(x, options, e, level, float(rk), r_w, eta=eta)[1] for rk in r]
         return peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
                                 weights='poisson' if poisson else 'data', templates=templates, progress=sp,
                                 reference=shape, on_fit=on_fit, references=refs) + (o,)
@@ -1159,8 +1194,6 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
                    % (bad, ', nor at the sum\'s line at %.4g keV (chi2/dof %.3g)' % (found_at, moved[0].chi2_dof)
                       if moved is not None else '', width_words(centre)))
     set_aside = []
-    if options.shape != 'gaussian':
-        set_aside.append('shape (%s)' % options.shape)
     if options.fwhm and abs(options.fwhm - fw) > 1e-9 * fw:
         set_aside.append('width (%.3g keV)' % options.fwhm)
     if options.window and options.window < max(abs(e_used - lo), abs(hi - e_used)) - 1e-12:
@@ -1173,11 +1206,17 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
         own = 'the width\'s own uncertainty is not in it'
         noise_words = '' if noise_set else '; noise not set: the width is assumed%s' % (
             ' (not measured from the run: %s)' % measured['why'] if measured is not None else '')
+    core = options.shape if options.shape in ('lorentzian', 'pseudo-voigt') else 'gaussian'
+    if core != 'gaussian':                             # the user's core kept (#739, the owner 2026-12-19)
+        share = ' (%s)' % shares[e_used] if e_used in shares else ''
+        how += '; the line a %s, the Fit options\' core%s' % (core, share)
     if level_words:                                   # #739, width law C: the level is not the noise as it is
         noise_words += '; %s (#739, width law C)' % level_words
     words = '%s; %s, its area by %s with its sign; its error is conditional on that width (%s)%s%s (#407)' % (
                 why, how, 'Poisson likelihood' if poisson else 'weighted least squares', own, noise_words,
-                '; it sets aside the Fit options\' %s: a Gaussian over the whole box' % ', '.join(set_aside)
+                '; it sets aside the Fit options\' %s: a %s over the whole box' % (', '.join(set_aside),
+                                                                                   'Gaussian' if core == 'gaussian'
+                                                                                   else core)
                 if set_aside else '')
     prog.finish()
     errs = [r.peaks[0].area_err for r in each]

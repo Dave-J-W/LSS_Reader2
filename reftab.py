@@ -1965,9 +1965,186 @@ class RefTab:
         sidecar (refFitParameters uses it instead of fitting the same edge again)."""
         self.refEdgeFit=fit
         self.refEdgeFitFor=self.refEdgeFitKey() if fit is not None else None
+        self.refSigmaQLabelUpdate()
+
+    def refSigmaQLabelUpdate(self):
+        """The σQ label: the curve's own σ_Q (a dash where none was fitted), then the run's median at the curve's
+        energy (#864, 2026-12-22): '…' while it is being worked out, a dash where no edge of the run read a width
+        there."""
         lab=getattr(self,'refSigmaQLabel',None)
-        if lab is not None:
-            lab.setText('\u03c3Q %.2e' % fit.sigma_q if self.refSigmaQUsable(fit) else '\u03c3Q \u2013')
+        if lab is None:
+            return
+        fit=getattr(self,'refEdgeFit',None)
+        text='\u03c3Q %.2e' % fit.sigma_q if self.refSigmaQUsable(fit) else '\u03c3Q \u2013'
+        run=self.refRunResNow()
+        if run is not None:
+            m=run.at(self.refRunEnergy())
+            text+=' \u00b7 run %.2e' % m.sigma_q if m is not None else ' \u00b7 run \u2013'
+        elif getattr(self,'refRunTask',None) is not None:
+            text+=' \u00b7 run \u2026'
+        lab.setText(text)
+
+    # #864 (the owner, 2026-12-22: "Add per-run median"): the Qz resolution of the run, the median σ_Q of the Qres and
+    # Qoff joint fit over the first scan of every reflectivity series of the SPEC file that crosses the edge
+    # (lss_core.qres_run), worked out by itself on a thread after each Ref Patch result (and a new Qc or way), polled
+    # by refRunResPoll. Each edge is kept once fitted (qres_run's cache), so a growing file is fitted only where it
+    # gained an edge or a point. Shown after the curve's own σ_Q, said in Messages when it changes, and kept in the
+    # workbook's Settings (section qres_run: the SPEC file's, not a result's). Cancel in the status bar stops it; the
+    # edges fitted are kept for the next time
+    REF_RUN_POLL_MS=200
+    REF_RUN_LABEL='Qz resolution of the run'
+    REF_RUN_THREAD='lss-task-ref-qres-run' # its thread's name: a BackgroundTask's prefix, which the tests wait for
+
+    def refRunReduceArgs(self):
+        """What the run's edges are reduced with: the window's settings for any scan (the ROI, the background's
+        offset and side, the bad pixels, the low-Qz slit, the error model); a series' own (drops, factors, merges,
+        mask, points) are not theirs."""
+        u=self.ui
+        kw=dict(slit=(int(u.refSlitLineEdit.text().split(',')[0]),int(u.refSlitLineEdit.text().split(',')[1])),
+                bg_offset=float(u.refBGOffLineEdit.text()),direction=str(u.refBGDirComboBox.currentText()),
+                errors=getattr(self,'refErrorModel',None) or self.errorModel)
+        if u.pilLowQzCorCheckBox.checkState()!=0:
+            kw['low_qz_slit']=True
+        if int(u.pilBPCiteSpinBox.value())!=0:
+            kw.update(bad_pixel_iterations=int(u.pilBPCiteSpinBox.value()),bad_pixel_factor=int(u.pilBPCfacSpinBox.value()))
+        return kw
+
+    def refRunKey(self):
+        """What the run's median is made of: the SPEC file, the Qc in the field and the reduction's settings; None
+        where there is none to make (no SPEC file, not a Pilatus file, a field that does not read)."""
+        if getattr(self,'det',None)!='Pilatus' or not getattr(self,'specFileName',None):
+            return None
+        try:
+            return (os.path.abspath(self.specFileName),float(self.ui.refQcLineEdit.text()),
+                    repr(sorted(self.refRunReduceArgs().items())))
+        except (TypeError,ValueError,IndexError):
+            return None
+
+    def refRunEnergy(self):
+        try:
+            return self.refEdgeEnergyBeta(float(self.ui.refQcLineEdit.text()))[0]
+        except (TypeError,ValueError):
+            return None
+
+    def refRunResNow(self):
+        """The run's median for the window as it is now (refRunKey), or None."""
+        res=getattr(self,'refRunRes',None)
+        return res[1] if res is not None and res[0]==self.refRunKey() else None
+
+    def refRunResStart(self):
+        """Work out the run's median on a thread, for refRunKey: not again while one for the same key is under
+        way; one for another key is stopped. The edges fitted before, in this window or another, are not fitted
+        again (qres_run's cache)."""
+        from lss_core import qres_run
+        key=self.refRunKey()
+        task=getattr(self,'refRunTask',None)
+        if task is not None:
+            if task[0]==key and not task[1].done:
+                return
+            task[1].cancel()
+            self.refRunTask=None
+        if key is None:
+            self.refSigmaQLabelUpdate()
+            return
+        try:
+            exp=self.specExperiment()
+        except Exception as err:                 # noqa: BLE001 (no run's median for a file the reader cannot read)
+            self.log.info('Qz resolution of the run not worked out: %s',err,exc_info=True)
+            return
+        qc,kw=key[1],self.refRunReduceArgs()
+        t=progressmod.BackgroundTask(lambda progress:qres_run.run_resolution(exp,qc,reduce=kw,progress=progress),
+                                     label=self.REF_RUN_LABEL,name=self.REF_RUN_THREAD)
+        self.refRunTask=(key,t)
+        timer=getattr(self,'refRunTimer',None)
+        if timer is None:
+            timer=self.refRunTimer=QTimer(self)
+            timer.timeout.connect(self.refRunResPoll)
+        timer.start(self.REF_RUN_POLL_MS)
+        self.refSigmaQLabelUpdate()
+        self.statusProgress.refresh()
+
+    def refRunResPoll(self,force=False):
+        """The run's thread is done: its median is kept for its key and shown, and Messages says it when it is not
+        the line said last; stopped (Cancel) or failed, Messages says so. Not while the window waits for other work
+        (waitingForTask), unless ``force`` (refRunResWait)."""
+        task=getattr(self,'refRunTask',None)
+        if task is None:
+            if getattr(self,'refRunTimer',None) is not None:
+                self.refRunTimer.stop()
+            return
+        if getattr(self,'waitingForTask',0) and not force:
+            return
+        key,t=task
+        self.statusProgress.refresh()
+        stopped=t.progress.cancelled
+        if not (t.done or stopped):
+            return
+        self.refRunTask=None
+        self.refRunTimer.stop()
+        if stopped:
+            self.notify('Qz resolution of the run: stopped; the edges fitted so far are kept for the next time.',
+                        title='Reflectivity',level='info')
+        elif t.error is not None:
+            self.log.info('Qz resolution of the run failed: %s',t.error)
+            self.notify('Qz resolution of the run: not worked out (%s).' % t.error,title='Reflectivity',level='info')
+        else:
+            self.refRunRes=(key,t.result)
+            if key==self.refRunKey():
+                line=t.result.summary(self.refRunEnergy())
+                if line!=getattr(self,'refRunSaid',None):
+                    self.refRunSaid=line
+                    self.notify(line+'.',title='Reflectivity',level='info')
+                self.refRunWrite()
+        self.refSigmaQLabelUpdate()
+        self.statusProgress.refresh()
+
+    def refRunSettings(self):
+        """The run's median as the workbook keeps it (Settings, section qres_run): the SPEC file's own, not a
+        result's, so that a result saved before it was done is not saved again for it. With each edge it was made
+        of and the settings its edges were reduced with; None while there is none for the window as it is now."""
+        run=self.refRunResNow()
+        if run is None:
+            return None
+        num=lambda x:float(x) if np.isfinite(x) else None
+        kw=self.refRunReduceArgs()
+        kw['errors']=script_kw(kw['errors'])
+        return dict(run.as_dict(),reduce=kw,
+                    edges=[dict(scan=e.scan,energy_kev=num(e.energy_kev),sigma_q=num(e.sigma_q),read=bool(e.read),
+                                flags=list(e.flags),error=e.error[:160]) for e in run.edges])
+
+    def refRunWrite(self):
+        """Keep the run's median in the workbook (refRunSettings) when it changed since it was last written there and
+        the workbook exists; else the next save writes it (saveToWorkbook), as it does when another reader holds the
+        workbook now."""
+        run=self.refRunSettings()
+        if run is None or run==getattr(self,'refRunWritten',None):
+            return
+        try:
+            if not os.path.exists(self.workbookPath()):
+                return
+            wb=self.openWorkbook()
+            wb.set_settings('qres_run',run)
+            self.saveWorkbook(wb)
+            self.refRunWritten=run
+        except Exception as e:                   # noqa: BLE001 (read-only, or unreadable: the next save writes it)
+            self.workbookCache=None
+            self.log.info("the run's median not written to the workbook now: %s",e)
+
+    def refRunResWait(self):
+        """Wait for the run's median under way, handling events (Cancel in the status bar stops it); for scripts
+        and tests (Save and Export do not wait: they keep the run's median when it is done)."""
+        task=getattr(self,'refRunTask',None)
+        if task is None:
+            return
+        self.waitingForTask=getattr(self,'waitingForTask',0)+1
+        try:
+            while getattr(self,'refRunTask',None) is task and not (task[1].wait(0.02) or task[1].progress.cancelled):
+                self.statusProgress.refresh()
+                QApplication.processEvents()
+        finally:
+            self.waitingForTask-=1
+        if getattr(self,'refRunTask',None) is task:
+            self.refRunResPoll(force=True)
 
     def refRfSmear(self):
         """#864: {sigma_q, beta, energy_kev} when 'R_F with resolution' is ticked and σ_Q was fitted for the
@@ -2055,6 +2232,7 @@ class RefTab:
         joint,prop=got
         self.refQoffFitQc=qc
         self.refShowSigmaQ(joint.edge_fit)
+        self.refRunResStart()                    # #864, 2026-12-22: the run's median, on a thread
         if mode=='manual':
             return False
         try:

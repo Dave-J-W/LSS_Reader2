@@ -8,6 +8,11 @@ s02a: an edge smeared by a known resolution, 0.3 % noise, sampled at four positi
        condition number at zero residual, and fall back to the sharp fit; with noise they never are.)
 s03a: the errors before and after #864 on NX school ('before': lss_core/fresnel.py at ef329b11, from git): scan 6
        alone with the budget errors, and the patch of scans 6-9 with the default errors.
+s05a: the run's median (lss_core.qres_run, 2026-12-22) on 40 synthetic runs of 9 edges whose widths scatter ±15 %
+       about 3.8e-4 (the studies' within-run scatter), 0.3 % noise: each edge's width read against its own, and the
+       run's median against the median of its edges' own widths.
+s06a: sharp and narrow synthetic edges (σ_Q 0 to 2e-4, 60 seeds each, 0.3 % noise): how many the joint fit reads a
+       width on, and the widths it reads.
 """
 import os
 import subprocess
@@ -154,8 +159,111 @@ def s03():
     return rows
 
 
+Q_OWNER = np.round(np.arange(0.013, 0.0605, 0.001), 6)
+
+
+def _edge_rows(sigma, seed, qoff=-1.6e-4, rel=0.003):
+    rng = np.random.default_rng(seed)
+    r = F.fresnel_smeared(Q_OWNER + qoff, QC, max(sigma, 1e-9), BETA, 10.0) * 3e5
+    s = rel * r
+    return np.column_stack([Q_OWNER, r + rng.normal(0, s), s])
+
+
+class _Run:
+    """A stand-in SPEC file for lss_core.qres_run: one reflectivity series per edge (as tests/test_qres_run.py)."""
+
+    def __init__(self, name, widths, seed):
+        from lss_core import absorbers
+        from lss_core.series import Series
+
+        class _Scan:
+            def __init__(self):
+                self.columns = {'L': Q_OWNER}
+                self.parameters = {'Wavelength': absorbers.HC_KEV_ANGSTROM / 10.0}
+        self.specfile = name
+        self.scans = {i + 1: _Scan() for i in range(len(widths))}
+        self.rows = {i + 1: _edge_rows(w, seed * 100 + i) for i, w in enumerate(widths)}
+        self.groups = [Series('s%d' % n, 'reflectivity', 1, {1: n}) for n in self.scans]
+
+    def series_info(self):
+        return [], self.groups, {}
+
+    def reflectivity(self, scans, **kw):
+        return types.SimpleNamespace(per_scan={scans[0]: self.rows[scans[0]]})
+
+
+def s05(runs=40, edges=9):
+    from lss_core import qres_run as QR
+    rng = np.random.default_rng(5)
+    true_e, read_e, rel = [], [], []
+    for k in range(runs):
+        widths = 3.8e-4 * np.exp(0.15 * rng.standard_normal(edges))
+        got = QR.run_resolution(_Run('s05-%d' % k, widths, k), cache={})
+        for w, e in zip(widths, got.edges):
+            if e.read:
+                true_e.append(w)
+                read_e.append(e.sigma_q)
+        rel.append(got.energies[0].sigma_q / np.median(widths) - 1)
+    true_e, read_e, rel = np.array(true_e), np.array(read_e), 100 * np.array(rel)
+    fig, (a, b) = plt.subplots(1, 2, figsize=(12, 5))
+    _label(fig, 's05a')
+    a.plot(true_e * 1e4, read_e * 1e4, '.', ms=4, alpha=0.6)
+    lim = [2.0, 6.0]
+    a.plot(lim, lim, 'k-', lw=1)
+    a.set(xlim=lim, ylim=lim, xlabel='the edge\'s own σ_Q (10⁻⁴ Å⁻¹)', ylabel='σ_Q read (10⁻⁴ Å⁻¹)',
+          title='%d edges of %d read a width; read/own median %.3f' % (len(read_e), runs * edges,
+                                                                     np.median(read_e / true_e)))
+    b.hist(rel, bins=15)
+    b.axvline(np.mean(rel), color='k')
+    b.set(xlabel='run median / median of its edges\' own widths − 1 (%)', ylabel='runs',
+          title='%d runs of %d edges: mean %+.1f %%, SD %.1f %%' % (runs, edges, np.mean(rel), np.std(rel, ddof=1)))
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.savefig(os.path.join(HERE, 'figs', 's05a-run-median-known-truth.png'), dpi=110)
+    plt.close(fig)
+    return len(read_e), runs * edges, float(np.median(read_e / true_e)), float(np.mean(rel)), float(np.std(rel, ddof=1))
+
+
+def s06(seeds=60):
+    trues = (0.0, 0.5e-4, 1.0e-4, 2.0e-4)
+    fig, ax = plt.subplots(figsize=(9, 5))
+    _label(fig, 's06a')
+    out = []
+    for i, t in enumerate(trues):
+        read = []
+        for seed in range(seeds):
+            q, r, s = _edge_rows(t, seed).T
+            f = F.fit_edge_resolution(q, r, s, beta=BETA, energy_kev=10.0, bootstrap=0, memo=False)
+            if not F.qres_qoff_refusal(f):
+                read.append(f.sigma_q)
+        read = np.array(read)
+        x = i + 0.25 * (np.random.default_rng(i).random(len(read)) - 0.5)
+        ax.plot(x, read * 1e4, '.', ms=6, alpha=0.7)
+        ax.text(i, 4.2, 'read %d/%d' % (len(read), seeds), ha='center')
+        ax.plot([i - 0.3, i + 0.3], [t * 1e4] * 2, 'k-', lw=2)
+        out.append((t, len(read), float(np.median(read)) if len(read) else np.nan,
+                    float(read.max()) if len(read) else np.nan))
+    ax.axhspan(0, 1.0, color='0.9', zorder=0)
+    ax.text(3.45, 0.5, 'below the studies\' floor, 1e-4', ha='right', va='center', fontsize=9)
+    ax.set(xticks=range(len(trues)), xticklabels=['%.1e' % t if t else '0 (sharp)' for t in trues], ylim=(0, 4.5),
+           xlabel='the edge\'s own σ_Q (Å⁻¹; black: the truth)', ylabel='σ_Q read where not refused (10⁻⁴ Å⁻¹)',
+           title='The joint fit on sharp and narrow edges, 0.3 % noise, the owner\'s sampling')
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.savefig(os.path.join(HERE, 'figs', 's06a-sharp-edges-read.png'), dpi=110)
+    plt.close(fig)
+    return out
+
+
 if __name__ == '__main__':
-    s01()
-    s02()
-    for row in s03():
-        print('%s: joint %.2e -> %.2e, sharp %.2e -> %.2e, chi2/dof %.0f' % row)
+    which = sys.argv[1:] or ['s01', 's02', 's03', 's05', 's06']
+    if 's01' in which:
+        s01()
+    if 's02' in which:
+        s02()
+    if 's03' in which:
+        for row in s03():
+            print('%s: joint %.2e -> %.2e, sharp %.2e -> %.2e, chi2/dof %.0f' % row)
+    if 's05' in which:
+        print('s05: %d of %d edges read; read/own median %.3f; run median error mean %+.2f %%, SD %.2f %%' % s05())
+    if 's06' in which:
+        for row in s06():
+            print('s06: true %.1e: read %d of 60, median %.2e, max %.2e' % row)

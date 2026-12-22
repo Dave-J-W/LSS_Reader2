@@ -427,10 +427,49 @@ def test_the_fallback_says_when_it_sets_aside_the_options_and_when_the_noise_is_
     import dataclasses
     o = dataclasses.replace(_box_options(0.05), shape='lorentzian')
     b = fluo.fit_line_series(data, o, strip_escapes=False, noise_set=True)
-    assert b['fallback'] and "sets aside the Fit options' shape (lorentzian), window (+-0.05 keV)" in b['fallback']
+    # the core is kept since the owner's answer of 2026-12-19 (#739: "the fallback keeps the user's core"); the window
+    # is still set aside
+    assert b['fallback'] and "sets aside the Fit options' window (+-0.05 keV): a lorentzian" in b['fallback']
+    assert "the line a lorentzian, the Fit options' core" in b['fallback'] and 'shape (lorentzian)' not in b['fallback']
+    assert all(r.peaks[0].shape == 'lorentzian' for r in b['each'])
     assert 'noise not set' not in b['fallback']
     c = fluo.fit_line_series(data, _box_options(), strip_escapes=False, noise_kev=0.13)
     assert c['fallback'] and 'noise not set' not in c['fallback'] and 'sets aside' not in c['fallback']
+
+
+def _voigt_like(h, eta, n=6, bg=200.0, curve=1.0, at=LINE):
+    """``n`` spectra without noise (the expected counts, sigma their square root) of a line of height ``h`` counts
+    per channel at ``at`` keV, the detector's width there, a pseudo-Voigt of Lorentzian share ``eta`` (1: a
+    Lorentzian) as ``peaks`` draws one, on the background of ``_curved``. Returns (spectra, the area / 0.01)."""
+    fw = fluo.detector_fwhm(at)
+    u = (E_AXIS - at) / fw
+    lam = bg * (1 + curve * ((E_AXIS - LINE) / 0.4) ** 2) + \
+        h * (eta / (1 + 4 * u ** 2) + (1 - eta) * np.exp(-4 * np.log(2) * u ** 2))
+    area = h * fw * (eta * np.pi / 2 + (1 - eta) * np.sqrt(np.pi / (4 * np.log(2))))
+    return [np.column_stack([E_AXIS, lam, np.sqrt(lam)]) for _ in range(n)], area / 0.01
+
+
+@pytest.mark.parametrize('eta', [1.0, 0.4])
+def test_the_fallback_keeps_the_users_core_and_so_reads_a_line_of_that_core_unbiased(monkeypatch, eta):
+    """Known truth for the owner's answer of 2026-12-19 (#739 comment 7879611576: "the fallback keeps the user's
+    core"): spectra without noise of a Lorentzian line (eta 1) or a pseudo-Voigt (eta 0.4) at the detector's width,
+    the sum's line refused so that the fallback fires. With that core in the Fit options the fallback reads the area
+    drawn to 0.1 % (a pseudo-Voigt's share fitted on the sum, to 0.01); a Gaussian at the same width, the fallback's
+    line whatever the core before, reads it more than 10 % low."""
+    import dataclasses
+    monkeypatch.setattr(fluo, 'credible_line', lambda *a, **k: 'refused for the test')
+    data, truth = _voigt_like(40.0, eta)
+    core = 'lorentzian' if eta == 1.0 else 'pseudo-voigt'
+    kept = fluo.fit_line_series(data, dataclasses.replace(_box_options(), shape=core), strip_escapes=False,
+                                noise_set=True)
+    gauss = fluo.fit_line_series(data, _box_options(), strip_escapes=False, noise_set=True)
+    assert kept['fallback'] and gauss['fallback'] and "the line a %s, the Fit options' core" % core in kept['fallback']
+    got = np.array([r.peaks[0].area / 0.01 for r in kept['each']])
+    old = np.array([r.peaks[0].area / 0.01 for r in gauss['each']])
+    assert np.all(np.abs(got / truth - 1) < 1e-3), got / truth
+    assert np.all(old / truth - 1 < -0.10), old / truth
+    if core == 'pseudo-voigt':
+        assert all(abs(r.peaks[0].eta - eta) < 0.01 for r in kept['each'])
 
 
 def test_fit_series_with_a_given_shape_keeps_negative_heights():
