@@ -343,6 +343,45 @@ def free_windows(app):
     return raised
 
 
+# the program's own background threads that end with their work: BackgroundTask ('lss-task') and progress.map_items'
+# pool ('lss-map', shut down when the map ends). Not the window's remake pool ('remake_N'): its idle worker lives as
+# long as the window's pool, so waiting for it would only spend the whole wait (MEASURED 2026-12-21)
+_BACKGROUND_PREFIXES = ('lss-task', 'lss-map')
+BACKGROUND_WAIT_S = 20.0
+
+
+def _background_threads():
+    import threading
+    return {t for t in threading.enumerate() if t.is_alive() and t.name.startswith(_BACKGROUND_PREFIXES)}
+
+
+@pytest.fixture(autouse=True)
+def _background_work_finished():
+    """After each test, the background work it started has finished before the next test starts.
+
+    #851's quick shard 3/4 flaked once: a test counted curve_fit calls and got 5 for 3, because a fit thread left
+    over from an earlier test in the same worker was still calling it (fixed in the test by #862, which counts only
+    its own thread). This waits, up to BACKGROUND_WAIT_S in all, for every program thread the test started
+    (``_BACKGROUND_PREFIXES``) and for Qt's global thread pool, after the test's windows were closed and freed (this
+    fixture is set up before ``_free_windows_after_qt_tests``, so it is torn down after it). A thread still running
+    then is named in a warning and left alone; threads that were running before the test are not waited for.
+    """
+    import time
+    import warnings
+    before = _background_threads()
+    yield
+    deadline = time.monotonic() + BACKGROUND_WAIT_S
+    for t in _background_threads() - before:
+        t.join(max(0.0, deadline - time.monotonic()))
+    if 'PyQt5.QtCore' in sys.modules:
+        from PyQt5.QtCore import QThreadPool
+        QThreadPool.globalInstance().waitForDone(int(max(0.0, deadline - time.monotonic()) * 1000))
+    left = sorted(t.name for t in _background_threads() - before)
+    if left:
+        warnings.warn('background threads still running %.0f s after the test: %s'
+                      % (BACKGROUND_WAIT_S, ', '.join(left)), RuntimeWarning)
+
+
 @pytest.fixture(autouse=True)
 def _free_windows_after_qt_tests(request):
     """After a test that used Qt, nothing of it stays in memory."""
