@@ -143,8 +143,10 @@ def test_fit_lines_poisson_switch(loaded, qapp, dataset, recorder):
 def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, recorder, monkeypatch):
     """F90 P2, P3 (options, not defaults): the Fit options dialog's three
     MCA controls are stored in 'mca_line_options'; with them on, the fit
-    gets the detector's FWHM at the first centre and spectra stripped of
-    their Si escapes (the command says so)."""
+    gets spectra stripped of their Si escapes and the width 'detector' (the command says so). On these two
+    spectra (a series) #739's width law C holds the series' own width, fitted free on their sum (no rates on this
+    one-detector file: the width 'sum', C0); the noise set, 0.15 keV, is the check of that width. Before law C the
+    series' fit got the detector's FWHM at the first centre."""
     from lss_core.fitcore import fluorescence, peaks
     sweep.state_mca_frames(loaded, qapp, dataset)
     loaded.mcaFitLinesPushButton.click()
@@ -174,9 +176,10 @@ def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, reco
     loaded.mcaFitLinesPushButton.click()
     loaded.mcaCheckSettle()                               # #743 step 3: the Fit check's redraw, made now
     qapp.processEvents()
-    assert seen['fwhm'] == pytest.approx(fluorescence.detector_fwhm(centre, 0.15))
+    assert seen['fwhm'] == 0.0                            # free on the sum: the series' own width (law C, C0)
     assert np.allclose(seen['first'], stripped[:, 1])
-    assert 'width from the detector' in loaded.command and 'Si escapes stripped' in loaded.command
+    assert "width the series' own at" in loaded.command and 'Si escapes stripped' in loaded.command
+    assert 'width from the detector' not in loaded.command
     assert recorder.exceptions == []
 
 

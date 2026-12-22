@@ -1025,14 +1025,17 @@ def patch_choice(patch, known, monitor, auto=True, threshold=0.03):
     return out
 
 
-def finish(data, qc, qoff=0.0, norm_factor=None, rrf=True):
+def finish(data, qc, qoff=0.0, norm_factor=None, rrf=True, rf_smear=None):
     """The window's ``updateRefPlotData`` for patched data.
 
     Returns (ref, rrf): ``ref`` normalised to the highest point below Qc
     (σ divided by the same number) and by ``norm_factor`` if given, sorted
     by Qz; ``rrf`` the same divided by the Fresnel reflectivity at Qz +
     ``qoff`` (in the order of the patched data, as the window writes it),
-    or None when ``rrf`` is False.
+    or None when ``rrf`` is False. ``rf_smear``: None (the default, the
+    sharp R_F of the legacy files) or {sigma_q, beta, energy_kev}: R_F with
+    absorption smeared by that Qz resolution ('R_F with resolution', #864;
+    ``fresnel.rf_of``).
     """
     data = np.array(data, dtype=float)
     if data.ndim != 2 or len(data) == 0:
@@ -1048,7 +1051,11 @@ def finish(data, qc, qoff=0.0, norm_factor=None, rrf=True):
     out_rrf = None
     if rrf:
         data[:, 0] = data[:, 0] + qoff
-        f = stitching.fresnel(data[:, 0], qc)
+        if rf_smear:
+            from . import fresnel as _fresnel
+            f = _fresnel.rf_of(data[:, 0], qc, rf_smear)
+        else:
+            f = stitching.fresnel(data[:, 0], qc)
         data[:, 1] = data[:, 1] / f
         data[:, 2] = data[:, 2] / f
         out_rrf = data.copy()

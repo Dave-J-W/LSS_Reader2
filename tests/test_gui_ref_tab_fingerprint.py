@@ -162,10 +162,12 @@ def _active(w, name):
 
 def _settled(w, boot):
     """Nothing of the window still to come: the frame selection drawn, no automatic save waiting (heartbeatPending:
-    and the opening's MCA count), no typed-field save timer, no task waited on. ``boot``: whether the bootstrap of
-    the step errors is under way (True: held behind the gate, as wanted; False: done)."""
+    and the opening's MCA count), no typed-field save timer, no task waited on, the run's median (#864) done and
+    shown. ``boot``: whether the bootstrap of the step errors is under way (True: held behind the gate, as wanted;
+    False: done)."""
     return (not _active(w, 'imageSelectionTimer') and not _active(w, 'refSaveTimer') and not w.heartbeatPending()
-            and not getattr(w, 'waitingForTask', 0) and (getattr(w, 'refBoot', None) is not None) == boot)
+            and not getattr(w, 'waitingForTask', 0) and getattr(w, 'refRunTask', None) is None
+            and (getattr(w, 'refBoot', None) is not None) == boot)
 
 
 def _settle(w, qapp, boot=False):
@@ -365,8 +367,8 @@ def _reference_file(w, qapp, tx, tmp_path, monkeypatch):
 
 
 def _qoff_modes(w, qapp, tx, said):
-    """Each mode of the menu beside Propose chosen in turn (#429: a Ref Patch result's Qoff proposed by that mode),
-    then the first again: the tools row, the line under the plot, the curve and what the user was told."""
+    """Each way of the box beside Qoff picked in turn (#429, #864: a pick sets Qoff at once by that way), then the
+    first again: the tools row, the line under the plot, the curve and what the user was told."""
     combo = w.refQoffModeComboBox
     start = combo.currentIndex()
     out = []
@@ -374,6 +376,7 @@ def _qoff_modes(w, qapp, tx, said):
         if i == combo.currentIndex():
             continue
         combo.setCurrentIndex(i)
+        combo.activated.emit(i)                    # a user's pick (the box acts on activated, #864)
         _settle(w, qapp)
         out.append({'mode': tx.t(combo.itemText(i)), 'tools': fp.walk(w.wrapRows['refToolsRow'], tx),
                     'provenance': fp.walk(w.refProvenanceLabel, tx), 'figure': _figure(w, tx),
@@ -455,22 +458,12 @@ def _qc_actions(w, qapp, tx, said, monkeypatch):
 
 
 def _propose(w, qapp, tx, said, monkeypatch):
-    """Propose (proposeRefQoff): its menu, shown by QMenu.exec_, answered with its first enabled action
-    (setRefQoff), as a click on it does; the menu's actions and what the result then shows."""
-    from PyQt5.QtWidgets import QMenu
-    picked = []
-
-    def exec_(menu, *a, **k):
-        acts = [x for x in menu.actions() if x.isEnabled() and not x.isSeparator()]
-        picked.append(acts[0].text() if acts else None)
-        if acts:
-            acts[0].trigger()
-        return acts[0] if acts else None
-    with monkeypatch.context() as m:
-        m.setattr(QMenu, 'exec_', exec_)
-        _click(w, qapp, w.refQoffProposePushButton)
-    assert len(picked) == 1, 'Propose showed no menu'
-    return dict(_result(w, tx, said), menu=_menu(w.refQoffMenu, tx, w), picked=tx.t(picked[0]))
+    """The way on show in the box beside Qoff picked again (#864: the Propose button went; a pick sets Qoff at once
+    by that way, over a typed value): what the result then shows, and the σ_Q beside the box."""
+    combo = w.refQoffModeComboBox
+    combo.activated.emit(combo.currentIndex())
+    _settle(w, qapp)
+    return dict(_result(w, tx, said), sigma_q=tx.t(w.refSigmaQLabel.text()))
 
 
 def _check(name, got):

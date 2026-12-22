@@ -78,6 +78,7 @@
     "model": "two-models"
    },
    "line": {
+    "centre": "pulled",
     "free_length": false,
     "free_share": false,
     "free_step": false,
@@ -114,7 +115,7 @@
    },
    "statistics": {
     "fallback": true,
-    "fallback_core": "gaussian",
+    "fallback_core": "preset",
     "limits": true,
     "line_test": "off",
     "recommend": false,

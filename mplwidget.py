@@ -712,6 +712,7 @@ class MplCanvas(FigureCanvas):
 			self._lss_draw_waiting = True        # #415: drawn when shown
 			return
 		self._lss_draw_waiting = False
+		began = time.monotonic()
 		self._prepare_draw()
 		FigureCanvas.draw(self)
 		self._draw_pending = False               # #415: an idle draw asked for before this one is done
@@ -719,6 +720,7 @@ class MplCanvas(FigureCanvas):
 		self._lss_other_boxes = None
 		self._lss_blit = None                    # #743 step 2: a part redraw's background is of this picture, made anew
 		self._lss_drawn_at = time.monotonic()    # #743 step 3: when the last full draw ended (the Fit check's play)
+		self._lss_draw_took = self._lss_drawn_at - began    # #743 (B3): how long it took (the live throttle)
 
 	def _size_key(self):
 		w, h = self.get_width_height(physical=True)

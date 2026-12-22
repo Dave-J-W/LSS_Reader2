@@ -383,8 +383,8 @@ REFLECTIVITY = {
         ]),
         G('Result', 'Result', [
             ROW(C('refQcLineEdit', 'Qc (1/Å)'), C('refQcSubphaseToolButton', 'Subphase ▾')),
-            ROW(C('refQoffLineEdit', 'Qoff (1/Å)'), C('refQoffProposePushButton', 'Propose'),
-                C('refQoffModeComboBox', 'Proposed by')),            # #429: how Qoff is proposed by itself
+            ROW(C('refQoffLineEdit', 'Qoff (1/Å)'),
+                C('refQoffModeComboBox', 'Set by')),     # #429, #864: how Qoff is set by itself (Propose went)
             ROW(C('refNormFacCheckBox', 'Divide by'), C('refNormLineEdit', '')),
         ]),
         G('Display', 'Display', [
@@ -863,7 +863,14 @@ Q14 = 'dead today; retired pending owner question 14'
 INLINE = 'nothing to close: the window\'s contents are now inline'
 _NO_NEW_WORK = ("Not carried into ngui: added to the main window for 2.1.8 (the MCA presets #636, the pile-up row #421, Monitor doubt #601), after the owner's 2026-12-15 word that ngui gets no new work until #679 decides what of it to keep")
 
+_QRES_864 = ("Not carried into ngui: added to the main window by #864 (the owner, 2026-12-21: Qoff and the Qz resolution "
+             "set by themselves), after the owner's 2026-12-15 word that ngui gets no new work until #679 decides what of "
+             "it to keep")
+
 RETIRED = {
+    'refSigmaQLabel': _QRES_864,
+    'refRrfResolutionCheckBox': _QRES_864,
+    'refQoffProposePushButton': 'removed from the main window by #864 (2026-12-21): picking a way in the Set by box sets Qoff again',
     'mcaPileupAutoPushButton': _NO_NEW_WORK,
     'mcaPileupCheckBox': _NO_NEW_WORK,
     'mcaPileupSigmaSpinBox': _NO_NEW_WORK,
