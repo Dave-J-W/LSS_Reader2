@@ -1967,7 +1967,7 @@ class RefTab:
         self.refEdgeFitFor=self.refEdgeFitKey() if fit is not None else None
         lab=getattr(self,'refSigmaQLabel',None)
         if lab is not None:
-            lab.setText('\u03c3Q %.2e' % fit.sigma_q if self.refSigmaQUsable(fit) else '\u03c3Q \u2013')
+            lab.setText('\u03c3Q %.2e 1/\u00c5' % fit.sigma_q if self.refSigmaQUsable(fit) else '\u03c3Q \u2013')
 
     def refRfSmear(self):
         """#864: {sigma_q, beta, energy_kev} when 'R_F with resolution' is ticked and σ_Q was fitted for the

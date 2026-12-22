@@ -93,7 +93,7 @@ def test_qoff_and_the_resolution_are_fitted_together_by_themselves(window, recor
     assert abs(want.qoff - SMEAR_QOFF) < 3e-5
     assert float(w.ui.refQoffLineEdit.text()) == round(want.qoff, 5)
     assert w.refQoffProposal.method == 'qres_qoff'
-    assert w.refSigmaQLabel.text() == '\u03c3Q %.2e' % want.edge_fit.sigma_q
+    assert w.refSigmaQLabel.text() == '\u03c3Q %.2e 1/\u00c5' % want.edge_fit.sigma_q   # with its unit
     saved = w.refExportSettings()['qres']                         # saved with the result (#864)
     assert saved['sigma_q'] == want.edge_fit.sigma_q and saved['method'] == 'Qres and Qoff joint fit'
     said = [m for m in recorder.messages if 'set by itself' in m]
