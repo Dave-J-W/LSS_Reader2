@@ -279,14 +279,38 @@ def _shows_anothers_items(view):
     return False
 
 
+EARLIER_TASKS_WAIT_S = 60.0      # how long the collector waits for tasks that earlier tests started to end
+
+
+def settle_earlier_tasks(window, qapp, timeout=EARLIER_TASKS_WAIT_S):
+    """Wait for the tasks earlier tests in this worker started on threads (a fit, a count: lss_core.progress
+    BackgroundTasks, tracked for the status bar) to end, then let the status bar's busy bar hide. Under many workers
+    such a task can still run when this test builds its window; the busy bar then shows it, and its tooltip, a live
+    readout of several sentences, was read as a control's (gidder, 2026-12-21: 'statusProgressBar', 'statusProgressLabel'
+    and 'statusProgressWidget' "not in the baseline" on main 4f2e6eeb with -n 16, never alone). Fails, naming the
+    tasks, if any still runs after ``timeout`` s: that one never finishes, and the test that started it is the fault."""
+    import time
+    from lss_core import progress as progressmod
+    end = time.monotonic() + timeout
+    while progressmod.tracked() and time.monotonic() < end:
+        qapp.processEvents()
+        time.sleep(0.05)
+    left = progressmod.tracked()
+    assert not left, 'tasks of earlier tests still running after %g s: %s' % (timeout, [p.snapshot().label for p in left])
+    window.statusProgress.refresh()
+    assert not window.statusProgress.isShowing()
+
+
 def collect(window, qapp, tmp_path, names=None):
     """Every control's (window, where, objectName, label, tooltip, key), as tests/tools/dump_tooltips.py lists them:
     the main window, the dialogs and panels built from it that need no data, the Experiment layout window and the
     menus' QActions. ``names`` (a set), if given, receives every objectName seen, with or without a tooltip. The
-    windows that could not be built are named in SKIPPED, the built ones in BUILT."""
+    windows that could not be built are named in SKIPPED, the built ones in BUILT. The window is read at rest: tasks
+    that earlier tests started are waited for first (``settle_earlier_tasks``)."""
     from PyQt5.QtWidgets import QAbstractItemView, QAction, QComboBox, QTabWidget, QWidget
     from views.addendumtip import SEP
     import sweep
+    settle_earlier_tasks(window, qapp)
     D = _dump()
     out = []
     book = A.cached()
@@ -730,3 +754,22 @@ def test_a_form_field_is_a_readout_only_with_the_forms_key_and_its_fixed_last_li
     assert not _is_form_field('other.key', 'help\n' + fixed)
     assert _exempt('Tools window', 'items', 'toolsTree', 'tools.window-items', 'x. y.')    # a named readout
     assert _exempt('Main window', 'items', 'cutAxisComboBox', 'pilatus.cut-axis', 'x. y.') is None
+
+
+def test_a_task_an_earlier_test_left_running_is_waited_for_before_the_tooltips_are_read(window, qapp):
+    """A tracked task still running when the collector starts (as one an earlier test started can be under many
+    workers) shows the busy bar with its live tooltip; settle_earlier_tasks waits for it and the bar hides, so the
+    collected tooltips are the window's at rest."""
+    import threading
+    from lss_core import progress as progressmod
+    go = threading.Event()
+    progressmod.BackgroundTask(lambda _progress: go.wait(10), label="an earlier test's task")     # starts at once
+    try:
+        window.statusProgress.refresh()
+        assert window.statusProgress.isShowing()
+        assert len(window.statusProgress.bar.toolTip().split('\n')) > 1        # the live readout the collector misread
+        threading.Timer(0.3, go.set).start()
+        settle_earlier_tasks(window, qapp, timeout=10)
+        assert not window.statusProgress.isShowing() and progressmod.tracked() == []
+    finally:
+        go.set()
