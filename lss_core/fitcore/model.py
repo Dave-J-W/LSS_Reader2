@@ -100,6 +100,8 @@ def rung0_options(po, n_spectra, beam_kev=None, noise_set=None, escape_scale=1.0
                                fallback=x['fallback'], noise_set=noise_set, family=x['family'], beam_kev=beam_kev,
                                width_from_run=x['width_from_run'], escape_scale=escape_scale,
                                target=x.get('target'), n_spectra=n_spectra,
+                               family_lines=x.get('family_lines', 'none'),           # #739 (c): the family's
+                               family_ratios=x.get('family_ratios', 'table'),        # groups in the Sum
                                width_law=bool(s.get('width_law', x.get('width_law', True))))   # #739's switch
 
 
@@ -177,6 +179,8 @@ def fit_sum(data, po, *, elements=None, elements_options=None, beam_kev=None, no
                                       fallback=bool(po.extra['fallback']),
                                       limits_when_refused=bool(po.extra['limits_when_refused']),
                                       family=po.extra.get('family'), target=po.extra.get('target'),
+                                      family_lines=po.extra.get('family_lines', 'none'),
+                                      family_ratios=po.extra.get('family_ratios', 'table'),
                                       progress=progress, on_fit=on_fit, on_xeray=on_xeray,
                                       rates=po.sum.get('rates'), n_elements=po.sum.get('n_elements'),
                                       width_law=bool(po.sum.get('width_law', True)), **kw)

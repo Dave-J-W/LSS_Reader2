@@ -53,11 +53,14 @@ FIT_LINES_KEYS = ('options', 'poisson', 'detector_width', 'noise_kev', 'strip_es
                   'noise_set', 'beam_kev',    # and 'pileup' (#421), in lines_fit only when the correction is on,
                   #                             'escape_scale' (#548) only where the scan's own scale is not 1, and
                   #                             'target' (#738 A2, fitcore.target) only where Target is pinned
-                  'family', 'fallback', 'limits_when_refused', 'width_from_run')   # the preset's (#738 A1b)
-# those four at the values every recipe before #738 was made with: a recipe names one only where it differs
-PRESET_FIT_DEFAULTS = {'family': None, 'fallback': True, 'limits_when_refused': True, 'width_from_run': True}
+                  'family', 'fallback', 'limits_when_refused', 'width_from_run',   # the preset's (#738 A1b)
+                  'family_lines', 'family_ratios')                                 # and the family's (#739 (c))
+# those six at the values every recipe before #738 (the family's: before #739 (c)) was made with: a recipe names one
+# only where it differs
+PRESET_FIT_DEFAULTS = {'family': None, 'fallback': True, 'limits_when_refused': True, 'width_from_run': True,
+                       'family_lines': 'none', 'family_ratios': 'table'}
 # the recommender's fit (fluorescence.fit_line_series_recommended) chooses these itself
-NOT_RECOMMENDED = ('family', 'fallback', 'limits_when_refused', 'width_from_run')
+NOT_RECOMMENDED = ('family', 'fallback', 'limits_when_refused', 'width_from_run', 'family_lines', 'family_ratios')
 DIFFERENT_AXES = 'The selected spectra have different energy axes; fit them in groups with the same axis.'
 STOPPED = 'Fit lines: stopped; the fits and plots are as they were.'
 STOPPED_AT = ('Fit lines: stopped at %d of %d; what was drawn stays, marked "not saved", and the results are as they '
@@ -556,14 +559,26 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
         from .fitcore import presets as fit_presets
         po = fit_presets.to_options(preset, line_options=options)      # no beam: the scatter is the elements' fit's
         fo = po.sum['options']
-        if (po.window and fit_presets.validate(preset)[0]['family']['mode'] == 'edge' and beam[0]
+        fam_mode = fit_presets.validate(preset)[0]['family']['mode']
+        b_fam = beam[0]
+        if fam_mode == 'window' and beams is not None:  # 'window': the points' median beam, as the per-element fit
+            bb = np.asarray(beams, float).ravel()        # guesses it (presets.to_options), so both fit one family
+            bb = bb[np.isfinite(bb)]
+            if len(bb) and np.median(bb) < 200.0:
+                b_fam = float(np.median(bb))
+        if (po.window and fam_mode in ('edge', 'window') and b_fam
                 and po.extra.get('target') is None):         # #738 A2: a pinned Target is the family, no guess
-            fam = fluorescence.guess_family(fo.centres[0] if fo.centres else None, beam[0])
-            if fam:
+            fam = fluorescence.guess_family(fo.centres[0] if fo.centres else None, b_fam)
+            if fam and fam_mode == 'edge':
                 po = po._replace(extra=dict(po.extra, family=fam),
                                  words=[w for w in po.words if not w.startswith("the family's lines")])
                 guessed = ("Fit lines: the family's lines at the window's edge: %s, the family guessed from the line "
                            "asked for." % fam)
+            elif fam:                   # #739 (c): 'window' (every built-in's) places the family's groups in the Sum
+                po = fit_presets.to_options(preset, line_options=options, family=fam)   # where the sum shows them
+                fo = po.sum['options']
+                guessed = ("Fit lines: the family's lines: %s, the family guessed from the line asked for, its groups "
+                           "placed where the series' sum shows them." % fam)
         options = dataclasses.replace(options, x_range=fo.x_range, centres=fo.centres)
         poisson = bool(poisson) and po.extra['poisson']
         recommended = bool(recommended) or bool(po.window['statistics.recommend'])
