@@ -2535,8 +2535,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -2559,7 +2558,7 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
@@ -2582,7 +2581,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -2594,7 +2593,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -3587,7 +3586,7 @@
                        "signals": {
                         "currentIndexChanged": 1
                        },
-                       "tooltip": "Line's centre, elements only."
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                       },
                       {
                        "hidden": true,
@@ -3599,7 +3598,7 @@
                       "edited": 1,
                       "finished": 1
                      },
-                     "tooltip": "Line's centre, elements only."
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -3723,6 +3722,35 @@
                    "finished": 1
                   },
                   "tooltip": "Detector noise, keV."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
                  },
                  [
                   {
@@ -9784,8 +9812,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -9808,7 +9835,7 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
@@ -9831,7 +9858,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -9843,7 +9870,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -10836,7 +10863,7 @@
                        "signals": {
                         "currentIndexChanged": 1
                        },
-                       "tooltip": "Line's centre, elements only."
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                       },
                       {
                        "hidden": true,
@@ -10848,7 +10875,7 @@
                       "edited": 1,
                       "finished": 1
                      },
-                     "tooltip": "Line's centre, elements only."
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -10972,6 +10999,35 @@
                    "finished": 1
                   },
                   "tooltip": "Detector noise, keV."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
                  },
                  [
                   {
@@ -14358,8 +14414,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -14382,7 +14437,7 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
@@ -14405,7 +14460,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -14417,7 +14472,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -15410,7 +15465,7 @@
                        "signals": {
                         "currentIndexChanged": 1
                        },
-                       "tooltip": "Line's centre, elements only."
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                       },
                       {
                        "hidden": true,
@@ -15422,7 +15477,7 @@
                       "edited": 1,
                       "finished": 1
                      },
-                     "tooltip": "Line's centre, elements only."
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -15546,6 +15601,35 @@
                    "finished": 1
                   },
                   "tooltip": "Detector noise, keV."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
                  },
                  [
                   {
@@ -18615,8 +18699,7 @@
                 "edge"
                ],
                [
-                "window (elements only until the engine fits the sum)",
-                "elements only until the engine fits the sum"
+                "window"
                ]
               ],
               "kind": "combo",
@@ -18639,7 +18722,7 @@
            },
            {
             "kind": "label",
-            "text": "Ratios · elements only"
+            "text": "Ratios"
            },
            {
             "addendum": "mca.fit-setup.family",
@@ -18662,7 +18745,7 @@
               "signals": {
                "currentIndexChanged": 1
               },
-              "tooltip": "Ratios, elements only."
+              "tooltip": "Ratios."
              },
              {
               "hidden": true,
@@ -18674,7 +18757,7 @@
              "edited": 1,
              "finished": 1
             },
-            "tooltip": "Ratios, elements only."
+            "tooltip": "Ratios."
            },
            [
             {
@@ -19667,7 +19750,7 @@
                  "signals": {
                   "currentIndexChanged": 1
                  },
-                 "tooltip": "Line's centre, elements only."
+                 "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                 },
                 {
                  "hidden": true,
@@ -19679,7 +19762,7 @@
                 "edited": 1,
                 "finished": 1
                },
-               "tooltip": "Line's centre, elements only."
+               "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
               }
              ],
              "hidden": true
@@ -19803,6 +19886,35 @@
              "finished": 1
             },
             "tooltip": "Detector noise, keV."
+           },
+           {
+            "kind": "label",
+            "text": "Line width follows the count rate"
+           },
+           {
+            "addendum": "mca.fit-setup.width",
+            "box": [
+             {
+              "addendum": "mca.fit-setup.width",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "",
+              "tooltip": "Line width follows the count rate."
+             },
+             {
+              "hidden": true,
+              "kind": "label",
+              "text": ""
+             }
+            ],
+            "signals": {
+             "edited": 1,
+             "finished": 1
+            },
+            "tooltip": "Line width follows the count rate."
            },
            [
             {
@@ -23827,8 +23939,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -23851,7 +23962,7 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
@@ -23874,7 +23985,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -23886,7 +23997,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -24879,7 +24990,7 @@
                        "signals": {
                         "currentIndexChanged": 1
                        },
-                       "tooltip": "Line's centre, elements only."
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                       },
                       {
                        "hidden": true,
@@ -24891,7 +25002,7 @@
                       "edited": 1,
                       "finished": 1
                      },
-                     "tooltip": "Line's centre, elements only."
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -25015,6 +25126,35 @@
                    "finished": 1
                   },
                   "tooltip": "Detector noise, keV."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
                  },
                  [
                   {

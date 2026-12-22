@@ -23,9 +23,10 @@ frames it holds.
 
 - Vertical: the sample-detector distance ``distance`` and the direct beam's row, β = arctan(−(y_c − row) · pixel /
   distance) + arcsin(2 sin α − sin α_true).
-- Horizontal: Det_Th plus arctan(−(x_c − column) · pixel / ``h_distance``), where ``h_distance`` is the S4–S5 pinhole
-  distance when the window's pinhole box is ticked (at every Det_Th, which is not ``Experiment.cut``'s rule: it takes
-  the pinhole distance only above Det_Th 1°) and ``distance`` otherwise.
+- Horizontal: Det_Th plus arctan(−(x_c − column) · pixel / ``h_distance``), where ``h_distance`` (``horizontal_distance``)
+  is the S4–S5 pinhole distance when the pinhole box is ticked and Det_Th is above 1°, and ``distance`` otherwise, as
+  ``Experiment.cut`` and ``lss_core.pinhole`` take it (#682, the owner's a2 of 2026-12-20, provisional: until then the
+  map took the pinhole distance at every Det_Th, and a GISAXS map's Det_Th is under 1°).
 - The direct beam, from the SPEC header, is column ``ncols`` − 1 − DBPos[1] and row DBPos[0], as ``Experiment.cut``
   takes it (the window's GISAXS code also has a line that says ``ncols`` − DBPos[1], but it fails on a list and its
   error is swallowed: what the window has always used is the other).
@@ -79,6 +80,22 @@ class Geometry:
     pix_size: float
     ncols: int
     nrows: int
+
+
+PINHOLE_MIN_DTH_DEG = 1.0          # Det_Th (deg) above which the pinhole distance is taken (Experiment.cut, pinhole)
+
+
+def horizontal_distance(distance, pinhole_distance, dth, pinhole=True):
+    """The distance (mm) of a GISAXS map's horizontal angle (``Geometry.h_distance``): ``pinhole_distance`` (the S4–S5
+    distance, ``lss_core.experiment.pinhole_distance``) when ``pinhole`` and the detector's in-plane angle ``dth``
+    (rad) is above PINHOLE_MIN_DTH_DEG, else ``distance`` (the header's S2D_Dist, or a typed one). #682 (the owner's
+    a2 of 2026-12-20, provisional: "A2 but provisional since I don't really understand"): below Det_Th 1° the map
+    takes the sample-detector distance, as ``Experiment.cut`` and ``lss_core.pinhole`` do there; the window and
+    ``Experiment.gisaxs_frame`` both take it from here. It may be revisited when a direct-beam frame or a user's own
+    calibration at a GISAXS setup is at hand."""
+    if pinhole and abs(np.degrees(float(dth))) > PINHOLE_MIN_DTH_DEG:
+        return float(pinhole_distance)
+    return float(distance)
 
 
 @dataclass

@@ -39,15 +39,15 @@ SEED_ONLY = ('sum.terms', 'sum.max_peaks', 'sum.min_prominence', 'sum.fix_centre
 # under 'fit-lines' the engine fits with rung 0's options (fitcore.model.rung0_options), which read only the preset's sum
 # section and its extras (presets.to_options' PresetOptions.sum: the FitOptions of sum.* with the pinned range and
 # centres, sum.width, sum.noise_kev, sum.escape; .extra: statistics.weights, width.from_run, statistics.fallback,
-# statistics.limits, family.mode's family, target.family). The rows below feed only PresetOptions.elements, so
-# rung 0 never reads them: greyed there, with this reason (the window's own rows, the checks and BY_NATURE aside)
+# statistics.limits, family.mode's family and, under 'window', its mode and family.ratios (#739 (c)), target.family).
+# The rows below feed only PresetOptions.elements, so rung 0 never reads them: greyed there, with this reason (the
+# window's own rows, the checks and BY_NATURE aside)
 RUNG0_UNREAD = ('line.tail.on', 'line.tail.held', 'line.step.on', 'line.step.held', 'line.pull_centre_ev',
                 'line.pull_fwhm_ev', 'line.fwhm_bounds_kev', 'line.free_share', 'line.free_length', 'line.free_step',
                 'line.pull_share', 'line.pull_length_ev', 'line.pull_target', 'line.centre', 'background.terms',
                 'background.scatter.on', 'background.scatter.elastic', 'background.scatter.compton',
                 'background.scatter.rate_blur', 'background.scatter.detector', 'background.scatter.law_file',
-                'background.scatter.other_lines', 'family.ratios', 'statistics.line_test',
-                'statistics.fallback_core')
+                'background.scatter.other_lines', 'statistics.line_test', 'statistics.fallback_core')
 # the one row acting on one fit by nature that rung 0 ignores too: the per-element background's source (the per-element
 # fit is rung 0's under 'fit-lines'). It keeps its "elements only" words but is greyed there, never live and inert
 RUNG0_UNREAD_BY_NATURE = ('background.source',)
@@ -78,11 +78,19 @@ def acts_words(option, model=TWO_MODELS):
     return None
 
 
+# a row whose label alone does not say what it does: its tooltip's sentence instead of the label (no full stop; the
+# acts words follow it). 'line.centre': main man's wording, #739 comment 7915103280 (posted after the owner's answer
+# on mockup m05a, comment 7890039285, which chose the two values; the sentence is not the owner's)
+ROW_SENTENCES = {
+    'line.centre': "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit",
+}
+
+
 def short_tip(option, model=TWO_MODELS):
-    """The row's one-sentence tooltip: its label and, where it acts on one fit under ``model`` (``acts_words``),
-    which (#738's spec: those words go when the one engine of #739 takes the option in)."""
+    """The row's one-sentence tooltip: its label (or its ``ROW_SENTENCES`` sentence) and, where it acts on one fit under
+    ``model`` (``acts_words``), which (#738's spec: those words go when the one engine of #739 takes the option in)."""
     acts = acts_words(option, model)
-    return '%s%s.' % (option.label, ', ' + acts if acts else '')
+    return '%s%s.' % (ROW_SENTENCES.get(option.path, option.label), ', ' + acts if acts else '')
 
 
 class Control(QWidget):

@@ -252,7 +252,8 @@ class ReflectivityResult:
                                   **ce.chain_prior(self.order, prior, self.absorbers))
         else:
             raise ValueError("method %r: None, 'joint', 'legacy', 'corrected' or 'stitched'" % method)
-        ref, rrf = ce.finish(cd, st.get('qc', 0.0217), st.get('qoff', 0.0), st.get('norm_factor'), st.get('rrf', True))
+        ref, rrf = ce.finish(cd, st.get('qc', 0.0217), st.get('qoff', 0.0), st.get('norm_factor'), st.get('rrf', True),
+                             rf_smear=st.get('rf_smear'))
         # #375: the between-scan step error as an optional term: taken out of stitch when the patch used it
         # (between_scans on), else offered from BETWEEN_SCANS_SPLIT for a fitter to switch on
         applied = bool(st.get('between_scans')) and method in ('joint', 'stitched')
@@ -477,7 +478,7 @@ class FluorescenceResult:
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0,
                   progress=None, noise_set=None, family=None, beam_kev=None, pileup=None, escape_scale=1.0,
                   fallback=True, limits_when_refused=True, width_from_run=True, target=None, preset=None,
-                  sum_rows=False):
+                  sum_rows=False, family_lines='none', family_ratios='table', width_law=False):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fitcore.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
@@ -510,10 +511,17 @@ class FluorescenceResult:
         detector's files and nothing on another's, or dict(tau_us=..., sigma_tau_us=...) as the window's recipe
         records it. ``escape_scale`` (#548): the factor on Reed's fraction the escape strip takes, an energy scan's own
         (``lss_core.fitlines.scan_escape``, which the window and the Experiment layout use; 1: Reed's).
+        ``width_law`` (#739, width law C, its switch "Line width follows the count rate"; off by default here, so
+        that a recipe saved without it, before the law or with the switch off, is remade as it was): True holds every
+        held width by the law in the rate, with each spectrum's rate from the MCA files as the window and the
+        Experiment layout give it (``lss_core.fitlines.result_law``); False holds them as before the law
+        (fit_line_series' ``width_law``; with a ``preset``, its 'width.rate_law' is taken as this).
         ``fallback``, ``limits_when_refused``, ``width_from_run``: fit_line_series' switches, which a preset's Fit
         setup rows set (#738; on by default, as every recipe before them). ``target``: the family the user chose
         ('Nd L'; #738 A2's Target, ``lss_core.fitcore.target``), the noise mask's in place of the one guessed from the
-        line asked for (fit_line_series'); None, as before.
+        line asked for (fit_line_series'); None, as before. ``family_lines`` and ``family_ratios``: the family's
+        groups beside the line (fit_line_series'; #739 (c): every built-in preset's 'window', with free ratios);
+        'none' and 'table', as before.
 
         ``preset`` (#809 item 2): the MCA fit preset (lss_core.mcapresets, a dict) the fit is made under, validated and
         kept as ``preset``. The keywords above are the sum's fit as the window planned it (its recipe writes them);
@@ -529,6 +537,10 @@ class FluorescenceResult:
         conditions, which is not remade through the one entry (ValueError there; ``fitlines.remake_refusal``)."""
         from .fitcore import peaks
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
+        law = None
+        if width_law:           # #739 width law C: the Sum's rates, as the window took them (main man, 2026-12-21)
+            from . import fitlines
+            law = fitlines.result_law(self)
         p = None
         if preset is not None:
             from . import fitlines, mcapresets
@@ -539,7 +551,8 @@ class FluorescenceResult:
                                          progress=progress, noise_set=noise_set, family=family, beam_kev=beam_kev,
                                          pileup=pileup, escape_scale=escape_scale, fallback=fallback,
                                          limits_when_refused=limits_when_refused, width_from_run=width_from_run,
-                                         target=target, sum_rows=sum_rows)
+                                         target=target, sum_rows=sum_rows, family_lines=family_lines,
+                                         family_ratios=family_ratios, law=law, width_law=bool(width_law))
         else:
             both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
                                         detector_width=detector_width, noise_kev=noise_kev,
@@ -547,7 +560,10 @@ class FluorescenceResult:
                                         noise_set=noise_set, family=family, beam_kev=beam_kev,
                                         escape_scale=escape_scale, fallback=fallback,
                                         limits_when_refused=limits_when_refused, width_from_run=width_from_run,
-                                        target=target)
+                                        target=target, family_lines=family_lines, family_ratios=family_ratios,
+                                        width_law=bool(width_law),
+                                        **({} if law is None else
+                                           dict(rates=law['rates'], n_elements=law['n_elements'])))
             self.take_lines(both, error_scale)
             if pileup:
                 self.apply_pileup(pileup)
@@ -563,7 +579,8 @@ class FluorescenceResult:
 
     def _fit_lines_entry(self, o, p, poisson, detector_width, noise_kev, strip_escapes, credible, error_scale,
                          progress, noise_set, family, beam_kev, pileup, escape_scale, fallback, limits_when_refused,
-                         width_from_run, target, sum_rows):
+                         width_from_run, target, sum_rows, family_lines='none', family_ratios='table', law=None,
+                         width_law=False):
         """``fit_lines`` through the one entry (#809 item 2), as the window and the Experiment layout run Fit lines
         (#739 step 9): the keywords and the preset ``p`` (validated) make the window's plan (``fitlines.Plan``: its
         ``engine_options``, ``engine_kwargs`` and the elements' options, ``fitlines.elements_options``), whose job
@@ -572,13 +589,17 @@ class FluorescenceResult:
         energies), which the plan takes too (``Plan.beams``: its elements' options behind the reader's gate, after
         #809). The rows then follow, as the window makes them: the sum's (``take_lines``), the pile-up correction,
         and Combined's where it is the main result and ``sum_rows`` is False (``fitlines.main_rows``). Returns the
-        Sum's dict, its 'main' named."""
+        Sum's dict, its 'main' named. ``width_law``: the law's switch (#739), the preset's 'width.rate_law' set to
+        it."""
+        import copy
         from . import fitlines, mcapresets, procjob
+        from .fitcore import presets as fit_presets
+        p = fit_presets.set_path(copy.deepcopy(p), 'width.rate_law', bool(width_law))   # #739: the recipe's switch
         if not credible or float(error_scale) != 1.0:
             raise ValueError('credible=False and error_scale are the method chosen from the conditions, which is not '
                              'remade through the one entry (lss_core.fitlines.remake_refusal)')
         asked = dict(family=family, fallback=fallback, limits_when_refused=limits_when_refused,
-                     width_from_run=width_from_run)
+                     width_from_run=width_from_run, family_lines=family_lines, family_ratios=family_ratios)
         fit = dict(poisson=bool(poisson), detector_width=detector_width, strip_escapes=strip_escapes,
                    **{k: v for k, v in asked.items() if v != fitlines.PRESET_FIT_DEFAULTS[k]})
         if target:
@@ -591,7 +612,8 @@ class FluorescenceResult:
         beams = [float(b) for b in (beams if beams is not None else [r[2] for r in self.rows])]
         plan = fitlines.Plan(data=[np.asarray(s, float) for s in self.spectra], options=o, fit=fit,
                              line_opts={'noise_kev': noise_kev}, noise_set=ns, beam_kev=beam_kev, beam_from='',
-                             recommended=False, preset=p, elements_extra=mcapresets.to_legacy(p)[2], beams=beams)
+                             recommended=False, preset=p, elements_extra=mcapresets.to_legacy(p)[2], beams=beams,
+                             law=law, width_law=bool(width_law))
         inputs = fitlines.elements_inputs(self)
         spectra = eo = None
         if inputs is not None:
@@ -1168,7 +1190,7 @@ class Experiment:
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
                      method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None,
                      foil_prior=True, workers=None, saturated='exclude', output=None, step_error=None,
-                     monitor_doubt=None):
+                     monitor_doubt=None, rf_smear=None):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -1262,7 +1284,9 @@ class Experiment:
         (``monitordoubt.Settings`` or the preference's dict, ``{}`` the defaults, level 1): each scan's Monc against
         Monp and its background boxes over Monc (below 1.5 Qc, where the background changes for real, judged by the
         step test only). The points it leaves out are left out before the patch, as masked points are;
-        ``res.doubt`` holds the rule's Report and the notes say which and why."""
+        ``res.doubt`` holds the rule's Report and the notes say which and why. ``rf_smear``: None (the sharp R_F,
+        the legacy files') or {sigma_q, beta, energy_kev}: R/R_F divided by R_F smeared by that Qz resolution (#864,
+        the window's 'R_F with resolution'); kept in ``res.settings`` so a save and a remake use it again."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
@@ -1376,11 +1400,11 @@ class Experiment:
         if cd is not None:                         # its own error column, √diag C after the normalisation
             from . import covariance_export as ce
             patched = cd.array()
-            rcd, fcd = ce.finish(cd, qc, qoff, norm_factor, rrf)
+            rcd, fcd = ce.finish(cd, qc, qoff, norm_factor, rrf, rf_smear=rf_smear)
             ref, out_rrf = rcd.array(), (fcd.array() if fcd is not None else None)
         else:
             ref, out_rrf = refl.finish(patched[:, :3] if patched.shape[1] > 3 else patched,
-                                       qc, qoff, norm_factor, rrf)
+                                       qc, qoff, norm_factor, rrf, rf_smear=rf_smear)
         moved = self._join_moved(order)
         from . import joinchecks
         slope = joinchecks.join_slopes(per_scan, order)
@@ -1388,6 +1412,8 @@ class Experiment:
                       join_slope=slope) if between_scans else {})
         if prior:
             extra['foil_prior'] = prior
+        if rf_smear:                                # #864: R/R_F divided by R_F smeared by this resolution
+            extra['rf_smear'] = {k: float(v) for k, v in dict(rf_smear).items()}
         res = ReflectivityResult(per_scan, order, patched, ref, out_rrf, offsets, method, notes,
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
                                        factors=factors, method=method, repeats=repeats, output=used,
@@ -1839,17 +1865,25 @@ class Experiment:
         geometry = self._gioxs_geometry(chosen[0][1], ncols, db_pos)
         if band is None:
             band = gioxsmod.default_band(geometry.cen)
-        bg = bg_error = None
+        model = as_model(errors)
+        # #607 (the owner's b2, 2026-12-20): in the budget model each frame's monitor part, as the window's sumFiles
+        # of one frame keeps it (the cut's frame_terms), so that the profiles' errors carry the monitor term
+        terms = ([norm.frame_terms(('', k), d, f.monitor, model) for (k, f), d in zip(chosen, data)]
+                 if model.budget else None)
+        bg = bg_error = bg_terms = None
         if background:
             if isinstance(background, dict):
                 want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
             else:
                 want = self.every_frame(background)
-            bg, bg_error = self.gid_background(want, errors, absfac, monitor_gain, per_photon, progress=progress)
+            bg, bg_error, bg_terms = self._background_image(want, errors, absfac, monitor_gain, per_photon, 0, 1,
+                                                            progress)     # gid_background's image, with its terms
+            if not model.budget:
+                bg_terms = None
             if progress is not None:
                 progress.check()
         res = gioxsmod.reduce(data, errs, geometry, bg, bg_error, band, aveframe, avepoint,
-                              labels=[k for k, _f in chosen])
+                              labels=[k for k, _f in chosen], terms=terms, bg_terms=bg_terms)
         res.scans = sorted(int(s) for s in scans)
         if progress is not None:
             progress.update(len(chosen), len(chosen), 'GIOXS: done')
@@ -1916,8 +1950,8 @@ class Experiment:
         p = self.scans[f.scan].parameters
         wl, alpha, incidence, dth, (xc, yc) = self._frame_angles(f, det.NCOLS, db_pos)
         dist = p['S2D_Dist'] if distance is None else float(distance)
-        geometry = gisaxsmod.Geometry(dist, xc, yc, pinhole_distance(p) if pinhole else dist, alpha,
-                                      incidence, dth, wl, det.pix_size,
+        geometry = gisaxsmod.Geometry(dist, xc, yc, gisaxsmod.horizontal_distance(dist, pinhole_distance(p), dth, pinhole),
+                                      alpha, incidence, dth, wl, det.pix_size,
                                       int(det.NCOLS), int(det.NROWS))
         settings = dict(raw_counts=bool(raw_counts), distance=None if distance is None else float(distance),
                         db_pos=None if db_pos is None else [float(db_pos[0]), float(db_pos[1])], pinhole=bool(pinhole),
@@ -1940,8 +1974,9 @@ class Experiment:
 
         The geometry is the window's (lss_core.gisaxs): the header's sample-detector distance S2D_Dist and DBPos, or
         ``distance`` (mm) and ``db_pos`` (column, row of the direct beam) as the window's typed ones; ``pinhole``
-        (True, as the window's box): the horizontal angle takes the S4–S5 pinhole distance, at every Det_Th, the header
-        distance otherwise. ``points``: {scan: [point numbers]} to use only some frames.
+        (True, as the window's box): the horizontal angle takes the S4–S5 pinhole distance above Det_Th 1°, the header
+        distance below it and otherwise (``gisaxs.horizontal_distance``; #682, the owner's a2 of 2026-12-20,
+        provisional). ``points``: {scan: [point numbers]} to use only some frames.
 
         ``background``: {scan: [points]} or [scans] (all their frames), the Background frames, made into the image B
         (``gid_background``) and subtracted from each normalised frame, before any summing, at ``background_factor``

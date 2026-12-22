@@ -538,20 +538,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -565,21 +559,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -1370,20 +1382,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -1397,21 +1403,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -2342,20 +2366,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -2369,21 +2387,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -3129,20 +3165,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -3156,21 +3186,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -3916,20 +3964,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -3943,21 +3985,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -4878,20 +4938,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -4905,21 +4959,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -5676,20 +5748,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -5703,21 +5769,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -6449,20 +6533,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -6476,21 +6554,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -7526,20 +7622,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -7553,21 +7643,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -8423,20 +8531,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
        "current": 0,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -8450,21 +8552,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -9330,20 +9450,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
        "current": 0,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -9357,21 +9471,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -10276,20 +10408,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
        "current": 0,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -10303,21 +10429,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -11222,20 +11366,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -11249,21 +11387,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -11492,7 +11648,7 @@
    "Ref Patch checks: join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
    "Dropped points kept as the mask in sample_reader.xlsx (S# pt #): the next Ref Patch of these scans leaves them out from the start; Restore all in the patch window brings them back.",
    "Ref Patch: the averaged chain is the output, not the stitched one: no joint fit possible at this join: too few usable points (#) for order #",
-   "Qoff # +/- # from the edge fit, set by itself; the menu beside Propose sets how, or Manual."
+   "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
   ],
   "entry_points": {
    "pilMergeSameQzCheckBox": {
@@ -11515,7 +11671,7 @@
    "Scans # and #: joint fit impossible (no joint fit possible at this join: too few usable points (#) for order #): the legacy fit used.",
    "Ref Patch checks: join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
    "Ref Patch: the averaged chain is the output, not the stitched one: no joint fit possible at this join: too few usable points (#) for order #",
-   "Qoff # +/- # from the edge fit, set by itself; the menu beside Propose sets how, or Manual."
+   "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
   ],
   "patch_again": {
    "controls": [
@@ -12677,20 +12833,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -12704,21 +12854,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -13938,20 +14106,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
        "current": 0,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -13965,21 +14127,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -14612,33 +14792,17 @@
     },
     "kind": "figure"
    },
-   "menu": [
-    {
-     "reaches": [
-      "setRefQoff(#)"
-     ],
-     "text": "Use # +/- # (edge fit)",
-     "tooltip": "Qoff # ± # Å⁻¹ from a fit of the edge, # points up to # Å⁻¹ at Qc #"
-    },
-    {
-     "reaches": [
-      "setRefQoff(#)"
-     ],
-     "text": "Use # +/- nan (roughness)",
-     "tooltip": "Qoff # ± nan Å⁻¹ from the roughness of ln R/R_F, # points up to # Å⁻¹ at Qc #"
-    }
-   ],
    "messages": [
-    "Proposed: Qoff # ± # Å⁻¹ from a fit of the edge, # points up to # Å⁻¹ at Qc #"
+    "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
    ],
-   "picked": "Use # +/- # (edge fit)",
    "provenance": {
     "addendum": "ref.provenance",
     "kind": "label",
     "text": "joint patch · budget errors · calibrated foils · scans #, # · no points dropped · saved v#",
     "tooltip": "How the reflectivity on show was made:\nRef Patch, joint fit at each join (Reduction options); the joins:\n  join #, scans # → #: factor # ± # % (joint); step # % off the foils\nErrors: budget (monitor on whole sums; Monc Gaussian, sigma # % (SR# current amplifier + V#F converter); counting part x #; + # % of the net per point).\nAbsorbers: the calibrated foils (File > Preferences), as in use when the patch was made.\nScans: #, #\nSaved: R v# (id R#) in sample_reader.xlsx."
    },
-   "saved": "saved v5",
+   "saved": "saved v4",
+   "sigma_q": "σQ –",
    "tools": [
     {
      "addendum": "ref.export",
@@ -14730,20 +14894,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -14757,21 +14915,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -14967,7 +15143,8 @@
      "kind": "figure"
     },
     "messages": [
-     "Qc # A^# for water; propose Qoff again if it was proposed at the old Qc."
+     "Qc # A^# for water.",
+     "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
     ],
     "provenance": {
      "addendum": "ref.provenance",
@@ -15068,20 +15245,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
        "current": 0,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -15095,21 +15266,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -15223,7 +15412,8 @@
      "kind": "figure"
     },
     "messages": [
-     "Qc # A^# for # e/A#; propose Qoff again if it was proposed at the old Qc."
+     "Qc # A^# for # e/A#",
+     "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
     ],
     "provenance": {
      "addendum": "ref.provenance",
@@ -15324,20 +15514,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
        "current": 0,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -15351,21 +15535,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -15480,9 +15682,9 @@
      "kind": "figure"
     },
     "messages": [
-     "Qoff # from the roughness, set by itself; the menu beside Propose sets how, or Manual."
+     "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
     ],
-    "mode": "Roughness",
+    "mode": "Edge fit, sharp",
     "provenance": {
      "addendum": "ref.provenance",
      "kind": "label",
@@ -15580,20 +15782,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
        "current": 1,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -15607,21 +15803,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -15734,7 +15948,273 @@
      "kind": "figure"
     },
     "messages": [
-     "Qoff # +/- # from the edge fit, set by itself (the edge fit helped by the SPEC file is not built yet; the edge fit is used); the menu beside Propose sets how, or Manual."
+     "Qoff # #/A from the roughness, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
+    ],
+    "mode": "Roughness",
+    "provenance": {
+     "addendum": "ref.provenance",
+     "kind": "label",
+     "text": "joint patch · budget errors · calibrated foils · scans #, # · no points dropped · saved v#",
+     "tooltip": "How the reflectivity on show was made:\nRef Patch, joint fit at each join (Reduction options); the joins:\n  join #, scans # → #: factor # ± # % (joint); step # % off the foils\nErrors: budget (monitor on whole sums; Monc Gaussian, sigma # % (SR# current amplifier + V#F converter); counting part x #; + # % of the net per point).\nAbsorbers: the calibrated foils (File > Preferences), as in use when the patch was made.\nScans: #, #\nSaved: R v# (id R#) in sample_reader.xlsx."
+    },
+    "tools": [
+     {
+      "addendum": "ref.export",
+      "kind": "button",
+      "signals": {
+       "clicked": 1
+      },
+      "text": "Export",
+      "tooltip": "Write the reflectivity as <name>_ref.txt and <name>_rrf.txt, the files XModFit reads."
+     },
+     {
+      "addendum": "ref.save",
+      "kind": "button",
+      "signals": {
+       "clicked": 1
+      },
+      "text": "Save",
+      "tooltip": "Save what is shown into this SPEC file's workbook as a new version."
+     },
+     {
+      "addendum": "ref.covariance",
+      "checked": true,
+      "kind": "check box",
+      "text": "+ covariance",
+      "tooltip": "Export also writes the covariance sidecars of the points, for fits that can use them."
+     },
+     {
+      "addendum": "ref.orso",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "+ ORSO",
+      "tooltip": "Export also writes <name>.ort, the ORSO reflectivity file."
+     },
+     {
+      "addendum": "ref.legacy",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "+ legacy",
+      "tooltip": "Export also writes the same scans patched by the legacy method, as _ref_legacy.txt and _rrf_legacy.txt."
+     },
+     [
+      {
+       "kind": "label",
+       "text": "Qc:"
+      },
+      {
+       "kind": "field",
+       "signals": {
+        "returnPressed": 1
+       },
+       "text": "#"
+      },
+      {
+       "addendum": "ref.subphase",
+       "kind": "button",
+       "menu": [
+        "water  (Qc #)",
+        "D#O  (Qc #)",
+        "NaCl # % (# M)  (Qc #)",
+        "NaCl # % (# M)  (Qc #)",
+        "NaCl # % (# M)  (Qc #)",
+        "NaCl # % (# M)  (Qc #)",
+        "KCl # % (# M)  (Qc #)",
+        "CaCl# # % (# M)  (Qc #)",
+        "CaCl# # % (# M)  (Qc #)",
+        "---",
+        "From an electron density..."
+       ],
+       "text": "Subphase",
+       "tooltip": "Sets Qc from the tabulated density of the subphase you pick."
+      }
+     ],
+     [
+      {
+       "kind": "label",
+       "text": "Qoff:"
+      },
+      {
+       "kind": "field",
+       "signals": {
+        "returnPressed": 1
+       },
+       "text": "#"
+      },
+      {
+       "addendum": "ref.qoff-mode",
+       "current": 2,
+       "items": [
+        [
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
+        ],
+        [
+         "Roughness"
+        ],
+        [
+         "Edge fit + SPEC file (not yet)"
+        ],
+        [
+         "Manual"
+        ]
+       ],
+       "kind": "combo",
+       "signals": {
+        "activated": 1
+       },
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      }
+     ],
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
+      },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
+     {
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "LogY"
+     },
+     {
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "Qz^#"
+     },
+     [
+      {
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "Legend"
+      },
+      {
+       "current": 0,
+       "items": [
+        [
+         "upper right"
+        ],
+        [
+         "upper left"
+        ],
+        [
+         "lower left"
+        ],
+        [
+         "lower right"
+        ],
+        [
+         "right"
+        ],
+        [
+         "center left"
+        ],
+        [
+         "center right"
+        ],
+        [
+         "lower center"
+        ],
+        [
+         "upper center"
+        ],
+        [
+         "center"
+        ]
+       ],
+       "kind": "combo",
+       "signals": {
+        "currentIndexChanged": 1
+       }
+      }
+     ]
+    ]
+   },
+   {
+    "figure": {
+     "axes": [
+      {
+       "collections": 3,
+       "containers": [
+        "## S# #",
+        "_",
+        "## S# #"
+       ],
+       "lines": [
+        [
+         "_",
+         "data"
+        ],
+        [
+         "_",
+         "data"
+        ],
+        [
+         "_",
+         "data"
+        ]
+       ],
+       "patches": 0,
+       "scale": [
+        "linear",
+        "linear"
+       ],
+       "texts": [],
+       "title": [
+        "",
+        "File: <tmp>/data/sample S# #, #",
+        ""
+       ],
+       "xlabel": "$Q_z$ $[\\AA^{#}]$",
+       "ylabel": "R/RF"
+      }
+     ],
+     "callbacks": {
+      "motion_notify_event": 1
+     },
+     "kind": "figure"
+    },
+    "messages": [
+     "Qoff # +/- # #/A from the sharp edge fit, chi#/dof # (the edge fit helped by the SPEC file is not built yet; the sharp edge fit is used), set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
     ],
     "mode": "Edge fit + SPEC file (not yet)",
     "provenance": {
@@ -15834,20 +16314,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
-       "current": 2,
+       "current": 3,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -15861,21 +16335,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -16086,20 +16578,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
-       "current": 3,
+       "current": 4,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -16113,21 +16599,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -16240,9 +16744,9 @@
      "kind": "figure"
     },
     "messages": [
-     "Qoff # +/- # from the edge fit, set by itself; the menu beside Propose sets how, or Manual."
+     "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
     ],
-    "mode": "Edge fit",
+    "mode": "Qres and Qoff joint fit",
     "provenance": {
      "addendum": "ref.provenance",
      "kind": "label",
@@ -16340,20 +16844,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
        "current": 0,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -16367,21 +16865,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -17871,20 +18387,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
        "current": 0,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -17898,21 +18408,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -17982,7 +18510,7 @@
    ],
    "messages": [
     "Ref Patch checks: join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
-    "Qoff # +/- # from the edge fit, set by itself; the menu beside Propose sets how, or Manual."
+    "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
    ],
    "status": {
     "busy": true,
@@ -18036,14 +18564,16 @@
     },
     "kind": "figure"
    },
-   "messages": [],
+   "messages": [
+    "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
+   ],
    "provenance": {
     "addendum": "ref.provenance",
     "kind": "label",
     "text": "joint patch · budget errors · calibrated foils · scans #, # · no points dropped · saved v#",
     "tooltip": "How the reflectivity on show was made:\nRef Patch, joint fit at each join (Reduction options); the joins:\n  join #, scans # → #: factor # ± # % (joint); step # % off the foils\nErrors: budget (monitor on whole sums; Monc Gaussian, sigma # % (SR# current amplifier + V#F converter); counting part x #; + # % of the net per point).\nAbsorbers: the calibrated foils (File > Preferences), as in use when the patch was made.\nScans: #, #\nSaved: R v# (id R#) in sample_reader.xlsx."
    },
-   "saved": "saved v6",
+   "saved": "saved v5",
    "tools": [
     {
      "addendum": "ref.export",
@@ -18135,20 +18665,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -18162,21 +18686,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -19086,20 +19628,14 @@
        "text": "#"
       },
       {
-       "addendum": "ref.qoff-propose",
-       "kind": "button",
-       "signals": {
-        "clicked": 1
-       },
-       "text": "Propose",
-       "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-      },
-      {
        "addendum": "ref.qoff-mode",
        "current": 0,
        "items": [
         [
-         "Edge fit"
+         "Qres and Qoff joint fit"
+        ],
+        [
+         "Edge fit, sharp"
         ],
         [
          "Roughness"
@@ -19113,21 +19649,39 @@
        ],
        "kind": "combo",
        "signals": {
-        "currentIndexChanged": 1
+        "activated": 1
        },
-       "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+       "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+      },
+      {
+       "addendum": "ref.sigma-q",
+       "kind": "label",
+       "text": "σQ –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
       }
      ],
-     {
-      "addendum": "ref.rrf",
-      "checked": true,
-      "kind": "check box",
-      "signals": {
-       "stateChanged": 1
+     [
+      {
+       "addendum": "ref.rrf",
+       "checked": true,
+       "kind": "check box",
+       "signals": {
+        "stateChanged": 1
+       },
+       "text": "R/RF",
+       "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
       },
-      "text": "R/RF",
-      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-     },
+      {
+       "addendum": "ref.rrf-resolution",
+       "checked": false,
+       "kind": "check box",
+       "signals": {
+        "toggled": 1
+       },
+       "text": "R_F with resolution",
+       "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+      }
+     ],
      {
       "checked": false,
       "kind": "check box",
@@ -20038,20 +20592,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -20065,21 +20613,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -20646,7 +21212,7 @@
   },
   "messages": [
    "Ref Patch checks: join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
-   "Qoff # +/- # from the edge fit, set by itself; the menu beside Propose sets how, or Manual."
+   "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
   ]
  },
  "three_scans": {
@@ -21649,20 +22215,14 @@
       "text": "#"
      },
      {
-      "addendum": "ref.qoff-propose",
-      "kind": "button",
-      "signals": {
-       "clicked": 1
-      },
-      "text": "Propose",
-      "tooltip": "Offers Qoff values fitted to the reflectivity on show, at the Qc in the field."
-     },
-     {
       "addendum": "ref.qoff-mode",
       "current": 0,
       "items": [
        [
-        "Edge fit"
+        "Qres and Qoff joint fit"
+       ],
+       [
+        "Edge fit, sharp"
        ],
        [
         "Roughness"
@@ -21676,21 +22236,39 @@
       ],
       "kind": "combo",
       "signals": {
-       "currentIndexChanged": 1
+       "activated": 1
       },
-      "tooltip": "How Qoff is proposed by itself when a Ref Patch result appears."
+      "tooltip": "How Qoff is set by itself; picking a way sets it again now."
+     },
+     {
+      "addendum": "ref.sigma-q",
+      "kind": "label",
+      "text": "σQ –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
      }
     ],
-    {
-     "addendum": "ref.rrf",
-     "checked": true,
-     "kind": "check box",
-     "signals": {
-      "stateChanged": 1
+    [
+     {
+      "addendum": "ref.rrf",
+      "checked": true,
+      "kind": "check box",
+      "signals": {
+       "stateChanged": 1
+      },
+      "text": "R/RF",
+      "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
      },
-     "text": "R/RF",
-     "tooltip": "Plot R divided by the Fresnel reflectivity of the Qc in the field."
-    },
+     {
+      "addendum": "ref.rrf-resolution",
+      "checked": false,
+      "kind": "check box",
+      "signals": {
+       "toggled": 1
+      },
+      "text": "R_F with resolution",
+      "tooltip": "Divide R/RF by R_F smeared by the fitted Qz resolution."
+     }
+    ],
     {
      "checked": false,
      "kind": "check box",
@@ -22121,7 +22699,7 @@
   },
   "messages": [
    "Ref Patch checks: join # (#→#): step # % off the foils; join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
-   "Qoff # +/- # from the edge fit, set by itself; the menu beside Propose sets how, or Manual."
+   "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
   ],
   "patch_messages": [],
   "same_scans": {

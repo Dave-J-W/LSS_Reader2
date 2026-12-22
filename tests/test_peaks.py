@@ -1,6 +1,7 @@
 """lss_core.fitcore.peaks: finding and fitting peaks in line cuts, profiles and
 spectra (owner, 2026-11-21). Synthetic data with a known truth."""
 import math
+import threading
 
 import numpy as np
 import pytest
@@ -8,6 +9,13 @@ import pytest
 from lss_core.fitcore import peaks
 
 G = 2 * math.sqrt(2 * math.log(2))
+
+
+def _this_thread(real, stand_in):
+    """curve_fit's stand-in for the calls made on this thread, the real curve_fit for any other: an earlier test's
+    worker thread still fitting is neither counted nor changed (#851's flake, quick 3/4: 5 calls counted for 3)."""
+    owner = threading.get_ident()
+    return lambda *a, **k: (stand_in if threading.get_ident() == owner else real)(*a, **k)
 
 
 def _gauss(x, c, fwhm, h):
@@ -289,7 +297,7 @@ def test_grid_starts_stop_at_their_cap_where_two_peaks_share_the_window(monkeypa
     def spy(*a, **k):
         calls.append((k.get('sigma') is not None, k.get('max_nfev')))
         return real(*a, **k)
-    monkeypatch.setattr(scipy.optimize, 'curve_fit', spy)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', _this_thread(real, spy))
     e = np.linspace(7.8, 9.3, 151)
     y = _poisson(20 + _gauss(e, 8.26, 0.078, 400) + _gauss(e, 8.631, 0.079, 60), 11)
     peaks.fit_series(e, [y], [np.sqrt(np.maximum(y, 1))],
@@ -371,7 +379,7 @@ def _collapse_first_start(monkeypatch):
             q[0], q[1], q[2] = 4.94e-323, 8.16, 0.05
             return q, np.eye(len(q))
         return real(f, x, y, p0=p0, **k)
-    monkeypatch.setattr(scipy.optimize, 'curve_fit', fake)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', _this_thread(real, fake))
     return calls
 
 
@@ -485,3 +493,28 @@ def test_each_spectrum_carries_the_sums_centre_and_width_errors():
     Y[1] = 0.0                                                  # an empty point (#626) carries them too
     _, each = peaks.fit_series(e, list(Y), sig, peaks.FitOptions(n_peaks=1))
     assert 0 < each[1].peaks[0].centre_err == each[0].peaks[0].centre_err
+
+
+def test_a_tied_peak_sits_at_the_first_centre_plus_its_offset_with_the_width_ratio():
+    """``ties`` (#739 (c), card s112: the family's groups in Fit lines' Sum): a weak peak tied to the line sits at the
+    line's fitted centre plus its offset, at its fitted width times the ratio, with the line's centre error (and its
+    width error times the ratio), and no edge or width test of its own. A free weak peak beside a strong line with a
+    shoulder may leave its energy; tied, it cannot. Ties must match the centres asked for, the first one None."""
+    x = np.linspace(5.6, 7.6, 401)
+    mu = 50 + _gauss(x, 6.27, 0.17, 3000) + _gauss(x, 6.21, 0.18, 500) + _gauss(x, 6.97, 0.175, 60)
+    y = _poisson(mu, 3)
+    s = np.sqrt(np.maximum(y, 1))
+    o = peaks.FitOptions(centres=(6.27, 6.97), n_peaks=2, window=0.9, background='constant')
+    res = peaks.fit(x, y, s, o, multistart=True, ties=(None, (0.7, 1.03)))
+    assert res.ok, res.message
+    line, group = res.peaks[peaks.line_index(res, o.centres)], [p for p in res.peaks
+                                                                 if abs(p.centre - 6.97) < 0.1][0]
+    assert group.centre - line.centre == pytest.approx(0.7, abs=1e-12)
+    assert group.fwhm == pytest.approx(1.03 * line.fwhm, rel=1e-12)
+    assert group.centre_err == line.centre_err and group.fwhm_err == pytest.approx(1.03 * line.fwhm_err, rel=1e-12)
+    free = peaks.fit(x, y, s, o, multistart=True)
+    assert [p.centre for p in free.peaks] != [p.centre for p in res.peaks]
+    assert peaks.fit(x, y, s, o, multistart=True, ties=(None, None)).peaks == free.peaks
+    for bad in ((None,), ((0.7, 1.0), None)):
+        with pytest.raises(ValueError, match='ties'):
+            peaks.fit(x, y, s, o, ties=bad)
