@@ -164,21 +164,23 @@ def test_off_the_window_says_so_and_the_recipe_names_nothing_where_the_law_acts(
     off = _outcome(_plan(flu, pars, False), flu, pars, scans)
     assert fitlines.LAW_OFF_WORDS in off.command and 'count rates for the width' not in off.command
     assert 'width_law' not in off.lines_fit and 'width_law' not in fitlines.recipe_line(off.lines_fit)
+    assert off.lines_fit['preset']['width']['rate_law'] is False           # the record says the switch, where it acts
     on = _outcome(_plan(flu, pars, True), flu, pars, scans)
     assert fitlines.LAW_OFF_WORDS not in on.command and 'count rates for the width' in on.command
     assert on.lines_fit['width_law'] is True and ', width_law=True' in fitlines.recipe_line(on.lines_fit)
+    assert on.lines_fit['preset']['width']['rate_law'] is True
 
 
 def test_where_the_law_cannot_act_the_text_and_recipe_are_the_same_on_and_off(tmp_path):
-    """No rates and the default width: the switch changes nothing, so neither the window's text nor the recipe's
-    fit line names it (they stay as before the law, byte for byte); the recipe's preset comment records the preset
-    in full, its switch with it."""
+    """No rates and the default width: the switch changes nothing, so neither the window's text nor the recipe
+    names it: no width_law, and no rate_law in the recipe's preset record (main man, 2026-12-21). They stay as before
+    the law, byte for byte."""
     _exp, scans, flu, pars = _xf7(tmp_path)
     got = [_outcome(_plan(flu, pars, on, rates=False), flu, pars, scans) for on in (True, False)]
     assert not got[0].lines_fit.get('width_law') and not got[1].lines_fit.get('width_law')
-    lines = [fitlines.recipe_line(g.lines_fit).splitlines() for g in got]
-    assert lines[0][-1] == lines[1][-1] and lines[0][-1].lstrip().startswith('flu.fit_lines(')
-    assert lines[0][:-1] == [s.replace('"rate_law":false', '"rate_law":true') for s in lines[1][:-1]]
+    recipes = [fitlines.recipe_line(g.lines_fit) for g in got]
+    assert recipes[0] == recipes[1] and 'rate_law' not in recipes[0]
+    assert 'rate_law' not in got[0].lines_fit['preset']['width']
     # off, the command names the preset's edited row, as for any row edited from its built-in (mcapresets.edits)
     assert got[1].command == got[0].command.replace("preset 'gauss'",
                                                     "preset 'gauss' (per element: line width follows the count rate: "

@@ -2531,7 +2531,8 @@ def _line_test(spectra, total, opt, measured=None):
     o, width_at = o1, None
     if opt.width == 'detector' and (centre is not None or opt.detector_at_kev is not None):   # its detector_width
         width_at = centre if centre is not None else float(opt.detector_at_kev)
-        if n_pt == 1:                                            # #334: one spectrum at the detector's width
+        if n_pt == 1 or not opt.width_law:                       # #334: one spectrum at the detector's width; the
+        #                                                          law's switch off: a series too, as before the law
             o = replace(o, fwhm=detector_fwhm(width_at, level, rate_mcps=rate_w))
         # a series: its width fitted on its sum, the law anchored at it (#739, width law C; _law_widths)
     elif opt.width == 'fixed':                                   # Fit lines with a fixed width in its options
@@ -3713,7 +3714,8 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
             else []) + \
         (["the scatter's rate blur (rung 5)"] if opt.rates is not None and sc_rec.get('rung5') else [])
     if uses:
-        first = ["rates: used for %s, not to align the line" % ' and '.join(uses)]
+        first = ["rates: used for %s%s, not to align the line" % (' and '.join(uses), ' only' if len(uses) == 1 and
+                                                                  'rung 5' in uses[0] else '')]
         if opt.shifts_kev is not None:
             first.append('shifts_kev is recorded, not used by this method')
     elif opt.shifts_kev is not None or opt.rates is not None:

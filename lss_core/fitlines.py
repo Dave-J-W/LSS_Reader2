@@ -975,6 +975,10 @@ def outcome(plan, both, frames, pars, scans):
         out.lines_fit['escape_scale'] = esc
     if plan.preset:         # #636: the preset in full, for the recipe's comment and the files' header
         out.lines_fit['preset'] = copy.deepcopy(plan.preset)
+        if not (plan.law_acts() and not plan.recommended):     # #739: the law's switch recorded only where it can
+            width = out.lines_fit['preset'].get('width')       # move the fit, as the recipe's width_law (main man,
+            if isinstance(width, dict):                        # 2026-12-21): elsewhere the text is as before it
+                width.pop('rate_law', None)
     if engine_route(plan.preset, combined=True):        # #809 item 2: what a recipe through the one entry needs
         fe = both.get('elements')
         if fe is not None and len(getattr(fe, 'each', None) or ()) > 0:

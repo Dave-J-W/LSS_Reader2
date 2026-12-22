@@ -222,8 +222,7 @@
     }
    },
    "width": {
-    "from_run": true,
-    "rate_law": true
+    "from_run": true
    },
    "window": {
     "mode": "fixed",
