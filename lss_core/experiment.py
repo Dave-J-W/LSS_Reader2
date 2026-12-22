@@ -252,7 +252,8 @@ class ReflectivityResult:
                                   **ce.chain_prior(self.order, prior, self.absorbers))
         else:
             raise ValueError("method %r: None, 'joint', 'legacy', 'corrected' or 'stitched'" % method)
-        ref, rrf = ce.finish(cd, st.get('qc', 0.0217), st.get('qoff', 0.0), st.get('norm_factor'), st.get('rrf', True))
+        ref, rrf = ce.finish(cd, st.get('qc', 0.0217), st.get('qoff', 0.0), st.get('norm_factor'), st.get('rrf', True),
+                             rf_smear=st.get('rf_smear'))
         # #375: the between-scan step error as an optional term: taken out of stitch when the patch used it
         # (between_scans on), else offered from BETWEEN_SCANS_SPLIT for a fitter to switch on
         applied = bool(st.get('between_scans')) and method in ('joint', 'stitched')
@@ -1171,7 +1172,7 @@ class Experiment:
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
                      method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None,
                      foil_prior=True, workers=None, saturated='exclude', output=None, step_error=None,
-                     monitor_doubt=None):
+                     monitor_doubt=None, rf_smear=None):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -1265,7 +1266,9 @@ class Experiment:
         (``monitordoubt.Settings`` or the preference's dict, ``{}`` the defaults, level 1): each scan's Monc against
         Monp and its background boxes over Monc (below 1.5 Qc, where the background changes for real, judged by the
         step test only). The points it leaves out are left out before the patch, as masked points are;
-        ``res.doubt`` holds the rule's Report and the notes say which and why."""
+        ``res.doubt`` holds the rule's Report and the notes say which and why. ``rf_smear``: None (the sharp R_F,
+        the legacy files') or {sigma_q, beta, energy_kev}: R/R_F divided by R_F smeared by that Qz resolution (#864,
+        the window's 'R_F with resolution'); kept in ``res.settings`` so a save and a remake use it again."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
@@ -1379,11 +1382,11 @@ class Experiment:
         if cd is not None:                         # its own error column, √diag C after the normalisation
             from . import covariance_export as ce
             patched = cd.array()
-            rcd, fcd = ce.finish(cd, qc, qoff, norm_factor, rrf)
+            rcd, fcd = ce.finish(cd, qc, qoff, norm_factor, rrf, rf_smear=rf_smear)
             ref, out_rrf = rcd.array(), (fcd.array() if fcd is not None else None)
         else:
             ref, out_rrf = refl.finish(patched[:, :3] if patched.shape[1] > 3 else patched,
-                                       qc, qoff, norm_factor, rrf)
+                                       qc, qoff, norm_factor, rrf, rf_smear=rf_smear)
         moved = self._join_moved(order)
         from . import joinchecks
         slope = joinchecks.join_slopes(per_scan, order)
@@ -1391,6 +1394,8 @@ class Experiment:
                       join_slope=slope) if between_scans else {})
         if prior:
             extra['foil_prior'] = prior
+        if rf_smear:                                # #864: R/R_F divided by R_F smeared by this resolution
+            extra['rf_smear'] = {k: float(v) for k, v in dict(rf_smear).items()}
         res = ReflectivityResult(per_scan, order, patched, ref, out_rrf, offsets, method, notes,
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
                                        factors=factors, method=method, repeats=repeats, output=used,
