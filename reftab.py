@@ -2149,6 +2149,17 @@ class RefTab:
         if getattr(self,'refRunTask',None) is task:
             self.refRunResPoll(force=True)
 
+    def refRunDrop(self):
+        """The window closes: the run's median under way is stopped and its poll ended, so nothing of it is said or
+        written to the workbook after Close (main man, 2026-12-22, on #870); the edges fitted so far stay in qres_run's
+        cache, as after a Cancel."""
+        task,self.refRunTask=getattr(self,'refRunTask',None),None
+        if task is not None:
+            task[1].cancel()
+        timer=getattr(self,'refRunTimer',None)
+        if timer is not None:
+            timer.stop()
+
     def refRfSmear(self):
         """#864: {sigma_q, beta, energy_kev} when 'R_F with resolution' is ticked and σ_Q was fitted for the
         reflectivity on show, else None: R/R_F is then divided by the sharp R_F, as the legacy files are."""

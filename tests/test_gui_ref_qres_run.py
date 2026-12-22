@@ -116,6 +116,41 @@ def test_cancel_stops_the_run_s_median_and_says_so(loaded, qapp, recorder, tmp_p
     assert recorder.exceptions == []
 
 
+def test_closing_the_window_stops_the_run_s_median_and_nothing_follows(loaded, qapp, recorder, tmp_path, monkeypatch):
+    """Closing the window while the run's median is under way stops it (main man, 2026-12-22, on #870): its thread
+    was left fitting edges and its poll ticking, so Messages could speak and the workbook be written after Close. Now
+    the task is cancelled, the poll stopped, nothing is said or written after, and its thread ends."""
+    from PyQt5.QtGui import QCloseEvent
+    w = loaded
+    started = threading.Event()
+
+    def slow(exp, qc, reduce=None, progress=None, **k):
+        progress.start(10, 'slow')
+        started.set()
+        while True:
+            progress.check()                                # Cancelled once the window closes
+            threading.Event().wait(0.01)
+    monkeypatch.setattr(QR, 'run_resolution', slow)
+    _patched(w, qapp, tmp_path)
+    assert started.wait(10)
+    task = w.refRunTask[1]
+    threads = [t for t in threading.enumerate() if t.name.startswith(w.REF_RUN_THREAD)]
+    assert threads
+    written = []
+    monkeypatch.setattr(w, 'refRunWrite', lambda: written.append(1))
+    said = len(recorder.messages)
+    w.closeEvent(QCloseEvent())
+    assert w.refRunTask is None and task.progress.cancelled and not w.refRunTimer.isActive()
+    for t in threads:
+        t.join(10)
+    assert not any(t.is_alive() for t in threads)
+    for _ in range(5):                                      # the poll's interval, five times over
+        threading.Event().wait(w.REF_RUN_POLL_MS / 1000)
+        qapp.processEvents()
+    assert written == [] and not any(m.startswith(RUN) for m in recorder.messages[said:])
+    assert recorder.exceptions == []
+
+
 def test_no_spec_file_no_run_s_median(window, qapp, recorder):
     w = window
     q = np.linspace(0.012, 0.06, 60)

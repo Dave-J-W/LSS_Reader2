@@ -11511,6 +11511,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaPartnerDrop()           # #743: the Fit check's partner worker, if any, is ended and its result dropped
         self.mcaCheckLaterDrop()        # #743 step 3: and the Fit check's redraws still to come are not made
         self.specWarmDrop()             # #743 step 4: the SPEC file's reading ahead, if any, dropped, its timer stopped
+        self.refRunDrop()               # #864: the run's median under way, if any, stopped, its poll ended
         self.mcaCheckForward=False
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
