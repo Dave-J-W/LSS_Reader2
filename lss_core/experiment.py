@@ -1933,8 +1933,8 @@ class Experiment:
         p = self.scans[f.scan].parameters
         wl, alpha, incidence, dth, (xc, yc) = self._frame_angles(f, det.NCOLS, db_pos)
         dist = p['S2D_Dist'] if distance is None else float(distance)
-        geometry = gisaxsmod.Geometry(dist, xc, yc, pinhole_distance(p) if pinhole else dist, alpha,
-                                      incidence, dth, wl, det.pix_size,
+        geometry = gisaxsmod.Geometry(dist, xc, yc, gisaxsmod.horizontal_distance(dist, pinhole_distance(p), dth, pinhole),
+                                      alpha, incidence, dth, wl, det.pix_size,
                                       int(det.NCOLS), int(det.NROWS))
         settings = dict(raw_counts=bool(raw_counts), distance=None if distance is None else float(distance),
                         db_pos=None if db_pos is None else [float(db_pos[0]), float(db_pos[1])], pinhole=bool(pinhole),
@@ -1957,8 +1957,9 @@ class Experiment:
 
         The geometry is the window's (lss_core.gisaxs): the header's sample-detector distance S2D_Dist and DBPos, or
         ``distance`` (mm) and ``db_pos`` (column, row of the direct beam) as the window's typed ones; ``pinhole``
-        (True, as the window's box): the horizontal angle takes the S4–S5 pinhole distance, at every Det_Th, the header
-        distance otherwise. ``points``: {scan: [point numbers]} to use only some frames.
+        (True, as the window's box): the horizontal angle takes the S4–S5 pinhole distance above Det_Th 1°, the header
+        distance below it and otherwise (``gisaxs.horizontal_distance``; #682, the owner's a2 of 2026-12-20,
+        provisional). ``points``: {scan: [point numbers]} to use only some frames.
 
         ``background``: {scan: [points]} or [scans] (all their frames), the Background frames, made into the image B
         (``gid_background``) and subtracted from each normalised frame, before any summing, at ``background_factor``
