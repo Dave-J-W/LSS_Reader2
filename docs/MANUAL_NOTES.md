@@ -3304,4 +3304,6 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     under Model per-element when it is fitted alone (no elements): it then reads up to 0.2 of its error away from
     the Sum fitted with the elements. Weak points
     spread a little more than with the held tail (the worst point's Combined over the sum 1.77 % against 0.93 %,
-    median over 56 real scans).
+    median over 56 real scans). An element whose held tail share is 0 has no tail to measure: its length goes where
+    its law's pull puts it, often a bound, and is not flagged "at its bound" there (only a bound the data push it to
+    is).

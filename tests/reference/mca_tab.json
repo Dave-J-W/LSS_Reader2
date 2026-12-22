@@ -6940,7 +6940,7 @@
            "#",
            "#"
           ],
-          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)\nelement #: at its bound: tail_kev\nelement #: at its bound: tail_kev\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
+          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)\nno element flagged\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
          },
          {
           "cells": [
@@ -6951,7 +6951,7 @@
            "#",
            "#"
           ],
-          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)\nelement #: at its bound: tail_kev\nelement #: at its bound: tail_kev\nthe sum (the fit code's free fit): at its bound: tail_kev\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
+          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)\nthe sum (the fit code's free fit): at its bound: tail_kev\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
          },
          {
           "cells": [
@@ -6962,7 +6962,7 @@
            "#",
            "#"
           ],
-          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)\nelement #: at its bound: tail_kev\nelement #: at its bound: tail_kev\nelement #: at its bound: tail_kev\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
+          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)\nelement #: at its bound: tail_kev\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
          }
         ],
         "signals": {
@@ -7163,7 +7163,7 @@
           ],
           "title": [
            "",
-           "element #: value, centre # eV, at its bound: tail_kev\nsumming cost # (reduced χ² excess, sum − elements)",
+           "element #: value, centre # eV\nsumming cost # (reduced χ² excess, sum − elements)",
            ""
           ],
           "xlabel": "",
@@ -7271,7 +7271,7 @@
           ],
           "title": [
            "",
-           "element #: value, centre # eV, at its bound: tail_kev\nsumming cost # (reduced χ² excess, sum − elements)",
+           "element #: value, centre # eV\nsumming cost # (reduced χ² excess, sum − elements)",
            ""
           ],
           "xlabel": "",
@@ -7547,19 +7547,11 @@
             "data"
            ],
            [
-            "_",
-            "data"
-           ],
-           [
             "element #",
             "data"
            ],
            [
             "element #",
-            "data"
-           ],
-           [
-            "_",
             "data"
            ],
            [
@@ -7605,19 +7597,11 @@
             "data"
            ],
            [
-            "_",
-            "data"
-           ],
-           [
             "element #",
             "data"
            ],
            [
             "element #",
-            "data"
-           ],
-           [
-            "_",
             "data"
            ],
            [
@@ -7671,19 +7655,11 @@
             "data"
            ],
            [
-            "_",
-            "data"
-           ],
-           [
             "element #",
             "data"
            ],
            [
             "element #",
-            "data"
-           ],
-           [
-            "_",
             "data"
            ],
            [
