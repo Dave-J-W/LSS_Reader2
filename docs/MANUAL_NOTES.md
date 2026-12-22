@@ -3291,3 +3291,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveats: the per-element fits take no rates from the window yet (their rate blur waits); the method chosen from
     the conditions chooses its own widths and takes none. The command now says "width the series' own at ... keV,
     held by the law in the rate" where the Width 'detector' held the series' own width.
+- **The tail's length pulled toward its law, in the built-ins with a tail** (#773; the owner's answer of 2026-12-19):
+  - What it does: Tail, Tail scatter held (the default) and Tail scatter held with the rate blur now free the tail's
+    length at each point and pull it 10 eV toward each element's own law in its count rate, from a first pass. The
+    share and the step stay held. Their Advanced rows show it: Tail's length free on, Tail length's pull 10 eV, Tail
+    length pulled toward the law. The fit's notes say "shape pull: toward each law over the dead-time factor".
+  - When to use it: nothing to set. On busy scans (above about 4 Mcps summed) the held tail fitted worst and read 1.3
+    to 3.7 % above every freed variant; on quiet scans the law reads within about 0.1 % of the held tail. To get the
+    held tail back, untick Tail's length free (or set the pull to 0) in a preset of your own.
+  - Caveat: one more pass a scan. The law runs on the dead-time factors, since the window passes no input rates; on
+    a file without them (no #@DCT) it is a constant, and the pull is toward the series' mean length. So is the Sum's
+    under Model per-element when it is fitted alone (no elements): it then reads up to 0.2 of its error away from
+    the Sum fitted with the elements. Weak points
+    spread a little more than with the held tail (the worst point's Combined over the sum 1.77 % against 0.93 %,
+    median over 56 real scans). An element whose held tail share is 0 has no tail to measure: its length goes where
+    its law's pull puts it, often a bound, and is not flagged "at its bound" there (only a bound the data push it to
+    is).

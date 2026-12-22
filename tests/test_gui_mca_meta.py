@@ -217,6 +217,8 @@ def test_marked_points_are_drawn_open(window, qapp, tmp_path, recorder):
     w = _fitted(window, qapp, tmp_path)
     d = w.mcaElementsData
     P = len(d.frame)
+    for e in d.each:     # only the two marks set here: the fit's own left out (since #773 the synthetic file's element
+        d.each[e]['words'] = [[] for _ in range(P)]      # 6 ends with its tail length on its bound at its last point)
     d.each[2]['words'] = [['pulled: centre']] + [[] for _ in range(P - 1)]
     d.each[5]['words'] = [[] for _ in range(P - 1)] + [['at its bound: fwhm']]
     e = _show(w, qapp)
@@ -233,7 +235,8 @@ def test_marked_points_are_drawn_open(window, qapp, tmp_path, recorder):
         main = _line(ax, 'element 2')
         assert main.get_markerfacecolor() == S.ELEMENT_COLOURS[1]           # the others filled
         assert list(main.get_markevery()) == [False] + [True] * (P - 1)
-        assert list(_line(ax, 'element 1').get_markevery()) == [True] * P
+        for k in (1, 3, 4, 6, 7):                   # every element not flagged here drawn closed at every point
+            assert list(_line(ax, 'element %d' % k).get_markevery()) == [True] * P, (name, k)
     assert recorder.exceptions == []
 
 

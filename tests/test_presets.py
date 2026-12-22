@@ -495,7 +495,9 @@ def test_tail_scatter_gives_rung_3_and_4s_options_field_for_field():
     po = opts('tail-scatter', beam_kev=beams, edge_kev=9.66, scatter_lines=lines)
     assert po.words == []
     want = ElementsOptions(line_options=READER_SUM, shape='tail', scatter='model', beam_kev=beams, edge_kev=9.66,
-                           scatter_lines=lines, family_ratios='free')
+                           scatter_lines=lines, family_ratios='free', shape_free=('tail_kev',),
+                           shape_pull={'tail_kev': 0.010},
+                           shape_pull_target='law')        # #773, the owner 2026-12-19: the tail's length to its law
     assert [f.name for f in fields(want) if getattr(want, f.name) != getattr(po.elements, f.name)] == []
 
 

@@ -131,6 +131,8 @@ def test_pinned_range_and_centres_replace_the_scan_own():
 
 def test_free_one_at_a_time_frees_only_that_parameter():
     p = P.built_in('tail')
+    assert P.to_options(p).elements.shape_free == ('tail_kev',)       # #773: the built-in frees its tail's length
+    P.set_path(p, 'line.free_length', False)
     assert P.to_options(p).elements.shape_free is False
     P.set_path(p, 'line.free_length', True)
     assert P.to_options(p).elements.shape_free == ('tail_kev',)

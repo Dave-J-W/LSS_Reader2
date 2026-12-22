@@ -2780,14 +2780,14 @@ Rung 2: a Gaussian with a step on its low side (a photon absorbed in the detecto
 <!-- key: mca.preset-built-in-tail; controls: -->
 *Main window › MCA tab › Fit setup, the preset drop-down; Main window › MCA tab › Compare presets sub-tab, the list; Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list (the item's tooltip)*
 
-Rung 3, the Hypermet shape: a Gaussian core, a low-side tail (charge lost in the detector; in the area) and a step, fitted on the series' sums and held at each point. The best of the three rungs studied on strong lines (median chi2/dof by rate band 1.2 to 4 where the Gaussian's ran 11 to 250). Its stated errors run large on real scans, and its centre is the core's: compare areas, not centres.
+Rung 3, the Hypermet shape: a Gaussian core, a low-side tail (charge lost in the detector; in the area) and a step, fitted on the series' sums and held at each point, but for the tail's length: free at each point and pulled 10 eV toward each element's own law in its count rate, from a first pass (#773, the owner's choice of 2026-12-19; one more pass). The best of the three rungs studied on strong lines (median chi2/dof by rate band 1.2 to 4 where the Gaussian's ran 11 to 250). Its stated errors run large on real scans, and its centre is the core's: compare areas, not centres.
 
 <a id="mca.preset-built-in-tail-scatter"></a>
 ### Tail, scatter held (built-in preset)
 <!-- key: mca.preset-built-in-tail-scatter; controls: -->
 *Main window › MCA tab › Fit setup, the preset drop-down; Main window › MCA tab › Compare presets sub-tab, the list; Experiment layout › Fluorescence › Reduce & fit, the Compare presets tab, the list (the item's tooltip)*
 
-Rungs 3 and 4, the reader's per-element default since LSS_Reader2 #640 (the pull request that made it the default): the tail shape with the scatter held. The closest to the truth on the synthetic study (the area -0.10 % median); there its stated errors were about 20 % small (pull SD 1.2), while on real scans they ran large. Without the beam energies it holds no scatter and says so (rung 3). The scatter takes about half a minute a scan (two real scans, after xrf-fitbench #56 made its fits about 1.5 times faster).
+Rungs 3 and 4, the reader's per-element default since LSS_Reader2 #640 (the pull request that made it the default): the tail shape (its length pulled toward its law, as Tail's) with the scatter held. The closest to the truth on the synthetic study (the area -0.10 % median); there its stated errors were about 20 % small (pull SD 1.2), while on real scans they ran large. Without the beam energies it holds no scatter and says so (rung 3). The scatter takes about half a minute a scan (two real scans, after xrf-fitbench #56 made its fits about 1.5 times faster).
 
 <a id="mca.preset-built-in-tail-scatter-rate"></a>
 ### Tail, scatter held with the rate blur (built-in preset)
