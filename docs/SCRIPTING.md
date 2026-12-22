@@ -483,7 +483,10 @@ the detector's width and the asked energy with a 95 % Feldman–Cousins interval
 only). `strip_escapes='auto'` (an option, 2026-12-02, #261) fits the Si escape's size and offset on the series'
 sum where it matters and stands apart from the line (`fl.fit_escape`; `both['escape']` says what was done and
 why), else strips as `True` does; `'fit'` always fits it. On the public 6.1 keV blanks it removes Ti K's −3σ
-bias (`docs/notes/2026-12-02-escape-fit-and-limits.md`). XeRay is one
+bias (`docs/notes/2026-12-02-escape-fit-and-limits.md`). Both keep the sum's escape only if its size is never
+negative and within `fl.ESCAPE_SIZE_FACTOR` (5) of the strip's, Reed's fraction times `escape_scale` (the
+guard, 2026-12-20, #739); otherwise `both['escape']['guarded']` is True, the spectra are stripped at
+`escape_scale`, and `both['escape_scale']` says so (it said 1 under `'fit'` before). XeRay is one
 Gaussian on a straight line by unweighted least squares, with the error
 √(counts in the window): too small where the background is large (the XRF
 shootout's pull SD 1.92). `fl.merge_rows` merges every (I, σ) pair of a row.

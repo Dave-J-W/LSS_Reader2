@@ -652,6 +652,10 @@ def test_the_run_width_reaches_every_user_of_the_detector_width(monkeypatch):
     monkeypatch.setattr(fluo, 'credible_line', lambda ref, j, centre, noise_kev=0.12, rate_mcps=0.0: seen.setdefault(
         'rate', []).append(rate_mcps) or seen.setdefault('credible', []).append(noise_kev) or 'forced (test)')
     #                                                                     the fallback forced: the limits run
+    # the escape's guard opened (#739, card s108): the sum's fitted escape, 12.1 x Reed's fraction here, is used as
+    # found, as before the guard, so that the fallback stays at the asked energy; the guard as shipped is below
+    guard = fluo.ESCAPE_SIZE_FACTOR
+    monkeypatch.setattr(fluo, 'ESCAPE_SIZE_FACTOR', float('inf'))
     r = fluo.fit_line_series(data, o, beam_kev=6.1, family='La L', strip_escapes='fit')
     nk = r['noise']['kev']
     assert r['noise']['source'] == 'run' and 0.17 < nk < 0.23, nk
@@ -664,3 +668,15 @@ def test_the_run_width_reaches_every_user_of_the_detector_width(monkeypatch):
     d = fluo.fit_line_series(data, o, beam_kev=6.1, family='La L', strip_escapes='fit', width_from_run=False)
     assert d['noise']['source'] == 'default' and d['edge_lines'] == [] and seen['edge'] == [0.12]
     assert seen['escape'] == [pytest.approx(fluo.detector_fwhm(LA_KA), rel=1e-12)]
+    # the guard as shipped: the escape's 12.1 x is no escape's, so the spectra are stripped at Reed's fraction; the
+    # fit at the asked energy then no longer describes the sum (chi2/dof above FALLBACK_MISFIT_CHI2), and the fallback
+    # runs at the sum's line as #407's review asks; the run's width reaches it there, at the energy it fitted
+    monkeypatch.setattr(fluo, 'ESCAPE_SIZE_FACTOR', guard)
+    seen.clear()
+    g = fluo.fit_line_series(data, o, beam_kev=6.1, family='La L', strip_escapes='fit')
+    assert g['noise']['source'] == 'run' and g['noise']['kev'] == nk
+    assert g['escape']['guarded'] and not g['escape']['used'] and 'too large (the guard' in g['escape']['why']
+    assert seen['escape'] == [pytest.approx(fw, rel=1e-12)] and seen['credible'] == [nk] and seen['edge'] == [nk]
+    assert g['fallback_kind'] == 'centre' and abs(g['width_at'] - LA_KA) < 0.01, (g['fallback_kind'], g['width_at'])
+    assert g['options'].fwhm == pytest.approx(fluo.detector_fwhm(g['width_at'], nk), rel=1e-12)
+    assert g['width_err'] is not None and g['edge_lines'] == [pytest.approx(5.0421, abs=1e-4)]
