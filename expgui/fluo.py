@@ -258,7 +258,8 @@ def fluo_job(exp, scans, st, progress=None):
     plan = fitlines.plan([np.asarray(s, float) for s in flu.spectra], pars, options,
                          typed_range=st.get('range_ev') or '', line_opts=lopt, poisson=st.get('poisson', True),
                          beam=out.beam, recommended=bool(st.get('recommended')), width=width,
-                         elements_extra=st.get('elements_extra') or {}, preset=st.get('preset'), pileup=pu)
+                         elements_extra=st.get('elements_extra') or {}, preset=st.get('preset'), pileup=pu,
+                         element_rates=fitlines.result_rates(flu))       # #739 width law C: the window's rates
     out.plan = plan
     out.notices += plan.notices
     # #739 step 9: the one entry's two halves (fitcore.model), as the window: the sum (fitlines.run), then the

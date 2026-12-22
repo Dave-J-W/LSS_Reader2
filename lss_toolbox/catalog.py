@@ -1357,6 +1357,22 @@ TOOLS = (
          inputs=('docs/figures/family_lines/s99b_curves.csv', 'docs/figures/family_lines/s99b_numbers.csv'),
          data='public', defaults={'--out': OUT}, repo_out='docs/figures/family_lines', seconds=3),
 
+    Tool('width_law_singles', "Width law C on single spectra: closer to the truth than today's model? (#739)",
+         'fluo', 'figures', 'tests/tools/width_law_singles.py',
+         "Figure s116c: synthetic single Cu K spectra under a 10 keV beam, drawn at five truths (the law's width at "
+         "levels 0.090, 0.076 and 0.112 keV, today's 0.12 keV model with no rate term, and the law's width with a "
+         "low-energy tail and shelf) and Sum rates of 0.001 to 1.3 Mcps an element, each fitted through Fit lines "
+         "twice on the same draws: at today's model and at the law (the Sum's rates given). The area's bias, its "
+         "pull SD and coverage, the share fallen back and the held width, at two strengths.",
+         committed=('docs/studies/width_law_singles',),
+         docs=('docs/studies/width_law_singles/summary.md',),
+         data='synthetic', defaults={'--out': OUT},
+         variations=(
+             V('Quick look', '20 draws a cell in place of 100 (under 2 minutes on 2 jobs): the pattern, not the '
+               'decimals.', 'docs/studies/width_law_singles/summary.md### Regenerating', repeats='20'),
+         ),
+         repo_out='docs/studies/width_law_singles', seconds=600.0),
+
     Tool('mca_study', 'Study B figures: MCA line intensities (F90)', 'fluo', 'figures',
          'tests/tools/mca_study.py',
          'The owner\'s study of how to measure an MCA line (F90): the anatomy of the hard case, replicates with '

@@ -151,7 +151,8 @@ def _today():
         'family': {'mode': 'window', 'ratios': 'free'},
         'window': {'mode': 'fixed', 'range_kev': dict(pinning.FILE)},
         'peaks': {'centres_kev': dict(pinning.FILE)},
-        'width': {'from_run': True},
+        # rate_law: width law C (LSS_Reader2 #739; the owner, 2026-12-21: "Just make it optional, and on by default")
+        'width': {'from_run': True, 'rate_law': True},
         'statistics': {'weights': 'poisson', 'recommend': False, 'fallback': True, 'limits': True,
                        'line_test': 'off', 'fallback_core': 'gaussian'},
         'corrections': {'pileup': 'auto', 'tau_us': 0.0, 'sigma_tau_us': 0.0},
@@ -429,6 +430,11 @@ _ROWS = (
     ('peaks.centres_kev', 'name', None, 'model', "Centres, keV (blank: the line's)", 'peaks', 'main', 'both', True,
      None),
     ('width.from_run', 'flag', None, 'advanced', 'Noise from the elastic', 'width', 'advanced', 'both', False, None),
+    # width law C (#739; the owner, 2026-12-21: "Just make it optional, and on by default it seems to generally
+    # improve"): on, a held width grows with the count rate (fit_line_series' and ElementsOptions' width_law); off,
+    # it is held as before the law
+    ('width.rate_law', 'flag', None, 'model', 'Line width follows the count rate', 'width', 'main', 'both', False,
+     None),
     ('statistics.weights', 'choice', ('poisson', 'data'), 'model', 'Weights', 'statistics', 'main', 'both', False,
      None),
     ('statistics.recommend', 'flag', None, 'model', 'Method from the conditions', 'statistics', 'main', 'sum', False,
@@ -503,7 +509,7 @@ _PATHS = [r[0] for r in _ROWS]
 TAB_ONLY = ('line.free_share', 'line.free_length', 'line.free_step', 'line.pull_share') + \
     tuple(_PATHS[_PATHS.index('code.fitting'):])
 # fit_line_series' keywords the preset sets beyond the sum's four (PresetOptions.extra), by path
-EXTRA_KEYS = {'statistics.weights': 'poisson', 'width.from_run': 'width_from_run',
+EXTRA_KEYS = {'statistics.weights': 'poisson', 'width.from_run': 'width_from_run', 'width.rate_law': 'width_law',
               'statistics.fallback': 'fallback', 'statistics.limits': 'limits_when_refused', 'family.mode': 'family',
               'target.family': 'target'}
 # the rows the window applies around the fits (PresetOptions.window; LSS_Reader2 #738's B1 wires their controls)
@@ -1034,7 +1040,8 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                          shape_pull=shape_pull, shape_pull_target=li['pull_target'], line_test=st['line_test'],
                          fallback=bool(st['fallback']), limits=bool(st['limits']),
                          fallback_core=st['fallback_core'],
-                         centre=li['centre'])                               # the Line's centre row (#739)
+                         centre=li['centre'],                               # the Line's centre row (#739)
+                         width_law=bool(p['width']['rate_law']))            # #739 width law C's switch
     for key, part in (('free_share', 'tail'), ('free_length', 'tail'), ('free_step', 'step')):
         if li[key] and not li[part]['on']:
             words.append("the line: %s asked, but the %s is off" % (key.replace('_', ' '), part))
@@ -1072,6 +1079,7 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
     # leaves it to Fit lines' own rule there (#365, ``family``), as before
     sum_window = fam_mode == 'window' and bool(fam)
     extra = dict(poisson=st['weights'] == 'poisson', width_from_run=bool(p['width']['from_run']),
+                 width_law=bool(p['width']['rate_law']),
                  fallback=bool(st['fallback']), limits_when_refused=bool(st['limits']), family=fam, target=tgt,
                  family_lines='window' if sum_window else 'none',
                  family_ratios=p['family']['ratios'] if sum_window else 'table')
