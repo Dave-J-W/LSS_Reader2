@@ -154,7 +154,7 @@ def _today():
         # rate_law: width law C (LSS_Reader2 #739; the owner, 2026-12-21: "Just make it optional, and on by default")
         'width': {'from_run': True, 'rate_law': True},
         'statistics': {'weights': 'poisson', 'recommend': False, 'fallback': True, 'limits': True,
-                       'line_test': 'off', 'fallback_core': 'gaussian'},
+                       'line_test': 'off', 'fallback_core': 'preset'},
         'corrections': {'pileup': 'auto', 'tau_us': 0.0, 'sigma_tau_us': 0.0},
         'escape': {'scale': 'scan'},
         'checks': {'elements': True, 'partner_ev': 300.0, 'merge_fraction': 0.1},
