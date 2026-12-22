@@ -1879,7 +1879,13 @@ def _series(total, o, templates=None, template_scale=0.0, weights='poisson', kee
     start per point (height, background at x), or None where there is no line in the series' sum. ``templates``,
     ``template_scale``: the escape fitted (#739 step 5), as Fit lines passes them to ``peaks.fit_series``;
     ``weights``: ``peaks.fit_series``' (#739 step 6: the per-element fit's own); ``keep``: a dict given its 'ref', the
-    series fit of the sum (None where it raised; #739 step 9a)."""
+    series fit of the sum (None where it raised; #739 step 9a), and 'far' (its centre, the line asked for) where C1
+    sets its line aside.
+
+    C1 (#810, card s104): the series' line is the element's only within ``fluorescence.CENTRE_TOLERANCE`` of the
+    detector's width (at the default noise) of the line asked for, Fit lines' own rule (``credible_line``). Farther,
+    its centre ran onto something else in the box (the scatter peak, card s104: 0.9 keV above the line), and the start
+    is the line asked for at the detector's width, as where the sum shows no line."""
     x = total[0][:, 0]
     o, box = _window(x, o)
     try:
@@ -1890,8 +1896,14 @@ def _series(total, o, templates=None, template_scale=0.0, weights='poisson', kee
         ref, each = None, []
     if keep is not None:
         keep['ref'] = ref
-    if ref is not None and ref.ok and ref.peaks and each:
-        j = peaks.line_index(ref, o.centres)
+        keep.pop('far', None)
+    j = peaks.line_index(ref, o.centres) if ref is not None and ref.ok and ref.peaks and each else None
+    if j is not None and o.centres and abs(ref.peaks[j].centre - float(o.centres[0])) > \
+            _fl.CENTRE_TOLERANCE * detector_fwhm(float(o.centres[0])):           # C1 (#810, card s104)
+        if keep is not None:
+            keep['far'] = (float(ref.peaks[j].centre), float(o.centres[0]))
+        j = None
+    if j is not None:
         lo, hi = ref.window
         window = (max(lo, box[0]), min(hi, box[1]))
         return (ref.peaks[j].centre, ref.peaks[j].fwhm), window, each, j, len(ref.peaks) - 1
@@ -3691,6 +3703,11 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     names = {'own': ['height', 'centre', 'fwhm'] + ['b%d' % p for p in powers],
              'scale': ['height', 'centre', 'fwhm', 'scale'], 'held': ['height', 'centre', 'fwhm']}
     notes = []
+    far = keep.get('far') if series is None and hs is None else None
+    if far is not None:                                     # C1 (#810, card s104)
+        notes.append("the series' sum's line at %.4g keV is %.3g keV from the %.4g keV asked for, farther than %g of "
+                     "the detector's width (Fit lines' rule): set aside, so the line starts at the energy asked for, at "
+                     "the detector's width" % (far[0], abs(far[0] - far[1]), far[1], _fl.CENTRE_TOLERANCE))
     if not powers and opt.background != 'own':
         notes.append("background %r with no term: there is no background to %s, so the sum and each element are "
                      "fitted with none" % (opt.background, 'scale' if opt.background == 'scale' else 'hold'))
@@ -3772,7 +3789,8 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     info_t, info_e, sc_rec = [{}] * len(tot), [[{}] * len(tot) for _ in range(n_el)], {}
     if opt.scatter != 'none':
         with prog.stage(w_scatter, 4, 'the scatter peak') as sp:
-            held_t, held_e, info_t, info_e, sc_rec, sc_notes = _scatter_terms(tot_s, els_s, f, window, shape[0], opt,
+            listed = float(o.centres[0]) if o.centres else shape[0]       # C2 (#810, card s104): the line asked for
+            held_t, held_e, info_t, info_e, sc_rec, sc_notes = _scatter_terms(tot_s, els_s, f, window, listed, opt,
                                                                               progress=sp,
                                                                               escape_fitted=fitted_esc is not None)
         notes += sc_notes

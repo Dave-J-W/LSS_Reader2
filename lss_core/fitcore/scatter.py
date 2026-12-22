@@ -24,7 +24,9 @@ takes it only roughly. This module predicts it from the physics, sizes it away f
    each of unit size, drawn down under the line.
 3. **Sized away from the line** (``held_scatter``): the two parts' sizes, and the point's shift of the energy scale
    (within +-80 eV of the shape's), are fitted on the point's spectrum from max(E0 - 0.5, line + 0.45) to E0 + 0.6 keV
-   (the scatter peak and its high side, above the line's window), by Poisson NNLS, with the region's other K and L
+   (the scatter peak and its high side, above the line's window; from E0 - 0.15 keV where line + 0.45 is above that,
+   so that the window always takes in the peak, and ``line`` is the line asked for, not the fitted centre: #810's C2,
+   card s104), by Poisson NNLS, with the region's other K and L
    lines (the line's own Kbeta among them), two straight ramps and the line's own high tail (exponentials of 0.1, 0.3
    and 1 keV) beside them. A point whose window lacks the data (fewer than 10 channels, a spectrum ending below
    E0 + 0.1 keV, counts not finite) is not sized: ``HeldScatter.ok`` is False and nothing is held there.
@@ -136,6 +138,7 @@ SHAPE_NAMES = ('logR', 'angle', 'core', 'doppler', 'noise', 'escape', 'tail', 't
                'rtail_slope')
 LOGR_BOUND, FIT_BAD = 4.5, 100.0      # the study's test of a failed source fit (s56): R at 90 x A, or dev/dof > 100
 SIZE_LO, SIZE_HI, LINE_GAP = 0.5, 0.6, 0.45     # the sizing window: max(E0 - 0.5, line + 0.45) to E0 + 0.6 keV
+#                                                 (from E0 - 0.15 where line + 0.45 is above that: #810's C2)
 SHIFT_LIM = 0.08                      # the point's shift of the energy scale, within this of the shape's (keV)
 _LN2 = math.log(2.0)
 _FW2SIG = 1.0 / (2.0 * math.sqrt(2.0 * _LN2))
@@ -1010,10 +1013,14 @@ def held_scatter(x, counts, e0, line, shape, kernel=None, shift=None, extra_line
     if kernel is not None:
         fe, fc = np.convolve(fe, kernel, 'same'), np.convolve(fc, kernel, 'same')
     mask = (x > max(e0 - SIZE_LO, line + LINE_GAP)) & (x < e0 + SIZE_HI)
-    if mask.sum() < 10:
+    few = mask.sum() < 10
+    if few or line + LINE_GAP > e0 - 0.15:     # C2 (#810, card s104): the window always takes in the peak
         mask = (x > e0 - 0.15) & (x < e0 + SIZE_HI)
         words.append('scatter: the line within %.2f keV of the beam; sized on the peak and its high side only' %
-                     LINE_GAP)
+                     LINE_GAP if few else
+                     'scatter: the line %.2f keV below the beam, so the sizing window (from the line + %.2f keV) '
+                     'would start above the peak\'s low side; sized on the peak and its high side only'
+                     % (e0 - line, LINE_GAP))
     if mask.sum() < 10:
         return nothing('%d channels in the sizing window, fewer than 10' % int(mask.sum()))
     if not (np.all(np.isfinite(y[mask])) and np.all(np.isfinite(fe)) and np.all(np.isfinite(fc))):
