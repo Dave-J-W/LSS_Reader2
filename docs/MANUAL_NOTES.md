@@ -460,6 +460,24 @@ Each line: feature — where — default — script — notes entry (date).
     30 %; where it cannot be told from the offset (σQ shows a dash,
     Messages says why) the sharp edge fit sets Qoff. No error is widened
     by the misfit: the counting error and χ²/dof are given side by side.
+- The run's median σ_Q after the dot in the σQ label (#864, owner
+  2026-12-22: "Add per-run median").
+  - What it does: after each Ref Patch result, on a thread, the joint fit
+    is made on the first scan of every reflectivity series of the SPEC
+    file that crosses the edge, each reduced alone with the tab's ROI,
+    background, bad pixels and error model; the label shows the median at
+    the curve's energy, Messages its quartiles and counts, and the
+    workbook's Settings keep it (section qres_run), with each edge.
+  - When to use it: as the run's resolution for a fitter, rather than one
+    curve's, which rests on the two points either side of its edge.
+  - The caveat: an edge whose fit reads no width is left out, and so is
+    one whose width reads below 1 × 10⁻⁴, the studies' floor: the fit's own
+    flags catch only about half of truly sharp synthetic edges, which mostly
+    read below it (card s06 of docs/trails/864-qoff-resolution), and one of
+    the owner's runs read a median of 5 × 10⁻⁵ before the floor (card s07).
+    A sharp edge can still, rarely, read a width above the floor (one in 60
+    read 3.6 × 10⁻⁴); the median shrugs off one such edge. Real edges are
+    about 4 × 10⁻⁴ wide.
 - "R_F with resolution" right of R/RF (#864, off by default): R/R_F is
   divided by R_F smeared by the fitted σ_Q, which removes the dip and peak
   a smeared edge leaves with the sharp R_F. Use it for looking at the edge
@@ -3174,6 +3192,18 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: every built-in preset's shape is Gaussian, so no built-in number moves. The fallback's error is still
     conditional on the detector's width, and a pseudo-Voigt's share on the sum's fit (0.5 where that fit finds no
     line).
+- **The guard on a fitted Si escape** (#739, the one fit engine; the owner's answer of 2026-12-19, "Fall back to
+  stripping"):
+  - What it does: with the Si escapes row at Auto or Fitted, the escape's size found on the series' sum is kept only
+    if it is an escape's: never negative, and within a factor 5 of the strip's (Reed's fraction times the escape's
+    scale). Otherwise the spectra are stripped at the escape's scale, as the default does, and the Messages pane says
+    "is negative (the guard, #739 ...): stripped at ... x Reed's fraction" (or too large, too small).
+  - When to use it: nothing to set. On real fixed-beam spectra a forced fit's size is no escape's almost everywhere
+    (on 708 of 761 lines; the escape is a tiny part of the box there), and on two real energy scans it came out
+    negative; Auto's gate let 10 lines through on that census and the guard stripped 9.
+  - Caveat: the strip is the default's, so where the escape is real but the sum's simple model misreads it beyond a
+    factor 5 the escape is stripped at the scale given rather than fitted. Auto's gate passing on an infinite ratio
+    (the box's counts less the line at or below 0) is a separate question, raised on #739.
 - **Line's centre: pulled or held** (#739, the one fit engine; the owner's answer of 2026-12-19, comment 7879611576):
   - What it does: a row under Fit setup's Line part, Advanced: 'pulled' (the default, the fit of before) leaves the
     line's centre free at each point, softly pulled toward the series fit's centre (the Centre pull row); 'held'
