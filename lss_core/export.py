@@ -159,14 +159,15 @@ def file_names(rec, base, fmt):
     return [base + FORMATS[fmt][0]]
 
 
-def rrf_of(ref, qc, qoff=0.0):
+def rrf_of(ref, qc, qoff=0.0, rf_smear=None):
     """R/R_F of an (N, ≥3) R as the window makes it: Qz + Qoff, then R and dR divided by R_F(Qz + Qoff, Qc)
-    (``lss_core.stitching.fresnel``, the window's ``MainWindow.fresnel``)."""
-    from .stitching import fresnel
+    (``lss_core.stitching.fresnel``, the window's ``MainWindow.fresnel``), or by R_F smeared by the fitted Qz
+    resolution when ``rf_smear`` ({sigma_q, beta, energy_kev}, #864) is given (``fresnel.rf_of``)."""
+    from .fresnel import rf_of
     r = np.array(ref, dtype=float, copy=True)
     with np.errstate(divide='ignore', invalid='ignore'):
         r[:, 0] = r[:, 0] + float(qoff)
-        f = fresnel(r[:, 0], float(qc))
+        f = rf_of(r[:, 0], float(qc), rf_smear)
         r[:, 1] = r[:, 1] / f
         r[:, 2] = r[:, 2] / f
     return r
@@ -187,6 +188,23 @@ def edge_of(rec):
         except Exception:
             pass
     return None, None, ''
+
+
+def smear_of(rec):
+    """The R_F smearing an R/R_F of ``rec`` was made with (#864, 'R_F with resolution'): its settings' or its
+    recipe's ``rf_smear``, else None (the sharp R_F)."""
+    st = rec.settings or {}
+    if st.get('rf_smear'):
+        return dict(st['rf_smear'])
+    if rec.recipe:
+        try:
+            from . import live
+            kw = live.parse(rec.recipe).kwargs
+            if kw.get('rf_smear'):
+                return dict(kw['rf_smear'])
+        except Exception:
+            pass
+    return None
 
 
 def _ref(rec):
@@ -242,7 +260,7 @@ def export(rec, base, formats=None, options=None, spec_file=None):
 def _rrf(rec):
     qc, qoff, _src = edge_of(rec)
     if qc is not None:
-        return rrf_of(_ref(rec), qc, qoff)
+        return rrf_of(_ref(rec), qc, qoff, smear_of(rec))
     if rec.sibling_rrf is not None and len(rec.sibling_rrf):
         return np.asarray(rec.sibling_rrf, float)[:, :3]
     raise ValueError('no Qc was saved with %s (saved before 2026-12-01, and its recipe names none): reduce it '
@@ -305,10 +323,16 @@ def saved_covdata(rec):
     qc, qoff, _src = edge_of(rec)
     rrf = None
     if qc is not None:
-        r = rrf_of(d, qc, qoff)
+        smear = smear_of(rec)
+        r = rrf_of(d, qc, qoff, smear)
         with np.errstate(divide='ignore', invalid='ignore'):
-            sm = np.asarray(cv['sigma_meas'], float) / fresnel(r[:, 0], qc)
-        rrf = ce.CovData(r[:, 0], r[:, 1], sm, cv['W'], cv['Sigma'], cv['labels'], r[:, 2], dict(prov, kind='rrf'))
+            if smear:                              # #864: the R_F the R/R_F was made with
+                from .fresnel import rf_of
+                sm = np.asarray(cv['sigma_meas'], float) / rf_of(r[:, 0], qc, smear)
+            else:
+                sm = np.asarray(cv['sigma_meas'], float) / fresnel(r[:, 0], qc)
+        rrf = ce.CovData(r[:, 0], r[:, 1], sm, cv['W'], cv['Sigma'], cv['labels'], r[:, 2],
+                         dict(prov, kind='rrf', rf_smear=smear) if smear else dict(prov, kind='rrf'))
     if cv.get('parameters'):                   # the fitter's priors as saved (#378)
         ref, rrf = ce.with_parameters(ref, rrf, cv['parameters'])
     if cv.get('optional_terms'):               # the between-scan term as saved (#375)

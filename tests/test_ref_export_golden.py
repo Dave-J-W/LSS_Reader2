@@ -56,7 +56,7 @@ def reduce_and_save(w, qapp, recorder, out, scan_rows, drops=(), rrf=True,
     if method is not None:
         w.setPreference('ref_patch_method', method)
     if method == 'legacy' and qoff is None:
-        w.setPreference('ref_qoff_mode', 'manual')   # the fixtures have Qoff 0; it is proposed by itself since #429
+        w.setPreference('ref_qoff_method', 'manual')   # the fixtures have Qoff 0; it is set by itself since #429
     if ff == 'legacy':
         w.setPreference('pilatus_ff_legacy', True)
     if errors == 'legacy':
@@ -220,7 +220,7 @@ def test_legacy_box_writes_the_fixtures_beside_the_default_patch(case, loaded, q
     "+ legacy" box ticked (owner, 2026-12-07), Export also writes <name>_ref_legacy.txt and _rrf_legacy.txt,
     which hold the legacy fixtures to rule 3's tolerance. The error model and flat field are the fixtures' own
     (they were written with them); the patch method and the main files are the window's default."""
-    loaded.setPreference('ref_qoff_mode', 'manual')    # the fixtures have Qoff 0 (the qoff case sets its own)
+    loaded.setPreference('ref_qoff_method', 'manual')    # the fixtures have Qoff 0 (the qoff case sets its own)
     loaded.refLegacyCheckBox.setChecked(True)
     seen = legacy_golden.capture(monkeypatch)
     out = str(tmp_path / 'out')

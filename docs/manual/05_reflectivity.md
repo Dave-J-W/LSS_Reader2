@@ -17,7 +17,7 @@ data in two pages; this chapter gives every option.
 2. Optional: on the Pilatus tab press **Reflectivity**, and check the counted box on a few frames.
 3. On the Pilatus tab press **Ref Patch**, and step through the joins with **Next>>**.
 4. On the Reflectivity tab, check **Qc** (set it from **Subphase**). R/R_F is on show by default, and Qoff is
-   proposed by itself when the patch appears; type another value, or set Qc and propose again.
+   set by itself when the patch appears, with the Qz resolution σQ beside it; a new Qc sets them again.
 5. **Export** writes `<name>_ref.txt` and `<name>_rrf.txt` for XModFit, with their covariance sidecars. The
    result is already saved in the workbook.
 
@@ -277,26 +277,30 @@ It needs Qc, and a small offset Qoff.
 1. **Set Qc first, from the subphase.** **Subphase** (right of Qc) offers water (Qc 0.02173 Å⁻¹), D₂O and
    several salt solutions, each from its density and electron density (hover an entry for its source), and
    **From an electron density...** for any other.
-2. **Qoff is proposed by itself** when a Ref Patch result appears, at the Qc in the field. The menu beside
-   **Propose** sets how:
-   - **Edge fit** (the default): a model fit of the plateau and the drop; its value and error go to the
-     Messages pane.
+2. **Qoff is set by itself** when a Ref Patch result appears, and again when Qc changes. The box right of
+   Qoff sets how, and picking a way sets Qoff again at once:
+   - **Qres and Qoff joint fit** (the default): Qoff and the Qz resolution σ_Q fitted together at the
+     edge. Where no width can be told from the offset (as on the NX school file), the sharp edge fit is
+     used and Messages says why.
+   - **Edge fit, sharp**: a model fit of the plateau and the drop with a sharp R_F (the default until #864).
    - **Roughness**: the smoothness of R/R_F through the edge, the by-eye criterion.
-   - **Edge fit + SPEC file (not yet)**: not built yet; the edge fit is used, and the message says so.
-   - **Manual**: nothing is set by itself.
+   - **Edge fit + SPEC file (not yet)**: not built yet; the sharp edge fit is used, and the message says so.
+   - **Manual**: Qoff is not set by itself.
 
-   A Qoff you type is kept until you type another or change the mode; changing the mode proposes again.
-3. **Propose** fits the curve on show at the Qc in the field and offers both values in a menu: the edge fit,
-   with its error, and the roughness criterion as a second opinion. The field changes only when you pick
-   one. Use it after changing Qc, since a proposal made at the old Qc no longer fits.
+   A Qoff you type is kept until you pick a way again. The value, its error and the fit's χ²/dof go to the
+   Messages pane; no error is widened by the misfit.
+3. **σQ**, right of that box, is the Qz resolution fitted with Qoff (a dash when none was fitted). It is
+   saved with the result, in the sidecar, the .ort file and the workbook.
+4. **R_F with resolution**, right of R/RF and off by default, divides R/R_F by R_F smeared by that
+   resolution; the sharp R_F leaves a dip and a peak at a smeared edge.
 
 Press Enter in Qc or Qoff and the curve is redrawn at once. The automatic save to the workbook follows
 1.5 s after the last value typed, so typing several values saves once.
 
 Qc and Qoff move the edge together, so a wrong Qc moves Qoff by the same amount; that is why Qc comes from
-the subphase and not from a fit. The beamline's Qz resolution rounds the edge, which reads as a slightly
-negative Qoff: the proposal makes R/R_F continuous, but it is a true angle offset only once R_F is
-convolved with the resolution, which the reader does not do yet.
+the subphase and not from a fit. The beamline's Qz resolution rounds the edge; a sharp R_F reads that as a
+slightly negative Qoff, so the default fits the resolution with it, and **R_F with resolution** makes R/R_F
+continuous with the true offset.
 
 R/RF is a display choice: Export writes both files either way. Qoff changes R/R_F and the `_rrf.txt` and
 `.ort` files, not R. Save puts R/R_F in the workbook while R/RF is ticked.

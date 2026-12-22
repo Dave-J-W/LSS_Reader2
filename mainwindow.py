@@ -477,7 +477,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.ui.pilPinholeCheckBox.blockSignals(True)
         self.ui.pilPinholeCheckBox.setChecked(True)      # pinhole geometry is the default (owner, 2026-11-18)
         self.ui.pilPinholeCheckBox.blockSignals(False)
-        addendumtip.tip(self.ui.pilPinholeCheckBox,'Pinhole geometry (the default) for the horizontal angle of frames at Det_Th above 1 deg.',
+        addendumtip.tip(self.ui.pilPinholeCheckBox,'Pinhole geometry (the default) for the horizontal angle of frames at Det_Th above 1 deg, in cuts and the GISAXS map.',
                         'pilatus.pinhole')
         self.ui.pilLogIntCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.imageSelectAllCheckBox.clicked.connect(self.selectAllImages)
@@ -5732,6 +5732,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.pilErrorData={}
         self.pilGIOXSData={}
         self.pilGIOXSErrorData={}
+        self.pilGIOXSTerms={}       # #607: each GIOXS frame's monitor parts (budget error model; None otherwise)
         self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
 
     def pilSelectFrames(self,rows):
@@ -5843,9 +5844,12 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 self.pilGIOXSData[i]=self.pilatus.imageData   #for GIOXS data, bg substraction has to be done in 1D format. So keep it without bg image substraction
                 self.pilGIOXSErrorData[i]=self.pilatus.errorData
                 terms=None
+                self.pilGIOXSTerms[i]=None
                 if self.errorModel.budget:
                     terms=MonitorTerms()
                     terms.extend(self.pilatus.monitorTerms)
+                    self.pilGIOXSTerms[i]=MonitorTerms()     # #607: before the background takes its part
+                    self.pilGIOXSTerms[i].extend(self.pilatus.monitorTerms)
                 # frame - fac x B, its variance, B's monitor terms at -fac and the clamp: one implementation with
                 # Experiment.cut(background=...) (lss_core.normalise.subtract_background)
                 self.pilData[i],self.pilErrorData[i],terms=normalise.subtract_background(
@@ -7420,8 +7424,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     WRAP_ROWS=(('horizontalLayout_29','pilToolsRow',(('gidComboBox','gidPatchPushButton','gidWorksheetPushButton'),
                                                      ('pilCutDirComboBox','cutAxisComboBox'))),
-               ('horizontalLayout_16','refToolsRow',(('label_14','refQoffLineEdit','refQoffProposePushButton',
-                                                      'refQoffModeComboBox'),)),
+               ('horizontalLayout_16','refToolsRow',(('label_14','refQoffLineEdit','refQoffModeComboBox',
+                                                      'refSigmaQLabel'),
+                                                     ('refRRFCheckBox','refRrfResolutionCheckBox'))),
                ('horizontalLayout_30','plotToolsRow',()))   # each row's controls kept on one line: what the owner
                                                             # placed side by side (Q-GID-1/5, F79, F97)
 
@@ -7768,9 +7773,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         nums=self.selectedPilFramesNums
         geometry=gioxsmod.Geometry(self.pilSelected_Wavelength[0],self.pilSelected_Dist[0],self.pilSelected_Alpha[0],
                                    self.pilSelected_TrueAlpha[0],cen)
+        # #607 (the owner's b2, 2026-12-20): in the budget error model the profiles' errors carry the monitor term,
+        # each frame's and the background image's, as the diffuse cut and the Dynamics track do
+        budget=self.errorModel.budget
+        terms=[getattr(self,'pilGIOXSTerms',{}).get(i) for i in nums] if budget else None
+        bg_terms=getattr(self,'bgMonitorTerms',None) if budget else None
         self.gioxsResult=gioxsmod.reduce([self.pilGIOXSData[i] for i in nums],[self.pilGIOXSErrorData[i] for i in nums],
                                          geometry,self.bgData,self.bgError,band,aveframe=aveframe,
-                                         avepoint=avepoint,labels=list(nums))
+                                         avepoint=avepoint,labels=list(nums),terms=terms,bg_terms=bg_terms)
         self.gioxsdata={i:data for i,(label,data) in enumerate(self.gioxsResult.profiles)}
         self.gioxsname=dict(enumerate(self.gioxsResult.names))
         self.gioxsbgdata=self.gioxsResult.background
@@ -8010,12 +8020,15 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                  self.sumData, self.sumErrData = self.gisaxsData([self.selectedPilFramesNums[0]])   # per Monc (owner, 2026-11-23)
             # the map is lss_core.gisaxs's (#399 part 5), one number for this window and the experiment layout; the
             # first frame's geometry; the pinhole box: the horizontal angle takes the distance between S4 & S5 (the
-            # pinhole setup) at every Det_Th, the sample-detector distance otherwise
+            # pinhole setup) above Det_Th 1 deg, the sample-detector distance below it and with the box unticked
+            # (#682, the owner's a2 of 2026-12-20, provisional; gisaxs.horizontal_distance, as Experiment.gisaxs_frame)
             from lss_core import gisaxs as gisaxsmod
             distance = self.distance[0]
-            if self.ui.pilPinholeCheckBox.checkState()!= 0:
+            pinhole = self.ui.pilPinholeCheckBox.checkState()!= 0
+            if pinhole:
                 self.distance = np.array(self.pilSelected_PDist)  # distance between S4 & S5 for pinhole setup
-            geometry = gisaxsmod.Geometry(distance, self.xcenter[0], self.ycenter[0], self.distance[0], self.alpha[0],
+            hdist = gisaxsmod.horizontal_distance(distance, self.pilSelected_PDist[0], self.dth[0], pinhole)
+            geometry = gisaxsmod.Geometry(distance, self.xcenter[0], self.ycenter[0], hdist, self.alpha[0],
                                           self.truealpha[0], self.dth[0], self.wavelength[0], self.pilatus.pix_size,
                                           self.pilatus.NCOLS, self.pilatus.NROWS)
             self.pilGisaxsMap = gisaxsmod.qmap(self.sumData, self.sumErrData, geometry)
@@ -9219,11 +9232,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     # ---- F79 (owner; tools man's core, lss_core.fresnel): Qc from the subphase, Qoff proposed ----
 
     def initFresnelButtons(self):
-        """'Subphase ▾' beside Qc and 'Propose' beside Qoff on the Reflectivity
-        tab. Nothing is applied by itself (rule 12): a menu offers the values
-        and the field changes only when one is picked. Qc first: a wrong Qc
-        moves the proposed Qoff one for one (docs/studies/qoff/summary.md)."""
-        from PyQt5.QtWidgets import QToolButton, QPushButton, QMenu
+        """'Subphase ▾' beside Qc; beside Qoff, the box choosing how Qoff is set by itself and the Qz resolution σ_Q
+        fitted with it; 'R_F with resolution' beside R/RF, off by default. #864 (owner, 2026-12-21: "get q offset
+        as best as we can, along with the resolution of q, don't scale by any bogus factors, and do these things
+        without user input. The button for propose offset should only be needed if there are other options for
+        that proposition algorithms"): Qoff and σ_Q are fitted for every Ref Patch result and when Qc changes; the
+        box holds the other ways, and picking one sets Qoff again at once, so the Propose button went. Qc first:
+        a wrong Qc moves Qoff one for one (docs/studies/qoff/summary.md)."""
+        from PyQt5.QtWidgets import QToolButton, QMenu, QComboBox, QLabel, QCheckBox
         from lss_core import fresnel
         lay=self._layoutHolding(self.ui.refQcLineEdit)
         qc=QToolButton(self)
@@ -9244,25 +9260,30 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         menu.setToolTipsVisible(True)
         qc.setMenu(menu)
         self.refQcMenu=menu
-        qoff=QPushButton('Propose',self)
-        qoff.setObjectName('refQoffProposePushButton')
-        addendumtip.tip(qoff,'Offers Qoff values fitted to the reflectivity on show, at the Qc in the field.','ref.qoff-propose')
-        qoff.clicked.connect(self.proposeRefQoff)
-        from PyQt5.QtWidgets import QComboBox
         mode=QComboBox(self)
         mode.setObjectName('refQoffModeComboBox')
         for key,text in self.REF_QOFF_MODES:
             mode.addItem(text,key)
         mode.setCurrentIndex(max(0,mode.findData(self.refQoffMode())))
-        addendumtip.tip(mode,'How Qoff is proposed by itself when a Ref Patch result appears.','ref.qoff-mode')
-        mode.currentIndexChanged.connect(lambda i:self.refQoffModeChanged(str(mode.itemData(i))))
+        addendumtip.tip(mode,'How Qoff is set by itself; picking a way sets it again now.','ref.qoff-mode')
+        mode.activated.connect(lambda i:self.refQoffModeChanged(str(mode.itemData(i))))   # a pick, even the same
+        sq=QLabel('\u03c3Q \u2013',self)
+        sq.setObjectName('refSigmaQLabel')
+        addendumtip.tip(sq,'The Qz resolution (Gaussian sigma, 1/A) fitted with Qoff at the edge.','ref.sigma-q')
+        rr=QCheckBox('R_F with resolution',self)
+        rr.setObjectName('refRrfResolutionCheckBox')
+        rr.setChecked(bool(self.prefs.get('rrf_resolution',False)))
+        addendumtip.tip(rr,'Divide R/RF by R_F smeared by the fitted Qz resolution.','ref.rrf-resolution')
+        rr.toggled.connect(self.refRrfResolutionToggled)
         if lay is not None:
             lay.insertWidget(lay.indexOf(self.ui.refQcLineEdit)+1,qc)
-            lay.insertWidget(lay.indexOf(self.ui.refQoffLineEdit)+1,qoff)
-            lay.insertWidget(lay.indexOf(qoff)+1,mode)
-        self.refQcSubphaseToolButton,self.refQoffProposePushButton=qc,qoff
-        self.refQoffModeComboBox=mode
-        self.refQoffMenu=None
+            lay.insertWidget(lay.indexOf(self.ui.refQoffLineEdit)+1,mode)
+            lay.insertWidget(lay.indexOf(mode)+1,sq)
+        rlay=self._layoutHolding(self.ui.refRRFCheckBox)
+        if rlay is not None:
+            rlay.insertWidget(rlay.indexOf(self.ui.refRRFCheckBox)+1,rr)
+        self.refQcSubphaseToolButton=qc
+        self.refQoffModeComboBox,self.refSigmaQLabel,self.refRrfResolutionCheckBox=mode,sq,rr
 
     def exportSample(self):
         """The sample of the reflectivity on show, from the macro that ran its
@@ -12278,7 +12299,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                              beam=self.mcaBeamEnergy(nums),
                              recommended=bool(self.prefs.get('mca_fit_recommended',False)),
                              width=width,elements_extra=self.mcaPresetExtra(),preset=self.mcaPreset,pileup=pileup,
-                             beams=beams)
+                             beams=beams,rate_ents=self.mcaPileupEnts(nums),rate_elements=list(self.mcaChannels()) or None)
 
     @heartbeat.run          # #743: a run of the heartbeat (views.heartbeat), when it is on
     def mcaFitLines(self):
