@@ -5,8 +5,9 @@ records the switch only where the law can act; main man, 2026-12-21).
 The golden (tests/reference/width_law_old.json) holds the fits of main before the law (with #861 merged), on the
 synthetic seven-element file: the Width 'detector' on a series, and one spectrum under the width 'auto' and
 'detector'. A recipe without `width_law` and one with `width_law=False` must give those fits. On the PC that made it
-they agree to the bit (the census of card s117 checks the same on real scans); here within rel 1e-12, because CI's
-BLAS is not this PC's and hard-coded numbers are never held to the bit on CI. The two recipes take one code path, so
+they agree to the bit (the censuses of cards s117 and s118 check the same on real scans); here within rel 1e-9,
+because CI's BLAS is not this PC's and hard-coded numbers are never held to the bit on CI (347d0ee7's lesson; CI's
+first run differed by up to 7.05e-12 relative). The two recipes take one code path, so
 they agree with each other exactly.
 
 Regenerate only from a tree of main before the law (the golden is main's, not this branch's):
@@ -69,5 +70,5 @@ def test_a_recipe_without_width_law_or_with_it_off_is_remade_as_before_the_law(t
     record['width'].pop('rate_law', None)                  # a preset record saved before the switch
     rows2, fwhm2 = _fits(tmp_path / 'record', name, preset=record)
     assert np.array_equal(rows0, rows2, equal_nan=True) and np.array_equal(fwhm0, fwhm2, equal_nan=True)
-    np.testing.assert_allclose(rows0, np.asarray(want['rows'], float), rtol=1e-12, atol=0, equal_nan=True)
-    np.testing.assert_allclose(fwhm0, np.asarray(want['fwhm'], float), rtol=1e-12, atol=0, equal_nan=True)
+    np.testing.assert_allclose(rows0, np.asarray(want['rows'], float), rtol=1e-9, atol=0, equal_nan=True)
+    np.testing.assert_allclose(fwhm0, np.asarray(want['fwhm'], float), rtol=1e-9, atol=0, equal_nan=True)
