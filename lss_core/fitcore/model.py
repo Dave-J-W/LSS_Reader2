@@ -101,7 +101,8 @@ def rung0_options(po, n_spectra, beam_kev=None, noise_set=None, escape_scale=1.0
                                width_from_run=x['width_from_run'], escape_scale=escape_scale,
                                target=x.get('target'), n_spectra=n_spectra,
                                family_lines=x.get('family_lines', 'none'),           # #739 (c): the family's
-                               family_ratios=x.get('family_ratios', 'table'))        # groups in the Sum
+                               family_ratios=x.get('family_ratios', 'table'),        # groups in the Sum
+                               width_law=bool(s.get('width_law', x.get('width_law', True))))   # #739's switch
 
 
 def _xeray(data, fo, on_xeray=None):
@@ -180,7 +181,9 @@ def fit_sum(data, po, *, elements=None, elements_options=None, beam_kev=None, no
                                       family=po.extra.get('family'), target=po.extra.get('target'),
                                       family_lines=po.extra.get('family_lines', 'none'),
                                       family_ratios=po.extra.get('family_ratios', 'table'),
-                                      progress=progress, on_fit=on_fit, on_xeray=on_xeray, **kw)
+                                      progress=progress, on_fit=on_fit, on_xeray=on_xeray,
+                                      rates=po.sum.get('rates'), n_elements=po.sum.get('n_elements'),
+                                      width_law=bool(po.sum.get('width_law', True)), **kw)
         both = dict(both, elements=None)
     else:
         spectra = list(elements) if elements is not None else []

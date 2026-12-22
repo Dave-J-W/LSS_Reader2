@@ -12299,7 +12299,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                              beam=self.mcaBeamEnergy(nums),
                              recommended=bool(self.prefs.get('mca_fit_recommended',False)),
                              width=width,elements_extra=self.mcaPresetExtra(),preset=self.mcaPreset,pileup=pileup,
-                             beams=beams)
+                             beams=beams,rate_ents=self.mcaPileupEnts(nums),rate_elements=list(self.mcaChannels()) or None)
 
     @heartbeat.run          # #743: a run of the heartbeat (views.heartbeat), when it is on
     def mcaFitLines(self):

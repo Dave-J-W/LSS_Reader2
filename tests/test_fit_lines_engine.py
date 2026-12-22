@@ -99,8 +99,14 @@ def assert_same(new, old):
     assert new['fit_lines_refused'] == (old['refused'] if not old['each'] else '')
 
 
+# the gate's cases without rates: Fit lines alone (the sum, no elements) takes no rates yet (#739, width law C: its
+# fallback holds the law at no rate, 0.12 keV by default); the cases with rates hold the per-element engine to the
+# chain (tests/test_line_test.py)
+GATE = [c for c in T.CASES if 'with rates' not in c]
+
+
 @pytest.mark.parametrize('poisson', [True, False], ids=['poisson', 'data'])
-@pytest.mark.parametrize('case', list(T.CASES))
+@pytest.mark.parametrize('case', GATE)
 def test_fit_lines_is_its_chain_before_9b_on_every_case_of_the_gate(case, poisson):
     make, kind = T.CASES[case]
     _sp, tot, o, fkw, _ekw = make()
@@ -132,7 +138,6 @@ def _cases():
     empty = [d.copy() for d in tot]
     empty[-1][:, 1:] = 0.0                                # an aborted point: no count, no sigma
     return {
-        "no line energy, the detector's width": (tot, dataclasses.replace(box, centres=()), dict(detector_width=True)),
         "no line energy, the sum's width": (tot, dataclasses.replace(box, centres=()), {}),
         'no line energy, one spectrum': (tot[:1], dataclasses.replace(box, centres=()), {}),
         'the check off': (tot, box, dict(credible=False)),
@@ -203,3 +208,30 @@ def test_where_fit_lines_refused_it_gives_a_number_with_its_reason(case):
         assert new['fallback'].startswith(E.UNCHECKED) and new['fallback_kind'] == ''
     for r in new['each']:
         assert np.isfinite(r.peaks[0].area) and np.isfinite(r.peaks[0].area_err) and r.peaks[0].area_err > 0
+
+
+C0_KEYS = tuple(k for k in KEYS if k not in ('options', 'width_at'))
+
+
+@pytest.mark.parametrize('name', ['a line asked for', 'no line energy', 'the noise measured from the run'])
+def test_fit_lines_detector_width_on_a_series_with_no_rates_is_its_width_from_the_sum(name):
+    """#739, width law C (the owner's answer to mockup m08a, 2026-12-20): the detector's width on a series holds the
+    series' own width moved by the rate; with no rates (C0) that is the width from the sum, to the bit in every fit
+    and every record but the options and the energy the width was asked at (main man, 2026-12-21: a check, not
+    only a sentence). One spectrum keeps the detector's width (#334; test_one_spectrum_width.py)."""
+    sp, tot = T.gen()
+    run, run_o = RW._series(0.17, 30000), RW._options()
+    data, o, kw = {'a line asked for': (tot, T.fo(), {}),
+                   'no line energy': (tot, dataclasses.replace(T.fo(), centres=()), {}),
+                   'the noise measured from the run': (run, run_o, dict(beam_kev=10.0))}[name]
+    c = fl.fit_line_series(data, o, detector_width=True, **kw)
+    s = fl.fit_line_series(data, o, detector_width=False, **kw)
+    assert c['each'] and len(c['each']) == len(s['each'])
+    out = []
+    for k, (a, b) in enumerate(zip(c['each'], s['each'])):
+        for name_ in FIT_FIELDS:
+            if name_ != 'options':
+                _diffs(getattr(a, name_), getattr(b, name_), 'each[%d].%s' % (k, name_), out)
+    for key in C0_KEYS:
+        _diffs(c[key], s[key], key, out)
+    assert not out, out[:10]

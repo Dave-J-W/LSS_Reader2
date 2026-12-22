@@ -3723,6 +3723,35 @@
                   },
                   "tooltip": "Detector noise, keV."
                  },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
+                 },
                  [
                   {
                    "addendum": "mca.fit-setup.width",
@@ -10971,6 +11000,35 @@
                   },
                   "tooltip": "Detector noise, keV."
                  },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
+                 },
                  [
                   {
                    "addendum": "mca.fit-setup.width",
@@ -15544,6 +15602,35 @@
                   },
                   "tooltip": "Detector noise, keV."
                  },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
+                 },
                  [
                   {
                    "addendum": "mca.fit-setup.width",
@@ -19799,6 +19886,35 @@
              "finished": 1
             },
             "tooltip": "Detector noise, keV."
+           },
+           {
+            "kind": "label",
+            "text": "Line width follows the count rate"
+           },
+           {
+            "addendum": "mca.fit-setup.width",
+            "box": [
+             {
+              "addendum": "mca.fit-setup.width",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "",
+              "tooltip": "Line width follows the count rate."
+             },
+             {
+              "hidden": true,
+              "kind": "label",
+              "text": ""
+             }
+            ],
+            "signals": {
+             "edited": 1,
+             "finished": 1
+            },
+            "tooltip": "Line width follows the count rate."
            },
            [
             {
@@ -25010,6 +25126,35 @@
                    "finished": 1
                   },
                   "tooltip": "Detector noise, keV."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
                  },
                  [
                   {
