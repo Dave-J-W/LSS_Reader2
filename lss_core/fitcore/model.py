@@ -59,8 +59,11 @@ accepted run's.
 depend on them): ``on_xeray(k, XeRayFit)`` with spectrum k's XeRay fit as soon as it is made, the very object the
 result's 'xeray' holds (as ``fit_line_series``' own: Fit lines' window draws it until the Sum's fit replaces it),
 ``on_fit(k, FitResult)`` with the Sum's fit at point k (Fit lines' own under 'two-models'; the engine's sum under the
-others), ``on_point(k, PointFit)`` with the engine's point k (``elements.fit_elements``). None is called with the
-recommender on: its tried fits are not the result, and Fit lines' recommended path has no live fits either.
+others), ``on_point(k, PointFit)`` with the engine's point k (``elements.fit_elements``). With the recommender on
+(LSS_Reader2 #743, the owner's ruling (d) of 2026-12-20: the recommended fit drawn live, then redrawn once),
+``on_method(method)`` is called as each fit tried starts and ``on_fit`` with each of its points' Sum fits as it is
+made (``fluorescence.fit_line_series_recommended``' hooks), so that a window clears what the last try drew; its tried
+fits are not the result, so ``on_xeray`` and ``on_point`` are not called then, and nothing is called at the end.
 """
 from dataclasses import replace
 
@@ -133,14 +136,15 @@ def _runner(base, spectra, xr):
     fallback is on (``RECOMMENDER_FALLBACK``, a note where ``base`` has it off)."""
     def run(data, options, noise_kev=fl.NOISE_KEV_DEFAULT, progress=None, noise_set=None, beam_kev=None,
             measured_noise=None, escape_scale=1.0, poisson=True, detector_width=False, strip_escapes=True,
-            credible=True, **_):
+            credible=True, on_fit=None, **_):
         dw = (len(data) == 1) if detector_width is None else bool(detector_width)
         eo = replace(base, line_options=options, weights='poisson' if poisson else 'data',
                      width='detector' if dw else 'sum', strip_escapes=strip_escapes,
                      escape_scale=float(escape_scale) if strip_escapes is not False else 1.0,
                      line_test='on' if credible else 'nocheck', noise_kev=float(noise_kev), noise_set=noise_set,
                      beam_kev=base.beam_kev if base.beam_kev is not None else beam_kev, fallback=True).check()
-        fe = E.fit_elements(spectra, list(data), eo, progress=progress)
+        point = None if on_fit is None else (lambda k, pf: on_fit(k, pf.total))     # the live hook (module docs)
+        fe = E.fit_elements(spectra, list(data), eo, progress=progress, on_point=point)
         if not base.fallback:                   # the preset's Fallback off, overridden (#809)
             fe.notes = '; '.join(n for n in (fe.notes, RECOMMENDER_FALLBACK) if n)
         both = _sum_of(fe, data, eo, xr)
@@ -153,15 +157,15 @@ def _runner(base, spectra, xr):
 
 def fit_sum(data, po, *, elements=None, elements_options=None, beam_kev=None, noise_set=None, escape_scale=1.0,
             recommend=False, experiment_type=None, angle_deg=90.0, progress=None, on_fit=None, on_point=None,
-            on_xeray=None):
+            on_xeray=None, on_method=None):
     """The first half (module docs): the Sum of the series ``data`` ([(N, 3)] energy keV / value / sigma per point; a
     single spectrum is a series of one) under ``po`` (``options_of`` / ``presets.to_options``). ``elements``: per
     element its series (as ``elements.fit_elements`` takes them), or None (a one-element detector or a single spectrum:
     the sum alone); ``elements_options``: the engine's options where the caller made them (the reader's gate on the
     held scatter), else ``po.elements``; ``beam_kev``: each point's beam energy or the run's (keV); ``noise_set``: the
     detector's noise is the user's (None: a noise other than 0.12 keV counts as set); ``escape_scale``: the scan's own
-    factor on Reed's fraction (#548). ``on_xeray``, ``on_fit``, ``on_point``: the live hooks (module docs). Returns
-    the result dict, 'main' not yet named (``fit_rest``)."""
+    factor on Reed's fraction (#548). ``on_xeray``, ``on_fit``, ``on_point``, ``on_method``: the live hooks (module
+    docs). Returns the result dict, 'main' not yet named (``fit_rest``)."""
     data = [np.asarray(d, float) for d in data]
     model = po.fit.get('model', 'two-models')
     words = list(po.words)
@@ -173,7 +177,8 @@ def fit_sum(data, po, *, elements=None, elements_options=None, beam_kev=None, no
                   strip_escapes=po.sum['strip_escapes'], escape_scale=float(escape_scale))
         if recommend:
             both = fl.fit_line_series_recommended(data, fo, experiment_type=experiment_type, angle_deg=angle_deg,
-                                                  progress=progress, target=po.extra.get('target'), **kw)
+                                                  progress=progress, target=po.extra.get('target'), on_fit=on_fit,
+                                                  on_method=on_method, **kw)
         else:
             both = fl.fit_line_series(data, fo, width_from_run=bool(po.extra['width_from_run']),
                                       fallback=bool(po.extra['fallback']),
@@ -197,7 +202,7 @@ def fit_sum(data, po, *, elements=None, elements_options=None, beam_kev=None, no
                 beam_kev=run_beam, experiment_type=experiment_type, angle_deg=angle_deg,
                 noise_set=bool(noise_set) if noise_set is not None else abs(noise_kev - fl.NOISE_KEV_DEFAULT) > 1e-12,
                 progress=progress, escape_scale=float(escape_scale), target=po.extra.get('target'),
-                runner=_runner(eo, spectra, xr))
+                runner=_runner(eo, spectra, xr), on_fit=on_fit, on_method=on_method)
             if both.get('elements') is None:            # the recommender's own failure path ran no engine
                 both = dict(both, elements=None)
         else:
@@ -236,13 +241,13 @@ def fit_rest(both, po, elements=None, data=None, *, elements_options=None, progr
 def fit(data, preset=None, *, elements=None, line_options=None, beam_kev=None, edge_kev=None, rates=None,
         scatter_lines=None, dt_factors=None, shifts_kev=None, scatter_shapes=None, escape_scale=1.0, family=None,
         file_facts=None, elements_options=None, noise_set=None, recommend=None, experiment_type=None,
-        angle_deg=90.0, progress=None, on_fit=None, on_point=None, on_xeray=None):
+        angle_deg=90.0, progress=None, on_fit=None, on_point=None, on_xeray=None, on_method=None):
     """The one entry (module docs): ``fit_sum`` then ``fit_rest`` for the series ``data`` under ``preset`` (a dict, a
     built-in's id, or None: ``presets.DEFAULT``), with the scan's inputs as ``presets.to_options`` takes them
     (``line_options``: the line's centres and range; ``beam_kev`` each point's beam energy, keV; ``edge_kev``,
     ``rates``, ``scatter_lines``, ``dt_factors``, ``shifts_kev``, ``scatter_shapes``, ``escape_scale``, ``family``,
     ``file_facts``). ``recommend``: None takes the preset's ``statistics.recommend``. ``on_xeray``, ``on_fit``,
-    ``on_point``: the live hooks (module docs). Returns the result dict."""
+    ``on_point``, ``on_method``: the live hooks (module docs). Returns the result dict."""
     po = options_of(preset, line_options, beam_kev=beam_kev, edge_kev=edge_kev, rates=rates,
                     scatter_lines=scatter_lines, dt_factors=dt_factors, shifts_kev=shifts_kev,
                     scatter_shapes=scatter_shapes, escape_scale=escape_scale, family=family, file_facts=file_facts)
@@ -252,7 +257,7 @@ def fit(data, preset=None, *, elements=None, line_options=None, beam_kev=None, e
     both = fit_sum(data, po, elements=elements, elements_options=elements_options, beam_kev=beam_kev,
                    noise_set=noise_set, escape_scale=escape_scale, recommend=recommend,
                    experiment_type=experiment_type, angle_deg=angle_deg, progress=progress,
-                   on_fit=None if recommend else on_fit, on_point=None if recommend else on_point,
-                   on_xeray=None if recommend else on_xeray)
+                   on_fit=on_fit, on_point=None if recommend else on_point,
+                   on_xeray=None if recommend else on_xeray, on_method=on_method if recommend else None)
     return fit_rest(both, po, elements, data, elements_options=elements_options, progress=progress,
                     on_point=None if recommend else on_point)

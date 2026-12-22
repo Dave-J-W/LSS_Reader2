@@ -681,7 +681,8 @@ def _lists_of(spectra, P):
 def fit_sum(data, po, spectra=None, options=None, progress=None, on_fit=None, **kw):
     """Fit lines' first half through the one entry, ``fitcore.model.fit_sum`` (#739 step 9a, its module docs): the
     Sum of the series ``data`` under ``po`` (the entry's options, ``fitlines.Plan.engine_options``). ``kw``:
-    ``fit_sum``'s keywords (``beam_kev``, ``noise_set``, ``escape_scale``, ``recommend``, ``experiment_type``).
+    ``fit_sum``'s keywords (``beam_kev``, ``noise_set``, ``escape_scale``, ``recommend``, ``experiment_type``, and
+    ``on_method``: with ``recommend``, called as each fit tried starts, while ``on_fit`` gets each of its points).
 
     Under 'two-models' (every built-in) this is Fit lines' own fit, as before. Under 'per-element' and 'fit-lines' the
     engine fits the elements in this half too: ``spectra`` ({element: [spectrum per point]}, or None: the sum alone)

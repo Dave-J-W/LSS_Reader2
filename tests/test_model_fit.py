@@ -286,3 +286,22 @@ def test_the_fallbacks_core_is_the_presets_unless_gaussian_is_asked():
                    for r in rs)
     with pytest.raises(ValueError, match='fallback_core'):
         E.ElementsOptions(fallback_core='lorentz').check()
+
+
+@pytest.mark.parametrize('pid', ['gauss', 'fit-lines'], ids=['two-models', 'fit-lines'])
+def test_model_fit_passes_on_fit_and_on_method_with_the_recommender(pid):
+    """LSS_Reader2 #743 (the owner's ruling (d)): with the recommender on, ``on_method`` as each fit tried starts and
+    ``on_fit`` with its points' Sum fits (Fit lines' own under 'two-models', the engine's sum under 'fit-lines'), the
+    last pass complete; ``on_xeray`` and ``on_point`` stay silent; the result the same to the bit as with no hooks."""
+    sp, tot = T.gen()
+    seen, quiet = [], []
+    r = M.fit(tot, _preset(pid), elements=sp, line_options=T.fo(), beam_kev=10.0, recommend=True,
+              on_method=lambda m: seen.append(m), on_fit=lambda k, f: seen.append(k),
+              on_xeray=lambda k, f: quiet.append(k), on_point=lambda k, pf: quiet.append(k))
+    plain = M.fit(tot, _preset(pid), elements=sp, line_options=T.fo(), beam_kev=10.0, recommend=True)
+    assert quiet == [] and seen and isinstance(seen[0], str)
+    last = max(i for i, s in enumerate(seen) if isinstance(s, str))
+    assert seen[last + 1:] == list(range(len(tot)))
+    assert r['method'] == plain['method']
+    assert [f.peaks[r['j']].area for f in r['each']] == [f.peaks[plain['j']].area for f in plain['each']]
+    assert [f.peaks[r['j']].area_err for f in r['each']] == [f.peaks[plain['j']].area_err for f in plain['each']]
