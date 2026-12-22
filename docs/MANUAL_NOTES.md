@@ -3180,6 +3180,18 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: a group under the scatter peak is placed on its counts alone (the scatter adds counts there, so its
     ratio cannot be checked). Fit lines' own fit is unchanged: it fits the family's lines at the window's edge
     under 'edge' only.
+- **The fallback keeps the user's core** (#739, the one fit engine; the owner's answer of 2026-12-19, "the fallback
+  keeps the user's core"):
+  - What it does: where the sum's line fails its check or the sum shows none, Fit lines' fallback fits each spectrum
+    with the line fixed at the detector's width and the asked energy. That line is now the preset's Peak shape (a
+    Gaussian, a Lorentzian, or a pseudo-Voigt whose Lorentzian share is fitted once on the series' sum), no longer
+    always a Gaussian. The fallback's words name the shape. The per-element fit's fallback does the same: its
+    Advanced row Fallback's core defaults to the preset's shape; Gaussian keeps the old behaviour there.
+  - When to use it: nothing to set. A Lorentzian or pseudo-Voigt Peak shape now holds where the fallback fires; on a
+    line of that shape the old Gaussian read the area 23 to 47 % low (the known-truth test).
+  - Caveat: every built-in preset's shape is Gaussian, so no built-in number moves. The fallback's error is still
+    conditional on the detector's width, and a pseudo-Voigt's share on the sum's fit (0.5 where that fit finds no
+    line).
 - **Line's centre: pulled or held** (#739, the one fit engine; the owner's answer of 2026-12-19, comment 7879611576):
   - What it does: a row under Fit setup's Line part, Advanced: 'pulled' (the default, the fit of before) leaves the
     line's centre free at each point, softly pulled toward the series fit's centre (the Centre pull row); 'held'

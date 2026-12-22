@@ -16,7 +16,7 @@ from lss_core.fitcore import elements as E
 from lss_core.fitcore import presets as P
 
 ROWS = {'line.pull_length_ev': 0.0, 'line.pull_target': 'held', 'statistics.line_test': 'off',
-        'statistics.fallback_core': 'gaussian', 'line.centre': 'pulled'}
+        'statistics.fallback_core': 'preset', 'line.centre': 'pulled'}
 
 
 def test_the_rows_are_advanced_at_todays_values():
