@@ -5,6 +5,7 @@ same way, so it gives the same numbers bit for bit."""
 import json
 import math
 import sys
+import threading
 import warnings
 
 import numpy as np
@@ -147,6 +148,13 @@ def test_the_elements_and_the_sum_share_one_table_of_terms():
     assert elements.TERMS is peaks.TERMS
 
 
+def _this_thread(real, stand_in):
+    """curve_fit's stand-in for the calls made on this thread, the real curve_fit for any other: an earlier test's
+    worker thread still fitting is neither counted nor changed (#851's flake, quick 3/4: 5 calls counted for 3)."""
+    owner = threading.get_ident()
+    return lambda *a, **k: (stand_in if threading.get_ident() == owner else real)(*a, **k)
+
+
 # The tests below come from the mutation review of the terms' commit (35 mutants, 14 survived the tests above);
 # each kills one or more survivors.
 
@@ -158,7 +166,7 @@ def _spy(monkeypatch):
         calls.append((f, np.asarray(x, float), np.asarray(y, float), np.array(p0, float),
                       None if sigma is None else np.asarray(sigma, float)))
         return real(f, x, y, p0=p0, sigma=sigma, **kw)
-    monkeypatch.setattr(scipy.optimize, 'curve_fit', spy)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', _this_thread(real, spy))
     return calls
 
 

@@ -4,6 +4,7 @@ import dataclasses
 import math
 import os
 import warnings
+import threading
 
 import numpy as np
 import pytest
@@ -119,6 +120,13 @@ def test_a_width_at_its_bound_is_not_used():
     assert not m['used'] and 'at its bound' in m['why'], m['why']
 
 
+def _this_thread(real, stand_in):
+    """curve_fit's stand-in for the calls made on this thread, the real curve_fit for any other: an earlier test's
+    worker thread still fitting is neither counted nor changed (#851's flake, quick 3/4: 5 calls counted for 3)."""
+    owner = threading.get_ident()
+    return lambda *a, **k: (stand_in if threading.get_ident() == owner else real)(*a, **k)
+
+
 def _counting(monkeypatch):
     """curve_fit counted, and its ``max_nfev`` noted, in measure_noise's fits."""
     import scipy.optimize
@@ -127,7 +135,7 @@ def _counting(monkeypatch):
     def counted(*a, **k):
         calls.append(k.get('max_nfev'))
         return real(*a, **k)
-    monkeypatch.setattr(scipy.optimize, 'curve_fit', counted)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', _this_thread(real, counted))
     return calls
 
 
@@ -195,7 +203,7 @@ def test_the_refusals_say_what_to_do(monkeypatch):
             raise RuntimeError('test')
         return real(f, xx, yy, p0=p0, **kw)
     with monkeypatch.context() as mp:
-        mp.setattr(scipy.optimize, 'curve_fit', no_profile)
+        mp.setattr(scipy.optimize, 'curve_fit', _this_thread(real, no_profile))
         got = fluo.measure_noise(e, y, 10.0, s)
     assert not got['used'] and got['fwhm_stat_err'] == float('inf')
     assert 'has no error' in got['why'] and 'inf' not in got['why'] and 'set the detector\'s noise' in got['why']
@@ -641,13 +649,14 @@ def test_the_run_width_reaches_every_user_of_the_detector_width(monkeypatch):
     monkeypatch.setattr(fluo, 'edge_lines', spy('edge', fluo.edge_lines, lambda a, k: a[4]))
     monkeypatch.setattr(fluo, 'fit_escape', spy('escape', fluo.fit_escape, lambda a, k: a[2]))
     monkeypatch.setattr(fluo, 'line_limits', spy('limits', fluo.line_limits, lambda a, k: a[2]))
-    monkeypatch.setattr(fluo, 'credible_line', lambda ref, j, centre, noise_kev=0.12: seen.setdefault(
-        'credible', []).append(noise_kev) or 'forced (test)')           # the fallback forced: the limits run
+    monkeypatch.setattr(fluo, 'credible_line', lambda ref, j, centre, noise_kev=0.12, rate_mcps=0.0: seen.setdefault(
+        'rate', []).append(rate_mcps) or seen.setdefault('credible', []).append(noise_kev) or 'forced (test)')
+    #                                                                     the fallback forced: the limits run
     r = fluo.fit_line_series(data, o, beam_kev=6.1, family='La L', strip_escapes='fit')
     nk = r['noise']['kev']
     assert r['noise']['source'] == 'run' and 0.17 < nk < 0.23, nk
     fw = fluo.detector_fwhm(LA_KA, nk)
-    assert seen['credible'] == [nk] and seen['edge'] == [nk]
+    assert seen['credible'] == [nk] and seen['edge'] == [nk] and seen['rate'] == [0.0]   # no rates: no rate term
     assert seen['escape'] == [pytest.approx(fw, rel=1e-12)] and seen['limits'] == [pytest.approx(fw, rel=1e-12)]
     assert r['fallback'] and r['options'].fwhm == pytest.approx(fw, rel=1e-12) and r['width_err'] is not None
     assert r['edge_lines'] == [pytest.approx(5.0421, abs=1e-4)]

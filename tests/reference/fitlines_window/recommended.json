@@ -70,15 +70,16 @@
     "scale": "scan"
    },
    "family": {
-    "mode": "none",
-    "ratios": "table"
+    "mode": "window",
+    "ratios": "free"
    },
    "fit": {
     "main": "sum",
     "model": "two-models"
    },
    "line": {
-    "free_length": true,
+    "centre": "pulled",
+    "free_length": false,
     "free_share": false,
     "free_step": false,
     "fwhm_bounds_kev": [
@@ -87,9 +88,9 @@
     ],
     "pull_centre_ev": 15.0,
     "pull_fwhm_ev": 15.0,
-    "pull_length_ev": 10.0,
+    "pull_length_ev": 0.0,
     "pull_share": 0.5,
-    "pull_target": "law",
+    "pull_target": "held",
     "step": {
      "held": true,
      "on": true
@@ -114,7 +115,7 @@
    },
    "statistics": {
     "fallback": true,
-    "fallback_core": "gaussian",
+    "fallback_core": "preset",
     "limits": true,
     "line_test": "off",
     "recommend": false,

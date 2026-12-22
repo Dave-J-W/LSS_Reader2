@@ -98,8 +98,9 @@ def test_set_path_makes_sections():
 
 
 def test_today_built_ins_give_today_fit_keywords():
-    """At their defaults the new rows change nothing: extra is fit_line_series' own defaults, and the window's rows
-    hold the preferences' defaults."""
+    """At their defaults the new rows change nothing: extra is fit_line_series' own defaults (with no line or beam to
+    guess a family from, the family's lines 'none' in the Sum too, #739 (c)), and the window's rows hold the
+    preferences' defaults."""
     import inspect
     from lss_core import preferences
     from lss_core.fitcore import fluorescence
@@ -107,7 +108,8 @@ def test_today_built_ins_give_today_fit_keywords():
     for b in P.BUILT_IN:
         po = P.to_options(b)
         assert po.extra == {k: sig[k].default for k in ('poisson', 'width_from_run', 'fallback', 'limits_when_refused',
-                                                         'family', 'target')}, b['meta']['id']
+                                                         'family', 'target', 'family_lines', 'family_ratios',
+                                                         'width_law')}, b['meta']['id']
         assert po.window['checks.elements'] == preferences.DEFAULTS['mca_elements']
         assert po.window['strip.elements'] is None and preferences.DEFAULTS['mca_channels'] == []
         assert po.window['statistics.recommend'] == preferences.DEFAULTS['mca_fit_recommended']
@@ -209,6 +211,9 @@ def test_a_remake_reproduces_every_non_default_fit_keyword():
     for o in P.OPTIONS:
         if o.acts_on in ('sum', 'both') and o.status is None and o.path not in P.WINDOW_PATHS:
             P.set_path(preset, o.path, P.example_other_value(o))
+    # the family's lines are on in the built-ins since #739 (c) ('window'), so the first other value is 'none', which
+    # passes no family: 'edge', also not the default, passes one
+    P.set_path(preset, 'family.mode', 'edge')
     kw = fitlines.preset_keywords(preset, family='Cu K')
     assert kw['fallback'] is False and kw['family'] == 'Cu K' and kw['poisson'] is False
     again = live.keywords_from_recipe(fitlines.fluorescence_recipe([1], {}, dict(kw, credible=True)))

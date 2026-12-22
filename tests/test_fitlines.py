@@ -318,7 +318,11 @@ def test_the_command_and_recipe_name_the_preset_only_when_there_is_one(tmp_path)
     assert 'preset' not in made['none'].lines_fit and 'preset' not in made['none'].command
     assert not fitlines.recipe_line(made['none'].lines_fit).startswith('#')
     assert made['gauss'].command == made['none'].command + ", preset 'gauss'"
-    assert made['gauss'].lines_fit['preset'] == mcapresets.built_in('gauss')
+    # the preset in full, but width law C's switch only where the law can act (#739; main man, 2026-12-21): this
+    # one-detector set has no rates and the default width, so its record is the built-in without width.rate_law
+    want = mcapresets.built_in('gauss')
+    assert want['width'].pop('rate_law') is True
+    assert made['gauss'].lines_fit['preset'] == want
     assert made['rate'].command.endswith(')')
     assert "preset 'tail-scatter-rate' (left out: the rate blur" in made['rate'].command
     # fix round 1 (I1): an edited built-in names what differs from it, per element

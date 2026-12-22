@@ -38,7 +38,12 @@ From left to right:
 1. **elements** (a file of several elements only): the seven ticks, **All** and **Centre**, and "from file"
    (every element the file has) or "pinned" (the ticked ones). An element the file lacks is greyed. With the
    per-element fits on (Fit setup › Checks and output) the choice is this SPEC file's own; with them off, it
-   is the choice for every file.
+   is the choice for every file. The elements a newly opened file starts with, when its workbook holds no choice
+   of its own, are set in Fit setup › Checks and output › **Default for new files**, with the per-element fits on
+   or off ([Default for new files](addendum.md#mca.fit-setup.default-elements)). With the per-element fits on,
+   ticking it leaves the open file as it is. With them off, the row and these ticks are one setting, so a tick
+   in the row sums the open file again. A file sums only the default's elements it has, and all of its elements
+   where it has none of them.
 2. **normalise:** the monitor to divide by: Monc, **Monc Photons** (per incident photon), Monb, Mond, or None
    for raw counts. Monc uses the gain correction of the monitor badge in the status bar, and Monc Photons is
    one setting for the whole window ([chapter 2](02_normalisation.md#the-monitor)).
@@ -92,7 +97,42 @@ The results are listed (x, intensity, error) and plotted below the spectra.
 
 Fit lines runs in the background, so the window stays usable. When it starts, the Fit check comes forward. While
 it runs, the button reads **Stop fitting**: a click stops it at once. The status bar shows how far it has got,
-with a **Cancel** button that does the same. A stopped fit leaves the list and the plots as they were.
+with a **Cancel** button that does the same.
+
+### While Fit lines runs: the plots fill in
+
+The plots fill in as the fits come in, spectrum by spectrum, so you can watch a run and stop a bad one early:
+
+- **the result pane** under the spectra: the reader's fit and XeRay, point by point, its title saying how many are
+  fitted ("Fit lines: 5 of 20 fitted"). With the per-element fits, Combined (hollow diamonds) and, with Elements on,
+  each element's line;
+- **the Fit check:** (b) shows each spectrum's fit as it is made, (c) the result so far, and the extra panels of
+  1 / 2 / 4 each fit as it comes; (d) waits for the result. While the per-element fits run, after the sum, (b)
+  shows the newest spectrum's fit of one element: the element whose panel you last clicked on the Elements page,
+  else the one with the most counts in that spectrum, its title saying which ("last clicked" or "most counts").
+  (c) keeps the sum, and the Fit check's play through the sum's fits waits until the elements are done (or
+  stopped); a spectrum you pick meanwhile stops that play, as it always does;
+- **Elements and Element checks:** the elements' fits so far, redrawn when an element's fit comes, at most once a
+  second, and after a slow redraw only once the window has had as long again to itself.
+
+Only the sub-tab on show is drawn; another one shown mid-run catches up at once and goes on live. When the run ends,
+its results replace the live drawing. The method chosen from the conditions (Preferences) is drawn only at the end,
+as before. The result list, the Ratio panel and PyMca beside are not live: they are filled in at the end, and the
+list keeps the last run's rows until then.
+
+**Stop fitting** keeps what was drawn, marked "stopped at k of n — not saved": k spectra of n were fitted when you
+stopped. The mark is in the result pane's title, the Fit check's header and its panel (b), and on the Elements and
+Element checks pages where their points came. A stop while the sum is fitted under the Model **two-models** leaves
+those two pages with no points of this run: they show the last run's per-element fits, unmarked, as before. Nothing
+of a stopped run is saved: the list, the results, the workbook and the exports are as they were. The mark goes when
+a result lands, when you run Fit lines again, open a file, make new rows (Sum All, a merge) or take the spectra out
+of the selection. New rows made while the sum is fitted leave the run drawing until you stop it; then the new rows
+are drawn, with no mark.
+
+A stop during the per-element fits writes none of the elements and keeps the sum, which is saved as before. The
+elements' drawing is marked "elements stopped at k of n, not saved; the sum is saved". Where nothing saves the sum
+(automatic saving off in Preferences, or the workbook's write access given up), the mark ends "the sum is kept"
+instead. A fit that fails puts the plots back as they were.
 
 ### Fit lines: the reader's fit and XeRay
 
@@ -227,7 +267,7 @@ rows; the rest are in its **Advanced** fold. **show all Advanced** opens every f
 | Background | The background under the line | Background terms (the sum's), Background source, Background terms (the elements') | |
 | Corrections | Dead time and pile-up | Dead time (shown), Pile-up, tau, its error; whether the next Fit lines corrects these files | |
 | Statistics | Weights and the tests on each point | Weights, Method from the conditions | Fallback, Limits, Line test, Fallback's core |
-| Checks and output | The main result and the checks | Main result, Per-element fits, Fit check partner, Merge window | |
+| Checks and output | The main result and the checks | Main result, Per-element fits, Default for new files (no row of the preset), Fit check partner, Merge window | |
 
 A few things to know when you use them:
 
@@ -278,9 +318,9 @@ choose a preset of another model, and the labels follow at once. Under **fit-lin
 Background source; the whole Scatter part; Other lines and Ratios in Family lines; Line test and Fallback's core)
 are greyed, their tooltip saying "fit-lines (rung 0) fits with the sum's settings."
 
-One choice acts on one fit only within a row that acts on both: Family's lines **window** reads "(elements only
-until the engine fits the sum)". Fallback and Limits act on the elements only with Line test on, and say so in
-their labels.
+Family's lines **window** acts on both fits: the Sum places the family's groups by the same rule as each element,
+and only where the series' sum shows one of them. Fallback and Limits act on the elements only with Line test on, and
+say so in their labels.
 
 ### Fit lines on this sub-tab, and the lock
 
@@ -372,7 +412,10 @@ marked "not fitted here" in the legend. Outside the window a piece is only carri
 the Si escape of the elastic peak, of a fitted line, of a stronger peak, or of the Compton peak, with
 "(stripped before the fit)" or "(not modelled)". Any other peak gets the table's lines near its energy, each
 with a question mark ("not modelled: Fe Kβ?"), or "not modelled: a peak at … keV". The energy alone cannot
-tell two lines apart, so a name is only a guess.
+tell two lines apart, so a name is only a guess. **Auto-detected peak labeling**, under the plot, sets how far
+above its surroundings a peak must stand to get a label: off, 3σ, 4σ or 5σ, 4σ by default. A lower choice shows
+weaker peaks but labels noise more often (at 4σ, about 1 stretch with no peak in 150 on made-up data; at 3σ about 1
+in 8); a change relabels the plot at once, with no refit.
 
 The line under the plot says which fit it shows. For the Sum it says the scatter is not held (the sum's fit
 carries the scatter in its polynomial); the other pieces are still drawn. Whether the plot is shown is not kept
@@ -436,7 +479,7 @@ process of its own, so the window stays as quick as before meanwhile.
   partner (Kβ for Kα, Lβ1 for Lα), the elastic line and their escapes marked.
 - **(b) One fit:** a spectrum with its error bars, the fit, its background, χ²/dof, and the residuals below.
   While Fit lines runs, each spectrum's fit is drawn here as it is made, its title ending "fitting...": XeRay's
-  first (grey), then the reader's in its place. Panels (c) and (d) wait for the result. After Fit lines it steps
+  first (grey), then the reader's in its place. (c) fills in with the result so far, and (d) waits for the result. After Fit lines it steps
   through every fit; **Play** does it again. The **spectrum** box, or a click on a
   point of (c), picks one.
 - **(c) The result:** the reader's fit, with XeRay and a window sum less side bands beside it. Passes over the

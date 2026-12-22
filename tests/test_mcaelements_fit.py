@@ -707,10 +707,13 @@ def _spy_stop(monkeypatch):
     return seen
 
 
-def _differs(a, b):
-    """The first field in which two ElementsOptions differ (numpy arrays by value), or None."""
+def _differs(a, b, but=()):
+    """The first field in which two ElementsOptions differ (numpy arrays by value), or None; ``but``: fields left
+    out."""
     import dataclasses
     for f in dataclasses.fields(a):
+        if f.name in but:
+            continue
         x, y = getattr(a, f.name), getattr(b, f.name)
         if isinstance(x, np.ndarray) or isinstance(y, np.ndarray):
             if x is None or y is None or not np.array_equal(x, y):
@@ -741,8 +744,11 @@ NO_LAW = dict(line__free_length=False, line__pull_length_ev=0.0, line__pull_targ
 def test_the_default_preset_gives_the_options_the_reader_built_before(fit, monkeypatch):
     """The default preset through to_options is, field by field, the ElementsOptions the reader built from #640's
     extras (shape 'tail', scatter 'model' and the default background, pulls and bounds), but for the tail's length,
-    freed and pulled 10 eV toward each series' own law (#773, the owner's answer of 2026-12-19): on a scan crossing
-    the Zn K edge, where the scatter is held, and with no beams, where it is not."""
+    freed and pulled 10 eV toward each series' own law (#773, the owner's answer of 2026-12-19), and for the family's
+    lines: since the owner's choice of 2026-12-19 (#739 (c), card s99) every built-in asks for them, 'window' with
+    free ratios, placed where the beams let the family be guessed (here Zn K), and passes the beams for them alone
+    where no scatter is held. On a scan crossing the Zn K edge, where the scatter is held, and with no beams, where it
+    is not."""
     s, r = fit
     seen = _spy_stop(monkeypatch)
     o = peaks.FitOptions(x_range=(8.4, 8.9), centres=(ZN_KA1,), n_peaks=1)
@@ -750,17 +756,24 @@ def test_the_default_preset_gives_the_options_the_reader_built_before(fit, monke
     old = dict(shape='tail', scatter='model', background='own', prior_kev=(0.015, 0.015), fwhm_bounds=(0.03, 0.5))
     dt = {e: [1.0, 1.01, 1.02] for e in s['each']}
     assert list(_preset('tail-scatter')) == ['preset']       # the extras' shape since #636's move (fails on the old)
+    family = ('family_lines', 'family', 'family_ratios')
     for b in (beams, None):
         for extra in (old, _preset('tail-scatter')):
             F.fit_elements(s['each'], s['total'], dict(options=o, beams=b, dt_factors=dt, strip_escapes=True, **extra),
                            sum_result=r.total)
         assert {k: getattr(seen[-1], k) for k in LAW} == LAW
-        assert _differs(dataclasses.replace(seen[-2], **LAW), seen[-1]) is None, \
-            _differs(dataclasses.replace(seen[-2], **LAW), seen[-1])
+        assert _differs(dataclasses.replace(seen[-2], **LAW), seen[-1], but=family) is None, \
+            _differs(dataclasses.replace(seen[-2], **LAW), seen[-1], but=family)
+        assert (seen[-2].family_lines, seen[-2].family, seen[-2].family_ratios) == ('none', None, 'table')
+        placed = b is not None                  # with no beams there is no family to place
+        assert (seen[-1].family_lines, seen[-1].family_ratios) == ('window' if placed else 'none', 'free')
+        assert seen[-1].family == ('Zn K' if placed else None)
     assert seen[0].scatter == 'model' and seen[2].scatter == 'none'
     for extra in (dict(shape='gauss', scatter='none'), _preset('gauss')):        # rung 1 too
         F.fit_elements(s['each'], s['total'], dict(options=o, beams=beams, **extra), sum_result=r.total)
-    assert _differs(seen[-2], seen[-1]) is None
+    assert _differs(seen[-2], seen[-1], but=family + ('beam_kev',)) is None
+    assert seen[-2].beam_kev is None and np.array_equal(seen[-1].beam_kev, beams)      # for the family alone
+    assert seen[-1].scatter == 'none' and seen[-1].edge_kev is None and seen[-1].family_lines == 'window'
 
 
 def test_a_free_tail_a_tail_without_its_step_and_one_scatter_part_reach_fitcore(fit, monkeypatch):
@@ -811,7 +824,13 @@ def test_a_scan_crossing_no_edge_holds_no_scatter_whatever_the_preset(fit, monke
     o = peaks.FitOptions(x_range=(8.4, 8.9), centres=(ZN_KA1,), n_peaks=1)
     F.fit_elements(s['each'], s['total'], dict(options=o, beams=np.full(len(s['total']), 10.0),
                                                **_preset('tail-scatter')), sum_result=r.total)
-    assert (seen[0].scatter, seen[0].beam_kev, seen[0].edge_kev) == ('none', None, None)
+    # the beams pass for the family's lines alone (every built-in's since #739 (c)); none with the family off
+    assert (seen[0].scatter, seen[0].edge_kev, seen[0].family_lines) == ('none', None, 'window')
+    assert np.array_equal(seen[0].beam_kev, np.full(len(s['total']), 10.0))
+    F.fit_elements(s['each'], s['total'], dict(options=o, beams=np.full(len(s['total']), 10.0),
+                                               **_preset('tail-scatter', family__mode='none')),
+                   sum_result=r.total)
+    assert (seen[-1].scatter, seen[-1].beam_kev, seen[-1].edge_kev) == ('none', None, None)
     eo, notes = F.preset_options(_preset('tail-scatter')['preset'], o, np.full(3, 10.0), 'strip')
     assert eo.scatter == 'none' and len(notes) == 1 and 'no point of the scan is below the Zn K edge' in notes[0]
 

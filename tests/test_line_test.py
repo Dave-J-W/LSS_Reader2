@@ -28,6 +28,10 @@ with every other in one engine (the owner, 2026-12-17); main man's decisions of 
   hold it to main's numbers.
 - **The reference** (#739 step 9b): since 9b ``fluorescence.fit_line_series`` is this engine's rung 0, so "Fit lines"
   here is its chain as it ran before (``tests/fit_lines_chain.py``), what the engine was built to equal.
+- **Width law C** (#739; the owner, 2026-12-20): the fallback holds the width by the law in the rate, its level by
+  default 0.090 keV on a detector of more than one element. The engine knows its elements and their rates; the chain
+  is handed the same (``n_elements``, and with rates the sum's per point and the series', ``elements.law_rates``),
+  and the gate holds to the bit with them, rates or none.
 
 Public synthetic data and the public blanks only."""
 import dataclasses
@@ -120,9 +124,38 @@ CASES = {
     'escape auto': (lambda: _escape('auto'), 'asked'),
     'escape stripped': (lambda: _escape(True), 'asked'),
     'noise from the run': (lambda: _run_noise(0, 'sum'), 'asked'),
-    'noise from the run, the detector\'s width': (lambda: _run_noise(30000, 'detector'), ''),
+    'noise from the run, the detector\'s width (C0: the sum\'s)': (lambda: _c0(_run_noise(30000, 'detector')),
+                                                                  'asked'),
     'the family\'s line at the edge': (_edge, 'asked'),
+    'refused: asked, with rates': (lambda: _with_rates(lambda: TF.series(n=6)[:2] + (TF.OPT, {}, {}), (0.28, 0.35)),
+                                   'asked'),
+    'refused: centre, with rates': (lambda: _with_rates(lambda: gen(centre=5.1, factor=1.0, area=2e5) + (fo(), {}, {}),
+                                                        (0.28, 0.35)), 'centre'),
+    'noise from the run, with rates': (lambda: _with_rates(lambda: _run_noise(0, 'sum')), 'asked'),
 }
+
+
+def _c0(case):
+    """#739, width law C: the engine's Width 'detector' on a series with no rates holds the series' own width (C0),
+    so the chain it equals is Fit lines' with the width from the sum. Its width is then fitted on the sum, so the
+    line test runs in full: this series' line is not shown to differ from the detector's, and both fall back at the
+    noise measured from the run (#799 item 2's path, as before C)."""
+    sp, tot, o, fkw, ekw = case
+    return sp, tot, o, dict(fkw, detector_width=False), ekw
+
+
+def _with_rates(make, mcps=(0.1, 0.6)):
+    """A case with each element's output rate at each point (#739, width law C), rising over the points through
+    ``mcps``: the engine gets the rates, the chain the sum's per point and the series' rate as the engine reads them
+    (``elements.law_rates``). The generators draw their lines at 0.12 keV with no rate in the width, which the law
+    (0.090 keV by default on several elements) gives near 0.315 Mcps: a case whose path needs the fallback to describe
+    the line draws its rates there."""
+    sp, tot, o, fkw, ekw = make()
+    n_el, n_pt = len(sp), len(tot)
+    rates = np.outer(np.linspace(0.95, 1.05, n_el), np.linspace(*mcps, n_pt)) * 1e6     # counts per second
+    lr, why = E.law_rates(rates, sp, tot, o.x_range)
+    assert lr is not None, why
+    return sp, tot, o, dict(fkw, rates_mcps=lr['total'], series_rate_mcps=lr['series']), dict(ekw, rates=rates)
 
 
 def _same(a, b):
@@ -142,7 +175,7 @@ def _engine(sp, tot, o, ekw, poisson, **more):
 def test_rung_0_with_the_line_test_is_fit_lines_at_every_point_to_the_bit(case, poisson):
     make, kind = CASES[case]
     sp, tot, o, fkw, ekw = make()
-    fl = fit_lines(tot, o, poisson=poisson, **fkw)
+    fl = fit_lines(tot, o, poisson=poisson, n_elements=len(sp), **fkw)     # width law C: the detector's elements
     assert fl['each'] and (fl['fallback_kind'] or '') == kind
     fe = _engine(sp, tot, o, ekw, poisson)
     lt = fe.line_test
@@ -201,12 +234,21 @@ def test_scaled_scales_the_sum_only_as_fit_lines_does(monkeypatch):
     assert scaled.combined == plain.combined
 
 
-def test_the_fallback_s_line_is_a_gaussian_and_the_notes_say_the_core_is_set_aside():
+def test_the_fallback_s_line_keeps_the_core_and_with_gaussian_the_notes_say_the_core_is_set_aside():
+    """The owner's answer of 2026-12-19 (#739 comment 7879611576): the fallback keeps the user's core at the
+    detector's width ('preset', the default since); 'gaussian' sets it aside, as both fallbacks did before. Kept, a
+    pseudo-Voigt's share is Fit lines' fallback's, fitted on the sum at the fallback's centre and width."""
     sp, tot = TF.series(n=6)[:2]
-    fe = _engine(sp, tot, dataclasses.replace(TF.OPT, shape='pseudo-voigt'), dict(core='pseudo-voigt'), True)
+    o = dataclasses.replace(TF.OPT, shape='pseudo-voigt')
+    fe = _engine(sp, tot, o, dict(core='pseudo-voigt', fallback_core='gaussian'), True)
     assert fe.line_test['fallback_kind'] == 'asked' and fe.options.core == 'gaussian'
     assert "the core 'pseudo-voigt' set aside" in fe.notes
     assert all(r.peaks[0].shape == 'gaussian' for r in fe.total)
+    kept = _engine(sp, tot, o, dict(core='pseudo-voigt'), True)
+    assert kept.options.fallback_core == 'preset' and kept.line_test['fallback_kind'] == 'asked'
+    assert kept.options.core == 'pseudo-voigt' and "the fallback's line keeps the core 'pseudo-voigt'" in kept.notes
+    eta = kept.series_ref.peaks[0].eta                          # Fit lines' fallback's share, on the sum
+    assert 0.0 <= eta <= 1.0 and all(r.peaks[0].eta == eta for r in kept.total)
 
 
 def test_where_fit_lines_refuses_the_engine_gives_a_number_with_a_note():
@@ -293,7 +335,7 @@ def _fe():
 COMBOS = {   # (the data: 'fe', 'kept' or 'back'), the options beside line_test 'on'
     'the width from the sum, kept': ('kept', dict(centre='held', width='sum')),
     'the width pulled, kept': ('kept', dict()),
-    'the detector\'s width (no line test: the width is not fitted)': ('detector', dict(width='detector')),
+    'the detector\'s width (law C: fitted on the sum), falls back': ('back', dict(width='detector')),
     'a fixed width, kept': ('kept', dict(width='fixed', fixed_fwhm_kev=0.25)),
     'a pseudo-Voigt core, kept': ('kept', dict(core='pseudo-voigt')),
     'the tail held, falls back': ('back', dict(shape='tail')),
@@ -322,9 +364,8 @@ def test_every_combination_under_the_line_test_has_a_number_and_an_error(name):
     else:
         sp, tot = gen() if data == 'kept' else TF.series(n=6)[:2]
         eo = E.ElementsOptions(line_options=fo() if data == 'kept' else TF.OPT, line_test='on', **kw)
-    # (with the detector's width, as in Fit lines, only the check runs: the series fit does not fit the width)
     fe = E.fit_elements(sp, tot, eo)
-    if data in ('kept', 'back', 'detector'):
+    if data in ('kept', 'back'):
         assert bool(fe.line_test['fallback_kind']) == (data == 'back')
     for rs in [fe.total] + fe.each:
         for r in rs:

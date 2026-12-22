@@ -2526,7 +2526,7 @@
                   "box": [
                    {
                     "addendum": "mca.fit-setup.family",
-                    "current": 0,
+                    "current": 2,
                     "items": [
                      [
                       "none"
@@ -2535,8 +2535,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -2559,14 +2558,14 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
                   "box": [
                    {
                     "addendum": "mca.fit-setup.family",
-                    "current": 0,
+                    "current": 1,
                     "items": [
                      [
                       "table"
@@ -2582,7 +2581,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -2594,7 +2593,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -3563,6 +3562,43 @@
                       "finished": 1
                      },
                      "tooltip": "Tail length pulled toward, elements only."
+                    },
+                    {
+                     "kind": "label",
+                     "text": "Line's centre · elements only"
+                    },
+                    {
+                     "addendum": "mca.fit-setup.line",
+                     "box": [
+                      {
+                       "addendum": "mca.fit-setup.line",
+                       "current": 0,
+                       "items": [
+                        [
+                         "pulled"
+                        ],
+                        [
+                         "held (at the series' fit)",
+                         "at the series' fit"
+                        ]
+                       ],
+                       "kind": "combo",
+                       "signals": {
+                        "currentIndexChanged": 1
+                       },
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
+                      },
+                      {
+                       "hidden": true,
+                       "kind": "label",
+                       "text": ""
+                      }
+                     ],
+                     "signals": {
+                      "edited": 1,
+                      "finished": 1
+                     },
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -3686,6 +3722,35 @@
                    "finished": 1
                   },
                   "tooltip": "Detector noise, keV."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
                  },
                  [
                   {
@@ -4549,7 +4614,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.statistics",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "gaussian"
@@ -4659,6 +4724,86 @@
                    "finished": 1
                   },
                   "tooltip": "Per-element fits, elements only."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Default for new files"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.default-elements",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   }
+                  ],
+                  "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
                  },
                  {
                   "kind": "label",
@@ -5243,12 +5388,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -5258,6 +5434,7 @@
           ]
          ],
          "signals": {
+          "defaultElementsChosen": 1,
           "editingFinished": 1,
           "settingsChanged": 2,
           "userPresetsChanged": 1
@@ -5308,6 +5485,12 @@
             "suffix": " eV",
             "text": "partner ± # eV",
             "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
+           },
+           {
+            "addendum": "mca.check-live",
+            "kind": "label",
+            "text": "",
+            "tooltip": "Where Fit lines was stopped; what it drew is not saved."
            },
            [
             {
@@ -9656,7 +9839,7 @@
                   "box": [
                    {
                     "addendum": "mca.fit-setup.family",
-                    "current": 0,
+                    "current": 2,
                     "items": [
                      [
                       "none"
@@ -9665,8 +9848,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -9689,14 +9871,14 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
                   "box": [
                    {
                     "addendum": "mca.fit-setup.family",
-                    "current": 0,
+                    "current": 1,
                     "items": [
                      [
                       "table"
@@ -9712,7 +9894,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -9724,7 +9906,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -10693,6 +10875,43 @@
                       "finished": 1
                      },
                      "tooltip": "Tail length pulled toward, elements only."
+                    },
+                    {
+                     "kind": "label",
+                     "text": "Line's centre · elements only"
+                    },
+                    {
+                     "addendum": "mca.fit-setup.line",
+                     "box": [
+                      {
+                       "addendum": "mca.fit-setup.line",
+                       "current": 0,
+                       "items": [
+                        [
+                         "pulled"
+                        ],
+                        [
+                         "held (at the series' fit)",
+                         "at the series' fit"
+                        ]
+                       ],
+                       "kind": "combo",
+                       "signals": {
+                        "currentIndexChanged": 1
+                       },
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
+                      },
+                      {
+                       "hidden": true,
+                       "kind": "label",
+                       "text": ""
+                      }
+                     ],
+                     "signals": {
+                      "edited": 1,
+                      "finished": 1
+                     },
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -10816,6 +11035,35 @@
                    "finished": 1
                   },
                   "tooltip": "Detector noise, keV."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
                  },
                  [
                   {
@@ -11680,7 +11928,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.statistics",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "gaussian"
@@ -11790,6 +12038,86 @@
                    "finished": 1
                   },
                   "tooltip": "Per-element fits, elements only."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Default for new files"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.default-elements",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   }
+                  ],
+                  "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
                  },
                  {
                   "kind": "label",
@@ -12374,12 +12702,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -12389,6 +12748,7 @@
           ]
          ],
          "signals": {
+          "defaultElementsChosen": 1,
           "editingFinished": 1,
           "settingsChanged": 2,
           "userPresetsChanged": 1
@@ -12439,6 +12799,12 @@
             "suffix": " eV",
             "text": "partner ± # eV",
             "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
+           },
+           {
+            "addendum": "mca.check-live",
+            "kind": "label",
+            "text": "",
+            "tooltip": "Where Fit lines was stopped; what it drew is not saved."
            },
            [
             {
@@ -14075,7 +14441,7 @@
                   "box": [
                    {
                     "addendum": "mca.fit-setup.family",
-                    "current": 0,
+                    "current": 2,
                     "items": [
                      [
                       "none"
@@ -14084,8 +14450,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -14108,14 +14473,14 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
                   "box": [
                    {
                     "addendum": "mca.fit-setup.family",
-                    "current": 0,
+                    "current": 1,
                     "items": [
                      [
                       "table"
@@ -14131,7 +14496,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -14143,7 +14508,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -15112,6 +15477,43 @@
                       "finished": 1
                      },
                      "tooltip": "Tail length pulled toward, elements only."
+                    },
+                    {
+                     "kind": "label",
+                     "text": "Line's centre · elements only"
+                    },
+                    {
+                     "addendum": "mca.fit-setup.line",
+                     "box": [
+                      {
+                       "addendum": "mca.fit-setup.line",
+                       "current": 0,
+                       "items": [
+                        [
+                         "pulled"
+                        ],
+                        [
+                         "held (at the series' fit)",
+                         "at the series' fit"
+                        ]
+                       ],
+                       "kind": "combo",
+                       "signals": {
+                        "currentIndexChanged": 1
+                       },
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
+                      },
+                      {
+                       "hidden": true,
+                       "kind": "label",
+                       "text": ""
+                      }
+                     ],
+                     "signals": {
+                      "edited": 1,
+                      "finished": 1
+                     },
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -15235,6 +15637,35 @@
                    "finished": 1
                   },
                   "tooltip": "Detector noise, keV."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
                  },
                  [
                   {
@@ -16099,7 +16530,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.statistics",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "gaussian"
@@ -16209,6 +16640,86 @@
                    "finished": 1
                   },
                   "tooltip": "Per-element fits, elements only."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Default for new files"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.default-elements",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   }
+                  ],
+                  "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
                  },
                  {
                   "kind": "label",
@@ -16793,12 +17304,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -16808,6 +17350,7 @@
           ]
          ],
          "signals": {
+          "defaultElementsChosen": 1,
           "editingFinished": 1,
           "settingsChanged": 2,
           "userPresetsChanged": 1
@@ -16858,6 +17401,12 @@
             "suffix": " eV",
             "text": "partner ± # eV",
             "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
+           },
+           {
+            "addendum": "mca.check-live",
+            "kind": "label",
+            "text": "",
+            "tooltip": "Where Fit lines was stopped; what it drew is not saved."
            },
            [
             {
@@ -18177,7 +18726,7 @@
             "box": [
              {
               "addendum": "mca.fit-setup.family",
-              "current": 0,
+              "current": 2,
               "items": [
                [
                 "none"
@@ -18186,8 +18735,7 @@
                 "edge"
                ],
                [
-                "window (elements only until the engine fits the sum)",
-                "elements only until the engine fits the sum"
+                "window"
                ]
               ],
               "kind": "combo",
@@ -18210,14 +18758,14 @@
            },
            {
             "kind": "label",
-            "text": "Ratios · elements only"
+            "text": "Ratios"
            },
            {
             "addendum": "mca.fit-setup.family",
             "box": [
              {
               "addendum": "mca.fit-setup.family",
-              "current": 0,
+              "current": 1,
               "items": [
                [
                 "table"
@@ -18233,7 +18781,7 @@
               "signals": {
                "currentIndexChanged": 1
               },
-              "tooltip": "Ratios, elements only."
+              "tooltip": "Ratios."
              },
              {
               "hidden": true,
@@ -18245,7 +18793,7 @@
              "edited": 1,
              "finished": 1
             },
-            "tooltip": "Ratios, elements only."
+            "tooltip": "Ratios."
            },
            [
             {
@@ -19214,6 +19762,43 @@
                 "finished": 1
                },
                "tooltip": "Tail length pulled toward, elements only."
+              },
+              {
+               "kind": "label",
+               "text": "Line's centre · elements only"
+              },
+              {
+               "addendum": "mca.fit-setup.line",
+               "box": [
+                {
+                 "addendum": "mca.fit-setup.line",
+                 "current": 0,
+                 "items": [
+                  [
+                   "pulled"
+                  ],
+                  [
+                   "held (at the series' fit)",
+                   "at the series' fit"
+                  ]
+                 ],
+                 "kind": "combo",
+                 "signals": {
+                  "currentIndexChanged": 1
+                 },
+                 "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
+                },
+                {
+                 "hidden": true,
+                 "kind": "label",
+                 "text": ""
+                }
+               ],
+               "signals": {
+                "edited": 1,
+                "finished": 1
+               },
+               "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
               }
              ],
              "hidden": true
@@ -19337,6 +19922,35 @@
              "finished": 1
             },
             "tooltip": "Detector noise, keV."
+           },
+           {
+            "kind": "label",
+            "text": "Line width follows the count rate"
+           },
+           {
+            "addendum": "mca.fit-setup.width",
+            "box": [
+             {
+              "addendum": "mca.fit-setup.width",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "",
+              "tooltip": "Line width follows the count rate."
+             },
+             {
+              "hidden": true,
+              "kind": "label",
+              "text": ""
+             }
+            ],
+            "signals": {
+             "edited": 1,
+             "finished": 1
+            },
+            "tooltip": "Line width follows the count rate."
            },
            [
             {
@@ -20201,7 +20815,7 @@
                "box": [
                 {
                  "addendum": "mca.fit-setup.statistics",
-                 "current": 0,
+                 "current": 1,
                  "items": [
                   [
                    "gaussian"
@@ -20311,6 +20925,86 @@
              "finished": 1
             },
             "tooltip": "Per-element fits, elements only."
+           },
+           {
+            "kind": "label",
+            "text": "Default for new files"
+           },
+           {
+            "addendum": "mca.fit-setup.default-elements",
+            "box": [
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             },
+             {
+              "addendum": "mca.fit-setup.default-elements",
+              "checked": true,
+              "kind": "check box",
+              "signals": {
+               "toggled": 1
+              },
+              "text": "#",
+              "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+             }
+            ],
+            "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
            },
            {
             "kind": "label",
@@ -20971,12 +21665,43 @@
            "kind": "figure",
            "tooltip": "The hottest point's background pieces over a wide range."
           },
-          {
-           "addendum": "mca.fit-setup.background-plot",
-           "kind": "label",
-           "text": "select a scan",
-           "tooltip": "What the Background plot shows, and what it leaves out."
-          }
+          [
+           {
+            "addendum": "mca.fit-setup.background-plot",
+            "kind": "label",
+            "text": "select a scan",
+            "tooltip": "What the Background plot shows, and what it leaves out."
+           },
+           {
+            "addendum": "mca.fit-setup.background-plot",
+            "kind": "label",
+            "text": "Auto-detected peak labeling",
+            "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+           },
+           {
+            "addendum": "mca.fit-setup.background-plot",
+            "current": 2,
+            "items": [
+             [
+              "off"
+             ],
+             [
+              "#σ"
+             ],
+             [
+              "#σ"
+             ],
+             [
+              "#σ"
+             ]
+            ],
+            "kind": "combo",
+            "signals": {
+             "currentIndexChanged": 1
+            },
+            "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+           }
+          ]
          ],
          "hidden": true
         }
@@ -20986,6 +21711,7 @@
     ]
    ],
    "signals": {
+    "defaultElementsChosen": 1,
     "editingFinished": 1,
     "settingsChanged": 2,
     "userPresetsChanged": 1
@@ -21038,6 +21764,12 @@
        "suffix": " eV",
        "text": "partner ± # eV",
        "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
+      },
+      {
+       "addendum": "mca.check-live",
+       "kind": "label",
+       "text": "",
+       "tooltip": "Where Fit lines was stopped; what it drew is not saved."
       },
       [
        {
@@ -21418,6 +22150,12 @@
        "suffix": " eV",
        "text": "partner ± # eV",
        "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
+      },
+      {
+       "addendum": "mca.check-live",
+       "kind": "label",
+       "text": "",
+       "tooltip": "Where Fit lines was stopped; what it drew is not saved."
       },
       [
        {
@@ -23228,7 +23966,7 @@
                   "box": [
                    {
                     "addendum": "mca.fit-setup.family",
-                    "current": 0,
+                    "current": 2,
                     "items": [
                      [
                       "none"
@@ -23237,8 +23975,7 @@
                       "edge"
                      ],
                      [
-                      "window (elements only until the engine fits the sum)",
-                      "elements only until the engine fits the sum"
+                      "window"
                      ]
                     ],
                     "kind": "combo",
@@ -23261,14 +23998,14 @@
                  },
                  {
                   "kind": "label",
-                  "text": "Ratios · elements only"
+                  "text": "Ratios"
                  },
                  {
                   "addendum": "mca.fit-setup.family",
                   "box": [
                    {
                     "addendum": "mca.fit-setup.family",
-                    "current": 0,
+                    "current": 1,
                     "items": [
                      [
                       "table"
@@ -23284,7 +24021,7 @@
                     "signals": {
                      "currentIndexChanged": 1
                     },
-                    "tooltip": "Ratios, elements only."
+                    "tooltip": "Ratios."
                    },
                    {
                     "hidden": true,
@@ -23296,7 +24033,7 @@
                    "edited": 1,
                    "finished": 1
                   },
-                  "tooltip": "Ratios, elements only."
+                  "tooltip": "Ratios."
                  },
                  [
                   {
@@ -24265,6 +25002,43 @@
                       "finished": 1
                      },
                      "tooltip": "Tail length pulled toward, elements only."
+                    },
+                    {
+                     "kind": "label",
+                     "text": "Line's centre · elements only"
+                    },
+                    {
+                     "addendum": "mca.fit-setup.line",
+                     "box": [
+                      {
+                       "addendum": "mca.fit-setup.line",
+                       "current": 0,
+                       "items": [
+                        [
+                         "pulled"
+                        ],
+                        [
+                         "held (at the series' fit)",
+                         "at the series' fit"
+                        ]
+                       ],
+                       "kind": "combo",
+                       "signals": {
+                        "currentIndexChanged": 1
+                       },
+                       "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
+                      },
+                      {
+                       "hidden": true,
+                       "kind": "label",
+                       "text": ""
+                      }
+                     ],
+                     "signals": {
+                      "edited": 1,
+                      "finished": 1
+                     },
+                     "tooltip": "Whether each point's line centre is fitted (pulled toward the series' fit) or held at the series' fit, elements only."
                     }
                    ],
                    "hidden": true
@@ -24388,6 +25162,35 @@
                    "finished": 1
                   },
                   "tooltip": "Detector noise, keV."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Line width follows the count rate"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.width",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.width",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "",
+                    "tooltip": "Line width follows the count rate."
+                   },
+                   {
+                    "hidden": true,
+                    "kind": "label",
+                    "text": ""
+                   }
+                  ],
+                  "signals": {
+                   "edited": 1,
+                   "finished": 1
+                  },
+                  "tooltip": "Line width follows the count rate."
                  },
                  [
                   {
@@ -25252,7 +26055,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.statistics",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "gaussian"
@@ -25362,6 +26165,86 @@
                    "finished": 1
                   },
                   "tooltip": "Per-element fits, elements only."
+                 },
+                 {
+                  "kind": "label",
+                  "text": "Default for new files"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.default-elements",
+                  "box": [
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   },
+                   {
+                    "addendum": "mca.fit-setup.default-elements",
+                    "checked": true,
+                    "kind": "check box",
+                    "signals": {
+                     "toggled": 1
+                    },
+                    "text": "#",
+                    "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
+                   }
+                  ],
+                  "tooltip": "The detector elements a newly opened file starts with when its workbook holds no choice of its own; this file's own ticks are in the Data strip."
                  },
                  {
                   "kind": "label",
@@ -25946,12 +26829,43 @@
                  "kind": "figure",
                  "tooltip": "The hottest point's background pieces over a wide range."
                 },
-                {
-                 "addendum": "mca.fit-setup.background-plot",
-                 "kind": "label",
-                 "text": "select a scan",
-                 "tooltip": "What the Background plot shows, and what it leaves out."
-                }
+                [
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "select a scan",
+                  "tooltip": "What the Background plot shows, and what it leaves out."
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "kind": "label",
+                  "text": "Auto-detected peak labeling",
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 },
+                 {
+                  "addendum": "mca.fit-setup.background-plot",
+                  "current": 2,
+                  "items": [
+                   [
+                    "off"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ],
+                   [
+                    "#σ"
+                   ]
+                  ],
+                  "kind": "combo",
+                  "signals": {
+                   "currentIndexChanged": 1
+                  },
+                  "tooltip": "How strong an unmodelled peak must be to get a label; #σ labels noise on about # spectrum in #"
+                 }
+                ]
                ],
                "hidden": true
               }
@@ -25961,6 +26875,7 @@
           ]
          ],
          "signals": {
+          "defaultElementsChosen": 1,
           "editingFinished": 1,
           "settingsChanged": 2,
           "userPresetsChanged": 1
@@ -26011,6 +26926,12 @@
             "suffix": " eV",
             "text": "partner ± # eV",
             "tooltip": "Half the window in which the partner line (Kβ or Lβ#) is fitted, for the ratio panel."
+           },
+           {
+            "addendum": "mca.check-live",
+            "kind": "label",
+            "text": "",
+            "tooltip": "Where Fit lines was stopped; what it drew is not saved."
            },
            [
             {

@@ -19,6 +19,7 @@ import pytest
 
 from lss_core.fitcore import compare as C
 from lss_core.fitcore import elements as E
+from lss_core.fitcore import fluorescence as fl
 from lss_core.fitcore import peaks
 from lss_core.fitcore import presets as P
 from lss_core.fitcore.fluorescence import detector_fwhm, family_rows
@@ -216,8 +217,10 @@ def test_the_series_other_peaks_are_fitted_at_their_centres_and_widths():
 
 def test_a_preset_asks_it_and_the_drawn_parts_add_to_the_model(cu):
     """Through a preset (the Fit setup tab's Family lines row, 'window', and its ratios): the per-element fit takes
-    the family's lines, Fit lines' sum fit the edge's (its words say so), and the compare's one-point plot (D1) draws
-    the family's groups as 'extra', which with the line's parts and the background add up to the model."""
+    the family's lines, and Fit lines' sum fit too (#739 (c), its second part: the extras carry the mode and the
+    ratios, and no word says the sum fit takes only the edge's), and the compare's one-point plot (D1) draws the
+    family's groups as 'extra', which with the line's parts and the background add up to the model. Under 'edge' the
+    sum fit keeps Fit lines' own rule (#365): the extras carry the family alone."""
     sp, tot, _ = cu
     p = P.built_in('gauss')
     p['sum']['escape'] = 'none'
@@ -226,8 +229,13 @@ def test_a_preset_asks_it_and_the_drawn_parts_add_to_the_model(cu):
     po = P.to_options(p, peaks.FitOptions(x_range=(7.40, 9.30), centres=(CU_A[0],)), beam_kev=[10.0] * len(tot))
     eo = po.elements
     assert (eo.family_lines, eo.family, eo.family_ratios, eo.peaks) == ('window', 'Cu K', 'free', 'line')
-    assert po.extra['family'] == 'Cu K'
-    assert any('the per-element fit only (elements only until the engine fits the sum)' in w for w in po.words)
+    assert (po.extra['family'], po.extra['family_lines'], po.extra['family_ratios']) == ('Cu K', 'window', 'free')
+    assert not any('per-element fit only' in w or 'until the engine fits the sum' in w for w in po.words)
+    P.set_path(p, 'family.mode', 'edge')
+    pe = P.to_options(p, peaks.FitOptions(x_range=(7.40, 9.30), centres=(CU_A[0],)), beam_kev=[10.0] * len(tot))
+    assert (pe.extra['family'], pe.extra['family_lines'], pe.extra['family_ratios']) == ('Cu K', 'none', 'table')
+    assert pe.elements.family_lines == 'edge'
+    P.set_path(p, 'family.mode', 'window')
     c = C.compare([p], tot, elements=sp, line_options=peaks.FitOptions(x_range=(7.40, 9.30), centres=(CU_A[0],)),
                   beam_kev=[10.0] * len(tot))
     for element in (None, 1):
@@ -235,9 +243,9 @@ def test_a_preset_asks_it_and_the_drawn_parts_add_to_the_model(cu):
         np.testing.assert_allclose(d['core'] + d['tail'] + d['step'] + d['background'] + d['held'] + d['extra'],
                                    d['model'], rtol=1e-10, atol=1e-12)
         assert np.max(d['extra']) > 0.05 * np.max(d['core'])
-    assert P.CHOICE_NOTES[('family.mode', 'window')] == 'elements only until the engine fits the sum'
+    assert not any(k[0] == 'family.mode' for k in P.CHOICE_NOTES)       # 'window' acts on both fits now
     rows = {o.path: o for o in P.OPTIONS}
-    assert rows['family.mode'].acts_on == 'both' and rows['family.ratios'].acts_on == 'elements'
+    assert rows['family.mode'].acts_on == 'both' and rows['family.ratios'].acts_on == 'both'
     assert all(rows[q].acts_on == 'both' for q in ('sum.n_peaks', 'sum.max_peaks', 'sum.min_prominence',
                                                      'sum.fix_centres'))
 
@@ -283,3 +291,214 @@ def test_with_the_scatter_held_and_the_tail_on_the_sum_and_each_element():
     table = run()
     ct = np.array([c['area'] for c in table.combined])
     assert np.mean(ct[up] / tp[up] - 1) < np.mean(ca[up] / tp[up] - 1)
+
+
+# ---- 'window' since #739 (c): card s99's widening (``_widened``), its flag (``_family_seen``) and the start
+def _groups(at, inten):
+    """``_family_groups``-shaped groups, one point each: (name, keV, intensity)."""
+    return [dict(name='g%d' % i, kev=np.array([e]), inten=np.array([w])) for i, (e, w) in enumerate(zip(at, inten))]
+
+
+def test_card_s99s_rule_widens_the_box_past_a_group_just_beyond_its_edge():
+    """``_widened``, written out apart from the code: a group of at least 5 % of the strongest within 2 detector
+    widths (at the group) past an edge takes that edge one width (at the line) beyond it; one further away, or
+    weaker, does not; a group within one width of the new edge takes it again; the top stays clear of the beam less
+    the box's half-width."""
+    c, lo, hi, noise = 6.0, 5.6, 6.4, 0.12
+    fw = detector_fwhm(c, noise)
+
+    def widened(others, inten, beam=20.0):
+        at = [c] + list(others)
+        return E._widened(c, (lo, hi), _groups(at, [1.0] + list(inten)), 0, at, beam, noise)
+    assert widened([], []) == (lo, hi)
+    d = hi + 1.5 * detector_fwhm(hi + 0.2, noise)                     # within 2 widths past the top
+    assert widened([d], [0.2]) == pytest.approx((lo, d + fw))
+    assert widened([d], [0.04]) == (lo, hi)                           # under 5 % of the strongest
+    far = hi + 2.5 * detector_fwhm(hi + 0.4, noise)
+    assert widened([far], [0.2]) == (lo, hi)                          # past 2 widths
+    low = lo - 1.5 * detector_fwhm(lo - 0.2, noise)
+    assert widened([low], [0.2]) == pytest.approx((low - fw, hi))
+    chain = d + fw + 0.8 * fw                                         # within one width of the new top
+    assert widened([d, chain], [0.2, 0.1]) == pytest.approx((lo, chain + fw))
+    assert widened([chain], [0.2]) == (lo, hi)                        # alone, it is past 2 widths of the box
+    half = max(c - lo, hi - c)
+    assert widened([d], [0.2], beam=d + fw + half - 0.01) == (lo, hi)      # its top would reach the beam's ceiling
+    assert widened([d], [0.2], beam=d + fw + half + 0.01) == pytest.approx((lo, d + fw))
+
+
+def test_window_places_the_family_only_where_the_series_sum_shows_a_group():
+    """Card s99's flag (``_family_seen``; card s106: placed on every line, the free heights of groups the data did not
+    show took other lines or nothing): Kbeta drawn at the table's ratio is seen and fitted; not drawn, or drawn at 5
+    times the table's ratio (another line in its place), none is placed, the notes say why and the fit is the
+    default's to the bit."""
+    base_x = X_CU
+    for lines, placed in ((CU_LINES, True), ([(CU_A[0], 1.0)], False), ([(CU_A[0], 1.0), (CU_B[0], 5 * CU_RATIO)],
+                                                                         False)):
+        sp, tot, _ = series(base_x, lines, seed=5)
+        got = E.fit_elements(sp, tot, cu_options(len(tot), family_lines='window', family='Cu K', family_ratios='free'))
+        if placed:
+            assert all(len(q.peaks) == 2 for q in got.total), lines
+            assert "the series' sum shows Kb1 (card s99's flag)" in got.notes
+            continue
+        assert all(len(q.peaks) == 1 for q in got.total), lines
+        assert "the series' sum shows none of its groups near the window (Kb1)" in got.notes, got.notes
+        ref = E.fit_elements(sp, tot, cu_options(len(tot)))
+        assert [c['area'] for c in got.combined] == [c['area'] for c in ref.combined]
+        assert [q.peaks[0].area for q in got.total] == [q.peaks[0].area for q in ref.total]
+
+
+def test_window_widens_past_lbeta1_and_starts_the_line_on_the_box_asked_for():
+    """La L's Lbeta1 0.04 keV beyond the window (#365's case) under 'window': seen on the sum, the box widened one
+    detector width past it (card s99's rule) and La's area unbiased, as 'edge' reads it, with Leta inside the box
+    fitted too (free; the generator draws none); the series fit that starts the line is the one on the box asked for
+    with Leta in it (card s106: the widened box's groups in it took most of the time and could start the line on a
+    group), its window the widened box."""
+    pc, pt, f = many(4, lines=LA_LINES, x=X_LA, opt=la_options, family_lines='window', family='La L',
+                     family_ratios='free')
+    assert abs(pc.mean()) < 0.6 and abs(pt.mean()) < 0.6, (pc.mean(), pt.mean())
+    assert f.window[1] == pytest.approx(LA_B[0] + detector_fwhm(LA_A[0]), abs=0.011)
+    assert all(len(r.peaks) == 3 for r in f.total)                    # the line, Leta and Lbeta1
+    sp, tot, _ = series(X_LA, LA_LINES, seed=0)
+    opt = la_options(len(tot), family_lines='window', family='La L', family_ratios='free')
+    prep = E._prep(opt)
+    plan, o, _notes = E._family(opt, opt.line_options, [prep(d) for d in tot])
+    eta = [g['name'] for g in plan['groups']].index('Leta')
+    at_eta = float(np.median(plan['groups'][eta]['kev']))
+    assert plan['start'].x_range == opt.line_options.x_range and plan['start'].centres == (LA_A[0], at_eta)
+    assert max(o.x_range) == pytest.approx(LA_B[0] + detector_fwhm(LA_A[0]), abs=1e-9) and len(o.centres) == 3
+
+
+# ---- the family's groups in Fit lines' Sum (#739 (c), its second part: fit_line_series' family_lines)
+def _fit_lines(x, lines, box, family, beam, seed, **kw):
+    """Fit lines' fit (``fit_line_series``) of one drawn series' sums: (its result, the line's true areas)."""
+    _sp, tot, truth = series(x, lines, seed=seed)
+    o = peaks.FitOptions(x_range=box, centres=(lines[0][0],), n_peaks=1)
+    return fl.fit_line_series(tot, o, strip_escapes=False, width_from_run=False, family=family, beam_kev=beam,
+                              **kw), truth
+
+
+def _fit_lines_pulls(n_series, x, lines, box, family, beam, **kw):
+    p, out = [], None
+    for seed in range(n_series):
+        out, truth = _fit_lines(x, lines, box, family, beam, seed, **kw)
+        a = np.array([f.peaks[out['j']].area for f in out['each']])
+        e = np.array([f.peaks[out['j']].area_err for f in out['each']])
+        p += list((a - truth) / e)
+    return np.array(p), out
+
+
+def test_fit_lines_places_kbeta_beside_the_line_in_the_sum_and_reads_kalpha_unbiased():
+    """Cu K's Kbeta inside the box at the table's ratio, through Fit lines (``fit_line_series``) with family_lines
+    'window' and free ratios (every built-in's since #739 (c)): the sum shows it (card s99's flag), so each
+    spectrum's fit has it beside the line, at its table distance, and Kalpha reads unbiased (6 series of 8 points:
+    pull mean within +-0.45, spread 0.8 to 1.25); Fit lines' own fit (the default 'none') leaves Kbeta to the
+    background, falls back with its errors scaled, and reads Kalpha low by more than 1 error on average (-1.4 here).
+    The words say where the group is placed."""
+    pw, out = _fit_lines_pulls(6, X_CU, CU_LINES, (7.40, 9.30), 'Cu K', 10.0, family_lines='window',
+                               family_ratios='free')
+    assert abs(pw.mean()) < 0.45 and 0.8 < pw.std() < 1.25, (pw.mean(), pw.std())
+    for f in out['each']:
+        assert len(f.peaks) == 2
+        assert f.peaks[1].centre - f.peaks[0].centre == pytest.approx(CU_B[0] - CU_A[0], abs=1e-12)
+    assert any("the series' sum shows Kb1 (card s99's flag)" in n for n in out['notes']), out['notes']
+    p0, _ = _fit_lines_pulls(6, X_CU, CU_LINES, (7.40, 9.30), 'Cu K', 10.0)
+    assert p0.mean() < -1, p0.mean()
+
+
+def test_fit_lines_widens_past_lbeta1_by_card_s99s_rule_and_reads_la_as_the_edges_rule_does():
+    """La L's Lbeta1 0.04 keV past the box's top (#365's case): with 'window' the Sum's box is widened one detector
+    width past it (card s99's rule), Leta inside it fitted too, and La reads unbiased, as Fit lines' own edge rule
+    reads it (family given, 'none': #365). The series fit that is checked and held fits both groups on the widened
+    box, as #365 fits its edge line: on the box asked for (the per-element fit's start, card s106), Lbeta1's spill
+    past the edge set the held line's width and centre wrong and La read 45 errors low."""
+    pw, out = _fit_lines_pulls(4, X_LA, LA_LINES, (4.20, 5.00), 'La L', 6.1, family_lines='window',
+                               family_ratios='free')
+    assert abs(pw.mean()) < 0.6, pw.mean()
+    assert max(out['options'].x_range) == pytest.approx(LA_B[0] + detector_fwhm(LA_A[0]), abs=0.011)
+    assert all(len(f.peaks) == 3 for f in out['each'])                  # the line, Leta and Lbeta1
+    pe, edge = _fit_lines_pulls(4, X_LA, LA_LINES, (4.20, 5.00), 'La L', 6.1)
+    assert abs(pe.mean()) < 0.6 and edge['edge_lines'], pe.mean()      # #365's rule, the default
+
+
+def test_fit_lines_with_the_family_is_fit_lines_own_to_the_bit_where_the_sum_shows_no_group():
+    """Kalpha alone (no Kbeta drawn): card s99's flag places no group, so the Sum is Fit lines' own fit to the bit
+    (rung 0: the line test's own fits), its areas and errors at every point; the words say why none is placed."""
+    a, _ = _fit_lines(X_CU, [(CU_A[0], 1.0)], (7.40, 9.30), 'Cu K', 10.0, 5)
+    b, _ = _fit_lines(X_CU, [(CU_A[0], 1.0)], (7.40, 9.30), 'Cu K', 10.0, 5, family_lines='window',
+                      family_ratios='free')
+    assert [f.peaks[0].area for f in a['each']] == [f.peaks[0].area for f in b['each']]
+    assert [f.peaks[0].area_err for f in a['each']] == [f.peaks[0].area_err for f in b['each']]
+    assert a['fallback'] == b['fallback'] and a['width_err'] == b['width_err']
+    assert any("shows none of its groups near the window (Kb1)" in n for n in b['notes']), b['notes']
+
+
+def test_the_window_s_plan_guesses_the_family_at_the_points_median_beam_as_the_per_element_fit():
+    """The window's plan (``fitlines.plan``) under a built-in ('window', #739 (c)): the family is guessed from the line
+    asked for at the points' median beam, as the per-element fit guesses it (``presets.to_options``), so that an
+    energy scan whose first point lies below the edge still gets its family in the Sum; Fit lines' keywords then name
+    it, with family_lines 'window' and the built-in's free ratios, and the plan says so. 'edge' guesses at the first
+    point's beam, as before (here below Cu K's edge, so not Cu K)."""
+    from lss_core import fitlines
+    _sp, tot, _truth = series(X_CU, CU_LINES, seed=3)
+    fo = peaks.FitOptions(x_range=(7.40, 9.30), centres=(CU_A[0],), n_peaks=1)
+    beams = [float(b) for b in np.linspace(8.90, 9.30, len(tot))]      # Cu K's edge 8.979 keV: the first below it
+    pars = [{'Energy': b} for b in beams]
+    p = P.built_in('tail-scatter')
+    plan = fitlines.plan(list(tot), pars, fo, preset=p, beam=(beams[0], '#Energy'), beams=beams)
+    assert (plan.fit.get('family'), plan.fit.get('family_lines'), plan.fit.get('family_ratios')) == \
+        ('Cu K', 'window', 'free')
+    assert any('Cu K, the family guessed from the line asked for' in t for t, _ in plan.notices), plan.notices
+    P.set_path(p, 'family.mode', 'edge')
+    plan = fitlines.plan(list(tot), pars, fo, preset=p, beam=(beams[0], '#Energy'), beams=beams)
+    assert plan.fit.get('family') != 'Cu K' and 'family_lines' not in plan.fit
+
+
+def test_the_built_ins_family_reaches_fit_lines_keywords_its_recipe_and_the_two_models_sum():
+    """The wiring (#739 (c), its second part): a built-in's 'window' family reaches Fit lines' keywords
+    (``fitlines.preset_keywords``), a recipe names it (``recipe_line``: only where it differs from before, so a recipe
+    with no family is as before), and the one entry's Sum under 'two-models' (every built-in's main result) places
+    Kbeta beside the line, as ``fit_line_series`` with those keywords does, to the bit."""
+    from lss_core import fitlines
+    from lss_core.fitcore import model
+    _sp, tot, _truth = series(X_CU, CU_LINES, seed=3)
+    fo = peaks.FitOptions(x_range=(7.40, 9.30), centres=(CU_A[0],), n_peaks=1)
+    p = P.built_in('tail-scatter')
+    p['sum']['escape'] = 'none'
+    p['width']['from_run'] = False
+    kw = fitlines.preset_keywords(p, fo, family='Cu K')
+    assert (kw['family'], kw['family_lines'], kw['family_ratios']) == ('Cu K', 'window', 'free')
+    lf = dict(options=fo, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=False,
+              family='Cu K', family_lines='window', family_ratios='free')
+    assert ", family_lines='window', family_ratios='free'" in fitlines.recipe_line(lf)
+    assert 'family_lines' not in fitlines.recipe_line(dict(lf, family=None, family_lines='none',
+                                                           family_ratios='table'))
+    got = model.fit(tot, p, line_options=fo, beam_kev=[10.0] * len(tot), family='Cu K')
+    assert all(len(f.peaks) == 2 for f in got['each'])
+    want = fl.fit_line_series(tot, beam_kev=10.0, **kw)               # Fit lines with the preset's keywords
+    assert [f.peaks[0].area for f in got['each']] == [f.peaks[0].area for f in want['each']]
+
+
+TB_A, TB_B1 = groups('Tb L', 10.0, ('La1', 'La2'), ('Lb1',))
+_, TB_B2 = groups('Tb L', 10.0, ('La1', 'La2'), ('Lb2', 'Lb15'))
+X_TB = np.round(np.arange(5.14, 7.80 + 1e-9, DX), 4)
+
+
+def test_the_sums_groups_stay_at_their_table_distance_from_a_line_with_a_shoulder():
+    """Card s112 (#739 (c), its second part): Tb L under a 10 keV beam, La drawn with 15 % of its area in a shoulder
+    0.06 keV below it (a real line is not one Gaussian), Lbeta1 and Lbeta2 at the table's ratios past the box asked
+    for. Fit lines' Sum ('window', free ratios) places the Lbeta groups, and its series fit holds each at its table
+    distance from the line, at the detector's width ratio, as each point's fit holds it (``peaks.fit``'s ``ties``):
+    the same distances in every series, none near the line, and La within 1.5 % of its truth at the median of each
+    of 3 series. With their centres free (PR 2 before the fix), the Lbeta3 group, drawn at nothing, left its energy
+    for the shoulder and split the line in two in the first series: La read 0.45 of its truth."""
+    lines = [(TB_A[0], 0.85), (TB_A[0] - 0.06, 0.15), (TB_B1[0], TB_B1[1] / TB_A[1]), (TB_B2[0], TB_B2[1] / TB_A[1])]
+    dist = []
+    for seed in range(3):
+        out, truth = _fit_lines(X_TB, lines, (5.74, 6.80), 'Tb L', 10.0, seed, family_lines='window',
+                                family_ratios='free')
+        ref, j = out['ref'], out['j']
+        assert len(ref.peaks) == 4, [p.centre for p in ref.peaks]        # the line and three Lbeta groups
+        dist.append(sorted(round(p.centre - ref.peaks[j].centre, 9) for k, p in enumerate(ref.peaks) if k != j))
+        a = np.array([f.peaks[j].area for f in out['each']])
+        assert abs(np.median(a / truth) - 1) < 0.015, (seed, np.median(a / truth))
+    assert dist[0] == dist[1] == dist[2] and min(dist[0]) > 0.6, dist

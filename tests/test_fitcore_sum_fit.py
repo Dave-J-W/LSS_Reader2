@@ -5,6 +5,7 @@ detector-width fit's by more than ``fluorescence.LINE_DELTA_CHI2`` (else the fal
 data are synthetic, with a known truth: #446's (C102's) set, Cu Kα on #407's curved background
 (``fitstudies.sum_fit_choice.curved``). The study: ``docs/studies/sum_fit_choice/``."""
 import dataclasses
+import threading
 
 import numpy as np
 import pytest
@@ -35,6 +36,13 @@ def _sum_fit(data):
     return ref
 
 
+def _this_thread(real, stand_in):
+    """curve_fit's stand-in for the calls made on this thread, the real curve_fit for any other: an earlier test's
+    worker thread still fitting is neither counted nor changed (#851's flake, quick 3/4: 5 calls counted for 3)."""
+    owner = threading.get_ident()
+    return lambda *a, **k: (stand_in if threading.get_ident() == owner else real)(*a, **k)
+
+
 def _first_start_to_a_spike(monkeypatch):
     """The first curve_fit call of each sum fit (the seeds' start's unweighted fit) ends on a sub-channel spike at
     7.918 keV, as two narrow starts did on one machine in #446: the stand-in makes the path's choice on any CPU."""
@@ -50,7 +58,7 @@ def _first_start_to_a_spike(monkeypatch):
             except RuntimeError:
                 return q, np.eye(len(q))
         return real(f, x, y, p0=p0, **k)
-    monkeypatch.setattr(scipy.optimize, 'curve_fit', fake)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', _this_thread(real, fake))
     return calls
 
 
@@ -100,7 +108,7 @@ def test_the_decision_does_not_follow_the_optimisers_path(monkeypatch, line_test
             q = np.array(p0, float) * (1 + scale * rng.standard_normal(len(p0)))
             return real(f, x, y, p0=q, **k)
         with monkeypatch.context() as m:
-            m.setattr(scipy.optimize, 'curve_fit', jitter)
+            m.setattr(scipy.optimize, 'curve_fit', _this_thread(real, jitter))
             for i, (d, a) in enumerate(zip(cases, plain)):
                 b = _fit(d)
                 assert bool(b['fallback']) == bool(a['fallback']), (scale, i)

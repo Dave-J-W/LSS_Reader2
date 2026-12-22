@@ -95,14 +95,16 @@ def test_a_wrapped_row_shows_every_control_and_no_spare_height(window, qapp, rec
 
 
 def test_what_the_owner_placed_side_by_side_stays_on_one_line(window, qapp, recorder):
-    """A label with its field; GID Patch beside the GID drop-down and its worksheet (Q-GID-1/5); Propose and its
-    mode beside Qoff's field (F79); the cut axis right of the cut direction (F97). Not the GID drop-down with the
+    """A label with its field; GID Patch beside the GID drop-down and its worksheet (Q-GID-1/5); the box setting
+    Qoff and the fitted σ_Q beside Qoff's field (F79, #864), R_F with resolution beside R/RF; the cut axis right of
+    the cut direction (F97). Not the GID drop-down with the
     HSlits field before it (an action of its own)."""
     ui = window.ui
     for names in (('label_19', 'pilHSlitLineEdit'), ('gidComboBox', 'gidPatchPushButton', 'gidWorksheetPushButton'),
                   ('pilCutDirComboBox', 'cutAxisComboBox'), ('label_17', 'pilIntRangeLineEdit'),
                   ('label_8', 'refQcLineEdit', 'refQcSubphaseToolButton'),
-                  ('label_14', 'refQoffLineEdit', 'refQoffProposePushButton', 'refQoffModeComboBox'),
+                  ('label_14', 'refQoffLineEdit', 'refQoffModeComboBox', 'refSigmaQLabel'),
+                  ('refRRFCheckBox', 'refRrfResolutionCheckBox'),
                   ('refLegendCheckBox', 'refLegendLocComboBox'), ('plotLegendCheckBox', 'plotLegendLocComboBox')):
         boxes = {(getattr(ui, n, None) or getattr(window, n)).parentWidget() for n in names}   # GID Patch: the window's
         assert len(boxes) == 1 and not isinstance(boxes.pop(), flowrow.FlowRow), names

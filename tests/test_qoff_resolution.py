@@ -88,7 +88,7 @@ def test_noisy_edges_and_their_errors():
         q, r, s = S.edge_scan(seed=[5, seed])
         f = F.fit_edge_resolution(q, r, s, qc=S.QC, beta=S.BETA, bootstrap=30, seed=seed)
         assert abs(f.qoff - t) < 3 * f.qoff_err and abs(f.sigma_q - 3.8e-4) < 3 * f.sigma_q_err
-        assert f.qoff_err >= f.qoff_err_counting > 0 and -1 <= f.corr <= 1
+        assert f.qoff_err == f.qoff_err_counting > 0 and -1 <= f.corr <= 1    # #864: never widened by the misfit
     assert f.fwhm == pytest.approx(2.3548 * f.sigma_q, rel=1e-4)
     assert f.sigma_alpha_urad == pytest.approx(f.sigma_q / (4 * math.pi / F.wavelength(10.0)) * 1e6)
     assert np.allclose(f.model(f.points), np.exp(np.log(f.model(f.points))))
@@ -139,5 +139,5 @@ def test_the_survey_on_nx(tmp_path):
     assert 'sigma_q at its bound' in r['flags'] and r['chi2_dof'] > 50
     assert r['qoff'] == pytest.approx(-2.44e-4, abs=0.1e-4)
     assert r['qoff_sharp'] == pytest.approx(-2.36e-4, abs=0.1e-4)
-    assert r['qoff_err'] > 5 * r['qoff_err_counting']          # scaled by √(χ²/dof)
+    assert r['qoff_err'] == r['qoff_err_counting']             # #864: never scaled by √(χ²/dof) (was > 5 ×)
     assert (tmp_path / 'edges.csv').exists() and (tmp_path / 'summary.md').exists()

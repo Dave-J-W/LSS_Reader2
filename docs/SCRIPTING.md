@@ -445,8 +445,10 @@ detector model's instead, which needs the detector's own noise. The default, `de
 for a series; `False` keeps the free width for one spectrum too. When the line found in the sum cannot be the element's (width outside 0.5–2.5 × the detector model's FWHM at the
 line, or the centre more than half that width from the line asked for; `fl.credible_line`, 2026-11-29, #259), the
 sum's shape is not used (`credible=False` keeps the old behaviour). Then, or when the sum shows no line, every
-spectrum is fitted at the detector's width with the centre fixed at the asked energy, over the box (the fallback,
-2026-12-03, #407; the owner: "Refusal is not an option for fitting"): `both['each']` holds signed areas with
+spectrum is fitted at the detector's width with the centre fixed at the asked energy, over the box, with the
+options' own `shape` (since 2026-12-22, #739: a Gaussian whatever the `shape` before; a pseudo-Voigt's
+Lorentzian share is fitted once on the sum at that centre and width, `fl.FALLBACK_ETA` where that fit finds no
+line) (the fallback, 2026-12-03, #407; the owner: "Refusal is not an option for fitting"): `both['each']` holds signed areas with
 their errors, `both['fallback']` says why and how, `both['refused']` stays ''. The fallback's error is
 conditional on the detector's width (the width's own uncertainty is not in it; with the noise not set,
 `noise_set=False`, the width is an assumption and `fallback` says so). Where the fixed-shape fit does not describe
@@ -565,6 +567,17 @@ this line to the Script pane):
     flu.save('zinc', x='qz')            # zinc_flu.txt (the reader's fit) and zinc_flu_xeray.txt
     flu.fit_lines(..., strip_escapes='auto')   # the Si escape fitted where it matters (#261)
     flu.fit_lines(..., escape_scale=1.34)      # the escape stripped at 1.34 x Reed's fraction (#548)
+    flu.fit_lines(..., width_law=True)         # held widths follow the count rate, as the window's default (#739)
+
+**Width law C** (#739; its switch "Line width follows the count rate" is on by default in the window, the owner's
+choice of 2026-12-21): `fit_lines` keeps `width_law=False` as its own default, so that a recipe saved before the law
+is remade as it was. A script that calls `fit_lines` without it therefore gets the fit from before the law (every
+held width the detector's at the noise, no rate term, and the Width 'detector' on a series the detector's, not the
+series' own); pass `width_law=True` to fit as the window does. The window's recipe writes `width_law=True` wherever
+its switch is on and the law can move the fit (the MCA files give per-element rates, or the Width is the
+detector's); elsewhere both give the same fit, and the recipe leaves it out. So a recipe made where the law could
+not act carries no `width_law`, and reused on data that has rates it fits with the law off: add `width_law=True` to
+have it on.
 
 Under a preset whose Model is 'per-element' or 'fit-lines', or whose Main result is Combined, the fit runs
 through the one entry, as the windows run it (#809 item 2). The recipe then carries the preset as the call's last
@@ -1148,8 +1161,9 @@ to about 8.5 % (`docs/notes/2026-12-11-frame-compression.md`).
 `gisaxs` reduces as the main window's Show GISAXS (`lss_core.gisaxs`, moved from `MainWindow.showPilGISAXS`; a golden
 pins the numbers): each frame per Monc with the absorber factor and gain, several summed as Sum All (the counts and
 monitors summed, normalised once), the geometry from the SPEC header (`distance` in mm and `db_pos` (column, row) when
-typed) and `pinhole=True`, as the window's box: the horizontal angle takes the S4-S5 pinhole distance at every Det_Th,
-unlike `cut`, which takes it only above 1 degree. `raw_counts=True` (the window's preference `gisaxs_raw_counts`) gives the
+typed) and `pinhole=True`, as the window's box: the horizontal angle takes the S4-S5 pinhole distance above Det_Th
+1 degree and the sample-detector distance below it, as `cut` does (#682, the owner's choice of 2026-12-20, provisional;
+before, the map took the pinhole distance at every Det_Th). `raw_counts=True` (the window's preference `gisaxs_raw_counts`) gives the
 raw counts, their mean when summed, and refuses a `background` (a background is subtracted per Monc); an empty or None
 background means none. `points` ({scan: [points]}) uses only some frames; `progress=` is an `lss_core.progress.Progress`,
 checked before each frame. The map's `error` per cell is the pixels' sigma regridded linearly, as the window's.
