@@ -566,7 +566,7 @@ def line_delta_chi2(x, fdata, templates, scale, ref, j, at=None):
 def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                     credible=True, limits_when_refused=True, progress=None, fallback=True, noise_set=None,
                     family=None, beam_kev=None, width_from_run=True, measured_noise=None, on_fit=None, on_xeray=None,
-                    escape_scale=1.0, target=None, rates=None, n_elements=None):
+                    escape_scale=1.0, target=None, rates=None, n_elements=None, width_law=True):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -746,7 +746,10 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     number of elements. Where the fit holds the line's width (the fallback; the detector's width), it holds it by the
     law in the rate, FWHM^2 = n^2 + c E + b r, at each spectrum's rate; the level n by default 0.090 keV on a detector
     of more than one element where the rates are known, else 0.12 keV. None: no rate term (the widths held at the
-    level as it is, and the width 'detector' on a series the series' own, as with the rates)."""
+    level as it is, and the width 'detector' on a series the series' own, as with the rates). ``width_law`` (the
+    law's switch, "Line width follows the count rate"; the owner, 2026-12-21: optional, on by default): False holds
+    every width as before the law (``rates`` and ``n_elements`` are then not read for it, and the width 'detector' on a
+    series is the detector's at the noise), ``ElementsOptions.width_law``."""
     import dataclasses
     from . import elements as E
     prog = ensure(progress)
@@ -773,7 +776,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
                              strip_escapes=strip_escapes, credible=credible, limits_when_refused=limits_when_refused,
                              fallback=fallback, noise_set=noise_set, family=family, beam_kev=beam_kev,
                              width_from_run=width_from_run, escape_scale=escape_scale, target=target,
-                             detector_at_kev=at, sum_rates=rates, n_elements=n_elements)
+                             detector_at_kev=at, sum_rates=rates, n_elements=n_elements, width_law=width_law)
     point = None if on_fit is None else (lambda k, pf: on_fit(k, pf.total))
     try:
         with prog.stage(45, text='Line fits') as sp:

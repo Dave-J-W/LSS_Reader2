@@ -3207,10 +3207,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     detector's model at its rate. Where no series width is used, n is the noise as set; the noise measured from the
     elastic peak, moved to no rate; or by default 0.090 keV on a detector of more than one element where the rates
     are known, else 0.12 keV.
+  - **Its switch, "Line width follows the count rate"** (the Fit setup tab's Width part, on by default; the owner,
+    2026-12-21: "Just make it optional, and on by default it seems to generally improve"; the preset's
+    `width.rate_law`). Off, every held width is as before the law: the detector's width at the noise as it is (0.12
+    keV by default), no rate term, and the Width 'detector' on a series the detector's, not the series' own. Where the
+    law could have moved the fit (rates known, or the Width 'detector'), the command then says ", the width held as
+    before the law in the rate (Line width follows the count rate: off)". The recipe writes `width_law=True` only
+    where the switch is on and the law can move the fit, so a recipe without it (saved before the law, or with the
+    switch off) is remade with every width as before it.
   - Where: the Fit setup tab's Width row and Fit lines' Sum. The window, a recipe's remake and the Experiment layout
     read the same rates: each spectrum's elements' counts per second from its MCA files, weighted by their counts.
     The command says ", the count rates for the width's law in the rate: the elements' ... Mcps (... elements)",
-    and the recipe writes `width_law=True` (`Experiment.fit_lines(width_law=True)`).
+    and the recipe writes `width_law=True` (`Experiment.fit_lines(width_law=True)`; also under the Width 'detector'
+    with no rates, where the law holds the series' own width).
   - When: rates come only from a detector of more than one element (the seven-element Xspress3X's files). Without
     them the Width 'detector' on a series holds the series' own width (the same numbers as the Width 'sum'), and a
     held width has no rate term. A recipe saved before this change has no `width_law` and is remade as it was.

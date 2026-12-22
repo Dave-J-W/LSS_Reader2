@@ -124,23 +124,29 @@ def test_a_recipe_saved_without_width_law_is_remade_without_rates(tmp_path, monk
 
 
 def test_the_rates_move_the_detector_s_width_and_nothing_else_here(tmp_path):
-    """What the rates change on the seven-element file: under the width 'detector' the held width follows each
+    """What the law changes on the seven-element file: under the width 'detector' the held width follows each
     point's rate (the law anchored at the series' own width), so the rows move; under the default width (the
-    series' own) the line is kept at its fitted width and the rows are the same to the bit."""
+    series' own) the line is kept at its fitted width and the rows are the same to the bit. ``width_law=False`` is
+    the law's switch off (the owner's switch, 2026-12-21): the width 'detector' then holds the detector's width at
+    the noise at every point, as before the law."""
     from test_fitlines_window import _elements_spec
     spec = _elements_spec(tmp_path)
     exp = Experiment(spec)
     o = dataclasses.replace(fitlines.DEFAULT_OPTIONS, x_range=(4.6, 5.4))
     rows = {}
-    for det in (None, True):
+    for det in (None, True, False):
         for wl in (False, True):
             flu = exp.fluorescence(sorted(exp.scans))
             flu.fit_lines(o, detector_width=det, width_law=wl)
             rows[det, wl] = (np.asarray(flu.rows, float), [p.peaks[0].fwhm for p in flu.lines['each']])
     assert np.array_equal(rows[None, False][0], rows[None, True][0], equal_nan=True)
     assert not np.array_equal(rows[True, False][0], rows[True, True][0], equal_nan=True)
-    w0, w1 = rows[True, False][1], rows[True, True][1]
-    assert len(set(w0)) == 1                                 # no rates: the series' width at every point
+    w_off, w1, own = rows[True, False][1], rows[True, True][1], rows[False, False][1]
+    assert len(set(w_off)) == 1 and len(set(own)) == 1       # off: one width; the width 'sum': the series' own
+    at = (w_off[0] ** 2 - 0.12 ** 2) / fluo.SI_C_KEV         # off: the detector's at 0.12 keV, at the line (keV)
+    assert 4.6 < at < 5.4, at
+    assert abs(w_off[0] - own[0]) > 0.01                     # not the series' own
+    w0 = own
     assert w1[0] <= w1[1] < w1[2]                            # the points' rates rise: so do the widths
     law = fitlines.result_law(exp.fluorescence(sorted(exp.scans)))
     s = fluo.series_rate([np.asarray(d, float) for d in exp.fluorescence(sorted(exp.scans)).spectra], (4.6, 5.4),

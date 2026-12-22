@@ -565,6 +565,17 @@ this line to the Script pane):
     flu.save('zinc', x='qz')            # zinc_flu.txt (the reader's fit) and zinc_flu_xeray.txt
     flu.fit_lines(..., strip_escapes='auto')   # the Si escape fitted where it matters (#261)
     flu.fit_lines(..., escape_scale=1.34)      # the escape stripped at 1.34 x Reed's fraction (#548)
+    flu.fit_lines(..., width_law=True)         # held widths follow the count rate, as the window's default (#739)
+
+**Width law C** (#739; its switch "Line width follows the count rate" is on by default in the window, the owner's
+choice of 2026-12-21): `fit_lines` keeps `width_law=False` as its own default, so that a recipe saved before the law
+is remade as it was. A script that calls `fit_lines` without it therefore gets the fit from before the law (every
+held width the detector's at the noise, no rate term, and the Width 'detector' on a series the detector's, not the
+series' own); pass `width_law=True` to fit as the window does. The window's recipe writes `width_law=True` wherever
+its switch is on and the law can move the fit (the MCA files give per-element rates, or the Width is the
+detector's); elsewhere both give the same fit, and the recipe leaves it out. So a recipe made where the law could
+not act carries no `width_law`, and reused on data that has rates it fits with the law off: add `width_law=True` to
+have it on.
 
 Under a preset whose Model is 'per-element' or 'fit-lines', or whose Main result is Combined, the fit runs
 through the one entry, as the windows run it (#809 item 2). The recipe then carries the preset as the call's last

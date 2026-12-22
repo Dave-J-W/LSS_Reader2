@@ -2811,6 +2811,15 @@ Figure s99b: one spectrum of a real XFNTR curve whose beta group sits just above
 
 It is one spectrum of a private run, allowed since 2026-12-15 (docs/PRIVACY.md), and nothing in it names the run or its element. The finding and the census behind it: docs/notes/2026-12-18-family-lines-window.md and COMPARISONS C155.
 
+<a id="tools.width-law-singles"></a>
+### Width law C on single spectra, against the width before it (#739, card s116)
+<!-- key: tools.width-law-singles; controls: actionTool_width_law_singles -->
+*Tools menu › Fluorescence (MCA) (its page: docs/TOOLS.md)*
+
+Figure s116c: synthetic single Cu K spectra under a 10 keV beam, drawn at five truths (the law's width at levels 0.090, 0.076 and 0.112 keV, today's 0.12 keV model with no rate term, and the law's width with a low-energy tail and shelf) and Sum rates of 0.001 to 1.3 Mcps an element, each fitted through Fit lines twice on the same draws: at today's model and at the law (the Sum's rates given). The area's bias, its pull SD and coverage, the share fallen back and the held width, at two strengths.
+
+It is main man's merge condition for width law C on one spectrum (2026-12-21): judged on the truths that are not the law's own as well (the narrowest and widest levels measured on this detector, and the model before the law), the result was mixed, and the owner made the law a switch, on by default (Fit setup's "Line width follows the count rate"). The numbers: docs/studies/width_law_singles/summary.md.
+
 <a id="tools.mca-fit-demo"></a>
 ### MCA fit demo: the beam-energy story (F90)
 <!-- key: tools.mca-fit-demo; controls: actionTool_mca_fit_demo -->

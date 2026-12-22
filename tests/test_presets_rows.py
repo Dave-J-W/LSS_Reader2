@@ -107,7 +107,7 @@ def test_today_built_ins_give_today_fit_keywords():
     for b in P.BUILT_IN:
         po = P.to_options(b)
         assert po.extra == {k: sig[k].default for k in ('poisson', 'width_from_run', 'fallback', 'limits_when_refused',
-                                                         'family', 'target')}, b['meta']['id']
+                                                         'family', 'target', 'width_law')}, b['meta']['id']
         assert po.window['checks.elements'] == preferences.DEFAULTS['mca_elements']
         assert po.window['strip.elements'] is None and preferences.DEFAULTS['mca_channels'] == []
         assert po.window['statistics.recommend'] == preferences.DEFAULTS['mca_fit_recommended']

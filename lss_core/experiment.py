@@ -510,9 +510,11 @@ class FluorescenceResult:
         detector's files and nothing on another's, or dict(tau_us=..., sigma_tau_us=...) as the window's recipe
         records it. ``escape_scale`` (#548): the factor on Reed's fraction the escape strip takes, an energy scan's own
         (``lss_core.fitlines.scan_escape``, which the window and the Experiment layout use; 1: Reed's).
-        ``width_law`` (#739, width law C; off by default here, so that a recipe saved without it is remade as it
-        was): True gives the Sum's fit each spectrum's rate from the MCA files, as the window and the Experiment
-        layout give it (``lss_core.fitlines.result_law``), for the held widths' law in the rate.
+        ``width_law`` (#739, width law C, its switch "Line width follows the count rate"; off by default here, so
+        that a recipe saved without it, before the law or with the switch off, is remade as it was): True holds every
+        held width by the law in the rate, with each spectrum's rate from the MCA files as the window and the
+        Experiment layout give it (``lss_core.fitlines.result_law``); False holds them as before the law
+        (fit_line_series' ``width_law``; with a ``preset``, its 'width.rate_law' is taken as this).
         ``fallback``, ``limits_when_refused``, ``width_from_run``: fit_line_series' switches, which a preset's Fit
         setup rows set (#738; on by default, as every recipe before them). ``target``: the family the user chose
         ('Nd L'; #738 A2's Target, ``lss_core.fitcore.target``), the noise mask's in place of the one guessed from the
@@ -546,7 +548,7 @@ class FluorescenceResult:
                                          progress=progress, noise_set=noise_set, family=family, beam_kev=beam_kev,
                                          pileup=pileup, escape_scale=escape_scale, fallback=fallback,
                                          limits_when_refused=limits_when_refused, width_from_run=width_from_run,
-                                         target=target, sum_rows=sum_rows, law=law)
+                                         target=target, sum_rows=sum_rows, law=law, width_law=bool(width_law))
         else:
             both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
                                         detector_width=detector_width, noise_kev=noise_kev,
@@ -554,8 +556,9 @@ class FluorescenceResult:
                                         noise_set=noise_set, family=family, beam_kev=beam_kev,
                                         escape_scale=escape_scale, fallback=fallback,
                                         limits_when_refused=limits_when_refused, width_from_run=width_from_run,
-                                        target=target, **({} if law is None else
-                                                          dict(rates=law['rates'], n_elements=law['n_elements'])))
+                                        target=target, width_law=bool(width_law),
+                                        **({} if law is None else
+                                           dict(rates=law['rates'], n_elements=law['n_elements'])))
             self.take_lines(both, error_scale)
             if pileup:
                 self.apply_pileup(pileup)
@@ -571,7 +574,7 @@ class FluorescenceResult:
 
     def _fit_lines_entry(self, o, p, poisson, detector_width, noise_kev, strip_escapes, credible, error_scale,
                          progress, noise_set, family, beam_kev, pileup, escape_scale, fallback, limits_when_refused,
-                         width_from_run, target, sum_rows, law=None):
+                         width_from_run, target, sum_rows, law=None, width_law=False):
         """``fit_lines`` through the one entry (#809 item 2), as the window and the Experiment layout run Fit lines
         (#739 step 9): the keywords and the preset ``p`` (validated) make the window's plan (``fitlines.Plan``: its
         ``engine_options``, ``engine_kwargs`` and the elements' options, ``fitlines.elements_options``), whose job
@@ -580,8 +583,12 @@ class FluorescenceResult:
         energies), which the plan takes too (``Plan.beams``: its elements' options behind the reader's gate, after
         #809). The rows then follow, as the window makes them: the sum's (``take_lines``), the pile-up correction,
         and Combined's where it is the main result and ``sum_rows`` is False (``fitlines.main_rows``). Returns the
-        Sum's dict, its 'main' named."""
+        Sum's dict, its 'main' named. ``width_law``: the law's switch (#739), the preset's 'width.rate_law' set to
+        it."""
+        import copy
         from . import fitlines, mcapresets, procjob
+        from .fitcore import presets as fit_presets
+        p = fit_presets.set_path(copy.deepcopy(p), 'width.rate_law', bool(width_law))   # #739: the recipe's switch
         if not credible or float(error_scale) != 1.0:
             raise ValueError('credible=False and error_scale are the method chosen from the conditions, which is not '
                              'remade through the one entry (lss_core.fitlines.remake_refusal)')
@@ -600,7 +607,7 @@ class FluorescenceResult:
         plan = fitlines.Plan(data=[np.asarray(s, float) for s in self.spectra], options=o, fit=fit,
                              line_opts={'noise_kev': noise_kev}, noise_set=ns, beam_kev=beam_kev, beam_from='',
                              recommended=False, preset=p, elements_extra=mcapresets.to_legacy(p)[2], beams=beams,
-                             law=law)
+                             law=law, width_law=bool(width_law))
         inputs = fitlines.elements_inputs(self)
         spectra = eo = None
         if inputs is not None:

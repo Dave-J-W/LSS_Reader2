@@ -565,7 +565,12 @@ class ElementsOptions:
     spectra are given): the sum's output rate at each point (counts per second: its elements' weighted by their counts
     in the box) and the detector's number of elements, which the law in the rate reads (its rate term, and its default
     level, 0.090 keV on a detector of more than one element where the rates are known). With elements given, their
-    ``rates`` and their number are used instead."""
+    ``rates`` and their number are used instead. ``width_law`` (#739, width law C's switch, "Line width follows the
+    count rate"; the owner, 2026-12-21: "Just make it optional, and on by default"): True, the law holds the width
+    wherever a fit holds it (the fallback, the line test's expected width, the family's groups' width ratio, the
+    width 'detector'); False, each is held as before the law: the detector's width at the noise as it is, no rate
+    term, and the width 'detector' on a series the detector's, not the series' own. The rates are then not read for
+    the width (the rate blur still reads ``rates``)."""
     line_options: peaks.FitOptions = None
     background: str = 'own'
     prior_kev: tuple = (0.015, 0.015)
@@ -608,6 +613,7 @@ class ElementsOptions:
     detector_at_kev: object = None
     sum_rates: object = None
     n_elements: object = None
+    width_law: bool = True
 
     def check(self):
         escape_mode(self.strip_escapes)                  # True, False or one of ESCAPE_MODES; raises otherwise
@@ -2517,7 +2523,7 @@ def _line_test(spectra, total, opt, measured=None):
     else:
         fdata = [strip_escape(d, opt.escape_scale) for d in data]
     n_el, n_pt = opt.n_elements or len(spectra), len(data)       # #739, width law C: the law's inputs
-    lr = law_rates(opt.rates, spectra, total, o0.x_range, opt.sum_rates)[0]
+    lr = law_rates(opt.rates, spectra, total, o0.x_range, opt.sum_rates)[0] if opt.width_law else None   # switch
     rate_w = 0.0 if lr is None else lr['series']
     law_kw = dict(n_elements=n_el) if lr is None else dict(n_elements=n_el, rates_mcps=lr['total'],
                                                             series_rate_mcps=rate_w)
@@ -2740,14 +2746,15 @@ TERM_ORDER = tuple(sorted(TERMS, key=TERMS.get))
 def fit_lines_options(line_options=None, poisson=True, detector_width=None, noise_kev=_fl.NOISE_KEV_DEFAULT,
                       strip_escapes=True, credible=True, limits_when_refused=True, fallback=True, noise_set=None,
                       family=None, beam_kev=None, width_from_run=True, escape_scale=1.0, target=None, n_spectra=None,
-                      detector_at_kev=None, sum_rates=None, n_elements=None):
+                      detector_at_kev=None, sum_rates=None, n_elements=None, width_law=True):
     """Rung 0 (#739 steps 8 and 9b): the options that make the engine Fit lines' fit, from ``fit_line_series``' own
     arguments, their names and meaning (``n_spectra``: the series' length, for ``detector_width`` None: the detector's
     width for a single spectrum, #334). The line test on ('nocheck' without ``credible``), the centre held at the
     series', the width the sum's or the detector's (``detector_at_kev``: where no line is asked for, XeRay's median
     centre), the series' peaks, the line options' core with no tail, step or scatter, their background polynomial
     (their ``terms``, else every term of their ``background``'s order), and Fit lines' escape, weights, fallback,
-    limits, noise and families; ``sum_rates`` and ``n_elements``: the law in the rate's (#739, width law C)."""
+    limits, noise and families; ``sum_rates`` and ``n_elements``: the law in the rate's (#739, width law C), and
+    ``width_law`` its switch (``ElementsOptions.width_law``)."""
     o = line_options or peaks.FitOptions(n_peaks=1)
     if detector_width is None:
         detector_width = n_spectra == 1
@@ -2760,7 +2767,8 @@ def fit_lines_options(line_options=None, poisson=True, detector_width=None, nois
                            noise_kev=float(noise_kev), noise_set=noise_set, noise_from_run=bool(width_from_run),
                            beam_kev=beam_kev, family=family, target=target, weights='poisson' if poisson else 'data',
                            fallback=bool(fallback), limits=bool(limits_when_refused),
-                           detector_at_kev=detector_at_kev, sum_rates=sum_rates, n_elements=n_elements).check()
+                           detector_at_kev=detector_at_kev, sum_rates=sum_rates, n_elements=n_elements,
+                           width_law=bool(width_law)).check()
 
 
 def _prep(opt, escape=None):
@@ -3556,8 +3564,9 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     w_scatter = 80 if opt.scatter != 'none' else 0
     shaped = bool(_pars_of(opt.shape, opt.core))             # the shape has parameters to fit on the series' sums
     shaped = shaped or opt.width == 'sum'                    # or the width is fitted there (#739 step 3)
-    law_c = opt.width == 'detector' and (hs is None or (lt is not None and not lt['fallen']))   # #739 width law C:
-    shaped = shaped or law_c                                 # each part's series sum's width moved by the rate, fitted
+    law_c = opt.width_law and opt.width == 'detector' and (hs is None or (lt is not None and not lt['fallen']))
+    shaped = shaped or law_c                                 # #739 width law C (its switch on, width_law): each
+    #                                                          part's series sum's width moved by the rate, fitted
     #                                                          on the series' sums as for 'sum' (the line test's kept)
     w_shapes = 5 if shaped else 0
     law = opt.shape_pull_target == 'law' and bool(_free_names(opt))
@@ -3624,9 +3633,11 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     if lt is not None:                                      # #739, width law C: the rates (the line test's: the box
         law_lr = lt.get('law_rates')                        # as asked, before any widening)
         law_why = '' if law_lr is not None else 'no rates given'
-    else:
+    elif opt.width_law:
         law_lr, law_why = law_rates(opt.rates, spectra, total, None if opt.line_options is None else
                                     opt.line_options.x_range, opt.sum_rates)
+    else:                                                   # the switch off: no rate for the width (#739)
+        law_lr, law_why = None, ''
     if not law_c:
         law_lr, law_why = None, ''
     fb_law = None if lt is None else lt.get('law')         # the fallback's widths by the law (its line test)

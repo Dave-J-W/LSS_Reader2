@@ -397,6 +397,11 @@ def law_words(law):
             % (float(r.min()), float(r.max()), int(law['n_elements'])))
 
 
+# Fit lines' words in the command where the law's switch is off and the law could have moved the fit (Plan.law_acts;
+# #739, the owner's switch of 2026-12-21)
+LAW_OFF_WORDS = ', the width held as before the law in the rate (Line width follows the count rate: off)'
+
+
 @dataclasses.dataclass
 class Plan:
     """What Fit lines fits and how, decided before the fit (``plan``)."""
@@ -420,7 +425,12 @@ class Plan:
     beams: object = None          # each spectrum's beam energy (keV, NaN where not known), or None: none known. The
     #                               reader's gate on the held scatter takes them (engine_options, after #809)
     law: object = None            # #739 width law C: the Sum's rates (sum_law's dict), or None: none given (or the
-    #                               method from the conditions, which chooses its own); the fit's keywords law_kwargs
+    #                               method from the conditions, which chooses its own, or the switch off); the fit's
+    #                               keywords law_kwargs
+    width_law: bool = True        # #739 width law C's switch, "Line width follows the count rate" (the preset's
+    #                               width.rate_law; the owner, 2026-12-21: optional, on by default). False: every
+    #                               width held as before the law (law_kwargs: fit_line_series' width_law=False)
+    rates_unused: bool = False    # the switch off where the Sum had rates for the law (the window's words say so)
 
     def job(self):
         """The procjob function that fits: the recommender's or the reader's fit."""
@@ -449,6 +459,7 @@ class Plan:
             from . import mcaelements_fit
             po = fit_presets.to_options(self.preset, line_options=self.options)
             eo, words = mcaelements_fit.gated_options(elements_options(self, None, self.beams), len(self.data))
+            eo = dataclasses.replace(eo, width_law=bool(self.width_law))    # #739: the plan's switch, the preset's
             po = po._replace(elements=eo, words=words)
         else:
             po = fit_presets.PresetOptions({}, ElementsOptions(line_options=self.options), [],
@@ -487,8 +498,15 @@ class Plan:
 
     def law_kwargs(self):
         """The Sum's rates for width law C (#739): ``fit_line_series``' ``rates`` and ``n_elements`` where the plan
-        has them (``law``), else none: the fit as without rates."""
-        return law_keywords(self.law)
+        has them (``law``), else none: the fit as without rates; with the law's switch off (``width_law``),
+        ``width_law=False`` alone: every width held as before the law."""
+        return law_keywords(self.law) if self.width_law else dict(width_law=False)
+
+    def law_acts(self):
+        """True where width law C (#739) can move this fit: the Sum has rates for it, or the width is the detector's
+        (on a series the law holds the series' own width). Elsewhere the switch changes nothing, so neither the
+        recipe nor the window's text names it."""
+        return bool(self.law) or self.rates_unused or self.fit.get('detector_width') is True
 
     def kwargs(self, live=False):
         """``job()``'s keywords after (data, options), as the window passed them. ``live``: each fit emitted as it
@@ -616,7 +634,9 @@ def plan(data, pars, options, typed_range='', k=1000.0, unit='eV', line_opts=Non
     rows = (list(np.asarray(element_rates, float)) if element_rates is not None else
             element_rows(rate_ents, rate_elements) if rate_ents is not None else None)
     law = None if recommended or rows is None or len(rows) != len(data) else sum_law(rows)
-    return Plan(data=[np.asarray(d, float) for d in data], options=o, fit=fit, line_opts=lopt, law=law,
+    on = True if po is None else bool(po.extra.get('width_law', True))     # #739: the law's switch (the preset's)
+    return Plan(data=[np.asarray(d, float) for d in data], options=o, fit=fit, line_opts=lopt,
+                law=law if on else None, width_law=on, rates_unused=bool(law) and not on,
                 pileup=pileup,
                 noise_set=bool(noise_set(lopt)), beam_kev=beam[0], beam_from=beam[1], recommended=bool(recommended),
                 kind=kind, kind_why=kind_why, k=float(k), unit=unit, notices=notices,
@@ -946,8 +966,10 @@ def outcome(plan, both, frames, pars, scans):
         out.lines_fit[key] = default if plan.recommended and key in NOT_RECOMMENDED else fit.get(key, default)
     if fit.get('target'):   # #738 A2: a pinned Target, named only then (an unpinned recipe's settings stay as before)
         out.lines_fit['target'] = fit['target']
-    if plan.law:            # #739 width law C: the remake takes the Sum's rates too (named only then: a recipe saved
-        out.lines_fit['width_law'] = True       # before is remade as it was)
+    if plan.width_law and plan.law_acts() and not plan.recommended:     # #739 width law C, its switch on where the
+        out.lines_fit['width_law'] = True       # law can move the fit: the remake takes the Sum's rates and holds the
+        #                                         law too (named only then: a recipe without it, saved before the law
+        #                                         or with the switch off, is remade with every width as before it)
     esc = float(both.get('escape_scale', 1.0))
     if esc != 1.0:          # #548: the scan's own escape scale, so that a remake strips as this fit did
         out.lines_fit['escape_scale'] = esc
@@ -1003,6 +1025,7 @@ def outcome(plan, both, frames, pars, scans):
                                 (', width from the sum', both['width_at'] is None and not o_used.fwhm),
                                 (noise_words(both), True),       # #459: which detector noise, and whence
                                 (law_words(plan.law), True),     # #739: the rates for the width's law
+                                (LAW_OFF_WORDS, not plan.width_law and plan.law_acts() and not plan.recommended),
                                 (', Si escapes stripped', escape_key(fit['strip_escapes']) == 'strip'),
                                 (', escape x%.2f (the scan\'s own, fitted below the edge)' % esc, esc != 1.0),
                                 (', Si escape: auto, %s' % ('fitted' if out.lines_fit['escape_used'] else 'stripped'),
