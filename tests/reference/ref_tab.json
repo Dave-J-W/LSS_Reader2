@@ -567,7 +567,7 @@
       "addendum": "ref.sigma-q",
       "kind": "label",
       "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -1411,7 +1411,7 @@
       "addendum": "ref.sigma-q",
       "kind": "label",
       "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -2395,7 +2395,7 @@
       "addendum": "ref.sigma-q",
       "kind": "label",
       "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -3194,7 +3194,7 @@
       "addendum": "ref.sigma-q",
       "kind": "label",
       "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -3993,7 +3993,7 @@
       "addendum": "ref.sigma-q",
       "kind": "label",
       "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -4967,7 +4967,7 @@
       "addendum": "ref.sigma-q",
       "kind": "label",
       "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -5777,7 +5777,7 @@
       "addendum": "ref.sigma-q",
       "kind": "label",
       "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -6562,7 +6562,7 @@
       "addendum": "ref.sigma-q",
       "kind": "label",
       "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -7651,7 +7651,7 @@
       "addendum": "ref.sigma-q",
       "kind": "label",
       "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -8560,7 +8560,7 @@
        "addendum": "ref.sigma-q",
        "kind": "label",
        "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -9479,7 +9479,7 @@
        "addendum": "ref.sigma-q",
        "kind": "label",
        "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -10436,8 +10436,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -11394,8 +11394,8 @@
      {
       "addendum": "ref.sigma-q",
       "kind": "label",
-      "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "text": "σQ – · run –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -11648,7 +11648,8 @@
    "Ref Patch checks: join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
    "Dropped points kept as the mask in sample_reader.xlsx (S# pt #): the next Ref Patch of these scans leaves them out from the start; Restore all in the patch window brings them back.",
    "Ref Patch: the averaged chain is the output, not the stitched one: no joint fit possible at this join: too few usable points (#) for order #",
-   "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
+   "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual.",
+   "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # could not be fitted)."
   ],
   "entry_points": {
    "pilMergeSameQzCheckBox": {
@@ -12861,8 +12862,8 @@
      {
       "addendum": "ref.sigma-q",
       "kind": "label",
-      "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "text": "σQ – · run –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -14134,8 +14135,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -14802,7 +14803,7 @@
     "tooltip": "How the reflectivity on show was made:\nRef Patch, joint fit at each join (Reduction options); the joins:\n  join #, scans # → #: factor # ± # % (joint); step # % off the foils\nErrors: budget (monitor on whole sums; Monc Gaussian, sigma # % (SR# current amplifier + V#F converter); counting part x #; + # % of the net per point).\nAbsorbers: the calibrated foils (File > Preferences), as in use when the patch was made.\nScans: #, #\nSaved: R v# (id R#) in sample_reader.xlsx."
    },
    "saved": "saved v4",
-   "sigma_q": "σQ –",
+   "sigma_q": "σQ – · run –",
    "tools": [
     {
      "addendum": "ref.export",
@@ -14922,8 +14923,8 @@
      {
       "addendum": "ref.sigma-q",
       "kind": "label",
-      "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "text": "σQ – · run –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -15273,8 +15274,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -15542,8 +15543,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -15810,8 +15811,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -16076,8 +16077,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -16342,8 +16343,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -16606,8 +16607,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -16872,8 +16873,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -18415,8 +18416,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -18510,7 +18511,8 @@
    ],
    "messages": [
     "Ref Patch checks: join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
-    "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
+    "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual.",
+    "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # could not be fitted)."
    ],
    "status": {
     "busy": true,
@@ -18693,8 +18695,8 @@
      {
       "addendum": "ref.sigma-q",
       "kind": "label",
-      "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "text": "σQ – · run –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -19656,8 +19658,8 @@
       {
        "addendum": "ref.sigma-q",
        "kind": "label",
-       "text": "σQ –",
-       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+       "text": "σQ – · run –",
+       "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
       }
      ],
      [
@@ -20620,8 +20622,8 @@
      {
       "addendum": "ref.sigma-q",
       "kind": "label",
-      "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "text": "σQ – · run –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -21212,7 +21214,8 @@
   },
   "messages": [
    "Ref Patch checks: join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
-   "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
+   "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual.",
+   "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # could not be fitted)."
   ]
  },
  "three_scans": {
@@ -22243,8 +22246,8 @@
      {
       "addendum": "ref.sigma-q",
       "kind": "label",
-      "text": "σQ –",
-      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at the edge."
+      "text": "σQ – · run –",
+      "tooltip": "The Qz resolution (Gaussian sigma, #/A) fitted with Qoff at this edge, then its median over the run's edges."
      }
     ],
     [
@@ -22699,7 +22702,8 @@
   },
   "messages": [
    "Ref Patch checks: join # (#→#): step # % off the foils; join # (#→#): step # % off the foils. The why is in the join table's tooltips; nothing was changed.",
-   "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual."
+   "Qoff # +/- # #/A from the sharp edge fit, chi#/dof #, set by itself; no sigma_Q: Qoff and resolution not fitted: # points from # to # Å⁻¹, # above Qc #; the edge must be measured on both sides. The box beside Qoff chooses another way, or Manual.",
+   "Qz resolution of the run: no edge read a width (# edge of the SPEC file; # read no width, # could not be fitted)."
   ],
   "patch_messages": [],
   "same_scans": {

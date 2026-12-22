@@ -1166,6 +1166,18 @@ class Experiment:
         return 'scan %d has no %s column%s%s' % (n, ' or '.join(missing), 's' if len(missing) > 1 else '',
                                                  (': ' + '; '.join(why)) if why else '')
 
+    def qres_run(self, qc=None, subphase=None, cache=None, progress=None, **reduce):
+        """The Qz resolution of this SPEC file's run (#864; the owner, 2026-12-22: "Add per-run median"):
+        ``lss_core.qres_run.run_resolution``, the median σ_Q, per energy, of the Qres and Qoff joint fit over the
+        first scan of every reflectivity series that crosses the edge. ``qc``: the subphase's Qc (default water's);
+        ``subphase``: a ``fresnel.SUBPHASES`` entry for the absorption (default the one whose Qc is ``qc``);
+        ``reduce``: what ``reflectivity`` takes for each edge (default ``errors='budget'``); ``cache``: a dict for the
+        edges fitted (default the process's, so that a grown file is fitted only where it gained an edge);
+        ``progress``: one step per edge, Cancel between edges. Returns a ``RunResolution`` (``summary()``, ``as_dict()``, ``at(energy_kev)``)."""
+        from . import fresnel, qres_run
+        return qres_run.run_resolution(self, fresnel.QC_WATER if qc is None else qc, subphase=subphase,
+                                       reduce=reduce or None, cache=cache, progress=progress)
+
     def reflectivity(self, scans, slit=(21, 11), bg_offset=0.5, direction='H',
                      qc=0.0217, qoff=0.0, norm_factor=None, rrf=True,
                      drops=None, merge_repeats=False, merge=None, repeats='monitors', low_qz_slit=False, points=None,

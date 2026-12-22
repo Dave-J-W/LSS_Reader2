@@ -186,3 +186,78 @@ def test_qoff_and_the_resolution_on_the_owners_edges():
     assert 25 < q25(alpha, 50) < 60                                    # the beamline's angle spread (studies: 37)
     assert 1e-5 < q25(delta, 50) < 3e-4                                # the sharp fit reads the width as offset
     assert smoother >= 0.6 * len(joints)                               # 'R_F with resolution' smooths the edge
+
+
+RUNS_CAP = 24                  # runs (SPEC files with at least 4 edges) worked out at most, spread over the files
+
+
+def _edge_kind(e):
+    """Why an edge of a run gave no width, by a fixed label (no scan, no file): 'no width' (fitted, refused), a
+    REFUSALS label for an edge not reduced, 'not fitted' (reduced, no point the fit could use), else 'other'."""
+    if not e.error:
+        return 'no width'
+    if e.error.startswith('not fitted'):
+        return 'not fitted'
+    return next((label for phrase, label in REFUSALS if phrase in e.error), 'other')
+
+
+def test_the_run_median_on_the_owners_runs():
+    """#864, the owner 2026-12-22: "Add per-run median". ``Experiment.qres_run`` on up to RUNS_CAP of the owner's runs
+    (SPEC files with at least 4 edges, spread evenly over them), each as the window works it out:
+
+    - no run raises (an edge that cannot be reduced or fitted is counted with its reason);
+    - where 4 or more of a run's edges read a width, its median σ_Q lies in the beamline's range: the median of the
+      runs' medians within 2.5-7 × 10⁻⁴ Å⁻¹ at 10 keV (the studies: run medians 2.8-5.4 × 10⁻⁴, the scans' median 3.8;
+      every run, test_qoff_and_the_resolution_on_the_owners_edges: 4.4), each run's within 1.5 × 10⁻⁴ to 1.2 × 10⁻³;
+    - the spread between a run's edges is the studies' (about ±15 % robust SD, a span of the quartiles of about a fifth
+      of the median): the median over the runs of (Q3 − Q1) / median at most 0.6.
+
+    The summary it leaves is derived numbers only (no file, scan or date)."""
+    from lss_core import fresnel as F, qres_run as QR
+    from lss_core.experiment import Experiment
+    files = _spec_files()
+    if not files:
+        pytest.skip('the private data are not here')
+    qc = F.subphase('water').qc
+    runs = []
+    for spec in files:
+        try:
+            n = len(QR.edge_scans(Experiment(spec), qc))
+        except Exception:          # noqa: BLE001 (a file the reader cannot read is not this test's)
+            continue
+        if n >= 4:
+            runs.append(spec)
+    if not runs:
+        pytest.skip('no run with 4 edges here')
+    pick = [runs[int(i)] for i in np.unique(np.linspace(0, len(runs) - 1, min(RUNS_CAP, len(runs))).round())]
+    rows, raised, kinds = [], {}, {}
+    for spec in pick:
+        try:
+            got = Experiment(spec).qres_run(qc=qc, cache={})
+        except Exception as e:     # noqa: BLE001 (counted, and failed below: a run must not raise)
+            raised[type(e).__name__] = raised.get(type(e).__name__, 0) + 1
+            continue
+        for e in got.edges:
+            if not e.read:
+                k = _edge_kind(e)
+                kinds[k] = kinds.get(k, 0) + 1
+        rows.append(dict(n=got.n_edges, read=got.n_read, m=got.energies[0] if got.energies else None))
+    med = [r['m'] for r in rows if r['m'] is not None and r['m'].n_read >= 4]
+    s = np.array([m.sigma_q for m in med], float)
+    span = np.array([(m.sigma_q_q3 - m.sigma_q_q1) / m.sigma_q for m in med], float)
+    alpha = np.array([m.sigma_alpha_urad for m in med], float)
+    pct = lambda v, p: float(np.percentile(v, p)) if len(v) else np.nan
+    warnings.warn(
+        '#864 run summary: %d runs with 4 edges or more among %d files, %d worked out, raised %s; %d edges, %d read a '
+        'width, the rest %s; %d runs with 4 widths or more: energies %s keV; run medians sigma_Q %.2e (quartiles %.2e '
+        'to %.2e, range %.2e to %.2e) 1/A, angle spread %.0f urad (%.0f to %.0f); spread between a run\'s edges '
+        '(Q3 - Q1)/median %.2f (quartiles %.2f to %.2f)'
+        % (len(runs), len(files), len(rows), raised or 'none', sum(r['n'] for r in rows), sum(r['read'] for r in rows),
+           kinds or 'none', len(med), sorted({round(m.energy_kev, 1) for m in med}), pct(s, 50), pct(s, 25), pct(s, 75),
+           s.min() if len(s) else np.nan, s.max() if len(s) else np.nan, pct(alpha, 50), pct(alpha, 25),
+           pct(alpha, 75), pct(span, 50), pct(span, 25), pct(span, 75)), UserWarning)
+    assert not raised                                                  # a run never raises
+    assert med, 'no run read 4 widths'
+    assert 2.5e-4 < np.median(s) < 7e-4                               # the beamline's range (studies: 2.8-5.4e-4)
+    assert np.all((s > 1.5e-4) & (s < 1.2e-3))
+    assert np.median(span) <= 0.6                                      # the studies' spread within a run (±15 %)

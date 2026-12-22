@@ -2,6 +2,8 @@
 curve waits until typing pauses (MainWindow.REF_TYPED_SAVE_DELAY_MS), and the provenance line's saved state no
 longer refits the edge's sQz. Measured on NX school scans 6–9 (Enter, the redraw and its events): Qoff 0.40 s →
 0.07 s, Qc 1.09 s → 0.06 s."""
+import threading
+
 import numpy as np
 import pytest
 
@@ -61,9 +63,12 @@ def test_the_fit_parameters_are_made_once_for_the_same_curve(loaded, qapp, recor
     from lss_core import fresnel
     w = loaded
     _patched(w, qapp, tmp_path)
+    w.refRunResWait()
     calls = []
     real = fresnel.fit_edge_resolution
-    monkeypatch.setattr(fresnel, 'fit_edge_resolution', lambda *a, **k: calls.append(1) or real(*a, **k))
+    run = w.REF_RUN_THREAD           # the run's median (#864, 2026-12-22) fits the run's edges on its own thread
+    monkeypatch.setattr(fresnel, 'fit_edge_resolution',
+                        lambda *a, **k: (threading.current_thread().name != run and calls.append(1)) or real(*a, **k))
     ref, _ = w.refCovData()
     one, two = w.refFitParameters(ref), w.refFitParameters(ref)
     assert one == two and calls == []                          # made at the patch's save, kept
