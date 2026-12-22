@@ -184,7 +184,9 @@ BUILT_IN_TIPS = {
                    "derived numbers) its area read -0.7 to -5 % against the tail shape's (medians by rate band; the "
                    "Gaussian's -0.01 to -0.7 %), so it is there to show what the step does."),
     'tail': ("Rung 3, the Hypermet shape: a Gaussian core, a low-side tail (charge lost in the detector; in the area) "
-             "and a step, fitted on the series' sums and held at each point. The best of the three rungs studied on "
+             "and a step, fitted on the series' sums and held at each point, but for the tail's length: free at each "
+             "point and pulled 10 eV toward each element's own law in its count rate, from a first pass (#773, the "
+             "owner's choice of 2026-12-19; one more pass). The best of the three rungs studied on "
              "strong lines (median chi2/dof by rate band 1.2 to 4 where the Gaussian's ran 11 to 250). Its stated "
              "errors run large on real scans, and its centre is the core's: compare areas, not centres."),
     'gauss-scatter': ("Rungs 1 and 4: a Gaussian on a straight background, with the elastic and Compton scatter held "
@@ -193,7 +195,8 @@ BUILT_IN_TIPS = {
                       "Needs the points' beam energies. On the synthetic study it read the area +0.55 % (median); it "
                       "seems to take part of the line's own tail."),
     'tail-scatter': ("Rungs 3 and 4, the reader's per-element default since LSS_Reader2 #640 (the pull request that "
-                     "made it the default): the tail shape with the scatter held. The closest to the truth on the "
+                     "made it the default): the tail shape (its length pulled toward its law, as Tail's) with the "
+                     "scatter held. The closest to the truth on the "
                      "synthetic study (the area -0.10 % median); there its stated errors were about 20 % small (pull "
                      "SD 1.2), while on real scans they ran large. Without the beam energies it holds no scatter and "
                      "says so (rung 3). The scatter takes about half a minute a scan (two real scans, after "
@@ -219,6 +222,10 @@ def _make_built_ins():
     tail = copy.deepcopy(gauss)
     tail['line']['tail'] = {'on': True, 'held': True}
     tail['line']['step'] = {'on': True, 'held': True}
+    # #773, the owner's answer of 2026-12-19: the tail's length freed at each point and pulled 10 eV toward each
+    # series' own law in its rate (card s93; card s109: its far single points gone on today's code); tail-scatter
+    # and tail-scatter-rate take it from here
+    tail['line'].update(free_length=True, pull_length_ev=10.0, pull_target='law')
     gs = copy.deepcopy(gauss)
     gs['background']['scatter'].update(on=True, elastic=True, compton=True, other_lines='family')
     ts = copy.deepcopy(tail)

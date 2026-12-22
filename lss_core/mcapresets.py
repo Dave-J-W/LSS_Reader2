@@ -79,6 +79,9 @@ _SUPPORT_PATHS = ('sum.terms', 'line.tail', 'line.step', 'line.pull_centre_ev', 
 
 # the Fit setup tab's rows that came after the panel (#738 A1b): edits() names them by their labels
 A1B_PATHS = _fp.TAB_ONLY
+# the line's rows read only with the tail on, and only with the step on (``edits``)
+TAIL_ROWS = ('line.free_share', 'line.free_length', 'line.pull_share', 'line.pull_length_ev', 'line.pull_target')
+STEP_ROWS = ('line.free_step',)
 
 # the sum fit's FitOptions fields a preset sets (to_legacy's first part)
 FIT_FIELDS = ('shape', 'background', 'terms', 'n_peaks', 'max_peaks', 'min_prominence', 'window', 'fwhm',
@@ -150,7 +153,11 @@ def edits(preset):
     """The per-element parts in which ``preset`` differs from its built-in (``base_of``), in short words, in a fixed
     order: the line's tail and step, the held scatter, the background's source and terms, the pulls, the FWHM's
     bounds, then the fit section's model and main result (#739), then the Fit setup tab's later rows by their labels
-    (``A1B_PATHS``, #738). [] for an unedited built-in (and the default). The sum section is not named here: Fit lines' command
+    (``A1B_PATHS``, #738), leaving out a part's own rows where that part is off, as the scatter's are left out
+    without the scatter: nothing reads them there (``TAIL_ROWS`` without the tail, ``STEP_ROWS`` without the step;
+    fitcore's ``line_shape`` and the tail length's pull read them only with the tail on; since #773 the built-ins'
+    tail frees its length and pulls it, so a preset with the tail off differs from them in those rows alone). [] for
+    an unedited built-in (and the default). The sum section is not named here: Fit lines' command
     describes the sum fit itself. For the command and the per-element record (``fitlines.elements_extra_words``)."""
     p, _ = validate(preset)
     b, _ = validate(base_of(p))
@@ -202,8 +209,9 @@ def edits(preset):
         out.append('model: %s' % p['fit']['model'])
     if p['fit']['main'] != b['fit']['main']:
         out.append('main result: %s' % p['fit']['main'])
+    unread = (TAIL_ROWS if not tail['on'] else ()) + (STEP_ROWS if not step['on'] else ())
     for row in _fp.OPTIONS:              # the Fit setup tab's rows (#738 A1b), by their labels
-        if row.path in A1B_PATHS and _fp._leaf(p, row.path) != _fp._leaf(b, row.path):
+        if row.path in A1B_PATHS and row.path not in unread and _fp._leaf(p, row.path) != _fp._leaf(b, row.path):
             v = _fp._leaf(p, row.path)
             if row.filed:                # #738 A1c: from file, or the value pinned
                 v = 'from file' if v.get('mode') == 'file' else v.get('value')

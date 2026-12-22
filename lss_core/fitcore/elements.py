@@ -35,7 +35,10 @@ with the per element and consider holding that."
    where the pull carries more than ``pull_share`` of the centre's or the width's information is flagged. ``None``:
    no pull, nothing held at all.
 5. **Bounds:** the centre within the window, the FWHM within ``fwhm_bounds``; a parameter that ends at its bound is
-   flagged.
+   flagged, unless a shape pull put it there: a shape parameter pulled toward a target on that same bound (#773, the
+   tail's length pulled toward its law, where an element's held tail share is 0 and nothing measures the length) ends
+   there by the pull, and with the pull its only force the optimiser stops about 1e-5 of the span short of the target,
+   the flag's own width, so the flag would say nothing about the data and would differ between machines.
 6. **Dead time:** ``dt_factors`` (elements x points), the Xspress3's factor f already multiplied into the counts:
    the counted events are counts / f, with variance f^2 times them, so each element's scale k is multiplied by f
    (the sum's by the elements' count-weighted mean f).
@@ -1302,6 +1305,10 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None, sig=None):
     else:
         chi2 = float(np.sum((n - mu) ** 2 / mu) / dof)
     at = [i for i in range(len(th)) if span[i] > 0 and (th[i] - lo[i] < 1e-5 * span[i] or hi[i] - th[i] < 1e-5 * span[i])]
+    for i, t, _sw in shape_prior or ():          # #773: ended on the bound its pull's target sits on (module docs, 5)
+        if i in at and ((th[i] - lo[i] < 1e-5 * span[i] and t - lo[i] < 1e-5 * span[i]) or
+                        (hi[i] - th[i] < 1e-5 * span[i] and hi[i] - t < 1e-5 * span[i])):
+            at.remove(i)
     if held_w is not None:
         th = np.array(th, float)
         th[2] = held_w

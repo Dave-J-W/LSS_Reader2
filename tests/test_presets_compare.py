@@ -52,8 +52,9 @@ def test_each_row_is_its_presets_fit_bit_for_bit(tailed):
 def test_the_dof_is_the_window_less_the_fitted_parameters(tailed):
     _, _, _, _, c = tailed
     n = c.row('gauss').fit.total[0].points
-    # height, centre, FWHM, a constant and a slope; a freed tail adds its share and its length
-    for name, k in (('gauss', 5), ('tail', 5), ('gauss+free tail', 7), ('tail free', 7)):
+    # height, centre, FWHM, a constant and a slope; a freed tail adds its share and its length (the built-in tail
+    # frees its length, pulled toward its law: #773, the owner 2026-12-19)
+    for name, k in (('gauss', 5), ('tail', 6), ('gauss+free tail', 7), ('tail free', 7)):
         f = c.row(name).fit
         assert f.dof['total'] == [n - k] * len(f.total)
         assert all(d == n - k for el in f.dof['each'] for d in el)

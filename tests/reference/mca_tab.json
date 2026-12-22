@@ -2094,7 +2094,7 @@
              {
               "addendum": "mca.fit-setup",
               "kind": "label",
-              "text": "Model: two-models; main result: sum. Sum: gaussian peaks on constant, slope, curvature; width chosen by the fit; Si escape stripped; Poisson weights. Each element: a Gaussian with a tail and a step; background own of constant, slope; no scatter held: the scatter peak is not held under the line (no point of the scan is below the V K edge: the reader holds the scatter only on scans that cross the edge, the case checked on real scans), so the line has its straight background alone, as rung # of the ladder.",
+              "text": "Model: two-models; main result: sum. Sum: gaussian peaks on constant, slope, curvature; width chosen by the fit; Si escape stripped; Poisson weights. Each element: a Gaussian with a tail and a step (tail_kev free at each point); background own of constant, slope; no scatter held: the scatter peak is not held under the line (no point of the scan is below the V K edge: the reader holds the scatter only on scans that cross the edge, the case checked on real scans), so the line has its straight background alone, as rung # of the ladder.",
               "tooltip": "What the last Fit lines run used, with what it could not do as asked."
              },
              {
@@ -3411,7 +3411,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.line",
-                       "checked": false,
+                       "checked": true,
                        "kind": "check box",
                        "signals": {
                         "toggled": 1
@@ -3535,7 +3535,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.line",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "held"
@@ -6940,7 +6940,7 @@
            "#",
            "#"
           ],
-          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's)\nno element flagged\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
+          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)\nno element flagged\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
          },
          {
           "cells": [
@@ -6951,7 +6951,7 @@
            "#",
            "#"
           ],
-          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's)\nno element flagged\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
+          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)\nthe sum (the fit code's free fit): at its bound: tail_kev\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
          },
          {
           "cells": [
@@ -6962,7 +6962,7 @@
            "#",
            "#"
           ],
-          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's)\nno element flagged\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
+          "tooltip": "dI_width (##): the error of this area from the uncertainty of the line's width, fitted on the series' sum: half the change of the area between refits at the width plus and minus its error (the step capped at # x the width). It is common to every spectrum of the series, so it is kept apart from dI (owner, ###: \"Keep the error terms separate as this is more controlled\"): it cancels in ratios and trends within the series; for a single number, or a comparison with another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, dI_width), as scripting's save does. Not shown after a Merge or a deleted row (it belongs to the rows Fit lines made). docs/notes/###-width-error-column.md.\n\nPer-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)\nelement #: at its bound: tail_kev\nsumming cost # (the reduced χ² excess of the sum minus that of the elements)"
          }
         ],
         "signals": {
@@ -7471,9 +7471,9 @@
          "motion_notify_event": 1
         },
         "kind": "figure",
-        "suptitle": "per-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's)",
+        "suptitle": "per-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)",
         "texts": [
-         "per-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's)"
+         "per-element fits, method: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)"
         ]
        },
        {
@@ -7559,6 +7559,10 @@
             "data"
            ],
            [
+            "_",
+            "data"
+           ],
+           [
             "element #",
             "data"
            ]
@@ -7602,6 +7606,10 @@
            ],
            [
             "element #",
+            "data"
+           ],
+           [
+            "_",
             "data"
            ],
            [
@@ -7656,6 +7664,10 @@
            ],
            [
             "element #",
+            "data"
+           ],
+           [
+            "_",
             "data"
            ],
            [
@@ -7715,9 +7727,9 @@
          "motion_notify_event": 2
         },
         "kind": "figure",
-        "suptitle": "Elements against the sum\nmethod: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's)",
+        "suptitle": "Elements against the sum\nmethod: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)",
         "texts": [
-         "Elements against the sum\nmethod: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's)"
+         "Elements against the sum\nmethod: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)"
         ]
        },
        {
@@ -7795,9 +7807,9 @@
       "motion_notify_event": 2
      },
      "kind": "figure",
-     "suptitle": "Does the sum lose anything?\nmethod: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's)",
+     "suptitle": "Does the sum lose anything?\nmethod: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)",
      "texts": [
-      "Does the sum lose anything?\nmethod: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), its shape held at the series' sum's (each element's own sum's)"
+      "Does the sum lose anything?\nmethod: the sum free, then each element from it, free (the owner, ###); background: own (each element its own straight background); pull: # eV on the centre, # eV on the FWHM; line: a Gaussian, a low-side tail (in the area) and a step (not in the area), tail_kev free at each point, the rest held at the series' sum's (each element's own sum's) (pulled toward each one's own law in rate from a first pass: tail length # eV)"
      ]
     },
     "page_picked": 1,
@@ -10688,7 +10700,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.line",
-                       "checked": false,
+                       "checked": true,
                        "kind": "check box",
                        "signals": {
                         "toggled": 1
@@ -10812,7 +10824,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.line",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "held"
@@ -15290,7 +15302,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.line",
-                       "checked": false,
+                       "checked": true,
                        "kind": "check box",
                        "signals": {
                         "toggled": 1
@@ -15414,7 +15426,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.line",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "held"
@@ -19575,7 +19587,7 @@
                "box": [
                 {
                  "addendum": "mca.fit-setup.line",
-                 "checked": false,
+                 "checked": true,
                  "kind": "check box",
                  "signals": {
                   "toggled": 1
@@ -19699,7 +19711,7 @@
                "box": [
                 {
                  "addendum": "mca.fit-setup.line",
-                 "current": 0,
+                 "current": 1,
                  "items": [
                   [
                    "held"
@@ -24815,7 +24827,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.line",
-                       "checked": false,
+                       "checked": true,
                        "kind": "check box",
                        "signals": {
                         "toggled": 1
@@ -24939,7 +24951,7 @@
                      "box": [
                       {
                        "addendum": "mca.fit-setup.line",
-                       "current": 0,
+                       "current": 1,
                        "items": [
                         [
                          "held"

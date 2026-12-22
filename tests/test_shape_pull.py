@@ -242,3 +242,60 @@ def test_a_bad_pull_is_refused(scan, pull, why):
 def test_a_bad_target_is_refused(scan):
     with pytest.raises(ValueError, match='shape_pull_target'):
         E.ElementsOptions(**dict(NO_SCATTER, shape='tail', shape_pull_target='sum')).check()
+
+
+class _Tailed:
+    """A line on a flat background whose tail (a share ``share`` of the height, decaying over L keV above the centre)
+    the counts see only where ``share`` > 0: theta = (height, centre, FWHM, L), the indices _poisson_map's pull and
+    shape pull read (1 and 2 the centre and the FWHM, 3 the freed shape parameter)."""
+    x = np.linspace(4.5, 5.5, 201)
+
+    def __init__(self, share):
+        self.share = share
+
+    def mu(self, th):
+        h, c, w, L = th
+        s = w / 2.3548200450309493
+        core = np.exp(-0.5 * ((self.x - c) / s) ** 2)
+        tail = np.where(self.x >= c, np.exp(-(self.x - c) / L), 0.0)
+        return 5.0 + h * (core + self.share * tail)
+
+    def jac(self, th):
+        th = np.asarray(th, float)
+        cols = []
+        for i in range(len(th)):
+            d = np.zeros_like(th)
+            d[i] = 1e-7 * max(abs(th[i]), 1e-3)
+            cols.append((self.mu(th + d) - self.mu(th - d)) / (2 * d[i]))
+        return np.column_stack(cols)
+
+
+_LO, _HI = np.array([0.0, 4.6, 0.02, 0.005]), np.array([1e6, 5.4, 0.5, 0.5])     # L within (0.005, 0.5), the tail's
+
+
+def test_a_length_its_pull_put_on_its_targets_bound_is_not_flagged():
+    """#773: an element whose held tail share is 0 has no tail in its counts, so nothing measures its length; its law's
+    target was the bound (the first pass's lengths went there), and with the pull its only force the solver stops
+    within about 1e-5 of the span of the target, the flag's own width (module docs above). No 'at its bound' there:
+    the pull, not the data, put it on the bound. The fit window's synthetic golden scan had two such elements."""
+    m = _Tailed(0.0)
+    n = np.random.default_rng(7).poisson(m.mu([400.0, 5.0, 0.12, 0.08])).astype(float)
+    for target in (0.005, 0.5):                                   # either bound
+        for start in (0.05, target):          # from inside, or from the bound (the old flag fired there: within 1e-5)
+            th, _cov, _chi2, _dof, at, ok, _sh = E._poisson_map(m, n, np.array([300.0, 5.01, 0.11, start]), _LO, _HI,
+                                                                None, shape_prior=[(3, target, 0.010)])
+            assert ok and abs(th[3] - target) < 0.001, (target, start, th[3])   # by the bound, where its pull put it
+            assert 3 not in at, (target, start, th[3], at)
+
+
+def test_a_length_the_data_push_onto_a_bound_is_still_flagged():
+    """The other way: a tail the counts do see, shorter than the bound allows (L 1 eV, the bound 5 eV), with a weak
+    pull toward 50 eV inside the bounds: the data push the length onto its lower bound against its pull, and the flag
+    says so (the golden scan's element 6 at its last point). Without any pull, the same."""
+    m = _Tailed(0.5)
+    n = np.random.default_rng(11).poisson(m.mu([400.0, 5.0, 0.12, 0.001])).astype(float)
+    for prior in ([(3, 0.05, 1.0)], None):
+        th, _cov, _chi2, _dof, at, ok, _sh = E._poisson_map(m, n, np.array([300.0, 5.01, 0.11, 0.05]), _LO, _HI,
+                                                            None, shape_prior=prior)
+        assert ok and th[3] - _LO[3] < 1e-5 * (_HI[3] - _LO[3]), (prior, th[3])
+        assert 3 in at, (prior, th[3], at)

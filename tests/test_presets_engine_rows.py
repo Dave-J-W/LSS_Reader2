@@ -36,10 +36,17 @@ def test_the_rows_are_advanced_at_todays_values():
 
 @pytest.mark.parametrize('pid', [b['meta']['id'] for b in P.BUILT_IN])
 def test_every_built_in_gives_the_engine_its_defaults(pid):
+    """Each built-in gives the engine its defaults for these rows, but for the tail: a built-in with the tail on
+    frees its length at each point and pulls it 10 eV toward each series' own law in rate (#773, the owner's answer
+    of 2026-12-19); one without a tail has no pull."""
     eo = P.to_options(P.built_in(pid)).elements
     d = E.ElementsOptions()
-    assert (eo.shape_pull, eo.shape_pull_target, eo.line_test, eo.fallback_core, eo.fallback, eo.limits, eo.centre) == \
-        (d.shape_pull, d.shape_pull_target, d.line_test, d.fallback_core, d.fallback, d.limits, d.centre)
+    if P.built_in(pid)['line']['tail']['on']:
+        assert (eo.shape_free, eo.shape_pull, eo.shape_pull_target) == (('tail_kev',), {'tail_kev': 0.010}, 'law')
+    else:
+        assert (eo.shape_pull, eo.shape_pull_target) == (d.shape_pull, d.shape_pull_target)
+    assert (eo.line_test, eo.fallback_core, eo.fallback, eo.limits, eo.centre) == \
+        (d.line_test, d.fallback_core, d.fallback, d.limits, d.centre)
 
 
 def _with(**paths):
@@ -60,7 +67,7 @@ def test_to_options_carries_each_row_to_the_engine():
 
 
 def test_a_pull_that_cannot_act_is_said_and_left_out():
-    held = _with(line__pull_length_ev=20.0)                      # the tail's length held (built-in tail)
+    held = _with(line__free_length=False, line__pull_length_ev=20.0)     # the tail's length held
     assert held.elements.shape_pull is None
     assert any(w.startswith("the tail length's pull: the length is held") for w in held.words)
     p = copy.deepcopy(P.built_in('gauss'))
@@ -68,7 +75,7 @@ def test_a_pull_that_cannot_act_is_said_and_left_out():
     off = P.to_options(p)
     assert off.elements.shape_pull is None
     assert any(w.startswith("the tail length's pull: the tail is off") for w in off.words)
-    law = _with(line__pull_target='law')
+    law = _with(line__pull_length_ev=0.0, line__pull_target='law')        # the law, but no pull
     assert law.elements.shape_pull_target == 'law' and law.elements.shape_pull is None
     assert any(w.startswith('the tail length pulled toward its law: no pull acts') for w in law.words)
 
