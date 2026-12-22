@@ -340,3 +340,30 @@ def test_a_quiet_live_read_leaves_the_series_list_alone(window, qapp, recorder, 
     window.liveRead()
     assert filled == [1]
     assert recorder.exceptions == []
+
+
+def test_closing_the_window_ends_the_remake_pool_and_drops_the_remakes_not_started(window, qapp, recorder):
+    """The remakes' thread pool (remakeExecutor) was never shut down, so its idle worker outlived the window (main man,
+    2026-12-21, measured while a conftest teardown waited for background threads). Closing the window now shuts it
+    down: remakes not yet started are dropped (their results would come to a closed window), the one running ends on
+    its own, and no 'remake' thread is left."""
+    import threading
+
+    from PyQt5.QtGui import QCloseEvent
+    gate = threading.Event()
+    pool = window.remakeExecutor()
+    running = [pool.submit(gate.wait, 10) for _ in range(pool._max_workers)]
+    waiting = pool.submit(gate.wait, 10)                     # every worker busy: this one has not started
+    threads = [t for t in threading.enumerate() if t.name.startswith('remake')]
+    assert threads and not waiting.running()
+    try:
+        window.closeEvent(QCloseEvent())
+        assert window.remakePool is None and waiting.cancelled()
+    finally:
+        gate.set()
+    for f in running:
+        assert f.result(timeout=10) is True                   # a running remake finishes
+    for t in threads:
+        t.join(10)
+    assert not any(t.is_alive() for t in threads)
+    assert recorder.exceptions == []
