@@ -412,6 +412,13 @@ def _flat_note(ax, values, fmt='%g'):
                 color=MUTED)
 
 
+LANE_LABEL = 'lane-label'   # a lane label's gid; short: "No long sentence titles anywhere on a figure"
+
+
+def _lane_label(ax, text):
+    ax.text(0.01, 0.85, text, transform=ax.transAxes, fontsize=5.5, color=MUTED, va='top', gid=LANE_LABEL)
+
+
 def _no_data(ax, what):
     ax.text(0.5, 0.5, 'no %s in this file' % what, transform=ax.transAxes, ha='center', va='center', fontsize=6,
             color=MUTED)
@@ -467,8 +474,7 @@ def _track_slits(ax, at):
         _no_data(ax, 'slit positions')
         return
     ax.set_yscale('log')
-    ax.text(0.01, 0.85, 'S1 gap (—), S2 (--), mm; ▼ a change', transform=ax.transAxes, fontsize=5.5, color=MUTED,
-            va='top')
+    _lane_label(ax, 'gap (mm) S1 —  S2 --  ▼ moved')
 
 
 def _track_spot(ax, at):
@@ -482,8 +488,7 @@ def _track_spot(ax, at):
             if t is not None:
                 tw.hlines(t, q0, q1, colors='#555555', lw=0.8, linestyles=':')
         tw.tick_params(labelsize=5.5)
-    ax.text(0.01, 0.85, 'Sample_X (—), Tilt (⋯, right)', transform=ax.transAxes, fontsize=5.5, color=MUTED,
-            va='top')
+    _lane_label(ax, 'Sample_X —  Tilt ⋯ (right)')
 
 
 def _per_point(ax, at, values, log=False, fmt='%.3g'):
@@ -502,7 +507,7 @@ def _track_background(ax, at):
     if not _per_point(ax, at, at.bg_share, log=True):
         _no_data(ax, 'background')
     else:
-        ax.text(0.01, 0.85, 'B̄/S', transform=ax.transAxes, fontsize=5.5, color=MUTED, va='top')
+        _lane_label(ax, 'B̄/S')
 
 
 def _track_monitor(ax, at):
@@ -511,15 +516,14 @@ def _track_monitor(ax, at):
         _no_data(ax, 'monitor')
     else:
         ax.yaxis.set_minor_formatter(NullFormatter())         # the log axis's minor labels crowd a short track
-        ax.text(0.01, 0.85, 'Monc', transform=ax.transAxes, fontsize=5.5, color=MUTED, va='top')
+        _lane_label(ax, 'Monc')
 
 
 def _track_roi_offset(ax, at):
     if not _per_point(ax, at, at.roi_offset, fmt='%.2g px'):
         _no_data(ax, 'ROI offsets (reduce again)')
     else:
-        ax.text(0.01, 0.85, 'spot from the expected pixel, px', transform=ax.transAxes, fontsize=5.5, color=MUTED,
-                va='top')
+        _lane_label(ax, 'spot offset, px')
 
 
 def _track_dose(ax, at):
@@ -535,8 +539,7 @@ def _track_dose(ax, at):
         _no_data(ax, 'dose')
         return
     ax.set_yscale('log')
-    ax.text(0.01, 0.85, 'photons on the sample by the end of each scan', transform=ax.transAxes, fontsize=5.5,
-            color=MUTED, va='top')
+    _lane_label(ax, 'dose, photons (running sum)')
 
 
 def _track_errors(ax, at):
@@ -563,9 +566,7 @@ def _track_errors(ax, at):
             ax.fill_between(q, base, top, color=PART_COLOURS[n], lw=0, step='mid')
             base = top
     ax.set_ylim(bottom=0)
-    ax.text(0.01, 0.85, 'σ/R %%; stacked: the parts\' shares of the variance%s' % (
-        '' if at.parts is not None else ' (no parts known: the total)'), transform=ax.transAxes, fontsize=5.5,
-        color=MUTED, va='top')
+    _lane_label(ax, 'σ/R %, parts stacked' if at.parts is not None else 'σ/R %, total')
 
 
 _TRACK_DRAW = {'errors': _track_errors, 'absorber': _track_absorber, 'slits': _track_slits, 'spot': _track_spot,

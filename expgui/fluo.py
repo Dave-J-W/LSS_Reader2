@@ -915,7 +915,8 @@ class ReducePage(QWidget):
         addendumtip.tip(c2, 'The fit checked four ways: the summed fit, one fit with its pulls, the result, and the '
                         'partner line\'s ratio.', 'exp.fluo.check-card')
         self.tabs.addTab(c2, 'Fit check')
-        self.elementsTab, self.figE, self.canE = figure_card('Each element at the spectrum picked', height=420)
+        self.elementsTab, self.figE, self.canE = figure_card('Elements at this spectrum', height=420,
+                                                                 tip='Each element at the spectrum picked.')
         self.elementsTab.setObjectName('fluoElementsCard')
         addendumtip.tip(self.elementsTab, 'The seven detector elements and the sum at the spectrum picked, each '
                         'with its fit and pulls.', 'exp.fluo.elements-card')
@@ -1009,8 +1010,8 @@ class ReducePage(QWidget):
         c2.setToolTip('I0, the monitor (left axis), and IF, the line\'s counts in the box (right axis), at each '
                       'point')
         v.addWidget(c2, 2)
-        c3, self.figDoubt, self.canDoubt = figure_card('Doubtful points: the drift of the elastic over the monitor',
-                                                       height=220)
+        c3, self.figDoubt, self.canDoubt = figure_card('Doubtful points', height=220,
+                                                       tip='The drift of the elastic over the monitor.')
         c3.setObjectName('fluoExafsDoubtCard')
         addendumtip.tip(c3, 'Each point\'s drift (the elastic scatter over the monitor, against its line) with the '
                         'bar you drag to set the cut.', 'exp.fluo.exafs-doubt')
@@ -1778,7 +1779,8 @@ class DynamicsPage(base.DynamicsBase):
         lv.addWidget(self.status)
         lv.addStretch(1)
         h.addWidget(scroll)
-        c, self.fig, self.can = figure_card('The line against time, with its trends', height=360)
+        c, self.fig, self.can = figure_card('Line against time', height=360,
+                                            tip='The line against time, with its trends.')
         c.setObjectName('fluoDynamicsCard')
         c.setToolTip('The reader\'s fit of the line in each spectrum ± its error against the middle of its exposure, '
                      'with the trend models fitted (lss_core.burn.plot)')

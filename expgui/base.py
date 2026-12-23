@@ -9,6 +9,7 @@ draws what comes back. Reflectivity (``expgui/refl.py``) was the first; its mode
 """
 import dataclasses
 import os
+import re
 
 import numpy as np
 from PyQt5.QtCore import QObject, QThread, Qt, pyqtSignal, pyqtSlot
@@ -587,8 +588,25 @@ def write_items(path, todo, auto=True, note=''):
 
 # ---------------------------------------------------------------- shared widgets
 
-def figure_card(caption, height=200):
-    """A titled card holding one matplotlib canvas: (card, figure, canvas)."""
+TITLE_MAX = 30   # the owner's rule, "No long sentence titles anywhere on a figure": a title is a few words
+
+
+def title_problem(text):
+    """Why ``text`` is no title under the owner's rule ('' when it is one): 'long' (over ``TITLE_MAX``
+    characters), 'colon and a clause', or 'commas' (more than one)."""
+    t = ' '.join(str(text).split())
+    if len(t) > TITLE_MAX:
+        return 'long'
+    if re.search(r':\s+\S+\s+\S+', t):
+        return 'colon and a clause'
+    if t.count(',') > 1:
+        return 'commas'
+    return ''
+
+
+def figure_card(caption, height=200, tip=None):
+    """A titled card holding one matplotlib canvas: (card, figure, canvas). ``caption`` is a short label (at most
+    ``TITLE_MAX`` characters, no sentence); what the figure shows in words goes in ``tip``, the caption's tooltip."""
     from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg, NavigationToolbar2QT
     from matplotlib.figure import Figure
     card = QFrame()
@@ -598,6 +616,8 @@ def figure_card(caption, height=200):
     cap = QLabel(caption)
     cap.setWordWrap(True)
     cap.setStyleSheet('font-weight: 600;')
+    if tip:
+        cap.setToolTip(tip)
     v.addWidget(cap)
     fig = Figure(figsize=(4, 3), layout='constrained')
     canvas = FigureCanvasQTAgg(fig)
@@ -622,6 +642,22 @@ def line_cut(card, target, names, units, axis='y', name='lineCut', parent=None):
     lc = make(target, names, units, axis, name, parent)
     card.layout().insertWidget(1, lc.widget)
     return lc
+
+
+def note_on(ax, lines):
+    """A small box of notes in the axes' upper right (what a figure's state is: its band, its background, why no
+    peak), where a title once said it: the annotation carries it, not the title (the owner, 2026-12-23)."""
+    lines = [x for x in ([lines] if isinstance(lines, str) else lines) if x]
+    if not lines:
+        return None
+    return ax.text(0.985, 0.97, '\n'.join(lines), transform=ax.transAxes, ha='right', va='top', fontsize=7,
+                   color='#333333', gid='note', bbox=dict(boxstyle='round,pad=0.3', fc='white', ec='#bbbbbb',
+                                                          alpha=0.85))
+
+
+def note_text(ax):
+    """The text of ``note_on``'s box on ``ax`` ('' when it has none)."""
+    return '\n'.join(t.get_text() for t in ax.texts if t.get_gid() == 'note')
 
 
 def message_on(ax, text):
@@ -986,7 +1022,8 @@ class ComparePage(QWidget):
         right = QWidget()
         self.cards = QVBoxLayout(right)
         self.cards.setContentsMargins(0, 0, 0, 0)
-        c1, self.figO, self.canO = figure_card('The ticked curves overlaid, and their ratio to the first', height=260)
+        c1, self.figO, self.canO = figure_card('Overlay and ratio', height=260,
+                                               tip='The ticked curves overlaid, and their ratio to the first.')
         c1.setObjectName('%sCompareCard' % prefix)
         addendumtip.tip(c1, 'Each ticked saved curve ± its error, and below it each one after the first over the '
                             'first.', 'exp.compare-card')

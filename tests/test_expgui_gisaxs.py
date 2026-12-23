@@ -835,7 +835,7 @@ def test_the_geometry_group_and_the_waiting_card(qapp, recorder, tmp_path):
     _settle(qapp, m)
     assert m.settings['distance'] is None and m.settings['db_pos'] is None and not page.distanceEdit.isEnabled()
     card, lab = page.waiting, page.waitingLabel
-    assert card.objectName() == 'gisaxsReduceWaitingCard' and 'F104' in card.title()
+    assert card.objectName() == 'gisaxsReduceWaitingCard' and card.title() == 'Waiting for a method'   # short
     for what in ('the Yoneda-band finder', 'the DWBA refraction correction', 'the beam-stop mask'):
         assert what in lab.text()
     assert len(lab.text()) < 120                                             # short on screen; the why in the tooltip
@@ -1078,7 +1078,8 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     assert fitted == [k for k, f in want.compare.fits.items() if f.ok] and fitted
     assert page.summary.text() == want.compare.summary('s')
     assert 'by the clock' in bottom.get_xlabel() and 'Qxy centroid' in bottom.get_ylabel()
-    assert 'background S# 1' in top.get_title() and 'H 0.02:0.1' in top.get_title()
+    note = base.note_text(top)                                     # the state is a note on the graph, not a title
+    assert 'background S# 1' in note and 'H 0.02:0.1' in note
     rows = _tracks(m)
     assert len(rows) == 1 and rows[0]['recipe'] == want.recipe and rows[0]['label'] == 'GISAXS track, H 0.02:0.1'
     assert page.status.text() == 'saved %s' % rows[0]['id'] and marked == [(str(rows[0]['id']), list(SAMPLE))]

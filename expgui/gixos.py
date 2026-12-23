@@ -343,12 +343,14 @@ class RawPage(QWidget):
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
-        c1, self.figF, self.canF = figure_card('The mean frame and the column band', height=300)
+        c1, self.figF, self.canF = figure_card('Mean frame and band', height=300,
+                                               tip='The mean frame and the column band.')
         c1.setObjectName('gixosRawFrameCard')
         addendumtip.tip(c1, 'The mean frame in pixels, with the direct beam dashed; drag across it to set the column '
                             'band.', 'exp.gixos.raw-frame')
         rv.addWidget(c1, 3)
-        c2, self.figM, self.canM = figure_card('Monc and the absorber, frame by frame', height=140)
+        c2, self.figM, self.canM = figure_card('Monc and absorber', height=140,
+                                               tip='Monc and the absorber, frame by frame.')
         c2.setObjectName('gixosRawMonitorCard')
         c2.setToolTip('The monitor count (Monc) of each frame and its absorber number, as the SPEC file gives them')
         rv.addWidget(c2, 1)
@@ -678,7 +680,7 @@ class ReducePage(QWidget):
         c2.setObjectName('gixosReduceCutCard')
         addendumtip.tip(c2, 'The diffuse cut ± its error, against the axis chosen.', 'exp.gixos.cut-card')
         rv.addWidget(c2, 2)
-        self.waiting = QGroupBox('Waiting for a method (F104)')
+        self.waiting = QGroupBox('Waiting for a method')
         self.waiting.setObjectName('gixosReduceWaitingCard')
         addendumtip.tip(self.waiting, WAITING_SHORT, 'exp.gixos.waiting')
         wv = QVBoxLayout(self.waiting)
@@ -854,8 +856,8 @@ class ReducePage(QWidget):
         ax.set_yscale('log', nonpositive='mask')
         ax.set_xlabel('Qz (1/Å)')
         ax.set_ylabel('Intensity')
-        ax.set_title('columns %s · %s' % (band_text(g.band), 'background subtracted' if g.background is not None
-                                          else NO_BACKGROUND), fontsize=8)
+        base.note_on(ax, ['columns %s' % band_text(g.band),
+                          'background subtracted' if g.background is not None else NO_BACKGROUND])
         V.legend(ax)
         self.canG.draw_idle()
 
@@ -875,7 +877,7 @@ class ReducePage(QWidget):
             V.points(ax, c[:, 0], c[:, 1], c[:, 2], k=0, joined=True, label=CUT_LABEL)
             ax.set_xlabel(cuts.axis_label(d, axes))
             ax.set_ylabel('I, %s %s' % ('columns' if d == 'Pix V' else 'rows', band_text(rng)))
-            ax.set_title('background subtracted' if r.background else NO_BACKGROUND, fontsize=8)
+            base.note_on(ax, 'background subtracted' if r.background else NO_BACKGROUND)
         self.canC.draw_idle()
 
 
@@ -955,7 +957,8 @@ class DynamicsPage(base.DynamicsBase):
         lv.addWidget(self.status)
         lv.addStretch(1)
         h.addWidget(scroll)
-        c, self.fig, self.can = figure_card('The band against time, with its trends', height=360)
+        c, self.fig, self.can = figure_card('Band against time', height=360,
+                                            tip='The band against time, with its trends.')
         c.setObjectName('gixosDynamicsCard')
         addendumtip.tip(c, 'Each frame\'s band, background subtracted, against time, with the trend fits.',
                         'exp.gixos.track-card')
@@ -1032,9 +1035,9 @@ class DynamicsPage(base.DynamicsBase):
                             alpha=1.0 if best else 0.45, label=name)
         ax.set_xlabel('Time %s (s)' % ('by the clock' if tr.time == 'clock' else 'under the beam'))
         ax.set_ylabel('I, the band summed')
-        ax.set_title('%s · %s' % (gioxsmod.track_label(tr).split(', ', 1)[1],
-                                  'background S# %s' % base.scans_text(sorted(tr.background)) if tr.background
-                                  else NO_BACKGROUND), fontsize=8)
+        base.note_on(ax, [gioxsmod.track_label(tr).split(', ', 1)[1],
+                          'background S# %s' % base.scans_text(sorted(tr.background)) if tr.background
+                          else NO_BACKGROUND])
         ax.legend(fontsize=7, frameon=False)
         self.summary.setText(c.summary('s'))
         self.summary.setToolTip(summary_tooltip(tr.notes + c.notes))

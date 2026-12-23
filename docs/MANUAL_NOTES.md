@@ -3381,3 +3381,14 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   close-up", the scale box "Scale on S# n"; how to click each is in its tooltip.
 - How: `expgui.refl.PatchingPage` (`strip`, `closeup_info`), `ResultBox(strip=True)`, `expgui.atlas.join_notes`.
 - Caveat: the other pages keep their left column (without Input) until each gets its own strip, with a mockup.
+
+## Experiment layout: short titles on every figure (2026-12-23)
+- What it does: the owner's standing rule, "No long sentence titles anywhere on a figure". Every figure card's
+  caption, group box's title, axes title and atlas lane's label is a few words (at most 30 characters, no colon
+  and a clause, at most one comma): "Overlay and ratio", "Monc and absorber", "Band against time", "spot offset,
+  px". What a figure shows in words moved to its caption's tooltip; a figure's state (its band, its background,
+  why no peak was fitted) moved from its title into a small note box on the graph's upper right.
+- How: `expgui.base.figure_card(caption, height, tip)`, `expgui.base.title_problem`, `expgui.base.note_on` and
+  `note_text`, `atlasplot._lane_label` (gid `lane-label`). `tests/test_expgui_short_titles.py` checks every literal
+  title in `expgui/` and `atlasplot.py`, and every title on every page of the window on the public NX file.
+- Caveat: the atlas is shared with the old GUI, so its lane labels are short there too.

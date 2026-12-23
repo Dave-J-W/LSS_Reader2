@@ -1314,7 +1314,8 @@ class RawPage(QWidget):
         bottom = QWidget()
         bl = QHBoxLayout(bottom)
         bl.setContentsMargins(0, 0, 0, 0)
-        c2, self.figN, self.canN = figure_card('ROI (●) and background (○) counts per Monc against Qz, by scan')
+        c2, self.figN, self.canN = figure_card('ROI and background',
+                                             tip='ROI (●) and background (○) counts per Monc against Qz, by scan.')
         c3, self.figM, self.canM = figure_card('Monc and absorber per point')
         bl.addWidget(c2)
         bl.addWidget(c3)
@@ -1581,8 +1582,9 @@ class DynamicsPage(QWidget):
         lv.addWidget(self.verdict)
         lv.addStretch(1)
         h.addWidget(scroll)
-        c, self.fig, self.can = figure_card('Reflected intensity against time, every model fitted (the best thick), '
-                                            'the 5 % time dotted', height=320)
+        c, self.fig, self.can = figure_card('Intensity against time', height=320,
+                                            tip='Reflected intensity against time, every model fitted (the best '
+                                                'thick), the 5 % time dotted.')
         h.addWidget(c, 1)
         model.seriesChanged.connect(self.refill)
         model.burnDone.connect(self.show_burn)
