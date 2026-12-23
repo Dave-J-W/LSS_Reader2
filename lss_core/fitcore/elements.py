@@ -61,6 +61,11 @@ with the per element and consider holding that."
    - Each is said in the point's words. On the 65-scan census of real scans (455 fits, 2026-12-19) no built-in
      preset's fit reached the guard (at most 3.3e3 at an element's point and 3.5e3 at the sum's), so no default
      number moves.
+   - **Its cost** (#810; the owner's ruling of 2026-12-22, "Not a default and should carry a warning"): each refit
+     is a fit of its own, made in each pass (twice where ``two_passes``). A box that takes in the scatter peak where
+     no scatter is held (a scan below its edge) makes its points' fits degenerate, and a short scan's fit then
+     takes up to a few hundred times as long (card s120's census); ``presets.slow_warning`` says when a preset's
+     window can bring it.
 
 The result (``ElementsFit``): ``total`` (the sum's fit per point, a ``peaks.FitResult``), ``each``
 ([element][point] ``FitResult``), ``combined`` (per point: the elements' areas added, the error in quadrature plus
@@ -3646,7 +3651,7 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     #                                                          on the series' sums as for 'sum' (the line test's kept)
     w_shapes = 5 if shaped else 0
     law = opt.shape_pull_target == 'law' and bool(_free_names(opt))
-    w_first = 10 if law and opt.shape_pull else 0           # the law's first pass, when a pull follows it
+    w_first = 10 if two_passes(opt) else 0                 # the law's first pass, when a pull follows it
     # the sum alone (Fit lines through the engine, #739 step 9b; a single spectrum): Fit lines' words on the bar
     alone = not spectra
     prog.start(5 + w_scatter + w_shapes + w_first + 10, 'Fitting lines' if alone else 'Fitting the elements')
@@ -3981,6 +3986,15 @@ def point_options(options):
         names = tuple(nm for nm in names if nm != 'prior_kev')
     plain = not _pars_of(options.shape, options.core) and getattr(options, 'width', 'pulled') != 'sum'
     return names + (('fwhm_bounds',) if plain else ())
+
+
+def two_passes(options):
+    """Whether ``fit_elements`` fits every point twice with these options: the law's first pass with nothing pulled
+    (card s92), then the pulled pass. That needs the law target (``shape_pull_target`` 'law'), a shape parameter freed
+    at each point and a pull on it (``shape_pull``); with the law target and no pull the first pass is the fit. The
+    guard on a degenerate fit (module docs, 7) acts in each pass, so where it refits, it refits twice (LSS_Reader2
+    #810; ``presets.slow_warning``)."""
+    return bool(options.shape_pull_target == 'law' and _free_names(options) and options.shape_pull)
 
 
 def held_from(fit):

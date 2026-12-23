@@ -163,6 +163,32 @@ def _lengths(rs):
     return np.array([np.nan if r is None else r.line_shape['tail_kev'] for r in rs])
 
 
+def test_two_passes_says_whether_every_point_is_fitted_twice(scan, monkeypatch):
+    """``elements.two_passes`` (#810: the guard refits in each pass, ``presets.slow_warning``) is whether
+    ``fit_elements`` fits the points twice: the law's first pass, then the pulled one. Only the law target with a
+    freed length and a pull on it does; the law target with no pull, a pull toward the held value, and no pull at
+    all fit them once."""
+    passes = []
+    real = E._points
+
+    def counted(*a, **kw):
+        passes.append(1)
+        return real(*a, **kw)
+
+    monkeypatch.setattr(E, '_points', counted)
+    spectra, total, beams, shapes = scan
+    cases = ((True, dict(shape_free=('tail_kev',), shape_pull={'tail_kev': 0.01}, shape_pull_target='law')),
+             (False, dict(shape_free=('tail_kev',), shape_pull_target='law')),
+             (False, dict(shape_free=('tail_kev',), shape_pull={'tail_kev': 0.01})),
+             (False, dict(shape_free=('tail_kev',))))
+    for twice, kw in cases:
+        o = _options(beams, shapes, **dict(NO_SCATTER, shape='tail', **kw))
+        assert E.two_passes(o) is twice, kw
+        passes.clear()
+        E.fit_elements(spectra, total, o)
+        assert len(passes) == (2 if twice else 1), kw
+
+
 def test_the_law_target_with_no_pull_is_the_free_fit(scan):
     """With nothing pulled the law's first pass is the fit: the same as the length free, to the bit."""
     free = _fit(scan, shape_free=('tail_kev',))

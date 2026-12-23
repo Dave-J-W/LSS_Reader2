@@ -76,7 +76,7 @@ from . import peaks
 from . import pinned as pinning
 from . import scatter as scatter_model
 from . import target as targets
-from .elements import ElementsOptions, SCATTER_PARTS
+from .elements import ElementsOptions, SCATTER_PARTS, two_passes
 
 SCHEMA_VERSION = 2
 TERMS = ('constant', 'slope', 'curvature', 'cubic')
@@ -1092,6 +1092,50 @@ def to_options(preset, line_options=None, *, beam_kev=None, edge_kev=None, rates
                  family_ratios=p['family']['ratios'] if sum_window else 'table')
     window = {path: copy.deepcopy(filed[path] if path in filed else _leaf(p, path)) for path in WINDOW_PATHS}
     return PresetOptions(sum_kw, eo.check(), words, dict(p['fit']), extra, window)
+
+
+#: keV above the line asked for: a window whose top reaches past this takes in the scatter's sizing window
+#: (``scatter.LINE_GAP``: it starts there, above the line's window) and, on a scan below its edge, the scatter peak
+SLOW_TOP_KEV = scatter_model.LINE_GAP
+
+
+def slow_warning(preset, line_options=None):
+    """The words of the warning where ``preset`` on a window with ``line_options`` (``to_options``' first two
+    arguments: the preset and the window's ``peaks.FitOptions``, its range and the line asked for; a pinned range or
+    centres win, as there) can make the fit very slow, else None (LSS_Reader2 #810; the owner's ruling of 2026-12-22
+    on 'wide': "A 52 minute fit might be acceptable for publication, but it would have to be worth it. Not a default
+    and should carry a warning."). One sentence, for the Fit setup's warning, its tooltip and the run's log line.
+
+    It is slow where the window's top is more than ``SLOW_TOP_KEV`` above the line (a window not given is the whole
+    spectrum, so it is): on a scan below its edge the window then takes in the scatter peak, which the reader's gate
+    holds no model of there (``mcaelements_fit.line_model``: only on scans crossing an edge), so the points' fits
+    turn degenerate and the guard refits them (``elements`` module docs, 7), in each pass (twice where
+    ``elements.two_passes``: the tail law's first pass and the pulled one). Without a line asked for (no centres) it
+    says nothing: the window's top cannot be placed against the line.
+
+    Measured (card s120's census, on the real 65 main-set energy scans, on main's code with #810's C1 and C2 and the
+    tail law, 14 fits at once on one PC): #789's 'wide', today the default preset, tail-scatter, with the box from the
+    line -0.9 to +1.0 keV instead of the census's -0.53 to +0.425 keV (every built-in fits the family's lines,
+    'window' and free, since #739 (c)), took a median 2.1 times tail-scatter's time per scan, 80 to 370 times on five
+    short scans below their edge (19 to 52 min against 7 to 26 s; their beam 0.8 to 1.0 keV above the line, inside
+    the box), and 6.9 h against 2.2 h over the 65. Without the tail law (card s114's census) those five took 96 to 200
+    times. Only that one box was measured: the threshold is where the scatter's sizing window starts, from the cause
+    above, not an edge found by trying boxes."""
+    po = to_options(preset, line_options)
+    fo = po.sum['options']
+    if not fo.centres:
+        return None
+    if fo.x_range:
+        top = max(float(v) for v in fo.x_range) - float(fo.centres[0])
+        if not top > SLOW_TOP_KEV:
+            return None
+        where = "this window's top, %.2f keV above the line," % top
+    else:
+        where = 'this window, the whole spectrum,'
+    twice = " (twice, with the tail law's two passes)" if two_passes(po.elements) else ''
+    return ("Slow: %s can take in the scatter peak on scans below their edge, and the guard's refits%s can make a "
+            "short scan take up to a few hundred times as long as with the default window: worth it only for a "
+            "final, publication fit." % (where, twice))
 
 
 def describe(preset):
