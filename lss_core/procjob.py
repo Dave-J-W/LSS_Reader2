@@ -414,10 +414,30 @@ def fit_line_series(progress, data, options, live=False, po=None, spectra=None, 
 
 
 def fit_line_series_recommended(progress, data, options, live=False, po=None, spectra=None, element_options=None,
-                                **kwargs):
+                                pileup=None, **kwargs):
     """``fluorescence.fit_line_series_recommended(..., progress=progress)``: Fit lines with the method from the
-    conditions (#485). ``live`` is ignored: the core function has no hooks for it. With ``po``: through the one
-    entry, as ``fit_line_series`` (``kwargs`` then carry ``recommend=True``)."""
+    conditions (#485). With ``po``: through the one entry, as ``fit_line_series`` (``kwargs`` then carry
+    ``recommend=True``). ``live`` (#743 (d), the owner's m743d, 2026-12-20): the recommender's hooks emit each try as
+    it starts, ``('method', i, words)`` (i from 1; ``fitlines.method_words``), then each point's fit as that try makes
+    it, ``('fit', k, fit)`` and ``('point', k, fitlines.LivePoint)`` (the sum's row, corrected with ``pileup``, the
+    plan's correction, not passed to the fit). The tries run in turn on this thread and k is the series' point index
+    in every try (gidder's guarantees on #875), so a try's fits replace the last one's point for point. The result does
+    not depend on them; the per-element points are not sent here (the recommender keeps the engine's on_point
+    silent)."""
+    if live:
+        from . import fitlines
+        rows = fitlines.LiveRows(data, None, pileup)
+        tries = []
+
+        def on_method(method):
+            tries.append(method)
+            progress.emit(('method', len(tries), fitlines.method_words(method)))
+
+        def on_fit(k, fit):
+            progress.emit(('fit', k, fit))
+            progress.emit(('point', k, rows.sum_point(k, fit)))
+        kwargs['on_method'] = on_method
+        kwargs['on_fit'] = on_fit
     if po is not None:
         from . import mcaelements_fit
         return mcaelements_fit.fit_sum(data, po, spectra, element_options, progress=progress, **kwargs)

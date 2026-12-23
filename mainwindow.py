@@ -12387,17 +12387,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         eopts=(fitlines.elements_options(plan,dt,fitlines.elements_beams(eplan[0],self.mcaWavelengths(nums)))
                if eplan is not None else None)
         try:
-            if not plan.recommended:
-                with heartbeat.section('Fit lines: live start (Fit check redrawn)'):
-                    # each fit drawn as it comes (owner, 2026-12-08); every display point by point (#743)
-                    self.mcaLiveStart(nums,elements=sorted(spectra) if spectra else ())
-            else:
-                self.mcaLiveClear(redraw=True,pages=False)     # #743 (e): a stopped run's drawing gives way
+            with heartbeat.section('Fit lines: live start (Fit check redrawn)'):
+                # each fit drawn as it comes (owner, 2026-12-08); every display point by point (#743); with the
+                # recommended fit, each method tried, then the chosen one at the landing (#743 (d), m743d)
+                self.mcaLiveStart(nums,elements=sorted(spectra) if spectra else (),recommended=plan.recommended)
             # #739 step 9: the one entry's first half (fitcore.model.fit_sum), the plan's decisions as its options
             both=self.runInBackground('Fit lines',plan.job(),plan.data,plan.options,process=True,   # #398
-                                      on_partial=None if plan.recommended else self.mcaLiveFits,
-                                      **plan.engine_kwargs(live=not plan.recommended,spectra=spectra,
-                                                           element_options=eopts))
+                                      on_partial=self.mcaLiveFits,
+                                      **plan.engine_kwargs(live=True,spectra=spectra,element_options=eopts))
             if both is statusprogress.BUSY:
                 return
         except progressmod.Cancelled:
@@ -12545,7 +12542,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.notify(fitlines.ELEMENTS_START % len(spectra),title='Fit lines',level='info')
         with heartbeat.section('Fit lines: Fit setup and Data strip locked'):
             self.mcaFitLock(True)
-        show=self.mcaLiveRunning()      # #743: the elements' stage drawn live (not the recommender's)
+        show=self.mcaLiveRunning()      # #743: the elements' stage drawn live (after the recommender's too, (d))
         try:
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
                                       po=po,named=True,process=True,
@@ -13924,17 +13921,18 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 self.mcaCheckPlay(e)
         return self.mcaCheckLater(redraw)
 
-    def mcaLiveStart(self,nums,elements=()):
+    def mcaLiveStart(self,nums,elements=(),recommended=False):
         """Fit lines starts: its live display (#743, views.mcalive.LiveState, ``mcaLiveShow``) fills in point by
         point, apart from the results. Panel (b) shows each spectrum's fit as it comes in (mcaLiveFits): XeRay's
         first, then the reader's in its place. The last run's fits, results and ratios are not shown meanwhile, as
         they are about to be replaced. ``mcaLive`` is the sum stage's run flag, as before. The page is redrawn in a
         later pass of the event loop (#743 step 3, mcaCheckLater). ``elements``: the detector elements whose fits may
-        come."""
+        come. ``recommended``: the method is chosen from the conditions (#743 (d)): each method tried is drawn as it
+        comes, the Fit check's header saying the method is chosen at the end."""
         from views import mcalive
         pars=[self.mcaPar.get(n,{}) for n in nums]
         show=self.mcaLiveShow=mcalive.LiveState(nums,elements,axes=mcalive.axes_of(nums,pars),
-                                                rows_then=getattr(self,'mcaIntData',None))
+                                                rows_then=getattr(self,'mcaIntData',None),recommended=recommended)
         self.mcaLive=True                   # the run flag alone; the fits are the live display's (the review's M1)
         self.mcaCheckPlayHeld=None          # ruling 2: a play that waited for the last run's elements is not owed
         self.mcaLiveLabelRefresh()
@@ -13956,13 +13954,32 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         """``items``: what Fit lines' jobs emit (lss_core.procjob, live): ('xeray', k, fit), then ('fit', k, fit) (the
         reader's, which replaces XeRay's) and ('point', k, fitlines.LivePoint) (#743: the point's rows and the
         elements' fits), also through the one entry (#739 step 9). They go into the live display; only the display on
-        show is drawn (mcaLiveDraw), and the others are marked and caught up when shown. Nothing after Stop."""
+        show is drawn (mcaLiveDraw), and the others are marked and caught up when shown. Nothing after Stop. With the
+        recommended fit, ('method', i, words) starts the next method tried (#743 (d)): what the last one drew is
+        dropped and the display on show is drawn whole (mcaLiveNewTry)."""
         show=self.mcaLiveRunning()
         if show is None:
             return
         fits,points=show.take(items)
-        if fits or points:
+        if show.cleared:
+            show.cleared=False
+            self.mcaLiveNewTry(show)
+        elif fits or points:
             self.mcaLiveDraw(show,fits,points)
+
+    def mcaLiveNewTry(self,show):
+        """#743 (d): the recommender started its next method: every display is marked, the Fit check's header says the
+        method tried, and the display on show is drawn whole from the new try's fits so far (the last try's are gone)."""
+        for e in getattr(self,'mcaCheckPages',[]):
+            if self.mcaLiveKind(e) in ('check','elements'):
+                e['dirty']=True
+        show.dirty['pane']=True
+        self.mcaLiveLabelRefresh()
+        if self.mcaLiveOnShow()=='pane':
+            self.mcaLivePaneDraw(show,full=True)
+        else:
+            self.mcaCheckForwardNow()       # a try came before the live start's redraw: on show now
+            self.mcaCheckRefresh()
 
     def mcaLiveEnd(self,redraw=False):
         """Fit lines' sum stage ended. ``redraw``: it gave no result. If Stop came (mcaLiveStopped marked the live
@@ -14329,8 +14346,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         the next Fit lines, another file or new rows (mcaLiveShown). The mark is in the result pane's title, the Fit
         check's header and its (b), and the Elements and Element checks pages where their points came (a Stop in the
         sum's stage under 'two-models' leaves them the last run's per-element fits, unmarked). Nothing is written:
-        the results are untouched. Returns the live display, or None where there was none (the recommended fit draws
-        nothing live)."""
+        the results are untouched. Returns the live display, or None where there was none."""
         show=self.mcaLiveShown()
         if show is None:
             return None
@@ -14427,13 +14443,16 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         show.land_sum(self.mcaIntData)
 
     def mcaLiveLabelRefresh(self):
-        """#743 (e): the Fit check's header says the stopped mark while a run stopped in its sum stage is on show,
-        else nothing."""
+        """#743 (e): the Fit check's header says the stopped mark while a run stopped in its sum stage is on show;
+        (d): while the recommended fit runs in its sum stage, the method tried and that the method is chosen at the
+        end; else nothing."""
         lab=getattr(self,'mcaCheckLiveLabel',None)
         if lab is None:
             return
         show=self.mcaLiveShown()
-        text=show.note() if show is not None and show.stopped is not None and show.owns_pane() else ''
+        text=''
+        if show is not None and show.owns_pane():
+            text=show.note() if show.stopped is not None else show.trying_note()
         if lab.text()!=text:
             lab.setText(text)
 
