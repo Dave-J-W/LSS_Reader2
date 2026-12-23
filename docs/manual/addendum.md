@@ -103,8 +103,8 @@ The badges at the right of the status bar: error model, monitor normalisation an
 
 <a id="main.whole-series"></a>
 ### Whole series
-<!-- key: main.whole-series; controls: seriesWholeCheckBox -->
-*Main window › left panel, beside the Series list*
+<!-- key: main.whole-series; controls: seriesWholeCheckBox, expWholeSeriesCheckBox -->
+*Main window › left panel, beside the Series list; Experiment layout › the Data dock's scan list*
 
 On (default): clicking a scan that belongs to a series selects all the data scans of that series (Ctrl-click still removes one; alignment scans are selected alone). Off: scans are selected one by one, as before. Typed scan numbers are never expanded.
 
@@ -155,7 +155,21 @@ A label standing for a control of the planned layout (docs/gui/experiment_layout
 <!-- key: exp.session.data-tree; controls: expDataTree -->
 *Experiment layout › the Data dock, left of the pages*
 
-The scans of the session as the scan identification sees them (lss_core.series), each under the experiment it goes to. Double-click: its page. Status: new, queued, reducing, reduced (result and version), failed (the reason in its tooltip), mock (its experiment has no model: a mock page, nothing is reduced).
+The scans of the session as the scan identification sees them (lss_core.series), each under the experiment it goes to. Double-click: its page. Status: new, queued, reducing, reduced (result and version), failed (the reason in its tooltip), mock (its experiment has no model: a mock page, nothing is reduced). Shown when [Series selector (new)](#exp.session.series-selector) is ticked; else the Data dock shows [the scan list](#exp.session.scan-list).
+
+<a id="exp.session.scan-list"></a>
+### Scans, as in the old GUI
+<!-- key: exp.session.scan-list; controls: expScanListWidget -->
+*Experiment layout › the Data dock, left of the pages (its default)*
+
+The scans of the SPEC file in file order, one row each with its SPEC scan line, as in the old GUI's scan list (the owner, 2026-12-23: the old sequential list is preferred for now). Each row's tooltip names its series and its role in it, and a faint tint gives the series' kind. Select scans (click, Shift, Ctrl) and, a moment later, they are put on show on the page of the series they belong to, as a double-click on that series in the series selector does: the page is shown when it is another experiment's or a Dynamics page. Scans outside every series go to the experiment on show. With Whole series ticked, clicking a scan selects all the data scans of its series (the same tick and preference as the old GUI's). The list follows the series on show of the page on show, whichever selector or Input box put it there.
+
+<a id="exp.session.series-selector"></a>
+### Series selector (new)
+<!-- key: exp.session.series-selector; controls: expSeriesSelectorCheckBox -->
+*Experiment layout › the Data dock, above the list*
+
+Ticked: the Data dock shows [the series, routed by kind](#exp.session.data-tree) instead of the old GUI's scan list. Both choose the same scans. Off by default; kept between sessions.
 
 <a id="exp.session.placeholder-saved-results"></a>
 ### Every saved result, by experiment

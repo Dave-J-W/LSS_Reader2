@@ -169,6 +169,9 @@ DEFAULTS = {
     # Experiment layout: the list of every scan of the file (and Use selected) in each experiment's Input box (owner,
     # 2026-12-12, #595: "cool but needs to be an option not default"); the window's View > Every scan in Input
     'expgui_scan_selector': False,
+    # Experiment layout: the Data dock shows the series routed by experiment instead of the old GUI's scan list (the
+    # owner, 2026-12-23: the old sequential list is preferred for now, the series selector an option beside it)
+    'expgui_series_selector': False,
 }
 
 # Preferences with no default: absent until the user chooses, because a choice of '' differs from no choice.
