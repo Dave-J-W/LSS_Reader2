@@ -757,6 +757,7 @@ class RawPage(QWidget):
         addendumtip.tip(self.panel, 'The frame in counts per Monc, with the boxes Ref Patch sums; the wheel zooms and '
                                     'a drag pans.', 'exp.ref.raw-frame')
         cv.addWidget(self.panel, 1)
+        self.lineCut = base.line_cut(c1, self.panel, ('column', 'row'), ('px', 'px'), 'y', 'reflRawCut', self)
         tv.addWidget(c1, 1)
         bar = QHBoxLayout()
         self.prevButton = QPushButton('◀')

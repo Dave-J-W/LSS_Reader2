@@ -413,6 +413,7 @@ class RawPage(QWidget):
         c1.setObjectName('gidRawFrameCard')
         addendumtip.tip(c1, 'The frame\'s counts per Monc on its pixels\' exact 2θ and β, every frame on the same '
                             'limits.', 'exp.gid.raw-frame')
+        self.lineCut = base.line_cut(c1, self.canF, ('2θ', 'β'), ('deg', 'deg'), 'y', 'gidRawCut', self)
         rv.addWidget(c1, 3)
         c2, self.figP, self.canP = figure_card('The pinhole\'s usable columns, frame by frame', height=160)
         c2.setObjectName('gidRawPinholeCard')
@@ -578,6 +579,7 @@ class RawPage(QWidget):
         if not self.views or self.image is None:
             message_on(ax, self.status.text() or 'Reading the frame…')
             self.geometry.setText('')
+            self.lineCut.attach(None)
             self.canF.draw_idle()
             return
         k, (img, tth, beta) = self.image
@@ -600,6 +602,7 @@ class RawPage(QWidget):
             'Frame %d of %d: S# %d pt %d, Det_Th %.3f°, Qz %.4f 1/Å; S4–detector %.1f mm (header); usable columns %s'
             % (k + 1, len(self.views), v.scan, v.point, v.dth_deg, v.qz, v.distance_mm,
                '%d–%d (2θ %.2f–%.2f°)' % (v.columns + v.usable_two_theta) if v.columns is not None else 'none'))
+        self.lineCut.attach(ax)
         self.canF.draw_idle()
 
     def draw_marks(self):

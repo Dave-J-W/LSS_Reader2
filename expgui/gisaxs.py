@@ -440,6 +440,7 @@ class RawPage(QWidget):
         c1.setObjectName('gisaxsRawFrameCard')
         addendumtip.tip(c1, 'The frame before it is regridded, in pixels, with the direct beam dashed.',
                         'exp.gisaxs.raw-frame')
+        self.lineCut = base.line_cut(c1, self.canF, ('column', 'row'), ('pixel', 'pixel'), 'y', 'gisaxsRawCut', self)
         rv.addWidget(c1, 3)
         c2, self.figM, self.canM = figure_card('Monc and the absorber, frame by frame', height=140)
         c2.setObjectName('gisaxsRawMonitorCard')
@@ -653,6 +654,7 @@ class RawPage(QWidget):
             message_on(ax, self.status_line() or 'Reading the frame…')
             self.geometry.setText('')
             self._drawn = None
+            self.lineCut.attach(None)
             self.canF.draw_idle()
             return
         g = m.geometry
@@ -675,6 +677,7 @@ class RawPage(QWidget):
                                   'raw counts' if m.settings.get('raw_counts') else 'per Monc'), fontsize=8)
         self.geometry.setText('%s: %s' % ('Frame ' + m.labels[0] if n == 1 else 'Sum of %d frames' % n,
                                           geometry_text(g, self.model.settings)))
+        self.lineCut.attach(ax)
         self.canF.draw_idle()
 
     def draw_monitor(self):

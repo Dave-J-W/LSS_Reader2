@@ -126,6 +126,16 @@ class _Tile:
         self.band.setZValue(display.Z['band'])
         self.plot.addItem(self.band, ignoreBounds=True)
         self.band.setVisible(False)
+        # 2026-12-23 (the owner, #679): the band may run across x too (a line cut's range in x units)
+        self.band_x = pg.LinearRegionItem(values=(0, 1), orientation='vertical', movable=True,
+                                          brush=pg.mkBrush(255, 255, 255, int(round(255 * display.BAND_ALPHA))),
+                                          pen=pg.mkPen('w', width=display.LINE_WIDTH,
+                                                       style=QtCore.Qt.PenStyle.DashLine),
+                                          hoverPen=pg.mkPen('w', width=display.LINE_WIDTH + 1,
+                                                            style=QtCore.Qt.PenStyle.DashLine))
+        self.band_x.setZValue(display.Z['band'])
+        self.plot.addItem(self.band_x, ignoreBounds=True)
+        self.band_x.setVisible(False)
 
     def place_note(self, *args):
         (x0, x1), (y0, y1) = self.vb.viewRange()
@@ -178,7 +188,8 @@ class ImagePanel(QtWidgets.QWidget):
         self._colorbar = bool(colorbar)
         self._bar = None
         self._bar_off = False           # clear hid the colour bar, and no frame has been set since
-        self._band = None               # (lo, hi) in y units, or None
+        self._band = None               # (lo, hi) in the band axis's units, or None
+        self._band_axis = 'y'           # 'y': a horizontal band (lo, hi in y); 'x': a vertical one (in x)
         self._band_reported = None      # the last (lo, hi) band_changed sent, or set_band set
         self._band_sync = False         # the panel is moving the other tiles' regions itself
         self._interp = dict(screen='nearest', saved=None)
@@ -233,8 +244,9 @@ class ImagePanel(QtWidgets.QWidget):
             self._bar.setVisible(not self._bar_off)  # still hidden after a clear, until a frame comes
         self._cols = cols
         for t in self._tiles:
-            t.band.sigRegionChanged.connect(self._band_moved)
-            t.band.sigRegionChangeFinished.connect(self._band_finished)
+            for item in (t.band, t.band_x):
+                item.sigRegionChanged.connect(self._band_moved)
+                item.sigRegionChangeFinished.connect(self._band_finished)
         self._show_band()
         self._apply_scale_items()
         self.set_aspect(self._aspect)
@@ -556,9 +568,13 @@ class ImagePanel(QtWidgets.QWidget):
                 item.setVisible(False)
 
     # ---- the band
-    def set_band(self, band):
-        """One horizontal region on every tile, (lo, hi) in y units, which the user drags by its edges or its
-        body (band_changed, once a drag has ended); None hides it. Never emits band_changed."""
+    def set_band(self, band, axis='y'):
+        """One region on every tile, which the user drags by its edges or its body (band_changed, once a drag has
+        ended); None hides it. ``axis`` 'y' (the default): a horizontal band, (lo, hi) in y units; 'x': a vertical
+        one, (lo, hi) in x units. Never emits band_changed."""
+        if axis not in ('x', 'y'):
+            raise ValueError('axis is x or y, not %r' % (axis,))
+        self._band_axis = axis
         self._band = None if band is None else (float(min(band)), float(max(band)))
         self._band_reported = self._band
         self._show_band()
@@ -567,13 +583,33 @@ class ImagePanel(QtWidgets.QWidget):
         """(lo, hi) as shown, or None."""
         return self._band
 
+    def band_axis(self):
+        """'y' (a horizontal band) or 'x' (a vertical one)."""
+        return self._band_axis
+
+    def band_bounds(self, axis=None):
+        """(lo, hi) that the frames shown span along ``axis`` (the band's when None), from their extents; None
+        before a frame."""
+        axis = axis or self._band_axis
+        spans = [(t.extent[0], t.extent[1]) if axis == 'x' else (t.extent[2], t.extent[3])
+                 for t in self._tiles if t.data is not None and getattr(t, 'extent', None)]
+        if not spans:
+            return None
+        return (min(min(a, b) for a, b in spans), max(max(a, b) for a, b in spans))
+
+    def _band_items(self, t):
+        """(the tile's band on show, the other one)."""
+        return (t.band, t.band_x) if self._band_axis == 'y' else (t.band_x, t.band)
+
     def _show_band(self):
         self._band_sync = True
         try:
             for t in self._tiles:
+                shown, other = self._band_items(t)
                 if self._band is not None:
-                    t.band.setRegion(self._band)
-                t.band.setVisible(self._band is not None)
+                    shown.setRegion(self._band)
+                shown.setVisible(self._band is not None)
+                other.setVisible(False)
         finally:
             self._band_sync = False
 
@@ -586,14 +622,15 @@ class ImagePanel(QtWidgets.QWidget):
             r = tuple(float(v) for v in region.getRegion())
             self._band = r
             for t in self._tiles:
-                if t.band is not region:
-                    t.band.setRegion(r)
+                shown = self._band_items(t)[0]
+                if shown is not region:
+                    shown.setRegion(r)
         finally:
             self._band_sync = False
 
     def _band_finished(self, region):
         """The user's drag has ended: keep it, bring every tile level, and report."""
-        if self._band_sync:
+        if self._band_sync or not region.isVisible():
             return
         lo, hi = (float(v) for v in region.getRegion())
         self._band_moved(region)
@@ -736,5 +773,5 @@ class ImagePanel(QtWidgets.QWidget):
         saved = self._interp['saved'] or self._interp['screen']
         return dict(tiles=len(self._tiles), title=self._title_text, aspect=self._aspect,
                     interpolation=saved, scale=self.scale(), frames=frames, message=self._message,
-                    band=self._band, colorbar=self._colorbar,
+                    band=self._band, band_axis=self._band_axis, colorbar=self._colorbar,
                     colorbar_shown=self._bar is not None and self._bar.isVisible())
