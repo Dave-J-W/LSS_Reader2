@@ -470,6 +470,8 @@ class _ReflPage(QWidget):
 
 JOIN_ON_SHOW = '#dbe8fb'                   # the join being worked on: its row and its points (light blue)
 JOIN_ACCEPTED = '#d8efdc'                  # a join accepted (Apply, or Next past it): light green (the owner, #882)
+PENDING_OUT = 'left out (on Apply)'                 # "in the fit" of a point unticked, not yet applied (main man)
+APPLIED_OUT = '✗'                                   # "in the fit" of a point an applied drop took out
 PICK_PX = 7                                # a click on the join's close-up takes the nearest point this close (px)
 TIE_PX = 3                                 # points this much farther than the nearest count as tied (px)
 
@@ -538,7 +540,14 @@ class PatchingPage(_ReflPage):
         rv.addLayout(head)
         self.joinTree = QTreeWidget()
         self.joinTree.setObjectName('reflJoinTree')
-        self.joinTree.setHeaderLabels(['in', 'scan', 'Qz', 'R', 'σ', 'residual (σ)', 'in the fit'])
+        self.joinTree.setHeaderLabels(['in', 'scan', 'Qz', 'R (b × scale)', 'σ (b × scale)', 'residual (σ)',
+                                       'in the fit'])
+        hd = self.joinTree.headerItem()
+        for c in (3, 4):
+            hd.setToolTip(c, 'On scan a\'s scale: scan b × the scale on it, as the close-up draws it; the value as '
+                             'measured is in the cell\'s tooltip')
+        hd.setToolTip(6, '✓ the joint fit used it; "%s" unticked, not yet applied; %s taken out by an applied drop'
+                      % (PENDING_OUT, APPLIED_OUT))
         self.joinTree.setRootIsDecorated(True)
         self.joinTree.setUniformRowHeights(True)
         addendumtip.tip(self.joinTree, 'Every join with its overlap\'s points: the join on show highlighted, a join '
@@ -727,18 +736,39 @@ class PatchingPage(_ReflPage):
             if colour:
                 top.setBackground(0, QBrush(QColor(colour)))
             rows = self.rows if on else A.join_rows(J)
-            for side, k, q, r, s, res, used in rows:
-                cells = ['', 'S# %s' % (J.scan_a if side == 'a' else J.scan_b) + (' (so far)' if side == 'a' else ''),
-                         '%.5f' % q, '%.4g' % r, '%.2g' % s, res, '✓' if used else '']
-                it = QTreeWidgetItem(cells)
-                it.setData(0, CELL_JOIN, i)
-                it.setData(1, CELL_JOIN, (side, k))
-                flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
-                if on:
-                    flags |= Qt.ItemIsUserCheckable
-                    it.setToolTip(0, A.row_effect(J, side, k))
-                it.setFlags(flags)
-                it.setCheckState(0, Qt.Checked)
+            f = A.join_scale(J)
+            gone = A.applied_out(self.model.result, self.model.atlas, J) if self.model.atlas is not None else []
+            entries = sorted([(r[2], 0, r) for r in rows] + [(g[3], 1, g) for g in gone], key=lambda e: e[:2])
+            for _q, is_gone, row in entries:
+                if is_gone:
+                    side, n, p, q, r, s = row
+                    cells = ['', 'S# %s' % n + (' (so far)' if side == 'a' else ''), '%.5f' % q, '%.4g' % r,
+                             '%.2g' % s, '', APPLIED_OUT]
+                    it = QTreeWidgetItem(cells)
+                    it.setData(0, CELL_JOIN, i)
+                    it.setData(1, CELL_JOIN, ('gone', n, p))
+                    it.setToolTip(0, 'Taken out by an applied drop at this join; Restore this join\'s drops brings it '
+                                     'back')
+                    it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                    it.setCheckState(0, Qt.Unchecked)
+                else:
+                    side, k, q, r, s, res, used = row
+                    scale = f if side == 'b' else 1.0
+                    cells = ['', 'S# %s' % (J.scan_a if side == 'a' else J.scan_b) + (' (so far)' if side == 'a'
+                                                                                       else ''),
+                             '%.5f' % q, '%.4g' % (r * scale), '%.2g' % (s * scale), res, '✓' if used else '']
+                    it = QTreeWidgetItem(cells)
+                    it.setData(0, CELL_JOIN, i)
+                    it.setData(1, CELL_JOIN, (side, k))
+                    it.setData(6, CELL_JOIN, cells[6])
+                    if side == 'b':
+                        it.setToolTip(3, 'S# %s as measured: %.4g ± %.2g (× %.4g here)' % (J.scan_b, r, s, f))
+                    flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+                    if on:
+                        flags |= Qt.ItemIsUserCheckable
+                        it.setToolTip(0, A.row_effect(J, side, k))
+                    it.setFlags(flags)
+                    it.setCheckState(0, Qt.Checked)
                 if colour:
                     for c in range(len(cells)):
                         it.setBackground(c, QBrush(QColor(colour)))
@@ -758,7 +788,15 @@ class PatchingPage(_ReflPage):
         if top is None:
             return set()
         return {top.child(r).data(1, CELL_JOIN) for r in range(top.childCount())
-                if top.child(r).checkState(0) != Qt.Checked}
+                if top.child(r).checkState(0) != Qt.Checked and top.child(r).data(1, CELL_JOIN)[0] != 'gone'}
+
+    def gone(self):
+        """The points an applied drop at the join on show took out (expgui.atlas.applied_out)."""
+        from . import atlas as A
+        joins = self.joins()
+        if not joins or self.model.atlas is None:
+            return []
+        return A.applied_out(self.model.result, self.model.atlas, joins[self.index])
 
     def dropped(self):
         from . import atlas as A
@@ -786,6 +824,10 @@ class PatchingPage(_ReflPage):
 
     def tick_changed(self, item, column):
         if column == 0 and item.parent() is not None and item.data(0, CELL_JOIN) == self.index:
+            if item.data(1, CELL_JOIN)[0] != 'gone':       # "in the fit" says a tick off waits for Apply
+                self.joinTree.blockSignals(True)
+                item.setText(6, item.data(6, CELL_JOIN) if item.checkState(0) == Qt.Checked else PENDING_OUT)
+                self.joinTree.blockSignals(False)
             self.draw_closeup()
             self._enable(True)
 
@@ -942,7 +984,7 @@ class PatchingPage(_ReflPage):
             self.figC.clf()
             message_on(self.figC.add_subplot(111), 'No join on show')
         else:
-            A.draw_join(self.figC, self.model.atlas, joins[self.index], self.out())
+            A.draw_join(self.figC, self.model.atlas, joins[self.index], self.out(), self.gone())
         self.canC.draw_idle()
 
 

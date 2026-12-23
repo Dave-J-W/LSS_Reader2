@@ -213,7 +213,8 @@ def test_a_join_clicked_in_the_atlas_shows_patching(qapp, recorder, tmp_path):
 def test_a_click_on_the_join_plot_drops_a_point_as_a_ghost_and_a_second_click_brings_it_back(pages, qapp, recorder):
     """The owner, 2026-12-23: "Make the point keep/drop a mouse driven interface on the join plot, with ghost points
     for those excluded". A click near a point of either scan toggles it; the list's tick follows; the dropped point
-    is drawn in its place, faded and hollow; Apply leaves it out."""
+    is drawn in its place, faded and hollow; "in the fit" says it waits for Apply (main man, on m882q); Apply leaves
+    it out, and it stays listed (✗) and drawn as a ghost. Scan b's R and σ are listed × its scale, as drawn."""
     from types import SimpleNamespace
     from PyQt5.QtCore import Qt
     from expgui import atlas as A
@@ -229,16 +230,24 @@ def test_a_click_on_the_join_plot_drops_a_point_as_a_ghost_and_a_second_click_br
         qapp.processEvents()
 
     def ghosts():
-        return [ln for ln in patching.figC.axes[0].get_lines() if ln.get_marker() == 'o' and ln.get_alpha() == A.GHOST_ALPHA]
+        return [ln for ln in patching.figC.axes[0].get_lines()
+                if ln.get_marker() == 'o' and ln.get_alpha() == A.GHOST_ALPHA]
 
     assert not ghosts()
+    b0 = patching.point_item(('b', 0))
+    r0, s0 = next((r, s) for s_, k_, q, r, s, *_x in patching.rows if (s_, k_) == ('b', 0))
+    assert b0.text(3) == '%.4g' % (r0 * f) and b0.text(4) == '%.2g' % (s0 * f)        # on scan a's scale, as drawn
+    assert 'as measured: %.4g' % r0 in b0.toolTip(3)
+    assert b0.text(6) == '✓'
     click('b', 0)
     assert patching.point_item(('b', 0)).checkState(0) == Qt.Unchecked and patching.dropped() == [0]
+    assert patching.point_item(('b', 0)).text(6) == R.PENDING_OUT                       # not yet applied
     g = ghosts()
     assert len(g) == 1 and g[0].get_markerfacecolor() == 'none' and g[0].get_label() == A.GHOST_LABEL
     assert np.isclose(g[0].get_xdata()[0], J.b[0, 0])                       # drawn where the point is
     click('b', 0)                                                           # a second click: back in
     assert patching.point_item(('b', 0)).checkState(0) == Qt.Checked and not patching.dropped() and not ghosts()
+    assert patching.point_item(('b', 0)).text(6) == '✓'
     b_qz = [q for s_, _k, q, *_x in patching.rows if s_ == 'b']             # scan a's points too: one no b point covers
     a_alone = [k_ for s_, k_, q, *_x in patching.rows if s_ == 'a' and min(abs(q - bq) for bq in b_qz) > 1e-4]
     assert a_alone
@@ -252,4 +261,17 @@ def test_a_click_on_the_join_plot_drops_a_point_as_a_ghost_and_a_second_click_br
     patching.applyButton.click()
     _settle(qapp, m)
     assert m.settings['drops'] == {0: [[0]]}
+    assert patching.index == 0
+    top = patching.joinTree.topLevelItem(0)
+    gone = [top.child(r) for r in range(top.childCount()) if top.child(r).data(1, R.CELL_JOIN)[0] == 'gone']
+    assert len(gone) == 1 and gone[0].data(1, R.CELL_JOIN) == ('gone', 7, gone[0].data(1, R.CELL_JOIN)[2])
+    assert gone[0].text(6) == R.APPLIED_OUT and gone[0].checkState(0) == Qt.Unchecked
+    assert not gone[0].flags() & Qt.ItemIsUserCheckable and gone[0].text(2) == '0.03500'
+    assert not patching.out() and not patching.dropped()                     # applied: nothing waits
+    g = [ln for ln in ghosts() if ln.get_label() == A.GONE_LABEL]
+    assert len(g) == 1 and np.isclose(g[0].get_xdata()[0], 0.035)            # still drawn, as a ghost
+    patching.restoreButton.click()                                           # Restore: listed in the fit again
+    _settle(qapp, m)
+    top = patching.joinTree.topLevelItem(0)
+    assert not any(top.child(r).data(1, R.CELL_JOIN)[0] == 'gone' for r in range(top.childCount()))
     assert recorder.exceptions == []

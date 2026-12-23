@@ -512,13 +512,53 @@ def drops_of(J, rows, out):
 
 
 GHOST_LABEL = 'left out (click to put back)'
+GONE_LABEL = 'left out at Apply (Restore brings it back)'
 GHOST_ALPHA = 0.45                         # a left-out point's ghost: hollow, larger, this faded
 
 
-def draw_join(fig, atlas, J, out=()):
+def scan_scale(atlas, n):
+    """The scale scan ``n`` is multiplied by to sit on the curve so far: 1 for the first, else the scale on it at the
+    join where it came in."""
+    order = list(atlas.order or [])
+    if n not in order or order.index(n) == 0 or order.index(n) > len(atlas.joins):
+        return 1.0
+    return join_scale(atlas.joins[order.index(n) - 1])
+
+
+def applied_out(result, atlas, J):
+    """The points the applied drops at join ``J`` took out, which are no longer in ``J.a`` / ``J.b``: [(side, scan,
+    point, Qz, R, σ)] with R and σ on scan a's scale (scan b × its scale, as the close-up draws it), by Qz."""
+    drops = {int(k): v for k, v in ((getattr(result, 'settings', None) or {}).get('drops') or {}).items()}
+    if result is None or not drops.get(J.join) or not result.points:
+        return []
+    from lss_core import reflectivity as refl
+    order = [int(n) for n in result.order]
+    try:
+        now = refl.drop_points(result.per_scan, order, result.points,
+                               {k: v for k, v in drops.items() if k <= J.join})[0]
+        before = set(refl.drop_points(result.per_scan, order, result.points,
+                                      {k: v for k, v in drops.items() if k < J.join})[0])
+    except Exception:                                              # noqa: BLE001 (then none are listed)
+        return []
+    out = []
+    for n, p in now:
+        if (n, p) in before:
+            continue
+        d = np.atleast_2d(np.asarray(result.per_scan[n], float))
+        pts = list(result.points.get(n, range(len(d))))
+        if p not in pts:
+            continue
+        i = pts.index(p)
+        f = scan_scale(atlas, n)
+        out.append(('b' if n == J.scan_b else 'a', n, p, float(d[i, 0]), float(d[i, 1]) * f, float(d[i, 2]) * f))
+    return sorted(out, key=lambda g: g[3])
+
+
+def draw_join(fig, atlas, J, out=(), gone=()):
     """Join ``J``'s close-up on ``fig``: scan a, scan b as measured (open) and × its scale (filled), the points left
     out (``out``: (side, k)) as ghosts in their place (faded, hollow: the owner, 2026-12-23, "ghost points for those
-    excluded"), the joint fit, the overlap shaded; the residuals in σ below."""
+    excluded"), and the points an applied drop took out (``gone``: applied_out's rows) as ghosts too; the joint fit,
+    the overlap shaded; the residuals in σ below."""
     fig.clf()
     ax, axr = fig.subplots(2, 1, sharex=True, gridspec_kw=dict(height_ratios=[3, 1]))
     f = join_scale(J)
@@ -548,6 +588,10 @@ def draw_join(fig, atlas, J, out=()):
             fitv = np.interp(d[inside, 0], J.fit_q, J.fit_r)
             with np.errstate(invalid='ignore', divide='ignore'):
                 V.points(axr, d[inside, 0], (d[inside, 1] * scale - fitv) / (d[inside, 2] * scale), colour_=c)
+    for k, g in enumerate(gone):
+        c = ca if g[0] == 'a' else cb
+        ax.plot([g[3]], [g[4]], 'o', mfc='none', mec=c, mew=1.6, ms=V.MARKER_MS + 4, alpha=GHOST_ALPHA, ls='none',
+                label=GONE_LABEL if k == 0 else None)
     if J.fit_q is not None:
         V.fit_line(ax, J.fit_q, J.fit_r, colour_='#111111', ls='-', label='joint fit (order %s, %s either side)' % (
             J.order, J.n_ext))
