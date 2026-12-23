@@ -453,11 +453,19 @@ class RefTab:
         self.updateRefPlotData()
         
     def refAnalyzeAll(self):
+        """Analyze and Accept every Qz of the list once, in the list's order, from its first row (#839, main man
+        2026-12-23). It analysed the selected Qz, then the list from its second row on: with any Qz but the first
+        selected, the first was never analysed and the selected one was accepted twice."""
         if len(self.ui.refQzListWidget.selectedItems())==0:
             self.messageBox('Please select a Qz in the list first')
             return
         if self.refFramesGone(range(self.ui.refQzListWidget.count())):
             return
+        lst=self.ui.refQzListWidget
+        lst.itemSelectionChanged.disconnect(self.refQzListSelectionChanged)
+        lst.clearSelection()                    # the first row selected: refAnalyze reads the selection
+        lst.itemSelectionChanged.connect(self.refQzListSelectionChanged)
+        lst.item(0).setSelected(True)
         self.refAnalyze()
         self.updateRefDataList()
         self.progressDialog=QProgressDialog('Analyzing Images for reflectivity calculations','Abort',1,self.ui.refQzListWidget.count())
