@@ -249,8 +249,9 @@ def test_the_raw_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
             assert w.pages[('fluorescence', st)].isVisible()
         _settle(qapp, m)
         raw = w.pages[('fluorescence', 'raw')]
-        raw.series.combo.setCurrentIndex(0)
-        raw.series.chosen(0)
+        s0 = m.series[0]                                 # its first series, as the Data dock chooses it
+        m.select(s0['scans'], s0['label'])
+        m.reduce()
         w.goto('fluorescence', 'raw')
         _settle(qapp, m)
         assert m.result is not None and raw.shown == min(len(m.result.flu.spectra), F.RAW_SHOWN)

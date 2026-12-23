@@ -583,13 +583,6 @@ def provenance(model):
 
 
 # ---------------------------------------------------------------- the Input group
-class SeriesBox(base.SeriesBox):
-    """Fluorescence's Input group: its routed series, the file's runs of MCA scans, typed scans, or any scan picked."""
-
-    def __init__(self, model):
-        super().__init__(model, KINDS + (MCA,), 'fluo', title='Input', selector=True)
-
-
 # ---------------------------------------------------------------- Raw data
 def facts_text(r):
     """One line per spectrum drawn: scan and spectrum number (1-based), Qz, #Energy, the MCA time, Monc, the
@@ -618,8 +611,6 @@ class RawPage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Fluorescence · Raw data', 'The MCA spectra of the series on show, per monitor '
                                  'count (Experiment.fluorescence), as Fit lines fits them')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
         box = QGroupBox('Show')
         f = QFormLayout(box)
         from lss_core.fitcore import xrf_lines
@@ -733,8 +724,6 @@ class ReducePage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Fluorescence · Reduce & fit', 'XFNTR: each spectrum\'s line by Fit lines (the '
                                  'main window\'s); energy scans: the EXAFS curve (Experiment.exafs)')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
         lv.addWidget(self._fit_box())
         self.exafsBox = self._exafs_box()
         lv.addWidget(self.exafsBox)
@@ -981,6 +970,8 @@ class ReducePage(QWidget):
             row.addWidget(wdg)
         row.addStretch(1)
         xv.addLayout(row)
+        import flowrow                    # wraps on a narrow page, so the Data dock can be wide (the owner, 12-23)
+        flowrow.wrap_row(row, 'fluoCompareControlsRow')
         c4, self.figX, self.canX = figure_card(cview.NAME, height=420)
         c4.setObjectName('fluoCompareCard')
         addendumtip.tip(c4, 'Nine pages that compare the presets picked, on the spectra Fit lines fitted, one '

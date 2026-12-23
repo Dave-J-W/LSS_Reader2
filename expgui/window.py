@@ -41,7 +41,7 @@ from PyQt5.QtWidgets import (QAction, QButtonGroup, QCheckBox, QDockWidget, QFil
 
 from . import layout as L
 from . import refl as R
-from .base import series_label
+from .base import series_label, set_dock_selection
 from ngui import theme
 from views import addendumtip
 from views.scanlist import ScanListPanel
@@ -50,6 +50,7 @@ CELL_ROLE = Qt.UserRole + 40
 # The Data dock's selector (the owner, 2026-12-23): the old GUI's scan list by default, the series routed by
 # experiment behind a tick, kept in the preferences under SERIES_SELECTOR_PREF.
 SERIES_SELECTOR_PREF = 'expgui_series_selector'
+DOCK_MAX_SHARE = 0.4               # the Data dock widens to fit its scan lines, up to this share of the window
 DOCK_TITLE = {False: 'Data: scans, as in the old GUI', True: 'Data: series, routed by kind'}
 # A mock page's placeholder label: its control's text -> (the short tooltip, its Addendum entry); the "today:" line
 # under each label says where the function lives now. Any other placeholder takes the general entry.
@@ -366,6 +367,8 @@ class ExperimentWindow(QMainWindow):
         mock.clicked.connect(lambda: self.load_session(MOCK_SESSION, 'mock session'))
         bar.addWidget(mock)
         cv.addLayout(bar)
+        import flowrow                             # wraps on a narrow window, so the Data dock can be wide (12-23)
+        flowrow.wrap_row(bar, 'expTopBar')
         self.banner = QLabel('')
         self.banner.setObjectName('expBannerLabel')
         self.banner.setStyleSheet('background:#fff7d6; border:1px solid #e6d58a; padding:3px;')
@@ -401,6 +404,13 @@ class ExperimentWindow(QMainWindow):
         hv.addWidget(self.dataStack, 1)
         dock.setWidget(holder)
         self.addDockWidget(Qt.LeftDockWidgetArea, dock)
+        set_dock_selection(self.scanList.selected_scans)
+        self.dockAction = dock.toggleViewAction()
+        self.dockAction.setText('&Data dock')
+        self.dockAction.setObjectName('expDataDockAction')
+        addendumtip.tip(self.dockAction, 'Show or hide the Data dock, the one place scans are chosen.',
+                        'exp.session.data-dock-action')
+        self.viewMenu.addAction(self.dockAction)
         self.seriesSelectorBox.setChecked(series_selector_shown())
         self.show_selector(self.seriesSelectorBox.isChecked())
         self.seriesSelectorBox.toggled.connect(self.series_selector_toggled)
@@ -449,20 +459,10 @@ class ExperimentWindow(QMainWindow):
         q.setShortcut('Ctrl+W')
         q.triggered.connect(self.close)
         m.addAction(q)
-        from expgui import base
         v = self.menuBar().addMenu('&View')
         v.setObjectName('expViewMenu')
         v.setToolTipsVisible(True)
-        self.scanSelectorAction = QAction('Every scan in &Input', self)
-        self.scanSelectorAction.setObjectName('expScanSelectorAction')
-        self.scanSelectorAction.setCheckable(True)
-        self.scanSelectorAction.setChecked(base.scan_selector_shown())
-        addendumtip.tip(self.scanSelectorAction, 'Show the list of every scan in each Input box, to put on show scans '
-                                                 'the identification missed; GIXOS & diffuse always shows it.',
-                        'exp.session.scan-selector-action')
-        self.scanSelectorAction.toggled.connect(self.scan_selector_toggled)
-        base.selector_switch().changed.connect(self.scan_selector_followed)
-        v.addAction(self.scanSelectorAction)
+        self.viewMenu = v                          # its Data dock item is added with the dock
         import framecopy                           # #581: the same action as the main window's Tools menu
         t = self.menuBar().addMenu('&Tools')
         t.setObjectName('expToolsMenu')
@@ -477,25 +477,6 @@ class ExperimentWindow(QMainWindow):
         ad.setToolTip(addendumtip.ACTION_TIP)
         ad.triggered.connect(lambda: __import__('views.addendumwindow', fromlist=['x']).open_addendum())
         h.addAction(ad)
-
-    # ---- View > Every scan in Input (#595) ----
-
-    @pyqtSlot(bool)
-    def scan_selector_toggled(self, on):
-        """View > Every scan in Input: every Input box shows or hides its every-scan list at once; the choice is
-        kept in the preferences."""
-        from expgui import base
-        err = base.set_scan_selector(on)
-        if err:
-            self.statusBar().showMessage('The choice is not kept: %s' % err, 8000)
-
-    @pyqtSlot(bool)
-    def scan_selector_followed(self, on):
-        """Another layout window switched the list: this one's menu item follows, without switching again."""
-        if self.scanSelectorAction.isChecked() != bool(on):
-            self.scanSelectorAction.blockSignals(True)
-            self.scanSelectorAction.setChecked(bool(on))
-            self.scanSelectorAction.blockSignals(False)
 
     # ---- Tools > Compress frames to a copy… (#581; framecopy) ----
 
@@ -959,6 +940,7 @@ class ExperimentWindow(QMainWindow):
             data = self.reading._data
             nums = [n for n in dict.fromkeys(data.get('ScanNums', [])) if n in data]
             self.scanList.fill([(n, data[n]['ScanLine']) for n in nums], self.reading.series_info()[1])
+            self.widen_dock()
             return
         from types import SimpleNamespace
         rows, groups = [], []
@@ -968,6 +950,28 @@ class ExperimentWindow(QMainWindow):
                                           inferred=False, status='mock'))
             rows += [(n, '#S %d  (mock %s scan)' % (n, s['kind'])) for n in s['scans']]
         self.scanList.fill(sorted(rows), groups)
+        self.widen_dock()
+
+    def showEvent(self, event):
+        """Shown: the Data dock widened to its lines once the window has its size (``widen_dock``; a dock
+        resized before the window is shown keeps its first width)."""
+        super().showEvent(event)
+        if not getattr(self, '_dock_widened', False):  # the first show only: a width dragged since stays
+            self._dock_widened = True
+            QTimer.singleShot(0, self.widen_dock)
+
+    def widen_dock(self):
+        """The Data dock as wide as its longest scan line, so no line is cut (the owner, 2026-12-23: "Dock only,
+        wider"), at most ``DOCK_MAX_SHARE`` of the window; it can still be dragged narrower or wider."""
+        lst = self.scanList.list
+        fm = lst.fontMetrics()
+        texts = [lst.item(k).text() for k in range(lst.count())]
+        if not texts:
+            return
+        need = max(fm.horizontalAdvance(t) for t in texts) + lst.verticalScrollBar().sizeHint().width() + 4 * \
+            lst.frameWidth() + 24
+        cap = int(DOCK_MAX_SHARE * max(self.width(), 1200))
+        self.resizeDocks([self.dataDock], [min(need, cap)], Qt.Horizontal)
 
     def series_of(self, scans):
         """The session's series holding most of ``scans`` (the first in file order on a tie), or None."""
@@ -985,13 +989,14 @@ class ExperimentWindow(QMainWindow):
         it is another experiment's, or a Dynamics page. Scans outside every series go to the experiment on show."""
         scans = sorted(int(n) for n in scans)
         s = self.series_of(scans)
-        if s is None:
-            exp = self.current[0] if self.current else 'session'
+        exp = self.current[0] if self.current else 'session'
+        unrouted = exp in self.models and not getattr(self.models[exp], 'KINDS', ())
+        if s is None or unrouted:           # GIXOS has no routed series: its scans are picked here, on its page
             if getattr(self, 'real', False) and exp in self.models:
                 self.choose((exp, 'reduce'), scans, series_label(scans))
             else:
-                self.statusBar().showMessage('Scans %s are not part of a series; open an experiment\'s page to put '
-                                             'them on show there.' % series_label(scans), 8000)
+                self.statusBar().showMessage('Scans %s are not part of a series; go to an experiment\'s page and '
+                                             'select them there.' % series_label(scans), 8000)
             return
         cell = (s['exp'], s['stage'])
         label = s['label'] if sorted(s['scans']) == scans else series_label(scans)
@@ -1000,7 +1005,7 @@ class ExperimentWindow(QMainWindow):
         self.choose(cell, scans, label)
 
     def follow_series(self):
-        """The scan list selects the series on show of the experiment on show (another selector, an Input box or a
+        """The scan list selects the series on show of the experiment on show (another selector, a page or a
         run put it there), without choosing it again. A Dynamics page's burn is its page's own, not the model's
         series on show, so there the list keeps what it has."""
         exp, stage = self.current if getattr(self, 'current', None) else ('session', '')

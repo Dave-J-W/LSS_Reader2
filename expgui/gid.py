@@ -333,15 +333,6 @@ def provenance(model):
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
-
-
-class SeriesBox(base.SeriesBox):
-    """GID's Input group: its routed map series, typed scans, or any scan picked."""
-
-    def __init__(self, model):
-        super().__init__(model, KINDS, 'gid', title='Input', selector=True)
-
-
 # ---------------------------------------------------------------- Raw data
 def views_job(exp, scans):
     """Experiment.gid_views of ``scans``, in the page's worker thread (only the arguments are read)."""
@@ -374,8 +365,6 @@ class RawPage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GID · Raw data', 'The Pilatus frames of the series on show, fixed in 2θ, with the '
                                  'pinhole\'s usable columns and the monitor')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
         box = QGroupBox('Frames')
         f = QFormLayout(box)
         self.slider = QSlider(Qt.Horizontal)
@@ -666,8 +655,6 @@ class ReducePage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GID · Reduce & fit', 'The pinhole map, its Qxy cut with the peaks fitted, a Qz rod, '
                                  'and each peak\'s d-spacing and coherence length (Experiment.gid)')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
         box = QGroupBox('Map')
         addendumtip.tip(box, 'The map is made with these settings and every other worksheet setting at its default.',
                         'exp.gid.map')

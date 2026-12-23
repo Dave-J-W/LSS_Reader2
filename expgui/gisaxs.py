@@ -1,15 +1,15 @@
 """The experiment layout's GISAXS experiment, functional (#399, part 5; the owner, 2026-12-10: every experiment of the
 layout functional, GISAXS fifth). Its pages share one model (``GISAXSModel``) whose every number is an lss_core call
-made in a worker thread (expgui/base.py's Worker). This module holds the model, the Input box with its Background, the
+made in a worker thread (expgui/base.py's Worker). This module holds the model, the Background box, the
 Raw data page and Reduce & fit (the q map, the qy and qz cuts with their bands typed or dragged, the Geometry, Save,
 Export and the card of what waits for a method), and Dynamics (the band's intensity and position per frame
 against time), and Compare (the saved cuts overlaid, qy and qz cuts on axes of their own, with a ratio to the first
 ticked of each direction).
 
-- Input: the GISAXS series the identification found (lss_core.series kind 'gisaxs') are routed here, and the
-  every-scan list follows View > Every scan in Input, as for the other routed experiments. The Background field is
-  filled from the list ("Use selected as background") or typed; an empty one means no subtraction (ruling 3 of the
-  plan: GISAXS-1 has no background, the field is offered all the same, as GIXOS does);
+- Scans: the GISAXS series the identification found (lss_core.series kind 'gisaxs') are routed here; series and
+  scans are chosen in the window's Data dock, the one selector (the owner, 2026-12-23: "Dock only, wider"). The
+  Background box is filled from the dock's selection ("Use the dock's selection") or typed; an empty one means no
+  subtraction (ruling 3 of the plan: GISAXS-1 has no background, the box is offered all the same, as GIXOS does);
 - Raw data: the frame as Experiment.gisaxs takes it, before it is regridded (``Experiment.gisaxs_frame``): one frame
   or the sum of the series on show, per Monc or raw counts (the preference ``gisaxs_raw_counts``), the background
   subtracted when there is one; log colour, the direct beam marked, the geometry the map is made with (typed distance
@@ -31,7 +31,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
 
 from expgui import base
 from views import addendumtip
-from expgui.base import (ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
+from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
 
 KINDS = ('gisaxs',)               # the series kind lss_core.series gives a GISAXS series: routed here
@@ -260,7 +260,7 @@ def status_text(m):
     """What a page says under its controls: what to do, what runs, a failure; '' when a result is on show."""
     from lss_core import progress as progressmod
     if m.exp is None or not m.scans:
-        return 'Choose scans: select a series, or the scans in the list and press Use selected'
+        return 'Choose scans: select a series, or its scans, in the Data dock'
     if m.running:
         return STOPPING if m.stopping() else 'Making the GISAXS map… Stop ends it'
     if isinstance(m.error, progressmod.Cancelled):
@@ -333,16 +333,6 @@ def provenance(model):
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
-
-
-class SeriesBox(base.SeriesBox):
-    """GISAXS's Input group: the GISAXS series of the file routed here, the scans and the background chosen in the
-    every-scan list (shown as View > Every scan in Input says, as for the other routed experiments) or typed."""
-
-    def __init__(self, model):
-        super().__init__(model, KINDS, 'gisaxs', title='Input', selector=True, background=True)
-
-
 # ---------------------------------------------------------------- Raw data
 def frame_job(exp, scans, point, st, progress=None):
     """The frame of ``scans`` as Experiment.gisaxs takes it, without the q map (Experiment.gisaxs_frame), in the page's
@@ -374,8 +364,8 @@ class RawPage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GISAXS · Raw data', 'The Pilatus frame of the series on show before it is regridded, '
                                  'with the direct beam, the geometry and the monitor')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
+        self.background = BackgroundBox(model, 'gisaxs')
+        lv.addWidget(self.background)
         box = QGroupBox('Frame')
         f = QFormLayout(box)
         self.frameCombo = QComboBox()
@@ -746,8 +736,8 @@ class ReducePage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GISAXS · Reduce & fit', 'The q map and the qy and qz cuts of it, each band typed or '
                                  'dragged by hand (Experiment.gisaxs, Experiment.gisaxs_cut)')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
+        self.background = BackgroundBox(model, 'gisaxs')
+        lv.addWidget(self.background)
         self.edits = {}
         for d in DIRECTIONS:
             box = QGroupBox('%s' % CUT_NAME[d])
@@ -1210,7 +1200,7 @@ class DynamicsPage(base.DynamicsBase):
     run, its queue and the save once are base.DynamicsBase's."""
 
     WHAT = 'The track'
-    CHOOSE = 'Choose scans: select them in the list and press Use selected'
+    CHOOSE = 'Choose scans: select them in the Data dock'
     BUSY = 'Making the maps of %s frame by frame…'
     KW_ERROR = '%s'
 
@@ -1223,8 +1213,8 @@ class DynamicsPage(base.DynamicsBase):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GISAXS · Dynamics', 'The band\'s intensity and position frame by frame against '
                                  'time (Experiment.gisaxs_track)')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
+        self.background = BackgroundBox(model, 'gisaxs')
+        lv.addWidget(self.background)
         box = QGroupBox('Track')
         addendumtip.tip(box, 'Each frame made into a map and cut over the band set on Reduce & fit.',
                         'exp.gisaxs.track')

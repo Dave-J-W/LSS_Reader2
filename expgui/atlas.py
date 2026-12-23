@@ -120,7 +120,10 @@ class AtlasWidget(QWidget):
         left.setFrameShape(QFrame.StyledPanel)
         lv = QVBoxLayout(left)
         lv.setContentsMargins(4, 4, 4, 4)
-        lv.addLayout(self._controls())
+        row = self._controls()
+        lv.addLayout(row)
+        import flowrow                    # the row wraps on a narrow page, so the Data dock can be wide (owner, 12-23)
+        flowrow.wrap_row(row, 'reflAtlasControlsRow')
         self.fig = Figure(figsize=(6, 7))
         self.canvas = FigureCanvasQTAgg(self.fig)
         self.canvas.setObjectName('reflAtlasCanvas')
@@ -427,21 +430,24 @@ def roi_view(model, scan, point):
             'cmap': None}
 
 
-def join_summary(J):
-    """Join ``J``'s line under Patching's figures: the scale on scan b (all joins up to this one, not this join's own
-    factor: the owner, 2026-12-23, "fix labels"), the joint fit's order and window, the flags, the foils' step."""
-    bits = []
+def join_notes(J):
+    """What only Patching's heading said of join ``J`` before the owner removed it (2026-12-23: "remove redundant
+    titling of which join it is, you can let the annotation on graph carry the purpose"), as lines for the close-up's
+    box: the scale on scan b with where it came from, the joint fit's order, window and χ² p, a possible damage, the
+    flags (slit blades moved, Monc/Monp jump, a slope change), the foils' step."""
+    lines = []
     f = J.factor or J.fitted
     if f is not None:
-        bits.append('scale on S# %s (all joins up to this one) %s' % (J.scan_b, fmt_scale(f, J.source)))
+        lines.append('scale on S# %s: %s' % (J.scan_b, fmt_scale(f, J.source)))
     if J.order is not None:
-        bits.append('joint fit order %d, %d either side, χ² p %.2f' % (J.order, J.n_ext, J.p))
+        lines.append('joint fit order %d, %d either side, χ² p %.2f' % (J.order, J.n_ext, J.p))
     if J.damage:
-        bits.append('inspect: possible damage (%s)' % '; '.join(J.damage_why))
-    bits += list(J.flags)
+        lines.append('inspect: possible damage (%s)' % '; '.join(J.damage_why))
+    if J.flags:
+        lines.append('; '.join(J.flags))
     if J.check is not None and J.check.truth:
-        bits.append('the %s: step %+.1f %% (z %+.1f)' % (J.check.truth, 100 * J.check.step, J.check.z))
-    return '; '.join(bits)
+        lines.append('the %s: step %+.1f %% (z %+.1f)' % (J.check.truth, 100 * J.check.step, J.check.z))
+    return lines
 
 
 def join_scale(J):
@@ -645,7 +651,7 @@ def draw_join(fig, atlas, J, out=(), gone=(), info=()):
     out (``out``: (side, k)) as ghosts in their place (faded, hollow: the owner, 2026-12-23, "ghost points for those
     excluded"), and the points an applied drop took out (``gone``: applied_out's rows) as ghosts too; the joint fit,
     the overlap shaded; ``info`` (lines: the overlap, the join's factor, the scale on scan b, the fit, what is left
-    out) in a box at the lower left; the residuals in σ below."""
+    out) in a box at the upper right, the legend upper left; the residuals in σ below."""
     fig.clf()
     ax, axr = fig.subplots(2, 1, sharex=True, gridspec_kw=dict(height_ratios=[3, 1]))
     f = join_scale(J)
@@ -684,12 +690,12 @@ def draw_join(fig, atlas, J, out=(), gone=(), info=()):
             J.order, J.n_ext))
     ax.axvspan(J.q_lo, J.q_hi, color=BAND_ON_SHOW, alpha=0.14, lw=0)
     if info:
-        ax.text(0.015, 0.03, '\n'.join(info), transform=ax.transAxes, ha='left', va='bottom', fontsize=8,
-                color='#222222', bbox=dict(boxstyle='round,pad=0.35', fc='white', ec='#999999', alpha=0.92), zorder=6)
+        ax.text(0.985, 0.97, '\n'.join(info), transform=ax.transAxes, ha='right', va='top', fontsize=8,
+                multialignment='left', color='#222222', zorder=6,
+                bbox=dict(boxstyle='round,pad=0.35', fc='white', ec='#999999', alpha=0.92))
     ax.set_yscale('log')
     ax.set_ylabel('R (scan a\'s scale)')
-    ax.set_title('join %d: S# %s → S# %s' % (J.join + 1, J.scan_a, J.scan_b), fontsize=8)
-    for t in V.legend(ax).get_texts():      # its old size (7 pt): legends keep the size they had (owner, 2026-12-09)
+    for t in V.legend(ax, loc='upper left').get_texts():   # its old size (7 pt): legends keep their size (2026-12-09)
         t.set_fontsize(7)
     V.ref_line(axr, y=0, colour_=MUTED, ls='-')
     axr.set_ylabel('residual (σ)')

@@ -162,7 +162,14 @@ The scans of the session as the scan identification sees them (lss_core.series),
 <!-- key: exp.session.scan-list; controls: expScanListWidget -->
 *Experiment layout › the Data dock, left of the pages (its default)*
 
-The scans of the SPEC file in file order, one row each with its SPEC scan line, as in the old GUI's scan list (the owner, 2026-12-23: the old sequential list is preferred for now). Each row's tooltip names its series and its role in it, and a faint tint gives the series' kind. Select scans (click, Shift, Ctrl) and, a moment later, they are put on show on the page of the series they belong to, as a double-click on that series in the series selector does: the page is shown when it is another experiment's or a Dynamics page. Scans outside every series go to the experiment on show. With Whole series ticked, clicking a scan selects all the data scans of its series (the same tick and preference as the old GUI's). The list follows the series on show of the page on show, whichever selector or Input box put it there.
+The scans of the SPEC file in file order, one row each with its SPEC scan line, as in the old GUI's scan list (the owner, 2026-12-23: the old sequential list is preferred for now). Each row's tooltip names its series and its role in it, and a faint tint gives the series' kind. Select scans (click, Shift, Ctrl) and, a moment later, they are put on show on the page of the series they belong to, as a double-click on that series in the series selector does: the page is shown when it is another experiment's or a Dynamics page. Scans outside every series go to the experiment on show. With Whole series ticked, clicking a scan selects all the data scans of its series (the same tick and preference as the old GUI's). The list follows the series on show of the page on show. It is the one place scans are chosen: the pages have no Input box (the owner, 2026-12-23: "Dock only, wider"), and the dock opens as wide as its longest scan line, so no line is cut. On GIXOS & diffuse, which has no routed series, the scans selected go to GIXOS whatever series they belong to.
+
+<a id="exp.session.data-dock-action"></a>
+### Data dock (View menu)
+<!-- key: exp.session.data-dock-action; controls: expDataDockAction -->
+*Experiment layout › View menu*
+
+Show or hide the Data dock, the scan list where scans are chosen for every page. Hidden, the pages keep what is on show.
 
 <a id="exp.session.series-selector"></a>
 ### Series selector (new)
@@ -177,22 +184,6 @@ Ticked: the Data dock shows [the series, routed by kind](#exp.session.data-tree)
 *Experiment layout › Session page › Session*
 
 A placeholder for a control of the planned Session page. Today: Workbook, Compare tab. Prototype: a placeholder for the control.
-
-<a id="exp.session.scan-selector-action"></a>
-### Every scan in Input (View menu)
-<!-- key: exp.session.scan-selector-action; controls: expScanSelectorAction -->
-*Experiment layout › View menu*
-
-Show the list of every scan of the file, with Use selected, in each experiment's Input box, to put on show scans the identification missed or split. Off by default; kept between sessions. GIXOS & diffuse shows it always: its scans are chosen there. The list is [Every scan of the file](#exp.scan-selector).
-
-<a id="exp.scan-selector"></a>
-### Every scan of the file (Input list)
-<!-- key: exp.scan-selector; controls: alignScanSelector, fluoScanSelector, gidScanSelector, gisaxsScanSelector, gixosScanSelector -->
-*Experiment layout › each experiment's Input box, under Scans (shown by View › Every scan in Input)*
-
-Every scan of the open SPEC file, whatever the identification made of it: select one or several (Ctrl, Shift) and press Use selected to put them on show on every page of the experiment. A row's tooltip holds its whole command.
-
-GIXOS & diffuse: the list is always shown, whatever View › Every scan in Input says, because GIXOS has no routed series: select the sample scans and press Use selected (Scans), or the background scans and press Use selected as background (Background).
 
 <a id="exp.session.placeholder-export-all"></a>
 ### File > Export all…
@@ -229,15 +220,6 @@ Every new series is reduced by its experiment's pipeline as soon as its data are
 
 A placeholder for a control of the planned Session page. Today: Live remakes. Prototype: a placeholder for the control.
 
-<a id="exp.series"></a>
-### Series (Experiment layout Input)
-<!-- key: exp.series; controls: alignSeriesComboBox_alignment, fluoSeriesComboBox_xfntr, gidSeriesComboBox_gid, gisaxsSeriesComboBox_gisaxs, gixosSeriesComboBox, reflSeriesComboBox_reflectivity -->
-*Experiment layout › each experiment's Input box, the Series row*
-
-The series of this experiment in the open SPEC file, as the scan identification (lss_core.series) found them; the Data dock shows the same, routed. Choosing one puts it on show on every page of the experiment. The main window's twin is [Series](#main.series).
-
-Alignment & beam: the alignment and direct-beam series; most alignment scans belong to none, so pick them in the list below ([Every scan of the file](#exp.scan-selector)). GID: the Det_Th scans at one or more Qz levels; burns are on Dynamics. Fluorescence: the XFNTR, energy-scan and fluorescence burn series, then the runs of consecutive MCA scans no series took (most XFNTR runs: one getandsave_mca scan per Qz); a series of energy scans only is reduced as EXAFS.
-
 <a id="exp.session.placeholder-text-files"></a>
 ### Text files from disk: 1-D plots, 2-D maps
 <!-- key: exp.session.placeholder-text-files; controls: -->
@@ -253,11 +235,11 @@ A placeholder for a control of the planned Session page. Today: Plot and 2D_Plot
 Opened from the main window (View › Experiment layouts (prototype)…), the Session page's first panel is that window's Timeline tab, drawn live: what the Timeline tab draws, it draws; a click on a scan, a "new sample?" answer, a note, a dragged range, Dose and Environment act in the main window as on the Timeline tab; zoom and scroll are the page's own. Opened alone, the panel is an illustration (owner, 2026-12-23).
 
 <a id="exp.background"></a>
-### Background (Experiment layout Input)
+### Background (Experiment layout)
 <!-- key: exp.background; controls: gisaxsBackgroundLineEdit, gixosBackgroundLineEdit; also: 7 -->
-*Experiment layout › GISAXS and GIXOS & diffuse, the Input box, the Background row*
+*Experiment layout › GISAXS and GIXOS & diffuse, the Background box*
 
-The background scans (taken with the sample lowered, say), whose frames are averaged into one background image and subtracted. Filled by Use selected as background, or typed ("12, 13") and Return. Empty: no background, nothing subtracted (the saved recipe records background=None).
+The background scans (taken with the sample lowered, say), whose frames are averaged into one background image and subtracted. Filled by Use the dock's selection (the scans selected in the Data dock), or typed ("12, 13") and Return. Empty: no background, nothing subtracted (the saved recipe records background=None).
 
 ## 2. SPEC scan plots and alignment
 <!-- section: 2; manual: 03_specplot.md -->
@@ -1516,7 +1498,7 @@ The ROI box, horizontal and vertical pixels ("H,V"), as the Reflectivity tab's S
 <!-- key: exp.ref.join-table; controls: reflJoinTree -->
 *Experiment layout › Reflectivity › Patching › Numbers*
 
-One table of every point of every join of the patch, each join's overlap points under its row (the owner, 2026-12-23, #882: "only one selector list", then "numeric details on every single point are in a subtab in a nice table"). The sub-tab Figures beside it holds the two figures, large: the patched curve, where the join on show is banded blue and labelled with its scans, the scale on scan b and its own factor, an accepted join is banded green with a ✓ over it, each scan's stretch is drawn in its colour, and a click on a band or its number goes to that join; and the join on show's close-up with a box of its numbers. A join's row says its scans, its overlap, its factor (this join alone: how much scan b is scaled at this join, from the reader's join checks), its step against the calibrated foils where the absorbers differ (in % and its pull z), and its flags (slit blades moved, Monc/Monp jump, a slope change, P29). The join on show is highlighted and opened: untick a point to leave it out, choose the scale on scan b below (all joins up to this one: as reduced, the joint fit alone, the foils' ratio), and Apply or Next. A join turns green once accepted (Apply, or Next past it). Click another join to go to it; a change not applied is applied first. A point can also be left out or put back by a click on the close-up, where a left-out point stays as a hollow, faded ghost. The column "in the fit" says ✓ where the joint fit used the point, "left out (on Apply)" where it is unticked but not yet applied, and ✗ where an applied drop took it out (Restore this join's drops brings it back). R and σ of scan b are listed × the scale on it, on scan a's scale as the close-up draws them; the value as measured is in the cell's tooltip.
+One table of every point of every join of the patch, each join's overlap points under its row (the owner, 2026-12-23, #882: "only one selector list", then "numeric details on every single point are in a subtab in a nice table"). The sub-tab Figures beside it holds the two figures, large: the patched curve, where the join on show is banded blue and labelled with its scans, the scale on scan b and its own factor, an accepted join is banded green with a ✓ over it, each scan's stretch is drawn in its colour, and a click on a band or its number goes to that join; and the join on show's close-up with a box of its numbers: the join and its overlap, its own factor, the scale on scan b and where it came from, the joint fit (order, window, χ² p), a possible damage, the flags and the foils' step (the owner, 2026-12-23: "remove redundant titling of which join it is, you can let the annotation on graph carry the purpose": no heading line names the join). Above the sub-tabs a slim strip holds the patch method, the between-scan tick, Reduce as settings change, Reduce and Save, with the summary under them (m882v a1); the step marker (1 ✓ · 2 · 3) sits beside the sub-tabs. A join's row says its scans, its overlap, its factor (this join alone: how much scan b is scaled at this join, from the reader's join checks), its step against the calibrated foils where the absorbers differ (in % and its pull z), and its flags (slit blades moved, Monc/Monp jump, a slope change, P29). The join on show is highlighted and opened: untick a point to leave it out, choose the scale on scan b below (all joins up to this one: as reduced, the joint fit alone, the foils' ratio), and Apply or Next. A join turns green once accepted (Apply, or Next past it). Click another join to go to it; a change not applied is applied first. A point can also be left out or put back by a click on the close-up, where a left-out point stays as a hollow, faded ghost. The column "in the fit" says ✓ where the joint fit used the point, "left out (on Apply)" where it is unticked but not yet applied, and ✗ where an applied drop took it out (Restore this join's drops brings it back). R and σ of scan b are listed × the scale on it, on scan a's scale as the close-up draws them; the value as measured is in the cell's tooltip.
 
 <a id="exp.ref.roi-title"></a>
 ### The point's frame

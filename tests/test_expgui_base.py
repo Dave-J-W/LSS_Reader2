@@ -299,72 +299,39 @@ def test_a_series_label_is_a_range_only_over_consecutive_scans(scans, want):
     assert B.series_label(scans) == want
 
 
-def test_the_selector_puts_two_selected_scans_on_show_and_follows_the_series_on_show(qapp, recorder, echo):
-    B.set_scan_selector(True)                                        # the list on (View > Every scan in Input, #595)
-    box = B.SeriesBox(echo, ('alignment',), 'align', title='Input', selector=True)
+def test_the_background_box_takes_the_dock_selection_or_typed_scans(qapp, recorder, echo):
+    """GIXOS's and GISAXS's Background box since the Input boxes went (the owner, 2026-12-23: "Dock only, wider"):
+    the scans selected in the Data dock, or typed; empty, nothing is subtracted."""
+    box = B.BackgroundBox(echo, 'gixos')
     try:
-        assert box.scanList.isVisibleTo(box) and box.useButton.isVisibleTo(box)
-        assert box.combo.objectName() == 'alignSeriesComboBox_alignment'
-        assert box.scansEdit.objectName() == 'alignScansLineEdit_alignment'
-        assert box.scanList.objectName() == 'alignScanSelector'
-        assert box.useButton.objectName() == 'alignUseSelectedButton'
-        assert 'Alignment & beam' in box.combo.toolTip()
-        rows = echo.all_scans()
-        assert box.scanList.count() == len(rows) >= 4
-        n, command, points = rows[0]
-        it = box.scanList.item(0)
-        assert it.text() == 'S# %d  %s  (%d pts)' % (n, command[:40], points)
-        assert command in it.toolTip()
-
-        def picked():
-            return sorted(int(i.data(B.Qt.UserRole)) for i in box.scanList.selectedItems())
-        # two scans that are not consecutive: on show, reduced, named as they are
-        a, b = rows[0][0], rows[3][0]
-        box.scanList.item(0).setSelected(True)
-        box.scanList.item(3).setSelected(True)
-        box.useButton.click()
-        _settle(qapp, echo)
-        assert echo.scans == [a, b] and echo.result == [a, b]        # on show, and reduced (reduce_on_choose)
-        assert echo.label == 'S# %d, %d' % (a, b) and box.scansEdit.text() == B.scans_text([a, b])
-        assert box.scanList.count() == len(rows) and picked() == [a, b]
-        # chosen in the combo, then typed: the list's selection follows what is on show
-        box.combo.activated.emit(1)                                  # S# 3
-        _settle(qapp, echo)
-        assert echo.scans == [3] and picked() == [3]
-        box.scansEdit.setText('1-2')
-        box.scansEdit.returnPressed.emit()
-        _settle(qapp, echo)
-        assert echo.scans == [1, 2] and picked() == [1, 2]
+        assert box.backgroundEdit.objectName() == 'gixosBackgroundLineEdit'
+        assert box.backgroundButton.objectName() == 'gixosUseBackgroundButton'
+        assert B.dock_selection() == [] or B.dock_selection()        # no dock yet in this test: a list either way
+        B.set_dock_selection(lambda: [])
+        box.backgroundButton.click()                                  # nothing selected: nothing changes
+        assert echo.settings.get('background') is None
+        B.set_dock_selection(lambda: [4, 3])
+        assert B.dock_selection() == [3, 4]
+        box.backgroundButton.click()
+        assert echo.settings['background'] == (3, 4) and box.backgroundEdit.text() == '3, 4'
+        box.backgroundEdit.setText('three')
+        box.backgroundEdit.returnPressed.emit()
+        assert 'a00000' in box.backgroundEdit.styleSheet() and echo.settings['background'] == (3, 4)
+        box.backgroundEdit.setText('')
+        box.backgroundEdit.returnPressed.emit()
+        assert echo.settings['background'] is None and box.backgroundEdit.styleSheet() == ''
+        echo.change(background=(7,))                                  # another page set it: the field follows
+        assert box.backgroundEdit.text() == '7'
     finally:
+        B.set_dock_selection(lambda: [])
         box.deleteLater()
     assert recorder.exceptions == []
 
 
-def test_a_box_that_does_not_reduce_on_choose_only_puts_on_show(qapp, recorder, echo):
-    box = B.SeriesBox(echo, ('alignment',), 'align', reduce_on_choose=False)
-    try:
-        assert box.scanList is None and box.useButton is None          # no selector unless asked
-        box.combo.activated.emit(1)                                    # the second series, S# 3
-        assert echo.scans == [3] and not echo.running and CALLS == []
-    finally:
-        box.deleteLater()
-    assert recorder.exceptions == []
-
-
-def test_reflectivity_keeps_its_input_box_names_and_its_shared_names(qapp, recorder):
+def test_reflectivity_keeps_its_shared_names(qapp, recorder):
     from expgui import refl as R
     assert R._LIVE is B._LIVE and R.Worker is B.Worker and R.parse_scans is B.parse_scans
-    m = R.ReflModel()
-    box = R.SeriesBox(m, kinds=('reflectivity',), title='Input')
-    try:
-        assert box.combo.objectName() == 'reflSeriesComboBox_reflectivity'
-        assert box.scansEdit.objectName() == 'reflScansLineEdit_reflectivity'
-        from views import addendumtip   # the short words end the tooltip before its pointer (tranche 4a)
-        assert addendumtip.short_part(box.combo.toolTip(), True).endswith('every Reflectivity page.')
-        assert box.combo.property('addendum') == 'exp.series' and box.reduce_on_choose
-        assert box.scanList is None
-    finally:
-        box.deleteLater()
+    assert not hasattr(B, 'SeriesBox') and not hasattr(R, 'SeriesBox')   # the Input boxes went (owner, 2026-12-23)
     assert recorder.exceptions == []
 
 

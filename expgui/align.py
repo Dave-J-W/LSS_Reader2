@@ -397,14 +397,6 @@ def provenance(model):
 
 
 # ---------------------------------------------------------------- the Input group
-
-class SeriesBox(base.SeriesBox):
-    """Alignment's Input group: its routed series, typed scans, or any scan picked in the selector."""
-
-    def __init__(self, model):
-        super().__init__(model, KINDS, 'align', title='Input', selector=True)
-
-
 class ColumnsBox(QGroupBox):
     """X, Y and the monitor of the curves, the gain and photon options and log y: the SpecPlot's display options,
     shared through the model's settings by Raw data and Reduce & fit. A change re-reduces after 0.45 s."""
@@ -532,7 +524,7 @@ def _status_text(m):
     if m.running:
         return 'Fitting…'
     if r is None:
-        return ('Choose scans: a series, typed scans, or the list (Use selected).' if m.exp is not None else
+        return ('Choose scans: select a series, or any scans, in the Data dock.' if m.exp is not None else
                 'Open a SPEC file (File › Open).')
     bits = ['%s: %d curve%s' % (m.label, len(r.curves), '' if len(r.curves) == 1 else 's')]
     if r.failed:
@@ -562,8 +554,6 @@ class RawPage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Alignment & beam · Raw data', 'Any scan, as measured: one column against another, '
                                  'over a monitor (Experiment.curve, the SpecPlot\'s curve)')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
         self.columns = ColumnsBox(model)
         lv.addWidget(self.columns)
         self.status = QLabel('')
@@ -683,8 +673,6 @@ class ReducePage(QWidget):
         scroll, lv = left_column('Alignment & beam · Reduce & fit',
                                  'Each scan\'s shape fitted, the beam\'s size, and the g_l2, g_l3 and absorber-ratio '
                                  'calibrations.', 'exp.align.reduce-page')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
         self.columns = ColumnsBox(model)
         lv.addWidget(self.columns)
         lv.addWidget(self._tools_box())

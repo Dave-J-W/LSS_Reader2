@@ -70,15 +70,12 @@ def _raw(qapp, m):
     return page
 
 
-def _rows(box, scans):
-    """Select the selector's rows of ``scans`` (only those), as one action."""
-    lst = box.scanList
-    lst.blockSignals(True)
-    lst.clearSelection()
-    for k in range(lst.count()):
-        it = lst.item(k)
-        it.setSelected(int(it.data(base.Qt.UserRole)) in scans)
-    lst.blockSignals(False)
+def _pick(w, scans):
+    """``scans`` put on show on GISAXS by the window's ``choose``, the call the Data dock makes once it has routed a
+    selection (the dock is the one selector since the owner's "Dock only, wider", 2026-12-23). The dock itself would
+    send scan 2 to Reflectivity: this synthetic file's identification puts scans 1-2 in a reflectivity series."""
+    w.scanList.show_selection(scans)
+    w.choose(('gisaxs', 'reduce'), list(scans), base.series_label(scans))
 
 
 def _same_map(a, b):
@@ -240,32 +237,34 @@ def test_the_auto_save_of_a_reduction_is_small(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
-# ---------------------------------------------------------------- Input: the selector and the Background field
+# ---------------------------------------------------------------- the Background box
 
-def test_the_selector_fills_scans_and_background_and_an_empty_one_subtracts_nothing(qapp, recorder, tmp_path):
+def test_the_dock_and_the_background_box_fill_scans_and_background_and_an_empty_one_subtracts_nothing(
+        qapp, recorder, tmp_path):
     spec = _set(tmp_path)
     m = X.GISAXSModel()
     m.open(spec, str(tmp_path / 'out'), [])
     page = _raw(qapp, m)
-    box = page.series
-    assert box.kinds == ('gisaxs',) and not box.selector_always     # routed series; the list follows the preference
+    box = page.background
     assert box.backgroundEdit.placeholderText() == 'none: nothing subtracted'
     entry = addendum.cached().entries['exp.background'].text      # the explanation moved to the Addendum (#647)
     assert 'nothing subtracted' in entry and 'background=None' in entry
     assert box.backgroundEdit.property('addendum') == 'exp.background'
     assert box.backgroundEdit.toolTip().endswith(addendumtip.SEP + addendum.pointer(
         addendum.cached().entries['exp.background'], addendum.cached()))
-    assert [box.scanList.item(k).data(base.Qt.UserRole) for k in range(box.scanList.count())] == [1, 2, 3, 4]
-    _rows(box, SAMPLE)
-    box.useButton.click()                                          # Scans: the sample scan on show, reduced
+    m.select(list(SAMPLE))                                         # the sample scan on show, as the dock does
+    m.reduce()
     _settle(qapp, m)
     _settle(qapp, page)
-    assert m.scans == list(SAMPLE) and box.scansEdit.text() == '2'
+    assert m.scans == list(SAMPLE)
     assert m.error is None and m.result.background is None and m.settings['background'] is None
     assert 'background=None' in m.result.map.recipe and X.NO_BACKGROUND in page.provenance.text()
     _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE)))
-    _rows(box, BACKGROUND)
-    box.backgroundButton.click()                                   # Background: scan 1, reduced again
+    base.set_dock_selection(lambda: list(BACKGROUND))
+    try:
+        box.backgroundButton.click()                               # Background: the dock's scan 1, reduced again
+    finally:
+        base.set_dock_selection(lambda: [])
     _settle(qapp, m)
     assert m.scans == list(SAMPLE) and m.settings['background'] == tuple(BACKGROUND)
     assert box.backgroundEdit.text() == '1' and m.result.background == BG_POINTS
@@ -292,13 +291,11 @@ def test_a_routed_gisaxs_series_is_offered_and_chosen(qapp, recorder, tmp_path):
     m = X.GISAXSModel()
     m.open(spec, str(tmp_path / 'out'), [('S# 2', [2], 'gisaxs'), ('S# 1', [1], 'reflectivity')])
     assert [s['kind'] for s in m.series] == ['gisaxs']             # other kinds are not kept
-    box = X.SeriesBox(m)
-    assert box.combo.count() == 1 and 'gisaxs' in box.combo.itemText(0)
-    box.combo.setCurrentIndex(0)
-    box.chosen(0)
+    s0 = m.series[0]                                               # chosen, as the Data dock does
+    m.select(s0['scans'], s0['label'])
+    m.reduce()
     _settle(qapp, m)
     assert m.scans == [2] and m.error is None and m.result is not None
-    box.close()
     assert recorder.exceptions == []
 
 
@@ -478,7 +475,7 @@ def test_a_file_without_scans_opens_every_gisaxs_page_empty(qapp, recorder, tmp_
             assert w.pages[('gisaxs', st)].isVisible()
         assert X.status_text(m).startswith('Choose scans')
         raw = w.pages[('gisaxs', 'raw')]
-        assert raw.series.scanList.count() == 0 and raw.frameCombo.count() == 1 and raw.frame is None
+        assert raw.frameCombo.count() == 1 and raw.frame is None
     finally:
         w.close()
     assert recorder.exceptions == []
@@ -513,8 +510,7 @@ def test_the_gisaxs_raw_page_in_both_hierarchies(qapp, recorder, tmp_path, hiera
             qapp.processEvents()
             assert w.pages[('gisaxs', st)].isVisible()
         w.goto('gisaxs', 'raw')
-        _rows(raw.series, SAMPLE)
-        raw.series.useButton.click()
+        _pick(w, SAMPLE)
         _settle(qapp, m)
         _settle(qapp, raw)
         assert m.scans == list(SAMPLE) and m.error is None and m.result is not None
@@ -1357,9 +1353,8 @@ def test_compare_with_nothing_saved_says_so_and_follows_a_save_in_both_hierarchi
             plain = Experiment(spec).gisaxs(list(SAMPLE))
             qy, qz = _bands(plain)
             w.goto('gisaxs', 'raw')
-            _rows(w.pages[('gisaxs', 'raw')].series, SAMPLE)
             wm.settings.update(qy_band=qy, qz_band=qz)
-            w.pages[('gisaxs', 'raw')].series.useButton.click()
+            _pick(w, SAMPLE)
             _settle(qapp, wm)
             w.goto('gisaxs', 'compare')
             qapp.processEvents()

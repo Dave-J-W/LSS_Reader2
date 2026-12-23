@@ -140,8 +140,8 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `refpatchsamescan.dropLineEdit` | 0 | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
 | `refpatchsamescan.nextPushButton` | Next>> | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
 | `refpatchsamescan.plotWidget` |  | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
-| `refpatch` | Dialog | Dialog (Reflectivity Patch) | hosted | `reflJoinTree`, `reflJoinProcessTitle` — Patching: the joins worked through in the page (the dialog replaced, #882) |
-| `refpatch.Label` | Reflectivity Patch between Scans 6 and 7 | Dialog (Reflectivity Patch) | hosted | `reflJoinProcessTitle` — the join on show's line on Patching |
+| `refpatch` | Dialog | Dialog (Reflectivity Patch) | hosted | `reflJoinTree`, `reflPatchingPage` — Patching: the joins worked through in the page (the dialog replaced, #882) |
+| `refpatch.Label` | Reflectivity Patch between Scans 6 and 7 | Dialog (Reflectivity Patch) | hosted | `reflPatchingPage` — the join on show's label on the patched curve and the numbers box of its close-up on Patching |
 | `refpatch.plotWidget` |  | Dialog (Reflectivity Patch) | hosted | `reflPatchingPage` — the join on show's close-up with the residuals on Patching |
 | `refpatch.dropPushButton` | Drop | Dialog (Reflectivity Patch) | hosted | `reflJoinApplyPushButton` — Apply on Patching leaves the unticked points out |
 | `refpatch.restoreAllPushButton` | Restore all | Dialog (Reflectivity Patch), right of the drop field | hosted | `reflJoinRestorePushButton` — Restore this join's drops on Patching |
@@ -416,8 +416,8 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `specFileLabel` | SpecFile: <name> | Left panel | gap | badges — the open file name only shows in a passing status message |
 | `speUpSpeFilePushButton` | Update Specfile | Left panel | hosted | `expReloadAction` — File > Reload reads the new scans |
 | `liveCheckBox` | Live | Left panel | gap | live — the layout does not watch the file for new scans; Reload only |
-| `scansLineEdit` | Scans: | Left panel | hosted | `reflScansLineEdit_reflectivity`, `gidScansLineEdit_gid`, `fluoScansLineEdit_xfntr`, `gixosScansLineEdit`, `gisaxsScansLineEdit_gisaxs`, `alignScansLineEdit_alignment` — the scans box of each Input group |
-| `seriesComboBox` | Series: choose to select its scans | Left panel | hosted | `reflSeriesComboBox_reflectivity`, `gidSeriesComboBox_gid`, `fluoSeriesComboBox_xfntr`, `gixosSeriesComboBox`, `gisaxsSeriesComboBox_gisaxs`, `alignSeriesComboBox_alignment` — the series box of each Input group |
+| `scansLineEdit` | Scans: | Left panel | hosted | `expScanListWidget` — the Data dock's scan list, the one selector (the owner, 2026-12-23: "Dock only, wider"): scans are chosen there, not typed |
+| `seriesComboBox` | Series: choose to select its scans | Left panel | hosted | `expScanListWidget`, `expWholeSeriesCheckBox`, `expDataTree` — a series is chosen in the Data dock: a click with Whole series, or the series selector (new) |
 | `seriesWholeCheckBox` | Whole series | Left panel | hosted | `expWholeSeriesCheckBox` — Whole series above the Data dock's scan list |
 | `scanListWidget` |  | Left panel | hosted | `expScanListWidget` — the Data dock's scan list, its default (Series selector (new) switches to the routed series) |
 | `nextStepPushButton` | ▸ Ref Patch   S# 6-9 | Left panel, under the scan list | hosted | `expDataTree`, `expAutoReduceCheckBox` — the Data dock lists each series with its next step; reduce on arrival runs it |
@@ -428,7 +428,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `gixSumCheckBox` | Sum All | Left panel | gap | frames — no Sum All of selected frames |
 | `pilRejectCheckBox` | Reject outliers | Left panel, after Sum All | gap | frames — no outlier rejection of summed frames |
 | `imageListWidget` |  | Left panel | gap | frames — no list of frames with S#, F#, Qz |
-| `backgroundPushButton` | Background | Left panel | hosted | `gixosUseBackgroundButton`, `gisaxsUseBackgroundButton` — Use selected as background on GIXOS and GISAXS |
+| `backgroundPushButton` | Background | Left panel | hosted | `gixosUseBackgroundButton`, `gisaxsUseBackgroundButton` — Use the dock's selection, in the Background box of GIXOS and GISAXS |
 | `bgFacLineEdit` | Fac: | Left panel | gap | frames — no background scale factor |
 | `bgIgnoreNegCheckBox` | Ignore -ve | Left panel | gap | frames — no ignore-negative tick for the background |
 | `backgroundListWidget` |  | Left panel | hosted | `gixosBackgroundLineEdit`, `gisaxsBackgroundLineEdit` — the background scans box on GIXOS and GISAXS |

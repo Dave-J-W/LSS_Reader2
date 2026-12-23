@@ -76,7 +76,7 @@
  "tests/test_expgui_gisaxs.py": 166.8,
  "tests/test_expgui_gixos.py": 79.9,
  "tests/test_expgui_refl.py": 31.1,
- "tests/test_expgui_scan_selector.py": 5.2,
+ "tests/test_expgui_dock_only.py": 5.2,
  "tests/test_expgui_window.py": 25.4,
  "tests/test_export.py": 4.5,
  "tests/test_family_lines.py": 170.0,

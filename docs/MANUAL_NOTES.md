@@ -3356,3 +3356,28 @@ escan its own series) a click reads one escan's file, not every escan of the fil
 - Caveat: the range feeds no cut panel yet. Which panel each image's range feeds is decided with the owner, case by
   case (views.linecut: `LineCut.rangeChanged(lo, hi)`). The ImagePanel's band can now run along x as well as y
   (`ImagePanel.set_band(band, axis)`; a saved image draws it either way).
+
+## Experiment layout: the Data dock is the one selector (2026-12-23)
+- What it does: the owner's answer on the whole window (m882s): "Dock only, wider". The pages' Input boxes (Series,
+  Scans, the every-scan list with Use selected) are gone, and so is View › Every scan in Input; scans and series are
+  chosen in the Data dock only, which opens as wide as its longest scan line (at most 40 % of the window) so no line
+  is cut. View › Data dock shows or hides it. On GIXOS & diffuse, which has no routed series, the scans selected go
+  to GIXOS whatever series holds them. GIXOS and GISAXS keep a Background box: typed scans, or "Use the dock's
+  selection".
+- How: `expgui.window.ExperimentWindow.widen_dock`, `scans_chosen` (the GIXOS rule); `expgui.base.BackgroundBox`,
+  `set_dock_selection` / `dock_selection`. The preference `expgui_scan_selector` went; a file holding it still loads
+  (keys not in `lss_core.preferences.DEFAULTS` are passed over).
+- Caveat: Fluorescence's runs of MCA scans that no series took are chosen by selecting their scans in the dock while a
+  Fluorescence page is on show.
+
+## Experiment layout: Patching's settings in a strip, no heading over the joins (2026-12-23)
+- What it does: the owner's pick m882v a1: Patching has no left column; the patch method, the between-scan tick,
+  Reduce as settings change, Reduce and Save sit in a slim strip above the sub-tabs, the summary and the last drop's
+  effect under them, so the figures get the window's width. Then "remove redundant titling of which join it is, you
+  can let the annotation on graph carry the purpose": the heading line and the close-up's title went; the close-up's
+  numbers box now carries the join, its overlap, its factor, the scale on scan b and its source, the joint fit, a
+  possible damage, the flags and the foils' step. The step marker (1 ✓ · 2 · 3) sits beside the sub-tabs.
+  "No long sentence titles anywhere on a figure": the two figures are labelled "Patched curve" and "Join
+  close-up", the scale box "Scale on S# n"; how to click each is in its tooltip.
+- How: `expgui.refl.PatchingPage` (`strip`, `closeup_info`), `ResultBox(strip=True)`, `expgui.atlas.join_notes`.
+- Caveat: the other pages keep their left column (without Input) until each gets its own strip, with a mockup.
