@@ -1,7 +1,8 @@
 """#839 item 3: every control of the Reflectivity tab says what it does when hovered. The tab's fingerprint (#838,
 tests/reference/ref_tab.json) found about 30 with no tooltip after the ref* methods moved to reftab.py (#525)."""
 import pytest
-from PyQt5.QtWidgets import QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QListWidget, QTableWidget
+from PyQt5.QtWidgets import (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QListWidget, QTabBar,
+                             QTableWidget)
 
 pytestmark = pytest.mark.gui
 
@@ -13,6 +14,9 @@ def _controls(w):
             continue                    # Qt's own parts (a tab bar's scroll buttons, a spin box's field)
         if isinstance(c, QLineEdit) and isinstance(c.parent(), (QComboBox, QAbstractSpinBox)):
             continue
+        if isinstance(c.parent(), QTabBar):
+            continue                    # a tab bar's own scroll arrows: CI's Qt names them ScrollLeftButton and
+            #                             ScrollRightButton (this PC's leaves them unnamed); Qt's, not the tab's
         yield c
 
 
