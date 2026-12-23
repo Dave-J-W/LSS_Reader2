@@ -3712,6 +3712,21 @@ def _bic(res, at):
     return float(res.chi2_dof) * dof + solved * math.log(max(dof + solved, 2))
 
 
+def _exciting_edge(line_kev, family, e0, span=3.0, tol=1e-3):
+    """The lowest beam (keV) above ``e0`` that excites a row of ``family`` within ``fluorescence.FAMILY_GUESS_KEV`` of
+    ``line_kev`` (``below_edge``'s rule, by bisection to ``tol``), or None where none does within ``span`` keV."""
+    if not family or not (np.isfinite(e0) and e0 > 0):
+        return None
+    near = lambda b: any(abs(float(r[1]) - float(line_kev)) <= _fl.FAMILY_GUESS_KEV for r in family_rows(family, b))
+    lo, hi = float(e0), float(e0) + span
+    if near(lo) or not near(hi):
+        return None
+    while hi - lo > tol:
+        mid = 0.5 * (lo + hi)
+        lo, hi = (lo, mid) if near(mid) else (mid, hi)
+    return hi
+
+
 def _below_point(k, d, els_k, opt, s):
     """Point ``k`` below the edge (``below_edge``; #810, card s123): the cheap model, by the linear path
     (``_linear_point``): the line at the energy asked for, its core the preset's, held at the width the series holds
@@ -3737,26 +3752,64 @@ def _below_point(k, d, els_k, opt, s):
               shape_total={}, shape_elements=[{} for _ in els_k], free=(), no_refit=True, below=None,
               window=(lo_w, hi_w))
     oc = replace(opt, shape='gauss', shape_free=(), shape_pull=None)
-    got = _linear_point(k, d, els_k, oc, sc)
-    if (held_t is None or held_t[k] is None) and len(s['powers']):    # (a background of 'none' is the user's)
-        # nothing models the scatter peak's low side, which rises across the box: a straight background cannot follow
-        # it and the line then reads it as a negative area (card s123: -48 sigma, chi2/dof 2249 on test_below_edge's
-        # scan). The background's order goes up a term at a time to the cubic, and the point keeps the sum's fit of
-        # the lowest BIC (chi2 + k ln n; the owner, 2026-12-22: "justified by chi squared and information criterion")
-        powers = list(s['powers'])
-        best, kept = _bic(got[0], got[5]), None
-        for p in [q for q in range(4) if q not in powers]:
-            powers = sorted(powers + [p])
-            alt = _linear_point(k, d, els_k, oc, dict(sc, powers=tuple(powers), n_terms=len(powers)))
-            if _bic(alt[0], alt[5]) < best:
-                got, best, kept = alt, _bic(alt[0], alt[5]), tuple(powers)
-        if kept is not None:
-            word += '; its background in u^%s (the lowest BIC of the sum)' % ', u^'.join(str(p) for p in kept)
-    rt, words, each_k, flags_k, combined, at_t, at_e = got
-    rt = _with_word(rt, word)
-    each_k = [None if r is None else _with_word(r, word) for r in each_k]
-    flags_k = [fl if r is None else list(fl) + [word] for r, fl in zip(each_k, flags_k)]
-    return rt, list(words) + [word], each_k, flags_k, combined, at_t, at_e
+    # The model's extra parts, each fit (the sum's, each element's) keeping the one of lowest BIC (chi2 + k ln n) of a
+    # few made alike (the owner, 2026-12-22: changes "justified by chi squared and information criterion"; card s123's
+    # census judged each fit on its own BIC, so an element does not take terms only the sum gains by):
+    # - the background's order, from the series' terms up to the cubic (a background of 'none' is the user's). Where
+    #   no scatter is held nothing models its low side, which rises across the box: a straight background read it as
+    #   a line at -48 sigma (chi2/dof 2249) on test_below_edge's scan;
+    # - the resonant Raman peak, at the line less the beam's distance under the edge that excites it, and the
+    #   scatter's escape (the beam - Si Kalpha), each where it lies in the box a width or more from the line (card
+    #   s123: under 'wide' the escape's strip residue sat at the box's bottom, and the old model's family lines took
+    #   it; nearer the line a peak and the line trade: a Raman peak 0.43 of a width off took the synthetic scan's
+    #   background misfit, the line then -3.6 sigma).
+    # An element whose background is the sum's ('held', 'scale') takes the sum's choice.
+    orders = [tuple(s['powers'])]
+    if len(s['powers']):
+        for p in [q for q in range(4) if q not in s['powers']]:
+            orders.append(tuple(sorted(orders[-1] + (p,))))
+    w_line = _hw_at(b['held_width']['total'], k)
+    edge = _exciting_edge(b['centre'], b['family'], e0)
+    known = []
+    if edge is not None:
+        known.append(('the resonant Raman peak', b['centre'] - (edge - e0), w_line))
+    e_esc = e0 - _fl.SI_KA_KEV
+    known.append(("the scatter's escape", e_esc, detector_fwhm(e_esc, opt.noise_kev)))
+    known = [q for q in known if lo_w + 0.5 * q[2] <= q[1] <= hi_w - 0.5 * q[2] and abs(q[1] - b['centre']) >= w_line]
+    extras = [()] + [(q,) for q in known] + ([tuple(known)] if len(known) > 1 else [])
+    tried = []
+    for pw in orders:
+        for ex in extras:
+            others = tuple((float(c_q), float(w_q)) for _, c_q, w_q in ex)
+            sc_c = dict(sc, powers=pw, n_terms=len(pw), others=others, other_index=list(range(1, len(others) + 1)))
+            said = []
+            if pw != tuple(s['powers']):
+                said.append('its background in u^%s' % ', u^'.join(str(q) for q in pw))
+            said += ['%s at %.4g keV' % (n_q, c_q) for n_q, c_q, _ in ex]
+            tried.append((_linear_point(k, d, els_k, oc, sc_c), said))
+    i_t = int(np.argmin([_bic(g[0], g[5]) for g, _ in tried]))
+    rt, words, _e, _f, combined, at_t, _a = tried[i_t][0]
+    each_k, flags_k, at_e, said_e = list(_e), list(_f), list(_a), [tried[i_t][1]] * len(els_k)
+    swap = 0.0
+    for e in range(len(els_k)):
+        if each_k[e] is None or s['info_elements'][e][k].get('background', s['background_kind']) != 'own':
+            continue
+        bics = [_bic(g[2][e], g[6][e]) if g[2][e] is not None else np.inf for g, _ in tried]
+        i_e = int(np.argmin(bics))
+        if i_e != i_t:
+            g = tried[i_e][0]
+            swap += float(g[2][e].peaks[0].area_err) ** 2 - float(each_k[e].peaks[0].area_err) ** 2
+            combined = dict(combined, area=combined['area'] - each_k[e].peaks[0].area + g[2][e].peaks[0].area,
+                            excess_elements=combined['excess_elements'] - each_k[e].chi2_dof + g[2][e].chi2_dof)
+            each_k[e], flags_k[e], at_e[e], said_e[e] = g[2][e], g[3][e], g[6][e], tried[i_e][1]
+    if swap:
+        combined = dict(combined, area_err=float(math.sqrt(max(combined['area_err'] ** 2 + swap, 0.0))))
+    tail = lambda said: '' if not said else '; %s (the lowest BIC)' % '; '.join(said)
+    w_t = word + tail(tried[i_t][1])
+    rt = _with_word(rt, w_t)
+    each_k = [None if r is None else _with_word(r, word + tail(sd)) for r, sd in zip(each_k, said_e)]
+    flags_k = [fl if r is None else list(fl) + [word + tail(sd)] for r, fl, sd in zip(each_k, flags_k, said_e)]
+    return rt, list(words) + [w_t], each_k, flags_k, combined, at_t, at_e
 
 
 def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=None):
@@ -4035,8 +4088,9 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
                  "linearly (#810)"))
         notes.append("below the edge: %d of %d points, their beam more than %g eV under the edge that excites %s's line "
                      "at %.4g keV, fitted with the cheap model: the line at that energy, %s, with no tail, step or "
-                     "family lines, on the background%s, solved linearly; the guard widens a degenerate fit's error "
-                     "and never refits there (#810)%s" % (
+                     "family lines, on the background%s, its order and the resonant Raman peak and the scatter's "
+                     "escape each taken where the BIC of the sum's fit is lower, solved linearly; the guard widens a "
+                     "degenerate fit's error and never refits there (#810)%s" % (
                          sum(below), len(below), 1e3 * BELOW_EDGE_KEV, fam_b, line_c,
                          'its width held as the series holds it' if held_width is not None else
                          "at the detector's width, %.4g keV" % fw_b,

@@ -127,7 +127,7 @@ def test_with_no_scatter_held_the_background_order_is_the_lowest_bic(scan, monke
         straight = E.fit_elements(spectra, total, opt)
     for k in range(len(beams)):
         r, s = fit.total[k], straight.total[k]
-        assert '(the lowest BIC of the sum)' in r.message and 'lowest BIC' not in s.message
+        assert '(the lowest BIC)' in r.message and 'lowest BIC' not in s.message
         assert s.peaks[0].area < -20 * s.peaks[0].area_err and s.chi2_dof > 100, (s.peaks[0], s.chi2_dof)
         assert abs(r.peaks[0].area) < 3 * r.peaks[0].area_err and r.chi2_dof < 1.5, (r.peaks[0], r.chi2_dof)
         n = r.points
