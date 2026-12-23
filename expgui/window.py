@@ -36,16 +36,21 @@ from PyQt5.QtGui import QBrush, QColor
 from PyQt5.QtWidgets import (QAction, QButtonGroup, QCheckBox, QDockWidget, QFileDialog, QFrame,
                              QGridLayout,
                              QGroupBox, QHBoxLayout, QLabel, QMainWindow, QPushButton,
-                             QRadioButton, QScrollArea, QSizePolicy, QTabWidget, QTreeWidget, QTreeWidgetItem,
-                             QVBoxLayout, QWidget)
+                             QRadioButton, QScrollArea, QSizePolicy, QStackedWidget, QTabWidget, QTreeWidget,
+                             QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import layout as L
 from . import refl as R
 from .base import series_label
 from ngui import theme
 from views import addendumtip
+from views.scanlist import ScanListPanel
 
 CELL_ROLE = Qt.UserRole + 40
+# The Data dock's selector (the owner, 2026-12-23): the old GUI's scan list by default, the series routed by
+# experiment behind a tick, kept in the preferences under SERIES_SELECTOR_PREF.
+SERIES_SELECTOR_PREF = 'expgui_series_selector'
+DOCK_TITLE = {False: 'Data: scans, as in the old GUI', True: 'Data: series, routed by kind'}
 # A mock page's placeholder label: its control's text -> (the short tooltip, its Addendum entry); the "today:" line
 # under each label says where the function lives now. Any other placeholder takes the general entry.
 LIVE_CONTROL = {'timeline': 'Timeline: scans, results, notes, resets'}   # a live figure -> its control's label
@@ -367,8 +372,19 @@ class ExperimentWindow(QMainWindow):
         self.host = QVBoxLayout()
         cv.addLayout(self.host, 1)
         self.setCentralWidget(central)
-        dock = QDockWidget('Data: series, routed by kind', self)
+        dock = QDockWidget(DOCK_TITLE[False], self)
         dock.setObjectName('expDataDock')
+        self.dataDock = dock
+        holder = QWidget()
+        hv = QVBoxLayout(holder)
+        hv.setContentsMargins(0, 0, 0, 0)
+        self.seriesSelectorBox = QCheckBox('Series selector (new)')
+        self.seriesSelectorBox.setObjectName('expSeriesSelectorCheckBox')
+        addendumtip.tip(self.seriesSelectorBox, 'Show the series routed by experiment instead of the old GUI\'s scan '
+                                                'list; both choose the same scans.', 'exp.session.series-selector')
+        hv.addWidget(self.seriesSelectorBox)
+        self.scanList = ScanListPanel()
+        self.scanList.chosen.connect(self.scans_chosen)
         self.tree = QTreeWidget()
         self.tree.setObjectName('expDataTree')
         self.tree.setHeaderLabels(['Series', 'Status'])
@@ -376,8 +392,19 @@ class ExperimentWindow(QMainWindow):
         addendumtip.tip(self.tree, 'The session\'s scans as the scan identification sees them, each under the '
                                    'experiment it goes to; double-click one for its page.', 'exp.session.data-tree')
         self.tree.itemDoubleClicked.connect(self.tree_clicked)
-        dock.setWidget(self.tree)
+        self.dataStack = QStackedWidget()
+        self.dataStack.setObjectName('expDataStack')
+        self.dataStack.addWidget(self.scanList)
+        self.dataStack.addWidget(self.tree)
+        hv.addWidget(self.dataStack, 1)
+        dock.setWidget(holder)
         self.addDockWidget(Qt.LeftDockWidgetArea, dock)
+        self.seriesSelectorBox.setChecked(series_selector_shown())
+        self.show_selector(self.seriesSelectorBox.isChecked())
+        self.seriesSelectorBox.toggled.connect(self.series_selector_toggled)
+        for model in self.models.values():         # the scan list follows the series on show of the page on show
+            model.seriesChanged.connect(self.follow_series)
+        self.reading = None                        # the open file's lss_core.Experiment (the scan list's lines)
         self.real = False
         self.arriving = None                       # the real series being reduced on arrival: (series, model)
         self.arrivalTimer = QTimer(self)           # polls the model's worker (no event loop of its own here)
@@ -584,6 +611,7 @@ class ExperimentWindow(QMainWindow):
                     log.exception('Experiment %s could not open the file', exp)
         self.spec_path, self.out_dir = path, self.refl.out_dir
         self.real = True
+        self.reading = reading
         self.load_session(series, path)
         self.simulateButton.setEnabled(False)
         self.simulateButton.setToolTip('Only in the mock session, whose results are simulated. With a real file, a '
@@ -605,6 +633,7 @@ class ExperimentWindow(QMainWindow):
                 fullest = max(model.series, key=lambda s: len(s['scans']))    # max keeps the first of a tie
                 model.select(fullest['scans'], fullest['label'])
         self.goto('reflectivity', 'reduce')
+        self.follow_series()
         for s in self.session:
             if s['exp'] in failed:
                 s['status'] = 'mock'
@@ -711,6 +740,7 @@ class ExperimentWindow(QMainWindow):
     def tab_changed(self, *_a):
         if self.main is not None:
             self.current = tuple(self.cell_shown())
+            self.follow_series()
 
     def goto(self, exp, stage):
         """Show the page (exp, stage) in the hierarchy on show."""
@@ -735,6 +765,7 @@ class ExperimentWindow(QMainWindow):
         self.real = real                           # before the loop: add_series sets each status by it
         for label, scans, kind in series:
             self.add_series(label, scans, kind, quiet=True)
+        self.fill_scan_list(real)
         self.setWindowTitle('LSS Reader — experiment layouts (%s functional) — %s' % (
             functional_names(self.modules).rsplit(' ', 1)[0], source))
         if real:                                   # nothing simulated: Reflectivity's series are reduced for real
@@ -890,21 +921,112 @@ class ExperimentWindow(QMainWindow):
     def tree_clicked(self, item, _col=0):
         cell = item.data(0, CELL_ROLE)
         scans = item.data(0, CELL_ROLE + 1)
-        if getattr(self, 'real', False) and scans and cell and cell[0] in self.models:
-            model = self.models[cell[0]]
-            if cell[0] == 'reflectivity' and cell[1] == 'dynamics':     # a burn: chosen on the Dynamics page
-                page = self.pages[('reflectivity', 'dynamics')]
-                k = page.combo.findData(scans[0])
-                if k >= 0:
-                    page.combo.setCurrentIndex(k)
-            elif hasattr(self.pages.get(cell), 'choose_series'):    # a burn of another experiment: on its page
-                self.pages[cell].choose_series(scans)
-            else:
-                model.select(scans, item.text(0).split(' · ')[0])
-                if model.REDUCE_ON_CHOOSE:
-                    model.reduce()
+        if scans and cell:
+            self.choose(cell, scans, item.text(0).split(' · ')[0])
         if cell:
             self.goto(*cell)
+
+    def choose(self, cell, scans, label):
+        """Put ``scans`` (named ``label``) on show on the page ``cell`` (experiment, stage), with a real file open:
+        what both Data dock selectors do. A burn is chosen on its Dynamics page; any other series is selected in its
+        experiment's model, and reduced if the model reduces on choosing."""
+        if not (getattr(self, 'real', False) and scans and cell and cell[0] in self.models):
+            return
+        model = self.models[cell[0]]
+        if cell[0] == 'reflectivity' and cell[1] == 'dynamics':     # a burn: chosen on the Dynamics page
+            page = self.pages[('reflectivity', 'dynamics')]
+            k = page.combo.findData(scans[0])
+            if k >= 0:
+                page.combo.setCurrentIndex(k)
+        elif hasattr(self.pages.get(cell), 'choose_series'):        # a burn of another experiment: on its page
+            self.pages[cell].choose_series(scans)
+        else:
+            model.select(scans, label)
+            if model.REDUCE_ON_CHOOSE:
+                model.reduce()
+
+    # ---- the Data dock's scan list, the old GUI's (the owner, 2026-12-23) ----
+
+    def fill_scan_list(self, real):
+        """The scan list's rows: with a real file, every scan of it in file order with its SPEC scan line and its
+        series (``lss_core.series``); in the mock session, the mock series' scans."""
+        if real and self.reading is not None:
+            data = self.reading._data
+            nums = [n for n in dict.fromkeys(data.get('ScanNums', [])) if n in data]
+            self.scanList.fill([(n, data[n]['ScanLine']) for n in nums], self.reading.series_info()[1])
+            return
+        from types import SimpleNamespace
+        rows, groups = [], []
+        for s in self.session:
+            groups.append(SimpleNamespace(id=s['label'], kind=s['kind'], data_scans=list(s['scans']), aux=[],
+                                          scans={i + 1: n for i, n in enumerate(s['scans'])}, n=len(s['scans']),
+                                          inferred=False, status='mock'))
+            rows += [(n, '#S %d  (mock %s scan)' % (n, s['kind'])) for n in s['scans']]
+        self.scanList.fill(sorted(rows), groups)
+
+    def series_of(self, scans):
+        """The session's series holding most of ``scans`` (the first in file order on a tie), or None."""
+        want = set(int(n) for n in scans)
+        best, most = None, 0
+        for s in self.session:
+            k = len(want & set(s['scans']))
+            if k > most:
+                best, most = s, k
+        return best
+
+    def scans_chosen(self, scans):
+        """Scans selected in the scan list: put on show on the page of the series they belong to (its experiment
+        and stage, as routed), as a double-click on that series in the series selector does; the page is shown when
+        it is another experiment's, or a Dynamics page. Scans outside every series go to the experiment on show."""
+        scans = sorted(int(n) for n in scans)
+        s = self.series_of(scans)
+        if s is None:
+            exp = self.current[0] if self.current else 'session'
+            if getattr(self, 'real', False) and exp in self.models:
+                self.choose((exp, 'reduce'), scans, series_label(scans))
+            else:
+                self.statusBar().showMessage('Scans %s are not part of a series; open an experiment\'s page to put '
+                                             'them on show there.' % series_label(scans), 8000)
+            return
+        cell = (s['exp'], s['stage'])
+        label = s['label'] if sorted(s['scans']) == scans else series_label(scans)
+        if not self.current or self.current[0] != cell[0] or cell[1] != 'reduce':
+            self.goto(*cell)                       # first: the list then follows the page the scans go to
+        self.choose(cell, scans, label)
+
+    def follow_series(self):
+        """The scan list selects the series on show of the experiment on show (another selector, an Input box or a
+        run put it there), without choosing it again. A Dynamics page's burn is its page's own, not the model's
+        series on show, so there the list keeps what it has."""
+        exp, stage = self.current if getattr(self, 'current', None) else ('session', '')
+        if stage == 'dynamics':
+            return
+        model = self.models.get(exp)
+        if model is not None and model.scans and getattr(self, 'scanList', None) is not None:
+            self.scanList.show_selection(model.scans)
+
+    def show_selector(self, series):
+        """The Data dock shows the series selector (``series``) or the old GUI's scan list."""
+        self.dataStack.setCurrentWidget(self.tree if series else self.scanList)
+        self.dataDock.setWindowTitle(DOCK_TITLE[bool(series)])
+
+    @pyqtSlot(bool)
+    def series_selector_toggled(self, on):
+        """The tick beside the list: the series selector or the scan list, the choice kept in the preferences."""
+        self.show_selector(on)
+        from lss_core import preferences
+        prefs = preferences.load()
+        prefs[SERIES_SELECTOR_PREF] = bool(on)
+        err = preferences.save(prefs)
+        if err:
+            self.statusBar().showMessage('The choice is not kept: %s' % err, 8000)
+
+
+def series_selector_shown():
+    """Whether the Data dock shows the series selector: the preference ``expgui_series_selector``, off by default
+    (the owner, 2026-12-23: the old sequential scan list is preferred for now)."""
+    from lss_core import preferences
+    return bool(preferences.load().get(SERIES_SELECTOR_PREF, False))
 
 
 def open_window(parent=None, spec_path=None):
