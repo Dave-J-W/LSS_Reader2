@@ -664,7 +664,7 @@ class RefTab:
             self.pilrefsamescannum=[l for l in dd.values() if len(l)>1] #this is list with the identical scans numbers
           #  print self.pilrefsamescannum
             if len(self.pilrefsamescannum)!=0: #if identical scans found, give user choice to merge, patch, and drop scans. 
-                self.messageBox('Identical scans were found! Please select your choices; regular patch is defult!')
+                self.messageBox('Identical scans were found! Please select your choices; regular patch is the default.')
                 self.pilRefSameScan()
             else:
                 self.pilRefPatch()
@@ -1446,7 +1446,7 @@ class RefTab:
             else:
                 self.pilRefPatch()
         else:
-            self.uirefpatchsamescan.Label.setText('Indentical Reflectivity Scans: '+listText(np.sort(self.pilrefsamescannum[self.pilrefsamescanorder])))
+            self.uirefpatchsamescan.Label.setText('Identical Reflectivity Scans: '+listText(np.sort(self.pilrefsamescannum[self.pilrefsamescanorder])))
             if self.pilrefsamescanorder==len(self.pilrefsamescannum)-1:
                 self.uirefpatchsamescan.nextPushButton.setText('Finish!') 
             self.uirefpatchsamescan.plotWidget.canvas.ax.clear()
