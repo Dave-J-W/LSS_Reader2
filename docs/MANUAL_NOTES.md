@@ -2284,8 +2284,8 @@ One line per changed interaction; the sections above give the details, `docs/not
   before.
 - **When:** the default Fit lines, with the Fit check on show. It is drawn at most every 0.15 s
   (`MainWindow.PARTIAL_EVERY_S`).
-- **Caveats:** the method chosen from the conditions (Preferences, off by default, #485) is drawn only at the end:
-  its core function has no hooks for it yet. A failed fit puts the last run's fits back; since #743 (2026-12-20) Stop keeps what was drawn, marked (the
+- **Caveats:** the method chosen from the conditions (Preferences, off by default, #485) is drawn live too since
+  #743 (d) (the section below). A failed fit puts the last run's fits back; since #743 (2026-12-20) Stop keeps what was drawn, marked (the
   section below). The drawing
   shows progress only: the rows, the export and the recipe are the result's, as before (`lss_core.procjob`,
   `live=True`).
@@ -2307,9 +2307,21 @@ One line per changed interaction; the sections above give the details, `docs/not
   are drawn whole only for a batch with an element point, at most once a second (`views.mcalive.FULL_EVERY_S`), and
   never sooner after the last draw's end than that draw took (`views.mcalive.full_wait`).
 - **Caveats:**
-  - The method chosen from the conditions is drawn only at the end. The owner chose (m743d) to see the reader's own
-    fit fill in, then one redraw; that waits on an on_fit hook in the recommender's fit, asked of the fit code's
-    lane (#743 ruling 3, 2026-12-20).
+  - The method chosen from the conditions (#743 (d), the owner's m743d, 2026-12-20): each method the recommender
+    tries fills in live, then the landed result redraws once. Through the recommender's hooks (#875, gidder's:
+    `on_method` as each method starts, `on_fit` per point), the job emits ('method', i, words) and each point
+    (`lss_core.procjob.fit_line_series_recommended`). A new method drops what the last one drew and the display on
+    show is drawn whole (`views.mcalive.LiveState.new_try`, `MainWindow.mcaLiveNewTry`), but only once the new method sends
+    its first fit: until then the last drawing and its words stay, so fast changes of method never blank it (main
+    man, 2026-12-22). The words: the pane's title
+    and (c) say "(trying <method>; the method is chosen at the end)", the Fit check's header "Trying <method>; the
+    method is chosen at the end." (`fitlines.method_words`: the reader's fit as set, else the rule table's label).
+    Why every method tried and not the reader's own fit alone, as m743d's words say: the recommender runs the
+    reader's fit as set only where no table method gives a number, so on most runs the reader's own fit is never
+    made, and drawing it alone would have left those runs drawing nothing until the end (gui man's reading of
+    m743d put to main man, 2026-12-22). Under 'per-element' and 'fit-lines' the recommender keeps the engine's per-point hook
+    silent, so only the sum fills in live there; under 'two-models' the elements' stage after it is live as for the
+    reader's fit.
   - While the per-element fits run, the Fit check's (b) shows the newest fitted spectrum's element: the one last
     clicked on the Elements page, else the one with the most counts in that spectrum (`mcaLiveBElement`; main man's
     reading of the owner's m743c, #743 ruling 2, 2026-12-20). The Fit check's play of the landed sum waits until the

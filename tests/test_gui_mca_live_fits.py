@@ -45,9 +45,19 @@ def test_the_live_job_emits_each_fit_and_gives_the_same_result():
     plain = procjob.fit_line_series(pg.Progress(), data, o)
     assert [f.peaks[live['j']].area for f in live['each']] == [f.peaks[plain['j']].area for f in plain['each']]
     assert [f.area for f in live['xeray']] == [f.area for f in plain['xeray']]
-    p2 = pg.Progress()
-    procjob.fit_line_series_recommended(p2, data, o, live=True)                  # taken, and ignored
-    assert not p2.partials
+    p2 = pg.Progress()                  # #743 (d): the recommended fit is drawn live too, each try announced
+    rec = procjob.fit_line_series_recommended(p2, data, o, live=True)
+    got = list(p2.partials)
+    assert got and got[0][:2] == ('method', 1) and isinstance(got[0][2], str) and got[0][2]
+    tries = [g for g in got if g[0] == 'method']
+    assert [g[1] for g in tries] == list(range(1, len(tries) + 1))
+    last = got.index(tries[-1])
+    assert sorted({g[1] for g in got[last:] if g[0] == 'fit'}) == list(range(n))    # the last try: every point
+    assert {g[1] for g in got[last:] if g[0] == 'point'} == set(range(n))
+    assert not any(g[0] == 'xeray' for g in got)            # the recommender's fits send no XeRay of their own
+    plain = procjob.fit_line_series_recommended(pg.Progress(), data, o)
+    assert rec['method'] == plain['method'] and rec['j'] == plain['j']
+    assert [f.peaks[rec['j']].area for f in rec['each']] == [f.peaks[plain['j']].area for f in plain['each']]
 
 
 @pytest.mark.gui
