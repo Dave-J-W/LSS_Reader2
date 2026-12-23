@@ -163,9 +163,17 @@ The shared controls stay out of the tabs:
 - **The Messages, Script and Errors panes** stay under the tabs.
 - **Plot options** stay per page.
 
-The control-by-control placement comes next (phase 3, below). ngui's table already places every one of today's
-inventoried controls (about 400) in a new home; that table is rearranged into the cells, with its test that nothing
-is dropped.
+The control-by-control placement is the parity table, `expgui/parity.py` (2026-12-23), written out as
+[parity.md](parity.md). The owner decided that day that the layout becomes the default window once the old
+window's functions are hosted in it. The table gives each of the 628 inventoried controls that the inventory has
+not removed one status:
+- hosted, with the layout widgets that do its job;
+- a gap, with the piece of work that brings it in;
+- a write-out moving to File › Export…;
+- or old-GUI only.
+
+`tests/test_expgui_parity.py` fails on a control with no row, on a hosted widget that is gone, and on a write-out
+left on a layout page.
 
 ## 4. Steering scans to their pipeline
 
