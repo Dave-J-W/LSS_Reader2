@@ -3727,6 +3727,13 @@ def _bic(res, at):
     return float(res.chi2_dof) * dof + solved * math.log(max(dof + solved, 2))
 
 
+#: Below the edge (module docs, 8): the resonant Raman peak is tried where it lies this many of the line's widths or
+#: more from the line. Nearer, it and the line trade and the BIC cannot tell it from the background's misfit: at 0.25,
+#: on test_below_edge's scan (no Raman peak drawn) it was taken in four tests and the line read -3.2 to -3.6 sigma
+#: (card s123).
+RAMAN_APART = 1.0
+
+
 def _exciting_edge(line_kev, family, e0, span=3.0, tol=1e-3):
     """The lowest beam (keV) above ``e0`` that excites a row of ``family`` within ``fluorescence.FAMILY_GUESS_KEV`` of
     ``line_kev`` (``below_edge``'s rule, by bisection to ``tol``), or None where none does within ``span`` keV."""
@@ -3819,10 +3826,11 @@ def _below_point(k, d, els_k, opt, s):
     edge = _exciting_edge(b['centre'], b['family'], e0)
     known = []
     if edge is not None:
-        known.append(('the resonant Raman peak', b['centre'] - (edge - e0), w_line))
+        known.append(('the resonant Raman peak', b['centre'] - (edge - e0), w_line, RAMAN_APART))
     e_esc = e0 - _fl.SI_KA_KEV
-    known.append(("the scatter's escape", e_esc, detector_fwhm(e_esc, opt.noise_kev)))
-    known = [q for q in known if lo_w + 0.5 * q[2] <= q[1] <= hi_w - 0.5 * q[2] and abs(q[1] - b['centre']) >= w_line]
+    known.append(("the scatter's escape", e_esc, detector_fwhm(e_esc, opt.noise_kev), 1.0))
+    known = [q[:3] for q in known if lo_w + 0.5 * q[2] <= q[1] <= hi_w - 0.5 * q[2] and
+             abs(q[1] - b['centre']) >= q[3] * w_line]
     extras = [()] + [(q,) for q in known] + ([tuple(known)] if len(known) > 1 else [])
     tried = []
     for pw in orders:
