@@ -199,6 +199,13 @@ A placeholder for a control of the planned Session page. Today: File menu (#287)
 
 A placeholder for a control of the planned Session page. Today: Live updates (#145), extended. Prototype: a placeholder for the control.
 
+<a id="exp.session.dynamics-together"></a>
+### Dynamics together (Session)
+<!-- key: exp.session.dynamics-together; controls: expDynamicsTogetherNote -->
+*Experiment layout › Session › Dynamics together*
+
+Not built yet. The owner, 2026-12-23 (#795, Q2): design A "with a 'Dynamics together' page in Session". It will show every experiment's dynamics of an interleaved run (GID with MCA, say) on one time axis, as design B's Dynamics stage did; each experiment's own Dynamics & burn page stays where it is.
+
 <a id="exp.session.auto-reduce"></a>
 ### Reduce on arrival
 <!-- key: exp.session.auto-reduce; controls: expAutoReduceCheckBox -->

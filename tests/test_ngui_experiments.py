@@ -74,7 +74,7 @@ def test_design_a_holds_every_page_once_and_goes_to_a_page(qapp, recorder):
     try:
         main = [w.main.tabText(i).replace('&&', '&') for i in range(w.main.count())]
         assert main == ['Session'] + [e[1] for e in L.EXPERIMENTS]                    # A: experiments on top
-        pages = _pages_in(w)
+        pages = [p for p in _pages_in(w) if p is not w.dynamicsTogether]          # Session's placeholder page
         assert len(pages) == len(L.CELLS) + 1 and set(map(id, pages)) == set(map(id, w.pages.values()))
         w.goto('gid', 'dynamics')
         assert w.cell_shown() == ('gid', 'dynamics')

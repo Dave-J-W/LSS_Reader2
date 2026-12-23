@@ -658,12 +658,40 @@ class ExperimentWindow(QMainWindow):
 
     # ---- the tabs: design A ----
 
+    def dynamics_together_page(self):
+        """The Session's "Dynamics together" page, a placeholder: the owner, 2026-12-23 (#795 Q2): design A "with a
+        'Dynamics together' page in Session" for interleaved runs. It will hold one time axis for every experiment's
+        dynamics in a run that interleaves them (GID with MCA, say), as design B's Dynamics stage did."""
+        page = QWidget()
+        page.setObjectName('expDynamicsTogetherPage')
+        v = QVBoxLayout(page)
+        v.setContentsMargins(12, 12, 12, 12)
+        note = QLabel('<span style="color:%s">Not built yet. This page will show every experiment\'s dynamics of an '
+                      'interleaved run (GID with MCA, say) on one time axis.</span>' % theme.MUTED)
+        note.setObjectName('expDynamicsTogetherNote')
+        note.setWordWrap(True)
+        addendumtip.tip(note, 'Not built yet: every experiment\'s dynamics of an interleaved run on one time axis.',
+                        'exp.session.dynamics-together')
+        v.addWidget(note)
+        v.addStretch(1)
+        return page
+
     def build_tabs(self):
-        """The Session tab, then each experiment's tab with its stages as sub-tabs (design A)."""
+        """The Session tab (its overview, and the "Dynamics together" placeholder), then each experiment's tab with
+        its stages as sub-tabs (design A)."""
         main = QTabWidget()
         main.setObjectName('expMainTabs')
-        main.addTab(self.pages[('session', '')], 'Session')
-        main.setTabToolTip(0, 'The session: timeline, every result, files, reduce on arrival')
+        sess = self.sessionTabs = QTabWidget()
+        sess.setObjectName('expSubTabs_session')
+        sess.setDocumentMode(True)
+        sess.addTab(self.pages[('session', '')], 'Overview')
+        sess.setTabToolTip(0, 'The session: timeline, every result, files, reduce on arrival')
+        self.dynamicsTogether = self.dynamics_together_page()
+        sess.addTab(self.dynamicsTogether, 'Dynamics together')
+        sess.setTabToolTip(1, 'Not built yet: every experiment\'s dynamics of an interleaved run on one time axis')
+        sess.currentChanged.connect(self.tab_changed)
+        main.addTab(sess, 'Session')
+        main.setTabToolTip(0, 'The session: its overview, and the dynamics of an interleaved run together')
         for o in L.EXPERIMENTS:
             sub = QTabWidget()
             sub.setObjectName('expSubTabs_%s' % o[0])
@@ -698,6 +726,7 @@ class ExperimentWindow(QMainWindow):
         """Show the page (exp, stage)."""
         if exp == 'session':
             self.main.setCurrentIndex(0)
+            self.sessionTabs.setCurrentIndex(0)
             self.current = ('session', '')
             return
         o = L.EXP_IDS.index(exp)

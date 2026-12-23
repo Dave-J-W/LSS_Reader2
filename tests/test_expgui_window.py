@@ -87,12 +87,22 @@ def test_design_a_shows_every_page_even_for_an_old_stage_argument(qapp, recorder
                                                                   hierarchy):
     """The owner, 2026-12-23: design A only, By stage dropped. ``hierarchy='stage'`` (an older caller, or
     ``python -m expgui --hierarchy stage``) still opens, as design A: the experiments on the main tabs, no radio."""
-    from PyQt5.QtWidgets import QRadioButton
+    from PyQt5.QtWidgets import QLabel, QRadioButton
     w = _window(qapp, dataset, str(tmp_path / 'out'), hierarchy)
     assert w.hierarchy == 'experiment'
     assert [w.main.tabText(i).replace('&&', '&') for i in range(w.main.count())] == \
         ['Session'] + [e[1] for e in L.EXPERIMENTS]
     assert not [r for r in w.findChildren(QRadioButton) if r.objectName().startswith('expHierarchy')]
+    sess = w.main.widget(0)                     # #795 Q2: design A "with a 'Dynamics together' page in Session"
+    assert [sess.tabText(i) for i in range(sess.count())] == ['Overview', 'Dynamics together']
+    assert sess.widget(1) is w.dynamicsTogether and 'Not built yet' in w.dynamicsTogether.findChild(
+        QLabel, 'expDynamicsTogetherNote').text()
+    w.goto('session', '')
+    sess.setCurrentIndex(1)
+    assert w.cell_shown() == ('session', '') and w.dynamicsTogether.isVisible()
+    w.goto('reflectivity', 'raw')
+    w.goto('session', '')
+    assert sess.currentIndex() == 0 and w.pages[('session', '')].isVisible()
     for key in L.CELLS:
         w.goto(*key)
         qapp.processEvents()

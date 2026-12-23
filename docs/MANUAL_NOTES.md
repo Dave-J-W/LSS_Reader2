@@ -3398,5 +3398,9 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   experiments on the main tabs and their stages on the sub-tabs. The Hierarchy radio buttons and design B (stages on
   the main tabs) are gone. An older caller's `hierarchy='stage'`, or `python -m expgui --hierarchy stage`, still
   opens, as design A; nothing else ever stored the hierarchy (no preference, session or recipe key named it).
-- How: `ExperimentWindow.build_tabs` (was `set_hierarchy`); `layout.experiments_with` removed.
+- The Session tab holds two sub-tabs: Overview (the Session page as it was) and Dynamics together, a placeholder
+  for every experiment's dynamics of an interleaved run on one time axis (#795 Q2: design A "with a 'Dynamics
+  together' page in Session").
+- How: `ExperimentWindow.build_tabs` (was `set_hierarchy`), `dynamics_together_page`; `layout.experiments_with`
+  removed.
 - Caveat: docs/gui/experiment_layout.md keeps design B's section and screenshot as the record of what was tried.

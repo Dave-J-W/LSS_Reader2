@@ -53,8 +53,8 @@ A.)
   - Dynamics: a burn test of the file's reflectivity-geometry burns;
   - Compare: every reflectivity saved in the workbook.
 - **Reduce on arrival** for a real file is being built by another session. Its hook is `ReflModel.reduce_series`.
-- **One design:** design A, the experiments on the main tabs (the owner, 2026-12-23: design A only; By stage
-  dropped). The Hierarchy radio buttons went with design B.
+- **One design:** design A, the experiments on the main tabs, with a "Dynamics together" page in Session (the
+  owner, 2026-12-23, #795 Q2; a placeholder for now). By stage was dropped; the Hierarchy radio buttons went with it.
 - **Go to a series' page:** double-click it in the Data dock.
 - **See reduce on arrival:** press "Simulate a new scan", then watch the series go from queued to reducing to
   reduced, and its result appear in the Compare tab (mock session: simulated only).
@@ -292,7 +292,8 @@ the owner does not want run unasked is switched off per kind in the Session tab.
 
 ## 8. Questions for the owner
 
-1. **G1:** design A, design B, or A with "Dynamics together" in Session? *Answered 2026-12-23: design A only.*
+1. **G1:** design A, design B, or A with "Dynamics together" in Session? *Answered 2026-12-23 (#795 Q2): design A,
+   with a "Dynamics together" page in Session; design B dropped.*
 2. **G2:** is Alignment & beam right as a sixth column, or should it fold into Session?
 3. **G3:** how are GIXOS and diffuse scans recognised in a SPEC file: the macro, a tag, the geometry?
 4. **G4:** which pipelines run on arrival by default? All five? Saved automatically, as reductions are today?
