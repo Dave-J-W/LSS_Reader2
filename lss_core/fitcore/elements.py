@@ -83,8 +83,13 @@ with the per element and consider holding that."
      escape's strip residue at the bottom of a 'wide' box; and a Raman peak just under the edge, 40 to 50 eV below
      the line. That near the line a peak and the line trade, so it is not tried: the old model's free line read it
      as the line there.
-   - **No scatter held:** the box's top stops below the scatter peak (the beam - ``scatter.SIZE_LO``, never nearer
-     the line than 1.5 of its widths).
+   - **The box** stays clear of the scatter's own features, which the cheap model does not follow: its top at most
+     ``scatter.LINE_GAP`` (0.45 keV) above the line, and its bottom 1.5 of the escape's widths above the scatter's
+     escape (never nearer the line than 1.5 of its widths); a built-in's box (the line -0.53 to +0.425 keV) is left
+     as it is. Under #789's 'wide' (the line -0.9 to +1.0 keV) card s123's census found 32 % of the moved fits worse
+     by BIC, their misfit at the box's bottom; on three such scans the bounded box took that to 12 %. With no scatter
+     held, the top stops below the scatter peak too (the beam - ``scatter.SIZE_LO``, never nearer the line than 1.5
+     of its widths).
    - **An empty spectrum** (no count and no sigma in the box, only the escape strip's residue) takes #626's no-count
      rule: heights 0, each line's error one count in the series' count scale.
    - **The guard** widens a degenerate fit's error and never refits (way out (a)).
@@ -3751,6 +3756,37 @@ def _below_point(k, d, els_k, opt, s):
     lo_w, hi_w = s['window']
     held_t = s.get('held_total')
     word = b['word'] % (e0,)
+    # the box clear of the scatter's own features, which the cheap model does not follow: its top at most
+    # scatter.LINE_GAP (0.45 keV) above the line, where the scatter's sizing window starts, and its bottom above the
+    # scatter's escape (the beam - Si Kalpha, 1.5 of its widths), never nearer the line than 1.5 of the line's widths.
+    # Card s123's census: under #789's 'wide' (the line -0.9 to +1.0 keV) 32 % of the moved fits were worse by BIC,
+    # their misfit at the box's bottom; on three such scans bounding it took that to 6 %. A built-in's box (the line
+    # -0.53 to +0.425 keV) is left as it is: a box at the line +-0.45 doubled gauss's worse fits there.
+    reach = scatter_model.LINE_GAP
+    w_l = _hw_at(b['held_width']['total'], k)
+    e_esc = e0 - _fl.SI_KA_KEV
+    lo_b = lo_w
+    if e_esc < b['centre']:
+        lo_b = max(lo_w, min(e_esc + 1.5 * detector_fwhm(e_esc, opt.noise_kev), b['centre'] - 1.5 * w_l))
+    hi_b = min(hi_w, b['centre'] + reach)
+    held_e = s.get('held_elements')
+    if lo_b > lo_w or hi_b < hi_w:
+        def cut(xs_, h):
+            """A held part on the box's channels (``h`` on the series' window's)."""
+            if h is None:
+                return None
+            xw_ = xs_[(xs_ >= lo_w) & (xs_ <= hi_w)]
+            return np.asarray(h, float)[(xw_ >= lo_b) & (xw_ <= hi_b)]
+        if held_t is not None:
+            held_t = list(held_t)
+            held_t[k] = cut(d[:, 0], held_t[k])
+        if held_e is not None:
+            held_e = [list(r) for r in held_e]
+            for e, de in enumerate(els_k):
+                if de is not None:
+                    held_e[e][k] = cut(de[:, 0], held_e[e][k])
+        lo_w, hi_w = lo_b, hi_b
+        word += "; the box %.4g to %.4g keV, clear of the scatter peak and its escape" % (lo_w, hi_w)
     if held_t is None or held_t[k] is None:
         # no scatter held here: the box stops below the scatter peak (where scatter.SIZE_LO puts its sizing window's
         # start, 0.5 keV under the beam), never nearer the line than 1.5 of its widths
@@ -3761,7 +3797,7 @@ def _below_point(k, d, els_k, opt, s):
     sc = dict(s, linear=True, shape=(b['centre'], b['fwhm']), held_width=b['held_width'], companions=None, others=(),
               other_index=[], j=None, peak_shapes=None, peak_errs=None, line_errs=(math.nan, 0.0), line_eta=b['eta'],
               shape_total={}, shape_elements=[{} for _ in els_k], free=(), no_refit=True, below=None,
-              window=(lo_w, hi_w))
+              window=(lo_w, hi_w), held_total=held_t, held_elements=held_e)
     oc = replace(opt, shape='gauss', shape_free=(), shape_pull=None)
     # The model's extra parts, each fit (the sum's, each element's) keeping the one of lowest BIC (chi2 + k ln n) of a
     # few made alike (the owner, 2026-12-22: changes "justified by chi squared and information criterion"; card s123's

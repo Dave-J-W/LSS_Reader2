@@ -11,6 +11,7 @@ four above it.
   cubic where the BIC of the sum's fit says so (the scatter's low side rises across the box).
 - Each fit keeps the lowest BIC of the cheap model with the background up to the cubic, the resonant Raman peak and
   the scatter's escape (each a width or more from the line).
+- A box reaching the scatter peak or its escape stops clear of both.
 - An empty element (no count, no sigma) reads no line at one count's error.
 - The guard never refits below the edge (way out (a)); the law leaves a degenerate first-pass point out (way out (d)).
 """
@@ -138,24 +139,25 @@ def test_with_no_scatter_held_the_background_order_is_the_lowest_bic(scan, monke
         assert bic(r, 1 + 4) < bic(s, 1 + 2)                            # the line and 4 terms against 2
 
 
-def test_a_box_reaching_the_scatters_escape_takes_it_where_its_bic_is_lower(scan, monkeypatch):
-    """The cheap model's peaks of known place (module docs 8): a box from 1.0 keV under the line reaches the scatter's
-    Si escape (the beam - 1.740 keV), which no background follows; the fits take it, name it, and describe their data
-    better than without it (the escape moved out of reach). Characterisation: with no scatter held this scan's line
-    still reads about -11 sigma, the cubic not following the scatter's low side over 1.3 keV (card s123)."""
+def test_a_box_reaching_the_scatter_peak_and_its_escape_stops_clear_of_both(scan):
+    """A box from 1.0 keV under the line to 1.0 above it (as #789's 'wide') reaches the scatter's Si escape (the beam -
+    1.740 keV) and, above, the scatter peak, which the cheap model does not follow. Below the edge its fit's box runs
+    from 1.5 of the escape's widths above the escape to scatter.LINE_GAP above the line (with no scatter held, to the
+    beam - 0.5 keV), and its fits describe their data and read no line, held scatter or not (card s123: on the
+    census's 'wide' the fits worse by BIC went from 32 % to 12 % on three scans)."""
+    from lss_core.fitcore import fluorescence, scatter
     spectra, total, beams, shapes = _first(scan)
     box = peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1, max_peaks=1,
                            x_range=(LINE - 1.0, LINE + 1.0), centres=(LINE,))
-    opt = _options(beams, shapes, **dict(NO_SCATTER, beam_kev=list(beams), line_options=box))
-    fit = E.fit_elements(spectra, total, opt)
-    with monkeypatch.context() as m:
-        m.setattr(E._fl, 'SI_KA_KEV', 100.0)                         # the escape far out of the box: never tried
-        without = E.fit_elements(spectra, total, opt)
-    for k, b in enumerate(beams):
-        r, w = fit.total[k], without.total[k]
-        assert "the scatter's escape at %.4g keV" % (b - 1.740) in r.message, r.message
-        assert "escape at" not in w.message and r.chi2_dof < w.chi2_dof, (r.chi2_dof, w.chi2_dof)
-        assert -13 < r.peaks[0].area / r.peaks[0].area_err < -8                  # as coded (see the docstring)
+    for kw in (dict(), dict(NO_SCATTER, beam_kev=list(beams))):
+        fit = E.fit_elements(spectra, total, _options(beams, shapes, **dict(kw, line_options=box)))
+        for k, b in enumerate(beams):
+            esc = b - 1.740
+            lo = esc + 1.5 * fluorescence.detector_fwhm(esc, 0.12)
+            for r in [fit.total[k]] + [rs[k] for rs in fit.each]:
+                assert 'clear of the scatter peak and its escape' in r.message, r.message
+                assert abs(r.window[0] - lo) < 0.02 and r.window[1] <= LINE + scatter.LINE_GAP + 1e-9, r.window
+                assert r.chi2_dof < 1.5 and abs(r.peaks[0].area) < 3 * r.peaks[0].area_err, (r.chi2_dof, r.peaks[0])
 
 
 def test_an_empty_element_below_the_edge_reads_no_line_at_one_counts_error(scan):
