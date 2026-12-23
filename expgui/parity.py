@@ -22,9 +22,6 @@ layout; ``tests/tools/parity_table.py`` writes it out as ``docs/gui/parity.md``.
 
 # the gaps: each a piece of work that brings the old window's controls into the layout
 GAPS = {   # in the order of the queue the owner approved on 2026-12-23
-    'scanlist': (
-        "the old left panel's sequential scan list (one row per scan, file order, the same selection), the Data "
-        "dock's default, with the series selector behind a checkbox (next after this table)"),
     'patching': (
         "#882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process "
         '(a prototype first)'),
@@ -32,7 +29,7 @@ GAPS = {   # in the order of the queue the owner approved on 2026-12-23
     'preferences': 'the Preferences dialog',
     'tools': 'the Tools catalogue and Studies',
     'help': 'the Help menu: documentation and About',
-    'badges': 'the status-bar badges (#679 idea 2, its mockup with the owner)',
+    'badges': 'gap 4f: the status-bar badges, a core set on every page then each page\'s own (#679 idea 2)',
     'write-access': "giving up or asking for the workbook's write access, and its read-only light",
     'live': 'Live: watching the SPEC file for new scans (the layout reloads by hand)',
     'gid-classic': (
@@ -49,6 +46,9 @@ GAPS = {   # in the order of the queue the owner approved on 2026-12-23
     'mca-integral': 'the MCA integral rows: edit, delete, and merge rows by an x window',
     'mca-check': "the Fit check's Play button and its partner window",
     'burn': "the old burn-test dock's controls that the Dynamics pages lack",
+    'frames': (
+        "the old left panel's frame list under the scan list (frames with S#, F#, Qz; Select All, Sum All, outlier "
+        'rejection) and its background list (scale factor, ignore negative, removing single frames)'),
     'files': 'plain text files from disk: the old Plot and 2D_Plot tabs (Session, Files in the layout plan)',
     'scan-plot': 'the old SpecPlot extras: a second y column, per second, point numbers, Save into the workbook',
     'roi-manual': (
@@ -534,25 +534,26 @@ ROWS = {
         'reflSeriesComboBox_reflectivity', 'gidSeriesComboBox_gid', 'fluoSeriesComboBox_xfntr', 'gixosSeriesComboBox',
         'gisaxsSeriesComboBox_gisaxs', 'alignSeriesComboBox_alignment'],
         'the series box of each Input group'),
-    'seriesWholeCheckBox': ('gap', ['scanlist'], 'no click-one-scan-selects-the-series behaviour'),
-    'scanListWidget': ('gap', ['scanlist'], 'no sequential scan list; only per-Input lists hidden by default'),
+    'seriesWholeCheckBox': ('hosted', ['expWholeSeriesCheckBox'], 'Whole series above the Data dock\'s scan list'),
+    'scanListWidget': ('hosted', ['expScanListWidget'],
+        'the Data dock\'s scan list, its default (Series selector (new) switches to the routed series)'),
     'nextStepPushButton': ('hosted', ['expDataTree', 'expAutoReduceCheckBox'],
         'the Data dock lists each series with its next step; reduce on arrival runs it'),
     'AbsFacLineEdit': ('gap', ['absorber-ratio'], 'no typed absorber ratio for scaling frames'),
     'absFacEnergyCheckBox': ('gap', ['absorber-ratio'], 'no absorber ratio from energy tick'),
-    'imagesLabel': ('gap', ['scanlist'], 'no frame list to label'),
-    'imageSelectAllCheckBox': ('gap', ['scanlist'], 'no frame list to select all of'),
-    'gixSumCheckBox': ('gap', ['scanlist'], 'no Sum All of selected frames'),
-    'pilRejectCheckBox': ('gap', ['scanlist'], 'no outlier rejection of summed frames'),
-    'imageListWidget': ('gap', ['scanlist'], 'no list of frames with S#, F#, Qz'),
+    'imagesLabel': ('gap', ['frames'], 'no frame list to label'),
+    'imageSelectAllCheckBox': ('gap', ['frames'], 'no frame list to select all of'),
+    'gixSumCheckBox': ('gap', ['frames'], 'no Sum All of selected frames'),
+    'pilRejectCheckBox': ('gap', ['frames'], 'no outlier rejection of summed frames'),
+    'imageListWidget': ('gap', ['frames'], 'no list of frames with S#, F#, Qz'),
     'backgroundPushButton': ('hosted', ['gixosUseBackgroundButton', 'gisaxsUseBackgroundButton'],
         'Use selected as background on GIXOS and GISAXS'),
-    'bgFacLineEdit': ('gap', ['scanlist'], 'no background scale factor'),
-    'bgIgnoreNegCheckBox': ('gap', ['scanlist'], 'no ignore-negative tick for the background'),
+    'bgFacLineEdit': ('gap', ['frames'], 'no background scale factor'),
+    'bgIgnoreNegCheckBox': ('gap', ['frames'], 'no ignore-negative tick for the background'),
     'backgroundListWidget': ('hosted', ['gixosBackgroundLineEdit', 'gisaxsBackgroundLineEdit'],
         'the background scans box on GIXOS and GISAXS'),
-    'bgSelectAllCheckBox': ('gap', ['scanlist'], 'no background list to select all of'),
-    'removePushButton': ('gap', ['scanlist'], 'no removing of single frames from the background'),
+    'bgSelectAllCheckBox': ('gap', ['frames'], 'no background list to select all of'),
+    'removePushButton': ('gap', ['frames'], 'no removing of single frames from the background'),
     # ---- mca.yaml ----
     'mcaTab': ('hosted', ['fluoReducePage'], 'Fluorescence > Reduce & fit is the reduction of MCA spectra'),
     'mcaSpectraPanel': ('hosted', ['fluoRawSpectraPanel'], 'the spectra plot of Fluorescence > Raw data'),

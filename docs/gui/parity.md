@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 157 |
-| gap | 436 |
+| hosted | 159 |
+| gap | 434 |
 | to File › Export… | 29 |
 | old GUI only | 6 |
 | all | 628 |
@@ -23,13 +23,12 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | gap | controls | what it lacks |
 |---|---|---|
-| scanlist | 11 | the old left panel's sequential scan list (one row per scan, file order, the same selection), the Data dock's default, with the series selector behind a checkbox (next after this table) |
 | patching | 10 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
 | panes | 22 | gap 4g: one dock across the bottom of the window, Script, Messages and Errors side by side (#679 idea 1) |
 | preferences | 31 | the Preferences dialog |
 | tools | 10 | the Tools catalogue and Studies |
 | help | 2 | the Help menu: documentation and About |
-| badges | 12 | the status-bar badges (#679 idea 2, its mockup with the owner) |
+| badges | 12 | gap 4f: the status-bar badges, a core set on every page then each page's own (#679 idea 2) |
 | write-access | 3 | giving up or asking for the workbook's write access, and its read-only light |
 | live | 1 | Live: watching the SPEC file for new scans (the layout reloads by hand) |
 | gid-classic | 37 | #884: the classic GID map and line/area cuts, moved in whole as "Map & cuts (classic)" with Map and Cuts sub-tabs |
@@ -42,6 +41,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | mca-integral | 7 | the MCA integral rows: edit, delete, and merge rows by an x window |
 | mca-check | 2 | the Fit check's Play button and its partner window |
 | burn | 36 | the old burn-test dock's controls that the Dynamics pages lack |
+| frames | 9 | the old left panel's frame list under the scan list (frames with S#, F#, Qz; Select All, Sum All, outlier rejection) and its background list (scale factor, ignore negative, removing single frames) |
 | files | 20 | plain text files from disk: the old Plot and 2D_Plot tabs (Session, Files in the layout plan) |
 | scan-plot | 4 | the old SpecPlot extras: a second y column, per second, point numbers, Save into the workbook |
 | roi-manual | 10 | hand analysis of one Qz point: Analyze, Accept, a typed ROI centre, the search window, comments, the point lists |
@@ -418,22 +418,22 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `liveCheckBox` | Live | Left panel | gap | live — the layout does not watch the file for new scans; Reload only |
 | `scansLineEdit` | Scans: | Left panel | hosted | `reflScansLineEdit_reflectivity`, `gidScansLineEdit_gid`, `fluoScansLineEdit_xfntr`, `gixosScansLineEdit`, `gisaxsScansLineEdit_gisaxs`, `alignScansLineEdit_alignment` — the scans box of each Input group |
 | `seriesComboBox` | Series: choose to select its scans | Left panel | hosted | `reflSeriesComboBox_reflectivity`, `gidSeriesComboBox_gid`, `fluoSeriesComboBox_xfntr`, `gixosSeriesComboBox`, `gisaxsSeriesComboBox_gisaxs`, `alignSeriesComboBox_alignment` — the series box of each Input group |
-| `seriesWholeCheckBox` | Whole series | Left panel | gap | scanlist — no click-one-scan-selects-the-series behaviour |
-| `scanListWidget` |  | Left panel | gap | scanlist — no sequential scan list; only per-Input lists hidden by default |
+| `seriesWholeCheckBox` | Whole series | Left panel | hosted | `expWholeSeriesCheckBox` — Whole series above the Data dock's scan list |
+| `scanListWidget` |  | Left panel | hosted | `expScanListWidget` — the Data dock's scan list, its default (Series selector (new) switches to the routed series) |
 | `nextStepPushButton` | ▸ Ref Patch   S# 6-9 | Left panel, under the scan list | hosted | `expDataTree`, `expAutoReduceCheckBox` — the Data dock lists each series with its next step; reduce on arrival runs it |
 | `AbsFacLineEdit` | Absorber Ratio: | Left panel | gap | absorber-ratio — no typed absorber ratio for scaling frames |
 | `absFacEnergyCheckBox` | from E | Left panel | gap | absorber-ratio — no absorber ratio from energy tick |
-| `imagesLabel` | Detector: / Pilatus: / Vortex: | Left panel | gap | scanlist — no frame list to label |
-| `imageSelectAllCheckBox` | Select All | Left panel | gap | scanlist — no frame list to select all of |
-| `gixSumCheckBox` | Sum All | Left panel | gap | scanlist — no Sum All of selected frames |
-| `pilRejectCheckBox` | Reject outliers | Left panel, after Sum All | gap | scanlist — no outlier rejection of summed frames |
-| `imageListWidget` |  | Left panel | gap | scanlist — no list of frames with S#, F#, Qz |
+| `imagesLabel` | Detector: / Pilatus: / Vortex: | Left panel | gap | frames — no frame list to label |
+| `imageSelectAllCheckBox` | Select All | Left panel | gap | frames — no frame list to select all of |
+| `gixSumCheckBox` | Sum All | Left panel | gap | frames — no Sum All of selected frames |
+| `pilRejectCheckBox` | Reject outliers | Left panel, after Sum All | gap | frames — no outlier rejection of summed frames |
+| `imageListWidget` |  | Left panel | gap | frames — no list of frames with S#, F#, Qz |
 | `backgroundPushButton` | Background | Left panel | hosted | `gixosUseBackgroundButton`, `gisaxsUseBackgroundButton` — Use selected as background on GIXOS and GISAXS |
-| `bgFacLineEdit` | Fac: | Left panel | gap | scanlist — no background scale factor |
-| `bgIgnoreNegCheckBox` | Ignore -ve | Left panel | gap | scanlist — no ignore-negative tick for the background |
+| `bgFacLineEdit` | Fac: | Left panel | gap | frames — no background scale factor |
+| `bgIgnoreNegCheckBox` | Ignore -ve | Left panel | gap | frames — no ignore-negative tick for the background |
 | `backgroundListWidget` |  | Left panel | hosted | `gixosBackgroundLineEdit`, `gisaxsBackgroundLineEdit` — the background scans box on GIXOS and GISAXS |
-| `bgSelectAllCheckBox` | Select All | Left panel | gap | scanlist — no background list to select all of |
-| `removePushButton` | Remove | Left panel | gap | scanlist — no removing of single frames from the background |
+| `bgSelectAllCheckBox` | Select All | Left panel | gap | frames — no background list to select all of |
+| `removePushButton` | Remove | Left panel | gap | frames — no removing of single frames from the background |
 
 ## mca
 
