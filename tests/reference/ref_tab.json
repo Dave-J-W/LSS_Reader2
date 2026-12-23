@@ -20719,7 +20719,7 @@
    "controls": [
     {
      "kind": "label",
-     "text": "Indentical Reflectivity Scans: #"
+     "text": "Identical Reflectivity Scans: #"
     },
     [
      {
@@ -20792,7 +20792,7 @@
     ]
    ],
    "messages": [
-    "Identical scans were found! Please select your choices; regular patch is defult!"
+    "Identical scans were found! Please select your choices; regular patch is the default."
    ]
   },
   "dropped_patch": {
@@ -20976,7 +20976,7 @@
    "controls": [
     {
      "kind": "label",
-     "text": "Indentical Reflectivity Scans: #"
+     "text": "Identical Reflectivity Scans: #"
     },
     [
      {
@@ -21049,7 +21049,7 @@
     ]
    ],
    "messages": [
-    "Identical scans were found! Please select your choices; regular patch is defult!"
+    "Identical scans were found! Please select your choices; regular patch is the default."
    ]
   },
   "merged_patch": {
@@ -22710,7 +22710,7 @@
    "controls": [
     {
      "kind": "label",
-     "text": "Indentical Reflectivity Scans: #, #"
+     "text": "Identical Reflectivity Scans: #, #"
     },
     [
      {
@@ -22789,7 +22789,7 @@
     ]
    ],
    "messages": [
-    "Identical scans were found! Please select your choices; regular patch is defult!"
+    "Identical scans were found! Please select your choices; regular patch is the default."
    ],
    "title": "Ref Patch: identical scans"
   }
