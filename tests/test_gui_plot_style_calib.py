@@ -81,28 +81,38 @@ def test_g_l2_and_g_l3_draw_through_one_method(two_scans, qapp, monkeypatch):
 
 
 @needs_nx
-def test_the_join_dialog_in_the_toolkits_roles(page, qapp, recorder):
-    from types import SimpleNamespace
-    w = page.atlasWidget
-    span = next(s for s, (d, j) in w.picks.joins.items() if j == 0)
-    w.picked(SimpleNamespace(artist=span))
-    dlg = w._dialog
-    dlg.checks[0].setChecked(False)               # one point left out
-    qapp.processEvents()
-    ax = dlg.fig.axes[0]
+def test_the_join_close_up_and_the_patched_curve_in_the_toolkits_roles(page, qapp, recorder):
+    """The join dialog went (#882, the owner: "Replace"): its close-up is drawn on Patching by atlas.draw_join, and
+    the patched curve by atlas.draw_patched. Both keep the toolkit's roles: each scan in its colour, the markers and
+    error bars of views.plot, the joint fit's width; a point left out is a hollow, faded ghost in its place."""
+    from matplotlib.figure import Figure
+    from expgui import atlas as A
+    atlas = page.model.atlas
+    J = atlas.joins[0]
+    order = atlas.order
+    fig = Figure()
+    A.draw_join(fig, atlas, J, out={('b', 0)})
+    ax = fig.axes[0]
     kept = [c for c in ax.containers if c.get_label().startswith('S#')]
     assert len(kept) == 2
-    J = dlg.j
-    order = dlg.atlas.order
     for c, scan in zip(kept, (J.scan_a, J.scan_b)):
         want = P.SCAN_COLOURS[order.index(scan) % 8] if scan in order else None
         if want:
             assert to_hex(c.lines[0].get_color()) == to_hex(want)
         assert c.lines[0].get_marker() == 'o' and c.lines[0].get_markersize() == pytest.approx(V.MARKER_MS)
         assert c.lines[2][0].get_linewidth()[0] == pytest.approx(V.ERROR_LW) and not any(c.lines[1])
-    out = [ln for ln in ax.lines if ln.get_label() == 'left out']
-    assert len(out) == 1 and out[0].get_marker() == 'x' and out[0].get_markersize() == 6
-    assert to_hex(out[0].get_color()) == '#d62728'
+    ghosts = [ln for ln in ax.lines if ln.get_label() == A.GHOST_LABEL]
+    assert len(ghosts) == 1 and ghosts[0].get_marker() == 'o' and ghosts[0].get_markerfacecolor() == 'none'
+    assert ghosts[0].get_alpha() == A.GHOST_ALPHA
     fit = [ln for ln in ax.lines if ln.get_label().startswith('joint fit')]
     assert fit and fit[0].get_linewidth() == pytest.approx(V.FIT_LW)
+    fig = Figure()
+    ref = np.column_stack([atlas.qz, atlas.r, atlas.sigma])
+    A.draw_patched(fig, atlas, ref, 0)
+    ax = fig.axes[0]
+    curves = [c for c in ax.containers if c.get_label().startswith('S#')]
+    assert [c.get_label() for c in curves] == ['S# %s' % n for n in order]
+    for c, n in zip(curves, order):
+        assert to_hex(c.lines[0].get_color()) == to_hex(P.SCAN_COLOURS[order.index(n) % 8])
+        assert c.lines[0].get_markersize() == pytest.approx(V.MARKER_MS)
     assert recorder.exceptions == []

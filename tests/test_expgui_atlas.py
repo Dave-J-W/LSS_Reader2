@@ -1,7 +1,7 @@
 """The reflectivity atlas in the experiment layout (#449, expgui/atlas.py): on Reflectivity › Reduce & fit in place
 of the R and R/RF cards; a click on a point shows its frame in the ROI close-up beside it; a click on a join opens
-its dialog, whose Apply reduces again with the points unticked left out (and the factor chosen), and whose Cancel
-changes nothing. NX school scans 6-9 (public); the workbook goes to tmp_path."""
+it on Reflectivity › Patching (#882, the dialog replaced), whose Apply reduces again with the points unticked left
+out (and the scale chosen), and whose Discard changes nothing. NX school scans 6-9 (public); the workbook goes to tmp_path."""
 import os
 import time
 from types import SimpleNamespace
@@ -108,75 +108,108 @@ def test_the_close_ups_sums_tooltip_keeps_the_live_values_and_the_pointer(page, 
     assert recorder.exceptions == []
 
 
+@pytest.fixture
+def patching(page):
+    """Patching beside Reduce & fit on the same model: the join dialog's work is done there since #882."""
+    p = R.PatchingPage(page.model)
+    p.resize(1400, 1000)
+    p.show()
+    yield p
+    p.close()
+    p.deleteLater()
+
+
 @needs_nx
-def test_the_join_dialog_drops_a_point_and_reduces_again(page, qapp, recorder):
+def test_a_click_on_a_join_opens_it_on_patching(page, patching, qapp, recorder):
+    """The owner, 2026-12-23 (#882): "Replace" the join dialog: a click on a join's band asks Patching to open it."""
     m, w = page.model, page.atlasWidget
-    span = next(s for s, (d, j) in w.picks.joins.items() if j == 0)
+    asked = []
+    m.joinRequested.connect(asked.append)
+    span = next(s for s, (d, j) in w.picks.joins.items() if j == 1)
     w.picked(SimpleNamespace(artist=span))
-    dlg = w._dialog
-    assert dlg.j.join == 0 and dlg.table.rowCount() > 0
-    from PyQt5.QtWidgets import QLabel
-    either = dlg.findChild(QLabel, 'reflJoinEitherSideLabel')
-    assert '<b>2</b>' in either.text() and 'not edited' in either.text()   # shown, not edited (owner)
-    rows = dlg.rows
-    first_b = next(r for r, (side, k) in enumerate(rows) if side == 'b' and k == 0)
-    dlg.checks[first_b].setChecked(False)
-    assert dlg.dropped() == [0]
+    qapp.processEvents()
+    assert asked == [1] and patching.index == 1
+    assert patching.title.text().startswith('Join 2 of 3: S# 7 → S# 8')
+    assert not hasattr(w, '_dialog') or w._dialog is None
+    assert recorder.exceptions == []
+
+
+def _untick(patching, side, k):
+    top = patching.joinTree.topLevelItem(patching.index)
+    from PyQt5.QtCore import Qt
+    for r in range(top.childCount()):
+        if top.child(r).data(1, R.CELL_JOIN) == (side, k):
+            top.child(r).setCheckState(0, Qt.Unchecked)
+            return
+    raise AssertionError('no row %s %d' % (side, k))
+
+
+@needs_nx
+def test_a_point_left_out_on_patching_reduces_again_and_restore_brings_it_back(page, patching, qapp, recorder):
+    m = page.model
+    assert patching.index == 0
+    assert '2 either side' in patching.title.text()                      # shown, not edited (owner)
+    _untick(patching, 'b', 0)
+    assert patching.dropped() == [0]
     before = m.last_saved
-    dlg.applyButton.click()
+    patching.applyButton.click()
     _settle(qapp, m)
     assert m.settings['drops'] == {0: [[0]]}
     assert m.error is None and m.current() and m.last_saved != before
     every = {f for fr in m.atlas.frames for f in fr}
     assert (7, 0) not in every and (7, 1) in every                        # the point is out of the curve
     assert 'drops' in R.script_line(m.scans, m.settings)                   # and in the recipe
-    # Restore brings it back
-    w.open_join(0).restoreButton.click()
+    assert patching.restoreButton.isEnabled()
+    patching.restoreButton.click()                                         # Restore brings it back
     _settle(qapp, m)
     assert not m.settings['drops'] and (7, 0) in {f for fr in m.atlas.frames for f in fr}
     assert recorder.exceptions == []
 
 
 @needs_nx
-def test_the_dialog_and_the_page_say_what_a_drop_changes(page, qapp, recorder):
+def test_both_pages_say_what_a_drop_changes(page, patching, qapp, recorder):
     """The owner, 2026-12-23: show what a drop changes. The new scan's first point at join 1 sits inside the overlap:
-    its box's tooltip says it is averaged in, and after Apply the page says no point left the curve and how R moved
+    its tick's tooltip says it is averaged in, and after Apply both pages say no point left the curve and how R moved
     there. NX scans 6-9, join 1 (S# 6 so far, S# 7 new)."""
     from expgui import atlas as A
-    m, w = page.model, page.atlasWidget
-    dlg = w.open_join(0)
-    rows = dlg.rows
-    first_b = next(r for r, (side, k) in enumerate(rows) if side == 'b' and k == 0)
-    assert dlg.checks[first_b].toolTip() == A.AVERAGED_IN
-    beyond = [r for r, (side, k) in enumerate(rows) if side == 'b' and dlg.j.b[k, 0] > dlg.j.a[-1, 0]]
-    assert beyond and all(dlg.checks[r].toolTip() == A.OWN_ROW for r in beyond)
+    m = page.model
+    top = patching.joinTree.topLevelItem(0)
+    tips = {top.child(r).data(1, R.CELL_JOIN): top.child(r).toolTip(0) for r in range(top.childCount())}
+    assert tips[('b', 0)] == A.AVERAGED_IN
+    J = m.atlas.joins[0]
+    beyond = [key for key in tips if key[0] == 'b' and J.b[key[1], 0] > J.a[-1, 0]]
+    assert beyond and all(tips[key] == A.OWN_ROW for key in beyond)
     n = len(m.atlas.qz)
-    dlg.checks[first_b].setChecked(False)
-    dlg.applyButton.click()
+    _untick(patching, 'b', 0)
+    patching.applyButton.click()
     _settle(qapp, m)
     said = page.dropEffect.text()
     assert said.startswith('Join 1: left out S# 7 at Qz 0.0350.'), said
     assert 'No point left the curve; R at Qz 0.0350 moved' in said and len(m.atlas.qz) == n
-    w.open_join(0).restoreButton.click()                 # Restore: not a drop, the line goes
+    assert patching.dropEffect.text() == said
+    patching.restoreButton.click()                       # Restore: not a drop, the line goes
     _settle(qapp, m)
-    assert page.dropEffect.text() == ''
+    assert page.dropEffect.text() == '' == patching.dropEffect.text()
     assert recorder.exceptions == []
 
 
 @needs_nx
-def test_cancel_changes_nothing_and_the_foils_ratio_can_be_chosen(page, qapp, recorder):
-    m, w = page.model, page.atlasWidget
-    dlg = w.open_join(1)
-    dlg.checks[0].setChecked(False)
-    dlg.reject()
-    qapp.processEvents()
-    assert not m.settings.get('drops') and not m.running
-    dlg = w.open_join(0)                       # S# 6 -> 7: different absorbers, calibrated foils at 10 keV
-    if not dlg.choices['known'].isEnabled():
+def test_discard_changes_nothing_and_the_foils_ratio_can_be_chosen(page, patching, qapp, recorder):
+    from PyQt5.QtCore import Qt
+    m = page.model
+    patching.go(1)
+    top = patching.joinTree.topLevelItem(1)
+    top.child(0).setCheckState(0, Qt.Unchecked)
+    assert patching.changed()
+    patching.discardButton.click()
+    assert not patching.changed() and not m.settings.get('drops') and not m.running
+    patching.go(0)                             # S# 6 -> 7: different absorbers, calibrated foils at 10 keV
+    if not patching.choices['known'].isEnabled():
         pytest.skip('no calibrated foils for this join')
-    dlg.choices['known'].setChecked(True)
-    want = dlg.known
-    dlg.applyButton.click()
+    assert patching.scaleBox.title().startswith('The scale on S# 7, all joins up to this one')
+    patching.choices['known'].setChecked(True)
+    want = patching.known
+    patching.applyButton.click()
     _settle(qapp, m)
     assert m.settings['factors'] == {0: tuple(want)}
     assert m.atlas.joins[0].source == 'known'

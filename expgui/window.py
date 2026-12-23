@@ -316,6 +316,8 @@ class ExperimentWindow(QMainWindow):
         self.sessionTimeline = follower() if callable(follower) else None
         if self.sessionTimeline is not None:
             self.pages[('session', '')].live['timeline'] = self.sessionTimeline
+        if hasattr(self.refl, 'joinRequested'):     # a join clicked in the atlas: Patching on show at it (#882)
+            self.refl.joinRequested.connect(lambda _j: self.goto('reflectivity', 'patching'))
         for exp, model in self.models.items():
             model.saved.connect(lambda rid, e=exp: self.result_saved(rid, e))
             model.savedOf.connect(lambda rid, scans, e=exp: self.result_saved(rid, e, scans))
