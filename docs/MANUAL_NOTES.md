@@ -3377,5 +3377,7 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   can let the annotation on graph carry the purpose": the heading line and the close-up's title went; the close-up's
   numbers box now carries the join, its overlap, its factor, the scale on scan b and its source, the joint fit, a
   possible damage, the flags and the foils' step. The step marker (1 ✓ · 2 · 3) sits beside the sub-tabs.
+  "No long sentence titles anywhere on a figure": the two figures are labelled "Patched curve" and "Join
+  close-up", the scale box "Scale on S# n"; how to click each is in its tooltip.
 - How: `expgui.refl.PatchingPage` (`strip`, `closeup_info`), `ResultBox(strip=True)`, `expgui.atlas.join_notes`.
 - Caveat: the other pages keep their left column (without Input) until each gets its own strip, with a mockup.

@@ -187,6 +187,10 @@ def test_no_heading_names_the_join_the_graphs_annotations_carry_it(pages, record
     patching.go(1)
     assert patching.findChild(QWidget, 'reflJoinProcessTitle') is None and not hasattr(patching, 'title')
     assert patching.figC.axes[0].get_title() == ''
+    # "No long sentence titles anywhere on a figure": short labels; the how-to is in the tooltips.
+    caps = [c.parentWidget().caption.text() for c in (patching.canP, patching.canC)]
+    assert caps == ['Patched curve', 'Join close-up'], caps
+    assert 'band' in patching.canP.toolTip() and 'point' in patching.canC.toolTip()
     box = _box(patching)
     assert box.startswith('join 2 of 3: S# 7 → S# 8, overlap Qz 0.0900–0.1000')
     for words in ('factor (this join) 0.0645', 'scale on S# 8: 0.00148139 ± 0.63 % (fit)',
@@ -205,7 +209,7 @@ def test_the_labels_tell_this_joins_factor_from_the_scale_on_scan_b(pages, recor
     patching.go(1)
     row = patching.joinTree.topLevelItem(1).text(0)
     assert 'factor (this join) 0.0645' in row, row
-    assert patching.scaleBox.title().startswith('The scale on S# 8, all joins up to this one')
+    assert patching.scaleBox.title() == 'Scale on S# 8'
     assert patching.choices['default'].text().startswith('As reduced: 0.00148')
     assert recorder.exceptions == []
 

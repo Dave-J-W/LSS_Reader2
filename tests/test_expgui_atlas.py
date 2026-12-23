@@ -206,7 +206,7 @@ def test_discard_changes_nothing_and_the_foils_ratio_can_be_chosen(page, patchin
     patching.go(0)                             # S# 6 -> 7: different absorbers, calibrated foils at 10 keV
     if not patching.choices['known'].isEnabled():
         pytest.skip('no calibrated foils for this join')
-    assert patching.scaleBox.title().startswith('The scale on S# 7, all joins up to this one')
+    assert patching.scaleBox.title() == 'Scale on S# 7'
     patching.choices['known'].setChecked(True)
     want = patching.known
     patching.applyButton.click()

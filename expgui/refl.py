@@ -556,10 +556,12 @@ class PatchingPage(_ReflPage):
         self.tabs.setCornerWidget(self.steps, Qt.TopRightCorner)   # the one progress cue, beside the sub-tabs
         figs = QSplitter(Qt.Horizontal)
         figs.setObjectName('reflPatchFigures')
-        c1, self.figP, self.canP = figure_card('The patched curve: the join on show banded and labelled, accepted joins '
-                                               'green (✓); click a band to go to its join', height=380)
-        c2, self.figC, self.canC = figure_card('The join on show: the two scans, the joint fit, the points left out '
-                                               '(click a point), the residuals', height=380)
+        # Short labels only: the owner's rule, "No long sentence titles anywhere on a figure"; how to use each
+        # figure is its tooltip, what it shows its annotations.
+        c1, self.figP, self.canP = figure_card('Patched curve', height=380)
+        c2, self.figC, self.canC = figure_card('Join close-up', height=380)
+        self.canP.setToolTip('Click a join\'s band, or its number, to go to that join.')
+        self.canC.setToolTip('Click a point to leave it out of the joint fit, or to put it back.')
         figs.addWidget(c1)
         figs.addWidget(c2)
         figs.setChildrenCollapsible(False)
@@ -714,7 +716,8 @@ class PatchingPage(_ReflPage):
         self.rows = A.join_rows(J)
         self.fill_tree()
         options, self.known = A.scale_options(self.model.atlas, J)
-        self.scaleBox.setTitle('The scale on S# %s, all joins up to this one (it multiplies scan b)' % J.scan_b)
+        self.scaleBox.setTitle('Scale on S# %s' % J.scan_b)
+        self.scaleBox.setToolTip('The scale on scan b, all joins up to this one; it multiplies scan b.')
         for key, text, enabled in options:
             self.choices[key].setText(text)
             self.choices[key].setEnabled(enabled)
