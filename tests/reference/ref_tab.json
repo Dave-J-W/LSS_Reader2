@@ -13,7 +13,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -26,7 +27,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -47,21 +49,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": ""
+           "text": "",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -74,7 +79,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -87,7 +93,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -123,14 +130,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -138,7 +147,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -283,7 +293,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -291,7 +302,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -299,7 +311,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -307,7 +320,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -315,7 +329,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -333,18 +348,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -360,7 +378,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -373,7 +392,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -418,14 +438,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -435,7 +457,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -499,11 +522,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -531,11 +556,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -598,7 +625,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -606,7 +634,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -615,7 +644,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -654,7 +684,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -776,7 +807,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -789,7 +821,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -810,21 +843,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -837,7 +873,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -850,7 +887,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -886,14 +924,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -901,7 +941,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -1102,7 +1143,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -1110,7 +1152,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -1118,7 +1161,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -1126,7 +1170,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -1134,7 +1179,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -1152,18 +1198,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -1185,7 +1234,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -1209,7 +1259,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -1262,14 +1313,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -1279,7 +1332,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -1343,11 +1397,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -1375,11 +1431,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -1442,7 +1500,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -1450,7 +1509,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -1459,7 +1519,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -1498,7 +1559,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -1600,7 +1662,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -1613,7 +1676,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -1634,21 +1698,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -1661,7 +1728,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -1674,7 +1742,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -1710,14 +1779,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -1725,7 +1796,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -1926,7 +1998,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -1934,7 +2007,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -1942,7 +2016,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -1950,7 +2025,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -1958,7 +2034,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -1976,18 +2053,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -2089,7 +2169,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -2193,7 +2274,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -2246,14 +2328,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -2263,7 +2347,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -2327,11 +2412,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -2359,11 +2446,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -2426,7 +2515,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -2434,7 +2524,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -2443,7 +2534,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -2482,7 +2574,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -2584,7 +2677,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -2597,7 +2691,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -2618,21 +2713,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -2645,7 +2743,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -2658,7 +2757,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -2694,14 +2794,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -2709,7 +2811,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -2910,7 +3013,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -2918,7 +3022,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -2926,7 +3031,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -2934,7 +3040,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -2942,7 +3049,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -2960,18 +3068,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -2987,7 +3098,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -3000,7 +3112,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -3045,14 +3158,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -3062,7 +3177,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -3126,11 +3242,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -3158,11 +3276,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -3225,7 +3345,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -3233,7 +3354,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -3242,7 +3364,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -3281,7 +3404,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -3383,7 +3507,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -3396,7 +3521,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -3417,21 +3543,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -3444,7 +3573,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -3457,7 +3587,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -3493,14 +3624,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -3508,7 +3641,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -3709,7 +3843,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -3717,7 +3852,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -3725,7 +3861,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -3733,7 +3870,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -3741,7 +3879,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -3759,18 +3898,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -3786,7 +3928,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -3799,7 +3942,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -3844,14 +3988,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -3861,7 +4007,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -3925,11 +4072,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -3957,11 +4106,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -4024,7 +4175,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -4032,7 +4184,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -4041,7 +4194,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -4080,7 +4234,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -4182,7 +4337,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -4195,7 +4351,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -4216,21 +4373,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -4243,7 +4403,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -4256,7 +4417,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -4292,14 +4454,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -4307,7 +4471,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -4508,7 +4673,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -4516,7 +4682,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -4524,7 +4691,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -4532,7 +4700,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -4540,7 +4709,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -4558,18 +4728,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -4666,7 +4839,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -4765,7 +4939,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -4818,14 +4993,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -4835,7 +5012,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -4899,11 +5077,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -4931,11 +5111,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -4998,7 +5180,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -5006,7 +5189,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -5015,7 +5199,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -5054,7 +5239,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -5167,7 +5353,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -5180,7 +5367,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -5201,21 +5389,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -5228,7 +5419,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -5241,7 +5433,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -5277,14 +5470,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -5292,7 +5487,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -5493,7 +5689,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -5501,7 +5698,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -5509,7 +5707,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -5517,7 +5716,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -5525,7 +5725,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -5543,18 +5744,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -5570,7 +5774,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -5583,7 +5788,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -5628,14 +5834,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -5645,7 +5853,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -5709,11 +5918,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -5741,11 +5952,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -5808,7 +6021,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -5816,7 +6030,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -5825,7 +6040,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -5864,7 +6080,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -5963,7 +6180,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -5976,7 +6194,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -5997,21 +6216,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": ""
+           "text": "",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -6024,7 +6246,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -6037,7 +6260,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -6073,14 +6297,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -6088,7 +6314,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -6278,7 +6505,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -6286,7 +6514,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -6294,7 +6523,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -6302,7 +6532,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -6310,7 +6541,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -6328,18 +6560,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -6355,7 +6590,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -6368,7 +6604,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -6413,14 +6650,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -6430,7 +6669,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -6494,11 +6734,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -6526,11 +6768,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -6593,7 +6837,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -6601,7 +6846,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -6610,7 +6856,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -6649,7 +6896,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -6866,7 +7114,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -6879,7 +7128,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -6900,21 +7150,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -6927,7 +7180,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -6940,7 +7194,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -6976,14 +7231,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -6991,7 +7248,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -7192,7 +7450,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -7200,7 +7459,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -7208,7 +7468,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -7216,7 +7477,8 @@
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -7224,7 +7486,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -7242,18 +7505,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -7350,7 +7616,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -7449,7 +7716,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -7502,14 +7770,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -7519,7 +7789,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -7583,11 +7854,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -7615,11 +7888,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -7682,7 +7957,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -7690,7 +7966,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -7699,7 +7976,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -7738,7 +8016,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -7786,7 +8065,8 @@
            "clicked": 1,
            "doubleClicked": 1,
            "itemSelectionChanged": 1
-          }
+          },
+          "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
          },
          [
           [
@@ -7799,7 +8079,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#,#"
+            "text": "#,#",
+            "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
            }
           ],
           [
@@ -7820,21 +8101,24 @@
             "kind": "combo",
             "signals": {
              "currentIndexChanged": 2
-            }
+            },
+            "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
            }
           ],
           [
            {
             "checked": false,
             "kind": "check box",
-            "text": "Cen(H,V)"
+            "text": "Cen(H,V)",
+            "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
            },
            {
             "kind": "field",
             "signals": {
              "returnPressed": 1
             },
-            "text": "#,#"
+            "text": "#,#",
+            "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
            }
           ],
           [
@@ -7847,7 +8131,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "How far the background boxes sit from the ROI, in degrees."
            }
           ],
           [
@@ -7860,7 +8145,8 @@
             "signals": {
              "returnPressed": 1
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
            }
           ],
           [
@@ -7896,14 +8182,16 @@
             "signals": {
              "clicked": 1
             },
-            "text": "Analyze"
+            "text": "Analyze",
+            "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
            },
            {
             "kind": "button",
             "signals": {
              "clicked": 1
             },
-            "text": "Accept"
+            "text": "Accept",
+            "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
            }
           ],
           {
@@ -7911,7 +8199,8 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze All"
+           "text": "Analyze All",
+           "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
           }
          ]
         ],
@@ -8101,7 +8390,8 @@
        },
        {
         "kind": "field",
-        "text": "#"
+        "text": "#",
+        "tooltip": "The Qz of the point analysed (#/Å)."
        },
        {
         "kind": "label",
@@ -8109,7 +8399,8 @@
        },
        {
         "kind": "field",
-        "text": "#"
+        "text": "#",
+        "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
        },
        {
         "kind": "label",
@@ -8117,7 +8408,8 @@
        },
        {
         "kind": "field",
-        "text": "#"
+        "text": "#",
+        "tooltip": "The error of R."
        },
        {
         "kind": "label",
@@ -8125,7 +8417,8 @@
        },
        {
         "kind": "field",
-        "text": "#"
+        "text": "#",
+        "tooltip": "The error of R as a percentage of R."
        },
        {
         "kind": "label",
@@ -8133,7 +8426,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "A comment kept with the point when it is accepted."
        }
       ]
      ],
@@ -8151,18 +8445,21 @@
           "signals": {
            "stateChanged": 1
           },
-          "text": "Norm Factor"
+          "text": "Norm Factor",
+          "tooltip": "Divide the reflectivity by the factor beside it."
          },
          {
           "kind": "field",
-          "text": "#"
+          "text": "#",
+          "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Delete"
+          "text": "Delete",
+          "tooltip": "Delete the selected rows of the reflectivity data."
          }
         ],
         {
@@ -8259,7 +8556,8 @@
               "clicked": 1,
               "doubleClicked": 1,
               "itemChanged": 1
-             }
+             },
+             "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
             }
            ],
            "text": "Ref"
@@ -8358,7 +8656,8 @@
              "signals": {
               "clicked": 1,
               "doubleClicked": 1
-             }
+             },
+             "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
             }
            ],
            "text": "Norm Ref"
@@ -8411,14 +8710,16 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Add Files"
+          "text": "Add Files",
+          "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Remove Files"
+          "text": "Remove Files",
+          "tooltip": "Remove the selected files from the list."
          }
         ],
         {
@@ -8428,7 +8729,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
         }
        ]
       ],
@@ -8492,11 +8794,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -8524,11 +8828,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -8591,7 +8897,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -8599,7 +8906,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -8608,7 +8916,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -8647,7 +8956,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -8694,7 +9004,8 @@
            "clicked": 1,
            "doubleClicked": 1,
            "itemSelectionChanged": 1
-          }
+          },
+          "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
          },
          [
           [
@@ -8707,7 +9018,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#,#"
+            "text": "#,#",
+            "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
            }
           ],
           [
@@ -8728,21 +9040,24 @@
             "kind": "combo",
             "signals": {
              "currentIndexChanged": 2
-            }
+            },
+            "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
            }
           ],
           [
            {
             "checked": false,
             "kind": "check box",
-            "text": "Cen(H,V)"
+            "text": "Cen(H,V)",
+            "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
            },
            {
             "kind": "field",
             "signals": {
              "returnPressed": 1
             },
-            "text": "#,#"
+            "text": "#,#",
+            "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
            }
           ],
           [
@@ -8755,7 +9070,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "How far the background boxes sit from the ROI, in degrees."
            }
           ],
           [
@@ -8768,7 +9084,8 @@
             "signals": {
              "returnPressed": 1
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
            }
           ],
           [
@@ -8804,14 +9121,16 @@
             "signals": {
              "clicked": 1
             },
-            "text": "Analyze"
+            "text": "Analyze",
+            "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
            },
            {
             "kind": "button",
             "signals": {
              "clicked": 1
             },
-            "text": "Accept"
+            "text": "Accept",
+            "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
            }
           ],
           {
@@ -8819,7 +9138,8 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze All"
+           "text": "Analyze All",
+           "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
           }
          ]
         ],
@@ -9020,7 +9340,8 @@
        },
        {
         "kind": "field",
-        "text": "#"
+        "text": "#",
+        "tooltip": "The Qz of the point analysed (#/Å)."
        },
        {
         "kind": "label",
@@ -9028,7 +9349,8 @@
        },
        {
         "kind": "field",
-        "text": "#"
+        "text": "#",
+        "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
        },
        {
         "kind": "label",
@@ -9036,7 +9358,8 @@
        },
        {
         "kind": "field",
-        "text": "#"
+        "text": "#",
+        "tooltip": "The error of R."
        },
        {
         "kind": "label",
@@ -9044,7 +9367,8 @@
        },
        {
         "kind": "field",
-        "text": "#"
+        "text": "#",
+        "tooltip": "The error of R as a percentage of R."
        },
        {
         "kind": "label",
@@ -9052,7 +9376,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "A comment kept with the point when it is accepted."
        }
       ]
      ],
@@ -9070,18 +9395,21 @@
           "signals": {
            "stateChanged": 1
           },
-          "text": "Norm Factor"
+          "text": "Norm Factor",
+          "tooltip": "Divide the reflectivity by the factor beside it."
          },
          {
           "kind": "field",
-          "text": "#"
+          "text": "#",
+          "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Delete"
+          "text": "Delete",
+          "tooltip": "Delete the selected rows of the reflectivity data."
          }
         ],
         {
@@ -9178,7 +9506,8 @@
               "clicked": 1,
               "doubleClicked": 1,
               "itemChanged": 1
-             }
+             },
+             "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
             }
            ],
            "text": "Ref"
@@ -9277,7 +9606,8 @@
              "signals": {
               "clicked": 1,
               "doubleClicked": 1
-             }
+             },
+             "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
             }
            ],
            "text": "Norm Ref"
@@ -9330,14 +9660,16 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Add Files"
+          "text": "Add Files",
+          "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Remove Files"
+          "text": "Remove Files",
+          "tooltip": "Remove the selected files from the list."
          }
         ],
         {
@@ -9347,7 +9679,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
         }
        ]
       ],
@@ -9411,11 +9744,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -9443,11 +9778,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -9510,7 +9847,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -9518,7 +9856,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -9527,7 +9866,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -9566,7 +9906,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -9669,7 +10010,8 @@
            "clicked": 1,
            "doubleClicked": 1,
            "itemSelectionChanged": 1
-          }
+          },
+          "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
          },
          [
           [
@@ -9682,7 +10024,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#,#"
+            "text": "#,#",
+            "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
            }
           ],
           [
@@ -9703,21 +10046,24 @@
             "kind": "combo",
             "signals": {
              "currentIndexChanged": 2
-            }
+            },
+            "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
            }
           ],
           [
            {
             "checked": false,
             "kind": "check box",
-            "text": "Cen(H,V)"
+            "text": "Cen(H,V)",
+            "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
            },
            {
             "kind": "field",
             "signals": {
              "returnPressed": 1
             },
-            "text": ""
+            "text": "",
+            "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
            }
           ],
           [
@@ -9730,7 +10076,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "How far the background boxes sit from the ROI, in degrees."
            }
           ],
           [
@@ -9743,7 +10090,8 @@
             "signals": {
              "returnPressed": 1
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
            }
           ],
           [
@@ -9779,14 +10127,16 @@
             "signals": {
              "clicked": 1
             },
-            "text": "Analyze"
+            "text": "Analyze",
+            "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
            },
            {
             "kind": "button",
             "signals": {
              "clicked": 1
             },
-            "text": "Accept"
+            "text": "Accept",
+            "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
            }
           ],
           {
@@ -9794,7 +10144,8 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze All"
+           "text": "Analyze All",
+           "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
           }
          ]
         ],
@@ -9984,7 +10335,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The Qz of the point analysed (#/Å)."
        },
        {
         "kind": "label",
@@ -9992,7 +10344,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
        },
        {
         "kind": "label",
@@ -10000,7 +10353,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The error of R."
        },
        {
         "kind": "label",
@@ -10008,7 +10362,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The error of R as a percentage of R."
        },
        {
         "kind": "label",
@@ -10016,7 +10371,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "A comment kept with the point when it is accepted."
        }
       ]
      ],
@@ -10034,18 +10390,21 @@
           "signals": {
            "stateChanged": 1
           },
-          "text": "Norm Factor"
+          "text": "Norm Factor",
+          "tooltip": "Divide the reflectivity by the factor beside it."
          },
          {
           "kind": "field",
-          "text": "#"
+          "text": "#",
+          "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Delete"
+          "text": "Delete",
+          "tooltip": "Delete the selected rows of the reflectivity data."
          }
         ],
         {
@@ -10132,7 +10491,8 @@
               "clicked": 1,
               "doubleClicked": 1,
               "itemChanged": 1
-             }
+             },
+             "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
             }
            ],
            "text": "Ref"
@@ -10221,7 +10581,8 @@
              "signals": {
               "clicked": 1,
               "doubleClicked": 1
-             }
+             },
+             "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
             }
            ],
            "text": "Norm Ref"
@@ -10288,14 +10649,16 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Add Files"
+          "text": "Add Files",
+          "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Remove Files"
+          "text": "Remove Files",
+          "tooltip": "Remove the selected files from the list."
          }
         ],
         {
@@ -10305,7 +10668,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
         }
        ]
       ],
@@ -10369,11 +10733,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -10401,11 +10767,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -10468,7 +10836,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -10476,7 +10845,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -10485,7 +10855,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -10524,7 +10895,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -10627,7 +10999,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -10640,7 +11013,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -10661,21 +11035,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": ""
+           "text": "",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -10688,7 +11065,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -10701,7 +11079,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -10737,14 +11116,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -10752,7 +11133,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -10942,7 +11324,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -10950,7 +11333,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -10958,7 +11342,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -10966,7 +11351,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -10974,7 +11360,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -10992,18 +11379,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -11090,7 +11480,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -11179,7 +11570,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -11246,14 +11638,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -11263,7 +11657,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -11327,11 +11722,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -11359,11 +11756,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -11426,7 +11825,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -11434,7 +11834,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -11443,7 +11844,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -11482,7 +11884,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -12099,7 +12502,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -12112,7 +12516,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -12133,21 +12538,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": ""
+           "text": "",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -12160,7 +12568,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -12173,7 +12582,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -12209,14 +12619,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -12224,7 +12636,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -12414,7 +12827,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -12422,7 +12836,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -12430,7 +12845,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -12438,7 +12854,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -12446,7 +12863,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -12464,18 +12882,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -12562,7 +12983,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -12651,7 +13073,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -12714,14 +13137,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -12731,7 +13156,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -12795,11 +13221,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -12827,11 +13255,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -12894,7 +13324,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -12902,7 +13333,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -12911,7 +13343,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -12950,7 +13383,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -13040,7 +13474,8 @@
       "signals": {
        "clicked": 1,
        "doubleClicked": 1
-      }
+      },
+      "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
      }
     ],
     "tab": "Norm Ref"
@@ -13125,7 +13560,8 @@
        "clicked": 1,
        "doubleClicked": 1,
        "itemChanged": 1
-      }
+      },
+      "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
      }
     ],
     "tab": "Ref"
@@ -13508,7 +13944,8 @@
            "clicked": 1,
            "doubleClicked": 1,
            "itemSelectionChanged": 1
-          }
+          },
+          "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
          },
          [
           [
@@ -13521,7 +13958,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#,#"
+            "text": "#,#",
+            "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
            }
           ],
           [
@@ -13542,21 +13980,24 @@
             "kind": "combo",
             "signals": {
              "currentIndexChanged": 2
-            }
+            },
+            "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
            }
           ],
           [
            {
             "checked": false,
             "kind": "check box",
-            "text": "Cen(H,V)"
+            "text": "Cen(H,V)",
+            "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
            },
            {
             "kind": "field",
             "signals": {
              "returnPressed": 1
             },
-            "text": "#,#"
+            "text": "#,#",
+            "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
            }
           ],
           [
@@ -13569,7 +14010,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "How far the background boxes sit from the ROI, in degrees."
            }
           ],
           [
@@ -13582,7 +14024,8 @@
             "signals": {
              "returnPressed": 1
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
            }
           ],
           [
@@ -13618,14 +14061,16 @@
             "signals": {
              "clicked": 1
             },
-            "text": "Analyze"
+            "text": "Analyze",
+            "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
            },
            {
             "kind": "button",
             "signals": {
              "clicked": 1
             },
-            "text": "Accept"
+            "text": "Accept",
+            "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
            }
           ],
           {
@@ -13633,7 +14078,8 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze All"
+           "text": "Analyze All",
+           "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
           }
          ]
         ],
@@ -13834,7 +14280,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The Qz of the point analysed (#/Å)."
        },
        {
         "kind": "label",
@@ -13842,7 +14289,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
        },
        {
         "kind": "label",
@@ -13850,7 +14298,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The error of R."
        },
        {
         "kind": "label",
@@ -13858,7 +14307,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The error of R as a percentage of R."
        },
        {
         "kind": "label",
@@ -13866,7 +14316,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "A comment kept with the point when it is accepted."
        }
       ]
      ],
@@ -13884,18 +14335,21 @@
           "signals": {
            "stateChanged": 1
           },
-          "text": "Norm Factor"
+          "text": "Norm Factor",
+          "tooltip": "Divide the reflectivity by the factor beside it."
          },
          {
           "kind": "field",
-          "text": "#"
+          "text": "#",
+          "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Delete"
+          "text": "Delete",
+          "tooltip": "Delete the selected rows of the reflectivity data."
          }
         ],
         {
@@ -13911,7 +14365,8 @@
               "clicked": 1,
               "doubleClicked": 1,
               "itemChanged": 1
-             }
+             },
+             "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
             }
            ],
            "text": "Ref"
@@ -13924,7 +14379,8 @@
              "signals": {
               "clicked": 1,
               "doubleClicked": 1
-             }
+             },
+             "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
             }
            ],
            "text": "Norm Ref"
@@ -13987,14 +14443,16 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Add Files"
+          "text": "Add Files",
+          "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Remove Files"
+          "text": "Remove Files",
+          "tooltip": "Remove the selected files from the list."
          }
         ],
         {
@@ -14004,7 +14462,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
         }
        ]
       ],
@@ -14068,11 +14527,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -14100,11 +14561,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -14167,7 +14630,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -14175,7 +14639,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -14184,7 +14649,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -14223,7 +14689,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -14856,11 +15323,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -14888,11 +15357,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -14955,7 +15426,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -14963,7 +15435,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -14972,7 +15445,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -15011,7 +15485,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -15207,11 +15682,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -15239,11 +15716,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -15306,7 +15785,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -15314,7 +15794,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -15323,7 +15804,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -15362,7 +15844,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -15476,11 +15959,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -15508,11 +15993,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -15575,7 +16062,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -15583,7 +16071,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -15592,7 +16081,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -15631,7 +16121,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -15744,11 +16235,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -15776,11 +16269,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -15843,7 +16338,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -15851,7 +16347,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -15860,7 +16357,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -15899,7 +16397,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -16010,11 +16509,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -16042,11 +16543,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -16109,7 +16612,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -16117,7 +16621,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -16126,7 +16631,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -16165,7 +16671,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -16276,11 +16783,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -16308,11 +16817,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -16375,7 +16886,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -16383,7 +16895,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -16392,7 +16905,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -16431,7 +16945,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -16540,11 +17055,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -16572,11 +17089,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -16639,7 +17158,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -16647,7 +17167,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -16656,7 +17177,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -16695,7 +17217,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -16806,11 +17329,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -16838,11 +17363,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -16905,7 +17432,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -16913,7 +17441,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -16922,7 +17451,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -16961,7 +17491,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -16981,18 +17512,21 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Norm Factor"
+       "text": "Norm Factor",
+       "tooltip": "Divide the reflectivity by the factor beside it."
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
       },
       {
        "kind": "button",
        "signals": {
         "clicked": 1
        },
-       "text": "Delete"
+       "text": "Delete",
+       "tooltip": "Delete the selected rows of the reflectivity data."
       }
      ],
      {
@@ -17079,7 +17613,8 @@
            "clicked": 1,
            "doubleClicked": 1,
            "itemChanged": 1
-          }
+          },
+          "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
          }
         ],
         "text": "Ref"
@@ -17168,7 +17703,8 @@
           "signals": {
            "clicked": 1,
            "doubleClicked": 1
-          }
+          },
+          "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
          }
         ],
         "text": "Norm Ref"
@@ -17236,14 +17772,16 @@
        "signals": {
         "clicked": 1
        },
-       "text": "Add Files"
+       "text": "Add Files",
+       "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
       },
       {
        "kind": "button",
        "signals": {
         "clicked": 1
        },
-       "text": "Remove Files"
+       "text": "Remove Files",
+       "tooltip": "Remove the selected files from the list."
       }
      ],
      {
@@ -17262,7 +17800,8 @@
        "clicked": 1,
        "doubleClicked": 1,
        "itemSelectionChanged": 1
-      }
+      },
+      "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
      }
     ]
    ],
@@ -17279,18 +17818,21 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Norm Factor"
+       "text": "Norm Factor",
+       "tooltip": "Divide the reflectivity by the factor beside it."
       },
       {
        "kind": "field",
-       "text": "#"
+       "text": "#",
+       "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
       },
       {
        "kind": "button",
        "signals": {
         "clicked": 1
        },
-       "text": "Delete"
+       "text": "Delete",
+       "tooltip": "Delete the selected rows of the reflectivity data."
       }
      ],
      {
@@ -17377,7 +17919,8 @@
            "clicked": 1,
            "doubleClicked": 1,
            "itemChanged": 1
-          }
+          },
+          "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
          }
         ],
         "text": "Ref"
@@ -17466,7 +18009,8 @@
           "signals": {
            "clicked": 1,
            "doubleClicked": 1
-          }
+          },
+          "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
          }
         ],
         "text": "Norm Ref"
@@ -17529,14 +18073,16 @@
        "signals": {
         "clicked": 1
        },
-       "text": "Add Files"
+       "text": "Add Files",
+       "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
       },
       {
        "kind": "button",
        "signals": {
         "clicked": 1
        },
-       "text": "Remove Files"
+       "text": "Remove Files",
+       "tooltip": "Remove the selected files from the list."
       }
      ],
      {
@@ -17546,7 +18092,8 @@
        "clicked": 1,
        "doubleClicked": 1,
        "itemSelectionChanged": 1
-      }
+      },
+      "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
      }
     ]
    ]
@@ -17653,7 +18200,8 @@
            "clicked": 1,
            "doubleClicked": 1,
            "itemSelectionChanged": 1
-          }
+          },
+          "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
          },
          [
           [
@@ -17666,7 +18214,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#,#"
+            "text": "#,#",
+            "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
            }
           ],
           [
@@ -17687,21 +18236,24 @@
             "kind": "combo",
             "signals": {
              "currentIndexChanged": 2
-            }
+            },
+            "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
            }
           ],
           [
            {
             "checked": false,
             "kind": "check box",
-            "text": "Cen(H,V)"
+            "text": "Cen(H,V)",
+            "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
            },
            {
             "kind": "field",
             "signals": {
              "returnPressed": 1
             },
-            "text": ""
+            "text": "",
+            "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
            }
           ],
           [
@@ -17714,7 +18266,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "How far the background boxes sit from the ROI, in degrees."
            }
           ],
           [
@@ -17727,7 +18280,8 @@
             "signals": {
              "returnPressed": 1
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
            }
           ],
           [
@@ -17763,14 +18317,16 @@
             "signals": {
              "clicked": 1
             },
-            "text": "Analyze"
+            "text": "Analyze",
+            "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
            },
            {
             "kind": "button",
             "signals": {
              "clicked": 1
             },
-            "text": "Accept"
+            "text": "Accept",
+            "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
            }
           ],
           {
@@ -17778,7 +18334,8 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze All"
+           "text": "Analyze All",
+           "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
           }
          ]
         ],
@@ -17968,7 +18525,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The Qz of the point analysed (#/Å)."
        },
        {
         "kind": "label",
@@ -17976,7 +18534,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
        },
        {
         "kind": "label",
@@ -17984,7 +18543,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The error of R."
        },
        {
         "kind": "label",
@@ -17992,7 +18552,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The error of R as a percentage of R."
        },
        {
         "kind": "label",
@@ -18000,7 +18561,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "A comment kept with the point when it is accepted."
        }
       ]
      ],
@@ -18018,18 +18580,21 @@
           "signals": {
            "stateChanged": 1
           },
-          "text": "Norm Factor"
+          "text": "Norm Factor",
+          "tooltip": "Divide the reflectivity by the factor beside it."
          },
          {
           "kind": "field",
-          "text": "#"
+          "text": "#",
+          "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Delete"
+          "text": "Delete",
+          "tooltip": "Delete the selected rows of the reflectivity data."
          }
         ],
         {
@@ -18116,7 +18681,8 @@
               "clicked": 1,
               "doubleClicked": 1,
               "itemChanged": 1
-             }
+             },
+             "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
             }
            ],
            "text": "Ref"
@@ -18205,7 +18771,8 @@
              "signals": {
               "clicked": 1,
               "doubleClicked": 1
-             }
+             },
+             "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
             }
            ],
            "text": "Norm Ref"
@@ -18268,14 +18835,16 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Add Files"
+          "text": "Add Files",
+          "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Remove Files"
+          "text": "Remove Files",
+          "tooltip": "Remove the selected files from the list."
          }
         ],
         {
@@ -18285,7 +18854,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
         }
        ]
       ],
@@ -18349,11 +18919,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -18381,11 +18953,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -18448,7 +19022,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -18456,7 +19031,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -18465,7 +19041,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -18504,7 +19081,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -18628,11 +19206,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -18660,11 +19240,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -18727,7 +19309,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -18735,7 +19318,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -18744,7 +19328,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -18783,7 +19368,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -18895,7 +19481,8 @@
            "clicked": 1,
            "doubleClicked": 1,
            "itemSelectionChanged": 1
-          }
+          },
+          "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
          },
          [
           [
@@ -18908,7 +19495,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#,#"
+            "text": "#,#",
+            "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
            }
           ],
           [
@@ -18929,21 +19517,24 @@
             "kind": "combo",
             "signals": {
              "currentIndexChanged": 2
-            }
+            },
+            "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
            }
           ],
           [
            {
             "checked": false,
             "kind": "check box",
-            "text": "Cen(H,V)"
+            "text": "Cen(H,V)",
+            "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
            },
            {
             "kind": "field",
             "signals": {
              "returnPressed": 1
             },
-            "text": ""
+            "text": "",
+            "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
            }
           ],
           [
@@ -18956,7 +19547,8 @@
             "signals": {
              "returnPressed": 2
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "How far the background boxes sit from the ROI, in degrees."
            }
           ],
           [
@@ -18969,7 +19561,8 @@
             "signals": {
              "returnPressed": 1
             },
-            "text": "#"
+            "text": "#",
+            "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
            }
           ],
           [
@@ -19005,14 +19598,16 @@
             "signals": {
              "clicked": 1
             },
-            "text": "Analyze"
+            "text": "Analyze",
+            "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
            },
            {
             "kind": "button",
             "signals": {
              "clicked": 1
             },
-            "text": "Accept"
+            "text": "Accept",
+            "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
            }
           ],
           {
@@ -19020,7 +19615,8 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze All"
+           "text": "Analyze All",
+           "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
           }
          ]
         ],
@@ -19210,7 +19806,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The Qz of the point analysed (#/Å)."
        },
        {
         "kind": "label",
@@ -19218,7 +19815,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
        },
        {
         "kind": "label",
@@ -19226,7 +19824,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The error of R."
        },
        {
         "kind": "label",
@@ -19234,7 +19833,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "The error of R as a percentage of R."
        },
        {
         "kind": "label",
@@ -19242,7 +19842,8 @@
        },
        {
         "kind": "field",
-        "text": ""
+        "text": "",
+        "tooltip": "A comment kept with the point when it is accepted."
        }
       ]
      ],
@@ -19260,18 +19861,21 @@
           "signals": {
            "stateChanged": 1
           },
-          "text": "Norm Factor"
+          "text": "Norm Factor",
+          "tooltip": "Divide the reflectivity by the factor beside it."
          },
          {
           "kind": "field",
-          "text": "#"
+          "text": "#",
+          "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Delete"
+          "text": "Delete",
+          "tooltip": "Delete the selected rows of the reflectivity data."
          }
         ],
         {
@@ -19358,7 +19962,8 @@
               "clicked": 1,
               "doubleClicked": 1,
               "itemChanged": 1
-             }
+             },
+             "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
             }
            ],
            "text": "Ref"
@@ -19447,7 +20052,8 @@
              "signals": {
               "clicked": 1,
               "doubleClicked": 1
-             }
+             },
+             "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
             }
            ],
            "text": "Norm Ref"
@@ -19510,14 +20116,16 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Add Files"
+          "text": "Add Files",
+          "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
          },
          {
           "kind": "button",
           "signals": {
            "clicked": 1
           },
-          "text": "Remove Files"
+          "text": "Remove Files",
+          "tooltip": "Remove the selected files from the list."
          }
         ],
         {
@@ -19527,7 +20135,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
         }
        ]
       ],
@@ -19591,11 +20200,13 @@
        "text": "Qc:"
       },
       {
+       "addendum": "ref.subphase",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
       },
       {
        "addendum": "ref.subphase",
@@ -19623,11 +20234,13 @@
        "text": "Qoff:"
       },
       {
+       "addendum": "ref.qoff-mode",
        "kind": "field",
        "signals": {
         "returnPressed": 1
        },
-       "text": "#"
+       "text": "#",
+       "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
       },
       {
        "addendum": "ref.qoff-mode",
@@ -19690,7 +20303,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "LogY"
+      "text": "LogY",
+      "tooltip": "Plot R on a log scale."
      },
      {
       "checked": false,
@@ -19698,7 +20312,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Qz^#"
+      "text": "Qz^#",
+      "tooltip": "Plot against Qz² instead of Qz."
      },
      [
       {
@@ -19707,7 +20322,8 @@
        "signals": {
         "stateChanged": 1
        },
-       "text": "Legend"
+       "text": "Legend",
+       "tooltip": "Show the plot's legend."
       },
       {
        "current": 0,
@@ -19746,7 +20362,8 @@
        "kind": "combo",
        "signals": {
         "currentIndexChanged": 1
-       }
+       },
+       "tooltip": "Where the legend sits on the plot."
       }
      ]
     ]
@@ -19859,7 +20476,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -19872,7 +20490,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -19893,21 +20512,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": ""
+           "text": "",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -19920,7 +20542,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -19933,7 +20556,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -19969,14 +20593,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -19984,7 +20610,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -20174,7 +20801,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -20182,7 +20810,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -20190,7 +20819,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -20198,7 +20828,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -20206,7 +20837,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -20224,18 +20856,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -20322,7 +20957,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -20411,7 +21047,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -20474,14 +21111,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -20491,7 +21130,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -20555,11 +21195,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -20587,11 +21229,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -20654,7 +21298,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -20662,7 +21307,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -20671,7 +21317,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -20710,7 +21357,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]
@@ -21483,7 +22131,8 @@
           "clicked": 1,
           "doubleClicked": 1,
           "itemSelectionChanged": 1
-         }
+         },
+         "tooltip": "The Qz levels of the selected frames, each with its scan:frames and absorbers; pick one to show its frames, then Analyze it."
         },
         [
          [
@@ -21496,7 +22145,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#,#"
+           "text": "#,#",
+           "tooltip": "The ROI's size in pixels, horizontal,vertical: the box summed around the reflected beam."
           }
          ],
          [
@@ -21517,21 +22167,24 @@
            "kind": "combo",
            "signals": {
             "currentIndexChanged": 2
-           }
+           },
+           "tooltip": "Where the two background boxes sit beside the ROI: H left and right of it, V above and below."
           }
          ],
          [
           {
            "checked": false,
            "kind": "check box",
-           "text": "Cen(H,V)"
+           "text": "Cen(H,V)",
+           "tooltip": "Use the centre typed beside it for the ROI, not the one the frame gives."
           },
           {
            "kind": "field",
            "signals": {
             "returnPressed": 1
            },
-           "text": ""
+           "text": "",
+           "tooltip": "The ROI's centre in pixels, horizontal,vertical: the frame's own unless Cen(H,V) is ticked; Enter analyses again."
           }
          ],
          [
@@ -21544,7 +22197,8 @@
            "signals": {
             "returnPressed": 2
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "How far the background boxes sit from the ROI, in degrees."
           }
          ],
          [
@@ -21557,7 +22211,8 @@
            "signals": {
             "returnPressed": 1
            },
-           "text": "#"
+           "text": "#",
+           "tooltip": "The window searched for the reflected peak, in multiples of the ROI's size about its centre; Enter analyses again."
           }
          ],
          [
@@ -21593,14 +22248,16 @@
            "signals": {
             "clicked": 1
            },
-           "text": "Analyze"
+           "text": "Analyze",
+           "tooltip": "Find the peak in the frames at the selected Qz and sum the ROI less its background: R and its error appear below."
           },
           {
            "kind": "button",
            "signals": {
             "clicked": 1
            },
-           "text": "Accept"
+           "text": "Accept",
+           "tooltip": "Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data."
           }
          ],
          {
@@ -21608,7 +22265,8 @@
           "signals": {
            "clicked": 1
           },
-          "text": "Analyze All"
+          "text": "Analyze All",
+          "tooltip": "Analyze and Accept every Qz of the list in turn, from the first; select the first Qz before pressing it."
          }
         ]
        ],
@@ -21798,7 +22456,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The Qz of the point analysed (#/Å)."
       },
       {
        "kind": "label",
@@ -21806,7 +22465,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The reflectivity of the point analysed: the ROI's counts less its background."
       },
       {
        "kind": "label",
@@ -21814,7 +22474,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R."
       },
       {
        "kind": "label",
@@ -21822,7 +22483,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "The error of R as a percentage of R."
       },
       {
        "kind": "label",
@@ -21830,7 +22492,8 @@
       },
       {
        "kind": "field",
-       "text": ""
+       "text": "",
+       "tooltip": "A comment kept with the point when it is accepted."
       }
      ]
     ],
@@ -21848,18 +22511,21 @@
          "signals": {
           "stateChanged": 1
          },
-         "text": "Norm Factor"
+         "text": "Norm Factor",
+         "tooltip": "Divide the reflectivity by the factor beside it."
         },
         {
          "kind": "field",
-         "text": "#"
+         "text": "#",
+         "tooltip": "The factor the reflectivity is divided by when Norm Factor is ticked."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Delete"
+         "text": "Delete",
+         "tooltip": "Delete the selected rows of the reflectivity data."
         }
        ],
        {
@@ -21946,7 +22612,8 @@
              "clicked": 1,
              "doubleClicked": 1,
              "itemChanged": 1
-            }
+            },
+            "tooltip": "The reflectivity points so far: Qz, R, R_Err and their note; select rows to delete them."
            }
           ],
           "text": "Ref"
@@ -22035,7 +22702,8 @@
             "signals": {
              "clicked": 1,
              "doubleClicked": 1
-            }
+            },
+            "tooltip": "The patched reflectivity: Q, R, its error, the error in per cent and the scans."
            }
           ],
           "text": "Norm Ref"
@@ -22098,14 +22766,16 @@
          "signals": {
           "clicked": 1
          },
-         "text": "Add Files"
+         "text": "Add Files",
+         "tooltip": "Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data."
         },
         {
          "kind": "button",
          "signals": {
           "clicked": 1
          },
-         "text": "Remove Files"
+         "text": "Remove Files",
+         "tooltip": "Remove the selected files from the list."
         }
        ],
        {
@@ -22115,7 +22785,8 @@
          "clicked": 1,
          "doubleClicked": 1,
          "itemSelectionChanged": 1
-        }
+        },
+        "tooltip": "Reflectivity files added to compare with the data; select them to plot them."
        }
       ]
      ],
@@ -22179,11 +22850,13 @@
       "text": "Qc:"
      },
      {
+      "addendum": "ref.subphase",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The critical Qz (#/Å) the Fresnel reflectivity R_F is made with, for R/RF and Qoff; Enter applies it."
      },
      {
       "addendum": "ref.subphase",
@@ -22211,11 +22884,13 @@
       "text": "Qoff:"
      },
      {
+      "addendum": "ref.qoff-mode",
       "kind": "field",
       "signals": {
        "returnPressed": 1
       },
-      "text": "#"
+      "text": "#",
+      "tooltip": "The offset added to every point's Qz (#/Å): typed, or set by the way chosen beside it; Enter applies it."
      },
      {
       "addendum": "ref.qoff-mode",
@@ -22278,7 +22953,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "LogY"
+     "text": "LogY",
+     "tooltip": "Plot R on a log scale."
     },
     {
      "checked": false,
@@ -22286,7 +22962,8 @@
      "signals": {
       "stateChanged": 1
      },
-     "text": "Qz^#"
+     "text": "Qz^#",
+     "tooltip": "Plot against Qz² instead of Qz."
     },
     [
      {
@@ -22295,7 +22972,8 @@
       "signals": {
        "stateChanged": 1
       },
-      "text": "Legend"
+      "text": "Legend",
+      "tooltip": "Show the plot's legend."
      },
      {
       "current": 0,
@@ -22334,7 +23012,8 @@
       "kind": "combo",
       "signals": {
        "currentIndexChanged": 1
-      }
+      },
+      "tooltip": "Where the legend sits on the plot."
      }
     ]
    ]

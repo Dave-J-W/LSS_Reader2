@@ -526,6 +526,49 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.ui.refLegendCheckBox.stateChanged.connect(self.updateRefPlotData)
         self.ui.refLegendLocComboBox.currentIndexChanged.connect(self.updateRefPlotData)
         self.ui.refCenLineEdit.returnPressed.connect(self.refAnalyzeFromField)
+        # #839: what each control of the Reflectivity tab does, in its own words (about 30 had no tooltip)
+        for name,said in (
+                ('refQzListWidget','The Qz levels of the selected frames, each with its scan:frames and absorbers; pick '
+                                   'one to show its frames, then Analyze it.'),
+                ('refSlitLineEdit','The ROI\'s size in pixels, horizontal,vertical: the box summed around the reflected '
+                                   'beam.'),
+                ('refBGDirComboBox','Where the two background boxes sit beside the ROI: H left and right of it, V above '
+                                    'and below.'),
+                ('refBGOffLineEdit','How far the background boxes sit from the ROI, in degrees.'),
+                ('refCenCheckBox','Use the centre typed beside it for the ROI, not the one the frame gives.'),
+                ('refCenLineEdit','The ROI\'s centre in pixels, horizontal,vertical: the frame\'s own unless Cen(H,V) is '
+                                  'ticked; Enter analyses again.'),
+                ('refSeaWinLineEdit','The window searched for the reflected peak, in multiples of the ROI\'s size about its '
+                                     'centre; Enter analyses again.'),
+                ('refAnalyzePushButton','Find the peak in the frames at the selected Qz and sum the ROI less its '
+                                        'background: R and its error appear below.'),
+                ('refAcceptPushButton','Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data.'),
+                ('refAnalyzeAllPushButton','Analyze and Accept every Qz of the list in turn, from the first; select '
+                                           'the first Qz before pressing it.'),
+                ('refQLineEdit','The Qz of the point analysed (1/\u00c5).'),
+                ('refRLineEdit','The reflectivity of the point analysed: the ROI\'s counts less its background.'),
+                ('refRErrLineEdit','The error of R.'),
+                ('refPerRErrLineEdit','The error of R as a percentage of R.'),
+                ('refComLineEdit','A comment kept with the point when it is accepted.'),
+                ('refNormFacCheckBox','Divide the reflectivity by the factor beside it.'),
+                ('refNormLineEdit','The factor the reflectivity is divided by when Norm Factor is ticked.'),
+                ('refDelPushButton','Delete the selected rows of the reflectivity data.'),
+                ('refDataListWidget','The reflectivity points so far: Qz, R, R_Err and their note; select rows to '
+                                     'delete them.'),
+                ('refNormRefListWidget','The patched reflectivity: Q, R, its error, the error in per cent and the '
+                                        'scans.'),
+                ('refRefFileListWidget','Reflectivity files added to compare with the data; select them to plot them.'),
+                ('refAddFilePushButton','Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data.'),
+                ('refRemoveFilePushButton','Remove the selected files from the list.'),
+                ('refLogYCheckBox','Plot R on a log scale.'),
+                ('refQzSqrCheckBox','Plot against Qz\u00b2 instead of Qz.'),
+                ('refLegendCheckBox','Show the plot\'s legend.'),
+                ('refLegendLocComboBox','Where the legend sits on the plot.')):
+            getattr(self.ui,name).setToolTip(said)
+        addendumtip.tip(self.ui.refQcLineEdit,'The critical Qz (1/\u00c5) the Fresnel reflectivity R_F is made with, '
+                        'for R/RF and Qoff; Enter applies it.','ref.subphase')
+        addendumtip.tip(self.ui.refQoffLineEdit,'The offset added to every point\'s Qz (1/\u00c5): typed, or set by the '
+                        'way chosen beside it; Enter applies it.','ref.qoff-mode')
         self.ui.pilLineAreaPushButton.clicked.connect(self.lineAreaCut)
         self.ui.pilIntRangeLineEdit.returnPressed.connect(self.updateCutData)
         self.ui.cutLogXCheckBox.stateChanged.connect(self.updateCutPlotData)
