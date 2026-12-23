@@ -270,6 +270,7 @@ NOT_IN_DIALOG = {
     'gid_background_patch': 'nowhere: the preferences file only (gidBackgroundStart reads it)',
     'export_legacy': 'Reflectivity Export, "+ legacy" (setupRefCovarianceBox)',
     'expgui_scan_selector': 'the Experiment layout\'s View > Every scan in Input (expgui.base.set_scan_selector)',
+    'expgui_series_selector': 'the Experiment layout\'s Data dock, Series selector (new) (series_selector_toggled)',
     # #738 Task 5b (the owner's spec of 2026-12-17: every preference that changes an MCA fit moves into the Fit
     # setup sub-tab): kept as preferences, written by the sub-tab and the Data strip; their BEFORE_SAVE and
     # AFTER_SAVE effects stay

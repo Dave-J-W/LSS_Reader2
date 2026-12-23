@@ -42,6 +42,7 @@ from lss_core import residuals
 from views import plot as V
 from views import addendumtip
 from views import mcapresettips
+from views import scanlist as scanlistmod   # the scan list's series helpers, shared with the Experiment layout
 from views import heartbeat      # #743: a developer's instrument, off unless LSS_GUI_HEARTBEAT is set
 from lss_core import plotstyle
 from lss_core import gid as gidmod
@@ -983,8 +984,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     # ---- scan series in the scan list (F39, review R2; owner, 2026-11-21) ----
 
-    SERIES_TINT={'reflectivity':(70,130,220),'gid':(60,170,90),'xfntr':(230,140,40),'energy':(150,90,200),
-                 'burn':(220,70,70),'gisaxs':(40,170,170),'direct_beam':(120,120,120),'alignment':(150,150,150)}
+    SERIES_TINT=scanlistmod.SERIES_TINT     # moved to views.scanlist: the Experiment layout's scan list tints too
 
     def setupSeriesBox(self):
         """A 'Series' list above the scan list: choosing a series selects its
@@ -1082,7 +1082,6 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         box.blockSignals(True)
         box.clear()
         box.addItem('Series: choose to select its scans' if self.seriesList else 'Series: none found')
-        where={}
         for k,s in enumerate(self.seriesList):
             box.addItem('%s: S# %s' % (s.label(),scanRanges(s.data_scans)))
             tip=['%s series %s%s' % (s.kind,s.id,' (guessed by the reader)' if s.inferred else '')]
@@ -1093,10 +1092,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             if s.macro:
                 tip.append('macro: '+s.macro)
             box.setItemData(k+1,'\n'.join(tip),Qt.ToolTipRole)
-            for i,n in sorted(s.scans.items()):
-                where.setdefault(n,(s,'scan %d of %s' % (i,'?' if s.n is None else s.n),s.kind))
-            for n,r in s.aux:
-                where.setdefault(n,(s,'sh scan (alignment)' if r=='sh' else r,seriesmod.aux_kind(r,s.kind)))
+        where=scanlistmod.scan_where(self.seriesList)
         self.seriesWhere=where          # scan -> (series, role, kind): the tools' availability uses it
         box.setCurrentIndex(0)
         box.setEnabled(bool(self.seriesList))
@@ -1107,15 +1103,11 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 num=int(line.split()[1])
             except (IndexError,ValueError):
                 continue
+            item.setToolTip(scanlistmod.row_tip(num,where))
             if num in where:
-                s,pos,kind=where[num]
-                item.setToolTip('%s series %s: %s%s; %s' % (s.kind,s.id,pos,' (guessed)' if s.inferred else '',
-                                                               s.status.replace('_',' ')))
-                c=self.SERIES_TINT.get(kind)
+                c=self.SERIES_TINT.get(where[num][2])
                 if c:
                     item.setBackground(QBrush(QColor(c[0],c[1],c[2],40)))
-            else:
-                item.setToolTip('Scan %d: not part of a series' % num)
 
     def eventFilter(self,obj,event):
         """A mouse press, mouse release or key press in the scan list is the
@@ -1165,13 +1157,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         box=getattr(self,'seriesWholeCheckBox',None)
         if box is None or not box.isChecked() or not getattr(self,'seriesUserAction',False):
             return
-        added=now-before if getattr(self,'seriesUserCtrl',False) else now
-        extra=set()
-        for s in getattr(self,'seriesList',[]):
-            members=set(s.data_scans)
-            if added & members:
-                extra|=members
-        extra-=now
+        extra=scanlistmod.widen_to_series(now,before,getattr(self,'seriesUserCtrl',False),getattr(self,'seriesList',[]))
         if not extra:
             return
         lw=self.ui.scanListWidget
