@@ -11,10 +11,10 @@ settings are set once and every stage uses them.
   (``expgui/base.py``); what is Reflectivity's own is here.
 - ``RawPage``: the series' frames as a movie with the boxes Ref Patch sums (``reflectivity.frame_row``), the ROI and
   background counts against Qz, Monc and the absorber per point.
-- ``PatchingPage`` (#882, the owner, 2026-12-23: "patching first"): the patch method and the between-scan step error,
-  the curve with its joins shaded, the joins table with the selected join's close-up (a double-click opens its
-  dialog), the join factors against the calibrated foils (``Experiment.join_checks``). Its prototype tick puts
-  ``JoinProcess`` in place of the close-up and the factors: the joins worked through in the page, one at a time.
+- ``PatchingPage`` (#882, the owner, 2026-12-23: "patching first", then "Replace" the join dialog): the patch method
+  and the between-scan step error; the patched curve and the join on show's close-up side by side; one wide list of
+  the joins with each join's overlap points under it; the scale on scan b; the joins worked through one at a time
+  (Back, Discard, Restore, Apply, Next). A click on a join in Reduce & fit's atlas opens it here.
 - ``ReducePage``: the ROI and the corrections, Reduce (by itself after a change), the reflectivity atlas (#449,
   ``expgui.atlas``: R or R/RF with everything that goes into it, the ROI close-up of a clicked point, a join's
   dialog), the provenance line, Save (the workbook) and Export (``_ref.txt``, ``_rrf.txt``, the covariance
@@ -33,9 +33,10 @@ import os
 
 import numpy as np
 from PyQt5.QtCore import QTimer, Qt, pyqtSignal
-from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-                             QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton,
-                             QSlider, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PyQt5.QtGui import QBrush, QColor, QFont
+from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+                             QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+                             QRadioButton, QSlider, QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import base
 # the shared machinery (expgui/base.py), importable from here as before: the tests and atlas.py use these names
@@ -126,6 +127,7 @@ class ReflModel(ExperimentModel):
     """The Reflectivity experiment's state, shared by its four pages (the life cycle is ``ExperimentModel``'s)."""
     burnDone = pyqtSignal()
     autoReduceChanged = pyqtSignal(bool)   # the "Reduce as settings change" tick, on both result boxes (#882)
+    joinRequested = pyqtSignal(int)        # a join clicked in the atlas: Patching opens it (#882)
 
     KINDS = ('reflectivity', 'burn-ref')
     NAME = 'reflectivity'
@@ -300,8 +302,8 @@ class SeriesBox(base.SeriesBox):
 # ---------------------------------------------------------------- Patching and Reduce & fit, and what they share
 
 def apply_join(model, j, drops, factor, restore):
-    """The join dialog's Apply (#449): the drops and the factor into the settings, reduced again. The dialog opens
-    from the atlas (Reduce & fit) and from the joins table (Patching), so this belongs to neither page."""
+    """A join's Apply on Patching (#449, #882): the drops and the scale into the settings, reduced again (``restore``:
+    this join's drops cleared first)."""
     st = model.settings
     d = {int(k): [list(a) for a in v] for k, v in (st.get('drops') or {}).items()}
     f = {int(k): tuple(v) for k, v in (st.get('factors') or {}).items()}
@@ -427,6 +429,9 @@ class ResultBox(QGroupBox):
         self.dropEffect.setText(update_drop_effect(m))
 
 
+CELL_JOIN = Qt.UserRole + 50              # a row of Patching's list: its join; column 1 of a point: (side, k)
+
+
 class _ReflPage(QWidget):
     """What Patching and Reduce & fit share: the model, the debounce timer of "Reduce as settings change", the
     result box, the provenance line, and following the model."""
@@ -463,189 +468,39 @@ class _ReflPage(QWidget):
             MUTED, provenance(m), '' if r is None or m.current() else ' · <b>settings changed since</b>'))
 
 
-PROCESS_TOP_HEIGHT = 280                   # px: the curve and the joins table above the join process (#882 prototype)
-
-
-class JoinProcess(QFrame):
-    """The joins worked through in Reflectivity › Patching, one at a time: the #882 prototype (the owner, 2026-12-23:
-    "prototype integrating the patching dialog into the tab as a process"), shown to the owner before it replaces the
-    join dialog. The join's panel (``expgui.atlas.JoinPanel``: its points with an in/out tick each, the factor choice,
-    the close-up with the residuals) with Back and Next through the joins, as the old Ref Patch stepped through them,
-    Apply and Restore as the dialog's, and Discard for the ticks not yet applied. Moving to another join with changes
-    not applied applies them first; the panel then opens that join once the reduction has landed (its numbers are the
-    new reduction's)."""
-
-    def __init__(self, page):
-        super().__init__()
-        self.page, self.model = page, page.model
-        self.setObjectName('reflJoinProcess')
-        self.setFrameShape(QFrame.StyledPanel)
-        self.index = 0                   # the join on show
-        self.pending = None              # the join to open once the reduction in flight has landed
-        self.shownAtlas = None           # the atlas the panel was made from
-        self.applied = set()             # the joins whose choices were applied here (the steps line marks them)
-        self.panel = None
-        v = QVBoxLayout(self)
-        v.setContentsMargins(6, 4, 6, 4)
-        top = QHBoxLayout()
-        self.title = QLabel('')
-        self.title.setObjectName('reflJoinProcessTitle')
-        self.title.setStyleSheet('font-weight: 600;')
-        top.addWidget(self.title)
-        top.addStretch(1)
-        self.steps = QLabel('')
-        self.steps.setObjectName('reflJoinProcessSteps')
-        self.steps.setToolTip('The joins in order: the one on show in bold, a tick where a choice was applied here')
-        top.addWidget(self.steps)
-        v.addLayout(top)
-        self.holder = QVBoxLayout()
-        v.addLayout(self.holder, 1)
-        row = QHBoxLayout()
-        self.backButton = QPushButton('◀ Back')
-        self.backButton.setObjectName('reflJoinBackPushButton')
-        self.backButton.setToolTip('The join before; changes not applied here are applied first')
-        self.discardButton = QPushButton('Discard')
-        self.discardButton.setObjectName('reflJoinCancelPushButton')
-        self.discardButton.setToolTip('Put back the ticks and the factor choice not yet applied at this join')
-        self.restoreButton = QPushButton('Restore this join\'s drops')
-        self.restoreButton.setObjectName('reflJoinProcessRestorePushButton')
-        self.restoreButton.setToolTip('Reduce again without the drops made at this join (the points come back)')
-        self.applyButton = QPushButton('Apply')
-        self.applyButton.setObjectName('reflJoinProcessApplyPushButton')
-        self.applyButton.setToolTip('Reduce again with the points unticked left out and the factor chosen, and stay '
-                                    'at this join')
-        self.nextButton = QPushButton('Next ▶')
-        self.nextButton.setObjectName('reflJoinNextPushButton')
-        self.nextButton.setToolTip('The next join; changes not applied here are applied first')
-        for b in (self.backButton, self.discardButton, self.restoreButton):
-            row.addWidget(b)
-        row.addStretch(1)
-        for b in (self.applyButton, self.nextButton):
-            row.addWidget(b)
-        v.addLayout(row)
-        self.backButton.clicked.connect(lambda: self.go(self.index - 1))
-        self.nextButton.clicked.connect(lambda: self.go(self.index + 1))
-        self.discardButton.clicked.connect(lambda: self.load(self.index))
-        self.applyButton.clicked.connect(self.apply)
-        self.restoreButton.clicked.connect(self.restore)
-
-    def joins(self):
-        a = self.model.atlas
-        return [] if a is None or isinstance(a, Exception) else a.joins
-
-    def refresh(self):
-        """After the model changed: while a reduction runs, wait; a new atlas, open the join waited for (or the one on
-        show) from it; the same atlas, keep the panel and its ticks."""
-        if self.model.running:
-            self.title.setText('Reducing…')
-            self._enable(False)
-            return
-        a = self.model.atlas
-        if not self.joins():
-            self._clear('No joins: one scan, or no result yet' if self.model.result is not None or a is None else
-                        'The atlas could not be made: %s' % a)
-            return
-        if a is self.shownAtlas and self.panel is not None:
-            self._enable(True)
-            return
-        k, self.pending = (self.pending if self.pending is not None else self.index), None
-        self.load(k)
-
-    def load(self, k):
-        """Open join ``k`` (clamped) from the model's atlas: its panel, the title, the steps line and the buttons."""
-        from .atlas import JoinPanel
-        joins = self.joins()
-        if not joins:
-            self._clear('No joins yet')
-            return
-        k = max(0, min(int(k), len(joins) - 1))
-        self.index = k
-        if self.panel is not None:
-            self.panel.setParent(None)
-            self.panel.deleteLater()
-        self.panel = JoinPanel(self, self.model.atlas, k, self.model)
-        self.panel.edited.connect(self._enable_apply)
-        self.holder.addWidget(self.panel)
-        self.shownAtlas = self.model.atlas
-        J = joins[k]
-        self.title.setText('Join %d of %d: S# %s → S# %s' % (k + 1, len(joins), J.scan_a, J.scan_b))
-        self.steps.setText(' · '.join(('<b>%d</b>' if i == k else '%d') % (i + 1) +
-                                      (' ✓' if i in self.applied else '') for i in range(len(joins))))
-        self._enable(True)
-        t = self.page.joinTable
-        if t.currentRow() != k and k < t.rowCount():
-            t.blockSignals(True)
-            t.selectRow(k)
-            t.blockSignals(False)
-        self.page.draw_patched()                           # the join on show darker on the curve
-
-    def go(self, k):
-        """To join ``k``: with changes not applied at this join, apply them and open ``k`` once reduced. The join on
-        show is no move (the table re-selects its row when it is filled again); while an Apply is being reduced, a
-        move only changes the join to open when it lands."""
-        n = len(self.joins())
-        if not n or not (0 <= k < n):
-            return
-        if k == self.index and self.panel is not None:
-            return
-        if self.pending is not None:
-            self.pending = k
-            return
-        if self.panel is not None and self.panel.changed():
-            self.pending = k
-            self._apply_panel()
-        else:
-            self.load(k)
-
-    def apply(self):
-        if self.panel is not None and self.panel.changed():
-            self.pending = self.index
-            self._apply_panel()
-
-    def restore(self):
-        self.pending = self.index
-        self.applied.discard(self.index)
-        j = self.joins()[self.index].join
-        self._enable(False)
-        apply_join(self.model, j, None, None, True)
-
-    def _apply_panel(self):
-        p = self.panel
-        self.applied.add(self.index)
-        self._enable(False)
-        apply_join(self.model, p.j.join, p.dropped() or None, p.factor_choice(), False)
-
-    def _enable(self, on):
-        n = len(self.joins())
-        self.backButton.setEnabled(on and self.index > 0)
-        self.nextButton.setEnabled(on and self.index < n - 1)
-        self.discardButton.setEnabled(on and self.panel is not None)
-        self.restoreButton.setEnabled(on and self.panel is not None and bool(self.panel._current_drops()))
-        self._enable_apply(on)
-
-    def _enable_apply(self, on=True):
-        self.applyButton.setEnabled(bool(on) and self.panel is not None and self.panel.changed()
-                                    and not self.model.running)
-
-    def _clear(self, text):
-        if self.panel is not None:
-            self.panel.setParent(None)
-            self.panel.deleteLater()
-            self.panel = None
-        self.shownAtlas = None
-        self.title.setText(text)
-        self.steps.setText('')
-        self._enable(False)
+JOIN_ON_SHOW = '#dbe8fb'                   # the join being worked on: its row and its points (light blue)
+JOIN_ACCEPTED = '#d8efdc'                  # a join accepted (Apply, or Next past it): light green (the owner, #882)
+PICK_PX = 7                                # a click on the join's close-up takes the nearest point this close (px)
+TIE_PX = 3                                 # points this much farther than the nearest count as tied (px)
 
 
 class PatchingPage(_ReflPage):
-    """Reflectivity › Patching (the owner, 2026-12-23, #882: "patching first"; m882a): how the scans are joined into
-    one curve, and each join checked. The join dialog opens from a double-click on a join."""
+    """Reflectivity › Patching (#882): the joins of the scans into one curve, worked through in the page, one at a
+    time (the owner, 2026-12-23: "Replace [the join dialog], fix labels, but figure out how to have only one selector
+    list. Here's how: Each join gets highlighted in the list, and then after it is accepted its color changes. Put the
+    two figures side by side on top and one wide list below").
+
+    - On top, side by side: the patched curve with each join's overlap shaded (the join on show darker), and the join
+      on show's close-up (``expgui.atlas.draw_join``: the two scans, the joint fit, the points left out, the
+      residuals).
+    - Below, one wide list (``joinTree``): a row per join (its scans, overlap, its own factor, the step against the
+      foils, the flags), with its overlap's points under it, each with an in/out tick. The join on show is
+      highlighted and opened; a join accepted (Apply, or Next past it) turns green. A click on another join goes to
+      it.
+    - Then the scale on scan b (all joins up to this one: as reduced, the joint fit alone, the foils' ratio) and Back,
+      Discard, Restore, Apply, Next. Moving to another join with changes not applied applies them first; the join
+      then opens from the new reduction. A click on a join's band in Reduce & fit's atlas opens this page at it."""
 
     def __init__(self, model):
         super().__init__()
         self.model = model
         self.setObjectName('reflPatchingPage')
+        self.index = 0                   # the join on show
+        self.pending = None              # the join to open once the reduction in flight has landed
+        self.shownAtlas = None           # the atlas the list was made from
+        self.accepted = set()            # the joins accepted (Apply, or Next past them)
+        self.rows = []                   # the join on show's rows (expgui.atlas.join_rows)
+        self.known = None                # the join on show's scale from the foils, or None
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Reflectivity · Patching',
@@ -661,49 +516,88 @@ class PatchingPage(_ReflPage):
         lv.addStretch(1)
         h.addWidget(scroll)
         right = QWidget()
-        g = QGridLayout(right)
-        g.setContentsMargins(0, 0, 0, 0)
-        c1, self.figP, self.canP = figure_card('The patched curve, its joins shaded (the overlaps)')
-        c3, self.figJ, self.canJ = figure_card('Join factors ± error, against the calibrated foils (×)')
-        jc = QWidget()
-        jv = QVBoxLayout(jc)
-        jv.setContentsMargins(0, 0, 0, 0)
-        jl = QLabel('Joins: select one for its close-up, double-click to open it')
-        jl.setStyleSheet('font-weight: 600;')
-        jv.addWidget(jl)
-        self.joinTable = QTableWidget(0, 6)
-        self.joinTable.setObjectName('reflJoinTableWidget')
-        self.joinTable.setHorizontalHeaderLabels(['join', 'scans', 'Qz overlap', 'factor', 'vs foils', 'flags'])
-        self.joinTable.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.joinTable.horizontalHeader().setStretchLastSection(True)
-        self.joinTable.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.joinTable.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.joinTable.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        addendumtip.tip(self.joinTable, 'Every join of the patch, checked: its factor, its step against the foils '
-                                        'and its flags.', 'exp.ref.join-table')
-        self.joinTable.verticalHeader().hide()             # the join column numbers the rows
-        jv.addWidget(self.joinTable, 2)
-        c4, self.figC, self.canC = figure_card('The selected join: scan a and scan b × its factor in the overlap',
-                                               height=150)
-        jv.addWidget(c4, 3)
-        g.addWidget(c1, 0, 0)
-        g.addWidget(jc, 0, 1)
-        g.addWidget(c3, 1, 0, 1, 2)
-        self.factorsCard, self.closeupCard, self.rightGrid = c3, c4, g
-        self.topCards = (c1, jc)
-        self.process = JoinProcess(self)                   # the #882 prototype, shown by its tick
-        self.process.hide()
-        g.addWidget(self.process, 1, 0, 1, 2)
-        g.setRowStretch(0, 3)
-        g.setRowStretch(1, 2)
-        g.setColumnStretch(0, 1)
-        g.setColumnStretch(1, 1)
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        top = QSplitter(Qt.Horizontal)
+        c1, self.figP, self.canP = figure_card('The patched curve, its joins shaded (the one on show darker)')
+        c2, self.figC, self.canC = figure_card('The join on show: the two scans, the joint fit, the residuals')
+        top.addWidget(c1)
+        top.addWidget(c2)
+        top.setChildrenCollapsible(False)
+        rv.addWidget(top, 3)
+        head = QHBoxLayout()
+        self.title = QLabel('')
+        self.title.setObjectName('reflJoinProcessTitle')
+        self.title.setStyleSheet('font-weight: 600;')
+        self.title.setWordWrap(True)
+        head.addWidget(self.title, 1)
+        self.steps = QLabel('')
+        self.steps.setObjectName('reflJoinProcessSteps')
+        self.steps.setToolTip('The joins in order: the one on show in bold, a tick where it was accepted')
+        head.addWidget(self.steps)
+        rv.addLayout(head)
+        self.joinTree = QTreeWidget()
+        self.joinTree.setObjectName('reflJoinTree')
+        self.joinTree.setHeaderLabels(['in', 'scan', 'Qz', 'R', 'σ', 'residual (σ)', 'in the fit'])
+        self.joinTree.setRootIsDecorated(True)
+        self.joinTree.setUniformRowHeights(True)
+        addendumtip.tip(self.joinTree, 'Every join with its overlap\'s points: the join on show highlighted, a join '
+                                       'turns green once accepted; untick a point to leave it out.',
+                        'exp.ref.join-table')
+        rv.addWidget(self.joinTree, 3)
+        self.scaleBox = QGroupBox('')
+        self.scaleBox.setObjectName('reflJoinScaleBox')
+        sv = QVBoxLayout(self.scaleBox)
+        sv.setContentsMargins(6, 2, 6, 2)
+        self.scaleGroup = QButtonGroup(self)
+        self.choices = {}
+        from .atlas import SCALE_TIPS
+        for key in ('default', 'fit', 'known'):
+            rb = QRadioButton('')
+            rb.setObjectName('reflJoinFactor_%s' % key)
+            rb.setToolTip(SCALE_TIPS[key])
+            self.scaleGroup.addButton(rb)
+            self.choices[key] = rb
+            sv.addWidget(rb)
+        rv.addWidget(self.scaleBox)
+        row = QHBoxLayout()
+        self.backButton = QPushButton('◀ Back')
+        self.backButton.setObjectName('reflJoinBackPushButton')
+        self.backButton.setToolTip('The join before; changes not applied here are applied first')
+        self.discardButton = QPushButton('Discard')
+        self.discardButton.setObjectName('reflJoinCancelPushButton')
+        self.discardButton.setToolTip('Put back the ticks and the scale choice not yet applied at this join')
+        self.restoreButton = QPushButton('Restore this join\'s drops')
+        self.restoreButton.setObjectName('reflJoinRestorePushButton')
+        self.restoreButton.setToolTip('Reduce again without the drops made at this join (the points come back)')
+        self.applyButton = QPushButton('Apply')
+        self.applyButton.setObjectName('reflJoinApplyPushButton')
+        self.applyButton.setToolTip('Reduce again with the points unticked left out and the scale chosen, and accept '
+                                    'this join')
+        self.nextButton = QPushButton('Next ▶')
+        self.nextButton.setObjectName('reflJoinNextPushButton')
+        self.nextButton.setToolTip('Accept this join and go to the next; changes not applied here are applied first')
+        for b in (self.backButton, self.discardButton, self.restoreButton):
+            row.addWidget(b)
+        row.addStretch(1)
+        for b in (self.applyButton, self.nextButton):
+            row.addWidget(b)
+        rv.addLayout(row)
         self.provenanceLabel = self._provenance_label('reflPatchProvenanceLabel')
-        g.addWidget(self.provenanceLabel, 2, 0, 1, 2)
+        rv.addWidget(self.provenanceLabel)
         h.addWidget(right, 1)
-        self.joinTable.itemSelectionChanged.connect(self.join_selected)
-        self.joinTable.cellDoubleClicked.connect(lambda row, _col: self.join_opened(row))
-        self._dialog = None
+        self.backButton.clicked.connect(lambda: self.go(self.index - 1))
+        self.nextButton.clicked.connect(self.next_join)
+        self.discardButton.clicked.connect(lambda: self.load(self.index))
+        self.applyButton.clicked.connect(self.apply)
+        self.restoreButton.clicked.connect(self.restore)
+        self.canC.mpl_connect('button_press_event', self.closeup_clicked)
+        self.canC.setToolTip('Click a point of the overlap to leave it out (it stays as a ghost) or to put it back')
+        self.joinTree.itemChanged.connect(self.tick_changed)
+        self.joinTree.itemClicked.connect(self.item_clicked)
+        self.scaleGroup.buttonClicked.connect(lambda *_a: self._enable(True))
+        model.seriesChanged.connect(self.new_series)
+        model.joinRequested.connect(self.open_join)
         self._follow(model)
         self.show_result()
 
@@ -727,168 +621,328 @@ class PatchingPage(_ReflPage):
         addendumtip.tip(self.betweenCheck, 'An extra step error at each join for what changes between the two scans.',
                         'prefs.patch-between-scans')
         f.addRow(self.betweenCheck)
-        self.processCheck = QCheckBox('Work through the joins here (prototype)')
-        self.processCheck.setObjectName('reflJoinProcessCheckBox')
-        self.processCheck.setToolTip('Work the joins through one at a time in this page instead of in the join '
-                                     'dialog: a prototype for the owner to try (#882).')
-        f.addRow(self.processCheck)
         self.methodCombo.currentIndexChanged.connect(self.settings_changed)
         self.betweenCheck.toggled.connect(self.settings_changed)
-        self.processCheck.toggled.connect(self.show_process)
         return box
-
-    def show_process(self, on):
-        """The prototype's tick: the joins worked through in the page (``JoinProcess``) in place of the close-up and
-        the factors, from the join selected in the table."""
-        self.process.setVisible(on)
-        self.factorsCard.setVisible(not on)
-        self.closeupCard.setVisible(not on)
-        self.rightGrid.setRowStretch(0, 2 if on else 3)    # the process gets the room: its points table and plot
-        self.rightGrid.setRowStretch(1, 5 if on else 2)
-        for w in self.topCards:
-            w.setMaximumHeight(PROCESS_TOP_HEIGHT if on else 16777215)
-        if on:
-            self.process.load(max(self.joinTable.currentRow(), 0))
-
-    def join_selected(self):
-        """A join chosen in the table: its close-up, or with the prototype on, that join in the process."""
-        self.draw_closeup()
-        if self.process.isVisible() and self.joinTable.currentRow() >= 0:
-            self.process.go(self.joinTable.currentRow())
-
-    def join_opened(self, row):
-        """A double-click on a join: its dialog, or with the prototype on, that join in the process."""
-        if self.process.isVisible():
-            self.process.go(row)
-        else:
-            self.open_join(row)
 
     def read_settings(self):
         st = self.model.settings
         st['method'] = self.methodCombo.currentData()
         st['between_scans'] = self.betweenCheck.isChecked()
 
+    # ---- the joins, one at a time
+    def joins(self):
+        a = self.model.atlas
+        return [] if a is None or isinstance(a, Exception) else a.joins
+
+    def new_series(self):
+        self.accepted.clear()
+        self.index, self.pending = 0, None
+
     def show_result(self, *_a):
         self.show_provenance()
         self.resultBox.refresh()
-        self.fill_joins()
-        self.draw_joins()
-        self.draw_closeup()
-        if self.process.isVisible():
-            self.process.refresh()
+        self.refresh_joins()
 
-    def open_join(self, row):
-        """The join of row ``row`` in its dialog (expgui.atlas.JoinDialog), as a click on it in the atlas opens it;
-        its Apply reduces again (apply_join). The prototype of #882 works the joins through in this page instead."""
-        from .atlas import JoinDialog
+    def refresh_joins(self):
+        """After the model changed: while a reduction runs, wait; a new atlas, the list made again and the join waited
+        for (or the one on show) opened from it; the same atlas, the list and its ticks stay."""
+        if self.model.running:
+            self.title.setText('Reducing…')
+            self._enable(False)
+            return
         a = self.model.atlas
-        if a is None or isinstance(a, Exception) or not (0 <= row < len(a.joins)):
-            self.status.setText('No join to open: reduce the series first.')
-            return None
-        dlg = JoinDialog(self, a, row, self.model)
-        self._dialog = dlg
-        dlg.applied.connect(lambda *args: apply_join(self.model, *args))
-        dlg.show()
-        return dlg
+        if not self.joins():
+            self._clear('No result yet: choose a series' if self.model.result is None else
+                        'One scan: no join' if a is not None and not isinstance(a, Exception) else
+                        'The atlas could not be made: %s' % a)
+            return
+        if a is self.shownAtlas:
+            self._enable(True)
+            return
+        k, self.pending = (self.pending if self.pending is not None else self.index), None
+        self.load(k)
 
-    def fill_joins(self):
-        t = self.joinTable
-        keep = t.currentRow()
+    def load(self, k):
+        """Open join ``k`` (clamped): the list made again with it highlighted and its points ticked in, its scale
+        choices, the two figures, the steps line and the buttons."""
+        joins = self.joins()
+        if not joins:
+            self._clear('No joins yet')
+            return
+        from . import atlas as A
+        k = max(0, min(int(k), len(joins) - 1))
+        self.index = k
+        self.shownAtlas = self.model.atlas
+        J = joins[k]
+        self.rows = A.join_rows(J)
+        self.fill_tree()
+        options, self.known = A.scale_options(self.model.atlas, J)
+        self.scaleBox.setTitle('The scale on S# %s, all joins up to this one (it multiplies scan b)' % J.scan_b)
+        for key, text, enabled in options:
+            self.choices[key].setText(text)
+            self.choices[key].setEnabled(enabled)
+        self.choices['default'].setChecked(True)
+        said = A.join_summary(J)
+        self.title.setText('Join %d of %d: S# %s → S# %s, Qz %.4f–%.4f. %s.' % (
+            k + 1, len(joins), J.scan_a, J.scan_b, J.q_lo, J.q_hi, said[:1].upper() + said[1:]))
+        self.steps.setText(' · '.join(('<b>%d</b>' if i == k else '%d') % (i + 1) +
+                                      (' ✓' if i in self.accepted else '') for i in range(len(joins))))
+        self.draw_patched()
+        self.draw_closeup()
+        self._enable(True)
+
+    def _join_text(self, i, J):
+        """A join row's words: its scans, its overlap, its own factor (this join alone, from the join checks), the
+        step against the foils, the flags, and whether it was accepted."""
+        cs = self.model.checks
+        bits = ['Join %d · S# %s → S# %s · Qz %.3f–%.3f' % (i + 1, J.scan_a, J.scan_b, J.q_lo, J.q_hi)]
+        if i < len(cs):
+            c = cs[i]
+            bits.append('factor (this join) %.4f ± %.2f %%' % (math.exp(c.delta), 100 * c.err))
+            if c.step is not None:
+                bits.append('vs foils %+.1f %% (z %+.1f)' % (100 * c.step, c.z))
+            bits.append('; '.join(c.flags) or 'ok')
+        if i in self.accepted:
+            bits.append('✓ accepted')
+        return ' · '.join(bits)
+
+    def fill_tree(self):
+        from . import atlas as A
+        t = self.joinTree
         t.blockSignals(True)
-        t.setRowCount(0)
-        for c in self.model.checks:
-            r = t.rowCount()
-            t.insertRow(r)
-            vs = '' if c.step is None else '%+.1f %% (z %+.1f)' % (100 * c.step, c.z)
-            cells = [str(c.join), '%s→%s' % (c.scan_a, c.scan_b), '%.3f–%.3f' % (c.q_lo, c.q_hi),
-                     '%.4f ± %.2f %%' % (math.exp(c.delta), 100 * c.err), vs, '; '.join(c.flags) or 'ok']
-            for k, text in enumerate(cells):
-                it = QTableWidgetItem(text)
-                if k == 5 and c.flags:
-                    it.setForeground(Qt.darkYellow)
-                it.setToolTip(c.summary())
-                t.setItem(r, k, it)
+        t.clear()
+        bold = QFont()
+        bold.setBold(True)
+        for i, J in enumerate(self.joins()):
+            top = QTreeWidgetItem([self._join_text(i, J)])
+            top.setToolTip(0, top.text(0))
+            top.setData(0, CELL_JOIN, i)
+            t.addTopLevelItem(top)
+            top.setFirstColumnSpanned(True)
+            on = i == self.index
+            colour = JOIN_ON_SHOW if on else (JOIN_ACCEPTED if i in self.accepted else None)
+            if on:
+                top.setFont(0, bold)
+            if colour:
+                top.setBackground(0, QBrush(QColor(colour)))
+            rows = self.rows if on else A.join_rows(J)
+            for side, k, q, r, s, res, used in rows:
+                cells = ['', 'S# %s' % (J.scan_a if side == 'a' else J.scan_b) + (' (so far)' if side == 'a' else ''),
+                         '%.5f' % q, '%.4g' % r, '%.2g' % s, res, '✓' if used else '']
+                it = QTreeWidgetItem(cells)
+                it.setData(0, CELL_JOIN, i)
+                it.setData(1, CELL_JOIN, (side, k))
+                flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+                if on:
+                    flags |= Qt.ItemIsUserCheckable
+                    it.setToolTip(0, A.row_effect(J, side, k))
+                it.setFlags(flags)
+                it.setCheckState(0, Qt.Checked)
+                if colour:
+                    for c in range(len(cells)):
+                        it.setBackground(c, QBrush(QColor(colour)))
+                top.addChild(it)
+            top.setExpanded(on)
+        for c in range(1, t.columnCount()):
+            t.resizeColumnToContents(c)
         t.blockSignals(False)
-        if t.rowCount():
-            t.selectRow(keep if 0 <= keep < t.rowCount() else 0)
+        current = t.topLevelItem(self.index)
+        if current is not None:                            # the joins before stay in view while they fit
+            t.scrollToTop()
+            t.scrollToItem(current, QAbstractItemView.EnsureVisible)
 
+    def out(self):
+        """The join on show's points unticked: (side, k)."""
+        top = self.joinTree.topLevelItem(self.index)
+        if top is None:
+            return set()
+        return {top.child(r).data(1, CELL_JOIN) for r in range(top.childCount())
+                if top.child(r).checkState(0) != Qt.Checked}
+
+    def dropped(self):
+        from . import atlas as A
+        joins = self.joins()
+        return A.drops_of(joins[self.index], self.rows, self.out()) if joins else []
+
+    def factor_choice(self):
+        J = self.joins()[self.index] if self.joins() else None
+        if J is None:
+            return None
+        if self.choices['fit'].isChecked() and J.fitted:
+            return tuple(float(x) for x in J.fitted)
+        if self.choices['known'].isChecked() and self.known:
+            return tuple(float(x) for x in self.known)
+        return None
+
+    def changed(self):
+        """Whether a point of the join on show is unticked or another scale is chosen."""
+        return bool(self.dropped()) or self.factor_choice() is not None
+
+    def current_drops(self):
+        joins = self.joins()
+        st = self.model.settings or {}
+        return bool(joins) and bool((st.get('drops') or {}).get(joins[self.index].join))
+
+    def tick_changed(self, item, column):
+        if column == 0 and item.parent() is not None and item.data(0, CELL_JOIN) == self.index:
+            self.draw_closeup()
+            self._enable(True)
+
+    def point_item(self, key):
+        """The list's row of the join on show's point ``key`` (side, k), or None."""
+        top = self.joinTree.topLevelItem(self.index)
+        if top is None:
+            return None
+        return next((top.child(r) for r in range(top.childCount()) if top.child(r).data(1, CELL_JOIN) == key), None)
+
+    def closeup_clicked(self, event):
+        """A click on the join's close-up (the owner, 2026-12-23: "Make the point keep/drop a mouse driven interface
+        on the join plot, with ghost points for those excluded"): the point of the overlap nearest the click, within
+        ``PICK_PX``, of either scan, is left out or put back; its tick in the list follows, and the list redraws the
+        plot (``tick_changed``)."""
+        from . import atlas as A
+        joins, axes = self.joins(), self.figC.axes
+        if not joins or not axes or event.inaxes is not axes[0] or event.x is None or not self.rows:
+            return
+        J = joins[self.index]
+        f = A.join_scale(J)
+        ax = axes[0]
+        reach = PICK_PX * max(1.0, self.canC.devicePixelRatioF())
+        hits = []
+        for side, k, q, r, *_rest in self.rows:
+            y = r * (f if side == 'b' else 1.0)
+            if not (y > 0):
+                continue
+            px, py = ax.transData.transform((q, y))
+            dist = math.hypot(px - event.x, py - event.y)
+            if dist <= reach:
+                hits.append((dist, side, k))
+        if not hits:
+            return
+        # the overlap's points of the two scans often sit on each other (the same Qz, the scale matched): within
+        # TIE_PX of the nearest, the new scan's point (b) is the one taken, as it is the one usually left out
+        d0 = min(h[0] for h in hits)
+        tied = [h for h in hits if h[0] <= d0 + TIE_PX]
+        _d, side, k = min(tied, key=lambda h: (h[1] != 'b', h[0]))
+        item = self.point_item((side, k))
+        if item is not None:
+            item.setCheckState(0, Qt.Unchecked if item.checkState(0) == Qt.Checked else Qt.Checked)
+            self.joinTree.scrollToItem(item)               # the list shows the row the plot changed
+
+    def item_clicked(self, item, _column):
+        j = item.data(0, CELL_JOIN)
+        if j is not None and j != self.index:
+            self.go(j)
+
+    def open_join(self, j):
+        """A click on join ``j`` in Reduce & fit's atlas (``joinRequested``): that join on show here."""
+        self.go(j)
+
+    def go(self, k):
+        """To join ``k``: with changes not applied at this join, apply them and open ``k`` once reduced. The join on
+        show is no move; while an Apply is being reduced, a move only changes the join to open when it lands."""
+        n = len(self.joins())
+        if not n or not (0 <= k < n) or (k == self.index and self.shownAtlas is not None):
+            return
+        if self.pending is not None:
+            self.pending = k
+            return
+        if self.changed():
+            self.pending = k
+            self._apply()
+        else:
+            self.load(k)
+
+    def next_join(self):
+        """Accept the join on show (applying its changes first, if any) and go to the next."""
+        self.accepted.add(self.index)
+        if self.index + 1 < len(self.joins()):
+            self.go(self.index + 1)
+        elif self.changed():
+            self.pending = self.index
+            self._apply()
+        else:
+            self.load(self.index)
+
+    def apply(self):
+        self.accepted.add(self.index)
+        self.pending = self.index
+        if self.changed():
+            self._apply()
+        else:
+            self.pending = None
+            self.load(self.index)
+
+    def restore(self):
+        joins = self.joins()
+        if not joins:
+            return
+        self.pending = self.index
+        self.accepted.discard(self.index)
+        self._enable(False)
+        apply_join(self.model, joins[self.index].join, None, None, True)
+
+    def _apply(self):
+        J = self.joins()[self.index]
+        drops, factor = self.dropped(), self.factor_choice()
+        self._enable(False)
+        apply_join(self.model, J.join, drops or None, factor, False)
+
+    def _enable(self, on):
+        n = len(self.joins())
+        busy = self.model.running
+        on = bool(on) and not busy and n > 0
+        self.backButton.setEnabled(on and self.index > 0)
+        self.nextButton.setEnabled(on)
+        self.discardButton.setEnabled(on)
+        self.restoreButton.setEnabled(on and self.current_drops())
+        self.applyButton.setEnabled(on)
+
+    def _clear(self, text):
+        self.joinTree.clear()
+        self.shownAtlas = None
+        self.rows = []
+        self.title.setText(text)
+        self.steps.setText('')
+        self.scaleBox.setTitle('')
+        for rb in self.choices.values():
+            rb.setText('')
+            rb.setEnabled(False)
+        self.draw_patched()
+        self.draw_closeup()
+        self._enable(False)
+
+    # ---- the figures
     def draw_patched(self):
-        """The patched curve R against Qz, each join's overlap shaded and named (the selected one darker)."""
+        """The patched curve R against Qz, each join's overlap shaded and numbered (the join on show darker)."""
         fig = self.figP
         fig.clf()
         ax = fig.add_subplot(111)
-        r, cs = self.model.result, self.model.checks
+        r, joins = self.model.result, self.joins()
         if r is None:
             message_on(ax, 'Reducing…' if self.model.running else 'Choose a series: it is reduced at once')
             self.canP.draw_idle()
             return
         d = np.asarray(r.ref, float)
         ax.errorbar(d[:, 0], d[:, 1], d[:, 2], fmt='o', ms=2.5, lw=0.7, color='#2f6fdf')
-        sel = self.joinTable.currentRow()
-        for k, c in enumerate(cs):
-            ax.axvspan(c.q_lo, c.q_hi, color='#d95f02', alpha=0.35 if k == sel else 0.15, lw=0)
-            ax.annotate(str(c.join), ((c.q_lo + c.q_hi) / 2, 1.0), xycoords=('data', 'axes fraction'),
+        for k, J in enumerate(joins):
+            ax.axvspan(J.q_lo, J.q_hi, color='#d95f02', alpha=0.4 if k == self.index else 0.12, lw=0)
+            ax.annotate(str(k + 1), ((J.q_lo + J.q_hi) / 2, 1.0), xycoords=('data', 'axes fraction'),
                         ha='center', va='top', fontsize=7, color='#a04000')
         ax.set_yscale('log')
         ax.set_xlabel('Qz (1/Å)')
         ax.set_ylabel('R (patched)')
         self.canP.draw_idle()
 
-    def draw_joins(self):
-        fig = self.figJ
-        fig.clf()
-        ax = fig.add_subplot(111)
-        cs = self.model.checks
-        if not cs:
-            message_on(ax, 'No joins yet' if self.model.result is None else 'One scan: no join')
-            self.canJ.draw_idle()
-            return
-        j = [c.join for c in cs]
-        ax.errorbar(j, [math.exp(c.delta) for c in cs], [math.exp(c.delta) * c.err for c in cs], fmt='o',
-                    color='#2f6fdf', label='fitted')
-        kn = [(c.join, math.exp(c.known), math.exp(c.known) * (c.known_err or 0)) for c in cs
-              if c.known is not None and c.truth == 'foils']
-        if kn:
-            ax.errorbar([k[0] for k in kn], [k[1] for k in kn], [k[2] for k in kn], fmt='x', ms=8, color='#d95f02',
-                        label='calibrated foils')
-        same = [c.join for c in cs if c.truth == 'same absorber']
-        if same:
-            ax.plot(same, [1.0] * len(same), '+', ms=9, color='#1b9e77', label='same absorber: 1')
-        ax.set_xticks(j)
-        ax.set_xlabel('join')
-        ax.set_ylabel('factor (scan b ×)')
-        ax.set_yscale('log')
-        ax.legend(fontsize=7, frameon=False)
-        self.canJ.draw_idle()
-
     def draw_closeup(self):
-        """The selected join's close-up, and the curve with that join's overlap darker."""
-        self.draw_patched()
-        fig = self.figC
-        fig.clf()
-        ax = fig.add_subplot(111)
-        r, cs = self.model.result, self.model.checks
-        rows = self.joinTable.selectionModel().selectedRows() if self.joinTable.selectionModel() else []
-        if r is None or not cs:
-            message_on(ax, 'Select a join')
-            self.canC.draw_idle()
-            return
-        c = cs[rows[0].row() if rows else 0]
-        a = np.asarray(r.per_scan[c.scan_a], float)
-        b = np.asarray(r.per_scan[c.scan_b], float)
-        lo, hi = c.q_lo, c.q_hi
-        pad = 0.6 * (hi - lo) + 1e-4
-        f = math.exp(c.delta)
-        for d, scale, colour, name in ((a, 1.0, '#2f6fdf', 'S# %s' % c.scan_a),
-                                       (b, f, '#d95f02', 'S# %s × %.4f' % (c.scan_b, f))):
-            s = (d[:, 0] >= lo - pad) & (d[:, 0] <= hi + pad)
-            ax.errorbar(d[s, 0], d[s, 1] * scale, d[s, 2] * scale, fmt='o', ms=3, lw=0.8, color=colour, label=name)
-        ax.axvspan(lo, hi, color='#dddddd', alpha=0.5, lw=0)
-        ax.set_yscale('log')
-        ax.set_xlabel('Qz (1/Å)')
-        ax.set_ylabel('R (each scan, unpatched)')
-        ax.set_title('join %d%s' % (c.join, ': ' + '; '.join(c.flags) if c.flags else ''), fontsize=8)
-        ax.legend(fontsize=7, frameon=False)
+        from . import atlas as A
+        joins = self.joins()
+        if not joins or self.shownAtlas is None:
+            self.figC.clf()
+            message_on(self.figC.add_subplot(111), 'No join on show')
+        else:
+            A.draw_join(self.figC, self.model.atlas, joins[self.index], self.out())
         self.canC.draw_idle()
 
 
@@ -919,7 +973,7 @@ class ReducePage(_ReflPage):
         from expgui.atlas import AtlasWidget
         self.atlasWidget = AtlasWidget(self, model)            # #449: in place of the R and R/RF cards
         self.figR, self.canR = self.atlasWidget.fig, self.atlasWidget.canvas
-        self.atlasWidget.joinApplied.connect(lambda *args: apply_join(self.model, *args))
+        self.atlasWidget.joinRequested.connect(self.model.joinRequested.emit)   # Patching opens it (#882)
         g.addWidget(self.atlasWidget, 1)
         self.provenanceLabel = self._provenance_label('reflProvenanceLabel')
         g.addWidget(self.provenanceLabel)

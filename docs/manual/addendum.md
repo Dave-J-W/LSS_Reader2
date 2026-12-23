@@ -1512,11 +1512,11 @@ How each point's error is drawn: 1σ bars of the total (default) or of the measu
 The ROI box, horizontal and vertical pixels ("H,V"), as the Reflectivity tab's Slit(H,V); the reader sums slit − 2 (PHYSICS_ISSUES P12). On the Pilatus 1M the box turns with the frame (#238).
 
 <a id="exp.ref.join-table"></a>
-### The join table
-<!-- key: exp.ref.join-table; controls: reflJoinTableWidget -->
-*Experiment layout › Reflectivity › Reduce & fit, under the atlas*
+### The joins and their points (Patching)
+<!-- key: exp.ref.join-table; controls: reflJoinTree -->
+*Experiment layout › Reflectivity › Patching, under the two figures*
 
-Every join of the patch, checked (Experiment.join_checks, the reader's join checks): the factor scan b is multiplied by and its error; against the calibrated foils where the absorbers differ (the step in % and its pull z); the flags (slit blades moved, Monc/Monp jump, a slope change, P29). Select a row for its close-up.
+One list of every join of the patch, each with its overlap's points under it (the owner, 2026-12-23, #882: "only one selector list"). A join's row says its scans, its overlap, its factor (this join alone: how much scan b is scaled at this join, from the reader's join checks), its step against the calibrated foils where the absorbers differ (in % and its pull z), and its flags (slit blades moved, Monc/Monp jump, a slope change, P29). The join on show is highlighted and opened: untick a point to leave it out, choose the scale on scan b below (all joins up to this one: as reduced, the joint fit alone, the foils' ratio), and Apply or Next. A join turns green once accepted (Apply, or Next past it). Click another join to go to it; a change not applied is applied first.
 
 <a id="exp.ref.roi-title"></a>
 ### The point's frame

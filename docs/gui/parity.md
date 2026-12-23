@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 159 |
-| gap | 434 |
+| hosted | 162 |
+| gap | 431 |
 | to File › Export… | 29 |
 | old GUI only | 6 |
 | all | 628 |
@@ -23,7 +23,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | gap | controls | what it lacks |
 |---|---|---|
-| patching | 10 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
+| patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
 | panes | 22 | gap 4g: one dock across the bottom of the window, Script, Messages and Errors side by side (#679 idea 1) |
 | preferences | 31 | the Preferences dialog |
 | tools | 10 | the Tools catalogue and Studies |
@@ -140,18 +140,18 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `refpatchsamescan.dropLineEdit` | 0 | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
 | `refpatchsamescan.nextPushButton` | Next>> | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
 | `refpatchsamescan.plotWidget` |  | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
-| `refpatch` | Dialog | Dialog (Reflectivity Patch) | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
-| `refpatch.Label` | Reflectivity Patch between Scans 6 and 7 | Dialog (Reflectivity Patch) | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
-| `refpatch.plotWidget` |  | Dialog (Reflectivity Patch) | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
-| `refpatch.dropPushButton` | Drop | Dialog (Reflectivity Patch) | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
-| `refpatch.restoreAllPushButton` | Restore all | Dialog (Reflectivity Patch), right of the drop field | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
-| `refpatch.dropLineEdit` | 0 | Dialog (Reflectivity Patch) | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
-| `refpatch.knownRatioLabel` | fit +/-0.4%, foils +/-1.5% | Dialog (Reflectivity Patch) | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
-| `refpatch.knownRatioCheckBox` | Known ratio | Dialog (Reflectivity Patch) | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
-| `refpatch.nextPushButton` | Next>> | Dialog (Reflectivity Patch) | gap | patching — stepping through joins is the #882 prototype on Patching (behind its tick), hosted once the owner takes it |
-| `refpatch.backPushButton` | << Back | Dialog (Reflectivity Patch) | gap | patching — stepping through joins is the #882 prototype on Patching (behind its tick), hosted once the owner takes it |
-| `refpatch.cancelPushButton` | Cancel | Dialog (Reflectivity Patch) | gap | patching — stepping through joins is the #882 prototype on Patching (behind its tick), hosted once the owner takes it |
-| `refpatch.joinTableWidget` | Join \| Scans \| Factor \| ± % \| From \| Dropped \| Note | Dialog (Reflectivity Patch), under the buttons | hosted | `reflJoinTableWidget` — the join table of Reflectivity > Patching |
+| `refpatch` | Dialog | Dialog (Reflectivity Patch) | hosted | `reflJoinTree`, `reflJoinProcessTitle` — Patching: the joins worked through in the page (the dialog replaced, #882) |
+| `refpatch.Label` | Reflectivity Patch between Scans 6 and 7 | Dialog (Reflectivity Patch) | hosted | `reflJoinProcessTitle` — the join on show's line on Patching |
+| `refpatch.plotWidget` |  | Dialog (Reflectivity Patch) | hosted | `reflPatchingPage` — the join on show's close-up with the residuals on Patching |
+| `refpatch.dropPushButton` | Drop | Dialog (Reflectivity Patch) | hosted | `reflJoinApplyPushButton` — Apply on Patching leaves the unticked points out |
+| `refpatch.restoreAllPushButton` | Restore all | Dialog (Reflectivity Patch), right of the drop field | hosted | `reflJoinRestorePushButton` — Restore this join's drops on Patching |
+| `refpatch.dropLineEdit` | 0 | Dialog (Reflectivity Patch) | hosted | `reflJoinTree` — the in/out ticks of the join's points in Patching's list |
+| `refpatch.knownRatioLabel` | fit +/-0.4%, foils +/-1.5% | Dialog (Reflectivity Patch) | hosted | `reflJoinFactor_known` — the foils' ratio among the scale choices on Patching |
+| `refpatch.knownRatioCheckBox` | Known ratio | Dialog (Reflectivity Patch) | hosted | `reflJoinFactor_known` — the foils' ratio among the scale choices on Patching |
+| `refpatch.nextPushButton` | Next>> | Dialog (Reflectivity Patch) | hosted | `reflJoinNextPushButton` — Next on Patching: accept this join, go to the next |
+| `refpatch.backPushButton` | << Back | Dialog (Reflectivity Patch) | hosted | `reflJoinBackPushButton` — Back on Patching: the join before |
+| `refpatch.cancelPushButton` | Cancel | Dialog (Reflectivity Patch) | hosted | `reflJoinCancelPushButton` — Discard on Patching: the join's changes not applied |
+| `refpatch.joinTableWidget` | Join \| Scans \| Factor \| ± % \| From \| Dropped \| Note | Dialog (Reflectivity Patch), under the buttons | hosted | `reflJoinTree` — Patching's one list of the joins and their points |
 | `pdburn` | Dialog | Burn test dock | gap | burn — no burn test dock options in the layout |
 | `burnTabWidget` | Trends \| Legacy | Burn test dock | gap | burn — no burn test dock options in the layout |
 | `burnCompareTable` | Compare models: one row per quantity and model | Burn test dock > Compare models | gap | burn — no table of every model side by side |
@@ -697,7 +697,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `reflectivityDataLabel` | Reflectivity Data: | Reflectivity > bottom | hosted | `reflAtlasWidget` — a title only; the atlas and joins table carry the data |
 | `refNormFacCheckBox` | Norm Factor | Reflectivity > bottom | hosted | `reflNormCheckBox` — the divide-by tick of Reduce & fit |
 | `refNormLineEdit` |  | Reflectivity > bottom | hosted | `reflNormSpinBox` — the divide-by factor of Reduce & fit |
-| `refDelPushButton` | Delete | Reflectivity > bottom | hosted | `reflJoinTableWidget`, `reflDropEffectLabel` — points are dropped per join in the joins table and its dialog |
+| `refDelPushButton` | Delete | Reflectivity > bottom | hosted | `reflJoinTree`, `reflDropEffectLabel` — points are dropped per join in Patching's list (Apply) |
 | `refDataTabWidget` | Ref \| Norm Ref | Reflectivity > bottom | gap | roi-manual — no Ref / Norm Ref point lists |
 | `refDataListWidget` | Ref | Reflectivity > bottom > Ref | gap | roi-manual — no list of the raw curve points |
 | `refNormRefListWidget` | Norm Ref | Reflectivity > bottom > Norm Ref | gap | roi-manual — no list of the normalised curve points |

@@ -1,8 +1,11 @@
 """Reflectivity › Patching, split off Reduce & fit (the owner, 2026-12-23, #882: "Proposed, patching first"; m882a-c):
-the joins on Patching, the ROI and the corrections on Reduce & fit, Input and the result box on both, kept in step."""
+the joins on Patching, the ROI and the corrections on Reduce & fit, Input and the result box on both, kept in step;
+then the join dialog replaced by the joins worked through in Patching, in one list ("Replace, fix labels, but figure
+out how to have only one selector list")."""
 import os
 import time
 
+import numpy as np
 import pytest
 
 from expgui import base
@@ -82,16 +85,37 @@ def pages(qapp, tmp_path):
 
 
 @needs_nx
-def test_each_part_sits_where_m882a_puts_it(pages, recorder):
+def test_each_part_sits_where_the_owner_puts_it(pages, recorder):
+    """m882a, then the owner's layout of 2026-12-23: the two figures side by side on top, one wide list below."""
     m, patching, reduce = pages
     from PyQt5.QtWidgets import QWidget
-    for name in ('reflJoinTableWidget', 'reflMethodComboBox', 'reflBetweenScansCheckBox'):
+    for name in ('reflJoinTree', 'reflMethodComboBox', 'reflBetweenScansCheckBox', 'reflJoinNextPushButton',
+                 'reflJoinFactor_known'):
         assert patching.findChild(QWidget, name) is not None and reduce.findChild(QWidget, name) is None, name
     for name in ('reflSlitLineEdit', 'reflQcSpinBox', 'reflQoffSpinBox', 'reflErrorsComboBox', 'reflAtlasWidget',
                  'reflExportPushButton'):
         assert reduce.findChild(QWidget, name) is not None and patching.findChild(QWidget, name) is None, name
-    assert patching.joinTable.rowCount() == 3 == len(m.atlas.joins)       # NX scans 6-9: three joins
-    assert patching.figP.axes and patching.figJ.axes and patching.figC.axes
+    for gone in ('reflJoinTableWidget', 'reflJoinPointsTable', 'reflJoinProcessCheckBox'):
+        assert patching.findChild(QWidget, gone) is None, gone                # one list, no tick
+    t = patching.joinTree
+    assert t.topLevelItemCount() == 3 == len(m.atlas.joins)                    # NX scans 6-9: three joins
+    assert patching.figP.axes and len(patching.figC.axes) == 2                 # the curve; the close-up, residuals
+    c1, c2 = patching.canP.parentWidget(), patching.canC.parentWidget()
+    assert abs(c1.mapTo(patching, c1.rect().topLeft()).y() - c2.mapTo(patching, c2.rect().topLeft()).y()) < 5
+    assert t.mapTo(patching, t.rect().topLeft()).y() > c1.mapTo(patching, c1.rect().bottomLeft()).y()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_labels_tell_this_joins_factor_from_the_scale_on_scan_b(pages, recorder):
+    """The owner, 2026-12-23: "fix labels": the join's own factor (0.0645 at join 2) and the scale on scan b, the
+    product of all joins up to it (0.00148), no longer both say "factor"."""
+    m, patching, reduce = pages
+    patching.go(1)
+    row = patching.joinTree.topLevelItem(1).text(0)
+    assert 'factor (this join) 0.0645' in row, row
+    assert patching.scaleBox.title().startswith('The scale on S# 8, all joins up to this one')
+    assert patching.choices['default'].text().startswith('As reduced: 0.00148')
     assert recorder.exceptions == []
 
 
@@ -119,60 +143,113 @@ def test_input_and_the_result_box_are_kept_in_step(pages, qapp, recorder):
     assert recorder.exceptions == []
 
 
+def _untick(patching, side, k):
+    from PyQt5.QtCore import Qt
+    top = patching.joinTree.topLevelItem(patching.index)
+    for r in range(top.childCount()):
+        if top.child(r).data(1, R.CELL_JOIN) == (side, k):
+            top.child(r).setCheckState(0, Qt.Unchecked)
+            return
+    raise AssertionError('no row %s %d' % (side, k))
+
+
+def _colour(item):
+    return item.background(0).color().name() if item.background(0).style() else None
+
+
 @needs_nx
-def test_a_double_click_on_a_join_opens_its_dialog_and_both_pages_say_the_drop(pages, qapp, recorder):
-    from expgui import atlas as A
+def test_the_joins_are_worked_through_one_at_a_time_in_one_list(pages, qapp, recorder):
+    """The owner, 2026-12-23: "Each join gets highlighted in the list, and then after it is accepted its color
+    changes". Next accepts a join (its change applied first) and opens the next from the new reduction; Back; a click
+    on a join's row goes to it."""
     m, patching, reduce = pages
-    patching.joinTable.cellDoubleClicked.emit(0, 0)
-    dlg = patching._dialog
-    assert isinstance(dlg, A.JoinDialog) and dlg.j is m.atlas.joins[0]
-    rows = dlg.rows
-    first_b = next(r for r, (side, k) in enumerate(rows) if side == 'b' and k == 0)
-    dlg.checks[first_b].setChecked(False)
-    dlg.applyButton.click()
+    t = patching.joinTree
+    assert patching.index == 0 and t.topLevelItem(0).isExpanded() and not t.topLevelItem(1).isExpanded()
+    assert _colour(t.topLevelItem(0)) == R.JOIN_ON_SHOW and _colour(t.topLevelItem(1)) is None
+    assert patching.title.text().startswith('Join 1 of 3: S# 6 → S# 7')
+    assert not patching.backButton.isEnabled() and patching.nextButton.isEnabled()
+    patching.nextButton.click()                                # nothing changed: accepted, on at once
+    assert patching.index == 1 and m.settings['drops'] is None
+    assert _colour(t.topLevelItem(0)) == R.JOIN_ACCEPTED and '✓ accepted' in t.topLevelItem(0).text(0)
+    assert _colour(t.topLevelItem(1)) == R.JOIN_ON_SHOW and '1 ✓' in patching.steps.text()
+    _untick(patching, 'b', 1)
+    assert patching.changed()
+    patching.nextButton.click()                                # a change: applied first, join 3 once reduced
     _settle(qapp, m)
-    assert m.settings['drops'] == {0: [[0]]} and m.current()
-    said = patching.dropEffect.text()
-    assert said.startswith('Join 1: left out S# 7') and reduce.dropEffect.text() == said
-    patching.open_join(0).restoreButton.click()
+    assert m.settings['drops'] == {1: [[1]]} and m.current()
+    assert patching.index == 2 and patching.title.text().startswith('Join 3 of 3')
+    assert _colour(t.topLevelItem(1)) == R.JOIN_ACCEPTED and _colour(t.topLevelItem(2)) == R.JOIN_ON_SHOW
+    assert reduce.dropEffect.text().startswith('Join 2: left out S# 8')
+    patching.backButton.click()
+    assert patching.index == 1 and patching.restoreButton.isEnabled()
+    patching.restoreButton.click()
     _settle(qapp, m)
-    assert not m.settings['drops'] and patching.dropEffect.text() == '' == reduce.dropEffect.text()
+    assert not m.settings['drops'] and patching.index == 1
+    assert _colour(t.topLevelItem(1)) == R.JOIN_ON_SHOW                     # restored: to be accepted again
+    patching.item_clicked(t.topLevelItem(2), 0)                # a click on another join's row goes there
+    assert patching.index == 2 and t.topLevelItem(2).isExpanded()
+    m.select([6, 7, 8, 9])                                     # another series (here the same again): fresh
+    assert not patching.accepted
+    assert recorder.exceptions == []
+
+
+def test_a_join_clicked_in_the_atlas_shows_patching(qapp, recorder, tmp_path):
+    """The window shows Patching when Reduce & fit's atlas asks for a join (the dialog replaced, #882)."""
+    from expgui import window as W
+    w = W.ExperimentWindow(None, None, 'experiment', str(tmp_path / 'out'))
+    w.timer.stop()
+    w.show()
+    try:
+        w.goto('reflectivity', 'reduce')
+        w.refl.joinRequested.emit(0)
+        qapp.processEvents()
+        assert w.cell_shown() == ('reflectivity', 'patching')
+    finally:
+        w.close()
     assert recorder.exceptions == []
 
 
 @needs_nx
-def test_the_prototype_works_the_joins_through_in_the_page(pages, qapp, recorder):
-    """The #882 prototype (the owner, 2026-12-23: "prototype integrating the patching dialog into the tab as a
-    process"): off by default; on, the joins are worked through in the page, Back and Next, a change applied before
-    moving on, Restore as the dialog's. NX scans 6-9: three joins."""
+def test_a_click_on_the_join_plot_drops_a_point_as_a_ghost_and_a_second_click_brings_it_back(pages, qapp, recorder):
+    """The owner, 2026-12-23: "Make the point keep/drop a mouse driven interface on the join plot, with ghost points
+    for those excluded". A click near a point of either scan toggles it; the list's tick follows; the dropped point
+    is drawn in its place, faded and hollow; Apply leaves it out."""
+    from types import SimpleNamespace
+    from PyQt5.QtCore import Qt
+    from expgui import atlas as A
     m, patching, reduce = pages
-    proc = patching.process
-    assert not patching.processCheck.isChecked() and not proc.isVisible() and patching.closeupCard.isVisible()
-    patching.processCheck.setChecked(True)
-    qapp.processEvents()
-    assert proc.isVisible() and not patching.closeupCard.isVisible() and not patching.factorsCard.isVisible()
-    assert proc.title.text() == 'Join 1 of 3: S# 6 → S# 7'
-    assert not proc.backButton.isEnabled() and proc.nextButton.isEnabled() and not proc.applyButton.isEnabled()
-    proc.nextButton.click()                                    # nothing changed: on at once
-    assert proc.index == 1 and patching.joinTable.currentRow() == 1 and m.settings['drops'] is None
-    proc.backButton.click()
-    assert proc.index == 0
-    panel = proc.panel
-    first_b = next(r for r, (side, k) in enumerate(panel.rows) if side == 'b' and k == 0)
-    panel.checks[first_b].setChecked(False)
-    assert proc.applyButton.isEnabled() and panel.changed()
-    proc.nextButton.click()                                    # a change: applied first, join 2 once reduced
+    J = m.atlas.joins[0]
+    f = A.join_scale(J)
+
+    def click(side, k, off=(2.0, -2.0)):
+        q, r = next((q, r) for s_, k_, q, r, *_x in patching.rows if (s_, k_) == (side, k))
+        ax = patching.figC.axes[0]
+        x, y = ax.transData.transform((q, r * (f if side == 'b' else 1.0)))
+        patching.closeup_clicked(SimpleNamespace(inaxes=ax, x=x + off[0], y=y + off[1], button=1))
+        qapp.processEvents()
+
+    def ghosts():
+        return [ln for ln in patching.figC.axes[0].get_lines() if ln.get_marker() == 'o' and ln.get_alpha() == A.GHOST_ALPHA]
+
+    assert not ghosts()
+    click('b', 0)
+    assert patching.point_item(('b', 0)).checkState(0) == Qt.Unchecked and patching.dropped() == [0]
+    g = ghosts()
+    assert len(g) == 1 and g[0].get_markerfacecolor() == 'none' and g[0].get_label() == A.GHOST_LABEL
+    assert np.isclose(g[0].get_xdata()[0], J.b[0, 0])                       # drawn where the point is
+    click('b', 0)                                                           # a second click: back in
+    assert patching.point_item(('b', 0)).checkState(0) == Qt.Checked and not patching.dropped() and not ghosts()
+    b_qz = [q for s_, _k, q, *_x in patching.rows if s_ == 'b']             # scan a's points too: one no b point covers
+    a_alone = [k_ for s_, k_, q, *_x in patching.rows if s_ == 'a' and min(abs(q - bq) for bq in b_qz) > 1e-4]
+    assert a_alone
+    click('a', a_alone[0], off=(0.0, 0.0))
+    assert patching.point_item(('a', a_alone[0])).checkState(0) == Qt.Unchecked
+    assert patching.dropped() == [a_alone[0] - len(J.a)]
+    click('a', a_alone[0], off=(0.0, 0.0))
+    patching.closeup_clicked(SimpleNamespace(inaxes=patching.figC.axes[0], x=1.0, y=1.0, button=1))  # far: nothing
+    assert not patching.dropped()
+    click('b', 0)                                                           # the list's way and the plot's: one
+    patching.applyButton.click()
     _settle(qapp, m)
-    assert m.settings['drops'] == {0: [[0]]} and m.current()
-    assert proc.index == 1 and '1 ✓' in proc.steps.text() and proc.title.text().startswith('Join 2 of 3')
-    assert patching.dropEffect.text().startswith('Join 1: left out S# 7')
-    proc.backButton.click()
-    assert proc.index == 0 and proc.restoreButton.isEnabled()
-    proc.restoreButton.click()
-    _settle(qapp, m)
-    assert not m.settings['drops'] and proc.index == 0 and not proc.restoreButton.isEnabled()
-    patching.joinTable.cellDoubleClicked.emit(2, 0)            # a double-click goes to the join, no dialog
-    assert proc.index == 2 and patching._dialog is None and not proc.nextButton.isEnabled()
-    patching.processCheck.setChecked(False)
-    assert not proc.isVisible() and patching.closeupCard.isVisible()
+    assert m.settings['drops'] == {0: [[0]]}
     assert recorder.exceptions == []
