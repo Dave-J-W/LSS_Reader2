@@ -563,7 +563,7 @@ class RawPage(QWidget):
         lv.addWidget(self.status)
         lv.addStretch(1)
         h.addWidget(scroll)
-        c, self.fig, self.can = figure_card('Every scan on show, y ± its error', height=320)
+        c, self.fig, self.can = figure_card('Scans on show', height=320, tip='Every scan on show, y ± its error.')
         c.setObjectName('alignRawCard')
         c.setToolTip('Each scan in its colour (the atlas\'s eight), joined in the order measured; the fits are on '
                      'Reduce & fit')
@@ -715,7 +715,8 @@ class ReducePage(QWidget):
         mid = QWidget()
         g = QGridLayout(mid)
         g.setContentsMargins(0, 0, 0, 0)
-        c1, self.figF, self.canF = figure_card('The data and each fit (the super-Gaussian dashed)', height=170)
+        c1, self.figF, self.canF = figure_card('Data and fits', height=170,
+                                               tip='The data and each fit; the super-Gaussian is dashed.')
         c1.setObjectName('alignFitCard')
         addendumtip.tip(c1, 'Each curve on show ± its error, with its shape fit and a sample-height scan\'s '
                             'super-Gaussian dashed.', 'exp.align.fit-card')
@@ -723,7 +724,7 @@ class ReducePage(QWidget):
         c2.setObjectName('alignResidualCard')
         addendumtip.tip(c2, 'Each curve\'s residuals from its shape fit, (y − fit)/σ, at the measured points.',
                         'exp.align.residual-card')
-        c3, self.figT, self.canT = figure_card('g_l2, g_l3 or the absorber ratio', height=170)
+        c3, self.figT, self.canT = figure_card('g_l2, g_l3 or absorber ratio', height=170)
         c3.setObjectName('alignToolCard')
         addendumtip.tip(c3, 'The last calibration, drawn as the Calculations menu\'s dialog draws it.',
                         'exp.align.tool-card')
@@ -1015,12 +1016,13 @@ class DynamicsPage(QWidget):
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
-        c1, self.figH, self.canH = figure_card('Sample height over the session (each sh scan\'s super-Gaussian '
-                                               'centre); "set sh 0" marked', height=200)
+        c1, self.figH, self.canH = figure_card('Sample height', height=200,
+                                               tip='Sample height over the session, each sh scan\'s super-Gaussian '
+                                                   'centre, with "set sh 0" marked.')
         c1.setObjectName('alignHeightCard')
         addendumtip.tip(c1, 'Each sample-height scan\'s centre ± 1σ at its time, with a red line at each "set sh 0".',
                         'exp.align.height-card')
-        c2, self.figM, self.canM = figure_card('Monc per second over the session', height=200)
+        c2, self.figM, self.canM = figure_card('Monc per second', height=200, tip='Monc per second over the session.')
         c2.setObjectName('alignMoncCard')
         c2.setToolTip('Monc divided by Seconds at each point (timeline.column_rate), at the middle of its count, one '
                       'line per scan')
@@ -1134,7 +1136,8 @@ class ComparePage(base.ComparePage):
                          title='Alignment & beam · Compare')
 
     def build_more(self):
-        c2, self.figC, self.canC = figure_card('Each ticked curve\'s fitted centre against its scan', height=160)
+        c2, self.figC, self.canC = figure_card('Fitted centres', height=160,
+                                               tip='Each ticked curve\'s fitted centre against its scan.')
         c2.setObjectName('alignCompareCentreCard')
         c2.setToolTip('The first fitted peak, edge or box of each ticked curve, ± 1σ, as saved with it (the '
                       'workbook\'s Fits sheet); curves saved without a fit are not drawn')

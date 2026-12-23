@@ -432,7 +432,8 @@ class RawPage(QWidget):
                         'exp.gisaxs.raw-frame')
         self.lineCut = base.line_cut(c1, self.canF, ('column', 'row'), ('pixel', 'pixel'), 'y', 'gisaxsRawCut', self)
         rv.addWidget(c1, 3)
-        c2, self.figM, self.canM = figure_card('Monc and the absorber, frame by frame', height=140)
+        c2, self.figM, self.canM = figure_card('Monc and absorber', height=140,
+                                               tip='Monc and the absorber, frame by frame.')
         c2.setObjectName('gisaxsRawMonitorCard')
         c2.setToolTip('The monitor count (Monc) of each frame and its absorber number, as the SPEC file gives them; '
                       'the frame shown is marked')
@@ -847,7 +848,7 @@ class ReducePage(QWidget):
             self.cards[d], self.figs[d], self.cans[d] = c, fig, can
             row2.addWidget(c)
         rv.addLayout(row2, 2)
-        self.waiting = QGroupBox('Waiting for a method (F104, #279)')
+        self.waiting = QGroupBox('Waiting for a method')
         self.waiting.setObjectName('gisaxsReduceWaitingCard')
         addendumtip.tip(self.waiting, WAITING_SHORT, 'exp.gisaxs.waiting')
         wv = QVBoxLayout(self.waiting)
@@ -1255,8 +1256,9 @@ class DynamicsPage(base.DynamicsBase):
         lv.addWidget(self.status)
         lv.addStretch(1)
         h.addWidget(scroll)
-        c, self.fig, self.can = figure_card('The band\'s intensity and position against time, with the intensity\'s '
-                                            'trends', height=420)
+        c, self.fig, self.can = figure_card('Band against time', height=420,
+                                            tip='The band\'s intensity and position against time, with the '
+                                                'intensity\'s trends.')
         c.setObjectName('gisaxsDynamicsCard')
         addendumtip.tip(c, 'Above, each frame\'s band summed, with its trend fits; below, the band\'s centroid.',
                         'exp.gisaxs.track-card')
@@ -1353,9 +1355,9 @@ class DynamicsPage(base.DynamicsBase):
                     axi.plot(tt, fit(tt), burn.STYLES[name], color=col, lw=1.8 if best else 0.9,
                              alpha=1.0 if best else 0.45, label=name)
         axi.set_ylabel('I, the band summed')
-        axi.set_title('%s · %s' % (gisaxsmod.track_label(tr).split(', ', 1)[1],
-                                   'background S# %s' % base.scans_text(sorted(tr.background)) if tr.background
-                                   else NO_BACKGROUND), fontsize=8)
+        base.note_on(axi, [gisaxsmod.track_label(tr).split(', ', 1)[1],
+                           'background S# %s' % base.scans_text(sorted(tr.background)) if tr.background
+                           else NO_BACKGROUND])
         axi.legend(fontsize=7, frameon=False)
         axp.errorbar(tr.t, tr.position, tr.position_sigma, fmt='o', color=burn.COLOURS['centre'], ms=3,
                      elinewidth=0.8, capsize=0)

@@ -3841,7 +3841,7 @@ The workbook's saved items of the page's kind (lss_core.compare.entries), in the
 Alignment & beam: the "scan" items, made here or with the SpecPlot's Save; an sh scan is never overlaid on a slit scan by itself. GID: the "gid cut" items. The kinds of the other pages are named on them.
 
 <a id="exp.compare-card"></a>
-### The ticked curves overlaid, and their ratio to the first
+### Overlay and ratio (Compare)
 <!-- key: exp.compare-card; controls: alignCompareCard, fluoCompareCard, gidCompareCard, gisaxsCompareCard, gixosCompareCard -->
 *Experiment layout › each experiment's Compare page, the top figure*
 

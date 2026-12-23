@@ -277,7 +277,7 @@ def mca_fit(ax, seed=23):
     ax.set_xlabel('Energy (eV)')
     ax.set_ylabel('counts / Monc')
     ax.legend(fontsize='x-small', frameon=False)
-    ax.set_title('spectrum 5 of 9, as it comes in', fontsize='small')
+    ax.set_title('spectrum 5 of 9, live', fontsize='small')
 
 
 def _xfntr(q, qc=0.0217):
