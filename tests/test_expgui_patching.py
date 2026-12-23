@@ -138,3 +138,41 @@ def test_a_double_click_on_a_join_opens_its_dialog_and_both_pages_say_the_drop(p
     _settle(qapp, m)
     assert not m.settings['drops'] and patching.dropEffect.text() == '' == reduce.dropEffect.text()
     assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_prototype_works_the_joins_through_in_the_page(pages, qapp, recorder):
+    """The #882 prototype (the owner, 2026-12-23: "prototype integrating the patching dialog into the tab as a
+    process"): off by default; on, the joins are worked through in the page, Back and Next, a change applied before
+    moving on, Restore as the dialog's. NX scans 6-9: three joins."""
+    m, patching, reduce = pages
+    proc = patching.process
+    assert not patching.processCheck.isChecked() and not proc.isVisible() and patching.closeupCard.isVisible()
+    patching.processCheck.setChecked(True)
+    qapp.processEvents()
+    assert proc.isVisible() and not patching.closeupCard.isVisible() and not patching.factorsCard.isVisible()
+    assert proc.title.text() == 'Join 1 of 3: S# 6 → S# 7'
+    assert not proc.backButton.isEnabled() and proc.nextButton.isEnabled() and not proc.applyButton.isEnabled()
+    proc.nextButton.click()                                    # nothing changed: on at once
+    assert proc.index == 1 and patching.joinTable.currentRow() == 1 and m.settings['drops'] is None
+    proc.backButton.click()
+    assert proc.index == 0
+    panel = proc.panel
+    first_b = next(r for r, (side, k) in enumerate(panel.rows) if side == 'b' and k == 0)
+    panel.checks[first_b].setChecked(False)
+    assert proc.applyButton.isEnabled() and panel.changed()
+    proc.nextButton.click()                                    # a change: applied first, join 2 once reduced
+    _settle(qapp, m)
+    assert m.settings['drops'] == {0: [[0]]} and m.current()
+    assert proc.index == 1 and '1 ✓' in proc.steps.text() and proc.title.text().startswith('Join 2 of 3')
+    assert patching.dropEffect.text().startswith('Join 1: left out S# 7')
+    proc.backButton.click()
+    assert proc.index == 0 and proc.restoreButton.isEnabled()
+    proc.restoreButton.click()
+    _settle(qapp, m)
+    assert not m.settings['drops'] and proc.index == 0 and not proc.restoreButton.isEnabled()
+    patching.joinTable.cellDoubleClicked.emit(2, 0)            # a double-click goes to the join, no dialog
+    assert proc.index == 2 and patching._dialog is None and not proc.nextButton.isEnabled()
+    patching.processCheck.setChecked(False)
+    assert not proc.isVisible() and patching.closeupCard.isVisible()
+    assert recorder.exceptions == []

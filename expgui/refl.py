@@ -13,7 +13,8 @@ settings are set once and every stage uses them.
   background counts against Qz, Monc and the absorber per point.
 - ``PatchingPage`` (#882, the owner, 2026-12-23: "patching first"): the patch method and the between-scan step error,
   the curve with its joins shaded, the joins table with the selected join's close-up (a double-click opens its
-  dialog), the join factors against the calibrated foils (``Experiment.join_checks``).
+  dialog), the join factors against the calibrated foils (``Experiment.join_checks``). Its prototype tick puts
+  ``JoinProcess`` in place of the close-up and the factors: the joins worked through in the page, one at a time.
 - ``ReducePage``: the ROI and the corrections, Reduce (by itself after a change), the reflectivity atlas (#449,
   ``expgui.atlas``: R or R/RF with everything that goes into it, the ROI close-up of a clicked point, a join's
   dialog), the provenance line, Save (the workbook) and Export (``_ref.txt``, ``_rrf.txt``, the covariance
@@ -462,6 +463,181 @@ class _ReflPage(QWidget):
             MUTED, provenance(m), '' if r is None or m.current() else ' · <b>settings changed since</b>'))
 
 
+PROCESS_TOP_HEIGHT = 280                   # px: the curve and the joins table above the join process (#882 prototype)
+
+
+class JoinProcess(QFrame):
+    """The joins worked through in Reflectivity › Patching, one at a time: the #882 prototype (the owner, 2026-12-23:
+    "prototype integrating the patching dialog into the tab as a process"), shown to the owner before it replaces the
+    join dialog. The join's panel (``expgui.atlas.JoinPanel``: its points with an in/out tick each, the factor choice,
+    the close-up with the residuals) with Back and Next through the joins, as the old Ref Patch stepped through them,
+    Apply and Restore as the dialog's, and Discard for the ticks not yet applied. Moving to another join with changes
+    not applied applies them first; the panel then opens that join once the reduction has landed (its numbers are the
+    new reduction's)."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.page, self.model = page, page.model
+        self.setObjectName('reflJoinProcess')
+        self.setFrameShape(QFrame.StyledPanel)
+        self.index = 0                   # the join on show
+        self.pending = None              # the join to open once the reduction in flight has landed
+        self.shownAtlas = None           # the atlas the panel was made from
+        self.applied = set()             # the joins whose choices were applied here (the steps line marks them)
+        self.panel = None
+        v = QVBoxLayout(self)
+        v.setContentsMargins(6, 4, 6, 4)
+        top = QHBoxLayout()
+        self.title = QLabel('')
+        self.title.setObjectName('reflJoinProcessTitle')
+        self.title.setStyleSheet('font-weight: 600;')
+        top.addWidget(self.title)
+        top.addStretch(1)
+        self.steps = QLabel('')
+        self.steps.setObjectName('reflJoinProcessSteps')
+        self.steps.setToolTip('The joins in order: the one on show in bold, a tick where a choice was applied here')
+        top.addWidget(self.steps)
+        v.addLayout(top)
+        self.holder = QVBoxLayout()
+        v.addLayout(self.holder, 1)
+        row = QHBoxLayout()
+        self.backButton = QPushButton('◀ Back')
+        self.backButton.setObjectName('reflJoinBackPushButton')
+        self.backButton.setToolTip('The join before; changes not applied here are applied first')
+        self.discardButton = QPushButton('Discard')
+        self.discardButton.setObjectName('reflJoinCancelPushButton')
+        self.discardButton.setToolTip('Put back the ticks and the factor choice not yet applied at this join')
+        self.restoreButton = QPushButton('Restore this join\'s drops')
+        self.restoreButton.setObjectName('reflJoinProcessRestorePushButton')
+        self.restoreButton.setToolTip('Reduce again without the drops made at this join (the points come back)')
+        self.applyButton = QPushButton('Apply')
+        self.applyButton.setObjectName('reflJoinProcessApplyPushButton')
+        self.applyButton.setToolTip('Reduce again with the points unticked left out and the factor chosen, and stay '
+                                    'at this join')
+        self.nextButton = QPushButton('Next ▶')
+        self.nextButton.setObjectName('reflJoinNextPushButton')
+        self.nextButton.setToolTip('The next join; changes not applied here are applied first')
+        for b in (self.backButton, self.discardButton, self.restoreButton):
+            row.addWidget(b)
+        row.addStretch(1)
+        for b in (self.applyButton, self.nextButton):
+            row.addWidget(b)
+        v.addLayout(row)
+        self.backButton.clicked.connect(lambda: self.go(self.index - 1))
+        self.nextButton.clicked.connect(lambda: self.go(self.index + 1))
+        self.discardButton.clicked.connect(lambda: self.load(self.index))
+        self.applyButton.clicked.connect(self.apply)
+        self.restoreButton.clicked.connect(self.restore)
+
+    def joins(self):
+        a = self.model.atlas
+        return [] if a is None or isinstance(a, Exception) else a.joins
+
+    def refresh(self):
+        """After the model changed: while a reduction runs, wait; a new atlas, open the join waited for (or the one on
+        show) from it; the same atlas, keep the panel and its ticks."""
+        if self.model.running:
+            self.title.setText('Reducing…')
+            self._enable(False)
+            return
+        a = self.model.atlas
+        if not self.joins():
+            self._clear('No joins: one scan, or no result yet' if self.model.result is not None or a is None else
+                        'The atlas could not be made: %s' % a)
+            return
+        if a is self.shownAtlas and self.panel is not None:
+            self._enable(True)
+            return
+        k, self.pending = (self.pending if self.pending is not None else self.index), None
+        self.load(k)
+
+    def load(self, k):
+        """Open join ``k`` (clamped) from the model's atlas: its panel, the title, the steps line and the buttons."""
+        from .atlas import JoinPanel
+        joins = self.joins()
+        if not joins:
+            self._clear('No joins yet')
+            return
+        k = max(0, min(int(k), len(joins) - 1))
+        self.index = k
+        if self.panel is not None:
+            self.panel.setParent(None)
+            self.panel.deleteLater()
+        self.panel = JoinPanel(self, self.model.atlas, k, self.model)
+        self.panel.edited.connect(self._enable_apply)
+        self.holder.addWidget(self.panel)
+        self.shownAtlas = self.model.atlas
+        J = joins[k]
+        self.title.setText('Join %d of %d: S# %s → S# %s' % (k + 1, len(joins), J.scan_a, J.scan_b))
+        self.steps.setText(' · '.join(('<b>%d</b>' if i == k else '%d') % (i + 1) +
+                                      (' ✓' if i in self.applied else '') for i in range(len(joins))))
+        self._enable(True)
+        t = self.page.joinTable
+        if t.currentRow() != k and k < t.rowCount():
+            t.blockSignals(True)
+            t.selectRow(k)
+            t.blockSignals(False)
+        self.page.draw_patched()                           # the join on show darker on the curve
+
+    def go(self, k):
+        """To join ``k``: with changes not applied at this join, apply them and open ``k`` once reduced. The join on
+        show is no move (the table re-selects its row when it is filled again); while an Apply is being reduced, a
+        move only changes the join to open when it lands."""
+        n = len(self.joins())
+        if not n or not (0 <= k < n):
+            return
+        if k == self.index and self.panel is not None:
+            return
+        if self.pending is not None:
+            self.pending = k
+            return
+        if self.panel is not None and self.panel.changed():
+            self.pending = k
+            self._apply_panel()
+        else:
+            self.load(k)
+
+    def apply(self):
+        if self.panel is not None and self.panel.changed():
+            self.pending = self.index
+            self._apply_panel()
+
+    def restore(self):
+        self.pending = self.index
+        self.applied.discard(self.index)
+        j = self.joins()[self.index].join
+        self._enable(False)
+        apply_join(self.model, j, None, None, True)
+
+    def _apply_panel(self):
+        p = self.panel
+        self.applied.add(self.index)
+        self._enable(False)
+        apply_join(self.model, p.j.join, p.dropped() or None, p.factor_choice(), False)
+
+    def _enable(self, on):
+        n = len(self.joins())
+        self.backButton.setEnabled(on and self.index > 0)
+        self.nextButton.setEnabled(on and self.index < n - 1)
+        self.discardButton.setEnabled(on and self.panel is not None)
+        self.restoreButton.setEnabled(on and self.panel is not None and bool(self.panel._current_drops()))
+        self._enable_apply(on)
+
+    def _enable_apply(self, on=True):
+        self.applyButton.setEnabled(bool(on) and self.panel is not None and self.panel.changed()
+                                    and not self.model.running)
+
+    def _clear(self, text):
+        if self.panel is not None:
+            self.panel.setParent(None)
+            self.panel.deleteLater()
+            self.panel = None
+        self.shownAtlas = None
+        self.title.setText(text)
+        self.steps.setText('')
+        self._enable(False)
+
+
 class PatchingPage(_ReflPage):
     """Reflectivity › Patching (the owner, 2026-12-23, #882: "patching first"; m882a): how the scans are joined into
     one curve, and each join checked. The join dialog opens from a double-click on a join."""
@@ -513,6 +689,11 @@ class PatchingPage(_ReflPage):
         g.addWidget(c1, 0, 0)
         g.addWidget(jc, 0, 1)
         g.addWidget(c3, 1, 0, 1, 2)
+        self.factorsCard, self.closeupCard, self.rightGrid = c3, c4, g
+        self.topCards = (c1, jc)
+        self.process = JoinProcess(self)                   # the #882 prototype, shown by its tick
+        self.process.hide()
+        g.addWidget(self.process, 1, 0, 1, 2)
         g.setRowStretch(0, 3)
         g.setRowStretch(1, 2)
         g.setColumnStretch(0, 1)
@@ -520,8 +701,8 @@ class PatchingPage(_ReflPage):
         self.provenanceLabel = self._provenance_label('reflPatchProvenanceLabel')
         g.addWidget(self.provenanceLabel, 2, 0, 1, 2)
         h.addWidget(right, 1)
-        self.joinTable.itemSelectionChanged.connect(self.draw_closeup)
-        self.joinTable.cellDoubleClicked.connect(lambda row, _col: self.open_join(row))
+        self.joinTable.itemSelectionChanged.connect(self.join_selected)
+        self.joinTable.cellDoubleClicked.connect(lambda row, _col: self.join_opened(row))
         self._dialog = None
         self._follow(model)
         self.show_result()
@@ -546,9 +727,41 @@ class PatchingPage(_ReflPage):
         addendumtip.tip(self.betweenCheck, 'An extra step error at each join for what changes between the two scans.',
                         'prefs.patch-between-scans')
         f.addRow(self.betweenCheck)
+        self.processCheck = QCheckBox('Work through the joins here (prototype)')
+        self.processCheck.setObjectName('reflJoinProcessCheckBox')
+        self.processCheck.setToolTip('Work the joins through one at a time in this page instead of in the join '
+                                     'dialog: a prototype for the owner to try (#882).')
+        f.addRow(self.processCheck)
         self.methodCombo.currentIndexChanged.connect(self.settings_changed)
         self.betweenCheck.toggled.connect(self.settings_changed)
+        self.processCheck.toggled.connect(self.show_process)
         return box
+
+    def show_process(self, on):
+        """The prototype's tick: the joins worked through in the page (``JoinProcess``) in place of the close-up and
+        the factors, from the join selected in the table."""
+        self.process.setVisible(on)
+        self.factorsCard.setVisible(not on)
+        self.closeupCard.setVisible(not on)
+        self.rightGrid.setRowStretch(0, 2 if on else 3)    # the process gets the room: its points table and plot
+        self.rightGrid.setRowStretch(1, 5 if on else 2)
+        for w in self.topCards:
+            w.setMaximumHeight(PROCESS_TOP_HEIGHT if on else 16777215)
+        if on:
+            self.process.load(max(self.joinTable.currentRow(), 0))
+
+    def join_selected(self):
+        """A join chosen in the table: its close-up, or with the prototype on, that join in the process."""
+        self.draw_closeup()
+        if self.process.isVisible() and self.joinTable.currentRow() >= 0:
+            self.process.go(self.joinTable.currentRow())
+
+    def join_opened(self, row):
+        """A double-click on a join: its dialog, or with the prototype on, that join in the process."""
+        if self.process.isVisible():
+            self.process.go(row)
+        else:
+            self.open_join(row)
 
     def read_settings(self):
         st = self.model.settings
@@ -561,6 +774,8 @@ class PatchingPage(_ReflPage):
         self.fill_joins()
         self.draw_joins()
         self.draw_closeup()
+        if self.process.isVisible():
+            self.process.refresh()
 
     def open_join(self, row):
         """The join of row ``row`` in its dialog (expgui.atlas.JoinDialog), as a click on it in the atlas opens it;

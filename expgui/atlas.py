@@ -5,10 +5,12 @@ docs/superpowers/specs/2026-12-04-reflectivity-atlas-design.md): Reflectivity �
   R or R/R_F, the error display, the layers), and the ROI close-up beside it (``roipanel.RoiPanel``, the Pilatus
   tab's panel): a click on a point shows its frame there, as Ref Patch sums it, with the point's numbers and error
   parts. A click on a join's band opens the join dialog.
-- ``JoinDialog``: the overlap's points with an in/out tick each, the joint fit's points either side (shown, not
-  edited: the owner, 2026-12-04), the fitted factor, the foils' ratio and the factor used, a choice among them, and
-  a close-up of the two scans with the fit and the residuals. Apply reduces again with the drops and the factor
-  (the model's ``drops`` and ``factors``, as the reader's Ref Patch keeps them); Cancel changes nothing.
+- ``JoinPanel``: one join: the overlap's points with an in/out tick each, the joint fit's points either side (shown,
+  not edited: the owner, 2026-12-04), the fitted factor, the foils' ratio and the factor used, a choice among them,
+  and a close-up of the two scans with the fit and the residuals.
+- ``JoinDialog``: a ``JoinPanel`` in a dialog. Apply reduces again with the drops and the factor (the model's
+  ``drops`` and ``factors``, as the reader's Ref Patch keeps them); Cancel changes nothing. Reflectivity › Patching
+  works the same panel through join by join instead (``expgui.refl.JoinProcess``, the #882 prototype).
 """
 import math
 
@@ -431,10 +433,11 @@ def roi_view(model, scan, point):
             'cmap': None}
 
 
-class JoinDialog(QDialog):
-    """One join (module docstring). ``applied`` carries (join, the points to drop as a drops action or None, the
-    factor (value, error) to use or None for the default, restore: clear this join's drops first)."""
-    applied = pyqtSignal(int, object, object, bool)
+class JoinPanel(QWidget):
+    """One join (module docstring): what ``JoinDialog`` shows, without its buttons, so that Reflectivity › Patching can
+    show it in the page (#882). ``changed()``: whether a point is unticked or another factor is chosen."""
+
+    edited = pyqtSignal()                 # a tick or the factor choice changed
 
     def __init__(self, parent, atlas, j, model=None):
         super().__init__(parent)
@@ -442,10 +445,9 @@ class JoinDialog(QDialog):
         from matplotlib.figure import Figure
         self.atlas, self.j, self.model = atlas, atlas.joins[j], model
         J = self.j
-        self.setObjectName('reflJoinDialog')
-        self.setWindowTitle('Join %d: S# %s → %s' % (J.join + 1, J.scan_a, J.scan_b))
-        self.resize(980, 640)
+        self.setObjectName('reflJoinPanel')
         v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
         head = QLabel(self._summary())
         head.setObjectName('reflJoinSummaryLabel')
         head.setWordWrap(True)
@@ -490,21 +492,14 @@ class JoinDialog(QDialog):
         split.setChildrenCollapsible(False)
         split.setSizes([520, 460])
         self.draw()
-        bb = QDialogButtonBox()
-        self.restoreButton = bb.addButton('Restore this join\'s drops', QDialogButtonBox.ResetRole)
-        self.restoreButton.setObjectName('reflJoinRestorePushButton')
-        self.restoreButton.setToolTip('Reduce again without the drops made at this join (the points come back)')
-        self.restoreButton.setEnabled(bool(self._current_drops()))
-        self.applyButton = bb.addButton('Apply', QDialogButtonBox.AcceptRole)
-        self.applyButton.setObjectName('reflJoinApplyPushButton')
-        self.applyButton.setToolTip('Reduce again with the points unticked left out and the factor chosen; the atlas '
-                                    'redraws. The choice is kept in the reduction\'s recipe (drops, factors)')
-        cancel = bb.addButton(QDialogButtonBox.Cancel)
-        cancel.setToolTip('Close without changing anything')
-        self.applyButton.clicked.connect(self.apply)
-        self.restoreButton.clicked.connect(self.restore)
-        cancel.clicked.connect(self.reject)
-        v.addWidget(bb)
+        for box in self.checks:
+            box.toggled.connect(lambda *_a: self.edited.emit())
+        self.factorGroup.buttonClicked.connect(lambda *_a: self.edited.emit())
+
+    def changed(self):
+        """Whether a point is unticked or a factor other than the reduction's is chosen."""
+        return bool(self.dropped()) or self.factor_choice() is not None
+
 
     def _summary(self):
         J = self.j
@@ -615,15 +610,6 @@ class JoinDialog(QDialog):
         st = getattr(self.model, 'settings', None) or {}
         return ((st.get('drops') or {}).get(self.j.join))
 
-    def apply(self):
-        drops = self.dropped()
-        self.applied.emit(self.j.join, drops or None, self.factor_choice(), False)
-        self.accept()
-
-    def restore(self):
-        self.applied.emit(self.j.join, None, None, True)
-        self.accept()
-
     def draw(self, *_a):
         J = self.j
         fig = self.fig
@@ -666,3 +652,56 @@ class JoinDialog(QDialog):
         axr.set_xlabel('Qz (1/Å)')
         ax.set_xlim(lo, hi)
         self.canvas.draw_idle()
+
+
+class JoinDialog(QDialog):
+    """One join in a dialog (module docstring): a ``JoinPanel`` with Restore, Apply and Cancel. ``applied`` carries
+    (join, the points to drop as a drops action or None, the factor (value, error) to use or None for the default,
+    restore: clear this join's drops first)."""
+    applied = pyqtSignal(int, object, object, bool)
+
+    def __init__(self, parent, atlas, j, model=None):
+        super().__init__(parent)
+        self.panel = JoinPanel(self, atlas, j, model)
+        for k in ('atlas', 'j', 'model', 'table', 'rows', 'checks', 'choices', 'known', 'fig', 'canvas',
+                  'factorGroup'):
+            setattr(self, k, getattr(self.panel, k))
+        J = self.j
+        self.setObjectName('reflJoinDialog')
+        self.setWindowTitle('Join %d: S# %s → %s' % (J.join + 1, J.scan_a, J.scan_b))
+        self.resize(980, 640)
+        v = QVBoxLayout(self)
+        v.addWidget(self.panel, 1)
+        bb = QDialogButtonBox()
+        self.restoreButton = bb.addButton('Restore this join\'s drops', QDialogButtonBox.ResetRole)
+        self.restoreButton.setObjectName('reflJoinRestorePushButton')
+        self.restoreButton.setToolTip('Reduce again without the drops made at this join (the points come back)')
+        self.restoreButton.setEnabled(bool(self.panel._current_drops()))
+        self.applyButton = bb.addButton('Apply', QDialogButtonBox.AcceptRole)
+        self.applyButton.setObjectName('reflJoinApplyPushButton')
+        self.applyButton.setToolTip('Reduce again with the points unticked left out and the factor chosen; the atlas '
+                                    'redraws. The choice is kept in the reduction\'s recipe (drops, factors)')
+        cancel = bb.addButton(QDialogButtonBox.Cancel)
+        cancel.setToolTip('Close without changing anything')
+        self.applyButton.clicked.connect(self.apply)
+        self.restoreButton.clicked.connect(self.restore)
+        cancel.clicked.connect(self.reject)
+        v.addWidget(bb)
+
+    def dropped(self):
+        return self.panel.dropped()
+
+    def factor_choice(self):
+        return self.panel.factor_choice()
+
+    def draw(self, *_a):
+        self.panel.draw()
+
+    def apply(self):
+        drops = self.dropped()
+        self.applied.emit(self.j.join, drops or None, self.factor_choice(), False)
+        self.accept()
+
+    def restore(self):
+        self.applied.emit(self.j.join, None, None, True)
+        self.accept()

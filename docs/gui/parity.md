@@ -148,9 +148,9 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `refpatch.dropLineEdit` | 0 | Dialog (Reflectivity Patch) | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
 | `refpatch.knownRatioLabel` | fit +/-0.4%, foils +/-1.5% | Dialog (Reflectivity Patch) | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
 | `refpatch.knownRatioCheckBox` | Known ratio | Dialog (Reflectivity Patch) | hosted | `reflAtlasWidget` — the atlas join dialog: untick points, choose fitted or foils factor, restore, close-up plot |
-| `refpatch.nextPushButton` | Next>> | Dialog (Reflectivity Patch) | gap | patching — no step-through of joins in the layout; the atlas reduces at once and a join is opened by a click |
-| `refpatch.backPushButton` | << Back | Dialog (Reflectivity Patch) | gap | patching — no step-through of joins in the layout; the atlas reduces at once and a join is opened by a click |
-| `refpatch.cancelPushButton` | Cancel | Dialog (Reflectivity Patch) | gap | patching — no step-through of joins in the layout; the atlas reduces at once and a join is opened by a click |
+| `refpatch.nextPushButton` | Next>> | Dialog (Reflectivity Patch) | gap | patching — stepping through joins is the #882 prototype on Patching (behind its tick), hosted once the owner takes it |
+| `refpatch.backPushButton` | << Back | Dialog (Reflectivity Patch) | gap | patching — stepping through joins is the #882 prototype on Patching (behind its tick), hosted once the owner takes it |
+| `refpatch.cancelPushButton` | Cancel | Dialog (Reflectivity Patch) | gap | patching — stepping through joins is the #882 prototype on Patching (behind its tick), hosted once the owner takes it |
 | `refpatch.joinTableWidget` | Join \| Scans \| Factor \| ± % \| From \| Dropped \| Note | Dialog (Reflectivity Patch), under the buttons | hosted | `reflJoinTableWidget` — the join table of Reflectivity > Patching |
 | `pdburn` | Dialog | Burn test dock | gap | burn — no burn test dock options in the layout |
 | `burnTabWidget` | Trends \| Legacy | Burn test dock | gap | burn — no burn test dock options in the layout |
