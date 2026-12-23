@@ -35,10 +35,47 @@ STAGES = [   # (id, name, what it is for)
     ('dynamics', 'Dynamics & burn', 'How it changes with time or dose: burn tests and dynamics series'),
     ('compare', 'Compare', 'The saved reduced data of this kind, listed from the workbook and overlaid: by series, time or sample position'),
 ]
+# A stage only some experiments have: experiment -> [(id, name, what it is for, the shared stage it goes before)].
+# Reflectivity's Patching (the owner, 2026-12-23, #882: "Proposed, patching first"): Reduce & fit's joins, split off.
+EXTRA_STAGES = {
+    'reflectivity': [('patching', 'Patching', 'Join the scans into one curve and check each join: the joins table, '
+                                              'their factors against the foils, a join\'s close-up and its dialog',
+                      'reduce')],
+}
 EXP_IDS = [e[0] for e in EXPERIMENTS]
-STAGE_IDS = [s[0] for s in STAGES]
+STAGE_IDS = [s[0] for s in STAGES]          # the stages every experiment has
 EXP_NAME = {e[0]: e[1] for e in EXPERIMENTS}
-STAGE_NAME = {s[0]: s[1] for s in STAGES}
+
+
+def stages_of(exp):
+    """The stages of experiment ``exp`` in tab order, (id, name, what it is for): the shared ones with its own
+    (``EXTRA_STAGES``) each before the shared stage it names."""
+    out = []
+    for s in STAGES:
+        out += [x[:3] for x in EXTRA_STAGES.get(exp, []) if x[3] == s[0]]
+        out.append(s)
+    return out
+
+
+def _all_stages():
+    out = []
+    for e in EXP_IDS:
+        for s in stages_of(e):
+            if s[0] not in [x[0] for x in out]:
+                k = next((i for i, x in enumerate(out) if x[0] == next(
+                    (y[3] for y in EXTRA_STAGES.get(e, []) if y[0] == s[0]), None)), len(out))
+                out.insert(k, s)
+    return out
+
+
+ALL_STAGES = _all_stages()                  # every stage in tab order: the main tabs of the By stage hierarchy
+STAGE_NAME = {s[0]: s[1] for s in ALL_STAGES}
+STAGE_TIP = {s[0]: s[2] for s in ALL_STAGES}
+
+
+def experiments_with(stage):
+    """The experiments that have ``stage``, in the experiments' order."""
+    return [e for e in EXPERIMENTS if stage in [s[0] for s in stages_of(e[0])]]
 EXP_COLOUR = {e[0]: e[2] for e in EXPERIMENTS}
 
 # ---- scan identification -> pipeline ---------------------------------------------------------------------------
@@ -116,6 +153,14 @@ CELLS = {
                  ('rrf', 'R/RF against Qz'),
                  ('joins', 'Join factors ± error against the known foil ratio'),
                  ('pulls', 'Residuals of the joint fit at each join (F74)')]),
+    ('reflectivity', 'patching'): dict(
+        groups=[_g('Input', ('Series (whole, all frames)', 'Scan list (series)')),
+                _g('Patch', ('Method: joint fit or legacy', 'Reflectivity tab / Preferences (D60)'),
+                   ('Between-scan step error', 'Preferences > Ref Patch (#520)'),
+                   ('Joins: factor, step against the foils, flags', 'Ref Patch join windows (one each today)'),
+                   ('A join: drop points, fitted or foils factor', 'Ref Patch join window (#881)'))],
+        figures=[('refl', 'R against Qz, the patched curve, its joins shaded'),
+                 ('joins', 'Join factors ± error against the known foil ratio')]),
     ('reflectivity', 'dynamics'): dict(
         groups=[_g('Input', ('Burn scans, several at once', 'Burn test window (Q-BURN-2)'),
                    ('Reflectivity at one Qz over a run', 'new (the Dynamics tab is GID and MCA today)')),
