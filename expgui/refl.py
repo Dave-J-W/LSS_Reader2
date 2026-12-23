@@ -22,6 +22,7 @@ settings are set once and every stage uses them.
 Reduce on arrival (the plan's §5) is another session's work: ``ReflModel.reduce_series`` is the hook its pipeline
 calls; here the first reflectivity series is reduced when a file opens.
 """
+import logging
 import math
 import os
 
@@ -486,6 +487,13 @@ class ReducePage(QWidget):
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
         v.addWidget(self.status)
+        self.dropEffect = QLabel('')        # what the join dialog's last drop changed (the owner, 2026-12-23)
+        self.dropEffect.setObjectName('reflDropEffectLabel')
+        self.dropEffect.setWordWrap(True)
+        self.dropEffect.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.dropEffect.setToolTip('What the last Apply of a join\'s dropped points changed in the curve')
+        v.addWidget(self.dropEffect)
+        self.dropBefore = None              # (the atlas before, the join, the drops) until the reduction lands
         return box
 
     def read_settings(self):
@@ -554,6 +562,7 @@ class ReducePage(QWidget):
         self.draw_curves()
         self.fill_joins()
         self.draw_joins()
+        self.say_drop_effect()
         self.draw_closeup()
 
     def draw_curves(self):
@@ -570,6 +579,23 @@ class ReducePage(QWidget):
         if w.atlas is not m.atlas:
             w.set_atlas(m.atlas)
 
+    def say_drop_effect(self):
+        """After the join dialog's Apply with drops has been reduced: what they changed (expgui.atlas.drop_effect),
+        under the status line. Settings changed since: the line goes."""
+        from . import atlas as A
+        m = self.model
+        if self.dropBefore is not None and not m.running and m.error is None and m.atlas is not None and \
+                not isinstance(m.atlas, Exception) and m.atlas is not self.dropBefore[0]:
+            before, j, drops = self.dropBefore
+            self.dropBefore = None
+            try:
+                self.dropEffect.setText(A.drop_effect(before, m.atlas, j, drops))
+            except (IndexError, AttributeError) as e:      # the joins changed shape: say nothing rather than guess
+                logging.getLogger(__name__).info('the drop\'s effect not said: %s', e)
+                self.dropEffect.setText('')
+        elif m.result is not None and not m.current():
+            self.dropEffect.setText('')
+
     def join_applied(self, j, drops, factor, restore):
         """The join dialog's Apply (#449): the drops and the factor into the settings, reduced again."""
         st = self.model.settings
@@ -584,6 +610,10 @@ class ReducePage(QWidget):
         elif not restore:
             f.pop(j, None)
         st['drops'], st['factors'] = d or None, f or None
+        atlas = self.model.atlas
+        self.dropBefore = (atlas, j, list(drops)) if drops and atlas is not None and \
+            not isinstance(atlas, Exception) else None
+        self.dropEffect.setText('')
         self.show_result()
         self.model.reduce()
 

@@ -138,6 +138,32 @@ def test_the_join_dialog_drops_a_point_and_reduces_again(page, qapp, recorder):
 
 
 @needs_nx
+def test_the_dialog_and_the_page_say_what_a_drop_changes(page, qapp, recorder):
+    """The owner, 2026-12-23: show what a drop changes. The new scan's first point at join 1 sits inside the overlap:
+    its box's tooltip says it is averaged in, and after Apply the page says no point left the curve and how R moved
+    there. NX scans 6-9, join 1 (S# 6 so far, S# 7 new)."""
+    from expgui import atlas as A
+    m, w = page.model, page.atlasWidget
+    dlg = w.open_join(0)
+    rows = dlg.rows
+    first_b = next(r for r, (side, k) in enumerate(rows) if side == 'b' and k == 0)
+    assert dlg.checks[first_b].toolTip() == A.AVERAGED_IN
+    beyond = [r for r, (side, k) in enumerate(rows) if side == 'b' and dlg.j.b[k, 0] > dlg.j.a[-1, 0]]
+    assert beyond and all(dlg.checks[r].toolTip() == A.OWN_ROW for r in beyond)
+    n = len(m.atlas.qz)
+    dlg.checks[first_b].setChecked(False)
+    dlg.applyButton.click()
+    _settle(qapp, m)
+    said = page.dropEffect.text()
+    assert said.startswith('Join 1: left out S# 7 at Qz 0.0350.'), said
+    assert 'No point left the curve; R at Qz 0.0350 moved' in said and len(m.atlas.qz) == n
+    w.open_join(0).restoreButton.click()                 # Restore: not a drop, the line goes
+    _settle(qapp, m)
+    assert page.dropEffect.text() == ''
+    assert recorder.exceptions == []
+
+
+@needs_nx
 def test_cancel_changes_nothing_and_the_foils_ratio_can_be_chosen(page, qapp, recorder):
     m, w = page.model, page.atlasWidget
     dlg = w.open_join(1)
