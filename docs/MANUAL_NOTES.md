@@ -3392,3 +3392,11 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   `note_text`, `atlasplot._lane_label` (gid `lane-label`). `tests/test_expgui_short_titles.py` checks every literal
   title in `expgui/` and `atlasplot.py`, and every title on every page of the window on the public NX file.
 - Caveat: the atlas is shared with the old GUI, so its lane labels are short there too.
+
+## Experiment layout: design A only, By stage dropped (2026-12-23)
+- What it does: the owner, 2026-12-23: the Experiment layout becomes the default window with design A only, the
+  experiments on the main tabs and their stages on the sub-tabs. The Hierarchy radio buttons and design B (stages on
+  the main tabs) are gone. An older caller's `hierarchy='stage'`, or `python -m expgui --hierarchy stage`, still
+  opens, as design A; nothing else ever stored the hierarchy (no preference, session or recipe key named it).
+- How: `ExperimentWindow.build_tabs` (was `set_hierarchy`); `layout.experiments_with` removed.
+- Caveat: docs/gui/experiment_layout.md keeps design B's section and screenshot as the record of what was tried.

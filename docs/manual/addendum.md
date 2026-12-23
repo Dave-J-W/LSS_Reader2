@@ -192,13 +192,6 @@ A placeholder for a control of the planned Session page. Today: Workbook, Compar
 
 A placeholder for a control of the planned Session page. Today: File menu (#287). Prototype: a placeholder for the control.
 
-<a id="exp.session.hierarchy"></a>
-### Hierarchy: by experiment or by stage
-<!-- key: exp.session.hierarchy; controls: expHierarchyExperimentRadio, expHierarchyStageRadio -->
-*Experiment layout › the bar above the pages, left*
-
-Design A, "By experiment": Reflectivity, GID, Fluorescence, GIXOS & diffuse, GISAXS, Alignment & beam on the main tabs; Raw data, Reduce & fit, Dynamics & burn, Compare inside each. Design B, "By stage": Raw data, Reduce & fit, Dynamics & burn, Compare on the main tabs; the experiments inside each. The same pages fill both; switching keeps the page on show. The owner (2026-12-01) asked to see and try both.
-
 <a id="exp.session.placeholder-reduce-new"></a>
 ### Reduce new data automatically
 <!-- key: exp.session.placeholder-reduce-new; controls: -->

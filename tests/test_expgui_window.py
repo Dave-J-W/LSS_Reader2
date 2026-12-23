@@ -83,8 +83,16 @@ def test_a_registered_module_gives_its_model_and_pages(qapp, recorder, dataset, 
 
 
 @pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
-def test_both_hierarchies_show_every_page(qapp, recorder, dataset, tmp_path, registered, hierarchy):
+def test_design_a_shows_every_page_even_for_an_old_stage_argument(qapp, recorder, dataset, tmp_path, registered,
+                                                                  hierarchy):
+    """The owner, 2026-12-23: design A only, By stage dropped. ``hierarchy='stage'`` (an older caller, or
+    ``python -m expgui --hierarchy stage``) still opens, as design A: the experiments on the main tabs, no radio."""
+    from PyQt5.QtWidgets import QRadioButton
     w = _window(qapp, dataset, str(tmp_path / 'out'), hierarchy)
+    assert w.hierarchy == 'experiment'
+    assert [w.main.tabText(i).replace('&&', '&') for i in range(w.main.count())] == \
+        ['Session'] + [e[1] for e in L.EXPERIMENTS]
+    assert not [r for r in w.findChildren(QRadioButton) if r.objectName().startswith('expHierarchy')]
     for key in L.CELLS:
         w.goto(*key)
         qapp.processEvents()

@@ -77,7 +77,7 @@ def test_the_model_reduces_as_a_script_does_saves_and_exports(qapp, recorder, da
     assert recorder.exceptions == []
 
 
-def test_the_window_opens_a_file_and_every_page_works_in_both_hierarchies(qapp, recorder, dataset, tmp_path):
+def test_the_window_opens_a_file_and_every_page_works(qapp, recorder, dataset, tmp_path):
     out = str(tmp_path / 'out')
     w = _window(qapp, dataset, out)
     try:
@@ -112,14 +112,8 @@ def test_the_window_opens_a_file_and_every_page_works_in_both_hierarchies(qapp, 
         cmp_ = w.pages[('reflectivity', 'compare')]
         cmp_.refresh()
         assert len(cmp_.tab.entries) >= 2
-        # the other hierarchy holds the same functional pages
-        w.byStage.setChecked(True)
-        qapp.processEvents()
-        assert w.hierarchy == 'stage'
         w.goto('reflectivity', 'reduce')
         assert w.main.currentWidget().currentWidget() is red
-        w.byExp.setChecked(True)
-        qapp.processEvents()
     finally:
         R.wait_workers()
         w.close()

@@ -1,6 +1,7 @@
 """The experiment-layout prototype (owner, 2026-12-01: "Propose a plan for making the data reduction workflow
 customized to each experiment type ... two designs hierarchies ... I want to see and try both"; plan:
-docs/gui/experiment_layout.md). One table (expgui/layout.py) fills both hierarchies; the scan identification
+docs/gui/experiment_layout.md). One table (expgui/layout.py) fills design A, the one kept (the owner,
+2026-12-23); the scan identification
 routes each series to its experiment; nothing of today's main tabs is left without a home."""
 import glob
 import os
@@ -68,7 +69,7 @@ def _pages_in(w):
     return out
 
 
-def test_both_hierarchies_hold_every_page_once_and_keep_the_page_on_show(qapp, recorder):
+def test_design_a_holds_every_page_once_and_goes_to_a_page(qapp, recorder):
     w = _window(qapp)
     try:
         main = [w.main.tabText(i).replace('&&', '&') for i in range(w.main.count())]
@@ -77,16 +78,9 @@ def test_both_hierarchies_hold_every_page_once_and_keep_the_page_on_show(qapp, r
         assert len(pages) == len(L.CELLS) + 1 and set(map(id, pages)) == set(map(id, w.pages.values()))
         w.goto('gid', 'dynamics')
         assert w.cell_shown() == ('gid', 'dynamics')
-        w.byStage.setChecked(True)                                                     # B: stages on top
-        qapp.processEvents()
-        main = [w.main.tabText(i).replace('&&', '&') for i in range(w.main.count())]
-        assert main == ['Session'] + [s[1] for s in L.ALL_STAGES]
-        assert w.cell_shown() == ('gid', 'dynamics')                                   # the same page on show
-        assert set(map(id, _pages_in(w))) == set(map(id, w.pages.values()))
         sub = w.main.currentWidget()
-        assert sub.tabText(sub.currentIndex()) == 'GID'
+        assert sub.tabText(sub.currentIndex()).replace('&&', '&') == 'Dynamics & burn'
         w.goto('fluorescence', 'reduce')
-        w.byExp.setChecked(True)
         qapp.processEvents()
         assert w.cell_shown() == ('fluorescence', 'reduce')
         for p in w.pages.values():                                                     # every mock figure draws

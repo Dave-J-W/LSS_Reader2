@@ -10,8 +10,9 @@ the scan identification to steer users to the correct reduction pipeline automat
 reduction as soon as the data is available."
 
 **Try it:** View › **Experiment layouts (prototype)…** in the reader. It opens on the SPEC file that is open; with
-none, it shows a mock session with every experiment. Or run `python -m expgui [SPEC file] [--out folder]
-[--hierarchy stage]`, and File › Open (Ctrl+O) another file.
+none, it shows a mock session with every experiment. Or run `python -m expgui [SPEC file] [--out folder]`, and
+File › Open (Ctrl+O) another file. (`--hierarchy stage` is still accepted from older command lines and opens design
+A.)
 - **Alignment & beam is functional too** (#399, the owner, 2026-12-10: every experiment functional, Alignment
   first; "numbers only, no pass or fail"). Its four pages (`expgui/align.py`, over `lss_core`) take any scan of the
   file from the Input list: the SpecPlot's curve and scan-shape fit, the half-cut and beam size, g_l2, g_l3 and the
@@ -52,7 +53,8 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
   - Dynamics: a burn test of the file's reflectivity-geometry burns;
   - Compare: every reflectivity saved in the workbook.
 - **Reduce on arrival** for a real file is being built by another session. Its hook is `ReflModel.reduce_series`.
-- **Switch designs:** the "Hierarchy" radio buttons at the top. The page on show stays.
+- **One design:** design A, the experiments on the main tabs (the owner, 2026-12-23: design A only; By stage
+  dropped). The Hierarchy radio buttons went with design B.
 - **Go to a series' page:** double-click it in the Data dock.
 - **See reduce on arrival:** press "Simulate a new scan", then watch the series go from queued to reducing to
   reduced, and its result appear in the Compare tab (mock session: simulated only).
@@ -118,7 +120,9 @@ Raw data · Reduce & fit · Dynamics & burn · Compare. Reflectivity has Patchin
   - Comparing the same stage across experiments takes two clicks per experiment. That matters for an interleaved
     GID and MCA dynamics run, which today's Dynamics tab shows on one time axis.
 
-### Design B: stages on the main tabs, experiments inside
+### Design B: stages on the main tabs, experiments inside (dropped 2026-12-23)
+
+The owner, 2026-12-23: design A only. What follows is kept as the record of what was tried.
 
 ![Design B, Dynamics & burn › GID](experiment_layout/screens/B_dynamics_gid.png)
 
@@ -288,7 +292,7 @@ the owner does not want run unasked is switched off per kind in the Session tab.
 
 ## 8. Questions for the owner
 
-1. **G1:** design A, design B, or A with "Dynamics together" in Session?
+1. **G1:** design A, design B, or A with "Dynamics together" in Session? *Answered 2026-12-23: design A only.*
 2. **G2:** is Alignment & beam right as a sixth column, or should it fold into Session?
 3. **G3:** how are GIXOS and diffuse scans recognised in a SPEC file: the macro, a tag, the geometry?
 4. **G4:** which pipelines run on arrival by default? All five? Saved automatically, as reductions are today?

@@ -445,13 +445,12 @@ def test_the_output_folder_is_never_beside_the_data(qapp, recorder, tmp_path, mo
     assert recorder.exceptions == []
 
 
-@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
-def test_every_gixos_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
+def test_every_gixos_page(qapp, recorder, tmp_path):
     from expgui import layout as L
     from expgui import window as W
     assert W.EXPERIMENT_MODULES['gixos'] == 'expgui.gixos'
     spec = _set(tmp_path)
-    w = _window(qapp, spec, str(tmp_path / 'out'), hierarchy)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
     try:
         assert 'GIXOS & diffuse' in W.functional_names(w.modules)
         m = w.models['gixos']
@@ -1163,10 +1162,9 @@ def test_compare_with_an_empty_workbook_says_so(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
-@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
-def test_compare_follows_a_save_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
+def test_compare_follows_a_save(qapp, recorder, tmp_path):
     spec = _set(tmp_path)
-    w = _window(qapp, spec, str(tmp_path / 'out'), hierarchy)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
     try:
         m = w.models['gixos']
         page = w.pages[('gixos', 'compare')]
