@@ -97,7 +97,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | gap | preferences — no Preferences in the layout yet |
 | `prefPatchAutoCheckBox` | Known ratio when fit error > | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
 | `prefPatchThresholdSpinBox` | 3.0 % | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
-| `prefPatchMethodComboBox` |  | Preferences > Reduction options (moved from Ref Patch, 2026-11-23, F86) | hosted | `reflMethodComboBox` — Patch method combo of Reflectivity > Reduce & fit |
+| `prefPatchMethodComboBox` |  | Preferences > Reduction options (moved from Ref Patch, 2026-11-23, F86) | hosted | `reflMethodComboBox` — Patch method combo of Reflectivity > Patching |
 | `prefMcaChannel1CheckBox` | 1 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
 | `prefMcaChannel2CheckBox` | 2 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
 | `prefMcaChannel3CheckBox` | 3 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
@@ -122,7 +122,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `prefBurnLegacyCheckBox` | Burn test: show the Legacy tab | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
 | `prefBadgesComboBox` | State badges: on / when not default / off | Preferences > Layout | gap | badges — no state badges to show or hide |
 | `prefPatchFoilPriorCheckBox` | Foil prior | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
-| `prefPatchBetweenScansCheckBox` | Between-scan error | Preferences > Ref Patch | hosted | `reflBetweenScansCheckBox` — between-scan step error box of Reflectivity > Reduce & fit |
+| `prefPatchBetweenScansCheckBox` | Between-scan error | Preferences > Ref Patch | hosted | `reflBetweenScansCheckBox` — between-scan step error box of Reflectivity > Patching |
 | `prefPatchOutputComboBox` |  | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
 | `prefLowBackgroundSpinBox` | One count more per box below … background counts per box | Preferences > Reflectivity errors | gap | preferences — no Preferences in the layout yet |
 | `prefMapDisplayComboBox` |  | Preferences > Plotting | gap | preferences — no Preferences in the layout yet |
@@ -151,7 +151,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `refpatch.nextPushButton` | Next>> | Dialog (Reflectivity Patch) | gap | patching — no step-through of joins in the layout; the atlas reduces at once and a join is opened by a click |
 | `refpatch.backPushButton` | << Back | Dialog (Reflectivity Patch) | gap | patching — no step-through of joins in the layout; the atlas reduces at once and a join is opened by a click |
 | `refpatch.cancelPushButton` | Cancel | Dialog (Reflectivity Patch) | gap | patching — no step-through of joins in the layout; the atlas reduces at once and a join is opened by a click |
-| `refpatch.joinTableWidget` | Join \| Scans \| Factor \| ± % \| From \| Dropped \| Note | Dialog (Reflectivity Patch), under the buttons | hosted | `reflJoinTableWidget` — the join table of Reflectivity > Reduce |
+| `refpatch.joinTableWidget` | Join \| Scans \| Factor \| ± % \| From \| Dropped \| Note | Dialog (Reflectivity Patch), under the buttons | hosted | `reflJoinTableWidget` — the join table of Reflectivity > Patching |
 | `pdburn` | Dialog | Burn test dock | gap | burn — no burn test dock options in the layout |
 | `burnTabWidget` | Trends \| Legacy | Burn test dock | gap | burn — no burn test dock options in the layout |
 | `burnCompareTable` | Compare models: one row per quantity and model | Burn test dock > Compare models | gap | burn — no table of every model side by side |

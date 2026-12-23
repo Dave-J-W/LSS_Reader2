@@ -18,7 +18,10 @@ needs_nx = pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not
 
 
 def test_every_cell_has_its_figures_and_its_controls_say_where_they_are_today():
-    assert set(L.CELLS) == {(e, s) for e in L.EXP_IDS for s in L.STAGE_IDS}       # 6 experiments x 4 stages
+    # 6 experiments x 4 stages, and the stages only some have (#882: Reflectivity's Patching)
+    assert set(L.CELLS) == {(e, s[0]) for e in L.EXP_IDS for s in L.stages_of(e)}
+    assert {(e, s) for e in L.EXP_IDS for s in L.STAGE_IDS} <= set(L.CELLS)
+    assert [s[0] for s in L.stages_of('reflectivity')] == ['raw', 'patching', 'reduce', 'dynamics', 'compare']
     for key, cell in L.CELLS.items():
         assert cell['figures'], key
         for kind, caption in cell['figures']:
@@ -77,7 +80,7 @@ def test_both_hierarchies_hold_every_page_once_and_keep_the_page_on_show(qapp, r
         w.byStage.setChecked(True)                                                     # B: stages on top
         qapp.processEvents()
         main = [w.main.tabText(i).replace('&&', '&') for i in range(w.main.count())]
-        assert main == ['Session'] + [s[1] for s in L.STAGES]
+        assert main == ['Session'] + [s[1] for s in L.ALL_STAGES]
         assert w.cell_shown() == ('gid', 'dynamics')                                   # the same page on show
         assert set(map(id, _pages_in(w))) == set(map(id, w.pages.values()))
         sub = w.main.currentWidget()

@@ -159,8 +159,8 @@ class Page(QWidget):
         lv.setContentsMargins(0, 0, 0, 0)
         exp, stage = key
         title = QLabel('<b>%s</b>' % (L.EXP_NAME[exp] + ' · ' + L.STAGE_NAME[stage] if stage else 'Session'))
-        title.setToolTip(dict((e[0], e[3]) for e in L.EXPERIMENTS).get(exp, '') + ('\n' + dict(
-            (s[0], s[2]) for s in L.STAGES).get(stage, '') if stage else ''))
+        title.setToolTip(dict((e[0], e[3]) for e in L.EXPERIMENTS).get(exp, '') + (
+            '\n' + L.STAGE_TIP.get(stage, '') if stage else ''))
         lv.addWidget(title)
         if exp != 'session':
             mock = QLabel('<span style="color:#a05a00">Mock page: not functional yet (%s)</span>' % functional_names(
@@ -679,11 +679,12 @@ class ExperimentWindow(QMainWindow):
         main.setObjectName('expMainTabs')
         main.addTab(self.pages[('session', '')], 'Session')
         main.setTabToolTip(0, 'The session: timeline, every result, files, reduce on arrival')
-        outer, inner = (L.EXPERIMENTS, L.STAGES) if kind == 'experiment' else (L.STAGES, L.EXPERIMENTS)
+        outer = L.EXPERIMENTS if kind == 'experiment' else L.ALL_STAGES
         for o in outer:
             sub = QTabWidget()
             sub.setObjectName('expSubTabs_%s' % o[0])
             sub.setDocumentMode(True)
+            inner = L.stages_of(o[0]) if kind == 'experiment' else L.experiments_with(o[0])
             for i in inner:
                 key = (o[0], i[0]) if kind == 'experiment' else (i[0], o[0])
                 sub.addTab(self.pages[key], i[1].replace('&', '&&'))
@@ -718,8 +719,10 @@ class ExperimentWindow(QMainWindow):
             self.main.setCurrentIndex(0)
             self.current = ('session', '')
             return
-        o = L.EXP_IDS.index(exp) if self.hierarchy == 'experiment' else L.STAGE_IDS.index(stage)
-        i = L.STAGE_IDS.index(stage) if self.hierarchy == 'experiment' else L.EXP_IDS.index(exp)
+        stages = [s[0] for s in L.ALL_STAGES]
+        o = L.EXP_IDS.index(exp) if self.hierarchy == 'experiment' else stages.index(stage)
+        i = ([s[0] for s in L.stages_of(exp)].index(stage) if self.hierarchy == 'experiment' else
+             [e[0] for e in L.experiments_with(stage)].index(exp))
         self.main.setCurrentIndex(o + 1)
         self.main.widget(o + 1).setCurrentIndex(i)
         self.current = (exp, stage)

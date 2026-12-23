@@ -325,7 +325,7 @@ def test_the_between_scan_box_shows_the_default_and_unticked_reduces_without_the
     m.open(dataset, str(tmp_path / 'out'), [('S# 1–2', [1, 2], 'reflectivity')])
     m.reduce_series([1, 2])
     _settle(qapp, m)
-    page = R.ReducePage(m)
+    page = R.PatchingPage(m)                # the patch's settings are Patching's (#882)
     box = page.betweenCheck
     assert box.isChecked() is bool(patching.DEFAULT_BETWEEN_SCANS) and box.isChecked()
     from lss_core import addendum       # the words moved to the Addendum entry (tranche 4a)

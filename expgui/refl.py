@@ -1,7 +1,7 @@
 """The Reflectivity experiment of the experiment layout, made functional (#399; the owner, 2026-12-02: "turn the new
 experiment layout into something functional that I can do immersive testing on ... one experiment, polished").
 
-Four pages over one model, as the plan's Design A asks (``docs/gui/experiment_layout.md`` §2): the experiment's
+Five pages over one model, as the plan's Design A asks (``docs/gui/experiment_layout.md`` §2): the experiment's
 settings are set once and every stage uses them.
 
 - ``ReflModel``: the open SPEC file (``lss_core.Experiment``), the series on show, the settings, the last result
@@ -11,11 +11,15 @@ settings are set once and every stage uses them.
   (``expgui/base.py``); what is Reflectivity's own is here.
 - ``RawPage``: the series' frames as a movie with the boxes Ref Patch sums (``reflectivity.frame_row``), the ROI and
   background counts against Qz, Monc and the absorber per point.
-- ``ReducePage``: the settings, Reduce (by itself after a change), the reflectivity atlas (#449, ``expgui.atlas``:
-  R or R/RF with everything that goes into it, the ROI close-up of a clicked point, a join's dialog), the join
-  factors against the calibrated foils (``Experiment.join_checks``), a joins table with the selected join's
-  close-up, the provenance line, Save (the workbook) and Export (``_ref.txt``, ``_rrf.txt``, the covariance
+- ``PatchingPage`` (#882, the owner, 2026-12-23: "patching first"): the patch method and the between-scan step error,
+  the curve with its joins shaded, the joins table with the selected join's close-up (a double-click opens its
+  dialog), the join factors against the calibrated foils (``Experiment.join_checks``).
+- ``ReducePage``: the ROI and the corrections, Reduce (by itself after a change), the reflectivity atlas (#449,
+  ``expgui.atlas``: R or R/RF with everything that goes into it, the ROI close-up of a clicked point, a join's
+  dialog), the provenance line, Save (the workbook) and Export (``_ref.txt``, ``_rrf.txt``, the covariance
   sidecars).
+- ``ResultBox``: on both of those pages (m882c, kept in step): Reduce as settings change, Reduce, Save, the status
+  line and what the last drop changed.
 - ``DynamicsPage``: a burn scan's test (``Experiment.burn``), drawn by ``lss_core.burn.plot``, with its verdict.
 - ``ComparePage``: the reflectivities saved in the workbook (``comparetab.CompareTab``), new ones ticked as they come.
 
@@ -120,6 +124,7 @@ def script_line(scans, st):
 class ReflModel(ExperimentModel):
     """The Reflectivity experiment's state, shared by its four pages (the life cycle is ``ExperimentModel``'s)."""
     burnDone = pyqtSignal()
+    autoReduceChanged = pyqtSignal(bool)   # the "Reduce as settings change" tick, on both result boxes (#882)
 
     KINDS = ('reflectivity', 'burn-ref')
     NAME = 'reflectivity'
@@ -133,6 +138,15 @@ class ReflModel(ExperimentModel):
         self.burn = None
         self.burn_error = None
         self.burn_scan = None
+        self.auto_reduce = True          # "Reduce as settings change", one tick on both result boxes (#882)
+        self.drop_before = None          # (the atlas before, the join, the drops) until the drop's reduction lands
+        self.drop_said = ''              # what the last drop changed (expgui.atlas.drop_effect), on both boxes
+
+    def set_auto_reduce(self, on):
+        """The "Reduce as settings change" tick of either result box: both follow (``autoReduceChanged``)."""
+        if bool(on) != self.auto_reduce:
+            self.auto_reduce = bool(on)
+            self.autoReduceChanged.emit(self.auto_reduce)
 
     # ---- the file
     def reset_file(self):
@@ -275,17 +289,396 @@ class SeriesBox(base.SeriesBox):
     show chosen here or by a double-click in the Data dock. Only a box of ('reflectivity',) puts a series on show
     and reduces it, as before the base."""
 
-    def __init__(self, model, kinds=('reflectivity',), title='Input'):
-        super().__init__(model, kinds, 'refl', title=title, reduce_on_choose=tuple(kinds) == ('reflectivity',))
+    def __init__(self, model, kinds=('reflectivity',), title='Input', prefix='refl'):
+        super().__init__(model, kinds, prefix, title=title, reduce_on_choose=tuple(kinds) == ('reflectivity',))
 
     def shows(self):
         return self.kinds == ('reflectivity',)
 
 
-# ---------------------------------------------------------------- Reduce & fit
+# ---------------------------------------------------------------- Patching and Reduce & fit, and what they share
 
-class ReducePage(QWidget):
-    """Reflectivity › Reduce & fit."""
+def apply_join(model, j, drops, factor, restore):
+    """The join dialog's Apply (#449): the drops and the factor into the settings, reduced again. The dialog opens
+    from the atlas (Reduce & fit) and from the joins table (Patching), so this belongs to neither page."""
+    st = model.settings
+    d = {int(k): [list(a) for a in v] for k, v in (st.get('drops') or {}).items()}
+    f = {int(k): tuple(v) for k, v in (st.get('factors') or {}).items()}
+    if restore:
+        d.pop(j, None)
+    if drops:
+        d.setdefault(j, []).append(list(drops))
+    if factor is not None:
+        f[j] = tuple(factor)
+    elif not restore:
+        f.pop(j, None)
+    st['drops'], st['factors'] = d or None, f or None
+    atlas = model.atlas
+    model.drop_before = (atlas, j, list(drops)) if drops and atlas is not None and \
+        not isinstance(atlas, Exception) else None
+    model.drop_said = ''
+    model.settingsChanged.emit()
+    model.reduce()
+
+
+def update_drop_effect(model):
+    """After the join dialog's Apply with drops has been reduced: what they changed (expgui.atlas.drop_effect), kept
+    as ``model.drop_said`` for both result boxes. Settings changed since: it goes."""
+    from . import atlas as A
+    m = model
+    if m.drop_before is not None and not m.running and m.error is None and m.atlas is not None and \
+            not isinstance(m.atlas, Exception) and m.atlas is not m.drop_before[0]:
+        before, j, drops = m.drop_before
+        m.drop_before = None
+        try:
+            m.drop_said = A.drop_effect(before, m.atlas, j, drops)
+        except (IndexError, AttributeError) as e:          # the joins changed shape: say nothing rather than guess
+            logging.getLogger(__name__).info('the drop\'s effect not said: %s', e)
+            m.drop_said = ''
+    elif m.result is not None and not m.current():
+        m.drop_said = ''
+    return m.drop_said
+
+
+class ResultBox(QGroupBox):
+    """Reduce · Save with the status line, on Patching and on Reduce & fit, kept in step (the owner, 2026-12-23,
+    m882c): one model, so both show the same series and result, and Save on either saves that one result. The
+    "Reduce as settings change" tick is one setting (``ReflModel.auto_reduce``). ``prefix``: '' keeps Reduce & fit's
+    objectNames, 'Patch' makes Patching's. ``export``: the page's Export (Reduce & fit's only: write-outs move to
+    File › Export…, #795)."""
+
+    def __init__(self, model, prefix='', export=None):
+        super().__init__('Result')
+        self.model = model
+        name = lambda s: 'refl%s%s' % (prefix, s)          # noqa: E731
+        v = QVBoxLayout(self)
+        self.autoCheck = QCheckBox('Reduce as settings change')
+        self.autoCheck.setObjectName(name('AutoReduceCheckBox'))
+        self.autoCheck.setChecked(model.auto_reduce)
+        self.autoCheck.setToolTip('Remake the result by itself 0.45 s after a setting changes (in the background)')
+        self.autoCheck.toggled.connect(model.set_auto_reduce)
+        model.autoReduceChanged.connect(self.follow_auto)
+        v.addWidget(self.autoCheck)
+        row = QHBoxLayout()
+        self.reduceButton = QPushButton('Reduce')
+        self.reduceButton.setObjectName(name('ReducePushButton'))
+        self.reduceButton.setToolTip('Reduce the series on show now (Experiment.reflectivity: every frame summed as '
+                                     'Ref Patch sums it, the scans patched)')
+        self.reduceButton.clicked.connect(model.reduce)
+        self.saveButton = QPushButton('Save')
+        self.saveButton.setObjectName(name('SavePushButton'))
+        self.saveTip = 'Save the result in this SPEC file\'s workbook as a new version.'
+        addendumtip.tip(self.saveButton, self.saveTip, 'ref.save')
+        self.saveButton.clicked.connect(lambda: model.save(auto=False))
+        row.addWidget(self.reduceButton)
+        row.addWidget(self.saveButton)
+        self.exportButton = None
+        if export is not None:
+            self.exportButton = QPushButton('Export…')
+            self.exportButton.setObjectName('reflExportPushButton')
+            self.exportButton.setToolTip('Write <name>_ref.txt and <name>_rrf.txt, and the covariance sidecars '
+                                         '<name>_ref.cov.json / _rrf.cov.json (on by default, #340), for XModFit')
+            self.exportButton.clicked.connect(export)
+            row.addWidget(self.exportButton)
+        v.addLayout(row)
+        self.status = QLabel('')
+        self.status.setObjectName(name('StatusLabel'))
+        self.status.setWordWrap(True)
+        self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        v.addWidget(self.status)
+        self.dropEffect = QLabel('')        # what the join dialog's last drop changed (the owner, 2026-12-23)
+        self.dropEffect.setObjectName(name('DropEffectLabel'))
+        self.dropEffect.setWordWrap(True)
+        self.dropEffect.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.dropEffect.setToolTip('What the last Apply of a join\'s dropped points changed in the curve')
+        v.addWidget(self.dropEffect)
+        model.busy.connect(lambda text: self.status.setText(text))
+
+    def follow_auto(self, on):
+        if self.autoCheck.isChecked() != on:
+            self.autoCheck.blockSignals(True)
+            self.autoCheck.setChecked(on)
+            self.autoCheck.blockSignals(False)
+
+    def refresh(self):
+        """The status line, the buttons and the drop's line, from the model."""
+        m = self.model
+        r = m.result
+        if m.error is not None:
+            self.status.setText('<span style="color:#a00000">Not reduced: %s</span>' % m.error)
+            self.status.setToolTip(getattr(m.error, 'trace', str(m.error)))
+        elif r is not None:
+            doubt = base.ExperimentModel.doubt_notices(getattr(r, 'doubt', None))    # #621: which points, and why
+            gone = len(r.doubt.left_out()) if doubt else 0
+            self.status.setText('%s: %d points from %d scans; %d join%s%s%s.' % (
+                m.label, len(r.ref), len(r.order), max(len(r.order) - 1, 0), '' if len(r.order) == 2 else 's',
+                '; %d left out by the monitor rule' % gone if gone else '',
+                ', saved %s' % m.last_saved if m.last_saved and m.current() else ''))
+            self.status.setToolTip(doubt[0][0] if doubt else '')
+        elif not m.scans:
+            self.status.setText('Choose a series (Input, or double-click one in the Data dock).')
+        if self.exportButton is not None:
+            self.exportButton.setEnabled(r is not None)
+        stale = r is not None and not m.current()   # a change waits to be reduced: Save would write the old one
+        self.saveButton.setEnabled(r is not None and not stale)
+        addendumtip.tip(self.saveButton, base.SAVE_STALE_TIP if stale else self.saveTip, 'ref.save')
+        self.reduceButton.setEnabled(bool(m.scans))
+        self.dropEffect.setText(update_drop_effect(m))
+
+
+class _ReflPage(QWidget):
+    """What Patching and Reduce & fit share: the model, the debounce timer of "Reduce as settings change", the
+    result box, the provenance line, and following the model."""
+
+    def _follow(self, model):
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(450)
+        self.timer.timeout.connect(self.model.reduce)
+        model.reduced.connect(self.show_result)
+        model.seriesChanged.connect(self.show_result)
+        model.saved.connect(lambda rid: self.show_result())
+        model.settingsChanged.connect(self.show_result)    # the other page changed a setting: its line and buttons
+
+    def _provenance_label(self, name):
+        lab = QLabel('')
+        lab.setObjectName(name)
+        lab.setWordWrap(True)
+        addendumtip.tip(lab, 'Where the result on show came from: the series, the patch method, the error model, the '
+                             'ROI and the saved version.', 'ref.provenance')
+        return lab
+
+    def settings_changed(self):
+        """A setting of this page into the model: both pages follow, and the result is remade after a short wait
+        when "Reduce as settings change" is ticked."""
+        self.read_settings()
+        self.model.settingsChanged.emit()
+        if self.model.auto_reduce and self.model.scans:
+            self.timer.start()
+
+    def show_provenance(self):
+        m, r = self.model, self.model.result
+        self.provenanceLabel.setText('<span style="color:%s">provenance: %s%s</span>' % (
+            MUTED, provenance(m), '' if r is None or m.current() else ' · <b>settings changed since</b>'))
+
+
+class PatchingPage(_ReflPage):
+    """Reflectivity › Patching (the owner, 2026-12-23, #882: "patching first"; m882a): how the scans are joined into
+    one curve, and each join checked. The join dialog opens from a double-click on a join."""
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+        self.setObjectName('reflPatchingPage')
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        scroll, lv = left_column('Reflectivity · Patching',
+                                 'Join the scans into one curve and check each join: the patch of '
+                                 'Experiment.reflectivity, the code of the reader\'s Ref Patch and of scripts')
+        self.series = SeriesBox(model, prefix='reflPatch')
+        lv.addWidget(self.series)
+        lv.addWidget(self._patch_box())
+        self.resultBox = ResultBox(model, 'Patch')
+        for k in ('autoCheck', 'reduceButton', 'saveButton', 'status', 'dropEffect'):
+            setattr(self, k, getattr(self.resultBox, k))
+        lv.addWidget(self.resultBox)
+        lv.addStretch(1)
+        h.addWidget(scroll)
+        right = QWidget()
+        g = QGridLayout(right)
+        g.setContentsMargins(0, 0, 0, 0)
+        c1, self.figP, self.canP = figure_card('The patched curve, its joins shaded (the overlaps)')
+        c3, self.figJ, self.canJ = figure_card('Join factors ± error, against the calibrated foils (×)')
+        jc = QWidget()
+        jv = QVBoxLayout(jc)
+        jv.setContentsMargins(0, 0, 0, 0)
+        jl = QLabel('Joins: select one for its close-up, double-click to open it')
+        jl.setStyleSheet('font-weight: 600;')
+        jv.addWidget(jl)
+        self.joinTable = QTableWidget(0, 6)
+        self.joinTable.setObjectName('reflJoinTableWidget')
+        self.joinTable.setHorizontalHeaderLabels(['join', 'scans', 'Qz overlap', 'factor', 'vs foils', 'flags'])
+        self.joinTable.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.joinTable.horizontalHeader().setStretchLastSection(True)
+        self.joinTable.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.joinTable.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.joinTable.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        addendumtip.tip(self.joinTable, 'Every join of the patch, checked: its factor, its step against the foils '
+                                        'and its flags.', 'exp.ref.join-table')
+        self.joinTable.verticalHeader().hide()             # the join column numbers the rows
+        jv.addWidget(self.joinTable, 2)
+        c4, self.figC, self.canC = figure_card('The selected join: scan a and scan b × its factor in the overlap',
+                                               height=150)
+        jv.addWidget(c4, 3)
+        g.addWidget(c1, 0, 0)
+        g.addWidget(jc, 0, 1)
+        g.addWidget(c3, 1, 0, 1, 2)
+        g.setRowStretch(0, 3)
+        g.setRowStretch(1, 2)
+        g.setColumnStretch(0, 1)
+        g.setColumnStretch(1, 1)
+        self.provenanceLabel = self._provenance_label('reflPatchProvenanceLabel')
+        g.addWidget(self.provenanceLabel, 2, 0, 1, 2)
+        h.addWidget(right, 1)
+        self.joinTable.itemSelectionChanged.connect(self.draw_closeup)
+        self.joinTable.cellDoubleClicked.connect(lambda row, _col: self.open_join(row))
+        self._dialog = None
+        self._follow(model)
+        self.show_result()
+
+    def _patch_box(self):
+        box = QGroupBox('Patch')
+        f = QFormLayout(box)
+        st = self.model.settings
+        self.methodCombo = QComboBox()
+        self.methodCombo.setObjectName('reflMethodComboBox')
+        self.methodCombo.addItem('joint fit (default)', 'joint')
+        self.methodCombo.addItem('legacy (as before 2026-11-22)', 'legacy')
+        k = self.methodCombo.findData(st.get('method'))
+        if k >= 0:
+            self.methodCombo.setCurrentIndex(k)
+        addendumtip.tip(self.methodCombo, 'How each join\'s factor is fitted: the joint fit of both scans, or the '
+                                          'legacy interpolated ratio.', 'prefs.patch-method')
+        f.addRow('Patch', self.methodCombo)
+        self.betweenCheck = QCheckBox('between-scan step error (joint fit)')
+        self.betweenCheck.setObjectName('reflBetweenScansCheckBox')
+        self.betweenCheck.setChecked(bool(st['between_scans']))
+        addendumtip.tip(self.betweenCheck, 'An extra step error at each join for what changes between the two scans.',
+                        'prefs.patch-between-scans')
+        f.addRow(self.betweenCheck)
+        self.methodCombo.currentIndexChanged.connect(self.settings_changed)
+        self.betweenCheck.toggled.connect(self.settings_changed)
+        return box
+
+    def read_settings(self):
+        st = self.model.settings
+        st['method'] = self.methodCombo.currentData()
+        st['between_scans'] = self.betweenCheck.isChecked()
+
+    def show_result(self, *_a):
+        self.show_provenance()
+        self.resultBox.refresh()
+        self.fill_joins()
+        self.draw_joins()
+        self.draw_closeup()
+
+    def open_join(self, row):
+        """The join of row ``row`` in its dialog (expgui.atlas.JoinDialog), as a click on it in the atlas opens it;
+        its Apply reduces again (apply_join). The prototype of #882 works the joins through in this page instead."""
+        from .atlas import JoinDialog
+        a = self.model.atlas
+        if a is None or isinstance(a, Exception) or not (0 <= row < len(a.joins)):
+            self.status.setText('No join to open: reduce the series first.')
+            return None
+        dlg = JoinDialog(self, a, row, self.model)
+        self._dialog = dlg
+        dlg.applied.connect(lambda *args: apply_join(self.model, *args))
+        dlg.show()
+        return dlg
+
+    def fill_joins(self):
+        t = self.joinTable
+        keep = t.currentRow()
+        t.blockSignals(True)
+        t.setRowCount(0)
+        for c in self.model.checks:
+            r = t.rowCount()
+            t.insertRow(r)
+            vs = '' if c.step is None else '%+.1f %% (z %+.1f)' % (100 * c.step, c.z)
+            cells = [str(c.join), '%s→%s' % (c.scan_a, c.scan_b), '%.3f–%.3f' % (c.q_lo, c.q_hi),
+                     '%.4f ± %.2f %%' % (math.exp(c.delta), 100 * c.err), vs, '; '.join(c.flags) or 'ok']
+            for k, text in enumerate(cells):
+                it = QTableWidgetItem(text)
+                if k == 5 and c.flags:
+                    it.setForeground(Qt.darkYellow)
+                it.setToolTip(c.summary())
+                t.setItem(r, k, it)
+        t.blockSignals(False)
+        if t.rowCount():
+            t.selectRow(keep if 0 <= keep < t.rowCount() else 0)
+
+    def draw_patched(self):
+        """The patched curve R against Qz, each join's overlap shaded and named (the selected one darker)."""
+        fig = self.figP
+        fig.clf()
+        ax = fig.add_subplot(111)
+        r, cs = self.model.result, self.model.checks
+        if r is None:
+            message_on(ax, 'Reducing…' if self.model.running else 'Choose a series: it is reduced at once')
+            self.canP.draw_idle()
+            return
+        d = np.asarray(r.ref, float)
+        ax.errorbar(d[:, 0], d[:, 1], d[:, 2], fmt='o', ms=2.5, lw=0.7, color='#2f6fdf')
+        sel = self.joinTable.currentRow()
+        for k, c in enumerate(cs):
+            ax.axvspan(c.q_lo, c.q_hi, color='#d95f02', alpha=0.35 if k == sel else 0.15, lw=0)
+            ax.annotate(str(c.join), ((c.q_lo + c.q_hi) / 2, 1.0), xycoords=('data', 'axes fraction'),
+                        ha='center', va='top', fontsize=7, color='#a04000')
+        ax.set_yscale('log')
+        ax.set_xlabel('Qz (1/Å)')
+        ax.set_ylabel('R (patched)')
+        self.canP.draw_idle()
+
+    def draw_joins(self):
+        fig = self.figJ
+        fig.clf()
+        ax = fig.add_subplot(111)
+        cs = self.model.checks
+        if not cs:
+            message_on(ax, 'No joins yet' if self.model.result is None else 'One scan: no join')
+            self.canJ.draw_idle()
+            return
+        j = [c.join for c in cs]
+        ax.errorbar(j, [math.exp(c.delta) for c in cs], [math.exp(c.delta) * c.err for c in cs], fmt='o',
+                    color='#2f6fdf', label='fitted')
+        kn = [(c.join, math.exp(c.known), math.exp(c.known) * (c.known_err or 0)) for c in cs
+              if c.known is not None and c.truth == 'foils']
+        if kn:
+            ax.errorbar([k[0] for k in kn], [k[1] for k in kn], [k[2] for k in kn], fmt='x', ms=8, color='#d95f02',
+                        label='calibrated foils')
+        same = [c.join for c in cs if c.truth == 'same absorber']
+        if same:
+            ax.plot(same, [1.0] * len(same), '+', ms=9, color='#1b9e77', label='same absorber: 1')
+        ax.set_xticks(j)
+        ax.set_xlabel('join')
+        ax.set_ylabel('factor (scan b ×)')
+        ax.set_yscale('log')
+        ax.legend(fontsize=7, frameon=False)
+        self.canJ.draw_idle()
+
+    def draw_closeup(self):
+        """The selected join's close-up, and the curve with that join's overlap darker."""
+        self.draw_patched()
+        fig = self.figC
+        fig.clf()
+        ax = fig.add_subplot(111)
+        r, cs = self.model.result, self.model.checks
+        rows = self.joinTable.selectionModel().selectedRows() if self.joinTable.selectionModel() else []
+        if r is None or not cs:
+            message_on(ax, 'Select a join')
+            self.canC.draw_idle()
+            return
+        c = cs[rows[0].row() if rows else 0]
+        a = np.asarray(r.per_scan[c.scan_a], float)
+        b = np.asarray(r.per_scan[c.scan_b], float)
+        lo, hi = c.q_lo, c.q_hi
+        pad = 0.6 * (hi - lo) + 1e-4
+        f = math.exp(c.delta)
+        for d, scale, colour, name in ((a, 1.0, '#2f6fdf', 'S# %s' % c.scan_a),
+                                       (b, f, '#d95f02', 'S# %s × %.4f' % (c.scan_b, f))):
+            s = (d[:, 0] >= lo - pad) & (d[:, 0] <= hi + pad)
+            ax.errorbar(d[s, 0], d[s, 1] * scale, d[s, 2] * scale, fmt='o', ms=3, lw=0.8, color=colour, label=name)
+        ax.axvspan(lo, hi, color='#dddddd', alpha=0.5, lw=0)
+        ax.set_yscale('log')
+        ax.set_xlabel('Qz (1/Å)')
+        ax.set_ylabel('R (each scan, unpatched)')
+        ax.set_title('join %d%s' % (c.join, ': ' + '; '.join(c.flags) if c.flags else ''), fontsize=8)
+        ax.legend(fontsize=7, frameon=False)
+        self.canC.draw_idle()
+
+
+class ReducePage(_ReflPage):
+    """Reflectivity › Reduce & fit: the ROI, the corrections and the atlas (the joins are Patching's, #882)."""
 
     def __init__(self, model):
         super().__init__()
@@ -299,66 +692,29 @@ class ReducePage(QWidget):
         self.series = SeriesBox(model)
         lv.addWidget(self.series)
         lv.addWidget(self._settings_box())
-        lv.addWidget(self._actions_box())
+        self.resultBox = ResultBox(model, '', export=self.export)
+        for k in ('autoCheck', 'reduceButton', 'saveButton', 'exportButton', 'status', 'dropEffect'):
+            setattr(self, k, getattr(self.resultBox, k))
+        lv.addWidget(self.resultBox)
         lv.addStretch(1)
         h.addWidget(scroll)
         right = QWidget()
-        g = QGridLayout(right)
+        g = QVBoxLayout(right)
         g.setContentsMargins(0, 0, 0, 0)
         from expgui.atlas import AtlasWidget
         self.atlasWidget = AtlasWidget(self, model)            # #449: in place of the R and R/RF cards
         self.figR, self.canR = self.atlasWidget.fig, self.atlasWidget.canvas
-        self.atlasWidget.joinApplied.connect(self.join_applied)
-        c3, self.figJ, self.canJ = figure_card('Join factors ± error, against the calibrated foils (×)')
-        jc = QWidget()
-        jv = QVBoxLayout(jc)
-        jv.setContentsMargins(0, 0, 0, 0)
-        jl = QLabel('Joins: select one for its close-up')
-        jl.setStyleSheet('font-weight: 600;')
-        jv.addWidget(jl)
-        self.joinTable = QTableWidget(0, 6)
-        self.joinTable.setObjectName('reflJoinTableWidget')
-        self.joinTable.setHorizontalHeaderLabels(['join', 'scans', 'Qz overlap', 'factor', 'vs foils', 'flags'])
-        self.joinTable.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.joinTable.horizontalHeader().setStretchLastSection(True)
-        self.joinTable.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.joinTable.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.joinTable.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        addendumtip.tip(self.joinTable, 'Every join of the patch, checked: its factor, its step against the foils '
-                                        'and its flags.', 'exp.ref.join-table')
-        self.joinTable.setMaximumHeight(150)
-        jv.addWidget(self.joinTable)
-        c4, self.figC, self.canC = figure_card('The selected join: scan a and scan b × its factor in the overlap',
-                                               height=150)
-        jv.addWidget(c4, 1)
-        g.addWidget(self.atlasWidget, 0, 0, 1, 2)
-        g.addWidget(c3, 1, 0)
-        g.addWidget(jc, 1, 1)
-        for w in (c3, jc):                                     # the atlas takes the height (#449)
-            w.setMaximumHeight(340)
-        g.setRowStretch(0, 4)
-        g.setRowStretch(1, 1)
-        self.provenanceLabel = QLabel('')
-        self.provenanceLabel.setObjectName('reflProvenanceLabel')
-        self.provenanceLabel.setWordWrap(True)
-        addendumtip.tip(self.provenanceLabel, 'Where the result on show came from: the series, the patch method, the '
-                                              'error model, the ROI and the saved version.', 'ref.provenance')
-        g.addWidget(self.provenanceLabel, 2, 0, 1, 2)
+        self.atlasWidget.joinApplied.connect(lambda *args: apply_join(self.model, *args))
+        g.addWidget(self.atlasWidget, 1)
+        self.provenanceLabel = self._provenance_label('reflProvenanceLabel')
+        g.addWidget(self.provenanceLabel)
         h.addWidget(right, 1)
-        self.joinTable.itemSelectionChanged.connect(self.draw_closeup)
-        self.timer = QTimer(self)
-        self.timer.setSingleShot(True)
-        self.timer.setInterval(450)
-        self.timer.timeout.connect(self.model.reduce)
-        model.reduced.connect(self.show_result)
-        model.seriesChanged.connect(self.show_result)
-        model.busy.connect(lambda text: self.status.setText(text))
-        model.saved.connect(lambda rid: self.show_result())
+        self._follow(model)
         self.show_result()
 
     # ---- the left column
     def _settings_box(self):
-        box = QGroupBox('ROI and patch')
+        box = QGroupBox('ROI and corrections')
         f = QFormLayout(box)
         st = self.model.settings
         self.slitEdit = QLineEdit(st['slit'])
@@ -383,13 +739,6 @@ class ReducePage(QWidget):
         self.dirCombo.setToolTip('Where the background boxes are: H beside the signal box (left and right), V above '
                                  'and below')
         f.addRow('Background direction', self.dirCombo)
-        self.methodCombo = QComboBox()
-        self.methodCombo.setObjectName('reflMethodComboBox')
-        self.methodCombo.addItem('joint fit (default)', 'joint')
-        self.methodCombo.addItem('legacy (as before 2026-11-22)', 'legacy')
-        addendumtip.tip(self.methodCombo, 'How each join\'s factor is fitted: the joint fit of both scans, or the '
-                                          'legacy interpolated ratio.', 'prefs.patch-method')
-        f.addRow('Patch', self.methodCombo)
         self.qcSpin = QDoubleSpinBox()
         self.qcSpin.setObjectName('reflQcSpinBox')
         self.qcSpin.setRange(0.0, 0.2)
@@ -438,62 +787,15 @@ class ReducePage(QWidget):
         self.badCheck.setToolTip('A bad-pixel pass over the three ROI boxes before the sums; off by default, factor '
                                  '10 when used (the owner, 2026-12-02, #395; C62)')
         f.addRow(self.badCheck)
-        self.betweenCheck = QCheckBox('between-scan step error (joint fit)')
-        self.betweenCheck.setObjectName('reflBetweenScansCheckBox')
-        self.betweenCheck.setChecked(bool(st['between_scans']))
-        addendumtip.tip(self.betweenCheck, 'An extra step error at each join for what changes between the two scans.',
-                        'prefs.patch-between-scans')
-        f.addRow(self.betweenCheck)
         for w in (self.slitEdit,):
-            w.editingFinished.connect(self.changed)
+            w.editingFinished.connect(self.settings_changed)
         for w in (self.bgSpin, self.qcSpin, self.qoffSpin, self.normSpin):
-            w.valueChanged.connect(self.changed)
-        for w in (self.dirCombo, self.methodCombo, self.errCombo):
-            w.currentIndexChanged.connect(self.changed)
-        for w in (self.normCheck, self.lowCheck, self.badCheck, self.betweenCheck):
-            w.toggled.connect(self.changed)
+            w.valueChanged.connect(self.settings_changed)
+        for w in (self.dirCombo, self.errCombo):
+            w.currentIndexChanged.connect(self.settings_changed)
+        for w in (self.normCheck, self.lowCheck, self.badCheck):
+            w.toggled.connect(self.settings_changed)
         self.normCheck.toggled.connect(self.normSpin.setEnabled)
-        return box
-
-    def _actions_box(self):
-        box = QGroupBox('Result')
-        v = QVBoxLayout(box)
-        self.autoCheck = QCheckBox('Reduce as settings change')
-        self.autoCheck.setObjectName('reflAutoReduceCheckBox')
-        self.autoCheck.setChecked(True)
-        self.autoCheck.setToolTip('Remake the result by itself 0.45 s after a setting changes (in the background)')
-        v.addWidget(self.autoCheck)
-        row = QHBoxLayout()
-        self.reduceButton = QPushButton('Reduce')
-        self.reduceButton.setObjectName('reflReducePushButton')
-        self.reduceButton.setToolTip('Reduce the series on show now (Experiment.reflectivity: every frame summed as '
-                                     'Ref Patch sums it, the scans patched)')
-        self.reduceButton.clicked.connect(self.model.reduce)
-        self.saveButton = QPushButton('Save')
-        self.saveButton.setObjectName('reflSavePushButton')
-        self.saveTip = 'Save the result in this SPEC file\'s workbook as a new version.'
-        addendumtip.tip(self.saveButton, self.saveTip, 'ref.save')
-        self.saveButton.clicked.connect(lambda: self.model.save(auto=False))
-        self.exportButton = QPushButton('Export…')
-        self.exportButton.setObjectName('reflExportPushButton')
-        self.exportButton.setToolTip('Write <name>_ref.txt and <name>_rrf.txt, and the covariance sidecars '
-                                     '<name>_ref.cov.json / _rrf.cov.json (on by default, #340), for XModFit')
-        self.exportButton.clicked.connect(self.export)
-        for b in (self.reduceButton, self.saveButton, self.exportButton):
-            row.addWidget(b)
-        v.addLayout(row)
-        self.status = QLabel('')
-        self.status.setObjectName('reflStatusLabel')
-        self.status.setWordWrap(True)
-        self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        v.addWidget(self.status)
-        self.dropEffect = QLabel('')        # what the join dialog's last drop changed (the owner, 2026-12-23)
-        self.dropEffect.setObjectName('reflDropEffectLabel')
-        self.dropEffect.setWordWrap(True)
-        self.dropEffect.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.dropEffect.setToolTip('What the last Apply of a join\'s dropped points changed in the curve')
-        v.addWidget(self.dropEffect)
-        self.dropBefore = None              # (the atlas before, the join, the drops) until the reduction lands
         return box
 
     def read_settings(self):
@@ -501,20 +803,15 @@ class ReducePage(QWidget):
         st['slit'] = self.slitEdit.text().strip()
         st['bg_offset'] = self.bgSpin.value()
         st['direction'] = self.dirCombo.currentText()
-        st['method'] = self.methodCombo.currentData()
         st['qc'] = self.qcSpin.value()
         st['qoff'] = self.qoffSpin.value()
         st['norm'] = self.normSpin.value() if self.normCheck.isChecked() else None
         st['errors'] = self.errCombo.currentData()
         st['low_qz_slit'] = self.lowCheck.isChecked()
         st['roi_bad_pixel'] = self.badCheck.isChecked()
-        st['between_scans'] = self.betweenCheck.isChecked()
 
-    def changed(self, *_a):
-        self.read_settings()
-        self.show_result()
-        if self.autoCheck.isChecked() and self.model.scans:
-            self.timer.start()
+    def changed(self, *_a):                                # the name the page's callers used before #882
+        self.settings_changed()
 
     def export(self):
         if self.model.result is None:
@@ -537,33 +834,9 @@ class ReducePage(QWidget):
 
     # ---- the figures
     def show_result(self, *_a):
-        m = self.model
-        r = m.result
-        self.provenanceLabel.setText('<span style="color:%s">provenance: %s%s</span>' % (
-            MUTED, provenance(m), '' if r is None or m.current() else ' · <b>settings changed since</b>'))
-        if m.error is not None:
-            self.status.setText('<span style="color:#a00000">Not reduced: %s</span>' % m.error)
-            self.status.setToolTip(getattr(m.error, 'trace', str(m.error)))
-        elif r is not None:
-            doubt = base.ExperimentModel.doubt_notices(getattr(r, 'doubt', None))    # #621: which points, and why
-            gone = len(r.doubt.left_out()) if doubt else 0
-            self.status.setText('%s: %d points from %d scans; %d join%s%s%s.' % (
-                m.label, len(r.ref), len(r.order), max(len(r.order) - 1, 0), '' if len(r.order) == 2 else 's',
-                '; %d left out by the monitor rule' % gone if gone else '',
-                ', saved %s' % m.last_saved if m.last_saved and m.current() else ''))
-            self.status.setToolTip(doubt[0][0] if doubt else '')
-        elif not m.scans:
-            self.status.setText('Choose a series (Input, or double-click one in the Data dock).')
-        self.exportButton.setEnabled(r is not None)
-        stale = r is not None and not m.current()   # a change waits to be reduced: Save would write the old one
-        self.saveButton.setEnabled(r is not None and not stale)
-        addendumtip.tip(self.saveButton, base.SAVE_STALE_TIP if stale else self.saveTip, 'ref.save')
-        self.reduceButton.setEnabled(bool(m.scans))
+        self.show_provenance()
+        self.resultBox.refresh()
         self.draw_curves()
-        self.fill_joins()
-        self.draw_joins()
-        self.say_drop_effect()
-        self.draw_closeup()
 
     def draw_curves(self):
         """The atlas (#449) of the result on show, or why there is none."""
@@ -578,119 +851,6 @@ class ReducePage(QWidget):
             return
         if w.atlas is not m.atlas:
             w.set_atlas(m.atlas)
-
-    def say_drop_effect(self):
-        """After the join dialog's Apply with drops has been reduced: what they changed (expgui.atlas.drop_effect),
-        under the status line. Settings changed since: the line goes."""
-        from . import atlas as A
-        m = self.model
-        if self.dropBefore is not None and not m.running and m.error is None and m.atlas is not None and \
-                not isinstance(m.atlas, Exception) and m.atlas is not self.dropBefore[0]:
-            before, j, drops = self.dropBefore
-            self.dropBefore = None
-            try:
-                self.dropEffect.setText(A.drop_effect(before, m.atlas, j, drops))
-            except (IndexError, AttributeError) as e:      # the joins changed shape: say nothing rather than guess
-                logging.getLogger(__name__).info('the drop\'s effect not said: %s', e)
-                self.dropEffect.setText('')
-        elif m.result is not None and not m.current():
-            self.dropEffect.setText('')
-
-    def join_applied(self, j, drops, factor, restore):
-        """The join dialog's Apply (#449): the drops and the factor into the settings, reduced again."""
-        st = self.model.settings
-        d = {int(k): [list(a) for a in v] for k, v in (st.get('drops') or {}).items()}
-        f = {int(k): tuple(v) for k, v in (st.get('factors') or {}).items()}
-        if restore:
-            d.pop(j, None)
-        if drops:
-            d.setdefault(j, []).append(list(drops))
-        if factor is not None:
-            f[j] = tuple(factor)
-        elif not restore:
-            f.pop(j, None)
-        st['drops'], st['factors'] = d or None, f or None
-        atlas = self.model.atlas
-        self.dropBefore = (atlas, j, list(drops)) if drops and atlas is not None and \
-            not isinstance(atlas, Exception) else None
-        self.dropEffect.setText('')
-        self.show_result()
-        self.model.reduce()
-
-    def fill_joins(self):
-        t = self.joinTable
-        t.blockSignals(True)
-        t.setRowCount(0)
-        for c in self.model.checks:
-            r = t.rowCount()
-            t.insertRow(r)
-            vs = '' if c.step is None else '%+.1f %% (z %+.1f)' % (100 * c.step, c.z)
-            cells = [str(c.join), '%s→%s' % (c.scan_a, c.scan_b), '%.3f–%.3f' % (c.q_lo, c.q_hi),
-                     '%.4f ± %.2f %%' % (math.exp(c.delta), 100 * c.err), vs, '; '.join(c.flags) or 'ok']
-            for k, text in enumerate(cells):
-                it = QTableWidgetItem(text)
-                if k == 5 and c.flags:
-                    it.setForeground(Qt.darkYellow)
-                it.setToolTip(c.summary())
-                t.setItem(r, k, it)
-        t.blockSignals(False)
-        if t.rowCount():
-            t.selectRow(0)
-
-    def draw_joins(self):
-        fig = self.figJ
-        fig.clf()
-        ax = fig.add_subplot(111)
-        cs = self.model.checks
-        if not cs:
-            message_on(ax, 'No joins yet' if self.model.result is None else 'One scan: no join')
-            self.canJ.draw_idle()
-            return
-        j = [c.join for c in cs]
-        ax.errorbar(j, [math.exp(c.delta) for c in cs], [math.exp(c.delta) * c.err for c in cs], fmt='o',
-                    color='#2f6fdf', label='fitted')
-        kn = [(c.join, math.exp(c.known), math.exp(c.known) * (c.known_err or 0)) for c in cs
-              if c.known is not None and c.truth == 'foils']
-        if kn:
-            ax.errorbar([k[0] for k in kn], [k[1] for k in kn], [k[2] for k in kn], fmt='x', ms=8, color='#d95f02',
-                        label='calibrated foils')
-        same = [c.join for c in cs if c.truth == 'same absorber']
-        if same:
-            ax.plot(same, [1.0] * len(same), '+', ms=9, color='#1b9e77', label='same absorber: 1')
-        ax.set_xticks(j)
-        ax.set_xlabel('join')
-        ax.set_ylabel('factor (scan b ×)')
-        ax.set_yscale('log')
-        ax.legend(fontsize=7, frameon=False)
-        self.canJ.draw_idle()
-
-    def draw_closeup(self):
-        fig = self.figC
-        fig.clf()
-        ax = fig.add_subplot(111)
-        r, cs = self.model.result, self.model.checks
-        rows = self.joinTable.selectionModel().selectedRows() if self.joinTable.selectionModel() else []
-        if r is None or not cs:
-            message_on(ax, 'Select a join')
-            self.canC.draw_idle()
-            return
-        c = cs[rows[0].row() if rows else 0]
-        a = np.asarray(r.per_scan[c.scan_a], float)
-        b = np.asarray(r.per_scan[c.scan_b], float)
-        lo, hi = c.q_lo, c.q_hi
-        pad = 0.6 * (hi - lo) + 1e-4
-        f = math.exp(c.delta)
-        for d, scale, colour, name in ((a, 1.0, '#2f6fdf', 'S# %s' % c.scan_a),
-                                       (b, f, '#d95f02', 'S# %s × %.4f' % (c.scan_b, f))):
-            s = (d[:, 0] >= lo - pad) & (d[:, 0] <= hi + pad)
-            ax.errorbar(d[s, 0], d[s, 1] * scale, d[s, 2] * scale, fmt='o', ms=3, lw=0.8, color=colour, label=name)
-        ax.axvspan(lo, hi, color='#dddddd', alpha=0.5, lw=0)
-        ax.set_yscale('log')
-        ax.set_xlabel('Qz (1/Å)')
-        ax.set_ylabel('R (each scan, unpatched)')
-        ax.set_title('join %d%s' % (c.join, ': ' + '; '.join(c.flags) if c.flags else ''), fontsize=8)
-        ax.legend(fontsize=7, frameon=False)
-        self.canC.draw_idle()
 
 
 # ---------------------------------------------------------------- Raw data
@@ -1181,5 +1341,6 @@ class ComparePage(QWidget):
         tab.plotWidget.canvas.draw()
 
 
-PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
+PAGES = {'raw': RawPage, 'patching': PatchingPage, 'reduce': ReducePage,
+         'dynamics': DynamicsPage, 'compare': ComparePage}
 Model = ReflModel                     # the registry of expgui/window.py asks every experiment module for Model and PAGES

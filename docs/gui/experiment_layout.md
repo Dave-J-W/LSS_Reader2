@@ -41,9 +41,13 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
   another series in the Data dock or the Input box. Every change of a setting reduces again after a short pause.
   Each result is saved by itself in `<SPEC file>_reader.xlsx` in the output folder (default
   `~/.lss_reader/experiment_layout/<SPEC file>/`, never beside the data). Export writes `_ref.txt`, `_rrf.txt`
-  and their covariance sidecars. Its four pages:
+  and their covariance sidecars. Its five pages:
   - Raw: a frame movie with the ROI boxes, the counts against Qz, Monc and the absorber;
-  - Reduce & fit: R, R/RF, the join factors against the calibrated foils, and the joins with a close-up;
+  - Patching (#882, the owner, 2026-12-23: "patching first"): the patch method and the between-scan step error, the
+    patched curve with its joins shaded, the joins table with the selected join's close-up (a double-click opens the
+    join's dialog), and the join factors against the calibrated foils;
+  - Reduce & fit: the ROI and the corrections, and the atlas: R or R/RF with everything that goes into it. Input
+    and the Result box (Reduce as settings change, Reduce, Save) sit on Patching too, kept in step;
   - Dynamics: a burn test of the file's reflectivity-geometry burns;
   - Compare: every reflectivity saved in the workbook.
 - **Reduce on arrival** for a real file is being built by another session. Its hook is `ReflModel.reduce_series`.
@@ -98,7 +102,8 @@ hierarchies are built from it, so moving a function is one line.
 ![Design A, Reflectivity › Reduce & fit](experiment_layout/screens/A_reflectivity_reduce.png)
 
 Main tabs: Session · Reflectivity · GID · Fluorescence · GIXOS & diffuse · GISAXS · Alignment & beam. Inside each:
-Raw data · Reduce & fit · Dynamics & burn · Compare.
+Raw data · Reduce & fit · Dynamics & burn · Compare. Reflectivity has Patching between Raw data and Reduce & fit
+(#882).
 
 - **For:**
   - One experiment is one place. Its settings (the ROI, the patch method, the fit options) are set once and used by
